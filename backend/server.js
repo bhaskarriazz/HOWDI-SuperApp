@@ -27797,6 +27797,18 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",worker:worksPortalWorkerRow(q.rows[0])});
             }
 
+            // Compatibility status endpoint for the approved legacy Worker Portal flow.
+            // Identity is always derived from the authenticated session; the V8 route remains
+            // behind WORKS_PREVIEW_DISABLED until that preview is explicitly enabled.
+            if (req.method === "POST" && pathname === "/api/worker/status") {
+              const workerId=await requireActiveSessionWorker(req,res);if(!workerId)return;
+              const body=await getBody(req); const status=String(body?.status||'').toLowerCase();
+              if(!['online','busy','offline'].includes(status))return sendJSON(res,400,{status:'error',code:'VALIDATION',message:'Choose Online, Busy or Offline.'});
+              const q=await pool.query(`UPDATE works_workers SET availability_status=$2,availability=$2,availability_updated_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING availability_status,availability_updated_at`,[workerId,status]);
+              if(!q.rows[0])return sendJSON(res,404,{status:'error',message:'Worker not found'});
+              return sendJSON(res,200,{status:'success',status:q.rows[0].availability_status,message:'Availability updated'});
+            }
+
             if (req.method === "GET" && pathname === "/api/worker/works/availability") {
               const workerId=await requireActiveSessionWorker(req,res);if(!workerId)return;
               const q=await pool.query(`SELECT id,availability_status,availability_until,preferred_radius_km,availability_updated_at FROM works_workers WHERE id=$1 LIMIT 1`,[workerId]);

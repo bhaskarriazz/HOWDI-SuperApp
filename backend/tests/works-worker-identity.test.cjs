@@ -46,6 +46,22 @@ test('Worker Portal routes reject spoofed identity sources in favour of the sess
   assert.doesNotMatch(locationRoute,/x-howdi-worker-id|body\.workerId|req\.query\.workerId/);
 });
 
+test('Worker status contract is authenticated, validated and session-bound',()=>{
+  const route=between('pathname === "/api/worker/status"','pathname === "/api/worker/works/availability"');
+  assert.match(source,/if \(req\.method === "POST" && pathname === "\/api\/worker\/status"\)/);
+  assert.match(route,/requireActiveSessionWorker\(req,res\)/);
+  assert.match(route,/\['online','busy','offline'\]/);
+  assert.match(route,/UPDATE works_workers SET availability_status=\$2,availability=\$2/);
+  assert.match(route,/status:'success'/);
+  assert.doesNotMatch(route,/workerId.*body|body\.workerId|req\.query\.workerId/);
+});
+
+test('V8 worker status remains preview-gated',()=>{
+  const v8=fs.readFileSync(path.join(__dirname,'../works-v8.cjs'),'utf8');
+  assert.match(v8,/\/api\/v8\/works\/worker\/status/);
+  assert.match(source,/WORKS_PREVIEW_DISABLED/);
+});
+
 test('Legacy worker header remains CORS-compatible but is never used as identity',()=>{
   assert.match(source,/Access-Control-Allow-Headers[\s\S]{0,140}x-howdi-worker-id/);
   const workerPortal=source.slice(source.indexOf('// HOWDI WORKER PORTAL — JOB OFFERS + ACTIVE JOURNEY'),source.indexOf('// HOWDI COMMUNITY — USER MENTION SEARCH'));

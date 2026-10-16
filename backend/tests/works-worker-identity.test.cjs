@@ -38,7 +38,7 @@ test('Worker Portal routes reject spoofed identity sources in favour of the sess
   protectedRoute('pathname === "/api/worker/connect/feed"','pathname === "/api/worker/connect/posts"');
   protectedRoute('pathname === "/api/worker/connect/posts"','pathname === "/api/worker/works/offers"');
   protectedRoute('pathname === "/api/worker/works/offers"','pathname === "/api/worker/works/debug-lifecycle"');
-  protectedRoute('pathname === "/api/worker/works/jobs"','// =====================================================\n            // HOWDI COMMUNITY');
+  protectedRoute('pathname === "/api/worker/works/jobs"','// HOWDI COMMUNITY');
   const locationIndex=source.indexOf('Location sharing is only allowed during the active job journey');
   assert.notStrictEqual(locationIndex,-1,'missing worker location route');
   const locationRoute=source.slice(locationIndex-700,locationIndex+400);

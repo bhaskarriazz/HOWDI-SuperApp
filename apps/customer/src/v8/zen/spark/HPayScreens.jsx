@@ -1,10 +1,10 @@
-// H01–H12 (Zen V2 HPay) — founder HOLD: every screen is preview-only. No payment, transfer, top-up, payout, PIN, KYC or dispute is executed or stored.
+// H01–H12 (Zen V2 HPay, approved frames) — the payment gateway is not integrated yet, so every money action is preview-only and inactive. No payment, transfer, top-up, payout, PIN, KYC or dispute is executed or stored.
 // Real, read-only: GET /api/hpay/me (balance + recent transactions) for H01 / H07 / H10. Everything else is a labelled preview with sample figures inside Preview cards.
 import { useState } from "react";
 import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZSheet, ZArea, ZInput, ZAvatar, ZPage } from "../ZenKit.jsx";
 import { Scr, Loading, ErrorBox, Empty, SignIn, Sample, useHpay, inr, inr2, dShort, monthKey, PREVIEW_MSG, firstName } from "./common.jsx";
 
-const HOLD = "HPay is on hold — money movement isn't live. Nothing is sent, charged or saved.";
+const HOLD = "The payment gateway isn't connected yet, so money can't move. Nothing is sent, charged or saved.";
 const Tx = ({ t }) => <ZRow avatar={String(t.title || "H").trim().slice(0, 1).toUpperCase()} title={t.title} sub={`${t.dir === "in" ? "Received" : t.dir === "out" ? "Paid" : "Activity"}${t.at ? ` · ${dShort(t.at)}` : ""}`}
   right={t.dir === "in" ? <span className="zsp-pill-amt">+{inr(t.amount)}</span> : <span className="zsp-amt">{t.dir === "out" ? "−" : ""}{inr(t.amount)}</span>} />;
 
@@ -139,7 +139,7 @@ export function H08({ back, go }) {
 export function H09({ back, say }) {
   return (
     <Scr id="H09" title="Earnings" onBack={back}>
-      <ZPreviewBanner>Earnings and payouts aren't connected yet (HPay is on hold).</ZPreviewBanner>
+      <ZPreviewBanner>Earnings and payouts aren't available yet because the payment gateway isn't connected.</ZPreviewBanner>
       <Empty icon="trend" title="No earnings to show" sub="Sales, custom orders and class income will be summed here." />
       <Sample label="Sample earnings">
         <div className="zsp-teal"><small>THIS MONTH SO FAR · SAMPLE</small><b>₹—</b><span>From sample orders and classes</span></div>
@@ -157,7 +157,7 @@ export function H10({ back, say, ctx }) {
   const tx = sel || h.txs[0];
   return (
     <Scr id="H10" title="Raise an issue" onBack={back}>
-      <ZPreviewBanner>Disputes can't be submitted yet — HPay is on hold. Nothing is sent.</ZPreviewBanner>
+      <ZPreviewBanner>Disputes can't be submitted yet because the payment gateway isn't connected. Nothing is sent.</ZPreviewBanner>
       <b style={{ fontSize: 13.5 }}>Transaction</b>
       {h.loading ? <Loading /> : tx ? <div className="zk-card" style={{ borderColor: "var(--z-cobalt)", borderWidth: 1.5 }}><div className="zsp-post"><ZAvatar name={tx.title} size={44} /><div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 15.5 }}>{tx.title} · {inr(tx.amount)}</b><small className="zsp-muted" style={{ display: "block" }}>{tx.dir === "in" ? "Received" : "Paid"}{tx.at ? ` · ${dShort(tx.at)}` : ""}{tx.ref ? ` · ${tx.ref}` : ""}</small></div><ZLink onClick={() => setPick(true)}>Change</ZLink></div></div>
         : <div className="zk-card zsp-muted">{ctx.user ? "No HPay transactions to report yet." : "Sign in to choose a transaction."}</div>}

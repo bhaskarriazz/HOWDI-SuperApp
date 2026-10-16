@@ -61,6 +61,8 @@ import CreatorV2 from "./v8/connect/CreatorV2.jsx"; // Zen v2 C15 Creator worksp
 import ClipStickerV2 from "./v8/connect/ClipStickerV2.jsx"; // Zen v2 C17 Clip2Sticker
 import ReportSheetV2 from "./v8/connect/ReportSheetV2.jsx";
 import ZenHost, { ZenHashHost } from "./v8/zen/ZenHost.jsx";
+import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
+import { bag as zenBag, useBag as useZenBag, bagCount as zenBagCount } from "./v8/zen/shop/bag.js"; // ZEN-Z1: old cart lines are handed to the Zen bag (SH04)
 import { zenActiveArea, zenPushInActive, zenGuardLeave, zenAppBack } from "./v8/zen/ZenKit.jsx"; // Zen v2 C18 Report
 import { buildContinueItems } from "./components/howdiContinue";
 import HowdiNotificationCenter from "./components/HowdiNotificationCenter";
@@ -1966,6 +1968,7 @@ function App() {
   const HOWDI_WHATSAPP_NUMBER=(import.meta.env.VITE_HOWDI_WHATSAPP_NUMBER||"").replace(/\D/g,"");
   const [vendorApply,setVendorApply]=useState({businessName:"",ownerName:"",phone:"",email:"",businessType:"Individual Creator",city:"",state:"",pincode:"",category:"Crochet & Handmade",productSummary:"",gstin:"",consent:false});
   async function openHowdiApplication(type){
+    if(ZEN_ON){const zr=routeApplication(type);openZen(zr.zen.area,zr.zen.screen,zr.zen.params);return;} // ZEN-Z1: the old full-page application sheet is replaced by the Zen application flow
     applyReturnFocusRef.current=document.activeElement;
     setApplyNotice("");setApplyNoticeTone('error');setApplySuccess(null);setApplyStep(1);setApplyDirty(false);setApplyAuthRequired(false);setWorkerShowOptionalIdentity(false);setWorkerShowOptionalWork(false);setHowdiApplyType(type);
     try{
@@ -2245,6 +2248,7 @@ function App() {
   const worksCompareWorkers=liveWorkers.filter(w=>worksCompareKeys.includes(workerSaveKey(w))).slice(0,3);
   const toggleWorksCompare=(worker)=>setWorksCompareKeys(keys=>{const k=workerSaveKey(worker);return keys.includes(k)?keys.filter(x=>x!==k):keys.length>=3?keys:[...keys,k];});
   function openWorksBooking(worker){
+    if(ZEN_ON){openZen("work","W03",{ref:String(worker?.workerCode||worker?.ref||worker?.code||""),q:String(worker?.primaryService||worker?.service||"")});return;} // ZEN-Z1
     const defaultSlot=new Date(Date.now()+60*60*1000);
     defaultSlot.setMinutes(Math.ceil(defaultSlot.getMinutes()/15)*15,0,0);
     setWorksBookingWorker(worker);
@@ -2551,6 +2555,7 @@ function App() {
   }
 
   async function openWorksProfile(worker){
+    if(ZEN_ON){openZen("work","W03",{ref:String(worker?.workerCode||worker?.ref||worker?.code||""),q:String(worker?.primaryService||worker?.service||"")});return;} // ZEN-Z1
     setWorksProfileOpen(true);
     setWorksProfileLoading(false);
     setWorksProfileError("");
@@ -7671,6 +7676,7 @@ const deleteNotification = async (id) => {
 
   const openNotifications = () => {
     if (!currentUser) { openLogin(); return; }
+    if (ZEN_ON) { openZen("home", "G04"); return; } // ZEN-Z1
     loadWorksNotifications();
     toggleHeaderPanel("notifications");
   };
@@ -9897,6 +9903,10 @@ return () => window.clearInterval(timer);
       else openHomeItem(target.kind, target.key, target.route);
       return true;
     }
+    if (ZEN_ON && (target.kind === "product" || target.kind === "worker" || target.kind === "course")) { // ZEN-Z1
+      const zr = routeSearchTarget(target);
+      if (zr) { globalRouteRef.current = null; openZen(zr.zen.area, zr.zen.screen, zr.zen.params); return true; }
+    }
     if (!fromUrl) {
       try { window.history.pushState({ howdiGlobalRoute: target.route }, "", target.route); } catch {}
     }
@@ -9922,6 +9932,10 @@ return () => window.clearInterval(timer);
   // K5B: every result click (autocomplete or full page) goes through the public route allow-list.
   const navigateGlobalSearchResult = (route, item) => {
     const target = parseGlobalSearchDirectRoute(safeGlobalSearchRoute(route));
+    if (ZEN_ON) { // ZEN-Z1: product / worker / course results open their approved Zen screens (Connect kinds fall through)
+      const zr = routeSearchTarget(target, item);
+      if (zr) { globalRouteRef.current = null; setGlobalSearchPage(null); setMyHowdiDrawer(null); openZen(zr.zen.area, zr.zen.screen, zr.zen.params); return; }
+    }
     // Header search issues course codes from a different public-ref series than V8 Learn (backend gap, Codex Main),
     // so a search code does not open the V8 course page. Open Learn's course catalogue filtered to the course instead.
     // Same for products: search PRD codes are not catalogue ids (backend gap BE-SRCH-03), so the catalogue is opened
@@ -10093,12 +10107,14 @@ return () => window.clearInterval(timer);
   // cross-module/account entries, popped exactly once by Back. Dock / logo / header pillar taps start fresh (stack cleared).
   const [zenNav,setZenNav]=useState(null); const navStackRef=useRef([]); const zenSeqRef=useRef(0); const navFromRef=useRef(null);
   const zenHome=ZEN_ON&&navigationOSArea==="howdihome";
-  const zenShop=ZEN_ON&&navigationOSArea==="shop"&&["home","catalogue","discovery","categories"].includes(shopOSView);
-  const zenMove=ZEN_ON&&navigationOSArea==="move"&&!v8MovePath;
-  const zenWork=ZEN_ON&&navigationOSArea==="works"&&(worksExperienceTab==="home"||worksExperienceTab==="find");
+  // ZEN-Z1 (default-deny): the WHOLE pillar is Zen. A legacy sub-view can never mount the old page; legacy paths are redirected to their Zen screen by zenRoutes.js.
+  const zenShop=ZEN_ON&&navigationOSArea==="shop";
+  const zenMove=ZEN_ON&&navigationOSArea==="move";
+  const zenWork=ZEN_ON&&navigationOSArea==="works";
   const zenSpark=ZEN_ON&&navigationOSArea==="spark";
   const zenRoles=ZEN_ON&&navigationOSArea==="roles";
-  const zenLearn=ZEN_ON&&navigationOSArea==="learn"&&(learningPortalView==="home"||learningPortalView==="discover");
+  const zenLearn=ZEN_ON&&navigationOSArea==="learn";
+  const zenBagItems=zenBagCount(useZenBag()); // ZEN-Z1: the Shop bag lives in the Zen module; the header badge reads it
   const ZEN_AREA_OF={howdihome:"home",shop:"shop",move:"move",works:"work",learn:"learn",spark:"spark",roles:"roles"};
   const APP_AREA_OF={home:"howdihome",shop:"shop",move:"move",work:"works",learn:"learn",spark:"spark",roles:"roles"};
   // R1: the one place where area names are resolved. Zen screens say "work"; the app's Works pillar is "works".
@@ -10205,6 +10221,30 @@ return () => window.clearInterval(timer);
   },[]); // eslint-disable-line react-hooks/exhaustive-deps
   // Header Search / Notifications / Account open the Zen Home screens G03 / G04 / G06 (approved Zen V2 gallery) through a real tap.
   const openZenHome=(screen)=>openZen("home",screen);
+  // ZEN-Z1: the old cart/checkout overlays never render under Zen. If an old path still fills the App cart (Connect "Buy now", reorder ...),
+  // its live lines move into the Zen bag so the person lands on SH04 with their items; the App cart is then emptied. Checkout stays preview (SH05).
+  const handOffCartToZen=()=>{
+    try{
+      (Array.isArray(cart)?cart:[]).forEach((item)=>{
+        if(!(item?.catalogueProduct||item?.liveProduct))return;
+        const productId=String(item?.product_id||item?.productId||item?.id||""); if(!productId)return;
+        zenBag.add({productId,variantId:item?.selectedVariantId?String(item.selectedVariantId):null,name:String(item?.name||"Item"),maker:String(item?.shop||item?.artisan||""),
+          option:[item?.selectedColor,item?.selectedSize].filter(Boolean).join(" \u00b7 "),price:Number(item?.numericPrice)||Number(String(item?.price||"").replace(/[^0-9.]/g,""))||0,
+          image:item?.image||(Array.isArray(item?.images)?item.images[0]:"")||"",quantity:Math.max(1,Math.min(10,Number(item?.quantity)||1))});
+      });
+    }catch{ /* bag storage unavailable: the person simply sees an empty bag */ }
+    setCart([]);
+  };
+  // ZEN-Z1 safety net: the old overlays are not rendered under Zen (see the !ZEN_ON mounts). If any old code path still raises one, it is closed and
+  // the person lands on the matching approved Zen screen instead. Nothing is ever shown in the old design.
+  useEffect(()=>{
+    if(!ZEN_ON)return;
+    if(cartOpen||checkoutOpen){const toCheckout=checkoutOpen;setCartOpen(false);setCheckoutOpen(false);handOffCartToZen();openZen("shop",toCheckout?"SH05":"SH04");return;}
+    if(notificationOpen){setNotificationOpen(false);if(currentUser)openZen("home","G04");else openLogin();return;}
+    if(accountMenuOpen){setAccountMenuOpen(false);if(currentUser)openZen("home","G06");else openLogin();return;}
+    if(myHowdiDrawer){const zr=routeAccountTab(String(myHowdiDrawer));setMyHowdiDrawer(null);openZen(zr.zen.area,zr.zen.screen,zr.zen.params);return;}
+    if(navigationOSArea==="myhowdi"&&profileOpen){const zr=routeAccountTab(profileTab);setProfileOpen(false);openZen(zr.zen.area,zr.zen.screen,zr.zen.params);return;}
+  },[cartOpen,checkoutOpen,notificationOpen,accountMenuOpen,myHowdiDrawer,navigationOSArea,profileOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const openNavigationOSArea=(area,subview="home",navOpts)=>{
     const next=resolveArea(area);
     const view=String(subview||"home").toLowerCase();
@@ -10224,6 +10264,9 @@ return () => window.clearInterval(timer);
     clearPillarOverlays(next,view);
     // Approved Auth: navigating anywhere (logo, dock, header) leaves the dedicated sign-in screen.
     if(showLogin&&!loginLoading){setShowLogin(false);setLoginMessage("");}
+    // ZEN-Z1: Zen V2 is the only visual authority. A legacy sub-view / path of a pillar Zen owns resolves to its approved Zen screen (zenRoutes.js);
+    // native Zen landings (dock / logo / header taps) return null and mount the module home below. keepZen = openZen itself (no loop).
+    if(ZEN_ON&&!navOpts?.keepZen){const zr=routeLegacyArea(next,subview);if(zr){openZen(zr.zen.area,zr.zen.screen,zr.zen.params);return;}}
     // K5A PHASE 1: "Home" (logo, bottom nav, sidebar, header) always opens Connect Home. The former Crochet
     // marketing landing is now a Shop entry ("Handmade Crochet") and is only reached through Shop.
     if(next==="home"&&view!=="crochet")return openNavigationOSArea("connect","home",{guarded:true,keepStack:true});
@@ -11171,6 +11214,7 @@ return () => window.clearInterval(timer);
       openLogin();
       return;
     }
+    if (ZEN_ON) { openZen("home", "G05"); return; } // ZEN-Z1
     setProfileForm({
       full_name: currentUser?.full_name || currentUser?.name || "",
       email: currentUser?.email || "",
@@ -11205,6 +11249,7 @@ return () => window.clearInterval(timer);
   const openRoleDestination = (code) => {
     const role = String(code || "").toUpperCase();
     setRoleCenterNotice("");
+    if (ZEN_ON) { const zr = routeRoleDestination(role); if (zr) { openZen(zr.zen.area, zr.zen.screen, zr.zen.params); return; } } // ZEN-Z1 (Creator stays with Connect)
     closeProfile();
     if (role === "CREATOR") return openNavigationOSArea("connect", "vibe");
     if (role === "LEARNER") return openNavigationOSArea("learn", "my-learning");
@@ -11256,6 +11301,12 @@ return () => window.clearInterval(timer);
     const requested = String(tab || "overview").toLowerCase();
     const aliases = { saved: "wishlist", address: "addresses", "address-book": "addresses", benefits: "rewards", privacy: "security", help: "support", "my-orders": "orders", "hpay-wallet": "wallet", payment: "payments", personal: "overview", "my-roles": "roles", role: "roles" };
     const target = aliases[requested] || requested;
+    if (ZEN_ON) { // ZEN-Z1: every My HOWDI account page is an approved Zen screen (routeAccountTab); only "connect" stays in Connect
+      if (requested === "connect") { openNavigationOSArea("connect", "home"); return; }
+      const zr = routeAccountTab(requested);
+      closeHeaderPanels(); setAccountMenuOpen(false); setMyHowdiDrawer(null);
+      openZen(zr.zen.area, zr.zen.screen, zr.zen.params); return;
+    }
     if (target === "profile") { openMyHowdiProfileDrawer(); return; }
     if (["learning", "my-learning"].includes(target)) { openNavigationOSArea("learn", "my-learning"); return; }
     if (target === "connect") { openNavigationOSArea("connect", "home"); return; }
@@ -11282,6 +11333,7 @@ return () => window.clearInterval(timer);
     setProfileForm({full_name: currentUser.full_name || currentUser.name || "", email: currentUser.email || "", phone: currentUser.phone || "", public_username: currentUser.public_username || currentUser.username || ""});
   };
 
+  if (import.meta.env.VITE_ZEN_PROBE) window.__zenProbe = { openArea: openNavigationOSArea, openAccount: openHowdiAccount, openApplication: openHowdiApplication, openRole: openRoleDestination, openSearch: navigateGlobalSearchResult }; // ZEN-Z1 route-crawler seam: build-time flag only, dead code in every normal build
   const loadMyV8Profile = async () => {
     if (!currentUser) return;
     try {
@@ -13047,7 +13099,7 @@ const removeNotification = async (notificationId) => {
     :navigationOSArea==="learn"?"learn"
     :navigationOSArea==="move"?"move"
     :navigationOSArea==="myhowdi"?"profile"
-    :navigationOSArea==="spark"?"spark"
+    :navigationOSArea==="spark"?(/^H\d/.test(String(zenNav?.area==="spark"?zenNav.screen||"":""))?"hpay":"spark")
     :navigationOSArea==="roles"?(/^BZ/.test(String(zenNav?.area==="roles"?zenNav.screen||"BZ":""))?"shop":""):"";
   useEffect(()=>{
     window.__howdiActiveDestination=howdiActiveDestination;
@@ -13566,10 +13618,10 @@ const removeNotification = async (notificationId) => {
                 className="howdi-global-hpay howdi-global-cart-context"
                 style={{order: 40}}
                 title="Shop Cart"
-                aria-label={`Shop Cart${cart.length ? `, ${cart.length} item${cart.length === 1 ? "" : "s"}` : ""}`}
+                aria-label={`Shop Cart${(ZEN_ON ? zenBagItems : cart.length) ? `, ${ZEN_ON ? zenBagItems : cart.length} item${(ZEN_ON ? zenBagItems : cart.length) === 1 ? "" : "s"}` : ""}`}
                 onClick={() => openNavigationOSArea("shop", "cart")}
               >
-                <span><HowdiIcon name="cart" size={13} /></span><b>Cart</b>{cart.length > 0 && <em>{cart.length}</em>}
+                <span><HowdiIcon name="cart" size={13} /></span><b>Cart</b>{(ZEN_ON ? zenBagItems : cart.length) > 0 && <em>{ZEN_ON ? zenBagItems : cart.length}</em>}
               </button>
             )}
 
@@ -13695,7 +13747,7 @@ const removeNotification = async (notificationId) => {
         </div>
       )}
 
-      {notificationOpen && currentUser && (
+      {!ZEN_ON && notificationOpen && currentUser && (
         <div id="howdi-notification-panel" data-howdi-header-panel role="region" aria-label="Notifications" style={{ position: "fixed", top: "calc(var(--howdi-header-bottom) + 10px)", right: "24px", zIndex: 9001, width: "370px", maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100dvh - var(--howdi-header-bottom) - 24px)", overflowY: "auto", background: "#fff", border: "1px solid #dbe3dc", borderRadius: "18px", boxShadow: "0 20px 50px rgba(15,23,42,.18)" }}>
           <HowdiNotificationCenter items={howdiNcItems} filter={howdiNcFilter} onFilter={setHowdiNcFilter} onOpen={howdiNcOpen} onMarkOne={howdiNcMarkOne} onMarkAll={howdiNcMarkAll} loading={howdiNcLoading} error={howdiNcError} onRetry={loadHowdiNotifications} />
           {/* "View all notifications" removed: it reopened this same panel (dead end). The unified centre lists everything. */}
@@ -13767,7 +13819,7 @@ const removeNotification = async (notificationId) => {
         `}</style>
       )}
 
-      {accountMenuOpen && currentUser && (
+      {!ZEN_ON && accountMenuOpen && currentUser && (
         <section className="mh-hub" data-howdi-header-panel aria-label="My HOWDI personal control hub">
           <div className="mh-head">
             <div className="mh-avatar">{profileAvatar ? <img src={profileAvatar} alt="" /> : customerDisplayName.slice(0,1).toUpperCase()}</div>
@@ -13823,7 +13875,7 @@ const removeNotification = async (notificationId) => {
         </div>
       )}
 
-      {myHowdiDrawer === "profile" && currentUser && (
+      {!ZEN_ON && myHowdiDrawer === "profile" && currentUser && (
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer" aria-label="Profile drawer">
@@ -13869,7 +13921,7 @@ const removeNotification = async (notificationId) => {
       )}
 
 
-      {myHowdiDrawer === "wishlist" && currentUser && (
+      {!ZEN_ON && myHowdiDrawer === "wishlist" && currentUser && (
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer">
@@ -13895,7 +13947,7 @@ const removeNotification = async (notificationId) => {
         </>
       )}
 
-      {myHowdiDrawer === "addresses" && currentUser && (
+      {!ZEN_ON && myHowdiDrawer === "addresses" && currentUser && (
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer">
@@ -13915,7 +13967,7 @@ const removeNotification = async (notificationId) => {
         </>
       )}
 
-      {myHowdiDrawer === "subscription" && currentUser && (
+      {!ZEN_ON && myHowdiDrawer === "subscription" && currentUser && (
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer">
@@ -13933,7 +13985,7 @@ const removeNotification = async (notificationId) => {
         </>
       )}
 
-      {myHowdiDrawer === "rewards" && currentUser && (
+      {!ZEN_ON && myHowdiDrawer === "rewards" && currentUser && (
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer">
@@ -13946,7 +13998,7 @@ const removeNotification = async (notificationId) => {
         </>
       )}
 
-      {myHowdiDrawer === "security" && currentUser && (
+      {!ZEN_ON && myHowdiDrawer === "security" && currentUser && (
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer">
@@ -13964,7 +14016,7 @@ const removeNotification = async (notificationId) => {
         </>
       )}
 
-      {myHowdiDrawer === "support" && currentUser && (
+      {!ZEN_ON && myHowdiDrawer === "support" && currentUser && (
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer">
@@ -14033,7 +14085,7 @@ const removeNotification = async (notificationId) => {
           SHOPPING CART — premium drawer
           NOTE: cart state/actions are unchanged.
       ====================================== */}
-      {cartOpen && (
+      {!ZEN_ON && cartOpen && (
         <div
           className="howdi-cart-overlay"
           style={{
@@ -14506,7 +14558,7 @@ const removeNotification = async (notificationId) => {
         </div>
       )}
 
-      {checkoutOpen && currentUser && (() => {
+      {!ZEN_ON && checkoutOpen && currentUser && (() => {
         // Approved V8__08 checkout: Delivery Address → Order & Payment (no separate Review screen). Prices, delivery charge
         // and total come from the server quote; only operational options are selectable.
         const quoteReady = Boolean(checkoutQuote) && !checkoutQuoteBusy;
@@ -14688,7 +14740,7 @@ const removeNotification = async (notificationId) => {
       {/* ======================================
           CUSTOMER PROFILE
       ====================================== */}
-      {navigationOSArea === "myhowdi" && profileOpen && currentUser && (
+      {!ZEN_ON && navigationOSArea === "myhowdi" && profileOpen && currentUser && (
         <>
         <style>{`
           .howdi-myhowdi-route-workspace {
@@ -18435,7 +18487,7 @@ const removeNotification = async (notificationId) => {
               onOpenProfile={(h)=>{openNavigationOSArea("connect","home");openConnectPublicProfile({public_username:String(h||"")});}} onOpenClassic={()=>openNavigationOSArea("works","classic")} />
           </V8UiProvider>
         )}
-        {navigationOSArea==="works"&&worksExperienceTab==="classic"&&(
+        {navigationOSArea==="works"&&worksExperienceTab==="classic"&&!zenWork&&(
           <div className="howdi-os-workspace howdi-os-works" aria-label="HOWDI Works">
             <div className="howdi-works-experience-stage">
           <div className="howdi-works-shell" id="howdi-works-experience">
@@ -18985,7 +19037,7 @@ const removeNotification = async (notificationId) => {
         )}
 
 
-        {worksProfileOpen&&<div className="works-profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setWorksProfileOpen(false)}}>
+        {!ZEN_ON&&worksProfileOpen&&<div className="works-profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setWorksProfileOpen(false)}}>
           <section className="works-profile-modal" role="dialog" aria-modal="true" aria-label="HOWDI Worker profile">
             <button className="works-profile-close" type="button" onClick={()=>setWorksProfileOpen(false)}>×</button>
             {worksProfileLoading&&<div className="works-profile-loading">Loading verified worker profile…</div>}
@@ -19011,7 +19063,7 @@ const removeNotification = async (notificationId) => {
           </section>
         </div>}
 
-        {worksBookingOpen&&<div className="works-booking-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!worksBookingSubmitting)setWorksBookingOpen(false)}}>
+        {!ZEN_ON&&worksBookingOpen&&<div className="works-booking-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!worksBookingSubmitting)setWorksBookingOpen(false)}}>
           <section className="works-booking-modal" role="dialog" aria-modal="true" aria-label="Book HOWDI worker">
             <button className="works-booking-close" type="button" disabled={worksBookingSubmitting} onClick={()=>setWorksBookingOpen(false)}>×</button>
 
@@ -19074,7 +19126,7 @@ const removeNotification = async (notificationId) => {
         <section
           className="section shop-section howdi-shop-v2"
           id="shop"
-          data-navigation-os={navigationOSArea==="shop"?"active":"inactive"}
+          data-navigation-os={navigationOSArea==="shop"&&!zenShop?"active":"inactive"} /* ZEN-Z1: under Zen the old Shop page is "inactive" (CSS hides it for good; an inline display:none lost to the active-pillar !important rule) */
           style={zenShop?{display:"none"}:undefined}
         >
           {shopOSView==="catalogue" && <ShopCatalogue apiBase={SHOP_API_BASE} onExit={()=>openNavigationOSArea("shop","home")} onOpenCollection={()=>openNavigationOSArea("shop","crochet")}

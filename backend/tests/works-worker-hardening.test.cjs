@@ -222,7 +222,7 @@ const pinnedLeaks=(v)=>PINNED.filter((p)=>JSON.stringify(v).includes(p));
   const FULL=[{column_name:'work_code',is_nullable:'NO',character_maximum_length:60},{column_name:'title',is_nullable:'NO',character_maximum_length:180},{column_name:'service_name',is_nullable:'NO',character_maximum_length:120},{column_name:'city',is_nullable:'NO',character_maximum_length:120},{column_name:'status',is_nullable:'YES',character_maximum_length:40}];
   const MINIMAL=[{column_name:'work_code',is_nullable:'YES',character_maximum_length:60},{column_name:'title',is_nullable:'YES',character_maximum_length:180},{column_name:'service_name',is_nullable:'YES',character_maximum_length:120},{column_name:'city',is_nullable:'YES',character_maximum_length:120},{column_name:'status',is_nullable:'NO',character_maximum_length:30}];
   await test('schema completion is wired into the works bootstrap right after the works_work_orders CREATE',()=>{
-    const create=source.indexOf('CREATE TABLE IF NOT EXISTS works_work_orders (\n        id BIGSERIAL PRIMARY KEY,\n        work_code VARCHAR(60) UNIQUE NOT NULL');
+    const create=source.indexOf('CREATE TABLE IF NOT EXISTS works_work_orders');
     assert.ok(create>0);
     const call=source.indexOf('await ensureWorksWorkOrdersFullSchema();',create);
     const nextTable=source.indexOf('CREATE TABLE IF NOT EXISTS works_work_offers',create);

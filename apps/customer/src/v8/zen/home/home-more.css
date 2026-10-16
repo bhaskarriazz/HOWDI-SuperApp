@@ -1,0 +1,57 @@
+/* Zen V2 — Home "more" screens (settings extras + growth) and the shared waiting-state kit. Uses the existing --z-* tokens only. */
+@keyframes zm-pu{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+@keyframes zm-sp{to{transform:rotate(360deg)}}
+@keyframes zm-ind{0%{margin-inline-start:-40%}100%{margin-inline-start:100%}}
+.zm-dots{display:inline-flex;gap:6px}.zm-dots i{width:9px;height:9px;border-radius:99px;background:var(--z-cobalt);animation:zm-pu 1.2s infinite}
+.zm-dots i:nth-child(2){animation-delay:.2s}.zm-dots i:nth-child(3){animation-delay:.4s}
+.zm-spin{display:inline-block;width:18px;height:18px;border:2.5px solid var(--z-tile);border-top-color:var(--z-cobalt);border-radius:99px;animation:zm-sp .9s linear infinite;flex:none}
+.zm-spin.w{border-color:rgba(255,255,255,.4);border-top-color:#fff}.zm-spin.lg{width:30px;height:30px;border-width:3.5px}
+.zm-bar{height:8px;border-radius:4px;background:var(--z-tile);overflow:hidden}.zm-bar>i{display:block;height:8px;border-radius:4px;background:var(--z-cobalt);transition:width .3s}
+.zm-bar.ind>i{width:40%;animation:zm-ind 1.4s ease-in-out infinite}.zm-bar.warn>i{background:var(--z-red)}.zm-bar.soft>i{background:var(--z-line2)}
+.zm-ring{display:block;margin:0 auto}.zm-ring text{fill:var(--z-ink);font-weight:800;font-family:inherit}
+@media (prefers-reduced-motion:reduce){.zm-dots i,.zm-spin,.zm-bar.ind>i{animation:none}}
+html[data-motion="reduced"] .zm-dots i,html[data-motion="reduced"] .zm-spin,html[data-motion="reduced"] .zm-bar.ind>i{animation:none}
+
+.zm-stack{display:grid;gap:12px}
+.zm-hero{display:grid;justify-items:center;text-align:center;gap:8px;padding:8px 8px 0}
+.zm-hero .ic{width:72px;height:72px;border-radius:22px;background:var(--z-tile);color:var(--z-ctext);display:grid;place-items:center}
+.zm-hero .ic svg{width:34px;height:34px}
+.zm-hero h2{margin:6px 0 0;font-size:24px;line-height:1.2;font-weight:800}.zm-hero p{margin:0;color:var(--z-muted);font-size:15px;line-height:1.5}
+.zm-lbl{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--z-muted);margin:6px 4px 0}
+.zm-sub{font-size:13px;color:var(--z-muted);line-height:1.5;margin:0 4px}
+.zm-grid{display:grid;grid-template-columns:1fr repeat(3,48px);align-items:center;column-gap:0}
+.zm-grid .cap{font-size:11px;font-weight:800;color:var(--z-muted);text-align:center;letter-spacing:.02em}
+.zm-grid .k{padding:10px 14px;display:flex;align-items:center;gap:12px;min-height:60px}
+.zm-grid .k b{font-size:14.5px;font-weight:700}.zm-grid .k small{display:block;font-size:12.5px;color:var(--z-muted)}
+.zm-grid .c{display:grid;place-items:center;min-height:60px}
+.zm-grid .c input{width:22px;height:22px;margin:0;accent-color:var(--z-cobalt)}
+.zm-grid .c label{display:grid;place-items:center;width:48px;height:48px;cursor:pointer}
+.zm-grid .rowline{grid-column:1/-1;border-top:1px solid var(--z-line)}
+.zm-grid .rowline:first-of-type{border-top:0}
+.zm-seg3{display:flex;background:var(--z-tile);border-radius:999px;padding:3px;flex:none}
+.zm-seg3 button{min-height:40px;min-width:64px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--z-ink2);font-size:13px;font-weight:700}
+.zm-seg3 button[aria-pressed="true"]{background:var(--z-cobalt);color:#fff}
+.zm-wrapr{flex-wrap:wrap}
+.zm-chip{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;background:var(--z-soft);color:var(--z-ctext)}
+.zm-chip.warn{background:var(--z-soft);color:var(--z-ink2)}
+.zm-up{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:start;padding:12px 14px;border-bottom:1px solid var(--z-line)}
+.zm-up:last-child{border-bottom:0}.zm-up .th{width:48px;height:48px;border-radius:12px;background:var(--z-tile);color:var(--z-ctext);display:grid;place-items:center;font-size:11px;font-weight:700}
+.zm-up b{font-size:14.5px}.zm-up small{display:block;font-size:12.5px;color:var(--z-muted)}.zm-up .err{color:var(--z-rtext)}
+.zm-today{display:grid;gap:10px;padding:16px}.zm-today h3{margin:0;font-size:19px;font-weight:800;line-height:1.3}.zm-today p{margin:0;font-size:15px;line-height:1.5;color:var(--z-ink2)}
+.zm-actions{display:flex;gap:8px}.zm-actions>*{flex:1}
+.zm-check{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 14px;border-bottom:1px solid var(--z-line)}
+.zm-check:last-child{border-bottom:0}.zm-check .n{width:28px;height:28px;border-radius:99px;background:var(--z-tile);color:var(--z-muted);display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}
+.zm-check.done .n{background:var(--z-cobalt);color:#fff}.zm-check .n svg{width:16px;height:16px}
+.zm-week{display:flex;gap:6px;align-items:flex-end;height:96px;margin-top:10px}
+.zm-week div{flex:1;text-align:center}.zm-week i{display:block;border-radius:8px 8px 4px 4px;background:var(--z-tile)}.zm-week .on i{background:var(--z-cobalt)}
+.zm-week small{font-size:11px;color:var(--z-muted)}
+.zm-two{display:flex;gap:12px}.zm-two>*{flex:1}
+.zm-sel{width:100%;min-height:48px;border-radius:14px;border:1.5px solid var(--z-line2);background:var(--z-card);color:var(--z-ink);padding:0 12px;font-size:16px;font-family:inherit}
+
+/* Accessibility extras (set on <html> by applyPrefs in howdiNewPrefs.js) */
+html[data-z-bold] .zk{font-weight:600}html[data-z-bold] .zk b,html[data-z-bold] .zk h1,html[data-z-bold] .zk h2{font-weight:800}
+html[data-z-large] .zk-btn,html[data-z-large] .zk-row,html[data-z-large] .zk-ib,html[data-z-large] .zk-seg button,html[data-z-large] .zm-seg3 button{min-height:56px}
+html[data-z-large] .zk-toggle{transform:scale(1.15)}
+html[data-z-cb] .zk-pill::before,html[data-z-cb] .zm-chip::before{content:"● ";font-size:.8em}
+html[data-z-cb] .zk-note.err::before{content:"Error: ";font-weight:800}
+.zm-grow{flex:1;min-width:0}

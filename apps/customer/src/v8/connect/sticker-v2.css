@@ -1,0 +1,52 @@
+/* HOWDI Connect — Zen v2 C17 Clip2Sticker. Values from the approved proof. */
+.cs2 { --z-cobalt: var(--v8-primary, #1f5af6); --z-ink: var(--v8-ink, #0d1a3a); --z-ink2: #22304f; --z-soft: var(--v8-primary-soft, #e8efff); --z-tile: #dbe6ff;
+  --z-page: var(--v8-bg, #f3f6fc); --z-card: var(--v8-surface, #fff); --z-line: var(--v8-line, #e1e8f4); --z-line2: #d3ddef; --z-muted: var(--v8-muted, #5a6784);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 8990; overflow-y: auto; overscroll-behavior: contain; background: var(--z-page); color: var(--z-ink); font-family: Inter, var(--v8-font, system-ui), sans-serif; }
+:root[data-theme="dark"] .cs2 { --z-ink2: #c9d5f0; --z-tile: #1c2b52; --z-line2: #2a3a63; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cs2 { --z-ink2: #c9d5f0; --z-tile: #1c2b52; --z-line2: #2a3a63; } }
+.cs2 *, .cs2 *::before, .cs2 *::after { box-sizing: border-box; }
+.cs2 button { font: inherit; color: inherit; cursor: pointer; }
+.cs2 .off { opacity: .5; }
+.cs2 .cs2-in { max-width: 600px; margin: 0 auto; padding: 4px 20px 140px; display: flex; flex-direction: column; gap: 16px; }
+.cs2 .cs2-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs2 .cs2-head .l { display: flex; align-items: center; gap: 4px; margin-left: -10px; }
+.cs2 .cs2-head h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.4px; }
+.cs2 .cs2-ib { width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--z-ink2); display: flex; align-items: center; justify-content: center; padding: 0; font-size: 24px; }
+.cs2 .cs2-pill { height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--z-line2); background: var(--z-card); font-size: 14px; font-weight: 600; color: var(--z-ink); }
+.cs2 .cs2-clip { position: relative; height: 220px; border-radius: 22px; background: var(--z-tile); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.cs2 .cs2-clip video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cs2 .cs2-cap { position: absolute; left: 12px; bottom: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(13, 26, 58, .6); color: #fff; font-size: 12px; font-weight: 600; }
+.cs2 .cs2-trim { display: flex; flex-direction: column; gap: 8px; }
+.cs2 .cs2-strip { position: relative; display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; height: 44px; }
+.cs2 .cs2-strip i { background: var(--z-tile); border-radius: 4px; }
+.cs2 .cs2-win { position: absolute; top: -2px; bottom: -2px; border: 3px solid var(--z-cobalt); border-radius: 8px; pointer-events: none; }
+.cs2 input[type="range"] { width: 100%; accent-color: var(--z-cobalt); margin: 0; }
+.cs2 .cs2-trimrow { display: flex; justify-content: space-between; font-size: 13px; color: var(--z-muted); }
+.cs2 .cs2-card { background: var(--z-card); border: 1px solid var(--z-line); border-radius: 18px; padding: 16px; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: center; }
+.cs2 .cs2-ring { position: relative; width: 104px; height: 104px; border-radius: 99px; background: var(--z-tile); border: 2px solid var(--z-line2); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.cs2 .cs2-ring video { width: 100%; height: 100%; object-fit: cover; }
+.cs2 .cs2-ring b { position: absolute; left: 6px; right: 6px; bottom: 14px; text-align: center; color: #fff; font-size: 14px; font-weight: 800; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs2 .cs2-opts { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cs2 .cs2-opts label { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; cursor: pointer; }
+.cs2 .cs2-opts small { font-size: 11px; font-weight: 500; color: var(--z-muted); }
+.cs2 input[type="checkbox"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cs2 .cs2-cb { width: 22px; height: 22px; border-radius: 6px; border: 1.8px solid var(--z-line2); background: var(--z-card); flex: none; display: flex; align-items: center; justify-content: center; }
+.cs2 input:checked + .cs2-cb { background: var(--z-cobalt); border-color: var(--z-cobalt); }
+.cs2 input:checked + .cs2-cb::after { content: ""; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.cs2 input:focus-visible + .cs2-cb { outline: 2px solid var(--z-cobalt); outline-offset: 2px; }
+.cs2 .cs2-txt { height: 38px; border-radius: 10px; border: 1px solid var(--z-line2); background: var(--z-card); color: var(--z-ink); padding: 0 12px; font: 500 14px Inter, system-ui; min-width: 0; }
+.cs2 .cs2-org h2 { margin: 0 0 8px; font-size: 18px; font-weight: 800; }
+.cs2 .cs2-muted { margin: 0; font-size: 13px; line-height: 1.45; color: var(--z-muted); }
+.cs2 .cs2-empty { margin: 0; padding: 16px; border-radius: 16px; background: var(--z-card); border: 1px dashed var(--z-line2); font-size: 14px; line-height: 1.45; color: var(--z-muted); }
+.cs2 .cs2-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--z-soft); color: var(--z-ink2); font-size: 13px; }
+.cs2 .cs2-cta { height: 52px; border: 0; border-radius: 16px; background: var(--z-cobalt); color: #fff; font-size: 16px; font-weight: 700; }
+.cs2.cs2-bg { position: fixed; inset: 0; top: 0; bottom: 0; overflow: visible; z-index: 2147481200; background: rgba(13, 26, 58, .42); display: flex; align-items: flex-end; justify-content: center; }
+.cs2.cs2-bg .cs2-sheet { width: 100%; max-width: 560px; max-height: 80vh; overflow-y: auto; background: var(--z-card); border-radius: 28px 28px 0 0; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 4px; }
+@media (min-width: 700px) { .cs2.cs2-bg { align-items: center; } .cs2.cs2-bg .cs2-sheet { border-radius: 28px; } }
+.cs2 .cs2-sh { display: flex; justify-content: space-between; align-items: center; font-size: 20px; font-weight: 800; }
+.cs2 .cs2-pick { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 52px; border: 0; border-bottom: 1px solid var(--z-line); background: transparent; text-align: left; font-size: 15px; font-weight: 600; color: var(--z-ink); }
+.cs2 .cs2-pick small { font-size: 12px; color: var(--z-muted); }
+
+.cs2 .cs2-opts label.off { flex-wrap: wrap; row-gap: 0; }
+.cs2 .cs2-opts label.off small { flex-basis: 100%; margin-left: 32px; }
+.cs2 .cs2-txt:focus { outline: 2px solid var(--z-cobalt); outline-offset: 1px; }

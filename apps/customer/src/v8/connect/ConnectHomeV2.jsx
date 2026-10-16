@@ -1,0 +1,386 @@
+// HOWDI Connect — Home, Zen v2 C01 (founder-approved ZEN-V2-GALLERY-20261012, Design canvas project/C01-Connect-Home.dc.html)
+// and Post, C02 (project/C02-Connect-Post.dc.html). Stories open the approved C03 viewer (Journey, shared with C19).
+//
+// Real API only (no sample cards, no mock counts):
+//   stories ........ GET /api/connect/stories (audience-checked by the server) · grouped by author; "seen" rings are remembered on this device
+//                    (the server has no viewed flag on this route — Codex F-S1)
+//   groups ring .... GET /api/connect/groups-channels?type=GROUP (joined) → opens the group chat (C12)
+//   feed ........... GET /api/connect/feed (viewer-scoped: audience, subscribers, blocks, private profiles)
+//                    For you = the feed · Following = posts whose author you follow · Nearby = posts tagged with your service area
+//   cheer .......... POST /api/connect/posts/:id/reaction (toggle) · save: POST …/save · share: POST …/share {channel}
+//   comments ....... GET/POST /api/connect/posts/:id/comments {content}
+//   follow ......... POST /api/connect/profile/username/:u/follow (toggle)
+// "Buy this piece" is shown only when the post carries a HOWDI product link (resource_url → /shop/product/:id) — never guessed.
+// Not drawn because no backend exists: comment role badges (F-C1), post author profession · area on feed rows (F-A1),
+// video duration from the server (read from the loaded file instead).
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Journey } from "./ProfileV2.jsx";
+import { PromptsHub, PromptCreate, MutedSheet, PI } from "./PromptsV2.jsx";
+import { loadMuted, setMuted, syncMute, pullMuted } from "./prompts.js";
+import "./prompts-v2.css";
+import StoryCreateV2 from "./StoryCreateV2.jsx";
+import { PostBar } from "./PostActions.jsx";
+import "./connect-home-v2.css";
+
+const PRODUCT_RE = /\/shop\/product\/(\d+)\/?$/;
+const I = {
+  plus: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>,
+  plusS: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>,
+  group: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M15.5 5.2a3.2 3.2 0 0 1 0 6.4"/><path d="M17.5 14.2c2 .6 3.5 2.4 3.5 5.3"/></svg>,
+  heart: (f) => <svg width="20" height="20" viewBox="0 0 24 24" fill={f ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>,
+  comment: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/></svg>,
+  share: <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 13v6h16v-6"/><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/></svg>,
+  save: (f) => <svg width="21" height="21" viewBox="0 0 24 24" fill={f ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>,
+  bag: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>,
+  play: <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>,
+  back: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>,
+  up: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>,
+  upS: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>,
+  refresh: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>,
+  send: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>,
+};
+const first = (s) => String(s || "").trim().split(/\s+/)[0] || "";
+const initial = (s) => (String(s || "H").trim()[0] || "H").toUpperCase();
+const isImg = (s) => /^(data:image\/|https?:\/\/)/.test(String(s || ""));
+const ago = (t) => { const m = Math.max(1, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const seenKey = (u) => `howdi.stories.seen.${u || "guest"}`;
+const readSeen = (u) => { try { return new Set(JSON.parse(localStorage.getItem(seenKey(u)) || "[]")); } catch { return new Set(); } };
+const writeSeen = (u, set) => { try { localStorage.setItem(seenKey(u), JSON.stringify([...set].slice(-300))); } catch { /* per-device convenience only */ } };
+
+function Media({ post, compact }) { // image or video from the post's own media (data URL / URL); video shows the C01 play + duration badge
+  const [dur, setDur] = useState(0);
+  const m = post.media_data; if (!m) return null;
+  if (String(post.media_type || "").startsWith("video/")) return (
+    <span className={`ch-media${compact ? " sm" : ""}`}>
+      <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => Number.isFinite(e.target.duration) && setDur(e.target.duration)} />
+      {dur > 0 && <span className="ch-dur">{I.play}{mmss(dur)}</span>}
+    </span>);
+  return isImg(m) ? <span className={`ch-media${compact ? " sm" : ""}`}><img src={m} alt="" loading="lazy" /></span> : null;
+}
+
+// Quote / Repost rows (Codex contract 16 Oct 2026): post_type QUOTE|REPOST + parent_post_id; `source_post` is present only while the original is still visible.
+function SourcePost({ post, onOpen }) {
+  const t = String(post.post_type || "").toUpperCase(); if (t !== "QUOTE" && t !== "REPOST") return null;
+  const sp = post.source_post;
+  return (<div className="ch-src" role="group" aria-label={t === "QUOTE" ? "Quoted post" : "Reposted post"}>
+    <span className="ch-src-k">{t === "QUOTE" ? "Quoted post" : "Reposted"}</span>
+    {sp ? (<div className="ch-src-b"><b>{sp.full_name || "HOWDI member"}</b>{sp.public_username ? <small> @{sp.public_username}</small> : null}
+      {sp.content ? <p className="ch-text">{sp.content}</p> : null}<Media post={sp} compact /></div>)
+      : <div className="ch-src-b"><small>The original post isn't available.</small></div>}
+  </div>);
+}
+
+// feed rows carry no profession / area (Codex F-A1), so each distinct author's public profile is read once and cached
+const authorCache = new Map();
+function useAuthorInfo(api, handle) {
+  const [info, setInfo] = useState(() => authorCache.get(handle) || null);
+  useEffect(() => { if (!handle || authorCache.has(handle)) { setInfo(authorCache.get(handle) || null); return undefined; } let live = true;
+    const pending = authorCache.get(`p:${handle}`) || api(`/api/connect/public-profile/username/${encodeURIComponent(handle)}`).then((d) => { const v = { profession: d.profile?.profession_title || d.profile?.headline || "", area: d.profile?.service_area || "" }; authorCache.set(handle, v); return v; }).catch(() => { authorCache.set(handle, {}); return {}; });
+    authorCache.set(`p:${handle}`, pending); pending.then((v) => live && setInfo(v)); return () => { live = false; }; }, [api, handle]);
+  return info || {};
+}
+function Author({ p, onOpen, api }) {
+  const a = useAuthorInfo(api, p.public_username);
+  return (
+    <button type="button" className="ch-author" onClick={() => p.public_username && onOpen?.(p.public_username)}>
+      <span className="ch-ava">{isImg(p.profile_image) ? <img src={p.profile_image} alt="" /> : initial(p.full_name || p.public_username)}</span>
+      <span className="g"><b>{first(p.full_name) || `@${p.public_username}`}</b><small>{[a.profession || (p.public_username ? `@${p.public_username}` : ""), p.location_name || p.local_city || a.area || "", ago(p.created_at)].filter(Boolean).join(" · ")}</small></span>
+    </button>);
+}
+
+export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}), user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
+  const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
+  const api = useCallback(async (path, opts = {}) => {
+    const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
+    const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
+  }, [apiBase]);
+  const [tab, setTab] = useState("foryou");
+  const [posts, setPosts] = useState(null); const [stories, setStories] = useState([]); const [groups, setGroups] = useState([]);
+  const [convs, setConvs] = useState([]); const [suggest, setSuggest] = useState([]); const [live, setLive] = useState([]); // X02 desktop rail
+  const [err, setErr] = useState(""); const [toast, setToast] = useState("");
+  const [view, setView] = useState(null); // {kind:"journey", items, name, area} | {kind:"post", post}
+  const [seen, setSeen] = useState(() => readSeen(me?.public_username));
+  const [hub, setHub] = useState(null); const [creating, setCreating] = useState(false); const [mutedOpen, setMutedOpen] = useState(false);
+  const [muted, setMutedList] = useState(() => loadMuted(me?.public_username));
+  useEffect(() => { if (user) pullMuted(api, me?.public_username).then((l) => { if (l) setMutedList(loadMuted(me?.public_username)); }); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (openStoryKey && user) setView({ kind: "story-create" }); }, [openStoryKey, user]); // C14 "Story" chip → C04
+  // C01 sits under the approved shell header AND the Connect section strip (home keeps the strip; sub-pages hide it)
+  // the page starts at the header box (so its background sits behind the strip's transparent padding) and pads down past the strip
+  const [top, setTop] = useState(0); const [pad, setPad] = useState(0);
+  useEffect(() => { const m = () => { const hd = document.querySelector("header.header"); if (!hd) { setTop(0); setPad(0); return; } const hb = hd.getBoundingClientRect().bottom;
+      const kids = [...hd.querySelectorAll("*")].map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < 90 && r.width > 40 && r.bottom <= hb + 60);
+      const low = Math.round(Math.max(hb, ...kids.map((r) => r.bottom))); setTop(Math.round(hb)); setPad(Math.max(0, low - Math.round(hb))); }; m(); const t = setTimeout(m, 400); window.addEventListener("resize", m); return () => { clearTimeout(t); window.removeEventListener("resize", m); }; }, []);
+  // CONNECT-FEED-REFRESH-001 (founder-approved FR01–FR05): the feed is fetched by ONE single-flight request at a time and MERGED by post id
+  // (the list is never wholesale-replaced under the reader, so post DOM — incl. any video and its position — is kept).
+  // Pull / Refresh / Retry insert new posts at the top; the 30 s poll only CHECKS and shows the "N new posts" pill.
+  // Codex contract 16 Oct 2026 (GET /api/connect/feed?tab=for_you|following&limit&cursor&since): Following is filtered by the SERVER (own list, Bearer session),
+  // `cursor` loads older rows, `since=<ISO>` returns only strictly newer rows (used by the 30 s check). There is no newer_count: the pill count is the number
+  // of genuinely new ids. Pull / Refresh re-read the first page and merge (so counts of posts already on screen update). Nearby is still a device filter
+  // of For you (no server contract). Not yet exercised against a live server (Codex: PostgreSQL/HTTP verification pending).
+  const postsRef = useRef(null); postsRef.current = posts;
+  const flight = useRef(new Map()); const [pending, setPending] = useState([]); const [refresh, setRefresh] = useState({ state: "idle", msg: "" }); // idle | busy | failed
+  const [live2, setLive2] = useState(""); // aria-live text
+  const [fy, setFy] = useState({ next: null, more: false, busy: false }); // For you paging
+  const [fol, setFol] = useState({ posts: null, next: null, more: false, busy: false, err: "" }); // Following list (server-filtered)
+  const folRef = useRef(null); folRef.current = fol.posts;
+  // Feed cursor v2 (16 Oct 2026): a first-page response carries an exact refresh watermark (refresh_since + refresh_since_id, microsecond-precise). When the server sends it the
+  // 30 s check uses it (no repeats, nothing missed); an older server without it falls back to the millisecond time of the newest row (repeats possible, de-duplicated by id).
+  const wmRef = useRef({ for_you: null, following: null });
+  const newest = (list) => { let m = 0; for (const p of list || []) { const t = Date.parse(p.scheduled_for || p.created_at || ""); if (Number.isFinite(t) && t > m) m = t; } return m ? new Date(m).toISOString() : ""; };
+  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  const merge = (cur, incoming) => { const byId = new Map((cur || []).map((p) => [p.id, p])); const out = []; const seenIds = new Set();
+    for (const p of incoming) { if (seenIds.has(p.id)) continue; seenIds.add(p.id); out.push(byId.has(p.id) ? { ...byId.get(p.id), ...p } : p); }
+    for (const p of cur || []) if (!seenIds.has(p.id)) out.push(p); // keep what the reader already has (dedupe by id)
+    return out; };
+  const fetchFeed = useCallback((o = {}) => { const q = new URLSearchParams({ tab: o.tab === "following" ? "following" : "for_you", limit: "50" }); if (o.cursor) q.set("cursor", o.cursor); if (o.since) q.set("since", o.since); if (o.since && o.sinceId) q.set("since_id", String(o.sinceId));
+    const key = q.toString(); const m = flight.current; if (m.has(key)) return m.get(key); // single-flight per query: concurrent pulls/polls share one request
+    const f = api(`/api/connect/feed?${key}`).then((d) => { if (!o.cursor && !o.since && d.refresh_since && d.refresh_since_id) wmRef.current[o.tab === "following" ? "following" : "for_you"] = { t: d.refresh_since, id: d.refresh_since_id }; return { posts: d.posts || [], next: d.next_cursor || null, more: Boolean(d.has_more) }; }).finally(() => { m.delete(key); }); m.set(key, f); return f; }, [api]);
+  const loadFollowing = useCallback(async () => { if (!user) { setFol({ posts: [], next: null, more: false, busy: false, err: "login" }); return; }
+    setFol((f) => ({ ...f, busy: true, err: "" }));
+    try { const d = await fetchFeed({ tab: "following" }); setFol({ posts: d.posts, next: d.next, more: d.more, busy: false, err: "" }); }
+    catch (e) { setFol((f) => ({ ...f, posts: f.posts || [], busy: false, err: e.status === 401 ? "login" : (e.message || "Couldn't load Following.") })); } }, [fetchFeed, user]);
+  useEffect(() => { if (tab === "following" && fol.posts === null && !fol.busy) loadFollowing(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPending([]); }, [tab]);
+  const loadOlder = useCallback(async () => { const f = tab === "following"; const cur = f ? fol : fy; if (!cur.next || cur.busy) return;
+    (f ? setFol : setFy)((x) => ({ ...x, busy: true }));
+    try { const d = await fetchFeed({ tab: f ? "following" : "for_you", cursor: cur.next });
+      if (f) { setFol((x) => ({ ...x, posts: merge(x.posts, [...(x.posts || []), ...d.posts]), next: d.next, more: d.more, busy: false })); }
+      else { setPosts((c) => merge(c, [...(c || []), ...d.posts])); setFy({ next: d.next, more: d.more, busy: false }); }
+    } catch { (f ? setFol : setFy)((x) => ({ ...x, busy: false })); setToast("Couldn't load older posts. Try again."); } }, [tab, fol, fy, fetchFeed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refreshFeed = useCallback(async (why = "pull") => {
+    if (refresh.state === "busy") return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { setOffline(true); setLive2("You're offline. Showing what you already had."); return; }
+    setRefresh({ state: "busy", msg: "" }); setLive2("Refreshing your feed");
+    try { const f = tab === "following"; const d = await fetchFeed({ tab: f ? "following" : "for_you" }); const incoming = d.posts; const have = new Set(((f ? folRef.current : postsRef.current) || []).map((p) => p.id)); const fresh = incoming.filter((p) => !have.has(p.id));
+      if (f) setFol((x) => ({ ...x, posts: merge(x.posts, incoming), err: "", ...(x.posts === null ? { next: d.next, more: d.more } : {}) })); else { setPosts((cur) => merge(cur, incoming)); setFy((x) => (postsRef.current === null ? { next: d.next, more: d.more, busy: false } : x)); }
+      setPending([]); setErr("");
+      setRefresh({ state: "idle", msg: fresh.length ? `${fresh.length} new post${fresh.length === 1 ? "" : "s"}` : "You're all caught up" });
+      setLive2(fresh.length ? `${fresh.length} new post${fresh.length === 1 ? "" : "s"} loaded` : "You're all caught up");
+    } catch (e) { setRefresh({ state: "failed", msg: "" }); setLive2("Couldn't refresh. Showing what you already had."); }
+    void why; }, [fetchFeed, refresh.state, tab]);
+  const checkNew = useCallback(async () => { if (typeof document !== "undefined" && document.hidden) return; if (flight.current.size) return; // single-flight: a refresh or page load already in flight covers this poll
+    try { const f = tab === "following"; const cur = f ? folRef.current : postsRef.current; if (cur === null) return; const wm = wmRef.current[f ? "following" : "for_you"]; const since = wm ? wm.t : newest(cur);
+      const incoming = (await fetchFeed({ tab: f ? "following" : "for_you", ...(since ? { since } : {}), ...(wm ? { sinceId: wm.id } : {}) })).posts; const have = new Set(cur.map((p) => p.id)); const fresh = incoming.filter((p) => !have.has(p.id));
+      setPending(fresh); if (fresh.length) setLive2(`${fresh.length} new post${fresh.length === 1 ? "" : "s"} available`); } catch { /* the check is silent; Retry lives on explicit refresh */ } }, [fetchFeed, tab]);
+  const load = useCallback(async () => {
+    try { const d = await fetchFeed({ tab: "for_you" }); setPosts((cur) => (cur === null ? d.posts : merge(cur, d.posts))); setFy((x) => ({ ...x, next: d.next, more: d.more })); setErr(""); } catch (e) { setErr(e.message); setPosts((p) => p || []); }
+    loadSide(); }, [fetchFeed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadSide = useCallback(() => {
+    api("/api/connect/stories").then((d) => setStories(d.stories || [])).catch(() => setStories([]));
+    if (user) api("/api/connect/groups-channels?type=GROUP").then((d) => { const all = d.spaces || []; setGroups(all.filter((g) => g.joined)); setSuggest(all.filter((g) => !g.joined && g.privacy === "PUBLIC").slice(0, 3)); }).catch(() => { setGroups([]); setSuggest([]); });
+    if (user) api("/api/connect/conversations").then((d) => setConvs((d.conversations || []).slice(0, 2))).catch(() => setConvs([]));
+    api("/api/connect/live-discovery").then((d) => setLive((d.rooms || []).filter((r) => String(r.session_status || "").toUpperCase() === "LIVE").slice(0, 1))).catch(() => setLive([]));
+  }, [api, user]);
+  // first load once; every 30 s: side panels refresh as before, the feed is only CHECKED (no replacement under the reader)
+  useEffect(() => { load(); const t = setInterval(() => { loadSide(); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, checkNew]);
+  // offline: keep the feed, say so, and refresh once the connection is back
+  const refreshRef = useRef(null); refreshRef.current = refreshFeed;
+  useEffect(() => { const off = () => setOffline(true); const on = () => { setOffline(false); refreshRef.current?.("online"); };
+    window.addEventListener("offline", off); window.addEventListener("online", on); return () => { window.removeEventListener("offline", off); window.removeEventListener("online", on); }; }, []);
+  useEffect(() => { if (!refresh.msg) return undefined; const t = setTimeout(() => setRefresh((r) => (r.state === "idle" ? { ...r, msg: "" } : r)), 2600); return () => clearTimeout(t); }, [refresh.msg]);
+  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2600); return () => clearTimeout(t); }, [toast]);
+
+  // stories grouped by author (oldest first inside a ring); your own first
+  const rings = useMemo(() => { const m = new Map();
+    for (const s of [...stories].filter((x) => !muted.some((m) => m.handle === x.public_username)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) { const k = s.public_username || `u${s.full_name}`; if (!m.has(k)) m.set(k, { key: k, name: s.full_name, handle: s.public_username, mine: Boolean(s.mine), items: [] }); m.get(k).items.push(s); }
+    const list = [...m.values()].map((r) => ({ ...r, unseen: r.items.some((s) => !seen.has(String(s.id))) }));
+    return [...list.filter((r) => r.mine), ...list.filter((r) => !r.mine).sort((a, b) => Number(b.unseen) - Number(a.unseen))]; }, [stories, seen, muted]);
+  const openRing = (r) => { setView({ kind: "journey", items: r.items, name: r.name, area: r.items[0]?.service_area || "" });
+    const next = new Set(seen); r.items.forEach((s) => next.add(String(s.id))); setSeen(next); writeSeen(me?.public_username, next); };
+
+  // scroll container = this page (.ch). Per-tab scroll memory; ↑ after about one screen; pull-to-refresh at the very top.
+  const rootRef = useRef(null); const scrollMem = useRef({}); const [showUp, setShowUp] = useState(false); const [fab, setFab] = useState(null); const [pull, setPull] = useState(0);
+  const switchTab = (k) => { if (k === tab) return; scrollMem.current[tab] = rootRef.current?.scrollTop || 0; setTab(k); };
+  useLayoutEffect(() => { const el = rootRef.current; if (el) el.scrollTop = scrollMem.current[tab] || 0; }, [tab]);
+  const placeFab = useCallback(() => { // FR03: 12 px above the dock; phones/tablets at the right edge (action rows are left-aligned), desktop in the gutter
+    const dock = document.querySelector(".howdi-dock-v2")?.getBoundingClientRect(); const col = rootRef.current?.querySelector(".ch-in")?.getBoundingClientRect(); const size = 44;
+    const bottom = dock && dock.height ? Math.max(16, Math.round(window.innerHeight - dock.top + 12)) : 24;
+    const right = window.innerWidth >= 700 && col ? Math.max(12, Math.round(window.innerWidth - col.right - size - 16)) : 12; setFab({ bottom, right }); }, []);
+  // "never obstructs a control": while a control (Follow, Cheer/Comment, menu, video controls, rail buttons…) passes under the ↑ it steps aside (hidden, not
+  // tappable). A control counts as obstructed when the ↑ would cover ≥20% of it or its centre; large tap surfaces (the post body, the author row) only
+  // lose an empty corner and stay usable, so the ↑ does not hide for them.
+  const [fabOff, setFabOff] = useState(false); const coverRaf = useRef(0);
+  const checkCover = useCallback(() => { cancelAnimationFrame(coverRaf.current); coverRaf.current = requestAnimationFrame(() => { const root = rootRef.current; const f = root?.querySelector(".ch-up"); if (!f) return; const r = f.getBoundingClientRect();
+    const hit = [...root.querySelectorAll("button, a[href], video, input, select, textarea, [role=button], [role=link], [role=tab]")].some((e) => { if (e === f || f.contains(e)) return false; const q = e.getBoundingClientRect(); if (!(q.width > 0 && q.height > 0)) return false;
+      const ix = Math.min(q.right, r.right + 4) - Math.max(q.left, r.left - 4), iy = Math.min(q.bottom, r.bottom + 4) - Math.max(q.top, r.top - 4); if (ix <= 0 || iy <= 0) return false;
+      const cx = q.left + q.width / 2, cy = q.top + q.height / 2; return ix * iy >= 0.2 * q.width * q.height || (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4); });
+    setFabOff(hit); }); }, []);
+  const onScroll = () => { const el = rootRef.current; if (!el) return; const on = el.scrollTop > el.clientHeight * 0.8; if (on !== showUp) { setShowUp(on); if (on) placeFab(); } if (on) checkCover(); };
+  useEffect(() => { if (showUp && fab) checkCover(); }, [showUp, fab, checkCover]);
+  useEffect(() => { window.addEventListener("resize", placeFab); return () => window.removeEventListener("resize", placeFab); }, [placeFab]);
+  // the shell's header/sub-nav can overlap the top of .ch (desktop); keep the sticky "N new posts" pill below it (measured; shell untouched)
+  const [stick, setStick] = useState(8);
+  useEffect(() => { if (!pending.length) return undefined; const m = () => { const ch = rootRef.current?.getBoundingClientRect(); const hd = document.querySelector("header.header");
+      const bottom = hd ? Math.max(0, ...[hd, ...hd.children].map((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && getComputedStyle(e).visibility !== "hidden" ? r.bottom : 0; })) : 0; // header + its sub-nav row
+      setStick(8 + (ch ? Math.max(0, Math.round(bottom - ch.top)) : 0)); };
+    m(); window.addEventListener("resize", m); return () => window.removeEventListener("resize", m); }, [pending.length]);
+  const toTop = () => { const el = rootRef.current; if (!el) return;
+    // React restores the scroll offset of a focused element's scroll parents on every commit, which cancels a smooth scroll in flight (the ↑ is re-rendered while it scrolls) → release focus first; it moves to the heading afterwards
+    if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); window.setTimeout(() => el.querySelector(".ch-h1")?.focus({ preventScroll: true }), reduce ? 0 : 450); };
+  const showPending = () => { if (pending.length) { if (tab === "following") setFol((x) => ({ ...x, posts: merge(x.posts, [...pending, ...(x.posts || [])]) })); else setPosts((cur) => merge(cur, [...pending, ...(cur || [])])); } setPending([]); toTop(); };
+  const touch = useRef(null);
+  const onTouchStart = (e) => { const el = rootRef.current; touch.current = el && el.scrollTop <= 0 && view === null && !hub && !creating && !mutedOpen ? e.touches[0].clientY : null; };
+  const onTouchMove = (e) => { if (touch.current === null) return; const dy = e.touches[0].clientY - touch.current; if (dy <= 0) { setPull(0); return; } setPull(Math.min(96, Math.round(dy * 0.5))); };
+  const onTouchEnd = () => { if (touch.current === null) return; touch.current = null; const go = pull >= 64; setPull(0); if (go) refreshFeed("pull"); };
+  useEffect(() => { const k = (e) => { if (e.key !== "r" && e.key !== "R") return; if (e.metaKey || e.ctrlKey || e.altKey || view || hub || creating || mutedOpen) return;
+      const t = e.target; if (!rootRef.current?.contains(t) || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) return; e.preventDefault(); refreshFeed("key"); };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [refreshFeed, view, hub, creating, mutedOpen]);
+  const myArea = String(me?.service_area || "").trim().toLowerCase();
+  const shown = useMemo(() => { const all = posts || [];
+    if (tab === "following") return fol.posts || [];
+    if (tab === "nearby") return myArea ? all.filter((p) => [p.location_name, p.local_city].some((x) => String(x || "").trim().toLowerCase() === myArea)) : [];
+    return all; }, [posts, fol.posts, tab, myArea]);
+
+  const patch = (id, fn) => { setPosts((ps) => (ps || []).map((p) => (p.id === id ? fn(p) : p))); setFol((f) => (f.posts ? { ...f, posts: f.posts.map((p) => (p.id === id ? fn(p) : p)) } : f)); };
+  const cheer = async (p) => { if (!user) { onRequireLogin?.(); return; }
+    try { const d = await api(`/api/connect/posts/${p.id}/reaction`, { method: "POST", body: "{}" }); patch(p.id, (x) => ({ ...x, reacted_by_viewer: Boolean(d.reacted), reaction_count: Number(d.reaction_count ?? (x.reaction_count + (d.reacted ? 1 : -1))) })); }
+    catch (e) { setToast(e.message); } };
+  const save = async (p) => { if (!user) { onRequireLogin?.(); return; }
+    try { const d = await api(`/api/connect/posts/${p.id}/save`, { method: "POST", body: "{}" }); patch(p.id, (x) => ({ ...x, saved_by_viewer: d.saved !== undefined ? Boolean(d.saved) : !x.saved_by_viewer })); setToast(d.saved === false ? "Removed from saved" : "Saved"); }
+    catch (e) { setToast(e.message); } };
+  const share = async (p) => { const url = `${window.location.origin}/posts/${p.id}`;
+    if (user) api(`/api/connect/posts/${p.id}/share`, { method: "POST", body: JSON.stringify({ channel: navigator.share ? "native" : "copy" }) }).catch(() => {});
+    if (navigator.share) { navigator.share({ title: "HOWDI", text: p.content || "", url }).catch(() => {}); return; }
+    try { await navigator.clipboard.writeText(url); setToast("Link copied"); } catch { setToast(url); } };
+  const follow = async (p) => { if (!user) { onRequireLogin?.(); return; }
+    try { const d = await api(`/api/connect/profile/username/${encodeURIComponent(p.public_username)}/follow`, { method: "POST" }); setPosts((ps) => (ps || []).map((x) => (x.public_username === p.public_username ? { ...x, author_followed_by_viewer: Boolean(d.following) } : x))); setToast(d.requested ? "Follow request sent" : d.following ? `You're following ${first(p.full_name)}` : "Unfollowed"); }
+    catch (e) { setToast(e.message); } };
+  const productOf = (p) => (String(p.resource_url || "").match(PRODUCT_RE) || [])[1];
+
+  const chips = [["Vibe", onOpenVibe], ["Live", onOpenLive], ["Spaces", onOpenSpaces], ["Articles", onOpenArticles], ["Hype & Tips", onOpenVibe], ...(user && onOpenCreator ? [["Creator", onOpenCreator]] : [])];
+  const joinGroup = async (g) => { if (!user) { onRequireLogin?.(); return; } try { const d = await api(`/api/connect/groups-channels/${g.id}/join`, { method: "POST", body: "{}" }); setToast(d.message || "Joined"); load(); } catch (e) { setToast(e.message); } };
+  // X02 Connect desktop (project/X02-Connect-Desktop.dc.html): right rail with Messages · Suggested communities · Live now — real data only;
+  // a card is left out when its source is empty (no sample rooms or people)
+  const rail = (
+    <aside className="ch-rail" aria-label="Connect desktop rail">
+      {user && <section className="ch-card ch-rcard"><div className="h"><b>Messages</b><button type="button" onClick={() => onOpenMessages?.()}>Open</button></div>
+        {convs.length ? convs.map((c) => <button type="button" key={c.id} className="row" onClick={() => onOpenMessages?.(c.public_username)}><span className="ch-ava sm">{initial(c.full_name || c.public_username)}</span><span className="g"><b>{first(c.full_name) || `@${c.public_username}`}</b><small>{c.last_message || "Start chatting"}</small></span><em>{c.last_message_at ? new Date(c.last_message_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""}</em></button>)
+          : <p className="empty">No messages yet.</p>}</section>}
+      {suggest.length > 0 && <section className="ch-card ch-rcard"><div className="h"><b>Suggested communities</b></div>
+        {suggest.map((g) => <div key={g.id} className="row"><span className="ch-ava sm soft">{I.group}</span><span className="g"><b>{g.name}</b><small>{[g.category, g.member_count ? `${g.member_count} members` : ""].filter(Boolean).join(" · ")}</small></span><button type="button" className="join" onClick={() => joinGroup(g)}>Join</button></div>)}</section>}
+      {live.length > 0 && <section className="ch-card ch-rcard"><div className="h"><b>Live now</b><button type="button" onClick={() => onOpenLive?.()}>Preview</button></div>
+        {live.map((r) => <div key={r.id} className="row"><span className="ch-ava sm live">LIVE</span><span className="g"><b>{[first(r.owner_name), r.name].filter(Boolean).join(" · ")}</b><small>{[r.category, r.started_at ? `started ${ago(r.started_at)} ago` : ""].filter(Boolean).join(" · ")}</small></span></div>)}</section>}
+    </aside>);
+  const body = (
+    <div className="ch-in">
+      {(pull > 0 || refresh.state === "busy") && <div className="ch-ptr" style={{ height: refresh.state === "busy" ? 56 : pull }} aria-hidden="true">
+        <span className={`ch-spin${refresh.state === "busy" ? " on" : ""}`} style={{ transform: refresh.state === "busy" ? undefined : `rotate(${pull * 3}deg)` }}>{I.refresh}</span>
+        <span>{refresh.state === "busy" ? "Refreshing…" : pull >= 64 ? "Release to refresh" : "Pull to refresh"}</span></div>}
+      <div className="ch-titlerow"><div><p className="ch-eyebrow">CONNECT</p><h1 className="ch-h1" tabIndex={-1}>Your people, close by</h1></div>
+        <button type="button" className="ch-refresh" onClick={() => refreshFeed("button")} disabled={refresh.state === "busy"} aria-label="Refresh feed" aria-keyshortcuts="R">{I.refresh}{refresh.state === "busy" ? "Refreshing…" : "Refresh"}</button></div>
+
+      <nav className="ch-stories" aria-label="Stories">
+        <button type="button" className="ch-story" onClick={() => (user ? setView({ kind: "story-create" }) : onRequireLogin?.())}><span className="ring add">{I.plus}</span><span className="l">Your story</span></button>
+        <button type="button" className="ch-story" aria-label="Join the Vibe" onClick={() => setHub({ n: Date.now() })}><span className="ring vibe">{PI.waveL}</span><span className="l wrap">Join the Vibe</span></button>
+        {rings.map((r) => <button type="button" key={r.key} className="ch-story" onClick={() => openRing(r)}>
+          <span className={`ring${r.unseen ? " new" : ""}`}><span className="in">{initial(r.name || r.handle)}</span></span><span className="l">{r.mine ? "You" : first(r.name) || `@${r.handle}`}</span></button>)}
+        {muted.length > 0 && <button type="button" className="ch-story" onClick={() => setMutedOpen(true)}><span className="ring"><span className="in soft">{PI.mute || "·"}</span></span><span className="l wrap">Muted · {muted.length}</span></button>}
+        {groups.slice(0, 6).map((g) => <button type="button" key={`g${g.id}`} className="ch-story" onClick={() => onOpenGroup?.(g)}>
+          <span className="ring new"><span className="in soft">{I.group}</span></span><span className="l ell">{g.name}</span></button>)}
+      </nav>
+
+      <div className="ch-seg" role="tablist" aria-label="Feed">
+        {[["foryou", "For you"], ["following", "Following"], ["nearby", "Nearby"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => switchTab(k)}>{l}</button>)}
+      </div>
+
+      {pending.length > 0 && <button type="button" className="ch-newpill" style={{ top: stick }} onClick={showPending}>{I.upS}{pending.length} new post{pending.length === 1 ? "" : "s"}</button>}
+      {refresh.state === "idle" && refresh.msg && <div className="ch-caught" role="status">{refresh.msg}</div>}
+      {offline && <div className="ch-retry ch-offline" role="status"><span><b>You're offline.</b> Showing what you already had.</span></div>}
+      {!offline && refresh.state === "failed" && <div className="ch-retry" role="alert"><span><b>Couldn't refresh.</b> Showing what you already had.</span><button type="button" onClick={() => refreshFeed("retry")}>Retry</button></div>}
+      {err && refresh.state !== "failed" && <div className="ch-retry" role="alert"><span>{err}</span><button type="button" onClick={() => refreshFeed("retry")}>Retry</button></div>}
+      {(tab === "following" ? fol.posts === null || (fol.busy && !fol.posts.length) : posts === null) ? <div className="ch-card ch-state"><span>Loading your community…</span></div>
+        : tab === "following" && fol.err === "login" ? <div className="ch-card ch-state"><b>Log in to see people you follow</b><span>Your Following feed is private to you.</span><button type="button" className="ch-follow" onClick={() => onRequireLogin?.()}>Log in</button></div>
+        : tab === "following" && fol.err && !fol.posts.length ? <div className="ch-card ch-state" role="alert"><b>Couldn't load Following</b><span>{fol.err}</span><button type="button" className="ch-follow" onClick={() => loadFollowing()}>Retry</button></div>
+        : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span></div>
+        : shown.map((p) => <article key={p.id} className="ch-card ch-post">
+          <div className="ch-body" onClick={() => setView({ kind: "post", post: p })} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setView({ kind: "post", post: p })}>
+            <Author p={p} onOpen={onOpenProfile} api={api} />
+            <Media post={p} compact />
+            {p.content && <p className="ch-text">{p.content}</p>}
+            <SourcePost post={p} />
+          </div>
+          <PostBar p={p} user={user} api={api} patch={patch} setToast={setToast} onPublished={() => refreshFeed("quote")} trackView onCheer={cheer} onComment={(x) => setView({ kind: "post", post: x })} onSave={save} onShare={share} onRequireLogin={onRequireLogin} />
+          {productOf(p) && <div className="ch-buyrow"><button type="button" className="ch-buy" onClick={() => onOpenProduct?.(productOf(p))}>{I.bag}Buy this piece</button></div>}
+        </article>)}
+      {tab !== "nearby" && (tab === "following" ? fol : fy).more && <div className="ch-older"><button type="button" className="ch-follow" disabled={(tab === "following" ? fol : fy).busy} onClick={loadOlder}>{(tab === "following" ? fol : fy).busy ? "Loading…" : "Show older posts"}</button></div>}
+
+      <nav className="ch-more" aria-label="More in Connect">
+        {chips.map(([l, fn]) => <button type="button" key={l} onClick={() => fn?.()}>{l}</button>)}
+        <button type="button" className="pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())}>{I.plusS}Create</button>
+      </nav>
+    </div>
+  );
+
+  return (
+    <div className="ch" role="region" aria-label="Connect home" style={{ top }} ref={rootRef} onScroll={onScroll} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+      <span className="ch-sr" aria-live="polite">{live2}</span>
+      {showUp && fab && <button type="button" className={`ch-up${fabOff ? " off" : ""}`} style={{ bottom: fab.bottom, right: fab.right }} onClick={toTop} aria-label="Back to top" aria-hidden={fabOff || undefined} tabIndex={fabOff ? -1 : undefined}>{I.up}</button>}
+      <div className="ch-wrap" style={{ paddingTop: pad }}>{body}{rail}</div>
+      {toast && <div className="ch-toast" role="status">{toast}</div>}
+      {view?.kind === "journey" && createPortal(<div className="pv2 pv2-dark" style={{ top: 0 }}><Journey items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} meHandle={me?.public_username || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} setToast={setToast}
+        onJoinPrompt={(pr) => setView({ kind: "story-create", prompt: pr })} onOpenPrompt={(pr) => { setView(null); setHub({ n: Date.now(), startId: pr.id }); }}
+        onMuted={() => setMutedList(loadMuted(me?.public_username))} onBlocked={() => load()}
+        onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}
+      {view?.kind === "story-create" && createPortal(<StoryCreateV2 api={api} who={me?.public_username || ""} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
+        onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={() => setToast("Saved to drafts on this device.")}
+        onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />, document.body)}
+      {hub && createPortal(<PromptsHub api={api} user={user} me={me} top={top} startId={hub.startId || null} onClose={() => setHub(null)} onRequireLogin={onRequireLogin} setToast={setToast}
+        onJoin={(p) => { setHub(null); setView({ kind: "story-create", prompt: p }); }} onStart={() => { setHub(null); setCreating(true); }}
+        onOpenStories={({ items, index, prompt }) => setView({ kind: "journey", items: items.map((x) => ({ ...x, prompt: x.prompt || prompt })), name: items[index]?.full_name || "", area: items[index]?.service_area || "", start: index })}
+        onBlocked={() => load()} />, document.body)}
+      {creating && createPortal(<PromptCreate communities={groups} onClose={() => setCreating(false)} onNext={(d) => { setCreating(false); setView({ kind: "story-create", prompt: d }); }} />, document.body)}
+      {mutedOpen && <MutedSheet muted={muted} onUnmute={(m) => { setMutedList(setMuted(me?.public_username, m.handle, m.name, false)); if (user) syncMute(api, m.handle, false, me?.public_username); }} onClose={() => setMutedOpen(false)} />}
+      {view?.kind === "post" && <PostV2 post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
+    </div>
+  );
+}
+
+// C02 — Post (project/C02-Connect-Post.dc.html): the card with Following, media, caption, Cheer / Comment / Share / Save, Buy this piece;
+// Comments; "Add a kind comment". Comment role badges ("Teacher") are not drawn — the comments route carries no role (F-C1).
+export function PostV2({ post, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
+  const [comments, setComments] = useState(null); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [top, setTop] = useState(0);
+  useEffect(() => { const h = document.querySelector("header.header"); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
+  const loadC = useCallback(() => api(`/api/connect/posts/${post.id}/comments`).then((d) => setComments(d.comments || [])).catch((e) => { setComments([]); setErr(e.message); }), [api, post.id]);
+  useEffect(() => { loadC(); }, [loadC]);
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose?.(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const send = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } const c = text.trim(); if (!c) return; setBusy(true); setErr("");
+    try { await api(`/api/connect/posts/${post.id}/comments`, { method: "POST", body: JSON.stringify({ content: c }) }); setText(""); const d = await api(`/api/connect/posts/${post.id}/comments`); setComments(d.comments || []); onCommented?.((d.comments || []).length); }
+    catch (er) { setErr(er.message); } finally { setBusy(false); } };
+  const pid = (String(post.resource_url || "").match(PRODUCT_RE) || [])[1];
+  const commentRef = useRef(null);
+  return createPortal(
+    <div className="ch page" role="dialog" aria-label="Post" style={{ top }}>
+      <div className="ch-in post">
+        <div className="ch-head"><button type="button" className="ch-ib" aria-label="Back" onClick={onClose}>{I.back}</button><h1>Post</h1></div>
+        <article className="ch-card ch-post">
+          <div className="ch-row"><Author p={post} onOpen={onOpenProfile} api={api} />
+            {!post.is_mine && <button type="button" className={`ch-follow${post.author_followed_by_viewer ? " on" : ""}`} onClick={() => onFollow?.(post)}>{post.author_followed_by_viewer ? "Following" : "Follow"}</button>}</div>
+          <Media post={post} />
+          {post.content && <p className="ch-text">{post.content}</p>}
+          <SourcePost post={post} />
+          <PostBar p={post} user={user} api={api} patch={patch} setToast={setToast} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onShare={onShare} onRequireLogin={onRequireLogin} />
+          {pid && <div className="ch-buyrow"><button type="button" className="ch-buy pill" onClick={() => onOpenProduct?.(pid)}>{I.bag}Buy this piece</button></div>}
+        </article>
+        <section className="ch-sec">
+          <h2>Comments</h2>
+          <div className="ch-card ch-comments">
+            {comments === null ? <div className="ch-c"><span className="g"><small>Loading…</small></span></div>
+              : !comments.length ? <div className="ch-c"><span className="g"><small>No comments yet. Be the first to say something kind.</small></span></div>
+              : comments.map((c) => <div key={c.id} className="ch-c">
+                <span className="ch-ava sm">{isImg(c.profile_image) ? <img src={c.profile_image} alt="" /> : initial(c.full_name || c.public_username)}</span>
+                <span className="g"><b>{first(c.full_name) || `@${c.public_username}`}</b><span>{c.content}</span></span></div>)}
+          </div>
+        </section>
+        {err && <div className="ch-note" role="alert">{err}</div>}
+        <form className="ch-compose" onSubmit={send}>
+          <input ref={commentRef} value={text} maxLength={1000} placeholder="Add a kind comment" aria-label="Add a comment" onChange={(e) => setText(e.target.value)} />
+          <button type="submit" aria-label="Post comment" disabled={busy || !text.trim()}>{I.send}</button>
+        </form>
+      </div>
+    </div>, document.body);
+}

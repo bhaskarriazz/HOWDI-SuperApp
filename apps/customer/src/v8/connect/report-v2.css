@@ -1,0 +1,35 @@
+/* HOWDI Connect — Zen v2 C18 Report sheet. Values from project/C18-Connect-Report. */
+.rp2-bg { --z-cobalt: var(--v8-primary, #1f5af6); --z-ink: var(--v8-ink, #0d1a3a); --z-ink2: #22304f; --z-soft: var(--v8-primary-soft, #e8efff); --z-card: var(--v8-surface, #fff); --z-line: var(--v8-line, #e1e8f4); --z-line2: #d3ddef; --z-muted: var(--v8-muted, #5a6784);
+  position: fixed; inset: 0; z-index: 2147481200; background: rgba(13, 26, 58, .42); display: flex; align-items: flex-end; justify-content: center; font-family: Inter, var(--v8-font, system-ui), sans-serif; }
+:root[data-theme="dark"] .rp2-bg { --z-ink2: #c9d5f0; --z-line2: #2a3a63; background: rgba(3, 8, 22, .6); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rp2-bg { --z-ink2: #c9d5f0; --z-line2: #2a3a63; } }
+.rp2-bg *, .rp2-bg *::before, .rp2-bg *::after { box-sizing: border-box; }
+.rp2 { width: 100%; max-width: 560px; max-height: 94vh; overflow-y: auto; background: var(--z-card); color: var(--z-ink); border-radius: 28px 28px 0 0; padding: 10px 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+@media (min-width: 700px) { .rp2-bg { align-items: center; } .rp2 { border-radius: 28px; } }
+.rp2-grab { align-self: center; width: 40px; height: 4px; border-radius: 99px; background: var(--z-line2); }
+.rp2-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.rp2-h h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.4px; }
+.rp2-h p { margin: 2px 0 0; font-size: 14px; color: var(--z-muted); }
+.rp2-x { width: 40px; height: 40px; border: 0; background: transparent; color: var(--z-ink); display: flex; align-items: center; justify-content: center; cursor: pointer; margin: -6px -10px 0 0; }
+.rp2-list { display: flex; flex-direction: column; }
+.rp2-list label { display: flex; align-items: center; gap: 14px; min-height: 44px; border-bottom: 1px solid var(--z-line); cursor: pointer; font-size: 16px; }
+.rp2-list label:last-child { border-bottom: 0; }
+.rp2-list b { font-weight: 600; flex: 1; }
+.rp2-list em { font-style: normal; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--z-soft); color: var(--z-cobalt); font-size: 12px; font-weight: 700; display: flex; align-items: center; }
+.rp2 input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rp2-dot { width: 22px; height: 22px; border-radius: 99px; border: 1.8px solid var(--z-line2); flex: none; display: flex; align-items: center; justify-content: center; }
+.rp2-list label.on .rp2-dot { border-color: var(--z-cobalt); }
+.rp2-list label.on .rp2-dot::after { content: ""; width: 12px; height: 12px; border-radius: 99px; background: var(--z-cobalt); }
+.rp2 input:focus-visible + .rp2-dot, .rp2 input:focus-visible + .rp2-cb { outline: 2px solid var(--z-cobalt); outline-offset: 2px; }
+.rp2-opts { background: var(--z-soft); border-radius: 16px; padding: 4px 16px; display: flex; flex-direction: column; }
+.rp2-opts label { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: 15px; font-weight: 600; cursor: pointer; border-bottom: 1px solid var(--z-line); }
+.rp2-opts label:last-child { border-bottom: 0; }
+.rp2-opts label.off { opacity: .5; cursor: default; }
+.rp2-opts small { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--z-muted); }
+.rp2-cb { width: 20px; height: 20px; border-radius: 6px; border: 1.8px solid var(--z-line2); background: var(--z-card); flex: none; display: flex; align-items: center; justify-content: center; }
+.rp2 input:checked + .rp2-cb { background: var(--z-cobalt); border-color: var(--z-cobalt); }
+.rp2 input:checked + .rp2-cb::after { content: ""; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.rp2-err { margin: 0; padding: 10px 12px; border-radius: 12px; background: #fdecec; color: #b42318; font-size: 13px; }
+.rp2-cta { height: 52px; border: 0; border-radius: 16px; background: var(--z-cobalt); color: #fff; font: 700 16px Inter, system-ui; cursor: pointer; }
+.rp2-cta:disabled { opacity: .6; cursor: default; }
+.rp2-foot { margin: 0; text-align: center; font-size: 13px; color: var(--z-muted); }

@@ -1,7 +1,9 @@
+import { desiredLines, serverLinesToMap, planCartOps, applyCartOp, cartLineKey } from "./shopCartSync.js";
 import { Component, Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./App.css";
 import HowdiAuthPortal from "./components/HowdiAuthPortal";
+import { saveInterests } from "./howdiInterests.js";
 import ShopCatalogue from "./components/ShopCatalogue";
 import GlobalSearchK5B from "./components/GlobalSearchK5B";
 import GlobalSearchResultsK5B from "./components/GlobalSearchResultsK5B";
@@ -33,6 +35,10 @@ import V8Learn from "./v8/learn/V8Learn.jsx";
 // driver desk on /api/v8/rides/*. The server serves it only with HOWDI_RIDES_PREVIEW=1 + HOWDI_PREVIEW_SANDBOX=1 on a
 // *_preview database outside production; otherwise Move stays unavailable exactly as before (the dock shows its notice).
 import V8Move from "./v8/move/V8Move.jsx";
+import VendorStore from "./v8/shop/VendorStore.jsx"; // LOCAL-E2E-01: vendor "My store" workspace wired to the real local vendor API
+import MessagesV2 from "./v8/connect/MessagesV2.jsx";
+import ProfileV2 from "./v8/connect/ProfileV2.jsx";
+import "./v8/connect/zen-call.css"; // Connect Messages — Zen v2 C11/C12 (Founder-approved visual set)
 // Learn views rendered by V8 Learn: the Discover tab (catalogue) and its case-sensitive detail paths.
 const V8_LEARN_VIEW = /^(discover|courses\/CRS-[0-9A-F]{12}|lessons\/LSN-[0-9A-F]{12}|certificates\/[A-Z0-9-]{6,80}|teach|teach\/CRS-[0-9A-F]{12}|apply\/(teacher|institute|startup))$/;
 import ShopCartSummary from "./components/ShopCartSummary.jsx";
@@ -43,8 +49,24 @@ import { HowdiStoryMusicPrompt, HowdiStoryMusicPicker, HowdiStoryMusicField } fr
 import { trackLabel as storyTrackLabel } from "./components/storyMusic.js";
 import "./components/HowdiVibeV8.css";
 import HowdiHome from "./components/HowdiHome.jsx";
+import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
+import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
+import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
+import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
+import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
+import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
+import ArticleV2 from "./v8/connect/ArticleV2.jsx"; // Zen v2 C10 Article
+import CreateV2 from "./v8/connect/CreateV2.jsx"; // Zen v2 C14 Create
+import CreatorV2 from "./v8/connect/CreatorV2.jsx"; // Zen v2 C15 Creator workspace + C16 Memberships
+import ClipStickerV2 from "./v8/connect/ClipStickerV2.jsx"; // Zen v2 C17 Clip2Sticker
+import ReportSheetV2 from "./v8/connect/ReportSheetV2.jsx";
+import ZenHost, { ZenHashHost } from "./v8/zen/ZenHost.jsx";
+import { zenActiveArea, zenPushInActive, zenGuardLeave, zenAppBack } from "./v8/zen/ZenKit.jsx"; // Zen v2 C18 Report
 import { buildContinueItems } from "./components/howdiContinue";
 import HowdiNotificationCenter from "./components/HowdiNotificationCenter";
+import ClassroomWaitText from "./v8/lifecycle/ClassroomWaitText.jsx";
+import LearnStatus from "./v8/lifecycle/LearnStatus.jsx";
+import { wrapLearningFetch } from "./v8/lifecycle/learnReads.js";
 import { normalizeAll as normalizeHowdiNotifications, unreadCount as howdiUnreadCount, markLocal as markHowdiNotificationsLocal } from "./components/howdiNotifications";
 import {
   recordTasteEvent,
@@ -372,7 +394,7 @@ const newVibeStudioForm=()=>({
 // Full-screen scroll-snap discovery on top of V14.0A APIs.
 // ==========================================================
 // HOWDI V16.6K1 — Vibe runtime/public identity/community deep-link repair
-function HowdiVibeCore({legacyPosts=[],onCreate,onAddToCart,onBuyNow,onDirectCheckoutToken,onToggleWishlist,wishlist=[],courseOptions=[],serviceOptions=[],communityOptions=[],onOpenCourse,onOpenService,onOpenCommunity,onOpenShop,focusVibeCode,onFocusVibeConsumed}){
+function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequireLogin,onAddToCart,onBuyNow,onDirectCheckoutToken,onToggleWishlist,wishlist=[],courseOptions=[],serviceOptions=[],communityOptions=[],onOpenCourse,onOpenService,onOpenCommunity,onOpenShop,focusVibeCode,onFocusVibeConsumed}){
   const [creatorCommerceNotifications,setCreatorCommerceNotifications]=useState([]);
   const loadCreatorCommerceNotifications=async()=>{try{const r=await fetch(`${API}/api/v1/vibes/creator/commerce/notifications`,{headers:authHeaders(),cache:"no-store"}),d=await r.json().catch(()=>({}));if(r.ok)setCreatorCommerceNotifications(d.notifications||[]);}catch(e){console.error(e)}};
   const [creatorActionBusy,setCreatorActionBusy]=useState("");
@@ -625,6 +647,7 @@ function HowdiVibeCore({legacyPosts=[],onCreate,onAddToCart,onBuyNow,onDirectChe
         r=await fetch(`${API}/api/v1/vibes/feed/for-you?limit=24`,{headers:authHeaders(),cache:'no-store'});
         d=await r.json().catch(()=>({}));
       }
+      if(nextFeed==='explore'&&(r.status===404||d.message==='API endpoint not found')){setItems([]);setError('Explore is not available on HOWDI yet.');return;}
       if(!r.ok)throw new Error(d.message||'Vibe feed unavailable');
       const rows=Array.isArray(d.items)?d.items:[];
       setItems(rows.length?rows:legacyItems);
@@ -923,6 +946,7 @@ function HowdiVibeCore({legacyPosts=[],onCreate,onAddToCart,onBuyNow,onDirectChe
   };
 
   const openStudio=()=>{resetStudio();setStudioOpen(true)};
+  useEffect(()=>{const h=()=>openStudio();window.addEventListener("howdi:vibe-create",h);return()=>window.removeEventListener("howdi:vibe-create",h);/* eslint-disable-next-line */},[]);
   const openCrossBridge=(type,id,label='')=>{
     if(!id)return;
     setCommerceOpen(false);setCreatorOpen(false);
@@ -1536,98 +1560,11 @@ function HowdiVibeCore({legacyPosts=[],onCreate,onAddToCart,onBuyNow,onDirectChe
 
 
   return <section className="hv14b-core">
-    <div className="hv14b-topbar">
-      <div className="hv14b-brand hv8-vibe-title"><span>▶</span><div><b>Vibe</b><small>Short videos. Real people. Useful ideas.</small></div></div>
-      <div className="hv14b-tabs" role="tablist">
-        {[['for-you','For You'],['following','Following'],['learn','Learn'],['quantum','Quantum ⚛']].map(([key,label])=><button type="button" key={key} className={feed===key?'active':''} onClick={()=>setFeed(key)}>{label}</button>)}
-        {/* Slide 5 shows a Hidden Gems tab; there is no Hidden Gems feed endpoint yet, so it is visible but unavailable. */}
-        <button type="button" className="hv8-tab-unavailable" aria-disabled="true" title="Hidden Gems isn’t available on HOWDI yet" onClick={()=>setError('Hidden Gems isn’t available on HOWDI yet.')}>Hidden Gems</button>
-      </div>
-      <div className="hv14d-top-actions">{feed==='quantum'&&<button type="button" className="hv14i-quantum-btn" onClick={openQuantumTune}>⚛ Quantum Tune</button>}{/* Slide 5 top-bar: category and creator filters. Safety moves to Content controls (desktop) / Vibe options (phone). */}
-        {!!categories.length&&<label className="hv8-vibe-filter"><span className="hv8-sr">Category</span><select value="" onChange={e=>{const c=categories.find(x=>String(x.slug||x.id)===e.target.value);if(!e.target.value){setDiscoveryLabel('');setFeed('for-you');load('for-you');}else if(c)openCategoryFeed({slug:c.slug,name:c.name});}}><option value="">All categories</option>{categories.slice(0,30).map(c=><option key={c.id||c.slug} value={String(c.slug||c.id)}>{c.name}</option>)}</select></label>}
-        {(()=>{const seen=new Set();const creators=items.map(v=>v.creator).filter(c=>c&&c.username&&!seen.has(c.username)&&seen.add(c.username));return creators.length?<label className="hv8-vibe-filter"><span className="hv8-sr">Top creators</span><select value="" onChange={e=>{if(e.target.value)openCreator(e.target.value);}}><option value="">Top creators</option>{creators.slice(0,20).map(c=><option key={c.username} value={c.username}>{c.name||`@${c.username}`}</option>)}</select></label>:null;})()}
-        <button type="button" className="hv14b-create" onClick={openStudio}>＋ Create</button></div>
-    </div>
-
-    {!!categories.length&&<div className="hv14b-categories"><button type="button" className="hv14g1-all" onClick={()=>{setDiscoveryLabel('');setFeed('for-you');load('for-you')}}>All</button>{categories.slice(0,14).map(c=><button type="button" key={c.id} onClick={()=>openCategoryFeed(c)}>{c.is_learning?'🎓 ':''}{c.name}</button>)}</div>}
-    {error&&<button type="button" className="hv14b-notice" onClick={()=>setError('')}>{error}<span>×</span></button>}
-
-    {loading?<div className="hv14b-loading"><i>▶</i><b>Loading HOWDI Vibes…</b></div>:items.length?<div className="hv14b-stage">
-      <div className="hv14b-viewer" ref={viewerRef}>
-        {items.map((v,i)=>{
-          const media=(v.media||[])[0]||{};
-          const creatorInitial=String(v.creator?.name||'H').slice(0,1).toUpperCase();
-          return <article className="hv14b-slide" data-index={i} ref={el=>slideRefs.current[i]=el} key={v.id||i}>
-            <div className="hv14b-media" onDoubleClick={()=>{if(!v.viewerState?.liked)socialAction(v,'like')}}>
-              {media.type==='image'?<img src={media.url} alt={v.caption||'HOWDI Vibe'}/>:media.url?<video ref={el=>videoRefs.current[i]=el} src={media.url} playsInline loop preload={Math.abs(i-activeIndex)<=1?'auto':'metadata'} muted={muted} onTimeUpdate={e=>onTimeUpdate(v,i,e)} onClick={togglePlay}/>:<div className="hv14b-placeholder">▶</div>}
-              <div className="hv14b-shade"></div>
-              <div className="hv14b-progress"><i style={{width:`${progress[v.id]||0}%`}}></i></div>
-              <div className="hv14b-feed-pill">{feed==='quantum'?'⚛ QUANTUM':feed==='learn'?'🎓 LEARN':feed==='following'?'FOLLOWING':'FOR YOU'}</div>
-              {v.learning&&<div className="hv14b-learn-badge">🎓 Learn Vibe</div>}
-              {i===activeIndex&&paused&&<button type="button" className={`hv14b-play ${showControls?'show':''}`} onClick={togglePlay}>▶</button>}
-
-              <div className="hv14b-copy">
-                <div className="hv14b-creator-row">
-                  <button type="button" className="hv14d-avatar-button" onClick={()=>openCreator(v.creator?.username||v.creator?.userId)} aria-label={`Open ${v.creator?.name||'creator'} profile`}><div className="hv14b-avatar">{v.creator?.avatar?<img src={v.creator.avatar} alt=""/>:creatorInitial}</div></button>
-                  <button type="button" className="hv14d-creator-name" onClick={()=>openCreator(v.creator?.username||v.creator?.userId)}><b>{v.creator?.name||'HOWDI Creator'} {v.creator?.verified&&<i title={v.creator?.verifiedLabel||'Verified creator'}>✓</i>}</b><small>{v.creator?.username?`@${v.creator.username}`:(v.creator?.headline||'HOWDI creator')}</small></button>
-                  <button type="button" className={v.viewerState?.followingCreator?'following':''} onClick={()=>toggleCreatorFollow({...v.creator,viewerState:{followingCreator:v.viewerState?.followingCreator,isSelf:false}})}>{v.viewerState?.followingCreator?'Following':'Follow'}</button>
-                </div>
-                <p>{v.caption||'HOWDI Vibe'}</p>
-                <div className="hv14b-tags">{(v.categories||[]).slice(0,2).map(c=><button type="button" key={c.id||c.slug} onClick={()=>openCategoryFeed({slug:c.slug,name:c.name})}>#{c.slug||String(c.name||'').replace(/\s+/g,'')}</button>)}{(v.tags||[]).slice(0,3).map(t=><button type="button" key={typeof t==='string'?t:t.tag} onClick={()=>openHashtagFeed(typeof t==='string'?t:t.tag)}>#{typeof t==='string'?t:t.tag}</button>)}</div>
-                {v.remixSource&&<div className="hv14b-tags"><button type="button" onClick={()=>{const idx=items.findIndex(x=>String(x.id)===String(v.remixSource.id));if(idx>=0)slideRefs.current[idx]?.scrollIntoView({behavior:'smooth',block:'start'});else setError(`Remix source: @${v.remixSource.username||'creator'}`)}}>⟳ Remix of @{v.remixSource.username||'creator'}</button></div>}
-                {(v.bridges?.courseId||v.bridges?.serviceId||v.bridges?.communityId||v.bridges?.productId)&&<div className="hv14b-tags">{v.bridges?.productId&&<button type="button" onClick={()=>openVibeCommerce(v)}>🛍 Product</button>}{v.bridges?.courseId&&<button type="button" onClick={()=>openCrossBridge('course',v.bridges.courseId,'Course')}>🎓 Course</button>}{v.bridges?.serviceId&&<button type="button" onClick={()=>openCrossBridge('service',v.bridges.serviceId,'Service')}>🛠 Service</button>}{v.bridges?.communityId&&<button type="button" onClick={()=>openCrossBridge('community',v.bridges.communityId,'Community')}>👥 Community</button>}</div>}
-                <div className="hv14b-sound">♫ Original sound · {v.creator?.name||'HOWDI Creator'}</div>
-              </div>
-
-              <div className="hv14b-rail">
-                <button type="button" className={v.viewerState?.liked?'active':''} onClick={()=>socialAction(v,'like')}><i>♥</i><small>{Number(v.stats?.likes||0)}</small></button>
-                <button type="button" onClick={()=>socialAction(v,'comment')}><i>💬</i><small>{Number(v.stats?.comments||0)}</small></button>
-                <button type="button" className={v.viewerState?.saved?'active':''} onClick={()=>socialAction(v,'save')}><i>⌑</i><small>{Number(v.stats?.saves||0)}</small></button>
-                <button type="button" onClick={()=>socialAction(v,'share')}><i>↗</i><small>{Number(v.stats?.shares||0)}</small></button>
-                <button type="button" onClick={()=>socialAction(v,'remix')}><i>⟳</i><small>Remix</small></button>
-                <button type="button" onClick={()=>setMuted(m=>!m)}><i>{muted?'🔇':'🔊'}</i><small>{muted?'Muted':'Sound'}</small></button>
-                <button type="button" onClick={()=>setMoreVibe(v)}><i>•••</i><small>More</small></button>
-              </div>
-            </div>
-          </article>
-        })}
-      </div>
-      {/* Slide 5 (tracker V8-CONNECT) desktop composition: details + controls beside the portrait viewer. Every action
-          reuses an existing Vibe handler; the overlay copy stays on smaller screens (slide 5 phone frames). */}
-      {current&&<aside className="hv8-vibe-details" aria-label="About this Vibe" data-howdi-vibe-details>
-        <div className="hv8-vd-creator">
-          <button type="button" className="hv8-vd-avatar" onClick={()=>openCreator(current.creator?.username||current.creator?.userId)} aria-label={`Open ${current.creator?.name||'creator'} profile`}>{current.creator?.avatar?<img src={current.creator.avatar} alt=""/>:String(current.creator?.name||'H').slice(0,1).toUpperCase()}</button>
-          <div className="hv8-vd-who"><b>{current.creator?.name||'HOWDI Creator'}{current.creator?.verified&&<i title={current.creator?.verifiedLabel||'Verified creator'}>✓</i>}</b>{current.creator?.username&&<small>@{current.creator.username}</small>}</div>
-          <button type="button" className={`hv8-vd-follow ${current.viewerState?.followingCreator?'following':''}`} onClick={()=>toggleCreatorFollow({...current.creator,viewerState:{followingCreator:current.viewerState?.followingCreator,isSelf:false}})}>{current.viewerState?.followingCreator?'Following':'Follow'}</button>
-          <button type="button" className="hv8-vd-more" aria-label="More options" onClick={()=>setMoreVibe(current)}>•••</button>
-        </div>
-        <h3>{current.caption||'HOWDI Vibe'}</h3>
-        {(!!(current.categories||[]).length||!!(current.tags||[]).length)&&<div className="hv8-vd-tags">{(current.categories||[]).slice(0,3).map(c=><button type="button" key={c.id||c.slug} onClick={()=>openCategoryFeed({slug:c.slug,name:c.name})}>{c.name||c.slug}</button>)}{(current.tags||[]).slice(0,4).map(t=>{const tag=typeof t==='string'?t:t.tag;return <button type="button" key={tag} onClick={()=>openHashtagFeed(tag)}>#{tag}</button>})}</div>}
-        {(current.bridges?.productId||current.bridges?.courseId||current.bridges?.serviceId||current.bridges?.communityId||current.creator?.username)&&<div className="hv8-vd-linked"><h4>Linked to</h4><div>
-          {current.bridges?.productId&&<button type="button" onClick={()=>openVibeCommerce(current)}><span className="ic shop">🛍</span><span><b>Product</b><small>Shop this Vibe</small></span><em>›</em></button>}
-          {current.bridges?.courseId&&<button type="button" onClick={()=>openCrossBridge('course',current.bridges.courseId,'Course')}><span className="ic learn">🎓</span><span><b>Course</b><small>Learn this skill</small></span><em>›</em></button>}
-          {current.bridges?.serviceId&&<button type="button" onClick={()=>openCrossBridge('service',current.bridges.serviceId,'Service')}><span className="ic works">🛠</span><span><b>Service</b><small>Find a worker</small></span><em>›</em></button>}
-          {current.bridges?.communityId&&<button type="button" onClick={()=>openCrossBridge('community',current.bridges.communityId,'Community')}><span className="ic community">👥</span><span><b>Community</b><small>Join the conversation</small></span><em>›</em></button>}
-          {current.creator?.username&&<button type="button" onClick={()=>openCreator(current.creator.username)}><span className="ic profile">{String(current.creator?.name||'H').slice(0,1).toUpperCase()}</span><span><b>Profile</b><small>{current.creator?.name||'Creator'}</small></span><em>›</em></button>}
-        </div></div>}
-      </aside>}
-      {current&&<aside className="hv8-vibe-controls" aria-label="Content controls" data-howdi-vibe-controls>
-        <h4>Content controls</h4>
-        <button type="button" onClick={openSafety}><span className="ic">◉</span><span><b>Sensitive content</b><small>Blur and sensitivity level</small></span><em>›</em></button>
-        <button type="button" onClick={openSafety}><span className="ic">▶</span><span><b>Autoplay</b><small>Sensitive media autoplay</small></span><em>›</em></button>
-        <button type="button" onClick={openSafety}><span className="ic">✎</span><span><b>Comment protection</b><small>Filters and mentions</small></span><em>›</em></button>
-        <hr/>
-        <button type="button" onClick={()=>hideNotInterested(current)}><span className="ic">⊘</span><span><b>Not interested</b><small>Show fewer like this</small></span><em>›</em></button>
-        <button type="button" className="danger" onClick={()=>{setMoreVibe(current);setReportOpen(true)}}><span className="ic">⚑</span><span><b>Report content</b><small>Send for review</small></span><em>›</em></button>
-        <button type="button" className="danger" onClick={openSafety}><span className="ic">⛨</span><span><b>Account safety notices</b><small>Strikes and reviews</small></span><em>›</em></button>
-      </aside>}
-      <div className="hv14b-desktop-nav">
-        <button type="button" disabled={activeIndex===0} onClick={()=>jump(-1)}>↑</button>
-        <span>{activeIndex+1} / {items.length}</span>
-        <button type="button" disabled={activeIndex>=items.length-1} onClick={()=>jump(1)}>↓</button>
-      </div>
-      {current&&<div className="hv14b-watch-label"><span className="live"></span>{discoveryLabel|| (feed==='quantum'?'HOWDI Quantum discovery':feed==='learn'?'Education-first discovery':'HOWDI AI personalized')} {(feed==='quantum'?current.quantum?.reasons:current.ranking?.reasons)?.slice?.(0,2).map(x=><em className={feed==='quantum'?'hv14i-reason':'hv14h-reason'} key={x}>{x}</em>)}<button type="button" onClick={()=>loadRelatedVibes(current)}>Related</button></div>}
-    </div>:<div className="hv14b-empty"><i>▶</i><strong>No Vibes yet.</strong><span>No published Vibes are available in this feed yet.</span><button type="button" onClick={openStudio}>＋ Create Vibe</button></div>}
+    <VibeFeedV2 items={items} feed={feed} onFeed={(k)=>{setDiscoveryLabel('');setFeed(k);}} loading={loading} error={error} onDismissError={()=>setError('')}
+      activeIndex={activeIndex} viewerRef={viewerRef} slideRefs={slideRefs} videoRefs={videoRefs} muted={muted} paused={paused} onTimeUpdate={onTimeUpdate} togglePlay={togglePlay} onUnmute={()=>setMuted(false)}
+      onAction={socialAction} onFollow={(v)=>toggleCreatorFollow({...v.creator,viewerState:{followingCreator:Boolean(v.viewerState?.followingCreator)}})}
+      onCreator={(v)=>openCreator(v.creator?.username||v.creator?.userId)} onMore={(v)=>setMoreVibe(v)} onCreate={openStudio} onBack={()=>onBack?.()}
+      onBridge={(v,k)=>{const b=v.bridges||{};if(k==='product')openVibeCommerce(v);else if(k==='course')openCrossBridge('course',b.courseId,'Course');else if(k==='service')openCrossBridge('service',b.serviceId,'Service');else openCrossBridge('community',b.communityId,'Community');}} />
 
 
 
@@ -1820,7 +1757,12 @@ function HowdiVibeCore({legacyPosts=[],onCreate,onAddToCart,onBuyNow,onDirectChe
     {vibeShopSheet&&<div className="hv152b-overlay" onClick={()=>!vibeShopBusy&&setVibeShopSheet(null)}><section className="hv152b-sheet" onClick={e=>e.stopPropagation()}><header><div><small>HOWDI VIBE SHOP</small><h3>{vibeShopSheet.product.name}</h3></div><button disabled={vibeShopBusy} onClick={()=>setVibeShopSheet(null)}>×</button></header><div className="hv152b-grid"><div className="hv152b-media">{vibeShopSheet.product.images?.[0]?<img src={vibeShopSheet.product.images[0]} alt={vibeShopSheet.product.name}/>:<span>🧶</span>}</div><div className="hv152b-info"><strong>₹{Number(vibeShopSheet.product.price||0).toLocaleString("en-IN")}</strong><p>{vibeShopSheet.product.description||"Handmade on HOWDI."}</p>{vibeShopSheet.variants.length>0&&<label>Choose variant<select value={vibeShopSheet.variantId} onChange={e=>setVibeShopSheet(x=>({...x,variantId:e.target.value}))}><option value="">Select</option>{vibeShopSheet.variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>}<label>Quantity<div className="hv152b-qty"><button onClick={()=>setVibeShopSheet(x=>({...x,quantity:Math.max(1,x.quantity-1)}))}>−</button><b>{vibeShopSheet.quantity}</b><button onClick={()=>setVibeShopSheet(x=>({...x,quantity:Math.min(Math.min(20,Number(x.product.stock_available||20)),x.quantity+1)}))}>＋</button></div></label><small>{vibeShopSheet.product.stock_available} available</small>{vibeShopNotice&&<div className="hv152b-notice">{vibeShopNotice}</div>}<div className="hv152b-actions"><button disabled={vibeShopBusy||!vibeShopSheet.product.in_stock} onClick={()=>commitVibeShopSelection("CART")}>{vibeShopBusy?"Validating…":"Add to HOWDI Cart"}</button><button disabled={vibeShopBusy||!vibeShopSheet.product.in_stock} onClick={()=>commitVibeShopSelection("BUY_NOW")}>Buy Now</button></div></div></div></section></div>}
           {creatorCommerceOpen&&<div className="hv152f-overlay" onClick={()=>setCreatorCommerceOpen(false)}><section className="hv152f-panel" onClick={e=>e.stopPropagation()}><header><div><small>HOWDI VIBE · CREATOR COMMERCE</small><h3>30-day conversion & revenue</h3></div><button onClick={()=>setCreatorCommerceOpen(false)}>×</button></header>{creatorCommerceData?.summary&&<div className="hv152f-kpis"><article><small>Orders</small><b>{creatorCommerceData.summary.orders||0}</b></article><article><small>Converted</small><b>{creatorCommerceData.summary.converted_orders||0}</b></article><article><small>Attributed revenue</small><b>₹{Number(creatorCommerceData.summary.attributed_revenue||0).toLocaleString("en-IN")}</b></article><article><small>Creator revenue</small><b>₹{Number(creatorCommerceData.summary.creator_revenue||0).toLocaleString("en-IN")}</b></article><article><small>Refunded</small><b>{creatorCommerceData.summary.refunded_orders||0}</b></article><article><small>Payment failed</small><b>{creatorCommerceData.summary.payment_failed_orders||0}</b></article></div>}{contentCommerceIntel&&<div className="hv152g-intel"><div className="hv152g-head"><b>🎬 Content → Commerce Intelligence</b><small>30 days</small></div><div className="hv152g-totals"><span>{contentCommerceIntel.totals?.vibes||0}<small>Vibes</small></span><span>{contentCommerceIntel.totals?.products||0}<small>Products</small></span><span>{contentCommerceIntel.totals?.conversions||0}<small>Conversions</small></span><span>₹{Number(contentCommerceIntel.totals?.revenue||0).toLocaleString("en-IN")}<small>Net revenue</small></span></div><div className="hv152g-list">{(contentCommerceIntel.performance||[]).slice(0,5).map((r,i)=><article key={`${r.vibe_id}-${r.product_id}-${i}`}><div><b>Vibe performance #{i+1}</b><small>{r.product_opens||0} opens · {r.cart_adds||0} carts · {r.conversions||0} conversions</small></div><strong>₹{Number(r.revenue||0).toLocaleString("en-IN")}</strong><small>{r.open_to_cart_rate||0}% open→cart · {r.cart_to_conversion_rate||0}% cart→paid</small></article>)}</div></div>}{creatorOptimization&&<div className="hv152h-opt"><div className="hv152h-title"><b>🧠 Creator Optimization</b><small>Recommendations only · no automatic price/campaign changes</small></div><div className="hv152h-counts"><span>⭐ {creatorOptimization.counts?.high_conversion||0} high converting</span><span>⚠️ {creatorOptimization.counts?.high_interest_low_conversion||0} conversion gaps</span><span>↩️ {creatorOptimization.counts?.refund_risk||0} refund risks</span></div><div className="hv152h-list">{(creatorOptimization.recommendations||[]).slice(0,6).map((r,i)=><article key={`${r.vibe_id}-${r.product_id}-${i}`}><header><b>{r.recommendation?.title}</b><em>{r.recommendation?.priority}</em></header><p>{r.recommendation?.reason}</p><small>{r.recommendation?.action}</small><div className="hv152i-actions"><button disabled={creatorActionBusy} onClick={()=>submitCreatorCommerceAction(r,"SAVE_NEXT_VIBE")}>🔖 Save</button><button disabled={creatorActionBusy} onClick={()=>submitCreatorCommerceAction(r,"REVIEW_PRODUCT")}>🔎 Review</button><button disabled={creatorActionBusy} onClick={()=>submitCreatorCommerceAction(r,"REQUEST_VENDOR_CONSENT")}>🤝 Vendor consent</button><button disabled={creatorActionBusy} onClick={()=>submitCreatorCommerceAction(r,"CREATE_VIBE_DRAFT")}>🎬 Vibe draft</button><button disabled={creatorActionBusy} onClick={()=>submitCreatorCommerceAction(r,"DISMISS")}>Dismiss</button></div></article>)}</div>{creatorActionNotice&&<div className="hv152i-notice">{creatorActionNotice}</div>}</div>}{creatorCommerceNotifications.length>0&&<div className="hv152j-notifications"><div className="hv152j-head"><b>🔔 Vendor responses</b><small>{creatorCommerceNotifications.filter(n=>!n.read_at).length} unread</small></div>{creatorCommerceNotifications.slice(0,4).map(n=><article key={n.id}><b>{n.title}</b><p>{n.message}</p><small>{new Date(n.created_at).toLocaleString()}</small></article>)}</div>}<div className="hv152k-safety"><b>🔐 Campaign activation control</b><span>Vendor consent → campaign draft → final confirmation → controlled activation. Creator actions cannot directly change vendor pricing or activate campaigns.</span></div><div className="hv152l-safety"><b>🛒 Checkout enforcement</b><span>Only ACTIVE, in-window, vendor-matched campaigns are snapshotted during authoritative order creation. Campaign attribution is preserved without client-side price mutation.</span></div><div className="hv152m-safety"><b>💰 Authoritative campaign pricing</b><span>Percent and flat discounts are calculated server-side from ACTIVE confirmed campaigns. Vendor/HOWDI funding is recorded separately; unsupported Buy-X-Get-Y terms are not guessed.</span></div><div className="hv152n-safety"><b>🎁 Structured campaign limits</b><span>Buy-X-Get-Y now requires explicit X/Y terms. Total uses, per-customer uses and discount-budget caps are enforced server-side before campaign pricing is applied.</span></div><div className="hv152o-safety"><b>🔄 Reservation & reversal</b><span>Campaign capacity is reserved under a row lock during order creation, consumed after paid conversion, and released on supported failed/refunded/cancelled paths.</span></div><div className="hv152p-safety"><b>🧹 Reservation recovery</b><span>Unpaid reservations expire after 30 minutes and can be safely recovered. Integrity audits detect orphan usage and missing pricing-ledger links without destructive auto-repair.</span></div><div className="hv152q-safety"><b>📦 Authoritative cancellation</b><span>PostgreSQL order cancellation now restores product/variant inventory, releases campaign reservations and reconciles Vibe attribution/creator earnings in one transaction. Paid orders are routed to refund workflow instead.</span></div><div className="hv152r-safety"><b>💳 Paid cancellation orchestration</b><span>Paid orders create an idempotent refund-backed cancellation request. Inventory, campaign capacity and creator economics are finalized only after the linked full refund is marked PROCESSED.</span></div><div className="hv152s-safety"><b>💰 Partial-refund economics</b><span>Processed partial refunds now receive proportional campaign funding allocation. Vendor/HOWDI reversal exposure is recorded separately and paid/approved settlement exposure is flagged for finance review rather than silently rewriting settlements.</span></div><div className="hv152t-safety"><b>📦 Item-level returns</b><span>Returns can now identify exact order items and quantities. Inventory is restored only when the return is received, with duplicate/over-return protection and campaign usage-adjustment audit records.</span></div><div className="hv152u-safety"><b>🔍 Return QC & refund ledger</b><span>Received return items now pass explicit QC before a payment-refund record can be created. Processed refunds sync back to the return item and continue through campaign, attribution and creator-economics reconciliation.</span></div><div className="hv152v-safety"><b>⚖️ Return exceptions & disposition</b><span>Receiving a return no longer automatically restocks it. QC-passed items require explicit RESTOCK disposition; damaged/quarantined items stay out of sellable inventory, while failed/rejected refunds create finance exceptions.</span></div><div className="hv152w-safety"><b>📱 Customer return timeline</b><span>My Orders can now read return eligibility, item-level return progress, QC and refund milestones from PostgreSQL instead of guessing return state in the browser.</span></div><div className="hv152x-safety"><b>🔐 Secure return request</b><span>Return status and return creation now derive customer identity from the active bearer session. My Orders includes item selection, quantity limits and return reasons without sending a trusted customer ID from the browser.</span></div><div className="hv152y-safety"><b>🛑 Secure cancellation policy</b><span>Cancellation now uses the signed-in customer session and checks live shipment state. Paid orders automatically use refund-backed cancellation; unpaid orders use direct cancellation. Dispatched/delivered shipments are blocked.</span></div><div className="hv152z-safety"><b>🔄 Cancellation recovery & timeline</b><span>My Orders now exposes cancellation actions and refund milestones. Failed/rejected cancellation refunds restore the previous order state when still safe, otherwise the order moves to manual cancellation review.</span></div><div className="hv153a-safety"><b>🧹 Order & finance integrity</b><span>HOWDI now uses one PostgreSQL customer-order lifecycle instead of the old file-store duplicate. Order creation requires the signed-in session, refund creation locks the payment transaction, and creator commission is no longer invented when no active rule exists.</span></div><div className="hv153b-safety"><b>🛡️ Server-authoritative checkout pricing</b><span>Checkout now accepts only live published marketplace products. Product/variant prices and payable total are calculated on the server; browser-supplied totals, payment status and currency cannot become financial truth.</span></div><div className="hv153c-safety"><b>🏷️ Coupon · 🚚 Shipping · 🧾 GST engine</b><span>Checkout pricing can now resolve active coupon limits, destination-based shipping rules and product/category GST rules on the server. A secure pricing-quote endpoint is available before final order placement.</span></div><div className="hv153d-safety"><b>🛒 Live checkout quote UI</b><span>The customer checkout now calls the authenticated pricing engine, validates coupons on the server, shows server subtotal/discount/shipping/GST/total, and re-verifies the quote immediately before order creation.</span></div><div className="hv153e-safety"><b>🔐 Double-order & stale-quote protection</b><span>Each checkout now uses a short-lived server quote token plus a customer-scoped idempotency key. Retries cannot silently create another order, and the pending payment ledger is bound to the exact order/quote.</span></div><div className="hv153f-safety"><b>💳 Payment confirmation gate</b><span>COD can confirm an order without pretending money is paid. Online orders remain awaiting payment until a signed provider event matches the bound transaction amount and currency.</span></div><div className="hv153g-safety"><b>🔐 Secure My Orders</b><span>My Orders now uses the signed-in session instead of a customer ID in the URL. Order details are ownership-checked and return only customer-safe order, item, delivery and tracking fields.</span></div><div className="hv153h-safety"><b>🔄 Cancellation refund recovery</b><span>Failed or rejected cancellation refunds can now enter a controlled retry flow. If fulfilment has moved too far, HOWDI switches the case to manual review instead of silently creating another refund.</span></div><div className="hv153i-safety"><b>↩️ Configurable return protection</b><span>Returns now use active product/category/global policy rules, remaining returnable quantity and customer-scoped idempotency. No fixed 7-day rule is assumed when no policy is configured.</span></div><div className="hv153j-safety"><b>💰 Refund amount integrity</b><span>Item-return refunds are finalized from the persisted server order economics. Coupon share is deducted, eligible tax is proportionally restored, partial-return shipping is not automatically refunded, and the payment total is a hard refund cap.</span></div><div className="hv153k-safety"><b>🔄 Return refund recovery</b><span>Failed or rejected item refunds can now be retried against the same server-calculated amount. HOWDI keeps the failed attempt for audit, creates a replacement refund, and routes unresolved cases through finance review.</span></div><div className="hv153l-safety"><b>🏷️ Coupon lifecycle integrity</b><span>Coupon usage is now released only when an order is cancelled or its payment becomes fully refunded. Partial refunds keep the original redemption applied so usage limits cannot be incorrectly restored.</span></div><div className="hv153m-safety"><b>🛒 Campaign-aware final checkout</b><span>Campaign discounts are now calculated before coupon, GST/tax and shipping. The same campaign snapshot is locked into the quote and rechecked at order creation; any change forces a fresh customer review instead of silently changing the payable total.</span></div><div className="hv153n-safety"><b>💳 Payment hold & retry protection</b><span>Payment methods are server-allowlisted. Online attempts have a bounded stock/offer hold, controlled retries and automatic expiry. When the hold expires, inventory and campaign reservations are released instead of remaining blocked.</span></div><div className="hv153o-safety"><b>🚚 Multi-vendor shipping integrity</b><span>Checkout now prices shipping per vendor/dispatch group, aggregates the customer total, locks each shipment charge into the quote, and rechecks the shipment plan before order creation. Delivery promises are stored per shipment instead of pretending a mixed-vendor cart has one delivery window.</span></div><div className="hv153p-safety"><b>🧾 GST-ready tax snapshot</b><span>HOWDI now supports configured HSN/SAC tax rules, intra-state CGST/SGST splitting, inter-state IGST, cess, inclusive/exclusive tax treatment and immutable order tax snapshots. This is a tax calculation foundation, not automatic GST filing or statutory compliance certification.</span></div><div className="hv153q-safety"><b>📄 Seller-wise invoice records</b><span>Confirmed orders can create separate seller-wise tax document records with financial-year numbering, frozen seller/buyer/tax snapshots and credit-note linkage. HOWDI does not label these as GSTN/IRN submitted unless a verified external integration is added.</span></div><div className="hv153r-safety"><b>🧾 Invoice integrity & refund adjustments</b><span>Customers can view seller-wise invoice records and print/save them as PDF from the browser. Processed refunds automatically create capped credit-note records, while document hashes and reconciliation checks protect historical invoice integrity.</span></div><div className="hv153s-safety"><b>🔐 Secure Document Center</b><span>Invoice exports now use short-lived hashed access tokens with expiry and usage limits. Document versioning, access audit events and notification queues are ready; external email/SMS/WhatsApp delivery and binary server PDF rendering are not claimed until verified providers are connected.</span></div><div className="hv153t-safety"><b>📦 Fulfillment protection</b><span>Shipment status now follows guarded transitions with vendor acceptance/rejection, packing and handover SLAs, split-shipment customer timelines, exception detection and tracking foundations. Courier data is shown only when an existing configured delivery integration or vendor tracking record provides it.</span></div><div className="hv153u-safety"><b>⚠️ Delivery exception resolution</b><span>NDR, failed-delivery, RTO, lost, damaged, address and unreachable-customer cases can now enter a controlled resolution workflow. Reattempt requests are bounded; refund/replacement requests open review cases instead of promising money or replacement before shipment and payment verification.</span></div><div className="hv153v-safety"><b>🔄 Replacement order protection</b><span>Approved lost/damaged shipment cases can create a linked zero-charge replacement order after stock is revalidated and reserved. Replacement orders keep the original customer address and item traceability, require no new payment, and cannot be duplicated for the same resolution case.</span></div><div className="hv153w-safety"><b>🛡️ Replacement recovery & reconciliation</b><span>Replacement orders now create fulfillment groups automatically, support pre-dispatch cancellation with idempotent stock restoration, detect traceability/financial/shipment integrity problems, complete only when all replacement shipments are delivered, and route post-dispatch failures to manual review instead of incorrectly restoring inventory.</span></div><div className="hv153x-safety"><b>🔁 Final resolution integrity</b><span>Original and replacement orders now share a resolution chain with configurable replacement limits, repeat-failure checks and refund-vs-replacement review decisions. These controls use order, shipment and refund history only; they do not profile customers by demographic attributes, and refund review never moves money automatically.</span></div><div className="hv153y-safety"><b>💰 Finance resolution protection</b><span>Finance-approved resolution refunds are capped against the original paid transaction and all already requested/approved/processed refunds. Approval creates only a REQUESTED refund; the existing payment workflow controls actual processing. A PROCESSED refund can then close the resolution and invoke the existing credit-note/document reconciliation path.</span></div><div className="hv152f-note">Commerce analytics are aggregated. Customer identities are not shown here.</div></section></div>}
 
-    {reportOpen&&moreVibe&&<div className="hv14e-overlay hv14e-report-layer"><div className="hv14e-report"><header><div><b>Report Vibe</b><span>Help keep HOWDI useful and respectful.</span></div><button onClick={()=>setReportOpen(false)}>×</button></header><label><span>Reason</span><select value={reportReason} onChange={e=>setReportReason(e.target.value)}><option value="spam">Spam or misleading</option><option value="harassment">Harassment or bullying</option><option value="hate">Hate or abusive content</option><option value="sexual">Sexual or inappropriate</option><option value="dangerous">Dangerous activity</option><option value="copyright">Copyright / stolen content</option><option value="other">Other</option></select></label><label><span>Details (optional)</span><textarea maxLength={1000} value={reportText} onChange={e=>setReportText(e.target.value)} placeholder="Tell us what happened…"/></label><div className="hv14e-report-actions"><button onClick={()=>setReportOpen(false)}>Cancel</button><button className="danger" onClick={submitReport}>Submit report</button></div></div></div>}
+    {reportOpen&&moreVibe&&<ReportSheetV2 noun="Vibe" who={String(moreVibe.creator?.name||"").trim()} handle={String(moreVibe.creator?.username||moreVibe.creator_username||"").replace(/^@/,"")}
+      onClose={()=>setReportOpen(false)}
+      onSend={async({reason})=>{const r=await fetch(`${API}/api/v1/vibes/${moreVibe.id}/report`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({reason,description:''})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to report Vibe')}}
+      onBlock={async()=>{const h=String(moreVibe.creator?.username||moreVibe.creator_username||"").replace(/^@/,"");const r=await fetch(`${API}/api/v1/vibe-creators/${encodeURIComponent(h)}/block`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:'{}'});if(!r.ok)throw new Error('block failed')}}
+
+      onDone={({blocked,blockRequested})=>{setReportOpen(false);setMoreVibe(null);setError(blockRequested&&!blocked?'Report sent. We could not block this account right now.':blocked?'Report sent and account blocked.':'Report sent. HOWDI reviews within 24 hours.')}}/>}
 
     {creatorOpen&&<div className="hv14d-overlay" role="dialog" aria-modal="true" aria-label="HOWDI Vibe Creator Profile" onMouseDown={e=>{if(e.target===e.currentTarget&&!creatorSaving)setCreatorOpen(false)}}>
       <div className="hv14d-profile">
@@ -1855,60 +1797,11 @@ function HowdiVibeCore({legacyPosts=[],onCreate,onAddToCart,onBuyNow,onDirectChe
       </div>
     </div>}
 
-    {studioOpen&&<div className="hv14c-overlay" role="dialog" aria-modal="true" aria-label="HOWDI Vibe Creator Studio" onMouseDown={e=>{if(e.target===e.currentTarget&&!studioBusy)setStudioOpen(false)}}>
-      <div className="hv14c-studio">
-        <header className="hv14c-head">
-          <div><span>✦ CREATOR STUDIO · V16.6K</span><h2>{studioForm.remixSourceVibeId?'Create a HOWDI Remix':'Create a connected HOWDI Vibe'}</h2><p>{studioForm.remixSourceVibeId?'Your new media will credit and link back to the original Vibe.':'Upload media, add discovery context, and connect the Vibe to HOWDI Shop, Works, Learn or Community.'}</p></div>
-          <button type="button" disabled={studioBusy} onClick={()=>setStudioOpen(false)} aria-label="Close Creator Studio">×</button>
-        </header>
-        <div className="hv14c-body">
-          <section className="hv14c-preview-col">
-            <div className="hv14c-phone">
-              {studioMediaPreview?(String(studioMedia?.type||'').startsWith('video/')?<video src={studioMediaPreview} controls playsInline onLoadedMetadata={e=>setStudioDurationMs(Math.round((e.currentTarget.duration||0)*1000))}/>:<img src={studioMediaPreview} alt="Vibe preview"/>):<label className="hv14c-empty-media"><input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" onChange={e=>readStudioFile(e.target.files?.[0],'media')}/><i>＋</i><b>Add your Vibe</b><span>Photo or short video · up to 8 MB</span></label>}
-              {studioMediaPreview&&<label className="hv14c-change-media"><input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" onChange={e=>readStudioFile(e.target.files?.[0],'media')}/>Change media</label>}
-              {studioCommerceItems.filter(x=>x.showOnMedia).map((x,idx)=><button key={x.localId} type="button" className={`hv15b-preview-pin ${x.pinStyle||'dot'}`} style={{left:`${x.pinX}%`,top:`${x.pinY}%`}} title={x.name} onClick={()=>setStudioCommerceTab('pins')}><span>{idx+1}</span>{x.pinStyle!=='dot'&&<b>{x.pinStyle==='price'?`₹${Number(x.price||0).toLocaleString('en-IN')}`:x.pinLabel||x.name}</b>}</button>)}
-              <div className="hv14c-preview-shade"></div>
-              <div className="hv14c-preview-copy"><b>@{creatorData?.username||'howdi_creator'}</b><p>{studioForm.caption||'Your caption will appear here…'}</p><small>{studioForm.isLearningVibe?'🎓 Learn Vibe · ':''}{studioForm.tags||'#HOWDI #Vibe'}</small></div>
-            </div>
-            <div className="hv14c-cover-box"><div>{studioCoverPreview?<img src={studioCoverPreview} alt="Vibe cover"/>:<span>Cover</span>}</div><label><input type="file" accept="image/*" onChange={e=>readStudioFile(e.target.files?.[0],'cover')}/>{studioCover?'Change cover':'Add optional cover'}</label>{studioCover&&<button type="button" onClick={()=>{setStudioCover(null);setStudioCoverPreview('')}}>Remove</button>}</div>
-          </section>
-
-          <section className="hv14c-form-col">
-            <label className="hv14c-field full"><span>Caption <em>{studioForm.caption.length}/5000</em></span><textarea maxLength={5000} value={studioForm.caption} onChange={e=>setStudioForm(f=>({...f,caption:e.target.value}))} placeholder="Tell people what they are seeing, learning or discovering…"/></label>
-            <div className="hv14c-two">
-              <label className="hv14c-field"><span>Visibility</span><select value={studioForm.visibility} onChange={e=>setStudioForm(f=>({...f,visibility:e.target.value}))}><option value="public">Public</option><option value="followers">Followers</option><option value="private">Private</option></select></label>
-              <label className="hv14c-field"><span>Language</span><select value={studioForm.languageCode} onChange={e=>setStudioForm(f=>({...f,languageCode:e.target.value}))}><option value="en">English</option><option value="hi">Hindi</option><option value="te">Telugu</option><option value="bn">Bengali</option><option value="as">Assamese</option><option value="ta">Tamil</option><option value="kn">Kannada</option><option value="ml">Malayalam</option></select></label>
-            </div>
-
-            <div className="hv14c-field full"><span>Discovery categories <em>choose up to 5</em></span><div className="hv14c-category-grid">{categories.map(c=>{const active=studioForm.categoryIds.includes(String(c.id));return <button type="button" key={c.id} className={active?'active':''} onClick={()=>setStudioForm(f=>{const id=String(c.id),has=f.categoryIds.includes(id);return {...f,categoryIds:has?f.categoryIds.filter(x=>x!==id):(f.categoryIds.length<5?[...f.categoryIds,id]:f.categoryIds)}})}>{c.is_learning?'🎓 ':''}{c.name}</button>})}</div></div>
-
-            <label className="hv14c-field full"><span>Hashtags</span><input value={studioForm.tags} onChange={e=>setStudioForm(f=>({...f,tags:e.target.value}))} placeholder="#crochet #handmade #learn"/></label>
-
-            <div className="hv14c-learning-toggle"><div><b>🎓 Education-first Vibe</b><small>Add learning context so HOWDI can rank this inside Learn discovery.</small></div><button type="button" className={studioForm.isLearningVibe?'on':''} onClick={()=>setStudioForm(f=>({...f,isLearningVibe:!f.isLearningVibe}))}><i></i></button></div>
-
-            {studioForm.isLearningVibe&&<div className="hv14c-learning-panel">
-              <div className="hv14c-two"><label className="hv14c-field"><span>Subject / skill</span><input value={studioForm.learningSubject} onChange={e=>setStudioForm(f=>({...f,learningSubject:e.target.value}))} placeholder="Crochet, Maths, AI…"/></label><label className="hv14c-field"><span>Topic</span><input value={studioForm.learningTopic} onChange={e=>setStudioForm(f=>({...f,learningTopic:e.target.value}))} placeholder="Granny square basics"/></label></div>
-              <div className="hv14c-two"><label className="hv14c-field"><span>Difficulty</span><select value={studioForm.learningDifficulty} onChange={e=>setStudioForm(f=>({...f,learningDifficulty:e.target.value}))}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="all-levels">All levels</option></select></label><label className="hv14c-field"><span>Learning time (minutes)</span><input type="number" min="1" max="1440" value={studioForm.estimatedLearningMinutes} onChange={e=>setStudioForm(f=>({...f,estimatedLearningMinutes:e.target.value}))} placeholder="5"/></label></div>
-              <label className="hv14c-field full"><span>Learning objective</span><textarea value={studioForm.learningObjective} onChange={e=>setStudioForm(f=>({...f,learningObjective:e.target.value}))} placeholder="By the end, viewers can…"/></label>
-              <label className="hv14c-field full"><span>Steps <em>one per line</em></span><textarea value={studioForm.learningSteps} onChange={e=>setStudioForm(f=>({...f,learningSteps:e.target.value}))} placeholder={'Choose yarn\nMake a slip knot\nBuild the first round'}/></label>
-            </div>}
-
-            {studioForm.remixSourceVibeId&&<div className="hv14c-notice">⟳ Remix source: {studioForm.remixSourceLabel||'Original HOWDI Vibe'} · the original creator stays credited.</div>}
-            <div className="hv14c-learning-panel">
-              <b>🔗 Cross-ecosystem bridges</b><small>Optional. Connect this Vibe to a real HOWDI destination instead of creating duplicate records.</small>
-              <div className="hv14c-two">
-                <label className="hv14c-field"><span>Learn & Earn course</span><select value={studioForm.linkedCourseId} onChange={e=>setStudioForm(f=>({...f,linkedCourseId:e.target.value}))}><option value="">No course linked</option>{courseOptions.slice(0,100).map(c=><option key={c.id} value={c.id}>{c.title||c.name||`Course ${c.id}`}</option>)}</select></label>
-                <label className="hv14c-field"><span>Works service</span><select value={studioForm.linkedServiceId} onChange={e=>setStudioForm(f=>({...f,linkedServiceId:e.target.value}))}><option value="">No service linked</option>{serviceOptions.slice(0,100).map(c=><option key={c.id||c.name} value={c.id||c.name}>{c.name||c.title||c.label||'HOWDI Service'}</option>)}</select></label>
-              </div>
-              <label className="hv14c-field full"><span>Connect community</span><select value={studioForm.linkedCommunityId} onChange={e=>setStudioForm(f=>({...f,linkedCommunityId:e.target.value}))}><option value="">No community linked</option>{communityOptions.slice(0,100).map(c=><option key={c.id||c.name} value={c.id||c.name}>{c.name||c.title||'HOWDI Community'}</option>)}</select></label>
-            </div>
-            <div className="hv14c-permissions"><b>Content controls</b>{[['allowComments','Comments'],['allowRemix','Remix'],['allowShare','Sharing'],['allowDownload','Downloads']].map(([key,label])=><label key={key}><span>{label}</span><input type="checkbox" checked={!!studioForm[key]} onChange={e=>setStudioForm(f=>({...f,[key]:e.target.checked}))}/></label>)}</div>
-            {studioNotice&&<div className="hv14c-notice">{studioNotice}</div>}
-          </section>
-        </div>
-        <footer className="hv14c-actions"><button type="button" disabled={studioBusy} onClick={()=>{setStudioOpen(false);resetStudio()}}>Cancel</button><div><button type="button" disabled={studioBusy} onClick={()=>saveStudioVibe(false)}>{studioBusy?'Working…':'Save draft'}</button><button type="button" className="publish" disabled={studioBusy} onClick={()=>saveStudioVibe(true)}>{studioBusy?'Publishing…':'Publish Vibe →'}</button></div></footer>
-      </div>
-    </div>}
+    {/* Zen v2 C06 New Vibe (+ R01 upload stopped / R02 posted) replaces the legacy hv14c studio sheet (saved in scratchpad/legacy-vibe-studio.jsx.txt).
+        Commerce pins and Learning-Vibe fields belong to C14 Studio, a later batch. */}
+    {studioOpen&&<VibeCreateV2 apiBase={API} getAuthHeaders={authHeaders} user={currentUser}
+      remixOf={studioForm.remixSourceVibeId?{id:studioForm.remixSourceVibeId,username:String(studioForm.remixSourceLabel||'').replace(/^@/,'').split(' · ')[0],caption:String(studioForm.remixSourceLabel||'').split(' · ').slice(1).join(' · ')}:null}
+      onClose={()=>{setStudioOpen(false);resetStudio();}} onPublished={()=>{load(feed);}} onRequireLogin={()=>onRequireLogin?.()} />}
   </section>;
 }
 
@@ -2330,7 +2223,7 @@ function App() {
     if(!worksExperienceOpen)return;
     const previous=document.body.style.overflow;
     document.body.style.overflow="hidden";
-    const onKeyDown=(event)=>{if(event.key==="Escape")setWorksExperienceOpen(false);};
+    const onKeyDown=(event)=>{if(event.key==="Escape"&&!event.defaultPrevented&&!document.querySelector('[aria-modal="true"]'))setWorksExperienceOpen(false);}; // R3-B: one Escape closes one layer
     window.addEventListener("keydown",onKeyDown);
     return ()=>{
       document.body.style.overflow=previous;
@@ -2802,11 +2695,11 @@ function App() {
   // orders/personalizes Home content but never routes into a pillar.
   const [howdiOnboardingPending, setHowdiOnboardingPending] = useState(false);
   const [howdiOnboardingChoice, setHowdiOnboardingChoice] = useState(null);
-  const closeHowdiOnboarding = (interest) => {
-    try {
-      if (interest) localStorage.setItem("howdiInterestPref", interest);
-    } catch {}
-    setHowdiOnboardingChoice(interest || null);
+  const closeHowdiOnboarding = (interests) => {
+    // "One identity. Many opportunities." — interests are optional and device-local (no backend preference route yet).
+    // Skip (null) or Continue with nothing stores nothing. Interests never gate navigation or change permissions.
+    const saved = Array.isArray(interests) ? saveInterests(interests) : [];
+    setHowdiOnboardingChoice(saved.length ? saved : null);
     setHowdiOnboardingPending(false);
     // Onboarding ALWAYS ends on personalized Home — never on Works or any
     // other pillar, no matter which interest was picked.
@@ -3798,12 +3691,22 @@ function App() {
   const [connectCallInvitees,setConnectCallInvitees]=useState("");
   const [connectCallType,setConnectCallType]=useState("VOICE");
   const [connectCallMuted,setConnectCallMuted]=useState(false);
+  const [connectCallPeerLabel,setConnectCallPeerLabel]=useState("");
+  const [connectMessageHandle,setConnectMessageHandle]=useState("");
+  const [connectMessageGroupId,setConnectMessageGroupId]=useState(null); // C01 group ring → C12 group chat
+  const [connectCallClock,setConnectCallClock]=useState("00:00");
   const [connectCallCameraOff,setConnectCallCameraOff]=useState(false);
   const [connectCallNotice,setConnectCallNotice]=useState("");
   const connectCallLocalRef=useRef(null),connectCallRemoteRef=useRef(null),connectCallStreamRef=useRef(null),connectCallPeersRef=useRef(new Map()),connectCallSignalRef=useRef(0),connectCallTimerRef=useRef(null);
 
   const [connectRealtimeRoom,setConnectRealtimeRoom]=useState(null);
   const [connectRealtimeOpen,setConnectRealtimeOpen]=useState(false);
+  const [connectLiveEntry,setConnectLiveEntry]=useState(null);
+  const [connectArticleOpenId,setConnectArticleOpenId]=useState(null); // C10: open this article in the Zen reader
+  const [connectOpenStoryKey,setConnectOpenStoryKey]=useState(0); // C14 Story chip → C04 on C01
+  const connectRealtimeSelfIdRef=useRef(0); // see connectRealtimeUserId
+  const connectRealtimePollBusyRef=useRef(0);
+  const connectRealtimeStateKeyRef=useRef(""); // Zen C07 entry: {rooms,loading,error} while nobody is live
   const [connectRealtimeLobby,setConnectRealtimeLobby]=useState(false);
   const [connectRealtimeState,setConnectRealtimeState]=useState(null);
   const [connectRealtimeMuted,setConnectRealtimeMuted]=useState(false);
@@ -4991,7 +4894,10 @@ function App() {
     finally{setConnectInviteBusy(false);}
   };
 
-  const connectRealtimeUserId=()=>Number(currentUser||0);
+  // The signed-in user's numeric id is no longer sent to the client (identity hardening), so Number(currentUser) was always NaN and
+  // every Live / Space room failed with "Please login to join". The room engine now learns "me" from the server instead: the join
+  // response's role (HOST → the room owner id) and, for everyone else, the participant row whose public_username is mine.
+  const connectRealtimeUserId=()=>Number(currentUser?.id||0)||connectRealtimeSelfIdRef.current||0;
 
   const connectRealtimeParticipant=()=>{
     const userId=connectRealtimeUserId();
@@ -5611,7 +5517,10 @@ function App() {
   };
 
 
-  const loadConnectCallInbox=async()=>{if(!currentUser)return;try{const d=await connectApi(`/api/connect/calls/inbox`);setConnectCallInbox(d.calls||[]);}catch{}};
+  const connectCallInboxKeyRef=useRef("");
+  const loadConnectCallInbox=async()=>{if(!currentUser)return;try{const d=await connectApi(`/api/connect/calls/inbox`);const calls=d.calls||[];const key=JSON.stringify(calls);
+    // polled every 5 s: a new array for an unchanged inbox re-rendered the whole App each time
+    if(key!==connectCallInboxKeyRef.current){connectCallInboxKeyRef.current=key;setConnectCallInbox(calls);}}catch{}};
   const connectCallMedia=async(type)=>{const s=await navigator.mediaDevices.getUserMedia({audio:true,video:type==="VIDEO"?{facingMode:"user"}:false});connectCallStreamRef.current=s;if(connectCallLocalRef.current)connectCallLocalRef.current.srcObject=s;return s;};
 
 
@@ -5684,26 +5593,45 @@ function App() {
   // actor identity is session-derived server-side, and peers are addressed purely by the
   // opaque per-call participant_token the state route hands back (call.my_token, call.is_caller,
   // participants[].token, participants[].is_viewer, signals[].from_token).
+  const startConnectCallTo=async(handle,type,label)=>{if(!currentUser)return openLogin();const h=String(handle||"").replace(/^@/,"").toLowerCase();if(!h)return;setConnectCallPeerLabel(label||`@${h}`);try{const d=await connectApi('/api/connect/calls',{method:'POST',body:JSON.stringify({callType:type,inviteeUsernames:[h]})});await connectCallMedia(type);setConnectCall(d.call);setConnectCallOpen(true);setConnectCallNotice("Calling…");connectCallStartPolling(d.call);}catch(e){setConnectCallNotice(e.message||'Unable to start call.');}};
   const createConnectCall=async()=>{if(!currentUser)return setConnectCallNotice("Sign in to start a call.");const handles=connectCallInvitees.split(/[, ]+/).map(x=>x.trim().replace(/^@/,"").toLowerCase()).filter(Boolean);if(!handles.length)return setConnectCallNotice("Enter one or more public usernames to call.");try{const d=await connectApi('/api/connect/calls',{method:'POST',body:JSON.stringify({callType:connectCallType,inviteeUsernames:handles})});await connectCallMedia(connectCallType);setConnectCall(d.call);setConnectCallOpen(true);setConnectCallNotice(handles.length>1?"Group call started — waiting for participants.":"Calling…");connectCallStartPolling(d.call);}catch(e){setConnectCallNotice(e.message||'Unable to start call.');}};
   const respondConnectCall=async(call,accept)=>{try{await connectApi(`/api/connect/calls/${call.id}/respond`,{method:'PATCH',body:JSON.stringify({accept})});if(accept){await connectCallMedia(call.call_type);setConnectCall(call);setConnectCallOpen(true);connectCallStartPolling(call);}await loadConnectCallInbox();}catch(e){setConnectCallNotice(e.message||'Unable to respond.');}};
   const connectCallSignal=async(callId,toToken,signalType,payload)=>connectApi(`/api/connect/calls/${callId}/signal`,{method:'POST',body:JSON.stringify({toToken,signalType,payload})});
   const connectCallPeer=(call,peerToken,initiator)=>{const key=String(peerToken);if(connectCallPeersRef.current.has(key))return connectCallPeersRef.current.get(key);const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});if(connectCallStreamRef.current)connectCallStreamRef.current.getTracks().forEach(t=>pc.addTrack(t,connectCallStreamRef.current));pc.onicecandidate=e=>{if(e.candidate)connectCallSignal(call.id,peerToken,'ICE',e.candidate).catch(()=>{})};pc.ontrack=e=>{if(connectCallRemoteRef.current)connectCallRemoteRef.current.srcObject=e.streams?.[0]||new MediaStream([e.track])};connectCallPeersRef.current.set(key,pc);return pc;};
   const connectCallPoll=async(call)=>{if(!call?.id)return;try{const st=await connectApi(`/api/connect/calls/${call.id}/state`);setConnectCall(v=>v?{...v,...st.call}:st.call);for(const p of st.participants||[]){if(p.is_viewer||p.invite_status!=="JOINED")continue;const pc=connectCallPeer(st.call,p.token,st.call.is_caller);if(st.call.is_caller&&pc.signalingState==='stable'&&!pc.localDescription){const offer=await pc.createOffer();await pc.setLocalDescription(offer);await connectCallSignal(call.id,p.token,'OFFER',pc.localDescription)}}const sg=await connectApi(`/api/connect/calls/${call.id}/signals?after=${connectCallSignalRef.current}`);for(const s of sg.signals||[]){connectCallSignalRef.current=Math.max(connectCallSignalRef.current,Number(s.id)||0);const pc=connectCallPeer(st.call,s.from_token,false);if(s.signal_type==='OFFER'){if(pc.signalingState!=='stable'){try{await pc.setLocalDescription({type:'rollback'})}catch{}}await pc.setRemoteDescription(new RTCSessionDescription(s.payload));const ans=await pc.createAnswer();await pc.setLocalDescription(ans);await connectCallSignal(call.id,s.from_token,'ANSWER',pc.localDescription)}else if(s.signal_type==='ANSWER'&&pc.signalingState==='have-local-offer')await pc.setRemoteDescription(new RTCSessionDescription(s.payload));else if(s.signal_type==='ICE'){try{await pc.addIceCandidate(new RTCIceCandidate(s.payload))}catch{}}}if(st.call?.status==='ENDED')setConnectCallNotice('Call ended.');}catch(e){setConnectCallNotice(e.message||'Call connection issue.');}};
   const connectCallStartPolling=(call)=>{if(connectCallTimerRef.current)clearInterval(connectCallTimerRef.current);connectCallSignalRef.current=0;connectCallTimerRef.current=setInterval(()=>connectCallPoll(call),1200);connectCallPoll(call);};
-  const leaveConnectCall=async()=>{const call=connectCall;try{if(call?.id)await connectApi(`/api/connect/calls/${call.id}/leave`,{method:'POST',body:JSON.stringify({})})}catch{}if(connectCallTimerRef.current)clearInterval(connectCallTimerRef.current);connectCallPeersRef.current.forEach(pc=>{try{pc.close()}catch{}});connectCallPeersRef.current.clear();connectCallStreamRef.current?.getTracks().forEach(t=>t.stop());connectCallStreamRef.current=null;setConnectCallOpen(false);setConnectCall(null);};
+  const leaveConnectCall=async()=>{const call=connectCall;try{connectCallShareTrackRef.current?.stop()}catch{}setConnectCallSharing(false);setConnectCallSpeakerOff(false);try{if(call?.id)await connectApi(`/api/connect/calls/${call.id}/leave`,{method:'POST',body:JSON.stringify({})})}catch{}if(connectCallTimerRef.current)clearInterval(connectCallTimerRef.current);connectCallPeersRef.current.forEach(pc=>{try{pc.close()}catch{}});connectCallPeersRef.current.clear();connectCallStreamRef.current?.getTracks().forEach(t=>t.stop());connectCallStreamRef.current=null;setConnectCallOpen(false);setConnectCall(null);};
+  useEffect(()=>{if(!currentUser||connectCallOpen)return undefined;loadConnectCallInbox();const t=setInterval(loadConnectCallInbox,5000);return()=>clearInterval(t);/* eslint-disable-next-line */},[currentUser,connectCallOpen]);
+  useEffect(()=>{if(!connectCallOpen||connectCall?.status!=="ACTIVE"){setConnectCallClock("00:00");return undefined;}const t0=Date.now();const t=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);setConnectCallClock(`${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`);},1000);return()=>clearInterval(t);},[connectCallOpen,connectCall?.status]);
   const toggleConnectCallMute=()=>{const next=!connectCallMuted;connectCallStreamRef.current?.getAudioTracks().forEach(t=>t.enabled=!next);setConnectCallMuted(next)};
+  // C13 Speaker: incoming audio on/off on this device (browsers cannot switch earpiece/loudspeaker). Share screen: replaces the outgoing camera track
+  // on every call peer with a getDisplayMedia track and restores the camera when sharing stops.
+  const [connectCallSpeakerOff,setConnectCallSpeakerOff]=useState(false);const connectCallShareTrackRef=useRef(null);
+  const [connectCallSharing,setConnectCallSharing]=useState(false);
+  const toggleConnectCallSpeaker=()=>{const next=!connectCallSpeakerOff;if(connectCallRemoteRef.current)connectCallRemoteRef.current.muted=next;setConnectCallSpeakerOff(next)};
+  const restoreConnectCallCamera=async()=>{const cam=connectCallStreamRef.current?.getVideoTracks?.()[0];for(const pc of connectCallPeersRef.current.values()){const sender=pc.getSenders?.().find(x=>x.track?.kind==="video"||x.__zcVideo);if(sender&&cam)await sender.replaceTrack(cam).catch(()=>{});}if(connectCallLocalRef.current&&connectCallStreamRef.current)connectCallLocalRef.current.srcObject=connectCallStreamRef.current;setConnectCallSharing(false)};
+  const toggleConnectCallShare=async()=>{
+    if(connectCallSharing){connectCallShareTrackRef.current?.stop();await restoreConnectCallCamera();return;}
+    if(!navigator.mediaDevices?.getDisplayMedia){setConnectCallNotice("Screen sharing isn't supported in this browser.");return;}
+    try{const display=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});const track=display.getVideoTracks()[0];connectCallShareTrackRef.current=track;
+      for(const pc of connectCallPeersRef.current.values()){const sender=pc.getSenders?.().find(x=>x.track?.kind==="video");if(sender){sender.__zcVideo=true;await sender.replaceTrack(track);}}
+      if(connectCallLocalRef.current)connectCallLocalRef.current.srcObject=display;setConnectCallSharing(true);track.onended=()=>{restoreConnectCallCamera()};
+    }catch(e){setConnectCallNotice(e?.name==="NotAllowedError"?"Screen sharing was cancelled.":"Screen sharing isn't available on this device.");window.setTimeout(()=>setConnectCallNotice(n=>n&&/Screen sharing/.test(n)?"":n),3500);}
+  };
   const toggleConnectCallCamera=()=>{const next=!connectCallCameraOff;connectCallStreamRef.current?.getVideoTracks().forEach(t=>t.enabled=!next);setConnectCallCameraOff(next)};
 
   const connectRealtimeOpenRoom=async(room)=>{
-    const userId=connectRealtimeUserId();
-    if(!userId||!room?.id)return setConnectNotice("Please login to join.");
+    if(!currentUser||!room?.id)return setConnectNotice("Please login to join.");
+    connectRealtimeSelfIdRef.current=-1; // "signed in, id not resolved yet" until the server tells us who we are in this room
     setConnectRealtimeError("");
     setConnectRealtimeRoom(room);
-    const owner=Number(room.owner_user_id)===userId;
-    setConnectRealtimeLobby(owner&&String(room.session_status||"CREATED")!=="LIVE");
+    setConnectRealtimeLobby(false);
     setConnectRealtimeOpen(true);
     try{
-      await connectApi(`/api/connect/realtime/${room.id}/join`,{method:"POST",body:JSON.stringify({})});
+      const joined=await connectApi(`/api/connect/realtime/${room.id}/join`,{method:"POST",body:JSON.stringify({})});
+      const owner=String(joined?.role||"").toUpperCase()==="HOST";
+      if(owner)connectRealtimeSelfIdRef.current=Number(room.owner_user_id)||-1;
+      setConnectRealtimeLobby(owner&&String(joined?.session_status||room.session_status||"CREATED")!=="LIVE");
       if(owner)await connectRealtimeGetHostMedia(room);
     }catch(e){setConnectRealtimeError(e.message||"Unable to enter session.");}
   };
@@ -5796,17 +5724,25 @@ function App() {
   };
 
   const connectRealtimePoll=async()=>{
-    const room=connectRealtimeRoom,userId=connectRealtimeUserId();
-    if(!room?.id||!userId)return;
+    const room=connectRealtimeRoom;
+    if(!room?.id||!connectRealtimeUserId())return;
+    // One poll at a time: the 1.8 s timer used to stack heartbeat/state/signal requests whenever the server was slower than that.
+    // (A poll that has been running for 12 s is treated as stuck, so one hung request can never stop the room.)
+    if(connectRealtimePollBusyRef.current&&Date.now()-connectRealtimePollBusyRef.current<12000)return;
+    const pollStarted=Date.now();connectRealtimePollBusyRef.current=pollStarted;
     try{
       await connectApi(`/api/connect/realtime/${room.id}/heartbeat`,{method:"POST",body:JSON.stringify({})});
       const state=await connectApi(`/api/connect/realtime/${room.id}/state`);
-      setConnectRealtimeState(state);
-      setConnectRealtimeRoom(v=>v?{...v,...state.room}:v);
+      const mine=(state.participants||[]).find(p=>currentUser?.public_username&&p.public_username===currentUser.public_username);
+      if(mine)connectRealtimeSelfIdRef.current=Number(mine.user_id)||connectRealtimeSelfIdRef.current;
+      // Every setState here re-renders the whole App (one component, ~1.5 s per render in dev); only publish a state that changed.
+      const stateKey=JSON.stringify(state,(k,v)=>k==="last_seen_at"?undefined:v); // last_seen_at moves with every heartbeat and is not rendered
+      if(stateKey!==connectRealtimeStateKeyRef.current){connectRealtimeStateKeyRef.current=stateKey;setConnectRealtimeState(state);setConnectRealtimeRoom(v=>v?{...v,...state.room}:v);}
       if(state.room?.session_status==="ENDED"){
         setConnectRealtimeError("This session has ended.");
         return;
       }
+      const userId=connectRealtimeUserId();
       const owner=Number(state.room?.owner_user_id)===userId;
       const me=(state.participants||[]).find(p=>Number(p.user_id)===userId);
       if(String(state.room?.community_type||"").toUpperCase()==="SPACE"&&me?.participant_role==="SPEAKER"&&!connectRealtimeStreamRef.current){
@@ -5838,6 +5774,7 @@ function App() {
         await connectRealtimeHandleSignal(state.room||room,s);
       }
     }catch(e){setConnectRealtimeError(e.message||"Realtime connection error.");}
+    finally{if(connectRealtimePollBusyRef.current===pollStarted)connectRealtimePollBusyRef.current=0;}
   };
 
   const connectRealtimeLeave=async({end=false}={})=>{
@@ -5857,6 +5794,7 @@ function App() {
     connectRealtimeClosePeers();
     connectRealtimeStopLocal();
     setConnectRealtimeOpen(false);setConnectRealtimeLobby(false);setConnectRealtimeRoom(null);setConnectRealtimeState(null);setConnectRealtimeError("");
+    connectRealtimeSelfIdRef.current=0;connectRealtimeStateKeyRef.current="";
     await loadConnectBootstrap();
   };
 
@@ -5868,6 +5806,23 @@ function App() {
     const stream=connectRealtimeStreamRef.current;if(!stream)return;
     const next=!connectRealtimeCameraOff;stream.getVideoTracks().forEach(t=>t.enabled=!next);setConnectRealtimeCameraOff(next);
   };
+  // Zen v2 C07: C01 "Live" / X02 "Live now" open the current live session; with nobody live, the entry page offers Go live.
+  const openConnectLiveV2=async()=>{
+    if(!currentUser){openLogin();return;}
+    setConnectLiveEntry({rooms:[],loading:true,error:""});
+    try{
+      const d=await connectApi(`/api/connect/live-discovery`);const rooms=d.rooms||[];
+      const live=rooms.find(r=>String(r.session_status||"").toUpperCase()==="LIVE");
+      if(live){setConnectLiveEntry(null);await connectRealtimeOpenRoom(live);return;}
+      setConnectLiveEntry({rooms,loading:false,error:""});
+    }catch(e){setConnectLiveEntry({rooms:[],loading:false,error:e.message||"Unable to load live sessions."});}
+  };
+  const createConnectLiveV2=async({name,privacy})=>{
+    const d=await connectApi(`/api/connect/communities`,{method:"POST",body:JSON.stringify({communityType:"LIVE",name,privacy,category:"COMMUNITY"})});
+    setConnectLiveEntry(null);
+    await connectRealtimeOpenRoom({...d.community,owner_user_id:d.community?.owner_user_id??currentUser});
+  };
+
 
   const selectConnectPostMedia = (event) => {
     const file=event.target.files?.[0];
@@ -7126,10 +7081,12 @@ function App() {
   // receive the exact same customer session used by My HOWDI.
   // Discover "Failed to fetch": every legacy Learn call below was hard-coded to http://localhost:5000, so any build served
   // with a different API base (VITE_API_BASE_URL) could not reach it. Resolve them against the configured base.
-  const learningFetch=(url,options={})=>fetch(String(url).replace(/^http:\/\/localhost:5000(?=\/)/,SHOP_API_BASE),{
+  const rawLearningFetch=(url,options={})=>fetch(String(url).replace(/^http:\/\/localhost:5000(?=\/)/,SHOP_API_BASE),{
     ...options,
     headers:{...learningAuthHeaders(),...(options.headers||{})}
   });
+  // Lifecycle: reads get an 8 s timeout + honest status; writes are tracked ("unconfirmed" on a lost network) and NEVER replayed.
+  const learningFetch=wrapLearningFetch(rawLearningFetch,{signedIn:()=>!!currentUser});
   const loadLearningAccessHealth=async()=>{
     if(!currentUser)return;
     try{
@@ -8132,6 +8089,45 @@ const [selectedCancellationOrder, setSelectedCancellationOrder] = useState(null)
     localStorage.setItem("howdiCart", JSON.stringify(cart));
   }, [cart]);
 
+  // Shop S2: mirror real catalogue lines to the signed-in shopper's account cart (/api/shop/cart). Best-effort and never
+  // retried (POST adds quantity). Checkout stays disabled; the device cart remains the source of truth for the screen.
+  const [cartSync, setCartSync] = useState("device");
+  const cartSyncRef = useRef({ known: null, prev: [], busy: false, dead: false, token: "" });
+  useEffect(() => {
+    let token = "";
+    try { token = localStorage.getItem("howdiSessionToken") || ""; } catch { token = ""; }
+    const st = cartSyncRef.current;
+    if (!token) { st.known = null; st.prev = []; st.dead = false; st.token = ""; setCartSync("device"); return undefined; }
+    if (st.token !== token) { st.known = null; st.prev = []; st.dead = false; st.token = token; }
+    if (st.dead) return undefined;
+    const timer = window.setTimeout(async () => {
+      if (st.busy) return;
+      st.busy = true;
+      const request = (path, init = {}) => fetch(`${SHOP_API_BASE}${path}`, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
+      try {
+        if (!st.known) {
+          const r = await request("/api/shop/cart");
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || d.status !== "success") { st.dead = r.status === 401 || r.status === 404; setCartSync("device"); return; }
+          st.known = serverLinesToMap(d.lines);
+        }
+        const want = desiredLines(cart);
+        const ops = planCartOps(want, st.known, st.prev);
+        let failed = false;
+        for (const o of ops) {
+          const r = await applyCartOp(request, o);
+          const key = cartLineKey(o.productId, o.variantId);
+          if (r.ok) { if (o.op === "remove") st.known.delete(key); else st.known.set(key, o.quantity); }
+          else { failed = true; if (r.status === 401) st.dead = true; }
+        }
+        st.prev = want;
+        setCartSync(failed ? "partial" : "account");
+      } catch { setCartSync("device"); }
+      finally { st.busy = false; }
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [cart]);
+
   // Shop S2: while the cart is open, re-check every marketplace line against the server (visibility, option, stock and
   // the exact price checkout will use). Prices/stock are refreshed, over-quantity lines are capped to what is
   // available, and lines that can no longer be bought explain why. The server still re-validates at quote/order time.
@@ -9115,7 +9111,11 @@ return () => window.clearInterval(timer);
       : "Please enter a valid 6-digit pincode.");
   };
 
+  // M1: the backend refuses checkout and order writes with 503 CHECKOUT_DISABLED, and HPay is on HOLD. The button stays closed
+  // unless a build explicitly sets VITE_HOWDI_CHECKOUT_OPEN=1 (only for a backend that has opened checkout).
+  const CHECKOUT_OPEN = import.meta.env.VITE_HOWDI_CHECKOUT_OPEN === "1";
   const openCheckout = () => {
+    if (!CHECKOUT_OPEN) { setCartNotice("Checkout is not open yet. Your cart is saved."); return; }
     if (!cart.length) return;
     if (!currentUser) {
       openLogin();
@@ -9838,13 +9838,14 @@ return () => window.clearInterval(timer);
   // in the URL. Posts/articles keep the K5A canonical viewer (openHomeItem / fetchHomeItem).
   // globalRouteRef = { kind, route, area, shown, inArea } for the destination whose URL is currently in the address bar.
   const globalRouteRef = useRef(null);
-  const leaveGlobalRoute = () => {
+  const leaveGlobalRoute = (replaceOnly = false) => {
     const active = globalRouteRef.current;
     globalRouteRef.current = null;
     if (!active) return;
     try {
       if (window.location.pathname !== active.route) return;
-      if (window.history.state?.howdiGlobalRoute === active.route) window.history.back();
+      // R3-B R7: leaving because of a pillar switch replaces the URL — going Back here would land on /search and re-open the results.
+      if (!replaceOnly && window.history.state?.howdiGlobalRoute === active.route) window.history.back();
       else window.history.replaceState(null, "", "/");
     } catch {}
   };
@@ -9961,6 +9962,8 @@ return () => window.clearInterval(timer);
       if (active?.kind === "profile") setConnectPublicProfile(null);
       else if (active?.kind === "group" || active?.kind === "channel") setConnectGCSelected(null);
       else if (active?.kind === "worker") setWorksProfileOpen(false);
+      // R3B-C3: a result opened from a Zen caller (G03 search) returns to that caller with ONE Back, not to the bare pillar.
+      if (active?.fromCaller) navBackRef.current?.();
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -9972,7 +9975,7 @@ return () => window.clearInterval(timer);
     const active = globalRouteRef.current;
     if (!active || !kinds.includes(active.kind)) return;
     if (open) active.shown = true;
-    else if (active.shown) leaveGlobalRoute();
+    else if (active.shown) { const back = active.fromCaller; leaveGlobalRoute(); if (back) navBackRef.current?.(); } // R3B-C3: closing the viewer returns to its caller
   };
   useEffect(() => trackGlobalRouteViewer(["profile"], Boolean(connectPublicProfile)), [connectPublicProfile]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => trackGlobalRouteViewer(["group", "channel"], Boolean(connectGCSelected)), [connectGCSelected]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -9981,7 +9984,7 @@ return () => window.clearInterval(timer);
     const active = globalRouteRef.current;
     if (!active) return;
     if (active.area === navigationOSArea) active.inArea = true;
-    else if (active.inArea) leaveGlobalRoute();
+    else if (active.inArea) leaveGlobalRoute(true);
   }, [navigationOSArea]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearShopSearch = () => {
@@ -10082,17 +10085,148 @@ return () => window.clearInterval(timer);
       .catch(()=>{if(alive){moveGateRef.current="off";movePreviewRef.current=false;}});
     return()=>{alive=false;};
   },[currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openNavigationOSArea=(area,subview="home")=>{
-    const next=String(area||"connect").toLowerCase();
+  // Zen V2 screens replace the legacy pillar landings (append ?legacy=1 to the URL to compare with the old screens).
+  const ZEN_ON=typeof window==="undefined"||!/[?&]legacy=1/.test(window.location.search);
+  // R3 N1 / R3-B — Zen entry & navigation contract (plans/NAV-CONTRACT-R3B.md). zenNav = { area, screen, params, resume, n } describes
+  // HOW a Zen module mounts: a chosen entry screen (openZen) or a resume of its last in-app stack (navBack to it).
+  // navStackRef = bounded RETURN STACK of Locations ({kind:"zen",area} | {kind:"account",tab} | {kind:"app",area,sub}); pushed by
+  // cross-module/account entries, popped exactly once by Back. Dock / logo / header pillar taps start fresh (stack cleared).
+  const [zenNav,setZenNav]=useState(null); const navStackRef=useRef([]); const zenSeqRef=useRef(0); const navFromRef=useRef(null);
+  const zenHome=ZEN_ON&&navigationOSArea==="howdihome";
+  const zenShop=ZEN_ON&&navigationOSArea==="shop"&&["home","catalogue","discovery","categories"].includes(shopOSView);
+  const zenMove=ZEN_ON&&navigationOSArea==="move"&&!v8MovePath;
+  const zenWork=ZEN_ON&&navigationOSArea==="works"&&(worksExperienceTab==="home"||worksExperienceTab==="find");
+  const zenSpark=ZEN_ON&&navigationOSArea==="spark";
+  const zenRoles=ZEN_ON&&navigationOSArea==="roles";
+  const zenLearn=ZEN_ON&&navigationOSArea==="learn"&&(learningPortalView==="home"||learningPortalView==="discover");
+  const ZEN_AREA_OF={howdihome:"home",shop:"shop",move:"move",works:"work",learn:"learn",spark:"spark",roles:"roles"};
+  const APP_AREA_OF={home:"howdihome",shop:"shop",move:"move",work:"works",learn:"learn",spark:"spark",roles:"roles"};
+  // R1: the one place where area names are resolved. Zen screens say "work"; the app's Works pillar is "works".
+  const KNOWN_AREAS=new Set(["connect","shop","works","learn","hpay","howdihome","home","move","spark","roles","myhowdi"]);
+  const resolveArea=(area)=>{const x=String(area||"connect").toLowerCase();return x==="work"?"works":x;};
+  const currentZenArea=()=>{const z=ZEN_AREA_OF[navigationOSArea];return z&&({home:zenHome,shop:zenShop,move:zenMove,work:zenWork,learn:zenLearn,spark:zenSpark,roles:zenRoles})[z]?z:null;};
+  const currentLocation=()=>{
+    if(navigationOSArea==="myhowdi"&&profileOpen)return {kind:"account",tab:profileTab};
+    const z=currentZenArea(); if(z)return {kind:"zen",area:z};
+    const sub=navigationOSArea==="shop"?shopOSView:navigationOSArea==="works"?worksExperienceTab:navigationOSArea==="learn"?learningPortalView:navigationOSArea==="move"?(v8MovePath||"home"):"home";
+    // R3B-C1: Connect (and HPay, which lives in the Connect shell) records its exact sub-view so Back/Close returns to it, not Connect home.
+    if(navigationOSArea==="connect")return {kind:"app",area:"connect",sub:"home",connect:{view:connectView,mode:connectContentMode,community:connectCommunityView,profile:connectPublicProfile||null}};
+    return {kind:"app",area:navigationOSArea,sub};
+  };
+  const pushNav=(loc)=>{const s=navStackRef.current;const top=s[s.length-1];if(top&&JSON.stringify(top)===JSON.stringify(loc))return;navStackRef.current=[...s,loc].slice(-12);};
+  // R2: authorization / preview gates are checked BEFORE any navigation state changes. Returns true when the move is blocked.
+  const blockedByGate=(next,sub="home")=>{
+    if(next==="hpay"&&!currentUser){authReturnRef.current={area:"hpay",subview:String(sub||"home")};openLogin();return true;}
+    if(next==="move"&&moveGateRef.current==="need_handle"){setMoveHandleToast(true);return true;}
+    if(next==="move"&&!movePreviewRef.current)return true;
+    return false;
+  };
+  // R3B-C1: a recorded caller is only restored while it is still valid (known area, gate open) — never a blank or blocked workspace.
+  const gateClosed=(next)=>(next==="hpay"&&!currentUser)||(next==="move"&&(!movePreviewRef.current||moveGateRef.current==="need_handle"));
+  const restoreLocation=(loc)=>{
+    if(!loc)return false;
+    if(loc.kind==="account"){if(!currentUser)return false;openHowdiAccount(loc.tab||"overview",{fromNav:true});return true;}
+    const appArea=resolveArea(loc.kind==="zen"?(APP_AREA_OF[loc.area]||loc.area):loc.area);
+    if(!KNOWN_AREAS.has(appArea)||gateClosed(appArea))return false;
+    if(loc.kind==="zen"){zenSeqRef.current+=1;setZenNav({area:loc.area,resume:true,n:zenSeqRef.current});openNavigationOSArea(appArea,"home",{keepZen:true});return true;}
+    openNavigationOSArea(loc.area,loc.sub||"home",{keepZen:true,keepNav:true});
+    if(loc.connect){const c=loc.connect;setConnectView(c.view||"dashboard");setConnectContentMode(c.mode||"posts");if(c.community)setConnectCommunityView(c.community);setConnectPublicProfile(c.profile||null);}
+    return true;
+  };
+  // Back to the Location the last cross-module/account entry came from (skipping callers that are no longer valid).
+  // Returns false when there is nothing valid to return to.
+  const navBackRef=useRef(null);
+  const navBack=()=>{let s=navStackRef.current;while(s.length){const loc=s[s.length-1];s=s.slice(0,-1);navStackRef.current=s;setZenNav(null);if(restoreLocation(loc))return true;}return false;};
+  // openZen(area, screen, params): R3 — same module → push inside it; other module → push the current Location and mount the target.
+  const openZen=(area,screen,params)=>{
+    const target=String(area||"home"); const appTarget=APP_AREA_OF[target]||target;
+    if(blockedByGate(appTarget))return;
+    if(currentZenArea()===target&&zenActiveArea()===target&&zenPushInActive(target,screen,params))return;
+    zenGuardLeave(()=>{
+      pushNav(currentLocation());
+      zenSeqRef.current+=1; setZenNav({area:target,screen:screen||null,params:params||{},n:zenSeqRef.current});
+      openNavigationOSArea(appTarget,"home",{keepZen:true,keepNav:true});
+    });
+  };
+  navBackRef.current=navBack;
+  const exitZen=()=>{navBack();};
+  // Mount props for one Zen module: entry / resume only when zenNav targets this module; exit only while the return stack has somewhere to go.
+  const zenHostProps=(area)=>{
+    const nav=zenNav&&zenNav.area===area?zenNav:null;
+    return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,
+      openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
+  };
+  const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
+  const zenProps=()=>({apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:openNavigationOSArea,openAccount:openHowdiAccount,requireLogin:openLogin,openZen});
+  // R6: what a pillar switch closes. Never calls history.back() (R7) — URLs are replaced, so Back can't re-open what was left.
+  const replaceUrlKeepState=(url)=>{try{window.history.replaceState(window.history.state,"",url);}catch{}};
+  const clearPillarOverlays=(next,view)=>{
+    if(globalSearchPage){setGlobalSearchPage(null);try{if(parseGlobalSearchPageUrl(window.location.pathname,window.location.search))replaceUrlKeepState("/");}catch{}}
+    if(!(next==="shop"&&view==="cart")){setCartOpen(false);setCheckoutOpen(false);}
+    if(next!=="works"&&!worksBookingSubmitting){setWorksProfileOpen(false);setWorksBookingOpen(false);}
+    if(howdiForRoute){setHowdiForRoute(null);replaceUrlKeepState("/");}
+    setSelectedOrder(null);setSelectedTrackingOrder(null);
+    try{if(/zenmod=|(^#|&)zen=/.test(window.location.hash)){replaceUrlKeepState(window.location.pathname+window.location.search);window.dispatchEvent(new HashChangeEvent("hashchange"));}}catch{}
+  };
+  // R4 — the ONE Back path. In-app Back buttons use their own handlers (module back / navBack / closeProfile), which follow the same
+  // order; browser Back, Android Back and edge-swipe Back land here through the history sentinel (R9). Returns true when handled.
+  const appBack=()=>{
+    if(runOverlayBack())return true;                              // 0: top Connect overlay (Story viewer / composer / Join the Vibe / post) closes first
+    if(zenAppBack())return true;                                  // 1–2: top sheet / Discard dialog, or one Zen screen back (dirty-guarded)
+    if(checkoutOpen){setCheckoutOpen(false);return true;}         // 4: legacy overlays, top-most first
+    if(cartOpen){setCartOpen(false);return true;}
+    if(worksBookingOpen&&!worksBookingSubmitting){setWorksBookingOpen(false);return true;}
+    if(worksProfileOpen){setWorksProfileOpen(false);return true;}
+    if(globalSearchPage){closeGlobalSearchPage();return true;}
+    if(navigationOSArea==="myhowdi"&&profileOpen&&(selectedOrder||selectedTrackingOrder)){setSelectedOrder(null);setSelectedTrackingOrder(null);return true;} // R3B-C1: Orders → Details → Back = Orders
+    if(navStackRef.current.length){let done=false;zenGuardLeave(()=>{done=navBack();});return done||true;} // 3: return stack
+    if(navigationOSArea==="myhowdi"&&profileOpen){closeProfile();return true;}
+    const atConnectHome=navigationOSArea==="connect"&&(connectView==="dashboard"||connectView==="home")&&!connectPublicProfile;
+    if(!atConnectHome){openNavigationOSArea("connect","home");return true;} // 5: any other pillar → Connect home
+    return false;                                                  // 6: nothing left — the browser may leave HOWDI
+  };
+  const appBackRef=useRef(null); appBackRef.current=appBack;
+  // R9 — browser / OS Back and swipe-back inside HOWDI. A sentinel entry ({howdiTrap}) sits on a base entry ({howdiBase}). A Back that
+  // lands on the base runs appBack(); if handled the sentinel is restored, otherwise the app steps back once more and the browser leaves.
+  // Route-based history (K5B /search & result URLs, home item, /for) keeps its own popstate handling: pops landing on those entries are
+  // ignored here, and in-app Back buttons never touch history (no double navigation).
+  useEffect(()=>{
+    if(!ZEN_ON)return undefined;
+    try{const st=window.history.state;if(!st||!st.howdiTrap){window.history.replaceState({...(st||{}),howdiBase:1},"");window.history.pushState({howdiTrap:1},"");}}catch{}
+    const onPop=(e)=>{
+      if(!e.state||!e.state.howdiBase)return;
+      let handled=false; try{handled=Boolean(appBackRef.current?.());}catch{handled=false;}
+      if(handled){try{window.history.pushState({howdiTrap:1},"");}catch{}}
+      else{try{window.history.back();}catch{}}
+    };
+    window.addEventListener("popstate",onPop);
+    return ()=>window.removeEventListener("popstate",onPop);
+  },[]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Header Search / Notifications / Account open the Zen Home screens G03 / G04 / G06 (approved Zen V2 gallery) through a real tap.
+  const openZenHome=(screen)=>openZen("home",screen);
+  const openNavigationOSArea=(area,subview="home",navOpts)=>{
+    const next=resolveArea(area);
     const view=String(subview||"home").toLowerCase();
-    // FB-1: HPay needs a signed-in account. A guest goes to sign-in first; the intended destination (an internal
-    // area/view only, never a URL) is replayed once the session exists — see the authReturn effect below.
-    if(next==="hpay"&&!currentUser){authReturnRef.current={area:"hpay",subview:String(subview||"home")};openLogin();return;}
+    // R1: an unknown area never renders a blank workspace — stay put.
+    if(!KNOWN_AREAS.has(next))return;
+    // R2: gates first (HPay guest → sign-in; Move preview gate) — nothing has been changed yet when they block.
+    if(blockedByGate(next,subview))return;
+    // R8: leaving a Zen screen with unsaved input asks first (openZen / navBack already passed the guard: keepZen).
+    if(!navOpts?.keepZen&&!navOpts?.guarded){zenGuardLeave(()=>openNavigationOSArea(area,subview,{...navOpts,guarded:true}));return;}
+    // R3/R6: a dock / logo / header pillar switch starts that pillar fresh and clears what belongs to the previous one.
+    // R5: a cross-pillar entry from a Zen screen (ctx.openArea / ctx.openRoute) keeps the stack and records its origin; the dock clears it.
+    if(!navOpts?.keepZen){
+      const from=navOpts?.fromZen?currentLocation():navFromRef.current; navFromRef.current=null;
+      if(zenNav)setZenNav(null);
+      if(from)pushNav(from); else if(!navOpts?.keepStack)navStackRef.current=[];
+    }
+    clearPillarOverlays(next,view);
     // Approved Auth: navigating anywhere (logo, dock, header) leaves the dedicated sign-in screen.
     if(showLogin&&!loginLoading){setShowLogin(false);setLoginMessage("");}
     // K5A PHASE 1: "Home" (logo, bottom nav, sidebar, header) always opens Connect Home. The former Crochet
     // marketing landing is now a Shop entry ("Handmade Crochet") and is only reached through Shop.
-    if(next==="home"&&view!=="crochet")return openNavigationOSArea("connect","home");
+    if(next==="home"&&view!=="crochet")return openNavigationOSArea("connect","home",{guarded:true,keepStack:true});
     // HOWDI logo/name = Home (Founder 2026-10-05, NG47): the proof-built HOWDI Home surface.
     if(next==="howdihome"){
       closeHeaderPanels(); setMenuOpen(false); setNavDropdown(null); setConnectExpanded(false); setMyHowdiDrawer(null); setProfileOpen(false);
@@ -10100,7 +10234,7 @@ return () => window.clearInterval(timer);
       window.setTimeout(()=>document.querySelector(".howdi-home-v2")?.scrollTo({top:0}),0);
       return;
     }
-    if(next==="shop"&&view==="crochet")return openNavigationOSArea("home","crochet");
+    if(next==="shop"&&view==="crochet")return openNavigationOSArea("home","crochet",{guarded:true,keepStack:true});
 
     closeHeaderPanels();
     setMenuOpen(false);
@@ -10111,8 +10245,6 @@ return () => window.clearInterval(timer);
 
     // Move (preview only): never opened unless the server's preview gate is open.
     // A signed-in account missing a public @username (409 NEED_HANDLE) stays unopened too, but now says why.
-    if(next==="move"&&moveGateRef.current==="need_handle"){setMoveHandleToast(true);return;}
-    if(next==="move"&&!movePreviewRef.current)return;
     if(next==="move")setV8MovePath(view==="home"?"":String(subview||""));
     // R10 invariant: exactly ONE active pillar workspace.
     setNavigationOSArea(next);
@@ -10127,6 +10259,7 @@ return () => window.clearInterval(timer);
       return;
     }
     if(next==="connect"){
+      if(view==="home"&&navigationOSArea!=="connect"&&!navOpts?.keepNav){setConnectPublicProfile(null);setConnectCreateOpen(false);} // R6/S2.6: no stale Connect sub-view
       const connectTarget=view==="vibe"?"feed":view==="home"?"dashboard":view==="explore"?"discover":view;
       setConnectView(connectTarget);
       setConnectContentMode(view==="vibe"?"vibe":"posts");
@@ -10147,7 +10280,8 @@ return () => window.clearInterval(timer);
       }else if(view==="discovery"){
         window.setTimeout(()=>document.querySelector("#howdi-buy-products")?.scrollIntoView({behavior:"smooth",block:"start"}),60);
       }else if(view==="vendor"){
-        openHowdiApplication("vendor");
+        // LOCAL-E2E-01: the vendor view renders the store workspace; it offers "Sell on HOWDI Shop" itself when no store exists
+        window.setTimeout(()=>window.scrollTo({top:0,behavior:"smooth"}),40);
       }else if(view==="home"){
         window.setTimeout(()=>window.scrollTo({top:0,behavior:"smooth"}),40);
       }
@@ -11023,6 +11157,7 @@ return () => window.clearInterval(timer);
       openLogin();
       return;
     }
+    if (ZEN_ON) { openZenHome("G06"); return; }
     setNotificationOpen(false);
     setLocationPickerOpen(false);
     setNavDropdown(null);
@@ -11116,7 +11251,7 @@ return () => window.clearInterval(timer);
   const MH_DRAWER_ICON = { overview: "grid", roles: "users", addresses: "pin", payments: "wallet", shopping: "shop", orders: "box", wishlist: "heart", "shopping-cart": "cart", wallet: "wallet", rewards: "star", cashback: "wallet", subscription: "star", settings: "grid", security: "check", support: "comment" };
 
   // Reuse the existing account screens and their original data loaders.
-  const openHowdiAccount = (tab = "overview") => {
+  const openHowdiAccount = (tab = "overview", accountOpts) => {
     if (!currentUser) { openLogin(); return; }
     const requested = String(tab || "overview").toLowerCase();
     const aliases = { saved: "wishlist", address: "addresses", "address-book": "addresses", benefits: "rewards", privacy: "security", help: "support", "my-orders": "orders", "hpay-wallet": "wallet", payment: "payments", personal: "overview", "my-roles": "roles", role: "roles" };
@@ -11131,6 +11266,8 @@ return () => window.clearInterval(timer);
     if (["notifications", "notification"].includes(target)) {
       setNotificationOpen(true); loadNotifications(); loadWorksNotifications(); return;
     }
+    // R3-B R11: opening an account page from elsewhere (a Zen screen, a pillar) records where to come back to; its ‹ and Close return there.
+    if (navigationOSArea !== "myhowdi" && !accountOpts?.fromNav) { const here = currentLocation(); clearPillarOverlays("myhowdi", target); pushNav(here); }
     setConnectModalOpen(false);
     setConnectExpanded(false);
     setLearningBrowseOpen(false);
@@ -12745,6 +12882,8 @@ const removeNotification = async (notificationId) => {
     setProfileEditOpen(false);
     setProfileOpen(false);
     if (navigationOSArea === "myhowdi") {
+      // R3-B R11: back to where the account page was opened from (e.g. the Zen screen); otherwise Connect home as before.
+      if (navBack()) return;
       openNavigationOSArea("connect", "home");
     }
   };
@@ -12824,6 +12963,22 @@ const removeNotification = async (notificationId) => {
     if (learningPortalView === "hpay") loadLearningHpay();
   }, [navigationOSArea, learningPortalView, currentUser]);
 
+  // Lifecycle: which reads each Learn screen depends on, and a retry that only re-runs those READS (never a write).
+  const learnStatusAreas = { home: ["home","courses","live","batches"], discover: ["catalog"], "my-learning": ["courses"], live: ["live","batches"], journey: ["journey"], passport: ["passport"], access: ["access"], market: ["market"], community: ["community"], opportunities: ["opportunities"] }[learningPortalView] || [];
+  const learnStatusHasData = ({ home: !!learnerHome, discover: learningCatalog.length>0, "my-learning": learningCourses.length>0, live: liveAvailability.length>0, journey: !!journeyData, passport: !!skillPassport, access: learningAccessPlans.length>0, market: !!(learningMarketIntel&&(learningMarketIntel.skill_signals||[]).length), community: learningCommunityPrograms.length>0, opportunities: learningOpportunities.length>0 })[learningPortalView] || false;
+  const retryLearnReads = () => {
+    if (learningPortalView === "home") { loadLearnerHome(); loadLearningData(); loadLiveClasses(); loadLearningBatches(); }
+    else if (learningPortalView === "discover") loadPublishedLearningCatalog();
+    else if (learningPortalView === "my-learning") loadLearningData();
+    else if (learningPortalView === "live") { loadLiveClasses(); loadLearningBatches(); }
+    else if (learningPortalView === "journey") loadSkillJourney();
+    else if (learningPortalView === "passport") { loadSkillPassport(); loadSkillAssessments(); }
+    else if (learningPortalView === "access") { loadLearningAccessPlans(); loadLearningAccessHealth(); }
+    else if (learningPortalView === "market") loadLearningMarketIntelligence();
+    else if (learningPortalView === "community") loadLearningCommunityPrograms();
+    else if (learningPortalView === "opportunities") loadLearningOpportunities();
+  };
+
   // ==============================
   // PAGE
   // ==============================
@@ -12873,7 +13028,7 @@ const removeNotification = async (notificationId) => {
       case "vibe": openNavigationOSArea("connect","vibe"); return true;
       case "hpay": openNavigationOSArea("hpay","home"); return true;
       case "profile": openMyHowdiMenu(); return true;
-      case "search": focusHowdiSearch(); return true;              // Spark → Ask HOWDI (existing global search)
+      case "search": if(ZEN_ON){openZen("spark","SP01");return true;} focusHowdiSearch(); return true; // R3 N3: Spark sheet "Ask HOWDI" → Zen SP01 (legacy: global search)
       case "move": if(moveGateRef.current==="off")return false;     // not available → the dock shows its own notice (unchanged)
         openNavigationOSArea("move","home"); return true;           // Move Phase 0 preview (server-gated); need_handle shows its own notice instead of opening
       default: return false;
@@ -12891,7 +13046,9 @@ const removeNotification = async (notificationId) => {
     :navigationOSArea==="works"?"work"
     :navigationOSArea==="learn"?"learn"
     :navigationOSArea==="move"?"move"
-    :navigationOSArea==="myhowdi"?"profile":"";
+    :navigationOSArea==="myhowdi"?"profile"
+    :navigationOSArea==="spark"?"spark"
+    :navigationOSArea==="roles"?(/^BZ/.test(String(zenNav?.area==="roles"?zenNav.screen||"BZ":""))?"shop":""):"";
   useEffect(()=>{
     window.__howdiActiveDestination=howdiActiveDestination;
     window.dispatchEvent(new CustomEvent("howdi:active",{detail:{destination:howdiActiveDestination}}));
@@ -13338,7 +13495,7 @@ const removeNotification = async (notificationId) => {
           <div id="howdi-topnav-slot" className="howdi-topnav-slot" />
 
           {/* Phone header search entry (MASTER p.51 header search icon) */}
-          <button type="button" className="howdi-mobile-search-toggle" aria-label={howdiMobileSearchOpen ? "Close search" : "Search HOWDI"} aria-expanded={howdiMobileSearchOpen} onClick={()=>setHowdiMobileSearchOpen(v=>!v)}>
+          <button type="button" className="howdi-mobile-search-toggle" aria-label={howdiMobileSearchOpen ? "Close search" : "Search HOWDI"} aria-expanded={howdiMobileSearchOpen} onClick={()=>{ if(ZEN_ON){openZenHome("G03");return;} setHowdiMobileSearchOpen(v=>!v); }}>
             <HowdiIcon name={howdiMobileSearchOpen ? "x" : "search"} size={20} />
           </button>
 
@@ -13396,7 +13553,7 @@ const removeNotification = async (notificationId) => {
               style={{order: 30}}
               aria-label="Notifications"
               title="Notifications"
-              onClick={() => { setAccountMenuOpen(false); loadNotifications(); loadWorksNotifications(); loadHowdiNotifications(); setNotificationOpen(true); }}
+              onClick={() => { if(ZEN_ON&&currentUser){openZenHome("G04");return;} setAccountMenuOpen(false); loadNotifications(); loadWorksNotifications(); loadHowdiNotifications(); setNotificationOpen(true); }}
               data-howdi-bell
             >
               <span><HowdiIcon name="bell" size={17} /></span>
@@ -13829,17 +13986,17 @@ const removeNotification = async (notificationId) => {
 
       {/* HOWDI restored order lifecycle dialogs */}
       <style>{`.hv152x-modal button,.hv152x-modal select,.hv152x-modal option,.hv152x-modal input{color:#244d39}.hv152x-modal .hv152x-actions button:last-child{color:#fff}`}</style>
-      {cancelRequestOrder&&<PpSheet title="Cancel order" label="Cancel order" onBack={()=>{if(!cancelBusy)setCancelRequestOrder(null)}} onClose={()=>{if(!cancelBusy)setCancelRequestOrder(null)}} z={10100}>
+      {navigationOSArea==="myhowdi"&&cancelRequestOrder&&<PpSheet title="Cancel order" label="Cancel order" onBack={()=>{if(!cancelBusy)setCancelRequestOrder(null)}} onClose={()=>{if(!cancelBusy)setCancelRequestOrder(null)}} z={10100}>
         <p className="ppv8-muted">We recheck the shipment status before accepting the cancellation. Order #{cancelRequestOrder.order_number||"—"}.</p>
         <label className="ppv8-field"><span>Cancellation reason</span><select value={cancelReason} onChange={e=>setCancelReason(e.target.value)}><option>Changed my mind</option><option>Ordered by mistake</option><option>Delivery taking too long</option><option>Need to change product</option><option>Other</option></select></label>
         {ordersNotice && <p className="ppv8-notice" role="status">{ordersNotice}</p>}
         <button type="button" className="ppv8-primary" disabled={cancelBusy} onClick={submitCancellation}>{cancelBusy?"Submitting…":"Confirm cancellation"}</button>
         <button type="button" className="ppv8-outline" disabled={cancelBusy} onClick={()=>setCancelRequestOrder(null)}>Keep order</button>
       </PpSheet>}
-      {returnRequestOrder&&<ReturnRequestV8 order={returnRequestOrder} returnStatus={customerReturnStatus[returnRequestOrder.id]} items={returnRequestItems} setItems={setReturnRequestItems}
+      {navigationOSArea==="myhowdi"&&returnRequestOrder&&<ReturnRequestV8 order={returnRequestOrder} returnStatus={customerReturnStatus[returnRequestOrder.id]} items={returnRequestItems} setItems={setReturnRequestItems}
         reasonCode={returnReasonCode} setReasonCode={setReturnReasonCode} busy={returnRequestBusy} notice={ordersNotice} onSubmit={submitReturnRequest}
         onBack={()=>{if(!returnRequestBusy)setReturnRequestOrder(null)}} onClose={()=>{if(!returnRequestBusy)setReturnRequestOrder(null)}} />}
-      {refundTrackingOrder&&<RefundTrackingV8 order={refundTrackingOrder} returnStatus={customerReturnStatus[refundTrackingOrder.id]} busy={customerReturnBusy===String(refundTrackingOrder.id)}
+      {navigationOSArea==="myhowdi"&&refundTrackingOrder&&<RefundTrackingV8 order={refundTrackingOrder} returnStatus={customerReturnStatus[refundTrackingOrder.id]} busy={customerReturnBusy===String(refundTrackingOrder.id)}
         onRetry={(customerReturnStatus[refundTrackingOrder.id]?.recovery?.retry_items||[])[0]?()=>retryReturnRefund(refundTrackingOrder,customerReturnStatus[refundTrackingOrder.id].recovery.retry_items[0].return_item_id):null}
         onBack={()=>setRefundTrackingOrder(null)} onClose={()=>setRefundTrackingOrder(null)} />}
 
@@ -14092,6 +14249,7 @@ const removeNotification = async (notificationId) => {
                       <button type="button" className="howdi-cart-action" onClick={applyCartCoupon}>Apply</button>
                     </div>
                     {cartNotice && <div className="howdi-cart-notice">{cartNotice}</div>}
+                    <div className="howdi-cart-notice" role="status" style={{opacity:.75,fontSize:12}}>{cartSync==="account"?"Saved to your account. Checkout is not open yet.":cartSync==="partial"?"Some items are saved on this device only. Checkout is not open yet.":"Saved on this device. Sign in to keep it on your account. Checkout is not open yet."}</div>
                   </div>
 
                   <div className="howdi-cart-panel">
@@ -14134,8 +14292,8 @@ const removeNotification = async (notificationId) => {
                   <strong>₹{cartSubtotal.toLocaleString("en-IN")}</strong>
                 </div>
                 <div className="howdi-cart-footer-note">Delivery, offers and taxes are confirmed by HOWDI at checkout.</div>
-                <button type="button" className="howdi-cart-checkout" onClick={() => { setNotificationOpen(false); openCheckout(); }}>
-                  Checkout
+                <button type="button" className="howdi-cart-checkout" disabled={!CHECKOUT_OPEN} aria-disabled={!CHECKOUT_OPEN} onClick={() => { setNotificationOpen(false); openCheckout(); }}>
+                  {CHECKOUT_OPEN ? "Checkout" : "Checkout opens soon"}
                 </button>
               </div>
             )}
@@ -14747,7 +14905,7 @@ const removeNotification = async (notificationId) => {
                 {profileTab !== "overview" && (
                   <HowdiMyHowdiPanelHeader
                     title={({ roles: "My roles", addresses: "Address book", payments: "Payment methods", shopping: "Shopping", orders: "My Orders", wishlist: "Wishlist", "shopping-cart": "Cart", rewards: "Rewards history", cashback: "Cashback history", subscription: "Subscription", settings: "Settings & privacy", security: "Privacy & security", support: "Help & support", preferences: "Preferences", notifications: "Notifications" })[profileTab] || "My HOWDI"}
-                    onBack={() => openHowdiAccount("overview")}
+                    onBack={() => { if (navStackRef.current.length) { closeProfile(); return; } openHowdiAccount("overview"); }}
                     action={profileTab === "addresses" ? { label: "Add", onClick: openNewAddress } : null}
                   />
                 )}
@@ -17871,7 +18029,8 @@ const removeNotification = async (notificationId) => {
 
       <main className={navigationOSArea === "home" ? "howdi-os-workspace howdi-os-home" : navigationOSArea === "howdihome" ? "howdi-os-workspace howdi-home-v2" : undefined}>
         <style>{`.howdi-os-home{display:block!important;overflow-y:auto!important;overscroll-behavior:contain}`}</style>
-        {navigationOSArea === "howdihome" && (
+        {zenHome && <ZenHost key={zenKey("home")} {...zenHostProps("home")} />}
+        {navigationOSArea === "howdihome" && !ZEN_ON && (
           <HowdiHome
             apiBase={SHOP_API_BASE}
             getAuthHeaders={customerSessionHeaders}
@@ -18268,7 +18427,8 @@ const removeNotification = async (notificationId) => {
             WORK
         ==================================== */}
 
-        {navigationOSArea==="works"&&worksExperienceTab!=="classic"&&(
+        {zenWork && <ZenHost key={zenKey("work")} {...zenHostProps("work")} />}
+        {navigationOSArea==="works"&&worksExperienceTab!=="classic"&&!zenWork&&(
           <V8UiProvider>
             <V8Works apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} path={worksExperienceTab}
               onNavigate={(p)=>openNavigationOSArea("works",String(p||"find"))} onRequireLogin={openLogin}
@@ -18910,10 +19070,12 @@ const removeNotification = async (notificationId) => {
             SHOP
         ==================================== */}
 
+        {zenShop && <ZenHost key={zenKey("shop")} {...zenHostProps("shop")} />}
         <section
           className="section shop-section howdi-shop-v2"
           id="shop"
           data-navigation-os={navigationOSArea==="shop"?"active":"inactive"}
+          style={zenShop?{display:"none"}:undefined}
         >
           {shopOSView==="catalogue" && <ShopCatalogue apiBase={SHOP_API_BASE} onExit={()=>openNavigationOSArea("shop","home")} onOpenCollection={()=>openNavigationOSArea("shop","crochet")}
             signedIn={Boolean(currentUser)} getAuthHeaders={customerSessionHeaders} onRequireLogin={openLogin}
@@ -18927,7 +19089,9 @@ const removeNotification = async (notificationId) => {
               onView: () => { setCartToast(null); setCartOpen(true); },
               onCheckout: () => { setCartToast(null); setCartOpen(true); openCheckout(); },
             }} />} />}
-          <div className="hs2-layout" style={shopOSView==="catalogue"?{display:"none"}:undefined}>
+          {shopOSView==="vendor" && <VendorStore apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+            onApply={()=>openHowdiApplication("vendor")} onOpenShop={()=>openNavigationOSArea("shop","home")} />}
+          <div className="hs2-layout" style={shopOSView==="catalogue"||shopOSView==="vendor"?{display:"none"}:undefined}>
             <main className="hs2-main">
               <section className="hs2-hero">
                 <div className="hs2-hero-copy">
@@ -20126,7 +20290,28 @@ const removeNotification = async (notificationId) => {
                     </div>
                   </details>
                 </section>}
-                {connectView==="dashboard" && renderConnectHomeFeed()}
+                {/* Zen v2 C01 replaces the legacy K5A dashboard render (renderConnectHomeFeed kept in source for the other sections it feeds) */}
+                {connectView==="articles-v2" && <ArticleV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} initialId={connectArticleOpenId}
+                  onBack={()=>{setConnectArticleOpenId(null);setConnectView("dashboard")}} onRequireLogin={openLogin} onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
+                  onAskSpark={()=>window.dispatchEvent(new CustomEvent("howdi:spark-open"))} />}
+                {connectView==="create-v2" && <CreateV2 api={connectApi} user={currentUser} onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
+                  onOpenVibeCreate={()=>{setConnectView("feed");setConnectContentMode("vibe");window.setTimeout(()=>window.dispatchEvent(new CustomEvent("howdi:vibe-create")),400)}}
+                  onOpenStoryCreate={()=>{setConnectView("dashboard");setConnectOpenStoryKey((k)=>k+1)}}
+                  onPosted={(a)=>{setConnectArticleOpenId(a?.id||null);setConnectView("articles-v2")}} />}
+                {connectView==="creator-v2" && <CreatorV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
+                  onOpenSpaces={()=>setConnectView("spaces-v2")} onOpenStudio={()=>setConnectView("create-v2")} onOpenSticker={()=>setConnectView("sticker-v2")} />}
+                {connectView==="sticker-v2" && <ClipStickerV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} onBack={()=>setConnectView("creator-v2")} onRequireLogin={openLogin} />}
+                {connectView==="spaces-v2" && <SpacesV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                  onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
+                  onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
+                {connectView==="dashboard" && <ConnectHomeV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                  onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})} onRequireLogin={openLogin}
+                  onCreateStory={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
+                  onCreatePost={()=>setConnectView("create-v2")} openStoryKey={connectOpenStoryKey}
+                  onOpenVibe={()=>{setConnectView("feed");setConnectContentMode("vibe")}} onOpenLive={openConnectLiveV2}
+                  onOpenCreator={()=>setConnectView("creator-v2")} onOpenSpaces={()=>setConnectView("spaces-v2")} onOpenArticles={()=>{setConnectArticleOpenId(null);setConnectView("articles-v2")}} onOpenExplore={()=>setConnectView("discover")}
+                  onOpenGroup={(g)=>{setConnectMessageGroupId(g.id);setConnectMessageHandle("");setConnectView("messages")}} onOpenProduct={(id)=>openCatalogueProduct(id)}
+                  onOpenMessages={(h)=>{setConnectMessageGroupId(null);setConnectMessageHandle(h||"");setConnectView("messages")}} />}
                 {connectView==="feed" && <div className="hc2-feed-layout">
                   <section className="hc2-feed-col">
                     {connectContentMode==="posts"&&<>
@@ -20202,7 +20387,7 @@ const removeNotification = async (notificationId) => {
                       {!connectPosts.some(post=>String(post.media_type||"").startsWith("video/"))&&<div className="hc2-empty">No videos yet. Create the first HOWDI video.</div>}
                     </div>}
 
-                    {connectContentMode==="vibe" && <HowdiVibeCore legacyPosts={connectPosts} courseOptions={learningCourses} serviceOptions={liveWorkCategories} communityOptions={[...(connectBootstrap.communities||[]),...connectGCSpaces].filter((x,i,a)=>a.findIndex(y=>String(y.id||y.name)===String(x.id||x.name))===i)} onOpenShop={()=>openNavigationOSArea("shop","home")} onOpenCourse={(id)=>{const course=id?learningCourses.find(c=>String(c.id)===String(id)):null;setConnectModalOpen(false);setNavigationOSArea("learn");setLearningBrowseOpen(true);if(course)openCourseDetails(course);else setLearningPortalView("discover")}} onOpenService={(id)=>{const service=id?liveWorkCategories.find(c=>String(c.id||c.name)===String(id)):null;setConnectModalOpen(false);openWorksFind(service||null)}} onOpenCommunity={(id)=>{const allCommunities=[...(connectBootstrap.communities||[]),...connectGCSpaces];const target=id?allCommunities.find(c=>String(c.id||c.slug||c.name)===String(id)):null;setNavigationOSArea("connect");setConnectView("communities");setConnectCommunityView(String(target?.space_type||target?.community_type||"").toUpperCase()==="CHANNEL"?"channels":"groups");setConnectContentMode("posts");setConnectModalOpen(true);if(target&&target.id)setTimeout(()=>openConnectGCSpace(target),0)}} onAddToCart={addToCart} onBuyNow={buyNow} onDirectCheckoutToken={setVibeDirectCheckoutToken} onToggleWishlist={toggleWishlist} wishlist={wishlist} onCreate={()=>{setConnectCreateType("camera");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}} focusVibeCode={connectVibeFocusCode} onFocusVibeConsumed={()=>setConnectVibeFocusCode("")}/>}
+                    {/* C05: portaled to body so the full-screen feed and its sheets sit above the shell header and dock */}{connectContentMode==="vibe" && createPortal(<HowdiVibeCore onBack={()=>{setConnectContentMode("posts");setConnectView("dashboard")}} currentUser={currentUser} onRequireLogin={openLogin} legacyPosts={connectPosts} courseOptions={learningCourses} serviceOptions={liveWorkCategories} communityOptions={[...(connectBootstrap.communities||[]),...connectGCSpaces].filter((x,i,a)=>a.findIndex(y=>String(y.id||y.name)===String(x.id||x.name))===i)} onOpenShop={()=>openNavigationOSArea("shop","home")} onOpenCourse={(id)=>{const course=id?learningCourses.find(c=>String(c.id)===String(id)):null;setConnectModalOpen(false);setNavigationOSArea("learn");setLearningBrowseOpen(true);if(course)openCourseDetails(course);else setLearningPortalView("discover")}} onOpenService={(id)=>{const service=id?liveWorkCategories.find(c=>String(c.id||c.name)===String(id)):null;setConnectModalOpen(false);openWorksFind(service||null)}} onOpenCommunity={(id)=>{const allCommunities=[...(connectBootstrap.communities||[]),...connectGCSpaces];const target=id?allCommunities.find(c=>String(c.id||c.slug||c.name)===String(id)):null;setNavigationOSArea("connect");setConnectView("communities");setConnectCommunityView(String(target?.space_type||target?.community_type||"").toUpperCase()==="CHANNEL"?"channels":"groups");setConnectContentMode("posts");setConnectModalOpen(true);if(target&&target.id)setTimeout(()=>openConnectGCSpace(target),0)}} onAddToCart={addToCart} onBuyNow={buyNow} onDirectCheckoutToken={setVibeDirectCheckoutToken} onToggleWishlist={toggleWishlist} wishlist={wishlist} onCreate={()=>{setConnectCreateType("camera");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}} focusVibeCode={connectVibeFocusCode} onFocusVibeConsumed={()=>setConnectVibeFocusCode("")}/>,document.body)}
 
                     {connectContentMode==="live" && <div className="hc5-live-home">
                       <div className="hc5-vibe-head"><div><small>LIVE ROOMS</small><h3>HOWDI Live</h3><p>Live room listings created by HOWDI members.</p></div><button onClick={()=>{setConnectView("communities");setConnectCommunityView("live")}}>Open Live rooms</button></div>
@@ -20264,14 +20449,10 @@ const removeNotification = async (notificationId) => {
                   />
                 </section>}
 
-                {connectView==="messages" && <section className="hc2-messages">
-                  <aside><div className="hc2-msg-head"><div><small>MESSAGES</small><h2>Chats</h2></div><button onClick={()=>setConnectView("discover")}>＋</button></div><div className="hc2-msg-search">⌕ <input placeholder="Search messages"/></div>
-                    {!connectConversations.length&&<div className="hc2-empty">No chats yet. Find someone in Explore.</div>}
-                    {connectConversations.map(c=><button className={Number(connectActiveConversation?.id)===Number(c.id)?"active":""} key={c.id} onClick={()=>openConnectConversation(c)}><div className="hc2-avatar">{String(c.full_name||"H")[0]}</div><span><b>{c.full_name||"HOWDI Member"}</b><small>{c.last_message||c.public_username||"Start chatting"}</small></span><em>{Number(c.unread_count||0)>0?c.unread_count:""}</em></button>)}
-                  </aside>
-                  <div className="hc2-chat">{connectActiveConversation?<><header><div className="hc2-avatar">{String(connectActiveConversation.full_name||"H")[0]}</div><span><b>{connectActiveConversation.full_name||"HOWDI Member"}</b><small>{connectActiveConversation.public_username?`@${connectActiveConversation.public_username}`:"HOWDI Connect"}</small></span></header><div className="hc2-chat-body">{connectMessages.map(m=><div key={m.id} className={m.is_mine?"hc2-bubble mine":"hc2-bubble theirs"}>{m.deleted_at?<i>Message deleted</i>:<>{m.message_text}{renderConnectDMAttachment(m)}{m.edited_at&&<em style={{fontSize:9,opacity:.65,marginLeft:6}}>(edited)</em>}<div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:4}}>{Object.entries(m.reactions||{}).map(([uid,emoji])=><span key={uid}>{emoji}</span>)}</div><div style={{display:"flex",gap:4,marginTop:5}}>{["👍","❤️","😂"].map(e=><button key={e} type="button" onClick={()=>reactConnectMessage(m,e)} style={{border:0,background:"transparent",cursor:"pointer"}}>{e}</button>)}{m.is_mine&&<><button type="button" onClick={()=>{setConnectEditingMessage(m);setConnectMessageText(m.message_text)}} style={{border:0,background:"transparent",cursor:"pointer"}}>Edit</button><button type="button" onClick={()=>deleteConnectMessage(m)} style={{border:0,background:"transparent",cursor:"pointer"}}>Delete</button></>}</div></>}<small>{formatConnectDate(m.created_at)}{m.expires_at?` · expires ${formatConnectDate(m.expires_at)}`:""}</small></div>)}</div><footer style={{position:"relative",flexWrap:"wrap"}}>{connectAttachmentPickerRow()}<button type="button" onClick={()=>setConnectEmojiOpen(v=>!v)}>😊</button>{connectEmojiOpen&&<div style={{position:"absolute",bottom:"52px",left:8,display:"flex",gap:6,padding:8,background:"#fff",border:"1px solid #e5e9e6",borderRadius:12,zIndex:5}}>{["😀","😂","😍","👍","🙏","🔥","🎉","❤️"].map(e=><button type="button" key={e} onClick={()=>{setConnectMessageText(v=>v+e);setConnectEmojiOpen(false)}} style={{fontSize:20,border:0,background:"transparent"}}>{e}</button>)}</div>}<input value={connectMessageText} onChange={e=>setConnectMessageText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")sendConnectMessage()}} placeholder={connectEditingMessage?"Edit message…":"Message…"}/>{connectEditingMessage&&<button type="button" onClick={()=>{setConnectEditingMessage(null);setConnectMessageText("")}}>×</button>}<button className="send" onClick={sendConnectMessage}>↑</button></footer></>:<div className="hc2-empty">Select a conversation.</div>}</div>
-                  <aside className="hc2-chat-info"><div className="hc2-avatar big">{String(connectActiveConversation?.full_name||"H")[0]}</div><b>{connectActiveConversation?.full_name||"HOWDI Connect"}</b><small>{connectActiveConversation?.public_username?`@${connectActiveConversation.public_username}`:"Select a chat"}</small><label><span><b>Message mode</b><small>Keep or auto-delete messages after 24 hours.</small></span><select value={connectMessageMode} onChange={e=>{setConnectMessageMode(e.target.value);saveConnectPreferences({messageMode:e.target.value})}}><option>Keep</option><option>After viewing</option><option>24 hours</option></select></label></aside>
-                </section>}
+                {connectView==="messages" && <MessagesV2 onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+                  onRequireLogin={openLogin} onBack={()=>setConnectView("home")}
+                  onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
+                  onCall={(handle,type,label)=>startConnectCallTo(handle,type,label)} initialHandle={connectMessageHandle} />}
 
                 {connectView==="communities" && <section className="hc3-community-page">
                   <div className="hc3-community-hero">
@@ -20547,13 +20728,11 @@ const removeNotification = async (notificationId) => {
                 </section>}
 
                 {connectView==="profile" && <section className="hc2-page">
-                  <div className="hc110-profile-hero"><div className="hc110-cover" style={connectBootstrap.profile?.cover_data?{backgroundImage:`linear-gradient(rgba(18,49,38,.22),rgba(18,49,38,.45)),url(${connectBootstrap.profile.cover_data})`,backgroundSize:"cover",backgroundPosition:"center"}:undefined}><div className="hc110-cover-chip">{connectBootstrap.profile?.creator_mode?"🎬 Creator":connectBootstrap.profile?.professional_mode?"💼 Professional":"HOWDI Profile"}</div></div><div className="hc110-profile-body"><div className="hc110-avatar-wrap"><div className="hc2-avatar profile">{connectBootstrap.profile?.avatar_data?<img src={connectBootstrap.profile.avatar_data} alt="Profile"/>:customerDisplayName.slice(0,1).toUpperCase()}</div><i className={connectBootstrap.profile?.is_live_now?"live":connectBootstrap.profile?.presence_status==="ONLINE"?"online":"offline"}></i></div><div className="hc110-profile-actions"><button onClick={openConnectProfileEditor}>Edit profile</button><button onClick={()=>loadConnectProfileStudio(true)}>Profile Studio</button><button onClick={shareConnectProfile}>Share</button><button onClick={openConnectProfileCode}>Profile code</button>{connectBootstrap.profile?.is_live_now&&<button className="live">● LIVE</button>}</div><h2>{customerDisplayName} {connectBootstrap.profile?.identity_verified&&<i className="hc5-verified large" title="Verified HOWDI identity">✓</i>} {connectBootstrap.membership?.plan_code==="HOWDI_PREMIUM"&&<span className="hc110-premium">PREMIUM</span>}</h2><div className="hc110-handle">{currentUser?.public_username?`@${currentUser.public_username}`:"HOWDI member"} · <span>{connectPresenceLabel(connectBootstrap.profile)}</span></div>{connectBootstrap.profile?.status_message&&<div className="hc110-status">“{connectBootstrap.profile.status_message}”</div>}<div className="hc110-identity-chips"><span>{connectProfileCategoryLabel(connectBootstrap.profile?.profile_type||"PERSONAL")}</span>{(connectBootstrap.profile?.profile_badges||[]).slice(0,3).map(b=><span key={b.id}>{b.badge_emoji} {b.badge_name}</span>)}<span>{connectProfileCategoryLabel(connectBootstrap.profile?.professional_category||"GENERAL")}</span>{connectBootstrap.profile?.availability_status&&<span>{connectProfileCategoryLabel(connectBootstrap.profile.availability_status)}</span>}</div><h3>{connectBootstrap.profile?.profession_title||connectBootstrap.profile?.headline||"Creating, discovering and connecting on HOWDI."}</h3>{connectBootstrap.profile?.organization_name&&<p className="hc110-org">🏢 {connectBootstrap.profile.organization_name}</p>}<p>{connectBootstrap.profile?.about||"Build your HOWDI identity and tell the community what you do."}</p><div className="hc2-profile-counts"><span><b>{Number(connectBootstrap.profile?.post_count||0)}</b> Posts</span><span><b>{Number(connectBootstrap.profile?.follower_count||0)}</b> Followers</span><span><b>{Number(connectBootstrap.profile?.following_count||0)}</b> Following</span></div></div></div>
-                  <div className="hc110-profile-grid"><article><small>PROFILE</small><b>{connectProfilePrivate?"🔒 Private":"🌍 Public"}</b><span>{connectDiscoverable?"Discoverable":"Hidden from discovery"}</span></article><article><small>PRESENCE</small><b>{connectPresenceLabel(connectBootstrap.profile)}</b><span>{connectActivityVisible?"Activity visible":"Activity hidden"}</span></article><article><small>PROFESSIONAL</small><b>{connectProfileCategoryLabel(connectBootstrap.profile?.professional_category||"GENERAL")}</b><span>{connectBootstrap.profile?.profession_title||"Add your role"}</span></article><article><small>MODE</small><b>{connectBootstrap.profile?.creator_mode?"Creator":connectBootstrap.profile?.professional_mode?"Professional":"Personal"}</b><span>{connectBootstrap.profile?.contact_permission==="NO_ONE"?"Messages closed":`${connectProfileCategoryLabel(connectBootstrap.profile?.contact_permission||"EVERYONE")} can message`}</span></article></div><div className="hc112-profile-type-card">{(()=>{const x=connectProfileLayoutLabel(connectBootstrap.profile);return <><span>{x.icon}</span><div><b>{x.title}</b><small>{x.sub}</small></div></>})()}</div>{(connectBootstrap.profile?.expertise||connectBootstrap.profile?.interests||connectBootstrap.profile?.education_focus)&&<div className="hc110-detail-grid">{connectBootstrap.profile?.expertise&&<article><b>⚡ Expertise</b><p>{connectBootstrap.profile.expertise}</p></article>}{connectBootstrap.profile?.interests&&<article><b>✨ Interests</b><p>{connectBootstrap.profile.interests}</p></article>}{connectBootstrap.profile?.education_focus&&<article><b>🎓 Education focus</b><p>{connectBootstrap.profile.education_focus}</p></article>}{connectBootstrap.profile?.student_level&&<article><b>📘 Student level</b><p>{connectBootstrap.profile.student_level}</p></article>}{connectBootstrap.profile?.institution_type&&<article><b>🏫 Institution type</b><p>{connectBootstrap.profile.institution_type}</p></article>}{connectBootstrap.profile?.service_area&&<article><b>🧰 Service area</b><p>{connectBootstrap.profile.service_area}{connectBootstrap.profile?.service_rate_text?` · ${connectBootstrap.profile.service_rate_text}`:""}</p></article>}</div>}
-                  <div className="hc2-profile-tabs">{[["posts","Posts"],["media","Media"],["saved","Saved"],["highlights","Highlights"]].map(([id,label])=><button key={id} className={connectProfileTab===id?"active":""} onClick={()=>{setConnectProfileTab(id);loadConnectProfileContent()}}>{label}</button>)}</div>
-                  {connectProfileTab==="posts"&&<div style={{display:"grid",gap:14,margin:"18px 0"}}>{connectProfilePosts.map(post=><article key={post.id} style={{background:"#fff",borderRadius:16,padding:16}}><small>{formatConnectDate(post.created_at)} · {post.category}</small>{post.content&&<p>{post.content}</p>}{post.media_data&&<img src={post.media_data} alt="Your HOWDI post" style={{width:"100%",maxHeight:500,objectFit:"contain",borderRadius:14}}/>}</article>)}{!connectProfilePosts.length&&<div className="hc2-profile-empty"><span>✦</span><b>Your HOWDI story starts here</b><small>Share your first post with the community.</small><button onClick={()=>{setConnectCreateType("post");setConnectCreateOpen(true)}}>Create post</button></div>}</div>}
-                  {connectProfileTab==="media"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:12,margin:"18px 0"}}>{connectProfilePosts.filter(p=>p.media_data).map(post=><img key={post.id} src={post.media_data} alt="Your HOWDI media" style={{width:"100%",height:180,objectFit:"cover",borderRadius:14}}/>)}{!connectProfilePosts.some(p=>p.media_data)&&<div className="hc2-profile-empty"><b>No media yet</b></div>}</div>}
-                  {connectProfileTab==="saved"&&<div style={{display:"grid",gap:14,margin:"18px 0"}}>{connectProfileSaved.map(post=><article key={post.id} style={{background:"#fff",padding:16,borderRadius:16}}><b>{post.full_name||"HOWDI Member"}</b>{post.content&&<p>{post.content}</p>}{post.media_data&&<img src={post.media_data} alt="Saved post" style={{width:"100%",maxHeight:420,objectFit:"contain",borderRadius:14}}/>}</article>)}{!connectProfileSaved.length&&<div className="hc2-profile-empty"><b>No saved posts</b></div>}</div>}
-                  {connectProfileTab==="highlights"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:12,margin:"18px 0"}}>{connectHighlights.map(item=><article key={item.id} style={{background:"#fff",padding:10,borderRadius:16}}>{item.media_data&&<img src={item.media_data} alt="Highlight" style={{width:"100%",height:180,objectFit:"cover",borderRadius:12,...connectStoryFilterStyle(item.filter_name)}}/>}<b>{item.title}</b>{item.music_track&&<small style={{display:"block"}}>♫ {item.music_track}</small>}</article>)}{!connectHighlights.length&&<div className="hc2-profile-empty"><b>No Highlights yet</b><small>Open your active story and add it to Highlights.</small></div>}</div>}
+                  {/* one profile surface at a time: a deep-linked /@handle profile replaces your own; your own waits for its @handle */}
+                  {!connectPublicProfile&&(connectBootstrap.profile?.public_username||currentUser?.public_username)&&<ProfileV2 isSelf username={connectBootstrap.profile?.public_username||currentUser?.public_username} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+                    saved={connectProfileSaved} onRequireLogin={openLogin} onEditProfile={openConnectProfileEditor}
+                    onClose={()=>setConnectView("home")} onOpenPrivacy={openConnectSocial}
+                    onOpenProduct={(id)=>openCatalogueProduct(id)} onOpenCourse={(code)=>openNavigationOSArea("learn",`courses/${code}`)} />}
                   <div className="hc2-privacy-panel"><div className="hc2-section-head"><b>Account privacy</b><small>Saved to the server.</small></div><label><span><b>Private profile</b><small>Limit who can follow your account.</small></span><input type="checkbox" checked={connectProfilePrivate} onChange={e=>{setConnectProfilePrivate(e.target.checked);saveConnectPreferences({privateProfile:e.target.checked})}}/></label><label><span><b>Activity status</b><small>Let connections see when you're active.</small></span><input type="checkbox" checked={connectActivityVisible} onChange={e=>{setConnectActivityVisible(e.target.checked);saveConnectPreferences({activityVisible:e.target.checked})}}/></label></div>
                 </section>}
               </div>
@@ -20684,18 +20863,12 @@ const removeNotification = async (notificationId) => {
 
           {connectProfileEditOpen&&<div className="hc110-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectProfileEditOpen(false)}}><div className="hc110-editor"><header><div><small>HOWDI IDENTITY</small><h3>Edit Connect profile</h3></div><button onClick={()=>setConnectProfileEditOpen(false)}>×</button></header><div className="hc110-editor-body"><section><b>Profile identity</b><div className="hc111-media-pickers"><label><span>Profile photo</span><input type="file" accept="image/*" onChange={e=>readConnectImageFile(e.target.files?.[0],setConnectProfileAvatarData,3)}/>{connectProfileAvatarData&&<img src={connectProfileAvatarData} alt="Avatar preview"/>}</label><label><span>Cover image</span><input type="file" accept="image/*" onChange={e=>readConnectImageFile(e.target.files?.[0],setConnectProfileCoverData,6)}/>{connectProfileCoverData&&<img src={connectProfileCoverData} alt="Cover preview"/>}</label></div><div className="hc110-form-grid"><label>Profile type<select value={connectProfileType} onChange={e=>setConnectProfileType(e.target.value)}><option value="PERSONAL">Personal</option><option value="PROFESSIONAL">Professional</option><option value="CREATOR">Content Creator</option><option value="INSTITUTION">Institution</option><option value="STUDENT">Student</option><option value="ORGANIZATION">Organization</option></select></label><label>Category<select value={connectProfessionalCategory} onChange={e=>setConnectProfessionalCategory(e.target.value)}>{["GENERAL","EDUCATION","STUDENT","INSTITUTE","SERVICE_JOB","BUSINESS","CREATOR","TECHNOLOGY","AI","QUANTUM_COMPUTING","PUBLIC_AFFAIRS","POLITICS","HEALTH","ARTS","MUSIC","COMEDY","TRAVEL","SPORTS","SCIENCE","FINANCE","SOCIAL_IMPACT"].map(x=><option key={x} value={x}>{connectProfileCategoryLabel(x)}</option>)}</select></label><label>Profession / role<input value={connectProfessionTitle} onChange={e=>setConnectProfessionTitle(e.target.value)} placeholder="Teacher, student, designer, technician…"/></label><label>Organization / institute<input value={connectOrganizationName} onChange={e=>setConnectOrganizationName(e.target.value)} placeholder="School, company, institute…"/></label></div><label>Headline<input value={connectProfileHeadline} onChange={e=>setConnectProfileHeadline(e.target.value)} placeholder="One line about you"/></label><label>About<textarea value={connectProfileAbout} onChange={e=>setConnectProfileAbout(e.target.value)} placeholder="Tell HOWDI about your work, learning, ideas or community."/></label></section><section><b>Profile-specific details</b><div className="hc110-form-grid"><label>Student level<input value={connectStudentLevel} onChange={e=>setConnectStudentLevel(e.target.value)} placeholder="Class 10, Undergraduate, Research scholar…"/></label><label>Institution type<input value={connectInstitutionType} onChange={e=>setConnectInstitutionType(e.target.value)} placeholder="School, College, Coaching, University…"/></label><label>Service area<input value={connectServiceArea} onChange={e=>setConnectServiceArea(e.target.value)} placeholder="Bengaluru · Remote · Nationwide"/></label><label>Service / rate note<input value={connectServiceRateText} onChange={e=>setConnectServiceRateText(e.target.value)} placeholder="Available weekends · ₹500/hour…"/></label></div></section><section><b>Knowledge & interests</b><label>Education focus<input value={connectEducationFocus} onChange={e=>setConnectEducationFocus(e.target.value)} placeholder="NEET, coding, AI research, quantum computing…"/></label><label>Expertise<textarea value={connectExpertise} onChange={e=>setConnectExpertise(e.target.value)} placeholder="Skills, services, subjects, professional knowledge…"/></label><label>Interests<textarea value={connectInterests} onChange={e=>setConnectInterests(e.target.value)} placeholder="Education, AI, travel, politics, music, jobs…"/></label></section><section><b>Profile safety & visibility</b><div className="hc110-form-grid"><label>Profile visitors<select value={connectVisitorVisibility} onChange={e=>setConnectVisitorVisibility(e.target.value)}><option value="EVERYONE">Everyone</option><option value="FOLLOWERS">Followers only</option><option value="NO_ONE">Do not record visitors</option></select></label><label>Follower list<select value={connectFollowerListVisibility} onChange={e=>setConnectFollowerListVisibility(e.target.value)}><option value="EVERYONE">Everyone</option><option value="FOLLOWERS">Followers only</option><option value="ONLY_ME">Only me</option></select></label><label>Mentions<select value={connectMentionPermission} onChange={e=>setConnectMentionPermission(e.target.value)}><option value="EVERYONE">Everyone</option><option value="FOLLOWERS">Followers</option><option value="NO_ONE">No one</option></select></label><label>Profile tags<select value={connectTagPermission} onChange={e=>setConnectTagPermission(e.target.value)}><option value="EVERYONE">Everyone</option><option value="FOLLOWERS">Followers</option><option value="NO_ONE">No one</option></select></label></div></section><section><b>Status & visibility</b><label>Status message<input value={connectStatusMessage} onChange={e=>setConnectStatusMessage(e.target.value)} placeholder="Working on something new…"/></label><div className="hc110-form-grid"><label>Availability<select value={connectAvailability} onChange={e=>setConnectAvailability(e.target.value)}>{["AVAILABLE","BUSY","DO_NOT_DISTURB","AWAY","OPEN_TO_WORK","HIRING","OPEN_TO_COLLAB"].map(x=><option key={x} value={x}>{connectProfileCategoryLabel(x)}</option>)}</select></label><label>Who can message<select value={connectContactPermission} onChange={e=>setConnectContactPermission(e.target.value)}><option value="EVERYONE">Everyone</option><option value="FOLLOWERS">Followers</option><option value="FOLLOWING">People I follow</option><option value="NO_ONE">No one</option></select></label></div><div className="hc110-toggles"><label><input type="checkbox" checked={!connectProfilePrivate} onChange={e=>setConnectProfilePrivate(!e.target.checked)}/><span><b>Public profile</b><small>Turn off for private profile.</small></span></label><label><input type="checkbox" checked={connectDiscoverable} onChange={e=>setConnectDiscoverable(e.target.checked)}/><span><b>Discoverable</b><small>Appear in Connect search and recommendations.</small></span></label><label><input type="checkbox" checked={connectActivityVisible} onChange={e=>setConnectActivityVisible(e.target.checked)}/><span><b>Activity / last seen</b><small>Show active now and last seen.</small></span></label><label><input type="checkbox" checked={connectCreatorMode} onChange={e=>setConnectCreatorMode(e.target.checked)}/><span><b>Creator mode</b><small>Show creator identity and tools.</small></span></label><label><input type="checkbox" checked={connectProfessionalMode} onChange={e=>setConnectProfessionalMode(e.target.checked)}/><span><b>Professional mode</b><small>Highlight role, institute and expertise.</small></span></label></div></section><section><b>Links</b><label>Portfolio URL<input value={connectPortfolioUrl} onChange={e=>setConnectPortfolioUrl(e.target.value)} placeholder="https://…"/></label><div className="hc110-form-grid">{[["website","Website"],["linkedin","LinkedIn"],["youtube","YouTube"],["instagram","Instagram"],["x","X / Twitter"]].map(([k,l])=><label key={k}>{l}<input value={connectSocialLinks[k]||""} onChange={e=>setConnectSocialLinks(v=>({...v,[k]:e.target.value}))}/></label>)}</div></section></div><footer><button onClick={()=>setConnectProfileEditOpen(false)}>Cancel</button><button className="primary" onClick={saveConnectProfileIdentity}>Save profile</button></footer></div></div>}
 
-          {connectPublicProfile&&<div className="hc110-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectPublicProfile(null)}}><div className="hc110-public"><header><button onClick={()=>setConnectPublicProfile(null)}>×</button></header><div className="hc110-public-avatar">{String(connectPublicProfile.profile?.full_name||"H")[0]}</div><h2>{connectPublicProfile.profile?.full_name}</h2><small>{connectPublicProfile.profile?.public_username?`@${connectPublicProfile.profile.public_username}`:"HOWDI member"}</small>{connectPublicProfile.private?<div className="hc110-private-profile">🔒 This profile is private.</div>:<><div className="hc110-public-presence">{connectPresenceLabel(connectPublicProfile.profile)}</div>{connectPublicProfile.verification&&<div className={`hc112-verify ${String(connectPublicProfile.verification.status||"").toLowerCase()}`}><b>✓ {connectProfileCategoryLabel(connectPublicProfile.verification.verification_type)} verification</b><span>{connectPublicProfile.verification.status}</span></div>}<div className="hc112-layout-card">{(()=>{const x=connectProfileLayoutLabel(connectPublicProfile.profile);return <><span>{x.icon}</span><div><b>{x.title}</b><small>{x.sub}</small></div></>})()}</div><div className="hc110-identity-chips"><span>{connectProfileCategoryLabel(connectPublicProfile.profile?.profile_type)}</span><span>{connectProfileCategoryLabel(connectPublicProfile.profile?.professional_category)}</span>{connectPublicProfile.profile?.is_live_now&&<span className="live">● LIVE</span>}</div><h3>{connectPublicProfile.profile?.profession_title||connectPublicProfile.profile?.headline}</h3><p>{connectPublicProfile.profile?.about}</p><div className="hc2-profile-counts"><span><b>{connectPublicProfile.profile?.post_count||0}</b> Posts</span><span><b>{connectPublicProfile.profile?.follower_count||0}</b> Followers</span><span><b>{connectPublicProfile.profile?.following_count||0}</b> Following</span></div><div className="hc111-public-actions"><button onClick={()=>toggleConnectFollowByUsername(connectPublicProfile.profile?.public_username,connectPublicProfile.profile?.full_name)}>{connectPublicProfile.profile?.viewer_following?"Unfollow":connectPublicProfile.profile?.private_profile?"Request follow":"Follow"}</button>{connectPublicProfile.canMessage&&<button onClick={()=>{startConnectConversation({public_username:connectPublicProfile.profile?.public_username,full_name:connectPublicProfile.profile?.full_name});setConnectPublicProfile(null)}}>Message</button>}{connectPublicProfile.profile?.viewer_following&&<button onClick={()=>toggleConnectCloseFriend(connectPublicProfile.profile)}>Close friend</button>}<button className="danger" onClick={()=>blockConnectProfile(connectPublicProfile.profile)}>Block</button></div>{!!connectPublicProfile.skills?.length&&<section className="hc111-public-section"><b>Skills</b><div className="hc111-skill-chips">{connectPublicProfile.skills.map(s=><button key={s.id} onClick={()=>endorseConnectSkill(s)} className={s.viewer_endorsed?"endorsed":""}>{s.skill_name} · {s.endorsement_count||0}</button>)}</div></section>}{!!connectPublicProfile.featured?.length&&<section className="hc111-public-section"><b>Featured</b><div className="hc112-featured-grid">{connectPublicProfile.featured.map(f=><article key={f.id}><small>{f.content_type}</small><b>{f.title||f.resolved?.content?.slice(0,60)||f.resolved?.title||"Featured content"}</b>{f.resolved?.media_data&&<img src={f.resolved.media_data} alt="Featured"/>}</article>)}</div></section>}{!!connectPublicProfile.projects?.length&&<section className="hc111-public-section"><b>Projects</b><div className="hc111-project-grid">{connectPublicProfile.projects.slice(0,6).map(p=><article key={p.id} onClick={()=>openConnectProject(p)} role="button">{p.media_data&&<img src={p.media_data} alt={p.title}/>}<strong>{p.title}</strong><small>{p.description}</small></article>)}</div></section>}{/* K5B FINAL UX CLOSURE: Vibes/Articles/Communities cards are now clickable and
-    keyboard-accessible (role="button", tabIndex, Enter/Space), reusing existing
-    navigation plumbing: openConnectArticle for Articles (unchanged since K5B
-    FINAL UX CLOSURE); Vibes now focus the exact clicked Vibe via its vibe_code
-    (K5B UX CORRECTION — see connectVibeFocusCode/focusVibeCode above), and
-    Communities now open the exact clicked community via the same
-    openConnectGCSpace() path the Vibe player's own onOpenCommunity handler
-    already uses elsewhere in this file, instead of only switching to the
-    generic Communities tab. Routing stays public-username-safe — every id used
-    here is a content id (vibe_code / post id / community id), never a numeric
-    user id. */}
-          {!!connectPublicProfile.vibes?.length&&<section className="hc111-public-section"><b>Vibes</b><div className="hc112-featured-grid">{connectPublicProfile.vibes.map(v=>{const openThisVibe=()=>{setConnectVibeFocusCode(v.vibe_code||"");openNavigationOSArea("connect","vibe");setConnectPublicProfile(null);};return <article key={v.vibe_code} role="button" tabIndex={0} onClick={openThisVibe} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openThisVibe();}}}>{v.cover_url&&<img src={v.cover_url} alt=""/>}<small>{v.caption||v.vibe_type}</small></article>;})}</div></section>}{!!connectPublicProfile.articles?.length&&<section className="hc111-public-section"><b>Articles</b><div className="hc111-project-grid">{connectPublicProfile.articles.map(a=>{const openThisArticle=()=>openConnectArticle(a);return <article key={a.id} role="button" tabIndex={0} onClick={openThisArticle} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openThisArticle();}}}><strong>{a.article_title}</strong><small>{a.article_excerpt}</small></article>;})}</div></section>}{!!connectPublicProfile.communities?.length&&<section className="hc111-public-section"><b>Communities</b><div className="hc111-project-grid">{connectPublicProfile.communities.map(c=>{const openThisCommunity=()=>{const target={id:c.id,name:c.name,description:c.description,space_type:String(c.community_type||"GROUP").toUpperCase(),privacy:"PUBLIC",member_count:c.member_count};setNavigationOSArea("connect");setConnectView("communities");setConnectCommunityView(target.space_type==="CHANNEL"?"channels":"groups");setConnectContentMode("posts");setConnectModalOpen(true);setConnectPublicProfile(null);setTimeout(()=>openConnectGCSpace(target),0);};return <article key={c.id} role="button" tabIndex={0} onClick={openThisCommunity} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openThisCommunity();}}}><strong>{c.name}</strong><small>{c.member_count||0} members</small></article>;})}</div></section>}<div className="hc112-strength"><div><b>{connectPublicProfile.profileStrength||"STARTER"}</b><small>Profile strength</small></div><span>{connectPublicProfile.completion||0}% complete</span></div><div className="hc110-completion-bar"><span style={{width:`${connectPublicProfile.completion||0}%`}}></span></div></>}</div></div>}
+          {connectPublicProfile&&<ProfileV2 username={connectPublicProfile.profile?.public_username} initial={connectPublicProfile} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+            isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
+            onClose={()=>setConnectPublicProfile(null)} onRequireLogin={openLogin}
+            onOpenProduct={(id)=>{setConnectPublicProfile(null);openCatalogueProduct(id);}} onOpenCourse={(code)=>{setConnectPublicProfile(null);openNavigationOSArea("learn",`courses/${code}`);}}
+            onMessage={(u)=>{setConnectPublicProfile(null);setConnectMessageHandle(u);setConnectView("messages");}}
+            onEditProfile={()=>{setConnectPublicProfile(null);openConnectProfileEditor();}} />}
 
           {connectSpaceCompletionOpen&&connectSpaceCompletion&&<div className="hc107-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectSpaceCompletionOpen(false)}}><div className="hc107-completion"><header><div><small>SPACE COMPLETION</small><h3>{connectSpaceCompletion.room?.name}</h3></div><button onClick={()=>setConnectSpaceCompletionOpen(false)}>×</button></header><div className="hc107-completion-grid">{[["Participants",connectSpaceCompletion.metrics?.unique_participants],["Check-ins",connectSpaceCompletion.metrics?.checkins],["Questions",connectSpaceCompletion.metrics?.questions],["Chat messages",connectSpaceCompletion.metrics?.chat_messages],["Feedback",connectSpaceCompletion.metrics?.feedback_responses],["NPS",connectSpaceCompletion.metrics?.avg_nps??"—"],["Open reports",connectSpaceCompletion.metrics?.open_reports]].map(([k,v])=><div key={k}><small>{k}</small><b>{v??0}</b></div>)}</div>{connectSpaceCompletion.room?.recap_notes&&<section><b>Recap</b><p>{connectSpaceCompletion.room.recap_notes}</p></section>}</div></div>}
 
@@ -20749,7 +20922,14 @@ const removeNotification = async (notificationId) => {
             </div>
           </div>}
 
-          {connectRealtimeOpen&&connectRealtimeRoom&&<div className="hc92-rt-overlay">
+          {connectLiveEntry&&<LiveEntryV2 rooms={connectLiveEntry.rooms} loading={connectLiveEntry.loading} error={connectLiveEntry.error} canHost={Boolean(currentUser)}
+            onOpen={(r)=>{setConnectLiveEntry(null);connectRealtimeOpenRoom(r);}} onCreate={createConnectLiveV2} onClose={()=>setConnectLiveEntry(null)} onRequireLogin={openLogin}/>}
+          {connectRealtimeOpen&&connectRealtimeRoom&&String(connectRealtimeRoom.community_type||"").toUpperCase()==="LIVE"&&<LiveV2 room={connectRealtimeRoom} state={connectRealtimeState} meId={connectRealtimeUserId()}
+            lobby={connectRealtimeLobby} error={connectRealtimeError} muted={connectRealtimeMuted} cameraOff={connectRealtimeCameraOff} connection={connectRealtimeConnectionState}
+            localVideoRef={connectRealtimeLocalVideoRef} remoteVideoRef={connectRealtimeRemoteVideoRef} api={connectApi}
+            onClose={()=>connectRealtimeLeave({end:false})} onStart={connectRealtimeStartHost} onEnd={()=>connectRealtimeLeave({end:true})}
+            onToggleMute={connectRealtimeToggleMute} onToggleCamera={connectRealtimeToggleCamera} onShare={shareConnectLiveCard} onRespondGuest={(userId,accept)=>respondConnectLiveGuest({user_id:userId},accept)}/>}
+          {connectRealtimeOpen&&connectRealtimeRoom&&String(connectRealtimeRoom.community_type||"").toUpperCase()!=="LIVE"&&<div className="hc92-rt-overlay">
             <div className={`hc92-rt-shell ${String(connectRealtimeRoom.community_type||"").toUpperCase()==="SPACE"?"is-space":"is-live"}`}>
               <header className="hc92-rt-header">
                 <div className="hc92-rt-heading">
@@ -21203,7 +21383,7 @@ const removeNotification = async (notificationId) => {
               <main className="howdi-group-stage">
                 <div className="howdi-group-teacher-stage howdi-group-live-stage">
                   <video ref={learnerGroupTeacherVideoRef} autoPlay playsInline/>
-                  {!learnerGroupTeacherStream&&<div className="howdi-group-wait-video"><div>🎓</div><h3>{groupLearnerRoom.session?.teacher_name||"HOWDI Teacher"}</h3><p>{learnerGroupRtcState==="waiting"?"Connecting to teacher video…":"Waiting for teacher media…"}</p></div>}
+                  {!learnerGroupTeacherStream&&<div className="howdi-group-wait-video"><div>🎓</div><h3>{groupLearnerRoom.session?.teacher_name||"HOWDI Teacher"}</h3><ClassroomWaitText rtcState={learnerGroupRtcState} fallback={learnerGroupRtcState==="waiting"?"Connecting to teacher video…":"Waiting for teacher media…"}/></div>}
                   <div className="howdi-group-video-label">{groupLearnerRoom.session?.teacher_name||"HOWDI Teacher"}</div>
                 </div>
                 {learnerGroupRtcError&&<div className="howdi-group-media-error">{learnerGroupRtcError}</div>}
@@ -21257,7 +21437,7 @@ const removeNotification = async (notificationId) => {
                       <div className={`rtc-remote-empty ${rtcState==="connected"?"hidden":""}`}>
                         <div className="classroom-teacher-avatar">👩‍🏫</div>
                         <h3>{activeClassroom.teacher_name||"HOWDI Teacher"}</h3>
-                        <p>{rtcState==="waiting"?"Waiting for teacher handshake…":rtcState==="connecting"?"Connecting classroom…":rtcState==="camera"?"Starting your camera…":rtcError||"Connecting…"}</p>
+                        <ClassroomWaitText rtcState={rtcState} networkQuality={networkQuality} fallback={rtcState==="waiting"?"Waiting for teacher handshake…":rtcState==="connecting"?"Connecting classroom…":rtcState==="camera"?"Starting your camera…":rtcError||"Connecting…"}/>
                       </div>
                       <video ref={localVideoRef} className="rtc-local-video" autoPlay muted playsInline />
                       <span className={`rtc-status ${rtcState}`}>{rtcState==="connected"?"● Connected":rtcState==="waiting"?"● Waiting for teacher":rtcState==="reconnecting"?"● Reconnecting":rtcState==="error"?"● Camera error":"● Connecting"}</span><span className={`rtc-network ${networkQuality.toLowerCase()}`}>Network: {networkQuality}</span>
@@ -21290,13 +21470,18 @@ const removeNotification = async (notificationId) => {
 
         {classroomIssueOpen&&activeClassroom&&<div className="classroom-issue-overlay"><div className="classroom-issue-modal"><button className="close" onClick={()=>setClassroomIssueOpen(false)}>×</button><small>HOWDI CLASSROOM SUPPORT</small><h3>Report a classroom issue</h3><p>This creates a tracked HOWDI incident linked to this class.</p><div className="issue-grid"><button onClick={()=>reportLearnerIssue("TEACHER_NOT_VISIBLE","Teacher video/audio is not available")}>Teacher not visible</button><button onClick={()=>reportLearnerIssue("AUDIO_VIDEO_PROBLEM","Audio or video problem")}>Audio / video problem</button><button onClick={()=>reportLearnerIssue("TEACHER_DISCONNECTED","Teacher disconnected")}>Teacher disconnected</button><button onClick={()=>reportLearnerIssue("DIRECT_PAYMENT_REQUEST","Teacher requested direct payment")}>Direct payment request</button><button onClick={()=>reportLearnerIssue("CLASS_QUALITY_ISSUE","Class quality issue")}>Class quality issue</button><button onClick={()=>reportLearnerIssue("OTHER_CLASSROOM_ISSUE","Other classroom issue")}>Other</button></div></div></div>}
 
-        {navigationOSArea==="move" && (
+        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={openLogin} />
+        {zenMove && <ZenHost key={zenKey("move")} {...zenHostProps("move")} />}
+        {zenSpark && <ZenHost key={zenKey("spark")} {...zenHostProps("spark")} />}
+        {zenRoles && <ZenHost key={zenKey("roles")} {...zenHostProps("roles")} />}
+        {navigationOSArea==="move" && !zenMove && (
           <V8UiProvider>
             <V8Move apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} path={v8MovePath}
               onNavigate={(p)=>openNavigationOSArea("move",String(p||"home"))} onOpenAddresses={()=>openHowdiAccount("addresses")} onRequireLogin={openLogin} />
           </V8UiProvider>
         )}
-        {navigationOSArea==="learn" && V8_LEARN_VIEW.test(learningPortalView) && (
+        {zenLearn && <ZenHost key={zenKey("learn")} {...zenHostProps("learn")} />}
+        {navigationOSArea==="learn" && !zenLearn && V8_LEARN_VIEW.test(learningPortalView) && (
           <V8UiProvider>
             <V8Learn apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
               path={learningPortalView === "discover" ? "courses" : learningPortalView} onRequireLogin={openLogin} catalogQuery={learnCatalogQuery}
@@ -21311,7 +21496,7 @@ const removeNotification = async (notificationId) => {
               }} />
           </V8UiProvider>
         )}
-        {navigationOSArea==="learn" && !V8_LEARN_VIEW.test(learningPortalView) && (
+        {navigationOSArea==="learn" && !zenLearn && !V8_LEARN_VIEW.test(learningPortalView) && (
                   <div className="howdi-os-workspace howdi-os-learn" aria-label="HOWDI Learn & Earn">
                     <style>{`.howdi-app[data-active-pillar="learn"] .howdi-os-learn .hle-hpay-v1912{display:block!important}`}</style>
                     <div className="hle-shell">
@@ -21370,6 +21555,7 @@ const removeNotification = async (notificationId) => {
                         </header>
 
                         <div className="hle-scroll">
+                          <LearnStatus areas={learnStatusAreas} hasData={learnStatusHasData} onRetry={retryLearnReads} signedIn={!!currentUser} />
                           {learningPortalView==="home" && <section className="hle-page hle-home-v193">
                             {!currentUser ? <div className="hle-auth-card"><span>✦</span><h3>Your HOWDI learning home</h3><p>Sign in and HOWDI will show the easiest useful next step across your courses and live classes.</p><button onClick={()=>{setLearningBrowseOpen(false);openLogin()}}>Sign in →</button></div> : (
                               <HowdiLearnerHome
@@ -22536,10 +22722,10 @@ const removeNotification = async (notificationId) => {
         </div>
       )}
 
-      {connectGCCreateOpen&&<div className="hc160b-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectGCCreateOpen(false)}}><div className="hc160b-modal"><header><div><small>HOWDI CONNECT</small><h3>Create {connectCommunityView==="channels"?"channel":"group"}</h3></div><button onClick={()=>setConnectGCCreateOpen(false)}>×</button></header><label>Name<input value={connectGCCreate.name} onChange={e=>setConnectGCCreate(v=>({...v,name:e.target.value}))} placeholder="Community name"/></label><label>Description<textarea rows="3" value={connectGCCreate.description} onChange={e=>setConnectGCCreate(v=>({...v,description:e.target.value}))}/></label><div className="hc160b-form-row"><label>Privacy<select value={connectGCCreate.privacy} onChange={e=>setConnectGCCreate(v=>({...v,privacy:e.target.value}))}><option value="PUBLIC">Public</option><option value="PRIVATE">Private · approval</option><option value="INVITE_ONLY">Invite only</option></select></label><label>Category<input value={connectGCCreate.category} onChange={e=>setConnectGCCreate(v=>({...v,category:e.target.value.toUpperCase()}))}/></label></div><footer><button onClick={()=>setConnectGCCreateOpen(false)}>Cancel</button><button className="primary" onClick={createConnectGCSpace}>Create →</button></footer></div></div>}
+      {navigationOSArea==="connect"&&connectGCCreateOpen&&<div className="hc160b-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectGCCreateOpen(false)}}><div className="hc160b-modal"><header><div><small>HOWDI CONNECT</small><h3>Create {connectCommunityView==="channels"?"channel":"group"}</h3></div><button onClick={()=>setConnectGCCreateOpen(false)}>×</button></header><label>Name<input value={connectGCCreate.name} onChange={e=>setConnectGCCreate(v=>({...v,name:e.target.value}))} placeholder="Community name"/></label><label>Description<textarea rows="3" value={connectGCCreate.description} onChange={e=>setConnectGCCreate(v=>({...v,description:e.target.value}))}/></label><div className="hc160b-form-row"><label>Privacy<select value={connectGCCreate.privacy} onChange={e=>setConnectGCCreate(v=>({...v,privacy:e.target.value}))}><option value="PUBLIC">Public</option><option value="PRIVATE">Private · approval</option><option value="INVITE_ONLY">Invite only</option></select></label><label>Category<input value={connectGCCreate.category} onChange={e=>setConnectGCCreate(v=>({...v,category:e.target.value.toUpperCase()}))}/></label></div><footer><button onClick={()=>setConnectGCCreateOpen(false)}>Cancel</button><button className="primary" onClick={createConnectGCSpace}>Create →</button></footer></div></div>}
 
-      {connectArticleEditor&&<div className="hc160d-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)resetConnectArticleEditor()}}><div className="hc160d-editor"><header><div><small>ARTICLE STUDIO</small><h2>{connectArticleEditingId?"Edit article":"Write on HOWDI"}</h2></div><button onClick={resetConnectArticleEditor}>×</button></header><input value={connectArticleTitle} onChange={e=>setConnectArticleTitle(e.target.value)} placeholder="Article title"/><textarea className="excerpt" value={connectArticleExcerpt} onChange={e=>setConnectArticleExcerpt(e.target.value)} placeholder="Short summary / excerpt"/><div className="row"><select value={connectArticleCategory} onChange={e=>setConnectArticleCategory(e.target.value)}><option>GENERAL</option><option>EDUCATION</option><option>TECHNOLOGY</option><option>BUSINESS</option><option>CREATIVITY</option><option>COMMUNITY</option><option>CAREER</option><option>TRAVEL</option></select><input value={connectArticleTopics} onChange={e=>setConnectArticleTopics(e.target.value)} placeholder="Topics: AI, crochet, learning"/></div><input value={connectArticleCover} onChange={e=>{setConnectArticleCover(e.target.value);if(e.target.value)setConnectArticleCoverData("");}} placeholder="Cover image URL (optional)"/><div className="row" style={{alignItems:"center",gap:10}}><label style={{cursor:"pointer",border:"1px solid #dbe3dc",borderRadius:8,padding:"7px 12px"}}>📷 Upload cover<input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{pickConnectArticleCover(e.target.files?.[0]);e.target.value="";}}/></label>{connectArticleCoverBusy&&<small>Reading image…</small>}{(connectArticleCoverData||connectArticleCover)&&<><img src={connectArticleCoverData||connectArticleCover} alt="Cover preview" style={{height:52,width:78,objectFit:"cover",borderRadius:8}}/><button type="button" onClick={()=>{setConnectArticleCoverData("");setConnectArticleCover("");}}>Remove cover</button></>}</div><textarea className="body" value={connectArticleBody} onChange={e=>setConnectArticleBody(e.target.value)} placeholder="Tell the full story…"/><footer><button onClick={()=>setConnectArticlePreviewOpen(true)}>👁 Preview</button><button onClick={()=>publishConnectArticle("DRAFT")}>Save draft</button><button className="primary" onClick={()=>publishConnectArticle("PUBLISHED")}>{connectArticleEditingId?"Save & publish":"Publish article"}</button></footer></div></div>}
-      {connectArticlePreviewOpen&&<div className="hc160d-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectArticlePreviewOpen(false)}}><article className="hc160d-reader"><button className="close" onClick={()=>setConnectArticlePreviewOpen(false)}>×</button>{(connectArticleCoverData||connectArticleCover)&&<img src={connectArticleCoverData||connectArticleCover} alt=""/>}<small>{connectArticleCategory} · preview</small><h1>{connectArticleTitle||"Untitled article"}</h1><p className="lead">{connectArticleExcerpt}</p><div className="content">{String(connectArticleBody||"").split("\n").map((x,i)=><p key={i}>{x}</p>)}</div></article></div>}
+      {navigationOSArea==="connect"&&connectArticleEditor&&<div className="hc160d-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)resetConnectArticleEditor()}}><div className="hc160d-editor"><header><div><small>ARTICLE STUDIO</small><h2>{connectArticleEditingId?"Edit article":"Write on HOWDI"}</h2></div><button onClick={resetConnectArticleEditor}>×</button></header><input value={connectArticleTitle} onChange={e=>setConnectArticleTitle(e.target.value)} placeholder="Article title"/><textarea className="excerpt" value={connectArticleExcerpt} onChange={e=>setConnectArticleExcerpt(e.target.value)} placeholder="Short summary / excerpt"/><div className="row"><select value={connectArticleCategory} onChange={e=>setConnectArticleCategory(e.target.value)}><option>GENERAL</option><option>EDUCATION</option><option>TECHNOLOGY</option><option>BUSINESS</option><option>CREATIVITY</option><option>COMMUNITY</option><option>CAREER</option><option>TRAVEL</option></select><input value={connectArticleTopics} onChange={e=>setConnectArticleTopics(e.target.value)} placeholder="Topics: AI, crochet, learning"/></div><input value={connectArticleCover} onChange={e=>{setConnectArticleCover(e.target.value);if(e.target.value)setConnectArticleCoverData("");}} placeholder="Cover image URL (optional)"/><div className="row" style={{alignItems:"center",gap:10}}><label style={{cursor:"pointer",border:"1px solid #dbe3dc",borderRadius:8,padding:"7px 12px"}}>📷 Upload cover<input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{pickConnectArticleCover(e.target.files?.[0]);e.target.value="";}}/></label>{connectArticleCoverBusy&&<small>Reading image…</small>}{(connectArticleCoverData||connectArticleCover)&&<><img src={connectArticleCoverData||connectArticleCover} alt="Cover preview" style={{height:52,width:78,objectFit:"cover",borderRadius:8}}/><button type="button" onClick={()=>{setConnectArticleCoverData("");setConnectArticleCover("");}}>Remove cover</button></>}</div><textarea className="body" value={connectArticleBody} onChange={e=>setConnectArticleBody(e.target.value)} placeholder="Tell the full story…"/><footer><button onClick={()=>setConnectArticlePreviewOpen(true)}>👁 Preview</button><button onClick={()=>publishConnectArticle("DRAFT")}>Save draft</button><button className="primary" onClick={()=>publishConnectArticle("PUBLISHED")}>{connectArticleEditingId?"Save & publish":"Publish article"}</button></footer></div></div>}
+      {navigationOSArea==="connect"&&connectArticlePreviewOpen&&<div className="hc160d-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectArticlePreviewOpen(false)}}><article className="hc160d-reader"><button className="close" onClick={()=>setConnectArticlePreviewOpen(false)}>×</button>{(connectArticleCoverData||connectArticleCover)&&<img src={connectArticleCoverData||connectArticleCover} alt=""/>}<small>{connectArticleCategory} · preview</small><h1>{connectArticleTitle||"Untitled article"}</h1><p className="lead">{connectArticleExcerpt}</p><div className="content">{String(connectArticleBody||"").split("\n").map((x,i)=><p key={i}>{x}</p>)}</div></article></div>}
       {/* K5A PHASE 1: post / article / story opened by public code (read-only; interactions stay in Connect). */}
       {homeItemViewer&&<div className="hc-home-viewer-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)closeHomeItem();}}>
         <article className="hc-home-viewer" role="dialog" aria-modal="true" aria-labelledby="hc-home-viewer-title">
@@ -22558,14 +22744,14 @@ const removeNotification = async (notificationId) => {
           </>;})()}
         </article>
       </div>}
-      {connectArticleSelected&&<div className="hc160d-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectArticleSelected(null)}}><article className="hc160d-reader"><button className="close" onClick={()=>setConnectArticleSelected(null)}>×</button>{(connectArticleSelected.article_cover_data||connectArticleSelected.article_cover_url)&&<img src={connectArticleSelected.article_cover_data||connectArticleSelected.article_cover_url} alt=""/>}<small>{connectArticleSelected.article_category} · {connectArticleSelected.article_read_minutes||1} min read</small><h1>{connectArticleSelected.article_title}</h1><div className="author"><b>{connectArticleSelected.full_name}</b><span>{connectArticleSelected.public_username?`@${connectArticleSelected.public_username}`:"HOWDI creator"}</span></div><p className="lead">{connectArticleSelected.article_excerpt}</p><div className="content">{String(connectArticleSelected.content||"").split("\n").map((x,i)=><p key={i}>{x}</p>)}</div><div style={{marginTop:16,paddingTop:12,borderTop:"1px solid #edf0f2",display:"flex",gap:9,flexWrap:"wrap"}}>
+      {navigationOSArea==="connect"&&connectArticleSelected&&<div className="hc160d-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectArticleSelected(null)}}><article className="hc160d-reader"><button className="close" onClick={()=>setConnectArticleSelected(null)}>×</button>{(connectArticleSelected.article_cover_data||connectArticleSelected.article_cover_url)&&<img src={connectArticleSelected.article_cover_data||connectArticleSelected.article_cover_url} alt=""/>}<small>{connectArticleSelected.article_category} · {connectArticleSelected.article_read_minutes||1} min read</small><h1>{connectArticleSelected.article_title}</h1><div className="author"><b>{connectArticleSelected.full_name}</b><span>{connectArticleSelected.public_username?`@${connectArticleSelected.public_username}`:"HOWDI creator"}</span></div><p className="lead">{connectArticleSelected.article_excerpt}</p><div className="content">{String(connectArticleSelected.content||"").split("\n").map((x,i)=><p key={i}>{x}</p>)}</div><div style={{marginTop:16,paddingTop:12,borderTop:"1px solid #edf0f2",display:"flex",gap:9,flexWrap:"wrap"}}>
         <button type="button" onClick={toggleConnectArticleReaction} style={{border:"1px solid #dbe3dc",borderRadius:999,padding:"8px 12px",background:connectArticleSelected.liked_by_viewer?"#eef7f0":"#fff",color:connectArticleSelected.liked_by_viewer?"#365947":"#475569",fontWeight:800,cursor:"pointer"}}>{connectArticleSelected.liked_by_viewer?"❤️ Liked":"🤍 Like"} {Number(connectArticleSelected.like_count||0)>0?`(${connectArticleSelected.like_count})`:""}</button>
         <button type="button" onClick={()=>openConnectComments(connectArticleSelected)} style={{border:"1px solid #dbe3dc",borderRadius:999,padding:"8px 12px",background:"#fff",color:"#475569",fontWeight:800,cursor:"pointer"}}>💬 Comment {Number(connectArticleSelected.comment_count||0)>0?`(${connectArticleSelected.comment_count})`:""}</button>
         <button type="button" onClick={()=>toggleConnectSave(connectArticleSelected.id)} style={{border:"1px solid #dbe3dc",borderRadius:999,padding:"8px 12px",background:connectSavedPosts[String(connectArticleSelected.id)]?"#eef7f0":"#fff",color:connectSavedPosts[String(connectArticleSelected.id)]?"#365947":"#475569",fontWeight:800,cursor:"pointer"}}>{connectSavedPosts[String(connectArticleSelected.id)]?"🔖 Saved":"📑 Save"}</button>
         <button type="button" onClick={shareConnectArticle} style={{border:"1px solid #dbe3dc",borderRadius:999,padding:"8px 12px",background:"#fff",color:"#475569",fontWeight:800,cursor:"pointer"}}>↗ Share {Number(connectArticleSelected.share_count||0)>0?`(${connectArticleSelected.share_count})`:""}</button>
       </div></article></div>}
 
-      {connectInvitePreview&&<div className="hc160b-overlay" onMouseDown={e=>{if(e.target===e.currentTarget){setConnectInvitePreview(null);setConnectInviteToken(null);setConnectInviteStatus("");}}}>
+      {navigationOSArea==="connect"&&connectInvitePreview&&<div className="hc160b-overlay" onMouseDown={e=>{if(e.target===e.currentTarget){setConnectInvitePreview(null);setConnectInviteToken(null);setConnectInviteStatus("");}}}>
         <div className="hc160b-room">
           <header>
             <div><small>HOWDI INVITE</small><h3>{connectInvitePreview.error?"Invite link unavailable":connectInvitePreview.name}</h3>
@@ -22581,12 +22767,25 @@ const removeNotification = async (notificationId) => {
           </footer>}
         </div>
       </div>}
-      {connectGCSelected&&<div className="hc160b-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectGCSelected(null)}}><div className="hc160b-room"><header><div><small>{connectGCSelected.space_type} · {String(connectGCSelected.privacy).replaceAll("_"," ")}</small><h3>{connectGCSelected.name}</h3><span>{connectGCSelected.member_count||0} {connectGCSelected.space_type==="CHANNEL"?"subscribers":"members"}</span></div><div>{["OWNER","ADMIN","MODERATOR"].includes(connectGCSelected.membership_role)&&<button onClick={()=>createConnectGCInvite(connectGCSelected)}>🔗 Invite</button>}<button onClick={()=>setConnectGCSelected(null)}>×</button></div></header>{connectGCInvite&&<div className="hc160b-invite"><b>Invite link ready</b><input readOnly value={connectGCInvite.link}/><button onClick={()=>navigator.clipboard?.writeText(connectGCInvite.link)}>Copy</button><small>30-day link · can be shared like Telegram invitation links.</small></div>}<div className="hc160b-messages">{connectGCMessages.length?connectGCMessages.map(m=><article key={m.id}><b>{m.full_name||m.public_username||"HOWDI member"}</b><p>{m.body}</p>{renderConnectSpaceAttachment(m)}<small>{formatConnectDate(m.created_at)}</small></article>):<div className="hc2-empty">No messages yet.</div>}</div>{connectGCSelected.joined&&<footer className="hc160b-compose" style={{flexWrap:"wrap"}}>{connectAttachmentPickerRow()}<input value={connectGCMessage} onChange={e=>setConnectGCMessage(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")sendConnectGCMessage()}} placeholder={connectGCSelected.space_type==="CHANNEL"?"Publish channel update…":"Message group…"}/><button onClick={sendConnectGCMessage}>Send ↑</button></footer>}</div></div>}
+      {navigationOSArea==="connect"&&connectGCSelected&&<div className="hc160b-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectGCSelected(null)}}><div className="hc160b-room"><header><div><small>{connectGCSelected.space_type} · {String(connectGCSelected.privacy).replaceAll("_"," ")}</small><h3>{connectGCSelected.name}</h3><span>{connectGCSelected.member_count||0} {connectGCSelected.space_type==="CHANNEL"?"subscribers":"members"}</span></div><div>{["OWNER","ADMIN","MODERATOR"].includes(connectGCSelected.membership_role)&&<button onClick={()=>createConnectGCInvite(connectGCSelected)}>🔗 Invite</button>}<button onClick={()=>setConnectGCSelected(null)}>×</button></div></header>{connectGCInvite&&<div className="hc160b-invite"><b>Invite link ready</b><input readOnly value={connectGCInvite.link}/><button onClick={()=>navigator.clipboard?.writeText(connectGCInvite.link)}>Copy</button><small>30-day link · can be shared like Telegram invitation links.</small></div>}<div className="hc160b-messages">{connectGCMessages.length?connectGCMessages.map(m=><article key={m.id}><b>{m.full_name||m.public_username||"HOWDI member"}</b><p>{m.body}</p>{renderConnectSpaceAttachment(m)}<small>{formatConnectDate(m.created_at)}</small></article>):<div className="hc2-empty">No messages yet.</div>}</div>{connectGCSelected.joined&&<footer className="hc160b-compose" style={{flexWrap:"wrap"}}>{connectAttachmentPickerRow()}<input value={connectGCMessage} onChange={e=>setConnectGCMessage(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")sendConnectGCMessage()}} placeholder={connectGCSelected.space_type==="CHANNEL"?"Publish channel update…":"Message group…"}/><button onClick={sendConnectGCMessage}>Send ↑</button></footer>}</div></div>}
 
 
       {/* HOWDI CONNECT V16.0C — Call launcher + incoming calls */}
-      {navigationOSArea==="connect"&&connectView==="messages"&&<div className="hc160c-call-dock"><div><b>📞 Calls</b><small>Voice · Video · Group</small></div><select value={connectCallType} onChange={e=>setConnectCallType(e.target.value)}><option value="VOICE">Voice</option><option value="VIDEO">Video</option></select><input value={connectCallInvitees} onChange={e=>setConnectCallInvitees(e.target.value)} placeholder="@username, @username2"/><button onClick={createConnectCall}>Start call</button><button onClick={loadConnectCallInbox}>Incoming {connectCallInbox.length?`(${connectCallInbox.length})`:""}</button>{connectCallInbox.slice(0,3).map(x=><article key={x.id}><span><b>{x.full_name||x.public_username||"HOWDI member"}</b><small>{x.call_type} · {x.participant_count>2?`${x.participant_count} people`:"Direct call"}</small></span><button onClick={()=>respondConnectCall(x,true)}>Accept</button><button onClick={()=>respondConnectCall(x,false)}>Decline</button></article>)}{connectCallNotice&&<em>{connectCallNotice}</em>}</div>}
-      {connectCallOpen&&connectCall&&<div className="hc160c-overlay"><section className="hc160c-call"><header><div><small>HOWDI CONNECT · {connectCall.call_type}</small><h3>{connectCall.status==='RINGING'?'Calling…':connectCall.status==='ENDED'?'Call ended':'Connected'}</h3></div><button onClick={leaveConnectCall}>×</button></header><div className={connectCall.call_type==='VIDEO'?"hc160c-stage video":"hc160c-stage voice"}><video ref={connectCallRemoteRef} autoPlay playsInline/><video ref={connectCallLocalRef} autoPlay playsInline muted/><div className="hc160c-avatar">{connectCall.call_type==='VOICE'?'🎙️':'🎥'}</div></div><footer><button className={connectCallMuted?'active':''} onClick={toggleConnectCallMute}>{connectCallMuted?'🔇 Unmute':'🎙️ Mute'}</button>{connectCall.call_type==='VIDEO'&&<button className={connectCallCameraOff?'active':''} onClick={toggleConnectCallCamera}>{connectCallCameraOff?'📷 Camera on':'📹 Camera off'}</button>}<button className="danger" onClick={leaveConnectCall}>☎ End</button></footer><small className="hc160c-note">WebRTC media stays peer-to-peer where the network permits. Signaling uses HOWDI backend; TURN should be configured before production rollout.</small></section></div>}
+      {/* Calls — Zen v2 C13 + Calls V2 Pass 1 (CAL-08/09 incoming, CAL-02 calling, CAL-17 ended). Founder-approved visual sets. */}
+      {currentUser&&!connectCallOpen&&connectCallInbox.slice(0,1).map(x=><div key={x.id} className="zc-incoming" role="alertdialog" aria-label="Incoming call"><span className="zc-ava">{String(x.full_name||x.public_username||"H")[0].toUpperCase()}</span><div className="g"><b>{x.full_name||(x.public_username?`@${x.public_username}`:"HOWDI member")}</b><small>Incoming {x.call_type==="VIDEO"?"video":"voice"} call{x.participant_count>2?` · ${x.participant_count} people`:""} · number hidden</small></div><button className="zc-round red" aria-label="Decline" onClick={()=>respondConnectCall(x,false)}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3 0-5.8.7-8 2v3.2c0 .6.5 1 1.1.9l2.6-.6c.5-.1.9-.6.9-1.1v-1.6a14 14 0 0 1 6.8 0v1.6c0 .5.4 1 .9 1.1l2.6.6c.6.1 1.1-.3 1.1-.9V11c-2.2-1.3-5-2-8-2z"/></svg></button><button className="zc-round green" aria-label="Accept" onClick={()=>{setConnectCallPeerLabel(x.full_name||x.public_username||"");respondConnectCall(x,true);}}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 3h3l2 5-2.5 1.5a12 12 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4 5.2 2 2 0 0 1 6 3z"/></svg></button></div>)}
+      {connectCallOpen&&connectCall&&<div className={`zc-overlay${connectCall.call_type==="VIDEO"?" video":""}`} role="dialog" aria-label="HOWDI call"><section className="zc-call">
+        <div className="zc-stage"><video ref={connectCallRemoteRef} autoPlay playsInline className="zc-remote"/>{connectCall.call_type==="VIDEO"&&<video ref={connectCallLocalRef} autoPlay playsInline muted className="zc-self"/>}{connectCall.call_type!=="VIDEO"&&<video ref={connectCallLocalRef} autoPlay playsInline muted hidden/>}
+          <div className="zc-top"><span className="zc-status">{connectCall.status==="ACTIVE"&&<i className="zc-live"/>}{connectCall.status==="RINGING"?"Calling…":connectCall.status==="ENDED"?"Call ended":connectCallClock}</span><h2>{connectCallPeerLabel||"HOWDI call"}</h2><small>HOWDI call · number hidden</small></div>
+          {connectCall.call_type!=="VIDEO"&&<div className="zc-bigava">{String(connectCallPeerLabel||"H")[0].toUpperCase()}</div>}
+        </div>
+        {connectCallNotice&&!/^Call(ing| ended)/.test(connectCallNotice)&&<p className="zc-note" role="status">{connectCallNotice}</p>}
+        <footer className="zc-ctl">
+          {connectCall.status!=="ENDED"&&<button className={connectCallMuted?"on":""} aria-pressed={connectCallMuted} onClick={toggleConnectCallMute}><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">{connectCallMuted?<><path d="M9 5a3 3 0 0 1 6 0v5"/><path d="M5 11a7 7 0 0 0 10.5 6"/><path d="M4 4l16 16"/></>:<><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></>}</svg></i><em>{connectCallMuted?"Unmute":"Mute"}</em></button>}
+          {connectCall.call_type==="VIDEO"&&connectCall.status!=="ENDED"&&<button className={connectCallCameraOff?"on":""} aria-pressed={connectCallCameraOff} onClick={toggleConnectCallCamera}><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 11 6-3v8l-6-3z"/>{connectCallCameraOff&&<path d="M3 3l18 18"/>}</svg></i><em>Camera</em></button>}
+          {connectCall.status!=="ENDED"&&<button className={connectCallSpeakerOff?"on":""} aria-pressed={!connectCallSpeakerOff} aria-label={connectCallSpeakerOff?"Speaker off":"Speaker"} onClick={toggleConnectCallSpeaker}><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>{connectCallSpeakerOff?<path d="M16 9.5l5 5M21 9.5l-5 5"/>:<><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></>}</svg></i><em>Speaker</em></button>}
+          {connectCall.call_type==="VIDEO"&&connectCall.status==="ACTIVE"&&<button className={connectCallSharing?"on":""} aria-pressed={connectCallSharing} onClick={toggleConnectCallShare}><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 13.5V8"/><path d="M9.5 10.5L12 8l2.5 2.5"/></svg></i><em>{connectCallSharing?"Stop sharing":"Share screen"}</em></button>}
+          <button className="end" onClick={leaveConnectCall}><i><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3 0-5.8.7-8 2v3.2c0 .6.5 1 1.1.9l2.6-.6c.5-.1.9-.6.9-1.1v-1.6a14 14 0 0 1 6.8 0v1.6c0 .5.4 1 .9 1.1l2.6.6c.6.1 1.1-.3 1.1-.9V11c-2.2-1.3-5-2-8-2z"/></svg></i><em>{connectCall.status==="ENDED"?"Close":"End"}</em></button>
+        </footer></section></div>}
 
       {cameraOpen&&<div className="worker-camera-overlay"><div className="worker-camera-card"><div><b>Live selfie verification</b><button type="button" onClick={closeWorkerCamera}>×</button></div><video ref={cameraVideoRef} playsInline muted></video><p>Face the camera clearly in good light. This image is for HOWDI verification.</p><button type="button" onClick={captureWorkerSelfie}>Capture photo</button></div></div>}
 

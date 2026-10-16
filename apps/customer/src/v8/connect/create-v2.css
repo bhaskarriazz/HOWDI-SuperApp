@@ -1,0 +1,45 @@
+/* HOWDI Connect — Zen v2 C14 Create. Values from project/C14-Connect-Studio.dc.html. */
+.cr2 { --z-cobalt: var(--v8-primary, #1f5af6); --z-ink: var(--v8-ink, #0d1a3a); --z-ink2: #22304f; --z-soft: var(--v8-primary-soft, #e8efff); --z-tile: #dbe6ff;
+  --z-page: var(--v8-bg, #f3f6fc); --z-card: var(--v8-surface, #fff); --z-line: var(--v8-line, #e1e8f4); --z-line2: #d3ddef; --z-muted: var(--v8-muted, #5a6784);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 8990; overflow-y: auto; overscroll-behavior: contain; background: var(--z-page); color: var(--z-ink); font-family: Inter, var(--v8-font, system-ui), sans-serif; }
+:root[data-theme="dark"] .cr2 { --z-ink2: #c9d5f0; --z-tile: #1c2b52; --z-line2: #2a3a63; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cr2 { --z-ink2: #c9d5f0; --z-tile: #1c2b52; --z-line2: #2a3a63; } }
+.cr2 *, .cr2 *::before, .cr2 *::after { box-sizing: border-box; }
+.cr2 button { font: inherit; color: inherit; cursor: pointer; }
+.cr2 button:disabled { cursor: default; }
+.cr2 .cr2-in { max-width: 600px; margin: 0 auto; padding: 4px 20px 140px; display: flex; flex-direction: column; gap: 18px; }
+.cr2 .cr2-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cr2 .cr2-head .l { display: flex; align-items: center; gap: 4px; margin-left: -10px; min-width: 0; }
+.cr2 .cr2-head h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.4px; }
+.cr2 .cr2-ib { width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--z-ink2); display: flex; align-items: center; justify-content: center; padding: 0; flex: none; }
+.cr2 .cr2-link { border: 0; background: transparent; padding: 0; font-size: 13px; font-weight: 600; color: var(--z-cobalt); }
+.cr2 .off { opacity: .45; }
+.cr2 .cr2-types { display: flex; gap: 8px; flex-wrap: wrap; }
+.cr2 .cr2-types button { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--z-line2); background: var(--z-card); color: var(--z-ink); font-size: 13px; font-weight: 600; }
+.cr2 .cr2-types button[aria-checked="true"] { border: 0; background: var(--z-cobalt); color: #fff; }
+.cr2 .cr2-card { background: var(--z-card); border: 1px solid var(--z-line); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.cr2 .cr2-field { display: flex; flex-direction: column; gap: 4px; }
+.cr2 .cr2-field span { font-size: 12px; font-weight: 600; color: var(--z-muted); }
+.cr2 .cr2-field input { border: 0; outline: none; padding: 0; background: transparent; font: 700 16px Inter, var(--v8-font, system-ui); color: var(--z-ink); }
+.cr2 .cr2-sep { height: 1px; background: var(--z-line); }
+.cr2 textarea { width: 100%; resize: none; border: 0; outline: none; padding: 0; background: transparent; font: 500 14px/1.45 Inter, var(--v8-font, system-ui); color: var(--z-ink2); }
+.cr2 .cr2-cover { position: relative; height: 150px; border-radius: 14px; overflow: hidden; background: var(--z-tile); }
+.cr2 .cr2-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cr2 .cr2-cover button { position: absolute; right: 10px; top: 10px; height: 30px; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: #0d1a3a; font-size: 12px; font-weight: 600; }
+.cr2 .cr2-media { display: flex; gap: 8px; flex-wrap: wrap; }
+.cr2 .cr2-media button { height: 36px; padding: 0 12px; border-radius: 12px; border: 0; background: var(--z-soft); color: var(--z-cobalt); font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.cr2 .cr2-sec { display: flex; flex-direction: column; gap: 8px; }
+.cr2 .cr2-sec h2 { margin: 0; font-size: 15px; font-weight: 800; }
+.cr2 .cr2-aud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cr2 .cr2-aud button { height: 36px; border-radius: 999px; border: 1px solid var(--z-line2); background: var(--z-card); color: var(--z-ink); font-size: 13px; font-weight: 600; }
+.cr2 .cr2-aud button[aria-pressed="true"] { border: 0; background: var(--z-cobalt); color: #fff; }
+.cr2 .cr2-disc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cr2 .cr2-disc label { height: 44px; border-radius: 14px; border: 1px solid var(--z-line2); background: var(--z-card); padding: 0 12px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: var(--z-ink); cursor: pointer; }
+.cr2 .cr2-disc label.on { border: 1.5px solid var(--z-cobalt); background: var(--z-soft); }
+.cr2 .cr2-disc input { margin: 0; width: 18px; height: 18px; accent-color: var(--z-cobalt); }
+.cr2 .cr2-hint { margin: 0; font-size: 12px; color: var(--z-muted); }
+.cr2 .cr2-note { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4; background: var(--z-soft); color: var(--z-ink2); }
+.cr2 .cr2-note.err { background: #fdecec; color: #b42318; }
+.cr2 .cr2-foot { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.cr2 .cr2-cta { width: 100%; height: 50px; border: 0; border-radius: 14px; background: var(--z-cobalt); color: #fff; font-size: 15px; font-weight: 700; }
+.cr2 .cr2-cta:disabled { opacity: .5; }

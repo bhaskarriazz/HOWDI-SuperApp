@@ -1,0 +1,80 @@
+/* HOWDI Connect — Zen v2 C07 Live. Values from project/C07-Connect-Live.dc.html (dark ink stage in both themes, as in the proof).
+   The stage sits between the approved shell header and the six-item dock (both kept); the dark fills behind the floating dock. */
+.lv2 { position: fixed; right: 0; bottom: 0; z-index: 9000; background: #0d1a3a; color: #fff; font-family: Inter, var(--v8-font, system-ui), sans-serif; overflow: hidden; }
+.lv2 *, .lv2 *::before, .lv2 *::after { box-sizing: border-box; }
+.lv2 button { font: inherit; color: inherit; cursor: pointer; }
+.lv2 button:disabled { cursor: default; opacity: .45; }
+.lv2 .lv2-ib { width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px; background: transparent; color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; }
+/* room: everything is laid out inside the area above the dock */
+.lv2.room > * { --lv2-b: var(--lv2-dock, 0px); }
+.lv2 .lv2-stage { position: absolute; left: 0; right: 0; top: 0; bottom: calc(var(--lv2-dock, 0px) + 30px); display: flex; align-items: center; justify-content: center; max-width: 560px; margin: 0 auto; }
+.lv2 .lv2-video { width: 100%; height: 100%; object-fit: cover; display: block; background: #0d1a3a; }
+.lv2 .lv2-video.mirror { transform: scaleX(-1); }
+.lv2 .lv2-stage-msg { position: absolute; margin: 0; padding: 0 40px; text-align: center; color: #8fb0ff; font-size: 12px; font-weight: 600; }
+.lv2 .lv2-stage::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 120px; background: linear-gradient(to bottom, rgba(13, 26, 58, .6), rgba(13, 26, 58, 0)); pointer-events: none; z-index: 1; }
+.lv2 .lv2-stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 55%; background: linear-gradient(to top, rgba(13, 26, 58, .8), rgba(13, 26, 58, 0)); pointer-events: none; }
+.lv2 .lv2-top, .lv2 .lv2-chat, .lv2 .lv2-acts, .lv2 .lv2-note { max-width: 560px; margin: 0 auto; }
+.lv2 .lv2-top { position: absolute; z-index: 2; left: 20px; right: 10px; top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.lv2 .lv2-who { display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px; gap: 10px; align-items: center; }
+.lv2 .lv2-av { width: 40px; height: 40px; border-radius: 999px; background: #dbe6ff; color: #1f5af6; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; overflow: hidden; flex: none; }
+.lv2 .lv2-av img { width: 100%; height: 100%; object-fit: cover; }
+.lv2 .lv2-av.sm { width: 32px; height: 32px; font-size: 13px; }
+.lv2 .lv2-names { display: flex; flex-direction: column; min-width: 0; }
+.lv2 .lv2-names b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv2 .lv2-names small { font-size: 12px; color: #c9d5f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 15px; }
+.lv2 .lv2-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lv2 .lv2-chip { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
+.lv2 .lv2-chip.prev { background: #e8efff; color: #1f5af6; }
+.lv2 .lv2-chip.mem { background: #22304f; color: #fff; padding-left: 8px; }
+.lv2 .lv2-watch { font-size: 12px; font-weight: 600; color: #c9d5f0; display: flex; align-items: center; gap: 4px; margin-left: 4px; }
+.lv2 .lv2-chat { position: absolute; z-index: 2; left: 20px; right: 90px; bottom: calc(var(--lv2-dock, 0px) + 112px); display: flex; flex-direction: column; gap: 8px; }
+.lv2 .lv2-chat p { margin: 0; align-self: flex-start; max-width: 100%; padding: 8px 12px; border-radius: 14px; background: #22304f; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.lv2 .lv2-chat p span { font-weight: 700; color: #8fb0ff; }
+.lv2 .lv2-acts { position: absolute; z-index: 2; left: 20px; right: 20px; bottom: calc(var(--lv2-dock, 0px) + 32px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.lv2 .lv2-acts.host { grid-template-columns: 1fr 1fr 2fr; }
+.lv2 .lv2-acts button { height: 60px; border: 0; border-radius: 14px; background: #22304f; color: #fff; font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 4px; white-space: nowrap; }
+.lv2 .lv2-acts button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px #8fb0ff; }
+.lv2 .lv2-acts button.tip, .lv2 .lv2-acts button.go { background: #1f5af6; font-weight: 700; }
+.lv2 .lv2-acts button.tip[aria-disabled="true"] { opacity: .55; }
+.lv2 .lv2-acts button.go { font-size: 14px; }
+.lv2 .lv2-acts button.end { background: #b42318; font-weight: 700; }
+.lv2 .lv2-note { position: absolute; z-index: 3; left: 20px; right: 20px; bottom: calc(var(--lv2-dock, 0px) + 104px); margin: 0 auto; padding: 10px 12px; border-radius: 12px; background: #22304f; color: #fff; font-size: 13px; line-height: 1.4; }
+.lv2 .lv2-note.err { background: #fdecec; color: #b42318; }
+/* raised-hands sheet (proposal) */
+.lv2 .lv2-sheet-bg { position: absolute; inset: 0; z-index: 5; background: rgba(13, 26, 58, .55); display: flex; align-items: flex-end; justify-content: center; }
+.lv2 .lv2-sheet { width: 100%; max-width: 560px; margin-bottom: var(--lv2-dock, 0px); background: #fff; color: #0d1a3a; border-radius: 18px 18px 0 0; padding: 8px 20px 20px; display: flex; flex-direction: column; gap: 6px; }
+.lv2 .lv2-sheet .lv2-ib { color: #22304f; }
+.lv2 .lv2-sh-h { display: flex; align-items: center; justify-content: space-between; font-size: 17px; }
+.lv2 .lv2-sh-h b { font-weight: 800; }
+.lv2 .lv2-sh-empty, .lv2 .lv2-sh-note { margin: 0; font-size: 13px; color: #5a6784; }
+.lv2 .lv2-req { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; min-height: 52px; border-bottom: 1px solid #e1e8f4; }
+.lv2 .lv2-req b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv2 .lv2-req button { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid #d3ddef; background: #fff; color: #0d1a3a; font-size: 13px; font-weight: 600; }
+.lv2 .lv2-req button.ok { border: 0; background: #1f5af6; color: #fff; }
+/* entry / setup (proposal) */
+.lv2 .lv2-in { position: absolute; inset: 0 0 var(--lv2-dock, 0px) 0; overflow-y: auto; padding: 12px 20px 24px; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.lv2 .lv2-head { display: flex; align-items: center; justify-content: space-between; margin-right: -10px; }
+.lv2 .lv2-h1 { font-size: 22px; font-weight: 800; letter-spacing: -.4px; }
+.lv2 .lv2-state { margin: 40px 0 0; text-align: center; color: #8fb0ff; font-size: 13px; font-weight: 600; }
+.lv2 .lv2-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; margin-top: 8vh; }
+.lv2 .lv2-empty-ic { width: 64px; height: 64px; border-radius: 999px; background: #22304f; color: #8fb0ff; display: flex; align-items: center; justify-content: center; }
+.lv2 .lv2-empty-ic svg { width: 28px; height: 28px; }
+.lv2 .lv2-empty-t { margin: 6px 0 0; font-size: 17px; font-weight: 800; }
+.lv2 .lv2-empty-s { margin: 0 0 8px; font-size: 13px; color: #c9d5f0; }
+.lv2 .lv2-up { list-style: none; margin: 0 0 8px; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.lv2 .lv2-up button { width: 100%; text-align: left; border: 0; border-radius: 14px; background: #22304f; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.lv2 .lv2-up b { font-size: 14px; } .lv2 .lv2-up span { font-size: 12px; color: #c9d5f0; }
+.lv2 .lv2-cta { height: 50px; padding: 0 22px; border: 0; border-radius: 14px; background: #1f5af6; color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.lv2 .lv2-empty .lv2-cta { align-self: stretch; }
+.lv2 .lv2-setup { display: flex; flex-direction: column; gap: 16px; }
+.lv2 .lv2-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #c9d5f0; }
+.lv2 .lv2-field input { height: 48px; border: 1px solid #2a3a63; border-radius: 14px; background: #22304f; color: #fff; padding: 0 14px; font: 600 15px Inter, var(--v8-font, system-ui); }
+.lv2 .lv2-field input:focus { outline: 2px solid #8fb0ff; outline-offset: 1px; }
+.lv2 .lv2-aud { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lv2 .lv2-aud span { font-size: 13px; font-weight: 600; color: #c9d5f0; margin-right: 4px; }
+.lv2 .lv2-aud button { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #2a3a63; background: transparent; color: #fff; font-size: 13px; font-weight: 600; }
+.lv2 .lv2-aud button[aria-pressed="true"] { border: 0; background: #1f5af6; }
+.lv2 .lv2-hint { margin: 0; font-size: 13px; line-height: 1.45; color: #c9d5f0; }
+.lv2 .lv2-row2 { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.lv2 .lv2-sec { height: 50px; border: 1px solid #2a3a63; border-radius: 14px; background: transparent; color: #fff; font-size: 15px; font-weight: 600; }
+.lv2 .lv2-in .lv2-note { position: static; }

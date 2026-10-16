@@ -1,0 +1,232 @@
+// Zen V2 Work — customer side: W01 Home · W02 Describe · W03 Choose · W04 Booked · W05 Quote (preview) · W06 Progress · W07 Done · W08 Issue.
+// Real data: services, workers, bookings, saved, booking detail/consent/cancel/confirm/issue/review, booking chat (all /api/v8/works/*).
+// Preview-only: W05 quote (no quote API), photo attachments, call-inside-HOWDI, reschedule, any HPay payment execution (HOLD).
+import { useEffect, useState } from "react";
+import { ZSearch, ZChips, ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZArea, ZRadio, ZTimeline, ZPhoto, ZKeyVal, ZCheck, ZPreview, ZPreviewBanner, ZSeg, ZSection, useDirtyGuard } from "../ZenKit.jsx";
+import { API, Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, Av, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, screenForBooking, STATE_TEXT } from "./work-shared.jsx";
+
+const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase]];
+const svcCode = (services, name) => { const n = String(name || "").toLowerCase().split(/[ &]/)[0]; return n ? (services.find((s) => String(s.name).toLowerCase().includes(n))?.code || "") : ""; };
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W01
+export function W01({ go, ctx, say }) {
+  const [tab, setTab] = useState("bookings"); const [q, setQ] = useState("");
+  const me = useLoad(() => ctx.api(`${API}/worker/me`), [ctx.user?.id], { enabled: Boolean(ctx.user) });
+  const done = useLoad(() => ctx.api(`${API}/bookings?tab=completed`).then((j) => j.items || []), [ctx.user?.id], { enabled: Boolean(ctx.user) });
+  const upcoming = useLoad(() => ctx.api(`${API}/bookings?tab=upcoming`).then((j) => j.items || []), [ctx.user?.id], { enabled: Boolean(ctx.user) });
+  const saved = useLoad(() => ctx.api(`${API}/saved`).then((j) => j.items || []), [ctx.user?.id, tab], { enabled: Boolean(ctx.user) && tab === "saved" });
+  const isWorker = Boolean(me.data?.worker);
+  const last = (done.data || []).find((b) => b.worker);
+  const row = (b) => <ZRow key={b.public_key} avatar={<Av w={b.worker} size={40} />} title={`${b.service} · ${wname(b.worker)}`} sub={`${when(b.starts_at)} · ${rupee(b.amount)}`} right={<ZPill kind={b.state === "closed" ? "ok" : undefined}>{STATE_TEXT[b.state] || b.state}</ZPill>} onClick={() => go(screenForBooking(b), { code: b.public_key })} chev />;
+  return (
+    <Scr id="W01" kicker="WORK" title="Get it done, safely">
+      <ZSearch value={q} onChange={setQ} placeholder="What do you need done?" onSubmit={(v) => go("W02", { q: String(v || "").trim() })} />
+      <div className="zw-cats">{CATS.map(([n, ic]) => <button key={n} type="button" className="zw-cat" onClick={() => go("W02", { svcName: n })}><i>{ic}</i>{n}</button>)}</div>
+      <ZChips items={[["bookings", "My bookings"], ["saved", "Saved"]]} value={tab} onChange={setTab} />
+      {!ctx.user ? <SignIn ctx={ctx} what="Sign in to see your bookings and saved workers." /> : tab === "bookings" ? (<>
+        {(done.status === "loading" || upcoming.status === "loading") && <Skeleton h={80} />}
+        {(done.status === "error" || upcoming.status === "error") && <ErrorCard title="Bookings didn't load" message={done.error || upcoming.error} onRetry={() => { done.reload(); upcoming.reload(); }} />}
+        {last && <ZCard><div className="zw-row2"><div className="rowf" style={{ minWidth: 0 }}><Av w={last.worker} size={44} /><div className="zk-rt"><b>Book again — {first(wname(last.worker))}</b><small>{last.service}{last.worker.rating ? ` · Verified ID · ${Number(last.worker.rating).toFixed(1)}` : " · Verified ID"}</small></div></div><button type="button" className="zw-mini" onClick={() => go("W02", { svcName: last.service })}>Book</button></div></ZCard>}
+        {upcoming.status === "ready" && (upcoming.data.length ? <ZList>{upcoming.data.map(row)}</ZList> : !last && <EmptyCard title="No bookings yet" action="Describe a job" onAction={() => go("W02", {})}>Pick a service above or describe the job. Verified workers near you will show up.</EmptyCard>)}
+      </>) : (<>
+        {saved.status === "loading" && <Skeleton h={80} />}
+        {saved.status === "error" && <ErrorCard title="Saved workers didn't load" message={saved.error} onRetry={saved.reload} />}
+        {saved.status === "ready" && (saved.data.length ? <ZList>{saved.data.map((w) => <ZRow key={w.ref} avatar={<Av w={w} size={40} />} title={wname(w)} sub={`${w.service || "Worker"}${w.rating ? ` · ${Number(w.rating).toFixed(1)}` : ""}`} onClick={() => go("W03", { svcName: w.service, pick: w.ref })} chev />)}</ZList> : <EmptyCard title="No saved workers" action="Find a worker" onAction={() => go("W02", {})}>Save a worker from their profile to find them quickly.</EmptyCard>)}
+      </>)}
+      {me.status !== "loading" && <ZList><ZRow tile icon={ZI.shield} title={isWorker ? "Worker desk" : "Become a worker"} sub={isWorker ? "Offers, hours and earnings" : "Verified ID · set your own hours"} chev onClick={() => go(isWorker ? "W10" : "W09")} /></ZList>}
+    </Scr>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W02
+const WHEN = [["now", "Now"], ["evening", "Today evening"], ["morning", "Tomorrow morning"]];
+export function W02({ go, back, replace, say, params }) {
+  const [summary, setSummary] = useState(params.summary || params.q || ""); const [area, setArea] = useState(params.area || "");
+  const [whenK, setWhen] = useState(params.when || "morning"); const [price, setPrice] = useState(params.price || "fixed"); const [sheet, setSheet] = useState(false); const [draft, setDraft] = useState(area);
+  // R3-B R8: unsaved description/area count as dirty; going forward stores them in this screen's stack entry so Back restores them.
+  useDirtyGuard(summary.trim() !== String(params.summary || params.q || "").trim() || area !== (params.area || ""));
+  return (
+    <Scr id="W02" title="Describe the job" onBack={back} right={<ZPill>{params.svcName || "Plumber"}</ZPill>}>{/* A1 W02: the proof always shows a category chip; "Plumber" is the default when none was picked */}
+      <ZCard><div className="zw" style={{ gap: 10 }}>
+        <label className="zk-fl" htmlFor="zw-prob">What's the problem?</label>
+        <ZArea id="zw-prob" rows={3} maxLength={600} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. Kitchen tap is leaking at the base" />
+        <div className="zw-photos"><button type="button" className="zw-add" aria-label="Add photo" onClick={() => say("Preview — photo attachments aren't connected yet")}>{ZI.plus}</button></div>
+      </div></ZCard>
+      <ZCard><div className="zw-row2"><div className="rowf" style={{ minWidth: 0 }}><span className="zk-ric tile">{ZI.pin}</span><div className="zk-rt"><b>{area ? "Your area" : "Add your area"}</b><small>{area || "So we show workers who serve you"}</small></div></div><button type="button" className="zw-mini" onClick={() => { setDraft(area); setSheet(true); }}>{area ? "Change" : "Add"}</button></div></ZCard>
+      <h2 className="zw-h">When</h2><ZChips items={WHEN} value={whenK} onChange={setWhen} />
+      <h2 className="zw-h">How to price</h2><ZChips items={[["fixed", "Fixed price"], ["hourly", "Hourly"]]} value={price} onChange={setPrice} />
+      <small style={{ color: "var(--z-muted)", fontSize: 12.5, marginTop: -6 }}>You always see a quote before any work starts.</small>
+      <ZBtn disabled={summary.trim().length < 3} onClick={() => { replace("W02", { ...params, summary: summary.trim(), area, when: whenK, price }); go("W03", { svcName: params.svcName, q: params.svcName ? "" : summary.trim(), summary: summary.trim(), when: whenK, price, area }); }}>See workers</ZBtn>
+      {summary.trim().length < 3 && <small style={{ color: "var(--z-muted)", fontSize: 12.5, textAlign: "center" }}>Describe the job in a few words to continue.</small>}
+      {sheet && <ZSheet title="Your area" sub="Only the area is used to find workers. Your address is shared later, with your consent." onClose={() => setSheet(false)}><ZInput value={draft} maxLength={80} autoFocus placeholder="e.g. Nayeem Nagar, Hanamkonda" onChange={(e) => setDraft(e.target.value)} /><ZBtn onClick={() => { setArea(draft.trim()); setSheet(false); }}>Save area</ZBtn></ZSheet>}
+    </Scr>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W03
+export function W03({ go, back, ctx, params }) {
+  const [sel, setSel] = useState(params.pick || "");
+  const L = useLoad(async () => {
+    const sv = await ctx.api(`${API}/services`).then((j) => j.items || []).catch(() => []);
+    const code = svcCode(sv, params.svcName); const text = !code && (params.q || params.svcName) ? `&q=${encodeURIComponent(params.q || params.svcName)}` : "";
+    return ctx.api(`${API}/workers?sort=rating${code ? `&service=${code}` : ""}${text}`).then((j) => j.items || []);
+  }, [params.svcName, params.q]);
+  const items = L.data || []; const cur = items.find((w) => w.ref === sel) || items[0];
+  const wl = WHEN.find((x) => x[0] === params.when)?.[1];
+  return (
+    <Scr id="W03" title="Choose a worker" onBack={back} sub={[params.svcName || "Any service", wl, params.area ? `near ${params.area}` : ""].filter(Boolean).join(" · ")}>
+      {L.status === "loading" && <><Skeleton h={96} /><Skeleton h={96} /></>}
+      {L.status === "error" && <ErrorCard title="Workers didn't load" message={L.error} onRetry={L.reload} />}
+      {L.status === "ready" && !items.length && <EmptyCard title="No verified workers yet" action="Change the job" onAction={back}>No verified worker matches this service right now. Verified workers appear here once HOWDI approves them.</EmptyCard>}
+      {items.map((w) => { const on = cur?.ref === w.ref; const meta = [w.rating ? Number(w.rating).toFixed(1) : "New", w.experience_years ? `${w.experience_years} yrs` : `${w.jobs ?? 0} jobs`, Array.isArray(w.languages) && w.languages.length ? w.languages.join(", ") : ""].filter(Boolean).join(" · ");
+        return <button key={w.ref} type="button" className={`zw-wk${on ? " on" : ""}`} aria-pressed={on} onClick={() => setSel(w.ref)}>
+          <Av w={w} size={44} /><span className="m"><b>{wname(w)} <ZPill>{ZI.shield}Verified ID</ZPill></b><small>{meta}</small><small>{w.next_slot ? `Next slot: ${when(w.next_slot)}` : w.presence === "online" ? "Available now" : w.presence === "busy" ? "Busy right now" : "Check availability"}</small></span>
+          <span className="p">{w.price_from != null ? <><b>{rupee(w.price_from)}</b><small>From, per visit</small></> : <small>Quote on request</small>}{on && <span className="zw-tick">{ZI.check}</span>}</span></button>; })}
+      {items.length > 0 && <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>Visit fee is counted in the final bill. Numbers stay hidden — you talk in HOWDI.</small>}
+      {cur && <ZBtn onClick={() => (ctx.user ? ctx.openArea?.("work", `workers/${cur.ref}`) : ctx.requireLogin?.())}>Book {first(wname(cur))}</ZBtn>}
+      {cur && <small style={{ color: "var(--z-muted)", fontSize: 12.5, textAlign: "center" }}>Next you pick a time, share your address with consent and confirm. Nothing is booked until then.</small>}
+    </Scr>
+  );
+}
+
+// ---- booking-page scaffold --------------------------------------------------------------------------------------------------------------
+function useBook(ctx, code, poll) { return useLoad(() => fetchBooking(ctx, code), [code], { enabled: Boolean(code && ctx.user), poll }); }
+function NeedBooking({ id, title, go, back, ctx, code, L, children }) {
+  if (!ctx.user) return <Scr id={id} title={title} onBack={back}><SignIn ctx={ctx} /></Scr>;
+  if (!code) return <Scr id={id} title={title} onBack={back}><EmptyCard title="No booking selected" action="Back to Work" onAction={back}>Open a booking from your Work home to see this screen.</EmptyCard></Scr>;
+  if (L.status === "loading") return <Scr id={id} title={title} onBack={back}><Skeleton h={110} /><Skeleton h={160} /></Scr>;
+  if (L.status === "error") return <Scr id={id} title={title} onBack={back}><ErrorCard title="Couldn't load this booking" message={L.error} onRetry={L.reload} /></Scr>;
+  return children(L.data);
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W04
+export function W04({ go, back, home, ctx, say, params }) {
+  const code = params.code; const L = useBook(ctx, code, 6000);
+  const [chat, setChat] = useState(false); const [cancel, setCancel] = useState(false); const [fields, setFields] = useState(["address"]); const [busy, setBusy] = useState(false);
+  const act = async (sub, body, msg) => { setBusy(true); try { await postBooking(ctx, code, sub, body); say(msg); await L.reload(true); } catch (e) { say(errMsg(e)); } setBusy(false); };
+  return <NeedBooking id="W04" title="Booking confirmed" go={go} back={back} ctx={ctx} code={code} L={L}>{(b) => {
+    const nm = first(wname(b.worker)); const pin = b.job_pin?.pin; const ended = ["declined", "expired", "cancelled"].includes(b.state);
+    const title = b.state === "requested" ? "Request sent" : b.state === "accepted" ? "Worker accepted" : ended ? STATE_TEXT[b.state] : "Booking confirmed";
+    return (
+      <Scr id="W04" title={title} onBack={back}>
+        <ZCard><div className="zw" style={{ gap: 12 }}>
+          <div className="zw-row2"><div className="rowf" style={{ minWidth: 0 }}><Av w={b.worker} size={44} /><div className="zk-rt"><b>{nm} · {b.service}</b><small>{when(b.starts_at)}</small></div></div>
+            <div className="rowf"><button type="button" className="zw-rmini" aria-label="Chat" onClick={() => (b.chat_open ? setChat(true) : say("Chat opens once the booking is confirmed"))}>{ZI.msg}</button><button type="button" className="zw-rmini" aria-label="Call" onClick={() => say("Preview — calls inside HOWDI aren't connected yet")}>{ZI.phone}</button></div></div>
+          <small style={{ color: "var(--z-muted)", fontSize: 12.5, borderTop: "1px solid var(--z-line)", paddingTop: 10 }}>Number hidden — calls and chat stay inside HOWDI.</small>
+        </div></ZCard>
+        {b.state === "requested" && <ZNote kind="info">Waiting for {nm} to reply. They see the service, area, time and price — not your address or phone.</ZNote>}
+        {ended && <ZNote kind="err">{b.state === "declined" ? `${nm} declined: ${b.decline_reason || "not available"}.` : b.cancel_reason || "This booking ended."}{b.payment?.state === "refunded" ? " Your payment was refunded." : ""}</ZNote>}
+        {b.state === "accepted" && <ZCard><div className="zw" style={{ gap: 10 }}><b>Choose what to share with {nm}</b><small style={{ color: "var(--z-muted)" }}>Nothing private is shared until you confirm. {nm} only gets what you tick, for this booking only.</small>
+          {(b.consent_fields || []).map((cf) => { const val = b.my_details?.[{ address: "location", phone: "contact" }[cf.key] || cf.key]; return <ZCheck key={cf.key} disabled={cf.required || !val} checked={fields.includes(cf.key)} onChange={(on) => setFields((x) => (on ? [...x, cf.key] : x.filter((y) => y !== cf.key)))}>{cf.label}{val ? ` — ${val}` : " — not added"}{cf.required ? " (needed for a home visit)" : ""}</ZCheck>; })}
+          <ZBtn disabled={busy} onClick={() => act("consent", { fields }, "Booking confirmed")}>Share &amp; confirm booking</ZBtn></div></ZCard>}
+        {!ended && b.state !== "requested" && b.state !== "accepted" && <div className="zw-pin"><small className="k">YOUR JOB PIN</small>
+          <div className="d" aria-label={pin ? `Job PIN ${pin.split("").join(" ")}` : "Job PIN not shown yet"}>{(pin || "••••").split("").map((c, i) => <span key={i}>{c}</span>)}</div>
+          <p>{pin ? `Share it only when ${nm} is at your door.` : `Your PIN appears here when ${nm} arrives. Share it only at your door.`}</p></div>}
+        {!ended && <ZList><ZRow tile={false} icon={<span className="zw-num">1</span>} title="Quote before work" onClick={() => go("W05", { code })} chev /><ZRow tile={false} icon={<span className="zw-num">2</span>} title="PIN to start" /><ZRow tile={false} icon={<span className="zw-num">3</span>} title="Pay after you confirm" /></ZList>}
+        <ZBtn onClick={() => go("W06", { code })}>View booking</ZBtn>
+        {!ended && <div className="zw-acts"><ZLink onClick={() => say("Preview — rescheduling isn't connected yet")}>Reschedule</ZLink>{(b.actions || []).includes("cancel") && <ZLink className="zw-danger" style={{ color: "var(--z-red)" }} onClick={() => setCancel(true)}>Cancel booking</ZLink>}</div>}
+        {chat && <ChatSheet ctx={ctx} code={code} onClose={() => setChat(false)} />}
+        {cancel && <ZSheet title="Cancel this booking?" sub={`${nm} will be told.${b.payment?.state === "held" ? " Your held payment is refunded." : ""}`} onClose={() => setCancel(false)}><ZBtn kind="danger" disabled={busy} onClick={async () => { setCancel(false); await act("cancel", {}, "Booking cancelled"); }}>Cancel booking</ZBtn><ZBtn kind="ghost" onClick={() => setCancel(false)}>Keep booking</ZBtn></ZSheet>}
+      </Scr>);
+  }}</NeedBooking>;
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W05 (preview)
+export function W05({ back, say, ctx, params }) {
+  const [chat, setChat] = useState(false); const lines = [["Tap cartridge", 220], ["Labour", 200]]; const visit = 149; const total = lines.reduce((s, l) => s + l[1], visit);
+  return (
+    <Scr id="W05" title="Quote to approve" sub="Sample quote · quotes from workers aren't live yet" onBack={back} right={<ZPreview />}>
+      <ZPreviewBanner>Preview — workers can't send quotes in the app yet. This is a sample so you can see how a quote will look. Nothing is approved or charged.</ZPreviewBanner>
+      <ZPhoto label="Photo — worn tap cartridge" ratio="16/7" />
+      <ZCard><div className="zw" style={{ gap: 0 }}><ZKeyVal rows={[...lines.map(([k, v]) => [k, rupee(v)]), ["Visit fee (incl.)", rupee(visit)], ["Total", rupee(total), true]]} /></div></ZCard>
+      <ZNote kind="shield" icon={ZI.shield}>Work starts only after you approve.</ZNote>
+      <ZBtn onClick={() => say("Preview — quotes aren't connected yet. Nothing was approved.")}>Approve quote</ZBtn>
+      <ZBtn kind="sec" onClick={() => (params.code && ctx.user ? setChat(true) : say("Preview — open a real booking to chat with the worker"))}>Ask a question</ZBtn>
+      {chat && <ChatSheet ctx={ctx} code={params.code} onClose={() => setChat(false)} />}
+    </Scr>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W06
+const ORDER = ["requested", "accepted", "confirmed", "en_route", "arrived", "in_progress", "completed", "closed"];
+export function W06({ go, back, ctx, say, params }) {
+  const code = params.code; const L = useBook(ctx, code, 6000);
+  const msgs = useLoad(() => ctx.api(`${API}/bookings/${code}/messages`).then((j) => j.items || []), [code], { enabled: Boolean(code && ctx.user && L.data?.chat_open), poll: 8000 });
+  return <NeedBooking id="W06" title="Job in progress" go={go} back={back} ctx={ctx} code={code} L={L}>{(b) => {
+    const i = ORDER.indexOf(b.state); const ev = (k) => (b.timeline || []).find((e) => String(e.event || "").toLowerCase().includes(k));
+    const t = (k, ok) => { const e = ev(k); return e ? hhmm(e.at) : ok ? "" : "—"; };
+    const pre = i < ORDER.indexOf("arrived");
+    const items = [...(pre ? [{ title: "Booked", done: i >= 2, time: t("confirm", i >= 2) }, { title: "On the way", done: i >= 3, now: i === 2, time: i === 2 ? "Now" : t("en_route", i >= 3) }] : []),
+      { title: "Arrived", done: i >= 4, now: i === 3, time: t("arrived", i >= 4) }, { title: "PIN shared", done: i >= 5, now: i === 4, time: i === 4 ? "Now" : t("pin", i >= 5) || t("start", i >= 5) },
+      { title: "Working", done: i >= 6, now: i === 5, time: i === 5 ? "Now" : "—" }, { title: "Finishing", done: i >= 7, now: i === 6, time: i === 6 ? "Now" : i >= 7 ? t("confirm", true) : "—" }];
+    const lastMsg = [...(msgs.data || [])].reverse().find((m) => !m.mine); const finished = ["completed", "closed"].includes(b.state);
+    const title = b.state === "in_progress" ? "Job in progress" : b.state === "disputed" ? "Problem reported" : STATE_TEXT[b.state] || "Booking";
+    return (
+      <Scr id="W06" title={title} sub={`${first(wname(b.worker))} · ${b.payment?.method === "hpay" ? "Fixed price" : "Price"} ${rupee(b.amount)}${b.started_at ? ` · started ${hhmm(b.started_at)}` : ""}`} onBack={back}>
+        {b.state === "disputed" && <ZNote kind="err">HOWDI support will contact you within 24 hours.{b.payment?.method === "hpay" ? " Payment stays held until it's resolved." : ""}</ZNote>}
+        <ZCard className="zw-tl"><ZTimeline items={items} /></ZCard>
+        {/* A1 W06: worker update card (message + photo) per the approved proof. A real chat message shows when one exists;
+            while the job is running without one, a sample update is shown and labelled Preview. */}
+        {(lastMsg || ["arrived", "in_progress"].includes(b.state)) && <ZCard><div className="rowf" style={{ alignItems: "flex-start" }}><Av w={b.worker} size={40} />
+          <div className="zk-rt" style={{ flex: 1, minWidth: 0 }}><b>{first(wname(b.worker))}{lastMsg ? ` · ${hhmm(lastMsg.at)}` : b.started_at ? ` · ${hhmm(b.started_at)}` : ""}{!lastMsg && <> <ZPreview /></>}</b>
+            <small style={{ fontSize: 15, color: "var(--z-ink)" }}>{lastMsg ? lastMsg.text : "Found the worn part — new one fitted, testing it now."}</small></div>
+          {!lastMsg && <div style={{ width: 64, flex: "none" }}><ZPhoto label="Photo — new part" ratio="1/1" /></div>}</div></ZCard>}
+        <ZList><ZRow icon={ZI.alert} title="Something wrong?" sub={b.payment?.method === "hpay" ? "Raise an issue — payment stays held" : "Raise an issue with HOWDI"} chev onClick={() => go("W08", { code })} /></ZList>
+        <ZBtn disabled={!finished} onClick={() => go("W07", { code })}>Review finished job</ZBtn>
+        {!finished && <small style={{ color: "var(--z-muted)", fontSize: 12.5, textAlign: "center" }}>Available once {first(wname(b.worker))} marks the job as done.</small>}
+      </Scr>);
+  }}</NeedBooking>;
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W07
+export function W07({ go, back, home, ctx, say, params }) {
+  const code = params.code; const L = useBook(ctx, code, 0); const [rating, setRating] = useState(0); const [busy, setBusy] = useState(false); const [text, setText] = useState("");
+  return <NeedBooking id="W07" title="Job complete" go={go} back={back} ctx={ctx} code={code} L={L}>{(b) => {
+    const nm = first(wname(b.worker)); const hpay = b.payment?.method === "hpay"; const closed = b.state === "closed"; const waiting = b.state === "completed";
+    const review = async () => { if (!rating) return; await postBooking(ctx, code, "review", { rating, text }); };
+    const confirm = async () => {
+      if (hpay) { say("Preview — payments aren't live yet. Nothing was charged or released."); return; }
+      setBusy(true); try { await postBooking(ctx, code, "confirm", {}); if (rating) await review().catch(() => {}); say("Thanks — job closed"); await L.reload(true); } catch (e) { say(errMsg(e)); } setBusy(false);
+    };
+    const postReview = async () => { setBusy(true); try { await review(); say("Thanks for your review"); await L.reload(true); } catch (e) { say(errMsg(e)); } setBusy(false); };
+    const stars = <div className="zw-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} className={n <= (closed && b.review ? b.review.rating : rating) ? "on" : ""} disabled={closed && Boolean(b.review)} onClick={() => setRating(n)}>{ZI.star}</button>)}</div>;
+    return (
+      <Scr id="W07" title="Job complete" onBack={back}>
+        {!waiting && !closed && <ZNote kind="info">This job isn't marked done yet. You'll confirm here once {nm} finishes.</ZNote>}
+        {/* A1 W07: before/after photo pair per the approved proof — neutral placeholders like the app's other synthetic images. */}
+        <div className="zw-two"><ZPhoto label="Photo — before" ratio="4/3" /><ZPhoto label="Photo — after" ratio="4/3" /></div>
+        <ZCard><div className="zw" style={{ gap: 12 }}>
+          <div className="zw-row2"><div className="zk-rt"><b style={{ fontSize: 17 }}>Total</b><small>{nm} · approved quote</small></div><b style={{ fontSize: 24, fontWeight: 800 }}>{rupee(b.amount)}</b></div>
+          {/* A1 W07: HPay shows as the default option per the approved proof — DISPLAY ONLY. HPay stays HOLD; confirm() still
+              follows the booking's real payment method, no payment logic changes. */}
+          <ZRadio className="zw-pay" items={[["hpay", "HPay", null, <span key="b" className="zw-bal">₹1,240 balance</span>], ["cash", `Cash to ${nm}`]]} value="hpay" onChange={() => say("The payment method was chosen when you booked")} />
+          <ZPreview>Preview — payments not live</ZPreview>
+        </div></ZCard>
+        <ZCard><div className="zw" style={{ gap: 12 }}><div className="rowf"><span style={{ color: "var(--z-cobalt)", display: "grid" }}>{ZI.shield}</span><b style={{ fontSize: 14.5 }}>30-day work guarantee included</b></div>
+          <div className="zw-row2" style={{ borderTop: "1px solid var(--z-line)", paddingTop: 12 }}><b style={{ fontSize: 15 }}>Rate {nm}</b>{stars}</div></div></ZCard>
+        {closed ? <>{b.review?.text && <ZNote kind="info">Your review: {b.review.text}</ZNote>}
+          {b.can_review && !b.review && <ZBtn disabled={!rating || busy} onClick={postReview}>Post review</ZBtn>}
+          <ZBtn kind={b.can_review && !b.review ? "sec" : "pri"} onClick={home}>Back to Work</ZBtn></>
+          : <ZBtn disabled={!waiting || busy} onClick={confirm}>Confirm job done &amp; pay</ZBtn>}
+      </Scr>);
+  }}</NeedBooking>;
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------ W08
+const REASONS = [["not_done", "Not finished"], ["overcharge", "Extra charge"], ["damage", "Damage"], ["safety", "Safety concern"]];
+export function W08({ go, back, replace, ctx, say, params, setDirty }) {
+  const code = params.code; const L = useBook(ctx, code, 0); const [reason, setReason] = useState("overcharge"); const [details, setDetails] = useState(""); const [busy, setBusy] = useState(false);
+  useDirtyGuard(details.trim().length > 0); // R3-B R8
+  return <NeedBooking id="W08" title="Raise an issue" go={go} back={back} ctx={ctx} code={code} L={L}>{(b) => {
+    const submit = async () => { setBusy(true); try { await postBooking(ctx, code, "issue", { reason, details }); say("Issue raised — HOWDI support will contact you"); setDirty?.(false); back(); } catch (e) { say(errMsg(e)); setBusy(false); } };
+    return (
+      <Scr id="W08" title="Raise an issue" sub={`${first(wname(b.worker))} · ${b.service} · ${when(b.starts_at)}`} onBack={back}>
+        <h2 className="zw-h">What went wrong?</h2><ZChips items={REASONS} value={reason} onChange={setReason} />
+        <ZCard><div className="zw" style={{ gap: 10 }}><label className="zk-fl" htmlFor="zw-iss">Tell us what happened</label><ZArea id="zw-iss" rows={3} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. Asked for more than the approved price" />
+          <div className="zw-photos"><button type="button" className="zw-add" aria-label="Add photo" onClick={() => say("Preview — photo attachments aren't connected yet")}>{ZI.plus}</button></div></div></ZCard>
+        {/* A1 W08: the proof shows the held-payment banner on every issue — display only, no payment logic. */}
+        <ZNote kind="info" icon={ZI.lock}>Payment is held until this is resolved.</ZNote>
+        <ZBtn disabled={busy} onClick={submit}>Submit</ZBtn>
+      </Scr>);
+  }}</NeedBooking>;
+}

@@ -17,7 +17,7 @@ html body .howdi-app .header .brand .brand-name { font: 800 26px/1 var(--v8-font
 
 /* ---------- HOWDI Home surface (logo = Home) ---------- */
 html body .howdi-home-v2 { display: block !important; overflow-y: auto !important; overscroll-behavior: contain; background: #f3f6fc; }
-html body .howdi-home-v2 > :not(.howdi-home-root):not(style) { display: none !important; }
+html body .howdi-home-v2 > :not(.howdi-home-root):not(.zen-host):not(style) { display: none !important; }
 html body .header.is-howdi-home ~ * .howdi-mobile-subnav,
 html body .header.is-howdi-home .howdi-mobile-subnav { display: none !important; }
 

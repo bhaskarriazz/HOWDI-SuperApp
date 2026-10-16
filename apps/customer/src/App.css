@@ -12763,3 +12763,5 @@ body:has(.howdi-profile-overlay) .howdi-connect-vibe{
 
 /* HPAY_STAGE4A_FINAL_CORRECTION */
 .hp-stage3-row-value strong.unknown{color:#64748b}
+
+.howdi-cart-checkout:disabled{opacity:.6;cursor:not-allowed;box-shadow:none}

@@ -1,0 +1,31 @@
+/* HOWDI V8 vendor workspace ("My store") — HOWDI blue/white only, status = blue dot (live), muted (draft), red text (cancelled). */
+.v8vs { display: grid; gap: 14px; padding: 20px 24px 120px; max-width: 1000px; margin: 0 auto; min-width: 0; }
+@media (max-width: 700px) { .v8vs { padding: 12px 16px 120px; } }
+.v8vs > * { min-width: 0; }
+.v8vs-top { display: flex; gap: 10px; align-items: center; } .v8vs-top h1 { margin: 0; font-size: 22px; }
+.v8vs-store { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; padding: 16px; align-items: center; }
+.v8vs-store h2 { margin: 0; font-size: 18px; } .v8vs-store .v8c-muted { margin-top: 2px; }
+.v8vs-logo { width: 44px; height: 44px; border-radius: 12px; background: var(--v8-primary-soft); color: var(--v8-primary); display: grid; place-items: center; }
+.v8vs-pill { font-size: 13px; font-weight: 600; color: var(--v8-muted); white-space: nowrap; } .v8vs-pill.on { color: var(--v8-primary); }
+.v8vs-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; } @media (max-width: 560px) { .v8vs-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.v8vs-tile { padding: 12px 14px; display: grid; gap: 2px; } .v8vs-tile small { color: var(--v8-muted); font-size: 12px; } .v8vs-tile b { font-size: 22px; }
+.v8vs-plus { transform: rotate(45deg); }
+.v8vs-block { padding: 16px; display: grid; gap: 12px; } .v8vs-block h3 { margin: 0; font-size: 16px; }
+.v8vs-prow { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--v8-line); flex-wrap: wrap; }
+.v8vs-thumb { width: 52px; height: 52px; border-radius: 12px; background: var(--v8-bg); color: var(--v8-muted); display: grid; place-items: center; overflow: hidden; flex: 0 0 auto; } .v8vs-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.v8vs-ptext { flex: 1; min-width: 180px; display: grid; gap: 2px; } .v8vs-ptext small { color: var(--v8-ink-2); font-size: 13px; }
+.v8vs-state { font-size: 12px; font-weight: 700; color: var(--v8-muted); } .v8vs-state.live { color: var(--v8-primary); } .v8vs-state.bad { color: var(--v8-danger); }
+.v8vs-pact { display: flex; gap: 8px; }
+.v8vs-order { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--v8-line); }
+.v8vs-order header { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.v8vs-order.cancelled { opacity: .85; }
+.v8vs-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; } .v8vs-lines li { display: flex; justify-content: space-between; gap: 10px; }
+.v8vs-money { margin: 0; font-size: 13px; color: var(--v8-ink-2); }
+.v8vs-addr { margin: 0; font-size: 13px; color: var(--v8-ink-2); display: flex; gap: 6px; align-items: center; }
+.v8vs-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.v8vs-steps li { padding: 4px 10px; border-radius: 999px; background: var(--v8-bg); color: var(--v8-muted); font-weight: 600; } .v8vs-steps li.done { background: var(--v8-primary-soft); color: var(--v8-primary); }
+.v8vs-oact { display: flex; gap: 8px; justify-content: flex-end; }
+.v8vs-form { display: grid; gap: 6px; } .v8vs-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.v8vs-form textarea { border-radius: 10px; border: 1px solid var(--v8-line-2); padding: 10px 12px; font: 400 15px var(--v8-font); background: var(--v8-surface); color: var(--v8-ink); resize: vertical; }
+.v8vs-fact { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; }
+.v8c-muted.small { font-size: 13px; }

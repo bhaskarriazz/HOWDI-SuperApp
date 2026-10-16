@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { V8Icon } from "../V8Shell";
 import { V8Badges, V8Dialog, useV8Ui } from "../V8System";
+import { reportRequest } from "../lifecycle/connection.js";
 
 export const safeImg = (u) => (typeof u === "string" && /^(https?:\/\/|\/(?!\/)|data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,)/i.test(u) ? u : "");
 export const safeVideo = (u) => (typeof u === "string" && /^(https?:\/\/|\/(?!\/)|data:video\/(mp4|webm);base64,)/i.test(u) ? u : "");
@@ -33,12 +34,14 @@ export function useApi(apiBase, getAuthHeaders) {
     if (body !== undefined) headers["Content-Type"] = "application/json";
     try {
       const r = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store", signal });
+      reportRequest(true); // got an HTTP response: the network works (feeds the shared "shaky" detector)
       let json = null; try { json = await r.json(); } catch { json = null; }
       if (signal && signal.aborted) return { ok: false, status: 0, aborted: true, json: {} };
       if (!json || typeof json !== "object") return { ok: false, status: r.status, json: { message: "Unexpected response. Please try again." } };
       return { ok: r.ok && json.status !== "error", status: r.status, json };
     } catch (e) {
       if ((e && e.name === "AbortError") || (signal && signal.aborted)) return { ok: false, status: 0, aborted: true, json: {} };
+      reportRequest(false);
       return { ok: false, status: 0, json: { message: typeof navigator !== "undefined" && navigator.onLine === false ? "You’re offline. Check your connection." : "Couldn’t reach HOWDI. Please try again." } };
     }
   }, [base]);

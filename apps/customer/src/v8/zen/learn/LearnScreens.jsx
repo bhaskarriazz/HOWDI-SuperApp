@@ -1,0 +1,221 @@
+// Learn screens L01–L08 (real data from /api/v8/learn/*; passport is built from the learner's own courses/certificates).
+import { useEffect, useRef, useState } from "react";
+import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar } from "../ZenKit.jsx";
+import { S, useLoad, Loading, Empty, ErrBox, SignIn, day, who, NOT_LIVE, Missing, writeMessage } from "./shared.jsx";
+
+const needsAuth = (r, ctx) => !ctx.user || r.status === 401;
+
+// ---- L01 Learn home ----------------------------------------------------------------------------------------------------------------------
+export function L01({ go, ctx, say }) {
+  const [cat, setCat] = useState("");
+  const me = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/me") : { active: [], completed: [] }), [ctx.user]);
+  const cur = me.data?.active?.[0];
+  const det = useLoad(() => (cur ? ctx.api(`/api/v8/learn/courses/${cur.public_key}`) : null), [cur?.public_key]);
+  const cs = useLoad(() => ctx.api(`/api/v8/learn/courses?q=${cat ? `&category=${encodeURIComponent(cat)}` : ""}`), [cat]);
+  const course = det.data?.course; const lessons = course ? course.modules.flatMap((m) => m.lessons) : [];
+  const nextIdx = course ? lessons.findIndex((l) => l.public_key === course.next_lesson) : -1; const next = nextIdx >= 0 ? lessons[nextIdx] : null;
+  const free = (cs.data?.items || []).filter((c) => c.free);
+  return (
+    <S id="L01" kicker="LEARN & EARN" title="Learn free. Make at home.">
+      {me.loading ? <Loading rows={1} /> : cur ? <>
+        <ZCard onClick={() => go("L04", { code: cur.public_key })} aria-label={`Continue ${cur.title}`}>
+          <span className="zl-cont"><span className="zk-ric tile">{ZI.book}</span><span className="zk-rt"><small className="k">CONTINUE</small><b>{cur.title}</b><ZProgress pct={cur.progress} /></span><em>{cur.progress}% · {cur.lessons} lessons</em><span className="zk-rch">{ZI.chev}</span></span>
+        </ZCard>
+        {next && <ZHero kick="TODAY'S NEXT STEP" title={next.title} sub={`From Lesson ${nextIdx + 1} · ${next.minutes} min`} action="Start" onAction={() => go("L03", { code: next.public_key })} />}
+      </> : me.err && !needsAuth(me, ctx) ? <ErrBox r={me} onRetry={me.reload} /> : !ctx.user ? <ZHero kick="START HERE" title="Pick a free course and learn at your pace" sub="Sign in to save your progress" action="Sign in" onAction={() => ctx.requireLogin?.()} />
+        : <ZHero kick="START HERE" title="Pick your first course" sub="Free, short, practical lessons" action="Browse" onAction={() => document.querySelector('[data-testid="L01"] .zk-chips')?.scrollIntoView({ behavior: "smooth" })} />}
+      {cs.data?.categories?.length > 0 && <ZChips items={[["", "All"], ...cs.data.categories.map((c) => [c, c])]} value={cat} onChange={setCat} />}
+      <ZSection title="Free courses" action="Find my learning path" onAction={() => go("L02")}>
+        {cs.loading && !cs.data ? <Loading rows={2} /> : cs.err ? <ErrBox r={cs} onRetry={cs.reload} /> : !free.length ? <Empty icon={ZI.book} title="No free courses here yet" text={cat ? "Try another category." : "Teachers are adding courses. Check back soon."} />
+          : <ZList>{free.map((c) => <ZRow key={c.public_key} icon={c.category?.toLowerCase().includes("tailor") ? ZI.tool : ZI.book} title={c.title} sub={`${who(c)} · ${c.level} · ${c.lessons} lessons`} right={<ZPill>Free</ZPill>} onClick={() => go("L04", { code: c.public_key })} />)}</ZList>}
+      </ZSection>
+      <ZSection title="More from Learn">
+        <ZList>
+          <ZRow icon={ZI.award} title="Skill Passport" sub="Your skills and certificates" chev onClick={() => go("L06")} />
+          <ZRow icon={ZI.play} title="Live class" sub="Ask questions live" right={<ZPreview />} chev onClick={() => go("L09")} />
+          <ZRow icon={ZI.cap} title="Campus & school" sub="Timetable, attendance, school console" right={<ZPreview />} chev onClick={() => go("CAHUB")} />
+        </ZList>
+      </ZSection>
+    </S>
+  );
+}
+
+// ---- L02 Find my learning path -----------------------------------------------------------------------------------------------------------
+export function L02({ go, back, home, say }) {
+  const [goal, setGoal] = useState("home"); const [time, setTime] = useState("30"); const [lang, setLang] = useState("te");
+  const Q = ({ n, label, items, value, onChange }) => <div className="zl-q"><b>{n} · {label}</b><ZChips items={items} value={value} onChange={onChange} /></div>;
+  const withCheck = (items) => items.map(([k, l]) => [k, l]);
+  return (
+    <S id="L02" title="Find my learning path" onBack={back}>
+      <ZCard>
+        <Q n="1" label="What is your goal?" items={withCheck([["home", "Earn from home"], ["hobby", "A new hobby"]])} value={goal} onChange={setGoal} />
+        <Q n="2" label="How much time do you have?" items={[["15", "15 min"], ["30", "30 min a day"], ["60", "1 hour"]]} value={time} onChange={setTime} />
+        <Q n="3" label="Which language?" items={[["te", "Telugu"], ["hi", "Hindi"], ["en", "English"]]} value={lang} onChange={setLang} />
+      </ZCard>
+      <ZSection title="Your Skill Journey"><div className="rowf"><ZPreview /><small className="zl-muted">Sample journey — real paths aren't built yet</small></div>
+        <ZCard><ol className="zl-jn">
+          {[["Basics", "Chain, magic ring, rounds", "1 week"], ["First coaster", "Your first finished piece", "3 days"], ["Bag", "Granny squares, joining", "2 weeks"], ["Sell if you want", "Optional — learning stays free", "Any time", 1]].map(([t, s, d, o], i) => <li key={t} className={o ? "opt" : ""}><i>{i + 1}</i><span><b>{t}</b><small>{s}</small></span><em>{d}</em></li>)}
+        </ol></ZCard>
+      </ZSection>
+      <ZBtn onClick={() => { say("Showing free courses. Saved paths aren't connected yet."); home(); }}>Start path</ZBtn>
+    </S>
+  );
+}
+
+// ---- L03 Lesson --------------------------------------------------------------------------------------------------------------------------
+export function L03({ go, back, replace, ctx, say, params, prevId }) {
+  const code = params.code; const [checks, setChecks] = useState({});
+  useEffect(() => { setChecks({}); }, [code]); // R3-B: a new lesson starts with its own (empty) step checks
+  const toCourse = (cc) => (prevId === "L04" ? back() : replace("L04", { code: cc })); // R3-B R10: no L04↔L03 loop
+  const [busy, setBusy] = useState(false); const [play, setPlay] = useState(false);
+  const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/lessons/${code}`) : null), [code]);
+  const l = r.data?.lesson; const cc = useLoad(() => (l ? ctx.api(`/api/v8/learn/courses/${l.course.public_key}`) : null), [l?.course?.public_key]);
+  if (!code) return <Missing id="L03" back={back} what="Lesson" />;
+  const teacher = cc.data?.course ? who(cc.data.course).replace(/^@/, "") : "your teacher";
+  const steps = l ? String(l.body || "").split(/\n+/).map((t) => t.trim()).filter(Boolean) : [];
+  const finish = async () => {
+    if (!l.can_complete) { toCourse(l.course.public_key); return; }
+    setBusy(true);
+    try {
+      let out = { completed: false }; if (!l.done) out = await ctx.api(`/api/v8/learn/lessons/${code}/complete`, { method: "POST" });
+      if (out.completed && out.certificate) { replace("L08", { code: out.certificate.code }); return; }
+      if (l.next) replace("L03", { code: l.next }); else toCourse(l.course.public_key);
+    } catch (e) { say(writeMessage(e, { signedIn: !!ctx.user })); } finally { setBusy(false); }
+  };
+  return (
+    <S id="L03" title={l ? `Lesson ${l.number} · ${l.title}` : "Lesson"} sub={l ? `${l.number} of ${l.of} · ${l.minutes} min` : undefined} onBack={back}>
+      {r.loading ? <Loading rows={3} /> : r.err ? (needsAuth(r, ctx) && !ctx.user ? <SignIn ctx={ctx} /> : <ErrBox r={r} onRetry={r.reload} />) : <>
+        {l.media ? (/youtu/.test(l.media) ? <a className="zl-video" href={l.media} target="_blank" rel="noreferrer noopener"><span className="pl">{ZI.play}</span><span className="cap"><span>Watch the video</span></span></a>
+          : play ? <div className="zl-video"><video src={l.media} controls autoPlay playsInline /></div> : <button type="button" className="zl-video" aria-label="Play video" onClick={() => setPlay(true)}><span className="pl">{ZI.play}</span><span className="cap"><span>{l.title}</span><span>{l.minutes}:00</span></span></button>) : <button type="button" className="zl-video" aria-label="Play video (preview)" onClick={() => say("Preview — no video for this lesson yet")}><span className="pl">{ZI.play}</span><span className="cap"><span>[Video — {l.title}]</span><span>{l.minutes}:00</span></span></button>}
+        <ZCard pad={false} className="zl-steps"><h2>Steps</h2>
+          {steps.map((s, i) => <div key={i} className="zl-step"><ZCheck checked={!!checks[i] || l.done} onChange={(v) => setChecks((c) => ({ ...c, [i]: v }))}>{s}</ZCheck></div>)}
+        </ZCard>
+        {l.tip && <ZNote kind="info" icon={ZI.spark}><b>Tip:</b> {l.tip}</ZNote>}
+        {l.practice && <ZCard><b>Practice</b><p className="zl-muted" style={{ marginTop: 4 }}>{l.practice}</p><ZLink onClick={() => go("L05", { code, title: l.title, teacher })}>Show your work</ZLink></ZCard>}
+        <ZCard pad={false} className="zl-steps"><h2>Materials</h2>
+          <div className="zl-mat"><span>4 mm hook</span><b>{ZI.check} Have it</b></div>
+          <div className="zl-mat"><span>Cotton yarn</span><ZLink onClick={() => say("Preview — Shop links aren't connected yet")}>Get from Shop ₹120</ZLink></div>
+        </ZCard>
+        {!l.can_complete && <ZNote kind="lock">Free preview. Join the course to track progress and earn the certificate.</ZNote>}
+        <div className="zl-two2"><ZBtn kind="sec" onClick={() => say("Preview — messaging teachers isn't connected yet")}>Ask {teacher}</ZBtn><ZBtn disabled={busy} onClick={finish}>{l.can_complete ? "I tried it — next" : "Join to continue"}</ZBtn></div>
+      </>}
+    </S>
+  );
+}
+
+// ---- L04 Course --------------------------------------------------------------------------------------------------------------------------
+export function L04({ go, back, ctx, say, params }) {
+  const code = params.code; const [all, setAll] = useState(false); const [busy, setBusy] = useState(false);
+  const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/courses/${code}`) : null), [code]);
+  if (!code) return <Missing id="L04" back={back} what="Course" />;
+  const c = r.data?.course; const lessons = c ? c.modules.flatMap((m) => m.lessons) : []; const shown = all ? lessons : lessons.slice(0, 6);
+  const join = async () => { if (!ctx.user) { ctx.requireLogin?.(); return; } if (!c.free) { say("Preview — HPay payments aren't live yet"); return; }
+    setBusy(true); try { await ctx.api(`/api/v8/learn/courses/${code}/enroll`, { method: "POST", body: { idem_key: (crypto.randomUUID?.() || String(Date.now())) } }); say("You've joined the course"); r.reload(); } catch (e) { say(writeMessage(e, { signedIn: !!ctx.user })); } finally { setBusy(false); } };
+  return (
+    <S id="L04" title={c?.title || "Course"} onBack={back}>
+      {r.loading ? <Loading rows={3} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : <>
+        <ZCard>
+          <ZRow avatar={<ZAvatar name={who(c).replace("@", "")} size={40} />} title={`with ${who(c).replace("@", "")}`} sub={`${c.category} · ${c.language}`} right={`${c.learners} learner${c.learners === 1 ? "" : "s"}`} />
+          {c.outcomes?.length > 0 && <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--z-line)" }}><p className="zl-muted" style={{ marginBottom: 8 }}>You'll make</p><div className="zk-chips">{c.outcomes.slice(0, 4).map((o) => <span key={o} className="zk-pill" style={{ padding: "8px 14px", fontSize: 13 }}>{o}</span>)}</div></div>}
+        </ZCard>
+        <ZCard pad={false}><div style={{ padding: "14px 14px 4px", display: "flex", justifyContent: "space-between" }}><b>Lessons</b>{c.enrolled && <span className="zl-muted">{c.done_count} of {c.lessons} done</span>}</div>
+          {shown.map((l, i) => { const now = c.enrolled && l.public_key === c.next_lesson; return (
+            <button key={l.public_key} type="button" disabled={l.locked} className="zk-row" style={now ? { background: "var(--z-soft)", margin: "0 6px", width: "calc(100% - 12px)", borderRadius: 12, borderBottom: 0 } : { borderBottom: 0 }} onClick={() => go("L03", { code: l.public_key })}>
+              <span style={{ width: 22, display: "grid", color: "var(--z-cobalt)" }}>{l.done ? ZI.check : now ? ZI.play : l.locked ? ZI.lock : <i className="zk-dot" style={{ width: 20, height: 20 }} />}</span>
+              <span className="zk-rt"><b style={{ fontWeight: 600, color: l.done ? "var(--z-muted)" : undefined }}>{i + 1} · {l.title}</b></span><span className="zk-rr" style={{ fontWeight: now ? 800 : 500, color: now ? "var(--z-cobalt)" : "var(--z-muted)" }}>{now ? "Now" : `${l.minutes} min`}</span></button>); })}
+          {!all && lessons.length > 6 && <button type="button" className="zk-link" style={{ padding: "8px 14px 14px" }} onClick={() => setAll(true)}>+{lessons.length - 6} more</button>}
+        </ZCard>
+        {c.free && <ZNote kind="shield">Free forever — no fees, no lock-in, selling is your choice</ZNote>}
+        {c.certificate ? <ZRow icon={ZI.award} title={`Certificate ${c.certificate.code}`} sub="Course completed" chev onClick={() => go("L08", { code: c.certificate.code })} className="zk-card" />
+          : c.enrolled ? <ZBtn onClick={() => go("L03", { code: c.next_lesson })}>{c.done_count ? `Continue lesson ${c.done_count + 1}` : "Start first lesson"}</ZBtn>
+            : c.is_mine ? <ZNote kind="info">This is your course.</ZNote>
+              : <ZBtn disabled={busy} onClick={join}>{c.free ? "Join free" : `Join for ₹${Number(c.price).toLocaleString("en-IN")} · preview`}</ZBtn>}
+      </>}
+    </S>
+  );
+}
+
+// ---- L05 Show your work (no submission API yet: local preview) ---------------------------------------------------------------------------
+export function L05({ back, say, params }) {
+  const [files, setFiles] = useState([]); const [note, setNote] = useState(""); const t = params.teacher || "your teacher";
+  const urls = useRef([]); useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  const add = (e) => { const f = [...(e.target.files || [])].slice(0, 6 - files.length).map((x) => { const u = URL.createObjectURL(x); urls.current.push(u); return u; }); setFiles((a) => [...a, ...f]); e.target.value = ""; };
+  return (
+    <S id="L05" title="Show your work" onBack={back} right={<ZPreview />}>
+      <ZPreviewBanner>Preview — sending work to teachers isn't connected yet. Photos stay on your phone.</ZPreviewBanner>
+      <div className="rowf" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 16 }}>Your work</b>{params.title && <span className="zl-muted">{params.title}</span>}</div>
+      <div className="zl-ph3">{files.map((u, i) => <div key={u} className="zl-ph"><img src={u} alt={`Your work ${i + 1}`} /></div>)}{files.length < 6 && <label className="zl-ph add">{ZI.camera}<span>Add photo</span><input type="file" accept="image/*" aria-label="Add photo" onChange={add} /></label>}</div>
+      <label className="zk-field"><span className="zl-muted" style={{ fontWeight: 600 }}>Note to {t}</span><ZArea rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="How did it go?" /></label>
+      <ZBtn onClick={() => say("Preview — not connected yet. Nothing was sent.")}>Send to {t}</ZBtn>
+      <p className="zl-muted rowf" style={{ gap: 8 }}>{ZI.lock} Only {t} sees your photos and note</p>
+    </S>
+  );
+}
+
+// ---- L06 Skill Passport (built from the learner's real courses/certificates) -------------------------------------------------------------
+export function L06({ go, back, home, ctx, say }) {
+  const r = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/me") : null), [ctx.user]); const u = ctx.user || {};
+  const name = u.display_name || u.name || u.public_username || "Learner";
+  const done = r.data?.completed || []; const act = r.data?.active || []; const certs = done.filter((c) => c.certificate);
+  return (
+    <S id="L06" title="Skill Passport" onBack={back}>
+      {!ctx.user ? <SignIn ctx={ctx} /> : r.loading ? <Loading rows={3} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : <>
+        <ZCard><ZRow avatar={<ZAvatar name={name} size={40} />} title={name} sub={u.public_username ? `@${u.public_username} · Learning on HOWDI` : "Learning on HOWDI"} right={u.verified ? <ZPill>Verified</ZPill> : null} tile={false} /></ZCard>
+        <ZSection title="Skills earned">
+          {!done.length && !act.length ? <Empty icon={ZI.award} title="No skills yet" text="Finish a course and its skill appears here." action="Browse courses" onAction={home} />
+            : <div className="zl-sk-scroll">{done.map((c) => <div key={c.public_key} className="zl-sk"><span className="c">{ZI.check}</span><b>{c.title}</b><small>Earned</small></div>)}
+              {act.map((c) => <div key={c.public_key} className="zl-sk"><span className="c p">{ZI.clock}</span><b>{c.title}</b><ZProgress pct={c.progress} /><small>In progress</small></div>)}</div>}
+        </ZSection>
+        <ZSection title="Certificates">
+          {!certs.length ? <ZCard><p className="zl-muted">No certificates yet — finish every lesson in a course to earn one.</p></ZCard>
+            : <ZList>{certs.map((c) => <ZRow key={c.public_key} icon={ZI.award} title={c.title} sub={`with ${who(c).replace("@", "")} · No. ${c.certificate.code}`} chev onClick={() => go("L08", { code: c.certificate.code })} />)}</ZList>}
+        </ZSection>
+        <ZTealLink onClick={() => go("L07")} />
+        <ZBtn icon={ZI.share} onClick={() => say("Preview — public passport links aren't live yet")}>Share passport</ZBtn>
+      </>}
+    </S>
+  );
+}
+const ZTealLink = ({ onClick }) => <button type="button" className="zk-teal" style={{ background: "var(--z-soft)", color: "var(--z-ink)" }} onClick={onClick}><span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 15, flex: "none" }}>Want to earn from your skill?</b><span style={{ color: "var(--z-cobalt)", fontWeight: 800, fontSize: 13 }}>Only if you want</span></span>{ZI.chev}</button>;
+
+// ---- L07 Ready to sell? ------------------------------------------------------------------------------------------------------------------
+export function L07({ go, back, home, ctx, say }) {
+  return (
+    <S id="L07" title="Ready to sell?" onBack={back}>
+      <div><h2 style={{ fontSize: 18, fontWeight: 800 }}>Only if you want</h2><p className="zl-muted" style={{ fontSize: 14, marginTop: 4 }}>Your skill is yours. Pick a way to earn from it, or none at all.</p></div>
+      <ZList>
+        <ZRow icon={ZI.store} title="Sell with HOWDI" sub="Help with design, pricing and photos" chev onClick={() => ctx.openArea("shop")} />
+        <ZRow icon={ZI.edit} title="Take custom orders" sub="Make to order, at your own pace" chev onClick={() => ctx.openArea("work")} />
+        <ZRow icon={ZI.book} title="Teach others" sub="Share what you know" chev onClick={() => ctx.openZen ? ctx.openZen("work", "T01", { from: "L07" }) : ctx.openArea("learn", "teach")} />
+      </ZList>
+      <ZSection title="Nearby"><div className="rowf"><ZPreview /><small className="zl-muted">Sample events — real listings aren't connected yet</small></div>
+        <ZList>
+          <ZRow icon={ZI.pin} title="Makers fair (sample)" sub="Sunday stall · near you" right={<button type="button" className="zl-rbtn" onClick={() => say(NOT_LIVE)}>Details</button>} />
+          <ZRow icon={ZI.calendar} title="Craft bazaar (sample)" sub="Saturday · open stalls" right={<button type="button" className="zl-rbtn" onClick={() => say(NOT_LIVE)}>Details</button>} />
+        </ZList></ZSection>
+      <ZNote kind="shield"><span style={{ display: "flex", justifyContent: "space-between", gap: 10, width: "100%" }}><span>You can learn forever without selling.</span><button type="button" className="zk-link" onClick={home}>Keep learning</button></span></ZNote>
+    </S>
+  );
+}
+
+// ---- L08 Certificate ---------------------------------------------------------------------------------------------------------------------
+export function L08({ back, ctx, say, params }) {
+  const me = useLoad(() => (!params.code && ctx.user ? ctx.api("/api/v8/learn/me") : null), [params.code, ctx.user]);
+  const code = params.code || me.data?.completed?.find((c) => c.certificate)?.certificate.code;
+  const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/certificates/${code}`) : null), [code]); const c = r.data?.certificate;
+  const link = c ? `${window.location.origin}/learn/certificates/${c.number}` : "";
+  const share = async () => { try { if (navigator.share) { await navigator.share({ title: c.course, url: link }); return; } await navigator.clipboard.writeText(link); say("Verify link copied"); } catch { /* cancelled */ } };
+  return (
+    <S id="L08" title="Certificate" onBack={back}>
+      {me.loading || (code && r.loading) ? <Loading rows={2} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : !c ? <Empty icon={ZI.award} title="No certificate yet" text="Finish every lesson in a course to earn one." action="Back" onAction={back} /> : <>
+        <div className="zl-cert"><div className="in">
+          <div className="top"><div><small className="k">HOWDI LEARN & EARN</small><small>Certificate of skill</small></div><span className="zl-ring"><i>{ZI.check}</i></span></div>
+          <h2>{c.course}</h2><p className="aw">Awarded to <b>{c.learner?.display_name || (c.learner ? `@${c.learner.public_username}` : "a HOWDI learner")}</b></p>
+          <div className="meta"><dl><dt>Issued by</dt><dd>HOWDI Learn & Earn</dd><dt>Issued on</dt><dd>{day(c.issued_at)}</dd><dt>Certificate no.</dt><dd>{c.number}</dd></dl><span className="zl-qr" aria-hidden="true">{ZI.qr}</span></div>
+        </div></div>
+        {c.status === "valid" ? <p className="zl-muted rowf" style={{ gap: 8, fontSize: 13.5 }}>{ZI.shield}<span>Anyone can verify at <b style={{ color: "var(--z-cobalt)" }}>howdi.in/verify</b></span></p> : <ZNote kind="err">This certificate has been revoked.</ZNote>}
+        <div className="zl-two2"><ZBtn kind="sec" icon={ZI.download} onClick={() => say("Preview — download isn't connected yet")}>Download</ZBtn><ZBtn icon={ZI.share} onClick={share}>Share</ZBtn></div>
+      </>}
+    </S>
+  );
+}

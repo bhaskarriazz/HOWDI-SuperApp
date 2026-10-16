@@ -1,0 +1,47 @@
+/* HOWDI calls — Zen v2 C13 (active call) + Calls V2 Pass 1 states (CAL-02 calling, CAL-08/09 incoming, CAL-17 ended).
+   Ink #0D1A3A call surface, cobalt self tile, red #DC2626 only for End/Decline. */
+.zc-overlay { position: fixed; inset: 0; z-index: 2147482000; /* full-screen call covers the dock like C13; minimised states (Pass 2) must stay clear of Spark */ background: #0d1a3a; color: #fff; display: grid; font-family: Inter, var(--v8-font, system-ui), sans-serif; }
+.zc-call { display: grid; grid-template-rows: 1fr auto auto; min-height: 100%; max-width: 960px; width: 100%; margin: 0 auto; padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); }
+.zc-stage { position: relative; border-radius: 24px; background: #16274d; overflow: hidden; min-height: 320px; }
+.zc-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: transparent; }
+.zc-overlay:not(.video) .zc-remote { display: none; }
+.zc-self { position: absolute; top: 16px; right: 16px; width: min(28%, 140px); aspect-ratio: 3 / 4; border-radius: 18px; object-fit: cover; background: var(--v8-primary-soft, #e8efff); border: 2px solid rgba(255,255,255,.85); }
+.zc-top { position: relative; padding: 22px 22px 0; max-width: calc(100% - 170px); }
+.zc-overlay:not(.video) .zc-top { max-width: none; }
+.zc-status { display: inline-flex; align-items: center; gap: 8px; font: 600 14px Inter, var(--v8-font); color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; }
+.zc-live { width: 8px; height: 8px; border-radius: 999px; background: #b8f1ec; }
+.zc-top h2 { margin: 8px 0 4px; font: 800 26px/1.15 Inter, var(--v8-font); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zc-top small { font: 500 14px Inter, var(--v8-font); color: rgba(255,255,255,.72); }
+.zc-bigava { position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); width: 120px; height: 120px; border-radius: 999px; background: rgba(232,239,255,.14); display: grid; place-items: center; font: 800 44px Inter, var(--v8-font); color: #fff; }
+.zc-note { margin: 12px 4px 0; font: 600 13px Inter, var(--v8-font); color: rgba(255,255,255,.8); text-align: center; }
+.zc-ctl { display: flex; justify-content: center; gap: 22px; padding-top: 22px; }
+.zc-ctl button { display: grid; justify-items: center; gap: 8px; border: 0; background: none; color: #fff; cursor: pointer; font: inherit; }
+.zc-ctl i { width: 58px; height: 58px; border-radius: 999px; background: rgba(255,255,255,.12); display: grid; place-items: center; }
+.zc-ctl button.on i { background: #fff; color: #0d1a3a; }
+.zc-ctl button.end i { background: #dc2626; }
+.zc-ctl em { font: 600 13px Inter, var(--v8-font); font-style: normal; color: rgba(255,255,255,.9); }
+
+/* incoming banner — anywhere in HOWDI, clear of the header and the dock/Spark */
+.zc-incoming { position: fixed; z-index: 2147482100; top: calc(12px + env(safe-area-inset-top)); box-shadow: 0 12px 32px rgba(13,26,58,.18); left: 50%; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--v8-surface, #fff); border: 1px solid var(--v8-line, #e3e9f5); color: var(--v8-ink, #0d1a3a); font-family: Inter, var(--v8-font, system-ui), sans-serif; }
+.zc-incoming .g { flex: 1; min-width: 0; }
+.zc-incoming b { display: block; font: 700 15px Inter, var(--v8-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zc-incoming small { display: block; font: 500 12.5px Inter, var(--v8-font); color: var(--v8-muted, #5b6785); }
+.zc-ava { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 999px; background: var(--v8-primary-soft, #e8efff); color: var(--v8-primary, #1f5af6); display: grid; place-items: center; font: 700 16px Inter, var(--v8-font); }
+.zc-round { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 999px; border: 0; display: grid; place-items: center; color: #fff; cursor: pointer; }
+.zc-round.red { background: #dc2626; }
+.zc-round.green { background: var(--v8-primary, #1f5af6); }
+
+/* exact C13 values (Design canvas C13-Connect-Call.dc.html) */
+.zc-call { padding: 12px 12px calc(28px + env(safe-area-inset-bottom)); gap: 0; }
+.zc-stage { border-radius: 28px; background: #22304f; }
+.zc-top { padding: 24px 20px 0; max-width: calc(100% - 140px); }
+.zc-status { font: 600 12px Inter, var(--v8-font); color: #c9d5f0; }
+.zc-top h2 { margin: 4px 0; font: 800 26px/1.2 Inter, var(--v8-font); letter-spacing: -.5px; }
+.zc-top small { font: 500 13px Inter, var(--v8-font); color: #c9d5f0; }
+.zc-self { width: 104px; height: 148px; aspect-ratio: auto; border-radius: 18px; border: 2px solid #0d1a3a; background: #dbe6ff; }
+.zc-ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 72px)); justify-content: center; gap: 6px; padding: 20px 8px 0; }
+.zc-ctl button { gap: 8px; }
+.zc-ctl i { width: 56px; height: 56px; background: #22304f; }
+.zc-ctl em { font: 600 12px/1.25 Inter, var(--v8-font); color: #c9d5f0; text-align: center; }
+.zc-ctl button.on i { background: #fff; color: #0d1a3a; }
+.zc-ctl button.end i { background: #dc2626; }

@@ -1,0 +1,73 @@
+/* SHOP module-local additions to the Zen kit (scoped under .zs) */
+.zs .zs-hrow{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
+.zs .zs-hrow::-webkit-scrollbar{display:none}
+.zs .zs-hrow>.zs-tile{flex:none;width:158px}
+.zs .zs-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.zs .zs-tile{display:flex;flex-direction:column;gap:3px;padding:8px 8px 12px;border-radius:18px;background:var(--z-card);border:1px solid var(--z-line);text-align:left;color:var(--z-ink);width:100%;min-width:0}
+.zs .zs-tile .zk-photo{border-radius:12px;margin-bottom:8px}
+.zs .zs-tile b.n{font-size:14.5px;font-weight:800;padding:0 4px;line-height:1.25}
+.zs .zs-tile small{font-size:12px;color:var(--z-muted);padding:0 4px}
+.zs .zs-tile .p{font-size:15px;font-weight:800;padding:0 4px;margin-top:2px}
+.zs .zs-filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.zs .zs-filters::-webkit-scrollbar{display:none}
+.zs .zs-filters button{display:inline-flex;align-items:center;gap:4px;flex:none;border:1px solid var(--z-line2);background:var(--z-card);color:var(--z-ink2);border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700;white-space:nowrap}
+.zs .zs-filters button.on{background:var(--z-cobalt);border-color:var(--z-cobalt);color:#fff}
+.zs .zs-meta{display:flex;justify-content:space-between;align-items:center;color:var(--z-muted);font-size:13px}
+.zs .zs-meta button{display:inline-flex;gap:6px;align-items:center;background:none;border:0;color:var(--z-ctext);font-weight:700;font-size:13px;padding:4px 0}
+.zs .zs-priceline{display:flex;justify-content:space-between;align-items:center}
+.zs .zs-priceline .big{font-size:26px;font-weight:800;letter-spacing:-.01em}
+.zs .zs-rate{display:inline-flex;gap:5px;align-items:center;color:var(--z-muted);font-size:13px}
+.zs .zs-rate svg{width:15px;height:15px;color:var(--z-ctext);fill:var(--z-cobalt)}
+.zs .zs-rate b{color:var(--z-ink)}
+.zs .zs-kick2{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--z-ctext)}
+.zs .zs-quote{font-style:italic;font-size:16px;line-height:1.4;font-weight:600}
+.zs .zs-info{display:flex;gap:10px;align-items:center;font-size:13.5px;color:var(--z-ink2)}
+.zs .zs-info svg{width:20px;height:20px;color:var(--z-muted);flex:none}
+.zs .zs-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.zs .zs-bag-line{display:flex;gap:12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--z-line)}
+.zs .zs-bag-line:last-child{border-bottom:0}
+.zs .zs-bag-line .zk-photo{width:50px;height:50px;border-radius:12px;flex:none;aspect-ratio:auto!important;font-size:9px;text-align:center}
+.zs .zs-stepper{display:inline-flex;align-items:center;gap:12px;border:1px solid var(--z-line2);border-radius:999px;padding:6px 12px;font-weight:800;color:var(--z-ink)}
+.zs .zs-stepper button{background:none;border:0;padding:0;display:grid;color:var(--z-ctext)}
+.zs .zs-stepper button:disabled{opacity:.35}
+.zs .zs-stepper svg{width:16px;height:16px}
+.zs .zs-sum{display:flex;flex-direction:column;gap:7px;padding:0 4px;font-size:14px;color:var(--z-ink2)}
+.zs .zs-sum>div{display:flex;justify-content:space-between}
+.zs .zs-sum .t{border-top:1px solid var(--z-line);padding-top:9px;color:var(--z-ink);font-weight:800;font-size:16px}
+.zs .zs-sum .t b{font-size:20px}
+.zs .zs-savings{background:var(--z-soft);border-radius:18px;padding:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:14px}
+.zs .zs-total{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--z-muted)}
+.zs .zs-total b{font-size:22px;color:var(--z-ink)}
+.zs .zs-done{display:flex;gap:14px;align-items:center}
+.zs .zs-done i{width:56px;height:56px;border-radius:50%;background:var(--z-cobalt);color:#fff;display:grid;place-items:center;flex:none}
+.zs .zs-done i svg{width:26px;height:26px}
+.zs .zs-done b{display:block;font-size:17px;font-weight:800}.zs .zs-done small{color:var(--z-muted);font-size:13px}
+.zs .zs-links{display:flex;justify-content:space-between}
+.zs .zs-slots{display:flex;gap:10px;align-items:center}
+.zs .zs-slot{width:64px;height:64px;border-radius:14px;border:1.5px dashed var(--z-cobalt);background:var(--z-soft);color:var(--z-ctext);display:grid;place-items:center;flex:none}
+.zs .zs-slot.empty{border:1px solid var(--z-line2);background:var(--z-card)}
+.zs .zs-slot svg{width:22px;height:22px}
+.zs .zs-stars{display:flex;gap:14px}
+.zs .zs-stars button{background:none;border:0;padding:0;color:var(--z-line2);display:grid}
+.zs .zs-stars button.on{color:var(--z-ctext)}
+.zs .zs-stars svg{width:30px;height:30px;fill:currentColor}
+.zs .zs-cover{height:64px;border-radius:0;aspect-ratio:auto!important}
+.zs .zs-sh-id{display:flex;gap:12px;align-items:center}
+.zs .zs-sh-id .nm{display:flex;align-items:center;gap:6px;font-weight:800;font-size:17px}
+.zs .zs-sh-id .nm svg{width:16px;height:16px;color:var(--z-ctext)}
+.zs .zs-bagbtn{position:relative}
+.zs .zs-bagbtn em{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--z-cobalt);color:#fff;font-size:10.5px;font-style:normal;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.zs .zs-sel-list .zk-row.radio .zk-photo{width:40px;height:40px;border-radius:10px;aspect-ratio:auto!important;flex:none}
+
+/* R3 V5 + A1 SH01 — "Under ₹199": 2-up at 390 per the proof; tracks flex up to fill the row on desktop (no right gap), while a
+   lone item still only takes its own track (auto-fill keeps the empty tracks). */
+.zs .zs-grid.zs-fixed{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.zs .zs-grid.zs-fixed .zk-photo{max-height:140px}
+/* A1 SH09 — storefront grid breathes at desktop widths instead of 2 oversized tiles. */
+@media (min-width:900px){.zs .zs-grid.zs-loose{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}}
+/* A1 SH01 — "See all" is blue per the proof (.zk button{color:inherit} was beating .zk-link). */
+.zs .zk-sec-h .zk-link,.zs .zs-savings .zk-link{color:var(--z-ctext)}
+
+/* A2 SH04 — shop name / item count sit inline beside the "Bag" title (proof) */
+.zs-bagpg .zk-head .t{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.zs-bagpg .zk-head .t small{display:inline;margin:0;font-size:14px}

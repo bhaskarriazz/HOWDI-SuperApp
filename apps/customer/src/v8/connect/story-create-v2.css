@@ -1,0 +1,57 @@
+/* HOWDI Connect — Zen v2 C04 New story. Values from project/C04-Connect-Story-Create.dc.html. */
+.sc2 { --z-cobalt: var(--v8-primary, #1f5af6); --z-ink: var(--v8-ink, #0d1a3a); --z-ink2: #22304f; --z-soft: var(--v8-primary-soft, #e8efff); --z-tile: #dbe6ff;
+  --z-page: var(--v8-bg, #f3f6fc); --z-card: var(--v8-surface, #fff); --z-line: var(--v8-line, #e1e8f4); --z-line2: #d3ddef; --z-muted: var(--v8-muted, #5a6784);
+  position: fixed; inset: 0; z-index: 2147482000; overflow-y: auto; overscroll-behavior: contain; background: var(--z-card); color: var(--z-ink);
+  font-family: Inter, var(--v8-font, system-ui), sans-serif; }
+:root[data-theme="dark"] .sc2 { --z-ink2: #c9d5f0; --z-tile: #1c2b52; --z-line2: #2a3a63; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sc2 { --z-ink2: #c9d5f0; --z-tile: #1c2b52; --z-line2: #2a3a63; } }
+.sc2 *, .sc2 *::before, .sc2 *::after { box-sizing: border-box; }
+.sc2 button { font: inherit; color: inherit; cursor: pointer; }
+.sc2 button:disabled { cursor: default; }
+.sc2 .sc2-in { max-width: 600px; margin: 0 auto; padding: 12px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.sc2 .sc2-head { display: flex; align-items: center; gap: 4px; margin-left: -10px; }
+.sc2 .sc2-head h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.4px; line-height: 1.2; }
+.sc2 .sc2-ib { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--z-ink2); display: flex; align-items: center; justify-content: center; padding: 0; }
+/* preview */
+.sc2 .sc2-prev { position: relative; height: 256px; border-radius: 18px; background: var(--z-tile); color: var(--z-cobalt); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.sc2 .sc2-prev img, .sc2 .sc2-prev video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sc2 .sc2-add { border: 0; background: transparent; color: var(--z-cobalt); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; width: 100%; height: 100%; justify-content: center; }
+.sc2 .sc2-change { position: absolute; right: 12px; top: 12px; height: 32px; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: #0d1a3a; font-size: 12px; font-weight: 600; }
+.sc2 .sc2-overlay { position: absolute; left: 16px; right: 16px; top: 50%; transform: translateY(-50%); margin: 0; text-align: center; font-size: 18px; font-weight: 800; color: #fff; text-shadow: 0 1px 6px rgba(13, 26, 58, .55); overflow-wrap: anywhere; pointer-events: none; }
+.sc2 .sc2-prev:not(:has(img, video)) .sc2-overlay { color: var(--z-ink); text-shadow: none; top: 24px; transform: none; }
+.sc2 .sc2-mchip { position: absolute; left: 12px; bottom: 12px; height: 32px; padding: 0 12px 0 8px; border-radius: 10px; background: #fff; color: #0d1a3a; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* tools */
+.sc2 .sc2-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.sc2 .sc2-tools button { height: 56px; border: 0; border-radius: 14px; background: var(--z-page); color: var(--z-ink2); font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; }
+.sc2 .sc2-tools button[aria-pressed="true"] { background: var(--z-soft); color: var(--z-cobalt); font-weight: 700; }
+.sc2 .sc2-tools button.off { opacity: .45; }
+/* text */
+.sc2 .sc2-text { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--z-muted); }
+.sc2 .sc2-text textarea { border: 1px solid var(--z-line2); border-radius: 14px; padding: 12px 14px; background: var(--z-card); color: var(--z-ink); font: 400 15px/1.4 Inter, var(--v8-font, system-ui); resize: vertical; min-height: 84px; }
+.sc2 .sc2-text textarea:focus { outline: 2px solid var(--z-cobalt); outline-offset: 1px; border-color: transparent; }
+/* music */
+.sc2 .sc2-music { background: var(--z-card); border: 1px solid var(--z-line); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.sc2 .sc2-mh { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sc2 .sc2-mh h2 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -.2px; }
+.sc2 .sc2-badge { height: 24px; padding: 0 10px; border-radius: 999px; background: var(--z-soft); color: var(--z-cobalt); font-size: 11px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; }
+.sc2 .sc2-sub { margin: 0; font-size: 12px; font-weight: 600; color: var(--z-muted); }
+.sc2 .sc2-tracks { display: flex; flex-direction: column; }
+.sc2 .sc2-tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 52px; border-bottom: 1px solid var(--z-line); }
+.sc2 .sc2-tr:last-child { border-bottom: 0; }
+.sc2 .sc2-play { width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--z-soft); color: var(--z-cobalt); display: flex; align-items: center; justify-content: center; padding: 0; }
+.sc2 .sc2-play.on { background: var(--z-cobalt); color: #fff; }
+.sc2 .sc2-tt { border: 0; background: transparent; padding: 6px 0; text-align: left; display: flex; flex-direction: column; min-width: 0; }
+.sc2 .sc2-tt b { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc2 .sc2-tt span { font-size: 12px; color: var(--z-muted); }
+.sc2 .sc2-tr .st { font-size: 12px; color: var(--z-muted); }
+.sc2 .sc2-tr .st.on { font-weight: 700; color: var(--z-cobalt); }
+.sc2 .sc2-more { align-self: flex-start; border: 0; background: transparent; padding: 0; color: var(--z-cobalt); font-size: 13px; font-weight: 600; }
+/* audience */
+.sc2 .sc2-aud { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sc2 .sc2-aud span { font-size: 13px; font-weight: 600; color: var(--z-muted); margin-right: 4px; }
+.sc2 .sc2-aud button { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--z-line2); background: var(--z-card); color: var(--z-ink); font-size: 13px; font-weight: 600; }
+.sc2 .sc2-aud button[aria-pressed="true"] { border: 0; background: var(--z-cobalt); color: #fff; }
+.sc2 .sc2-note { margin: 0; font-size: 13px; line-height: 1.4; padding: 10px 12px; border-radius: 12px; background: var(--z-soft); color: var(--z-ink2); }
+.sc2 .sc2-note.err { background: #fdecec; color: #b42318; }
+.sc2 .sc2-cta { height: 50px; border: 0; border-radius: 14px; background: var(--z-cobalt); color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.sc2 .sc2-cta:disabled { opacity: .5; }

@@ -38,12 +38,28 @@ test('Worker Portal routes reject spoofed identity sources in favour of the sess
   protectedRoute('pathname === "/api/worker/connect/feed"','pathname === "/api/worker/connect/posts"');
   protectedRoute('pathname === "/api/worker/connect/posts"','pathname === "/api/worker/works/offers"');
   protectedRoute('pathname === "/api/worker/works/offers"','pathname === "/api/worker/works/debug-lifecycle"');
-  protectedRoute('pathname === "/api/worker/works/jobs"','// =====================================================\n            // HOWDI COMMUNITY');
+  protectedRoute('pathname === "/api/worker/works/jobs"','// HOWDI COMMUNITY');
   const locationIndex=source.indexOf('Location sharing is only allowed during the active job journey');
   assert.notStrictEqual(locationIndex,-1,'missing worker location route');
   const locationRoute=source.slice(locationIndex-700,locationIndex+400);
   assert.match(locationRoute,/requireActiveSessionWorker\(req,res\)/);
   assert.doesNotMatch(locationRoute,/x-howdi-worker-id|body\.workerId|req\.query\.workerId/);
+});
+
+test('Worker status contract is authenticated, validated and session-bound',()=>{
+  const route=between('pathname === "/api/worker/status"','pathname === "/api/worker/works/availability"');
+  assert.match(source,/if \(req\.method === "POST" && pathname === "\/api\/worker\/status"\)/);
+  assert.match(route,/requireActiveSessionWorker\(req,res\)/);
+  assert.match(route,/\['online','busy','offline'\]/);
+  assert.match(route,/UPDATE works_workers SET availability_status=\$2,availability=\$2/);
+  assert.match(route,/status:'success'/);
+  assert.doesNotMatch(route,/workerId.*body|body\.workerId|req\.query\.workerId/);
+});
+
+test('V8 worker status remains preview-gated',()=>{
+  const v8=fs.readFileSync(path.join(__dirname,'../works-v8.cjs'),'utf8');
+  assert.match(v8,/\/api\/v8\/works\/worker\/status/);
+  assert.match(source,/WORKS_PREVIEW_DISABLED/);
 });
 
 test('Legacy worker header remains CORS-compatible but is never used as identity',()=>{

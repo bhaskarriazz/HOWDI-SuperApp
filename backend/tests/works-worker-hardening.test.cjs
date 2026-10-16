@@ -194,11 +194,11 @@ const pinnedLeaks=(v)=>PINNED.filter((p)=>JSON.stringify(v).includes(p));
   await test('Worker application upload errors: fixed message, detail only in the server log',async()=>{
     const {code}=blockOf('"/api/worker/applications"');
     const body=code.slice(code.indexOf('{')+1,code.lastIndexOf('}'));
-    const run=new AsyncFunction('req','res','pool','sendJSON','getBody','getSessionUserFromRequest','clean','number','savePrivateDataFile','workerApplicationRow','console',body);
+    const run=new AsyncFunction('pathname','req','res','pool','sendJSON','getBody','getSessionUserFromRequest','clean','number','savePrivateDataFile','workerApplicationRow','onboardingSubmissionError','removePrivateApplicationFiles','console',body);
     const sent=[],logged=[];
     const tiny={dataUrl:'data:image/png;base64,AA=='};
-    await run({},{},{query:async()=>({rows:[]})},(res,s,p)=>sent.push([s,p]),async()=>({fullName:'A',phone:'1',city:'C',claimedSkill:'S',gender:'m',age:30,consent:true,declaration:true,kycDocumentType:'x',kycIdLast4:'1234',profilePhoto:tiny,liveSelfie:tiny,kycDocument:tiny}),async()=>null,(v)=>String(v??'').trim(),(v,d)=>Number(v??d),
-      ()=>{throw new Error("EACCES: permission denied, open '/srv/howdi/backend/private_uploads/worker_applications/HOWDI-WA-1-profile.png'");},(x)=>x,{error:()=>{},warn:(...a)=>logged.push(a),log:()=>{}});
+    await run('/api/worker/applications',{},{},{query:async()=>({rows:[]})},(res,s,p)=>sent.push([s,p]),async()=>({fullName:'A',phone:'1',city:'C',claimedSkill:'S',gender:'m',age:30,consent:true,declaration:true,kycDocumentType:'x',kycIdLast4:'1234',profilePhoto:tiny,liveSelfie:tiny,kycDocument:tiny}),async()=>null,(v)=>String(v??'').trim(),(v,d)=>Number(v??d),
+      ()=>{throw new Error("EACCES: permission denied, open '/srv/howdi/backend/private_uploads/worker_applications/HOWDI-WA-1-profile.png'");},(x)=>x,()=>null,()=>{}, {error:()=>{},warn:(...a)=>logged.push(a),log:()=>{}});
     assert.strictEqual(sent[0][0],400);assert.strictEqual(sent[0][1].code,'APPLICATION_FILE_REJECTED');
     assert.ok(!/EACCES|srv|private_uploads|howdi/i.test(sent[0][1].message));
     assert.ok(/EACCES/.test(String(logged[0][1])),'the raw error is logged server-side');
@@ -222,7 +222,7 @@ const pinnedLeaks=(v)=>PINNED.filter((p)=>JSON.stringify(v).includes(p));
   const FULL=[{column_name:'work_code',is_nullable:'NO',character_maximum_length:60},{column_name:'title',is_nullable:'NO',character_maximum_length:180},{column_name:'service_name',is_nullable:'NO',character_maximum_length:120},{column_name:'city',is_nullable:'NO',character_maximum_length:120},{column_name:'status',is_nullable:'YES',character_maximum_length:40}];
   const MINIMAL=[{column_name:'work_code',is_nullable:'YES',character_maximum_length:60},{column_name:'title',is_nullable:'YES',character_maximum_length:180},{column_name:'service_name',is_nullable:'YES',character_maximum_length:120},{column_name:'city',is_nullable:'YES',character_maximum_length:120},{column_name:'status',is_nullable:'NO',character_maximum_length:30}];
   await test('schema completion is wired into the works bootstrap right after the works_work_orders CREATE',()=>{
-    const create=source.indexOf('CREATE TABLE IF NOT EXISTS works_work_orders (\n        id BIGSERIAL PRIMARY KEY,\n        work_code VARCHAR(60) UNIQUE NOT NULL');
+    const create=source.indexOf('CREATE TABLE IF NOT EXISTS works_work_orders');
     assert.ok(create>0);
     const call=source.indexOf('await ensureWorksWorkOrdersFullSchema();',create);
     const nextTable=source.indexOf('CREATE TABLE IF NOT EXISTS works_work_offers',create);

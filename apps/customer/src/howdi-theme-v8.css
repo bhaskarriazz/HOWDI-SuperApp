@@ -1,0 +1,166 @@
+/* =====================================================================================================================
+   HOWDI B1 — theme tokens (colour + type only). Loaded after ux-recovery.css.
+   Token values are carried over unchanged from the approved V8 visual system (apps/customer/src/v8/v8.css on the V8
+   line): white / light-blue surfaces, navy/slate text, cobalt action/active state, sans-serif type.
+   Scope: only the shell + Home surfaces that still carried legacy green / gold / serif styling.
+   Layout, spacing, sizes, order, routes and the HOWDI wordmark are deliberately untouched here (later batches).
+   ===================================================================================================================== */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+
+:root {
+  --v8-bg-2: #eaf0fb;
+  --v8-surface: #ffffff;
+  --v8-line: #e1e8f4;
+  --v8-line-2: #d3ddef;
+  --v8-ink: #0d1a3a;
+  --v8-ink-2: #22304f;
+  --v8-muted: #5a6784;
+  --v8-primary: #1f5af6;
+  --v8-primary-hover: #1749d6;
+  --v8-primary-soft: #e8efff;
+  --v8-primary-soft-2: #dbe6ff;
+  --v8-shadow: 0 1px 2px rgba(13, 26, 58, .04), 0 6px 18px rgba(13, 26, 58, .05);
+  --v8-font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ---------- header: search, global actions, avatar ---------- */
+.howdi-app .howdi-ai-spark { color: var(--v8-primary); }
+.howdi-app .howdi-ai-header-search button { background: var(--v8-primary); background-image: none; color: #fff; }
+.howdi-app .howdi-ai-header-search button:hover { background: var(--v8-primary-hover); }
+.howdi-app .howdi-global-voice,
+.howdi-app .howdi-global-icon,
+.howdi-app .howdi-global-hpay,
+.howdi-app .howdi-global-account { color: var(--v8-ink-2); background-color: var(--v8-surface); border-color: var(--v8-line-2); }
+.howdi-app .howdi-global-voice > span { color: var(--v8-primary); }
+.howdi-app .howdi-global-voice > b,
+.howdi-app .howdi-global-icon > span,
+.howdi-app .howdi-global-hpay > span,
+.howdi-app .howdi-global-hpay > b,
+.howdi-app .howdi-global-account b { color: var(--v8-ink-2); }
+.howdi-app .howdi-global-hpay:hover,
+.howdi-app .howdi-global-hpay.active { background: var(--v8-primary-soft); border-color: var(--v8-line-2); }
+.howdi-app .howdi-global-avatar { background: var(--v8-primary-soft); color: var(--v8-primary); }
+.howdi-app .howdi-icon { display: block; flex: 0 0 auto; }
+.howdi-app .howdi-icon-em { width: 1.25em; height: 1.25em; }  /* pin keeps the box of the 📍 glyph it replaces (1.25em of the button font) */
+
+/* ---------- desktop sidebar: tagline card type only (structure and wordmark unchanged) ---------- */
+.howdi-master-motto b { font-family: var(--v8-font); color: var(--v8-ink-2); }
+
+/* ---------- Home: Connect tool links, section headings, empty states ---------- */
+.howdi-app .howdi-connect-access summary,
+.howdi-app .howdi-connect-access nav button,
+.howdi-app .howdi-connect-tool-list button { color: var(--v8-ink-2); }
+.howdi-app .hc-home-section h4 { font-family: var(--v8-font); color: var(--v8-ink); }
+.howdi-app .hc-home-empty-icon { background: var(--v8-primary-soft); color: var(--v8-primary); }
+.howdi-app .hc-home-empty-copy b { font-family: var(--v8-font); color: var(--v8-ink); }
+.howdi-app .hc-home-empty-actions button,
+.howdi-app .hc-home-welcome-actions button { border-color: var(--v8-line-2); background: var(--v8-surface); color: var(--v8-primary); }
+.howdi-app .hc-home-empty-actions button.primary,
+.howdi-app .hc-home-welcome-actions button.primary { background: var(--v8-primary); border-color: var(--v8-primary); color: #fff; }
+.howdi-app .hc-home-empty-actions button:hover,
+.howdi-app .hc-home-welcome-actions button:hover { border-color: var(--v8-primary); }
+
+/* ---------- Home: welcome card colours (was green gradient + gold) ---------- */
+.howdi-app .hc-home-welcome { background: var(--v8-primary-soft); color: var(--v8-ink); box-shadow: var(--v8-shadow); }
+.howdi-app .hc-home-welcome small { color: var(--v8-primary); }
+/* Title keeps its existing typeface in B1: the sans token wraps it to two lines at 390px (layout movement) — reported, not adjusted. */
+.howdi-app .hc-home-welcome h3 { color: var(--v8-ink); }
+.howdi-app .hc-home-welcome > span { color: var(--v8-muted); }
+
+/* =====================================================================================================================
+   THEME-001-FIX — Option B: targeted dark-mode background pairing (Founder-authorized).
+   Scope: Connect-tools buttons, home-feed section headings + error cards, Your Network / Profile & Privacy cards.
+   Every value below is an EXISTING V8 dark-theme token from v8/v8.css's :root[data-theme="dark"] block, or the
+   existing dark error-text precedent already used at v8.css's ":root[data-theme='dark'] .v8a-msg.error" rule
+   (#ffb4b4). No new colour palette. No redesign: only background/border/text pairing on the affected elements.
+   Each selector here is scoped under :root[data-theme="dark"] and therefore never matches in light mode, so the
+   approved light-mode appearance is untouched by this block.
+   Specificity note: :root[data-theme="dark"] X (0,2,0) beats a plain .class rule (0,1,0) regardless of which file
+   or source-order position the base rule lives in -- including the .howdi-connect-access rule that is defined via
+   an inline <style> block inside App.jsx rather than in any .css file. No frozen file is touched by this block.
+   Deliberately left unchanged (self-contained, already-adequate contrast; avoids widening scope into a redesign):
+   .hc160-actions button.primary / .hc160-save (white text on brand green), .hc160-stats button.active border,
+   and the overall page <body> background (correcting that is a full-page conversion, out of this fix's scope --
+   see delivery report).
+   ===================================================================================================================== */
+
+/* ---- Connect tools row (My Connect Profile / Network & Privacy / Articles / Creator Subscriptions) ---- */
+:root[data-theme="dark"] .howdi-connect-access {
+  background: var(--v8-surface);
+  border-color: var(--v8-line);
+  color: var(--v8-ink-2);
+}
+:root[data-theme="dark"] .howdi-connect-access button,
+:root[data-theme="dark"] .howdi-connect-filters select {
+  background: var(--v8-surface);
+  border-color: var(--v8-line);
+  color: var(--v8-ink-2);
+}
+:root[data-theme="dark"] .howdi-connect-access button:hover,
+:root[data-theme="dark"] .howdi-connect-access button.active {
+  background: var(--v8-primary-soft);
+  border-color: var(--v8-primary);
+}
+:root[data-theme="dark"] .howdi-connect-access details {
+  border-top-color: var(--v8-line);
+}
+:root[data-theme="dark"] .howdi-connect-status {
+  background: var(--v8-surface);
+  border-color: var(--v8-line);
+  color: var(--v8-ink-2);
+}
+
+/* ---- Home-feed section headings: .hc-home-section has a transparent background in light mode (it sits on the
+   page), so its already dark-aware heading (var(--v8-ink), see line 53 above) had nothing dark to read against.
+   Paired with a secondary dark surface so the heading becomes legible without introducing a new visual treatment
+   beyond a card background. ---- */
+:root[data-theme="dark"] .hc-home-section {
+  background: var(--v8-bg-2);
+  border-radius: 16px;
+}
+:root[data-theme="dark"] .hc-home-section h4 {
+  color: var(--v8-ink);
+}
+
+/* ---- Home-feed "Couldn't load this section" error card ---- */
+:root[data-theme="dark"] .hc-home-error {
+  background: var(--v8-danger-soft);
+  border-color: var(--v8-line);
+  color: #ffb4b4; /* existing dark-mode error-text value, see v8/v8.css ":root[data-theme='dark'] .v8a-msg.error" */
+}
+:root[data-theme="dark"] .hc-home-error button {
+  background: var(--v8-surface);
+  border: 1px solid var(--v8-line);
+  color: var(--v8-ink-2);
+}
+
+/* ---- Your Network / Profile & Privacy screen (.hc160-*) ---- */
+:root[data-theme="dark"] .hc160-social-page { background: var(--v8-bg); }
+:root[data-theme="dark"] .hc160-head h2 { color: var(--v8-ink); }
+:root[data-theme="dark"] .hc160-head p { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-head small { color: var(--v8-premium); } /* existing gold-toned V8 dark token, closest match to the brand gold eyebrow label it replaces in dark mode only */
+:root[data-theme="dark"] .hc160-complete { background: var(--v8-surface); border-color: var(--v8-line); }
+:root[data-theme="dark"] .hc160-complete b { color: var(--v8-ink); }
+:root[data-theme="dark"] .hc160-complete span { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-stats button { background: var(--v8-surface); border-color: var(--v8-line); }
+:root[data-theme="dark"] .hc160-stats b { color: var(--v8-ink); }
+:root[data-theme="dark"] .hc160-stats span { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-network-card,
+:root[data-theme="dark"] .hc160-privacy-card { background: var(--v8-surface); border-color: var(--v8-line); }
+:root[data-theme="dark"] .hc160-card-title > b { color: var(--v8-ink); }
+:root[data-theme="dark"] .hc160-card-title > button,
+:root[data-theme="dark"] .hc160-card-title > span { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-people article { border-top-color: var(--v8-line); }
+:root[data-theme="dark"] .hc160-avatar { background: var(--v8-primary-soft); color: var(--v8-ink); }
+:root[data-theme="dark"] .hc160-person b { color: var(--v8-ink); }
+:root[data-theme="dark"] .hc160-person small { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-actions button { background: var(--v8-surface); border-color: var(--v8-line); color: var(--v8-ink-2); }
+:root[data-theme="dark"] .hc160-actions button.following { background: var(--v8-success-soft); color: var(--v8-ink); }
+:root[data-theme="dark"] .hc160-empty { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-privacy-card label > span { color: var(--v8-ink-2); }
+:root[data-theme="dark"] .hc160-privacy-card label > small { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-privacy-card input,
+:root[data-theme="dark"] .hc160-privacy-card select { background: var(--v8-surface); color: var(--v8-ink); border-color: var(--v8-line); }
+:root[data-theme="dark"] .hc160-username { border-color: var(--v8-line); }
+:root[data-theme="dark"] .hc160-username i { color: var(--v8-muted); }
+:root[data-theme="dark"] .hc160-switch { border-top-color: var(--v8-line); }

@@ -1,0 +1,215 @@
+/* HOWDI Auth screen — approved Auth visual 2026-10-07 (bright V8 family). Scoped to .hauth-. */
+.hauth-root {
+  --ha-ink: #0d1a3a; --ha-ink-2: #22304f; --ha-muted: #5a6784; --ha-faint: #8793ab; --ha-line: #e1e8f4; --ha-line-2: #d3ddef;
+  --ha-bg: #f5f7fd; --ha-surface: #ffffff; --ha-primary: #1f5af6; --ha-primary-2: #1749d6; --ha-soft: #e8efff;
+  --ha-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 975; overflow-y: auto; overscroll-behavior: contain;
+  background: radial-gradient(circle at 12% 0%, #fdeef6 0, transparent 34%), radial-gradient(circle at 92% 8%, #eef0ff 0, transparent 40%), var(--ha-bg);
+  color: var(--ha-ink); font-family: var(--ha-font);
+}
+.hauth-root *, .hauth-root *::before, .hauth-root *::after { box-sizing: border-box; }
+.hauth-root button, .hauth-root input, .hauth-root select { font-family: inherit; }
+.hauth-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hauth-layout { max-width: 1440px; margin: 0 auto; padding: 28px 28px 132px; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 28px; align-items: start; }
+
+/* ---------- hero ---------- */
+.hauth-hero { min-width: 0; display: grid; gap: 22px; }
+.hauth-hero-top { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+.hauth-eyebrow { margin: 0 0 10px; color: var(--ha-primary); font-size: 15px; font-weight: 500; }
+.hauth-hero h1 { margin: 0; font-size: clamp(36px, 3.6vw, 54px); line-height: 1.04; font-weight: 800; letter-spacing: -.025em; color: var(--ha-ink); }
+.hauth-hero h1 .g1 { background: linear-gradient(90deg, #4f46e5 0, #9333ea 38%, #f97316 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hauth-hero h1 .g2 { background: linear-gradient(90deg, #c026d3 0, #ec4899 70%, #f97316 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hauth-lede { margin: 14px 0 18px; color: var(--ha-muted); font-size: 16px; line-height: 1.5; max-width: 420px; }
+.hauth-search { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 6px 0 16px; max-width: 420px; border-radius: 999px; background: var(--ha-surface); border: 1px solid var(--ha-line); box-shadow: 0 8px 24px rgba(13, 26, 58, .07); color: var(--ha-ink-2); }
+.hauth-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 14px; color: var(--ha-ink); }
+.hauth-search button { width: 38px; height: 38px; flex: 0 0 38px; border: 0; border-radius: 50%; background: linear-gradient(135deg, #fb923c, #f97316); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.hauth-search button svg, .hauth-primary svg { transform: rotate(-90deg); }
+
+/* collage: illustrated ecosystem tiles (no photo assets are supplied in the repo) */
+.hauth-collage { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 104px; gap: 12px; transform: rotate(-3deg); }
+.hauth-tile { position: relative; border-radius: 18px; overflow: visible; box-shadow: 0 12px 28px rgba(13, 26, 58, .12); }
+.hauth-tile .art { position: absolute; inset: 0; border-radius: 18px; display: grid; place-items: center; color: rgba(255, 255, 255, .92); }
+.hauth-tile.t-a { grid-column: 1 / span 2; } .hauth-tile.t-a .art { background: linear-gradient(135deg, #fed7aa, #fb923c); }
+.hauth-tile.t-b { grid-row: span 2; } .hauth-tile.t-b .art { background: linear-gradient(160deg, #93c5fd, #1f5af6); }
+.hauth-tile.t-c .art { background: linear-gradient(135deg, #ddd6fe, #7c3aed); }
+.hauth-tile.t-d .art { background: linear-gradient(135deg, #fecdd3, #e11d48); }
+.hauth-tile.t-e .art { background: linear-gradient(135deg, #99f6e4, #0d9488); }
+.hauth-tile.t-f .art { background: linear-gradient(135deg, #bfdbfe, #2563eb); }
+.hauth-tile.t-g { grid-column: 2 / span 2; } .hauth-tile.t-g .art { background: linear-gradient(135deg, #e9d5ff, #8b5cf6); }
+.hauth-tile .chip { position: absolute; left: 10px; bottom: -12px; display: grid; grid-template-columns: 26px auto; column-gap: 7px; align-items: center; padding: 7px 12px 7px 7px; border-radius: 12px; background: var(--ha-surface); box-shadow: 0 6px 18px rgba(13, 26, 58, .14); transform: rotate(3deg); white-space: nowrap; }
+.hauth-tile .chip i { grid-row: span 2; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: #fff; background: var(--ha-primary); }
+.hauth-tile.t-a .chip i { background: #f97316; } .hauth-tile.t-c .chip i { background: #7c3aed; } .hauth-tile.t-d .chip i { background: #e11d48; } .hauth-tile.t-e .chip i { background: #0d9488; } .hauth-tile.t-g .chip i { background: #8b5cf6; }
+.hauth-tile .chip b { font-size: 12px; font-weight: 700; color: var(--ha-ink); }
+.hauth-tile .chip small { font-size: 10.5px; color: var(--ha-muted); }
+
+.hauth-pillars { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.hauth-pillars button { display: grid; justify-items: center; gap: 3px; padding: 8px 2px; border: 0; background: transparent; cursor: pointer; text-align: center; color: var(--ha-ink); min-width: 0; }
+.hauth-pillars i { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 13%, #fff); margin-bottom: 4px; }
+.hauth-pillars b { font-size: 13px; font-weight: 700; }
+.hauth-pillars small { font-size: 11px; color: var(--ha-muted); line-height: 1.3; }
+.hauth-trust { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.hauth-trust li { display: flex; align-items: center; gap: 12px; color: var(--ha-ink-2); }
+.hauth-trust span { display: grid; gap: 2px; }
+.hauth-trust b { font-size: 13px; font-weight: 700; color: var(--ha-ink); }
+.hauth-trust small { font-size: 12px; color: var(--ha-muted); }
+
+/* ---------- card ---------- */
+.hauth-card { position: sticky; top: 20px; min-width: 0; padding: 30px 28px 24px; border-radius: 22px; background: var(--ha-surface); border: 1px solid var(--ha-line); box-shadow: 0 18px 50px rgba(13, 26, 58, .1); }
+.hauth-step { position: relative; display: grid; gap: 12px; }
+.hauth-logo { justify-self: center; font-size: 38px; font-weight: 900; letter-spacing: -.03em; color: var(--ha-primary); line-height: 1; }
+.hauth-logo span { position: relative; }
+.hauth-logo span::before { content: ""; position: absolute; left: 50%; top: -3px; width: 9px; height: 9px; transform: translateX(-50%); border-radius: 50%; background: linear-gradient(135deg, #f97316, #ec4899); }
+.hauth-step h2 { margin: 6px 0 0; text-align: center; font-size: 24px; line-height: 1.2; font-weight: 800; color: var(--ha-ink); }
+.hauth-sub { margin: -4px 0 6px; text-align: center; color: var(--ha-muted); font-size: 14px; line-height: 1.45; }
+.hauth-sub b { color: var(--ha-ink); }
+.hauth-back { position: absolute; left: -6px; top: -6px; width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--ha-ink-2); display: grid; place-items: center; cursor: pointer; }
+.hauth-back svg { transform: rotate(90deg); }
+.hauth-back:hover { background: var(--ha-soft); }
+.hauth-stage-identify .hauth-back { display: none; }
+.hauth-field { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--ha-line-2); background: #fbfcff; }
+.hauth-field:focus-within { border-color: var(--ha-primary); box-shadow: 0 0 0 3px rgba(31, 90, 246, .14); background: #fff; }
+.hauth-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 15px; color: var(--ha-ink); }
+.hauth-eye { border: 0; background: transparent; color: var(--ha-primary); font-size: 13px; font-weight: 700; cursor: pointer; }
+.hauth-primary { min-height: 50px; border: 0; border-radius: 12px; background: var(--ha-primary); color: #fff; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: 0 8px 20px rgba(31, 90, 246, .25); }
+.hauth-primary:hover { background: var(--ha-primary-2); }
+.hauth-primary:disabled { opacity: .6; cursor: default; }
+.hauth-secondary { min-height: 46px; border: 1px solid #c7d7fe; border-radius: 12px; background: var(--ha-soft); color: var(--ha-primary); font-size: 15px; font-weight: 700; cursor: pointer; }
+.hauth-link { justify-self: center; border: 0; background: transparent; color: var(--ha-primary); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.hauth-link:disabled { color: var(--ha-faint); cursor: default; }
+.hauth-divider { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; color: var(--ha-muted); font-size: 13px; }
+.hauth-divider::before, .hauth-divider::after { content: ""; flex: 1; height: 1px; background: var(--ha-line); }
+.hauth-alts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.hauth-alts button { display: grid; justify-items: center; gap: 6px; padding: 14px 4px 10px; border: 1px solid var(--ha-line); border-radius: 12px; background: #fff; color: var(--ha-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.hauth-alts button:hover { border-color: var(--ha-primary); }
+.hauth-alts b { font-size: 22px; line-height: 1; font-weight: 800; }
+.hauth-alts b.g { background: conic-gradient(from -45deg, #ea4335 0 25%, #4285f4 0 50%, #34a853 0 75%, #fbbc05 0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hauth-alts svg { color: var(--ha-primary); }
+.hauth-alts svg.apple { color: var(--ha-ink); }
+.hauth-new { margin: 10px 0 0; text-align: center; font-size: 14px; font-weight: 600; color: var(--ha-ink); }
+.hauth-legal { margin: 4px 0 0; text-align: center; color: var(--ha-muted); font-size: 11.5px; line-height: 1.5; }
+.hauth-legal button, .hauth-switch button { border: 0; padding: 0; background: transparent; color: var(--ha-primary); text-decoration: underline; cursor: pointer; font: inherit; }
+.hauth-switch { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--ha-muted); }
+.hauth-notice { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--ha-soft); color: var(--ha-ink-2); font-size: 13px; line-height: 1.45; text-align: center; }
+.hauth-mobile-intro { display: none; }
+
+/* phone number + country code */
+.hauth-phone { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.hauth-cc { position: relative; display: flex; align-items: center; gap: 6px; min-height: 50px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--ha-line-2); background: #fbfcff; font-size: 15px; font-weight: 600; color: var(--ha-ink); }
+.hauth-cc select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.hauth-cc i { font-style: normal; }
+.hauth-cc:not(.static)::after { content: "▾"; color: var(--ha-faint); font-size: 11px; }
+.hauth-cc:focus-within { border-color: var(--ha-primary); }
+.hauth-detect { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -2px 0 2px; padding: 9px 12px; border-radius: 10px; background: #eef4ff; color: var(--ha-ink-2); font-size: 12.5px; }
+.hauth-detect svg { color: #f97316; }
+.hauth-detect button { margin-left: auto; border: 0; background: transparent; color: var(--ha-primary); font-size: 12.5px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* channel selector — compact rows, not cards */
+.hauth-channels { display: grid; gap: 8px; }
+.hauth-channels button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid var(--ha-line); border-radius: 12px; background: #fff; cursor: pointer; text-align: left; }
+.hauth-channels button.on { border-color: var(--ha-primary); background: #f5f8ff; box-shadow: 0 0 0 3px rgba(31, 90, 246, .1); }
+.hauth-channels .ic { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.hauth-channels .ic.wa { background: #22c55e; } .hauth-channels .ic.sms { background: #6366f1; }
+.hauth-channels button > span:nth-child(2) { display: grid; gap: 1px; flex: 1; }
+.hauth-channels b { font-size: 14px; color: var(--ha-ink); }
+.hauth-channels small { font-size: 12px; color: var(--ha-muted); }
+.hauth-channels em { font-style: normal; padding: 3px 8px; border-radius: 999px; background: #fff; border: 1px solid #fdba74; color: #c2410c; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.hauth-channels em.std { background: var(--ha-soft); color: var(--ha-primary); }
+.hauth-secure { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: #f3f6fc; color: var(--ha-ink-2); font-size: 12.5px; }
+
+/* OTP: one real input (one-time-code autofill, continuous typing) under visual boxes */
+.hauth-otp { position: relative; display: block; height: 58px; margin: 4px 0; }
+.hauth-otp input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; font-size: 24px; letter-spacing: 1em; caret-color: transparent; cursor: text; z-index: 1; }
+.hauth-otp-boxes { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 10px; height: 100%; pointer-events: none; }
+.hauth-otp-boxes i { display: grid; place-items: center; border: 1.5px solid var(--ha-line-2); border-radius: 12px; background: #fbfcff; font-style: normal; font-size: 24px; font-weight: 700; color: var(--ha-ink); }
+.hauth-otp:focus-within .hauth-otp-boxes i.cur { border-color: var(--ha-primary); box-shadow: 0 0 0 3px rgba(31, 90, 246, .14); }
+.hauth-autodetect { margin: 0; text-align: center; color: var(--ha-muted); font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.hauth-dev { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--ha-soft); color: var(--ha-ink-2); font-size: 12px; text-align: center; }
+.hauth-resend { margin: 0; text-align: center; font-size: 13px; color: var(--ha-muted); }
+.hauth-resend span { color: var(--ha-primary); font-weight: 600; text-decoration: underline; }
+.hauth-resend button { border: 0; background: transparent; color: var(--ha-primary); font-weight: 600; text-decoration: underline; cursor: pointer; font-size: 13px; }
+
+/* success / optional setup */
+.hauth-center { justify-items: stretch; text-align: center; }
+.hauth-check { justify-self: center; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--ha-primary); box-shadow: 0 0 0 10px #e8efff, 0 14px 30px rgba(31, 90, 246, .35); margin: 10px 0 8px; }
+.hauth-number { margin: -6px 0 4px; font-size: 18px; font-weight: 700; color: var(--ha-ink); }
+.hauth-ticks { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 10px; text-align: left; }
+.hauth-ticks li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ha-ink-2); }
+.hauth-ticks svg { flex: 0 0 auto; padding: 3px; width: 20px; height: 20px; border-radius: 50%; background: #f59e0b; color: #fff; }
+.hauth-map { justify-self: center; width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; color: var(--ha-primary); background: radial-gradient(circle, #e8efff 0 55%, #f3f6fc 56%); }
+.hauth-fine { margin: 2px 0 0; color: var(--ha-muted); font-size: 12px; }
+.hauth-security { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hauth-security li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--ha-line); border-radius: 12px; }
+.hauth-security .ic { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 10px; display: grid; place-items: center; background: var(--ha-soft); color: var(--ha-primary); }
+.hauth-security li > span:nth-child(2) { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.hauth-security b { font-size: 13.5px; color: var(--ha-ink); }
+.hauth-security small { font-size: 11.5px; color: var(--ha-muted); }
+.hauth-security em { font-style: normal; font-size: 11px; color: var(--ha-faint); white-space: nowrap; }
+
+/* ---------- responsive ---------- */
+@media (min-width: 1100px) and (max-width: 1359px) {
+  .hauth-layout { grid-template-columns: minmax(0, 1fr) 380px; gap: 22px; }
+  .hauth-hero-top { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }
+  .hauth-pillars { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 4px; }
+  .hauth-trust { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+/* tablet: hero → pillars → card (approved tablet frame) */
+@media (max-width: 1099px) {
+  .hauth-layout { grid-template-columns: minmax(0, 1fr); padding: 22px 22px 132px; }
+  .hauth-card { position: static; width: 100%; max-width: 560px; justify-self: center; }
+  .hauth-pillars { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 6px; }
+  .hauth-trust { display: none; }
+  .hauth-flow .hauth-hero { display: none; }
+}
+/* phone: the card is the screen (approved mobile flow frames) */
+@media (max-width: 699px) {
+  .hauth-root { background: var(--ha-surface); }
+  .hauth-layout { padding: 10px 16px 128px; gap: 0; }
+  .hauth-hero { display: none; }
+  .hauth-card { padding: 18px 2px 8px; border: 0; box-shadow: none; border-radius: 0; max-width: none; }
+  .hauth-logo { font-size: 32px; }
+  .hauth-stage-identify .hauth-back { display: grid; }
+  .hauth-mobile-intro { display: grid; justify-items: center; gap: 2px; margin-top: 2px; text-align: center; }
+  .hauth-mobile-intro b { font-size: 18px; font-weight: 700; color: var(--ha-ink); }
+  .hauth-mobile-intro span { font-size: 15px; color: var(--ha-ink-2); }
+  .hauth-mini { display: flex; gap: 10px; margin: 12px 0 6px; }
+  .hauth-mini i { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 14%, #fff); }
+  .hauth-welcome { display: none; }
+  .hauth-step h2 { font-size: 21px; }
+  .hauth-alts button { padding: 10px 4px 8px; }
+}
+
+/* ---------- phone: approved tablet/phone composition (Founder, 08 Oct) ----------
+   Sign-in / create-account screens on phones show the approved frame: headline + collage, search, the eight pillars (4×2),
+   then the "Welcome back" card with "New to HOWDI?" beside "Create an account". The code / success / optional-setup steps
+   keep the approved mobile flow frames (card is the screen). Layout only — no markup, copy or behaviour change. */
+@media (max-width: 699px) {
+  .hauth-root:not(.hauth-flow) { background: radial-gradient(circle at 10% 0%, #fdeef6 0, transparent 40%), radial-gradient(circle at 95% 6%, #eef0ff 0, transparent 45%), var(--ha-bg); }
+  .hauth-root:not(.hauth-flow) .hauth-layout { padding: 14px 14px 128px; gap: 14px; }
+  .hauth-root:not(.hauth-flow) .hauth-hero { display: grid; gap: 14px; }
+  .hauth-root:not(.hauth-flow) .hauth-hero-top { grid-template-columns: minmax(0, 1.4fr) minmax(0, .6fr); column-gap: 8px; row-gap: 0; align-items: start; }
+  .hauth-root:not(.hauth-flow) .hauth-hero-copy { display: contents; }
+  .hauth-root:not(.hauth-flow) .hauth-eyebrow { grid-column: 1; grid-row: 1; margin: 0 0 6px; font-size: 12px; }
+  .hauth-root:not(.hauth-flow) .hauth-hero h1 { grid-column: 1; grid-row: 2; font-size: clamp(21px, 6vw, 27px); line-height: 1.08; overflow-wrap: anywhere; }
+  .hauth-root:not(.hauth-flow) .hauth-lede { grid-column: 1; grid-row: 3; margin: 8px 0 12px; font-size: 12.5px; line-height: 1.45; }
+  .hauth-root:not(.hauth-flow) .hauth-collage { grid-column: 2; grid-row: 1 / span 3; align-self: center; grid-auto-rows: 38px; gap: 6px; transform: rotate(-3deg); }
+  .hauth-root:not(.hauth-flow) .hauth-tile, .hauth-root:not(.hauth-flow) .hauth-tile .art { border-radius: 10px; }
+  .hauth-root:not(.hauth-flow) .hauth-tile .art svg { width: 18px; height: 18px; }
+  .hauth-root:not(.hauth-flow) .hauth-tile .chip { display: none; }
+  .hauth-root:not(.hauth-flow) .hauth-search { grid-column: 1 / -1; grid-row: 4; max-width: none; height: 46px; }
+  .hauth-root:not(.hauth-flow) .hauth-pillars { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 6px; }
+  .hauth-root:not(.hauth-flow) .hauth-pillars button { padding: 4px 0; }
+  .hauth-root:not(.hauth-flow) .hauth-pillars i { width: 42px; height: 42px; border-radius: 12px; margin-bottom: 2px; }
+  .hauth-root:not(.hauth-flow) .hauth-pillars b { font-size: 12px; }
+  .hauth-root:not(.hauth-flow) .hauth-pillars small { font-size: 9.5px; }
+  .hauth-root:not(.hauth-flow) .hauth-card { padding: 20px 16px 16px; border: 1px solid var(--ha-line); border-radius: 18px; box-shadow: 0 12px 32px rgba(13, 26, 58, .08); }
+  .hauth-root:not(.hauth-flow) .hauth-card .hauth-logo, .hauth-root:not(.hauth-flow) .hauth-mobile-intro { display: none; }
+  .hauth-root:not(.hauth-flow) .hauth-welcome { display: block; }
+  .hauth-root:not(.hauth-flow) .hauth-step h2 { margin-top: 0; font-size: 22px; }
+  .hauth-root:not(.hauth-flow) .hauth-stage-identify .hauth-step, .hauth-root.hauth-stage-identify:not(.hauth-flow) .hauth-step { grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; }
+  .hauth-root.hauth-stage-identify:not(.hauth-flow) .hauth-step > * { grid-column: 1 / -1; }
+  .hauth-root.hauth-stage-identify:not(.hauth-flow) .hauth-step > .hauth-new { grid-column: 1; margin: 0; align-self: center; text-align: left; font-size: 13px; }
+  .hauth-root.hauth-stage-identify:not(.hauth-flow) .hauth-step > .hauth-secondary { grid-column: 2; }
+}
+/* While the dedicated sign-in screen is open, Connect's section chips (Vibe · Explore · Stories…) don't belong above it.
+   The locked header itself is unchanged; the chips return as soon as the screen closes. */
+html body:has([data-howdi-auth]) .howdi-app .header nav.howdi-mobile-subnav { display: none !important; }

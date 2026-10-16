@@ -1,0 +1,4 @@
+node_modules/
+.env
+backend/.dev-otp-log.jsonl
+backend/data/

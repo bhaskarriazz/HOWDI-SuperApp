@@ -1,0 +1,162 @@
+/* =====================================================================================================================
+   HOWDI shell v2 — Founder decision 2026-10-05.
+   · Desktop: top horizontal navigation/header (MASTER blueprint p.7). The permanent left text rail is retired.
+   · HOWDI logo/name = Home, top-left brand position (V8 boards + MASTER p.7/p.51). No separate Home dock item.
+   · Navigation = the NG47 dock (Connect · Shop · Spark · Move · Work · Learn, Spark fixed centre): it renders in the
+     header at >=1280px and as the floating bottom dock on smaller screens — one navigation, never two.
+   · HPay stays a separate global action.  Loaded after howdi-theme-v8.css.
+   ===================================================================================================================== */
+:root { --howdi-master-sidebar: 0px !important; }
+html body .howdi-master-sidebar { display: none !important; }
+
+/* ---------- brand: HOWDI wordmark = Home (plain sans wordmark as on the V8 boards; stylised vector mark pending) ---------- */
+html body .howdi-app .header .brand { display: flex !important; align-items: center; gap: 0; flex: 0 0 auto; min-height: 44px; padding: 0 6px 0 0; border: 0; background: transparent; cursor: pointer; }
+html body .howdi-app .header .brand .brand-mark,
+html body .howdi-app .header .brand .brand-tagline { display: none !important; }
+html body .howdi-app .header .brand .brand-name { font: 800 26px/1 var(--v8-font) !important; letter-spacing: -.02em !important; color: var(--v8-primary) !important; }
+
+/* ---------- HOWDI Home surface (logo = Home) ---------- */
+html body .howdi-home-v2 { display: block !important; overflow-y: auto !important; overscroll-behavior: contain; background: #f3f6fc; }
+html body .howdi-home-v2 > :not(.howdi-home-root):not(style) { display: none !important; }
+html body .header.is-howdi-home ~ * .howdi-mobile-subnav,
+html body .header.is-howdi-home .howdi-mobile-subnav { display: none !important; }
+
+/* ---------- desktop: top navigation ---------- */
+.howdi-mobile-search-toggle { display: none; }
+@media (min-width: 1280px) {
+  html body .howdi-app .header .header-inner { display: flex !important; align-items: center; gap: 12px !important; }
+  .howdi-topnav-slot { display: flex; flex: 0 0 auto; align-items: center; }
+  html.howdi-dock-top .howdi-dock-v2-top { display: flex; align-items: center; gap: 4px; }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2 {
+    position: static !important; transform: none !important; left: auto !important; bottom: auto !important; width: auto !important;
+    display: flex !important; align-items: center; gap: 2px; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+    background: transparent !important; box-shadow: none !important; grid-template-columns: none !important;
+  }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-item {
+    flex-direction: row; gap: 6px; height: 44px; padding: 0 10px; border-radius: 10px; color: var(--v8-ink-2); transform: none !important;
+  }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-icon { width: auto; height: auto; background: transparent !important; color: inherit; box-shadow: none !important; }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-label { font-size: 14px; font-weight: 600; max-width: none; }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-item.is-active { background: var(--v8-primary-soft); color: var(--v8-primary); box-shadow: inset 0 -2px 0 var(--v8-primary); }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-item.is-spark { color: var(--v8-primary); }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-item.is-spark .howdi-dock-v2-icon {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--v8-primary) !important; color: #fff;
+  }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-edit { position: static !important; left: auto !important; bottom: auto !important; width: 32px; height: 32px; box-shadow: none; }
+  /* Ask HOWDI lives inside search on the V8 header; Spark is in the navigation. */
+  html body .howdi-app .header .howdi-global-voice { display: none !important; }
+  html body .howdi-app .header .howdi-ai-header-search { flex: 1 1 160px !important; min-width: 120px !important; width: auto !important; }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-item { padding: 0 8px; }
+  /* Spark fixed centre (as on the bottom dock's 81/81/72/52/52/52 grid): two left cells and three right cells span equal
+     widths, 2·L + gap = 3·R + 2·gap, so Spark's cell is the geometric centre of the navigation. */
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2 {
+    --howdi-top-r: 84px; --howdi-top-gap: 2px;
+    display: grid !important; gap: var(--howdi-top-gap) !important;
+    grid-template-columns: repeat(2, calc((3 * var(--howdi-top-r) + var(--howdi-top-gap)) / 2)) auto repeat(3, var(--howdi-top-r)) !important;
+  }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-item { justify-self: center; max-width: 100%; min-width: 0; }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .howdi-app .header .header-actions { flex: 0 1 auto; min-width: 0; gap: 8px !important; }
+  html body .howdi-app .header .location-button span { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .howdi-app .header .howdi-global-account > span:nth-child(2) { max-width: 96px; overflow: hidden; }
+  html body .howdi-app .header .howdi-global-account b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+}
+/* The full top bar (brand · navigation · search · actions) needs >=1280px; below that the floating dock is used. */
+@media (min-width: 1280px) and (max-width: 1359px) {
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2 { --howdi-top-r: 76px; }
+  html.howdi-dock-top .howdi-dock-v2-top .howdi-dock-v2-label { font-size: 13px; }
+}
+@media (min-width: 1280px) and (max-width: 1599px) {
+  html body .howdi-app .header .howdi-space-trigger b, html body .howdi-app .header .howdi-space-trigger i { display: none !important; }
+  html body .howdi-app .header .howdi-space-trigger { width: 40px !important; padding: 0 !important; justify-content: center !important; }
+  html body .howdi-app .header .header-actions > button.howdi-global-account > span:nth-child(2),
+  html body .howdi-app .header .header-actions > button.howdi-global-account > i { display: none !important; }
+  html body .howdi-app .header .header-actions > button.howdi-global-account { width: 44px !important; min-width: 44px !important; padding: 0 !important; justify-content: center !important; }
+}
+@media (max-width: 1279px) { .howdi-topnav-slot { display: none; } }
+
+/* ---------- phone / tablet header: MASTER p.51 (HOWDI + location · search · spaces · HPay · bell · profile) ---------- */
+@media (max-width: 1279px) {
+  html body .howdi-app .header .header-inner { display: grid !important; grid-template-columns: minmax(0, 1fr) repeat(5, auto) !important; grid-template-rows: auto auto !important; align-items: center !important; column-gap: 6px !important; row-gap: 0 !important; padding: 8px 14px 6px !important; min-height: 0 !important; }
+  html body .howdi-app .header .brand { grid-column: 1 !important; grid-row: 1 !important; justify-self: start !important; }
+  html body .howdi-app .header .header-actions { display: contents !important; }
+  html body .howdi-app .header .location-button { grid-column: 1 !important; grid-row: 2 !important; justify-self: start !important; height: 24px !important; min-height: 0 !important; padding: 0 2px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 13px !important; color: var(--v8-muted) !important; }
+  html body .howdi-app .header .header-actions > button.howdi-global-voice { display: none !important; }
+  .howdi-mobile-search-toggle { display: grid !important; place-items: center !important; grid-column: 2 !important; grid-row: 1 / span 2 !important; width: 40px !important; height: 40px !important; border-radius: 12px !important; border: 1px solid var(--v8-line-2) !important; background: var(--v8-surface) !important; color: var(--v8-ink-2) !important; cursor: pointer !important; }
+  html body .howdi-app .header .howdi-global-cart-context { grid-column: 4 !important; grid-row: 1 / span 2 !important; }
+  html body .howdi-app .header .howdi-global-hpay:not(.howdi-global-cart-context) { grid-column: 5 !important; grid-row: 1 / span 2 !important; }
+  html body .howdi-app .header .howdi-global-icon { grid-column: 3 !important; grid-row: 1 / span 2 !important; }
+  html body .howdi-app .header .howdi-global-account { grid-column: 6 !important; grid-row: 1 / span 2 !important; }
+  html body .howdi-app .header .howdi-ai-header-search { display: none !important; grid-column: 1 / -1 !important; grid-row: 3 !important; margin-top: 8px !important; }
+  html body .howdi-app .header.is-search-open .howdi-ai-header-search { display: flex !important; }
+}
+@media (max-width: 600px) {
+  html body .howdi-app .header .howdi-global-hpay:not(.howdi-global-cart-context) > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  html body .howdi-app .header .howdi-global-hpay:not(.howdi-global-cart-context) { width: 40px; padding: 0 !important; justify-content: center; }
+}
+/* The Shop-only header Cart button stays icon-only until the bar has room, so search keeps a usable width. */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  html body .howdi-app .header .howdi-global-cart-context > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  html body .howdi-app .header .howdi-global-cart-context { width: 44px; padding: 0 !important; justify-content: center; }
+}
+
+/* Connect sections on desktop. The retired left rail was the only desktop route to Connect's sections
+   (Home · Vibe · Explore · Stories · Messages · Communities); the existing pillar section strip carries them under the
+   top navigation instead. Works and Learn keep their own in-page tabs, so only Connect's strip is shown here. */
+@media (min-width: 901px) {
+  html body .howdi-app .header .howdi-mobile-subnav[aria-label^="Connect"] {
+    display: flex !important; gap: 6px; padding: 6px 24px 10px; margin: 0; overflow-x: auto; scrollbar-width: none;
+  }
+  html body .howdi-app .header .howdi-mobile-subnav[aria-label^="Connect"] button {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--v8-line); background: var(--v8-surface); color: var(--v8-ink-2); font: 600 14px var(--v8-font); cursor: pointer;
+  }
+  html body .howdi-app .header .howdi-mobile-subnav[aria-label^="Connect"] button.active { background: var(--v8-primary-soft); border-color: var(--v8-primary); color: var(--v8-primary); }
+}
+
+/* Founder handoff 2026-10-06: the floating dock is the pillar navigation at EVERY width (desktop too) — no top-nav
+   replacement. The six destinations stay in the dock; customize opens with the 2-second hold only, so the separate
+   "⋯" control is not shown (no visible seventh control). */
+html body .howdi-topnav-slot { display: none !important; }
+html body .howdi-dock-v2-edit { display: none !important; }
+/* Floating dock is present at every width: keep page content clear of it on desktop as well. */
+@media (min-width: 1280px) {
+  html body .howdi-myhowdi-route-workspace .howdi-premium-profile-content { padding-bottom: 120px !important; }
+  html body .sc-root, html body .howdi-home-root, html body .howdi-lh, html body .hsv-page, html body .hc2-feed-layout { padding-bottom: 120px; }
+}
+
+/* Locked global header order (Founder 2026-10-06): HOWDI → Search (Ask HOWDI inside) → Location → Notification → Cart → HPay → Profile. */
+@media (min-width: 1280px) {
+  html body .howdi-app .header .header-actions { display: flex !important; }
+  html body .howdi-app .header .header-actions > .location-button { order: 10 !important; }
+  html body .howdi-app .header .header-actions > .howdi-global-icon { order: 20 !important; }
+  html body .howdi-app .header .header-actions > .howdi-global-cart-context { order: 30 !important; }
+  html body .howdi-app .header .header-actions > .howdi-global-hpay:not(.howdi-global-cart-context) { order: 40 !important; }
+  html body .howdi-app .header .header-actions > .howdi-global-account { order: 50 !important; }
+}
+/* Floating dock clearance at every width for Connect (Stories/Vibe/feed) and Learn: the last content and controls
+   can always scroll clear of the dock. */
+html body .hc2-feed-layout, html body .hc2-page.hsv-page, html body .howdi-lh { padding-bottom: 128px !important; }
+
+/* Approved Auth (2026-10-07): for guests the Profile slot of the locked header is the "Sign in" trigger (navy pill);
+   at phone width it stays an icon-sized control so the header does not grow. */
+html body .howdi-app .header .header-actions > button.howdi-global-account:has(.howdi-global-signin) { width: auto !important; min-width: 0 !important; padding: 0 18px !important; border-radius: 999px !important; background: var(--v8-ink, #0d1a3a) !important; border-color: var(--v8-ink, #0d1a3a) !important; color: #fff !important; justify-content: center !important; }
+html body .howdi-app .header .header-actions > button.howdi-global-account .howdi-global-signin { display: block !important; position: static !important; width: auto !important; height: auto !important; clip: auto !important; overflow: visible !important; font: 700 14px var(--v8-font) !important; color: #fff !important; white-space: nowrap; }
+html body .howdi-app .header .header-actions > button.howdi-global-account .howdi-global-signin-ic { display: none !important; }
+@media (max-width: 600px) {
+  html body .howdi-app .header .header-actions > button.howdi-global-account:has(.howdi-global-signin) { width: 38px !important; padding: 0 !important; }
+  html body .howdi-app .header .header-actions > button.howdi-global-account .howdi-global-signin { display: none !important; }
+  html body .howdi-app .header .header-actions > button.howdi-global-account .howdi-global-signin-ic { display: grid !important; place-items: center; color: #fff; }
+}
+
+/* NAV-001 / CHG-20261005-CUSTOMER-SHELL-FINAL: no green/gold/cream in the shell. Legacy App.css still paints the header
+   search field and header action buttons with green-tinted/cream surfaces; restate them with the V8 tokens. */
+html body .howdi-app .header .howdi-ai-header-search { background: var(--v8-surface, #fff) !important; border: 1px solid var(--v8-line, #e1e8f4) !important; }
+html body .howdi-app .header .header-actions .howdi-cart-trigger,
+html body .howdi-app .header .header-actions .howdi-notification-trigger,
+html body .howdi-app .header .howdi-account-trigger { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; }
+/* Desktop location pill only — phone/tablet keep the MASTER p.51 borderless location row under the brand. */
+@media (min-width: 1280px) {
+  html body .howdi-app .header .location-button { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-ink, #0d1a3a) !important; }
+  html body .howdi-app .header .location-button span { color: inherit !important; }
+}

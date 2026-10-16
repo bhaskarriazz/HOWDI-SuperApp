@@ -1,0 +1,396 @@
+/* =====================================================================================================================
+   HOWDI Shop — V8 visual family for the whole customer journey (V8__16, tracker V8-SHOP-20260926, gallery slide 7).
+   Product Detail → Add-to-cart → Cart → Checkout (Delivery · Payment · Review) → Order Confirmation.
+   Visual only: replaces the legacy green / cream / gold Shop theme still carried by App.css ("FINAL VISIBILITY",
+   "PREMIUM V3", "PREMIUM V2", "SMART CART") and ux-recovery.css with the approved V8 tokens. Those legacy blocks use
+   !important, so every rule here is html-body scoped + !important. Only Shop-owned selectors are touched; the header
+   and the floating dock are not. Cart/checkout logic and the live Shop API calls are unchanged.
+   ===================================================================================================================== */
+:root {
+  /* Modal backdrop: the dimmed page is desaturated first, then tinted HOWDI navy-blue, so no hue of the page underneath
+     (header, catalogue, imagery) can tint the scrim green/brown. */
+  --shop-v8-scrim: rgba(18, 40, 104, .34);
+  --shop-v8-primary: var(--v8-primary, #1f5af6);
+  --shop-v8-primary-hover: var(--v8-primary-hover, #1749d6);
+  --shop-v8-soft: var(--v8-primary-soft, #e8efff);
+  --shop-v8-soft-2: var(--v8-primary-soft-2, #dbe6ff);
+  --shop-v8-page: #f3f6fc;
+  --shop-v8-tint: #f7f9fe;
+  --shop-v8-line: var(--v8-line, #e1e8f4);
+  --shop-v8-line-2: var(--v8-line-2, #d3ddef);
+  --shop-v8-ink: var(--v8-ink, #0d1a3a);
+  --shop-v8-ink-2: var(--v8-ink-2, #22304f);
+  --shop-v8-muted: var(--v8-muted, #5a6784);
+  --shop-v8-shadow: var(--v8-shadow, 0 1px 2px rgba(13, 26, 58, .04), 0 6px 18px rgba(13, 26, 58, .05));
+  --shop-v8-font: var(--v8-font, "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif);
+  --shop-v8-ok: var(--v8-primary, #1f5af6);
+  --shop-v8-ok-bg: var(--v8-primary-soft, #e8efff);
+  /* Bottom actions sit fully above the floating dock (dock top ≤ 112px from the viewport bottom) with clearance. */
+  --shop-dock-clear: 128px;
+}
+@media (max-width: 600px) { :root { --shop-dock-clear: 112px; } }
+
+/* ---------- 1 · Product Detail (catalogue tokens + purchase actions) ---------- */
+html body .sc-root { --sc-gold: var(--shop-v8-primary); }
+html body .sc-root .sc-stock-low_stock { color: #c2410c; }
+html body .sc-root .sc-stock-in_stock { color: var(--shop-v8-primary); }
+html body .sc-root .sc-sale-badge { background: var(--shop-v8-soft); color: var(--shop-v8-primary); }
+html body .sc-root .sc-action-row .sc-btn-primary { background: #fff; border-color: var(--shop-v8-primary); color: var(--shop-v8-primary); }
+html body .sc-root .sc-action-row .sc-btn-primary:hover:not(:disabled) { background: var(--shop-v8-soft); }
+html body .sc-root .sc-btn-gold { background: var(--shop-v8-primary); border-color: var(--shop-v8-primary); color: #fff; }
+html body .sc-root .sc-btn-gold:hover:not(:disabled) { background: var(--shop-v8-primary-hover); border-color: var(--shop-v8-primary-hover); filter: none; }
+html body .sc-root .sc-action-ok { background: var(--shop-v8-ok-bg); color: var(--shop-v8-ok); }
+
+/* ---------- 2 · Add-to-cart toast ---------- */
+html body .howdi-cart-toast { border-color: var(--shop-v8-line-2) !important; box-shadow: 0 18px 50px rgba(13, 26, 58, .18) !important; font-family: var(--shop-v8-font) !important; }
+
+/* ---------- 3 · Cart drawer ---------- */
+html body .howdi-cart-overlay { background: var(--shop-v8-scrim) !important; backdrop-filter: grayscale(1) blur(6px) !important; }
+html body .howdi-cart-shell { background: #fff !important; color: var(--shop-v8-ink) !important; font-family: var(--shop-v8-font) !important; box-shadow: -24px 0 70px rgba(13, 26, 58, .22) !important; }
+html body .howdi-cart-shell .howdi-cart-head { background: #fff !important; border-bottom-color: var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-cart-kicker { color: var(--shop-v8-muted) !important; letter-spacing: .08em !important; }
+html body .howdi-cart-shell .howdi-cart-title { color: var(--shop-v8-ink) !important; font-weight: 800 !important; letter-spacing: -.02em !important; }
+html body .howdi-cart-shell .howdi-cart-sub { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-cart-close { border-color: var(--shop-v8-line-2) !important; color: var(--shop-v8-ink-2) !important; background: #fff !important; }
+html body .howdi-cart-shell .howdi-cart-close:hover { background: var(--shop-v8-soft) !important; }
+html body .howdi-cart-shell .howdi-cart-progress > div { background: var(--shop-v8-page) !important; color: var(--shop-v8-muted) !important; border: 1px solid var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-cart-progress > div:first-child { background: var(--shop-v8-soft) !important; color: var(--shop-v8-primary) !important; border-color: var(--shop-v8-soft-2) !important; }
+html body .howdi-cart-shell .howdi-cart-item-badge,
+html body .howdi-cart-shell .howdi-cart-count { color: var(--shop-v8-primary) !important; background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-soft-2) !important; }
+html body .howdi-cart-shell .howdi-cart-ready { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-cart-ready-line { background: var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-cart-ready-line i { background: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-cart-scroll { background: var(--shop-v8-page) !important; }
+html body .howdi-cart-shell .howdi-cart-scroll::-webkit-scrollbar-thumb { background: var(--shop-v8-line-2) !important; }
+html body .howdi-cart-shell .howdi-cart-section-title strong { color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-cart-section-title span { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-cart-item { border-color: var(--shop-v8-line) !important; background: #fff !important; box-shadow: var(--shop-v8-shadow) !important; border-radius: 14px !important; }
+html body .howdi-cart-shell .howdi-cart-item:hover { border-color: var(--shop-v8-line-2) !important; }
+html body .howdi-cart-shell .howdi-cart-thumb { background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-line) !important; border-radius: 10px !important; }
+html body .howdi-cart-shell .howdi-cart-shop { color: var(--shop-v8-muted) !important; letter-spacing: .06em !important; }
+html body .howdi-cart-shell .howdi-cart-name,
+html body .howdi-cart-shell .howdi-cart-price,
+html body .howdi-cart-shell .howdi-cart-price-block strong { color: var(--shop-v8-ink) !important; font-weight: 700 !important; }
+html body .howdi-cart-shell .howdi-cart-product-meta { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-cart-details span,
+html body .howdi-cart-shell .howdi-cart-meta,
+html body .howdi-cart-shell .howdi-cart-meta strong,
+html body .howdi-cart-shell .howdi-cart-meta div { color: var(--shop-v8-ink-2) !important; background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-soft-2) !important; }
+html body .howdi-cart-shell .howdi-cart-item-bottom,
+html body .howdi-cart-shell .howdi-cart-product-actions { border-top-color: var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-cart-qty { border-color: var(--shop-v8-line-2) !important; background: #fff !important; }
+html body .howdi-cart-shell .howdi-cart-qty button { color: var(--shop-v8-ink) !important; background: #fff !important; }
+html body .howdi-cart-shell .howdi-cart-qty button:hover { background: var(--shop-v8-soft) !important; }
+html body .howdi-cart-shell .howdi-cart-qty strong { color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-cart-save { color: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-cart-remove { color: #b42318 !important; }
+html body .howdi-cart-shell .howdi-saved-section { border-top-color: var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-saved-item { border-color: var(--shop-v8-line) !important; background: #fff !important; }
+html body .howdi-cart-shell .howdi-saved-thumb { background: var(--shop-v8-soft) !important; }
+html body .howdi-cart-shell .howdi-saved-copy strong { color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-saved-copy span { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-saved-item button { background: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-cart-trust-row > div,
+html body .howdi-cart-shell .howdi-cart-benefit,
+html body .howdi-cart-shell .howdi-cart-utility,
+html body .howdi-cart-shell .howdi-cart-panel,
+html body .howdi-cart-shell .howdi-cart-gift { border-color: var(--shop-v8-line) !important; background: #fff !important; }
+html body .howdi-cart-shell .howdi-cart-trust-row b,
+html body .howdi-cart-shell .howdi-cart-benefit b,
+html body .howdi-cart-shell .howdi-cart-utility-head span,
+html body .howdi-cart-shell .howdi-cart-panel-title,
+html body .howdi-cart-shell .howdi-cart-gift,
+html body .howdi-cart-shell .howdi-cart-gift b { color: var(--shop-v8-ink-2) !important; }
+html body .howdi-cart-shell .howdi-cart-trust-row span,
+html body .howdi-cart-shell .howdi-cart-benefit span,
+html body .howdi-cart-shell .howdi-cart-utility-head small { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-cart-input,
+html body .howdi-cart-shell .howdi-cart-gift-message textarea { border-color: var(--shop-v8-line-2) !important; color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-cart-input:focus { border-color: var(--shop-v8-primary) !important; box-shadow: 0 0 0 3px rgba(31, 90, 246, .14) !important; }
+html body .howdi-cart-shell .howdi-cart-gift input { accent-color: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-cart-action { background: var(--shop-v8-primary) !important; color: #fff !important; }
+html body .howdi-cart-shell .howdi-cart-action:hover { background: var(--shop-v8-primary-hover) !important; }
+html body .howdi-cart-shell .howdi-cart-check { background: #fff !important; color: var(--shop-v8-primary) !important; border-color: var(--shop-v8-line-2) !important; }
+html body .howdi-cart-shell .howdi-cart-notice { background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-soft-2) !important; color: var(--shop-v8-ink-2) !important; }
+html body .howdi-cart-shell .howdi-cart-note { background: var(--shop-v8-tint) !important; border-color: var(--shop-v8-soft-2) !important; color: var(--shop-v8-ink-2) !important; }
+html body .howdi-cart-shell .howdi-cart-note strong { color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-cart-empty-card { background: #fff !important; border-color: var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-card { background: var(--shop-v8-tint) !important; border-color: var(--shop-v8-soft-2) !important; box-shadow: var(--shop-v8-shadow) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-kicker,
+html body .howdi-cart-shell .howdi-recommend-shop { color: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-head strong,
+html body .howdi-cart-shell .howdi-cart-recommend-head strong,
+html body .howdi-cart-shell .howdi-recommend-body > strong,
+html body .howdi-cart-shell .howdi-recommend-price { color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-copy,
+html body .howdi-cart-shell .howdi-smart-offer-progress,
+html body .howdi-cart-shell .howdi-cart-recommend-head > div > span,
+html body .howdi-cart-shell .howdi-recommend-reason { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-progress { border-top-color: var(--shop-v8-soft-2) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-progress strong { color: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-badge { background: var(--shop-v8-primary) !important; color: #fff !important; }
+html body .howdi-cart-shell .howdi-smart-offer-tiers span { background: #fff !important; border-color: var(--shop-v8-line) !important; color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-smart-offer-tiers span.is-on { background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-soft-2) !important; color: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-cart-recommendations { background: #fff !important; border-color: var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-recommend-budget { background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-soft-2) !important; color: var(--shop-v8-primary) !important; }
+html body .howdi-cart-shell .howdi-recommend-card { border-color: var(--shop-v8-line) !important; }
+html body .howdi-cart-shell .howdi-recommend-thumb { background: var(--shop-v8-soft) !important; }
+html body .howdi-cart-shell .howdi-recommend-add { background: var(--shop-v8-primary) !important; color: #fff !important; }
+html body .howdi-cart-shell .howdi-recommend-add:hover { background: var(--shop-v8-primary-hover) !important; }
+/* footer: total + CTA, lifted fully above the floating dock */
+html body .howdi-cart-shell .howdi-cart-footer { background: #fff !important; border-top-color: var(--shop-v8-line) !important; box-shadow: 0 -10px 28px rgba(13, 26, 58, .07) !important; padding-bottom: calc(var(--shop-dock-clear) + env(safe-area-inset-bottom, 0px)) !important; }
+html body .howdi-cart-shell .howdi-cart-totalrow,
+html body .howdi-cart-shell .howdi-cart-totalrow strong { color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-cart-totalrow span,
+html body .howdi-cart-shell .howdi-cart-footer-note { color: var(--shop-v8-muted) !important; }
+html body .howdi-cart-shell .howdi-cart-checkout { background: var(--shop-v8-primary) !important; background-image: none !important; color: #fff !important; border-radius: 12px !important; box-shadow: 0 8px 20px rgba(31, 90, 246, .22) !important; font-weight: 700 !important; }
+html body .howdi-cart-shell .howdi-cart-checkout:hover { background: var(--shop-v8-primary-hover) !important; }
+
+/* ---------- 4–7 · Checkout shell, Delivery, Payment, Review ---------- */
+html body .howdi-checkout-overlay { background: var(--shop-v8-scrim) !important; backdrop-filter: grayscale(1) blur(6px) !important; padding-bottom: calc(var(--shop-dock-clear) + 24px) !important; }
+html body .howdi-checkout-shell { font-family: var(--shop-v8-font) !important; border-color: var(--shop-v8-line) !important; box-shadow: 0 30px 90px rgba(13, 26, 58, .24) !important; }
+html body .howdi-checkout-shell h1, html body .howdi-checkout-shell h2, html body .howdi-checkout-shell h3,
+html body .howdi-checkout-shell h4, html body .howdi-checkout-shell strong, html body .howdi-checkout-shell label { color: var(--shop-v8-ink) !important; }
+html body .howdi-checkout-shell p { color: var(--shop-v8-muted) !important; }
+html body .howdi-checkout-shell button { color: var(--shop-v8-ink) !important; }
+html body .howdi-checkout-shell .howdi-primary { background: var(--shop-v8-primary) !important; background-image: none !important; color: #fff !important; border-color: transparent !important; }
+html body .howdi-checkout-shell .howdi-primary:hover:not(:disabled) { background: var(--shop-v8-primary-hover) !important; }
+html body .howdi-checkout-shell .howdi-primary:disabled { background: var(--shop-v8-soft-2) !important; color: var(--shop-v8-muted) !important; border: 1px solid var(--shop-v8-line-2) !important; }
+html body .howdi-checkout-shell .howdi-primary strong, html body .howdi-checkout-shell .howdi-step-active { color: #fff !important; }
+html body .howdi-checkout-shell .howdi-step-active { background: var(--shop-v8-primary) !important; }
+html body .howdi-checkout-shell .howdi-step { background: #fff !important; color: var(--shop-v8-muted) !important; border: 1px solid var(--shop-v8-line) !important; }
+html body .howdi-checkout-shell input, html body .howdi-checkout-shell textarea, html body .howdi-checkout-shell select { caret-color: var(--shop-v8-primary); border-color: var(--shop-v8-line-2) !important; }
+/* App.css "PREMIUM V3" checkout structure: header, step bar, body, neutral panels, order-summary aside */
+html body .howdi-checkout-shell { background: #fff !important; color: var(--shop-v8-ink) !important; }
+html body .howdi-checkout-shell > div:first-of-type { border-bottom-color: var(--shop-v8-line) !important; }
+html body .howdi-checkout-shell p,
+html body .howdi-checkout-shell [style*="color: #64748b"] { color: var(--shop-v8-muted) !important; }
+html body .howdi-checkout-shell > div:nth-of-type(2) { background: var(--shop-v8-page) !important; border-bottom: 1px solid var(--shop-v8-line) !important; }
+html body .howdi-checkout-shell > div:nth-of-type(3) button:not(.howdi-primary) { color: var(--shop-v8-ink) !important; }
+html body .howdi-checkout-shell > div:nth-of-type(3) input,
+html body .howdi-checkout-shell > div:nth-of-type(3) textarea,
+html body .howdi-checkout-shell > div:nth-of-type(3) select { color: var(--shop-v8-ink) !important; border-color: var(--shop-v8-line-2) !important; }
+html body .howdi-checkout-shell input::placeholder, html body .howdi-checkout-shell textarea::placeholder { color: var(--shop-v8-muted) !important; }
+html body .howdi-checkout-shell > div:nth-of-type(3) [style*="background: #f8fafc"] { background: var(--shop-v8-tint) !important; border: 1px solid var(--shop-v8-line) !important; }
+html body .howdi-checkout-shell > div:nth-of-type(3) > aside h3 { color: var(--shop-v8-ink) !important; }
+html body .howdi-checkout-shell > div:nth-of-type(3) > aside { background: var(--shop-v8-tint) !important; border-color: var(--shop-v8-line) !important; box-shadow: var(--shop-v8-shadow) !important; }
+html body .howdi-checkout-shell .howdi-step, html body .howdi-checkout-shell .howdi-step-active { border-color: var(--shop-v8-line) !important; }
+html body .howdi-checkout-shell .howdi-step-active { border-color: var(--shop-v8-primary) !important; }
+html body .howdi-checkout-shell .howdi-primary { box-shadow: 0 8px 20px rgba(31, 90, 246, .2) !important; }
+html body .howdi-checkout-shell .howdi-primary:disabled { box-shadow: none !important; }
+html body .howdi-checkout-shell .hv153d-verified { color: var(--shop-v8-primary) !important; background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-soft-2) !important; }
+
+/* ---------- 8 · Order confirmation ---------- */
+html body .howdi-order-success-overlay { background: var(--shop-v8-scrim) !important; backdrop-filter: grayscale(1) blur(6px) !important; padding-bottom: calc(var(--shop-dock-clear) + 8px) !important; overflow-y: auto; }
+/* V8__08 Order Confirmation structure */
+html body .howdi-order-success-shell.shop-v8-confirm { width: min(440px, 100%); padding: 0 20px 18px !important; border-radius: 20px !important; text-align: center; background: #fff !important; box-shadow: 0 24px 70px rgba(13, 26, 58, .22) !important; }
+.shop-v8-confirm-bar { position: relative; display: flex; align-items: center; justify-content: center; min-height: 52px; margin: 0 -20px 12px; border-bottom: 1px solid var(--shop-v8-line); font-weight: 700; font-size: 16px; color: var(--shop-v8-ink); }
+html body .shop-v8-confirm .shop-v8-confirm-close { position: absolute; right: 10px; top: 8px; width: 36px; height: 36px; border: 1px solid var(--shop-v8-line-2); border-radius: 50%; background: #fff; color: var(--shop-v8-ink-2) !important; font-size: 20px; line-height: 1; cursor: pointer; }
+.shop-v8-confirm .hv153f-payment-ok, .shop-v8-confirm .hv153f-payment-wait { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--shop-v8-soft-2); border-radius: 10px; font-size: 12px; font-weight: 600; }
+.shop-v8-confirm-badge { width: 56px; height: 56px; margin: 4px auto 10px; border-radius: 50%; background: var(--shop-v8-primary); color: #fff; display: grid; place-items: center; font-size: 28px; font-weight: 800; }
+html body .shop-v8-confirm h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--shop-v8-ink) !important; }
+html body .shop-v8-confirm .shop-v8-confirm-sub { margin: 4px 0 14px; font-size: 14px; color: var(--shop-v8-muted) !important; }
+.shop-v8-confirm-card { padding: 14px; border: 1px solid var(--shop-v8-line); border-radius: 14px; background: #fff; box-shadow: var(--shop-v8-shadow); text-align: left; }
+.shop-v8-confirm-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.shop-v8-confirm-row > div { display: grid; gap: 3px; min-width: 0; }
+html body .shop-v8-confirm-row strong { font-size: 14px; font-weight: 700; color: var(--shop-v8-ink) !important; overflow-wrap: anywhere; }
+.shop-v8-confirm-row small { font-size: 13px; color: var(--shop-v8-muted); }
+.shop-v8-confirm-row > b { font-size: 16px; font-weight: 800; color: var(--shop-v8-ink); white-space: nowrap; }
+html body .shop-v8-confirm button.shop-v8-confirm-outline, html body .shop-v8-confirm button.shop-v8-confirm-soft { min-height: 40px; padding: 0 14px; border-radius: 10px; font: 600 14px/1 var(--shop-v8-font); cursor: pointer; }
+html body .shop-v8-confirm button.shop-v8-confirm-outline { width: 100%; border: 1px solid var(--shop-v8-primary); background: #fff; color: var(--shop-v8-primary) !important; }
+html body .shop-v8-confirm button.shop-v8-confirm-soft { width: 100%; border: 1px solid var(--shop-v8-soft); background: var(--shop-v8-soft); color: var(--shop-v8-primary) !important; }
+html body .shop-v8-confirm button:disabled { opacity: 1; cursor: not-allowed; border-color: var(--shop-v8-line-2) !important; background: var(--shop-v8-page) !important; color: var(--shop-v8-muted) !important; }
+.shop-v8-confirm-track { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); margin: 16px 0 12px; padding: 0; position: relative; }
+.shop-v8-confirm-track::before { content: ""; position: absolute; left: 12.5%; right: 12.5%; top: 6px; height: 2px; background: var(--shop-v8-line-2); }
+.shop-v8-confirm-track li { position: relative; display: grid; justify-items: center; gap: 6px; font-size: 11px; color: var(--shop-v8-muted); }
+.shop-v8-confirm-track i { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--shop-v8-line-2); position: relative; z-index: 1; }
+.shop-v8-confirm-track li.is-done i, .shop-v8-confirm-track li.is-current i { background: var(--shop-v8-primary); border-color: var(--shop-v8-primary); }
+.shop-v8-confirm-track li.is-current i { box-shadow: 0 0 0 4px var(--shop-v8-soft); }
+.shop-v8-confirm-track li.is-done span, .shop-v8-confirm-track li.is-current span { color: var(--shop-v8-ink); font-weight: 600; }
+.shop-v8-confirm-eta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--shop-v8-line); text-align: left; }
+.shop-v8-confirm-eta > div { display: grid; gap: 2px; }
+.shop-v8-confirm-eta small { font-size: 12px; color: var(--shop-v8-muted); }
+html body .shop-v8-confirm-eta strong { font-size: 14px; color: var(--shop-v8-ink) !important; }
+html body .shop-v8-confirm-eta button.shop-v8-confirm-outline { width: auto; flex: 0 0 auto; }
+.shop-v8-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+html body .shop-v8-confirm .shop-v8-confirm-note { margin: 8px 0 0; font-size: 12px; color: var(--shop-v8-muted) !important; }
+html body .shop-v8-confirm button.shop-v8-confirm-link { margin-top: 10px; border: 0; background: none; color: var(--shop-v8-primary) !important; font: 600 14px var(--shop-v8-font); cursor: pointer; min-height: 40px; }
+html body .howdi-order-success-shell { font-family: var(--shop-v8-font) !important; background: #fff !important; color: var(--shop-v8-ink) !important; }
+html body .howdi-order-success-shell h2, html body .howdi-order-success-shell p, html body .howdi-order-success-shell strong { color: var(--shop-v8-ink) !important; }
+html body .howdi-order-success-shell p { color: var(--shop-v8-muted) !important; }
+html body .howdi-order-success-shell .howdi-success-button { background: var(--shop-v8-primary) !important; color: #fff !important; }
+html body .howdi-order-success-shell .howdi-success-button:hover { background: var(--shop-v8-primary-hover) !important; }
+html body .howdi-order-success-shell .howdi-orders-button { color: var(--shop-v8-primary) !important; border-color: var(--shop-v8-primary) !important; background: #fff !important; }
+html body .howdi-order-success-shell .hv153f-payment-ok,
+html body .howdi-order-success-shell .hv153f-payment-wait { background: var(--shop-v8-soft) !important; border-color: var(--shop-v8-soft-2) !important; color: var(--shop-v8-ink-2) !important; }
+
+/* Shop page scrolling: scrolled-to / focused controls stop above the floating dock, never beneath it. */
+html:has(.sc-root), html body .howdi-app #shop:has(.sc-root), html body .shop-section:has(.sc-root) { scroll-padding-bottom: var(--shop-dock-clear); }
+
+/* =====================================================================================================================
+   Round 3 — structural parity with the approved V8 frames (V8__16 catalogue / added-to-cart / cart summary,
+   V8__08 product, cart, Delivery Address, Order & Payment). Layout only: no data is invented; options the backend
+   does not support are rendered unavailable.
+   ===================================================================================================================== */
+
+/* ---------- Catalogue (V8__16): hero → category chips → one toolbar row (search · Filters · count · Sort) → grid ---------- */
+html body .sc-root .sc-v8-main { display: flex; flex-direction: column; }
+html body .sc-root .sc-v8-main > * { order: 6; }
+html body .sc-root .sc-v8-main > .sc-v8-hero { order: 0; }
+html body .sc-root .sc-v8-main > .sc-cats { order: 1; margin: 12px 0 4px; }
+html body .sc-root .sc-v8-main > .sc-subcats { order: 1; }
+html body .sc-root .sc-v8-main > .sc-search { order: 2; margin: 8px 0 0; }
+html body .sc-root .sc-v8-main > .sc-toolbar { order: 3; }
+html body .sc-root .sc-v8-main > .sc-active { order: 4; }
+html body .sc-root .sc-v8-main > .sc-layout { order: 5; }
+@media (min-width: 861px) {
+  html body .sc-root .sc-v8-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+  html body .sc-root .sc-v8-main > * { grid-column: 1 / -1; }
+  html body .sc-root .sc-v8-main > .sc-search { grid-column: 1; margin: 8px 0; }
+  html body .sc-root .sc-v8-main > .sc-toolbar { order: 2; grid-column: 2; margin: 8px 0; }
+}
+/* Filters live behind the toolbar's Filters button at every width (board: one compact toolbar). */
+html body .sc-root .sc-filter-toggle { display: inline-flex; align-items: center; min-height: 42px; border-radius: 10px; }
+html body .sc-root .sc-filters { display: none; }
+html body .sc-root .sc-filters.sc-open { display: flex; }
+/* Cards: title, then price · stock · rating on one line, creator row (board order). */
+html body .sc-root .sc-card-body { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+html body .sc-root .sc-card-title { flex: 1 1 100%; }
+html body .sc-root .sc-card-body .sc-price { margin: 0; }
+html body .sc-root .sc-card-body .sc-price s, html body .sc-root .sc-card-body .sc-sale-badge { display: none; }
+html body .sc-root .sc-card-meta { display: contents; }
+
+/* ---------- Product Detail (V8__08): title · maker · rating → price → availability → options → details card → actions → about ---------- */
+html body .sc-root .sc-info { display: flex; flex-direction: column; }
+html body .sc-root .sc-info > * { order: 9; }
+html body .sc-root .sc-info > .sc-crumb { order: 0; }
+html body .sc-root .sc-info > .sc-detail-title { order: 1; margin-bottom: 2px; }
+html body .sc-root .sc-info > .sc-detail-meta { order: 2; }
+html body .sc-root .sc-info > .sc-price { order: 3; margin-top: 10px; }
+html body .sc-root .sc-info > .sc-availability { order: 4; }
+html body .sc-root .sc-info > .sc-note { order: 4; }
+html body .sc-root .sc-info > .sc-variants, html body .sc-root .sc-info > dl.sc-facts:first-of-type { order: 5; }
+html body .sc-root .sc-info > dl.sc-facts:last-of-type { order: 6; padding: 12px 14px; border: 1px solid var(--shop-v8-line); border-radius: 12px; background: #fff; box-shadow: var(--shop-v8-shadow); }
+html body .sc-root .sc-info > dl.sc-facts:last-of-type:empty { display: none; }
+html body .sc-root .sc-info > .sc-actions { order: 7; }
+html body .sc-root .sc-info > .sc-block, html body .sc-root .sc-info > .sc-highlights { order: 8; }
+html body .sc-root .sc-detail-meta .sc-handle::before { content: "by "; color: var(--shop-v8-muted); }
+
+/* ---------- Added to cart (V8__16 card) ---------- */
+html body .howdi-cart-toast.shop-v8-added { position: fixed; top: 88px; right: 22px; z-index: 10030; width: min(400px, calc(100vw - 32px)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: 14px; border: 1px solid var(--shop-v8-soft-2) !important; background: var(--shop-v8-soft); color: var(--shop-v8-ink); }
+.shop-v8-added-check { width: 34px; height: 34px; border-radius: 50%; background: var(--shop-v8-primary); color: #fff; display: grid; place-items: center; font-weight: 800; }
+.shop-v8-added-body { display: grid; gap: 6px; min-width: 0; }
+.shop-v8-added-body > strong { font-size: 15px; color: var(--shop-v8-ink); }
+.shop-v8-added-line { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--shop-v8-muted); min-width: 0; }
+.shop-v8-added-line > span:last-child { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.shop-v8-thumb { flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--shop-v8-soft); }
+.shop-v8-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shop-v8-added-thumb { width: 36px; height: 36px; font-size: 18px; background: #fff; }
+html body .shop-v8-link { border: 0; background: none; padding: 6px 2px; color: var(--shop-v8-primary) !important; font: 600 14px var(--shop-v8-font); cursor: pointer; white-space: nowrap; }
+.shop-v8-added-close { border: 0; background: none; color: var(--shop-v8-muted); font-size: 18px; cursor: pointer; padding: 2px 4px; }
+
+/* ---------- Cart (V8__08 / V8__16): image · title · variant · price · qty · remove → subtotal → Checkout ---------- */
+html body .howdi-cart-shell .howdi-cart-head { padding: 18px 20px !important; }
+html body .howdi-cart-shell .howdi-cart-title { font-size: 22px !important; }
+html body .howdi-cart-shell .howdi-cart-scroll { background: #fff !important; padding: 8px 20px 20px !important; }
+.shop-v8-cart-list { list-style: none; margin: 0; padding: 0; display: grid; }
+html body .howdi-cart-shell .shop-v8-cart-list > .howdi-cart-item { display: grid !important; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 0 !important; border: 0 !important; border-bottom: 1px solid var(--shop-v8-line) !important; border-radius: 0 !important; box-shadow: none !important; background: #fff !important; }
+html body .howdi-cart-shell .shop-v8-cart-list > .howdi-cart-item .howdi-cart-thumb { width: 84px !important; height: 84px !important; border-radius: 12px !important; font-size: 34px; }
+.shop-v8-cart-main { display: grid; gap: 3px; min-width: 0; }
+html body .howdi-cart-shell .shop-v8-cart-main .howdi-cart-name { font-size: 15px !important; font-weight: 600 !important; margin: 0 !important; }
+.shop-v8-cart-main > small { font-size: 13px; color: var(--shop-v8-muted); }
+html body .howdi-cart-shell .shop-v8-cart-main .howdi-cart-price { font-size: 15px !important; font-weight: 800 !important; margin: 2px 0 0 !important; }
+.shop-v8-stock-note { justify-self: start; margin-top: 2px; padding: 2px 8px; border-radius: 999px; background: #fff1ec; color: #c2410c; font-size: 12px; font-weight: 600; }
+.shop-v8-error { color: #b42318 !important; }
+.shop-v8-cart-controls { display: flex; align-items: center; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+html body .howdi-cart-shell .shop-v8-cart-controls .howdi-cart-qty { border-radius: 10px !important; }
+html body .howdi-cart-shell .shop-v8-cart-controls .howdi-cart-save { font-size: 12px !important; font-weight: 600 !important; padding: 6px 0 !important; }
+html body .howdi-cart-shell .shop-v8-trash { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px !important; color: var(--shop-v8-ink-2) !important; padding: 0 !important; }
+html body .howdi-cart-shell .shop-v8-trash:hover { background: var(--shop-v8-soft) !important; color: #b42318 !important; }
+.shop-v8-cart-more { margin-top: 16px; border: 1px solid var(--shop-v8-line); border-radius: 12px; background: #fff; }
+.shop-v8-cart-more > summary { cursor: pointer; list-style: none; padding: 12px 14px; font-size: 14px; font-weight: 600; color: var(--shop-v8-primary); }
+.shop-v8-cart-more > summary::-webkit-details-marker { display: none; }
+.shop-v8-cart-more > summary::after { content: "＋"; float: right; }
+.shop-v8-cart-more[open] > summary::after { content: "－"; }
+.shop-v8-cart-more[open] { padding: 0 12px 12px; }
+.shop-v8-cart-more[open] > summary { margin: 0 -12px; }
+html body .howdi-cart-shell .howdi-cart-totalrow span { font-size: 15px !important; font-weight: 600 !important; color: var(--shop-v8-ink) !important; }
+html body .howdi-cart-shell .howdi-cart-totalrow strong { font-size: 20px !important; }
+html body .howdi-cart-shell .howdi-cart-checkout { font-size: 16px !important; min-height: 50px; }
+
+/* ---------- Checkout sheet (V8__08): Delivery Address → Order & Payment ---------- */
+html body .howdi-checkout-shell.shop-v8-checkout { max-width: 480px !important; width: 100%; margin: 24px auto !important; padding: 0 !important; border-radius: 20px !important; overflow: hidden; background: #fff !important; }
+.shop-v8-sheet-bar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; min-height: 56px; padding: 0 8px; border-bottom: 1px solid var(--shop-v8-line); }
+html body .shop-v8-checkout .shop-v8-sheet-bar h2 { margin: 0; text-align: center; font-size: 17px !important; font-weight: 700; color: var(--shop-v8-ink) !important; }
+html body .shop-v8-checkout .shop-v8-sheet-back, html body .shop-v8-checkout .shop-v8-sheet-close { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--shop-v8-ink) !important; font-size: 26px; line-height: 1; cursor: pointer; }
+html body .shop-v8-checkout .shop-v8-sheet-close { font-size: 22px; }
+.shop-v8-sheet-body { display: grid; gap: 12px; padding: 16px 20px 20px; }
+html body .shop-v8-checkout .shop-v8-sheet-h { margin: 8px 0 0; font-size: 16px !important; font-weight: 700; color: var(--shop-v8-ink) !important; }
+.shop-v8-tabs { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: var(--shop-v8-page); }
+html body .shop-v8-checkout .shop-v8-tabs button { flex: 1; min-height: 38px; border: 0; border-radius: 9px; background: none; color: var(--shop-v8-muted) !important; font: 600 14px var(--shop-v8-font); cursor: pointer; }
+html body .shop-v8-checkout .shop-v8-tabs button.is-active { background: #fff; color: var(--shop-v8-primary) !important; box-shadow: var(--shop-v8-shadow); }
+.shop-v8-options { display: grid; gap: 10px; }
+.shop-v8-option { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--shop-v8-line-2); border-radius: 12px; background: #fff; }
+.shop-v8-option.is-selected { border-color: var(--shop-v8-primary); background: var(--shop-v8-soft); }
+.shop-v8-option.is-disabled { background: var(--shop-v8-page); border-style: dashed; }
+html body .shop-v8-checkout .shop-v8-option-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: var(--shop-v8-ink) !important; font: inherit; }
+html body .shop-v8-checkout .shop-v8-option-main:disabled { cursor: not-allowed; }
+.shop-v8-option-main > span { display: grid; gap: 3px; min-width: 0; }
+html body .shop-v8-checkout .shop-v8-option-main b { font-size: 15px; font-weight: 600; color: var(--shop-v8-ink) !important; }
+.shop-v8-option-main small { font-size: 13px; line-height: 1.45; color: var(--shop-v8-muted); }
+.shop-v8-option.is-disabled .shop-v8-option-main b, .shop-v8-option.is-disabled .shop-v8-option-price { color: var(--shop-v8-muted) !important; }
+.shop-v8-radio { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--shop-v8-line-2); background: #fff; }
+.shop-v8-option.is-selected .shop-v8-radio { border-color: var(--shop-v8-primary); box-shadow: inset 0 0 0 4px #fff; background: var(--shop-v8-primary); }
+html body .shop-v8-option-price { font-size: 14px; font-weight: 700; color: var(--shop-v8-ink) !important; white-space: nowrap; }
+.shop-v8-empty { margin: 0; padding: 14px; border: 1px dashed var(--shop-v8-line-2); border-radius: 12px; font-size: 14px; color: var(--shop-v8-muted); }
+html body .shop-v8-checkout .howdi-primary.shop-v8-cta { width: 100%; min-height: 50px; margin-top: 6px; border: 0; border-radius: 12px; font: 700 16px var(--shop-v8-font); cursor: pointer; }
+.shop-v8-summary-items { display: grid; gap: 12px; }
+.shop-v8-summary-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.shop-v8-summary-item .shop-v8-thumb { width: 64px; height: 64px; font-size: 28px; }
+.shop-v8-summary-item > div:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
+html body .shop-v8-checkout .shop-v8-summary-item b { font-size: 14px; font-weight: 600; color: var(--shop-v8-ink) !important; }
+.shop-v8-summary-item small { font-size: 12px; color: var(--shop-v8-muted); }
+html body .shop-v8-checkout .shop-v8-summary-item > strong { font-size: 15px; color: var(--shop-v8-ink) !important; }
+.shop-v8-totals { margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--shop-v8-line); display: grid; gap: 6px; }
+.shop-v8-totals > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--shop-v8-ink-2); }
+.shop-v8-totals dd { margin: 0; font-weight: 600; }
+.shop-v8-totals .shop-v8-total { padding-top: 8px; border-top: 1px solid var(--shop-v8-line); font-size: 18px; font-weight: 800; color: var(--shop-v8-ink); }
+.shop-v8-totals .shop-v8-total dd { font-weight: 800; }
+html body .shop-v8-checkout .hv153d-verified { padding: 8px 10px; border: 1px solid var(--shop-v8-soft-2); border-radius: 10px; font-size: 12px; font-weight: 600; }
+.shop-v8-coupon > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--shop-v8-primary); list-style: none; }
+.shop-v8-coupon > summary::-webkit-details-marker { display: none; }
+.shop-v8-coupon > div { display: flex; gap: 8px; margin-top: 8px; }
+.shop-v8-coupon input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--shop-v8-line-2); border-radius: 10px; font: inherit; }
+html body .shop-v8-checkout .shop-v8-outline { min-height: 40px; padding: 0 14px; border: 1px solid var(--shop-v8-primary); border-radius: 10px; background: #fff; color: var(--shop-v8-primary) !important; font: 600 14px var(--shop-v8-font); cursor: pointer; }
+html body .shop-v8-checkout .shop-v8-shipto { margin: 0; font-size: 13px; line-height: 1.5; color: var(--shop-v8-muted) !important; }
+.shop-v8-shipto b { color: var(--shop-v8-ink); }
+.shop-v8-hpay { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px dashed var(--shop-v8-line-2); border-radius: 12px; background: var(--shop-v8-page); }
+.shop-v8-hpay-mark { width: 40px; height: 40px; border-radius: 10px; background: var(--shop-v8-soft-2); color: var(--shop-v8-primary); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.shop-v8-hpay > span:last-child { display: grid; gap: 2px; }
+html body .shop-v8-checkout .shop-v8-hpay b { font-size: 15px; color: var(--shop-v8-muted) !important; }
+.shop-v8-hpay small { font-size: 13px; color: var(--shop-v8-muted); }
+html body .shop-v8-checkout .shop-v8-disclosure { margin: 0; font-size: 12px; line-height: 1.5; color: var(--shop-v8-muted) !important; }
+html body .shop-v8-checkout .shop-v8-message { margin: 0 20px 18px; padding: 10px 12px; border-radius: 10px; background: var(--shop-v8-soft); color: var(--shop-v8-ink-2) !important; font-size: 13px; font-weight: 600; }
+html body .howdi-cart-shell .shop-v8-cart-list > .howdi-cart-item .shop-v8-trash { grid-column: 3 !important; justify-self: end !important; margin-top: 0 !important; }
+html body .howdi-cart-shell .howdi-cart-totalrow span { text-transform: none !important; letter-spacing: 0 !important; }
+html body .shop-v8-checkout button.shop-v8-link, html body .howdi-cart-toast button.shop-v8-link { color: var(--shop-v8-primary) !important; }
+/* Catalogue phone (V8__16 phone frame): compact title row → search → category chips → one Filters · Sort row → grid */
+@media (max-width: 600px) {
+  html body .sc-root .sc-v8-main > .sc-v8-hero { order: 0; flex-direction: row !important; flex-wrap: wrap; align-items: center !important; gap: 4px 8px; padding: 0 !important; border: 0 !important; background: none !important; }
+  html body .sc-root .sc-v8-hero .sc-kicker, html body .sc-root .sc-v8-hero .sc-sub { display: none; }
+  html body .sc-root .sc-v8-hero .sc-title { margin: 0 !important; font-size: 28px !important; }
+  html body .sc-root .sc-v8-hero > div:first-child { flex: 1 1 auto; }
+  html body .sc-root .sc-v8-hero .sc-v8-stats { margin: 2px 0 0; }
+  html body .sc-root .sc-v8-hero .sc-header-actions { flex: 0 0 auto; gap: 6px; }
+  html body .sc-root .sc-v8-hero .sc-header-actions .sc-btn { flex: 0 0 auto; min-height: 36px; padding: 0 10px; font-size: 13px; }
+  html body .sc-root .sc-v8-main > .sc-search { order: 1; margin: 10px 0 0; }
+  html body .sc-root .sc-v8-main > .sc-cats { order: 2; flex-wrap: nowrap; overflow-x: auto; margin: 10px 0 0; }
+  html body .sc-root .sc-v8-main > .sc-subcats { order: 2; }
+  html body .sc-root .sc-search input { flex: 1 1 auto !important; }
+  html body .sc-root .sc-search .sc-btn { flex: 0 0 auto; }
+  html body .sc-root .sc-v8-main > .sc-toolbar { order: 3; flex-wrap: nowrap !important; gap: 8px; }
+  html body .sc-root .sc-toolbar .sc-total { display: none; }
+  html body .sc-root .sc-toolbar .sc-sort { flex: 1 1 auto; justify-content: flex-end; }
+  html body .sc-root .sc-toolbar .sc-sort > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+html body .howdi-checkout-overlay, html body .howdi-order-success-overlay, html body .howdi-cart-shell .howdi-cart-scroll { scroll-padding-bottom: calc(var(--shop-dock-clear) + 16px); }

@@ -1,0 +1,416 @@
+/* MH1 · My HOWDI on the approved V8 palette (gallery slide 6: white / light blue / navy / cobalt + Inter).
+   Founder 08 Oct: the legacy green / orange headers in My HOWDI were never approved. This file restates colour and type
+   only, scoped to My HOWDI (account drawer .mh-hub/.mh-drawer, tab content .howdi-premium-profile-content, Role Center,
+   system-state chips). The frozen global header and floating dock are not selected anywhere in this file. */
+
+/* ---------- system states (slide 6 bottom row) ---------- */
+.howdi-mh-state { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--v8-line, #e1e8f4); border-radius: 14px; background: var(--v8-surface, #fff); box-shadow: var(--v8-shadow, 0 1px 2px rgba(13, 26, 58, .06)); font-family: var(--v8-font, Inter, system-ui, sans-serif); color: var(--v8-ink, #0d1a3a); }
+.howdi-mh-state-ic { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--v8-primary-soft, #e8efff); color: var(--v8-primary, #1f5af6); }
+.howdi-mh-state-ic.is-ok { background: #e7f6ee; color: #15803d; }
+.howdi-mh-state-t { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.howdi-mh-state-t b { font-size: 14px; font-weight: 700; }
+.howdi-mh-state-t small { font-size: 12px; color: var(--v8-muted, #5a6784); }
+.howdi-mh-state > button:not(.howdi-mh-state-x) { flex: 0 0 auto; height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--v8-primary, #1f5af6); color: #fff; font: 700 13px var(--v8-font, Inter, sans-serif); cursor: pointer; }
+.howdi-mh-state-x { flex: 0 0 auto; width: 32px; height: 32px; border: 0; background: none; color: var(--v8-muted, #5a6784); font-size: 20px; cursor: pointer; }
+.howdi-mh-state-toast { position: fixed; z-index: 2147483100; left: 50%; transform: translateX(-50%); top: calc(var(--howdi-header-bottom, 76px) + 10px); width: min(520px, calc(100vw - 24px)); }
+html body .howdi-premium-profile-content .howdi-mh-state small { font-size: 12px !important; color: var(--v8-muted, #5a6784) !important; }
+
+/* ---------- My HOWDI content surface ---------- */
+html body .howdi-app .howdi-premium-profile-content { background: var(--v8-bg, #f3f6fc) !important; font-family: var(--v8-font, Inter, system-ui, sans-serif); }
+html body .howdi-app .howdi-premium-profile-layout, html body .howdi-app .howdi-premium-profile { background: var(--v8-bg, #f3f6fc) !important; }
+/* legacy hero banners (dark green / teal / orange / gold gradients) become plain V8 cards */
+html body .howdi-premium-profile-content [style*="linear-gradient"] { background: var(--v8-surface, #fff) !important; color: var(--v8-ink, #0d1a3a) !important; border: 1px solid var(--v8-line, #e1e8f4) !important; box-shadow: none !important; }
+html body .howdi-premium-profile-content [style*="linear-gradient"] :is(h2, h3, h4, strong, b, div, span, p, small) { color: inherit !important; opacity: 1 !important; }
+html body .howdi-premium-profile-content [style*="linear-gradient"] :is(p, small) { color: var(--v8-muted, #5a6784) !important; }
+/* legacy green / gold / cream inline colours inside My HOWDI tabs */
+html body .howdi-premium-profile-content :is([style*="#0f766e"], [style*="#047857"], [style*="#065f46"], [style*="#166534"], [style*="#15803d"], [style*="#315f49"], [style*="#174b38"], [style*="#176b50"], [style*="#285f43"], [style*="#0f5132"], [style*="#14532d"]) { background-color: var(--v8-primary, #1f5af6) !important; border-color: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+html body .howdi-premium-profile-content :is([style*="color: \"#0f766e\""], [style*="color: \"#047857\""], [style*="color: \"#166534\""]) { background-color: transparent !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-premium-profile-content :is([style*="#dcfce7"], [style*="#ecfdf5"], [style*="#f0fdf4"], [style*="#bbf7d0"], [style*="#d1fae5"], [style*="#f5f8f6"], [style*="#fffaf0"], [style*="#fff7ed"], [style*="#fef3c7"], [style*="#fffbeb"]) { background-color: var(--v8-primary-soft, #e8efff) !important; border-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-premium-profile-content :is(h2, h3, h4) { font-family: var(--v8-font, Inter, system-ui, sans-serif) !important; }
+
+/* ---------- Role Center (layout stays until MH4; colours now V8) ---------- */
+html body .howdi-role-center .howdi-role-hero { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; }
+html body .howdi-role-center .howdi-role-hero small { color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-role-center .howdi-role-hero h3, html body .howdi-role-center .howdi-role-card-head h4 { color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-role-center :is(.howdi-role-hero p, .howdi-role-card p, .howdi-role-card footer small) { color: var(--v8-muted, #5a6784) !important; }
+html body .howdi-role-center .howdi-role-hero button { color: var(--v8-primary, #1f5af6) !important; border-color: var(--v8-line-2, #d3ddef) !important; }
+html body .howdi-role-center .howdi-role-card { border-color: var(--v8-line, #e1e8f4) !important; background: var(--v8-surface, #fff) !important; }
+html body .howdi-role-center .howdi-role-card.active { border-color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-role-center .howdi-role-card.pending { background: var(--v8-surface, #fff) !important; }
+html body .howdi-role-center .howdi-role-card button { background: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+html body .howdi-role-center .howdi-role-card button.secondary, html body .howdi-role-center .howdi-role-card button:disabled { background: var(--v8-bg-2, #eaf0fb) !important; color: var(--v8-ink-2, #22304f) !important; }
+html body .howdi-role-center .howdi-role-status { background: var(--v8-bg-2, #eaf0fb) !important; color: var(--v8-ink-2, #22304f) !important; }
+html body .howdi-role-center .howdi-role-status.active { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-role-center .howdi-role-status.pending { background: #fff4e5 !important; color: #8a4b00 !important; }
+html body .howdi-role-center .howdi-role-privacy { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-ink-2, #22304f) !important; }
+
+/* ---------- account drawer (My HOWDI hub menu) ---------- */
+html body .mh-hub, html body .mh-drawer { font-family: var(--v8-font, Inter, system-ui, sans-serif) !important; border-color: var(--v8-line, #e1e8f4) !important; }
+html body .mh-hub .mh-head { background: var(--v8-surface, #fff) !important; border-bottom-color: var(--v8-line, #e1e8f4) !important; }
+html body .mh-hub .mh-avatar, html body .mh-drawer .mh-avatar { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .mh-hub .mh-id strong { color: var(--v8-muted, #5a6784) !important; }
+html body .mh-hub .mh-id small { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body :is(.mh-hub, .mh-drawer) :is(.mh-edit, .mh-outline, .mh-card-actions button) { border-color: var(--v8-line-2, #d3ddef) !important; color: var(--v8-primary, #1f5af6) !important; background: var(--v8-surface, #fff) !important; }
+html body .mh-hub .mh-grid button { border-color: var(--v8-line, #e1e8f4) !important; background: var(--v8-surface, #fff) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .mh-hub .mh-grid button:hover { border-color: var(--v8-primary, #1f5af6) !important; background: var(--v8-bg, #f3f6fc) !important; }
+html body .mh-hub .mh-grid i { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .mh-hub .mh-links button { border-top-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .mh-hub .mh-foot { background: var(--v8-surface, #fff) !important; border-top-color: var(--v8-line, #e1e8f4) !important; }
+html body :is(.mh-hub, .mh-drawer) :is(.mh-label span, .mh-foot small, .mh-card small, .mh-links button em) { color: var(--v8-muted, #5a6784) !important; }
+html body .mh-drawer :is(.mh-drawer-head, .mh-drawer-close) { border-color: var(--v8-line, #e1e8f4) !important; }
+html body .mh-drawer .mh-profile-top small, html body .mh-drawer .mh-form label { color: var(--v8-ink-2, #22304f) !important; }
+html body .mh-drawer :is(.mh-form input, .mh-form select, .mh-username) { border-color: var(--v8-line-2, #d3ddef) !important; background: var(--v8-surface, #fff) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .mh-drawer :is(.mh-form input, .mh-form select):focus { border-color: var(--v8-primary, #1f5af6) !important; box-shadow: 0 0 0 3px rgba(31, 90, 246, .12) !important; }
+html body .mh-drawer .mh-username span { color: var(--v8-primary, #1f5af6) !important; }
+html body .mh-drawer .mh-save { background: var(--v8-primary, #1f5af6) !important; }
+html body :is(.mh-hub, .mh-drawer) .mh-notice { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-ink-2, #22304f) !important; }
+html body .mh-drawer .mh-card { border-color: var(--v8-line, #e1e8f4) !important; background: var(--v8-surface, #fff) !important; }
+
+/* ---------- legacy inline colours inside My HOWDI tabs (generated from the tab source by hue: green, gold, cream, brown).
+   Browsers serialise inline colours as rgb(), so selectors use that form. Border first, then fills, then text. ---------- */
+html body .howdi-premium-profile-content [style*="rgb(4, 120, 87)"],
+html body .howdi-premium-profile-content [style*="rgb(5, 150, 105)"],
+html body .howdi-premium-profile-content [style*="rgb(6, 78, 59)"],
+html body .howdi-premium-profile-content [style*="rgb(16, 37, 27)"],
+html body .howdi-premium-profile-content [style*="rgb(16, 185, 129)"],
+html body .howdi-premium-profile-content [style*="rgb(20, 184, 166)"],
+html body .howdi-premium-profile-content [style*="rgb(21, 128, 61)"],
+html body .howdi-premium-profile-content [style*="rgb(22, 101, 52)"],
+html body .howdi-premium-profile-content [style*="rgb(23, 58, 42)"],
+html body .howdi-premium-profile-content [style*="rgb(34, 197, 94)"],
+html body .howdi-premium-profile-content [style*="rgb(36, 77, 59)"],
+html body .howdi-premium-profile-content [style*="rgb(54, 89, 71)"],
+html body .howdi-premium-profile-content [style*="rgb(92, 127, 105)"],
+html body .howdi-premium-profile-content [style*="rgb(111, 155, 126)"],
+html body .howdi-premium-profile-content [style*="rgb(120, 53, 15)"],
+html body .howdi-premium-profile-content [style*="rgb(124, 45, 18)"],
+html body .howdi-premium-profile-content [style*="rgb(124, 90, 32)"],
+html body .howdi-premium-profile-content [style*="rgb(138, 100, 31)"],
+html body .howdi-premium-profile-content [style*="rgb(139, 106, 45)"],
+html body .howdi-premium-profile-content [style*="rgb(146, 64, 14)"],
+html body .howdi-premium-profile-content [style*="rgb(153, 246, 228)"],
+html body .howdi-premium-profile-content [style*="rgb(154, 52, 18)"],
+html body .howdi-premium-profile-content [style*="rgb(154, 107, 37)"],
+html body .howdi-premium-profile-content [style*="rgb(161, 98, 7)"],
+html body .howdi-premium-profile-content [style*="rgb(167, 243, 208)"],
+html body .howdi-premium-profile-content [style*="rgb(180, 83, 9)"],
+html body .howdi-premium-profile-content [style*="rgb(183, 205, 191)"],
+html body .howdi-premium-profile-content [style*="rgb(187, 247, 208)"],
+html body .howdi-premium-profile-content [style*="rgb(202, 138, 4)"],
+html body .howdi-premium-profile-content [style*="rgb(204, 251, 241)"],
+html body .howdi-premium-profile-content [style*="rgb(209, 250, 229)"],
+html body .howdi-premium-profile-content [style*="rgb(219, 227, 220)"],
+html body .howdi-premium-profile-content [style*="rgb(219, 231, 222)"],
+html body .howdi-premium-profile-content [style*="rgb(220, 252, 231)"],
+html body .howdi-premium-profile-content [style*="rgb(231, 242, 235)"],
+html body .howdi-premium-profile-content [style*="rgb(232, 240, 234)"],
+html body .howdi-premium-profile-content [style*="rgb(234, 223, 190)"],
+html body .howdi-premium-profile-content [style*="rgb(234, 241, 236)"],
+html body .howdi-premium-profile-content [style*="rgb(236, 253, 243)"],
+html body .howdi-premium-profile-content [style*="rgb(236, 253, 245)"],
+html body .howdi-premium-profile-content [style*="rgb(237, 242, 239)"],
+html body .howdi-premium-profile-content [style*="rgb(237, 245, 239)"],
+html body .howdi-premium-profile-content [style*="rgb(238, 245, 240)"],
+html body .howdi-premium-profile-content [style*="rgb(240, 253, 250)"],
+html body .howdi-premium-profile-content [style*="rgb(241, 247, 242)"],
+html body .howdi-premium-profile-content [style*="rgb(245, 158, 11)"],
+html body .howdi-premium-profile-content [style*="rgb(245, 241, 232)"],
+html body .howdi-premium-profile-content [style*="rgb(245, 248, 246)"],
+html body .howdi-premium-profile-content [style*="rgb(248, 250, 248)"],
+html body .howdi-premium-profile-content [style*="rgb(251, 253, 252)"],
+html body .howdi-premium-profile-content [style*="rgb(252, 211, 77)"],
+html body .howdi-premium-profile-content [style*="rgb(253, 230, 138)"],
+html body .howdi-premium-profile-content [style*="rgb(254, 215, 170)"],
+html body .howdi-premium-profile-content [style*="rgb(254, 243, 199)"],
+html body .howdi-premium-profile-content [style*="rgb(255, 237, 213)"],
+html body .howdi-premium-profile-content [style*="rgb(255, 247, 237)"],
+html body .howdi-premium-profile-content [style*="rgb(255, 250, 240)"],
+html body .howdi-premium-profile-content [style*="rgb(255, 251, 235)"],
+html body .howdi-premium-profile-content [style*="rgb(255, 253, 247)"] { border-color: var(--v8-line, #e1e8f4) !important; }
+html body .howdi-premium-profile-content [style*="background: rgb(167, 243, 208)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(167, 243, 208)"],
+html body .howdi-premium-profile-content [style*="background: rgb(187, 247, 208)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(187, 247, 208)"],
+html body .howdi-premium-profile-content [style*="background: rgb(204, 251, 241)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(204, 251, 241)"],
+html body .howdi-premium-profile-content [style*="background: rgb(209, 250, 229)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(209, 250, 229)"],
+html body .howdi-premium-profile-content [style*="background: rgb(219, 227, 220)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(219, 227, 220)"],
+html body .howdi-premium-profile-content [style*="background: rgb(219, 231, 222)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(219, 231, 222)"],
+html body .howdi-premium-profile-content [style*="background: rgb(220, 252, 231)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(220, 252, 231)"],
+html body .howdi-premium-profile-content [style*="background: rgb(231, 242, 235)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(231, 242, 235)"],
+html body .howdi-premium-profile-content [style*="background: rgb(232, 240, 234)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(232, 240, 234)"],
+html body .howdi-premium-profile-content [style*="background: rgb(234, 223, 190)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(234, 223, 190)"],
+html body .howdi-premium-profile-content [style*="background: rgb(234, 241, 236)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(234, 241, 236)"],
+html body .howdi-premium-profile-content [style*="background: rgb(236, 253, 243)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(236, 253, 243)"],
+html body .howdi-premium-profile-content [style*="background: rgb(236, 253, 245)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(236, 253, 245)"],
+html body .howdi-premium-profile-content [style*="background: rgb(237, 242, 239)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(237, 242, 239)"],
+html body .howdi-premium-profile-content [style*="background: rgb(237, 245, 239)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(237, 245, 239)"],
+html body .howdi-premium-profile-content [style*="background: rgb(238, 245, 240)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(238, 245, 240)"],
+html body .howdi-premium-profile-content [style*="background: rgb(240, 253, 250)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(240, 253, 250)"],
+html body .howdi-premium-profile-content [style*="background: rgb(241, 247, 242)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(241, 247, 242)"],
+html body .howdi-premium-profile-content [style*="background: rgb(245, 241, 232)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(245, 241, 232)"],
+html body .howdi-premium-profile-content [style*="background: rgb(245, 248, 246)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(245, 248, 246)"],
+html body .howdi-premium-profile-content [style*="background: rgb(248, 250, 248)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(248, 250, 248)"],
+html body .howdi-premium-profile-content [style*="background: rgb(251, 253, 252)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(251, 253, 252)"],
+html body .howdi-premium-profile-content [style*="background: rgb(254, 215, 170)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(254, 215, 170)"],
+html body .howdi-premium-profile-content [style*="background: rgb(254, 243, 199)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(254, 243, 199)"],
+html body .howdi-premium-profile-content [style*="background: rgb(255, 237, 213)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(255, 237, 213)"],
+html body .howdi-premium-profile-content [style*="background: rgb(255, 247, 237)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(255, 247, 237)"],
+html body .howdi-premium-profile-content [style*="background: rgb(255, 250, 240)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(255, 250, 240)"],
+html body .howdi-premium-profile-content [style*="background: rgb(255, 251, 235)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(255, 251, 235)"],
+html body .howdi-premium-profile-content [style*="background: rgb(255, 253, 247)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(255, 253, 247)"] { background-color: var(--v8-primary-soft, #e8efff) !important; }
+html body .howdi-premium-profile-content [style*="background: rgb(4, 120, 87)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(4, 120, 87)"],
+html body .howdi-premium-profile-content [style*="background: rgb(5, 150, 105)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(5, 150, 105)"],
+html body .howdi-premium-profile-content [style*="background: rgb(6, 78, 59)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(6, 78, 59)"],
+html body .howdi-premium-profile-content [style*="background: rgb(16, 37, 27)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(16, 37, 27)"],
+html body .howdi-premium-profile-content [style*="background: rgb(16, 185, 129)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(16, 185, 129)"],
+html body .howdi-premium-profile-content [style*="background: rgb(20, 184, 166)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(20, 184, 166)"],
+html body .howdi-premium-profile-content [style*="background: rgb(21, 128, 61)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(21, 128, 61)"],
+html body .howdi-premium-profile-content [style*="background: rgb(22, 101, 52)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(22, 101, 52)"],
+html body .howdi-premium-profile-content [style*="background: rgb(23, 58, 42)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(23, 58, 42)"],
+html body .howdi-premium-profile-content [style*="background: rgb(34, 197, 94)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(34, 197, 94)"],
+html body .howdi-premium-profile-content [style*="background: rgb(36, 77, 59)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(36, 77, 59)"],
+html body .howdi-premium-profile-content [style*="background: rgb(54, 89, 71)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(54, 89, 71)"],
+html body .howdi-premium-profile-content [style*="background: rgb(92, 127, 105)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(92, 127, 105)"],
+html body .howdi-premium-profile-content [style*="background: rgb(111, 155, 126)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(111, 155, 126)"],
+html body .howdi-premium-profile-content [style*="background: rgb(120, 53, 15)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(120, 53, 15)"],
+html body .howdi-premium-profile-content [style*="background: rgb(124, 45, 18)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(124, 45, 18)"],
+html body .howdi-premium-profile-content [style*="background: rgb(124, 90, 32)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(124, 90, 32)"],
+html body .howdi-premium-profile-content [style*="background: rgb(138, 100, 31)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(138, 100, 31)"],
+html body .howdi-premium-profile-content [style*="background: rgb(139, 106, 45)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(139, 106, 45)"],
+html body .howdi-premium-profile-content [style*="background: rgb(146, 64, 14)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(146, 64, 14)"],
+html body .howdi-premium-profile-content [style*="background: rgb(153, 246, 228)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(153, 246, 228)"],
+html body .howdi-premium-profile-content [style*="background: rgb(154, 52, 18)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(154, 52, 18)"],
+html body .howdi-premium-profile-content [style*="background: rgb(154, 107, 37)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(154, 107, 37)"],
+html body .howdi-premium-profile-content [style*="background: rgb(161, 98, 7)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(161, 98, 7)"],
+html body .howdi-premium-profile-content [style*="background: rgb(180, 83, 9)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(180, 83, 9)"],
+html body .howdi-premium-profile-content [style*="background: rgb(183, 205, 191)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(183, 205, 191)"],
+html body .howdi-premium-profile-content [style*="background: rgb(202, 138, 4)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(202, 138, 4)"],
+html body .howdi-premium-profile-content [style*="background: rgb(245, 158, 11)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(245, 158, 11)"],
+html body .howdi-premium-profile-content [style*="background: rgb(252, 211, 77)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(252, 211, 77)"],
+html body .howdi-premium-profile-content [style*="background: rgb(253, 230, 138)"],
+html body .howdi-premium-profile-content [style*="background-color: rgb(253, 230, 138)"] { background-color: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+html body .howdi-premium-profile-content [style^="color: rgb(4, 120, 87)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(4, 120, 87)"],
+html body .howdi-premium-profile-content [style^="color: rgb(5, 150, 105)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(5, 150, 105)"],
+html body .howdi-premium-profile-content [style^="color: rgb(6, 78, 59)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(6, 78, 59)"],
+html body .howdi-premium-profile-content [style^="color: rgb(16, 37, 27)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(16, 37, 27)"],
+html body .howdi-premium-profile-content [style^="color: rgb(16, 185, 129)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(16, 185, 129)"],
+html body .howdi-premium-profile-content [style^="color: rgb(20, 184, 166)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(20, 184, 166)"],
+html body .howdi-premium-profile-content [style^="color: rgb(21, 128, 61)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(21, 128, 61)"],
+html body .howdi-premium-profile-content [style^="color: rgb(22, 101, 52)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(22, 101, 52)"],
+html body .howdi-premium-profile-content [style^="color: rgb(23, 58, 42)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(23, 58, 42)"],
+html body .howdi-premium-profile-content [style^="color: rgb(34, 197, 94)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(34, 197, 94)"],
+html body .howdi-premium-profile-content [style^="color: rgb(36, 77, 59)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(36, 77, 59)"],
+html body .howdi-premium-profile-content [style^="color: rgb(54, 89, 71)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(54, 89, 71)"],
+html body .howdi-premium-profile-content [style^="color: rgb(92, 127, 105)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(92, 127, 105)"],
+html body .howdi-premium-profile-content [style^="color: rgb(111, 155, 126)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(111, 155, 126)"],
+html body .howdi-premium-profile-content [style^="color: rgb(120, 53, 15)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(120, 53, 15)"],
+html body .howdi-premium-profile-content [style^="color: rgb(124, 45, 18)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(124, 45, 18)"],
+html body .howdi-premium-profile-content [style^="color: rgb(124, 90, 32)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(124, 90, 32)"],
+html body .howdi-premium-profile-content [style^="color: rgb(138, 100, 31)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(138, 100, 31)"],
+html body .howdi-premium-profile-content [style^="color: rgb(139, 106, 45)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(139, 106, 45)"],
+html body .howdi-premium-profile-content [style^="color: rgb(146, 64, 14)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(146, 64, 14)"],
+html body .howdi-premium-profile-content [style^="color: rgb(153, 246, 228)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(153, 246, 228)"],
+html body .howdi-premium-profile-content [style^="color: rgb(154, 52, 18)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(154, 52, 18)"],
+html body .howdi-premium-profile-content [style^="color: rgb(154, 107, 37)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(154, 107, 37)"],
+html body .howdi-premium-profile-content [style^="color: rgb(161, 98, 7)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(161, 98, 7)"],
+html body .howdi-premium-profile-content [style^="color: rgb(180, 83, 9)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(180, 83, 9)"],
+html body .howdi-premium-profile-content [style^="color: rgb(183, 205, 191)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(183, 205, 191)"],
+html body .howdi-premium-profile-content [style^="color: rgb(202, 138, 4)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(202, 138, 4)"],
+html body .howdi-premium-profile-content [style^="color: rgb(245, 158, 11)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(245, 158, 11)"],
+html body .howdi-premium-profile-content [style^="color: rgb(252, 211, 77)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(252, 211, 77)"],
+html body .howdi-premium-profile-content [style^="color: rgb(253, 230, 138)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(253, 230, 138)"] { color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-premium-profile-content [style^="color: rgb(167, 243, 208)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(167, 243, 208)"],
+html body .howdi-premium-profile-content [style^="color: rgb(187, 247, 208)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(187, 247, 208)"],
+html body .howdi-premium-profile-content [style^="color: rgb(204, 251, 241)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(204, 251, 241)"],
+html body .howdi-premium-profile-content [style^="color: rgb(209, 250, 229)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(209, 250, 229)"],
+html body .howdi-premium-profile-content [style^="color: rgb(219, 227, 220)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(219, 227, 220)"],
+html body .howdi-premium-profile-content [style^="color: rgb(219, 231, 222)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(219, 231, 222)"],
+html body .howdi-premium-profile-content [style^="color: rgb(220, 252, 231)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(220, 252, 231)"],
+html body .howdi-premium-profile-content [style^="color: rgb(231, 242, 235)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(231, 242, 235)"],
+html body .howdi-premium-profile-content [style^="color: rgb(232, 240, 234)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(232, 240, 234)"],
+html body .howdi-premium-profile-content [style^="color: rgb(234, 223, 190)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(234, 223, 190)"],
+html body .howdi-premium-profile-content [style^="color: rgb(234, 241, 236)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(234, 241, 236)"],
+html body .howdi-premium-profile-content [style^="color: rgb(236, 253, 243)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(236, 253, 243)"],
+html body .howdi-premium-profile-content [style^="color: rgb(236, 253, 245)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(236, 253, 245)"],
+html body .howdi-premium-profile-content [style^="color: rgb(237, 242, 239)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(237, 242, 239)"],
+html body .howdi-premium-profile-content [style^="color: rgb(237, 245, 239)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(237, 245, 239)"],
+html body .howdi-premium-profile-content [style^="color: rgb(238, 245, 240)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(238, 245, 240)"],
+html body .howdi-premium-profile-content [style^="color: rgb(240, 253, 250)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(240, 253, 250)"],
+html body .howdi-premium-profile-content [style^="color: rgb(241, 247, 242)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(241, 247, 242)"],
+html body .howdi-premium-profile-content [style^="color: rgb(245, 241, 232)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(245, 241, 232)"],
+html body .howdi-premium-profile-content [style^="color: rgb(245, 248, 246)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(245, 248, 246)"],
+html body .howdi-premium-profile-content [style^="color: rgb(248, 250, 248)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(248, 250, 248)"],
+html body .howdi-premium-profile-content [style^="color: rgb(251, 253, 252)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(251, 253, 252)"],
+html body .howdi-premium-profile-content [style^="color: rgb(254, 215, 170)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(254, 215, 170)"],
+html body .howdi-premium-profile-content [style^="color: rgb(254, 243, 199)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(254, 243, 199)"],
+html body .howdi-premium-profile-content [style^="color: rgb(255, 237, 213)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(255, 237, 213)"],
+html body .howdi-premium-profile-content [style^="color: rgb(255, 247, 237)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(255, 247, 237)"],
+html body .howdi-premium-profile-content [style^="color: rgb(255, 250, 240)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(255, 250, 240)"],
+html body .howdi-premium-profile-content [style^="color: rgb(255, 251, 235)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(255, 251, 235)"],
+html body .howdi-premium-profile-content [style^="color: rgb(255, 253, 247)"],
+html body .howdi-premium-profile-content [style*=" color: rgb(255, 253, 247)"] { color: var(--v8-muted, #5a6784) !important; }
+
+/* ---------- class-based legacy rules in App.css that reach My HOWDI ---------- */
+/* the slide-6 panel header is now the first block of every tab: legacy "first child is a hero" rules must not paint it */
+html body .howdi-app .howdi-premium-profile-content > .howdi-mh-panel-head { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content > .howdi-mh-panel-head h2 { color: var(--v8-ink, #0d1a3a) !important; letter-spacing: 0 !important; }
+html body .howdi-app .howdi-premium-profile-content > .howdi-mh-panel-head .howdi-mh-panel-back { color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content > .howdi-mh-panel-head .howdi-mh-panel-action { color: var(--v8-primary, #1f5af6) !important; }
+/* headings: navy, never the legacy dark green */
+html body .howdi-app .howdi-premium-profile-content :is(h1, h2, h3, h4, h5) { color: var(--v8-ink, #0d1a3a) !important; }
+/* legacy hero blocks (class based) */
+html body .howdi-app .howdi-premium-profile-content :is(.howdi-settings-hero, .howdi-workspace-hero-copy, .howdi-section-heading-row, .howdi-focused-hero, .howdi-workspace-hero) { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; box-shadow: none !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app :is(.howdi-tab-wallet, .howdi-tab-rewards, .howdi-tab-cashback) > div:not(.howdi-mh-panel-head) { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; }
+html body .howdi-app :is(.howdi-tab-wallet, .howdi-tab-rewards, .howdi-tab-cashback) > div:not(.howdi-mh-panel-head) * { color: inherit; }
+/* text that legacy rules paint dark green (strong / b / summary / workspace titles) */
+html body .howdi-app .howdi-premium-profile-content :is(strong, b, summary, dt):not(button *):not(button) { color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content :is(.howdi-workspace-hero-copy small, .howdi-settings-kicker, [class*="kicker"]) { color: var(--v8-primary, #1f5af6) !important; }
+/* buttons painted by legacy class rules */
+html body .howdi-app .howdi-premium-profile-content :is(.howdi-section-heading-row button, .howdi-workspace-empty button, .howdi-settings-primary, .howdi-settings-save, .howdi-mini-cart-open, button.primary) { background: var(--v8-primary, #1f5af6) !important; border-color: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+html body .howdi-app .howdi-premium-profile-content :is(.howdi-section-heading-row button, .howdi-workspace-empty button, .howdi-settings-primary, .howdi-settings-save) * { color: #fff !important; }
+html body .howdi-app .howdi-premium-profile-content .howdi-settings-secondary { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line-2, #d3ddef) !important; color: var(--v8-primary, #1f5af6) !important; }
+/* shopping home summary tiles and workspace cards */
+html body .howdi-app .howdi-premium-profile-content :is([class*="howdi-shopping"], [class*="howdi-workspace"]) :is(button, article, div, span) { border-color: var(--v8-line, #e1e8f4) !important; }
+html body .howdi-app .howdi-premium-profile-content :is([class*="howdi-shopping"], [class*="howdi-workspace"]) button:not(.howdi-mh-panel-back):not(.howdi-mh-panel-action) { background: var(--v8-surface, #fff) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content :is([class*="howdi-shopping"], [class*="howdi-workspace"]) button span { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .howdi-premium-profile-content :is([class*="howdi-shopping"], [class*="howdi-workspace"]) :is(.howdi-section-heading-row button, .howdi-workspace-empty button) { background: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+/* settings page (layout unchanged; MH3 rebuilds it as the slide-6 list) */
+html body .howdi-app .howdi-premium-profile-content :is(.howdi-settings-toggle-list, .howdi-settings-toggle-row, .howdi-settings-profile-row, .howdi-settings-footer, .howdi-settings-helptext, .howdi-settings-card, .howdi-settings-panel) { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; }
+html body .howdi-app .howdi-premium-profile-content .howdi-settings-icon { background: var(--v8-primary-soft, #e8efff) !important; border-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .howdi-premium-profile-content :is(input, select, textarea) { border-color: var(--v8-line-2, #d3ddef) !important; background-color: var(--v8-surface, #fff) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content :is(input, select, textarea):focus { border-color: var(--v8-primary, #1f5af6) !important; outline: 2px solid var(--v8-primary, #1f5af6); outline-offset: 1px; }
+html body .howdi-app .howdi-premium-profile-content input[type="checkbox"] { accent-color: var(--v8-primary, #1f5af6); }
+/* settings shortcuts / avatar / link buttons, shopping summary counts, bold sub-titles */
+html body .howdi-app .howdi-premium-profile-content .howdi-settings-avatar { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .howdi-premium-profile-content [class*="howdi-settings"] button:not(.howdi-settings-primary):not(.howdi-settings-save):not(.howdi-settings-secondary) { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .howdi-premium-profile-content [class*="howdi-settings"] button strong { color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content [class*="howdi-settings"] button > span:first-child { background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .howdi-premium-profile-content [class*="howdi-shopping"] button strong { color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content [class*="howdi-shopping"] button b { color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .howdi-premium-profile-content [class*="howdi-shopping"] span:is(.selected, .checked, [aria-hidden]) { background-color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .howdi-premium-profile-content div[style*="font-weight: 900"] { color: var(--v8-ink, #0d1a3a) !important; }
+html body .mh-hub :is(b, strong), html body .mh-drawer :is(b, strong, h3) { color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .howdi-premium-profile-content .howdi-shopping-business-note div > span:first-child { background-color: var(--v8-primary, #1f5af6) !important; color: #fff !important; border-color: var(--v8-primary, #1f5af6) !important; }
+html body .mh-hub .hf-action-label { color: var(--v8-ink, #0d1a3a) !important; }
+html body .mh-hub .hf-action-hint { color: var(--v8-muted, #5a6784) !important; }
+/* slide-6 panel header type is fixed regardless of legacy h2 sizing; the back chevron stays navy */
+html body .howdi-app .howdi-premium-profile-content > .howdi-mh-panel-head h2 { font: 700 17px/1.2 var(--v8-font, Inter, system-ui, sans-serif) !important; letter-spacing: 0 !important; margin: 0 !important; }
+html body .howdi-app .howdi-premium-profile-content > .howdi-mh-panel-head :is(.howdi-mh-panel-back, .howdi-mh-panel-back *) { color: var(--v8-ink, #0d1a3a) !important; opacity: 1 !important; }
+@media (min-width: 1100px) { html body .howdi-app .howdi-premium-profile-content > .howdi-mh-panel-head h2 { font-size: 22px !important; font-weight: 800 !important; } }
+/* Usability (pre-existing): on phones / tablets the address form's Save and Cancel sat under the floating dock. The
+   overlay clears the dock (same clearance as the Shop and HPay sheets); the dock itself is unchanged. */
+@media (max-width: 1279px) { html body .howdi-mh-address-modal { padding-bottom: calc(var(--shop-dock-clear, 128px) + 8px) !important; } }

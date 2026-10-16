@@ -1,0 +1,105 @@
+/* HOWDI global search results — approved V8 proof, gallery slide 4 ("Desktop — Global search / Ask HOWDI results",
+   "Mobile 2 — Search / Ask HOWDI"). Visual only: data comes from the FB-1 backend adapter unchanged.
+   Blue/white V8 tokens; underline tabs; one results card with pillar sections, "See all →" and a View action per row;
+   a side column for notes on desktop. */
+.k5b-results-page{position:fixed;top:var(--howdi-header-bottom,80px);left:0;right:0;bottom:0;z-index:7000;overflow-y:auto;overscroll-behavior:contain;
+  background:var(--v8-bg,#f3f6fc);color:var(--v8-ink,#0d1a3a);font-family:var(--v8-font,Inter,system-ui,sans-serif)}
+.k5b-results-inner{max-width:1180px;margin:0 auto;padding:24px 24px 130px;box-sizing:border-box}
+.k5b-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.k5b-results-page h2.k5b-sr:focus{outline:none}
+
+/* search bar: field with magnifier + clear, Ask HOWDI beside it (disabled: voice not available) */
+.k5b-results-bar{display:flex;align-items:center;gap:12px}
+.k5b-results-back{flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;color:var(--v8-ink,#0d1a3a);cursor:pointer}
+.k5b-results-back:hover,.k5b-results-back:focus-visible{background:var(--v8-primary-soft,#e8efff);outline:none}
+.k5b-results-form{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:52px;padding:0 14px 0 18px;box-sizing:border-box;
+  background:#fff;border:1px solid var(--v8-line,#e1e8f4);border-radius:16px;box-shadow:0 1px 2px rgba(13,26,58,.05);color:var(--v8-muted,#5b6782)}
+.k5b-results-form:focus-within{border-color:var(--v8-primary,#1f5af6);box-shadow:0 0 0 3px rgba(31,90,246,.14)}
+.k5b-results-form input{flex:1;min-width:0;height:100%;border:0;outline:none;background:transparent;color:var(--v8-ink,#0d1a3a);font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.k5b-results-form input::-webkit-search-cancel-button{display:none}
+.k5b-results-clear{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--v8-ink-2,#22304f);cursor:pointer}
+.k5b-results-clear:hover,.k5b-results-clear:focus-visible{background:var(--v8-bg,#f3f6fc);outline:none}
+.k5b-results-voice{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;height:52px;padding:0 18px;border:1px solid var(--v8-line,#e1e8f4);border-radius:16px;
+  background:var(--v8-primary-soft,#e8efff);color:var(--v8-primary,#1f5af6);font:inherit;font-size:15px;font-weight:600}
+.k5b-results-voice:disabled{opacity:.55;cursor:not-allowed}
+
+/* underline tabs */
+.k5b-results-tabs{display:flex;gap:28px;margin-top:14px;padding:0 6px;border-bottom:1px solid var(--v8-line,#e1e8f4);overflow-x:auto;scrollbar-width:none}
+.k5b-results-tabs::-webkit-scrollbar{display:none}
+.k5b-results-tabs button{position:relative;flex:0 0 auto;padding:12px 2px 13px;border:0;background:none;color:var(--v8-muted,#5b6782);font:inherit;font-size:15px;font-weight:500;white-space:nowrap;cursor:pointer}
+.k5b-results-tabs button.active{color:var(--v8-primary,#1f5af6);font-weight:600}
+.k5b-results-tabs button.active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--v8-primary,#1f5af6)}
+.k5b-results-tabs button:focus-visible{outline:2px solid var(--v8-primary,#1f5af6);outline-offset:2px;border-radius:6px}
+
+/* layout: results card + side column (desktop) */
+.k5b-results-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"body aside";gap:20px;margin-top:20px;align-items:start}
+.k5b-results-body{grid-area:body;min-width:0}
+.k5b-results-aside{grid-area:aside;display:grid;gap:16px;align-content:start}
+.k5b-results-aside:empty{display:none}
+
+.k5b-results-list{background:#fff;border:1px solid var(--v8-line,#e1e8f4);border-radius:18px;box-shadow:0 1px 2px rgba(13,26,58,.05);padding:6px 22px}
+.k5b-results-family{padding:16px 0 10px}
+.k5b-results-family+.k5b-results-family{border-top:1px solid var(--v8-line,#e1e8f4)}
+.k5b-results-family header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.k5b-results-family h3{margin:0;font-size:18px;font-weight:700;color:var(--v8-ink,#0d1a3a)}
+.k5b-see-all{border:0;background:none;padding:6px 2px;color:var(--v8-primary,#1f5af6);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.k5b-see-all:hover{text-decoration:underline}
+.k5b-results-card{width:100%;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px 0;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:12px}
+.k5b-results-card:focus-visible{outline:2px solid var(--v8-primary,#1f5af6);outline-offset:2px}
+.k5b-results-card:hover .k5b-row-action{background:var(--v8-primary-soft-2,#d9e5ff)}
+.k5b-thumb{width:64px;height:64px;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:var(--v8-primary-soft,#e8efff);color:var(--v8-primary,#1f5af6)}
+.k5b-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.k5b-results-card[data-family="people"] .k5b-thumb,.k5b-results-card[data-family="creators"] .k5b-thumb{border-radius:50%}
+.k5b-thumb-initials{font-size:20px;font-weight:700;letter-spacing:.02em}
+.k5b-search-copy{display:grid;gap:3px;min-width:0}
+.k5b-search-copy strong{font-size:16px;font-weight:600;color:var(--v8-ink,#0d1a3a);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k5b-search-copy small,.k5b-search-copy em{font-style:normal;font-size:14px;color:var(--v8-muted,#5b6782);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k5b-row-action{min-width:84px;padding:11px 18px;border-radius:12px;background:var(--v8-primary-soft,#e8efff);color:var(--v8-primary,#1f5af6);font-size:15px;font-weight:600;text-align:center}
+
+/* state cards (no results / unsupported / unavailable / loading) — slide 4 "No results state" */
+.k5b-results-state{display:flex;flex-direction:column;align-items:center;gap:8px;padding:40px 24px;text-align:center;background:#fff;border:1px solid var(--v8-line,#e1e8f4);
+  border-radius:18px;box-shadow:0 1px 2px rgba(13,26,58,.05);color:var(--v8-muted,#5b6782);font-size:15px}
+.k5b-results-state strong{color:var(--v8-ink,#0d1a3a);font-size:19px;font-weight:700}
+.k5b-state-icon{color:var(--v8-ink-2,#22304f);display:grid;place-items:center;min-height:36px}
+.k5b-state-action,.k5b-results-more button,.k5b-results-note button{margin-top:8px;min-height:44px;padding:0 22px;border:1px solid var(--v8-primary-soft-2,#d9e5ff);border-radius:12px;
+  background:var(--v8-primary-soft,#e8efff);color:var(--v8-primary,#1f5af6);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.k5b-results-state .k5b-search-spinner{width:26px;height:26px;border-color:var(--v8-primary-soft,#e8efff);border-top-color:var(--v8-primary,#1f5af6)}
+
+/* side-column notes (unsupported categories / partly unavailable) */
+.k5b-results-note{display:grid;justify-items:center;gap:6px;padding:22px 20px;text-align:center;background:#fff;border:1px solid var(--v8-line,#e1e8f4);border-radius:18px;
+  box-shadow:0 1px 2px rgba(13,26,58,.05);color:var(--v8-muted,#5b6782);font-size:14px;line-height:1.45}
+.k5b-results-note svg{color:var(--v8-ink-2,#22304f)}
+.k5b-results-note strong{color:var(--v8-ink,#0d1a3a);font-size:16px}
+.k5b-results-note.is-warn svg{color:#b45309}
+
+.k5b-results-more{display:flex;justify-content:center;margin-top:18px}
+.k5b-results-more button:disabled{opacity:.6;cursor:default}
+
+/* tablet: one column, notes above the results */
+@media (max-width:1023px){
+  .k5b-results-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"aside" "body";gap:14px}
+  .k5b-results-note{grid-template-columns:auto minmax(0,1fr);justify-items:start;text-align:left;column-gap:12px;padding:14px 16px}
+  .k5b-results-note svg{grid-row:span 2}
+  .k5b-results-note button{grid-column:2;justify-self:start;margin-top:4px;min-height:36px}
+}
+/* phone (slide 4 "Mobile 2"): full-screen search with back arrow; the HOWDI header is covered, the floating dock stays on top */
+@media (max-width:767px){
+  .k5b-results-page{top:0;z-index:9500}
+  .k5b-results-inner{padding:14px 16px 140px}
+  .k5b-results-bar{gap:8px}
+  .k5b-results-back{flex-basis:40px;width:40px;margin-left:-6px}
+  .k5b-results-form{height:48px;padding:0 10px 0 14px;border-radius:24px}
+  .k5b-results-voice{width:48px;height:48px;padding:0;justify-content:center;border-radius:50%;background:#fff}
+  .k5b-results-voice span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .k5b-results-tabs{gap:22px;padding:0}
+  .k5b-results-list{padding:2px 16px;border-radius:16px}
+  .k5b-results-card{grid-template-columns:56px minmax(0,1fr) auto;gap:12px}
+  .k5b-thumb{width:56px;height:56px}
+  .k5b-row-action{min-width:0;padding:10px 16px}
+  .k5b-results-family h3{font-size:17px}
+  .k5b-search-copy strong,.k5b-search-copy small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  .k5b-search-copy em{display:none}
+}
+/* the pillar section strip belongs to the page underneath; it is hidden while the search page covers it (board: no strip) */
+html body:has(.k5b-results-page) .howdi-app .header .howdi-mobile-subnav[class]{display:none!important}
+@media (prefers-reduced-motion:reduce){.k5b-results-state .k5b-search-spinner{animation:none}}

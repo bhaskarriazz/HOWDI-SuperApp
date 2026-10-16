@@ -1,0 +1,24 @@
+/* Integrated V8 pillar pages (Works / Learn / Move) inside the GOVERNED shell.
+   On the V8 line `.v8-page` is a fixed panel beside that line's own rail and under its own header. Here it is placed the
+   way every governed pillar workspace is (App.css .howdi-os-workspace): a full-width scrolling panel directly under the
+   governed header (its measured bottom, --howdi-header-bottom), with the same floating-dock clearance the governed Connect
+   and Learn pages use (howdi-shell-v2.css: 128px). The governed header and the frozen HOWDI floating dock are not touched by
+   this file — every selector is scoped to the V8 page. */
+:root { --v8-rail: 0px; --v8-header-h: var(--howdi-header-bottom, var(--howdi-global-header-h, 76px)); --v8-bottom: 128px; }
+
+html body .howdi-app .v8-page {
+  position: fixed; left: 0; right: 0; top: var(--howdi-header-bottom, var(--howdi-global-header-h, 76px)); bottom: 0; z-index: 800;
+  overflow-y: auto; overscroll-behavior: contain; background: var(--v8-bg, #f3f6fc); box-sizing: border-box;
+  padding: 24px max(24px, calc((100% - 1240px) / 2)) 128px; font-family: var(--v8-font); color: var(--v8-ink);
+}
+@media (max-width: 760px) { html body .howdi-app .v8-page { padding: 16px 16px 128px; } }
+html body .howdi-app .v8-page .v8-page-inner { padding: 0; }
+/* The page is a fixed-height scrolling panel: its sections keep their natural height (otherwise a horizontally scrolling
+   tab row collapses to 1px on phones), and the panel spans the content area (the module's own max-width applies to the
+   content via padding above, not to the panel). */
+html body .howdi-app .v8-page { max-width: none; margin: 0; grid-auto-rows: max-content; align-content: start; }
+html body .howdi-app .v8-page > * { flex-shrink: 0; }
+/* Move (slide 10): on the V8 line, phones hid that line's own header and pulled the Move page to the top (rides.css
+   `.howdi-app[data-active-pillar="move"] .v8-page{top:0}`). In the governed shell the governed header stays (MOVE-FROZEN
+   note: newer global shell rules override shell/navigation conflicts), so the Move page stays under it like every pillar. */
+html body .howdi-app[data-active-pillar="move"] .v8-page { top: var(--howdi-header-bottom, var(--howdi-global-header-h, 76px)); }

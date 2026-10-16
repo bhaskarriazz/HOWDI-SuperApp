@@ -1,0 +1,91 @@
+/* Learn learner workspace — tracker V8-LEARN (gallery slide 9 / V8__26) on V8 tokens. */
+html body .howdi-lh { font-family: var(--v8-font); color: var(--v8-ink); display: grid; gap: 14px; }
+html body .howdi-lh * { box-sizing: border-box; word-break: normal; }
+html body .howdi-lh button { font-family: inherit; cursor: pointer; }
+.howdi-lh-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.howdi-lh-avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font-size: 26px; font-weight: 800; flex: 0 0 64px; }
+.howdi-lh-hello { flex: 1 1 260px; min-width: 0; }
+html body .howdi-lh-hello h1 { margin: 0; font: 800 28px/1.2 var(--v8-font); color: var(--v8-ink); }
+html body .howdi-lh-hello p { margin: 4px 0 0; font: 400 15px/1.4 var(--v8-font); color: var(--v8-muted); }
+.howdi-lh-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+html body .howdi-lh-btn { height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--v8-primary); background: var(--v8-surface); color: var(--v8-primary); font: 700 14px var(--v8-font); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+html body .howdi-lh-btn.primary { background: var(--v8-primary); color: #fff; }
+html body .howdi-lh-btn.big { height: 48px; font-size: 15px; width: 100%; }
+html body .howdi-lh-btn:disabled { opacity: .6; cursor: default; }
+.howdi-lh-link { border: 0; background: none; padding: 0; color: var(--v8-primary); font: 600 13px var(--v8-font); }
+.howdi-lh-notice { padding: 10px 14px; border-radius: 12px; background: #fff7e6; color: #7a4b00; font-size: 14px; }
+
+.howdi-lh-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+html body .howdi-lh-kpi { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--v8-line); border-radius: 16px; background: var(--v8-surface); box-shadow: var(--v8-shadow); text-align: left; color: var(--v8-ink); min-width: 0; }
+.howdi-lh-kpi > span:last-child { display: grid; gap: 3px; min-width: 0; flex: 1; }
+html body .howdi-lh-kpi small { font: 400 12px var(--v8-font); color: var(--v8-muted); }
+html body .howdi-lh-kpi b { font: 700 16px/1.25 var(--v8-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .howdi-lh-kpi em { font: 400 12px var(--v8-font); font-style: normal; color: var(--v8-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.howdi-lh-ki { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 50%; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); }
+.howdi-lh-ki.warm { background: #fdecef; color: #d6336c; }
+.howdi-lh-ring { --p: 0; width: 56px; height: 56px; flex: 0 0 56px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#12b76a calc(var(--p) * 1%), var(--v8-bg-2) 0); }
+.howdi-lh-ring i { width: 44px; height: 44px; border-radius: 50%; background: var(--v8-surface); display: grid; place-items: center; font: 700 13px var(--v8-font); font-style: normal; color: var(--v8-ink); }
+.howdi-lh-bar { display: block; height: 6px; border-radius: 999px; background: var(--v8-bg-2); overflow: hidden; }
+.howdi-lh-bar i { display: block; height: 100%; background: #12b76a; border-radius: inherit; }
+
+.howdi-lh-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.howdi-lh-card { padding: 16px 18px; border: 1px solid var(--v8-line); border-radius: 16px; background: var(--v8-surface); box-shadow: var(--v8-shadow); min-width: 0; }
+.howdi-lh-card > header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+html body .howdi-lh-card h2 { margin: 0; font: 700 18px/1.25 var(--v8-font); color: var(--v8-ink); }
+html body .howdi-lh-card > header small { color: var(--v8-muted); font: 400 13px var(--v8-font); flex: 1; }
+.howdi-lh-card > header .howdi-lh-link, .howdi-lh-card > header .howdi-lh-btn { margin-left: auto; }
+.howdi-lh-side { display: grid; gap: 12px; }
+.howdi-lh-course { display: grid; grid-template-columns: 180px minmax(0, 1fr) 220px; gap: 18px; align-items: start; }
+.howdi-lh-cover { aspect-ratio: 1 / 1; border-radius: 14px; display: grid; place-items: center; background: linear-gradient(135deg, #fde7ef, #e9f0ff); color: var(--v8-primary); }
+.howdi-lh-tag { display: inline-block; padding: 3px 10px; border-radius: 6px; background: #f1e8ff; color: #6b3fd4; font: 700 11px var(--v8-font); text-transform: uppercase; letter-spacing: .02em; }
+html body .howdi-lh-course h3 { margin: 6px 0 10px; font: 800 20px/1.25 var(--v8-font); color: var(--v8-ink); }
+.howdi-lh-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 0; }
+.howdi-lh-facts dt { font: 400 12px var(--v8-font); color: var(--v8-muted); }
+.howdi-lh-facts dd { margin: 2px 0 0; font: 600 14px var(--v8-font); color: var(--v8-ink); }
+.howdi-lh-course-actions { display: grid; gap: 10px; }
+.howdi-lh-empty { display: grid; gap: 8px; justify-items: start; }
+.howdi-lh-empty p { margin: 0; color: var(--v8-muted); }
+.howdi-lh-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; min-width: 0; }
+.howdi-lh-row + .howdi-lh-row { border-top: 1px solid var(--v8-line); }
+.howdi-lh-row > span:nth-child(2) { display: grid; gap: 4px; min-width: 0; flex: 1; }
+html body .howdi-lh-row b { font: 600 14px var(--v8-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .howdi-lh-row small { font: 400 12px var(--v8-font); color: var(--v8-muted); }
+.howdi-lh-row strong { font: 700 13px var(--v8-font); color: var(--v8-ink-2); }
+.howdi-lh-ri { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 10px; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); }
+.howdi-lh-muted { margin: 0; color: var(--v8-muted); font-size: 14px; }
+.howdi-lh-support { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.howdi-lh-support > span:nth-child(2) { display: grid; gap: 2px; flex: 1; min-width: 140px; }
+html body .howdi-lh-support small { color: var(--v8-muted); font: 400 12px var(--v8-font); }
+
+@media (max-width: 1279px) {
+  .howdi-lh-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .howdi-lh-grid { grid-template-columns: minmax(0, 1fr); }
+  .howdi-lh-course { grid-template-columns: 140px minmax(0, 1fr); }
+  .howdi-lh-course-actions { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+}
+@media (max-width: 600px) {
+  html body .howdi-lh-hello h1 { font-size: 22px; }
+  .howdi-lh-avatar { width: 52px; height: 52px; flex-basis: 52px; font-size: 22px; }
+  .howdi-lh-head-actions { width: 100%; }
+  .howdi-lh-head-actions .howdi-lh-btn { flex: 1; }
+  .howdi-lh-kpis { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .howdi-lh-course { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+  .howdi-lh-facts { grid-template-columns: minmax(0, 1fr); }
+  html body .howdi-lh-card h2 { font-size: 16px; }
+}
+
+/* course card: actions move under the details unless the card is wide (prevents cramped facts) */
+.howdi-lh-course { grid-template-columns: 160px minmax(0, 1fr); }
+.howdi-lh-course-actions { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+@media (min-width: 1600px) {
+  .howdi-lh-course { grid-template-columns: 180px minmax(0, 1fr) 220px; }
+  .howdi-lh-course-actions { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) { .howdi-lh-course { grid-template-columns: 88px minmax(0, 1fr); } }
+.howdi-lh-facts dd { overflow-wrap: anywhere; }
+/* V8 page background behind the learner workspace */
+html body .hle-scroll:has([data-howdi-learner-home]), html body :has(> .hle-scroll [data-howdi-learner-home]) { background: #f3f6fc !important; }
+
+/* Learn workspace starts below the real (measured) header. Phone/tablet headers are taller (location row + section
+   strip), so the fixed 76px offset let the header cover the "My learning" title at 390/768. */
+html body .howdi-app .howdi-os-workspace.howdi-os-learn { top: var(--howdi-header-bottom, 76px) !important; }

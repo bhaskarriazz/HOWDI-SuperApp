@@ -1,0 +1,167 @@
+/* HOWDI Shop catalogue — V8__16 visual port (tracker V8-SHOP-20260926, gallery slide 7). Visual only: the S1 data
+   flow, filters, wishlist and cart behaviour are unchanged. Loaded after ShopCatalogue.css. */
+.sc-root {
+  --sc-ink: var(--v8-ink, #0e1b3d); --sc-forest: var(--v8-primary, #1f5bff); --sc-line: var(--v8-line, #e3e9f5);
+  --sc-soft: var(--v8-bg-2, #eef3fc); --sc-muted: var(--v8-muted, #5b6782);
+  max-width: 1400px; font-family: var(--v8-font, inherit);
+}
+.sc-root .sc-btn, .sc-root .sc-chip, .sc-root .sc-heart { border-radius: 10px; }
+.sc-root .sc-chip { border-radius: 999px; min-height: 36px; font-size: 14px; }
+.sc-root .sc-chip[aria-pressed="true"] { background: var(--v8-primary-soft, #e8efff); border-color: var(--sc-forest); color: var(--sc-forest); font-weight: 700; }
+.sc-root .sc-btn-primary { background: var(--sc-forest); border-color: var(--sc-forest); color: #fff; }
+.sc-root .sc-link { color: var(--sc-forest); text-decoration: none; font-weight: 600; }
+
+/* hero */
+.sc-v8-hero { padding: 22px 24px; border-radius: 18px; background: linear-gradient(110deg, #e9f0ff 0%, #f4f8ff 55%, #eaf1ff 100%); border: 1px solid var(--sc-line); align-items: center; }
+.sc-v8-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #ff9f43; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0; }
+.sc-root .sc-v8-hero .sc-title { font-size: clamp(26px, 3.4vw, 38px); font-weight: 800; color: var(--sc-ink); margin-top: 8px; }
+.sc-root .sc-v8-hero .sc-sub { font-size: 16px; color: var(--v8-ink-2, #33415e); }
+.sc-v8-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; font-size: 13px; color: var(--sc-muted); }
+.sc-v8-stats span::before { content: "•"; margin-right: 6px; color: var(--sc-forest); }
+
+/* search + filters as one toolbar row (board: search · Filters · Price · Rating · In stock … Sort by) */
+.sc-root .sc-search input { border-radius: 10px; min-height: 42px; }
+.sc-root .sc-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.sc-root .sc-filters { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px; border-radius: 14px; }
+.sc-root .sc-fieldset { display: flex; align-items: center; gap: 8px; }
+.sc-root .sc-fieldset legend { float: left; margin: 0 6px 0 0; font-size: 14px; }
+.sc-root .sc-price-form input { width: 76px; min-height: 38px; }
+.sc-root .sc-price-form .sc-btn { min-height: 38px; }
+.sc-root .sc-check { min-height: 38px; padding: 0 12px; border: 1px solid var(--sc-line); border-radius: 10px; font-size: 14px; }
+.sc-root .sc-select { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; }
+.sc-root .sc-select select, .sc-root .sc-sort select { min-height: 38px; width: auto; }
+
+/* product cards: heart on the image, price · stock · rating, creator row */
+.sc-root .sc-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.sc-root .sc-card { position: relative; border-radius: 14px; box-shadow: var(--v8-shadow, 0 1px 2px rgba(14, 27, 61, .06)); }
+.sc-root .sc-card .sc-img { aspect-ratio: 4 / 3; }
+.sc-root .sc-card-body { gap: 4px; padding: 10px 12px 4px; }
+.sc-root .sc-card-title { font-weight: 600; font-size: 15px; }
+.sc-root .sc-price strong { font-size: 17px; font-weight: 800; }
+.sc-root .sc-card-meta { font-size: 13px; }
+.sc-root .sc-reviews { color: var(--v8-ink-2, #33415e); }
+.sc-root .sc-reviews:not(.sc-reviews-none)::first-letter { color: #f5a524; }
+.sc-root .sc-card-foot { min-height: 40px; padding: 0 12px 10px; color: var(--sc-muted); }
+.sc-root .sc-card-foot .sc-heart { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .94); box-shadow: 0 1px 4px rgba(14, 27, 61, .16); font-size: 18px; }
+.sc-root .sc-card-foot .sc-heart-on { color: #e5484d; }
+
+/* cart summary column (desktop) */
+.sc-v8-aside { display: none; }
+.sc-v8-cart { padding: 16px; border: 1px solid var(--sc-line); border-radius: 16px; background: #fff; box-shadow: var(--v8-shadow, none); }
+.sc-v8-cart header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sc-v8-cart h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.sc-v8-cart-line { display: flex; gap: 12px; align-items: center; }
+.sc-root .sc-v8-cart-img { width: 64px; height: 64px; aspect-ratio: 1 / 1; border-radius: 10px; flex: 0 0 64px; }
+.sc-v8-cart-line span { display: grid; gap: 4px; min-width: 0; }
+.sc-v8-cart-line b { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.sc-v8-cart-line small { color: var(--sc-muted); font-size: 13px; }
+.sc-v8-cart-more { margin: 8px 0 0; font-size: 13px; color: var(--sc-muted); }
+.sc-v8-cart-sub { display: flex; justify-content: space-between; margin: 12px 0 10px; font-size: 14px; }
+.sc-root .sc-v8-checkout { width: 100%; min-height: 44px; border-radius: 10px; }
+.sc-v8-cart-empty { margin: 0; color: var(--sc-muted); font-size: 14px; }
+@media (min-width: 1280px) {
+  .sc-root.sc-v8-with-cart { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  .sc-v8-aside { display: block; position: sticky; top: 12px; }
+}
+
+/* tablet / phone: filters collapse behind the Filters button (unchanged behaviour) */
+@media (max-width: 860px) {
+  .sc-root .sc-filters { display: none; }
+  .sc-root .sc-filters.sc-open { display: flex; flex-direction: column; align-items: stretch; }
+}
+@media (max-width: 600px) {
+  .sc-v8-hero { padding: 16px; }
+  .sc-root .sc-v8-hero .sc-sub { font-size: 14px; }
+  .sc-root { padding-bottom: 120px; }
+}
+@media (max-width: 1279px) { .sc-root { padding-bottom: 120px; } }
+
+/* V8 page background for the Shop section while the catalogue is shown */
+html body .shop-section.howdi-shop-v2:has(.sc-root) { background: #f3f6fc; }
+@media (max-width: 600px) {
+  .sc-root .sc-v8-hero { flex-direction: column; align-items: stretch; }
+  .sc-root .sc-header-actions { display: flex; gap: 8px; }
+  .sc-root .sc-header-actions .sc-btn { flex: 1; min-height: 40px; }
+  .sc-root .sc-search input { flex: 1 1 100%; }
+  .sc-root .sc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .sc-root .sc-card-title { font-size: 14px; }
+  .sc-root .sc-card-foot .sc-heart { width: 32px; height: 32px; top: 8px; right: 8px; }
+  .sc-root .sc-toolbar { flex-wrap: wrap; }
+}
+
+/* =====================================================================================================================
+   FB-1b — approved V8 slide 7 ("Handmade Crochet" catalogue). Visual alignment only; data, filters, cart and
+   navigation behaviour unchanged. Nothing is invented: no photo, rating, badge, sold count or stock number that the
+   catalogue API does not return.
+   ===================================================================================================================== */
+/* hero stats with icons (board: products · verified creators · independent makers → here: real counts only) */
+html body .sc-root .sc-v8-stats { gap: 6px 22px; margin-top: 12px; font-size: 14px; color: var(--v8-ink-2, #22304f); }
+html body .sc-root .sc-v8-stats span { display: inline-flex; align-items: center; gap: 6px; }
+html body .sc-root .sc-v8-stats span::before { content: none; }
+html body .sc-root .sc-v8-stats svg { color: var(--v8-primary, #1f5af6); }
+
+/* category chips: outlined pills, selected = soft blue with a check (board) */
+html body .sc-root .sc-cats .sc-chip { min-height: 38px; padding: 0 16px; font-size: 14px; font-weight: 500; background: #fff; border-color: var(--v8-line, #e1e8f4); color: var(--v8-ink-2, #22304f); }
+html body .sc-root .sc-cats .sc-chip[aria-pressed="true"] { display: inline-flex; align-items: center; gap: 6px; background: var(--v8-primary-soft, #e8efff); border-color: var(--v8-primary, #1f5af6); color: var(--v8-primary, #1f5af6); font-weight: 600; }
+html body .sc-root .sc-cats .sc-chip[aria-pressed="true"]::before { content: ""; width: 16px; height: 16px; flex: 0 0 16px; border-radius: 50%; background: var(--v8-primary, #1f5af6)
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4L18 8' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+
+/* one toolbar row: search · Filters · Price · In stock … count · Sort by · Wishlist */
+html body .sc-root .sc-v8-main > .sc-toolbar.sc-v8-toolbar { order: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap !important; align-items: center; gap: 10px; margin: 10px 0 6px; }
+html body .sc-root .sc-v8-toolbar .sc-search { flex: 1 1 220px; max-width: 340px; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; padding: 0 12px; min-height: 42px;
+  border: 1px solid var(--v8-line, #e1e8f4); border-radius: 10px; background: #fff; color: var(--v8-muted, #5a6784); }
+html body .sc-root .sc-v8-toolbar .sc-search:focus-within { border-color: var(--v8-primary, #1f5af6); box-shadow: 0 0 0 3px rgba(31, 90, 246, .12); }
+html body .sc-root .sc-v8-toolbar .sc-search input { flex: 1 1 auto !important; min-height: 40px; border: 0; padding: 0; outline: none; background: transparent; font-size: 14px; }
+html body .sc-root .sc-v8-toolbar .sc-v8-tool { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 14px; border: 1px solid var(--v8-line, #e1e8f4); border-radius: 10px;
+  background: #fff; color: var(--v8-ink-2, #22304f); font-size: 14px; font-weight: 500; }
+html body .sc-root .sc-v8-toolbar .sc-v8-tool[aria-pressed="true"] { background: var(--v8-primary-soft, #e8efff); border-color: var(--v8-primary, #1f5af6); color: var(--v8-primary, #1f5af6); font-weight: 600; }
+html body .sc-root .sc-v8-toolbar .sc-v8-tool svg { flex: 0 0 auto; }
+/* the live result count stays for screen readers; the board's toolbar shows no count (the hero carries it) */
+html body .sc-root .sc-v8-toolbar .sc-total { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html body .sc-root .sc-v8-toolbar .sc-sort { margin-left: auto; }
+html body .sc-root .sc-v8-toolbar .sc-sort { flex: 0 0 auto; gap: 8px; font-size: 14px; color: var(--v8-muted, #5a6784); }
+html body .sc-root .sc-v8-toolbar .sc-sort select { min-height: 42px; padding: 0 12px; border-color: var(--v8-line, #e1e8f4); border-radius: 10px; color: var(--v8-ink, #0d1a3a); }
+
+/* product cards: image, title, price · stock … rating, then avatar + @handle (board order) */
+html body .sc-root .sc-card { border: 1px solid var(--v8-line, #e1e8f4); border-radius: 12px; overflow: hidden; background: #fff; }
+html body .sc-root .sc-card .sc-img-empty { background: var(--v8-bg-2, #eef3fc); color: var(--v8-muted, #5a6784); font-size: 13px; }
+html body .sc-root .sc-card-body { padding: 10px 12px 2px; gap: 4px 8px; }
+html body .sc-root .sc-card-title { font-size: 15px; font-weight: 600; color: var(--v8-ink, #0d1a3a); }
+html body .sc-root .sc-card-body .sc-price strong { font-size: 16px; font-weight: 700; color: var(--v8-ink, #0d1a3a); }
+html body .sc-root .sc-card-body .sc-stock { font-size: 13px; font-weight: 500; }
+html body .sc-root .sc-card-body .sc-reviews { margin-left: auto; font-size: 13px; color: var(--v8-muted, #5a6784); }
+/* no rating data: the card shows no rating (board); "No reviews yet" stays for screen readers and on the product page */
+html body .sc-root .sc-card-body .sc-reviews-none { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html body .sc-root .sc-card-foot { display: flex; align-items: center; min-height: 36px; padding: 2px 12px 10px; }
+html body .sc-root .sc-creator-compact { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; font-size: 13px; }
+html body .sc-root .sc-creator-compact .sc-avatar { width: 22px; height: 22px; flex: 0 0 22px; margin: 0; line-height: 22px; vertical-align: middle; }
+html body .sc-root .sc-avatar-initial { display: inline-grid; place-items: center; border-radius: 50%; background: var(--v8-primary-soft, #e8efff); color: var(--v8-primary, #1f5af6); font-size: 11px; font-weight: 700; }
+html body .sc-root .sc-handle-link { padding: 0; min-height: 0; line-height: 22px; border: 0; background: none; color: var(--v8-ink-2, #22304f); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* right-hand information card (board: "Handmade Crochet" above "Your cart") */
+.sc-v8-collection { padding: 18px; border: 1px solid var(--v8-line, #e1e8f4); border-radius: 16px; background: #fff; box-shadow: var(--v8-shadow, none); }
+.sc-v8-collection h3 { margin: 0 0 6px; font-size: 17px; font-weight: 700; color: var(--v8-ink, #0d1a3a); }
+.sc-v8-collection p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--v8-muted, #5a6784); }
+.sc-v8-collection-points { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0 0; padding: 0; }
+.sc-v8-collection-points li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--v8-ink-2, #22304f); }
+.sc-v8-collection-points li > span { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; background: #fff1e8; color: #e8590c; }
+.sc-v8-collection-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
+html body .sc-root .sc-v8-collection-links .sc-btn-primary { min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+html body .sc-root .sc-v8-collection-links .sc-link { font-size: 14px; }
+.sc-v8-aside > * + * { margin-top: 16px; }
+html body .sc-root .sc-v8-cart h3 { display: inline-flex; align-items: center; gap: 8px; }
+/* tablet/phone: the side column stays hidden (approved desktop-only); the same information card follows the results */
+.sc-v8-collection-inline { order: 7; margin: 18px 0 0; }
+@media (min-width: 1280px) { .sc-root.sc-v8-with-cart .sc-v8-collection-inline { display: none; } }
+@media (max-width: 600px) {
+  html body .sc-root .sc-v8-toolbar .sc-search { flex: 1 1 100% !important; max-width: none; }
+  html body .sc-root .sc-v8-toolbar .sc-sort { margin-left: 0; }
+  html body .sc-root .sc-v8-toolbar .sc-v8-tool { min-height: 38px; padding: 0 12px; font-size: 13px; }
+  html body .sc-root .sc-v8-toolbar .sc-v8-wish { margin-left: auto; }
+  html body .sc-root .sc-card-body .sc-reviews { margin-left: 0; flex: 1 1 100%; }
+}
+/* wishlist heart: V8 outline icon centred in the round button; filled red when saved */
+html body .sc-root .sc-heart { display: inline-grid; place-items: center; color: var(--v8-ink-2, #22304f); }
+html body .sc-root .sc-heart.sc-heart-on { color: #e5484d; }
+/* screen-reader-only text/buttons collapse completely (a padded button would otherwise keep a clipped box) */
+html body .sc-root .sc-sr { padding: 0 !important; margin: -1px !important; border: 0 !important; min-height: 0 !important; min-width: 0 !important; }

@@ -1,0 +1,92 @@
+/* Story music — empty-state prompt, end card and "Find more songs" sheet on HOWDI V8 tokens (light surface, cobalt action). */
+html body .hsm-prompt, html body .hsm-sheet { font-family: var(--v8-font); color: var(--v8-ink); box-sizing: border-box; }
+html body .hsm-prompt *, html body .hsm-overlay * { box-sizing: border-box; }
+html body .hsm-prompt button, html body .hsm-overlay button { font-family: inherit; cursor: pointer; }
+.hsm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+html body .hsm-prompt { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--v8-line); border-radius: 16px; background: linear-gradient(180deg, var(--v8-primary-soft) 0%, var(--v8-surface) 62%); min-width: 0; }
+.hsm-prompt > header { display: flex; gap: 12px; align-items: center; }
+.hsm-badge { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 14px; display: grid; place-items: center; background: var(--v8-surface); box-shadow: var(--v8-shadow); font-size: 22px; }
+html body .hsm-prompt h3 { margin: 0; font: 800 18px/1.25 var(--v8-font); color: var(--v8-ink); }
+html body .hsm-prompt header p { margin: 2px 0 0; font: 400 13px/1.4 var(--v8-font); color: var(--v8-muted); }
+html body .hsm-label { margin: 2px 0 0; font: 700 12px var(--v8-font); letter-spacing: .04em; text-transform: uppercase; color: var(--v8-muted); }
+html body .hsm-state { margin: 0; padding: 10px 0; font: 400 13px var(--v8-font); color: var(--v8-muted); }
+
+.hsm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+html body .hsm-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--v8-line); border-radius: 12px; background: var(--v8-surface); min-width: 0; }
+html body .hsm-row.compact { padding: 6px 8px; }
+.hsm-art { flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px; object-fit: cover; }
+.hsm-art-mood { background: linear-gradient(135deg, var(--t, #1f5af6), #1f5af6); color: #fff; font: 700 18px/1 var(--v8-font); }
+.hsm-meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
+html body .hsm-meta b { font: 700 14px/1.25 var(--v8-font); color: var(--v8-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .hsm-meta small { font: 400 12px/1.3 var(--v8-font); color: var(--v8-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .hsm-fav { width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid var(--v8-line); border-radius: 50%; background: var(--v8-surface); color: var(--v8-muted); font-size: 17px; line-height: 1; }
+html body .hsm-fav.on { color: var(--v8-primary); border-color: var(--v8-primary); background: var(--v8-primary-soft); }
+html body .hsm-row.is-selected { border-color: var(--v8-primary); background: var(--v8-primary-soft); }
+html body .hsm-use { font: 700 15px/1 var(--v8-font); width: 36px; height: 36px; flex: 0 0 36px; border: 0; border-radius: 50%; background: var(--v8-primary); color: #fff; display: grid; place-items: center; }
+.hsm-use svg { transform: rotate(-90deg); }
+
+.hsm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+html body .hsm-more, html body .hsm-plain { height: 40px; padding: 0 16px; border-radius: 10px; font: 700 14px var(--v8-font); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+html body .hsm-more { border: 1px solid var(--v8-primary); background: var(--v8-primary); color: #fff; }
+html body .hsm-plain { border: 1px solid var(--v8-line-2); background: var(--v8-surface); color: var(--v8-ink-2); }
+.hsm-plain svg { transform: rotate(-90deg); }
+
+/* End card inside the slide 5 viewer frame (desktop) and the phone end sheet. */
+html body .hsv-viewer.is-end { background: var(--v8-bg-2); aspect-ratio: auto; height: auto; min-height: 300px; display: grid; align-content: center; padding: 34px 56px 18px; }
+html body .hsv-viewer.is-end .hsm-prompt { box-shadow: var(--v8-shadow); }
+html body .hsv-viewer.is-end .hsv-progress i { background: var(--v8-line-2); }
+html body .hsv-viewer.is-end .hsv-progress i.done { background: var(--v8-primary); }
+html body .hsv-viewer.is-end .hsv-nav { border-color: var(--v8-line-2); background: var(--v8-surface); color: var(--v8-ink-2); }
+.hsv-music { position: absolute; z-index: 3; left: 12px; top: 66px; max-width: calc(100% - 24px); padding: 5px 12px; border-radius: 999px; background: rgba(14, 27, 61, .55); color: #fff; font: 600 12px var(--v8-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* "Find more songs" sheet: above the composer and the floating dock while open. */
+.hsm-overlay { position: fixed; inset: 0; z-index: 2147481150; display: grid; place-items: center; padding: 16px; background: rgba(13, 26, 58, .48); }
+html body .hsm-sheet { width: min(560px, 100%); max-height: min(720px, calc(100vh - 32px)); overflow-y: auto; display: grid; align-content: start; gap: 12px; padding: 18px 18px 20px; border-radius: 20px; background: var(--v8-surface); box-shadow: 0 28px 80px rgba(13, 26, 58, .25); }
+.hsm-sheet-head { display: flex; align-items: center; gap: 12px; }
+html body .hsm-sheet-head h3 { flex: 1; margin: 0; font: 800 20px var(--v8-font); color: var(--v8-ink); }
+html body .hsm-close { width: 36px; height: 36px; border: 1px solid var(--v8-line-2); border-radius: 50%; background: var(--v8-surface); color: var(--v8-ink-2); font-size: 20px; line-height: 1; }
+html body .hsm-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border: 1px solid var(--v8-line-2); border-radius: 12px; background: var(--v8-surface); color: var(--v8-muted); }
+html body .hsm-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--v8-ink); font: 400 15px var(--v8-font); }
+.hsm-search:focus-within { border-color: var(--v8-primary); box-shadow: 0 0 0 3px var(--v8-primary-soft); }
+.hsm-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--v8-bg-2); }
+html body .hsm-tabs button { height: 36px; border: 0; border-radius: 9px; background: none; color: var(--v8-muted); font: 600 13px var(--v8-font); }
+html body .hsm-tabs button.on { background: var(--v8-surface); color: var(--v8-primary); font-weight: 700; box-shadow: var(--v8-shadow); }
+.hsm-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+html body .hsm-chips button { height: 32px; padding: 0 12px; border: 1px solid var(--v8-line-2); border-radius: 999px; background: var(--v8-surface); color: var(--v8-ink-2); font: 500 13px var(--v8-font); }
+html body .hsm-chips button.on { border-color: var(--v8-primary); background: var(--v8-primary-soft); color: var(--v8-primary); font-weight: 700; }
+html body .hsm-note { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--v8-primary-soft); color: var(--v8-ink-2); font: 400 12px/1.45 var(--v8-font); }
+
+/* Composer Music step (replaces the bare Music select; same music_track label). */
+html body .hsm-field { display: grid; gap: 8px; padding: 0 16px 12px; font-family: var(--v8-font); }
+.hsm-field-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html body .hsm-field-head b { font: 800 12px var(--v8-font); color: var(--v8-ink); }
+html body .hsm-field-head small { font: 400 12px var(--v8-font); color: var(--v8-muted); }
+html body .hsm-chosen { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; border-radius: 999px; background: var(--v8-primary); color: #fff; font: 700 12px var(--v8-font); max-width: 100%; }
+html body .hsm-chosen button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .22); color: #fff; font-size: 14px; line-height: 1; cursor: pointer; }
+.hsm-field-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+html body .hsm-field-chips button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 6px; border: 1px solid var(--v8-line-2); border-radius: 999px; background: var(--v8-surface); color: var(--v8-ink-2); font: 600 13px var(--v8-font); cursor: pointer; }
+.hsm-field-chips button i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--t, #1f5af6), #1f5af6); color: #fff; font: 700 12px/1 var(--v8-font); font-style: normal; }
+html body .hsm-field-chips button.on { border-color: var(--v8-primary); background: var(--v8-primary-soft); color: var(--v8-primary); }
+html body .hsm-field-chips .hsm-field-more { padding: 0 12px; border-color: var(--v8-primary); color: var(--v8-primary); }
+/* Story composer (the sheet that carries the Music step): its Music controls and Share stay clear of the floating dock
+   and the fixed header; the sheet scrolls inside instead. Scoped with :has() so the Post composer is untouched. */
+html body .hc2-create-overlay:has([data-story-music-field]) { padding-bottom: 112px !important; }
+html body .hc2-create-overlay:has([data-story-music-field]) > .hc2-create-sheet { max-height: 100% !important; overflow-y: auto; }
+@media (max-width: 650px) { html body .hc2-create-overlay:has([data-story-music-field]) { padding-top: 160px !important; } }
+/* Phone end sheet (after the final own Story in the full-screen viewer). */
+.hsm-end-overlay { position: fixed; inset: 0; z-index: 2147481150; display: grid; place-items: center; padding: 16px; background: rgba(13, 26, 58, .48); }
+html body .hsm-end-sheet { position: relative; width: min(460px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 20px; background: var(--v8-surface); }
+html body .hsm-end-sheet .hsm-prompt { border: 0; }
+html body .hsm-end-close { position: absolute; z-index: 1; top: 12px; right: 12px; }
+
+@media (max-width: 899px) {
+  html body .hsv-viewer.is-end { padding: 30px 12px 14px; }
+  html body .hsv-viewer.is-end .hsv-nav { display: none; }
+}
+@media (max-width: 600px) {
+  .hsm-overlay, .hsm-end-overlay { padding: 0; align-items: end; }
+  html body .hsm-sheet, html body .hsm-end-sheet { width: 100%; max-height: 92vh; border-radius: 20px 20px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  html body .hsm-prompt { padding: 14px; }
+  html body .hsm-more, html body .hsm-plain { flex: 1 1 auto; justify-content: center; }
+}

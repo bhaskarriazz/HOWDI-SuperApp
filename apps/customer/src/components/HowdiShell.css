@@ -1,0 +1,55 @@
+/* HOWDI shell additions: Continue card + My Spaces switcher (Batch 1). Palette follows HowdiDockV2. */
+.howdi-continue{margin:0 0 16px;padding:14px;border:1px solid var(--ux-shell-line);border-radius:18px;background:#fff;box-shadow:0 8px 24px rgba(27,49,84,.06)}
+.howdi-continue h2{margin:0 0 8px;font-size:15px;font-weight:800;color:var(--ux-shell-navy)}
+.howdi-continue ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.howdi-continue-row{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:56px;padding:8px 10px;border:0;border-radius:14px;background:#f4f8ff;color:var(--ux-shell-navy);text-align:left;font:inherit;cursor:pointer}
+.howdi-continue-row:hover{background:#eaf2ff}.howdi-continue-row:focus-visible{outline:3px solid rgba(44,99,207,.35);outline-offset:2px}
+.howdi-continue-row.p1{background:#eef7ff;box-shadow:inset 4px 0 0 var(--ux-shell-cyan)}
+.howdi-continue-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#fff;font-size:18px}
+.howdi-continue-text{display:grid;gap:2px;min-width:0}.howdi-continue-text b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.howdi-continue-text small{color:#60718c;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.howdi-continue-action{font-size:12.5px;font-weight:800;color:var(--ux-shell-cobalt);white-space:nowrap}
+@media(min-width:1100px){.howdi-continue ul{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.howdi-space{position:relative}
+.howdi-space-trigger{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border:1px solid var(--ux-shell-line);border-radius:999px;background:#fff;color:var(--ux-shell-navy);font:700 13px/1 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
+.howdi-space-trigger:focus-visible{outline:3px solid rgba(44,99,207,.3);outline-offset:2px}.howdi-space-trigger i{font-style:normal;opacity:.6}
+.howdi-space-panel{white-space:normal;text-align:left;position:absolute;right:0;top:calc(100% + 8px);width:min(320px,calc(100vw - 24px));padding:14px;border:1px solid var(--ux-shell-line);border-radius:18px;background:#fff;box-shadow:0 20px 50px rgba(27,49,84,.15);z-index:9600;color:var(--ux-shell-navy)}
+.howdi-space-head{margin:0 0 10px;display:grid;gap:2px}.howdi-space-head small{color:#60718c;font-size:12px}
+.howdi-space-panel ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.howdi-space-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:8px 10px;border:1px solid var(--ux-shell-line);border-radius:12px;background:#fff;color:var(--ux-shell-navy);text-align:left;font:inherit}
+button.howdi-space-row{cursor:pointer}button.howdi-space-row:hover{background:#f4f8ff}
+.howdi-space-row span{display:grid;gap:1px}.howdi-space-row b{font-size:14px}.howdi-space-row small{color:#60718c;font-size:12px}
+.howdi-space-row.active{border-color:var(--ux-shell-cobalt);background:var(--ux-shell-sky)}.howdi-space-row.planned{opacity:.75}
+.howdi-space-row em{font-style:normal;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.howdi-space-row em.active{background:var(--ux-shell-cobalt);color:#fff}.howdi-space-row em.planned{background:#edf2f9;color:#536782}.howdi-space-row em.go{background:#eaf8fb;color:#087f98}
+.howdi-space-foot{margin:10px 0 0;color:#60718c;font-size:12px;line-height:1.45}
+@media(max-width:900px){.howdi-space-trigger b,.howdi-space-trigger i{display:none}.howdi-space-trigger{width:40px;padding:0;justify-content:center}}
+/* Desktop rail logo is now a real Home button: keep its existing look, add button resets only */
+button.howdi-master-sidebar-head{width:100%;border-top:0;border-left:0;border-right:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button.howdi-master-sidebar-head:hover{background:#f4f8ff}
+button.howdi-master-sidebar-head:focus-visible{outline:3px solid rgba(44,99,207,.35);outline-offset:2px}
+/* Unified Notifications Center (renders inside the existing #howdi-notification-panel) */
+.howdi-nc{display:flex;flex-direction:column;max-height:min(560px,calc(100vh - 140px));color:var(--ux-shell-navy);white-space:normal;text-align:left}
+.howdi-nc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px 8px}
+.howdi-nc-head strong{font-size:16px;display:flex;align-items:center;gap:8px}
+.howdi-nc-count{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--ux-shell-cobalt);color:#fff;font-size:11px;display:inline-grid;place-items:center}
+.howdi-nc-markall{border:0;background:transparent;color:var(--ux-shell-cobalt);font-weight:800;font-size:13px;cursor:pointer;min-height:36px}.howdi-nc-markall:disabled{color:#9aa8b8;cursor:default}
+.howdi-nc-filters{display:flex;gap:6px;overflow-x:auto;padding:4px 16px 10px;border-bottom:1px solid #e7edf8;scrollbar-width:none}
+.howdi-nc-filters button{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 11px;border:1px solid var(--ux-shell-line);border-radius:999px;background:#fff;color:#41536f;font:650 12.5px/1 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
+.howdi-nc-filters button.on{background:var(--ux-shell-cobalt);border-color:var(--ux-shell-cobalt);color:#fff}
+.howdi-nc-filters em{font-style:normal;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ux-shell-cobalt);color:#fff;font-size:10px;display:inline-grid;place-items:center}
+.howdi-nc-list{overflow-y:auto}
+.howdi-nc-item{display:flex;align-items:stretch;border-bottom:1px solid #e7edf8}
+.howdi-nc-open{flex:1;min-width:0;display:flex;gap:11px;align-items:flex-start;padding:12px 16px;border:0;background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.howdi-nc-open:hover{background:#f4f8ff}.howdi-nc-open:disabled{cursor:default}
+.howdi-nc-item.unread .howdi-nc-open{background:#edf4ff}
+.howdi-nc-icon{width:36px;height:36px;flex:0 0 36px;border-radius:11px;display:grid;place-items:center;background:#edf4ff;font-size:17px}
+.howdi-nc-item.unread .howdi-nc-icon{background:#e5f4fb}
+.howdi-nc-text{min-width:0;flex:1;display:grid;gap:2px}.howdi-nc-text b{font-size:13.5px;font-weight:750}.howdi-nc-item.unread .howdi-nc-text b{font-weight:900}
+.howdi-nc-text small{color:#60718c;font-size:12.5px;line-height:1.4}.howdi-nc-text i{font-style:normal;color:#8a97a8;font-size:11px}
+.howdi-nc-dot{width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--ux-shell-cyan);flex:0 0 8px}
+.howdi-nc-read{flex:0 0 44px;border:0;border-left:1px solid #e7edf8;background:transparent;color:var(--ux-shell-cobalt);font-size:16px;cursor:pointer}
+.howdi-nc-read:hover{background:var(--ux-shell-sky)}
+.howdi-nc-empty{margin:0;padding:30px 20px;text-align:center;color:#64748b}
+.howdi-nc-error{margin:10px 16px;padding:10px 12px;border-radius:10px;background:#fff4f2;color:#8c2f16;font-size:13px}
+.howdi-nc-error button{border:0;background:transparent;color:var(--ux-shell-cobalt);font-weight:800;cursor:pointer}
+.howdi-nc :focus-visible{outline:3px solid rgba(44,99,207,.35);outline-offset:-3px}

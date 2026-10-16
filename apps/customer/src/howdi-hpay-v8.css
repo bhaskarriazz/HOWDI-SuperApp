@@ -1,0 +1,69 @@
+/* HPay legacy views (Transactions · Requests · Account & Bank · Classic overview · payment sheets) — THEME CORRECTION ONLY.
+   VIS-THEME-DRIFT-20261003: the approved V8 system is white / light-blue / navy / cobalt + Inter; these views still carried
+   green / gold / cream + Georgia/cursive. Colours and type are restated with V8 tokens; no layout, spacing, order, copy or
+   behaviour changes. The approved Wallet & benefits home is HowdiWalletV8 (slide 6 panel 5). Header/dock untouched. */
+html body .howdi-app .hp-page,
+html body .hp-sheet-overlay .hp-sheet { font-family: var(--v8-font, Inter, system-ui, sans-serif) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .hp-page :is(h1, h2, h3, h4, b, strong, dt, dd, legend),
+html body .hp-sheet-overlay .hp-sheet :is(h1, h2, h3, h4, b, strong, dt, dd) { font-family: var(--v8-font, Inter, system-ui, sans-serif) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .hp-page :is(small, p, em, span, label > span, dt),
+html body .hp-sheet-overlay .hp-sheet :is(small, p, em, label > span) { color: var(--v8-muted, #5a6784) !important; }
+/* surfaces */
+html body .howdi-app .hp-page.hp-approved-home { background: var(--v8-bg, #f3f6fc) !important; color: var(--v8-ink, #0d1a3a) !important; }
+html body .howdi-app .hp-page :is(.hp-stage3-workspace, .hp-stage3-row, .hp-stage3-empty, .hp-stage3-request-preview article, .hp-stage3-account-card, .hp-stage3-banks article, .hp-stage3-provider-note, .hp-approved-transactions, .hp-approved-actions button, .hp-account-card, .hp-settings-card, .hp-benefits, .hp-help, .hp-safe, .hp-autopay, .hp-transaction-list, .hp-recent, .hp-quick, .hp-people-grid article, .hp-settings-grid article, .hp-actions > button, .hp-tabs, .hp-stage3-tabs),
+html body .hp-sheet-overlay .hp-sheet :is(.hp-recipient-box, .hp-amount-input, .hp-payment-form input, .hp-payment-form select) {
+  background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; box-shadow: none !important; }
+html body .howdi-app .hp-page .hp-stage3-tabs { background: var(--v8-bg-2, #eaf0fb) !important; }
+html body .howdi-app .hp-page :is(.hp-stage3-row-icon, .hp-stage3-bank-icon, .hp-approved-transactions article > i, .hp-actions > button > i, .hp-settings-grid article > i, .hp-person-avatar, .hp-stage3-banks em, .hp-account-card em, .hp-approved-transactions em, .hp-quick > button em) {
+  background: var(--v8-primary-soft, #e8efff) !important; color: var(--v8-primary, #1f5af6) !important; box-shadow: none !important; }
+/* accent / actions (was green #315943 / #075c4d / #244f3a / #355343) */
+html body .howdi-app .hp-page :is(.hp-stage3-tabs button.active, .hp-tabs button.active, .hp-filter-pills button.active, .hp-stage3-filters button.active) { background: var(--v8-primary, #1f5af6) !important; border-color: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+html body .howdi-app .hp-page :is(.hp-stage3-tabs button, .hp-stage3-filters button, .hp-filter-pills button) { color: var(--v8-ink-2, #22304f) !important; border-color: var(--v8-line-2, #d3ddef) !important; }
+html body .howdi-app .hp-page :is(.hp-stage3-primary, .hp-confirm) ,
+html body .hp-sheet-overlay .hp-sheet :is(.hp-confirm, .hp-success > button) { background: var(--v8-primary, #1f5af6) !important; border-color: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+html body .howdi-app .hp-page :is(.hp-stage3-alert button, .hp-stage3-refresh, .hp-section-head button, .hp-section-title > button, .hp-autopay button, .hp-help button, .hp-stage3-workspace-head > div > button, .hp-people-grid article > div:last-child button, .hp-settings-grid article > button, .hp-chat-actions button),
+html body .hp-sheet-overlay .hp-sheet :is(.hp-recipient-box > button, .hp-amount-chips button, .hp-scan-ui > button, .hp-myqr > div:last-child button, header > button) {
+  color: var(--v8-primary, #1f5af6) !important; border-color: var(--v8-line-2, #d3ddef) !important; background: var(--v8-surface, #fff) !important; }
+html body .howdi-app .hp-page .hp-stage3-alert { background: #fdecec !important; border-color: #f3c1bd !important; }
+html body .howdi-app .hp-page .hp-stage3-alert b { color: #b42318 !important; }
+/* money colours: credit green kept as a status colour (V8 success), debit navy */
+html body .howdi-app .hp-page :is(strong.credit, .hp-stage3-row-value strong.credit) { color: #15803d !important; }
+html body .howdi-app .hp-page :is(strong.debit, .hp-stage3-row-value strong.debit) { color: var(--v8-ink-2, #22304f) !important; }
+/* legacy balance banner (Classic overview) */
+html body .howdi-app .hp-page .hp-approved-balance { background: linear-gradient(135deg, #1f5af6 0%, #3d7bff 55%, #2bb8d9 100%) !important; }
+html body .howdi-app .hp-page .hp-approved-balance :is(small, strong, span, b) { color: #fff !important; }
+html body .howdi-app .hp-page .hp-balance-actions button { background: #fff !important; color: var(--v8-primary, #1f5af6) !important; border-color: #fff !important; }
+html body .howdi-app .hp-page .hp-balance-actions .outline { background: transparent !important; color: #fff !important; }
+/* decorative handwritten slogan (legacy, not on any approved board) */
+html body .howdi-app .hp-page .hp-purpose { display: none !important; }
+html body .howdi-app .hp-page .hp-stage3-kicker { color: var(--v8-primary, #1f5af6) !important; }
+/* sheets */
+html body .hp-sheet-overlay { background: rgba(13, 26, 58, .45) !important; }
+html body .hp-sheet-overlay .hp-sheet .hp-sheet-brand > i { background: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+html body .hp-sheet-overlay .hp-sheet .hp-safety-check input { accent-color: var(--v8-primary, #1f5af6) !important; }
+html body .hp-sheet-overlay .hp-sheet .hp-scanner { background: linear-gradient(145deg, #0d1a3a, #22304f) !important; }
+html body .hp-sheet-overlay .hp-sheet .hp-scanner > span, html body .hp-sheet-overlay .hp-sheet .hp-myqr > small, html body .hp-sheet-overlay .hp-sheet .hp-sheet-brand small { color: var(--v8-primary, #1f5af6) !important; }
+html body .hp-sheet-overlay .hp-sheet .hp-scan-corners { border-color: rgba(255, 255, 255, .8) !important; }
+html body .hp-sheet-overlay .hp-sheet .hp-qr-placeholder { background: repeating-conic-gradient(#0d1a3a 0 25%, #fff 0 50%) 0/20px 20px !important; }
+html body .hp-sheet-overlay .hp-sheet .hp-qr-placeholder > span { background: var(--v8-primary, #1f5af6) !important; color: #fff !important; }
+/* Usability (pre-existing): on phones/tablets the sheet's bottom actions sat under the floating dock and could not be
+   tapped. The dock is frozen, so the SHEET clears it — same clearance the Shop sheets use (--shop-dock-clear). */
+@media (max-width: 1279px) {
+  html body .hp-sheet-overlay .hp-sheet { padding-bottom: calc(var(--shop-dock-clear, 128px) + 8px) !important; max-height: 100dvh !important; overflow-y: auto !important; }
+}
+html body .hp-sheet-overlay .hp-sheet :is(input, select, textarea):focus,
+html body .hp-sheet-overlay .hp-sheet :is(input, select, textarea):focus-visible { outline: 2px solid var(--v8-primary, #1f5af6) !important; outline-offset: 1px; border-color: var(--v8-primary, #1f5af6) !important; box-shadow: none !important; }
+/* remaining legacy tints: divider lines, glyph icons and action-tile text */
+html body .howdi-app .hp-page * { border-color: var(--v8-line, #e1e8f4) !important; }
+html body .howdi-app .hp-page i { color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .hp-page .hp-approved-actions button { color: var(--v8-ink-2, #22304f) !important; }
+/* The approved Wallet & benefits home (HowdiWalletV8) keeps its own colours: the generic legacy-view rules above must not
+   mute the white text on its blue wallet card or its link accents. */
+html body .howdi-app .hp-page .hw8 .hw8-card :is(span, small, strong, b) { color: #fff !important; }
+html body .howdi-app .hp-page .hw8 .hw8-card small { color: rgba(255, 255, 255, .88) !important; }
+html body .howdi-app .hp-page .hw8 :is(.hw8-list em) { color: var(--v8-ink-2, #22304f) !important; }
+html body .howdi-app .hp-page .hw8 .hw8-list em.hw8-link, html body .howdi-app .hp-page .hw8 .hw8-tx-head button, html body .howdi-app .hp-page .hw8 .hw8-classic { color: var(--v8-primary, #1f5af6) !important; }
+html body .howdi-app .hp-page .hw8 .hw8-in { color: #15803d !important; }
+html body .howdi-app .hp-page .hw8 .hw8-actions .hw8-primary { color: #fff !important; }
+/* Money movement unavailable → buttons must read as unavailable, not as the primary call to action. */
+html body .howdi-app .hp-page .hw8 .hw8-actions button:disabled { background: var(--v8-bg-2, #eaf0fb) !important; border-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-muted, #5a6784) !important; opacity: 1 !important; cursor: not-allowed; }

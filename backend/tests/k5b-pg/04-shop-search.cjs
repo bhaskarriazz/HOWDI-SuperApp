@@ -1,0 +1,94 @@
+'use strict';
+const L=require('./lib.cjs');
+const res=(r)=>r.json?.results||[];
+const titles=(r)=>res(r).map(x=>x.title);
+const ok=(r)=>r.status===200&&r.json?.status==='success';
+const keys=(o)=>JSON.stringify(Object.keys(o||{}).sort());
+const secrets=(...us)=>us.flatMap(u=>[u.id,u.email,u.phone,u.howdi,u.master]);
+(async()=>{const started=await L.start();L.check('server starts on fresh database',started,L.serverLog().slice(-600));if(!started)return L.finish('k5b shop search');
+  L.reserveIds(6000);
+  const A={isActive:true,accountStatus:'ACTIVE',discoverable:true,privateProfile:false};
+  const viewer=await L.member('K5B Shop Viewer',{...A,username:'k5bsh_viewer'});
+  const owner=await L.member('K5B Shop Owner',{...A,username:'k5bsh_owner',creator:true});
+  const owner2=await L.member('K5B Shop Owner Two',{...A,username:'k5bsh_owner_two'});
+  const suspended=await L.member('K5B Shop Suspended',{...A,username:'k5bsh_susp_owner',accountStatus:'SUSPENDED'});
+  const blocked=await L.member('K5B Shop Blocked',{...A,username:'k5bsh_blocked_owner'});
+  const blocker=await L.member('K5B Shop Blocker',{...A,username:'k5bsh_blocker_owner'});
+  const priv=await L.member('K5B Shop Private',{...A,username:'k5bsh_private_owner',privateProfile:true});
+  await L.block(viewer,blocked);await L.block(blocker,viewer);
+  const vActive=await L.vendor(owner,{business:'K5BSH Clay Studio'});
+  const vInactive=await L.vendor(owner2,{status:'suspended',business:'K5BSH Dormant Kiln'});
+  const vSusp=await L.vendor(suspended,{business:'K5BSH Suspended Works'});
+  const vBlocked=await L.vendor(blocked,{business:'K5BSH Blocked Pottery'});
+  const vBlocker=await L.vendor(blocker,{business:'K5BSH Blocker Pottery'});
+  const vPriv=await L.vendor(priv,{business:'K5BSH Quiet Studio'});
+  const variant=(p,v,stock,status='active')=>L.pool.query(`INSERT INTO vendor_product_variants(product_id,vendor_profile_id,sku,stock,status) VALUES($1,$2,$3,$4,$5)`,[p.id,v.id,'VAR-'+p.id+'-'+stock+'-'+status,stock,status]);
+  const P={};
+  P.visible=await L.product(vActive,'K5BSH Glazed Mug');
+  P.draft=await L.product(vActive,'K5BSH Draft Jug',{status:'draft'});
+  P.archived=await L.product(vActive,'K5BSH Archived Plate',{archived:true});
+  P.future=await L.product(vActive,'K5BSH Future Bowl',{future:true});
+  P.vendorInactive=await L.product(vInactive,'K5BSH Dormant Cup');
+  P.pending=await L.product(vActive,'K5BSH Pending Vase',{moderation:'PENDING'});
+  P.rejected=await L.product(vActive,'K5BSH Rejected Vase',{moderation:'REJECTED'});
+  P.approved=await L.product(vActive,'K5BSH Approved Vase',{moderation:'APPROVED'});
+  P.oos=await L.product(vActive,'K5BSH Soldout Tile',{stock:0});
+  P.varOk=await L.product(vActive,'K5BSH Variant Stocked',{stock:0});await variant(P.varOk,vActive,3);
+  P.varOut=await L.product(vActive,'K5BSH Variant Empty',{stock:10});await variant(P.varOut,vActive,0);
+  P.varInactive=await L.product(vActive,'K5BSH Variant Inactive',{stock:10});await variant(P.varInactive,vActive,5,'inactive');
+  P.userSusp=await L.product(vSusp,'K5BSH Suspended Owner Pot');
+  P.blocked=await L.product(vBlocked,'K5BSH Blocked Owner Pot');
+  P.blocker=await L.product(vBlocker,'K5BSH Blocker Owner Pot');
+  P.priv=await L.product(vPriv,'K5BSH Private Maker Vase');
+  const HIDDEN=['draft','archived','future','vendorInactive','pending','rejected','oos','varOut','varInactive','userSusp'];
+  const NAME={visible:'K5BSH Glazed Mug',approved:'K5BSH Approved Vase',varOk:'K5BSH Variant Stocked',priv:'K5BSH Private Maker Vase',blocked:'K5BSH Blocked Owner Pot',blocker:'K5BSH Blocker Owner Pot',
+    draft:'K5BSH Draft Jug',archived:'K5BSH Archived Plate',future:'K5BSH Future Bowl',vendorInactive:'K5BSH Dormant Cup',pending:'K5BSH Pending Vase',rejected:'K5BSH Rejected Vase',oos:'K5BSH Soldout Tile',
+    varOut:'K5BSH Variant Empty',varInactive:'K5BSH Variant Inactive',userSusp:'K5BSH Suspended Owner Pot'};
+  let r=await L.search('products','k5bsh',{limit:20});
+  const item=res(r).find(x=>x.title==='K5BSH Glazed Mug');
+  L.check('products: visible published approved in-stock product returned',ok(r)&&!!item&&item.type==='product'&&item.price===450&&item.compare_at_price===500&&item.currency==='INR'&&item.category==='Pottery'&&item.image_url==='https://cdn.example/p.jpg');
+  L.check('products: store carries only public name + discoverable public_username',!!item&&keys(item.store)===JSON.stringify(['name','public_username'])&&item.store.name==='K5BSH Clay Studio'&&item.store.public_username==='k5bsh_owner');
+  L.check('products: explicit APPROVED moderation returned',titles(r).includes(NAME.approved));
+  L.check('products: draft/unpublished excluded',ok(r)&&!titles(r).includes(NAME.draft));
+  L.check('products: archived excluded',!titles(r).includes(NAME.archived));
+  L.check('products: future-published excluded',!titles(r).includes(NAME.future));
+  L.check('products: inactive vendor excluded',!titles(r).includes(NAME.vendorInactive));
+  L.check('products: unapproved moderation (PENDING / REJECTED) excluded',!titles(r).includes(NAME.pending)&&!titles(r).includes(NAME.rejected));
+  L.check('products: out-of-stock excluded',!titles(r).includes(NAME.oos));
+  L.check('products: variant stock is authoritative (stocked variant shown; empty/inactive variants hide a stocked parent)',titles(r).includes(NAME.varOk)&&!titles(r).includes(NAME.varOut)&&!titles(r).includes(NAME.varInactive));
+  L.check('products: suspended vendor user excluded',!titles(r).includes(NAME.userSusp));
+  L.check('products: guest result set is exactly the visible products',JSON.stringify(titles(r).slice().sort())===JSON.stringify([NAME.visible,NAME.approved,NAME.varOk,NAME.priv,NAME.blocked,NAME.blocker].sort()),titles(r));
+  const refs={};for(const k of Object.keys(P))refs[k]=await L.refFor('PRODUCT',P[k].id);
+  L.check('products: PRD code only, matching the K5A reference',res(r).every(x=>/^PRD-[0-9A-F]{12}$/.test(x.public_key)&&x.route==='/shop/products/'+x.public_key)&&!!item&&item.public_key===refs.visible);
+  L.check('products: hidden products receive no PRD ref',HIDDEN.every(k=>refs[k]===null),HIDDEN.filter(k=>refs[k]!==null));
+  L.check('products: private-profile creator username is never exposed',res(r).find(x=>x.title===NAME.priv)?.store?.public_username===null);
+  L.check('products: private-profile creator username is not searchable',!res(await L.search('products','k5bsh_private_owner')).length);
+  L.check('products: DTO uses approved keys only',keys(item)===JSON.stringify(['category','compare_at_price','currency','image_url','price','public_key','route','store','title','type']));
+  L.check('products: no forbidden keys / private values',L.forbiddenKeys(res(r)).length===0&&L.leakedValues(r.text,[...secrets(owner,owner2,suspended,blocked,blocker,priv),...Object.values(P).map(p=>p.id),vActive.id,vPriv.id,'14 Private Kiln Lane','506002','HOWDI-VND-','SKU-','VAR-']).length===0&&!/"(published|draft|active|suspended|APPROVED|PENDING)"/.test(r.text));
+  r=await L.search('products','k5bsh',{token:viewer.token,limit:20});
+  L.check('products: vendor blocked by viewer excluded',ok(r)&&titles(r).includes(NAME.visible)&&!titles(r).includes(NAME.blocked));
+  L.check('products: vendor blocking viewer excluded',ok(r)&&!titles(r).includes(NAME.blocker));
+  L.check('products: store name search',titles(await L.search('products','K5BSH Clay Studio',{limit:20})).includes(NAME.visible));
+  L.check('products: creator public_username search',titles(await L.search('products','k5bsh_owner',{limit:20})).includes(NAME.visible));
+  // Ranking: older exact "_" title must outrank a newer prefix title and a newest contains title; a "_"-less decoy proves "_" is literal.
+  const rExact=await L.product(vActive,'K5B_Pot');await L.pool.query(`UPDATE vendor_products SET published_at=NOW()-INTERVAL '2 days' WHERE id=$1`,[rExact.id]);
+  const rPrefix=await L.product(vActive,'K5B_Pot Extra');await L.pool.query(`UPDATE vendor_products SET published_at=NOW()-INTERVAL '1 day' WHERE id=$1`,[rPrefix.id]);
+  await L.product(vActive,'Big K5B_Pot Set');await L.product(vActive,'K5BXPot Decoy');
+  r=await L.search('products','K5B_Pot');
+  L.check('products ranking: older exact special-character title > newer prefix > newest contains',ok(r)&&JSON.stringify(titles(r))===JSON.stringify(['K5B_Pot','K5B_Pot Extra','Big K5B_Pot Set']),titles(r));
+  // Routing
+  for(const t of ['people','creators','posts','articles','vibes','groups','channels','products']){r=await L.search(t,'k5b');L.check('routing: type='+t+' accepted',ok(r)&&r.json?.type===t);}
+  for(const t of ['storefronts','product','bogus']){r=await L.search(t,'k5b');L.check('routing: '+t+' => INVALID_TYPE',r.status===400&&r.json?.code==='INVALID_TYPE');}
+  // K5B direct links: /shop/products/PRD-… opens the existing catalogue product page; the server resolves the code
+  // through the same howdi_public_refs row search issued, and the S1 visibility gate still applies afterwards.
+  let d=await L.api('GET','/api/shop/catalogue/products/'+refs.visible);
+  L.check('direct link: search PRD code opens the catalogue product detail',d.status===200&&d.json?.product?.name===NAME.visible,d.status);
+  d=await L.api('GET','/api/shop/catalogue/products/PRD-000000000000');
+  L.check('direct link: unknown PRD code is a 404',d.status===404&&d.json?.message==='Product not found',d.status);
+  await L.pool.query(`UPDATE vendor_products SET archived_at=NOW() WHERE id=$1`,[P.approved.id]);
+  d=await L.api('GET','/api/shop/catalogue/products/'+refs.approved);
+  L.check('direct link: a product hidden after its PRD code was issued is a 404',!!refs.approved&&d.status===404,d.status);
+  d=await L.api('GET','/api/shop/catalogue/products/PST-'+refs.visible.slice(4));
+  L.check('direct link: non-product public codes are rejected before lookup',d.status===400,d.status);
+  await L.finish('k5b shop search');
+})().catch(async e=>{console.error('K5B PG runtime error:',e);console.error('Backend log:',L.serverLog().slice(-3000));L.check('postgres shop search runtime completed without transport/server error',false,e?.message||String(e));await L.finish('k5b shop search');});

@@ -1,0 +1,100 @@
+/* Connect Stories — tracker V8-CONNECT slide 5 composition on V8 tokens. */
+html body .hsv { font-family: var(--v8-font); color: var(--v8-ink); background: var(--v8-surface); border: 1px solid var(--v8-line); border-radius: 18px; padding: 18px 20px 20px; box-shadow: var(--v8-shadow); display: grid; gap: 14px; min-width: 0; }
+html body .hsv * { box-sizing: border-box; }
+html body .hsv button { font-family: inherit; cursor: pointer; }
+.hsv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.hsv-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+html body .hsv-head h2 { margin: 0; font: 800 26px/1.15 var(--v8-font); color: var(--v8-ink); }
+html body .hsv-head p { margin: 0; font: 400 14px/1.4 var(--v8-font); color: var(--v8-muted); }
+.hsv-notice { padding: 8px 12px; border-radius: 10px; background: var(--v8-primary-soft); color: var(--v8-primary); font-size: 13px; }
+
+.hsv-rail { display: flex; gap: 14px; overflow-x: auto; padding: 6px 4px 6px; scrollbar-width: thin; }
+html body .hsv-rail-item { display: grid; justify-items: center; gap: 4px; width: 84px; padding: 0; border: 0; background: none; color: var(--v8-ink); text-align: center; }
+html body .hsv-rail-item b { font: 600 13px/1.2 var(--v8-font); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .hsv-rail-item small { font: 400 12px var(--v8-font); color: var(--v8-muted); }
+.hsv-create-ring { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font-size: 34px; font-weight: 300; line-height: 1; }
+.hsv-ring { width: 72px; height: 72px; border-radius: 50%; padding: 3px; background: linear-gradient(135deg, #f0569b, #a855f7 55%, #ff9f43); display: grid; place-items: center; }
+.hsv-ring.mine { background: linear-gradient(135deg, #f0569b, #ff9f43); }
+.hsv-rail-item.is-current .hsv-ring { box-shadow: 0 0 0 3px var(--v8-surface), 0 0 0 5px var(--v8-primary); }
+.hsv-avatar { border-radius: 50%; object-fit: cover; border: 2px solid var(--v8-surface); display: block; }
+.hsv-avatar-initial { display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font-weight: 800; }
+
+.hsv-stage { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.hsv-viewer { position: relative; border-radius: 16px; overflow: hidden; background: #0e1b3d; aspect-ratio: 4 / 3; min-height: 300px; }
+.hsv-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: #0e1b3d; }
+.hsv-media-text { display: grid; place-items: center; padding: 40px; background: linear-gradient(135deg, #1f5bff, #a855f7); }
+.hsv-media-text p { margin: 0; color: #fff; font: 700 22px/1.35 var(--v8-font); text-align: center; white-space: pre-wrap; }
+.hsv-progress { position: absolute; z-index: 3; top: 10px; left: 12px; right: 12px; display: flex; gap: 4px; }
+.hsv-progress i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .4); }
+.hsv-progress i.done, .hsv-progress i.now { background: #fff; }
+.hsv-viewer-top { position: absolute; z-index: 3; top: 22px; left: 12px; right: 12px; display: flex; align-items: center; gap: 10px; color: #fff; }
+.hsv-viewer-top > span:last-child { display: flex; gap: 8px; align-items: baseline; }
+html body .hsv-viewer-top b { font: 700 14px var(--v8-font); text-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+html body .hsv-viewer-top small { font: 400 12px var(--v8-font); opacity: .85; }
+.hsv-sticker { position: absolute; z-index: 3; left: 50%; bottom: 76px; transform: translateX(-50%) rotate(-4deg); max-width: 80%; padding: 6px 14px; border-radius: 8px; background: rgba(255, 255, 255, .92); color: #2d3fbf; font: 700 16px/1.3 var(--v8-font); text-align: center; }
+html body .hsv-nav { position: absolute; z-index: 3; top: 50%; width: 38px; height: 38px; margin-top: -19px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .7); background: rgba(14, 27, 61, .35); color: #fff; display: grid; place-items: center; }
+.hsv-nav.prev { left: 12px; } .hsv-nav.prev svg { transform: rotate(90deg); }
+.hsv-nav.next { right: 12px; } .hsv-nav.next svg { transform: rotate(-90deg); }
+.hsv-nav:disabled { opacity: .35; cursor: default; }
+.hsv-viewer-bottom { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 12px; }
+.hsv-reply { position: relative; display: flex; gap: 8px; align-items: center; }
+html body .hsv-reply input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .7); background: rgba(14, 27, 61, .35); color: #fff; font: 400 14px var(--v8-font); }
+.hsv-reply input::placeholder { color: rgba(255, 255, 255, .85); }
+html body .hsv-round { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .7); background: rgba(14, 27, 61, .35); color: #fff; display: grid; place-items: center; font-size: 18px; }
+.hsv-round.on { background: #e5484d; border-color: #e5484d; }
+.hsv-round:disabled { opacity: .5; cursor: default; }
+.hsv-picker { position: absolute; right: 48px; bottom: 48px; display: flex; gap: 6px; padding: 6px; border-radius: 999px; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .2); }
+html body .hsv-picker button { width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; font-size: 20px; }
+
+.hsv-side { display: grid; gap: 14px; padding: 14px 16px; border: 1px solid var(--v8-line); border-radius: 16px; background: var(--v8-surface); min-width: 0; }
+.hsv-stats { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hsv-stats > span { display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: center; color: var(--v8-ink-2); }
+.hsv-stats > span svg { grid-row: span 2; color: var(--v8-primary); }
+html body .hsv-stats b { font: 700 15px var(--v8-font); color: var(--v8-ink); }
+html body .hsv-stats small { font: 400 11px var(--v8-font); color: var(--v8-muted); }
+.hsv-stats .hsv-btn { margin-left: auto; }
+html body .hsv-btn { height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--v8-primary); background: var(--v8-surface); color: var(--v8-primary); font: 700 14px var(--v8-font); white-space: nowrap; }
+html body .hsv-btn.primary { background: var(--v8-primary); color: #fff; }
+.hsv-block { display: grid; gap: 8px; border-top: 1px solid var(--v8-line); padding-top: 12px; }
+html body .hsv-block h3 { margin: 0; font: 700 14px var(--v8-font); color: var(--v8-ink); }
+.hsv-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+html body .hsv-seg button { display: grid; justify-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--v8-line); border-radius: 12px; background: var(--v8-surface); color: var(--v8-ink-2); font: 500 12px var(--v8-font); }
+html body .hsv-seg button.on { border-color: var(--v8-primary); background: var(--v8-primary-soft); color: var(--v8-primary); font-weight: 700; }
+.hsv-seg button:disabled { opacity: .6; cursor: default; }
+.hsv-options { display: flex; gap: 10px; flex-wrap: wrap; }
+html body .hsv-options button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid var(--v8-line); border-radius: 10px; background: var(--v8-surface); color: var(--v8-ink-2); font: 500 13px var(--v8-font); }
+html body .hsv-options button.danger { color: #c4320a; }
+.hsv-create { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html body .hsv-create button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border: 0; border-radius: 12px; background: var(--v8-primary-soft); color: var(--v8-primary); font: 700 14px var(--v8-font); }
+.hsv-empty { display: grid; justify-items: start; gap: 6px; padding: 20px; border: 1px dashed var(--v8-line-2); border-radius: 14px; }
+.hsv-empty p { margin: 0; color: var(--v8-muted); }
+
+@media (max-width: 1099px) { .hsv-stage { grid-template-columns: minmax(0, 1fr); } .hsv-viewer { aspect-ratio: 16 / 10; } }
+@media (max-width: 899px) {
+  /* phone / tablet: the viewer opens full screen (existing story viewer); keep rail + side panel */
+  .hsv-viewer { display: none; }
+}
+@media (max-width: 600px) {
+  html body .hsv { padding: 14px; border-radius: 14px; }
+  html body .hsv-head h2 { font-size: 22px; }
+  .hsv-rail { gap: 10px; }
+  html body .hsv-rail-item { width: 70px; }
+  .hsv-ring, .hsv-create-ring { width: 62px; height: 62px; }
+  .hsv-ring .hsv-avatar { width: 54px !important; height: 54px !important; }
+  .hsv-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+html body .hsv-rail > div:first-child .hsv-rail-item b { white-space: normal; line-height: 1.15; }
+@media (max-width: 600px) { html body .hc2-page.hsv-page { padding-left: 12px !important; padding-right: 12px !important; } }
+/* Desktop: a slightly wider viewer ratio keeps the story and its reply controls above the floating dock at first paint. */
+@media (min-width: 1100px) { .hsv-viewer { aspect-ratio: auto; width: 100%; height: 336px; min-height: 0; } }
+/* Existing full-screen story viewer / composer (phone + tablet): keep the sheet inside the Connect workspace so its
+   close (×) control is never under the fixed header; long content scrolls inside the sheet. */
+@media (max-width: 1099px) {
+  html body .hc2-create-overlay > .hc2-create-sheet { max-height: calc(100% - 24px); overflow-y: auto; }
+  html body .hc2-create-overlay > .hc2-create-sheet > header { position: sticky; top: 0; z-index: 2; background: inherit; }
+}
+@media (min-width: 651px) and (max-width: 1099px) {
+  /* tablet: the overlay sits inside the Connect workspace; top-align so the sheet never rises under the header */
+  html body .hc2-create-overlay { overflow: hidden !important; align-items: flex-start !important; padding-top: 12px !important; }
+}

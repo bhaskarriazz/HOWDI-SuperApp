@@ -1,0 +1,41 @@
+.howdi-dock-v2-root{position:relative;z-index:2147481000;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.howdi-dock-v2{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:grid;grid-template-columns:repeat(6,minmax(58px,76px));gap:6px;align-items:end;padding:8px 10px;border:1px solid rgba(27,49,84,.16);border-radius:24px;background:rgba(255,255,255,.96);box-shadow:0 16px 45px rgba(27,49,84,.16);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.howdi-dock-v2-item{min-width:0;border:0;background:transparent;color:#1b3154;border-radius:16px;padding:7px 5px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:background .16s ease,transform .16s ease}
+.howdi-dock-v2-item:hover{background:#f2f7ff}.howdi-dock-v2-item:focus-visible{outline:3px solid rgba(44,99,207,.32);outline-offset:2px}
+.howdi-dock-v2-icon{width:31px;height:31px;display:grid;place-items:center;border-radius:11px;background:#edf4ff;font-size:17px;font-weight:800}
+.howdi-dock-v2-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:750;letter-spacing:-.01em}
+.howdi-dock-v2-item.is-spark{transform:translateY(-9px)}.howdi-dock-v2-item.is-spark:hover{transform:translateY(-11px)}
+.howdi-dock-v2-item.is-spark .howdi-dock-v2-icon{width:48px;height:48px;border-radius:17px;background:#2c63cf;color:#fff;font-size:23px;box-shadow:0 9px 22px rgba(44,99,207,.24)}
+.howdi-dock-v2-edit{position:fixed;left:calc(50% + 252px);bottom:39px;width:34px;height:34px;border:1px solid rgba(27,49,84,.14);border-radius:50%;background:#fff;color:#1b3154;box-shadow:0 7px 20px rgba(27,49,84,.14);font-size:19px;cursor:pointer}
+.howdi-dock-v2-notice{position:fixed;left:50%;bottom:105px;transform:translateX(-50%);max-width:min(440px,calc(100vw - 28px));padding:11px 14px;border-radius:13px;background:#1b3154;color:white;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.howdi-dock-v2-backdrop{position:fixed;inset:0;background:rgba(14,28,48,.48);display:flex;align-items:flex-end;justify-content:center;padding:20px;z-index:2147481100}
+.howdi-dock-v2-editor,.howdi-spark-v2{width:min(760px,100%);max-height:min(82vh,760px);overflow:auto;border-radius:26px;background:#fff;color:#1b3154;box-shadow:0 28px 80px rgba(27,49,84,.22);padding:22px}
+.howdi-dock-v2-editor-head{display:flex;gap:18px;justify-content:space-between;align-items:flex-start}.howdi-dock-v2-editor-head h2{margin:2px 0 6px;font-size:25px}.howdi-dock-v2-editor-head p{margin:0;color:#60718c;font-size:13px;line-height:1.45}
+.howdi-dock-v2-kicker{color:#078ca6!important;font-size:10px!important;font-weight:850!important;letter-spacing:.16em}
+.howdi-dock-v2-close{flex:0 0 auto;width:40px;height:40px;border:0;border-radius:13px;background:#edf4ff;color:#1b3154;font-size:24px;cursor:pointer}
+.howdi-dock-v2-editor-list{display:grid;gap:8px;margin-top:19px}.howdi-dock-v2-editor-row{display:grid;grid-template-columns:minmax(190px,1fr) minmax(310px,1.5fr);gap:12px;align-items:center;padding:12px;border:1px solid #dce6f5;border-radius:16px;background:#fff}
+.howdi-dock-v2-editor-row.is-locked{background:#f4f8ff}.howdi-dock-v2-editor-main{display:flex;gap:10px;align-items:center;min-width:0}.howdi-dock-v2-editor-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#edf4ff;font-weight:800}.howdi-dock-v2-editor-main strong{display:block;font-size:13px}.howdi-dock-v2-editor-main small{display:block;margin-top:2px;color:#6a7b94;font-size:10px}
+.howdi-dock-v2-editor-controls{display:grid;grid-template-columns:minmax(95px,1fr) minmax(120px,1fr) auto;gap:7px}.howdi-dock-v2-editor-controls input,.howdi-dock-v2-editor-controls select{min-width:0;height:38px;border:1px solid #dce6f5;border-radius:10px;background:#fff;padding:0 9px;color:#1b3154;font-size:12px}.howdi-dock-v2-order{display:flex;gap:5px}.howdi-dock-v2-order button{width:38px;height:38px;border:1px solid #dce6f5;border-radius:10px;background:#fff;color:#1b3154;cursor:pointer}.howdi-dock-v2-order button:disabled{opacity:.35;cursor:not-allowed}.howdi-dock-v2-lock{justify-self:end;padding:6px 9px;border-radius:999px;background:#edf4ff;color:#275ec4;font-size:10px;font-weight:800}
+.howdi-dock-v2-editor-foot{display:flex;justify-content:space-between;gap:12px;margin-top:18px}.howdi-dock-v2-reset,.howdi-dock-v2-done{height:43px;border-radius:12px;padding:0 17px;font-weight:800;cursor:pointer}.howdi-dock-v2-reset{border:1px solid #dce6f5;background:#fff;color:#1b3154}.howdi-dock-v2-done{border:0;background:#2c63cf;color:#fff}
+.howdi-spark-v2{width:min(520px,100%)}.howdi-spark-v2-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-top:20px}.howdi-spark-v2-actions button{min-height:72px;border:1px solid #dce6f5;border-radius:16px;background:#fff;color:#1b3154;font-weight:800;cursor:pointer}
+@media(max-width:720px){.howdi-dock-v2{bottom:10px;width:calc(100% - 18px);grid-template-columns:repeat(6,1fr);gap:2px;padding:7px 6px;border-radius:21px}.howdi-dock-v2-item{padding-left:1px;padding-right:1px}.howdi-dock-v2-icon{width:28px;height:28px}.howdi-dock-v2-label{font-size:9px}.howdi-dock-v2-item.is-spark{transform:translateY(-7px)}.howdi-dock-v2-item.is-spark .howdi-dock-v2-icon{width:43px;height:43px}.howdi-dock-v2-edit{left:auto;right:11px;bottom:86px}.howdi-dock-v2-backdrop{padding:10px}.howdi-dock-v2-editor,.howdi-spark-v2{padding:17px;border-radius:22px}.howdi-dock-v2-editor-row{grid-template-columns:1fr}.howdi-dock-v2-editor-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.howdi-spark-v2-actions{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.howdi-dock-v2-item{transition:none}}
+
+/* Active destination (the label never decides this; the App's canonical destination does) */
+.howdi-dock-v2-item.is-active{background:#edf4ff;color:#275ec4}
+.howdi-dock-v2-item.is-active .howdi-dock-v2-icon{background:#2c63cf;color:#fff}
+.howdi-dock-v2-item.is-active .howdi-dock-v2-label{font-weight:850}
+.howdi-dock-v2-item.is-spark.is-active{background:transparent}
+.howdi-dock-v2-item.is-spark.is-active .howdi-dock-v2-icon{background:#2c63cf;color:#fff;box-shadow:0 0 0 3px #b8d2ff,0 9px 22px rgba(44,99,207,.24)}
+/* One permanent mobile bottom navigation: the dock replaces the legacy .howdi-mobile-nav bar while mounted */
+@media(max-width:900px){html.howdi-dock-v2-on .howdi-app .howdi-mobile-nav{display:none!important}}
+
+/* Desktop: the floating dock centres on the content area to the right of the sidebar, never over it */
+@media(min-width:901px){
+  html .howdi-dock-v2{left:calc(var(--howdi-master-sidebar,0px) + (100vw - var(--howdi-master-sidebar,0px)) / 2)}
+  html .howdi-dock-v2-edit{left:calc(var(--howdi-master-sidebar,0px) + (100vw - var(--howdi-master-sidebar,0px)) / 2 + 262px)}
+  html .howdi-dock-v2-notice{left:calc(var(--howdi-master-sidebar,0px) + (100vw - var(--howdi-master-sidebar,0px)) / 2)}
+}
+/* Spark on the dock's true centre line: 2 slots left, 3 right, so left (incl. gaps) == right (incl. gaps). */
+html .howdi-dock-v2{grid-template-columns:81px 81px 72px 52px 52px 52px}
+@media(max-width:720px){html .howdi-dock-v2{grid-template-columns:1.5fr 1.5fr 1.3fr 1fr 1fr 1fr}}

@@ -1,0 +1,199 @@
+/* Connect Vibe — tracker V8-CONNECT (gallery slide 5) composition, layered over the existing HowdiVibeCore styles.
+   All widths: title + subtitle. >=1280px: light V8 surface, portrait viewer | details | content controls. */
+html body .hv8-vibe-title > div { display: grid; gap: 2px; min-width: 0; }
+html body .hv8-vibe-title b { font: 800 22px/1.1 var(--v8-font, inherit); letter-spacing: -.01em; }
+html body .hv8-vibe-title small { font: 400 12px/1.3 var(--v8-font, inherit); opacity: .8; letter-spacing: 0; text-transform: none; }
+.hv8-vibe-details, .hv8-vibe-controls { display: none; }   /* shown by the >=1280 and <1280 blocks below */
+
+@media (min-width: 1280px) {
+  html body .hv14b-core { background: var(--v8-surface); color: var(--v8-ink); border: 1px solid var(--v8-line); box-shadow: var(--v8-shadow); }
+  html body .hv14b-topbar { background: var(--v8-surface); border-bottom: 1px solid var(--v8-line); height: 76px; }
+  html body .hv14b-brand > span { display: none; }
+  html body .hv8-vibe-title b { color: var(--v8-ink); font-size: 26px; }
+  html body .hv8-vibe-title small { color: var(--v8-muted); font-size: 14px; opacity: 1; }
+  html body .hv14b-tabs { background: transparent; border: 0; border-radius: 0; gap: 6px; padding: 0; }
+  html body .hv14b-tabs button { height: 40px; padding: 0 14px; border-radius: 0; color: var(--v8-ink-2); font: 600 14px var(--v8-font); background: transparent; box-shadow: none; }
+  html body .hv14b-tabs button.active { color: var(--v8-primary); background: transparent; box-shadow: inset 0 -2px 0 var(--v8-primary); }
+  html body .hv14b-categories { background: var(--v8-surface); border-bottom: 1px solid var(--v8-line); }
+  html body .hv14b-categories button { background: var(--v8-bg-2); color: var(--v8-ink-2); border-color: var(--v8-line); }
+
+  /* stage: viewer | details | controls */
+  html body .hv14b-stage { display: grid; grid-template-columns: 380px minmax(0, 1fr) 270px; gap: 16px; padding: 16px; background: var(--v8-surface); height: min(720px, calc(100vh - 230px)); min-height: 560px; }
+  html body .hv14b-viewer { grid-column: 1; grid-row: 1; height: 100%; border-radius: 16px; overflow-y: auto; background: #0e1b3d; }
+  html body .hv14b-slide { background: #0e1b3d; }
+  html body .hv14b-media { width: 100%; border-radius: 16px; }
+  html body .hv14b-copy { display: none; }               /* creator/caption/tags/links move to the details panel */
+  html body .hv14b-desktop-nav { left: 336px; right: auto; }
+  html body .hv14b-watch-label { left: 30px; top: 30px; }
+
+  .hv8-vibe-details { display: grid; align-content: start; gap: 14px; grid-column: 2; grid-row: 1; padding: 18px; border: 1px solid var(--v8-line); border-radius: 16px; overflow-y: auto; font-family: var(--v8-font); color: var(--v8-ink); }
+  .hv8-vd-creator { display: flex; align-items: center; gap: 12px; }
+  html body .hv8-vd-avatar { width: 64px; height: 64px; flex: 0 0 64px; border-radius: 50%; border: 0; overflow: hidden; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font: 800 24px var(--v8-font); cursor: pointer; }
+  .hv8-vd-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .hv8-vd-who { display: grid; gap: 2px; min-width: 0; flex: 1; }
+  html body .hv8-vd-who b { font: 700 18px var(--v8-font); display: flex; align-items: center; gap: 6px; }
+  .hv8-vd-who b i { font-style: normal; width: 18px; height: 18px; border-radius: 50%; background: var(--v8-primary); color: #fff; font-size: 11px; display: grid; place-items: center; }
+  html body .hv8-vd-who small { font: 400 13px var(--v8-font); color: var(--v8-muted); }
+  html body .hv8-vd-follow { height: 38px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--v8-primary); background: var(--v8-primary); color: #fff; font: 700 14px var(--v8-font); cursor: pointer; }
+  html body .hv8-vd-follow.following { background: var(--v8-surface); color: var(--v8-primary); }
+  html body .hv8-vd-more { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--v8-line); background: var(--v8-surface); color: var(--v8-ink-2); cursor: pointer; }
+  html body .hv8-vibe-details h3 { margin: 0; font: 700 20px/1.3 var(--v8-font); color: var(--v8-ink); }
+  .hv8-vd-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  html body .hv8-vd-tags button { height: 30px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--v8-bg-2); color: var(--v8-ink-2); font: 500 13px var(--v8-font); cursor: pointer; }
+  html body .hv8-vd-linked h4, html body .hv8-vibe-controls h4 { margin: 0 0 8px; font: 700 15px var(--v8-font); color: var(--v8-ink); }
+  .hv8-vd-linked > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html body .hv8-vd-linked button, html body .hv8-vibe-controls button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--v8-line); border-radius: 12px; background: var(--v8-surface); color: var(--v8-ink); text-align: left; cursor: pointer; font-family: var(--v8-font); }
+  .hv8-vd-linked button > span:nth-child(2), .hv8-vibe-controls button > span:nth-child(2) { display: grid; gap: 2px; flex: 1; min-width: 0; }
+  html body .hv8-vd-linked b, html body .hv8-vibe-controls b { font: 600 14px var(--v8-font); }
+  html body .hv8-vd-linked small, html body .hv8-vibe-controls small { font: 400 12px var(--v8-font); color: var(--v8-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hv8-vd-linked em, .hv8-vibe-controls em { font-style: normal; color: var(--v8-muted); }
+  .hv8-vd-linked .ic, .hv8-vibe-controls .ic { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 10px; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font-size: 16px; font-weight: 700; }
+  .hv8-vd-linked .ic.shop { background: #fdecf3; } .hv8-vd-linked .ic.learn { background: #f1e8ff; } .hv8-vd-linked .ic.works { background: #fff3e0; }
+
+  .hv8-vibe-controls { display: grid; align-content: start; gap: 8px; grid-column: 3; grid-row: 1; padding: 16px; border: 1px solid var(--v8-line); border-radius: 16px; overflow-y: auto; }
+  html body .hv8-vibe-controls button { border: 0; padding: 8px 4px; border-radius: 10px; }
+  html body .hv8-vibe-controls button:hover { background: var(--v8-bg-2); }
+  .hv8-vibe-controls button.danger .ic { background: #fdecec; color: #c4320a; }
+  .hv8-vibe-controls hr { border: 0; border-top: 1px solid var(--v8-line); margin: 4px 0; width: 100%; }
+}
+
+@media (min-width: 1280px) {
+  /* Slide 5 gives Vibe the full content width; the legacy Connect right rail is not part of this composition. */
+  html body .hc2-feed-layout:has(> .hc2-feed-col > .hv14b-core) { grid-template-columns: minmax(0, 1fr) !important; max-width: 1400px; }
+  html body .hc2-feed-layout:has(> .hc2-feed-col > .hv14b-core) > .hc2-right { display: none !important; }
+  html body .hv14b-topbar { grid-template-columns: minmax(220px, auto) 1fr auto; }
+  html body .hv14b-tabs { justify-self: start; }
+  html body .hv14d-top-actions button,
+  html body .hv14d-top-actions .hv14j-safety-btn,
+  html body .hv14d-top-actions .hv14h-ai-btn { position: static !important; height: 38px; padding: 0 12px !important; border: 1px solid var(--v8-line) !important; border-radius: 10px !important; background: var(--v8-surface) !important; color: var(--v8-ink-2) !important; font: 600 13px var(--v8-font) !important; box-shadow: none !important; }
+  html body .hv14d-top-actions .hv14b-create { background: var(--v8-primary) !important; border-color: var(--v8-primary) !important; color: #fff !important; }
+  html body .hv14b-categories button { color: var(--v8-ink-2) !important; background: var(--v8-bg-2) !important; border: 1px solid var(--v8-line) !important; }
+  html body .hv14b-categories button.active, html body .hv14b-categories .hv14g1-all { background: var(--v8-primary-soft) !important; color: var(--v8-primary) !important; border-color: var(--v8-primary) !important; }
+  html body .hv14b-desktop-nav { left: 342px; right: auto; top: 30px; transform: none; }
+  html body .hv14b-desktop-nav button { width: 32px; height: 32px; }
+  html body .hv14b-desktop-nav span { color: #fff; font-size: 11px; }
+}
+
+/* Slide 5 top-bar filters + Hidden Gems (unavailable) */
+.hv8-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+html body .hv8-vibe-filter select { height: 38px; padding: 0 30px 0 12px; border-radius: 10px; border: 1px solid var(--v8-line, #e3e9f5); background: var(--v8-surface, #fff); color: var(--v8-ink-2, #33415e); font: 600 13px var(--v8-font, inherit); cursor: pointer; }
+html body .hv14b-tabs .hv8-tab-unavailable { opacity: .55; cursor: not-allowed; }
+@media (min-width: 1280px) {
+  /* chips row is replaced by the slide-5 "All categories" dropdown on desktop */
+  html body .hv14b-core .hv14b-categories { display: none; }
+}
+/* Fit above the floating dock at first paint (desktop), and keep all five slide-5 tabs visible at 1280–1439px. */
+@media (min-width: 1280px) {
+  html body .hv14b-stage { height: clamp(420px, calc(100vh - 420px), 720px) !important; min-height: 0 !important; }
+}
+@media (min-width: 1280px) and (max-width: 1439px) {
+  html body .hv14b-tabs button { padding: 0 9px !important; font-size: 13px !important; }
+  html body .hv14b-topbar { gap: 8px !important; }
+  html body .hv8-vibe-title small { font-size: 12px !important; }
+}
+
+/* Recovery Set 3 Vibe correction (Founder 2026-10-06). The V8 slide-5 Vibe workspace was gated to >=1280px, so below that
+   the legacy dark HowdiVibeCore shell (App.css .hv14b-*, ~8246-8345) rendered at 768 and 390. Below 1280 the SAME slide-5
+   components are now shown, reflowed: light surface · title + description · five tabs · category/creator selects ·
+   portrait media + action rail · details (creator / Follow / title / tags / Linked to) · content controls. */
+
+/* all widths: the up/down "n / total" counter no longer sits over the action rail (bottom-left of the viewer instead) */
+@media (min-width: 1280px) {
+  html body .hv14b-desktop-nav { left: 30px !important; right: auto !important; top: auto !important; bottom: 28px !important; transform: none !important; display: flex !important; flex-direction: row !important; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; background: rgba(14, 27, 61, .45); }
+}
+
+@media (max-width: 1279px) {
+  html body .hv14b-core { margin: 0 0 16px !important; background: var(--v8-surface) !important; color: var(--v8-ink) !important; border: 1px solid var(--v8-line) !important; border-radius: 18px !important; box-shadow: var(--v8-shadow) !important; overflow: hidden; }
+  /* top bar: title row (title · selects · create), then the five tabs (scrollable when narrow) */
+  html body .hv14b-topbar { display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; grid-template-areas: "brand actions" "tabs tabs" !important; height: auto !important; min-height: 0 !important; gap: 8px 10px !important; padding: 14px 16px 0 !important; background: var(--v8-surface) !important; border-bottom: 1px solid var(--v8-line) !important; }
+  html body .hv14b-topbar .hv8-vibe-title { display: flex !important; grid-area: brand; min-width: 0; }
+  html body .hv14b-brand > span { display: none !important; }
+  html body .hv8-vibe-title b { color: var(--v8-ink) !important; font-size: 22px !important; }
+  html body .hv8-vibe-title small { display: block !important; color: var(--v8-muted) !important; font-size: 13px !important; opacity: 1 !important; }
+  html body .hv14d-top-actions { grid-area: actions; display: flex !important; flex-wrap: nowrap; gap: 6px; align-items: center; justify-content: flex-end !important; overflow: visible !important; max-width: none !important; }
+  html body .hv14d-top-actions button,
+  html body .hv14d-top-actions .hv14j-safety-btn,
+  html body .hv14d-top-actions .hv14h-ai-btn { position: static !important; height: 36px; padding: 0 12px !important; border: 1px solid var(--v8-line) !important; border-radius: 10px !important; background: var(--v8-surface) !important; color: var(--v8-ink-2) !important; font: 600 13px var(--v8-font) !important; box-shadow: none !important; white-space: nowrap; }
+  html body .hv14d-top-actions .hv14b-create { background: var(--v8-primary) !important; border-color: var(--v8-primary) !important; color: #fff !important; }
+  html body .hv8-vibe-filter { display: block !important; }
+  html body .hv8-vibe-filter select { height: 36px; max-width: 150px; }
+  html body .hv14b-tabs { grid-area: tabs; display: flex !important; justify-self: stretch !important; justify-content: flex-start !important; gap: 4px !important; padding: 0 !important; margin: 0 !important; overflow-x: auto; scrollbar-width: none; background: transparent !important; border: 0 !important; border-radius: 0 !important; max-width: 100%; }
+  html body .hv14b-tabs::-webkit-scrollbar { display: none; }
+  html body .hv14b-tabs button { flex: 0 0 auto; height: 42px !important; padding: 0 12px !important; border-radius: 0 !important; background: transparent !important; color: var(--v8-ink-2) !important; font: 600 14px var(--v8-font) !important; box-shadow: none !important; }
+  html body .hv14b-tabs button.active { color: var(--v8-primary) !important; background: transparent !important; box-shadow: inset 0 -2px 0 var(--v8-primary) !important; }
+  /* the legacy chip row is replaced by the slide-5 "All categories" select at every width */
+  html body .hv14b-core .hv14b-categories { display: none !important; }
+
+  /* stage: viewer | details (tablet), controls below; phone stacks viewer → details → controls */
+  html body .hv14b-stage { display: grid !important; grid-template-columns: minmax(0, 330px) minmax(0, 1fr); gap: 14px; padding: 14px !important; height: auto !important; min-height: 0 !important; background: var(--v8-surface) !important; }
+  html body .hv14b-viewer { grid-column: 1; grid-row: 1; height: clamp(380px, calc(100vh - 400px), 600px) !important; border-radius: 16px; background: #0e1b3d; }
+  html body .hv14b-slide { background: #0e1b3d !important; }
+  html body .hv14b-media { border-radius: 16px; }
+  html body .hv14b-copy { display: none !important; }
+  html body .hv14b-desktop-nav { display: none !important; }
+  html body .hv14b-watch-label { display: none !important; }
+  html body .hv8-vibe-details { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; grid-column: 2; grid-row: 1; padding: 16px; border: 1px solid var(--v8-line); border-radius: 16px; font-family: var(--v8-font); color: var(--v8-ink); min-width: 0; }
+  html body .hv8-vibe-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 6px 12px; grid-column: 1 / -1; grid-row: 2; padding: 14px 16px; border: 1px solid var(--v8-line); border-radius: 16px; min-width: 0; }
+  html body .hv8-vibe-controls h4, html body .hv8-vibe-controls hr { grid-column: 1 / -1; }
+  /* shared panel internals (same as desktop) */
+  .hv8-vd-creator { display: flex; align-items: center; gap: 10px; }
+  html body .hv8-vd-avatar { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 50%; border: 0; overflow: hidden; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font: 800 20px var(--v8-font); }
+  .hv8-vd-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .hv8-vd-who { display: grid; gap: 2px; min-width: 0; flex: 1; }
+  html body .hv8-vd-who b { font: 700 16px var(--v8-font); display: flex; align-items: center; gap: 6px; }
+  .hv8-vd-who b i { font-style: normal; width: 16px; height: 16px; border-radius: 50%; background: var(--v8-primary); color: #fff; font-size: 10px; display: grid; place-items: center; }
+  html body .hv8-vd-who small { font: 400 13px var(--v8-font); color: var(--v8-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .hv8-vd-follow { height: 36px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--v8-primary); background: var(--v8-primary); color: #fff; font: 700 14px var(--v8-font); }
+  html body .hv8-vd-follow.following { background: var(--v8-surface); color: var(--v8-primary); }
+  html body .hv8-vd-more { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--v8-line); background: var(--v8-surface); color: var(--v8-ink-2); }
+  html body .hv8-vibe-details h3 { margin: 0; font: 700 18px/1.3 var(--v8-font); color: var(--v8-ink); }
+  .hv8-vd-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  html body .hv8-vd-tags button { height: 28px; padding: 0 10px; border-radius: 999px; border: 0; background: var(--v8-bg-2); color: var(--v8-ink-2); font: 500 13px var(--v8-font); }
+  html body .hv8-vd-linked h4, html body .hv8-vibe-controls h4 { margin: 0 0 6px; font: 700 15px var(--v8-font); color: var(--v8-ink); }
+  .hv8-vd-linked > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  html body .hv8-vd-linked button, html body .hv8-vibe-controls button { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--v8-line); border-radius: 12px; background: var(--v8-surface); color: var(--v8-ink); text-align: left; font-family: var(--v8-font); }
+  html body .hv8-vibe-controls button { border: 0; padding: 8px 4px; }
+  .hv8-vd-linked button > span:nth-child(2), .hv8-vibe-controls button > span:nth-child(2) { display: grid; gap: 2px; flex: 1; min-width: 0; }
+  html body .hv8-vd-linked b, html body .hv8-vibe-controls b { font: 600 14px var(--v8-font); }
+  html body .hv8-vd-linked small, html body .hv8-vibe-controls small { font: 400 12px var(--v8-font); color: var(--v8-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hv8-vd-linked em, .hv8-vibe-controls em { font-style: normal; color: var(--v8-muted); }
+  .hv8-vd-linked .ic, .hv8-vibe-controls .ic { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font-size: 15px; font-weight: 700; }
+  .hv8-vd-linked .ic.shop { background: #fdecf3; } .hv8-vd-linked .ic.learn { background: #f1e8ff; } .hv8-vd-linked .ic.works { background: #fff3e0; }
+  .hv8-vibe-controls button.danger .ic { background: #fdecec; color: #c4320a; }
+  .hv8-vibe-controls hr { border: 0; border-top: 1px solid var(--v8-line); margin: 2px 0; width: 100%; }
+}
+/* phone: one column, compact selects, title kept (slide 5 product identity) */
+@media (max-width: 699px) {
+  html body .hv14b-topbar { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "brand" "actions" "tabs" !important; padding: 12px 12px 0 !important; }
+  html body .hv8-vibe-title b { font-size: 20px !important; }
+  html body .hv14d-top-actions { justify-content: flex-start !important; overflow-x: auto !important; scrollbar-width: none; }
+  html body .hv14d-top-actions > * { flex: 0 0 auto; }
+  html body .hv8-vibe-filter select { max-width: 132px; padding-right: 26px; font-size: 12px; }
+  html body .hv14b-tabs button { padding: 0 10px !important; font-size: 13px !important; }
+  html body .hv14b-stage { grid-template-columns: minmax(0, 1fr); padding: 10px !important; gap: 10px; }
+  html body .hv14b-viewer { height: clamp(360px, calc(100vh - 430px), 560px) !important; }
+  html body .hv8-vibe-details { grid-column: 1; grid-row: 2; padding: 14px; }
+  html body .hv8-vibe-controls { grid-column: 1; grid-row: 3; grid-template-columns: minmax(0, 1fr); }
+  html body .hv14b-core { margin-left: 0 !important; margin-right: 0 !important; }
+}
+/* Vibe sheets (comments · save · options · report · safety) stay above the floating dock, which is not modified:
+   the overlay reserves the dock band and long sheets scroll inside the remaining height. */
+html body .hv14e-overlay { padding-bottom: 112px !important; }
+html body .hv14e-overlay > * { max-height: calc(100vh - 136px) !important; overflow-y: auto !important; }
+html body .hv14j-safety-layer { padding-bottom: 112px !important; }
+html body .hv14j-safety-modal { max-height: calc(96vh - 124px) !important; } /* layer keeps a 4vh top gap + the 112px dock band */
+/* <1280 refinements: the viewer (media + action rail) ends above the floating dock at first paint; the creator row wraps
+   Follow / ••• under the name when the panel is narrow; Linked to stacks on tablet's narrow details column. */
+@media (max-width: 1279px) {
+  html body .hv14b-viewer { height: clamp(340px, calc(100vh - 470px), 600px) !important; }
+  html body .hv8-vibe-details .hv8-vd-creator { flex-wrap: wrap; row-gap: 8px; }
+  html body .hv8-vibe-details .hv8-vd-who { flex: 1 1 calc(100% - 64px); }
+  html body .hv8-vibe-details .hv8-vd-follow { margin-left: 62px; }
+}
+@media (min-width: 700px) and (max-width: 1279px) {
+  html body .hv8-vibe-details .hv8-vd-linked > div { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 699px) {
+  html body .hv14b-viewer { height: clamp(320px, calc(100vh - 490px), 560px) !important; }
+  /* phone: the creator row wraps like tablet (Follow / ••• under the name) so the name is never squeezed under Follow */
+}

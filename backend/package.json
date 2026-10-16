@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "check": "node --check server.js"
+    "check": "node --check server.js",
+    "migrate:org": "node scripts/migrate.cjs",
+    "test:org": "node tests/org-pg/run.cjs"
   },
   "dependencies": {
     "dotenv": "^17.2.2",

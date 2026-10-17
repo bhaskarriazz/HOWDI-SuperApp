@@ -21475,6 +21475,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     // AUTH RUNTIME ADAPTER — bounded registration for session context/logout.
     const authAdapterFactory = require("./auth/http-adapter.cjs");
+    const { ensureAuthSchema } = require("./auth/auth-schema.cjs");
     const { createGoogleOidcVerifier } = require("./auth/google-verifier.cjs");
     const { createLinkService } = require("./auth/link-service.cjs");
     const googleVerifier = createGoogleOidcVerifier({ jwksUrl: process.env.HOWDI_GOOGLE_JWKS_URL, audience: process.env.HOWDI_GOOGLE_CLIENT_ID });
@@ -57238,6 +57239,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await ensureLearnEarnV20074Schema();
         await ensureLearnEarnRuntimeCompatibility();
         await initializeDatabase();
+        await ensureAuthSchema(pool);
         await ensureCriticalPortalTables();
         await initializeWorksLiveTables();
         await ensureHPayTables();

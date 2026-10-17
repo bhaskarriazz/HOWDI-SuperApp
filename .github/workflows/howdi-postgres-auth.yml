@@ -35,5 +35,6 @@ jobs:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
         run: |
           node --test backend/tests/auth-runtime-foundation.test.cjs
+          node --test backend/tests/auth-http-adapter.test.cjs
           node backend/tests/postgres-smoke.cjs
           node backend/tests/auth-postgres-concurrency.cjs

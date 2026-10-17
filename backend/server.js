@@ -56404,6 +56404,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS master_id VARCHAR(50);`);
       await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS account_type_id BIGINT DEFAULT 1;`);
       await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status VARCHAR(50) DEFAULT 'ACTIVE';`);
+      // Existing databases can contain the older narrow users shape even when
+      // the current CREATE TABLE definition includes timestamps.  The RBAC
+      // backfill below reads users.created_at, and session/account consumers
+      // rely on updated_at, so reconcile both columns before any downstream
+      // bootstrap function can query them.  This is an idempotent compatibility
+      // migration for the canonical users table, not a test-only schema.
+      await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();`);
+      await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();`);
       await pool.query(`
         CREATE TABLE IF NOT EXISTS vendor_profiles (
           id BIGSERIAL PRIMARY KEY,

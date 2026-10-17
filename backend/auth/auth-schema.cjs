@@ -6,6 +6,7 @@ async function ensureAuthSchema(db) {
   await db.query('CREATE UNIQUE INDEX IF NOT EXISTS auth_email_one_live ON auth_email_codes(email) WHERE consumed_at IS NULL');
   await db.query(`CREATE TABLE IF NOT EXISTS auth_google_flows (flow_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL, nonce TEXT NOT NULL, intent TEXT NOT NULL CHECK (intent IN ('login','link')), user_id BIGINT REFERENCES users(id) ON DELETE CASCADE, session_hash TEXT, attempts INTEGER NOT NULL DEFAULT 0, expires_at TIMESTAMPTZ NOT NULL, consumed_at TIMESTAMPTZ)`);
   await db.query(`CREATE TABLE IF NOT EXISTS auth_google_token_uses (token_hash TEXT PRIMARY KEY, expires_at TIMESTAMPTZ NOT NULL)`);
+  await db.query(`CREATE TABLE IF NOT EXISTS auth_recovery_challenges (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, challenge_hash TEXT NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, consumed_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   return true;
 }
 module.exports = { ensureAuthSchema };

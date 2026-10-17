@@ -42,3 +42,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
         run: node backend/tests/auth-real-runtime-http.cjs
+      - name: Google OIDC and account-link security integration
+        env:
+          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
+        run: node backend/tests/google-account-link-real.cjs

@@ -21363,6 +21363,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       pool, getSessionUserFromRequest, sendJSON, connectPostVisibleSql, k5ePrivateProfileOkSql,
       rateLimit: vibeRateLimitV151B, getRequestIp,
     });
+    const personalScope = require("./identity/personal-scope-adapter.cjs").createPersonalScopeAdapter({ getSessionUserFromRequest });
     const globalSearchK5B = require("./global-search-k5b.cjs").createGlobalSearchK5B({ pool, getSessionUserFromRequest, sendJSON, k5ePrivateProfileOkSql, connectPostVisibleSql, issueRefs: connectHomeK5A._internal.issueRefs });
 
     // =====================================================
@@ -21543,6 +21544,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // K5E: session-derived actor + private/guest gating for every /api/connect request.
           if (await k5eConnectGuard(req, res, url)) return;
           if (await k5eLegacyNotificationGuard(req, res, url)) return;
+          // Batch-008 personal scope: authenticated Connect viewers are resolved only
+          // from the existing session. Guest-safe Home behavior remains unchanged.
+          if (url.pathname === "/api/connect/home" || url.pathname === "/api/connect/home/feed") await personalScope.viewer(req);
           // K5A Phase 1: Connect Home manifest, For You feed and by-code reads (guest-safe, session-authoritative).
           if (await connectHomeK5A.handle(req, res, url)) return;
           if (await globalSearchK5B.handle(req, res, url)) return;
@@ -30145,6 +30149,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       try {
         const customer = await requireCustomerSessionV152X(req);
         if (!customer) return sendJSON(res, 401, { status: "error", message: "Sign in to see your wishlist" });
+        const personal = await personalScope.requireOwner(req, Number(customer.id));
+        if (!personal.ok) return sendJSON(res, personal.status, { status: "error", code: "PERSONAL_SCOPE_DENIED" });
         if ([...url.searchParams.keys()].length) return sendJSON(res, 400, { status: "error", message: "Unsupported query parameter" });
         const snap = await shopS2WishlistSnapshot(Number(customer.id));
         return sendJSON(res, 200, { status: "success", items: snap.items, ids: snap.ids, count: snap.items.length, unavailableCount: snap.unavailableCount });
@@ -30158,6 +30164,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       try {
         const customer = await requireCustomerSessionV152X(req);
         if (!customer) return sendJSON(res, 401, { status: "error", message: "Sign in to save products" });
+        const personal = await personalScope.requireOwner(req, Number(customer.id));
+        if (!personal.ok) return sendJSON(res, personal.status, { status: "error", code: "PERSONAL_SCOPE_DENIED" });
         let idText;
         try { idText = decodeURIComponent(shopS2WishlistItemMatch[1]); } catch { return sendJSON(res, 400, { status: "error", message: "Valid product id is required" }); }
         if (req.method === "PUT") {

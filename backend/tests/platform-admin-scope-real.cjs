@@ -27,7 +27,7 @@ const { Pool } = require('pg');
     assert.equal((await fetch(base + '/api/admin/users', { headers: { authorization: 'Bearer customer-token' } })).status, 401);
     for (const route of ['/api/admin/users?user_id=999&actor_id=999', '/api/admin/categories?user_id=999', '/api/admin/products?actor_id=999', '/api/admin/hpay/overview?admin_id=999']) {
       const response = await get(route);
-      assert.equal(response.status, 200);
+      if (response.status !== 200) throw new Error('ADMIN_ROUTE_FAILED '+route+' '+response.status+' '+(await response.text()).slice(0,500));
     }
     const session = (await db.query("SELECT id FROM howdi_admin_sessions WHERE token_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1")).rows[0];
     assert.ok(session);

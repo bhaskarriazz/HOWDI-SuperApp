@@ -49,7 +49,7 @@ jobs:
       - name: Recovery and credential security
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
-        run: node backend/tests/recovery-credential-security.cjs
+        run: node backend/tests/recovery-credential-security.cjs && node backend/tests/recovery-behavioral-real.cjs
       - name: Auth suspension and revocation security
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test

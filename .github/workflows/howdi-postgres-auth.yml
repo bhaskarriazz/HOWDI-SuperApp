@@ -36,3 +36,4 @@ jobs:
         run: |
           node --test backend/tests/auth-runtime-foundation.test.cjs
           node backend/tests/postgres-smoke.cjs
+          node backend/tests/auth-postgres-concurrency.cjs

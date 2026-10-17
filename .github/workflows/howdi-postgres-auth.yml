@@ -1,5 +1,7 @@
 name: HOWDI PostgreSQL Security Harness
 on:
+  push:
+    branches: ["codex/phase2-postgres-ci-verification"]
   workflow_dispatch:
   pull_request:
     paths:

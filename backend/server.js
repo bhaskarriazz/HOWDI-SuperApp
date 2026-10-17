@@ -21364,6 +21364,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       rateLimit: vibeRateLimitV151B, getRequestIp,
     });
     const personalScope = require("./identity/personal-scope-adapter.cjs").createPersonalScopeAdapter({ getSessionUserFromRequest });
+    const platformScope = require("./identity/platform-scope-adapter.cjs").createPlatformScopeAdapter({ getAdminSessionFromRequest });
     const globalSearchK5B = require("./global-search-k5b.cjs").createGlobalSearchK5B({ pool, getSessionUserFromRequest, sendJSON, k5ePrivateProfileOkSql, connectPostVisibleSql, issueRefs: connectHomeK5A._internal.issueRefs });
 
     // =====================================================
@@ -21558,7 +21559,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // persistent admin session. A customer Bearer token is never an admin credential.
           if(securityBatch1.isAdminApiPath(pathname) && !securityBatch1.isAdminLoginRequest(req.method,pathname)){
             let adminSession=null;
-            try{adminSession=await getAdminSessionFromRequest(req);}catch{}
+            try{const platform=await platformScope.authorize(req);adminSession=platform.ok?platform.session:null;}catch{}
             if(!adminSession){
               await auditAdminSecurity(req,null,"ADMIN_ROUTE_DENIED",{path:pathname});
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});

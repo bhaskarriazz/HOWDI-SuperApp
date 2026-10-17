@@ -65,4 +65,4 @@ jobs:
 
 
       - name: Context grant revalidation and device isolation
-        run: node backend/tests/context-grant-revocation-real.cjs
+        env:`r`n          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test`r`n        run: node backend/tests/context-grant-revocation-real.cjs

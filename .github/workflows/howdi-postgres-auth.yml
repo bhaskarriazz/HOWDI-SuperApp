@@ -44,6 +44,7 @@ jobs:
         run: |
           node backend/tests/auth-real-runtime-http.cjs
           node backend/tests/organization-foundation-schema.cjs
+          node backend/tests/context-real-runtime.cjs
       - name: Google OIDC and account-link security integration
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test

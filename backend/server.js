@@ -27820,6 +27820,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             if ((req.method === "GET" || req.method === "POST") && (pathname === "/api/worker/me" || pathname === "/api/worker/session")) {
               const workerId=await requireActiveSessionWorker(req,res);if(!workerId)return;
+              const workerOwner=(await pool.query(`SELECT user_id FROM works_workers WHERE id=$1 LIMIT 1`,[workerId])).rows[0];
+              const personal=await personalScope.requireOwner(req,workerOwner?.user_id);
+              if(!personal.ok)return sendJSON(res,personal.status,{status:'error',code:'PERSONAL_SCOPE_DENIED'});
               const q=await pool.query(`SELECT * FROM works_workers WHERE id=$1 LIMIT 1`,[workerId]);
               return sendJSON(res,200,{status:"success",worker:worksPortalWorkerRow(q.rows[0])});
             }
@@ -27829,6 +27832,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // behind WORKS_PREVIEW_DISABLED until that preview is explicitly enabled.
             if (req.method === "POST" && pathname === "/api/worker/status") {
               const workerId=await requireActiveSessionWorker(req,res);if(!workerId)return;
+              const workerOwner=(await pool.query(`SELECT user_id FROM works_workers WHERE id=$1 LIMIT 1`,[workerId])).rows[0];
+              const personal=await personalScope.requireOwner(req,workerOwner?.user_id);
+              if(!personal.ok)return sendJSON(res,personal.status,{status:'error',code:'PERSONAL_SCOPE_DENIED'});
               const body=await getBody(req); const status=String(body?.status||'').toLowerCase();
               if(!['online','busy','offline'].includes(status))return sendJSON(res,400,{status:'error',code:'VALIDATION',message:'Choose Online, Busy or Offline.'});
               const q=await pool.query(`UPDATE works_workers SET availability_status=$2,availability=$2,availability_updated_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING availability_status,availability_updated_at`,[workerId,status]);

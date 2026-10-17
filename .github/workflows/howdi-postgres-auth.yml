@@ -72,3 +72,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
         run: node backend/tests/personal-scope-adoption-real.cjs
+      - name: Batch-008 personal worker scope adoption
+        env:
+          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
+        run: node backend/tests/personal-worker-scope-real.cjs

@@ -1,0 +1,36 @@
+name: HOWDI PostgreSQL Security Harness
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/howdi-postgres-auth.yml"
+permissions:
+  contents: read
+jobs:
+  postgres-auth-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: howdi_test
+          POSTGRES_PASSWORD: howdi_test_only
+          POSTGRES_DB: howdi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U howdi_test -d howdi_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install backend dependencies
+        run: npm install --prefix backend --omit=dev
+      - name: Foundation and PostgreSQL smoke tests
+        env:
+          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
+        run: |
+          node --test backend/tests/auth-runtime-foundation.test.cjs
+          node backend/tests/postgres-smoke.cjs

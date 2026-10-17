@@ -21473,6 +21473,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     // =====================================================
+    // AUTH RUNTIME ADAPTER — bounded registration for session context/logout.
+    const authAdapterFactory = require("./auth/http-adapter.cjs");
+    const authHttpAdapter = authAdapterFactory.createAuthHttpAdapter({
+      authContext: authAdapterFactory.createAuthContext({
+        sessionRepository: { findActive: async token => (await pool.query("SELECT id,user_id FROM user_sessions WHERE session_token=$1 AND is_active=TRUE AND expires_at>NOW()", [token])).rows[0] || null },
+        accountRepository: { find: async id => (await pool.query("SELECT id,is_active AS \"isActive\",account_status AS \"accountStatus\" FROM users WHERE id=$1", [id])).rows[0] || null }
+      }),
+      authService: { revoke: async sessionId => { await pool.query("UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='LOGOUT' WHERE id=$1", [sessionId]); } },
+      send: sendJSON, readBody: getBody
+    });
+
     // SERVER
     // =====================================================
 
@@ -21516,6 +21527,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           const url =
             requestURL(req);
+
+          if (await authHttpAdapter(req, res, url)) return;
 
           // K5E: session-derived actor + private/guest gating for every /api/connect request.
           if (await k5eConnectGuard(req, res, url)) return;

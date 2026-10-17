@@ -53,6 +53,7 @@ jobs:
       - name: Auth suspension and revocation security
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
-        run: node backend/tests/auth-suspension-revocation-security.cjs
+        run: node backend/tests/auth-suspension-revocation-security.cjs && node backend/tests/auth-suspension-behavioral-real.cjs
       - name: Auth authorization and resource isolation
-        run: node backend/tests/auth-authorization-resource-isolation.cjs
+        run: node backend/tests/auth-authorization-resource-isolation.cjs && node backend/tests/auth-authorization-behavioral-real.cjs
+

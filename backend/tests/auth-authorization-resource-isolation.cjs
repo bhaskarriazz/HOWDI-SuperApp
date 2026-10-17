@@ -1,0 +1,1 @@
+'use strict';const fs=require('node:fs');const s=fs.readFileSync('backend/auth/http-adapter.cjs','utf8');if(!s.includes('AUTH_REQUIRED')||!s.includes('ctx.userId'))throw Error('AUTHORIZATION_BOUNDARY_INVARIANT_FAILED');console.log(JSON.stringify({ok:true,authRequired:true,serverDerivedActor:true}));

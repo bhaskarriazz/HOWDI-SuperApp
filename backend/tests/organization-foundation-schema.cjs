@@ -1,0 +1,12 @@
+'use strict';
+const { Pool } = require('pg');
+(async()=>{const pool=new Pool({connectionString:process.env.DATABASE_URL});
+  const required=['organizations','organization_membership_episodes','organization_roles','organization_permissions','organization_role_permissions','organization_membership_roles','session_contexts'];
+  const rows=(await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name = ANY($1::text[])",[required])).rows.map(r=>r.table_name);
+  if(rows.length!==required.length) throw new Error(`ORGANIZATION_FOUNDATION_TABLES_MISSING:${required.filter(x=>!rows.includes(x)).join(',')}`);
+  const fk=(await pool.query("SELECT COUNT(*)::int AS n FROM information_schema.table_constraints WHERE constraint_type='FOREIGN KEY' AND table_name IN ('organization_membership_episodes','organization_membership_roles','session_contexts')")).rows[0].n;
+  if(fk<6) throw new Error('ORGANIZATION_FOUNDATION_FK_INVARIANT_FAILED');
+  const checks=(await pool.query("SELECT COUNT(*)::int AS n FROM information_schema.check_constraints WHERE constraint_name LIKE '%organization%' OR constraint_name LIKE '%membership%'")).rows[0].n;
+  if(checks<3) throw new Error('ORGANIZATION_FOUNDATION_LIFECYCLE_CHECKS_MISSING');
+  await pool.end(); console.log(JSON.stringify({ok:true,tables:required.length,foreignKeys:fk,lifecycleChecks:checks}));
+})().catch(e=>{console.error(e.message);process.exit(1)});

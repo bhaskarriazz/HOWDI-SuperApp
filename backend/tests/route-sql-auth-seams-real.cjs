@@ -196,10 +196,18 @@ async function startServer() {
 
   const ownTickets = await request('GET', '/api/support/tickets/me', a.token);
   const otherTickets = await request('GET', '/api/support/tickets/me', b.token);
+  const categoriesPublic = await request('GET', '/api/support/categories', null);
   assert.equal(ownTickets.status, 200);
   assert.equal(otherTickets.status, 200);
+  assert.equal(categoriesPublic.status, 200, 'PUBLIC_SUPPORT_CATEGORY_LIST_FAILED');
+  assert(categoriesPublic.body.categories.some(row => row.category_code === 'OTHER'), 'SUPPORT_CATEGORY_SEED_NOT_EXPOSED');
   assert(ownTickets.body.tickets.some(ticket => String(ticket.id) === String(persisted.id)), 'OWNER_CANNOT_READ_OWN_TICKET');
   assert(!otherTickets.body.tickets.some(ticket => String(ticket.id) === String(persisted.id)), 'CROSS_USER_TICKET_LIST_LEAK');
+  const numericCompatibilityList = await request('GET', `/api/support/tickets/${b.id}`, a.token);
+  const foreignNumericCompatibilityList = await request('GET', `/api/support/tickets/${a.id}`, b.token);
+  assert.equal(numericCompatibilityList.status, 200);
+  assert(numericCompatibilityList.body.tickets.some(ticket => String(ticket.id) === String(persisted.id)), 'NUMERIC_COMPATIBILITY_LIST_MISSING_OWN_TICKET');
+  assert(!foreignNumericCompatibilityList.body.tickets.some(ticket => String(ticket.id) === String(persisted.id)), 'NUMERIC_PATH_SELECTOR_LEAKED_FOREIGN_TICKET');
   const ownerDetail = await request('GET', `/api/support/tickets/${persisted.id}/detail?user_id=${b.id}`, a.token);
   const foreignDetail = await request('GET', `/api/support/tickets/${persisted.id}/detail?user_id=${a.id}`, b.token);
   assert.equal(ownerDetail.status, 200, `OWNER_DETAIL_FAILED ${JSON.stringify(ownerDetail)}`);
@@ -217,6 +225,16 @@ async function startServer() {
   assert.equal(foreignStatus.status, 404, `CROSS_USER_STATUS_UPDATE_ALLOWED ${JSON.stringify(foreignStatus)}`);
   const invalidStatus = await request('PUT', `/api/support/tickets/${persisted.id}/status`, a.token, { status: 'DROP TABLE' });
   assert.equal(invalidStatus.status, 400, `INVALID_STATUS_NOT_BOUNDED ${JSON.stringify(invalidStatus)}`);
+  const ownerMessage = await request('POST', `/api/support/tickets/${persisted.id}/messages`, a.token, { message: 'follow-up from owner', user_id: b.id });
+  const foreignMessage = await request('POST', `/api/support/tickets/${persisted.id}/messages`, b.token, { message: 'foreign attempt', user_id: a.id });
+  assert.equal(ownerMessage.status, 201, `OWNER_MESSAGE_FAILED ${JSON.stringify(ownerMessage)}`);
+  assert.equal(foreignMessage.status, 404, `CROSS_USER_MESSAGE_ALLOWED ${JSON.stringify(foreignMessage)}`);
+  const appended = await pool.query(`SELECT user_id,sender_type,message FROM support_ticket_messages WHERE id=$1`, [ownerMessage.body.support_message.id]);
+  assert.equal(String(appended.rows[0].user_id), String(a.id), 'SUPPORT_MESSAGE_ACTOR_SPOOF_REDIRECTED');
+  assert.equal(appended.rows[0].sender_type, 'CUSTOMER');
+  const ownerClose = await request('POST', `/api/support/tickets/${persisted.id}/close`, a.token, { user_id: b.id });
+  assert.equal(ownerClose.status, 200, `OWNER_CLOSE_FAILED ${JSON.stringify(ownerClose)}`);
+  assert.equal(ownerClose.body.ticket.status, 'CLOSED');
 
   // The legacy form submits category/message; the current support-center form
   // submits category_id/description. Both adapt to the normalized schema.

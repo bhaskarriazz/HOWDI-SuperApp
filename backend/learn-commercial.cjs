@@ -21,6 +21,11 @@ async function assertLegacyActivation(db, purchaseId) {
     LEFT JOIN learn_lc_events e ON e.component_id=l.component_id AND e.kind='APPLIED' WHERE l.legacy_purchase_id=$1`,[purchaseId])).rows[0];
   need(!r.total || r.ended<r.total,'COMMERCIAL_ADJUSTMENT_REQUIRED');
 }
+async function assertLegacyAccess(db,userId,courseId){
+  if(!(await db.query("SELECT to_regclass('learn_lc_legacy_links') AS t")).rows[0].t)return;
+  const ent=(await db.query('SELECT purchase_id FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2',[userId,courseId])).rows[0];
+  if(ent?.purchase_id)await assertLegacyActivation(db,ent.purchase_id);
+}
 function createLearnCommercial({pool,readBody,send}) {
   async function actor(c,req) {
     const m=String(req.headers.authorization||'').match(/^Bearer (.+)$/);
@@ -30,6 +35,10 @@ function createLearnCommercial({pool,readBody,send}) {
       FOR SHARE OF u,s`,[m[1]])).rows[0]; need(a,'SESSION_REQUIRED',401); return a;
   }
   async function component(c,ref) {
+    // Funding -> component -> legacy purchase -> entitlement is the shared lock
+    // order. Imports also take funding first, avoiding import/accept deadlocks.
+    const funding=(await c.query('SELECT f.transaction_id FROM learn_lc_funding f JOIN learn_lc_components c ON c.id=f.component_id WHERE c.ref=$1',[ref])).rows[0];
+    if(funding)await c.query('SELECT id FROM payment_transactions WHERE id=$1 FOR UPDATE',[funding.transaction_id]);
     const row=(await c.query(`SELECT c.*,b.learner_id,b.adult_evidence,i.purchase_id,p.purchaser_id,p.currency,p.policy,
       l.legacy_purchase_id,f.id funding_id,f.transaction_id,f.payer_id,f.amount funded
       FROM learn_lc_components c JOIN learn_lc_beneficiaries b ON b.id=c.beneficiary_id JOIN learn_lc_items i ON i.id=b.item_id
@@ -67,7 +76,7 @@ function createLearnCommercial({pool,readBody,send}) {
     // Only exact verified legacy sources are affected. Subscription access stays live.
     const ent=(await c.query('SELECT * FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2 FOR UPDATE',[r.learner_id,r.course_id])).rows[0];
     const subscription=(await c.query(`SELECT s.id,s.ends_at FROM learning_access_subscriptions s JOIN learning_access_plan_courses pc ON pc.plan_id=s.plan_id
-      WHERE s.user_id=$1 AND pc.course_id=$2 AND s.status='ACTIVE' AND s.starts_at<=now() AND (s.ends_at IS NULL OR s.ends_at>now()) ORDER BY s.ends_at DESC NULLS FIRST,s.id LIMIT 1`,[r.learner_id,r.course_id])).rows[0];
+      WHERE s.user_id=$1 AND pc.course_id=$2 AND s.status='ACTIVE' AND s.starts_at<=now() AND (s.ends_at IS NULL OR s.ends_at>now()) ORDER BY s.ends_at DESC NULLS FIRST,s.id LIMIT 1 FOR SHARE OF s,pc`,[r.learner_id,r.course_id])).rows[0];
     const remaining=(await c.query(`SELECT l.legacy_purchase_id FROM learn_lc_components c JOIN learn_lc_beneficiaries b ON b.id=c.beneficiary_id JOIN learn_lc_legacy_links l ON l.component_id=c.id
       WHERE b.learner_id=$1 AND c.course_id=$2 AND NOT EXISTS(SELECT 1 FROM learn_lc_events e WHERE e.component_id=c.id AND e.kind='APPLIED') ORDER BY c.id LIMIT 1`,[r.learner_id,r.course_id])).rows[0];
     if(remaining){
@@ -217,4 +226,4 @@ function createLearnCommercial({pool,readBody,send}) {
   }
   return {handle};
 }
-module.exports={createLearnCommercial,allocate,assertLegacyActivation};
+module.exports={createLearnCommercial,allocate,assertLegacyActivation,assertLegacyAccess};

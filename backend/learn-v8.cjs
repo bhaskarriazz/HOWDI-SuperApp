@@ -130,6 +130,8 @@ function createLearnV8(deps) {
         const b = await getBody(req).catch(() => ({})); const price = Number(c.sale_price ?? c.price) || 0;
         const has = (await pool.query(`SELECT 1 FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2 AND entitlement_status='ACTIVE'`, [uid, c.id])).rows[0];
         if (has) { ok(res, { enrolled: true, already: true, next_lesson: ls[0] ? lc.get(String(ls[0].id)) : null }); return true; }
+        try { await require('./learn-commercial.cjs').assertLegacyAccess(pool,uid,c.id); }
+        catch(e) { if(e.code!=='COMMERCIAL_ADJUSTMENT_REQUIRED')throw e; fail(res,409,e.code,'This purchase requires commercial reconciliation before re-enrollment.');return true; }
         let txn = null;
         if (price > 0) {
           if (!(await wallet(uid))) { fail(res, 503, 'PAYMENT_PROVIDER_REQUIRED', 'HPay isn’t connected here, so paid courses can’t be joined.'); return true; }

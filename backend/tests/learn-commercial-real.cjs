@@ -94,13 +94,13 @@ async function entitlement(f,i=0){return (await db.query('SELECT * FROM learning
   const g=await fixture(),p=await prepared(g),k=key(),blocker=await db.connect();
   await db.query(`CREATE FUNCTION lc_test_pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(73651941); RETURN NEW; END $$;
     CREATE TRIGGER lc_test_pause BEFORE INSERT ON learn_lc_events FOR EACH ROW EXECUTE FUNCTION lc_test_pause()`);
-  await blocker.query('SELECT pg_advisory_lock(73651941)');
-  const lost=accept(g,p,k).catch(()=>null);let waiting=false;
-  for(let i=0;i<100&&!waiting;i++){waiting=!!(await db.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event='advisory' AND query LIKE 'INSERT INTO learn_lc_events%' ")).rowCount;if(!waiting)await sleep(50);}
-  assert.ok(waiting,'PROVED_PRECOMMIT_EVENT_INSERT_WAIT');
-  child.kill('SIGKILL');await new Promise(r=>child.once('exit',r));await lost;
-  await blocker.query('SELECT pg_advisory_unlock(73651941)');blocker.release();
-  await db.query('DROP TRIGGER lc_test_pause ON learn_lc_events; DROP FUNCTION lc_test_pause()');
+  try{
+   await blocker.query('SELECT pg_advisory_lock(73651941)');
+   const lost=accept(g,p,k).catch(()=>null);let waiting=false;
+   for(let i=0;i<100&&!waiting;i++){waiting=!!(await db.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event='advisory' AND query LIKE 'INSERT INTO learn_lc_events%' ")).rowCount;if(!waiting)await sleep(50);}
+   assert.ok(waiting,'PROVED_PRECOMMIT_EVENT_INSERT_WAIT');
+   child.kill('SIGKILL');await new Promise(r=>child.once('exit',r));await lost;
+  }finally{await blocker.query('SELECT pg_advisory_unlock(73651941)');blocker.release();await db.query('DROP TRIGGER lc_test_pause ON learn_lc_events; DROP FUNCTION lc_test_pause()');}
   assert.equal((await db.query('SELECT count(*)::int n FROM learn_lc_events WHERE adjustment_id=(SELECT id FROM learn_lc_adjustments WHERE ref=$1)',[p.adjustment])).rows[0].n,0);
   assert.equal((await db.query('SELECT count(*)::int n FROM learn_lc_idempotency WHERE key=$1',[k])).rows[0].n,0);assert.equal((await entitlement(g)).entitlement_status,'ACTIVE');
   console.log(JSON.stringify({actualCrash:exited,precommitRows:0}));startServer();let ready=false;

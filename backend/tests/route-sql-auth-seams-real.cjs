@@ -201,7 +201,8 @@ async function stopServer() {
       const activeQuery = (await pool.query(`
         SELECT wait_event_type FROM pg_stat_activity
         WHERE datname=current_database() AND pid<>pg_backend_pid()
-          AND lower(query) LIKE '%insert into user_privacy_preferences(user_id)%'
+          AND (lower(query) LIKE '%insert into user_privacy_preferences%'
+            OR lower(query) LIKE '%update user_privacy_preferences set%')
           AND wait_event_type='Lock'
         LIMIT 1
       `)).rows[0];

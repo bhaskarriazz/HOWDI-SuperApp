@@ -23,7 +23,7 @@ const jwks=http.createServer(async(_req,res)=>{res.setHeader('content-type','app
   await new Promise((r,j)=>jwks.once('error',j).listen(0,'127.0.0.1',r));
   const port=await freePort(),base=`http://127.0.0.1:${port}`,mailUrl=`http://127.0.0.1:${mail.address().port}/deliver`;
   const child=spawn(process.execPath,['server.js'],{cwd:path.join(__dirname,'..'),env:{...process.env,PORT:String(port),NODE_ENV:'test',HOWDI_PREVIEW_SANDBOX:'1',HOWDI_EMAIL_TRANSPORT_URL:mailUrl,HOWDI_EMAIL_TRANSPORT_TOKEN:'test-only-mail-token',HOWDI_EMAIL_OTP_HASH_KEY:'test-only-email-otp-hmac-key-longer-than-32-bytes',HOWDI_GOOGLE_JWKS_URL:`http://127.0.0.1:${jwks.address().port}/jwks`,HOWDI_GOOGLE_CLIENT_ID:'corp-lifecycle-test-client'},stdio:['ignore','pipe','pipe']});
-  let logs='',exit=null;child.stdout.on('data',d=>logs+=d.toString());child.stderr.on('data',d=>logs+=d.toString());child.on('exit',(code,signal)=>exit={code,signal});
+  let logs='',childExit=null;child.stdout.on('data',d=>logs+=d.toString());child.stderr.on('data',d=>logs+=d.toString());child.on('exit',(code,signal)=>childExit={code,signal});
   const db=new Pool({connectionString:process.env.DATABASE_URL,max:6});
   const req=async(route,body={},token=null,method='POST')=>{const headers={'content-type':'application/json'};if(token)headers.authorization=`Bearer ${token}`;const r=await fetch(base+route,{method,headers,body:method==='GET'?undefined:JSON.stringify(body)});const text=await r.text();let parsed;try{parsed=JSON.parse(text)}catch{parsed=null}return{status:r.status,body:parsed,text};};
   const googleToken=async(email,sub)=>new SignJWT({sub,email,email_verified:true}).setProtectedHeader({alg:'RS256',kid:'corp-lifecycle-key'}).setIssuer('https://accounts.google.com').setAudience('corp-lifecycle-test-client').setExpirationTime('5m').setIssuedAt().sign(privateKey);
@@ -39,7 +39,7 @@ const jwks=http.createServer(async(_req,res)=>{res.setHeader('content-type','app
     await db.query(migration);await db.query(migration);
   }
   try{
-    let ready=false;for(let i=0;i<180&&!ready&&!exit;i++){try{ready=(await fetch(base+'/api/health')).status===200}catch{}if(!ready)await wait(500);}assert(ready,`server readiness failure exit=${JSON.stringify(exit)} logs=${logs.slice(-8000)}`);
+    let ready=false;for(let i=0;i<180&&!ready&&!childExit;i++){try{ready=(await fetch(base+'/api/health')).status===200}catch{}if(!ready)await wait(500);}assert(ready,`server readiness failure exit=${JSON.stringify(childExit)} logs=${logs.slice(-8000)}`);
     await migrate();
     const version=(await db.query('SHOW server_version')).rows[0].server_version;
     assert(version.startsWith('16.'),`POSTGRESQL_16_REQUIRED:${version}`);

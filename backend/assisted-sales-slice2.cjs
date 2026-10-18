@@ -78,6 +78,9 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const matches = path === `${BASE}/prospects` || path.startsWith(`${BASE}/prospects/`) ||
       path === `${BASE}/pipelines` || path.startsWith(`${BASE}/pipelines/`) ||
+      path === `${BASE}/lead-sources` || path.startsWith(`${BASE}/lead-sources/`) ||
+      path === `${BASE}/loss-reasons` || path.startsWith(`${BASE}/loss-reasons/`) ||
+      path === `${BASE}/views` || path.startsWith(`${BASE}/views/`) || path === `${BASE}/reports/cases` ||
       path.startsWith(`${BASE}/queues/`) || path.startsWith(`${BASE}/activities/`) ||
       /^\/api\/learning\/sales\/cases\/[^/]+\/(?:stage|activities|conversion)$/.test(path);
     if (!matches) return false;
@@ -87,28 +90,55 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
       const method = req.method;
       const body = method === 'GET' ? {} : await readBody(req);
       if (body && Object.keys(body).some(k => SELECTOR_RE.test(k))) throw fail('CLIENT_AUTHORITY_SELECTOR_DENIED', 403);
+      const queryKeys = [...url.searchParams.keys()];
+      if (queryKeys.some(k => SELECTOR_RE.test(k))) throw fail('CLIENT_AUTHORITY_SELECTOR_DENIED', 403);
       let result, m;
 
-      if (method === 'POST' && path === `${BASE}/prospects`) {
+      if (method === 'POST' && path === `${BASE}/lead-sources`) {
+        const s=await selectedStaff(c,req,'sales.source.manage'),a=await actor(c,req);
+        const key=normalize(body.sourceKey).toUpperCase(),label=normalize(body.displayLabel),order=body.sortOrder==null?0:Number(body.sortOrder);
+        if(!/^[A-Z][A-Z0-9_]{0,39}$/.test(key)||!label||label.length>100||!Number.isInteger(order)||order<0||order>10000)throw fail('INVALID_LEAD_SOURCE',400);
+        result=await mutate(c,a,req,'LEAD_SOURCE_CREATE',body,async()=>{
+          const row=(await c.query(`INSERT INTO assisted_sales_lead_sources(organization_id,source_key,display_label,sort_order,created_by_user_id,created_by_membership_episode_id)
+            VALUES($1,$2,$3,$4,$5,$6) RETURNING public_ref,source_key,display_label,is_active,sort_order`,[s.organization_id,key,label,order,a.user_id,s.membership_id])).rows[0];
+          await c.query(`INSERT INTO assisted_sales_lead_source_events(source_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail)
+            SELECT id,$2,$3,$4,'CREATED',$5::jsonb FROM assisted_sales_lead_sources WHERE public_ref=$1`,[row.public_ref,s.organization_id,a.user_id,s.membership_id,JSON.stringify({sourceKey:key})]);
+          return {status:201,payload:{ok:true,source:row}};
+        });
+      } else if(method==='GET'&&path===`${BASE}/lead-sources`){
+        const s=await selectedStaff(c,req,'sales.case.read');const rows=(await c.query('SELECT public_ref,source_key,display_label,is_active,sort_order FROM assisted_sales_lead_sources WHERE organization_id=$1 ORDER BY sort_order,source_key',[s.organization_id])).rows;result={status:200,payload:{ok:true,sources:rows}};
+      } else if(method==='POST'&&(m=path.match(new RegExp(`^${BASE}/lead-sources/([^/]+)/deactivate$`)))){
+        const row=(await c.query('SELECT id,organization_id,is_active FROM assisted_sales_lead_sources WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];if(!row)throw fail('LEAD_SOURCE_NOT_FOUND',404);const s=await staff(c,req,row.organization_id,'sales.source.manage'),a=await actor(c,req);
+        result=await mutate(c,a,req,'LEAD_SOURCE_DEACTIVATE',body,async()=>{if(!row.is_active)return {status:200,payload:{ok:true,sourceRef:m[1],status:'INACTIVE',replayed:true}};await c.query('UPDATE assisted_sales_lead_sources SET is_active=FALSE,deactivated_at=now(),deactivated_by_user_id=$2,updated_by_user_id=$2,updated_at=now() WHERE id=$1',[row.id,a.user_id]);await c.query(`INSERT INTO assisted_sales_lead_source_events(source_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind) VALUES($1,$2,$3,$4,'DEACTIVATED')`,[row.id,s.organization_id,a.user_id,s.membership_id]);return {status:200,payload:{ok:true,sourceRef:m[1],status:'INACTIVE'}};});
+      }
+      else if (method === 'POST' && path === `${BASE}/prospects`) {
         const s = await selectedStaff(c, req, 'sales.case.create');
         const name = normalize(body.contactName), email = normalize(body.contactEmail).toLowerCase() || null, phone = normalize(body.contactPhone) || null;
         if (!name || name.length > 160 || (!email && !phone) || email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || phone && (phone.length > 32 || !/^[+0-9(). -]+$/.test(phone))) throw fail('INVALID_PROSPECT_CONTACT', 400);
         const a = await actor(c, req);
+        let source=null;if(body.sourceRef){source=(await c.query('SELECT id,source_key,display_label FROM assisted_sales_lead_sources WHERE public_ref=$1 AND organization_id=$2 AND is_active=TRUE FOR SHARE',[normalize(body.sourceRef),s.organization_id])).rows[0];if(!source)throw fail('ACTIVE_LEAD_SOURCE_REQUIRED',409);}
         result = await mutate(c, a, req, 'PROSPECT_CREATE', body, async () => {
-          const p = (await c.query(`INSERT INTO assisted_sales_prospects(organization_id,contact_name,contact_email,contact_phone,created_by_user_id,created_by_membership_episode_id)
-            VALUES($1,$2,$3,$4,$5,$6) RETURNING id,public_ref,lifecycle_status`, [s.organization_id,name,email,phone,a.user_id,s.membership_id])).rows[0];
+          const p = (await c.query(`INSERT INTO assisted_sales_prospects(organization_id,contact_name,contact_email,contact_phone,created_by_user_id,created_by_membership_episode_id,lead_source_id,source_key_snapshot,source_label_snapshot)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,public_ref,lifecycle_status`, [s.organization_id,name,email,phone,a.user_id,s.membership_id,source?.id||null,source?.source_key||null,source?.display_label||null])).rows[0];
           await c.query(`INSERT INTO assisted_sales_prospect_events(prospect_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind)
             VALUES($1,$2,$3,$4,'CREATED')`, [p.id,s.organization_id,a.user_id,s.membership_id]);
-          return { status: 201, payload: { ok:true, prospectRef:p.public_ref, status:p.lifecycle_status } };
+          return { status: 201, payload: { ok:true, prospectRef:p.public_ref, status:p.lifecycle_status, source:source?{key:source.source_key,label:source.display_label}:null } };
         });
       } else if (method === 'GET' && (m = path.match(new RegExp(`^${BASE}/prospects/([^/]+)$`)))) {
         const s = await selectedStaff(c, req, 'sales.case.read');
-        const p = (await c.query(`SELECT public_ref,contact_name,contact_email,contact_phone,lifecycle_status,created_at
+        const p = (await c.query(`SELECT public_ref,contact_name,contact_email,contact_phone,lifecycle_status,created_at,source_key_snapshot,source_label_snapshot
           FROM assisted_sales_prospects WHERE public_ref=$1 AND organization_id=$2`, [m[1],s.organization_id])).rows[0];
         if (!p) throw fail('PROSPECT_NOT_FOUND', 404);
-        result = { status:200, payload:{ok:true,prospect:{prospectRef:p.public_ref,contactName:p.contact_name,contactEmail:p.contact_email,contactPhone:p.contact_phone,status:p.lifecycle_status,createdAt:p.created_at}} };
-      } else if (method === 'POST' && path === `${BASE}/pipelines`) {
+        result = { status:200, payload:{ok:true,prospect:{prospectRef:p.public_ref,contactName:p.contact_name,contactEmail:p.contact_email,contactPhone:p.contact_phone,status:p.lifecycle_status,createdAt:p.created_at,source:p.source_key_snapshot?{key:p.source_key_snapshot,label:p.source_label_snapshot}:null}} };
+      } else if(method==='POST'&&path===`${BASE}/loss-reasons`){
+        const s=await selectedStaff(c,req,'sales.loss_reason.manage'),a=await actor(c,req),key=normalize(body.reasonKey).toUpperCase(),label=normalize(body.displayLabel),category=body.category==null?null:normalize(body.category).toUpperCase(),order=body.sortOrder==null?0:Number(body.sortOrder);
+        if(!/^[A-Z][A-Z0-9_]{0,39}$/.test(key)||!label||label.length>100||category&&!['CUSTOMER','PRICE','COMPETITION','TIMING','CONTACT','OTHER'].includes(category)||!Number.isInteger(order)||order<0||order>10000)throw fail('INVALID_LOSS_REASON',400);
+        result=await mutate(c,a,req,'LOSS_REASON_CREATE',body,async()=>{const row=(await c.query(`INSERT INTO assisted_sales_loss_reasons(organization_id,reason_key,display_label,category,sort_order,created_by_user_id,created_by_membership_episode_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING public_ref,reason_key,display_label,category,is_active,sort_order`,[s.organization_id,key,label,category,order,a.user_id,s.membership_id])).rows[0];await c.query(`INSERT INTO assisted_sales_loss_reason_events(reason_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) SELECT id,$2,$3,$4,'CREATED',$5::jsonb FROM assisted_sales_loss_reasons WHERE public_ref=$1`,[row.public_ref,s.organization_id,a.user_id,s.membership_id,JSON.stringify({reasonKey:key,category})]);return {status:201,payload:{ok:true,reason:row}};});
+      } else if(method==='GET'&&path===`${BASE}/loss-reasons`){const s=await selectedStaff(c,req,'sales.case.read');const rows=(await c.query('SELECT public_ref,reason_key,display_label,category,is_active,sort_order FROM assisted_sales_loss_reasons WHERE organization_id=$1 ORDER BY sort_order,reason_key',[s.organization_id])).rows;result={status:200,payload:{ok:true,reasons:rows}};
+      } else if(method==='POST'&&(m=path.match(new RegExp(`^${BASE}/loss-reasons/([^/]+)/deactivate$`)))){const row=(await c.query('SELECT id,organization_id,is_active FROM assisted_sales_loss_reasons WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];if(!row)throw fail('LOSS_REASON_NOT_FOUND',404);const s=await staff(c,req,row.organization_id,'sales.loss_reason.manage'),a=await actor(c,req);result=await mutate(c,a,req,'LOSS_REASON_DEACTIVATE',body,async()=>{if(!row.is_active)return {status:200,payload:{ok:true,reasonRef:m[1],status:'INACTIVE',replayed:true}};await c.query('UPDATE assisted_sales_loss_reasons SET is_active=FALSE,deactivated_at=now(),deactivated_by_user_id=$2,updated_by_user_id=$2,updated_at=now() WHERE id=$1',[row.id,a.user_id]);await c.query(`INSERT INTO assisted_sales_loss_reason_events(reason_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind) VALUES($1,$2,$3,$4,'DEACTIVATED')`,[row.id,s.organization_id,a.user_id,s.membership_id]);return {status:200,payload:{ok:true,reasonRef:m[1],status:'INACTIVE'}};});
+      } else if(method==='POST'&&(path===`${BASE}/pipelines`||path===`${BASE}/pipelines/drafts`)){
         const s = await selectedStaff(c, req, 'sales.pipeline.manage'); const a = await actor(c, req);
+        const createDraft=path===`${BASE}/pipelines/drafts`;
         const key = normalize(body.pipelineKey).toUpperCase(), name = normalize(body.displayName), stages = body.stages;
         if (!/^[A-Z][A-Z0-9_]{0,79}$/.test(key) || !name || name.length > 120 || !Array.isArray(stages) || stages.length < 2 || stages.length > 20) throw fail('INVALID_PIPELINE', 400);
         const keys = new Set(); let initials = 0;
@@ -125,13 +155,13 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
         }
         const stageKeys = stages.map(x=>x.key);
         if (new Set(stages.flatMap(x=>x.transitionsTo||[]).map(x=>String(x).toUpperCase())).has(stages.find(x=>x.initial).key)) throw fail('INITIAL_STAGE_CANNOT_BE_REENTERED', 400);
-        result = await mutate(c, a, req, 'PIPELINE_CREATE', body, async () => {
+        result = await mutate(c, a, req, createDraft?'PIPELINE_DRAFT_CREATE':'PIPELINE_CREATE', body, async () => {
           await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`pipeline:${s.organization_id}:${key}`]);
           const active = (await c.query(`SELECT id FROM assisted_sales_pipelines WHERE organization_id=$1 AND pipeline_key=$2 AND lifecycle_status='ACTIVE' FOR UPDATE`,[s.organization_id,key])).rows[0];
-          if (active) throw fail('PIPELINE_KEY_ALREADY_ACTIVE',409);
+          if (active&&!createDraft) throw fail('PIPELINE_KEY_ALREADY_ACTIVE',409);
           const version = Number((await c.query('SELECT COALESCE(max(version),0)+1 n FROM assisted_sales_pipelines WHERE organization_id=$1 AND pipeline_key=$2',[s.organization_id,key])).rows[0].n);
-          const pipe = (await c.query(`INSERT INTO assisted_sales_pipelines(organization_id,pipeline_key,display_name,version,created_by_user_id,created_by_membership_episode_id)
-            VALUES($1,$2,$3,$4,$5,$6) RETURNING id,public_ref`,[s.organization_id,key,name,version,a.user_id,s.membership_id])).rows[0];
+          const pipe = (await c.query(`INSERT INTO assisted_sales_pipelines(organization_id,pipeline_key,display_name,version,lifecycle_status,created_by_user_id,created_by_membership_episode_id)
+            VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,public_ref`,[s.organization_id,key,name,version,createDraft?'DRAFT':'ACTIVE',a.user_id,s.membership_id])).rows[0];
           const ids = new Map();
           for (let i=0;i<stages.length;i++) {
             const st=stages[i]; const row=(await c.query(`INSERT INTO assisted_sales_pipeline_stages(pipeline_id,stage_key,display_name,stage_order,outcome,is_initial)
@@ -139,8 +169,32 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
           }
           for (const st of stages) for (const to of st.transitionsTo||[]) await c.query('INSERT INTO assisted_sales_stage_transitions(pipeline_id,from_stage_id,to_stage_id) VALUES($1,$2,$3)',[pipe.id,ids.get(st.key),ids.get(String(to).toUpperCase())]);
           await c.query(`INSERT INTO assisted_sales_pipeline_events(pipeline_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail)
-            VALUES($1,$2,$3,$4,'CREATED',$5::jsonb)`,[pipe.id,s.organization_id,a.user_id,s.membership_id,JSON.stringify({version,stageCount:stages.length})]);
-          return {status:201,payload:{ok:true,pipelineRef:pipe.public_ref,key,version,stageKeys}};
+            VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[pipe.id,s.organization_id,a.user_id,s.membership_id,createDraft?'DRAFT_CREATED':'CREATED',JSON.stringify({version,stageCount:stages.length})]);
+          return {status:201,payload:{ok:true,pipelineRef:pipe.public_ref,key,version,stageKeys,status:createDraft?'DRAFT':'ACTIVE'}};
+        });
+      } else if(method==='POST'&&(m=path.match(new RegExp(`^${BASE}/pipelines/([^/]+)/validate$`)))){
+        const p=(await c.query('SELECT id,organization_id,pipeline_key,version,lifecycle_status FROM assisted_sales_pipelines WHERE public_ref=$1 FOR SHARE',[m[1]])).rows[0];if(!p)throw fail('PIPELINE_NOT_FOUND',404);const s=await staff(c,req,p.organization_id,'sales.pipeline.manage');
+        if(p.lifecycle_status!=='DRAFT')throw fail('PIPELINE_NOT_DRAFT',409);
+        const check=(await c.query(`SELECT count(*)::int stage_count,count(*) FILTER(WHERE is_initial)::int initial_count,
+          count(*) FILTER(WHERE outcome IN ('WON','LOST') AND EXISTS(SELECT 1 FROM assisted_sales_stage_transitions t WHERE t.from_stage_id=st.id))::int bad_terminal
+          FROM assisted_sales_pipeline_stages st WHERE pipeline_id=$1`,[p.id])).rows[0];
+        if(check.stage_count<2||check.initial_count!==1||check.bad_terminal!==0)throw fail('PIPELINE_VALIDATION_FAILED',409);
+        const bad=(await c.query(`SELECT 1 FROM assisted_sales_stage_transitions t JOIN assisted_sales_pipeline_stages f ON f.id=t.from_stage_id JOIN assisted_sales_pipeline_stages z ON z.id=t.to_stage_id WHERE t.pipeline_id=$1 AND (f.pipeline_id<>$1 OR z.pipeline_id<>$1 OR z.is_initial=TRUE) LIMIT 1`,[p.id])).rowCount;if(bad)throw fail('PIPELINE_VALIDATION_FAILED',409);
+        result=await mutate(c,await actor(c,req),req,'PIPELINE_VALIDATE',body,async()=>{await c.query(`INSERT INTO assisted_sales_pipeline_events(pipeline_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) VALUES($1,$2,$3,$4,'VALIDATED',$5::jsonb)`,[p.id,s.organization_id,(await actor(c,req)).user_id,s.membership_id,JSON.stringify({version:p.version,stageCount:check.stage_count})]);return {status:200,payload:{ok:true,pipelineRef:m[1],status:'VALIDATED',version:p.version,stageCount:check.stage_count}};});
+      } else if(method==='POST'&&(m=path.match(new RegExp(`^${BASE}/pipelines/([^/]+)/publish$`)))){
+        const p=(await c.query('SELECT id,organization_id,pipeline_key,version,lifecycle_status FROM assisted_sales_pipelines WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];if(!p)throw fail('PIPELINE_NOT_FOUND',404);const s=await staff(c,req,p.organization_id,'sales.pipeline.manage'),a=await actor(c,req);
+        result=await mutate(c,a,req,'PIPELINE_PUBLISH',body,async()=>{
+          await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`pipeline:${s.organization_id}:${p.pipeline_key}`]);
+          if(p.lifecycle_status!=='DRAFT')throw fail('PIPELINE_NOT_DRAFT',409);
+          const check=(await c.query(`SELECT count(*)::int stage_count,count(*) FILTER(WHERE is_initial)::int initial_count,count(*) FILTER(WHERE outcome IN ('WON','LOST') AND EXISTS(SELECT 1 FROM assisted_sales_stage_transitions t WHERE t.from_stage_id=st.id))::int bad_terminal FROM assisted_sales_pipeline_stages st WHERE pipeline_id=$1`,[p.id])).rows[0];
+          const bad=(await c.query(`SELECT 1 FROM assisted_sales_stage_transitions t JOIN assisted_sales_pipeline_stages f ON f.id=t.from_stage_id JOIN assisted_sales_pipeline_stages z ON z.id=t.to_stage_id WHERE t.pipeline_id=$1 AND (f.pipeline_id<>$1 OR z.pipeline_id<>$1 OR z.is_initial=TRUE) LIMIT 1`,[p.id])).rowCount;
+          if(check.stage_count<2||check.initial_count!==1||check.bad_terminal||bad)throw fail('PIPELINE_VALIDATION_FAILED',409);
+          const active=(await c.query("SELECT id,version FROM assisted_sales_pipelines WHERE organization_id=$1 AND pipeline_key=$2 AND lifecycle_status='ACTIVE' FOR UPDATE",[s.organization_id,p.pipeline_key])).rows[0];
+          if(active&&Number(active.version)>=Number(p.version))throw fail('STALE_PIPELINE_VERSION',409);
+          if(active){await c.query("UPDATE assisted_sales_pipelines SET lifecycle_status='SUPERSEDED',deactivated_at=now(),deactivated_by_user_id=$2 WHERE id=$1",[active.id,a.user_id]);await c.query(`INSERT INTO assisted_sales_pipeline_events(pipeline_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) VALUES($1,$2,$3,$4,'SUPERSEDED',$5::jsonb)`,[active.id,s.organization_id,a.user_id,s.membership_id,JSON.stringify({replacedBy:m[1],version:active.version})]);}
+          await c.query("UPDATE assisted_sales_pipelines SET lifecycle_status='ACTIVE' WHERE id=$1",[p.id]);
+          await c.query(`INSERT INTO assisted_sales_pipeline_events(pipeline_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) VALUES($1,$2,$3,$4,'PUBLISHED',$5::jsonb)`,[p.id,s.organization_id,a.user_id,s.membership_id,JSON.stringify({version:p.version,supersededPipelineVersion:active?.version||null})]);
+          return {status:200,payload:{ok:true,pipelineRef:m[1],version:p.version,status:'ACTIVE',supersededVersion:active?.version||null}};
         });
       } else if (method === 'POST' && (m = path.match(new RegExp(`^${BASE}/pipelines/([^/]+)/deactivate$`)))) {
         const p = (await c.query('SELECT id,organization_id,lifecycle_status FROM assisted_sales_pipelines WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];
@@ -163,8 +217,9 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
         result = await mutate(c,a,req,'PROSPECT_CASE_CREATE',body,async()=>{
           const initial=(await c.query('SELECT id,stage_key FROM assisted_sales_pipeline_stages WHERE pipeline_id=$1 AND is_initial=TRUE',[pipeline.id])).rows[0];
           if(!initial) throw fail('PIPELINE_INITIAL_STAGE_UNAVAILABLE',409);
-          const row=(await c.query(`INSERT INTO assisted_sales_cases(organization_id,customer_user_id,channel,created_by_user_id,created_by_membership_episode_id,prospect_id,pipeline_id,current_stage_id)
-            VALUES($1,NULL,'ASSISTED',$2,$3,$4,$5,$6) RETURNING id,public_ref`,[p.organization_id,a.user_id,s.membership_id,p.id,pipeline.id,initial.id])).rows[0];
+          const source=(await c.query('SELECT lead_source_id,source_key_snapshot,source_label_snapshot FROM assisted_sales_prospects WHERE id=$1',[p.id])).rows[0];
+          const row=(await c.query(`INSERT INTO assisted_sales_cases(organization_id,customer_user_id,channel,created_by_user_id,created_by_membership_episode_id,prospect_id,pipeline_id,current_stage_id,lead_source_id,source_key_snapshot,source_label_snapshot)
+            VALUES($1,NULL,'ASSISTED',$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,public_ref`,[p.organization_id,a.user_id,s.membership_id,p.id,pipeline.id,initial.id,source?.lead_source_id||null,source?.source_key_snapshot||null,source?.source_label_snapshot||null])).rows[0];
           await c.query(`INSERT INTO assisted_sales_case_events(case_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,detail)
             VALUES($1,$2,$3,$4,'CASE_OPENED',$5::jsonb)`,[row.id,p.organization_id,a.user_id,s.membership_id,JSON.stringify({channel:'ASSISTED',prospectRef:m[1],pipelineRef:pipeline.public_ref})]);
           await c.query(`INSERT INTO assisted_sales_case_stage_events(case_id,organization_id,pipeline_id,from_stage_id,to_stage_id,actor_user_id,actor_membership_episode_id,idempotency_key)
@@ -186,15 +241,21 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
         result=await mutate(c,a,req,'CASE_STAGE_TRANSITION',body,async key=>{
           const current=(await c.query('SELECT id,stage_key,outcome FROM assisted_sales_pipeline_stages WHERE id=$1 AND pipeline_id=$2',[cr.current_stage_id,cr.pipeline_id])).rows[0];
           const pipeline=(await c.query("SELECT lifecycle_status FROM assisted_sales_pipelines WHERE id=$1",[cr.pipeline_id])).rows[0];
-          if(!current||pipeline?.lifecycle_status!=='ACTIVE') throw fail('PIPELINE_UNAVAILABLE',409);
+          if(!current||!['ACTIVE','SUPERSEDED'].includes(pipeline?.lifecycle_status)) throw fail('PIPELINE_UNAVAILABLE',409);
           if(current.outcome!=='OPEN') throw fail('TERMINAL_CASE_CANNOT_REOPEN',409);
           const allowed=(await c.query('SELECT 1 FROM assisted_sales_stage_transitions WHERE pipeline_id=$1 AND from_stage_id=$2 AND to_stage_id=$3',[cr.pipeline_id,current.id,target.id])).rowCount;
           if(!allowed) throw fail('INVALID_STAGE_TRANSITION',409);
+          let loss=null;
+          if(target.outcome==='LOST'){
+            if(!body.lossReasonRef)throw fail('LOSS_REASON_REQUIRED',400);
+            loss=(await c.query('SELECT id,reason_key,display_label FROM assisted_sales_loss_reasons WHERE public_ref=$1 AND organization_id=$2 AND is_active=TRUE FOR SHARE',[normalize(body.lossReasonRef),cr.organization_id])).rows[0];
+            if(!loss)throw fail('ACTIVE_LOSS_REASON_REQUIRED',409);
+          }else if(body.lossReasonRef)throw fail('LOSS_REASON_NOT_APPLICABLE',400);
           const version=Number(cr.stage_version)+1;
-          await c.query('UPDATE assisted_sales_cases SET current_stage_id=$2,stage_version=$3 WHERE id=$1',[cr.id,target.id,version]);
-          await c.query(`INSERT INTO assisted_sales_case_stage_events(case_id,organization_id,pipeline_id,from_stage_id,to_stage_id,actor_user_id,actor_membership_episode_id,idempotency_key)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[cr.id,cr.organization_id,cr.pipeline_id,current.id,target.id,a.user_id,s.membership_id,key]);
-          return {status:200,payload:{ok:true,caseRef:m[1],fromStage:current.stage_key,toStage:target.stage_key,outcome:target.outcome,stageVersion:version}};
+          await c.query('UPDATE assisted_sales_cases SET current_stage_id=$2,stage_version=$3,loss_reason_id=$4,loss_reason_key_snapshot=$5,loss_reason_label_snapshot=$6 WHERE id=$1',[cr.id,target.id,version,loss?.id||null,loss?.reason_key||null,loss?.display_label||null]);
+          await c.query(`INSERT INTO assisted_sales_case_stage_events(case_id,organization_id,pipeline_id,from_stage_id,to_stage_id,actor_user_id,actor_membership_episode_id,idempotency_key,loss_reason_id,loss_reason_key_snapshot,loss_reason_label_snapshot)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[cr.id,cr.organization_id,cr.pipeline_id,current.id,target.id,a.user_id,s.membership_id,key,loss?.id||null,loss?.reason_key||null,loss?.display_label||null]);
+          return {status:200,payload:{ok:true,caseRef:m[1],fromStage:current.stage_key,toStage:target.stage_key,outcome:target.outcome,stageVersion:version,lossReason:loss?{key:loss.reason_key,label:loss.display_label}:null}};
         });
       } else if (method === 'POST' && (m = path.match(new RegExp(`^${BASE}/cases/([^/]+)/activities$`)))) {
         const cr=(await c.query('SELECT id,organization_id,current_stage_id,pipeline_id FROM assisted_sales_cases WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];
@@ -232,6 +293,31 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
           WHERE a.public_ref=$1 AND a.organization_id=$2`,[m[1],s.organization_id])).rows[0];
         if(!activity)throw fail('ACTIVITY_NOT_FOUND',404);
         result={status:200,payload:{ok:true,activity:{activityRef:activity.public_ref,caseRef:activity.case_ref,type:activity.activity_type,status:activity.lifecycle_status,scheduledAt:activity.scheduled_at,completedAt:activity.completed_at,notes:activity.notes,outcome:activity.outcome}}};
+      } else if(method==='POST'&&path===`${BASE}/views`){
+        const a=await actor(c,req),visibility=normalize(body.visibility||'PRIVATE').toUpperCase(),name=normalize(body.displayName),filters=body.filters==null?{}:body.filters,sortKey=normalize(body.sortKey||'CREATED_DESC').toUpperCase(),groupKey=body.groupKey==null?null:normalize(body.groupKey).toUpperCase();
+        const filterKeys=new Set(['stageKey','sourceKey','outcome','lossReasonKey','assignedToMe','followUp','createdFrom','createdTo']);
+        if(!['PRIVATE','ORGANIZATION'].includes(visibility)||!name||name.length>80||!filters||Array.isArray(filters)||typeof filters!=='object'||Object.keys(filters).some(k=>!filterKeys.has(k))||!['CREATED_DESC','CREATED_ASC','FOLLOWUP_ASC','STAGE_ASC','SOURCE_ASC'].includes(sortKey)||groupKey&&!['STAGE','SOURCE','OUTCOME','LOSS_REASON'].includes(groupKey))throw fail('INVALID_SAVED_VIEW',400);
+        for(const [k,v] of Object.entries(filters)){if(['stageKey','sourceKey','outcome','lossReasonKey'].includes(k)&&(!(typeof v==='string')||!v.trim()||v.length>80))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='outcome'&&!['OPEN','WON','LOST'].includes(String(v).toUpperCase()))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='assignedToMe'&&typeof v!=='boolean')throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='followUp'&&!['ANY_DUE','TODAY','OVERDUE'].includes(v))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(['createdFrom','createdTo'].includes(k)&&(!Number.isFinite(Date.parse(v))||typeof v!=='string'))throw fail('INVALID_SAVED_VIEW_FILTER',400);}
+        const s=await selectedStaff(c,req,visibility==='ORGANIZATION'?'sales.view.manage':'sales.case.read');
+        result=await mutate(c,a,req,'SAVED_VIEW_CREATE',body,async()=>{const row=(await c.query(`INSERT INTO assisted_sales_saved_views(organization_id,owner_user_id,owner_membership_episode_id,visibility,display_name,filter_config,sort_key,group_key) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8) RETURNING public_ref,visibility,display_name,filter_config,sort_key,group_key,created_at`,[s.organization_id,a.user_id,s.membership_id,visibility,name,JSON.stringify(filters),sortKey,groupKey])).rows[0];await c.query(`INSERT INTO assisted_sales_saved_view_events(view_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) SELECT id,$2,$3,$4,'CREATED',$5::jsonb FROM assisted_sales_saved_views WHERE public_ref=$1`,[row.public_ref,s.organization_id,a.user_id,s.membership_id,JSON.stringify({visibility,sortKey,groupKey})]);return {status:201,payload:{ok:true,view:row}};});
+      } else if(method==='GET'&&path===`${BASE}/views`){const s=await selectedStaff(c,req,'sales.case.read');const rows=(await c.query(`SELECT public_ref,visibility,display_name,filter_config,sort_key,group_key,created_at FROM assisted_sales_saved_views WHERE organization_id=$1 AND is_active=TRUE AND (visibility='ORGANIZATION' OR owner_user_id=$2) ORDER BY created_at DESC LIMIT 100`,[s.organization_id,s.user_id])).rows;result={status:200,payload:{ok:true,views:rows}};
+      } else if(method==='GET'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)/run$`))||path.match(new RegExp(`^${BASE}/views/([^/]+)$`)))){
+        const s=await selectedStaff(c,req,'sales.case.read'),view=(await c.query(`SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 AND organization_id=$2 AND is_active=TRUE`,[m[1],s.organization_id])).rows[0];if(!view||view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(s.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        if(path.endsWith('/run')){
+          const f=view.filter_config||{},vals=[s.organization_id],pred=['c.organization_id=$1'];const bind=v=>{vals.push(v);return `$${vals.length}`;};
+          if(f.stageKey)pred.push(`st.stage_key=${bind(f.stageKey)}`);if(f.sourceKey)pred.push(`c.source_key_snapshot=${bind(f.sourceKey)}`);if(f.lossReasonKey)pred.push(`c.loss_reason_key_snapshot=${bind(f.lossReasonKey)}`);if(f.outcome)pred.push(`st.outcome=${bind(String(f.outcome).toUpperCase())}`);if(f.createdFrom)pred.push(`c.created_at>=${bind(f.createdFrom)}::timestamptz`);if(f.createdTo)pred.push(`c.created_at<${bind(f.createdTo)}::timestamptz`);if(f.assignedToMe)pred.push(`a.membership_episode_id=${bind(s.membership_id)}`);
+          if(f.followUp){const due=f.followUp==='TODAY'?'a2.scheduled_at::date=CURRENT_DATE':f.followUp==='OVERDUE'?'a2.scheduled_at<now()':'a2.scheduled_at IS NOT NULL';pred.push(`EXISTS(SELECT 1 FROM assisted_sales_activities a2 WHERE a2.case_id=c.id AND a2.organization_id=c.organization_id AND a2.lifecycle_status='SCHEDULED' AND a2.assigned_membership_episode_id=${bind(s.membership_id)} AND ${due})`);}
+          const order={CREATED_DESC:'c.created_at DESC',CREATED_ASC:'c.created_at ASC',FOLLOWUP_ASC:'c.created_at ASC',STAGE_ASC:'st.stage_order ASC NULLS LAST',SOURCE_ASC:'c.source_key_snapshot ASC NULLS LAST'}[view.sort_key];
+          const rows=(await c.query(`SELECT c.public_ref,c.status,c.created_at,st.stage_key,st.outcome,c.source_key_snapshot,c.source_label_snapshot,c.loss_reason_key_snapshot,c.loss_reason_label_snapshot FROM assisted_sales_cases c LEFT JOIN assisted_sales_pipeline_stages st ON st.id=c.current_stage_id LEFT JOIN assisted_sales_case_assignment_current a ON a.case_id=c.id WHERE ${pred.join(' AND ')} ORDER BY ${order},c.id LIMIT 100`,vals)).rows;
+          result={status:200,payload:{ok:true,viewRef:view.public_ref,rows:rows.map(r=>({caseRef:r.public_ref,status:r.status,createdAt:r.created_at,stage:r.stage_key||null,outcome:r.outcome||null,source:r.source_key_snapshot?{key:r.source_key_snapshot,label:r.source_label_snapshot}:null,lossReason:r.loss_reason_key_snapshot?{key:r.loss_reason_key_snapshot,label:r.loss_reason_label_snapshot}:null}))}};
+        }else result={status:200,payload:{ok:true,view:{publicRef:view.public_ref,visibility:view.visibility,displayName:view.display_name,filters:view.filter_config,sortKey:view.sort_key,groupKey:view.group_key}}};
+      } else if(method==='GET'&&path===`${BASE}/reports/cases`){
+        const s=await selectedStaff(c,req,'sales.report.read');await staff(c,req,s.organization_id,'sales.case.read');const dimension=normalize(url.searchParams.get('dimension')||'').toUpperCase(),maps={PIPELINE:'p.pipeline_key',STAGE:'st.stage_key',SOURCE:'COALESCE(c.source_key_snapshot,\'UNATTRIBUTED\')',OUTCOME:'COALESCE(st.outcome,\'OPEN\')',LOSS_REASON:'COALESCE(c.loss_reason_key_snapshot,\'UNSPECIFIED\')'};if(dimension&&!maps[dimension])throw fail('INVALID_REPORT_DIMENSION',400);
+        const grouped=dimension?`,${maps[dimension]} AS dimension`:'';const group=dimension?`GROUP BY ${maps[dimension]} ORDER BY dimension`:'';
+        const rows=(await c.query(`SELECT count(*)::int case_count,count(*) FILTER(WHERE st.outcome='WON')::int won_count,count(*) FILTER(WHERE st.outcome='LOST')::int lost_count,count(h.id)::int conversion_count${grouped} FROM assisted_sales_cases c LEFT JOIN assisted_sales_pipeline_stages st ON st.id=c.current_stage_id LEFT JOIN assisted_sales_pipelines p ON p.id=c.pipeline_id LEFT JOIN assisted_sales_conversion_handoffs h ON h.case_id=c.id WHERE c.organization_id=$1 ${group}`,[s.organization_id])).rows;
+        const extra=(await c.query(`SELECT (SELECT count(*)::int FROM assisted_sales_prospects WHERE organization_id=$1)::int prospect_count,(SELECT count(*)::int FROM assisted_sales_activities WHERE organization_id=$1 AND lifecycle_status='SCHEDULED' AND scheduled_at>=now() AND scheduled_at<now()+interval '24 hours')::int followups_due_count,(SELECT count(*)::int FROM assisted_sales_activities WHERE organization_id=$1 AND lifecycle_status='SCHEDULED' AND scheduled_at<now())::int followups_overdue_count`,[s.organization_id])).rows[0];
+        await c.query('INSERT INTO assisted_sales_report_events(organization_id,actor_user_id,actor_membership_episode_id,report_key,dimension_key) VALUES($1,$2,$3,\'CASE_COUNTS\',$4)',[s.organization_id,s.user_id,s.membership_id,dimension||null]);
+        const total=rows.reduce((n,r)=>n+r.case_count,0),conversions=rows.reduce((n,r)=>n+r.conversion_count,0);result={status:200,payload:{ok:true,metricDefinitions:{caseCount:'cases currently visible under organization sales.case.read; one row per case',prospectCount:'organization prospects retained in the prospect table, all lifecycle states',followupsDueCount:'scheduled activities with scheduled_at from database now() through database now()+24 hours',followupsOverdueCount:'scheduled activities with scheduled_at before database now()',wonCount:'cases currently at a WON pipeline stage',lostCount:'cases currently at a LOST pipeline stage',conversionCount:'verified purchase handoffs; unique per case',conversionRate:'conversionCount / caseCount; 0 when caseCount=0'},caseCount:total,prospectCount:extra.prospect_count,followupsDueCount:extra.followups_due_count,followupsOverdueCount:extra.followups_overdue_count,wonCount:rows.reduce((n,r)=>n+r.won_count,0),lostCount:rows.reduce((n,r)=>n+r.lost_count,0),conversionCount:conversions,conversionRate:total?conversions/total:0,...(dimension?{dimension,groups:rows.map(r=>({key:r.dimension,caseCount:r.case_count,wonCount:r.won_count,lostCount:r.lost_count,conversionCount:r.conversion_count}))}:{})}};
       } else if (method === 'GET' && (m = path.match(new RegExp(`^${BASE}/queues/(MY_LEADS|UNASSIGNED_LEADS|MY_FOLLOWUPS|TODAY_FOLLOWUPS|OVERDUE_FOLLOWUPS)$`)))) {
         const s=await selectedStaff(c,req,'sales.case.read'), kind=m[1];
         if(kind==='MY_LEADS'||kind==='UNASSIGNED_LEADS'){

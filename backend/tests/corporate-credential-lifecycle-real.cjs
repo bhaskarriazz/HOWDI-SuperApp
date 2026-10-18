@@ -171,6 +171,7 @@ const jwks=http.createServer(async(_req,res)=>{res.setHeader('content-type','app
     assert.equal((await db.query(`SELECT count(*)::int n FROM auth_corporate_email_ownership_events WHERE email_normalized=$1 AND event_type='OWNERSHIP_REASSIGNED' AND previous_user_id=$2 AND new_user_id=$3 AND actor_user_id=$3 AND actor_session_id=$4`,[corporate,aId,bId,bSession.id])).rows[0].n,1);
     assert.equal((await db.query(`SELECT count(*)::int n FROM organization_membership_episodes WHERE organization_id=$1 AND user_id=$2`,[org1,bId])).rows[0].n,1);
     assert.equal((await db.query(`SELECT count(*)::int n FROM organization_membership_episodes WHERE organization_id=$1 AND user_id=$2`,[org1,aId])).rows[0].n,1);
+    assert.equal((await req('/api/auth/context/select',{organizationId:org1},bSession.token)).status,200);
     assert.equal((await req('/api/auth/context',{},bSession.token,'GET')).status,200);
     const oldPasswordEmail=await req('/api/auth/login',{email:corporate,password:'Employee-A-123'});assert.equal(oldPasswordEmail.status,401);
     const newOwnerPassword=await req('/api/auth/login',{email:corporate,password:'Employee-B-123'});assert.equal(newOwnerPassword.status,200);

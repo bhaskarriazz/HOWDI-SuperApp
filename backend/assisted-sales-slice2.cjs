@@ -90,8 +90,6 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
       const method = req.method;
       const body = method === 'GET' ? {} : await readBody(req);
       if (body && Object.keys(body).some(k => SELECTOR_RE.test(k))) throw fail('CLIENT_AUTHORITY_SELECTOR_DENIED', 403);
-      const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(k => SELECTOR_RE.test(k))) throw fail('CLIENT_AUTHORITY_SELECTOR_DENIED', 403);
       let result, m;
 
       if (method === 'POST' && path === `${BASE}/lead-sources`) {

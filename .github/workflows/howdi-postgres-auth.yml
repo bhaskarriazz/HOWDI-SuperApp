@@ -93,6 +93,11 @@ jobs:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
         run: node backend/tests/assisted-sales-real.cjs
 
+      - name: Assisted sales foundation Slice 2
+        env:
+          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
+        run: node backend/tests/assisted-sales-slice2-real.cjs
+
       - name: Forward Subject Relationship Approval Foundation
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test

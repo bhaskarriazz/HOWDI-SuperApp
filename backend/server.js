@@ -21489,6 +21489,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const recoveryService = createRecoveryService({ pool, hashPassword });
     const learnCommercial = require('./learn-commercial.cjs').createLearnCommercial({ pool, readBody: getBody, send: sendJSON, resolveUser: getSessionUserFromRequest });
     const assistedSales = require('./assisted-sales.cjs').createAssistedSales({ pool, readBody: getBody, send: sendJSON, learnCommercial });
+    const assistedSalesSlice2 = require('./assisted-sales-slice2.cjs').createAssistedSalesSlice2({ pool, readBody: getBody, send: sendJSON });
     const contextService = createContextService({ pool });
     const googleVerifier = createGoogleOidcVerifier({ jwksUrl: process.env.HOWDI_GOOGLE_JWKS_URL, audience: process.env.HOWDI_GOOGLE_CLIENT_ID });
     const linkService = createLinkService({ pool, verifier: googleVerifier });
@@ -21575,6 +21576,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             req.adminSession=adminSession;
           }
 
+          if (await assistedSalesSlice2.handle(req, res, url)) return;
           if (await assistedSales.handle(req, res, url)) return;
           if (await learnCommercial.handle(req, res, url)) return;
           if (url.pathname.startsWith('/api/learning/') && await learnCommercial.guard(req, res, url)) return;

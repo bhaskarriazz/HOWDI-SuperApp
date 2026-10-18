@@ -9257,11 +9257,11 @@
       return Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_connect_notifications n WHERE n.user_id=$1 AND n.is_read=FALSE AND ${CONNECT_NOTIFICATION_VISIBLE_SQL}`, [userId])).rows[0]?.n || 0);
     }
 
-    async function getSessionUserFromRequest(req) {
+    async function getSessionUserFromRequest(req, { db = pool, lockAccountState = false } = {}) {
       const auth = String(req.headers.authorization || "");
       const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
       if (!token) return null;
-      const result = await pool.query(`
+      const result = await db.query(`
         SELECT u.*
         FROM user_sessions s
         JOIN users u ON u.id=s.user_id
@@ -9271,9 +9271,10 @@
           AND u.is_active=TRUE
           AND u.account_status='ACTIVE'
         LIMIT 1
+        ${lockAccountState ? "FOR SHARE OF s, u" : ""}
       `,[token]);
       if (!result.rows[0]) return null;
-      await pool.query(`UPDATE user_sessions SET last_seen_at=NOW() WHERE session_token=$1`,[token]).catch(()=>{});
+      await db.query(`UPDATE user_sessions SET last_seen_at=NOW() WHERE session_token=$1`,[token]).catch(()=>{});
       return result.rows[0];
     }
 
@@ -9574,8 +9575,8 @@
     // Never trust a client-supplied user id (path/query/body) for the acting user — always
     // derive it from the authenticated session. Sends the 401 itself so call sites can just
     // `if (userId === null) return;` on a null result.
-    async function k5eRequireSelf(req, res) {
-      const session = await getSessionUserFromRequest(req);
+    async function k5eRequireSelf(req, res, options = {}) {
+      const session = await getSessionUserFromRequest(req, options);
       if (!session) {
         sendJSON(res, 401, { status: "error", message: "Please sign in to continue." });
         return null;
@@ -53117,37 +53118,50 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             if(req.method==="PUT" && pathname==="/api/privacy/preferences/me"){
               // STAGE 2B SECURITY FIX: session-derived, was /api/privacy/preferences/:id (IDOR)
-              const userId = await k5eRequireSelf(req,res);
-              if(userId===null) return;
-              const body = await getBody(req);
-              await pool.query(`INSERT INTO user_privacy_preferences(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`,[userId]);
-              const current = (await pool.query(`SELECT * FROM user_privacy_preferences WHERE user_id=$1`,[userId])).rows[0];
-              const bool = (v,f) => typeof v === "boolean" ? v : f;
-              const visibility = ["PRIVATE","HOWDI_ONLY"].includes(String(body.profile_visibility||body.profileVisibility||current.profile_visibility).toUpperCase())
-                ? String(body.profile_visibility||body.profileVisibility||current.profile_visibility).toUpperCase()
-                : current.profile_visibility;
-              const result = await pool.query(`
-                UPDATE user_privacy_preferences SET
-                  profile_visibility=$2,
-                  personalized_offers=$3,
-                  personalized_learning=$4,
-                  analytics_enabled=$5,
-                  marketing_email=$6,
-                  marketing_sms=$7,
-                  activity_history_visible=$8,
-                  updated_at=NOW()
-                WHERE user_id=$1 RETURNING *
-              `,[
-                userId, visibility,
-                bool(body.personalized_offers ?? body.personalizedOffers,current.personalized_offers),
-                bool(body.personalized_learning ?? body.personalizedLearning,current.personalized_learning),
-                bool(body.analytics_enabled ?? body.analyticsEnabled,current.analytics_enabled),
-                bool(body.marketing_email ?? body.marketingEmail,current.marketing_email),
-                bool(body.marketing_sms ?? body.marketingSms,current.marketing_sms),
-                bool(body.activity_history_visible ?? body.activityHistoryVisible,current.activity_history_visible)
-              ]);
-              // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
-              return sendJSON(res,200,{status:"success",message:"Privacy preferences saved",preferences:k5eOmitUserId(result.rows[0])});
+              const client = await pool.connect();
+              let transactionOpen = false;
+              try {
+                await client.query("BEGIN");
+                transactionOpen = true;
+                const userId = await k5eRequireSelf(req,res,{db:client,lockAccountState:true});
+                if(userId===null){ await client.query("ROLLBACK"); transactionOpen=false; return; }
+                const body = await getBody(req);
+                await client.query(`INSERT INTO user_privacy_preferences(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`,[userId]);
+                const current = (await client.query(`SELECT * FROM user_privacy_preferences WHERE user_id=$1`,[userId])).rows[0];
+                const bool = (v,f) => typeof v === "boolean" ? v : f;
+                const visibility = ["PRIVATE","HOWDI_ONLY"].includes(String(body.profile_visibility||body.profileVisibility||current.profile_visibility).toUpperCase())
+                  ? String(body.profile_visibility||body.profileVisibility||current.profile_visibility).toUpperCase()
+                  : current.profile_visibility;
+                const result = await client.query(`
+                  UPDATE user_privacy_preferences SET
+                    profile_visibility=$2,
+                    personalized_offers=$3,
+                    personalized_learning=$4,
+                    analytics_enabled=$5,
+                    marketing_email=$6,
+                    marketing_sms=$7,
+                    activity_history_visible=$8,
+                    updated_at=NOW()
+                  WHERE user_id=$1 RETURNING *
+                `,[
+                  userId, visibility,
+                  bool(body.personalized_offers ?? body.personalizedOffers,current.personalized_offers),
+                  bool(body.personalized_learning ?? body.personalizedLearning,current.personalized_learning),
+                  bool(body.analytics_enabled ?? body.analyticsEnabled,current.analytics_enabled),
+                  bool(body.marketing_email ?? body.marketingEmail,current.marketing_email),
+                  bool(body.marketing_sms ?? body.marketingSms,current.marketing_sms),
+                  bool(body.activity_history_visible ?? body.activityHistoryVisible,current.activity_history_visible)
+                ]);
+                await client.query("COMMIT");
+                transactionOpen = false;
+                // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
+                return sendJSON(res,200,{status:"success",message:"Privacy preferences saved",preferences:k5eOmitUserId(result.rows[0])});
+              } catch(error) {
+                if(transactionOpen) await client.query("ROLLBACK").catch(()=>{});
+                throw error;
+              } finally {
+                client.release();
+              }
             }
 
             // =====================================================

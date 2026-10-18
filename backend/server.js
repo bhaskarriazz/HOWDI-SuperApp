@@ -21456,7 +21456,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     });
     const learnV8 = require("./learn-v8.cjs").createLearnV8({
       pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: v8CustomerSupport.notify,
-      auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet,
+      auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet, personalScope,
     });
     // My HOWDI (./me-v8.cjs, reused byte-for-byte from c967dd1). Only profile, family and size are routed (see the gate);
     // deletion, export and rewards answer 404 ME_FEATURE_DISABLED and /api/admin/v8/reviews/* is not routed.

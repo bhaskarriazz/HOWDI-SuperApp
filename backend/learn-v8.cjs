@@ -26,7 +26,7 @@ const ORG_TYPES = ['college', 'school', 'training_centre', 'ngo'];
 const STAGES = ['idea', 'early', 'growth'];
 
 function createLearnV8(deps) {
-  const { pool, getBody, notify, auditAdmin, wallet } = deps;
+  const { pool, getBody, notify, auditAdmin, wallet, personalScope } = deps;
   const H = deps.helpers; const M = deps.messages;
   const { viewer, ok, fail, authorCols, authorJoins, authorDto } = H;
   const { issue, checkPin, transfer, line, text, iso, money } = M;
@@ -52,6 +52,12 @@ function createLearnV8(deps) {
   }
   const safeUrl = (u) => (/^\/api\/v8\/media\/[\w./-]+$/.test(String(u || '')) || /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(String(u || '')) ? String(u) : null);
   const isTeacher = async (uid) => Boolean((await pool.query(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER' AND ur.role_status='ACTIVE'`, [uid])).rows[0]);
+  const requirePersonal = async (req, uid, res) => {
+    const result = personalScope ? await personalScope.requireOwner(req, uid) : { ok: true };
+    if (result.ok) return true;
+    fail(res, result.status || 401, result.status === 403 ? 'PERSONAL_SCOPE_DENIED' : 'SIGN_IN_REQUIRED', result.status === 403 ? 'You are not authorized for this resource.' : 'Sign in first.');
+    return false;
+  };
 
   async function lessonsOf(courseId) {
     return (await pool.query(`SELECT l.id, l.title, l.lesson_type, l.duration_minutes, l.is_preview, m.id module_id, m.title module_title, m.sort_order ms, l.sort_order ls
@@ -119,6 +125,7 @@ function createLearnV8(deps) {
       }
       if (m[2] === 'enroll' && req.method === 'POST') {
         if (!uid) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to join this course.'); return true; }
+        if (!(await requirePersonal(req, uid, res))) return true;
         if (mine) { fail(res, 409, 'OWN_COURSE', 'This is your own course.'); return true; }
         const b = await getBody(req).catch(() => ({})); const price = Number(c.sale_price ?? c.price) || 0;
         const has = (await pool.query(`SELECT 1 FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2 AND entitlement_status='ACTIVE'`, [uid, c.id])).rows[0];
@@ -170,6 +177,7 @@ function createLearnV8(deps) {
           prev: i > 0 ? lc.get(String(ls[i - 1].id)) : null, next: i < ls.length - 1 ? lc.get(String(ls[i + 1].id)) : null, progress: st.progress } }); return true;
       }
       if (m[2] === 'complete' && req.method === 'POST') {
+        if (!(await requirePersonal(req, uid, res))) return true;
         if (!st.enrolled) { fail(res, 403, 'ENROLL_REQUIRED', 'Join the course to track progress.'); return true; }
         await pool.query(`INSERT INTO learning_lesson_progress(user_id,course_id,lesson_id,status,first_opened_at,last_opened_at,completed_at) VALUES($1,$2,$3,'COMPLETED',NOW(),NOW(),NOW()) ON CONFLICT(user_id,lesson_id) DO UPDATE SET status='COMPLETED', completed_at=COALESCE(learning_lesson_progress.completed_at,NOW()), updated_at=NOW()`, [uid, c.id, l.id]);
         const after = await stateOf(uid, c.id, ls.length); let cert = null; let fresh = false;
@@ -188,12 +196,14 @@ function createLearnV8(deps) {
     }
     if (!uid) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
     if (p === '/api/v8/learn/me' && req.method === 'GET') {
+      if (!(await requirePersonal(req, uid, res))) return true;
       const rows = (await pool.query(`SELECT c.* FROM learning_course_entitlements e JOIN learning_courses c ON c.id=e.course_id WHERE e.user_id=$1 AND e.entitlement_status='ACTIVE' AND c.is_active ORDER BY e.updated_at DESC LIMIT 60`, [uid])).rows;
       const items = await Promise.all(rows.map(async (c) => ({ ...(await courseCard(c, uid)), certificate: await certOf(uid, c.id) })));
       ok(res, { active: items.filter((x) => !x.certificate), completed: items.filter((x) => x.certificate), teacher: await isTeacher(uid) }); return true;
     }
     // ------------------------------------------------ teacher workspace
     if (p.startsWith('/api/v8/learn/teach')) {
+      if (!(await requirePersonal(req, uid, res))) return true;
       if (!(await isTeacher(uid))) { fail(res, 403, 'TEACHER_ROLE_REQUIRED', 'Apply as a Teacher first. HOWDI approves each teacher.'); return true; }
       if (p === '/api/v8/learn/teach' && req.method === 'GET') {
         const rows = (await pool.query(`SELECT * FROM learning_courses WHERE v8_teacher_user_id=$1 AND is_active ORDER BY created_at DESC`, [uid])).rows;

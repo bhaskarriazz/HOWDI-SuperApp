@@ -81,6 +81,11 @@ jobs:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
         run: node backend/tests/auth-authorization-resource-isolation.cjs && node backend/tests/auth-authorization-behavioral-real.cjs
 
+      - name: Route-specific SQL authorization seam behavioral closure
+        env:
+          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
+        run: node backend/tests/route-sql-auth-seams-real.cjs
+
 
       - name: Context grant revalidation and device isolation
         env:

@@ -14081,6 +14081,7 @@
     }
 
     async function howdiActivateLearningPurchase(client,purchase,providerMeta={}){
+      await require('./learn-commercial.cjs').assertLegacyActivation(client,purchase.id);
       const course=(await client.query(`SELECT id,title,access_days FROM learning_courses WHERE id=$1::uuid LIMIT 1`,[purchase.course_id])).rows[0];
       if(!course)throw new Error('Learning course not found for purchase');
       const providerReference=String(providerMeta.provider_reference||providerMeta.provider_payment_id||purchase.provider_reference||'').trim()||null;
@@ -21484,6 +21485,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const { createLinkService } = require("./auth/link-service.cjs");
     const { createRecoveryService } = require("./auth/recovery-service.cjs");
     const recoveryService = createRecoveryService({ pool, hashPassword });
+    const learnCommercial = require('./learn-commercial.cjs').createLearnCommercial({ pool, readBody: getBody, send: sendJSON });
     const contextService = createContextService({ pool });
     const googleVerifier = createGoogleOidcVerifier({ jwksUrl: process.env.HOWDI_GOOGLE_JWKS_URL, audience: process.env.HOWDI_GOOGLE_CLIENT_ID });
     const linkService = createLinkService({ pool, verifier: googleVerifier });
@@ -21566,6 +21568,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
             req.adminSession=adminSession;
           }
+
+          if (await learnCommercial.handle(req, res, url)) return;
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
@@ -35687,6 +35691,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   return sendJSON(res,409,{status:"error",message:"Only PAID + ACTIVE purchases can be reconciled into learner access"});
                 }
 
+                await require('./learn-commercial.cjs').assertLegacyActivation(client,purchase.id);
+
                 const entitlement=(await client.query(`
                   INSERT INTO learning_course_entitlements(
                     user_id,course_id,purchase_id,entitlement_status,source,starts_at,ends_at,revoked_at,updated_at
@@ -39672,6 +39678,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!course||!course.is_active||course.publish_status!=='PUBLISHED'){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Course is not available for purchase"});}
                 const payable=Math.max(0,Number(course.sale_price==null?course.price:course.sale_price)||0),listPrice=Math.max(0,Number(course.price||0)),discount=Math.max(0,listPrice-payable),isFree=payable<=0||course.purchase_mode==='FREE';
                 const existing=(await client.query(`SELECT * FROM learning_course_purchases WHERE user_id=$1 AND course_id=$2::uuid FOR UPDATE`,[userId,courseId])).rows[0];
+                if(existing)await require('./learn-commercial.cjs').assertLegacyActivation(client,existing.id);
                 if(existing?.payment_status==='PAID'&&existing?.purchase_status==='ACTIVE'){await client.query("ROLLBACK");return sendJSON(res,200,{status:"success",message:"Course already purchased",purchase:k5eOmitUserId(existing),already_active:true});}
                 const purchaseCode=existing?.purchase_code||`HOWDI-LEARN-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
                 let txId=existing?.payment_transaction_id||null;

@@ -113,6 +113,10 @@ const jwks=http.createServer(async(_req,res)=>{res.setHeader('content-type','app
     await grant(org1,bEpisode,'context.read');
     const bSession=await session(bId);
     const wrongTenantAdminId=await user(`admin2-${stamp}@personal.example`),wrongTenantEpisode=await membership(org2,wrongTenantAdminId);
+    // The conflicting claim race must exercise the pending-claim unique
+    // invariant, so each candidate must first satisfy the target-membership
+    // precondition. This does not grant the second account management rights.
+    await membership(org1,wrongTenantAdminId);
     await grant(org2,wrongTenantEpisode,'identity.corporate_credentials.manage');
     const wrongTenant=await session(wrongTenantAdminId);
     assert.equal((await req('/api/auth/context/select',{organizationId:org2},wrongTenant.token)).status,200);

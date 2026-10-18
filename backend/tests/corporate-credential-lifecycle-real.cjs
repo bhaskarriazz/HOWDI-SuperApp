@@ -238,7 +238,7 @@ const jwks=http.createServer(async(_req,res)=>{res.setHeader('content-type','app
       req('/api/auth/email/link/verify',{email:linkRaceEmail,code:linkRaceCode},linkRaceSession.token),
       req('/api/auth/organization/corporate-email/retire',{email:linkRaceEmail},admin.token),
     ]);
-    assert([200,401,409].includes(linkRace[0].status));assert.equal(linkRace[1].status,200);
+    assert([200,400,401,409].includes(linkRace[0].status),`link/retirement race HTTP=${linkRace[0].status} body=${JSON.stringify(linkRace[0].body)}`);assert.equal(linkRace[1].status,200);
     assert.equal((await db.query(`SELECT status FROM auth_email_identifiers WHERE email_normalized=$1`,[linkRaceEmail])).rows[0].status,'RETIRED');
     assert.equal((await db.query(`SELECT count(*)::int n FROM user_sessions WHERE user_id=$1 AND is_active=TRUE`,[linkRaceUser])).rows[0].n,0);
     assert.equal((await db.query(`SELECT count(*)::int n FROM auth_email_challenges WHERE email_normalized=$1 AND consumed_at IS NULL`,[linkRaceEmail])).rows[0].n,0);

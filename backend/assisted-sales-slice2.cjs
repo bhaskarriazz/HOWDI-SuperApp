@@ -9,6 +9,12 @@ const digest = value => crypto.createHash('sha256').update(stable(value)).digest
 const KEY_RE = /^[A-Za-z0-9._:-]{16,128}$/;
 const SELECTOR_RE = /^(user_?id|actor_?id|owner_?id|organization_?id|org_?id|role|seller_?id|assignee_?id|prospect_?owner_?id)$/i;
 
+function validateSavedViewConfig(name, filters, sortKey, groupKey, visibility) {
+  const filterKeys=new Set(['stageKey','sourceKey','outcome','lossReasonKey','assignedToMe','followUp','createdFrom','createdTo']);
+  if(!['PRIVATE','ORGANIZATION'].includes(visibility)||!name||name.length>80||!filters||Array.isArray(filters)||typeof filters!=='object'||Object.keys(filters).some(k=>!filterKeys.has(k))||!['CREATED_DESC','CREATED_ASC','FOLLOWUP_ASC','STAGE_ASC','SOURCE_ASC'].includes(sortKey)||groupKey&&!['STAGE','SOURCE','OUTCOME','LOSS_REASON'].includes(groupKey))throw fail('INVALID_SAVED_VIEW',400);
+  for(const [k,v] of Object.entries(filters)){if(['stageKey','sourceKey','outcome','lossReasonKey'].includes(k)&&(!(typeof v==='string')||!v.trim()||v.length>80))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='outcome'&&!['OPEN','WON','LOST'].includes(String(v).toUpperCase()))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='assignedToMe'&&typeof v!=='boolean')throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='followUp'&&!['ANY_DUE','TODAY','OVERDUE'].includes(v))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(['createdFrom','createdTo'].includes(k)&&(!Number.isFinite(Date.parse(v))||typeof v!=='string'))throw fail('INVALID_SAVED_VIEW_FILTER',400);}
+}
+
 function createAssistedSalesSlice2({ pool, readBody, send }) {
   if (!pool || !readBody || !send) throw new TypeError('ASSISTED_SALES_SLICE2_DEPENDENCIES_REQUIRED');
   const reply = (res, status, payload) => { send(res, status, payload); return true; };
@@ -293,11 +299,48 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
         result={status:200,payload:{ok:true,activity:{activityRef:activity.public_ref,caseRef:activity.case_ref,type:activity.activity_type,status:activity.lifecycle_status,scheduledAt:activity.scheduled_at,completedAt:activity.completed_at,notes:activity.notes,outcome:activity.outcome}}};
       } else if(method==='POST'&&path===`${BASE}/views`){
         const a=await actor(c,req),visibility=normalize(body.visibility||'PRIVATE').toUpperCase(),name=normalize(body.displayName),filters=body.filters==null?{}:body.filters,sortKey=normalize(body.sortKey||'CREATED_DESC').toUpperCase(),groupKey=body.groupKey==null?null:normalize(body.groupKey).toUpperCase();
-        const filterKeys=new Set(['stageKey','sourceKey','outcome','lossReasonKey','assignedToMe','followUp','createdFrom','createdTo']);
-        if(!['PRIVATE','ORGANIZATION'].includes(visibility)||!name||name.length>80||!filters||Array.isArray(filters)||typeof filters!=='object'||Object.keys(filters).some(k=>!filterKeys.has(k))||!['CREATED_DESC','CREATED_ASC','FOLLOWUP_ASC','STAGE_ASC','SOURCE_ASC'].includes(sortKey)||groupKey&&!['STAGE','SOURCE','OUTCOME','LOSS_REASON'].includes(groupKey))throw fail('INVALID_SAVED_VIEW',400);
-        for(const [k,v] of Object.entries(filters)){if(['stageKey','sourceKey','outcome','lossReasonKey'].includes(k)&&(!(typeof v==='string')||!v.trim()||v.length>80))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='outcome'&&!['OPEN','WON','LOST'].includes(String(v).toUpperCase()))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='assignedToMe'&&typeof v!=='boolean')throw fail('INVALID_SAVED_VIEW_FILTER',400);if(k==='followUp'&&!['ANY_DUE','TODAY','OVERDUE'].includes(v))throw fail('INVALID_SAVED_VIEW_FILTER',400);if(['createdFrom','createdTo'].includes(k)&&(!Number.isFinite(Date.parse(v))||typeof v!=='string'))throw fail('INVALID_SAVED_VIEW_FILTER',400);}
+        validateSavedViewConfig(name,filters,sortKey,groupKey,visibility);
         const s=await selectedStaff(c,req,visibility==='ORGANIZATION'?'sales.view.manage':'sales.case.read');
         result=await mutate(c,a,req,'SAVED_VIEW_CREATE',body,async()=>{const row=(await c.query(`INSERT INTO assisted_sales_saved_views(organization_id,owner_user_id,owner_membership_episode_id,visibility,display_name,filter_config,sort_key,group_key) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8) RETURNING public_ref,visibility,display_name,filter_config,sort_key,group_key,created_at`,[s.organization_id,a.user_id,s.membership_id,visibility,name,JSON.stringify(filters),sortKey,groupKey])).rows[0];await c.query(`INSERT INTO assisted_sales_saved_view_events(view_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) SELECT id,$2,$3,$4,'CREATED',$5::jsonb FROM assisted_sales_saved_views WHERE public_ref=$1`,[row.public_ref,s.organization_id,a.user_id,s.membership_id,JSON.stringify({visibility,sortKey,groupKey})]);return {status:201,payload:{ok:true,view:row}};});
+      } else if(method==='PATCH'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)$`)))){
+        const a=await actor(c,req),view=(await c.query('SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];
+        if(!view)throw fail('SAVED_VIEW_NOT_FOUND',404);
+        const allowedFields=new Set(['displayName','filters','sortKey','groupKey','visibility']);
+        if(!Object.keys(body).length||Object.keys(body).some(k=>!allowedFields.has(k)))throw fail('INVALID_SAVED_VIEW',400);
+        const visibility=normalize(body.visibility===undefined?view.visibility:body.visibility).toUpperCase(),name=normalize(body.displayName===undefined?view.display_name:body.displayName),filters=body.filters===undefined?view.filter_config:body.filters,sortKey=normalize(body.sortKey===undefined?view.sort_key:body.sortKey).toUpperCase(),groupKey=body.groupKey===undefined?view.group_key:(body.groupKey===null?null:normalize(body.groupKey).toUpperCase());
+        const needed=(view.visibility==='ORGANIZATION'||visibility==='ORGANIZATION')?'sales.view.manage':'sales.case.read';
+        const s=await staff(c,req,view.organization_id,needed);
+        if(view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(a.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        validateSavedViewConfig(name,filters,sortKey,groupKey,visibility);
+        const before={visibility:view.visibility,displayName:view.display_name,filters:view.filter_config,sortKey:view.sort_key,groupKey:view.group_key};
+        result=await mutate(c,a,req,'SAVED_VIEW_UPDATE',body,async()=>{
+          if(!view.is_active)throw fail('SAVED_VIEW_INACTIVE',409);
+          const updated=(await c.query(`UPDATE assisted_sales_saved_views SET visibility=$2,display_name=$3,filter_config=$4::jsonb,sort_key=$5,group_key=$6,updated_at=now() WHERE id=$1 AND is_active=TRUE RETURNING public_ref,visibility,display_name,filter_config,sort_key,group_key,updated_at`,[view.id,visibility,name,JSON.stringify(filters),sortKey,groupKey])).rows[0];
+          if(!updated)throw fail('SAVED_VIEW_INACTIVE',409);
+          const after={visibility:updated.visibility,displayName:updated.display_name,filters:updated.filter_config,sortKey:updated.sort_key,groupKey:updated.group_key};
+          await c.query(`INSERT INTO assisted_sales_saved_view_events(view_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) VALUES($1,$2,$3,$4,'VIEW_UPDATED',$5::jsonb)`,[view.id,s.organization_id,a.user_id,s.membership_id,JSON.stringify({before,after})]);
+          return {status:200,payload:{ok:true,view:updated}};
+        });
+      } else if(method==='POST'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)/deactivate$`)))){
+        const a=await actor(c,req),view=(await c.query('SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];
+        if(!view)throw fail('SAVED_VIEW_NOT_FOUND',404);
+        if(Object.keys(body).length)throw fail('INVALID_SAVED_VIEW_DEACTIVATION',400);
+        const needed=view.visibility==='ORGANIZATION'?'sales.view.manage':'sales.case.read',s=await staff(c,req,view.organization_id,needed);
+        if(view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(a.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        result=await mutate(c,a,req,'SAVED_VIEW_DEACTIVATE',body,async()=>{
+          if(!view.is_active)return {status:200,payload:{ok:true,viewRef:m[1],status:'INACTIVE',alreadyInactive:true}};
+          await c.query('UPDATE assisted_sales_saved_views SET is_active=FALSE,updated_at=now() WHERE id=$1 AND is_active=TRUE',[view.id]);
+          const snapshot={visibility:view.visibility,displayName:view.display_name,filters:view.filter_config,sortKey:view.sort_key,groupKey:view.group_key};
+          await c.query(`INSERT INTO assisted_sales_saved_view_events(view_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) VALUES($1,$2,$3,$4,'VIEW_DEACTIVATED',$5::jsonb)`,[view.id,s.organization_id,a.user_id,s.membership_id,JSON.stringify({before:snapshot})]);
+          return {status:200,payload:{ok:true,viewRef:m[1],status:'INACTIVE'}};
+        });
+      } else if(method==='GET'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)/history$`)))){
+        const a=await actor(c,req),view=(await c.query('SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1',[m[1]])).rows[0];
+        if(!view)throw fail('SAVED_VIEW_NOT_FOUND',404);
+        const needed=view.visibility==='ORGANIZATION'?'sales.view.manage':'sales.case.read',s=await staff(c,req,view.organization_id,needed);
+        if(view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(a.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        const events=(await c.query(`SELECT event_kind,event_detail,created_at FROM assisted_sales_saved_view_events WHERE view_id=$1 AND organization_id=$2 ORDER BY created_at,id`,[view.id,s.organization_id])).rows;
+        result={status:200,payload:{ok:true,viewRef:view.public_ref,events}};
       } else if(method==='GET'&&path===`${BASE}/views`){const s=await selectedStaff(c,req,'sales.case.read');const rows=(await c.query(`SELECT public_ref,visibility,display_name,filter_config,sort_key,group_key,created_at FROM assisted_sales_saved_views WHERE organization_id=$1 AND is_active=TRUE AND (visibility='ORGANIZATION' OR owner_user_id=$2) ORDER BY created_at DESC LIMIT 100`,[s.organization_id,s.user_id])).rows;result={status:200,payload:{ok:true,views:rows}};
       } else if(method==='GET'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)/run$`))||path.match(new RegExp(`^${BASE}/views/([^/]+)$`)))){
         const s=await selectedStaff(c,req,'sales.case.read'),view=(await c.query(`SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 AND organization_id=$2 AND is_active=TRUE`,[m[1],s.organization_id])).rows[0];if(!view||view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(s.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);

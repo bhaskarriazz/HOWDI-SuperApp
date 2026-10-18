@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const {Pool}=require('pg');const {spawn}=require('node:child_process');const crypto=require('node:crypto');const path=require('node:path');const fs=require('node:fs');
 const {allocate}=require('../learn-commercial.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));const key=()=>crypto.randomBytes(18).toString('hex');
-let checks=0,child,db,control,logs='',exited=null,dbName,dbCreated=false;
+let checks=0,child,db,control,logs='',exited=null,dbName,dbCreated=false,cleaning=false;
+function poolError(e){if(cleaning && e.code==='57P01'){console.log('CLEANUP expected task-database disconnect');return;}console.error('UNEXPECTED_POOL_ERROR',e.code||'UNKNOWN');process.exitCode=1;}
 const port=5340,base=`http://127.0.0.1:${port}`;let adminHeaders;
 let runtimeUrl;
 function startServer(){exited=null;child=spawn(process.execPath,['server.js'],{cwd:path.join(__dirname,'..'),env:{...process.env,DATABASE_URL:runtimeUrl,PORT:String(port),NODE_ENV:'test',HOWDI_PREVIEW_SANDBOX:'1'},stdio:['ignore','pipe','pipe']});child.on('exit',(code,signal)=>{exited={code,signal}});child.stdout.on('data',d=>logs+=d);child.stderr.on('data',d=>logs+=d);}
@@ -43,8 +44,8 @@ async function accept(f,x,idem=key()){return http(root+`/adjustments/${x.adjustm
 async function entitlement(f,i=0){return (await db.query('SELECT * FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2',[f.learners[i].id,f.course])).rows[0];}
 (async()=>{
  const url=new URL(process.env.DATABASE_URL);assert.ok(['127.0.0.1','localhost'].includes(url.hostname),'DISPOSABLE_CI_LOOPBACK_REQUIRED');assert.equal(url.pathname,'/howdi_test','DEDICATED_CI_SOURCE_REQUIRED');
- control=new Pool({connectionString:process.env.DATABASE_URL});dbName='howdi_lc_'+crypto.randomBytes(8).toString('hex');assert.match(dbName,/^howdi_lc_[0-9a-f]{16}$/);
- await control.query(`CREATE DATABASE ${dbName}`);dbCreated=true;url.pathname='/'+dbName;db=new Pool({connectionString:url.toString()});
+ control=new Pool({connectionString:process.env.DATABASE_URL});control.on('error',poolError);dbName='howdi_lc_'+crypto.randomBytes(8).toString('hex');assert.match(dbName,/^howdi_lc_[0-9a-f]{16}$/);
+ await control.query(`CREATE DATABASE ${dbName}`);dbCreated=true;url.pathname='/'+dbName;db=new Pool({connectionString:url.toString()});db.on('error',poolError);
  const pg=(await db.query('SHOW server_version')).rows[0].server_version;assert.match(pg,/^16\./);console.log(JSON.stringify({postgres:pg,database:'FRESH_DISPOSABLE',externalPayments:false}));
  runtimeUrl=url.toString();startServer();
  let ready=false;for(let i=0;i<180&&!ready;i++){
@@ -114,5 +115,5 @@ async function entitlement(f,i=0){return (await db.query('SELECT * FROM learning
  console.log(JSON.stringify({ok:true,passed:checks,failed:0,sql:totals,externalPayments:false,postgres:pg}));
 })().catch(e=>{console.error('LEARN_COMMERCIAL_FAILED',e.stack||e.message);if(exited)console.error('CHILD_EXIT',JSON.stringify(exited));console.error('SERVER_DIAGNOSTICS',logs.slice(-2500).replace(/Bearer\s+\S+/gi,'Bearer [REDACTED]'));process.exitCode=1;}).finally(async()=>{
  if(child&&!exited){child.kill('SIGTERM');await Promise.race([new Promise(r=>child.once('exit',r)),sleep(3000)]);if(!exited){child.kill('SIGKILL');await new Promise(r=>child.once('exit',r));}}
- if(db)await db.end();if(control){if(dbCreated){await control.query(`DROP DATABASE ${dbName} WITH (FORCE)`);console.log('CLEANUP fresh task database removed; child reaped');}await control.end();}
+ cleaning=true;if(db)await db.end();if(control){if(dbCreated){await control.query(`DROP DATABASE ${dbName} WITH (FORCE)`);assert.equal((await control.query('SELECT count(*)::int n FROM pg_database WHERE datname=$1',[dbName])).rows[0].n,0);console.log('CLEANUP fresh task database removal verified by pg_database; child reaped');}await control.end();}
 });

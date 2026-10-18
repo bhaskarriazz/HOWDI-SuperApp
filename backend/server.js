@@ -50920,13 +50920,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
               const result=await pool.query(`
-                SELECT id,ticket_code,subject,message,category,status,priority,created_at,updated_at
-                FROM support_tickets
-                WHERE user_id=$1
-                ORDER BY created_at DESC
+                SELECT t.id,t.ticket_number,t.subject,t.description,t.priority,t.status,t.created_at,t.updated_at,
+                  c.category_code AS category
+                FROM support_tickets t
+                LEFT JOIN support_ticket_categories c ON c.id=t.category_id
+                WHERE t.user_id=$1
+                ORDER BY t.created_at DESC,t.id DESC
                 LIMIT 100
               `,[userId]);
-              return sendJSON(res,200,{status:"success",tickets:result.rows});
+              const tickets=k5eOmitUserId(result.rows).map(ticket=>({
+                ...ticket,
+                ticket_code:ticket.ticket_number,
+                message:ticket.description
+              }));
+              return sendJSON(res,200,{status:"success",tickets});
             }
 
             if(req.method==="POST" && pathname==="/api/support/tickets"){
@@ -50934,30 +50941,75 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
               const body=await getBody(req);
-              const subject=clean(body.subject);
-              const message=clean(body.message);
-              const category=clean(body.category)||"general";
-              const priority=String(body.priority||"NORMAL").toUpperCase();
+              const subject=clean(String(body.subject||"")).trim();
+              const message=clean(String(body.message??body.description??"")).trim();
+              const rawCategory=clean(String(body.category||"GENERAL")).trim().toUpperCase();
+              // The legacy category labels map only to seeded taxonomy meanings:
+              // DELIVERY is covered by ORDER; GENERAL/ALL/TECHNICAL use the seeded catch-all OTHER.
+              const categoryAliases={GENERAL:"OTHER",ALL:"OTHER",DELIVERY:"ORDER",TECHNICAL:"OTHER"};
+              const categoryCode=categoryAliases[rawCategory]||rawCategory;
+              const rawCategoryId=body.category_id??body.categoryId;
+              const categoryIdProvided=rawCategoryId!==undefined&&rawCategoryId!==null&&String(rawCategoryId).trim()!=="";
+              const categoryId=categoryIdProvided?Number(rawCategoryId):null;
+              const priority=String(body.priority||"NORMAL").trim().toUpperCase();
 
-              if(!subject||!message){
-                return sendJSON(res,400,{status:"error",message:"Subject and message are required"});
+              if(!subject||subject.length>250||!message||message.length>5000){
+                return sendJSON(res,400,{status:"error",message:"Subject (1-250 characters) and message (1-5000 characters) are required"});
               }
-              if(!["LOW","NORMAL","HIGH"].includes(priority)){
+              if(!["LOW","NORMAL","HIGH","URGENT"].includes(priority)){
                 return sendJSON(res,400,{status:"error",message:"Invalid ticket priority"});
               }
 
-              const ticketCode=`HD-${Date.now().toString().slice(-8)}-${String(userId).slice(-4)}`;
-              const result=await pool.query(`
-                INSERT INTO support_tickets(ticket_code,user_id,subject,message,category,status,priority)
-                VALUES($1,$2,$3,$4,$5,'OPEN',$6)
-                RETURNING id,ticket_code,subject,message,category,status,priority,created_at,updated_at
-              `,[ticketCode,userId,subject,message,category,priority]);
-
-              return sendJSON(res,201,{
-                status:"success",
-                message:"Support ticket created successfully",
-                ticket:result.rows[0]
-              });
+              const client=await pool.connect();
+              let transactionOpen=false;
+              try{
+                await client.query("BEGIN");
+                transactionOpen=true;
+                let category;
+                if(categoryIdProvided){
+                  if(!Number.isInteger(categoryId)||categoryId<=0){
+                    await client.query("ROLLBACK"); transactionOpen=false;
+                    return sendJSON(res,400,{status:"error",message:"Valid support category is required"});
+                  }
+                  category=(await client.query(`SELECT id,category_code FROM support_ticket_categories WHERE id=$1 AND is_active=TRUE`,[categoryId])).rows[0];
+                }else{
+                  category=(await client.query(`SELECT id,category_code FROM support_ticket_categories WHERE category_code=$1 AND is_active=TRUE`,[categoryCode])).rows[0];
+                }
+                if(!category){
+                  await client.query("ROLLBACK"); transactionOpen=false;
+                  return sendJSON(res,400,{status:"error",message:"Selected support category is not available"});
+                }
+                const ticketNumber=`HOWDI-${new Date().getFullYear()}-${crypto.randomBytes(12).toString("hex").toUpperCase()}`;
+                const created=(await client.query(`
+                  INSERT INTO support_tickets(ticket_number,user_id,category_id,subject,description,priority,status)
+                  VALUES($1,$2,$3,$4,$5,$6,'OPEN')
+                  RETURNING id,ticket_number,user_id,category_id,subject,description,priority,status,created_at,updated_at,resolved_at
+                `,[ticketNumber,userId,category.id,subject,message,priority])).rows[0];
+                const firstMessage=await client.query(`
+                  INSERT INTO support_ticket_messages(ticket_id,user_id,sender_type,message)
+                  VALUES($1,$2,'CUSTOMER',$3)
+                  RETURNING id,sender_type,message,created_at
+                `,[created.id,userId,message]);
+                await client.query("COMMIT");
+                transactionOpen=false;
+                const ticket=k5eOmitUserId({
+                  ...created,
+                  ticket_code:created.ticket_number,
+                  message:created.description,
+                  category:category.category_code
+                });
+                return sendJSON(res,201,{
+                  status:"success",
+                  message:"Support ticket created successfully",
+                  ticket,
+                  support_message:k5eOmitUserId(firstMessage.rows[0])
+                });
+              }catch(error){
+                if(transactionOpen) await client.query("ROLLBACK").catch(()=>{});
+                throw error;
+              }finally{
+                client.release();
+              }
             }
 
             if(req.method==="PUT" && /^\/api\/support\/tickets\/[^/]+\/status\/?$/.test(pathname)){
@@ -50973,21 +51025,29 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!ticketId){
                 return sendJSON(res,400,{status:"error",message:"Valid ticket is required"});
               }
-              if(!["OPEN","IN_PROGRESS","RESOLVED","CLOSED"].includes(status)){
+              if(!["OPEN","IN_PROGRESS","WAITING_CUSTOMER","RESOLVED","CLOSED"].includes(status)){
                 return sendJSON(res,400,{status:"error",message:"Invalid ticket status"});
               }
 
               const result=await pool.query(`
                 UPDATE support_tickets
-                SET status=$1,updated_at=NOW()
+                SET status=$1,updated_at=NOW(),
+                    resolved_at=CASE WHEN $1 IN ('RESOLVED','CLOSED') THEN COALESCE(resolved_at,NOW()) ELSE resolved_at END
                 WHERE id=$2 AND user_id=$3
-                RETURNING id,ticket_code,subject,message,category,status,priority,created_at,updated_at
+                RETURNING id,ticket_number,user_id,category_id,subject,description,status,priority,created_at,updated_at,resolved_at
               `,[status,ticketId,userId]);
 
               if(!result.rows.length){
                 return sendJSON(res,404,{status:"error",message:"Support ticket not found"});
               }
-              return sendJSON(res,200,{status:"success",ticket:result.rows[0]});
+              const updated=result.rows[0];
+              const category=(await pool.query(`SELECT category_code FROM support_ticket_categories WHERE id=$1`,[updated.category_id])).rows[0]?.category_code||null;
+              return sendJSON(res,200,{status:"success",ticket:k5eOmitUserId({
+                ...updated,
+                ticket_code:updated.ticket_number,
+                message:updated.description,
+                category
+              })});
             }
 
             // HOWDI MESSAGES + NOTIFICATIONS — LIVE API
@@ -51255,7 +51315,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // STAGE 2B SECURITY FIX: session-derived, was /api/support/tickets/:id (IDOR)
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
-              const result=await pool.query(`SELECT * FROM support_tickets WHERE user_id=$1 ORDER BY created_at DESC`,[userId]);
+              const result=await pool.query(`
+                SELECT t.*,c.category_code AS category
+                FROM support_tickets t
+                LEFT JOIN support_ticket_categories c ON c.id=t.category_id
+                WHERE t.user_id=$1 ORDER BY t.created_at DESC,t.id DESC
+              `,[userId]);
               // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix, distinct from the IDOR fix above)
               const tickets=k5eOmitUserId(result.rows).map(t=>({
                 ...t,

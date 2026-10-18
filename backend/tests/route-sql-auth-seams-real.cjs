@@ -1,10 +1,8 @@
 'use strict';
 
-// Real HTTP/PostgreSQL behavioral coverage for a route-local self-service SQL
-// seam. Duplicated support-ticket branches are separately classified from
-// source reachability; this test uses the fully bootstrapped privacy-preference
-// resource to prove the reachable route's actor and account-state behavior.
-const assert = require('node:assert/strict');
+// Real HTTP/PostgreSQL behavioral coverage for route-local self-service SQL
+// seams and the first reachable support-ticket route contract.
+const assertBase = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { Pool } = require('pg');
 const path = require('node:path');
@@ -12,6 +10,10 @@ const crypto = require('node:crypto');
 const net = require('node:net');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let assertionChecks = 0;
+function assert(...args) { assertionChecks++; return assertBase(...args); }
+assert.equal = (...args) => { assertionChecks++; return assertBase.equal(...args); };
+assert.notEqual = (...args) => { assertionChecks++; return assertBase.notEqual(...args); };
 const suffix = crypto.randomBytes(8).toString('hex');
 let child;
 let pool;
@@ -68,8 +70,7 @@ async function stopServer() {
   ]);
 }
 
-(async () => {
-  assert(process.env.DATABASE_URL, 'DATABASE_URL_REQUIRED');
+async function startServer() {
   port = await unusedPort();
   base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, ['server.js'], {
@@ -80,7 +81,6 @@ async function stopServer() {
   child.stdout.on('data', data => { serverLogs += data.toString(); });
   child.stderr.on('data', data => { serverLogs += data.toString(); });
   child.on('exit', (code, signal) => { childExit = { code, signal }; });
-  pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 10000 });
 
   let ready = false;
   for (let i = 0; i < 240 && !ready; i++) {
@@ -89,6 +89,12 @@ async function stopServer() {
     if (!ready) await sleep(500);
   }
   if (!ready) throw new Error(`SERVER_START_TIMEOUT\n${serverLogs.slice(-18000)}`);
+}
+
+(async () => {
+  assert(process.env.DATABASE_URL, 'DATABASE_URL_REQUIRED');
+  await startServer();
+  pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 10000 });
 
   let schemaReady = false;
   for (let i = 0; i < 240 && !schemaReady; i++) {
@@ -103,6 +109,14 @@ async function stopServer() {
     if (!schemaReady) await sleep(500);
   }
   assert(schemaReady, 'AUTHORITATIVE_PRIVACY_PREFERENCE_SCHEMA_NOT_READY');
+  const supportBootstrapReady = await pool.query(`
+    SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
+      AND table_name='support_tickets' AND column_name=ANY(ARRAY['ticket_number','user_id','category_id','subject','description','priority','status']))=7 AS tickets,
+      (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
+      AND table_name='support_ticket_messages' AND column_name=ANY(ARRAY['ticket_id','user_id','sender_type','message']))=4 AS messages
+  `);
+  assert(supportBootstrapReady.rows[0].tickets && supportBootstrapReady.rows[0].messages,
+    'AUTHORITATIVE_SUPPORT_BOOTSTRAP_SHAPE_MISSING');
 
   const a = await account('A');
   const b = await account('B');
@@ -115,6 +129,8 @@ async function stopServer() {
     subject: `anonymous-support-${suffix}`, message: 'must not persist', user_id: b.id
   });
   assert.equal(anonymousSupportWrite.status, 401, `ANONYMOUS_SUPPORT_WRITE_ALLOWED ${JSON.stringify(anonymousSupportWrite)}`);
+  assert.equal((await pool.query('SELECT count(*)::int n FROM support_tickets WHERE subject=$1', [`anonymous-support-${suffix}`])).rows[0].n, 0,
+    'ANONYMOUS_SUPPORT_WRITE_LEFT_ROW');
 
   const aWrite = await request('PUT', '/api/privacy/preferences/me?user_id=' + b.id, a.token, {
     marketing_email: false,
@@ -143,30 +159,139 @@ async function stopServer() {
   assert.equal(bRow.marketing_email, true, 'CLIENT_SELECTOR_REDIRECTED_WRITE_TO_B');
   assert.equal(bRow.analytics_enabled, true);
 
-  // The active legacy support handler uses this SQL shape. Test its actual
-  // runtime behavior while distinguishing an authorization result from the
-  // independently observed bootstrap/route column contract.
+  // The first blank-database bootstrap defines normalized ticket/category and
+  // message tables. Verify that runtime bootstrap produced that authoritative
+  // shape before exercising the reachable route.
   const supportColumns = new Set((await pool.query(`
     SELECT column_name FROM information_schema.columns
     WHERE table_schema=current_schema() AND table_name='support_tickets'
   `)).rows.map(row => row.column_name));
-  const supportSubject = `support-spoof-${suffix}`;
-  const supportWrite = await request('POST', '/api/support/tickets', a.token, {
-    subject: supportSubject, message: 'synthetic support request', user_id: b.id, actor_id: b.id
-  });
-  let supportRuntime = 'unavailable';
-  if (['ticket_code', 'user_id', 'subject', 'message', 'category', 'status', 'priority'].every(column => supportColumns.has(column))) {
-    assert.equal(supportWrite.status, 201, `SUPPORT_WRITE_FAILED_WITH_EXPECTED_SCHEMA ${JSON.stringify(supportWrite)}`);
-    const persisted = (await pool.query('SELECT user_id FROM support_tickets WHERE subject=$1 LIMIT 1', [supportSubject])).rows[0];
-    assert(persisted, 'SUPPORT_WRITE_NOT_PERSISTED');
-    assert.equal(String(persisted.user_id), String(a.id), 'SUPPORT_BODY_SPOOF_REDIRECTED_OWNER');
-    supportRuntime = '201; DB owner equals authenticated A';
-  } else {
-    assert.equal(supportWrite.status, 500, `SUPPORT_SCHEMA_MISMATCH_RESULT_CHANGED ${JSON.stringify(supportWrite)}`);
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM support_tickets WHERE subject=$1', [supportSubject])).rows[0].n, 0,
-      'FAILED_SUPPORT_WRITE_LEFT_SIDE_EFFECT');
-    supportRuntime = `500/no row; bootstrapped support_tickets lacks route-required columns: ${['ticket_code', 'user_id', 'subject', 'message', 'category', 'status', 'priority'].filter(column => !supportColumns.has(column)).join(',')}`;
+  for (const column of ['id', 'ticket_number', 'user_id', 'category_id', 'subject', 'description', 'priority', 'status', 'created_at', 'updated_at']) {
+    assert(supportColumns.has(column), `AUTHORITATIVE_SUPPORT_TICKETS_COLUMN_MISSING:${column}`);
   }
+  const category = (await pool.query(`SELECT id,category_code FROM support_ticket_categories WHERE category_code='OTHER' AND is_active=TRUE LIMIT 1`)).rows[0];
+  assert(category, 'SEEDED_ACTIVE_OTHER_CATEGORY_REQUIRED');
+  const categoryId = Number(category.id);
+
+  const supportSubject = `support-spoof-${suffix}`;
+  const supportWrite = await request('POST', `/api/support/tickets?user_id=${b.id}`, a.token, {
+    subject: supportSubject, description: 'synthetic support request', category_id: categoryId,
+    user_id: b.id, userId: b.id, actor_id: b.id, actorId: b.id, priority: 'NORMAL'
+  });
+  assert.equal(supportWrite.status, 201, `SUPPORT_WRITE_FAILED ${JSON.stringify(supportWrite)}`);
+  assert.equal(supportWrite.body.ticket.ticket_number, supportWrite.body.ticket.ticket_code);
+  assert.equal(supportWrite.body.ticket.message, 'synthetic support request');
+  assert.equal(supportWrite.body.ticket.category, 'OTHER');
+  assert(!Object.hasOwn(supportWrite.body.ticket, 'user_id'), 'SUPPORT_RESPONSE_EXPOSED_USER_ID');
+  const persisted = (await pool.query(`
+    SELECT t.id,t.user_id,t.ticket_number,t.category_id,t.subject,t.description,t.status,t.priority,
+      count(m.id)::int AS initial_message_count
+    FROM support_tickets t LEFT JOIN support_ticket_messages m ON m.ticket_id=t.id
+    WHERE t.subject=$1 GROUP BY t.id
+  `, [supportSubject])).rows[0];
+  assert(persisted, 'SUPPORT_WRITE_NOT_PERSISTED');
+  assert.equal(String(persisted.user_id), String(a.id), 'SUPPORT_BODY_SPOOF_REDIRECTED_OWNER');
+  assert.equal(String(persisted.category_id), String(categoryId));
+  assert.equal(persisted.initial_message_count, 1, 'INITIAL_SUPPORT_MESSAGE_NOT_ATOMICALLY_PERSISTED');
+
+  const ownTickets = await request('GET', '/api/support/tickets/me', a.token);
+  const otherTickets = await request('GET', '/api/support/tickets/me', b.token);
+  assert.equal(ownTickets.status, 200);
+  assert.equal(otherTickets.status, 200);
+  assert(ownTickets.body.tickets.some(ticket => String(ticket.id) === String(persisted.id)), 'OWNER_CANNOT_READ_OWN_TICKET');
+  assert(!otherTickets.body.tickets.some(ticket => String(ticket.id) === String(persisted.id)), 'CROSS_USER_TICKET_LIST_LEAK');
+  const ownerDetail = await request('GET', `/api/support/tickets/${persisted.id}/detail?user_id=${b.id}`, a.token);
+  const foreignDetail = await request('GET', `/api/support/tickets/${persisted.id}/detail?user_id=${a.id}`, b.token);
+  assert.equal(ownerDetail.status, 200, `OWNER_DETAIL_FAILED ${JSON.stringify(ownerDetail)}`);
+  assert.equal(foreignDetail.status, 404, `CROSS_USER_DETAIL_NOT_HIDDEN ${JSON.stringify(foreignDetail)}`);
+  const spoofedPathList = await request('GET', `/api/support/tickets/user/${b.id}`, a.token);
+  assert.equal(spoofedPathList.status, 200);
+  assert(spoofedPathList.body.tickets.some(ticket => String(ticket.id) === String(persisted.id)), 'SESSION_OWNER_PATH_LIST_MISSING_OWN_TICKET');
+  assert(!spoofedPathList.body.tickets.some(ticket => String(ticket.user_id) === String(b.id)), 'PATH_SELECTOR_EXPOSED_OTHER_ACCOUNT_TICKET');
+  const foreignClose = await request('POST', `/api/support/tickets/${persisted.id}/close`, b.token, { user_id: a.id });
+  assert.equal(foreignClose.status, 404, `CROSS_USER_CLOSE_ALLOWED ${JSON.stringify(foreignClose)}`);
+  const ownerStatus = await request('PUT', `/api/support/tickets/${persisted.id}/status`, a.token, { status: 'IN_PROGRESS', user_id: b.id });
+  const foreignStatus = await request('PUT', `/api/support/tickets/${persisted.id}/status`, b.token, { status: 'CLOSED', user_id: a.id });
+  assert.equal(ownerStatus.status, 200, `OWNER_STATUS_UPDATE_FAILED ${JSON.stringify(ownerStatus)}`);
+  assert.equal(ownerStatus.body.ticket.status, 'IN_PROGRESS');
+  assert.equal(foreignStatus.status, 404, `CROSS_USER_STATUS_UPDATE_ALLOWED ${JSON.stringify(foreignStatus)}`);
+  const invalidStatus = await request('PUT', `/api/support/tickets/${persisted.id}/status`, a.token, { status: 'DROP TABLE' });
+  assert.equal(invalidStatus.status, 400, `INVALID_STATUS_NOT_BOUNDED ${JSON.stringify(invalidStatus)}`);
+
+  // The legacy form submits category/message; the current support-center form
+  // submits category_id/description. Both adapt to the normalized schema.
+  const legacyForm = await request('POST', '/api/support/tickets', a.token, {
+    user_id: b.id, category: 'GENERAL', subject: `support-legacy-${suffix}`,
+    message: 'legacy client payload', priority: 'HIGH'
+  });
+  assert.equal(legacyForm.status, 201, `LEGACY_SUPPORT_PAYLOAD_FAILED ${JSON.stringify(legacyForm)}`);
+  assert.equal(legacyForm.body.ticket.category, 'OTHER');
+  assert.equal(legacyForm.body.ticket.priority, 'HIGH');
+  const deliveryAlias = await request('POST', '/api/support/tickets', a.token, {
+    category: 'DELIVERY', subject: `support-delivery-${suffix}`, message: 'delivery issue'
+  });
+  assert.equal(deliveryAlias.status, 201, `DELIVERY_SUPPORT_ALIAS_FAILED ${JSON.stringify(deliveryAlias)}`);
+  assert.equal(deliveryAlias.body.ticket.category, 'ORDER');
+
+  const invalidMissing = await request('POST', '/api/support/tickets', a.token, { category_id: categoryId, message: 'no subject' });
+  const invalidCategory = await request('POST', '/api/support/tickets', a.token, { category: 'NOT_A_REAL_CATEGORY', subject: 'invalid', message: 'invalid category' });
+  const invalidPriority = await request('POST', '/api/support/tickets', a.token, { category_id: categoryId, subject: 'bad priority', message: 'x', priority: 'ROOT' });
+  const tooLongSubject = await request('POST', '/api/support/tickets', a.token, { category_id: categoryId, subject: 's'.repeat(251), message: 'x' });
+  const tooLongMessage = await request('POST', '/api/support/tickets', a.token, { category_id: categoryId, subject: 'long message', message: 'm'.repeat(5001) });
+  assert.equal(invalidMissing.status, 400, `MISSING_FIELDS_NOT_BOUNDED ${JSON.stringify(invalidMissing)}`);
+  assert.equal(invalidCategory.status, 400, `INVALID_CATEGORY_NOT_BOUNDED ${JSON.stringify(invalidCategory)}`);
+  assert.equal(invalidPriority.status, 400, `INVALID_PRIORITY_NOT_BOUNDED ${JSON.stringify(invalidPriority)}`);
+  assert.equal(tooLongSubject.status, 400, `OVERSIZE_SUBJECT_NOT_BOUNDED ${JSON.stringify(tooLongSubject)}`);
+  assert.equal(tooLongMessage.status, 400, `OVERSIZE_MESSAGE_NOT_BOUNDED ${JSON.stringify(tooLongMessage)}`);
+  const invalidCategoryId = await request('POST', '/api/support/tickets', a.token, { category_id: 'not-an-id', subject: 'bad id', message: 'x' });
+  assert.equal(invalidCategoryId.status, 400, `INVALID_CATEGORY_ID_NOT_BOUNDED ${JSON.stringify(invalidCategoryId)}`);
+
+  // No Idempotency-Key contract exists: identical POSTs are independent ticket
+  // creations. Unique ticket_number constraints protect simultaneous creates.
+  const duplicatePayload = { category_id: categoryId, subject: `support-duplicate-${suffix}`, message: 'same payload' };
+  const duplicateResults = await Promise.all([
+    request('POST', '/api/support/tickets', a.token, duplicatePayload),
+    request('POST', '/api/support/tickets', a.token, duplicatePayload)
+  ]);
+  assert(duplicateResults.every(result => result.status === 201), 'REPEATED_SUPPORT_CREATE_NOT_DETERMINISTIC');
+  assert.notEqual(duplicateResults[0].body.ticket.ticket_number, duplicateResults[1].body.ticket.ticket_number,
+    'INDEPENDENT_CREATE_REUSED_TICKET_NUMBER');
+  const concurrentCreates = await Promise.all(Array.from({ length: 8 }, (_, index) => request('POST', '/api/support/tickets', a.token, {
+    category_id: categoryId, subject: `support-race-${suffix}-${index}`, message: `concurrent request ${index}`
+  })));
+  assert(concurrentCreates.every(result => result.status === 201), `CONCURRENT_SUPPORT_CREATE_FAILED ${JSON.stringify(concurrentCreates.map(r => r.status))}`);
+  assert.equal(new Set(concurrentCreates.map(result => result.body.ticket.ticket_number)).size, 8, 'CONCURRENT_TICKET_NUMBER_COLLISION');
+  const raceSubjects = Array.from({ length: 8 }, (_, index) => `support-race-${suffix}-${index}`);
+  const concurrentRows = await pool.query(`SELECT count(*)::int n FROM support_tickets WHERE subject=ANY($1::text[]) AND user_id=$2`, [raceSubjects, a.id]);
+  assert.equal(concurrentRows.rows[0].n, 8, 'CONCURRENT_SUPPORT_CREATE_LOST_OR_CROSS_OWNED_ROW');
+
+  // Re-run the actual shared-runtime bootstrap against the same disposable
+  // PostgreSQL database. This proves CREATE IF NOT EXISTS/bootstrap order is
+  // safe on reapplication and that created tickets/messages survive restart.
+  await stopServer();
+  child = null;
+  childExit = null;
+  serverLogs = '';
+  await startServer();
+  let reapplySchemaReady = false;
+  for (let i = 0; i < 240 && !reapplySchemaReady; i++) {
+    try {
+      const shape = await pool.query(`
+        SELECT count(*)::int AS n FROM information_schema.columns
+        WHERE table_schema=current_schema() AND table_name='support_tickets'
+          AND column_name=ANY(ARRAY['ticket_number','user_id','category_id','subject','description','priority','status'])
+      `);
+      reapplySchemaReady = shape.rows[0].n === 7;
+    } catch {}
+    if (!reapplySchemaReady) await sleep(250);
+  }
+  assert(reapplySchemaReady, 'SUPPORT_BOOTSTRAP_REAPPLY_SCHEMA_NOT_READY');
+  const afterReapply = await pool.query(`
+    SELECT (SELECT count(*)::int FROM support_tickets WHERE id=$1 AND user_id=$2) AS ticket_count,
+      (SELECT count(*)::int FROM support_ticket_messages WHERE ticket_id=$1 AND user_id=$2) AS message_count
+  `, [persisted.id, a.id]);
+  assert.equal(afterReapply.rows[0].ticket_count, 1, 'SUPPORT_BOOTSTRAP_REAPPLY_LOST_TICKET');
+  assert.equal(afterReapply.rows[0].message_count, 1, 'SUPPORT_BOOTSTRAP_REAPPLY_LOST_MESSAGE');
 
   const expired = await account('Expired', { expired: true });
   const revoked = await account('Revoked', { sessionActive: false });
@@ -174,12 +299,22 @@ async function stopServer() {
   assert.equal((await request('GET', '/api/privacy/preferences/me', expired.token)).status, 401, 'EXPIRED_SESSION_ALLOWED');
   assert.equal((await request('PUT', '/api/privacy/preferences/me', revoked.token, { marketing_email: false })).status, 401, 'REVOKED_SESSION_ALLOWED');
   assert.equal((await request('GET', '/api/privacy/preferences/me', inactive.token)).status, 401, 'INACTIVE_ACCOUNT_ALLOWED');
+  for (const [label, fixture] of [['expired', expired], ['revoked', revoked], ['inactive', inactive]]) {
+    const denied = await request('POST', '/api/support/tickets', fixture.token, {
+      category_id: categoryId, subject: `support-denied-${label}-${suffix}`, message: 'must not be created'
+    });
+    assert.equal(denied.status, 401, `SUPPORT_${label.toUpperCase()}_SESSION_ALLOWED ${JSON.stringify(denied)}`);
+  }
 
   await pool.query(`UPDATE users SET account_status='SUSPENDED' WHERE id=$1`, [a.id]);
   const suspendedRead = await request('GET', '/api/privacy/preferences/me', a.token);
   const suspendedWrite = await request('PUT', '/api/privacy/preferences/me', a.token, { marketing_email: true });
   assert.equal(suspendedRead.status, 401, `SUSPENDED_OLD_SESSION_READ ${JSON.stringify(suspendedRead)}`);
   assert.equal(suspendedWrite.status, 401, `SUSPENDED_OLD_SESSION_WRITE ${JSON.stringify(suspendedWrite)}`);
+  assert.equal((await request('GET', '/api/support/tickets/me', a.token)).status, 401, 'SUSPENDED_SUPPORT_READ_ALLOWED');
+  assert.equal((await request('POST', '/api/support/tickets', a.token, {
+    category_id: categoryId, subject: `support-suspended-${suffix}`, message: 'must not be created'
+  })).status, 401, 'SUSPENDED_SUPPORT_CREATE_ALLOWED');
   assert.equal((await pool.query('SELECT marketing_email FROM user_privacy_preferences WHERE user_id=$1', [a.id])).rows[0].marketing_email, false, 'SUSPENDED_WRITE_PERSISTED');
   assert.equal((await request('GET', '/api/privacy/preferences/me', b.token)).status, 200, 'A_SUSPENSION_AFFECTED_B');
 
@@ -251,7 +386,7 @@ async function stopServer() {
   console.log(JSON.stringify({
     ok: true,
     scenario: 'route-local-privacy-preference-sql-authorization-real-http-postgresql',
-    assertionChecks: supportColumns.has('ticket_code') && supportColumns.has('message') ? 30 : 29,
+    assertionChecks,
     anonymousReadWrite: '401',
     authenticatedActor: 'session A updated A only despite body/query spoof selectors',
     crossUserIsolation: 'B preferences unchanged; B session reads B only',
@@ -259,7 +394,7 @@ async function stopServer() {
     expiredRevokedSession: '401',
     suspendedAndInactiveAccountOldSession: 'GET/PUT 401; no post-suspension write',
     suspensionMutationRace: 'suspension serialized against in-flight authorized write; stale session denied after commit',
-    supportTicketRoute: supportRuntime,
+    supportTicketRoute: '201; normalized schema row and initial message persisted transactionally; owner-only reads/status/close; selector spoof denied; invalid input 400; concurrent creates unique; bootstrap restart preserved ticket/message',
     currentSessionOtherAccount: 'unaffected',
     schemaChanges: 0
   }));

@@ -94,10 +94,12 @@ assert.rejects = async (...args) => { await originalRejects(...args); assertionC
     const sessionC = await createSession(userC.id);
     const org = (await pool.query(`INSERT INTO organizations(organization_key,name,lifecycle_status)
       VALUES($1,'Forward subject test organization','ACTIVE') RETURNING id`, [`subject-test-${crypto.randomUUID()}`])).rows[0];
-    await grant(org.id, userA.id, `SUBJECT_REQUESTER_${crypto.randomUUID()}`, ['subjects.create','subjects.read','subjects.relationship.request']);
+    const membershipA = await grant(org.id, userA.id, `SUBJECT_REQUESTER_${crypto.randomUUID()}`, ['subjects.create','subjects.read','subjects.relationship.request','subjects.relationship.approve']);
     await grant(org.id, userB.id, `SUBJECT_APPROVER_${crypto.randomUUID()}`, ['subjects.read','subjects.relationship.approve']);
+    await grant(org.id, userC.id, `SUBJECT_OTHER_GUARDIAN_${crypto.randomUUID()}`, ['subjects.read','subjects.relationship.request']);
     await selectContext(sessionA.id, userA.id, org.id);
     await selectContext(sessionB.id, userB.id, org.id);
+    await selectContext(sessionC.id, userC.id, org.id);
     const policy = (await pool.query(`INSERT INTO approval_policies(organization_id,resource_type,action_key,policy_version,request_permission_key,decision_permission_key,allow_self_approval)
       VALUES($1,'SUBJECT_RELATIONSHIP','ACTIVATE',1,'subjects.relationship.request','subjects.relationship.approve',FALSE) RETURNING id`, [org.id])).rows[0];
     assert.ok(policy.id);
@@ -121,23 +123,36 @@ assert.rejects = async (...args) => { await originalRejects(...args); assertionC
     const pending = assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}/relationships`, { method: 'POST', token: sessionA.token, body: { relationshipType: 'GUARDIAN', scope: ['subject.read'], consentEvidenceRef: `consent-${crypto.randomUUID()}` }, key: key('relationship-request') }), 201, 'create pending explicit guardian relationship');
     assert.equal(pending.status, 'PENDING');
     assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionA.token }), 404, 'pending relationship does not grant access');
-    const requestApproval = assertStatus(await request('/api/approvals', { method: 'POST', token: sessionA.token, body: { resourceType: 'SUBJECT_RELATIONSHIP', resourceRef: pending.relationshipRef, actionKey: 'ACTIVATE' }, key: key('approval-request') }), 201, 'request resource-scoped approval');
-    assertStatus(await request(`/api/approvals/${requestApproval.approvalRef}/decision`, { method: 'POST', token: sessionA.token, body: { decision: 'APPROVED' } }), 403, 'self approval denied');
-    assertStatus(await request(`/api/approvals/${requestApproval.approvalRef}/decision`, { method: 'POST', token: sessionB.token, body: { decision: 'APPROVED' } }), 200, 'authorized approver activates relationship');
-    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionA.token }), 200, 'approved guardian can access dependent');
-    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionB.token }), 404, 'approver without relationship cannot access dependent');
-    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionC.token }), 404, 'unrelated account cannot access dependent');
-
+    const approvalRequestBody = { resourceType: 'SUBJECT_RELATIONSHIP', resourceRef: pending.relationshipRef, actionKey: 'ACTIVATE' };
+    const approvalRequestKey = key('approval-request');
+    const requestApproval = assertStatus(await request('/api/approvals', { method: 'POST', token: sessionA.token, body: approvalRequestBody, key: approvalRequestKey }), 201, 'request resource-scoped approval');
+    assertStatus(await request('/api/approvals', { method: 'POST', token: sessionA.token, body: approvalRequestBody, key: approvalRequestKey }), 200, 'approval request replay is idempotent');
     const org2 = (await pool.query(`INSERT INTO organizations(organization_key,name,lifecycle_status)
       VALUES($1,'Second organization','ACTIVE') RETURNING id`, [`subject-test-${crypto.randomUUID()}`])).rows[0];
     await grant(org2.id, userB.id, `SUBJECT_OTHER_ORG_${crypto.randomUUID()}`, ['subjects.read','subjects.relationship.approve']);
+    await pool.query('UPDATE session_contexts SET organization_id=$2 WHERE session_id=$1', [sessionB.id, org2.id]);
+    assertStatus(await request(`/api/approvals/${requestApproval.approvalRef}/decision`, { method: 'POST', token: sessionB.token, body: { decision: 'APPROVED' } }), 403, 'approval cannot cross the current organization context');
+    await pool.query('UPDATE session_contexts SET organization_id=$2 WHERE session_id=$1', [sessionB.id, org.id]);
+    assertStatus(await request(`/api/approvals/${requestApproval.approvalRef}/decision`, { method: 'POST', token: sessionA.token, body: { decision: 'APPROVED' } }), 403, 'self approval denied');
+    assertStatus(await request(`/api/approvals/${requestApproval.approvalRef}/decision`, { method: 'POST', token: sessionB.token, body: { decision: 'APPROVED' } }), 200, 'authorized approver activates relationship');
+    assertStatus(await request(`/api/approvals/${requestApproval.approvalRef}/decision`, { method: 'POST', token: sessionB.token, body: { decision: 'APPROVED' } }), 200, 'same approver decision replay is idempotent');
+    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionA.token }), 200, 'approved guardian can access dependent');
+    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionB.token }), 404, 'approver without relationship cannot access dependent');
+    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionC.token }), 404, 'unrelated account cannot access dependent');
+    await pool.query("UPDATE organization_membership_episodes SET lifecycle_status='SUSPENDED' WHERE id=$1", [membershipA]);
+    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionA.token }), 404, 'membership suspension immediately removes organization-scoped access');
+    await pool.query("UPDATE organization_membership_episodes SET lifecycle_status='ACTIVE' WHERE id=$1", [membershipA]);
+    await pool.query("UPDATE organizations SET lifecycle_status='SUSPENDED' WHERE id=$1", [org.id]);
+    assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionA.token }), 404, 'organization suspension immediately removes access');
+    await pool.query("UPDATE organizations SET lifecycle_status='ACTIVE' WHERE id=$1", [org.id]);
+
     await pool.query('UPDATE session_contexts SET organization_id=$2 WHERE session_id=$1', [sessionB.id, org2.id]);
     assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionB.token }), 404, 'cross-organization context cannot read subject');
     await pool.query('UPDATE session_contexts SET organization_id=$2 WHERE session_id=$1', [sessionB.id, org.id]);
 
     const sibling = assertStatus(await request('/api/subjects', { method: 'POST', token: sessionA.token, body: { scope: 'ORGANIZATION' }, key: key('subject-create-sibling') }), 201, 'create sibling subject');
-    const siblingRel = assertStatus(await request(`/api/subjects/${sibling.subjectRef}/relationships`, { method: 'POST', token: sessionA.token, body: { relationshipType: 'GUARDIAN', scope: ['subject.read'], consentEvidenceRef: `consent-${crypto.randomUUID()}` }, key: key('sibling-relationship') }), 201, 'request sibling relationship');
-    const siblingApproval = assertStatus(await request('/api/approvals', { method: 'POST', token: sessionA.token, body: { resourceType: 'SUBJECT_RELATIONSHIP', resourceRef: siblingRel.relationshipRef, actionKey: 'ACTIVATE' }, key: key('sibling-approval') }), 201, 'request sibling approval');
+    const siblingRel = assertStatus(await request(`/api/subjects/${sibling.subjectRef}/relationships`, { method: 'POST', token: sessionC.token, body: { relationshipType: 'GUARDIAN', scope: ['subject.read'], consentEvidenceRef: `consent-${crypto.randomUUID()}` }, key: key('sibling-relationship') }), 201, 'separate guardian requests sibling relationship');
+    const siblingApproval = assertStatus(await request('/api/approvals', { method: 'POST', token: sessionC.token, body: { resourceType: 'SUBJECT_RELATIONSHIP', resourceRef: siblingRel.relationshipRef, actionKey: 'ACTIVATE' }, key: key('sibling-approval') }), 201, 'request sibling approval');
     const race = await Promise.all([
       request(`/api/approvals/${siblingApproval.approvalRef}/decision`, { method: 'POST', token: sessionB.token, body: { decision: 'APPROVED', reasonCode: 'TEST_APPROVE' } }),
       request(`/api/approvals/${siblingApproval.approvalRef}/decision`, { method: 'POST', token: sessionB.token, body: { decision: 'REJECTED', reasonCode: 'TEST_REJECT' } })
@@ -147,9 +162,10 @@ assert.rejects = async (...args) => { await originalRejects(...args); assertionC
     assert.equal(approvalEvents.rowCount, 2, 'request plus exactly one decision event');
     const relState = (await pool.query('SELECT lifecycle_status FROM subject_relationships WHERE public_ref=$1', [siblingRel.relationshipRef])).rows[0].lifecycle_status;
     assert.equal(relState, race.find(x=>x.status===200).body.status === 'ACTIVE' ? 'ACTIVE' : 'REJECTED');
-    if (relState === 'ACTIVE') assertStatus(await request(`/api/subjects/${sibling.subjectRef}`, { token: sessionA.token }), 200, 'active sibling relationship grants only that subject');
-    else assertStatus(await request(`/api/subjects/${sibling.subjectRef}`, { token: sessionA.token }), 404, 'rejected sibling relationship grants no access');
-    assertStatus(await request(`/api/subjects/${sibling.subjectRef}`, { token: sessionC.token }), 404, 'sibling remains isolated from unrelated person');
+    if (relState === 'ACTIVE') assertStatus(await request(`/api/subjects/${sibling.subjectRef}`, { token: sessionC.token }), 200, 'active sibling relationship grants only its linked guardian');
+    else assertStatus(await request(`/api/subjects/${sibling.subjectRef}`, { token: sessionC.token }), 404, 'rejected sibling relationship grants no access');
+    assertStatus(await request(`/api/subjects/${sibling.subjectRef}`, { token: sessionA.token }), 404, 'guardian for another subject cannot access sibling by organization membership or client context');
+    assertStatus(await request(`/api/subjects/${sibling.subjectRef}`, { token: sessionB.token }), 404, 'approver is not granted subject access by approval authority');
 
     assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}/relationships/${pending.relationshipRef}/revoke`, { method: 'POST', token: sessionA.token, body: {} }), 200, 'relationship owner revocation');
     assertStatus(await request(`/api/subjects/${createdOrg.subjectRef}`, { token: sessionA.token }), 404, 'revocation immediately removes access');

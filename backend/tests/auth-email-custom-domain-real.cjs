@@ -25,7 +25,7 @@ const backendPortPromise=freePort();
  const child=spawn(process.execPath,['server.js'],{cwd:path.join(__dirname,'..'),env:{...process.env,PORT:String(backendPort),NODE_ENV:'test',HOWDI_PREVIEW_SANDBOX:'1',HOWDI_EMAIL_TRANSPORT_URL:`http://127.0.0.1:${mailPort}/deliver`,HOWDI_EMAIL_TRANSPORT_TOKEN:'test-only-mail-token',HOWDI_EMAIL_OTP_HASH_KEY:'test-only-email-otp-hmac-key-which-is-long-enough',HOWDI_GOOGLE_JWKS_URL:`http://127.0.0.1:${jwksPort}/jwks`,HOWDI_GOOGLE_CLIENT_ID:'email-test-client'},stdio:['ignore','pipe','pipe']});
  let logs='';let exit=null;child.stdout.on('data',d=>logs+=d.toString());child.stderr.on('data',d=>logs+=d.toString());child.on('exit',(code,signal)=>exit={code,signal});
  const db=new Pool({connectionString:process.env.DATABASE_URL,max:4});
- async function request(route,body,token){const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)});const text=await r.text();let parsed=null;try{parsed=JSON.parse(text);}catch{}return {status:r.status,body:parsed,text};}
+ async function request(route,body,token,extraHeaders={}){const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{ }),...extraHeaders},body:JSON.stringify(body)});const text=await r.text();let parsed=null;try{parsed=JSON.parse(text);}catch{}return {status:r.status,body:parsed,text};}
  function lastCode(email,purpose){const x=[...deliveries].reverse().find(d=>d.to===email&&d.purpose===purpose);assert(x,'test delivery missing');return x.code;}
  async function googleToken(email,sub,verified=true){return new SignJWT({sub,email,email_verified:verified}).setProtectedHeader({alg:'RS256',kid:'email-ci-key'}).setIssuer('https://accounts.google.com').setAudience('email-test-client').setExpirationTime('5m').setIssuedAt().sign(privateKey);}
  async function user(email,{active=true,status='ACTIVE'}={}){return (await db.query(`INSERT INTO users(full_name,email,password_hash,is_active,account_status) VALUES('Email Fixture',$1,'fixture-hash',$2,$3) RETURNING id`,[email,active,status])).rows[0].id;}
@@ -138,7 +138,9 @@ const backendPortPromise=freePort();
    // Enumeration-safe request, rate/cooldown and no OTP in HTTP response.
    const before=deliveries.length,rateEmail='rate@institution.example';for(let i=0;i<6;i++){const r=await request('/api/auth/email/otp/request',{email:rateEmail});assert.equal(r.status,200);assert(!JSON.stringify(r.body).match(/\b\d{6}\b/));}
    assert.equal(deliveries.filter(d=>d.to===rateEmail).length,1);const unknown=await request('/api/auth/email/otp/request',{email:'nobody@company.example'});assert.deepEqual(unknown.body,{ok:true,message:'If the address can be used for this action, a verification code has been sent.'});assert.equal(deliveries.length,before+2);
-   console.log('EMAIL_CASE enumeration-rate-limit-and-no-code-response PASS');
+   const forwardedBefore=deliveries.length;for(let i=0;i<31;i++){const r=await request('/api/auth/email/otp/request',{email:`ip-budget-${i}@company.example`},null,{'x-forwarded-for':`198.51.100.${i+1}`});assert.equal(r.status,200);}
+   assert(deliveries.length-forwardedBefore<31,'untrusted forwarded IP rotation must not bypass the peer-address request budget');
+   console.log('EMAIL_CASE enumeration-rate-limit-forwarded-header-spoof-and-no-code-response PASS');
 
    console.log(JSON.stringify({ok:true,customDomain:true,caseNormalization:true,firstTimeIdentity:true,sessionAuthority:true,explicitLink:true,unauthenticatedLinkDenied:true,otpRace:'one success / one rejection',ownershipRace:'one owner / one success / one 409',googleEmailOwnershipRace:'one owner / one success / one 409',enumerationSafe:true,rateLimited:true,organizationMembershipsCreated:0,secretValuesLogged:false}));
    await db.end();

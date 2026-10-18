@@ -21524,7 +21524,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const authHttpAdapter = authAdapterFactory.createAuthHttpAdapter({
       authContext: runtimeAuthContext,
       authService: { revoke: async sessionId => { await pool.query("UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='LOGOUT' WHERE id=$1", [sessionId]); }, link: linkService.link }, recoveryService, contextService,
-      emailAuthService, send: sendJSON, readBody: getBody, requestIp: getRequestIp
+      // Do not let an untrusted client rotate X-Forwarded-For to bypass OTP
+      // rate limits. A trusted-proxy policy can be added separately if needed.
+      emailAuthService, send: sendJSON, readBody: getBody, requestIp: req => req.socket?.remoteAddress || ''
     });
     const subjectFoundation = subjectFoundationFactory.createSubjectFoundation({ pool, authContext: runtimeAuthContext, send: sendJSON, readBody: getBody });
 

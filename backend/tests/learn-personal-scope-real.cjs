@@ -27,7 +27,7 @@ const { Pool } = require('pg');
     const ta = `learn-ta-${now}`, tb = `learn-tb-${now}`;
     await p.query("INSERT INTO user_sessions(user_id,session_token,is_active,expires_at) VALUES($1,$2,TRUE,NOW()+interval '1 hour'),($3,$4,TRUE,NOW()+interval '1 hour')", [a.id,ta,b.id,tb]);
     const h = token => ({ authorization: `Bearer ${token}`, 'content-type': 'application/json' });
-    const create = await fetch(base + '/api/v8/learn/teach/courses', { method:'POST', headers:h(ta), body:JSON.stringify({ user_id:b.id, teacher_user_id:b.id, title:'Scoped Course', category:'Digital skills', level:'beginner', price:0, lessons:[{title:'One',body:'Lesson body'}]}) });
+    const create = await fetch(base + '/api/v8/learn/teach/courses', { method:'POST', headers:h(ta), body:JSON.stringify({ user_id:b.id, teacher_user_id:b.id, title:'Scoped Course', category:'Digital skills', level:'beginner', price:0, publish:true, lessons:[{title:'One',body:'Lesson body'}]}) });
     assert.equal(create.status, 201); const created = await create.json(); const courseCode = created.course.public_key; assert.ok(courseCode);
     const owner = (await p.query('SELECT v8_teacher_user_id FROM learning_courses WHERE id=(SELECT entity_key::uuid FROM howdi_v8_refs2 WHERE public_code=$1)',[courseCode])).rows[0]; assert.equal(String(owner.v8_teacher_user_id),String(a.id));
     assert.equal((await fetch(base + '/api/v8/learn/teach', {headers:h(tb)})).status,403);

@@ -30,13 +30,20 @@ function createEmailAuthService({ pool, transport, hashKey, createIdentity, crea
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`email:${purpose}:${email}`]);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`email:IDENTIFIER:${email}`]);
       if (isLink) {
         const actor = (await client.query(`SELECT s.id FROM user_sessions s JOIN users u ON u.id=s.user_id
           WHERE s.id=$1 AND s.user_id=$2 AND s.is_active=TRUE AND s.expires_at>NOW() AND u.is_active=TRUE AND u.account_status='ACTIVE' FOR SHARE OF s,u`, [ctx.sessionId, ctx.userId])).rows[0];
         if (!actor) { await client.query('ROLLBACK'); return { status: 401, payload: { status: 'error', code: 'AUTH_REQUIRED' } }; }
       }
-      const owner = (await client.query('SELECT user_id,status FROM auth_email_identifiers WHERE email_normalized=$1', [email])).rows[0];
-      const legacyOwner = (await client.query('SELECT id FROM users WHERE normalize(lower(btrim(email)),NFC)=$1 LIMIT 2', [email])).rows;
+      const owner = (await client.query('SELECT user_id,status,identifier_kind FROM auth_email_identifiers WHERE email_normalized=$1', [email])).rows[0];
+      // Once an identifier has an authoritative owner record, the legacy
+      // users.email column is historical profile data, not a competing owner.
+      const legacyOwner = owner ? [] : (await client.query('SELECT id FROM users WHERE normalize(lower(btrim(email)),NFC)=$1 LIMIT 2', [email])).rows;
+      if (owner?.status === 'RETIRED') {
+        await client.query('ROLLBACK');
+        return isLink ? { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_RETIRED' } } : { status: 200, payload: GENERIC };
+      }
       if (legacyOwner.length > 1 || (owner && legacyOwner[0] && String(owner.user_id) !== String(legacyOwner[0].id))) {
         await client.query('ROLLBACK');
         return isLink ? { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_CONFLICT' } } : { status: 200, payload: GENERIC };
@@ -116,10 +123,16 @@ function createEmailAuthService({ pool, transport, hashKey, createIdentity, crea
       }
       await client.query('UPDATE auth_email_challenges SET consumed_at=NOW() WHERE id=$1', [challenge.id]);
       let userId;
-      const existing = (await client.query(`SELECT i.user_id,i.status,u.is_active,u.account_status FROM auth_email_identifiers i
+      const existing = (await client.query(`SELECT i.user_id,i.status,i.identifier_kind,u.is_active,u.account_status FROM auth_email_identifiers i
         JOIN users u ON u.id=i.user_id WHERE i.email_normalized=$1 FOR UPDATE OF i,u`, [email])).rows[0];
-      const legacy = (await client.query('SELECT id,is_active,account_status FROM users WHERE normalize(lower(btrim(email)),NFC)=$1 LIMIT 2 FOR UPDATE', [email])).rows;
-      const googleOwner = (await client.query("SELECT user_id FROM auth_federated_identities WHERE provider='google' AND email_normalized=$1 AND email_verified=TRUE LIMIT 1", [email])).rows[0];
+      if (existing?.status === 'RETIRED') {
+        await client.query('COMMIT');
+        return isLink ? { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_RETIRED' } } : invalid();
+      }
+      const legacy = existing ? [] : (await client.query('SELECT id,is_active,account_status FROM users WHERE normalize(lower(btrim(email)),NFC)=$1 LIMIT 2 FOR UPDATE', [email])).rows;
+      // A verified current mailbox owner supersedes stale provider email
+      // metadata. Provider subject ownership itself remains unchanged.
+      const googleOwner = existing ? null : (await client.query("SELECT user_id FROM auth_federated_identities WHERE provider='google' AND email_normalized=$1 AND email_verified=TRUE LIMIT 1", [email])).rows[0];
       if (legacy.length > 1 || (existing && legacy[0] && String(existing.user_id) !== String(legacy[0].id)) || (googleOwner && existing && String(googleOwner.user_id) !== String(existing.user_id)) || (googleOwner && !existing && (legacy[0] && String(googleOwner.user_id) !== String(legacy[0].id) || !legacy[0]))) { await client.query('ROLLBACK'); return { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_CONFLICT' } }; }
       if (isLink) {
         userId = String(ctx.userId);

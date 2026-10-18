@@ -36,6 +36,8 @@ const backendPortPromise=freePort();
    await checkServer();
    const migration=fs.readFileSync(path.join(__dirname,'..','migrations','20261018-provider-neutral-email-auth.sql'),'utf8');
    await db.query(migration);await db.query(migration);
+   const corporateMigration=fs.readFileSync(path.join(__dirname,'..','migrations','20261018-corporate-credential-lifecycle.sql'),'utf8');
+   await db.query(corporateMigration);await db.query(corporateMigration);
    assert.equal((await db.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_name IN ('auth_email_identifiers','auth_email_challenges','auth_email_identifier_events')")).rows[0].n,3);
     const spoofUser=await user('spoof-target@company.example');
 

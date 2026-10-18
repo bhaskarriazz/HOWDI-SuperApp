@@ -15,17 +15,21 @@ function createLinkService({ pool, verifier }) {
       }
       // Serialize provider/email ownership operations with Email OTP verification.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`email:IDENTIFIER:${normalizedEmail}`]);
-      const emailOwner = await client.query('SELECT user_id FROM auth_email_identifiers WHERE email_normalized=$1', [normalizedEmail]);
+      const emailOwner = await client.query('SELECT user_id,status FROM auth_email_identifiers WHERE email_normalized=$1', [normalizedEmail]);
+      if (emailOwner.rows[0]?.status === 'RETIRED') {
+        await client.query('ROLLBACK');
+        return { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_RETIRED' } };
+      }
       if (emailOwner.rows.length && String(emailOwner.rows[0].user_id) !== String(ctx.userId)) {
         await client.query('ROLLBACK');
         return { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_OWNED' } };
       }
-      const verifiedGoogleEmailOwner = await client.query("SELECT user_id FROM auth_federated_identities WHERE provider='google' AND email_normalized=$1 AND email_verified=TRUE LIMIT 2", [normalizedEmail]);
+      const verifiedGoogleEmailOwner = emailOwner.rows.length ? { rows: [] } : await client.query("SELECT user_id FROM auth_federated_identities WHERE provider='google' AND email_normalized=$1 AND email_verified=TRUE LIMIT 2", [normalizedEmail]);
       if (verifiedGoogleEmailOwner.rows.length > 1 || (verifiedGoogleEmailOwner.rows[0] && String(verifiedGoogleEmailOwner.rows[0].user_id) !== String(ctx.userId))) {
         await client.query('ROLLBACK');
         return { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_OWNED' } };
       }
-      const legacyEmailOwner = await client.query('SELECT id FROM users WHERE normalize(lower(btrim(email)),NFC)=$1 LIMIT 2', [normalizedEmail]);
+      const legacyEmailOwner = emailOwner.rows.length ? { rows: [] } : await client.query('SELECT id FROM users WHERE normalize(lower(btrim(email)),NFC)=$1 LIMIT 2', [normalizedEmail]);
       if (legacyEmailOwner.rows.length > 1 || (legacyEmailOwner.rows[0] && String(legacyEmailOwner.rows[0].id) !== String(ctx.userId))) {
         await client.query('ROLLBACK');
         return { status: 409, payload: { status: 'error', code: 'EMAIL_IDENTIFIER_OWNED' } };

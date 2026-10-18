@@ -21487,6 +21487,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const { createLinkService } = require("./auth/link-service.cjs");
     const { createRecoveryService } = require("./auth/recovery-service.cjs");
     const { createEmailAuthService } = require("./auth/email-auth-service.cjs");
+    const { createCorporateEmailLifecycle } = require("./auth/corporate-email-lifecycle.cjs");
     const { createHttpEmailTransport } = require("./auth/email-transport.cjs");
     const recoveryService = createRecoveryService({ pool, hashPassword });
     async function createEmailOtpIdentity(client, { email, fullName }) {
@@ -21511,6 +21512,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
     const emailTransport = createHttpEmailTransport({ url: process.env.HOWDI_EMAIL_TRANSPORT_URL, token: process.env.HOWDI_EMAIL_TRANSPORT_TOKEN, testMode: process.env.NODE_ENV === 'test' });
     const emailAuthService = createEmailAuthService({ pool, transport: emailTransport, hashKey: process.env.HOWDI_EMAIL_OTP_HASH_KEY || process.env.HOWDI_OTP_HASH_KEY, createIdentity: createEmailOtpIdentity, createSession: createUserSession });
+    const corporateEmailService = createCorporateEmailLifecycle({ pool, transport: emailTransport, hashKey: process.env.HOWDI_EMAIL_OTP_HASH_KEY || process.env.HOWDI_OTP_HASH_KEY });
     const learnCommercial = require('./learn-commercial.cjs').createLearnCommercial({ pool, readBody: getBody, send: sendJSON, resolveUser: getSessionUserFromRequest });
     const assistedSales = require('./assisted-sales.cjs').createAssistedSales({ pool, readBody: getBody, send: sendJSON, learnCommercial });
     const assistedSalesSlice2 = require('./assisted-sales-slice2.cjs').createAssistedSalesSlice2({ pool, readBody: getBody, send: sendJSON });
@@ -21526,7 +21528,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       authService: { revoke: async sessionId => { await pool.query("UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='LOGOUT' WHERE id=$1", [sessionId]); }, link: linkService.link }, recoveryService, contextService,
       // Do not let an untrusted client rotate X-Forwarded-For to bypass OTP
       // rate limits. A trusted-proxy policy can be added separately if needed.
-      emailAuthService, send: sendJSON, readBody: getBody, requestIp: req => req.socket?.remoteAddress || ''
+      emailAuthService, corporateEmailService, send: sendJSON, readBody: getBody, requestIp: req => req.socket?.remoteAddress || ''
     });
     const subjectFoundation = subjectFoundationFactory.createSubjectFoundation({ pool, authContext: runtimeAuthContext, send: sendJSON, readBody: getBody });
 
@@ -29021,7 +29023,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const body=await getBody(req);
         const ownerName=clean(body.ownerName ?? body.owner_name ?? body.fullName ?? body.full_name);
         const businessName=clean(body.businessName ?? body.business_name);
-        const email=clean(body.email).toLowerCase();
+        const email=clean(body.email).trim().normalize('NFC').toLowerCase();
         const phone=clean(body.phone).replace(/\D/g,"").slice(-10);
         const password=String(body.password||"");
         const city=clean(body.city)||"Bangalore";
@@ -29032,7 +29034,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if(password.length<8) return sendJSON(res,400,{status:"error",message:"Password must be at least 8 characters"});
 
         client=await pool.connect(); await client.query("BEGIN");
-        let user=(await client.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR phone=$2 LIMIT 1",[email,phone])).rows[0];
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`email:IDENTIFIER:${email}`]);
+        const identifierRecord=(await client.query(`SELECT user_id,status FROM auth_email_identifiers WHERE email_normalized=normalize(lower(btrim($1)),NFC) FOR SHARE`,[email])).rows[0];
+        if(identifierRecord?.status==='RETIRED'){await client.query('ROLLBACK');return sendJSON(res,409,{status:'error',code:'EMAIL_IDENTIFIER_RETIRED',message:'This corporate email must be reassigned through the verified organization process.'});}
+        let user=identifierRecord
+          ? (await client.query('SELECT * FROM users WHERE id=$1 FOR SHARE',[identifierRecord.user_id])).rows[0]||null
+          : (await client.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR phone=$2 LIMIT 1 FOR SHARE",[email,phone])).rows[0]||null;
+        if(identifierRecord){const phoneOwner=(await client.query('SELECT id FROM users WHERE phone=$1',[phone])).rows[0];if(phoneOwner&&String(phoneOwner.id)!==String(user.id)){await client.query('ROLLBACK');return sendJSON(res,409,{status:'error',code:'IDENTIFIER_CONFLICT',message:'The email and mobile number belong to different HOWDI accounts.'});}}
         if(user){
           if(user.password_hash!==hashPassword(password)){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",message:"This email/mobile already belongs to a HOWDI account. Login with the existing password to continue."});}
           const already=(await client.query("SELECT id FROM vendor_profiles WHERE user_id=$1",[user.id])).rows[0];
@@ -29079,8 +29087,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await client.query(
           "INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) VALUES($1,$2,FALSE,'PENDING',NOW(),NULL,'SUBMITTED',NULL) ON CONFLICT(user_id,role_id) DO UPDATE SET role_status='PENDING',is_primary=FALSE,requested_at=NOW(),decided_at=NULL,onboarding_state='SUBMITTED',rejection_reason=NULL,updated_at=NOW()",
           [user.id,role.id]);
+        const session=await createUserSession(user.id,req,client);
         await client.query("COMMIT");
-        const session=await createUserSession(user.id,req);
         await logSecurityEvent({userId:user.id,eventType:"VENDOR_APPLICATION_SUBMITTED",eventMessage:"HOWDI Vendor application submitted for review",req,metadata:{application_code:application.application_code}});
         return sendJSON(res,201,{status:"success",message:"Vendor application submitted and is pending review",token:session.token,application:{applicationCode:application.application_code,status:application.status},roleStatus:"PENDING"});
       }catch(error){if(client)await client.query("ROLLBACK").catch(()=>{});console.error("❌ Vendor register error:",error);return sendJSON(res,500,{status:"error",message:"Unable to create vendor application"});}
@@ -29088,18 +29096,28 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     if(req.method==="POST" && pathname==="/api/vendor/auth/login"){
+      let client=null,tx=false;
       try{
         const body=await getBody(req); const identifier=clean(body.email ?? body.phone ?? body.username); const password=String(body.password||"");
         if(!identifier||!password)return sendJSON(res,400,{status:"error",message:"Email/mobile and password are required"});
-        const email=identifier.toLowerCase(); const phone=identifier.replace(/\D/g,"").slice(-10);
-        const user=(await pool.query(`SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR (phone IS NOT NULL AND phone=$2) LIMIT 1`,[email,phone])).rows[0];
-        if(!user||user.password_hash!==hashPassword(password))return sendJSON(res,401,{status:"error",message:"Invalid email/mobile or password"});
-        if(user.is_active!==true||!accountStatusAllowsLogin(user.account_status))return sendJSON(res,403,{status:"error",message:`This account is currently ${normalizeAccountStatus(user.account_status)||"INACTIVE"}`});
-        const vendor=await getVendorForUser(user.id); if(!vendor)return sendJSON(res,403,{status:"error",message:"This HOWDI account does not have an active Vendor profile"});
-        if(String(vendor.status).toLowerCase()!=="active")return sendJSON(res,403,{status:"error",message:`Vendor account is ${vendor.status}`});
-        const session=await createUserSession(user.id,req); await logSecurityEvent({userId:user.id,eventType:"VENDOR_LOGIN_SUCCESS",eventMessage:"Successful vendor login",req});
+        const email=identifier.trim().normalize('NFC').toLowerCase(); const phone=identifier.replace(/\D/g,"").slice(-10);
+        client=await pool.connect();await client.query('BEGIN');tx=true;
+        let user=null;
+        if(identifier.includes('@')){
+          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`email:IDENTIFIER:${email}`]);
+          const mapped=(await client.query(`SELECT user_id,status FROM auth_email_identifiers WHERE email_normalized=normalize(lower(btrim($1)),NFC) FOR SHARE`,[email])).rows[0];
+          if(mapped&&mapped.status!=='RETIRED')user=(await client.query('SELECT * FROM users WHERE id=$1 FOR SHARE',[mapped.user_id])).rows[0]||null;
+          else if(!mapped)user=(await client.query('SELECT * FROM users WHERE LOWER(email)=LOWER($1) LIMIT 1 FOR SHARE',[email])).rows[0]||null;
+        }else user=(await client.query('SELECT * FROM users WHERE phone IS NOT NULL AND phone=$1 LIMIT 1 FOR SHARE',[phone])).rows[0]||null;
+        const rejectVendorLogin=async(status,payload)=>{await client.query('ROLLBACK');tx=false;client.release();client=null;return sendJSON(res,status,payload);};
+        if(!user||user.password_hash!==hashPassword(password))return rejectVendorLogin(401,{status:"error",message:"Invalid email/mobile or password"});
+        if(user.is_active!==true||!accountStatusAllowsLogin(user.account_status))return rejectVendorLogin(403,{status:"error",message:`This account is currently ${normalizeAccountStatus(user.account_status)||"INACTIVE"}`});
+        const vendor=await getVendorForUser(user.id); if(!vendor)return rejectVendorLogin(403,{status:"error",message:"This HOWDI account does not have an active Vendor profile"});
+        if(String(vendor.status).toLowerCase()!=="active")return rejectVendorLogin(403,{status:"error",message:`Vendor account is ${vendor.status}`});
+        const session=await createUserSession(user.id,req,client);await client.query('COMMIT');tx=false;client.release();client=null;
+        await logSecurityEvent({userId:user.id,eventType:"VENDOR_LOGIN_SUCCESS",eventMessage:"Successful vendor login",req});
         return sendJSON(res,200,{status:"success",token:session.token,vendor:vendorPayload(vendor)});
-      }catch(error){console.error("❌ Vendor login error:",error);return sendJSON(res,500,{status:"error",message:"Unable to login to Vendor Portal"});}
+      }catch(error){if(client){if(tx)await client.query('ROLLBACK').catch(()=>{});client.release();}console.error("❌ Vendor login error:",error);return sendJSON(res,500,{status:"error",message:"Unable to login to Vendor Portal"});}
     }
 
     if(req.method==="GET" && pathname==="/api/vendor/me"){
@@ -33311,6 +33329,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       req.method === "POST" &&
       pathname === "/api/auth/login"
     ) {
+      let credentialClient = null;
+      let credentialTransaction = false;
+      let loginSession = null;
       try {
         const body =
           await getBody(req);
@@ -33346,6 +33367,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         const normalizedEmail =
           identifier
+            .trim()
+            .normalize('NFC')
             .toLowerCase();
 
         const normalizedPhone =
@@ -33362,39 +33385,30 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         // FIND CUSTOMER FROM POSTGRESQL
         // -------------------------------
 
-        const result =
-          await pool.query(
-            `
-              SELECT
-                id,
-                full_name,
-                email,
-                phone,
-                password_hash,
-                howdi_id,
-                identity_uuid,
-                master_id,
-                account_type_id,
-                account_status,
-                role,
-                is_active
-              FROM users
-              WHERE
-                LOWER(email) = LOWER($1)
-                OR (
-                  phone IS NOT NULL
-                  AND phone = $2
-                )
-              LIMIT 1
-            `,
-            [
-              normalizedEmail,
-              normalizedPhone
-            ]
-          );
-
-        const user =
-          result.rows[0];
+        credentialClient = await pool.connect();
+        await credentialClient.query('BEGIN');
+        credentialTransaction = true;
+        let user = null;
+        if (identifier.includes('@')) {
+          await credentialClient.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`email:IDENTIFIER:${normalizedEmail}`]);
+          const identifierRecord = (await credentialClient.query(`SELECT user_id,status FROM auth_email_identifiers
+            WHERE email_normalized=normalize(lower(btrim($1)),NFC) FOR SHARE`, [normalizedEmail])).rows[0];
+          if (identifierRecord && identifierRecord.status !== 'RETIRED') {
+            user = (await credentialClient.query(`SELECT id,full_name,email,phone,password_hash,howdi_id,identity_uuid,master_id,account_type_id,account_status,role,is_active
+              FROM users WHERE id=$1 FOR SHARE`, [identifierRecord.user_id])).rows[0] || null;
+          } else if (!identifierRecord) {
+            user = (await credentialClient.query(`SELECT id,full_name,email,phone,password_hash,howdi_id,identity_uuid,master_id,account_type_id,account_status,role,is_active
+              FROM users WHERE LOWER(email)=LOWER($1) LIMIT 1 FOR SHARE`, [normalizedEmail])).rows[0] || null;
+          }
+        } else {
+          user = (await credentialClient.query(`SELECT id,full_name,email,phone,password_hash,howdi_id,identity_uuid,master_id,account_type_id,account_status,role,is_active
+            FROM users WHERE phone IS NOT NULL AND phone=$1 LIMIT 1 FOR SHARE`, [normalizedPhone])).rows[0] || null;
+        }
+        const rejectLogin = async (status, payload) => {
+          await credentialClient.query('ROLLBACK'); credentialTransaction = false;
+          credentialClient.release(); credentialClient = null;
+          return sendJSON(res, status, payload);
+        };
 
         // -------------------------------
         // INVALID USER
@@ -33403,17 +33417,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if (
           !user
         ) {
-          return sendJSON(
-            res,
-            401,
-            {
+          return rejectLogin(401, {
               status:
                 "error",
 
               message:
                 "Invalid email/phone or password",
-            }
-          );
+            });
         }
 
         // -------------------------------
@@ -33424,15 +33434,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           user.is_active !== true ||
           !accountStatusAllowsLogin(user.account_status)
         ) {
-          return sendJSON(
-            res,
-            403,
-            {
+          return rejectLogin(403, {
               status: "error",
               message: `This account is currently ${normalizeAccountStatus(user.account_status) || "INACTIVE"}`,
               account_status: normalizeAccountStatus(user.account_status) || "INACTIVE",
-            }
-          );
+            });
         }
 
         // -------------------------------
@@ -33445,18 +33451,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             password
           )
         ) {
-          return sendJSON(
-            res,
-            401,
-            {
+          return rejectLogin(401, {
               status:
                 "error",
 
               message:
                 "Invalid email/phone or password",
-            }
-          );
+            });
         }
+
+        loginSession = await createUserSession(user.id, req, credentialClient);
+        await credentialClient.query('COMMIT');
+        credentialTransaction = false;
+        credentialClient.release(); credentialClient = null;
 
         // -------------------------------
         // SUCCESS RESPONSE
@@ -33479,7 +33486,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               "success",
 
             token:
-              (await createUserSession(user.id, req)).token,
+              loginSession.token,
 
             // STAGE 2B SECURITY FIX: no raw internal numeric user id in the
             // response — the session token already identifies the user for
@@ -33514,6 +33521,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         );
 
       } catch (error) {
+        if (credentialClient) {
+          if (credentialTransaction) await credentialClient.query('ROLLBACK').catch(() => {});
+          credentialClient.release();
+        }
         console.error(
           "❌ Customer login error:",
           error

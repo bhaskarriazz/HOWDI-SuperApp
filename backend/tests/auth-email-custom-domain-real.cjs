@@ -92,16 +92,16 @@ const backendPortPromise=freePort();
    const raceEmail='race@company.example',actorA=await session(normalizedOwner.user_id),actorB=await session(userB);
    assert.equal((await request('/api/auth/email/link/request',{email:raceEmail},actorA.token)).status,200);
    assert.equal((await request('/api/auth/email/link/request',{email:raceEmail},actorB.token)).status,200);
-   const raceCodeA=lastCode(raceEmail,'LINK_EMAIL');
    const challengeB=(await db.query("SELECT id FROM auth_email_challenges WHERE email_normalized=$1 AND purpose='LINK_EMAIL' AND user_id=$2 AND session_id=$3 AND consumed_at IS NULL",[raceEmail,userB,actorB.id])).rows[0];assert(challengeB);
    // Find the second out-of-band delivery without exposing it in logs.
    const raceDeliveries=deliveries.filter(d=>d.to===raceEmail&&d.purpose==='LINK_EMAIL');assert.equal(raceDeliveries.length,2);
+   const raceCodeA=raceDeliveries[0].code;
    const raceCodeB=raceDeliveries[1].code;
    const race=await Promise.all([
      request('/api/auth/email/link/verify',{email:raceEmail,code:raceCodeA},actorA.token),
      request('/api/auth/email/link/verify',{email:raceEmail,code:raceCodeB},actorB.token),
    ]);
-   assert.equal(race.filter(r=>r.status===200).length,1);assert.equal(race.filter(r=>r.status===409).length,1);
+   assert.equal(race.filter(r=>r.status===200).length,1,`one ownership winner required; results=${JSON.stringify(race.map(r=>({status:r.status,body:r.body})))}`);assert.equal(race.filter(r=>r.status===409).length,1,`controlled ownership conflict required; results=${JSON.stringify(race.map(r=>({status:r.status,body:r.body})))}`);
    assert.equal((await db.query('SELECT count(DISTINCT user_id)::int n FROM auth_email_identifiers WHERE email_normalized=$1',[raceEmail])).rows[0].n,1);
    console.log('EMAIL_CASE concurrent-cross-account-ownership one-success-one-conflict PASS');
 

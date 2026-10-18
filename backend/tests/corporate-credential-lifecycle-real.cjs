@@ -127,8 +127,18 @@ const jwks=http.createServer(async(_req,res)=>{res.setHeader('content-type','app
       req('/api/auth/organization/corporate-email/reassign',{email:corporate,newUserId:bId},admin.token),
       req('/api/auth/organization/corporate-email/reassign',{email:corporate,newUserId:wrongTenantAdminId},admin.token),
     ]);
-    assert.deepEqual(doubleClaim.map(x=>x.status).sort(),[202,409]);
+    assert.deepEqual(doubleClaim.map(x=>x.status).sort(),[409,409]);
     assert.equal((await db.query(`SELECT count(*)::int n FROM auth_corporate_email_reassignments WHERE email_normalized=$1 AND lifecycle_status='PENDING'`,[corporate])).rows[0].n,1);
+    const raceClaimEmail=`race-claim-${stamp}@company.example`,raceClaimOwner=await user(raceClaimEmail);
+    await membership(org1,raceClaimOwner);
+    await db.query(`INSERT INTO auth_email_identifiers(email_normalized,user_id,status,identifier_kind,source,verified_at,retired_at)
+      VALUES($1,$2,'RETIRED','ORGANIZATION_MANAGED','EMAIL_OTP_LOGIN',NOW(),NOW())`,[raceClaimEmail,raceClaimOwner]);
+    const claimRace=await Promise.all([
+      req('/api/auth/organization/corporate-email/reassign',{email:raceClaimEmail,newUserId:bId},admin.token),
+      req('/api/auth/organization/corporate-email/reassign',{email:raceClaimEmail,newUserId:wrongTenantAdminId},admin.token),
+    ]);
+    assert.deepEqual(claimRace.map(x=>x.status).sort(),[202,409]);
+    assert.equal((await db.query(`SELECT count(*)::int n FROM auth_corporate_email_reassignments WHERE email_normalized=$1 AND lifecycle_status='PENDING'`,[raceClaimEmail])).rows[0].n,1);
     const expiredClaimEmail=`expired-claim-${stamp}@company.example`,expiredClaimOwner=await user(expiredClaimEmail);
     await membership(org1,expiredClaimOwner);
     await db.query(`INSERT INTO auth_email_identifiers(email_normalized,user_id,status,identifier_kind,source,verified_at,retired_at)

@@ -72,8 +72,8 @@ async function makeAccount(label, { isActive = true, status = 'ACTIVE', sessionA
   const bBefore = await http('GET', '/api/worker/me', activeB.token);
   assert.equal(aBefore.status, 200, `ACTIVE_A_DENIED ${JSON.stringify(aBefore.body)}`);
   assert.equal(bBefore.status, 200, `ACTIVE_B_DENIED ${JSON.stringify(bBefore.body)}`);
-  assert.equal(String(aBefore.body.worker.id), String(activeA.workerId));
-  assert.equal(String(bBefore.body.worker.id), String(activeB.workerId));
+  assert.equal(aBefore.body.worker.workerCode, `SS-${suffix}-State A`);
+  assert.equal(bBefore.body.worker.workerCode, `SS-${suffix}-State B`);
 
   const spoof = await http('POST', '/api/worker/status', activeA.token, {
     status: 'busy', user_id: activeB.id, actor_id: activeB.id,

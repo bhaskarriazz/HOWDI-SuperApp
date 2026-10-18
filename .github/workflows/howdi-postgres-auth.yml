@@ -88,3 +88,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
         run: node backend/tests/learn-commercial-real.cjs
+      - name: Assisted sales foundation Slice 1
+        env:
+          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
+        run: node backend/tests/assisted-sales-real.cjs

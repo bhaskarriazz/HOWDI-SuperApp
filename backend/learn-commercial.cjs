@@ -260,6 +260,10 @@ function createLearnCommercial({pool,readBody,send,resolveUser}) {
       await c.query('COMMIT');return false;
     }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
   }
-  return {handle,guard};
+  // Trusted in-process adapter for an already consented assisted/self-service
+  // quote. It deliberately accepts the caller's transaction client so quote,
+  // Learn allocation and immutable sales attribution commit or roll back as one.
+  async function importAcceptedSale(client,payload,operatorRef){return importPurchase(client,payload,operatorRef);}
+  return {handle,guard,importAcceptedSale};
 }
 module.exports={createLearnCommercial,allocate,assertLegacyActivation,assertLegacyAccess};

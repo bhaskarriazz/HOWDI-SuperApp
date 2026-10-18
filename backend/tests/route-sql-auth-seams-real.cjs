@@ -170,8 +170,10 @@ async function stopServer() {
 
   const expired = await account('Expired', { expired: true });
   const revoked = await account('Revoked', { sessionActive: false });
+  const inactive = await account('Inactive', { active: false });
   assert.equal((await request('GET', '/api/privacy/preferences/me', expired.token)).status, 401, 'EXPIRED_SESSION_ALLOWED');
   assert.equal((await request('PUT', '/api/privacy/preferences/me', revoked.token, { marketing_email: false })).status, 401, 'REVOKED_SESSION_ALLOWED');
+  assert.equal((await request('GET', '/api/privacy/preferences/me', inactive.token)).status, 401, 'INACTIVE_ACCOUNT_ALLOWED');
 
   await pool.query(`UPDATE users SET account_status='SUSPENDED' WHERE id=$1`, [a.id]);
   const suspendedRead = await request('GET', '/api/privacy/preferences/me', a.token);
@@ -181,16 +183,81 @@ async function stopServer() {
   assert.equal((await pool.query('SELECT marketing_email FROM user_privacy_preferences WHERE user_id=$1', [a.id])).rows[0].marketing_email, false, 'SUSPENDED_WRITE_PERSISTED');
   assert.equal((await request('GET', '/api/privacy/preferences/me', b.token)).status, 200, 'A_SUSPENSION_AFFECTED_B');
 
+  // Deterministically hold the preference row after the request has passed
+  // authentication. Concurrent account suspension must serialize against the
+  // in-flight protected mutation; it may linearize before (request denied) or
+  // after (request commits first), never between auth and write.
+  const race = await account('SuspensionRace');
+  await pool.query('INSERT INTO user_privacy_preferences(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING', [race.id]);
+  const blocker = await pool.connect();
+  let raceWrite;
+  let suspensionPromise;
+  try {
+    await blocker.query('BEGIN');
+    await blocker.query('SELECT user_id FROM user_privacy_preferences WHERE user_id=$1 FOR UPDATE', [race.id]);
+    raceWrite = request('PUT', '/api/privacy/preferences/me', race.token, { marketing_email: false });
+    let appBlocked = false;
+    for (let i = 0; i < 160 && !appBlocked; i++) {
+      const activeQuery = (await pool.query(`
+        SELECT wait_event_type FROM pg_stat_activity
+        WHERE datname=current_database() AND pid<>pg_backend_pid()
+          AND lower(query) LIKE '%insert into user_privacy_preferences(user_id)%'
+          AND wait_event_type='Lock'
+        LIMIT 1
+      `)).rows[0];
+      appBlocked = Boolean(activeQuery);
+      if (!appBlocked) await sleep(25);
+    }
+    assert(appBlocked, 'RACE_REQUEST_DID_NOT_REACH_LOCKED_PREFERENCE_ROW');
+
+    let suspensionFinished = false;
+    suspensionPromise = pool.query("UPDATE users SET account_status='SUSPENDED' WHERE id=$1", [race.id])
+      .then(result => { suspensionFinished = true; return result; });
+    let suspensionBlockedByAuthorization = false;
+    for (let i = 0; i < 80 && !suspensionFinished && !suspensionBlockedByAuthorization; i++) {
+      suspensionBlockedByAuthorization = Boolean((await pool.query(`
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname=current_database() AND pid<>pg_backend_pid()
+          AND lower(query) LIKE '%update users set account_status%'
+          AND wait_event_type='Lock'
+        LIMIT 1
+      `)).rows[0]);
+      if (!suspensionFinished && !suspensionBlockedByAuthorization) await sleep(25);
+    }
+    const suspensionCommittedBeforeWrite = suspensionFinished;
+    console.log(JSON.stringify({
+      scenario: 'suspension-vs-inflight-privacy-mutation',
+      appQueryBlocked: appBlocked,
+      suspensionWaitedForAuthorizationLock: suspensionBlockedByAuthorization,
+      suspensionCommittedBeforeMutationResumed: suspensionCommittedBeforeWrite
+    }));
+    await blocker.query('COMMIT');
+    const [raceResponse] = await Promise.all([raceWrite, suspensionPromise]);
+    assert.equal(suspensionCommittedBeforeWrite, false,
+      'SUSPENSION_COMMITTED_DURING_AUTHORIZED_MUTATION_BEFORE_WRITE');
+    assert.equal(suspensionBlockedByAuthorization, true,
+      'SUSPENSION_DID_NOT_WAIT_FOR_INFLIGHT_AUTHORIZATION');
+    assert.equal(raceResponse.status, 200, `SERIALIZED_PRE_SUSPENSION_WRITE_FAILED ${JSON.stringify(raceResponse)}`);
+    assert.equal((await request('PUT', '/api/privacy/preferences/me', race.token, { marketing_email: true })).status, 401,
+      'POST_SUSPENSION_SESSION_REGAINED_WRITE_ACCESS');
+  } finally {
+    await blocker.query('ROLLBACK').catch(() => {});
+    blocker.release();
+    if (raceWrite) await raceWrite.catch(() => {});
+    if (suspensionPromise) await suspensionPromise.catch(() => {});
+  }
+
   console.log(JSON.stringify({
     ok: true,
     scenario: 'route-local-privacy-preference-sql-authorization-real-http-postgresql',
-    cases: 19,
+    assertionChecks: supportColumns.has('ticket_code') && supportColumns.has('message') ? 30 : 29,
     anonymousReadWrite: '401',
     authenticatedActor: 'session A updated A only despite body/query spoof selectors',
     crossUserIsolation: 'B preferences unchanged; B session reads B only',
     responseMinimization: 'internal user_id omitted',
     expiredRevokedSession: '401',
-    suspendedAccountOldSession: 'GET/PUT 401; no post-suspension write',
+    suspendedAndInactiveAccountOldSession: 'GET/PUT 401; no post-suspension write',
+    suspensionMutationRace: 'suspension serialized against in-flight authorized write; stale session denied after commit',
     supportTicketRoute: supportRuntime,
     currentSessionOtherAccount: 'unaffected',
     schemaChanges: 0

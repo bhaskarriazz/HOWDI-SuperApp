@@ -310,7 +310,7 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
         const visibility=normalize(body.visibility===undefined?view.visibility:body.visibility).toUpperCase(),name=normalize(body.displayName===undefined?view.display_name:body.displayName),filters=body.filters===undefined?view.filter_config:body.filters,sortKey=normalize(body.sortKey===undefined?view.sort_key:body.sortKey).toUpperCase(),groupKey=body.groupKey===undefined?view.group_key:(body.groupKey===null?null:normalize(body.groupKey).toUpperCase());
         const needed=(view.visibility==='ORGANIZATION'||visibility==='ORGANIZATION')?'sales.view.manage':'sales.case.read';
         const s=await staff(c,req,view.organization_id,needed);
-        if(view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(a.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        if(view.visibility==='PRIVATE'&&(String(view.owner_user_id)!==String(a.user_id)||String(view.owner_membership_episode_id)!==String(s.membership_id)))throw fail('SAVED_VIEW_NOT_FOUND',404);
         validateSavedViewConfig(name,filters,sortKey,groupKey,visibility);
         const before={visibility:view.visibility,displayName:view.display_name,filters:view.filter_config,sortKey:view.sort_key,groupKey:view.group_key};
         result=await mutate(c,a,req,'SAVED_VIEW_UPDATE',body,async()=>{
@@ -321,12 +321,47 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
           await c.query(`INSERT INTO assisted_sales_saved_view_events(view_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail) VALUES($1,$2,$3,$4,'VIEW_UPDATED',$5::jsonb)`,[view.id,s.organization_id,a.user_id,s.membership_id,JSON.stringify({before,after})]);
           return {status:200,payload:{ok:true,view:updated}};
         });
+      } else if(method==='POST'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)/transfer$`)))){
+        const a=await actor(c,req),view=(await c.query('SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];
+        if(!view)throw fail('SAVED_VIEW_NOT_FOUND',404);
+        const allowed=new Set(['targetMembershipEpisodeId','expectedOwnerMembershipEpisodeId','reason']);
+        if(Object.keys(body).length!==allowed.size||Object.keys(body).some(k=>!allowed.has(k)))throw fail('INVALID_SAVED_VIEW_TRANSFER',400);
+        const targetEpisodeId=normalize(body.targetMembershipEpisodeId),expectedOwnerEpisodeId=normalize(body.expectedOwnerMembershipEpisodeId),reason=normalize(body.reason);
+        if(!/^\d{1,18}$/.test(targetEpisodeId)||!/^\d{1,18}$/.test(expectedOwnerEpisodeId)||!reason||reason.length>500)throw fail('INVALID_SAVED_VIEW_TRANSFER',400);
+        if(view.visibility!=='ORGANIZATION')throw fail('PRIVATE_VIEW_TRANSFER_NOT_ALLOWED',403);
+        const s=await staff(c,req,view.organization_id,'sales.view.manage');
+        result=await mutate(c,a,req,'SAVED_VIEW_TRANSFER',body,async()=>{
+          if(!view.is_active)throw fail('SAVED_VIEW_INACTIVE',409);
+          if(String(view.owner_membership_episode_id)!==expectedOwnerEpisodeId)throw fail('SAVED_VIEW_OWNER_CHANGED',409);
+          const target=(await c.query(`SELECT me.id AS membership_episode_id,me.user_id
+            FROM organization_membership_episodes me
+            JOIN organizations o ON o.id=me.organization_id AND o.lifecycle_status='ACTIVE'
+            JOIN users u ON u.id=me.user_id AND u.is_active=TRUE AND u.account_status='ACTIVE'
+            JOIN organization_membership_roles mr ON mr.membership_id=me.id AND mr.lifecycle_status='ACTIVE'
+            JOIN organization_roles r ON r.id=mr.role_id AND r.organization_id=o.id AND r.lifecycle_status='ACTIVE'
+            JOIN organization_role_permissions rp ON rp.role_id=r.id
+            JOIN organization_permissions p ON p.id=rp.permission_id AND p.permission_key='sales.case.read'
+            WHERE me.id=$1 AND me.organization_id=$2 AND me.lifecycle_status='ACTIVE' AND me.effective_to IS NULL
+            LIMIT 1 FOR SHARE OF me,o,u,mr,r,rp,p`,[targetEpisodeId,view.organization_id])).rows[0];
+          if(!target)throw fail('ACTIVE_TARGET_MEMBERSHIP_REQUIRED',409);
+          if(String(target.user_id)===String(view.owner_user_id))throw fail('TRANSFER_TARGET_MUST_BE_DIFFERENT_PERSON',409);
+          const updated=(await c.query(`UPDATE assisted_sales_saved_views
+            SET owner_user_id=$2,owner_membership_episode_id=$3,updated_at=now()
+            WHERE id=$1 AND organization_id=$4 AND is_active=TRUE AND owner_membership_episode_id=$5
+            RETURNING public_ref,organization_id,owner_user_id,owner_membership_episode_id,updated_at`,
+            [view.id,target.user_id,target.membership_episode_id,view.organization_id,expectedOwnerEpisodeId])).rows[0];
+          if(!updated)throw fail('SAVED_VIEW_OWNER_CHANGED',409);
+          const audit={previousOwnerUserId:String(view.owner_user_id),previousOwnerMembershipEpisodeId:String(view.owner_membership_episode_id),newOwnerUserId:String(target.user_id),newOwnerMembershipEpisodeId:String(target.membership_episode_id),reason};
+          const event=(await c.query(`INSERT INTO assisted_sales_saved_view_events(view_id,organization_id,actor_user_id,actor_membership_episode_id,event_kind,event_detail)
+            VALUES($1,$2,$3,$4,'VIEW_OWNERSHIP_TRANSFERRED',$5::jsonb) RETURNING id,created_at`,[view.id,view.organization_id,a.user_id,s.membership_id,JSON.stringify(audit)])).rows[0];
+          return {status:200,payload:{ok:true,viewRef:updated.public_ref,previousOwner:{userId:String(view.owner_user_id),membershipEpisodeId:String(view.owner_membership_episode_id)},owner:{userId:String(updated.owner_user_id),membershipEpisodeId:String(updated.owner_membership_episode_id)},transferredAt:event.created_at}};
+        });
       } else if(method==='POST'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)/deactivate$`)))){
         const a=await actor(c,req),view=(await c.query('SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 FOR UPDATE',[m[1]])).rows[0];
         if(!view)throw fail('SAVED_VIEW_NOT_FOUND',404);
         if(Object.keys(body).length)throw fail('INVALID_SAVED_VIEW_DEACTIVATION',400);
         const needed=view.visibility==='ORGANIZATION'?'sales.view.manage':'sales.case.read',s=await staff(c,req,view.organization_id,needed);
-        if(view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(a.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        if(view.visibility==='PRIVATE'&&(String(view.owner_user_id)!==String(a.user_id)||String(view.owner_membership_episode_id)!==String(s.membership_id)))throw fail('SAVED_VIEW_NOT_FOUND',404);
         result=await mutate(c,a,req,'SAVED_VIEW_DEACTIVATE',body,async()=>{
           if(!view.is_active)return {status:200,payload:{ok:true,viewRef:m[1],status:'INACTIVE',alreadyInactive:true}};
           await c.query('UPDATE assisted_sales_saved_views SET is_active=FALSE,updated_at=now() WHERE id=$1 AND is_active=TRUE',[view.id]);
@@ -338,12 +373,12 @@ function createAssistedSalesSlice2({ pool, readBody, send }) {
         const a=await actor(c,req),view=(await c.query('SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1',[m[1]])).rows[0];
         if(!view)throw fail('SAVED_VIEW_NOT_FOUND',404);
         const needed=view.visibility==='ORGANIZATION'?'sales.view.manage':'sales.case.read',s=await staff(c,req,view.organization_id,needed);
-        if(view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(a.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        if(view.visibility==='PRIVATE'&&(String(view.owner_user_id)!==String(a.user_id)||String(view.owner_membership_episode_id)!==String(s.membership_id)))throw fail('SAVED_VIEW_NOT_FOUND',404);
         const events=(await c.query(`SELECT event_kind,event_detail,created_at FROM assisted_sales_saved_view_events WHERE view_id=$1 AND organization_id=$2 ORDER BY created_at,id`,[view.id,s.organization_id])).rows;
         result={status:200,payload:{ok:true,viewRef:view.public_ref,events}};
-      } else if(method==='GET'&&path===`${BASE}/views`){const s=await selectedStaff(c,req,'sales.case.read');const rows=(await c.query(`SELECT public_ref,visibility,display_name,filter_config,sort_key,group_key,created_at FROM assisted_sales_saved_views WHERE organization_id=$1 AND is_active=TRUE AND (visibility='ORGANIZATION' OR owner_user_id=$2) ORDER BY created_at DESC LIMIT 100`,[s.organization_id,s.user_id])).rows;result={status:200,payload:{ok:true,views:rows}};
+      } else if(method==='GET'&&path===`${BASE}/views`){const s=await selectedStaff(c,req,'sales.case.read');const rows=(await c.query(`SELECT public_ref,visibility,display_name,filter_config,sort_key,group_key,created_at FROM assisted_sales_saved_views WHERE organization_id=$1 AND is_active=TRUE AND (visibility='ORGANIZATION' OR (owner_user_id=$2 AND owner_membership_episode_id=$3)) ORDER BY created_at DESC LIMIT 100`,[s.organization_id,s.user_id,s.membership_id])).rows;result={status:200,payload:{ok:true,views:rows}};
       } else if(method==='GET'&&(m=path.match(new RegExp(`^${BASE}/views/([^/]+)/run$`))||path.match(new RegExp(`^${BASE}/views/([^/]+)$`)))){
-        const s=await selectedStaff(c,req,'sales.case.read'),view=(await c.query(`SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 AND organization_id=$2 AND is_active=TRUE`,[m[1],s.organization_id])).rows[0];if(!view||view.visibility==='PRIVATE'&&String(view.owner_user_id)!==String(s.user_id))throw fail('SAVED_VIEW_NOT_FOUND',404);
+        const s=await selectedStaff(c,req,'sales.case.read'),view=(await c.query(`SELECT * FROM assisted_sales_saved_views WHERE public_ref=$1 AND organization_id=$2 AND is_active=TRUE`,[m[1],s.organization_id])).rows[0];if(!view||view.visibility==='PRIVATE'&&(String(view.owner_user_id)!==String(s.user_id)||String(view.owner_membership_episode_id)!==String(s.membership_id)))throw fail('SAVED_VIEW_NOT_FOUND',404);
         if(path.endsWith('/run')){
           const f=view.filter_config||{},vals=[s.organization_id],pred=['c.organization_id=$1'];const bind=v=>{vals.push(v);return `$${vals.length}`;};
           if(f.stageKey)pred.push(`st.stage_key=${bind(f.stageKey)}`);if(f.sourceKey)pred.push(`c.source_key_snapshot=${bind(f.sourceKey)}`);if(f.lossReasonKey)pred.push(`c.loss_reason_key_snapshot=${bind(f.lossReasonKey)}`);if(f.outcome)pred.push(`st.outcome=${bind(String(f.outcome).toUpperCase())}`);if(f.createdFrom)pred.push(`c.created_at>=${bind(f.createdFrom)}::timestamptz`);if(f.createdTo)pred.push(`c.created_at<${bind(f.createdTo)}::timestamptz`);if(f.assignedToMe)pred.push(`a.membership_episode_id=${bind(s.membership_id)}`);

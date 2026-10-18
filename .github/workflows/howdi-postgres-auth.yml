@@ -122,6 +122,11 @@ jobs:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
         run: node backend/tests/assisted-sales-slice3-1-real.cjs
 
+      - name: Assisted sales Slice 3.2 saved-view ownership transfer
+        env:
+          DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test
+        run: node backend/tests/assisted-sales-slice3-2-real.cjs
+
       - name: Forward Subject Relationship Approval Foundation
         env:
           DATABASE_URL: postgresql://howdi_test:howdi_test_only@127.0.0.1:5432/howdi_test

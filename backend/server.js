@@ -21458,6 +21458,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const learnV8 = require("./learn-v8.cjs").createLearnV8({
       pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: v8CustomerSupport.notify,
       auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet, personalScope,
+      commercialGuard: (req,res,url) => learnCommercial.guard(req,res,url),
     });
     // My HOWDI (./me-v8.cjs, reused byte-for-byte from c967dd1). Only profile, family and size are routed (see the gate);
     // deletion, export and rewards answer 404 ME_FEATURE_DISABLED and /api/admin/v8/reviews/* is not routed.
@@ -21485,7 +21486,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const { createLinkService } = require("./auth/link-service.cjs");
     const { createRecoveryService } = require("./auth/recovery-service.cjs");
     const recoveryService = createRecoveryService({ pool, hashPassword });
-    const learnCommercial = require('./learn-commercial.cjs').createLearnCommercial({ pool, readBody: getBody, send: sendJSON });
+    const learnCommercial = require('./learn-commercial.cjs').createLearnCommercial({ pool, readBody: getBody, send: sendJSON, resolveUser: getSessionUserFromRequest });
     const contextService = createContextService({ pool });
     const googleVerifier = createGoogleOidcVerifier({ jwksUrl: process.env.HOWDI_GOOGLE_JWKS_URL, audience: process.env.HOWDI_GOOGLE_CLIENT_ID });
     const linkService = createLinkService({ pool, verifier: googleVerifier });
@@ -21570,6 +21571,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           }
 
           if (await learnCommercial.handle(req, res, url)) return;
+          if (url.pathname.startsWith('/api/learning/') && await learnCommercial.guard(req, res, url)) return;
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
@@ -44786,6 +44788,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(suppliedUserId!==userId)return sendJSON(res,403,{status:"error",message:"You can only submit your own evidence"});
                 const courseId=clean(body.course_id??body.courseId);
                 const lessonId=clean(body.lesson_id??body.lessonId);
+                if(await learnCommercial.guard(req,res,{pathname:`/api/learning/course/${courseId}/progress`,searchParams:new URLSearchParams()}))return;
                 if(!Number.isInteger(userId)||userId<=0||!courseId||!lessonId)return sendJSON(res,400,{status:"error",message:"Learner, course and lesson are required"});
                 const enrollment=(await pool.query(`SELECT id FROM user_course_enrollments WHERE user_id=$1 AND course_id=$2::uuid LIMIT 1`,[userId,courseId])).rows[0];
                 if(!enrollment)return sendJSON(res,403,{status:"error",message:"Course is not in My Learning"});
@@ -44826,6 +44829,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const suppliedUserId=Number(body.user_id??body.userId??userId);
                 if(suppliedUserId!==userId)return sendJSON(res,403,{status:"error",message:"You can only submit your own evidence"});
                 const courseId=clean(body.course_id??body.courseId);
+                if(await learnCommercial.guard(req,res,{pathname:`/api/learning/course/${courseId}/progress`,searchParams:new URLSearchParams()}))return;
                 const projectId=clean(body.project_id??body.projectId);
                 if(!Number.isInteger(userId)||userId<=0||!courseId||!projectId)return sendJSON(res,400,{status:"error",message:"Learner, course and project are required"});
                 const enrollment=(await pool.query(`SELECT id,progress FROM user_course_enrollments WHERE user_id=$1 AND course_id=$2::uuid LIMIT 1`,[userId,courseId])).rows[0];

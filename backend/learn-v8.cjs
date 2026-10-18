@@ -181,6 +181,7 @@ function createLearnV8(deps) {
       if (m[2] === 'complete' && req.method === 'POST') {
         if (!(await requirePersonal(req, uid, res))) return true;
         if (!st.enrolled) { fail(res, 403, 'ENROLL_REQUIRED', 'Join the course to track progress.'); return true; }
+        if(deps.commercialGuard && await deps.commercialGuard(req,res,url))return true;
         await pool.query(`INSERT INTO learning_lesson_progress(user_id,course_id,lesson_id,status,first_opened_at,last_opened_at,completed_at) VALUES($1,$2,$3,'COMPLETED',NOW(),NOW(),NOW()) ON CONFLICT(user_id,lesson_id) DO UPDATE SET status='COMPLETED', completed_at=COALESCE(learning_lesson_progress.completed_at,NOW()), updated_at=NOW()`, [uid, c.id, l.id]);
         const after = await stateOf(uid, c.id, ls.length); let cert = null; let fresh = false;
         const finished = after.done.length >= ls.length && ls.length > 0;

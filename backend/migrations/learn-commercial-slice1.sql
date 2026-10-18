@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS learn_lc_components (
 CREATE TABLE IF NOT EXISTS learn_lc_evidence (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), component_id UUID NOT NULL REFERENCES learn_lc_components(id),
  source_ref TEXT NOT NULL UNIQUE, units BIGINT NOT NULL CHECK(units>0), admin_ref TEXT NOT NULL,
+ disposition TEXT NOT NULL DEFAULT 'DELIVERED' CHECK(disposition IN('DELIVERED','UNRESOLVED_ACTIVITY')),
  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS learn_lc_episodes (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), component_id UUID NOT NULL UNIQUE REFERENCES learn_lc_components(id), starts_at TIMESTAMPTZ NOT NULL DEFAULT now());

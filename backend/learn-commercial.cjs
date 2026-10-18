@@ -26,7 +26,7 @@ async function assertLegacyAccess(db,userId,courseId){
   const ent=(await db.query('SELECT purchase_id FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2',[userId,courseId])).rows[0];
   if(ent?.purchase_id)await assertLegacyActivation(db,ent.purchase_id);
 }
-function createLearnCommercial({pool,readBody,send}) {
+function createLearnCommercial({pool,readBody,send,resolveUser}) {
   async function actor(c,req) {
     const m=String(req.headers.authorization||'').match(/^Bearer (.+)$/);
     need(m,'SESSION_REQUIRED',401);
@@ -47,7 +47,7 @@ function createLearnCommercial({pool,readBody,send}) {
     need(row,'NOT_FOUND',404); return row;
   }
   async function state(c,r) {
-    const evidence=(await c.query('SELECT id,source_ref,units FROM learn_lc_evidence WHERE component_id=$1 ORDER BY source_ref',[r.id])).rows;
+    const evidence=(await c.query('SELECT id,source_ref,units,disposition FROM learn_lc_evidence WHERE component_id=$1 ORDER BY source_ref',[r.id])).rows;
     const ended=!!(await c.query("SELECT 1 FROM learn_lc_events WHERE component_id=$1 AND kind='APPLIED'",[r.id])).rowCount;
     return {evidence,ended};
   }
@@ -58,6 +58,7 @@ function createLearnCommercial({pool,readBody,send}) {
   }
   async function validate(c,r) {
     policy(r); const s=await state(c,r); need(!s.ended,'COMPONENT_ALREADY_ADJUSTED');
+    need(!s.evidence.some(e=>e.disposition==='UNRESOLVED_ACTIVITY'),'DELIVERY_EVIDENCE_UNRESOLVED');
     // No elapsed-time heuristic. Slice 1 supports entirely unused components only.
     need(s.evidence.length===0,'COMPONENT_CONSUMED');
     const legacy=(await c.query('SELECT * FROM learning_course_purchases WHERE id=$1 FOR UPDATE',[r.legacy_purchase_id])).rows[0];
@@ -225,6 +226,37 @@ function createLearnCommercial({pool,readBody,send}) {
     }catch(e){if(inTx)await c.query('ROLLBACK');if(!e.status && ['23514','23505','23503','23502'].includes(e.code)){e.status=409;e.code='COMMERCIAL_CONSTRAINT_CONFLICT';}if(!e.status && ['22P02','22003'].includes(e.code)){e.status=400;e.code='INVALID_INPUT';}if(!e.status && ['40001','40P01'].includes(e.code)){e.status=409;e.code='RETRY_REQUIRED';}if(!e.status)console.error('LEARN_COMMERCIAL_INTERNAL',e.code||'ERROR',String(e.stack||'').split('\n').slice(1,3).join('\n'));send(res,e.status||503,{ok:false,code:e.status?e.code:'COMMERCIAL_UNAVAILABLE'});}
     finally{c.release();}return true;
   }
-  return {handle};
+  // Existing enrollment rows are historical and deliberately remain present.
+  // Fence only explicitly mapped course access; unmapped courses retain their
+  // original handlers. A mapped legacy write holds the same funding/component
+  // locks until its result is known, so cancellation cannot race past it.
+  async function guard(req,res,url){
+    let course=url.pathname.match(/^\/api\/learning\/course\/([0-9a-f-]{36})\/(?:player|journey|progress|lesson\/[^/]+\/(?:open|complete))\/?$/i)?.[1];
+    if(!course && /^\/api\/learning\/practice-proof(?:\/\d+)?\/?$/.test(url.pathname))course=url.searchParams.get('course_id');
+    const v8=url.pathname.match(/^\/api\/v8\/learn\/lessons\/(LSN-[0-9A-F]{12})\/complete$/);
+    if(v8 && (await pool.query("SELECT to_regclass('learn_lc_legacy_links') AS t")).rows[0].t)course=(await pool.query(`SELECT m.course_id FROM howdi_v8_refs2 r JOIN learning_course_lessons l ON l.id=r.entity_key::uuid JOIN learning_course_modules m ON m.id=l.module_id WHERE r.public_code=$1 AND r.entity_type='LLSN'`,[v8[1]])).rows[0]?.course_id;
+    if(!course || !/^[0-9a-f-]{36}$/i.test(course))return false;
+    if(!(await pool.query("SELECT to_regclass('learn_lc_legacy_links') AS t")).rows[0].t)return false;
+    const u=await resolveUser(req);if(!u)return false;
+    const rows=(await pool.query(`SELECT c.id,f.transaction_id FROM learn_lc_components c JOIN learn_lc_beneficiaries b ON b.id=c.beneficiary_id
+      JOIN learn_lc_funding f ON f.component_id=c.id WHERE b.learner_id=$1 AND c.course_id=$2 ORDER BY c.id`,[u.id,course])).rows;if(!rows.length)return false;
+    const c=await pool.connect();
+    try{
+      await c.query('BEGIN');
+      for(const tx of [...new Set(rows.map(r=>r.transaction_id))].sort((a,b)=>BigInt(a)<BigInt(b)?-1:1))await c.query('SELECT id FROM payment_transactions WHERE id=$1 FOR UPDATE',[tx]);
+      await c.query('SELECT id FROM learn_lc_components WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[rows.map(r=>r.id)]);
+      const live=(await c.query(`SELECT c.id FROM learn_lc_components c WHERE c.id=ANY($1::uuid[]) AND NOT EXISTS(SELECT 1 FROM learn_lc_events e WHERE e.component_id=c.id AND e.kind='APPLIED')`,[rows.map(r=>r.id)])).rows;
+      const subscription=!!(await c.query(`SELECT 1 FROM learning_access_subscriptions s JOIN learning_access_plan_courses pc ON pc.plan_id=s.plan_id
+        WHERE s.user_id=$1 AND pc.course_id=$2 AND s.status='ACTIVE' AND s.starts_at<=now() AND (s.ends_at IS NULL OR s.ends_at>now())`,[u.id,course])).rowCount;
+      if(!live.length&&!subscription){await c.query('ROLLBACK');send(res,403,{status:'error',code:'COMMERCIAL_ACCESS_ENDED',message:'This purchase no longer grants course access.'});return true;}
+      // Persist an uncertainty marker BEFORE a legacy write. It is not billed
+      // consumption. Even a crash between its separate legacy writes must fail
+      // closed for unused valuation until the delivery mapping is reviewed.
+      if(req.method!=='GET')for(const r of live)await c.query(`INSERT INTO learn_lc_evidence(component_id,source_ref,units,admin_ref,disposition)
+        VALUES($1,$2,1,$3,'UNRESOLVED_ACTIVITY') ON CONFLICT(source_ref) DO NOTHING`,[r.id,`legacy-write-attempt:${r.id}`,`RUNTIME_USER:${u.id}`]);
+      await c.query('COMMIT');return false;
+    }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+  }
+  return {handle,guard};
 }
 module.exports={createLearnCommercial,allocate,assertLegacyActivation,assertLegacyAccess};

@@ -21481,6 +21481,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const authAdapterFactory = require("./auth/http-adapter.cjs");
     const { ensureAuthSchema } = require("./auth/auth-schema.cjs");
     const { ensureOrganizationSchema } = require("./identity/organization-schema.cjs");
+    const subjectFoundationFactory = require("./identity/subject-foundation.cjs");
     const { createContextService } = require("./identity/context-service.cjs");
     const { createGoogleOidcVerifier } = require("./auth/google-verifier.cjs");
     const { createLinkService } = require("./auth/link-service.cjs");
@@ -21491,14 +21492,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const contextService = createContextService({ pool });
     const googleVerifier = createGoogleOidcVerifier({ jwksUrl: process.env.HOWDI_GOOGLE_JWKS_URL, audience: process.env.HOWDI_GOOGLE_CLIENT_ID });
     const linkService = createLinkService({ pool, verifier: googleVerifier });
-    const authHttpAdapter = authAdapterFactory.createAuthHttpAdapter({
-      authContext: authAdapterFactory.createAuthContext({
+    const runtimeAuthContext = authAdapterFactory.createAuthContext({
       sessionRepository: { findActive: async token => (await pool.query("SELECT id,user_id AS \"userId\" FROM user_sessions WHERE session_token=$1 AND is_active=TRUE AND expires_at>NOW()", [token])).rows[0] || null },
         accountRepository: { find: async id => (await pool.query("SELECT id,is_active AS \"isActive\",account_status AS \"accountStatus\" FROM users WHERE id=$1", [id])).rows[0] || null }
-      }),
+      });
+    const authHttpAdapter = authAdapterFactory.createAuthHttpAdapter({
+      authContext: runtimeAuthContext,
       authService: { revoke: async sessionId => { await pool.query("UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='LOGOUT' WHERE id=$1", [sessionId]); }, link: linkService.link }, recoveryService, contextService,
       send: sendJSON, readBody: getBody
     });
+    const subjectFoundation = subjectFoundationFactory.createSubjectFoundation({ pool, authContext: runtimeAuthContext, send: sendJSON, readBody: getBody });
 
     // SERVER
     // =====================================================
@@ -21545,6 +21548,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             requestURL(req);
 
           if (await authHttpAdapter(req, res, url)) return;
+          if (await subjectFoundation.handle(req, res, url)) return;
 
           // K5E: session-derived actor + private/guest gating for every /api/connect request.
           if (await k5eConnectGuard(req, res, url)) return;
@@ -57274,6 +57278,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await initializeDatabase();
         await ensureAuthSchema(pool);
         await ensureOrganizationSchema(pool);
+        await subjectFoundationFactory.ensureSubjectFoundationSchema(pool);
         await ensureCriticalPortalTables();
         await initializeWorksLiveTables();
         await ensureHPayTables();

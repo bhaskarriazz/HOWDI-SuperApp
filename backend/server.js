@@ -51032,10 +51032,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const result=await pool.query(`
                 UPDATE support_tickets
                 SET status=$1,updated_at=NOW(),
-                    resolved_at=CASE WHEN $1 IN ('RESOLVED','CLOSED') THEN COALESCE(resolved_at,NOW()) ELSE resolved_at END
+                    resolved_at=CASE WHEN $4 THEN COALESCE(resolved_at,NOW()) ELSE resolved_at END
                 WHERE id=$2 AND user_id=$3
                 RETURNING id,ticket_number,user_id,category_id,subject,description,status,priority,created_at,updated_at,resolved_at
-              `,[status,ticketId,userId]);
+              `,[status,ticketId,userId,["RESOLVED","CLOSED"].includes(status)]);
 
               if(!result.rows.length){
                 return sendJSON(res,404,{status:"error",message:"Support ticket not found"});

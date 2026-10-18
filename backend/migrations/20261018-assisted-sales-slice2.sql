@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS assisted_sales_stage_transitions (
   FOREIGN KEY(pipeline_id,from_stage_id) REFERENCES assisted_sales_pipeline_stages(pipeline_id,id) ON DELETE RESTRICT,
   FOREIGN KEY(pipeline_id,to_stage_id) REFERENCES assisted_sales_pipeline_stages(pipeline_id,id) ON DELETE RESTRICT
 );
+-- The composite event FK below needs this referenced key before it is added.
+CREATE UNIQUE INDEX IF NOT EXISTS assisted_sales_cases_org_id_idx ON assisted_sales_cases(organization_id,id);
 CREATE TABLE IF NOT EXISTS assisted_sales_case_stage_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id UUID NOT NULL REFERENCES assisted_sales_cases(id) ON DELETE RESTRICT,

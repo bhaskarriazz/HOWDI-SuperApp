@@ -309,7 +309,7 @@ async function startServer() {
       (SELECT count(*)::int FROM support_ticket_messages WHERE ticket_id=$1 AND user_id=$2) AS message_count
   `, [persisted.id, a.id]);
   assert.equal(afterReapply.rows[0].ticket_count, 1, 'SUPPORT_BOOTSTRAP_REAPPLY_LOST_TICKET');
-  assert.equal(afterReapply.rows[0].message_count, 1, 'SUPPORT_BOOTSTRAP_REAPPLY_LOST_MESSAGE');
+  assert.equal(afterReapply.rows[0].message_count, 2, 'SUPPORT_BOOTSTRAP_REAPPLY_LOST_MESSAGES');
 
   const expired = await account('Expired', { expired: true });
   const revoked = await account('Revoked', { sessionActive: false });

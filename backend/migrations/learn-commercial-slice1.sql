@@ -2,7 +2,7 @@
 BEGIN;
 CREATE TABLE IF NOT EXISTS learn_lc_purchases (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), ref TEXT NOT NULL UNIQUE DEFAULT ('LCP-'||encode(gen_random_bytes(12),'hex')), purchaser_id BIGINT NOT NULL REFERENCES users(id), currency TEXT NOT NULL CHECK(currency='INR'),
- total BIGINT NOT NULL CHECK(total>=0), policy JSONB NOT NULL, operator_ref TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ total BIGINT NOT NULL CHECK(total>=0), policy JSONB NOT NULL, operator_ref TEXT NOT NULL, purchaser_adult_evidence TEXT NOT NULL CHECK(length(purchaser_adult_evidence)>0), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS learn_lc_items (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), purchase_id UUID NOT NULL REFERENCES learn_lc_purchases(id), ordinal INT NOT NULL CHECK(ordinal>=0),
  gross BIGINT NOT NULL CHECK(gross>=0), discount BIGINT NOT NULL CHECK(discount>=0 AND discount<=gross), tax BIGINT NOT NULL CHECK(tax>=0),
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS learn_lc_legacy_links (
  mapping_evidence TEXT NOT NULL CHECK(length(mapping_evidence)>0));
 CREATE TABLE IF NOT EXISTS learn_lc_funding (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), component_id UUID NOT NULL UNIQUE REFERENCES learn_lc_components(id),
- transaction_id BIGINT NOT NULL REFERENCES payment_transactions(id), payer_id BIGINT NOT NULL REFERENCES users(id), amount BIGINT NOT NULL CHECK(amount>=0));
+ transaction_id BIGINT NOT NULL REFERENCES payment_transactions(id), payer_id BIGINT NOT NULL REFERENCES users(id), payer_adult_evidence TEXT NOT NULL CHECK(length(payer_adult_evidence)>0), amount BIGINT NOT NULL CHECK(amount>=0));
 CREATE TABLE IF NOT EXISTS learn_lc_adjustments (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), ref TEXT NOT NULL UNIQUE DEFAULT ('LCA-'||encode(gen_random_bytes(12),'hex')), purchase_id UUID NOT NULL REFERENCES learn_lc_purchases(id), requester_id BIGINT NOT NULL REFERENCES users(id),
  component_id UUID NOT NULL REFERENCES learn_lc_components(id), operation TEXT NOT NULL CHECK(operation='CANCEL_UNUSED'), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
@@ -50,6 +50,36 @@ CREATE TABLE IF NOT EXISTS learn_lc_idempotency (
 CREATE INDEX IF NOT EXISTS learn_lc_component_learner ON learn_lc_beneficiaries(learner_id);
 CREATE INDEX IF NOT EXISTS learn_lc_funding_tx ON learn_lc_funding(transaction_id);
 CREATE INDEX IF NOT EXISTS learn_lc_links_purchase ON learn_lc_legacy_links(legacy_purchase_id);
+-- Cross-path caps: legacy refund writers cannot reserve funds already promised
+-- by a commercial adjustment. These triggers are inert for unmapped payments.
+CREATE OR REPLACE FUNCTION learn_lc_funding_cap() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE paid NUMERIC; allocated NUMERIC; BEGIN
+ SELECT round(amount*100) INTO paid FROM payment_transactions WHERE id=NEW.transaction_id FOR UPDATE;
+ SELECT COALESCE(sum(amount),0) INTO allocated FROM learn_lc_funding WHERE transaction_id=NEW.transaction_id;
+ IF paid IS NULL OR allocated+NEW.amount>paid THEN RAISE EXCEPTION 'LEARN_FUNDING_CAP' USING ERRCODE='23514'; END IF;
+ RETURN NEW; END $$;
+CREATE OR REPLACE FUNCTION learn_lc_obligation_cap() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE tx BIGINT; cap BIGINT; paid NUMERIC; used NUMERIC; legacy NUMERIC; component_used NUMERIC; BEGIN
+ SELECT transaction_id,amount INTO tx,cap FROM learn_lc_funding WHERE id=NEW.funding_id;
+ SELECT round(amount*100) INTO paid FROM payment_transactions WHERE id=tx FOR UPDATE;
+ SELECT COALESCE(sum(l.amount),0) INTO used FROM learn_lc_ledger l JOIN learn_lc_funding f ON f.id=l.funding_id WHERE f.transaction_id=tx;
+ SELECT COALESCE(sum(amount),0) INTO component_used FROM learn_lc_ledger WHERE funding_id=NEW.funding_id;
+ SELECT COALESCE(sum(round(amount*100)),0) INTO legacy FROM payment_refunds WHERE transaction_id=tx AND status IN('REQUESTED','APPROVED','PROCESSED');
+ IF paid IS NULL OR used+legacy+NEW.amount>paid OR component_used+NEW.amount>cap THEN RAISE EXCEPTION 'LEARN_REFUND_CAP' USING ERRCODE='23514'; END IF;
+ RETURN NEW; END $$;
+CREATE OR REPLACE FUNCTION learn_lc_legacy_refund_cap() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE paid NUMERIC; used NUMERIC; reserved NUMERIC; BEGIN
+ IF NEW.status NOT IN('REQUESTED','APPROVED','PROCESSED') OR NOT EXISTS(SELECT 1 FROM learn_lc_funding WHERE transaction_id=NEW.transaction_id) THEN RETURN NEW; END IF;
+ SELECT round(amount*100) INTO paid FROM payment_transactions WHERE id=NEW.transaction_id FOR UPDATE;
+ SELECT COALESCE(sum(l.amount),0) INTO used FROM learn_lc_ledger l JOIN learn_lc_funding f ON f.id=l.funding_id WHERE f.transaction_id=NEW.transaction_id;
+ SELECT COALESCE(sum(round(amount*100)),0) INTO reserved FROM payment_refunds WHERE transaction_id=NEW.transaction_id AND id<>NEW.id AND status IN('REQUESTED','APPROVED','PROCESSED');
+ IF used+reserved+round(NEW.amount*100)>paid THEN RAISE EXCEPTION 'LEARN_REFUND_CAP' USING ERRCODE='23514'; END IF;
+ RETURN NEW; END $$;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='learn_lc_funding_cap') THEN CREATE TRIGGER learn_lc_funding_cap BEFORE INSERT ON learn_lc_funding FOR EACH ROW EXECUTE FUNCTION learn_lc_funding_cap(); END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='learn_lc_obligation_cap') THEN CREATE TRIGGER learn_lc_obligation_cap BEFORE INSERT ON learn_lc_ledger FOR EACH ROW EXECUTE FUNCTION learn_lc_obligation_cap(); END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='learn_lc_legacy_refund_cap') THEN CREATE TRIGGER learn_lc_legacy_refund_cap BEFORE INSERT OR UPDATE ON payment_refunds FOR EACH ROW EXECUTE FUNCTION learn_lc_legacy_refund_cap(); END IF;
+END $$;
 CREATE OR REPLACE FUNCTION learn_lc_immutable() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
  RAISE EXCEPTION 'LEARN_COMMERCIAL_IMMUTABLE' USING ERRCODE='23514'; END $$;
 DO $$ DECLARE t TEXT; BEGIN

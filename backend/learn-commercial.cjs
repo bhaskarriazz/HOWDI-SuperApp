@@ -94,6 +94,7 @@ function createLearnCommercial({pool,readBody,send}) {
   async function importPurchase(c,b,adminId) {
     need(b.policy?.approved_ref && b.policy?.tax_policy_ref && b.policy?.tax_treatment==='REFUND_ORIGINAL_ALLOCATION' && b.policy?.unused_rule==='FULL_UNUSED_VALUE','POLICY_CONFIGURATION_REQUIRED');
     need(b.currency==='INR' && Array.isArray(b.items) && b.items.length>0,'INVALID_IMPORT',400);
+    need(b.purchaser_adult_evidence,'AUTHORITY_UNRESOLVED');
     const purchaser=(await c.query("SELECT id FROM users WHERE id=$1 AND is_active AND account_status='ACTIVE'",[b.purchaser_id])).rows[0];need(purchaser,'AUTHORITY_UNRESOLVED');
     const prepared=[],legacyIds=new Set();let total=0n;
     // Lock all funding records in the same order across imports and acceptances.
@@ -105,7 +106,7 @@ function createLearnCommercial({pool,readBody,send}) {
       const gs=allocate(String(g),item.beneficiaries.map(x=>x.weight)),ds=allocate(String(d),item.beneficiaries.map(x=>x.weight)),ts=allocate(String(t),item.beneficiaries.map(x=>x.weight));
       const ben=[];
       for(let n=0;n<item.beneficiaries.length;n++){
-        const x=item.beneficiaries[n];need(x.adult_evidence && x.mapping_evidence && x.delivery_baseline_ref && x.guardian_required===false,'AUTHORITY_UNRESOLVED');
+        const x=item.beneficiaries[n];need(x.adult_evidence && x.payer_adult_evidence && x.mapping_evidence && x.delivery_baseline_ref && x.guardian_required===false,'AUTHORITY_UNRESOLVED');
         need(Array.isArray(x.components)&&x.components.length>0,'INVALID_ALLOCATION',400);
         const legacy=(await c.query('SELECT * FROM learning_course_purchases WHERE id=$1 FOR UPDATE',[x.legacy_purchase_id])).rows[0];
         need(legacy && String(legacy.user_id)===String(x.learner_id) && String(legacy.payment_transaction_id)===String(x.transaction_id) && legacy.payment_status==='PAID' && legacy.purchase_status==='ACTIVE','LEGACY_MAPPING_UNRESOLVED');
@@ -123,7 +124,7 @@ function createLearnCommercial({pool,readBody,send}) {
       }
       prepared.push({item,ben});total+=g-d+t;
     }
-    const p=(await c.query('INSERT INTO learn_lc_purchases(purchaser_id,currency,total,policy,operator_ref) VALUES($1,$2,$3,$4,$5) RETURNING *',[b.purchaser_id,b.currency,String(total),b.policy,String(adminId)])).rows[0];
+    const p=(await c.query('INSERT INTO learn_lc_purchases(purchaser_id,currency,total,policy,operator_ref,purchaser_adult_evidence) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[b.purchaser_id,b.currency,String(total),b.policy,String(adminId),b.purchaser_adult_evidence])).rows[0];
     const refs=[];
     for(let i=0;i<prepared.length;i++){
       const {item,ben}=prepared[i];const it=(await c.query('INSERT INTO learn_lc_items(purchase_id,ordinal,gross,discount,tax) VALUES($1,$2,$3,$4,$5) RETURNING id',[p.id,i,item.gross,item.discount,item.tax])).rows[0];
@@ -133,7 +134,7 @@ function createLearnCommercial({pool,readBody,send}) {
           const cc=x.components[j];const comp=(await c.query('INSERT INTO learn_lc_components(beneficiary_id,course_id,period,ordinal,units,gross,discount,tax) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[ba.id,legacy.course_id,cc.period,j,cc.units,cg[j],cd[j],ct[j]])).rows[0];
           await c.query('INSERT INTO learn_lc_episodes(component_id) VALUES($1)',[comp.id]);
           await c.query('INSERT INTO learn_lc_legacy_links(component_id,legacy_purchase_id,mapping_evidence) VALUES($1,$2,$3)',[comp.id,legacy.id,JSON.stringify({mapping:x.mapping_evidence,deliveryBaseline:x.delivery_baseline_ref})]);
-          await c.query('INSERT INTO learn_lc_funding(component_id,transaction_id,payer_id,amount) VALUES($1,$2,$3,$4)',[comp.id,x.transaction_id,x.payer_id,String(BigInt(cg[j])-BigInt(cd[j])+BigInt(ct[j]))]);
+          await c.query('INSERT INTO learn_lc_funding(component_id,transaction_id,payer_id,payer_adult_evidence,amount) VALUES($1,$2,$3,$4,$5)',[comp.id,x.transaction_id,x.payer_id,x.payer_adult_evidence,String(BigInt(cg[j])-BigInt(cd[j])+BigInt(ct[j]))]);
           // Existing delivery must be explicitly reconciled by the operator. It is never inferred from time.
           if(cc.delivered_units && money(cc.delivered_units)>0n){need(money(cc.delivered_units)<=money(cc.units),'DELIVERY_EXCEEDS_COMPONENT');await c.query('INSERT INTO learn_lc_evidence(component_id,source_ref,units,admin_ref) VALUES($1,$2,$3,$4)',[comp.id,`${x.delivery_baseline_ref}:${j}`,cc.delivered_units,String(adminId)]);}
           refs.push(comp.ref);
@@ -221,7 +222,7 @@ function createLearnCommercial({pool,readBody,send}) {
       }
       const response={ok:true,...result};if(req.method==='POST'&&a.id)await c.query('INSERT INTO learn_lc_idempotency(actor_id,operation,key,fingerprint,response,status) VALUES($1,$2,$3,$4,$5,$6)',[a.id,op,key,fp,response,status]);
       await c.query('COMMIT');inTx=false;send(res,status,response);
-    }catch(e){if(inTx)await c.query('ROLLBACK');if(!e.status)console.error('LEARN_COMMERCIAL_INTERNAL',e.code||'ERROR',String(e.stack||'').split('\n').slice(1,3).join('\n'));send(res,e.status||503,{ok:false,code:e.status?e.code:'COMMERCIAL_UNAVAILABLE'});}
+    }catch(e){if(inTx)await c.query('ROLLBACK');if(!e.status && ['23514','23505','23503','23502'].includes(e.code)){e.status=409;e.code='COMMERCIAL_CONSTRAINT_CONFLICT';}if(!e.status && ['22P02','22003'].includes(e.code)){e.status=400;e.code='INVALID_INPUT';}if(!e.status && ['40001','40P01'].includes(e.code)){e.status=409;e.code='RETRY_REQUIRED';}if(!e.status)console.error('LEARN_COMMERCIAL_INTERNAL',e.code||'ERROR',String(e.stack||'').split('\n').slice(1,3).join('\n'));send(res,e.status||503,{ok:false,code:e.status?e.code:'COMMERCIAL_UNAVAILABLE'});}
     finally{c.release();}return true;
   }
   return {handle};

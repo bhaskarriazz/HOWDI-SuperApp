@@ -8,6 +8,9 @@ const err = (code, status=409) => Object.assign(new Error(code), {code,status});
 const need = (ok, code, status) => { if (!ok) throw err(code,status); };
 const money = x => { need(typeof x==='string' && /^\d{1,15}$/.test(x),'INVALID_MINOR_UNITS',400); return BigInt(x); };
 const decimalMinor = x => { const m=String(x).match(/^(\d+)(?:\.(\d{1,2}))?$/); need(m,'INVALID_STORED_AMOUNT');return BigInt(m[1])*100n+BigInt((m[2]||'').padEnd(2,'0')); };
+const approvedPolicy=p=>p && typeof p.approved_ref==='string' && p.approved_ref.length>0 && typeof p.tax_policy_ref==='string' && p.tax_policy_ref.length>0
+  && p.tax_treatment==='REFUND_ORIGINAL_ALLOCATION' && p.unused_rule==='FULL_UNUSED_VALUE'
+  && Object.keys(p).every(k=>['approved_ref','tax_policy_ref','tax_treatment','unused_rule'].includes(k));
 function allocate(total, weights) {
   const t=money(String(total)), ws=weights.map(x=>money(String(x))), sum=ws.reduce((a,b)=>a+b,0n);
   need(ws.length>0 && sum>0n,'ALLOCATION_WEIGHTS_REQUIRED',400);
@@ -52,7 +55,7 @@ function createLearnCommercial({pool,readBody,send,resolveUser}) {
     return {evidence,ended};
   }
   function policy(r) {
-    need(r.policy?.approved_ref && r.policy?.tax_policy_ref && r.policy?.tax_treatment==='REFUND_ORIGINAL_ALLOCATION' && r.policy?.unused_rule==='FULL_UNUSED_VALUE','POLICY_CONFIGURATION_REQUIRED');
+    need(approvedPolicy(r.policy),'POLICY_CONFIGURATION_REQUIRED');
     need(r.adult_evidence,'AUTHORITY_UNRESOLVED');
     need(r.legacy_purchase_id && r.funding_id,'LEGACY_MAPPING_UNRESOLVED');
   }
@@ -93,7 +96,7 @@ function createLearnCommercial({pool,readBody,send,resolveUser}) {
   }
   // Trusted operator-only import. No customer can assert payer/adult/policy authority.
   async function importPurchase(c,b,adminId) {
-    need(b.policy?.approved_ref && b.policy?.tax_policy_ref && b.policy?.tax_treatment==='REFUND_ORIGINAL_ALLOCATION' && b.policy?.unused_rule==='FULL_UNUSED_VALUE','POLICY_CONFIGURATION_REQUIRED');
+    need(approvedPolicy(b.policy),'POLICY_CONFIGURATION_REQUIRED');
     need(b.currency==='INR' && Array.isArray(b.items) && b.items.length>0,'INVALID_IMPORT',400);
     need(b.purchaser_adult_evidence,'AUTHORITY_UNRESOLVED');
     const purchaser=(await c.query("SELECT id FROM users WHERE id=$1 AND is_active AND account_status='ACTIVE'",[b.purchaser_id])).rows[0];need(purchaser,'AUTHORITY_UNRESOLVED');

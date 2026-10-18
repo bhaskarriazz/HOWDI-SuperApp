@@ -9154,7 +9154,7 @@
       );
     }
 
-    async function createUserSession(userId, req) {
+    async function createUserSession(userId, req, db = pool) {
       const userAgent = String(req.headers["user-agent"] || "");
       const sessionToken = createSessionToken(userId);
       const configuredSessionHours = Number(process.env.USER_SESSION_HOURS || 720);
@@ -9162,7 +9162,7 @@
         ? Math.max(1, Math.min(2160, configuredSessionHours))
         : 720;
 
-      const result = await pool.query(
+      const result = await db.query(
         `
           INSERT INTO user_sessions
           (user_id, session_token, device_name, browser_name, ip_address, expires_at)
@@ -21486,7 +21486,31 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const { createGoogleOidcVerifier } = require("./auth/google-verifier.cjs");
     const { createLinkService } = require("./auth/link-service.cjs");
     const { createRecoveryService } = require("./auth/recovery-service.cjs");
+    const { createEmailAuthService } = require("./auth/email-auth-service.cjs");
+    const { createHttpEmailTransport } = require("./auth/email-transport.cjs");
     const recoveryService = createRecoveryService({ pool, hashPassword });
+    async function createEmailOtpIdentity(client, { email, fullName }) {
+      const accountType = (await client.query("SELECT id FROM account_types WHERE code='CUSTOMER' AND is_active=TRUE LIMIT 1")).rows[0];
+      if (!accountType) throw new Error('EMAIL_AUTH_CUSTOMER_ACCOUNT_TYPE_MISSING');
+      let howdiId = customerId();
+      while ((await client.query('SELECT 1 FROM users WHERE howdi_id=$1 LIMIT 1', [howdiId])).rowCount) howdiId = customerId();
+      const identityUuid = crypto.randomUUID();
+      const passwordHash = hashPassword(`email-otp-only:${crypto.randomBytes(32).toString('hex')}`);
+      const user = (await client.query(`INSERT INTO users(full_name,email,password_hash,howdi_id,identity_uuid,account_type_id,account_status,role,is_active)
+        VALUES($1,$2,$3,$4,$5,$6,'ACTIVE','customer',TRUE) RETURNING id,identity_uuid`, [fullName,email,passwordHash,howdiId,identityUuid,accountType.id])).rows[0];
+      const masterId = masterIdentityIdFromUserId(user.id);
+      const master = (await client.query(`INSERT INTO identity_master(master_id,identity_uuid,account_status,primary_user_id)
+        VALUES($1,$2,'ACTIVE',$3) RETURNING id`, [masterId,identityUuid,user.id])).rows[0];
+      await client.query('UPDATE users SET master_id=$1 WHERE id=$2', [masterId,user.id]);
+      await client.query(`INSERT INTO identity_accounts(identity_master_id,account_type_id,user_id,account_reference,account_status,is_primary)
+        VALUES($1,$2,$3,$4,'ACTIVE',TRUE)`, [master.id,accountType.id,user.id,howdiId]);
+      await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary)
+        SELECT $1,r.id,TRUE FROM roles r WHERE r.code='CUSTOMER'
+        ON CONFLICT(user_id,role_id) DO UPDATE SET is_primary=TRUE`, [user.id]);
+      return user;
+    }
+    const emailTransport = createHttpEmailTransport({ url: process.env.HOWDI_EMAIL_TRANSPORT_URL, token: process.env.HOWDI_EMAIL_TRANSPORT_TOKEN, testMode: process.env.NODE_ENV === 'test' });
+    const emailAuthService = createEmailAuthService({ pool, transport: emailTransport, hashKey: process.env.HOWDI_EMAIL_OTP_HASH_KEY || process.env.HOWDI_OTP_HASH_KEY, createIdentity: createEmailOtpIdentity, createSession: createUserSession });
     const learnCommercial = require('./learn-commercial.cjs').createLearnCommercial({ pool, readBody: getBody, send: sendJSON, resolveUser: getSessionUserFromRequest });
     const assistedSales = require('./assisted-sales.cjs').createAssistedSales({ pool, readBody: getBody, send: sendJSON, learnCommercial });
     const assistedSalesSlice2 = require('./assisted-sales-slice2.cjs').createAssistedSalesSlice2({ pool, readBody: getBody, send: sendJSON });
@@ -21500,7 +21524,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const authHttpAdapter = authAdapterFactory.createAuthHttpAdapter({
       authContext: runtimeAuthContext,
       authService: { revoke: async sessionId => { await pool.query("UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='LOGOUT' WHERE id=$1", [sessionId]); }, link: linkService.link }, recoveryService, contextService,
-      send: sendJSON, readBody: getBody
+      emailAuthService, send: sendJSON, readBody: getBody, requestIp: getRequestIp
     });
     const subjectFoundation = subjectFoundationFactory.createSubjectFoundation({ pool, authContext: runtimeAuthContext, send: sendJSON, readBody: getBody });
 

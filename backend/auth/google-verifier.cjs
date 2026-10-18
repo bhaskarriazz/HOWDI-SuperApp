@@ -10,7 +10,8 @@ function createGoogleOidcVerifier({ jwksUrl, audience, issuer = 'https://account
       const { payload } = await jwtVerify(token, jwks, { issuer: [issuer, 'accounts.google.com'], audience });
       if (typeof payload.sub !== 'string' || !payload.sub) throw new Error('GOOGLE_SUB_REQUIRED');
       if (typeof payload.email !== 'string' || !payload.email) throw new Error('GOOGLE_EMAIL_REQUIRED');
-      return Object.freeze({ provider: 'google', subject: payload.sub, email: payload.email, claims: payload });
+      if (payload.email_verified !== true) throw new Error('GOOGLE_EMAIL_UNVERIFIED');
+      return Object.freeze({ provider: 'google', subject: payload.sub, email: payload.email, emailVerified: true, claims: payload });
     }
   };
 }

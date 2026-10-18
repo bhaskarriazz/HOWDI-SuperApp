@@ -119,10 +119,11 @@ async function makeAccount(label, { isActive = true, status = 'ACTIVE', sessionA
   const race = await makeAccount('State race');
   assert.equal((await http('GET', '/api/worker/me', race.token)).status, 200);
   const raceOutcomes = await Promise.all([
-    http('POST', '/api/worker/status', race.token, { status: 'online' }),
+    ...Array.from({ length: 12 }, () => http('GET', '/api/worker/me', race.token)),
     pool.query(`UPDATE users SET account_status='SUSPENDED' WHERE id=$1`, [race.id])
   ]);
-  assert([200, 401].includes(raceOutcomes[0].status), `UNEXPECTED_RACE_RESPONSE ${raceOutcomes[0].status}`);
+  const overlappingStatuses = raceOutcomes.slice(0, 12).map(result => result.status);
+  assert(overlappingStatuses.every(status => status === 200 || status === 401), `UNEXPECTED_RACE_RESPONSES ${JSON.stringify(overlappingStatuses)}`);
   const afterCommit = await http('GET', '/api/worker/me', race.token);
   assert.equal(afterCommit.status, 401, `POST_COMMIT_STALE_SESSION_ALLOWED ${JSON.stringify(afterCommit.body)}`);
   const persisted = (await pool.query(`SELECT u.account_status,u.is_active,s.is_active session_active,s.expires_at FROM users u JOIN user_sessions s ON s.user_id=u.id WHERE s.id=$1`, [race.sessionId])).rows[0];
@@ -133,7 +134,7 @@ async function makeAccount(label, { isActive = true, status = 'ACTIVE', sessionA
   console.log(JSON.stringify({
     ok: true,
     scenario: 'shared-session-account-state-real-http-postgresql',
-    cases: 29,
+    cases: 40,
     activePersonalSession: 'PASS',
     activeOtherUserUnaffected: 'PASS',
     clientActorWorkerUserSpoof: 'PASS',
@@ -143,7 +144,7 @@ async function makeAccount(label, { isActive = true, status = 'ACTIVE', sessionA
     inactivePersonDenied: true,
     inactiveSessionDenied: true,
     expiredSessionDenied: true,
-    suspensionRequestRace: { overlappingResponse: raceOutcomes[0].status, subsequentAfterCommit: afterCommit.status, sessionRemainsActive: persisted.session_active },
+    suspensionRequestRace: { simultaneousRequests: 12, outcomes: overlappingStatuses, subsequentAfterCommit: afterCommit.status, sessionRemainsActive: persisted.session_active },
     dbEvidence: { suspendedAccountStillHasActiveSession: true, workerMutationDidNotRunAfterSuspension: true }
   }));
 })().catch(error => {

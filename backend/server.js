@@ -9268,6 +9268,8 @@
         WHERE s.session_token=$1
           AND s.is_active=TRUE
           AND s.expires_at > NOW()
+          AND u.is_active=TRUE
+          AND u.account_status='ACTIVE'
         LIMIT 1
       `,[token]);
       if (!result.rows[0]) return null;

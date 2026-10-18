@@ -3475,6 +3475,13 @@
           ON support_tickets(user_id,created_at DESC);
         `);
 
+        // Keep the legacy user-created index for existing query compatibility,
+        // but define it only beside the canonical support_tickets relation.
+        await pool.query(`
+          CREATE INDEX IF NOT EXISTS support_tickets_user_created_idx
+          ON support_tickets(user_id, created_at DESC);
+        `);
+
         await pool.query(`
           CREATE INDEX IF NOT EXISTS support_ticket_messages_ticket_idx
           ON support_ticket_messages(ticket_id,created_at ASC);
@@ -3667,26 +3674,9 @@
 
         console.log("✅ HOWDI Customer Preferences PostgreSQL Foundation ready");
 
-        // HOWDI HELP CENTER & SUPPORT TICKETS
-        await pool.query(`
-          CREATE TABLE IF NOT EXISTS support_tickets (
-            id BIGSERIAL PRIMARY KEY,
-            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            ticket_number VARCHAR(50) NOT NULL UNIQUE,
-            category VARCHAR(80) NOT NULL DEFAULT 'GENERAL',
-            subject VARCHAR(220) NOT NULL,
-            message TEXT NOT NULL,
-            priority VARCHAR(30) NOT NULL DEFAULT 'NORMAL',
-            status VARCHAR(30) NOT NULL DEFAULT 'OPEN',
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            resolved_at TIMESTAMPTZ
-          );
-        `);
-        await pool.query(`
-          CREATE INDEX IF NOT EXISTS support_tickets_user_created_idx
-          ON support_tickets(user_id, created_at DESC);
-        `);
+        // The normalized support_tickets/support_ticket_messages schema is
+        // defined in the customer-support foundation above. Do not redeclare it
+        // here with the retired category/message shape.
         console.log("✅ HOWDI Help Center & Support Tickets PostgreSQL Foundation ready");
 
         // HOWDI CUSTOMER WALLET & HOWDI CREDITS FOUNDATION
@@ -6031,29 +6021,9 @@
         await pool.query(`CREATE INDEX IF NOT EXISTS subscription_billing_history_user_created_idx ON subscription_billing_history(user_id, created_at DESC);`);
         console.log("✅ HOWDI Subscription + Membership + Billing History PostgreSQL Foundation ready");
 
-        // =====================================================
-        // HOWDI HELP & SUPPORT + SUPPORT TICKETS
-        // =====================================================
-        await pool.query(`
-          CREATE TABLE IF NOT EXISTS support_tickets (
-            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            ticket_code VARCHAR(40) UNIQUE NOT NULL,
-            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            subject VARCHAR(255) NOT NULL,
-            message TEXT NOT NULL,
-            category VARCHAR(80) NOT NULL DEFAULT 'general',
-            status VARCHAR(30) NOT NULL DEFAULT 'OPEN'
-              CHECK (status IN ('OPEN','IN_PROGRESS','RESOLVED','CLOSED')),
-            priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL'
-              CHECK (priority IN ('LOW','NORMAL','HIGH')),
-            created_at TIMESTAMPTZ DEFAULT NOW(),
-            updated_at TIMESTAMPTZ DEFAULT NOW()
-          );
-        `);
-        await pool.query(`
-          CREATE INDEX IF NOT EXISTS support_tickets_user_created_idx
-          ON support_tickets(user_id, created_at DESC);
-        `);
+        // Ticket storage is owned by the normalized customer-support
+        // foundation earlier in initializeDatabase(); keep this section free
+        // of a second, incompatible support_tickets definition.
         console.log("✅ HOWDI Help & Support + Support Tickets PostgreSQL Foundation ready");
 
         // =====================================================

@@ -5,6 +5,7 @@
 const assertBase = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { Pool } = require('pg');
+const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const net = require('node:net');
@@ -118,6 +119,12 @@ async function startServer() {
   assert(supportBootstrapReady.rows[0].tickets && supportBootstrapReady.rows[0].messages,
     'AUTHORITATIVE_SUPPORT_BOOTSTRAP_SHAPE_MISSING');
 
+  const serverSource = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const ticketTableDefinitions = serverSource.match(/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+support_tickets\s*\(/gi) || [];
+  const messageTableDefinitions = serverSource.match(/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+support_ticket_messages\s*\(/gi) || [];
+  assert.equal(ticketTableDefinitions.length, 1, 'SUPPORT_TICKETS_MUST_HAVE_ONE_BOOTSTRAP_DEFINITION');
+  assert.equal(messageTableDefinitions.length, 1, 'SUPPORT_MESSAGES_MUST_HAVE_ONE_BOOTSTRAP_DEFINITION');
+
   const a = await account('A');
   const b = await account('B');
 
@@ -166,9 +173,34 @@ async function startServer() {
     SELECT column_name FROM information_schema.columns
     WHERE table_schema=current_schema() AND table_name='support_tickets'
   `)).rows.map(row => row.column_name));
-  for (const column of ['id', 'ticket_number', 'user_id', 'category_id', 'subject', 'description', 'priority', 'status', 'created_at', 'updated_at']) {
-    assert(supportColumns.has(column), `AUTHORITATIVE_SUPPORT_TICKETS_COLUMN_MISSING:${column}`);
-  }
+  const expectedTicketColumns = ['id', 'ticket_number', 'user_id', 'category_id', 'subject', 'description', 'priority', 'status', 'created_at', 'updated_at', 'resolved_at'];
+  assert.equal(JSON.stringify([...supportColumns].sort()), JSON.stringify([...expectedTicketColumns].sort()),
+    'SUPPORT_TICKETS_RUNTIME_COLUMNS_DIFFER_FROM_CANONICAL_CONTRACT');
+  const supportMessageColumns = (await pool.query(`
+    SELECT column_name FROM information_schema.columns
+    WHERE table_schema=current_schema() AND table_name='support_ticket_messages'
+    ORDER BY ordinal_position
+  `)).rows.map(row => row.column_name);
+  assert.equal(JSON.stringify(supportMessageColumns), JSON.stringify(['id', 'ticket_id', 'user_id', 'sender_type', 'message', 'created_at']),
+    'SUPPORT_MESSAGES_RUNTIME_COLUMNS_DIFFER_FROM_CANONICAL_CONTRACT');
+  const supportTicketConstraints = (await pool.query(`
+    SELECT pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint WHERE conrelid='support_tickets'::regclass AND convalidated
+  `)).rows.map(row => row.definition);
+  for (const expected of [
+    /PRIMARY KEY \(id\)/i,
+    /UNIQUE \(ticket_number\)/i,
+    /FOREIGN KEY \(user_id\) REFERENCES users\(id\) ON DELETE CASCADE/i,
+    /FOREIGN KEY \(category_id\) REFERENCES support_ticket_categories\(id\) ON DELETE SET NULL/i,
+    /CHECK.*priority.*LOW.*NORMAL.*HIGH.*URGENT/i,
+    /CHECK.*status.*OPEN.*IN_PROGRESS.*WAITING_CUSTOMER.*RESOLVED.*CLOSED/i
+  ]) assert(supportTicketConstraints.some(definition => expected.test(definition)), `SUPPORT_TICKETS_CONSTRAINT_MISSING:${expected}`);
+  const retainedIndexes = (await pool.query(`
+    SELECT indexname FROM pg_indexes WHERE schemaname=current_schema()
+      AND tablename='support_tickets' AND indexname=ANY($1::text[])
+  `, [['support_tickets_user_idx', 'support_tickets_user_created_idx']])).rows.map(row => row.indexname).sort();
+  assert.equal(JSON.stringify(retainedIndexes), JSON.stringify(['support_tickets_user_created_idx', 'support_tickets_user_idx']),
+    'SUPPORT_TICKET_QUERY_INDEX_COMPATIBILITY_CHANGED');
   const category = (await pool.query(`SELECT id,category_code FROM support_ticket_categories WHERE category_code='OTHER' AND is_active=TRUE LIMIT 1`)).rows[0];
   assert(category, 'SEEDED_ACTIVE_OTHER_CATEGORY_REQUIRED');
   const categoryId = Number(category.id);

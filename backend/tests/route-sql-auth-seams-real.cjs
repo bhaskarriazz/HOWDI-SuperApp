@@ -124,6 +124,22 @@ async function startServer() {
   const messageTableDefinitions = serverSource.match(/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+support_ticket_messages\s*\(/gi) || [];
   assert.equal(ticketTableDefinitions.length, 1, 'SUPPORT_TICKETS_MUST_HAVE_ONE_BOOTSTRAP_DEFINITION');
   assert.equal(messageTableDefinitions.length, 1, 'SUPPORT_MESSAGES_MUST_HAVE_ONE_BOOTSTRAP_DEFINITION');
+  const ticketCreateRegistrations = serverSource.match(/if\s*\(\s*req\.method\s*===\s*"POST"\s*&&\s*pathname\s*===\s*"\/api\/support\/tickets"\s*\)\s*\{/g) || [];
+  assert.equal(ticketCreateRegistrations.length, 1, 'SUPPORT_TICKET_CREATE_MUST_HAVE_ONE_LEGACY_ROUTER_REGISTRATION');
+  const appTicketCreateRegistrations = serverSource.match(/app\.post\s*\(\s*["']\/api\/support\/tickets\/?["']/g) || [];
+  assert.equal(appTicketCreateRegistrations.length, 0, 'SUPPORT_TICKET_CREATE_DUPLICATED_IN_COMPATIBILITY_ROUTER');
+  const ticketCreateStart = serverSource.indexOf('if(req.method==="POST" && pathname==="/api/support/tickets"){');
+  const ticketCreateEnd = serverSource.indexOf(String.raw`if(req.method==="PUT" && /^\/api\/support\/tickets\/[^/]+\/status\/?$/.test(pathname)){`, ticketCreateStart);
+  assert(ticketCreateStart >= 0 && ticketCreateEnd > ticketCreateStart, 'CANONICAL_SUPPORT_CREATE_ROUTE_BOUNDARY_MISSING');
+  const ticketCreateSource = serverSource.slice(ticketCreateStart, ticketCreateEnd);
+  const ticketCreateExecutableSource = ticketCreateSource.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
+  assert(ticketCreateSource.includes('k5eRequireSelf(req,res)'), 'SUPPORT_CREATE_ACTOR_NOT_SESSION_DERIVED');
+  assert.doesNotMatch(ticketCreateExecutableSource, /body\.(?:user_id|userId|actor_id|actorId|owner_id|ownerId|account_id|accountId)/,
+    'SUPPORT_CREATE_ROUTE_READS_CLIENT_ACTOR_SELECTOR');
+  assert.match(ticketCreateExecutableSource, /INSERT\s+INTO\s+support_tickets\s*\(ticket_number,user_id,category_id,subject,description,priority,status\)/i,
+    'SUPPORT_CREATE_NOT_USING_NORMALIZED_TICKET_SCHEMA');
+  assert(ticketCreateExecutableSource.includes('[ticketNumber,userId,category.id,subject,message,priority]'),
+    'SUPPORT_CREATE_INSERT_ACTOR_PARAMETER_NOT_SESSION_DERIVED');
 
   const a = await account('A');
   const b = await account('B');
@@ -208,7 +224,8 @@ async function startServer() {
   const supportSubject = `support-spoof-${suffix}`;
   const supportWrite = await request('POST', `/api/support/tickets?user_id=${b.id}`, a.token, {
     subject: supportSubject, description: 'synthetic support request', category_id: categoryId,
-    user_id: b.id, userId: b.id, actor_id: b.id, actorId: b.id, priority: 'NORMAL'
+    user_id: b.id, userId: b.id, actor_id: b.id, actorId: b.id,
+    owner_id: b.id, ownerId: b.id, account_id: b.id, accountId: b.id, priority: 'NORMAL'
   });
   assert.equal(supportWrite.status, 201, `SUPPORT_WRITE_FAILED ${JSON.stringify(supportWrite)}`);
   assert.equal(supportWrite.body.ticket.ticket_number, supportWrite.body.ticket.ticket_code);

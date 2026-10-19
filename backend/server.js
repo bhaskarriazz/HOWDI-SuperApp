@@ -51302,24 +51302,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",tickets});
             }
 
-            if(req.method==="POST" && pathname==="/api/support/tickets"){
-              const body=await getBody(req);
-              const userId=Number(body.user_id ?? body.userId);
-              const category=clean(String(body.category||"GENERAL")).toUpperCase().slice(0,80)||"GENERAL";
-              const subject=clean(String(body.subject||"")).slice(0,220);
-              const message=clean(String(body.message||"")).slice(0,5000);
-              const priority=clean(String(body.priority||"NORMAL")).toUpperCase().slice(0,30)||"NORMAL";
-              if(!Number.isInteger(userId)||userId<=0||!subject||!message){
-                return sendJSON(res,400,{status:"error",message:"Valid user, subject and support message are required"});
-              }
-              const ticketNumber=`HOWDI-${Date.now()}-${Math.floor(Math.random()*900+100)}`;
-              const created=await pool.query(`
-                INSERT INTO support_tickets(user_id,ticket_number,category,subject,message,priority)
-                VALUES($1,$2,$3,$4,$5,$6) RETURNING *
-              `,[userId,ticketNumber,category,subject,message,priority]);
-              return sendJSON(res,201,{status:"success",message:"Support request created successfully.",ticket:created.rows[0]});
-            }
-
             if(req.method==="POST" && /^\/api\/support\/tickets\/\d+\/close\/?$/.test(pathname)){
               const ticketId=Number(pathname.match(/^\/api\/support\/tickets\/(\d+)\/close\/?$/)?.[1]);
               // STAGE 2B SECURITY FIX: session-derived actor, body.user_id is no longer trusted
@@ -51937,38 +51919,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               `,[userId]);
 
               return sendJSON(res,200,{status:"success",tickets:tickets.rows});
-            }
-
-            if(req.method==="POST" && pathname==="/api/support/tickets"){
-              const body=await getBody(req);
-              const userId=Number(body.user_id ?? body.userId);
-              const categoryId=Number(body.category_id ?? body.categoryId);
-              const subject=clean(String(body.subject||"")).slice(0,250);
-              const description=clean(String(body.description||"")).slice(0,5000);
-              const priority=clean(String(body.priority||"NORMAL")).toUpperCase();
-
-              if(!Number.isInteger(userId)||userId<=0) return sendJSON(res,400,{status:"error",message:"Valid user ID is required"});
-              if(!Number.isInteger(categoryId)||categoryId<=0) return sendJSON(res,400,{status:"error",message:"Please select a support category"});
-              if(!subject||!description) return sendJSON(res,400,{status:"error",message:"Subject and description are required"});
-              if(!["LOW","NORMAL","HIGH","URGENT"].includes(priority)) return sendJSON(res,400,{status:"error",message:"Invalid priority"});
-
-              const category=await pool.query(`SELECT id FROM support_ticket_categories WHERE id=$1 AND is_active=TRUE`,[categoryId]);
-              if(!category.rows[0]) return sendJSON(res,400,{status:"error",message:"Selected support category is not available"});
-
-              const ticketNumber=`HD-${new Date().getFullYear()}-${String(Date.now()).slice(-8)}`;
-
-              const created=await pool.query(`
-                INSERT INTO support_tickets(ticket_number,user_id,category_id,subject,description,priority,status)
-                VALUES($1,$2,$3,$4,$5,$6,'OPEN')
-                RETURNING *
-              `,[ticketNumber,userId,categoryId,subject,description,priority]);
-
-              await pool.query(`
-                INSERT INTO support_ticket_messages(ticket_id,user_id,sender_type,message)
-                VALUES($1,$2,'CUSTOMER',$3)
-              `,[created.rows[0].id,userId,description]);
-
-              return sendJSON(res,201,{status:"success",message:"Support request created successfully",ticket:created.rows[0]});
             }
 
             if(req.method==="GET" && /^\/api\/support\/tickets\/\d+\/detail\/?$/.test(pathname)){
@@ -53202,12 +53152,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             // HOWDI SUPPORT CENTER + HELP REQUESTS + TICKETS — API
             // =====================================================
-            const createSupportTicketCode = () => {
-              const datePart = new Date().toISOString().slice(0,10).replace(/-/g,"");
-              const randomPart = Math.random().toString(36).slice(2,8).toUpperCase();
-              return `HOWDI-${datePart}-${randomPart}`;
-            };
-
             if(req.method==="GET" && /^\/api\/support\/tickets\/user\/\d+\/?$/.test(pathname)){
               const userId = Number(pathname.match(/^\/api\/support\/tickets\/user\/(\d+)\/?$/)?.[1]);
               if(!Number.isInteger(userId)||userId<=0) return sendJSON(res,400,{status:"error",message:"Valid user ID is required"});
@@ -53219,30 +53163,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 LIMIT 200
               `,[userId]);
               return sendJSON(res,200,{status:"success",tickets:result.rows});
-            }
-
-            if(req.method==="POST" && pathname==="/api/support/tickets"){
-              const body = await getBody(req);
-              const userId = Number(body.user_id ?? body.userId);
-              const subject = clean(body.subject||"").trim().slice(0,220);
-              const message = clean(body.message ?? body.description ?? "").trim();
-              const category = clean(body.category||"GENERAL").trim().toUpperCase().slice(0,80)||"GENERAL";
-              const rawPriority = clean(body.priority||"NORMAL").trim().toUpperCase();
-              const priority = ["LOW","NORMAL","HIGH","URGENT"].includes(rawPriority)?rawPriority:"NORMAL";
-              if(!Number.isInteger(userId)||userId<=0) return sendJSON(res,400,{status:"error",message:"Valid user ID is required"});
-              if(!subject||!message) return sendJSON(res,400,{status:"error",message:"Subject and message are required"});
-
-              let created;
-              for(let i=0;i<3;i++){
-                try{
-                  const result = await pool.query(`
-                    INSERT INTO howdi_support_tickets(ticket_code,user_id,category,subject,message,priority)
-                    VALUES($1,$2,$3,$4,$5,$6) RETURNING *
-                  `,[createSupportTicketCode(),userId,category,subject,message,priority]);
-                  created=result.rows[0]; break;
-                }catch(error){ if(error.code!=="23505"||i===2) throw error; }
-              }
-              return sendJSON(res,201,{status:"success",message:"Support ticket created successfully",ticket:created});
             }
 
             if(req.method==="PUT" && /^\/api\/support\/tickets\/\d+\/status\/?$/.test(pathname)){

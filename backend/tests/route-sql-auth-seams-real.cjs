@@ -15,6 +15,8 @@ let assertionChecks = 0;
 function assert(...args) { assertionChecks++; return assertBase(...args); }
 assert.equal = (...args) => { assertionChecks++; return assertBase.equal(...args); };
 assert.notEqual = (...args) => { assertionChecks++; return assertBase.notEqual(...args); };
+assert.match = (...args) => { assertionChecks++; return assertBase.match(...args); };
+assert.doesNotMatch = (...args) => { assertionChecks++; return assertBase.doesNotMatch(...args); };
 const suffix = crypto.randomBytes(8).toString('hex');
 let child;
 let pool;

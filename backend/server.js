@@ -22773,8 +22773,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==='POST' && pathname==='/api/v1/vibes/admin/commerce/cart-abandonment-scan'){
-              const token=req.headers['x-howdi-admin-token'];
-              if(!token)return sendJSON(res,401,{status:'error',message:'Admin token required.'});
+              if(!(await vibeAdminAuthorizedV151(req)))return sendJSON(res,401,{status:'error',message:'Admin token required.'});
               const q=await pool.query(`UPDATE vibe_commerce_cart_sessions SET status='ABANDONED',abandoned_at=NOW()
                 WHERE status='ACTIVE' AND vibe_item_count>0 AND last_activity_at<NOW()-INTERVAL '2 hours' RETURNING id`);
               return sendJSON(res,200,{status:'success',abandoned:q.rowCount});
@@ -22894,7 +22893,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==='GET' && pathname==='/api/v1/vibes/admin/commerce-integrity/dashboard'){
-              if(!req.headers['x-howdi-admin-token'])return sendJSON(res,401,{status:'error',message:'Admin token required.'});
+              if(!(await vibeAdminAuthorizedV151(req)))return sendJSON(res,401,{status:'error',message:'Admin token required.'});
               const summary=(await pool.query(`SELECT COUNT(*)::int total_cases,COUNT(*) FILTER(WHERE status='OPEN')::int open_cases,COUNT(*) FILTER(WHERE severity='CRITICAL' AND status='OPEN')::int critical_open,COUNT(*) FILTER(WHERE severity='HIGH' AND status='OPEN')::int high_open,COUNT(*) FILTER(WHERE status='RESOLVED')::int resolved_cases,COALESCE(AVG(risk_score) FILTER(WHERE status='OPEN'),0)::numeric avg_open_risk FROM vibe_commerce_integrity_cases`)).rows[0];
               const cases=(await pool.query(`SELECT c.*,o.order_number,p.name product_name,cp.display_name creator_name,cp.public_username FROM vibe_commerce_integrity_cases c LEFT JOIN orders o ON o.id=c.order_id LEFT JOIN vendor_products p ON p.id::text=c.product_id LEFT JOIN vibe_creator_profiles cp ON cp.user_id=c.creator_user_id ORDER BY CASE c.status WHEN 'OPEN' THEN 0 WHEN 'REVIEWING' THEN 1 ELSE 2 END,CASE c.severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END,c.risk_score DESC,c.detected_at DESC LIMIT 100`)).rows;
               const types=(await pool.query(`SELECT case_type,COUNT(*)::int count,COUNT(*) FILTER(WHERE status='OPEN')::int open_count FROM vibe_commerce_integrity_cases GROUP BY case_type ORDER BY open_count DESC,count DESC`)).rows;
@@ -22902,17 +22901,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:'success',dashboard:{summary:{...summary,avg_open_risk:Number(summary.avg_open_risk||0)},cases,types,latestRun}});
             }
             if(req.method==='POST' && pathname==='/api/v1/vibes/admin/commerce-integrity/scan'){
-              if(!req.headers['x-howdi-admin-token'])return sendJSON(res,401,{status:'error',message:'Admin token required.'});const body=await getBody(req),client=await pool.connect();
+              if(!(await vibeAdminAuthorizedV151(req)))return sendJSON(res,401,{status:'error',message:'Admin token required.'});const body=await getBody(req),client=await pool.connect();
               try{await client.query('BEGIN');const result=await runVibeCommerceIntegrityScanV150F(client,{days:body.days||30,runType:'ADMIN_MANUAL'});await client.query('COMMIT');return sendJSON(res,200,{status:'success',...result});}catch(e){await client.query('ROLLBACK');return sendJSON(res,500,{status:'error',message:e.message});}finally{client.release();}
             }
             const integrityCaseMatch=pathname.match(/^\/api\/v1\/vibes\/admin\/commerce-integrity\/cases\/([0-9a-f-]+)\/?$/i);
             if(req.method==='PATCH'&&integrityCaseMatch){
-              if(!req.headers['x-howdi-admin-token'])return sendJSON(res,401,{status:'error',message:'Admin token required.'});const body=await getBody(req),id=integrityCaseMatch[1],before=(await pool.query(`SELECT * FROM vibe_commerce_integrity_cases WHERE id=$1`,[id])).rows[0];if(!before)return sendJSON(res,404,{status:'error',message:'Case not found.'});
+              if(!(await vibeAdminAuthorizedV151(req)))return sendJSON(res,401,{status:'error',message:'Admin token required.'});const body=await getBody(req),id=integrityCaseMatch[1],before=(await pool.query(`SELECT * FROM vibe_commerce_integrity_cases WHERE id=$1`,[id])).rows[0];if(!before)return sendJSON(res,404,{status:'error',message:'Case not found.'});
               const allowed=['OPEN','REVIEWING','RESOLVED','DISMISSED'],next=allowed.includes(String(body.status||'').toUpperCase())?String(body.status).toUpperCase():before.status;
               const after=(await pool.query(`UPDATE vibe_commerce_integrity_cases SET status=$1,assigned_to=COALESCE($2,assigned_to),resolution_note=COALESCE($3,resolution_note),reviewed_at=CASE WHEN $1 IN ('REVIEWING','RESOLVED','DISMISSED') THEN COALESCE(reviewed_at,NOW()) ELSE reviewed_at END,resolved_at=CASE WHEN $1 IN ('RESOLVED','DISMISSED') THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$4 RETURNING *`,[next,String(body.assignedTo||'')||null,String(body.resolutionNote||'')||null,id])).rows[0];
               await pool.query(`INSERT INTO vibe_commerce_integrity_audit(case_id,actor_user_id,action,before_state,after_state,note) VALUES($1,'admin','CASE_UPDATED',$2::jsonb,$3::jsonb,$4)`,[id,JSON.stringify(before),JSON.stringify(after),String(body.resolutionNote||'')||null]);return sendJSON(res,200,{status:'success',case:after});
             }
-            if(req.method==='GET'&&pathname==='/api/v1/vibes/admin/commerce-integrity/health'){if(!req.headers['x-howdi-admin-token'])return sendJSON(res,401,{status:'error',message:'Admin token required.'});const q=(await pool.query(`SELECT COUNT(*) FILTER(WHERE status='OPEN' AND severity='CRITICAL')::int critical_cases,COUNT(*) FILTER(WHERE status='OPEN' AND severity='HIGH')::int high_cases,COUNT(*) FILTER(WHERE status='OPEN')::int open_cases,COUNT(*) FILTER(WHERE detected_at>=NOW()-INTERVAL '24 hours')::int new_24h FROM vibe_commerce_integrity_cases`)).rows[0];return sendJSON(res,200,{status:'success',health:{state:Number(q.critical_cases||0)===0?'HEALTHY':'ATTENTION_REQUIRED',...q}});}
+            if(req.method==='GET'&&pathname==='/api/v1/vibes/admin/commerce-integrity/health'){if(!(await vibeAdminAuthorizedV151(req)))return sendJSON(res,401,{status:'error',message:'Admin token required.'});const q=(await pool.query(`SELECT COUNT(*) FILTER(WHERE status='OPEN' AND severity='CRITICAL')::int critical_cases,COUNT(*) FILTER(WHERE status='OPEN' AND severity='HIGH')::int high_cases,COUNT(*) FILTER(WHERE status='OPEN')::int open_cases,COUNT(*) FILTER(WHERE detected_at>=NOW()-INTERVAL '24 hours')::int new_24h FROM vibe_commerce_integrity_cases`)).rows[0];return sendJSON(res,200,{status:'success',health:{state:Number(q.critical_cases||0)===0?'HEALTHY':'ATTENTION_REQUIRED',...q}});}
 
             if(req.method==='GET' && pathname==='/api/v1/vibes/commerce/order-attribution-dashboard'){
               const viewer=await getVibeViewer(req);
@@ -23035,8 +23034,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==='POST' && pathname==='/api/v1/vibes/admin/commerce/reconcile-orders'){
-              const token=req.headers['x-howdi-admin-token'];
-              if(!token)return sendJSON(res,401,{status:'error',message:'Admin token required.'});
+              if(!(await vibeAdminAuthorizedV151(req)))return sendJSON(res,401,{status:'error',message:'Admin token required.'});
               const body=await getBody(req),days=Math.max(1,Math.min(90,Number(body.days||7)));
               const client=await pool.connect();
               try{

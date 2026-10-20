@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
+import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
 
 const SAMPLE_PLAN = [
   { id: "k", t: "Crochet keychain by Lakshmi", s: "Shop · Hanamkonda", p: 249 },
@@ -38,6 +39,11 @@ export function SP01({ go, ctx, say, back, depth }) {
 
 function PlanCard({ go }) {
   const [on, setOn] = useState({ k: true, c: true, m: true });
+  const [consent, setConsent] = useState(() => consentGet().gift || "");
+  useEffect(() => { if (consent === "once") consentSet("gift", null); }, [consent]); // "once" is used up by this plan card
+  if (consent !== "always" && consent !== "once") return <ZCard className="zsp-plan"><div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.spark}Spark</b><ZPreview /></div>
+    <p style={{ margin: "10px 0", fontSize: 15, lineHeight: 1.4 }}>{consent === "no" ? "You asked Spark not to use Ravi's shared interests or your orders, so there is no personal plan here." : "To suggest a gift plan, Spark would use Ravi's shared interests and your past orders. It asks first."}</p>
+    <ZBtn kind="sec" onClick={() => go("R05", { feature: "gift", who: "Ravi", onAllow: (scope) => setConsent(scope) })}>{consent === "no" ? "Change my answer" : "See what Spark would use"}</ZBtn></ZCard>; // R05 consent gate before personal data is described
   const total = SAMPLE_PLAN.filter((x) => on[x.id]).reduce((a, x) => a + x.p, 0);
   return <>
     <ZCard className="zsp-plan">
@@ -57,7 +63,7 @@ function PlanCard({ go }) {
   </>;
 }
 
-function Lookup({ q, ctx }) {
+function Lookup({ q, ctx, go }) {
   const [st, setSt] = useState({ loading: true, error: "", items: [] }); const [n, setN] = useState(0);
   useEffect(() => {
     let live = true; setSt({ loading: true, error: "", items: [] });
@@ -68,7 +74,7 @@ function Lookup({ q, ctx }) {
   return <ZCard>
     <div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.spark}Spark</b><ZPreview /></div>
     <p style={{ margin: "10px 0 6px", fontSize: 14.5, lineHeight: 1.45 }}>Spark's assistant isn't connected yet. Here is what HOWDI Shop has for this:</p>
-    {st.loading ? <Loading /> : st.error ? <ErrorBox message={st.error} onRetry={() => setN((x) => x + 1)} />
+    {st.loading ? <Loading /> : st.error ? <><ErrorBox message={st.error} onRetry={() => setN((x) => x + 1)} /><ZLink onClick={() => go("R06", { q, error: st.error })}>Other ways to get an answer</ZLink></>
       : !st.items.length ? <Empty icon="search" title="Nothing found in Shop" sub="Try different words." />
       : <div className="zk-list">{st.items.map((p, i) => <ZRow key={p.id || p.route || i} icon={ZI.bag} title={p.title || "Product"} sub={p.store?.name || p.category || "Shop"} right={p.price != null ? inr(p.price) : null} chev onClick={() => ctx.openArea?.("shop")} />)}</div>}
   </ZCard>;
@@ -82,7 +88,7 @@ export function SP02({ back, go, params, ctx }) {
       {!turns.length && <Empty icon="spark" title="Ask Spark anything" sub="Plan, explain, find or learn — Spark shows you a plan first." />}
       {turns.map((q, i) => <div key={i} style={{ display: "contents" }}>
         <div className="zsp-bubble">{q}</div>
-        {/birthday/i.test(q) ? <PlanCard go={go} /> : <Lookup q={q} ctx={ctx} />}
+        {/birthday/i.test(q) ? <PlanCard go={go} /> : <Lookup q={q} ctx={ctx} go={go} />}
       </div>)}
       <form className="zsp-follow" onSubmit={send}>
         <button type="button" aria-label="Voice" onClick={() => go("SP03")}>{ZI.mic}</button>

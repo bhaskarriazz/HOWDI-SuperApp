@@ -78,7 +78,7 @@ export function L03({ go, back, replace, ctx, say, params, prevId }) {
     setBusy(true);
     try {
       let out = { completed: false }; if (!l.done) out = await ctx.api(`/api/v8/learn/lessons/${code}/complete`, { method: "POST" });
-      if (out.completed && out.certificate) { replace("L08", { code: out.certificate.code }); return; }
+      if (out.completed) { replace("R12", { code: l.course.public_key, certificate: out.certificate || null }); return; } // approved R12 "Well done" (certificate from the server, if the course issues one)
       if (l.next) replace("L03", { code: l.next }); else toCourse(l.course.public_key);
     } catch (e) { say(writeMessage(e, { signedIn: !!ctx.user })); } finally { setBusy(false); }
   };
@@ -86,7 +86,7 @@ export function L03({ go, back, replace, ctx, say, params, prevId }) {
     <S id="L03" title={l ? `Lesson ${l.number} · ${l.title}` : "Lesson"} sub={l ? `${l.number} of ${l.of} · ${l.minutes} min` : undefined} onBack={back}>
       {r.loading ? <Loading rows={3} /> : r.err ? (needsAuth(r, ctx) && !ctx.user ? <SignIn ctx={ctx} /> : <ErrBox r={r} onRetry={r.reload} />) : <>
         {l.media ? (/youtu/.test(l.media) ? <a className="zl-video" href={l.media} target="_blank" rel="noreferrer noopener"><span className="pl">{ZI.play}</span><span className="cap"><span>Watch the video</span></span></a>
-          : play ? <div className="zl-video"><video src={l.media} controls autoPlay playsInline /></div> : <button type="button" className="zl-video" aria-label="Play video" onClick={() => setPlay(true)}><span className="pl">{ZI.play}</span><span className="cap"><span>{l.title}</span><span>{l.minutes}:00</span></span></button>) : <button type="button" className="zl-video" aria-label="Play video (preview)" onClick={() => say("Preview — no video for this lesson yet")}><span className="pl">{ZI.play}</span><span className="cap"><span>[Video — {l.title}]</span><span>{l.minutes}:00</span></span></button>}
+          : play ? <div className="zl-video"><video src={l.media} controls autoPlay playsInline onError={() => go("R11", { code, reason: "The video stopped loading." })} /></div> : <button type="button" className="zl-video" aria-label="Play video" onClick={() => setPlay(true)}><span className="pl">{ZI.play}</span><span className="cap"><span>{l.title}</span><span>{l.minutes}:00</span></span></button>) : <button type="button" className="zl-video" aria-label="Play video (preview)" onClick={() => say("Preview — no video for this lesson yet")}><span className="pl">{ZI.play}</span><span className="cap"><span>[Video — {l.title}]</span><span>{l.minutes}:00</span></span></button>}
         <ZCard pad={false} className="zl-steps"><h2>Steps</h2>
           {steps.map((s, i) => <div key={i} className="zl-step"><ZCheck checked={!!checks[i] || l.done} onChange={(v) => setChecks((c) => ({ ...c, [i]: v }))}>{s}</ZCheck></div>)}
         </ZCard>

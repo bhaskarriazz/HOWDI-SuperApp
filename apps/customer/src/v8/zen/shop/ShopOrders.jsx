@@ -28,6 +28,7 @@ export function SH06({ go, back, replace, ctx, say, params }) {
   const o = orders.find((x) => String(x.id) === String(params.orderId)) || orders[0];
   const st = o ? stage(o) : 0; const maker = makerOf(o);
   const gift = o?.gift_note || o?.gift_message;
+  const issues = Array.isArray(o?.delivery_resolution?.issues) ? o.delivery_resolution.issues : []; // open delivery problems → R04
   const items = [
     { title: "Placed", sub: fmtDay(o?.created_at), done: true },
     { title: `${maker || "The maker"} ${st >= 2 ? "packed your order" : "packing your order"}`, sub: gift ? `"${gift}"` : undefined, done: st >= 2, now: st === 1 },
@@ -40,10 +41,12 @@ export function SH06({ go, back, replace, ctx, say, params }) {
         : !o ? <Empty title="No orders yet" sub="Your Shop orders will appear here." action="Browse handmade" onAction={() => go("SH02", { q: "" })} /> : <>
         <div className="zs-done"><i>{ZI.check}</i><span><b>{st === -1 ? "Order cancelled" : st === 3 ? "Delivered" : "Order placed"}</b><small>{orderTitle(o)} · {money(total(o))}</small></span></div>
         <div className="zk-card">{st === -1 ? <ZTimeline items={[{ title: "Placed", sub: fmtDay(o.created_at), done: true }, { title: "Cancelled", done: true }]} /> : <ZTimeline items={items} />}</div>
+        {issues.length > 0 && <div className="zk-card zk-list"><ZRow icon={ZI.alert} title={issues[0].title} sub="See what you can do" chev onClick={() => go("R04", { orderId: o.id })} /></div>}
         <ZBtn icon={ZI.msg} onClick={() => ctx.openArea?.("connect", "messages")}>Message {maker || "the maker"}</ZBtn>
         <div className="zs-links">
           <ZLink onClick={() => (st === 3 ? go("SH08", { orderId: o.id }) : say("You can rate once it arrives"))}>Rate when it arrives</ZLink>
           <ZLink onClick={() => go("SH07", { orderId: o.id })}>Return or refund</ZLink>
+          {st === 1 && <ZLink onClick={() => go("R03", { orderId: o.id })}>Cancel order</ZLink>}
         </div>
         {orders.length > 1 && <><b style={{ fontSize: 15 }}>Earlier orders</b><div className="zk-card zk-list">{orders.filter((x) => x.id !== o.id).slice(0, 6).map((x) => <ZRow key={x.id} title={orderTitle(x)} sub={fmtDay(x.created_at)} right={money(total(x))} chev tile={false} onClick={() => replace("SH06", { orderId: x.id })} />)}</div></>}
       </>}
@@ -75,7 +78,7 @@ export function SH07({ go, back, replace, ctx, say, params, setDirty }) {
         : rs.status === "error" ? <ErrorBox msg={rs.error} onRetry={rs.reload} /> : done ? <>
           <div className="zs-done"><i>{ZI.check}</i><span><b>Return requested</b><small>We'll update the order as it moves along.</small></span></div>
           <ZBtn onClick={() => { setDirty?.(false); back(); }}>Back to your order</ZBtn></> : <>
-        {!eligible.length ? <ZNote kind="info">{elig?.message || elig?.reason || "Nothing in this order can be returned right now."}</ZNote> : <>
+        {!eligible.length ? <><ZNote kind="info">{elig?.message || elig?.reason || "Nothing in this order can be returned right now."}</ZNote>{stage(o) === 1 && <ZLink onClick={() => go("R03", { orderId: o.id })}>Cancel this order instead</ZLink>}</> : <>
         <ZRadio value={String(sel?.order_item_id)} onChange={setItem} items={eligible.map((x) => { const full = (o.items || []).find((i) => String(i.id) === String(x.order_item_id)); return [String(x.order_item_id), x.product_name || itemName(full), null, full ? money(itemPrice(full)) : null]; })} />
         <b style={{ fontSize: 16 }}>What went wrong?</b>
         <ZChips items={REASONS} value={reason} onChange={setReason} />

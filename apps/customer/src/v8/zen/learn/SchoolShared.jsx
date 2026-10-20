@@ -61,7 +61,8 @@ export function useAsk(fn, deps, { enabled = true } = {}) {
       .catch((e) => alive && setSt({ loading: false, data: null, err: e }));
     return () => { alive = false; };
   }, [...deps, n, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { ...st, reload: () => setN((x) => x + 1) };
+  // When `enabled` turns on, the effect has not run yet on that first render: report loading rather than "no data".
+  return { ...st, loading: st.loading || (enabled && st.data === null && st.err === null), reload: () => setN((x) => x + 1) };
 }
 
 /** What the server said, in words a person can act on. */

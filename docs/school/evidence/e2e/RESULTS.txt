@@ -1,0 +1,35 @@
+2026-10-20T15:58:19.658Z
+PASS  P0 two schools provisioned through the organisation core
+PASS  P1 staff invitations issued
+PASS  P2 principalA joined with a one-time code
+PASS  P2 hodA joined with a one-time code
+PASS  P2 teacherA joined with a one-time code
+PASS  P2 adminA joined with a one-time code
+PASS  P3 the class teacher is resolved by @handle among this school's members
+PASS  P4 student roster applied with guardian invitations
+PASS  1 School B cannot reach School A's student (404) nor School A's roster with A's Space (403 NOT_A_MEMBER)
+PASS  2 School B cannot assign School A's teacher (@handle is not a member there)
+PASS  3a both guardians confirmed with their own accounts
+PASS  3 a guardian cannot open another guardian's child (404) and sees only their own in the list
+PASS  7 a student cannot activate before a guardian has confirmed (409 GUARDIAN_REQUIRED)
+PASS  7b the same student activates once their guardian has confirmed
+PASS  4 a student sees no unpublished result (own view empty) and cannot open the mark sheet (403)
+PASS  5 a teacher can neither publish nor approve (403 NOT_ALLOWED)
+PASS  6 the HOD reviews but cannot approve or publish (403)
+PASS  6b the principal approves and publishes — three different people in total
+PASS  8 a used code cannot be replayed or even previewed (404 INVITE_NOT_VALID)
+PASS  9 an expired code is refused (404 INVITE_NOT_VALID)
+PASS  10 withdrawing the results permission removes results on the very next request
+PASS  11 an outsider (403), the office marking attendance with a forged role (403), and a bad token (401) are all refused
+PASS  12 a HOWDI admin sees the organisation and its audit trail, but no route into the children, and no child in the trail
+PASS  UI guardian sees their own child on CA07 from the real server
+PASS  UI guardian screen reflects the withdrawn results permission
+PASS  UI student sees their own published result on CA08
+PASS  UI student never sees the other student
+PASS  UI teacher sees their own roll on SC02
+PASS  UI the roll is saved through the real API
+PASS  DB the saved roll is what the principal reads back
+PASS  UI correspondent console shows the real school and today's roll
+PASS  UI an outsider is told plainly they are not part of a school, and sees nothing
+PASS  UI School B's head sees no School A student on the real roster screen
+33/33 passed

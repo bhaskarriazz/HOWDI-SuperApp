@@ -21489,6 +21489,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       pool: orgPool, viewer: orgViewer, resolveHandleToUserId: require("./school/school-routes-v8.cjs").createHandleResolver(pool),
     });
     const orgSafeHandle = async (mod, req, res, url) => {
+      // The organisation and school modules write their own JSON (org/org-http.cjs) and know nothing about CORS; the same
+      // allowances sendJSON() adds are set here first so the browser accepts their answers exactly like every other route.
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key");
       try { return await mod.handle(req, res, url); }
       catch (e) { console.error("[Organisation OS]", e && e.message); if (!res.headersSent) sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." }); return true; }
     };

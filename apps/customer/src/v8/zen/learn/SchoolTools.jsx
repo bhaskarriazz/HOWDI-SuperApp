@@ -5,7 +5,7 @@
 //
 // Every one of these carries the NEW PROPOSAL label: they are built to the Zen V2 system (cobalt and white, the same kit, the same
 // spacing) but no approved proof visual exists for them yet, so design approval stays an open question while the work is usable.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZBtn, ZNote, ZField, ZInput, ZArea, ZSeg, ZSearch, ZSheet, ZRadio } from "../ZenKit.jsx";
 import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode } from "./SchoolShared.jsx";
@@ -226,6 +226,9 @@ function Attendance({ api }) {
   const [busy, setBusy] = useState(false);
   const mine = useAsk(() => api.myClasses(), [api.space]);
   const roll = useAsk(() => api.attendance({ class: sel?.class, section: sel?.section, date }), [api.space, sel?.class, sel?.section, date], { enabled: Boolean(sel) });
+  // one class only: no need to make the teacher choose it every morning
+  const only = mine.data?.classes?.length === 1 ? mine.data.classes[0] : null;
+  useEffect(() => { if (only && !sel) setSel({ class: only.class, section: only.section }); }, [only, sel]);
 
   const save = async () => {
     setBusy(true); setMsg(null);

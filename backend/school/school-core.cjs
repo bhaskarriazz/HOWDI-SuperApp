@@ -39,6 +39,10 @@ function contactHash(phone) {
   return crypto.createHash('sha256').update(`howdi.school.contact.v1|${p}`).digest();
 }
 
+// A child is never named in the audit trail — not even by admission number. Events about a student carry this opaque, per-school
+// reference instead, which the school's own tools can recompute from the record but nobody can read as a person.
+const studentRef = (ctx, studentId) => `student:${crypto.createHash('sha256').update(`howdi.school.audit.student|${ctx.tenantId}|${studentId}`).digest('hex').slice(0, 12)}`;
+
 // ---------------------------------------------------------------- capabilities and relationships
 function need(ctx, capability) {
   if (!ctx || typeof ctx.can !== 'function' || !ctx.can(capability)) {
@@ -108,6 +112,6 @@ const toPaise = (rupeeAmount) => Math.round(amount(rupeeAmount) * 100);
 
 module.exports = {
   PREFIX, newCode, isCode, codeRe, newInviteCode, normaliseInviteCode, inviteHash, normalisePhone, contactHash,
-  need, needSchool, text, oneOf, date, wholeNumber, amount, page, cursorAfter, encodeCursor, decodeCursor, PAGE,
+  studentRef, need, needSchool, text, oneOf, date, wholeNumber, amount, page, cursorAfter, encodeCursor, decodeCursor, PAGE,
   rupees, toPaise, OrgError,
 };

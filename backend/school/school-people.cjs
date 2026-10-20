@@ -235,7 +235,7 @@ async function inviteStudent(db, ctx, admissionNo) {
       [ctx.tenantId, st.id]);
     const inv = await createInvite(q, ctx, { kind: 'student', displayName: st.full_name, studentId: st.id });
     if (st.status !== 'invited') await q.query(`UPDATE howdi_org.howdi_school_students SET status = 'invited' WHERE id = $1`, [st.id]);
-    await S.audit(q, ctx, 'school.student_invited', 'student', st.admission_no, {});
+    await S.audit(q, ctx, 'school.student_invited', 'student', C.studentRef(ctx, st.id), {});
     return {
       student: st.admission_no, invite: inv.public_code, invite_code: inv.code,
       note: 'This code is shown once. A parent or guardian must have confirmed their link before the student can use it.',
@@ -364,7 +364,7 @@ async function claimInvite(db, userId, code, input = {}) {
         [st.id, String(userId)]);
     }
     await addMembershipDirect(q, tctx, userId, 'student');
-    await close(q, tctx, inv, userId, 'school.student_activated', 'student', st.admission_no, {});
+    await close(q, tctx, inv, userId, 'school.student_activated', 'student', C.studentRef(tctx, st.id), {});
     return { joined: true, as: 'student' };
   });
 }

@@ -21583,6 +21583,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
           }
 
+          // ZEN V2 ACTIVITY (read-only; ./zen-activity-v8.cjs): /api/v8/activity/{receipts,timeline}, /api/v8/legal/documents. No schema, no writes.
+          if (/^\/api\/v8\/(activity|legal)(\/|$)/.test(url.pathname)) {
+            try {
+              if (await require("./zen-activity-v8.cjs").forServer({ pool, sendJSON, getSessionUserFromRequest }).handle(req, res, url)) return;
+            } catch (e) {
+              console.error("[Zen activity]", e && e.message);
+              if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
+              return;
+            }
+          }
+
           // HOWDI V19.3B.2 — request URL compatibility.
           // Older customer/logistics routes use `parsedUrl`; keep one request-scoped alias.
           const parsedUrl = url;

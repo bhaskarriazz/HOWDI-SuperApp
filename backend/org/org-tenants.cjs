@@ -5,9 +5,12 @@ const { OrgError, isId } = require('./org-db.cjs');
 const { appendAudit } = require('./org-audit.cjs');
 
 const KINDS = new Set(['store', 'school', 'college', 'startup', 'other']);
-// Slice 0 activates stores only. The other kinds stay valid in the schema (and in KINDS) for future slices, but the
-// runtime refuses new applications for them and refuses to move any non-store organisation into approval or beyond.
-const ACTIVE_KINDS = new Set(['store']);
+// Slice 0 activated stores only. A kind stays refused — no new application, no move into approval or beyond — unless it is named in
+// HOWDI_ORG_ACTIVE_KINDS, so every deployment is store-only until someone switches a kind on deliberately
+// (for the School OS pilot: HOWDI_ORG_ACTIVE_KINDS=school). Read per call, never cached, so a test or a deployment can set it.
+const activeKinds = (env = process.env) => new Set(['store', ...String(env.HOWDI_ORG_ACTIVE_KINDS || '')
+  .split(',').map((k) => k.trim().toLowerCase()).filter((k) => KINDS.has(k))]);
+const ACTIVE_KINDS = { has: (k) => activeKinds().has(k), get size() { return activeKinds().size; }, [Symbol.iterator]: () => activeKinds()[Symbol.iterator]() };
 const ACTIVATION_STATUSES = new Set(['approved', 'provisioned', 'handed_over', 'active']);
 
 // Legal lifecycle transitions. Anything else is refused (ILLEGAL_TRANSITION) and writes no audit event.
@@ -61,7 +64,7 @@ const CODE_RE = /^ORG-[A-Z2-7]{6}$/;
 async function createTenantApplication(db, { userId, kind, displayName }) {
   if (!isId(userId)) throw new OrgError(401, 'SIGN_IN_REQUIRED', 'Sign in first.');
   if (!KINDS.has(kind)) throw new OrgError(400, 'INVALID_KIND', 'Choose a valid organisation type.');
-  if (!ACTIVE_KINDS.has(kind)) throw new OrgError(400, 'KIND_NOT_AVAILABLE', 'Only stores can apply at the moment.');
+  if (!ACTIVE_KINDS.has(kind)) throw new OrgError(400, 'KIND_NOT_AVAILABLE', `Only ${[...activeKinds()].sort().join(' and ')} organisations can apply at the moment.`);
   const name = String(displayName || '').trim();
   if (name.length < 2 || name.length > 120) throw new OrgError(400, 'INVALID_NAME', 'Enter an organisation name of 2–120 characters.');
   return db.asUser(userId, async (q) => {
@@ -186,7 +189,7 @@ async function transitionTenant(db, { admin, code, to, reason, reasonCode, expec
     }
     if (t.status !== expectedStatus) throw new OrgError(409, 'STALE_STATUS', `The organisation is now ${t.status}. Refresh and try again.`);
     if (!TRANSITIONS[t.status].includes(to)) throw new OrgError(422, 'ILLEGAL_TRANSITION', `An organisation cannot move from ${t.status} to ${to}.`);
-    if (ACTIVATION_STATUSES.has(to) && !ACTIVE_KINDS.has(t.kind)) throw new OrgError(422, 'KIND_NOT_AVAILABLE', 'Only stores can be activated at the moment.');
+    if (ACTIVATION_STATUSES.has(to) && !ACTIVE_KINDS.has(t.kind)) throw new OrgError(422, 'KIND_NOT_AVAILABLE', `Only ${[...activeKinds()].sort().join(' and ')} organisations can be activated at the moment.`);
     await q.query(`UPDATE howdi_org.howdi_org_tenants SET status = $2, updated_at = now() WHERE id = $1`, [t.id, to]);
     const ev = await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'tenant.transition',
       subjectType: 'tenant', subjectRef: t.public_code, detail: { from: t.status, to, reason_code: reasonCode, idempotency_key: idempotencyKey } });
@@ -211,6 +214,6 @@ async function transitionTenant(db, { admin, code, to, reason, reasonCode, expec
 }
 
 module.exports = {
-  KINDS, ACTIVE_KINDS, ACTIVATION_STATUSES, REASON_CODES, isReasonCodeFor, TRANSITIONS, REVIEWER_TARGETS, MEMBERSHIP_TRANSITIONS, CODE_RE, canTransition,
+  KINDS, ACTIVE_KINDS, activeKinds, ACTIVATION_STATUSES, REASON_CODES, isReasonCodeFor, TRANSITIONS, REVIEWER_TARGETS, MEMBERSHIP_TRANSITIONS, CODE_RE, canTransition,
   createTenantApplication, listSpaces, resolveSpace, listMembers, addMembership, setMembershipStatus, transitionTenant,
 };

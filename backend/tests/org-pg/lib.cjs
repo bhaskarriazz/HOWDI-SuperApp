@@ -40,7 +40,22 @@ const HANDLES = new Map(Object.entries({
 const resolveHandles = async (ids) => new Map(ids.filter((i) => HANDLES.has(String(i))).map((i) => [String(i), HANDLES.get(String(i))]));
 
 const quiet = () => {};
-const migrateCmd = (command, extra = {}) => migrate({ command, url: MIGRATOR_URL, log: quiet, ...extra });
+// Scope of THIS suite: the Organisation OS core on its own, so it applies only its own migrations (0001-0003) from a copy of the
+// migrations directory. Later migrations that build on the core (0004+ School OS) are verified by their own suite
+// (backend/tests/school-pg), which applies the full set. The static scans in M4 still read the real directory, so every
+// migration in the repository — school ones included — is checked for touching anything outside the howdi_org schema.
+const SLICE0_LAST = '0003';
+const SLICE0_DIR = (() => {
+  const fsx = require('fs'); const pathx = require('path'); const osx = require('os');
+  const src = pathx.join(__dirname, '..', '..', 'migrations');
+  const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'org-slice0-migrations-'));
+  for (const f of fsx.readdirSync(src)) {
+    if (!/^\d{4}_.*\.(up|down)\.sql$/.test(f) || f.slice(0, 4) > SLICE0_LAST) continue;
+    fsx.copyFileSync(pathx.join(src, f), pathx.join(dir, f));
+  }
+  return dir;
+})();
+const migrateCmd = (command, extra = {}) => migrate({ command, url: MIGRATOR_URL, dir: SLICE0_DIR, log: quiet, ...extra });
 
 async function withMigrator(fn) {
   const c = new Client({ connectionString: MIGRATOR_URL });
@@ -171,6 +186,6 @@ const RC = (to) => T.REASON_CODES[to][0]; // first listed reason code for a targ
 
 module.exports = {
   RC,
-  APP_URL, MIGRATOR_URL, SUPER_URL, U, HANDLES, resolveHandles, migrateCmd, withMigrator, resetSchema, freshMigrated,
+  APP_URL, MIGRATOR_URL, SUPER_URL, U, HANDLES, resolveHandles, migrateCmd, SLICE0_DIR, SLICE0_LAST, withMigrator, resetSchema, freshMigrated,
   appPool, seed, startHarness, asMember, asAdmin, findLeaks, T,
 };

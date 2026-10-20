@@ -73,16 +73,111 @@ function Console({ api, go, say, back, depth }) {
   );
 }
 
-// ---- CA05 Admissions (not built yet — said plainly, no sample data) --------------------------------------------------------------------------
-export function CA05({ back, go }) {
+// ---- CA05 Admissions ---------------------------------------------------------------------------------------------------------------------------
+// Applications recorded by the office and taken through a decision to enrolment. The public "apply from a link" page is not built
+// (a non-member cannot yet see a school), so the share action says so instead of pretending.
+export function CA05({ back, go, ctx }) {
+  const s = useSchool(ctx);
   return (
-    <S id="CA05" title="Admissions" onBack={back}>
-      <ZNote kind="info" icon={ZI.info}>Admissions aren’t built yet. The rest of the school module doesn’t depend on them, so they can be added without changing anything you set up now.</ZNote>
-      <Empty icon={ZI.doc} title="Nothing to show yet"
-        text="When admissions are built, a family will apply from a public page, the school will review and decide, and an accepted applicant will join the roster — with the same guardian confirmation every student needs."
-        action="Back to the console" onAction={() => go("CA04")} />
-      <p className="zl-sub">Until then, add students through <button type="button" className="zk-link" style={{ fontWeight: 800 }} onClick={() => go("CA09")}>Set up your school</button>.</p>
-    </S>
+    <SchoolGate id="CA05" title="Admissions" onBack={back} s={s} ctx={ctx} go={go}>
+      {({ api, current }) => <Admissions api={api} current={current} />}
+    </SchoolGate>
+  );
+}
+
+const ADM_WORD = { submitted: "New", under_review: "Reviewing", interview: "Interview", offered: "Offered", accepted: "Accepted", enrolled: "Enrolled", waitlisted: "Waiting list", rejected: "Declined", withdrawn: "Withdrawn" };
+const ADM_NEXT = { submitted: [["under_review", "Start review"]], under_review: [["interview", "Interview"], ["offered", "Offer a place"], ["waitlisted", "Waiting list"], ["rejected", "Decline"]],
+  interview: [["offered", "Offer a place"], ["waitlisted", "Waiting list"], ["rejected", "Decline"]], offered: [["accepted", "Accepted"], ["withdrawn", "Withdrawn"]],
+  accepted: [["enrolled", "Enrol"]], waitlisted: [["offered", "Offer a place"], ["rejected", "Decline"]], enrolled: [], rejected: [], withdrawn: [] };
+
+function Admissions({ api, current }) {
+  const [open, setOpen] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const list = useAsk(() => api.admissions({}), [api.space]);
+  const year = useAsk(() => api.years(), [api.space]);
+  const active = (year.data?.years || []).find((y) => y.status === "active");
+  const apps = list.data?.applications || [];
+  const counts = list.data?.counts || {};
+  return (
+    <>
+      <ZSection title="Public page" action="Not built yet" onAction={() => setMsg("The public application page isn’t built yet — a family can’t find a school from outside it. Until then the office records applications here.")}>
+        <ZCard>
+          <b style={{ fontSize: 18 }}>{current?.name}</b>
+          <p className="zl-sub" style={{ margin: "4px 0 12px", color: "var(--z-ink2)" }}>{active ? `Admissions ${active.name}` : "No academic year set up yet"}</p>
+          <div className="rowf" style={{ justifyContent: "space-between" }}>
+            <ZPill className="zl-pillbig">{apps.length ? `${apps.length} application${apps.length === 1 ? "" : "s"}` : "No applications yet"}</ZPill>
+            <span className="zl-muted">{counts.enrolled ? `${counts.enrolled} enrolled` : ""}</span>
+          </div>
+        </ZCard>
+      </ZSection>
+      {msg ? <ZNote kind="info" icon={ZI.info}>{msg}</ZNote> : null}
+      <ZSection title="Applications" action="Record one" onAction={() => setAdding(true)}>
+        {list.loading ? <Loading rows={2} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
+          : !apps.length ? <Empty icon={ZI.doc} title="No applications yet" text="Record the ones that come by phone, paper form or a visit to the office." action="Record one" onAction={() => setAdding(true)} />
+            : <ZList>{apps.map((a) => (
+              <ZRow key={a.code} avatar={initials(a.applicant_name)} title={a.applicant_name} sub={`${a.class} · ${a.guardian_relation} ${a.guardian_name}${a.admission_no ? ` · ${a.admission_no}` : ""}`}
+                right={<span className={`zk-pill ${a.state === "enrolled" ? "solid" : a.state === "submitted" ? "" : "line"}`} style={{ padding: "7px 14px", fontSize: 13, borderRadius: 999, display: "inline-block" }}>{ADM_WORD[a.state] || a.state}</span>}
+                onClick={() => setOpen(a)} />
+            ))}</ZList>}
+      </ZSection>
+      <ZBtn icon={ZI.share} kind="sec" onClick={() => setMsg("Sharing an application link isn’t built yet — families can’t apply from outside the school until the public page exists.")}>Share admissions link</ZBtn>
+      {adding ? <AdmissionSheet api={api} onClose={() => { setAdding(false); list.reload(); }} /> : null}
+      {open ? <DecisionSheet api={api} a={open} onClose={() => { setOpen(null); list.reload(); }} /> : null}
+    </>
+  );
+}
+
+function AdmissionSheet({ api, onClose }) {
+  const [f, setF] = useState({ applicant_name: "", class: "", guardian_name: "", guardian_relation: "guardian", guardian_contact: "", note: "" });
+  const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const up = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  return (
+    <ZSheet title="Record an application" sub="What the family told the office. The guardian’s number is matched later, never stored." onClose={onClose}>
+      {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
+      <ZField label="Child’s name"><ZInput value={f.applicant_name} onChange={up("applicant_name")} /></ZField>
+      <ZField label="Class applied for"><ZInput value={f.class} onChange={up("class")} placeholder="Class 6" /></ZField>
+      <ZField label="Guardian’s name"><ZInput value={f.guardian_name} onChange={up("guardian_name")} /></ZField>
+      <ZField label="Relation"><ZSeg items={[["mother", "Mother"], ["father", "Father"], ["guardian", "Guardian"]]} value={f.guardian_relation} onChange={(v) => setF((x) => ({ ...x, guardian_relation: v }))} /></ZField>
+      <ZField label="Guardian’s mobile" hint="Kept only as a one-way hash."><ZInput value={f.guardian_contact} onChange={up("guardian_contact")} inputMode="numeric" /></ZField>
+      <ZField label="Note"><ZInput value={f.note} onChange={up("note")} placeholder="Optional" /></ZField>
+      <ZBtn disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { await api.recordAdmission(f); onClose(); } catch (e) { setErr(reason(e)); } finally { setBusy(false); } }}>Record</ZBtn>
+    </ZSheet>
+  );
+}
+
+function DecisionSheet({ api, a, onClose }) {
+  const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const [enrol, setEnrol] = useState({ admission_no: "", section: "A" });
+  const [done, setDone] = useState(null);
+  const act = async (to) => {
+    setBusy(true); setErr(null);
+    try {
+      const out = await api.decideAdmission(a.code, to === "enrolled" ? { to, admission_no: enrol.admission_no, section: enrol.section.toUpperCase(), class: a.class } : { to });
+      if (out.enrolled) setDone(out.enrolled); else onClose();
+    } catch (e) { setErr(reason(e)); } finally { setBusy(false); }
+  };
+  const next = ADM_NEXT[a.state] || [];
+  return (
+    <ZSheet title={a.applicant_name} sub={`${a.class} · ${a.guardian_relation} ${a.guardian_name} · ${ADM_WORD[a.state]}`} onClose={onClose}>
+      {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
+      {done ? <>
+        <ZNote kind="shield">Enrolled as {done.admission_no} in {done.class} {done.section}. The guardian confirms with this code; only then can the student activate.</ZNote>
+        <OneTimeCode code={done.invite_code} name={a.guardian_name} onDone={onClose} />
+      </> : <>
+        {a.note ? <p className="zl-sub" style={{ marginTop: 0 }}>{a.note}</p> : null}
+        {a.state === "accepted" ? (
+          <div className="zl-two2">
+            <ZField label="Admission number"><ZInput value={enrol.admission_no} onChange={(e) => setEnrol((x) => ({ ...x, admission_no: e.target.value }))} placeholder="A-201" /></ZField>
+            <ZField label="Section"><ZInput value={enrol.section} onChange={(e) => setEnrol((x) => ({ ...x, section: e.target.value }))} /></ZField>
+          </div>
+        ) : null}
+        {next.length ? <div className="zl-two2" style={{ gridTemplateColumns: next.length > 2 ? "1fr 1fr" : undefined }}>
+          {next.map(([to, label]) => <ZBtn key={to} kind={/rejected|withdrawn|waitlisted/.test(to) ? "sec" : "pri"} disabled={busy} onClick={() => act(to)}>{label}</ZBtn>)}
+        </div> : <ZNote kind="info" icon={ZI.info}>This application is closed.</ZNote>}
+        <p className="zl-sub">Offers, declines and enrolment are decisions — only the principal or correspondent can make them.</p>
+      </>}
+    </ZSheet>
   );
 }
 

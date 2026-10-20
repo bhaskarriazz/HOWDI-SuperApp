@@ -26,6 +26,8 @@ founder rules differently** — so none of these is a one-way door.
 | DS-17 | HOWDI administrators have **no route into a school's own data** — no students, attendance, marks or fees. They see the organisation record and the audit trail, and the trail itself carries no personal detail. | Children's data. An administrator needs to verify and supervise an organisation, not read its pupils' records. | Any such access would need its own migration, route and review — deliberately not a configuration switch. |
 | DS-14 | School **audit events reuse the organisation core's hash-chained log** rather than a separate school log. | One verifiable chain per organisation; `verifyChain` already proves it end to end. | None. |
 
+| DS-20 | Admissions are **recorded by the office** (phone, paper, visit) and decided by management; the public self-service page waits for a reviewed policy that lets a non-member see a school. | The approved CA05 frame assumes a public page; building it needs a tenant-visibility policy for outsiders, which deserves its own review. | The public page is added on top; the office flow stays. |
+
 ## Still the founder's to decide
 
 1. **Counsel review** of guardian consent, minors' data and retention (DPDP). *Required before any real student.*

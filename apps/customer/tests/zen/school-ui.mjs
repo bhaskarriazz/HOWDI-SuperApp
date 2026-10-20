@@ -59,6 +59,9 @@ const api = ({ path, method, query }) => {
   if (path === "/api/v8/school/notices") return { json: { status: "success", notices: [
     { audience: "school", to: "school", title: "Dussehra holidays", body: "20 to 24 October", status: "published", published_at: "2026-10-18T04:00:00.000Z" },
     { audience: "section", to: "Class 8 A", title: "Science fair", body: "Next Friday", status: "draft", published_at: null }] } };
+  if (path === "/api/v8/school/admissions") return { json: { status: "success", next_cursor: null, counts: { submitted: 1, enrolled: 1 }, applications: [
+    { code: "ADM-AAA234", year: "2027-28", applicant_name: "Applicant Child (example)", class: "Class 6", guardian_name: "Applicant Parent (example)", guardian_relation: "mother", contact_hint: "•••••99", note: "", state: "submitted", admission_no: null, created_at: "2026-10-18T04:00:00.000Z", updated_at: "2026-10-18T04:00:00.000Z" },
+    { code: "ADM-AAA235", year: "2027-28", applicant_name: "Enrolled Child (example)", class: "Class 8", guardian_name: "Enrolled Parent (example)", guardian_relation: "father", contact_hint: "•••••12", note: "", state: "enrolled", admission_no: "A-201", created_at: "2026-10-10T04:00:00.000Z", updated_at: "2026-10-19T04:00:00.000Z" }] } };
   if (path === "/api/v8/school/invites/preview") return { json: { status: "success", kind: "guardian", for_name: "Guardian One (example)", role: null,
     school: { code: SPACE, name: "Sri Vidya Model School (example)" }, expires_at: "2026-10-27T00:00:00.000Z" } };
   return undefined;
@@ -76,6 +79,7 @@ const run = async () => {
       const { page, errs, writes, ctx } = await openApp(browser, srv.url, { width, api });
       const screens = [
         ["CA04", /Sri Vidya Model School|Attendance|Students/i, "console"],
+        ["CA05", /Admissions|Applicant Child/i, "admissions"],
         ["CA06", /Records only|payment gateway/i, "fees"],
         ["CA07", /School today|Student One/i, "guardian"],
         ["CA08", /Today|Homework/i, "student"],

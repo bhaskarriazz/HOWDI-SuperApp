@@ -72,6 +72,10 @@ export function school(ctx, space) {
     issueFee: (body) => call("/fees", { method: "POST", body }),
     recordFee: (code, as) => call(`/fees/${code}/record`, { method: "POST", body: { as } }),
 
+    admissions: (o) => call(`/admissions${q(o)}`),
+    recordAdmission: (body) => call("/admissions", { method: "POST", body }),
+    decideAdmission: (code, body) => call(`/admissions/${code}/decide`, { method: "POST", body }),
+
     myClasses: () => call("/me/classes"),
     myToday: (date) => call(`/me/today${q({ date })}`),
     myChildren: () => call("/me/children"),

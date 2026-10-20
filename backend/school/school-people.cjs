@@ -524,5 +524,5 @@ module.exports = {
   createImport, getImport, updateImportRow, applyImport, purgeImport,
   listStudents, getStudent, inviteStudent, addGuardian, revokeGuardianLink, setConsent,
   previewInvite, claimInvite, myChildren, mySchool, consentOf, studentByAdmission,
-  validateStudentRow, validateStaffRow,
+  validateStudentRow, validateStaffRow, addGuardianRow,
 };

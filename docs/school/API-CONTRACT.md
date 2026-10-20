@@ -1,6 +1,6 @@
-# HOWDI School OS — API contract v1.0
+# HOWDI School OS — API contract v1.1
 
-Status: **implemented and tested** against PostgreSQL 16 (`backend/tests/school-pg`, 38 checks).
+Status: **implemented and tested** against PostgreSQL 16 (`backend/tests/school-pg`, 42 checks).
 Base path `/api/v8/school`. Everything here is live in `backend/school/*` on the branch `claude/school-os`.
 
 This is the contract any client builds against — the HOWDI customer app, the separate HOWDI Admin application (Codex Main), or a
@@ -224,7 +224,23 @@ POST /fees/{FEE-…}/record  fees.record   { "as":"paid_offline_recorded"|"waive
 `"collection": "Records only — the payment gateway is not connected, so no money moves in HOWDI."`
 There is no state for an online payment, so a client cannot accidentally imply one.
 
-### 3.9 Student and guardian
+### 3.9 Admissions — recorded by the office, decided by management
+
+```http
+POST /admissions                   admission.view    { "applicant_name":"…","class":"Class 6","guardian_name":"…","guardian_relation":"mother","guardian_contact":"98765 43210","note":"…" }
+GET  /admissions?state=&cursor=    admission.view    → applications + counts by state
+POST /admissions/{ADM-…}/decide    { "to": "<next state>" }   — admission.decide for offered / accepted / rejected / waitlisted / enrolled, admission.view for the rest
+```
+
+```
+submitted → under_review → interview → offered → accepted → enrolled        (also: waitlisted, rejected, withdrawn)
+```
+
+`enrolled` needs `admission_no` and `section` (and `class`, default the class applied for); it creates the roster record and the
+guardian link exactly as an import does and returns the guardian's one-time code once. The contact number is hashed on the way in
+and never stored. A public self-service application page is not built: a non-member cannot yet see a school.
+
+### 3.10 Student and guardian
 
 ```http
 GET /me/today?date=            self.view      the signed-in student's own day
@@ -245,7 +261,7 @@ Both return the same shape: `attendance` (today plus a month summary), `homework
 | Online fee collection, payouts, refunds | the payment gateway is not integrated |
 | SMS delivery of codes | live SMS is blocked; codes go in-app or on paper |
 | Live classes, recording | API-LIVE-MEDIA-001 is blocked; minors' consent is a separate gate |
-| Admissions | planned next (S7); nothing is stubbed in the meantime |
+| A public "apply from a link" page | a non-member cannot yet see a school; the office records applications (§3.9) |
 | A timetable with periods and times | only subject allocation exists; `period` is a number, and the client must not invent times |
 | Any HOWDI-administrator route into a school's own data | HOWDI staff see the organisation and its audit trail, never a child's record |
 | Custom domains, storefront themes, courier APIs | out of scope and separately gated |
@@ -265,4 +281,5 @@ Both return the same shape: `attendance` (today plus a month summary), `homework
 
 | Version | Date | Change |
 |---|---|---|
+| 1.1 | 2026-10-20 | Admissions (§3.9): record, decide, enrol. |
 | 1.0 | 2026-10-20 | First contract: structure, roster import, invitations, guardians and consent, attendance, homework, notices, results, fee records, student and guardian portals. |

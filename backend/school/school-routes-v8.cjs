@@ -17,6 +17,7 @@ const C = require('./school-core.cjs');
 const S = require('./school-structure.cjs');
 const P = require('./school-people.cjs');
 const A = require('./school-academics.cjs');
+const AD = require('./school-admissions.cjs');
 
 const BASE = '/api/v8/school';
 
@@ -81,6 +82,10 @@ function createSchoolV8(deps) {
     ['POST', '/fees', true, (ctx, b) => A.issueFee(db, ctx, b)],
     ['GET', '/fees', true, (ctx, b, url) => A.listFees(db, ctx, { status: url.searchParams.get('status'), cursor: url.searchParams.get('cursor') })],
     ['POST', '/fees/:code/record', true, (ctx, b, url, p) => A.recordFee(db, ctx, p.code, b)],
+
+    ['POST', '/admissions', true, (ctx, b) => AD.createApplication(db, ctx, b)],
+    ['GET', '/admissions', true, (ctx, b, url) => AD.listApplications(db, ctx, { state: url.searchParams.get('state'), cursor: url.searchParams.get('cursor') })],
+    ['POST', '/admissions/:code/decide', true, (ctx, b, url, p) => AD.decide(db, ctx, p.code, b)],
 
     ['GET', '/me/classes', true, (ctx) => S.myClasses(db, ctx)],
     ['GET', '/me/today', true, (ctx, b, url) => A.studentToday(db, ctx, { on: url.searchParams.get('date') })],

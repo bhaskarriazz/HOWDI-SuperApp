@@ -25,7 +25,8 @@ Everything here is **Claude-reported, not independently verified**. Status as of
 | Guardian portal (own child, filtered by consent) | **Built** | `/me/children`; CA07 | S5.5–S5.6, E2E 3/10 |
 | Console (counts, not lists — same screen for 100 or 1000 students) | **Built** | `/overview`; CA04, CAD1 | S1.5 |
 | Join with a code (staff, guardian with consent choice, student) | **Built** | SC05 | E2E P2, 7, 8, 9 |
-| Admissions (public application → review → enrol) | **Not built** — says so on CA05 | — | — |
+| Admissions recorded by the office → review → decision → enrol (creates the roster record + guardian code) | **Built** | `school-admissions.cjs`; CA05 | S7 |
+| Public "apply from a link" page | **Not built** — CA05 says so | — | — |
 | Timetable with periods and times | **Not built** — subjects listed, no times invented | — | — |
 | Online fee collection, payouts, refunds | **Blocked** (payment gateway not integrated) | — | — |
 | SMS delivery of codes | **Blocked** (live SMS) — in-app or printed codes | — | — |
@@ -45,9 +46,9 @@ The organisation lifecycle (`/api/admin/v1/org/*`, contract 1.1) is unchanged.
 | Suite | What it proves | Result | How to run |
 |---|---|---|---|
 | `backend/tests/org-pg` (Slice 0) | organisation core unchanged: migrations, privileges, isolation, forged input, audit chain, admin API | 71 pass / 5 skipped* | `. /tmp/howdi-school-rt/env.sh && node backend/tests/org-pg/run.cjs` |
-| `backend/tests/school-pg` | every school rule above, on a real PostgreSQL 16 | 38 / 38 | `node backend/tests/school-pg/run.cjs` |
+| `backend/tests/school-pg` | every school rule above, on a real PostgreSQL 16 | 42 / 42 | `node backend/tests/school-pg/run.cjs` |
 | `backend/tests/school-pg/e2e/run.mjs` | the twelve adversarial scenarios + screens, real app → real server → real database, nothing mocked | 33 / 33 | see file header |
-| `apps/customer/tests/zen/school-ui.mjs` | every school screen at 390 / 768 / 1280 / 1440 with the API mocked to the contract | 98 / 98 per width | see file header |
+| `apps/customer/tests/zen/school-ui.mjs` | every school screen at 390 / 768 / 1280 / 1440 with the API mocked to the contract | 106 / 106 per width | see file header |
 
 \* the five skips are Slice 0's CI-workflow tests; that workflow is not adopted in this repository yet.
 

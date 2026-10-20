@@ -28954,25 +28954,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           const activeRole=(await client.query("SELECT ur.role_status FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='VENDOR' AND ur.role_status='ACTIVE' LIMIT 1",[user.id])).rows[0];
           if(activeRole){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",message:"Vendor access is already active. Please login."});}
         }else{
-          // A vendor applicant starts with the normal customer identity. VENDOR is
-          // a pending capability and is activated only by the existing approval flow.
-          const customerAccountType=(await client.query("SELECT id FROM account_types WHERE code='CUSTOMER' AND is_active=TRUE LIMIT 1")).rows[0];
-          if(!customerAccountType) throw new Error("Identity Foundation error: active CUSTOMER account type is missing");
-          let howdiId=customerId();
-          while((await client.query("SELECT id FROM users WHERE howdi_id=$1 LIMIT 1",[howdiId])).rows.length){howdiId=customerId();}
-          const identityUuid=crypto.randomUUID();
-          const created=await client.query(
-            "INSERT INTO users(full_name,email,phone,password_hash,howdi_id,identity_uuid,master_id,account_type_id,account_status,role,is_active) VALUES($1,$2,$3,$4,$5,$6,NULL,$7,'ACTIVE','customer',TRUE) RETURNING *",
-            [ownerName,email,phone,hashPassword(password),howdiId,identityUuid,customerAccountType.id]);
-          user=created.rows[0];
-          const masterId=masterIdentityIdFromUserId(user.id);
-          const identityMaster=(await client.query(
-            "INSERT INTO identity_master(master_id,identity_uuid,account_status,primary_user_id) VALUES($1,$2,'ACTIVE',$3) RETURNING id",
-            [masterId,identityUuid,user.id])).rows[0];
-          user=(await client.query("UPDATE users SET master_id=$1,updated_at=NOW() WHERE id=$2 RETURNING *",[masterId,user.id])).rows[0];
-          await client.query(
-            "INSERT INTO identity_accounts(identity_master_id,account_type_id,user_id,account_reference,account_status,is_primary) VALUES($1,$2,$3,$4,'ACTIVE',TRUE)",
-            [identityMaster.id,customerAccountType.id,user.id,howdiId]);
+          // PTO-D11 H2: this public route must never create a HOWDI account. Creating one here bound an
+          // unverified mobile number to a password the requester chose; OTP sign-in resolves accounts by
+          // phone, so the real owner of that number would later sign into an account a stranger can also
+          // open. New applicants sign in with their own account first and apply from there.
+          await client.query("ROLLBACK");
+          return sendJSON(res,403,{status:"error",code:"ACCOUNT_REQUIRED",message:"Sign in to HOWDI with your own account first, then apply to sell from your account."});
         }
 
         // CUSTOMER remains the user's permanent base capability; vendor access is

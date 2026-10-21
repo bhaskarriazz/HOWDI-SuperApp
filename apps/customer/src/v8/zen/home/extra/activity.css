@@ -81,3 +81,4 @@
 .zk .zv-sheetbody .zh-center h2{font-size:20px;font-weight:800}.zk .zv-sheetbody .zh-center p{color:var(--z-muted);font-size:14.5px;line-height:1.45;max-width:300px}
 .zk .zv-sheetbody .zh-ico-c{width:72px;height:72px;border-radius:50%;background:var(--z-soft);color:var(--z-ctext);display:grid;place-items:center}
 .zk .zv-sheetbody .zh-ico-c svg{width:32px;height:32px}
+.zh .zk-row.off{opacity:.55;cursor:default}

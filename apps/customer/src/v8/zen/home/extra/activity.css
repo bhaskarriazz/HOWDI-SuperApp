@@ -82,3 +82,22 @@
 .zk .zv-sheetbody .zh-ico-c{width:72px;height:72px;border-radius:50%;background:var(--z-soft);color:var(--z-ctext);display:grid;place-items:center}
 .zk .zv-sheetbody .zh-ico-c svg{width:32px;height:32px}
 .zh .zk-row.off{opacity:.55;cursor:default}
+/* Quick Start Q01–Q04 · Share a Moment SM01 (Zen V2 blue/white) */
+.zh .zq-top{display:flex;justify-content:space-between;align-items:center}
+.zh .zq-logo{font-size:24px;font-weight:900;letter-spacing:-.02em;color:var(--z-ink)}.zh .zq-logo i{color:var(--z-cobalt);font-style:normal}
+.zh .zq-skip{border:0;background:none;color:var(--z-ctext);font-weight:700;font-size:15px;cursor:pointer}
+.zh .zq-dots{display:flex;gap:6px;margin:10px 0 14px}.zh .zq-dots i{width:8px;height:6px;border-radius:99px;background:var(--z-line)}.zh .zq-dots i.on{width:24px;background:var(--z-cobalt)}
+.zh .zq-kick{display:block;font-size:11.5px;font-weight:800;letter-spacing:.08em;color:var(--z-ctext)}
+.zh .zq-h{font-size:28px;line-height:1.15;font-weight:800;margin:6px 0 6px;color:var(--z-ink)}.zh .zq-h2{font-size:19px;font-weight:800;margin:14px 0 8px}
+.zh .zq-sub{color:var(--z-muted);margin:0 0 14px}
+.zh .zq-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.zh .zq-tile{display:grid;gap:12px;text-align:left;padding:14px;border:1.5px solid var(--z-line);border-radius:18px;background:var(--z-card,#fff);cursor:pointer;color:var(--z-ink);font:inherit}
+.zh .zq-tile b{font-size:15px;font-weight:700}.zh .zq-tile.on{border-color:var(--z-cobalt);box-shadow:0 0 0 2px var(--z-cobalt) inset}
+.zh .zq-note{display:flex;gap:8px;align-items:center;color:var(--z-muted);font-size:14px;margin:12px 0}
+.zh .zq-sec{padding:12px 16px;border-bottom:1px solid var(--z-line);display:grid;gap:8px}.zh .zq-sec>b{font-size:15.5px}
+.zh .zq-hint{display:block;color:var(--z-muted);font-size:13px;margin:6px 0}
+.zh .zq-change{border:0;background:none;color:var(--z-ctext);font-weight:700;cursor:pointer}
+.zh .zq-photo{display:grid;place-items:center;gap:4px;margin:12px;padding:30px 10px;border-radius:18px;background:var(--z-tile);color:var(--z-ctext)}
+.zh .zq-text{width:100%;min-height:96px;border:0;background:none;padding:6px 16px 16px;font:inherit;resize:none;color:var(--z-ink)}
+.zh .zq-text:focus-visible{outline:3px solid var(--z-cobalt);outline-offset:-3px}
+.zh .zk-btn.off{opacity:.55}

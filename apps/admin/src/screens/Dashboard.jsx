@@ -1,0 +1,39 @@
+import React from "react";
+import { useLive, PageHead } from "../core.jsx";
+import { holds } from "../live.js";
+
+// Each card is its own real call. A card the signed-in person can't read, or whose service has no Admin API yet, says so — never a made-up number.
+function Card({ label, st, pick, need, grants }) {
+  let v, sub = "";
+  if (need && !holds(grants, need)) { v = "—"; sub = "No access"; }
+  else if (!st) { v = "—"; sub = "No Admin service yet"; }
+  else if (st.kind === "loading") { v = "…"; }
+  else if (st.kind === "ok") { v = pick(st.data); }
+  else if (st.kind === "money") { v = "—"; sub = "Disabled"; }
+  else { v = "—"; sub = st.kind === "denied" ? "No access" : "Unavailable"; }
+  return (<div className="card stat" data-testid={"card-" + label}><div className="v">{v}</div><div className="l">{label}</div>{sub && <div className="hint">{sub}</div>}</div>);
+}
+export default function Dashboard({ grants }) {
+  const roles = useLive(holds(grants, "roles.review") ? "/api/admin/v8/roles/applications?status=submitted" : null);
+  const camps = useLive(holds(grants, "vibes.admin.read") ? "/api/v1/vibes/admin/commerce/campaign-dashboard" : null);
+  const disp = useLive(holds(grants, "finance.read") ? "/api/shop/v162d/admin/queues" : null);
+  const r = holds(grants, "roles.review") ? roles : undefined;
+  return (
+    <>
+      <PageHead kicker="ADMIN · OVERVIEW" title="Overview" />
+      <div className="cardsgrid">
+        <Card label="Boost approvals pending" grants={grants} />
+        <Card label="Campaigns live" grants={grants} need="vibes.admin.read" st={camps} pick={(d) => d.dashboard.summary.active} />
+        <Card label="Open disputes" grants={grants} need="finance.read" st={disp} pick={(d) => (d.disputes || []).length} />
+        <Card label="Role applications" grants={grants} need="roles.review" st={r} pick={(d) => (d.counts && d.counts.submitted) || 0} />
+        <Card label="Safety reports open" grants={grants} />
+        <Card label="Subscription plans" grants={grants} />
+      </div>
+      <div className="sectionlbl" style={{ margin: "24px 0 10px" }}>NOTES</div>
+      <div className="card"><div className="pad"><ul className="audit" style={{ margin: 0, paddingLeft: 18 }}>
+        <li>Every figure is read live with your own permissions; a dash means you lack access or no Admin service exists yet.</li>
+        <li>Moving, refunding or releasing money is disabled platform-wide.</li>
+      </ul></div></div>
+    </>
+  );
+}

@@ -21637,6 +21637,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});
             }
             req.adminSession=adminSession;
+            // v8 admin handlers (roles/reviews/works/rides) read req.howdiAdminSession: give them the verified session with a server-derived actor label
+            req.howdiAdminSession={...adminSession,username:admServerActor(adminSession),viaSharedToken:adminSession.auth_method!=='staff'};
             if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
@@ -21684,6 +21686,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
               return;
             }
+          }
+
+          // ADM-SEC-002 B4: Admin role-verification queue + decisions (AD05). Non-money. Reached only after the central admin guard
+          // (verified session + routeGate => roles.review at platform scope). Served only while the V8 preview is on (same gate as the
+          // applicant side); otherwise 404 exactly like Learn/roles, so production behaviour is unchanged.
+          if (/^\/api\/admin\/v8\/roles(\/|$)/.test(url.pathname)) {
+            res.setHeader("Cache-Control", "no-store");
+            if (!v8CustomerPreviewOn) return sendJSON(res, 404, { status: "error", code: "V8_CUSTOMER_PREVIEW_DISABLED", message: "This feature isn’t available yet." });
+            try { if (await learnV8.handle(req, res, url)) return; }
+            catch (e) { console.error("[Admin roles]", e && e.message); if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." }); return; }
+            return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Not found." });
           }
 
           // V8 CUSTOMER PREVIEW — policy in ./v8-customer-gate.cjs (HPay always refused; Learn/roles preview-gated).

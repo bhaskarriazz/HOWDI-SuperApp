@@ -109,7 +109,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
     if (!enabled()) { fail(res, 404, 'PREVIEW_DISABLED', 'Rides preview is unavailable.'); return true; }
     try {
       const v = await viewer(req), staff = req.howdiAdminSession;
-      if (admin) requireThat(staff?.username, 401, 'STAFF_SESSION_REQUIRED', 'Sign in with a staff session. Shared admin tokens are not accepted for Rides.');
+      if (admin) requireThat(staff?.username && !staff.viaSharedToken, 401, 'STAFF_SESSION_REQUIRED', 'Sign in with a staff session. Shared admin tokens are not accepted for Rides.');
       else requireThat(v, 401, 'SIGN_IN_REQUIRED', 'Sign in to use Rides.');
       const b = ['POST', 'PUT'].includes(req.method) ? await getBody(req) || {} : {};
       const uid = v?.id;

@@ -193,7 +193,8 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_hpay_pins(user_id BIGINT PRIMARY KEY, pin_hash VARCHAR(128) NOT NULL, salt VARCHAR(32) NOT NULL, failed INT NOT NULL DEFAULT 0, locked_until TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_wallets(user_id BIGINT PRIMARY KEY, balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (balance>=0), currency CHAR(3) NOT NULL DEFAULT 'INR', sandbox BOOLEAN NOT NULL DEFAULT TRUE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     // Shared sandbox ledger (Learn/Me/Works): additive, idempotent migration safe for existing databases — see ledger-v8-schema.cjs.
-    await require('./ledger-v8-schema.cjs').ensureLedgerSchema(pool);
+    // Only where the sandbox money switch is ON (Works preview). The V8 customer preview (Learn/My HOWDI) passes sandboxEnabled=false: no money tables there.
+    if (sandboxEnabled()) await require('./ledger-v8-schema.cjs').ensureLedgerSchema(pool);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_notifications(id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, kind VARCHAR(32) NOT NULL, title VARCHAR(160) NOT NULL, body VARCHAR(300), route VARCHAR(200), actor_user_id BIGINT, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     await pool.query(`CREATE INDEX IF NOT EXISTS howdi_v8_notifications_user_idx ON howdi_v8_notifications(user_id, created_at DESC)`);
   }

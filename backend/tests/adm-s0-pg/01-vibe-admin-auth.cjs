@@ -52,6 +52,7 @@ async function login(){const r=await call('POST','/api/admin/login',{body:{usern
     if(!NOCONF){denyCases.push(['expired session token',{token:expired}]);denyCases.push(['revoked session token',{token:revoked}]);denyCases.push(['valid token sent only in Authorization header',{authz:'Bearer '+valid}]);}
     // seed one abandonable cart so a bypass of cart-abandonment-scan would visibly mutate data
     let seeded=false;
+    try{await pool.query(`DELETE FROM vibe_commerce_cart_sessions WHERE session_id LIKE 'adm-s0-seed-%'`);}catch(e){} // idempotent re-runs
     try{await pool.query(`INSERT INTO vibe_commerce_cart_sessions(session_id,status,vibe_item_count,last_activity_at) VALUES($1,'ACTIVE',1,NOW()-INTERVAL '5 hours')`,['adm-s0-seed-'+crypto.randomBytes(4).toString('hex')]);seeded=true;}catch(e){console.log('note: could not seed cart row: '+e.message.slice(0,90));}
     const before=await fingerprint();
     for(const [method,path] of ROUTES){

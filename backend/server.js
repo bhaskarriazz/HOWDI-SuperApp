@@ -21486,7 +21486,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if (!v8CustomerPreviewOn) return; // normal mode: no schema; Learn/roles answer 404 V8_CUSTOMER_PREVIEW_DISABLED
       console.log(`[V8 customer preview] ON (database ${dbName}) — Learn, role applications, My HOWDI profile/family/size enabled; payments switched off`);
       await v8CustomerSupport.ensureSchema();
-      await require("./ledger-v8-schema.cjs").ensureLedgerSchema(pool); // Learn/Me write the shared sandbox ledger
+      // NOTE: no ledger table here by design — the V8 customer preview has payments switched off (tests 02/03/04 assert no money tables).
       await learnV8.ensureSchema();
       await meV8.ensureSchema();
     }

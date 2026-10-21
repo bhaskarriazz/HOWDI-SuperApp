@@ -1,5 +1,7 @@
 # ADM-S0 vs origin/claude/sec-c1-vibe-admin-auth (d43bfc3) — reconciled by behaviour
 
+**Decision for this integration candidate: ADM-S0 is the authoritative implementation; `d43bfc3` is SUPERSEDED here.** The remote branch is neither merged nor deleted by this work; whether to close it is the founder's call.
+
 Both fix the same defect: six `/api/v1/vibes/admin/*` commerce routes accepted any non-empty `x-howdi-admin-token`.
 
 | | ADM-S0 (kept, in this candidate) | remote d43bfc3 (NOT merged) |

@@ -47,8 +47,8 @@ export function SV01({ go, back, ctx, say, params }) {
 }
 
 // SV02 ------------------------------------------------------------------------------------------------------------------
-export function SV02({ go, back, say, params }) {
-  const [st, set] = useSv(); const c = classify(params?.url); const [saved, setSaved] = useState(false);
+export function SV02({ go, back, say, params, ctx }) {
+  const [st, set] = useSv(); const c = classify(params?.url); const [saved, setSaved] = useState(false); const [reporting, setReporting] = useState(false);
   const save = () => { set((s) => saveLink(s, s.collections[0].name, { url: c.url, title: titleOf(c) })); setSaved(true); say?.("Saved to Saved links."); };
   return (
     <Page id="SV02" bare>
@@ -63,6 +63,8 @@ export function SV02({ go, back, say, params }) {
         <button type="button" onClick={() => copy(c.url, say)}>{ZI.share}<span>Copy link</span></button>
       </div>
       <button type="button" className="zk-row sv-open" onClick={() => openOut(c.url)}><span className="zk-rt"><b>Open in browser</b></span><small>Leaves HOWDI</small></button>
+      <button type="button" className="zk-row sv-open" data-testid="SV02-report" onClick={() => setReporting(true)}><span className="zk-rt"><b>Report this link</b></span><small>Tell HOWDI</small></button>
+      {reporting && <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />}
     </Page>
   );
 }
@@ -132,8 +134,8 @@ export function SV09({ back, say, params, ctx }) {
 }
 
 // SV10 Unsupported ------------------------------------------------------------------------------------------------------
-export function SV10({ back, say, params }) {
-  const c = classify(params?.url);
+export function SV10({ back, say, params, ctx }) {
+  const c = classify(params?.url); const [reporting, setReporting] = useState(false);
   return (
     <Page id="SV10" bare>
       <Bar c={c} tabs={load().tabs.length} back={back} />
@@ -141,6 +143,8 @@ export function SV10({ back, say, params }) {
       <ZBtn onClick={() => openOut(c.url)}>Open in your browser</ZBtn>
       <ZBtn kind="sec" onClick={() => copy(c.url, say)}>Copy link</ZBtn>
       <ZBtn kind="sec" className="off" data-soon="1" aria-disabled="true">Ask Spark about it</ZBtn>
+      <ZBtn kind="sec" onClick={() => setReporting(true)}>Report this link</ZBtn>
+      {reporting && <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />}
       <p className="sv-meta">{ZI.shield} Spark can't read this page yet, and it never pays for you.</p>
     </Page>
   );

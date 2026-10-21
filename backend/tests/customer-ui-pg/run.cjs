@@ -53,7 +53,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         const rq=route.request();const u=new URL(rq.url());
         if(rq.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}});
         if(block&&block.test(u.pathname))return route.abort('connectionrefused');
-        if(REAL.test(u.pathname)){const resp=await route.fetch({url:base+u.pathname+u.search});return route.fulfill({response:resp,headers:{...resp.headers(),'access-control-allow-origin':'*'}});}
+        if(REAL.test(u.pathname)){try{const resp=await route.fetch({url:base+u.pathname+u.search});return await route.fulfill({response:resp,headers:{...resp.headers(),'access-control-allow-origin':'*'}});}catch(e){return;}}
         const h={'access-control-allow-origin':'*','content-type':'application/json'};
         if(u.pathname==='/api/profile/me')return route.fulfill({status:200,headers:h,body:JSON.stringify({status:'success',user:U?{full_name:U.name,id:U.id}:null,profile:{}})});
         return route.fulfill({status:404,headers:h,body:'{"status":"error","message":"not mocked"}'});
@@ -158,6 +158,18 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         t(tag+'report sheet fits the screen',await noScroll(page));
         // private address: blocked page offers a clear refusal
         t(tag+'no page errors (SmartView)',errs.length===0,errs.slice(0,2));
+        await cx.close(); }
+      // ---- report from an opened (safe-looking) page SV02
+      { const X=await mkU('Chitra Reporter'+W);const {cx,page,errs}=await open(W,X);
+        await deep(page,'SV01','zenmod=spark&zen=SV01');await on(page,'SV01').getByLabel('Address or search').fill('https://fishy-but-fine'+W+'.example.org/a?t=SECRET9');await on(page,'SV01').getByLabel('Address or search').press('Enter');
+        await on(page,'SV02').waitFor({state:'attached',timeout:10000}).catch(()=>{});
+        t(tag+'SV02: Report this link is offered on an opened page',await page.locator('[data-testid="SV02-report"]:visible').count()===1);
+        await page.locator('[data-testid="SV02-report"]:visible').click();await page.getByLabel('What looked wrong').fill('Looks like a copy of a shop');await page.getByRole('button',{name:'Send report'}).click();
+        await page.waitForFunction(()=>/isn.t switched on|doesn.t block/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        const rr=(await pool.query('SELECT domain,reporter_user_id FROM howdi_sv_reports WHERE reporter_user_id=$1',[X.id])).rows;
+        t(tag+'SV02 report stored: domain only, reporter = signed-in user',rr.length===1&&rr[0].domain==='fishy-but-fine'+W+'.example.org'&&!JSON.stringify(rr).includes('SECRET9'),rr);
+        t(tag+'SV02 report sheet fits the screen',await noScroll(page));
+        t(tag+'no page errors (SV02 report)',errs.length===0,errs.slice(0,2));
         await cx.close(); }
       // ---- plans comparison (read-only)
       { const W2=await mkU('Chitra Reader'+W);const {cx,page,errs}=await open(W,W2);

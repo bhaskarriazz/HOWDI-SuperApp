@@ -75,8 +75,8 @@ export function G06({ ctx, go, back }) {
       </ZList>
       <ZList><ZRow icon={ZI.eye} title="Appearance" sub="Theme, text size, accessibility" chev onClick={() => go("G12")} /></ZList>
       <ZList>
-        <ZRow icon={ZI.bell} title="Notifications" sub="What we send and when" chev onClick={() => go("X01")} />
-        <ZRow icon={ZI.cloud || ZI.doc} title="Data & storage" sub="Auto-download, data saver, upload quality" chev onClick={() => go("X02")} />
+        <ZRow icon={ZI.bell} title="Notifications" sub="What we send and when" chev onClick={() => go("XA01")} />
+        <ZRow icon={ZI.cloud || ZI.doc} title="Data & storage" sub="Auto-download, data saver, upload quality" chev onClick={() => go("XA02")} />
         <ZRow icon={ZI.eye} title="Accessibility" sub="Text, contrast, motion, touch" chev onClick={() => go("X06")} />
         <ZRow icon={ZI.hand} title="Blocked and muted" sub="People you've blocked or muted" chev onClick={() => go("X07")} />
         <ZRow icon={ZI.msg} title="Speak your language" sub="Language and translation" chev onClick={() => go("X22")} />
@@ -90,7 +90,7 @@ export function G06({ ctx, go, back }) {
         <ZRow icon={ZI.doc} title="Your week" sub="Days you opened HOWDI" chev onClick={() => go("X26")} />
       </ZList>
       <ZList>
-        <ZRow icon={ZI.lock} title="Change number" sub="The number you log in with" chev onClick={() => go("X04")} />
+        <ZRow icon={ZI.lock} title="Change number" sub="The number you log in with" chev onClick={() => go("XA04")} />
         <ZRow icon={ZI.send} title="Change email" sub="Receipts and account notices" chev onClick={() => go("X05")} />
         <ZRow icon={ZI.trash} title="Pause or delete account" sub="Take a break or leave" chev onClick={() => go("X08")} />
         <ZRow icon={ZI.info} title="About HOWDI" sub="Version, legal, welcome animation" chev onClick={() => go("X09")} />

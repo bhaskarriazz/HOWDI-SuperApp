@@ -1,4 +1,4 @@
-// X01 Notifications · X02 Data & storage · X03 Auto-download · X04 Change number · X05 Change email · X06 Accessibility ·
+// XA01 Notifications · XA02 Data & storage · XA03 Auto-download · XA04 Change number (renamed from X01–X04 to stop colliding with approved Gallery X01–X04: Home Desktop / Connect Desktop / SmartView Desktop / Home Tablet) · X05 Change email · X06 Accessibility ·
 // X07 Blocked & muted · X08 Pause or delete account · X09 About · X10 Permission prompt · X11 Report — Zen V2.
 // ZEN V2 CONSISTENT — NEW PROPOSAL (visuals founder-approved 2026-10-15). Everything is device-local unless stated; where a backend
 // route does not exist the screen says so plainly and sends nothing (no invented contracts).
@@ -17,15 +17,15 @@ const maskPhone = (p) => { const d = String(p || "").replace(/\D/g, ""); return 
 const maskEmail = (e) => { const s = String(e || ""); const i = s.indexOf("@"); return i > 1 ? `${s.slice(0, 2)}••••${s.slice(i)}` : ""; };
 const mb = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : `${Math.max(0.1, n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`);
 
-// ---------------------------------------------------------------- X01 Notifications
-export function X01({ back, go, say }) {
+// ---------------------------------------------------------------- XA01 Notifications
+export function XA01({ back, go, say }) {
   const [n, setN] = useState(() => loadPrefs().notif);
   const [perm, setPerm] = useState(() => (typeof Notification === "undefined" ? "unsupported" : Notification.permission));
   const upd = (patch) => setN(setPref("notif", patch).notif);
   const turnPush = (on) => { if (on && perm === "default") { go("X10"); return; } upd({ push: on }); };
   const off = !n.push;
   return (
-    <Page id="X01" bare>
+    <Page id="XA01" bare>
       <Head title="Notifications" onBack={back} />
       <ZPreviewBanner>Saved on this device. Account-wide notification settings aren't connected yet, so nothing changes on other devices.</ZPreviewBanner>
       {perm === "denied" && <ZNote kind="err" icon={ZI.alert}>Notifications are blocked for HOWDI in your browser or phone settings. Allow them there to receive any.</ZNote>}
@@ -88,8 +88,8 @@ export function X10({ back, say }) {
   );
 }
 
-// ---------------------------------------------------------------- X02 Data & storage
-export function X02({ back, go, say }) {
+// ---------------------------------------------------------------- XA02 Data & storage
+export function XA02({ back, go, say }) {
   const [d, setD] = useState(() => loadPrefs().data);
   const [est, setEst] = useState({ status: "loading" });
   const [sheet, setSheet] = useState(false); const [busy, setBusy] = useState(false);
@@ -110,7 +110,7 @@ export function X02({ back, go, say }) {
     <div className="zm-seg3" role="group" aria-label={`${label} upload quality`}>{[["low", "Low"], ["standard", "Standard"], ["high", "High"]].map(([v, l]) => <button type="button" key={v} aria-pressed={d[k] === v} onClick={() => upd({ [k]: v })}>{l}</button>)}</div></div>;
   const pct = est.status === "ready" && est.quota ? Math.max(1, Math.round((est.usage / est.quota) * 100)) : 0;
   return (
-    <Page id="X02" bare>
+    <Page id="XA02" bare>
       <Head title="Data & storage" onBack={back} />
       <ZCard>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}><b>Stored on this device</b>{est.status === "ready" ? <b>{mb(est.usage)}</b> : est.status === "loading" ? <Spin /> : <small>—</small>}</div>
@@ -121,7 +121,7 @@ export function X02({ back, go, say }) {
       </ZCard>
       <div className="zm-lbl">Network use</div>
       <ZList>
-        <ZRow title="Auto-download media" sub="Photos, video, audio, documents" chev onClick={() => go("X03")} />
+        <ZRow title="Auto-download media" sub="Photos, video, audio, documents" chev onClick={() => go("XA03")} />
         <Switch title="Data saver" sub="Smaller images, no autoplay" on={d.saver} onChange={(v) => upd({ saver: v })} />
         <Switch title="Use less data for calls" sub="Lower call quality to save data" on={d.lowCalls} onChange={(v) => upd({ lowCalls: v })} />
       </ZList>
@@ -134,15 +134,15 @@ export function X02({ back, go, say }) {
   );
 }
 
-// ---------------------------------------------------------------- X03 Auto-download
+// ---------------------------------------------------------------- XA03 Auto-download
 const KINDS = [["photos", "Photos", ""], ["videos", "Videos", "Large videos ask first"], ["audio", "Audio and voice notes", ""], ["docs", "Documents", "PDF, Word, sheets"]];
-export function X03({ back }) {
+export function XA03({ back }) {
   const [a, setA] = useState(() => loadPrefs().auto); const [d] = useState(() => loadPrefs().data);
   const save = (n) => setA(setPref("auto", n).auto);
   const flip = (k, i) => { const row = a[k].slice(); row[i] = !row[i]; save({ ...a, [k]: row }); };
   const preset = Object.entries(AUTO_PRESETS).find(([, v]) => JSON.stringify(v) === JSON.stringify(a))?.[0];
   return (
-    <Page id="X03" bare>
+    <Page id="XA03" bare>
       <Head title="Auto-download media" onBack={back} />
       <p className="zm-sub" style={{ fontSize: 14 }}>Choose what downloads by itself. Anything you skip is one tap away. Saved on this device.</p>
       <div className="zk-card np zm-grid" role="group" aria-label="Auto-download by network">
@@ -163,13 +163,13 @@ export function X03({ back }) {
   );
 }
 
-// ---------------------------------------------------------------- X04 Change number / X05 Change email (no backend route yet: validates, sends nothing)
-export function X04({ ctx, back, say }) {
+// ---------------------------------------------------------------- XA04 Change number / X05 Change email (no backend route yet: validates, sends nothing)
+export function XA04({ ctx, back, say }) {
   const [num, setNum] = useState(""); const [pw, setPw] = useState("");
   const digits = num.replace(/\D/g, ""); const valid = digits.length === 10;
   const cur = maskPhone(ctx?.user?.phone || ctx?.user?.mobile);
   return (
-    <Page id="X04" bare>
+    <Page id="XA04" bare>
       <Head title="Change your number" onBack={back} />
       <ZPreviewBanner>Changing your number isn't connected yet. Nothing is sent or changed. We'll switch this on when the secure service is ready.</ZPreviewBanner>
       <p className="zm-sub" style={{ fontSize: 14 }}>Your account, posts, orders and rewards stay the same. Only the number you log in with changes.</p>

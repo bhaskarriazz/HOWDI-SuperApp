@@ -1,6 +1,7 @@
 // Learn screens L01–L08 (real data from /api/v8/learn/*; passport is built from the learner's own courses/certificates).
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar } from "../ZenKit.jsx";
+import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet } from "../ZenKit.jsx";
+import { materialsOf, teacherHandle, questionBody, sendErrorText, sendQuestion, MAX_Q } from "./askTeacher.mjs";
 import { S, useLoad, Loading, Empty, ErrBox, SignIn, day, who, NOT_LIVE, Missing, writeMessage } from "./shared.jsx";
 
 const needsAuth = (r, ctx) => !ctx.user || r.status === 401;
@@ -68,10 +69,18 @@ export function L03({ go, back, replace, ctx, say, params, prevId }) {
   useEffect(() => { setChecks({}); }, [code]); // R3-B: a new lesson starts with its own (empty) step checks
   const toCourse = (cc) => (prevId === "L04" ? back() : replace("L04", { code: cc })); // R3-B R10: no L04↔L03 loop
   const [busy, setBusy] = useState(false); const [play, setPlay] = useState(false);
+  const [ask, setAsk] = useState(null); // null | { text, state: "idle"|"sending"|"sent"|"error", err }
   const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/lessons/${code}`) : null), [code]);
   const l = r.data?.lesson; const cc = useLoad(() => (l ? ctx.api(`/api/v8/learn/courses/${l.course.public_key}`) : null), [l?.course?.public_key]);
   if (!code) return <Missing id="L03" back={back} what="Lesson" />;
   const teacher = cc.data?.course ? who(cc.data.course).replace(/^@/, "") : "your teacher";
+  const handle = teacherHandle(cc.data?.course);
+  const sendAsk = async () => {
+    const body = questionBody(ask.text, l, cc.data?.course); if (!body || ask.state === "sending") return;
+    setAsk((a) => ({ ...a, state: "sending" }));
+    try { await sendQuestion(ctx.api, handle, body); setAsk((a) => ({ ...a, state: "sent" })); }
+    catch (e) { setAsk((a) => ({ ...a, state: "error", err: sendErrorText(e) })); }
+  };
   const steps = l ? String(l.body || "").split(/\n+/).map((t) => t.trim()).filter(Boolean) : [];
   const finish = async () => {
     if (!l.can_complete) { toCourse(l.course.public_key); return; }
@@ -92,13 +101,21 @@ export function L03({ go, back, replace, ctx, say, params, prevId }) {
         </ZCard>
         {l.tip && <ZNote kind="info" icon={ZI.spark}><b>Tip:</b> {l.tip}</ZNote>}
         {l.practice && <ZCard><b>Practice</b><p className="zl-muted" style={{ marginTop: 4 }}>{l.practice}</p><ZLink onClick={() => go("L05", { code, title: l.title, teacher })}>Show your work</ZLink></ZCard>}
-        <ZCard pad={false} className="zl-steps"><h2>Materials</h2>
-          <div className="zl-mat"><span>4 mm hook</span><b>{ZI.check} Have it</b></div>
-          <div className="zl-mat"><span>Cotton yarn</span><ZLink onClick={() => say("Preview — Shop links aren't connected yet")}>Get from Shop ₹120</ZLink></div>
-        </ZCard>
+        {materialsOf(cc.data?.course).length > 0 && <ZCard pad={false} className="zl-steps" data-testid="L03-materials"><h2>Materials</h2>
+          {materialsOf(cc.data?.course).map((m) => <div key={m} className="zl-mat"><span>{m}</span></div>)}
+        </ZCard>}
         {!l.can_complete && <ZNote kind="lock">Free preview. Join the course to track progress and earn the certificate.</ZNote>}
-        <div className="zl-two2"><ZBtn kind="sec" onClick={() => say("Preview — messaging teachers isn't connected yet")}>Ask {teacher}</ZBtn><ZBtn disabled={busy} onClick={finish}>{l.can_complete ? "I tried it — next" : "Join to continue"}</ZBtn></div>
+        <div className="zl-two2"><ZBtn kind="sec" data-testid="L03-ask" onClick={() => { if (!ctx.user) return ctx.requireLogin?.(); if (!handle) return say("HOWDI Learn courses don't have a teacher inbox yet."); setAsk({ text: "", state: "idle" }); }}>Ask {teacher}</ZBtn><ZBtn disabled={busy} onClick={finish}>{l.can_complete ? "I tried it — next" : "Join to continue"}</ZBtn></div>
       </>}
+      {ask && (
+        <ZSheet title={`Ask ${teacher}`} sub="Sent as a message in Connect. Only you and the teacher can read it." onClose={() => ask.state !== "sending" && setAsk(null)}>
+          <div className="zv-sheetbody" data-testid="L03-ask-sheet">
+            {ask.state === "sent" ? <><ZNote icon={ZI.check}>Sent to @{handle}. Their reply will show up in your Connect messages.</ZNote><ZBtn onClick={() => ctx.openArea("connect", "messages")}>Open messages</ZBtn><ZBtn kind="sec" onClick={() => setAsk(null)}>Done</ZBtn></>
+              : <><ZArea rows={4} maxLength={MAX_Q} aria-label="Your question" value={ask.text} onChange={(e) => setAsk((a) => ({ ...a, text: e.target.value, state: a.state === "error" ? "idle" : a.state }))} placeholder="What would you like to ask?" />
+                {ask.state === "error" && <ZNote kind="err" icon={ZI.alert}>{ask.err}</ZNote>}
+                <ZBtn onClick={sendAsk} disabled={!ask.text.trim() || ask.state === "sending"}>{ask.state === "sending" ? "Sending…" : "Send"}</ZBtn></>}
+          </div>
+        </ZSheet>)}
     </S>
   );
 }

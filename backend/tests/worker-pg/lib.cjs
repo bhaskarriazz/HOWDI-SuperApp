@@ -13,7 +13,7 @@ const freePort=()=>new Promise((ok,bad)=>{const s=net.createServer();s.listen(0,
 let srv=null,log='',base='';
 async function start(){
   const port=await freePort();base='http://127.0.0.1:'+port;log='';
-  srv=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),
+  srv=spawn(process.execPath,[process.env.TEST_SERVER_FILE||path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),
     env:{...process.env,DATABASE_URL:PG,PORT:String(port),HOST:'127.0.0.1',HOWDI_CONNECT_REF_SECRET:'worker-pg-suite'},stdio:['ignore','pipe','pipe']});
   srv.stdout.on('data',(d)=>{log+=d;});srv.stderr.on('data',(d)=>{log+=d;});
   for(let i=0;i<120;i++){

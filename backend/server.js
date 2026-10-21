@@ -21529,6 +21529,23 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           }
 
 
+          // SHOP S3 CLOSURE — legacy order writes (policy in ./v8-customer-gate.cjs, legacyOrderWrite): every non-read request
+          // under /api/orders/** is refused here, before the app routes, any session lookup, any body read or any database call.
+          {
+            // Judged twice: on the URL as the server parses it, and on the raw request target (a protocol-relative target such as
+            // //api//orders/… parses with a different host and path, so the raw form is checked as well).
+            let parsedPath = "";
+            try { parsedPath = requestURL(req).pathname; } catch { parsedPath = ""; }
+            const rawPath = String(req.url || "").split("?")[0].split("#")[0];
+            const closed = v8CustomerGate.legacyOrderWrite(req.method, parsedPath, req.headers) || v8CustomerGate.legacyOrderWrite(req.method, rawPath, req.headers)
+              || v8CustomerGate.commerceWrite(req.method, parsedPath, req.headers) || v8CustomerGate.commerceWrite(req.method, rawPath, req.headers); // extended closure: Vibes checkout state + vendor order/return/shipment writes
+            if (closed) {
+              res.setHeader("Cache-Control", "no-store");
+              if (closed.retryAfter) res.setHeader("Retry-After", String(closed.retryAfter));
+              return sendJSON(res, closed.refuse[0], { status: "error", code: closed.refuse[1], message: closed.refuse[2] });
+            }
+          }
+
           // V16 app.* compatibility routes are checked first.
           if (await howdiDispatchAppRouteR2(req,res)) return;
 
@@ -22675,43 +22692,73 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:'success',sources:data.sources,creators:data.creators,relatedVibes:data.relatedVibes});
             }
 
+            // SECURITY (S3 extended closure, P0): checkout-journey start/complete require a signed-in customer and verified
+            // ownership of the journey AND of the order. A client-supplied orderId/checkoutSessionId is never proof of ownership; an
+            // unknown journey, another customer's journey and another customer's order all answer the same 404.
             if(req.method==='POST' && pathname==='/api/v1/vibes/commerce/checkout-journey/start'){
-              const viewer=await getVibeViewer(req),b=await getBody(req);
-              if(!b.checkoutSessionId)return sendJSON(res,400,{status:'error',message:'checkoutSessionId required'});
+              const viewer=await getVibeViewer(req);
+              if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in required.',code:'SIGN_IN_REQUIRED'});
+              const b=await getBody(req),uid=String(viewer.id),csid=String(b.checkoutSessionId||'').slice(0,180);
+              if(!csid)return sendJSON(res,400,{status:'error',message:'checkoutSessionId required'});
               let cart=null;
-              if(b.cartSessionId)cart=(await pool.query(`SELECT * FROM vibe_commerce_cart_sessions WHERE session_id=$1 LIMIT 1`,[String(b.cartSessionId)])).rows[0];
+              if(b.cartSessionId){
+                cart=(await pool.query(`SELECT * FROM vibe_commerce_cart_sessions WHERE session_id=$1 LIMIT 1`,[String(b.cartSessionId)])).rows[0];
+                if(!cart||(cart.viewer_user_id&&String(cart.viewer_user_id)!==uid))return sendJSON(res,404,{status:'error',message:'Cart not found.',code:'CART_NOT_FOUND'});
+              }
               const items=cart?(await pool.query(`SELECT * FROM vibe_commerce_cart_items WHERE cart_session_id=$1 AND status='IN_CART'`,[cart.id])).rows:[];
               const vibes=[...new Set(items.map(x=>x.vibe_id).filter(Boolean))],creators=[...new Set(items.map(x=>x.creator_user_id).filter(Boolean))],products=[...new Set(items.map(x=>x.product_id).filter(Boolean))];
               const value=items.reduce((s,x)=>s+Number(x.unit_price||0)*Number(x.quantity||1),0);
               const q=(await pool.query(`
                 INSERT INTO vibe_commerce_checkout_journeys(cart_session_id,checkout_session_id,viewer_user_id,source_vibe_ids,source_creator_ids,source_product_ids,vibe_item_count,vibe_value,metadata)
                 VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7,$8,$9::jsonb)
-                ON CONFLICT(checkout_session_id) DO UPDATE SET updated_at=NOW(),metadata=vibe_commerce_checkout_journeys.metadata||EXCLUDED.metadata RETURNING *
-              `,[cart?.id||null,String(b.checkoutSessionId),viewer?String(viewer.id):null,JSON.stringify(vibes),JSON.stringify(creators),JSON.stringify(products),items.length,value,JSON.stringify(b.metadata||{})])).rows[0];
-              if(cart)await pool.query(`UPDATE vibe_commerce_cart_sessions SET status='CHECKOUT',checkout_started_at=COALESCE(checkout_started_at,NOW()),last_activity_at=NOW() WHERE id=$1`,[cart.id]);
+                ON CONFLICT(checkout_session_id) DO UPDATE SET updated_at=NOW(),metadata=vibe_commerce_checkout_journeys.metadata||EXCLUDED.metadata
+                  WHERE vibe_commerce_checkout_journeys.viewer_user_id=EXCLUDED.viewer_user_id RETURNING *
+              `,[cart?.id||null,csid,uid,JSON.stringify(vibes),JSON.stringify(creators),JSON.stringify(products),items.length,value,JSON.stringify(b.metadata||{})])).rows[0];
+              if(!q)return sendJSON(res,404,{status:'error',message:'Checkout journey not found.',code:'JOURNEY_NOT_FOUND'});
+              if(cart)await pool.query(`UPDATE vibe_commerce_cart_sessions SET status='CHECKOUT',checkout_started_at=COALESCE(checkout_started_at,NOW()),last_activity_at=NOW(),viewer_user_id=COALESCE(viewer_user_id,$2) WHERE id=$1 AND (viewer_user_id IS NULL OR viewer_user_id=$2)`,[cart.id,uid]);
               return sendJSON(res,200,{status:'success',journey:q});
             }
 
             if(req.method==='POST' && pathname==='/api/v1/vibes/commerce/checkout-journey/complete'){
-              const viewer=await getVibeViewer(req),b=await getBody(req);
-              if(!b.checkoutSessionId||!b.orderId)return sendJSON(res,400,{status:'error',message:'checkoutSessionId and orderId required'});
-              const q=(await pool.query(`UPDATE vibe_commerce_checkout_journeys SET order_id=$1,status='COMPLETED',completed_at=NOW(),updated_at=NOW()
-                WHERE checkout_session_id=$2 AND ($3::text IS NULL OR viewer_user_id=$3) RETURNING *`,
-                [b.orderId,String(b.checkoutSessionId),viewer?String(viewer.id):null])).rows[0];
-              if(q?.cart_session_id)await pool.query(`UPDATE vibe_commerce_cart_sessions SET status='CONVERTED',converted_at=NOW(),last_activity_at=NOW() WHERE id=$1`,[q.cart_session_id]);
+              const viewer=await getVibeViewer(req);
+              if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in required.',code:'SIGN_IN_REQUIRED'});
+              const b=await getBody(req),uid=String(viewer.id),csid=String(b.checkoutSessionId||'').slice(0,180),oid=String(b.orderId||'');
+              if(!csid||!oid)return sendJSON(res,400,{status:'error',message:'checkoutSessionId and orderId required'});
+              if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(oid))return sendJSON(res,400,{status:'error',message:'orderId is not valid'});
+              const notFound=()=>sendJSON(res,404,{status:'error',message:'Checkout journey or order not found.',code:'JOURNEY_NOT_FOUND'});
+              const cx=await pool.connect();let q=null,already=false;
+              try{
+                await cx.query('BEGIN');
+                const j=(await cx.query(`SELECT * FROM vibe_commerce_checkout_journeys WHERE checkout_session_id=$1 FOR UPDATE`,[csid])).rows[0];
+                // ownership is proven by the server's own records: the journey must have been opened by THIS customer, and the order must be THIS customer's.
+                const own=j&&j.viewer_user_id&&String(j.viewer_user_id)===uid
+                  ?(await cx.query(`SELECT id FROM orders WHERE id=$1::uuid AND user_id::text=$2 LIMIT 1`,[oid,uid])).rows[0]:null;
+                if(!own){await cx.query('ROLLBACK');return notFound();}
+                if(j.status==='COMPLETED'){
+                  await cx.query('ROLLBACK');
+                  if(String(j.order_id||'').toLowerCase()!==oid.toLowerCase())return sendJSON(res,409,{status:'error',message:'This checkout journey is already completed with another order.',code:'JOURNEY_ALREADY_COMPLETED'});
+                  return sendJSON(res,200,{status:'success',journey:j,already_completed:true});
+                }
+                q=(await cx.query(`UPDATE vibe_commerce_checkout_journeys SET order_id=$1,status='COMPLETED',completed_at=NOW(),updated_at=NOW() WHERE id=$2 RETURNING *`,[own.id,j.id])).rows[0];
+                if(q.cart_session_id)await cx.query(`UPDATE vibe_commerce_cart_sessions SET status='CONVERTED',converted_at=NOW(),last_activity_at=NOW() WHERE id=$1 AND (viewer_user_id IS NULL OR viewer_user_id=$2)`,[q.cart_session_id,uid]);
+                await cx.query('COMMIT');
+              }catch(e){try{await cx.query('ROLLBACK')}catch{};console.error('checkout-journey complete failed:',e.message);return sendJSON(res,500,{status:'error',message:'Unable to complete the checkout journey.'});}
+              finally{cx.release()}
               if(q){
                 const earningsClient=await pool.connect();
-                try{await earningsClient.query('BEGIN');await reconcileVibeCreatorEarningsForOrderV150L(earningsClient,b.orderId,'CHECKOUT_COMPLETE');await earningsClient.query('COMMIT')}
+                try{await earningsClient.query('BEGIN');await reconcileVibeCreatorEarningsForOrderV150L(earningsClient,q.order_id,'CHECKOUT_COMPLETE');await earningsClient.query('COMMIT')}
                 catch(e){await earningsClient.query('ROLLBACK');console.error('V15.0L earnings reconcile deferred:',e.message)}
                 finally{earningsClient.release()}
-                await pool.query(`
+                // MIN(uuid) does not exist in PostgreSQL 16 (the original statement failed here), so the first vibe id is taken with ARRAY_AGG;
+                // the journey is already committed, so a failure here is logged and never turns a completed checkout into a 500.
+                try{await pool.query(`
                   INSERT INTO vibe_commerce_order_creator_touchpoints(order_id,creator_user_id,vibe_id,attributed_items,attributed_revenue)
-                  SELECT a.order_id,a.creator_user_id,MIN(a.vibe_id),COUNT(*)::int,COALESCE(SUM(a.net_revenue),0)
+                  SELECT a.order_id,a.creator_user_id,(ARRAY_AGG(a.vibe_id ORDER BY a.id) FILTER (WHERE a.vibe_id IS NOT NULL))[1],COUNT(*)::int,COALESCE(SUM(a.net_revenue),0)
                   FROM vibe_order_attribution a WHERE a.order_id=$1 AND a.creator_user_id IS NOT NULL GROUP BY a.order_id,a.creator_user_id
                   ON CONFLICT(order_id,creator_user_id) DO UPDATE SET attributed_items=EXCLUDED.attributed_items,attributed_revenue=EXCLUDED.attributed_revenue,updated_at=NOW()
-                `,[b.orderId]);
+                `,[q.order_id]);}catch(e){console.error('checkout-journey touchpoint upsert deferred:',e.message)}
               }
-              return sendJSON(res,200,{status:'success',journey:q||null});
+              return sendJSON(res,200,{status:'success',journey:q});
             }
 
             const postPurchaseMatch=pathname.match(/^\/api\/v1\/vibes\/commerce\/post-purchase\/([^/]+)\/?$/i);
@@ -22763,10 +22810,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==='POST' && pathname==='/api/v1/vibes/commerce/cart-checkout-start'){
-              const viewer=await getVibeViewer(req),body=await getBody(req);
+              const viewer=await getVibeViewer(req);
+              if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in required.',code:'SIGN_IN_REQUIRED'});
+              const body=await getBody(req);
               if(!body.sessionId)return sendJSON(res,400,{status:'error',message:'sessionId required'});
-              await pool.query(`UPDATE vibe_commerce_cart_sessions SET status='CHECKOUT',checkout_started_at=NOW(),last_activity_at=NOW(),viewer_user_id=COALESCE(viewer_user_id,$1) WHERE session_id=$2`,
-                [viewer?String(viewer.id):null,String(body.sessionId)]);
+              // SECURITY: only the cart's own customer (or an unclaimed cart, which this call claims) may start its checkout.
+              const upd=await pool.query(`UPDATE vibe_commerce_cart_sessions SET status='CHECKOUT',checkout_started_at=NOW(),last_activity_at=NOW(),viewer_user_id=COALESCE(viewer_user_id,$1) WHERE session_id=$2 AND (viewer_user_id IS NULL OR viewer_user_id=$1)`,
+                [String(viewer.id),String(body.sessionId)]);
+              if(!upd.rowCount)return sendJSON(res,404,{status:'error',message:'Cart not found.',code:'CART_NOT_FOUND'});
               return sendJSON(res,200,{status:'success'});
             }
 

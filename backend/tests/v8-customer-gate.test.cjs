@@ -87,3 +87,82 @@ test('privileged, other-module and look-alike paths are not routed here', () => 
     assert.equal(G.route(p, false), null, p);
   }
 });
+
+// ---- Shop S3 closure: legacy order writes (founder direction 2026-10-21, Option 2) ----
+const WRITE = ['POST', 'PUT', 'PATCH', 'DELETE', 'PROPFIND', 'post', 'MKCOL'];
+const ORDER_WRITE_PATHS = ['/api/orders', '/api/orders/pricing-quote', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel-paid',
+  '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancellation-refund-retry', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/returns/items',
+  '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/returns/items/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/refund-retry', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/replacement-cancel',
+  '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/delivery-exceptions/7/action', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/payment-retry', '/api/orders/anything-added-later'];
+
+test('legacy order closure: every write method on every /api/orders/** write path is refused (404 SHOP_FEATURE_DISABLED)', () => {
+  for (const p of ORDER_WRITE_PATHS) for (const m of WRITE) assert.deepEqual(G.legacyOrderWrite(m, p), { refuse: G.REFUSE_SHOP }, `${m} ${p}`);
+});
+
+test('legacy order closure: path spellings cannot bypass it', () => {
+  const base = '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel';
+  for (const p of [base + '/', base + '//', '//api//orders//0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b//cancel', base.toUpperCase(), '/Api/Orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel',
+    '/api/%6frders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel', '/api%2forders%2f0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b%2fcancel', '/api/%256frders/x/cancel',
+    '/api/shop/../orders/x/cancel', '/api/./orders/x', '/api/%2e/orders/x', '\\api\\orders\\x\\cancel', '/api/orders%2f./x', '/api/orders;x=1/x/cancel', '/api/orders;']) {
+    const r = G.legacyOrderWrite('POST', p);
+    assert.ok(r && r.refuse && r.refuse[1] === 'SHOP_FEATURE_DISABLED', p);
+  }
+  assert.doesNotThrow(() => G.legacyOrderWrite('POST', '/api/orders/%zz/x')); // undecodable: judged as received, never throws
+  assert.ok(G.legacyOrderWrite('POST', '/api/orders/%zz/x'));
+});
+
+test('legacy order closure: reads are not handled here (GET, HEAD, OPTIONS fall through to the existing handlers)', () => {
+  for (const m of ['GET', 'HEAD', 'OPTIONS', 'get']) for (const p of ['/api/orders/me', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/action-policy', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/returns/status'])
+    assert.equal(G.legacyOrderWrite(m, p, {}), null, `${m} ${p}`);
+});
+
+test('legacy order closure: a method-override header naming a write verb closes a read; one naming a read verb does not', () => {
+  const p = '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b';
+  for (const h of ['x-http-method-override', 'x-http-method', 'x-method-override']) {
+    assert.deepEqual(G.legacyOrderWrite('GET', p, { [h]: 'POST' }), { refuse: G.REFUSE_SHOP }, h);
+    assert.deepEqual(G.legacyOrderWrite('GET', p, { [h]: 'get, delete' }), { refuse: G.REFUSE_SHOP }, h + ' list');
+    assert.equal(G.legacyOrderWrite('GET', p, { [h]: 'GET' }), null, h + ' read');
+  }
+});
+
+test('legacy order closure: the payment-provider event answers 503 + Retry-After (existing disabled status class), never 200', () => {
+  for (const p of ['/api/orders/payment-provider-event', '/api/orders/payment-provider-event/', '/API/ORDERS/PAYMENT-PROVIDER-EVENT', '/api//orders//payment-provider-event', '/api/orders%2f./payment-provider-event']) {
+    const r = G.legacyOrderWrite('POST', p);
+    assert.deepEqual(r.refuse, [503, 'SHOP_FEATURE_DISABLED', 'Shop features aren’t available here yet.'], p);
+    assert.equal(r.retryAfter, G.PAYMENT_EVENT_RETRY_AFTER_SECONDS);
+  }
+});
+
+test('legacy order closure: look-alike paths and the S1 catalogue are untouched', () => {
+  for (const p of ['/api/ordersx', '/api/order', '/api/shop/catalogue', '/api/shop/cart/validate', '/api/orders-export', '/api/admin/orders/x', '/api/v8/shopping', '/']) assert.equal(G.legacyOrderWrite('POST', p), null, p);
+});
+
+// ---- S3 extended closure (2026-10-21): Vibes checkout state + vendor order/return/shipment writes ----
+const EXT_CLOSED = [
+  '/api/v1/vibes/commerce/checkout-journey/start', '/api/v1/vibes/commerce/checkout-journey/complete', '/api/v1/vibes/commerce/cart-checkout-start',
+  '/api/v1/vibes/commerce/direct-checkout/issue', '/api/v1/vibes/commerce/direct-checkout/link-order', '/api/v1/vibes/commerce/selection/validate',
+  '/api/v1/vibes/commerce/selection/consume', '/api/v1/vibes/commerce/live/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/checkout-start',
+  '/api/vendor/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/return', '/api/vendor/orders/abc/status', '/api/vendor/returns', '/api/vendor/shipments/abc/shiprocket/create', '/api/vendor/shipments/abc/fulfillment',
+];
+test('extended closure: every identified checkout/order/return mutation is refused for every write method and spelling', () => {
+  for (const p of EXT_CLOSED) for (const m of ['POST', 'PUT', 'PATCH', 'DELETE', 'PROPFIND']) {
+    for (const v of [p, p + '/', p.toUpperCase(), p.replace(/\//g, '//'), p.replace('/api/', '/api%2f'), p.replace(/\//g, '%2f').replace('%2f', '/'), p + '?x=1'.split('?')[0], '/x/../' + p.slice(1), p.replace('/api/v1', '/api/v1/./')]) {
+      const r = G.commerceWrite(m, v, {});
+      assert.deepEqual(r, { refuse: G.REFUSE_SHOP }, `${m} ${v}`);
+    }
+  }
+});
+test('extended closure: reads and method-override rules', () => {
+  for (const p of EXT_CLOSED) for (const m of ['GET', 'HEAD', 'OPTIONS']) assert.equal(G.commerceWrite(m, p, {}), null, `${m} ${p}`);
+  assert.deepEqual(G.commerceWrite('GET', '/api/vendor/returns', { 'x-http-method-override': 'POST' }), { refuse: G.REFUSE_SHOP });
+  assert.equal(G.commerceWrite('GET', '/api/vendor/returns', { 'x-http-method-override': 'GET' }), null);
+});
+test('extended closure: classified read-only / non-checkout paths and look-alikes are NOT closed', () => {
+  for (const p of ['/api/v1/vibes/commerce/cart-sync', '/api/v1/vibes/commerce/save-for-later', '/api/v1/vibes/commerce/conversion', '/api/v1/vibes/commerce/post-purchase-event',
+    '/api/v1/vibes/commerce/order-experience/event', '/api/v1/vibes/commerce/bundle-event', '/api/v1/vibes/commerce/live/abc/cart/add', '/api/shop/cart/validate',
+    '/api/vendorx/orders', '/api/vendor/ordersx', '/api/vendor/payout-setup', '/api/vendor/products', '/api/connect/feed', '/api/learning/course-purchases', '/api/v1/vibes/commerce/checkout-journeys']) {
+    assert.equal(G.commerceWrite('POST', p, {}), null, p);
+  }
+  assert.doesNotThrow(() => G.commerceWrite('POST', '/api/vendor/orders/%zz/x'));
+  assert.ok(G.commerceWrite('POST', '/api/vendor/orders/%zz/x'));
+});

@@ -28,7 +28,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'founder@example.test',display_name:'Founder One',role:'root'}});t('unknown role rejected',r.status===400,r);
     r=await api('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'founder@example.test',display_name:'Founder One',role:'founder'}});t('shared session invites first founder (201)',r.status===201&&r.json.activation_token&&/^STF-[0-9A-F]{8}$/.test(r.json.staff.staff_code),r.text.slice(0,200));
     const F={id:r.json.staff.id,code:r.json.staff.staff_code,inv:r.json.activation_token};
-    r=await api('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'FOUNDER@example.test',display_name:'Dup',role:'support'}});t('email can never be re-registered (409)',r.status===409,r);
+    r=await api('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'FOUNDER@example.test',display_name:'Dup',role:'support',organization_id:11}});t('email can never be re-registered (409)',r.status===409,r);
     // activation
     r=await api('POST','/api/admin/staff/activate',{body:{token:F.inv,password:'short'}});t('weak password refused',r.status===400&&r.json.code==='WEAK_PASSWORD',r);
     r=await api('POST','/api/admin/staff/activate',{body:{token:'inv-'+'0'.repeat(48),password:PW}});t('bad activation token refused',r.status===400,r);
@@ -69,15 +69,15 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     for(let i=0;i<5;i++)await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P4,code:'111111'}});
     r=await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P4,code:codeNow(SEC)}});t('pending token locked after 5 wrong codes',r.status===401,r.status);
     // roles: invite a support member and a super_admin using the founder session
-    r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sup@example.test',display_name:'Support S',role:'support'}});const SUP=r.json.staff;const supInv=r.json.activation_token;t('founder invites support',r.status===201,r.status);
+    r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sup@example.test',display_name:'Support S',role:'support',organization_id:11}});const SUP=r.json.staff;const supInv=r.json.activation_token;t('founder invites support',r.status===201,r.status);
     r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sa@example.test',display_name:'Super A',role:'super_admin'}});const SA=r.json.staff;const saInv=r.json.activation_token;
     const enrol=async(email,inv)=>{await api('POST','/api/admin/staff/activate',{body:{token:inv,password:PW}});let l=await api('POST','/api/admin/staff/login',{body:{email,password:PW}});const e=await api('POST','/api/admin/staff/mfa/enroll',{body:{pending_token:l.json.pending_token}});const c=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:l.json.pending_token,code:codeNow(e.json.secret_base32)}});return {tok:c.json.token,sec:e.json.secret_base32,status:c.status};};
     const supS=await enrol('sup@example.test',supInv),saS=await enrol('sa@example.test',saInv);t('support and super_admin enrolled with MFA',supS.status===200&&saS.status===200);
-    r=await api('POST','/api/admin/staff',{tok:supS.tok,body:{email:'x1@example.test',display_name:'X',role:'support'}});t('support cannot create staff (403)',r.status===403,r.status);
+    r=await api('POST','/api/admin/staff',{tok:supS.tok,body:{email:'x1@example.test',display_name:'X',role:'support',organization_id:11}});t('support cannot create staff (403)',r.status===403,r.status);
     r=await api('GET','/api/admin/staff',{tok:supS.tok});t('support cannot list staff (403)',r.status===403,r.status);
     r=await api('POST','/api/admin/staff',{tok:saS.tok,body:{email:'x2@example.test',display_name:'X',role:'founder'}});t('super_admin cannot mint a founder (no escalation)',r.status===403,r.status);
-    r=await api('POST','/api/admin/staff',{tok:saS.tok,body:{email:'x3@example.test',display_name:'X',role:'finance'}});t('super_admin can invite finance',r.status===201,r.status);
-    r=await api('POST','/api/admin/staff',{tok:saS.tok,body:{email:'x4@example.test',display_name:'X',role:'reviewer',staff_id:1,created_by_staff_id:1}});t('client-supplied identity fields ignored on create',r.status===201&&r.json.staff.id!=='1',r.text.slice(0,100));
+    r=await api('POST','/api/admin/staff',{tok:saS.tok,body:{email:'x3@example.test',display_name:'X',role:'finance',organization_id:11}});t('super_admin can invite finance',r.status===201,r.status);
+    r=await api('POST','/api/admin/staff',{tok:saS.tok,body:{email:'x4@example.test',display_name:'X',role:'reviewer',organization_id:11,staff_id:1,created_by_staff_id:1}});t('client-supplied identity fields ignored on create',r.status===201&&r.json.staff.id!=='1',r.text.slice(0,100));
     r=await api('POST',`/api/admin/staff/${F.id}/suspend`,{tok:saS.tok});t('super_admin cannot suspend a founder',r.status===403,r.status);
     r=await api('POST',`/api/admin/staff/${SA.id}/suspend`,{tok:saS.tok});t('cannot suspend yourself',r.status===409&&r.json.code==='SELF_ACTION',r);
     // suspension kills sessions immediately
@@ -91,7 +91,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     await pool.query(`UPDATE howdi_staff SET status='suspended' WHERE id=$1`,[SA.id]);r=await api('GET','/api/admin/staff/me',{tok:saS.tok});t('session is rejected when the staff row is not active even if the session row is',r.status===401,r.status);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[SA.id]);
     r=await api('POST',`/api/admin/staff/${SUP.id}/revoke`,{tok:S2});t('founder revokes support',r.status===200,r.status);
     r=await api('POST',`/api/admin/staff/${SUP.id}/reactivate`,{tok:S2});t('revoked identity can never be restored',r.status===409&&r.json.code==='REVOKED_FINAL',r);
-    r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sup@example.test',display_name:'Again',role:'support'}});t('revoked identity\'s email cannot be reused',r.status===409,r.status);
+    r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sup@example.test',display_name:'Again',role:'support',organization_id:11}});t('revoked identity\'s email cannot be reused',r.status===409,r.status);
     let delErr=null;try{await pool.query(`DELETE FROM howdi_staff WHERE id=$1`,[SUP.id]);}catch(e){delErr=e.message;}t('staff rows cannot be deleted (ids never reused)',/never deleted/.test(delErr||''),delErr);
     // lockout
     for(let i=0;i<5;i++)await api('POST','/api/admin/staff/login',{body:{email:'sa@example.test',password:'bad-'+i}});
@@ -110,7 +110,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const ea=mk(E.base);
     r=await ea('POST','/api/admin/login',{body:{username:AU,password:AP}});t('ENFORCED: shared login refused (403 SHARED_LOGIN_DISABLED)',r.status===403&&r.json.code==='SHARED_LOGIN_DISABLED',r);
     r=await ea('GET','/api/admin/staff/me',{tok:sh.json.token});t('ENFORCED: an earlier shared session no longer works',r.status===401,r.status);
-    r=await ea('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'late@example.test',display_name:'L',role:'support'}});t('ENFORCED: shared session cannot create staff',r.status===401,r.status);
+    r=await ea('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'late@example.test',display_name:'L',role:'support',organization_id:11}});t('ENFORCED: shared session cannot create staff',r.status===401,r.status);
     const lg=await ea('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}});
     await sleep(31000);const v=await ea('POST','/api/admin/staff/mfa/verify',{body:{pending_token:lg.json.pending_token,code:codeNow(SEC)}});t('ENFORCED: staff sign-in with MFA works',v.status===200&&v.json.token,v.status);
     r=await ea('GET','/api/admin/staff/me',{tok:v.json.token});t('ENFORCED: staff session accepted',r.status===200&&r.json.identity.type==='staff',r.status);

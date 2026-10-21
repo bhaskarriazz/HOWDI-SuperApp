@@ -23489,6 +23489,18 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:'success',items:q.rows});
             }
 
+            // Creator Studio (C15-AN1): the signed-in creator's own last-7-days numbers. Read-only, session-derived (never a client userId).
+            // views = 'play' events on the creator's own live Vibes; newFollowers = vibe_follows rows created in the window. Members are not counted (memberships are on hold).
+            if(req.method==='GET' && pathname==='/api/v1/vibes/mine/insights'){
+              const viewer=await getVibeViewer(req);
+              if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in required.'});
+              const uid=String(viewer.id); const days=Math.min(30,Math.max(1,parseInt(url.searchParams.get('days')||'7',10)||7));
+              const v=(await pool.query(`SELECT COUNT(*)::int AS views,COUNT(DISTINCT e.vibe_id)::int AS vibes_viewed FROM vibe_events e JOIN vibes x ON x.id=e.vibe_id WHERE x.creator_user_id=$1 AND x.deleted_at IS NULL AND e.event_type='play' AND e.created_at>=NOW()-($2::int*INTERVAL '1 day')`,[uid,days])).rows[0];
+              const f=(await pool.query(`SELECT COUNT(*)::int AS n FROM vibe_follows WHERE creator_user_id=$1 AND created_at>=NOW()-($2::int*INTERVAL '1 day')`,[uid,days])).rows[0];
+              const top=(await pool.query(`SELECT x.id,COUNT(*)::int AS views FROM vibe_events e JOIN vibes x ON x.id=e.vibe_id WHERE x.creator_user_id=$1 AND x.deleted_at IS NULL AND e.event_type='play' AND e.created_at>=NOW()-($2::int*INTERVAL '1 day') GROUP BY x.id ORDER BY views DESC LIMIT 5`,[uid,days])).rows;
+              return sendJSON(res,200,{status:'success',days,views:v.views,vibesViewed:v.vibes_viewed,newFollowers:f.n,topVibes:top,members:null});
+            }
+
             if(req.method==='POST' && pathname==='/api/v1/vibes'){
               const viewer=await getVibeViewer(req);
               if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in to create a Vibe.'});

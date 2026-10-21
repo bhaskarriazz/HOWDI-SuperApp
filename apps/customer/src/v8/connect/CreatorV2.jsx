@@ -3,7 +3,7 @@
 // Safety card (held comments → Review); Earnings card (teal); "Boost a post".
 // C16: Memberships — "<name> · <headline> · N tiers", tier rows (Supporter / Class Circle …), Add tier, "What fans see", cancel note, Publish tiers.
 // Real data only: own Vibes (GET /api/v1/vibes/mine), own profile (GET /api/v8/me/profile) and its follower total (public-profile by username).
-// Not available — nothing faked (CODEX-API-CONTRACT §G11): C15-AN1 weekly Views / New followers / Members, C15-SF1 held-comment queue,
+// C15-AN1: weekly Views / New followers from GET /api/v1/vibes/mine/insights (own data, session-derived). Not available — nothing faked: Members, C15-SF1 held-comment queue,
 // C15-ER1 earnings (HPay HOLD), C16-PL1 creator-plans routes (money path, trust body.userId, no list-my-plans, no member counts; HPay HOLD).
 // Tabs without a screen in the proof: Content = real list of your Vibes (NEW PROPOSAL), Community → Spaces, Memberships → C16, Insights / Earnings explain.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -36,11 +36,12 @@ function useApi(apiBase, getAuthHeaders) {
 
 export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), user, initialTab = "OVERVIEW", onBack, onRequireLogin, onOpenSpaces, onOpenStudio, onOpenSticker }) {
   const api = useApi(apiBase, getAuthHeaders); const top = useZenPageTop(true);
-  const [tab, setTab] = useState(initialTab); const [me, setMe] = useState(null); const [vibes, setVibes] = useState(null); const [followers, setFollowers] = useState(null); const [toast, setToast] = useState("");
+  const [tab, setTab] = useState(initialTab); const [me, setMe] = useState(null); const [vibes, setVibes] = useState(null); const [followers, setFollowers] = useState(null); const [ins, setIns] = useState(undefined); const [toast, setToast] = useState("");
   useEffect(() => { if (!user) { onRequireLogin?.(); return undefined; } let live = true;
     api("/api/v8/me/profile").then((d) => { if (!live) return; const p = d.profile || d; setMe(p.me || p);
       const h = (p.me || p).public_username || p.public_username; if (h) api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((x) => live && setFollowers(Number((x.profile || x).follower_count ?? (x.profile || x).followers_count ?? NaN))).catch(() => {}); }).catch(() => {});
-    api("/api/v1/vibes/mine").then((d) => live && setVibes(d.items || [])).catch(() => live && setVibes([])); return () => { live = false; }; }, [api, user, onRequireLogin]);
+    api("/api/v1/vibes/mine").then((d) => live && setVibes(d.items || [])).catch(() => live && setVibes([]));
+    api("/api/v1/vibes/mine/insights?days=7").then((d) => live && setIns(d && d.status === "success" ? d : null)).catch(() => live && setIns(null)); return () => { live = false; }; }, [api, user, onRequireLogin]);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2800); return () => clearTimeout(t); }, [toast]);
   const pick = (k) => { if (k === "COMMUNITY") return onOpenSpaces?.(); setTab(k); };
   const name = first(me?.name || me?.full_name);
@@ -53,11 +54,11 @@ export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), u
         {tab === "OVERVIEW" && <>
           <div className="cw2-row"><h2>This week</h2><span>{weekLabel()}</span></div>
           <div className="cw2-tiles">
-            <div className="cw2-tile"><small>Views</small><b title="Weekly views aren't available yet">—</b></div>
-            <div className="cw2-tile"><small>Followers</small><b>{Number.isFinite(followers) ? n(followers) : "—"}</b></div>
+            <div className="cw2-tile"><small>Views</small><b data-testid="cw2-views" title={ins ? "Plays of your Vibes in the last 7 days" : "Weekly views aren't available right now"}>{ins ? n(ins.views) : "—"}</b></div>
+            <div className="cw2-tile"><small>New followers</small><b data-testid="cw2-newf" title={ins ? "Followers gained in the last 7 days" : "Not available right now"}>{ins ? n(ins.newFollowers) : "—"}</b></div>
             <div className="cw2-tile"><small>Members</small><b title="Memberships aren't live yet">—</b></div>
           </div>
-          <p className="cw2-muted" data-testid="cw2-na">Weekly views, new followers and members aren't tracked yet — they'll fill in here.</p>
+          <p className="cw2-muted" data-testid="cw2-na">{ins ? "Last 7 days. A view is a play of one of your Vibes. Members aren't counted — memberships aren't live yet." : ins === undefined ? "Loading this week's numbers…" : "This week's numbers didn't load. Members aren't counted — memberships aren't live yet."}</p>
           <div className="cw2-card cw2-safe"><span className="cw2-ic">{I.shield}</span><span className="g"><b>Safety</b><small>Held-comment review isn't available yet</small></span><button className="off" aria-disabled="true" onClick={() => setToast("Held comments aren't available yet.")}>Review</button></div>
           <button className="cw2-earn" onClick={() => setToast("Earnings are on hold while HOWDI Pay is on hold.")}><small>EARNINGS · {new Date().toLocaleDateString("en-IN", { month: "long" }).toUpperCase()}</small><b>On hold</b><span>payouts start after HOWDI Pay is approved</span>{I.chev}</button>
           <button className="cw2-link off" aria-disabled="true" onClick={() => setToast("Boost is on hold until payments are cleared.")}>{I.trend}Boost a post</button>
@@ -68,7 +69,16 @@ export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), u
             : <div className="cw2-card cw2-list">{vibes.slice(0, 30).map((v) => <div key={v.id} className="cw2-li"><span className="cw2-th">{v.cover_url ? <img src={v.cover_url} alt="" /> : I.eye}</span><span className="g"><b>{String(v.caption || "Untitled Vibe").slice(0, 80)}</b><small>{String(v.status || "").toLowerCase()} · {new Date(v.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</small></span></div>)}</div>}
           {onOpenSticker && <button className="cw2-link" onClick={onOpenSticker}>Make a sticker from a clip</button>}
         </section>}
-        {tab === "INSIGHTS" && <p className="cw2-empty">Insights aren't available yet — views, reach and follower growth need a stats service (CODEX §G11 C15-AN1). Nothing here is estimated.</p>}
+        {tab === "INSIGHTS" && <section aria-label="Insights" data-testid="cw2-insights">
+          {ins === undefined && <p className="cw2-muted" role="status">Loading…</p>}
+          {ins === null && <p className="cw2-empty">Insights didn't load. Nothing here is estimated. Try again later.</p>}
+          {ins && <>
+            <div className="cw2-tiles"><div className="cw2-tile"><small>Views · 7 days</small><b>{n(ins.views)}</b></div><div className="cw2-tile"><small>New followers</small><b>{n(ins.newFollowers)}</b></div><div className="cw2-tile"><small>Vibes viewed</small><b>{n(ins.vibesViewed)}</b></div></div>
+            <div className="cw2-row"><h2>Top Vibes</h2><span>{weekLabel()}</span></div>
+            {!ins.topVibes.length ? <p className="cw2-empty">No plays yet this week.</p> : <div className="cw2-card cw2-list">{ins.topVibes.map((t) => { const v = (vibes || []).find((x) => x.id === t.id); return <div key={t.id} className="cw2-li"><span className="g"><b>{String(v?.caption || "Vibe").slice(0, 80)}</b><small>{n(t.views)} views</small></span></div>; })}</div>}
+            <p className="cw2-muted">Reach and follower growth over time aren't tracked yet. Members aren't counted — memberships aren't live yet.</p>
+          </>}
+        </section>}
         {tab === "EARNINGS" && <p className="cw2-empty">Earnings are on hold while HOWDI Pay is on hold. No balances or payouts are shown until it's approved.</p>}
       </main>
       {toast && <div className="cw2-toast" role="status">{toast}</div>}

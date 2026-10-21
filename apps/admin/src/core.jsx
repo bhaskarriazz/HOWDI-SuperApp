@@ -125,3 +125,23 @@ export const IconSearch = ic(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-
 export const IconLock = ic(<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></>);
 export const IconChevron = ic(<path d="M9 6l6 6-6 6" />);
 export const IconCheck = ic(<path d="M5 12l5 5 9-10" />);
+
+/* ---------- write actions: real API, typed result, never simulated ---------- */
+export function useAct(reload) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null); // {tone:'ok'|'bad', text}
+  const run = useCallback(async (path, opts, okText) => {
+    setBusy(true); setMsg(null);
+    const r = await call(path, opts);
+    setBusy(false);
+    if (r.ok) { setMsg({ tone: "ok", text: okText || "Done." }); reload && reload(); return r; }
+    const text = r.kind === "money" ? "Money operations are disabled. Nothing was changed." : r.kind === "denied" ? "You don't have permission for this. It has been logged." : r.message || "That didn't go through.";
+    setMsg({ tone: "bad", text }); return r;
+  }, [reload]);
+  return { run, busy, msg, clear: () => setMsg(null) };
+}
+export function Msg({ m }) {
+  if (!m) return null;
+  return <p role={m.tone === "bad" ? "alert" : "status"} data-testid={m.tone === "bad" ? "act-error" : "act-ok"} style={{ color: m.tone === "bad" ? "var(--danger)" : "var(--ink-2)", fontSize: 12.5, margin: "8px 0 0" }}>{m.text}</p>;
+}
+export const when = (t) => (t ? new Date(t).toLocaleString() : "—");

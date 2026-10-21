@@ -15,19 +15,21 @@ function Card({ label, st, pick, need, grants }) {
 }
 export default function Dashboard({ grants }) {
   const roles = useLive(holds(grants, "roles.review") ? "/api/admin/v8/roles/applications?status=submitted" : null);
-  const camps = useLive(holds(grants, "vibes.admin.read") ? "/api/v1/vibes/admin/commerce/campaign-dashboard" : null);
+  const boost = useLive(holds(grants, "boost.read") ? "/api/admin/boosts" : null);
+  const subs = useLive(holds(grants, "subscriptions.read") ? "/api/admin/subscriptions" : null);
+  const safe = useLive(holds(grants, "safety.read") ? "/api/admin/smartview" : null);
   const disp = useLive(holds(grants, "finance.read") ? "/api/shop/v162d/admin/queues" : null);
   const r = holds(grants, "roles.review") ? roles : undefined;
   return (
     <>
       <PageHead kicker="ADMIN · OVERVIEW" title="Overview" />
       <div className="cardsgrid">
-        <Card label="Boost approvals pending" grants={grants} />
-        <Card label="Campaigns live" grants={grants} need="vibes.admin.read" st={camps} pick={(d) => d.dashboard.summary.active} />
+        <Card label="Boost approvals pending" grants={grants} need="boost.read" st={boost} pick={(d) => d.counts.pending} />
+        <Card label="Campaigns live" grants={grants} need="boost.read" st={boost} pick={(d) => d.counts.live} />
         <Card label="Open disputes" grants={grants} need="finance.read" st={disp} pick={(d) => (d.disputes || []).length} />
         <Card label="Role applications" grants={grants} need="roles.review" st={r} pick={(d) => (d.counts && d.counts.submitted) || 0} />
-        <Card label="Safety reports open" grants={grants} />
-        <Card label="Subscription plans" grants={grants} />
+        <Card label="Safety reports open" grants={grants} need="safety.read" st={safe} pick={(d) => d.reports.length} />
+        <Card label="Subscription plans" grants={grants} need="subscriptions.read" st={subs} pick={(d) => d.plans.length} />
       </div>
       <div className="sectionlbl" style={{ margin: "24px 0 10px" }}>NOTES</div>
       <div className="card"><div className="pad"><ul className="audit" style={{ margin: 0, paddingLeft: 18 }}>

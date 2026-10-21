@@ -6,17 +6,19 @@ import Dashboard from "./screens/Dashboard.jsx";
 import Campaigns from "./screens/Campaigns.jsx";
 import RoleVerification from "./screens/RoleVerification.jsx";
 import Disputes from "./screens/Disputes.jsx";
-import Unbuilt from "./screens/Unbuilt.jsx";
+import BoostApprovals from "./screens/BoostApprovals.jsx";
+import Subscriptions from "./screens/Subscriptions.jsx";
+import SmartViewSafety from "./screens/SmartViewSafety.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
-  boost: { label: "Boost approvals", C: Unbuilt, what: "Boost approvals", search: "Search campaign, owner or case ID" },
-  campaigns: { label: "Campaigns", need: "vibes.admin.read", C: Campaigns, search: "Search campaign, owner or case ID" },
-  subscriptions: { label: "Subscriptions", C: Unbuilt, what: "Subscriptions", search: "Search plan or feature" },
+  boost: { label: "Boost approvals", need: "boost.read", C: BoostApprovals, search: "Search campaign, owner or case ID" },
+  campaigns: { label: "Campaigns", need: "boost.read", C: Campaigns, search: "Search campaign, owner or case ID" },
+  subscriptions: { label: "Subscriptions", need: "subscriptions.read", C: Subscriptions, search: "Search plan or feature" },
   disputes: { label: "Disputes", need: "finance.read", C: Disputes, search: "Search case, order or trip ID" },
   roles: { label: "Role verification", need: "roles.review", C: RoleVerification, search: "Search applicant or application ID" },
-  safety: { label: "SmartView safety", C: Unbuilt, what: "SmartView safety", search: "Search domain or report ID" }
+  safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" }
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });
 const NAV_MAIN = [

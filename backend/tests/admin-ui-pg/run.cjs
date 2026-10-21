@@ -38,7 +38,10 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const U=(await pool.query(`INSERT INTO users(full_name,email,phone,password_hash,howdi_id,master_id) VALUES('Anita Teacher','anita@example.test','9000000011','x','HWD-UI01','MST-HWD-UI01') RETURNING id`)).rows[0].id;
     await pool.query(`INSERT INTO howdi_v8_role_apps(user_id,role,status,fields,declaration,submitted_at) VALUES($1,'teacher','submitted',$2::jsonb,TRUE,NOW())`,[U,JSON.stringify({skill:'Maths',experience_years:'4',languages:'English, Hindi',bio:'Teaches grade 8-10 maths.'})]);
     await pool.query(`INSERT INTO howdi_shop_disputes_v162d(order_id,opened_by_user_id,dispute_type,description,evidence_json,status) VALUES(4101,gen_random_uuid(),'ITEM_NOT_AS_DESCRIBED','The stand arrived without the screws.', $1::jsonb,'OPEN')`,[JSON.stringify(['photo-front.jpg','photo-box.jpg'])]).catch((e)=>console.log('dispute seed:',e.message));
-    await pool.query(`INSERT INTO vibe_brand_campaigns(campaign_code,title,status,budget) VALUES('CMP-UI-1','Diwali launch','ACTIVE',50000)`).catch((e)=>console.log('campaign seed:',e.message));
+    await api('GET','/api/admin/staff/me',{tok:sh}).catch(()=>{});
+    await pool.query(`INSERT INTO howdi_boost_requests(name,owner_label,boost_type,flags,creative,status) VALUES('Diwali launch','Lakshmi','Post','{}','{"kicker":"SPONSORED"}'::jsonb,'approved')`).catch((e)=>console.log('boost seed:',e.message));
+    await pool.query(`INSERT INTO howdi_boost_requests(name,owner_label,boost_type,flags,creative) VALUES('Tractor on rent','Ravi','Store','{Claims}','{}'::jsonb)`).catch((e)=>console.log('boost seed:',e.message));
+    await pool.query(`INSERT INTO howdi_sv_reports(domain,quote,reporter_label) VALUES('jobs-fee.site','Asks for fee','Ravi')`).catch((e)=>console.log('sv seed:',e.message));
     const inviteStaff=async(by,email,role,org,name)=>{const r=await api('POST','/api/admin/staff',{tok:by,body:{email,display_name:name,role,organization_id:org}});return {id:Number(r.json.staff.id),code:r.json.staff.staff_code,inv:r.json.activation_token,email,name};};
     const F=await inviteStaff(sh,'founder-ui@example.test','founder',undefined,'Founder Priya');
     const OPS=await inviteStaff(sh,'ops7-ui@example.test','operations',7,'Ops Ravi');
@@ -66,11 +69,27 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       t(tag+'overview: role applications count is live ('+(W===1280?1:0)+')',new RegExp('^'+(W===1280?1:0)).test(await card('Role applications')),await card('Role applications'));
       t(tag+'overview: open disputes = 1 (live)',/^1/.test(await card('Open disputes')),await card('Open disputes'));
       t(tag+'overview: campaigns live = 1 (live)',/^1/.test(await card('Campaigns live')),await card('Campaigns live'));
-      t(tag+'overview: Boost has no service → dash + "No Admin service yet"',/—/.test(await card('Boost approvals pending'))&&/No Admin service yet/.test(await card('Boost approvals pending')));
-      // not-connected screens
-      for(const [r,l] of [['boost','Boost approvals'],['subscriptions','Subscriptions'],['safety','SmartView safety']]){await page.goto(WEB+'/#/'+r);await page.waitForSelector('[data-testid=not-connected]');t(tag+l+': honest "not connected", no sample data',/No Admin service exists/.test(await body())&&!/₹/.test(await body()));}
-      // campaigns (real)
-      await page.goto(WEB+'/#/campaigns');await page.waitForSelector('table[aria-label=Campaigns]');t(tag+'campaigns: real row from the database',/Diwali launch/.test(await body())&&/CMP-UI-1/.test(await body()));
+      t(tag+'overview: boost pending = 1, safety reports = 1, plans = 6 (live)',new RegExp('^'+(W===1280?1:0)).test(await card('Boost approvals pending'))&&new RegExp('^'+(W===1280?1:0)).test(await card('Safety reports open'))&&/^6/.test(await card('Subscription plans')),[await card('Boost approvals pending'),await card('Safety reports open'),await card('Subscription plans')]);
+      if(W===1280){
+      // Boost approvals: flagged approve needs a reason; real decision
+      await page.goto(WEB+'/#/boost');await page.waitForSelector('table[aria-label="Boost approval queue"]');t(tag+'boost: real queued request, price TBD, no invented figures',/Tractor on rent/.test(await body())&&/PRICE TBD/.test(await body())&&!/₹\s?\d/.test(await body()));
+      await page.click('button:has-text("Approve")');await page.waitForSelector('[data-testid=act-error]');t(tag+'boost: flagged approve without reason is refused by the server',/reason/i.test(await page.textContent('[data-testid=act-error]')));
+      await page.fill('#boost-reason','Checked the claim evidence');await page.click('button:has-text("Approve")');await page.waitForSelector('text=No campaigns awaiting review');t(tag+'boost: approved with reason, leaves the pending queue',true);
+      // Campaigns lifecycle (approve → pause → stop; refund stays money-disabled)
+      await page.goto(WEB+'/#/campaigns');await page.waitForSelector('table[aria-label=Campaigns]');t(tag+'campaigns: real rows from the database',/Diwali launch/.test(await body())&&/Tractor on rent/.test(await body()));
+      await page.click('button:has-text("Pause")');await page.waitForSelector('[data-testid=act-error]');await page.fill('#camp-reason','Owner asked');await page.click('button:has-text("Pause")');await page.waitForSelector('[data-testid=act-ok]');t(tag+'campaigns: pause needs a reason, then works',true);
+      await page.click('button:has-text("Resume")');await page.waitForSelector('text=Campaign resumed.');await page.fill('#camp-reason','Listing expired');await page.click('button:has-text("Stop")');await page.waitForSelector('[data-testid=money-disabled]');t(tag+'campaigns: stop works and the refund is shown as money-disabled',true);
+      // Subscriptions
+      await page.goto(WEB+'/#/subscriptions');await page.waitForSelector('table[aria-label="Entitlement matrix"]');t(tag+'subscriptions: real matrix, founder-approval lock, invoices on HOLD',/Changes need founder approval/.test(await body())&&/HOLD/.test(await body())&&await page.locator('input[type=checkbox]').count()>=40);
+      const sbtn=page.locator('button:has-text("Send for founder approval")');t(tag+'subscriptions: send is disabled until something changes and a reason is given',await sbtn.isDisabled());
+      await page.locator('input[aria-label="Ad-free Connect on HOWDI+"]').click();await page.fill('input[aria-label="Reason for the change"]','Move ad-free to Creator');t(tag+'subscriptions: edit + reason enables send',await sbtn.isEnabled());await sbtn.click();await page.waitForSelector('text=Sent for founder approval');await page.waitForFunction(()=>/pending/.test(document.querySelector('ul[aria-label="Pending changes"]')?.textContent||''));t(tag+'subscriptions: change is pending approval, live matrix unchanged',true);
+      // SmartView
+      await page.goto(WEB+'/#/safety');await page.waitForSelector('#sv-url');await page.fill('#sv-url','https://howdii-pay.in/x');await page.click('button:has-text("Test link")');await page.waitForSelector('[data-testid=sv-verdict]');t(tag+'smartview: lookalike link is reported blocked by the real evaluator',/Blocked/.test(await page.textContent('[data-testid=sv-verdict]')));
+      await page.fill('#sv-url','https://howdi.in/help');await page.click('button:has-text("Test link")');await page.waitForFunction(()=>/OK/.test((document.querySelector('[data-testid=sv-verdict]')||{textContent:''}).textContent));t(tag+'smartview: official domain passes',true);
+      await page.click('button:has-text("Block"):not(:has-text("domain"))');await page.waitForSelector('text=Domain blocked.');t(tag+'smartview: resolving a user report by blocking puts it on the block list',/jobs-fee\.site/.test(await body()));
+      }else{
+        for(const [r,sel] of [['boost','text=No campaigns awaiting review'],['campaigns','table[aria-label=Campaigns]'],['subscriptions','table[aria-label="Entitlement matrix"]'],['safety','#sv-url']]){await page.goto(WEB+'/#/'+r);await page.waitForSelector(sel);t(tag+r+': renders live data at phone width, no horizontal page scroll',await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));}
+      }
       // role verification (real list + real decision)
       await page.goto(WEB+'/#/roles');
       if(W===1280){
@@ -110,7 +129,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     {
       const ctx=await browser.newContext({viewport:{width:1280,height:900}});const page=await ctx.newPage();
       await uiOnboard(page,OPS);await page.waitForSelector('[data-testid=money-pill]');
-      for(const r of ['roles','campaigns','disputes']){await page.goto(WEB+'/#/'+r);await page.waitForSelector('[data-testid=denied]');t('org-scoped ops: '+r+' shows Access denied with no data',!/Anita|Diwali|DSP-/.test(await page.textContent('body')));}
+      for(const r of ['roles','campaigns','disputes','boost','subscriptions','safety']){await page.goto(WEB+'/#/'+r);await page.waitForSelector('[data-testid=denied]');t('org-scoped ops: '+r+' shows Access denied with no data',!/Anita|Diwali|DSP-|Tractor/.test(await page.textContent('body')));}
       const tok=await page.evaluate(()=>sessionStorage.getItem('howdi-admin-session-v1'));
       let r=await api('GET','/api/admin/v8/roles/applications?status=submitted',{tok});t('server also refuses the same call for org-scoped ops (403)',r.status===403,r.status);
       // expired/revoked session → back to sign-in

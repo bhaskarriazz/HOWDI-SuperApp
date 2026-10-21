@@ -20,6 +20,7 @@ const RULES = [
   R(/^\/api\/hpay\/v164a\/escrow\/[^/]+\/status$/, { kind: "money" }),
   R(/^\/api\/hpay\/v164b\/(payouts|chargebacks)$/, { kind: "money" }),
   R(/^\/api\/hpay\/v164a\/admin\/review-queue$/, { kind: "money" }),
+  R(/^\/api\/shop\/v162d\/admin(\/|$)/, { kind: "money" }),   // disputes + risk queues
   // any other admin path that names a money verb is treated as money too (refunds, escrow, wallet, ledger …)
   R(/^\/api\/admin\/.*\/(refunds?|payouts?|settlements?|escrow|chargebacks?|wallet|ledger|reconcile-payments?)(\/|$)/, { kind: "money" }),
   // ---- non-money families -----------------------------------------------------------------------------------------------
@@ -43,8 +44,12 @@ const RULES = [
   R(/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read" }),
   R(/^\/api\/howdi\/v165a\/integration-health$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read" }),
   // Vibe admin (ADM-S0) — the six commerce routes keep their session check and now also need these actions
+  // Vibe admin money-adjacent routes (settlements, payouts, refunds, credit notes, invoices, commission, payment reconciliation, finance exceptions)
+  R(/^\/api\/v1\/vibes\/admin\/(commerce\/(payout-batch|settlement-adjustment|settlements|credit-note|commission-rule|issue-invoices|document-reconcile|payment-conversion\/reconcile)|campaign-refunds(\/|$)|returns\/finance-exceptions)/, { kind: "money" }),
   R(/^\/api\/v1\/vibes\/admin\/commerce-integrity\/(dashboard|health)$/, { kind: "action", action: "vibes.admin.read", readAction: "vibes.admin.read" }),
   R(/^\/api\/v1\/vibes\/admin\/(commerce\/(cart-abandonment-scan|reconcile-orders)|commerce-integrity\/(scan|cases(\/[^/]+)?))$/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read" }),
+  // every other Vibe admin route: moderation / dashboards / diagnostics (read vs manage by method)
+  R(/^\/api\/v1\/vibes\/admin(\/|$)/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read" }),
 ];
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";

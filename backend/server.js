@@ -8414,6 +8414,11 @@
     // =====================================================
 
     function getBody(req) {
+      // ADM-SEC-002 B3: parse once per request so the admin route gate can inspect the body (tenant ids) and the handler still reads it.
+      if(req.__howdiBodyP) return req.__howdiBodyP;
+      return (req.__howdiBodyP=getBodyRaw(req));
+    }
+    function getBodyRaw(req) {
       return new Promise(
         (
           resolve,
@@ -9694,7 +9699,7 @@
       await pool.query(`UPDATE howdi_admin_sessions SET last_seen_at=NOW() WHERE id=$1::uuid`,[row.id]).catch(()=>{});
       return row;
     }
-    adminStaffInst=adminStaffLib.createAdminStaff({authz:require("./admin-authz.cjs").createAdminAuthz({pool}),pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
+    adminStaffInst=adminStaffLib.createAdminStaff({authz:require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool}),pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     async function auditAdminSecurity(req,session,action,metadata={}){
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
@@ -9721,6 +9726,7 @@
     function requiresAdminSessionForAppRouteR2(method,pathname){
       if(securityBatch1.isAdminApiPath(pathname)) return !securityBatch1.isAdminLoginRequest(method,pathname);
       if(method==="GET" && pathname==="/api/hpay/v164a/admin/review-queue") return true;
+      if(pathname==="/api/shop/v162d/admin/queues") return true;
       if(method==="PATCH" && /^\/api\/hpay\/v164a\/escrow\/[^/]+\/status\/?$/.test(pathname)) return true;
       if(method==="POST" && ["/api/hpay/v164b/payouts","/api/hpay/v164b/chargebacks"].includes(pathname)) return true;
       if(method==="GET" && pathname==="/api/howdi/v165a/integration-health") return true;
@@ -21233,7 +21239,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     async function vibeAdminV140K(req){
-      return await getAdminSessionFromRequest(req);
+      const sess=await getAdminSessionFromRequest(req);
+      if(sess)req.adminSession=sess;   // ADM-SEC-002 B3: same session object + server-derived actor as /api/admin/*
+      return sess;
     }
     async function logVibeAdminActionV140K(session,action,targetType,targetId,reason='',metadata={}){
       await pool.query(`INSERT INTO vibe_admin_actions(admin_username,action,target_type,target_id,reason,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[
@@ -21621,7 +21629,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // Every /api/admin route is a human product operation and requires the
           // persistent admin session. A customer Bearer token is never an admin credential.
-          if(securityBatch1.isAdminApiPath(pathname) && !securityBatch1.isAdminLoginRequest(req.method,pathname) && !(adminStaffInst&&adminStaffInst.isPublic(req.method,pathname))){
+          if((securityBatch1.isAdminApiPath(pathname) || /^\/api\/v1\/vibes\/admin(\/|$)/.test(pathname)) && !securityBatch1.isAdminLoginRequest(req.method,pathname) && !(adminStaffInst&&adminStaffInst.isPublic(req.method,pathname))){
             let adminSession=null;
             try{adminSession=await getAdminSessionFromRequest(req);}catch{}
             if(!adminSession){
@@ -23877,6 +23885,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(pathname.startsWith('/api/v1/vibes/admin/')){
               const admin=await vibeAdminV140K(req);
               if(!admin)return sendJSON(res,401,{status:'error',message:'Valid HOWDI admin session required.'});
+              if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,admin)))return;
 
               if(req.method==='GET' && pathname==='/api/v1/vibes/admin/dashboard'){
                 const [summary,topFlags,recentActions,feedControl]=await Promise.all([

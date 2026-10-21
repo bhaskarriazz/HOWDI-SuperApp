@@ -27156,6 +27156,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if (req.method === "GET" && pathname === "/api/works/db-health") {
+              // WORKS-PRIV-002: diagnostics expose trigger/rule definitions; administrative session only.
+              if (!(await getAdminSessionFromRequest(req))) return sendJSON(res, 401, { status: "error", code: "ADMIN_SESSION_REQUIRED", message: "Administrative sign-in required" });
               const triggerQ = await pool.query(`
                 SELECT c.relname AS table_name,t.tgname,pg_get_triggerdef(t.oid) AS trigger_def
                 FROM pg_trigger t
@@ -27184,6 +27186,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             if (req.method === "POST" && pathname === "/api/works/bookings") {
               let bookingDbStage = "validate";
+              // WORKS-PRIV-002: guests may browse and prepare a draft, but submitting a booking needs a signed-in customer.
+              // Checked before the body is read so an anonymous caller causes no parsing, lookups or writes.
+              if (!(await getSessionUserFromRequest(req))) return sendJSON(res, 401, { status: "error", code: "SIGN_IN_REQUIRED", message: "Please sign in to send your work request. Your details are kept on this screen." });
               const body = await getBody(req);
 
               const workerId = clean(body.workerId);
@@ -27303,7 +27308,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // account required), but when the caller IS signed in, the link is the session's own
               // id — never a client-supplied one.
               const worksBookingSession = await getSessionUserFromRequest(req);
-              const customerUserId = worksBookingSession ? String(Number(worksBookingSession.id)) : null;
+              const customerUserId = String(Number(worksBookingSession.id));
 
               bookingDbStage = "insert work order";
               const result = await pool.query(

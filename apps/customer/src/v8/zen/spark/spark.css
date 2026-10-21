@@ -161,3 +161,6 @@
 .zsp .zsp-aihead{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--z-cobalt)}
 .zsp .zsp-aihead b{display:inline-flex;gap:6px;align-items:center}
 .zsp .zsp-follow input:disabled,.zsp .zsp-follow .go:disabled{opacity:.5}
+.zsp .zsp-histbar{display:flex;gap:8px}
+.zsp .zsp-histbar button{background:none;border:1px solid var(--z-line2);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:700;color:var(--z-cobalt)}
+.zsp .zsp-histbar button:disabled{opacity:.45}

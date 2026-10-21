@@ -40,10 +40,23 @@ export function SP01({ go, ctx, say, back, depth }) {
 
 export function SP02({ back, go, params, ctx }) {
   const [msgs, setMsgs] = useState([]); const [t, setT] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [hist, setHist] = useState(null); // null (closed) | { loading, items, error }
   const [st, setSt] = useState(null); const code = useRef(null); const ctl = useRef(null); const bottom = useRef(null); const auto = useRef(false);
   useEffect(() => { if (!ctx.user) return undefined; let live = true; ctx.api(`${SPARK}/status`).then((d) => live && setSt(d), () => live && setSt({ available: false, reason: "Spark couldn’t be reached.", features: {} })); return () => { live = false; }; }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: "end" }); }, [msgs]);
   useEffect(() => () => ctl.current?.abort(), []);
+  const openHistory = async () => {
+    setHist({ loading: true, items: [], error: "" });
+    try { const d = await ctx.api(`${SPARK}/conversations`); setHist({ loading: false, items: d?.conversations || [], error: "" }); }
+    catch (e) { setHist({ loading: false, items: [], error: errorText(e?.code, e?.status) }); }
+  };
+  const resume = async (c) => {
+    if (busy) return; setErr("");
+    try { const d = await ctx.api(`${SPARK}/conversations/${c}`); code.current = c; setMsgs((d?.messages || []).map((m) => ({ role: m.role, content: m.content, status: m.status, mock: m.mock }))); setHist(null); }
+    catch (e) { setErr(e?.status === 404 ? "That chat is no longer available." : errorText(e?.code, e?.status)); }
+  };
+  const newChat = () => { if (busy) return; code.current = null; setMsgs([]); setErr(""); setHist(null); };
+  useEffect(() => { if (params?.code && ctx.user) resume(params.code); }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const patchLast = (fn) => setMsgs((m) => m.map((x, i) => (i === m.length - 1 ? fn(x) : x)));
   const ask = async (text) => {
     const v = String(text || "").trim(); if (!v || busy) return;
@@ -68,6 +81,13 @@ export function SP02({ back, go, params, ctx }) {
   return (
     <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
       <ZPreviewBanner>Test mode — answers come from a mock provider, not a real AI. Citations, web search, voice and HOWDI actions aren’t available yet.</ZPreviewBanner>
+      {ctx.user && <div className="zsp-histbar"><button type="button" onClick={() => (hist ? setHist(null) : openHistory())} aria-expanded={Boolean(hist)}>Past chats</button><button type="button" onClick={newChat} disabled={busy || !msgs.length}>New chat</button></div>}
+      {hist && <div className="zk-card zk-list" data-testid="SP02-history">
+        {hist.loading && <Loading label="Loading your chats…" />}
+        {hist.error && <ZNote kind="err" icon={ZI.alert}>{hist.error}</ZNote>}
+        {!hist.loading && !hist.error && !hist.items.length && <p className="zsp-muted" style={{ padding: 12 }}>No past chats yet.</p>}
+        {hist.items.map((c) => <ZRow key={c.code} icon={ZI.spark} title={c.title || "Chat"} sub={new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })} chev onClick={() => resume(c.code)} />)}
+      </div>}
       {!ctx.user && <Empty icon="spark" title="Sign in to ask Spark" sub="Your chats are private to your account."><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></Empty>}
       {ctx.user && !msgs.length && <Empty icon="spark" title="Ask Spark anything" sub="This is a test conversation. Spark can’t search, book or buy for you yet." />}
       {msgs.map((m, i) => m.role === "user" ? <div key={i} className="zsp-bubble">{m.content}</div>

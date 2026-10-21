@@ -3,7 +3,7 @@
 //   env: DIST=<built app dir> (default ./dist)   WIDTHS=390,768,1280,1440 (default 390,1280)   SHOTS=<dir> saves one screenshot per screen
 // Nothing here touches a server or a real account: the API is answered by page.route with synthetic data; every run is local (127.0.0.1).
 // Covered: each screen's main state, its real entry point in the existing flow (SH06→R03/R04, M03/M06→R07, M05→R08, L03 completion→R12,
-// SP02→R05/R06), the money rule on R03 (paid cancellation stays inactive), honest inactive rows, loading/empty/signed-out states and no page errors.
+// SP02 Ask Spark on the Spark Gateway), the money rule on R03 (paid cancellation stays inactive), honest inactive rows, loading/empty/signed-out states and no page errors.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -63,6 +63,7 @@ async function open({ width, api, user = USER, init }) {
     const req = route.request(); const u = new URL(req.url()); const method = req.method(); let body; try { body = req.postData() ? JSON.parse(req.postData()) : undefined; } catch { body = undefined; }
     if (method !== "GET" && !/presence|profile\/me\/settings/.test(u.pathname)) writes.push(`${method} ${u.pathname}`); // shell housekeeping writes are not what these checks are about
     const r = api && (await api({ method, path: u.pathname, query: u.searchParams, body }));
+    if (r && r.sse) return route.fulfill({ status: 200, contentType: "text/event-stream", body: r.sse });
     if (r) return route.fulfill({ status: r.status || 200, contentType: "application/json", body: JSON.stringify(r.json) });
     if (u.pathname === "/api/profile/me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "success", user, profile: user }) });
     if (/presence\/(heartbeat|offline)$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: "application/json", body: '{"status":"success"}' });
@@ -149,21 +150,7 @@ for (const width of (process.env.WIDTHS || "390,1280").split(",").map(Number)) {
     ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
   { const { ctx, page } = await open({ width, api: learnApi }); await deep(page, "zenmod=learn&zen=R11", "R11");
     ok(width, "R11 without a lesson: honest empty state", /No download in progress/.test(await text(page, "R11"))); await ctx.close(); }
-  // ---- R05 consent gate (SP02 plan card) and R06 unavailable (SP02 lookup failure) ----
-  { const { ctx, page, errs, writes } = await open({ width, api: () => undefined });
-    await deep(page, "zenmod=spark&zen=SP01", "SP01"); await on(page, "SP01").getByLabel("Ask anything").fill("Plan a birthday"); await on(page, "SP01").getByLabel("Ask anything").press("Enter"); await page.waitForTimeout(700);
-    ok(width, "SP02 birthday plan asks first instead of describing personal data", /asks first/.test(await text(page, "SP02")));
-    await on(page, "SP02").getByRole("button", { name: "See what Spark would use" }).click(); await page.waitForTimeout(600);
-    const t = await text(page, "R05"); ok(width, "R05 lists WILL USE / WON'T USE, Preview note, three choices", /WILL USE/.test(t) && /WON'T USE/.test(t) && /HPay balance/.test(t) && /Preview/.test(t) && /Allow once/.test(t) && /Always allow/.test(t) && /Don't allow/.test(t));
-    await shot(page, width, "R05"); await btn(page, "R05", "Allow once").click(); await page.waitForTimeout(600);
-    ok(width, "R05 'Allow once' returns to SP02 and shows the sample plan; nothing is sent", await visible(page, "SP02") && /Sample plan/.test(await text(page, "SP02")) && writes.length === 0);
-    ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
-  { const { ctx, page, errs } = await open({ width, api: ({ path }) => (path === "/api/search" ? { status: 503, json: { status: "error", message: "Search is unavailable" } } : undefined) });
-    await deep(page, "zenmod=spark&zen=SP01", "SP01"); await on(page, "SP01").getByLabel("Ask anything").fill("Gift ideas for Ravi under ₹800"); await on(page, "SP01").getByLabel("Ask anything").press("Enter"); await page.waitForTimeout(900);
-    await on(page, "SP02").getByRole("button", { name: "Other ways to get an answer" }).click(); await page.waitForTimeout(600);
-    const t = await text(page, "R06"); ok(width, "SP02 lookup failure → R06 keeps the question and offers other ways", /can't answer right now/.test(t) && /Gift ideas for Ravi under ₹800/.test(t) && /SmartView/.test(t) && /Ask the community/.test(t) && /Preview/.test(t));
-    await shot(page, width, "R06"); await btn(page, "R06", "Try again").click(); await page.waitForTimeout(600); ok(width, "R06 'Try again' re-asks the same question in SP02", await visible(page, "SP02") && /Gift ideas for Ravi/.test(await text(page, "SP02")));
-    ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
+  // SP02 Ask Spark assertions moved to zen-spark-sp02.browser.mjs (the old birthday-plan / R05 / R06 path no longer exists on SP02).
   // ---- R01 draft kept (real IndexedDB draft) and R02 posted (newest own Vibe) ----
   { const { ctx, page, errs, writes } = await open({ width, api: () => undefined, init: seedDraft });
     await deep(page, "zenmod=home&zen=R01?pct=62", "R01"); const t = await text(page, "R01");

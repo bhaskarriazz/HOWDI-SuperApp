@@ -1,0 +1,461 @@
+// School screens SC01–SC05 — the day-to-day tools the approved frame set does not cover yet.
+//
+//   SC01 Students and the roster import     SC02 Take attendance        SC03 Results (enter, review, approve, publish)
+//   SC04 Notices                            SC05 Join with a code
+//
+// Every one of these carries the NEW PROPOSAL label: they are built to the Zen V2 system (cobalt and white, the same kit, the same
+// spacing) but no approved proof visual exists for them yet, so design approval stays an open question while the work is usable.
+import { useEffect, useState } from "react";
+import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZBtn, ZNote, ZField, ZInput, ZArea, ZSeg, ZSearch, ZSheet, ZRadio } from "../ZenKit.jsx";
+import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
+import { SchoolGate, useSchool, useAsk, reason, OneTimeCode } from "./SchoolShared.jsx";
+import { today, initials, claimInvite, previewInvite } from "./schoolApi.js";
+
+const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
+
+// ---- SC01 Students and roster import -------------------------------------------------------------------------------------------------------
+export function SC01({ back, go, ctx }) {
+  const s = useSchool(ctx);
+  return (
+    <SchoolGate id="SC01" title="Students" onBack={back} s={s} ctx={ctx} go={go} proposal>
+      {({ api }) => <Students api={api} go={go} />}
+    </SchoolGate>
+  );
+}
+
+function Students({ api, go }) {
+  const [q, setQ] = useState("");
+  const [sheet, setSheet] = useState(null);
+  const [imp, setImp] = useState(null);
+  const list = useAsk(() => api.students({}), [api.space]);
+  const rows = (list.data?.students || []).filter((s) => !q || `${s.name} ${s.admission_no} ${s.class || ""} ${s.section || ""}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <>
+      <ZSearch value={q} onChange={setQ} placeholder="Search by name, admission number or class" />
+      <div className="zl-two2">
+        <ZBtn kind="sec" icon={ZI.doc} onClick={() => setImp({ step: "paste" })}>Import a list</ZBtn>
+        <ZBtn kind="sec" icon={ZI.users} onClick={() => go("CA09")}>Classes</ZBtn>
+      </div>
+      {list.loading ? <Loading rows={3} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
+        : !rows.length ? <Empty icon={ZI.users} title={q ? "Nobody matches that" : "No students yet"}
+          text={q ? "Try a different name or admission number." : "Import a list to add the roster. Nothing is sent to anyone until you hand out the codes."}
+          action={q ? null : "Import a list"} onAction={() => setImp({ step: "paste" })} />
+          : <ZList>{rows.map((st) => (
+            <ZRow key={st.admission_no} avatar={initials(st.name)} title={st.name}
+              sub={`${st.admission_no} · ${st.class || "no class"} ${st.section || ""} · ${statusWord(st.status)}`}
+              chev onClick={() => setSheet(st.admission_no)} />
+          ))}</ZList>}
+      {rows.length ? <p className="zl-sub">{rows.length} student{rows.length === 1 ? "" : "s"}. A student can only activate their account after a guardian has confirmed their link.</p> : null}
+      {sheet ? <StudentSheet api={api} no={sheet} onClose={() => { setSheet(null); list.reload(); }} /> : null}
+      {imp ? <ImportSheet api={api} state={imp} setState={setImp} onClose={() => { setImp(null); list.reload(); }} /> : null}
+    </>
+  );
+}
+const statusWord = (s) => ({ roster: "on the roster", invited: "code handed out", active: "active", left: "left" }[s] || s);
+
+function StudentSheet({ api, no, onClose }) {
+  const r = useAsk(() => api.student(no), [api.space, no]);
+  const [code, setCode] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [add, setAdd] = useState({ name: "", relation: "guardian", contact: "" });
+  const [adding, setAdding] = useState(false);
+  const run = async (fn) => { setBusy(true); setErr(null); try { const out = await fn(); r.reload(); return out; } catch (e) { setErr(reason(e)); return null; } finally { setBusy(false); } };
+  const st = r.data;
+  return (
+    <ZSheet title={st ? st.name : no} sub={st ? `${st.admission_no} · ${st.class || ""} ${st.section || ""}` : " "} onClose={onClose}>
+      {r.loading ? <Loading rows={2} /> : r.err ? <ErrBox msg={reason(r.err)} onRetry={r.reload} r={{ key: "serverError" }} /> : (
+        <>
+          {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
+          {code ? <OneTimeCode code={code.code} name={code.name} onDone={() => setCode(null)} /> : null}
+          <ZSection title="Guardians">
+            {st.guardians.length ? <ZList>{st.guardians.map((g) => (
+              <ZRow key={g.code} avatar={initials(g.name)} title={g.name} sub={`${g.relation} · ${g.status === "active" ? "confirmed" : g.status === "proposed" ? "waiting to confirm" : g.status}`}
+                right={g.status !== "withdrawn" ? <Btn disabled={busy} onClick={() => run(() => api.revokeGuardian(g.code))}>End</Btn> : null} />
+            ))}</ZList> : <ZNote kind="info" icon={ZI.info}>No guardian is linked yet. A student cannot activate their account until one confirms.</ZNote>}
+          </ZSection>
+
+          {adding ? (
+            <ZCard>
+              <b>Add a guardian</b>
+              <ZField label="Name"><ZInput value={add.name} onChange={(e) => setAdd((a) => ({ ...a, name: e.target.value }))} placeholder="Full name" /></ZField>
+              <ZField label="Relation">
+                <ZRadio items={[["mother", "Mother"], ["father", "Father"], ["guardian", "Guardian"]]} value={add.relation} onChange={(v) => setAdd((a) => ({ ...a, relation: v }))} />
+              </ZField>
+              <ZField label="Mobile number" hint="Used once to match the guardian’s own HOWDI account. HOWDI stores only a one-way hash of it, never the number.">
+                <ZInput value={add.contact} onChange={(e) => setAdd((a) => ({ ...a, contact: e.target.value }))} inputMode="numeric" placeholder="98765 43210" />
+              </ZField>
+              <div className="zl-two2">
+                <ZBtn kind="sec" onClick={() => setAdding(false)}>Cancel</ZBtn>
+                <ZBtn disabled={busy} onClick={async () => {
+                  const out = await run(() => api.addGuardian(no, add));
+                  if (out) { setCode({ code: out.invite_code, name: add.name }); setAdding(false); setAdd({ name: "", relation: "guardian", contact: "" }); }
+                }}>Add and get a code</ZBtn>
+              </div>
+            </ZCard>
+          ) : <ZBtn kind="sec" icon={ZI.plus} onClick={() => setAdding(true)}>Add a guardian</ZBtn>}
+
+          <ZBtn disabled={busy || st.status === "active"} onClick={async () => {
+            const out = await run(() => api.inviteStudent(no));
+            if (out) setCode({ code: out.invite_code, name: st.name });
+          }}>{st.status === "active" ? "Student already has their account" : "Get the student’s own code"}</ZBtn>
+          <p className="zl-sub">The student’s code only works once a guardian has confirmed. Nobody is ever given a password.</p>
+        </>
+      )}
+    </ZSheet>
+  );
+}
+
+// Paste a list (CSV or tab-separated, straight out of a spreadsheet), check what came back, fix or skip, then hand out the codes.
+function ImportSheet({ api, state, setState, onClose }) {
+  const [kind, setKind] = useState("student");
+  const [text, setText] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const job = state.job || null;
+  const rows = state.rows || [];
+  const created = state.created || null;
+
+  const parse = () => {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const cells = lines.map((l) => l.split(/\t|,/).map((c) => c.trim()));
+    const head = cells[0] && cells[0].some((c) => /name|admission|class|guardian|role|contact/i.test(c)) ? cells.shift() : null;
+    const key = kind === "student"
+      ? ["admission_no", "full_name", "class", "section", "guardian_name", "guardian_relation", "guardian_contact"]
+      : ["full_name", "role", "contact"];
+    const cols = head ? head.map((h) => matchCol(h, key)) : key;
+    return cells.map((c) => Object.fromEntries(cols.map((k, i) => [k || `extra${i}`, c[i]]).filter(([k]) => key.includes(k))));
+  };
+
+  const upload = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const parsed = parse();
+      if (!parsed.length) throw Object.assign(new Error("Paste at least one row."), { code: "INVALID_INPUT" });
+      const j = await api.createImport({ kind, rows: parsed });
+      const full = await api.getImport(j.code);
+      setState({ step: "check", job: j, rows: full.rows });
+    } catch (e) { setErr(reason(e)); } finally { setBusy(false); }
+  };
+  const apply = async () => {
+    setBusy(true); setErr(null);
+    try { const out = await api.applyImport(job.code); setState({ step: "codes", job, created: out.created, skipped: out.skipped }); }
+    catch (e) { setErr(reason(e)); } finally { setBusy(false); }
+  };
+  const skip = async (rowNo) => {
+    setBusy(true); setErr(null);
+    try { await api.fixRow(job.code, rowNo, { action: "skip" }); const full = await api.getImport(job.code); setState({ ...state, rows: full.rows }); }
+    catch (e) { setErr(reason(e)); } finally { setBusy(false); }
+  };
+
+  const bad = rows.filter((r) => r.errors?.length);
+  const ready = rows.filter((r) => r.action === "ok").length;
+
+  return (
+    <ZSheet title="Import a list" sub={state.step === "codes" ? "Hand these codes over now" : "Paste from your spreadsheet. Nothing is created until you say so."} onClose={onClose}>
+      {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
+
+      {state.step === "paste" ? (
+        <>
+          <ZSeg items={[["student", "Students"], ["staff", "Staff"]]} value={kind} onChange={setKind} />
+          <ZNote kind="info" icon={ZI.info}>
+            {kind === "student"
+              ? "One row per student: admission number, name, class, section, guardian name, relation, guardian mobile."
+              : "One row per person: name, role (principal, school_admin, hod, teacher, accountant), mobile."}
+          </ZNote>
+          <ZArea rows={8} value={text} onChange={(e) => setText(e.target.value)}
+            placeholder={kind === "student" ? "A-101, Arjun (example), Class 8, A, Asha (example), mother, 98765 43210" : "Kavitha (example), teacher, 98765 43210"} />
+          <ZBtn disabled={busy || !text.trim()} onClick={upload}>Check the list</ZBtn>
+        </>
+      ) : null}
+
+      {state.step === "check" ? (
+        <>
+          <div className="zl-nums">
+            <div><b>{rows.length}</b><small>rows read</small></div>
+            <div><b>{ready}</b><small>ready</small></div>
+            <div><b>{bad.length}</b><small>need a fix</small></div>
+          </div>
+          {bad.length ? <ZSection title="Need a fix"><ZList>
+            {bad.slice(0, 20).map((r) => (
+              <ZRow key={r.row_no} icon={ZI.alert} title={`Row ${r.row_no}: ${r.data.full_name || r.data.admission_no || "—"}`}
+                sub={r.errors.map((e) => e.message).join(" ")} right={<Btn disabled={busy} onClick={() => skip(r.row_no)}>Skip</Btn>} />
+            ))}
+          </ZList></ZSection> : null}
+          <ZBtn disabled={busy || !ready} onClick={apply}>Create {ready} record{ready === 1 ? "" : "s"} and get the codes</ZBtn>
+          <p className="zl-sub">This creates roster records and one-time codes. It creates no accounts and sends nothing.</p>
+        </>
+      ) : null}
+
+      {state.step === "codes" ? (
+        <>
+          <ZNote kind="shield">Each code is shown once, here. Print this list or hand the codes over now — HOWDI can’t show them again.</ZNote>
+          {(created || []).map((c) => <OneTimeCode key={c.invite_code} code={c.invite_code} name={c.invite_for || c.name || c.admission_no} />)}
+          {(state.skipped || []).length ? <ZNote kind="info" icon={ZI.info}>{state.skipped.length} row(s) were skipped: {state.skipped.map((x) => x.reason).join(" ")}</ZNote> : null}
+          <ZBtn onClick={onClose}>Done</ZBtn>
+        </>
+      ) : null}
+    </ZSheet>
+  );
+}
+const matchCol = (h, keys) => {
+  const n = String(h).toLowerCase().replace(/[^a-z]/g, "");
+  const map = { admissionno: "admission_no", admission: "admission_no", rollno: "admission_no", name: "full_name", studentname: "full_name",
+    fullname: "full_name", class: "class", section: "section", guardian: "guardian_name", guardianname: "guardian_name",
+    relation: "guardian_relation", guardiancontact: "guardian_contact", mobile: "guardian_contact", phone: "guardian_contact",
+    contact: "contact", role: "role" };
+  const k = map[n] || n;
+  return keys.includes(k) ? k : null;
+};
+
+// ---- SC02 Take attendance ------------------------------------------------------------------------------------------------------------------
+export function SC02({ back, go, ctx }) {
+  const s = useSchool(ctx);
+  return (
+    <SchoolGate id="SC02" title="Attendance" onBack={back} s={s} ctx={ctx} go={go} proposal>
+      {({ api }) => <Attendance api={api} />}
+    </SchoolGate>
+  );
+}
+
+function Attendance({ api }) {
+  const [sel, setSel] = useState(null);
+  const [date] = useState(today());
+  const [marks, setMarks] = useState({});
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const mine = useAsk(() => api.myClasses(), [api.space]);
+  const roll = useAsk(() => api.attendance({ class: sel?.class, section: sel?.section, date }), [api.space, sel?.class, sel?.section, date], { enabled: Boolean(sel) });
+  // one class only: no need to make the teacher choose it every morning
+  const only = mine.data?.classes?.length === 1 ? mine.data.classes[0] : null;
+  useEffect(() => { if (only && !sel) setSel({ class: only.class, section: only.section }); }, [only, sel]);
+
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const body = { class: sel.class, section: sel.section, date, marks: Object.entries(marks).map(([student, status]) => ({ student, status })) };
+      const out = await api.markAttendance(body);
+      setMsg(`Saved for ${out.saved} student${out.saved === 1 ? "" : "s"}.`);
+      setMarks({}); roll.reload();
+    } catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
+  };
+
+  if (mine.loading) return <Loading rows={2} />;
+  if (mine.err) return <ErrBox msg={reason(mine.err)} onRetry={mine.reload} r={{ key: "serverError" }} />;
+  const classes = mine.data.classes || [];
+  if (!classes.length) return <Empty icon={ZI.cap} title="No classes are yours yet" text="Attendance is marked by the class teacher or a subject teacher. Ask the office to assign your classes." />;
+
+  return (
+    <>
+      <ZSeg items={classes.map((c) => [`${c.class}|${c.section}`, `${c.class} ${c.section}`])}
+        value={sel ? `${sel.class}|${sel.section}` : ""} onChange={(v) => { const [c, s2] = v.split("|"); setSel({ class: c, section: s2 }); setMarks({}); setMsg(null); }} />
+      {!sel ? <Empty icon={ZI.check} title="Pick your class" text="Choose a class to take the roll for today." /> : (
+        <>
+          {msg ? <ZNote kind={msg.startsWith("Saved") ? "info" : "err"} icon={msg.startsWith("Saved") ? ZI.check : ZI.alert}>{msg}</ZNote> : null}
+          {roll.loading ? <Loading rows={3} /> : roll.err ? <ErrBox msg={reason(roll.err)} onRetry={roll.reload} r={{ key: "serverError" }} /> : (
+            <ZCard>
+              <div className="rowf" style={{ justifyContent: "space-between" }}>
+                <span className="zk-rt"><b style={{ fontSize: 17 }}>{sel.class} {sel.section}</b><small>{date} · {roll.data.summary.marked ? `${roll.data.summary.present} of ${roll.data.summary.marked} present` : "not marked yet"}</small></span>
+                {roll.data.summary.marked ? <ZPill>{roll.data.summary.percent}%</ZPill> : null}
+              </div>
+              <div style={{ marginTop: 10 }}>
+                {roll.data.students.map((st) => {
+                  const v = marks[st.admission_no] || st.status || null;
+                  return (
+                    <div key={st.admission_no} className="zl-rrow">
+                      <span className="zk-rt" style={{ flex: 1 }}><b>{st.name}</b><small>{st.admission_no}</small></span>
+                      <div className="zl-pa">
+                        <button type="button" className={v === "present" ? "on" : ""} aria-pressed={v === "present"} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: "present" }))}>Present</button>
+                        <button type="button" className={v === "absent" ? "on abs" : ""} aria-pressed={v === "absent"} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: "absent" }))}>Absent</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </ZCard>
+          )}
+          <ZBtn disabled={busy || !Object.keys(marks).length} onClick={save}>Save the roll</ZBtn>
+          <p className="zl-sub">Marking again for the same day corrects what is there — it never adds a second entry.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+// ---- SC03 Results --------------------------------------------------------------------------------------------------------------------------
+export function SC03({ back, go, ctx }) {
+  const s = useSchool(ctx);
+  return (
+    <SchoolGate id="SC03" title="Results" onBack={back} s={s} ctx={ctx} go={go} proposal>
+      {({ api }) => <Results api={api} />}
+    </SchoolGate>
+  );
+}
+
+const STATE_WORD = { draft: "being entered", submitted: "waiting for review", returned: "returned for correction",
+  hod_approved: "waiting for approval", principal_approved: "ready to publish", published: "published" };
+
+function Results({ api }) {
+  const [tab, setTab] = useState("all");
+  const [open, setOpen] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const list = useAsk(() => api.assessments(tab === "all" ? {} : { state: tab }), [api.space, tab]);
+  const act = async (fn) => {
+    setBusy(true); setMsg(null);
+    try { await fn(); list.reload(); }
+    catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <ZSeg items={[["all", "All"], ["submitted", "To review"], ["hod_approved", "To approve"], ["principal_approved", "To publish"]]} value={tab} onChange={setTab} />
+      {msg ? <ZNote kind="err" icon={ZI.alert}>{msg}</ZNote> : null}
+      {list.loading ? <Loading rows={3} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
+        : !list.data.assessments.length ? <Empty icon={ZI.award} title="Nothing here" text={tab === "all" ? "No assessment has been created yet. A teacher starts one from their class." : "Nothing is waiting at this step."} />
+          : <ZList>{list.data.assessments.map((a) => (
+            <ZRow key={a.code} icon={ZI.award} title={`${a.class} ${a.section} · ${a.subject} · ${a.name}`}
+              sub={`out of ${a.max_marks} · ${STATE_WORD[a.state] || a.state}`}
+              right={<Btn disabled={busy} onClick={() => setOpen(a)}>Open</Btn>} />
+          ))}</ZList>}
+      <p className="zl-sub">Results always take two people: whoever entered them cannot review or approve them.</p>
+      {open ? <ResultSheet api={api} a={open} busy={busy} act={act} onClose={() => { setOpen(null); list.reload(); }} /> : null}
+    </>
+  );
+}
+
+function ResultSheet({ api, a, act, busy, onClose }) {
+  const sheet = useAsk(() => api.marks(a.code), [api.space, a.code]);
+  const canSee = !sheet.err || sheet.err.code !== "NOT_ALLOWED";
+  return (
+    <ZSheet title={`${a.subject} · ${a.name}`} sub={`${a.class} ${a.section} · ${STATE_WORD[a.state] || a.state}`} onClose={onClose}>
+      {sheet.loading ? <Loading rows={2} /> : !canSee ? <ZNote kind="info" icon={ZI.info}>You can act on this, but only the teachers of this class see the marks themselves.</ZNote>
+        : sheet.err ? <ErrBox msg={reason(sheet.err)} onRetry={sheet.reload} r={{ key: "serverError" }} />
+          : <ZCard pad={false}>{sheet.data.marks.map((m) => (
+            <div key={m.admission_no} className="zl-hw"><span>{m.name}</span><span className="zl-muted">{m.score == null ? "absent" : `${m.score} / ${sheet.data.max_marks}`}</span></div>
+          ))}</ZCard>}
+      <div className="zl-two2">
+        {a.state === "draft" || a.state === "returned" ? <ZBtn disabled={busy} onClick={() => act(() => api.submitMarks(a.code)).then(onClose)}>Submit for review</ZBtn> : null}
+        {a.state === "submitted" ? <>
+          <ZBtn kind="sec" disabled={busy} onClick={() => act(() => api.reviewMarks(a.code, "return")).then(onClose)}>Return</ZBtn>
+          <ZBtn disabled={busy} onClick={() => act(() => api.reviewMarks(a.code, "approve")).then(onClose)}>Approve as HOD</ZBtn>
+        </> : null}
+        {a.state === "hod_approved" ? <ZBtn disabled={busy} onClick={() => act(() => api.approveMarks(a.code)).then(onClose)}>Approve as principal</ZBtn> : null}
+        {a.state === "principal_approved" ? <ZBtn disabled={busy} onClick={() => act(() => api.publishMarks(a.code)).then(onClose)}>Publish to families</ZBtn> : null}
+        {a.state === "published" ? <ZNote kind="info" icon={ZI.info}>Published. A correction now would unpublish it and go through review again — the earlier figure is kept.</ZNote> : null}
+      </div>
+    </ZSheet>
+  );
+}
+
+// ---- SC04 Notices --------------------------------------------------------------------------------------------------------------------------
+export function SC04({ back, go, ctx }) {
+  const s = useSchool(ctx);
+  return (
+    <SchoolGate id="SC04" title="Notices" onBack={back} s={s} ctx={ctx} go={go} proposal>
+      {({ api }) => <Notices api={api} />}
+    </SchoolGate>
+  );
+}
+
+function Notices({ api }) {
+  const [form, setForm] = useState({ title: "", body: "", audience: "school" });
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const list = useAsk(() => api.notices(), [api.space]);
+  const send = async (publish) => {
+    setBusy(true); setMsg(null);
+    try { await api.createNotice({ ...form, publish }); setForm({ title: "", body: "", audience: form.audience }); list.reload(); }
+    catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <ZCard>
+        <ZField label="Notice"><ZInput value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="PTM on Saturday" /></ZField>
+        <ZField label="Details"><ZArea value={form.body} onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} placeholder="10 am to 1 pm, in the school hall" /></ZField>
+        <ZSeg items={[["school", "Whole school"], ["guardians", "Guardians"], ["staff", "Staff"]]} value={form.audience} onChange={(v) => setForm((f) => ({ ...f, audience: v }))} />
+        {msg ? <ZNote kind="err" icon={ZI.alert}>{msg}</ZNote> : null}
+        <div className="zl-two2">
+          <ZBtn kind="sec" disabled={busy || !form.title} onClick={() => send(false)}>Save as draft</ZBtn>
+          <ZBtn disabled={busy || !form.title} onClick={() => send(true)}>Publish</ZBtn>
+        </div>
+      </ZCard>
+      {list.loading ? <Loading rows={2} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
+        : !list.data.notices.length ? <Empty icon={ZI.bell} title="No notices yet" text="Anything you publish here reaches the people you choose, inside HOWDI." />
+          : <ZList>{list.data.notices.map((n, i) => (
+            <ZRow key={i} icon={ZI.bell} title={n.title} sub={`${n.to} · ${n.status === "draft" ? "draft" : "published"}`}
+              right={<span className="zl-muted" style={{ fontWeight: 600 }}>{n.published_at ? new Date(n.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}</span>} />
+          ))}</ZList>}
+      <p className="zl-sub">Notices appear inside HOWDI. Text messages are not connected, so nothing is sent by SMS.</p>
+    </>
+  );
+}
+
+// ---- SC05 Join with a code -----------------------------------------------------------------------------------------------------------------
+export function SC05({ back, go, ctx }) {
+  const [code, setCode] = useState("");
+  const [found, setFound] = useState(null);
+  const [scopes, setScopes] = useState(["attendance", "homework", "marks", "fees"]);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+
+  const look = async () => {
+    setBusy(true); setErr(null); setFound(null);
+    try { setFound(await previewInvite(ctx, code)); }
+    catch (e) { setErr(reason(e)); } finally { setBusy(false); }
+  };
+  const join = async () => {
+    setBusy(true); setErr(null);
+    try { setDone(await claimInvite(ctx, code, found.kind === "guardian" ? scopes : undefined)); }
+    catch (e) { setErr(reason(e)); } finally { setBusy(false); }
+  };
+
+  if (!ctx.user) {
+    return <S id="SC05" title="Join with a code" onBack={back}>
+      <Empty icon={ZI.lock} title="Sign in first" text="A code joins your own HOWDI account to the school, so you need to be signed in."
+        action="Sign in" onAction={() => ctx.requireLogin?.()} />
+    </S>;
+  }
+  if (done) {
+    return <S id="SC05" title="You’re in" onBack={back}>
+      <ZNote kind="shield">You joined as {done.as === "guardian" ? "a parent or guardian" : done.as}. Nobody was given a password.</ZNote>
+      <ZBtn onClick={() => go(done.as === "student" ? "CA08" : done.as === "guardian" ? "CA07" : "CA04")}>Open my school</ZBtn>
+    </S>;
+  }
+  return (
+    <S id="SC05" title="Join with a code" sub="Your school gives you a one-time code — on paper or in the app." onBack={back}>
+      {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
+      <ZCard>
+        <ZField label="Your code" hint="Twelve letters and numbers, like ABCD-EFGH-JKMN.">
+          <ZInput value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD-EFGH-JKMN" autoCapitalize="characters" />
+        </ZField>
+        <ZBtn disabled={busy || code.replace(/[^A-Z2-7]/g, "").length !== 12} onClick={look}>Check the code</ZBtn>
+      </ZCard>
+
+      {found ? (
+        <ZCard>
+          <b style={{ fontSize: 17 }}>{found.school?.name || "A school on HOWDI"}</b>
+          <p className="zl-muted" style={{ margin: "4px 0 12px" }}>
+            {found.kind === "staff" ? `You have been invited as ${found.role?.replace("_", " ")}.`
+              : found.kind === "guardian" ? `You have been invited as the parent or guardian of a student. The invitation is for ${found.for_name}.`
+                : "This is a student's own code."}
+          </p>
+          {found.kind === "guardian" ? (
+            <>
+              <p className="zl-sub" style={{ marginTop: 0 }}>Choose what the school may share with you. You can change any of this later.</p>
+              {[["attendance", "Attendance"], ["homework", "Homework"], ["marks", "Published results"], ["fees", "Fee records"], ["messaging", "Messages from teachers"]].map(([k, l]) => (
+                <label key={k} className="zk-check" style={{ padding: "8px 0" }}>
+                  <input type="checkbox" checked={scopes.includes(k)} onChange={(e) => setScopes((s) => (e.target.checked ? [...s, k] : s.filter((x) => x !== k)))} />
+                  <span className="zk-cb" /><span>{l}</span>
+                </label>
+              ))}
+            </>
+          ) : null}
+          <ZBtn disabled={busy} onClick={join}>Join {found.school?.name ? `“${found.school.name}”` : "this school"}</ZBtn>
+          <p className="zl-sub">This code works once. A student’s code only works after a parent or guardian has confirmed.</p>
+        </ZCard>
+      ) : null}
+      <BackLink back={back} depth={2} />
+    </S>
+  );
+}

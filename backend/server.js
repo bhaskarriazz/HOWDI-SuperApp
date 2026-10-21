@@ -8394,7 +8394,7 @@
             "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
           "Access-Control-Allow-Headers":
-            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id",
+            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
         }
       );
 
@@ -21253,7 +21253,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if(!res.headersSent){
         res.setHeader("Access-Control-Allow-Origin","*");
         res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,PATCH,DELETE,OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id");
+        res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key");
       }
       res.status=function(code){res.statusCode=Number(code)||500;return res;};
       res.json=function(payload){
@@ -21491,6 +21491,32 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     // =====================================================
+    // ORGANISATION OS (tenants, memberships, tamper-evident audit) — imported unchanged from the Slice 0 branch (org/slice-0 @ 2af6428).
+    // Tables come ONLY from versioned migrations (backend/migrations, applied by scripts/migrate.cjs on a *_preview database).
+    // Every route answers 503 ORG_NOT_READY until HOWDI_ORG_DATABASE_URL is set, the database is migrated and its login role is the
+    // restricted runtime role (not the owner, not SUPERUSER, not BYPASSRLS). The legacy `pool` is never used for organisation tables.
+    // =====================================================
+    const orgPool = process.env.HOWDI_ORG_DATABASE_URL ? new Pool({ connectionString: process.env.HOWDI_ORG_DATABASE_URL, max: 10 }) : null; // dedicated restricted login (howdi_app); unset => org routes 503
+    const orgViewer = async (req) => { const u = await getSessionUserFromRequest(req); return u ? { id: u.id } : null; }; // identity comes only from the customer session
+    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
+    const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, getAdminSession: (req) => (req.adminSession && req.adminSession.username ? { username: req.adminSession.username, viaSharedToken: false } : null), adminRoles: require("./org/org-admin-api-v1.cjs").devAdminRoles(), resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
+    // SCHOOL OS (./school/*): a school is an organisation of kind "school"; its routes live under /api/v8/school and use the same
+    // restricted organisation pool, the same verified-membership context and the same audit trail. Like the organisation routes they
+    // answer 503 until that database is migrated, and a school can only be activated where HOWDI_ORG_ACTIVE_KINDS names "school".
+    const schoolV8 = require("./school/school-routes-v8.cjs").createSchoolV8({
+      pool: orgPool, viewer: orgViewer, resolveHandleToUserId: require("./school/school-routes-v8.cjs").createHandleResolver(pool),
+    });
+    const orgSafeHandle = async (mod, req, res, url) => {
+      // The organisation and school modules write their own JSON (org/org-http.cjs) and know nothing about CORS; the same
+      // allowances sendJSON() adds are set here first so the browser accepts their answers exactly like every other route.
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key");
+      try { return await mod.handle(req, res, url); }
+      catch (e) { console.error("[Organisation OS]", e && e.message); if (!res.headersSent) sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." }); return true; }
+    };
+
+    // =====================================================
     // SERVER
     // =====================================================
 
@@ -21519,7 +21545,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
                 "Access-Control-Allow-Headers":
-                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id",
+                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
               }
             );
 
@@ -21591,6 +21617,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
             return;
           }
+
+          // ORGANISATION OS — member routes (/api/v8/org/*) and Admin API v1 (/api/admin/v1/org/*; the persistent admin-session guard above already ran).
+          if (await orgSafeHandle(orgV8, req, res, url)) return;
+          if (await orgSafeHandle(orgAdminV1, req, res, url)) return;
+          if (await orgSafeHandle(schoolV8, req, res, url)) return;
 
           // WORKS V8 — preview-gated dispatch (/api/v8/works/* and /api/admin/v8/works/*), after the Security Batch 1
           // admin guard above so admin Works paths still require the persistent admin session first.

@@ -7,7 +7,9 @@
     "start": "node server.js",
     "dev": "node server.js",
     "check": "node --check server.js",
-    "test:s3-gate": "node tests/s3-closure-gate.cjs"
+    "test:s3-gate": "node tests/s3-closure-gate.cjs",
+    "migrate:org": "node scripts/migrate.cjs",
+    "test:org": "node tests/org-pg/run.cjs"
   },
   "dependencies": {
     "dotenv": "^17.2.2",

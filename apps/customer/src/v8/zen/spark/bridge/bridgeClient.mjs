@@ -23,7 +23,7 @@ export const call = async (api, path, opts) => {
 // ---- Boost
 export const BOOST_PILL = {
   pending: ["In review", "plain"], changes_requested: ["Changes needed", "warn"], approved: ["Approved — Not Active", "plain"],
-  rejected: ["Not approved", "warn"], paused: ["Paused", "plain"], stopped: ["Stopped", "plain"],
+  rejected: ["Not approved", "warn"], paused: ["Paused", "plain"], stopped: ["Closed", "plain"],
 };
 export const boostGroup = (r) => (["pending", "changes_requested"].includes(r.status) ? "review" : ["approved", "paused"].includes(r.status) ? "approved" : "finished");
 const stripLinks = (t) => String(t || "").replace(/(https?:\/\/|www\.)\S+/gi, "").replace(/\s+/g, " ").trim();
@@ -54,6 +54,7 @@ export const boostApi = (api) => ({
   list: () => api("/api/v8/boost/requests"),
   get: (code) => api(`/api/v8/boost/requests/${encodeURIComponent(code)}`),
   submit: (payload) => api("/api/v8/boost/requests", { method: "POST", body: payload }),
+  withdraw: (code) => api(`/api/v8/boost/requests/${encodeURIComponent(code)}/withdraw`, { method: "POST", body: {} }),
   resubmit: (code, payload) => api(`/api/v8/boost/requests/${encodeURIComponent(code)}/resubmit`, { method: "POST", body: payload }),
 });
 

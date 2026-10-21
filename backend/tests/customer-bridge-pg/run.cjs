@@ -96,6 +96,14 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await cust('POST','/api/v8/boost/requests',A,{type:'Profile',name:'Promote my profile again'});t('after a rejection a new request is allowed',r.status===201,r.text.slice(0,120));
     await api('POST',`/api/admin/boosts/${R1}/state`,{tok:F.tok,body:{action:'pause',reason:'Owner asked'}});
     r=await cust('GET','/api/v8/boost/requests/'+R1,A);t('pause is reflected',r.json.request.status==='paused');
+    r=await cust('POST','/api/v8/boost/requests/'+R1+'/withdraw',A,{});t('paused request cannot be withdrawn here (409)',r.status===409,r.status);
+    r=await cust('POST','/api/v8/boost/requests',A,{type:'Profile',name:'Withdraw me',headline:'Teaching weaving'});const W1=(r.json&&r.json.request&&r.json.request.code)||(r.json&&r.json.existing);t('an active request exists to withdraw',/^BST-\d+$/.test(W1||''),r.text.slice(0,120));
+    r=await cust('POST','/api/v8/boost/requests/'+W1+'/withdraw',B,{});t("B cannot withdraw A's request (404)",r.status===404,r.status);
+    r=await cust('POST','/api/v8/boost/requests/'+W1+'/withdraw',A,{});t('owner withdraws: Closed, not withdrawable, timeline says Withdrawn by you',r.status===200&&r.json.request.status==='stopped'&&r.json.request.status_label==='Closed'&&r.json.request.can_withdraw===false&&r.json.request.timeline.some((e)=>e.event==='Withdrawn by you')&&r.json.request.promotion_active===false,r.text.slice(0,200));
+    r=await cust('POST','/api/v8/boost/requests/'+W1+'/withdraw',A,{});t('second withdraw is 409',r.status===409,r.status);
+    r=await api('GET','/api/admin/boosts?view=campaigns',{tok:F.tok});t('Admin sees the withdrawn request as stopped, not pending',!(r.json.items||[]).some((x)=>x.code===W1&&x.status==='pending'),r.status);
+    r=await cust('POST','/api/v8/boost/requests',A,{type:'Profile',name:'Withdraw me again',headline:'Teaching weaving'});const W2=r.json&&r.json.request&&r.json.request.code;t('withdrawing freed the target: a new request is accepted',r.status===201,r.text.slice(0,120));
+    await cust('POST','/api/v8/boost/requests/'+W2+'/withdraw',A,{});
     r=await cust('POST','/api/v8/boost/requests',A,{type:'Post',name:'Winter blankets 3',target:String(post)});t('a paused request still blocks duplicates',r.status===409);
     // nothing for payments was touched
     t('no payment/ledger rows created by any boost flow',(await pool.query(`SELECT COUNT(*)::int n FROM information_schema.tables WHERE table_name IN ('howdi_boost_payments','howdi_boost_invoices')`)).rows[0].n===0);

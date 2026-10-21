@@ -160,11 +160,16 @@ export function B06({ back, go, say, ctx, params }) {
     try { await boostApi(ctx.api).resubmit(r.code, { name: r.name, headline: r.headline || "", sub: r.sub || "" }); say?.("Sent for review again."); read.reload(); }
     catch (e) { say?.(describeError(e).message); } finally { setBusy(false); }
   };
+  const withdraw = async () => {
+    const r = read.data.request; setBusy(true);
+    try { await boostApi(ctx.api).withdraw(r.code); say?.("Request withdrawn."); read.reload(); }
+    catch (e) { say?.(describeError(e).message); } finally { setBusy(false); }
+  };
   return (
     <Scr id="B06" title="Boost status" onBack={back} right={<ZLink onClick={() => go("B07")}>All boosts</ZLink>}>
       {!code ? <Empty icon="trend" title="Pick a boost" sub="Open one of your boosts to see where it is."><ZBtn full={false} onClick={() => go("B07")}>My boosts</ZBtn></Empty>
         : read.status !== "ok" ? <BridgeState read={read} ctx={ctx} what="this boost" />
-          : <BoostRequestStatus request={read.data.request} onResubmit={resend} busy={busy} />}
+          : <BoostRequestStatus request={read.data.request} onResubmit={resend} onWithdraw={withdraw} busy={busy} />}
     </Scr>
   );
 }

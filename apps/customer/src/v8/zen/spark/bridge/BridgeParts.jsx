@@ -30,7 +30,7 @@ export function BridgeState({ read, ctx, what, empty }) {
 const when = (t) => { try { return new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); } catch { return ""; } };
 
 // ---- Boost: status of one request (real data; nothing here implies delivery)
-export function BoostRequestStatus({ request, onResubmit, busy }) {
+export function BoostRequestStatus({ request, onResubmit, onWithdraw, busy }) {
   const [label] = BOOST_PILL[request.status] || [request.status_label];
   return (
     <div data-testid="boost-status">
@@ -44,6 +44,7 @@ export function BoostRequestStatus({ request, onResubmit, busy }) {
       {request.status === "pending" && <ZNote>We're reviewing this. You'll see the result here.</ZNote>}
       {request.status === "rejected" && <ZNote kind="info">You can start a new request any time.</ZNote>}
       <ZNote kind="lock">Paid promotion isn't available yet — nothing is running and nothing has been charged.</ZNote>
+      {request.can_withdraw && onWithdraw && <ZBtn kind="sec" disabled={busy} onClick={onWithdraw} data-testid="boost-withdraw">Withdraw request</ZBtn>}
       {request.can_resubmit && onResubmit && <ZBtn disabled={busy} onClick={onResubmit}>Edit and send again</ZBtn>}
     </div>
   );

@@ -171,6 +171,33 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         t(tag+'SV02 report sheet fits the screen',await noScroll(page));
         t(tag+'no page errors (SV02 report)',errs.length===0,errs.slice(0,2));
         await cx.close(); }
+      // ---- SV10 (unsupported page): report entry uses the same shared sheet
+      { const Y=await mkU('Dev Reporter'+W);const {cx,page,errs}=await open(W,Y);
+        await deep(page,'SV01','zenmod=spark&zen=SV01');await on(page,'SV01').getByLabel('Address or search').fill('https://files-host'+W+'.example.org/setup.apk');await on(page,'SV01').getByLabel('Address or search').press('Enter');
+        await on(page,'SV10').waitFor({state:'attached',timeout:10000}).catch(()=>{});
+        t(tag+'SV10: unsupported page offers Report this link',await on(page,'SV10').getByRole('button',{name:'Report this link'}).count()===1);
+        await on(page,'SV10').getByRole('button',{name:'Report this link'}).click();await page.getByLabel('What looked wrong').fill('Fake app installer');await page.getByRole('button',{name:'Send report'}).click();
+        await page.waitForFunction(()=>/isn.t switched on|doesn.t block/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        const r10=(await pool.query('SELECT domain FROM howdi_sv_reports WHERE reporter_user_id=$1',[Y.id])).rows;
+        t(tag+'SV10 report stored: domain only, reporter = signed-in user',r10.length===1&&r10[0].domain==='files-host'+W+'.example.org'&&!JSON.stringify(r10).includes('setup.apk'),r10);
+        t(tag+'SV10 report sheet fits the screen',await noScroll(page));
+        t(tag+'no page errors (SV10 report)',errs.length===0,errs.slice(0,2));
+        await cx.close(); }
+      // ---- Boost: withdraw a pending request from the status screen
+      { const Z=await mkU('Esha Withdraw'+W);
+        const wr=(await pool.query(`INSERT INTO howdi_boost_requests(name,owner_label,owner_ref,boost_type,flags,creative,submitted_by,target_key) VALUES('Spring stall','Esha','x','Profile','{}','{"headline":"Fresh flowers"}'::jsonb,$1,'profile') RETURNING code`,[Z.id])).rows[0].code;
+        await pool.query(`INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status) VALUES($1,'customer','submit',NULL,'pending')`,[wr]);
+        const {cx,page,errs}=await open(W,Z);
+        await deep(page,'B07','zenmod=spark&zen=B07');await on(page,'B07').getByText('Spring stall').first().click();await on(page,'B06').waitFor({state:'attached',timeout:10000}).catch(()=>{});
+        await page.waitForFunction(()=>/Withdraw request/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        t(tag+'B06: pending request shows Withdraw request',await page.locator('[data-testid="boost-withdraw"]:visible').count()===1);
+        await page.locator('[data-testid="boost-withdraw"]:visible').click();
+        await page.waitForFunction(()=>/Closed/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        t(tag+'withdrawn: status Closed, no Live/Running, button gone',/Closed/.test(await page.locator('body').innerText())&&!/\bLive\b|Running/.test(await txt(page,'B06'))&&await page.locator('[data-testid="boost-withdraw"]:visible').count()===0);
+        t(tag+'withdraw stored: stopped + customer event',(await pool.query(`SELECT status FROM howdi_boost_requests WHERE code=$1`,[wr])).rows[0].status==='stopped'&&(await pool.query(`SELECT 1 FROM howdi_boost_events WHERE code=$1 AND action='withdraw' AND actor='customer'`,[wr])).rowCount===1);
+        t(tag+'withdraw screen fits the screen',await noScroll(page));
+        t(tag+'no page errors (withdraw)',errs.length===0,errs.slice(0,2));
+        await cx.close(); }
       // ---- plans comparison (read-only)
       { const W2=await mkU('Chitra Reader'+W);const {cx,page,errs}=await open(W,W2);
         await deep(page,'P02','zenmod=spark&zen=P02');await page.waitForSelector('[data-testid="plan-comparison"]',{timeout:10000}).catch(()=>{});

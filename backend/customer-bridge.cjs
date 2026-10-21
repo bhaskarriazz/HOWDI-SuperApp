@@ -5,6 +5,7 @@
 //   POST /api/v8/boost/requests                 {type, name, headline?, sub?, target?, declares?:[Claims|Minors|Health|Finance|Adult]}
 //   GET  /api/v8/boost/requests                 (own)            GET /api/v8/boost/requests/BST-n  (own)
 //   POST /api/v8/boost/requests/BST-n/resubmit  (only after Admin asked for changes)
+//   POST /api/v8/boost/requests/BST-n/withdraw  (own pending / changes-needed / approved-not-active request; frees the target)
 //   POST /api/v8/smartview/reports              {url, note?}
 //   GET  /api/v8/smartview/reports              (own)            GET /api/v8/smartview/reports/RPT-n (own)
 //   GET  /api/v8/subscriptions/plans            (read-only; no billing, checkout or entitlements)
@@ -26,7 +27,7 @@ const AUTO_FLAGS = [
 ];
 const GOALS = ['reach', 'visits', 'msgs', 'store', 'followers'];
 const BANNED_TARGETING = /relig|caste|health|politic|party|hindu|muslim|christian|sikh|jain|disab|cancer|diabet|\bhiv\b|pregnan|sexual|lgbt/i;
-const BOOST_LABEL = { pending: 'In review', approved: 'Approved', changes_requested: 'Changes needed', rejected: 'Not approved', paused: 'Paused', stopped: 'Stopped' };
+const BOOST_LABEL = { pending: 'In review', approved: 'Approved', changes_requested: 'Changes needed', rejected: 'Not approved', paused: 'Paused', stopped: 'Closed' };
 const REPORT_LABEL = { open: 'In review', blocked: 'Blocked', dismissed: 'Reviewed — no action needed' };
 
 function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromRequest, env = process.env }) {
@@ -100,9 +101,10 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
       flags: r.flags, submitted_at: r.submitted_at, decided_at: r.decided_at,
       message_from_review: ['changes_requested', 'rejected'].includes(r.status) ? (r.decision_reason || null) : null,
       can_resubmit: r.status === 'changes_requested',
+      can_withdraw: ['pending', 'changes_requested', 'approved'].includes(r.status),
       promotion_active: false, paid_promotion: 'not_available', price: null,
       note: r.status === 'approved' ? 'Your creative is approved. Paid promotion is not available yet, so nothing is running and nothing was charged.' : null,
-      timeline: ev.map((e) => ({ at: e.at, event: ({ submit: 'Submitted', resubmit: 'Resubmitted', approve: 'Approved', request_changes: 'Changes requested', reject: 'Not approved', pause: 'Paused', resume: 'Resumed', stop: 'Stopped' })[e.action] || e.action })),
+      timeline: ev.map((e) => ({ at: e.at, event: ({ submit: 'Submitted', resubmit: 'Resubmitted', approve: 'Approved', request_changes: 'Changes requested', reject: 'Not approved', pause: 'Paused', resume: 'Resumed', stop: 'Stopped', withdraw: 'Withdrawn by you' })[e.action] || e.action })),
     };
   };
   const derive = (text, declared) => {
@@ -187,7 +189,7 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
         await pool.query(`INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status) VALUES($1,'customer','submit',NULL,'pending')`, [row.code]);
         ok(res, { request: await boostDto(row) }, 201); return true;
       }
-      const bm = p.match(/^\/api\/v8\/boost\/requests\/(BST-\d{1,8})(?:\/(resubmit))?$/);
+      const bm = p.match(/^\/api\/v8\/boost\/requests\/(BST-\d{1,8})(?:\/(resubmit|withdraw))?$/);
       if (bm) {
         const row = (await pool.query(`SELECT * FROM howdi_boost_requests WHERE code=$1 AND submitted_by=$2`, [bm[1], uid])).rows[0];
         if (!row) { err(res, 404, 'NOT_FOUND', 'Request not found.'); return true; } // another user's code is indistinguishable from a missing one
@@ -200,6 +202,13 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
           const r = await pool.query(`UPDATE howdi_boost_requests SET name=$2,flags=$3,creative=$4::jsonb,status='pending',decided_at=NULL,decided_by=NULL,decision_reason=NULL,updated_at=NOW() WHERE code=$1 AND submitted_by=$5 AND status='changes_requested' RETURNING *`, [row.code, copy.name, flags, JSON.stringify(creative), uid]);
           if (!r.rows[0]) { err(res, 409, 'INVALID_STATE', 'This request is not waiting for changes.'); return true; }
           await pool.query(`INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status) VALUES($1,'customer','resubmit','changes_requested','pending')`, [row.code]);
+          ok(res, { request: await boostDto(r.rows[0]) }); return true;
+        }
+        if (bm[2] === 'withdraw' && m === 'POST') {
+          if (burst(uid)) { err(res, 429, 'TOO_MANY_REQUESTS', 'Slow down a little and try again in a minute.'); return true; }
+          const r = await pool.query(`UPDATE howdi_boost_requests SET status='stopped',updated_at=NOW() WHERE code=$1 AND submitted_by=$2 AND status IN ('pending','changes_requested','approved') RETURNING *`, [row.code, uid]);
+          if (!r.rows[0]) { err(res, 409, 'INVALID_STATE', 'This request can no longer be withdrawn.'); return true; }
+          await pool.query(`INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status) VALUES($1,'customer','withdraw',$2,'stopped')`, [row.code, row.status]);
           ok(res, { request: await boostDto(r.rows[0]) }); return true;
         }
         err(res, 405, 'METHOD_NOT_ALLOWED', 'Not supported.'); return true;

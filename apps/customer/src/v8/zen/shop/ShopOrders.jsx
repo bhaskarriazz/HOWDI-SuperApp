@@ -65,13 +65,6 @@ export function SH07({ go, back, replace, ctx, say, params, setDirty }) {
   const idem = useRef(globalThis.crypto?.randomUUID?.() || `return-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const elig = rs.data?.eligibility; const eligible = elig?.eligible_items || [];
   const sel = eligible.find((x) => String(x.order_item_id) === item) || eligible[0];
-  const submit = async () => {
-    if (!sel || !o) return; setBusy(true); setErr("");
-    try {
-      await ctx.api(`/api/orders/${encodeURIComponent(o.id)}/returns/items`, { method: "POST", body: { items: [{ order_item_id: sel.order_item_id, quantity: Math.max(1, Number(sel.remaining_quantity || 1)) }], reason: REASONS.find((r) => r[0] === reason)[1], reason_code: reason, idempotency_key: idem.current } });
-      setDone(true);
-    } catch (e) { setErr(e.message || "Unable to request return"); } finally { setBusy(false); }
-  };
   return (
     <Screen id="SH07" title="Return or refund" onBack={back}>
       {status === "loading" || (o && rs.status === "loading") ? <Loading label="Checking what you can return…" /> : status === "error" ? <ErrorBox msg={error} onRetry={reload} /> : !o ? <Empty title="No orders to return" action="Browse handmade" onAction={() => go("SH02", { q: "" })} />
@@ -79,16 +72,9 @@ export function SH07({ go, back, replace, ctx, say, params, setDirty }) {
           <div className="zs-done"><i>{ZI.check}</i><span><b>Return requested</b><small>We'll update the order as it moves along.</small></span></div>
           <ZBtn onClick={() => { setDirty?.(false); back(); }}>Back to your order</ZBtn></> : <>
         {!eligible.length ? <><ZNote kind="info">{elig?.message || elig?.reason || "Nothing in this order can be returned right now."}</ZNote>{stage(o) === 1 && <ZLink onClick={() => go("R03", { orderId: o.id })}>Cancel this order instead</ZLink>}</> : <>
-        <ZRadio value={String(sel?.order_item_id)} onChange={setItem} items={eligible.map((x) => { const full = (o.items || []).find((i) => String(i.id) === String(x.order_item_id)); return [String(x.order_item_id), x.product_name || itemName(full), null, full ? money(itemPrice(full)) : null]; })} />
-        <b style={{ fontSize: 16 }}>What went wrong?</b>
-        <ZChips items={REASONS} value={reason} onChange={setReason} />
-        <div className="zs-slots"><button type="button" className="zs-slot" aria-label="Add a photo" onClick={() => say("Preview — photo upload isn't connected yet")}>{ZI.camera}</button><span className="zs-slot empty" /><span className="zs-slot empty" /><small style={{ color: "var(--z-muted)" }}>Up to 3 photos <ZPreview /></small></div>
-        <b style={{ fontSize: 16 }}>Refund to</b>
-        <ZRadio value={refund} onChange={setRefund} items={[["hpay", "HPay", null, <ZPill key="i" kind="ok">Instant</ZPill>], ["orig", "Original method", null, "5–7 days"]]} />
-        <small style={{ color: "var(--z-muted)" }}>Refund destination is confirmed when your return is reviewed.</small>
-        {err && <ZNote kind="err">{err}</ZNote>}
-        <ZBtn disabled={busy || !sel} onClick={submit}>{busy ? "Sending…" : "Request return"}</ZBtn>
-        <small style={{ color: "var(--z-muted)" }}>7-day easy returns · the maker sees your request first</small></>}
+        <ZNote kind="lock">Return requests are temporarily unavailable. Nothing was sent and your order is unchanged. Ask us for help and we'll start it with you.</ZNote>
+        <ZCard>{eligible.map((x) => { const full = (o.items || []).find((i) => String(i.id) === String(x.order_item_id)); return <p key={x.order_item_id}><b>{x.product_name || itemName(full)}</b></p>; })}</ZCard>
+        <ZBtn kind="sec" onClick={back}>Back to your order</ZBtn></>}
       </>}
     </Screen>
   );

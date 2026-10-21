@@ -42,20 +42,13 @@ export function R03({ back, ctx, params }) {
   const packed = shipmentsOf(o).some((s) => s.packed_at || /PACK/.test(upper(s.status)));
   const first = itemsOf(o)[0];
   useDirtyGuard(!done && why !== "");
-  const cancel = async () => {
-    if (!o || busy || refundBacked) return; setBusy(true); setErr(""); setUnsure(false);
-    try { await ctx.api(`/api/orders/${encodeURIComponent(o.id)}/cancel`, { method: "POST", body: { reason: why || "Customer requested cancellation" } }); setDone(true); }
-    catch (e) { if (e?.sent && !e?.status) setUnsure(true); else setErr(writeText(e, true)); }
-    finally { setBusy(false); }
-  };
   let head; // headline + sentence of the second block of the summary card
   if (done) head = null;
   else if (!allowed) {
     head = status.startsWith("CANCEL") ? ["This order is already cancelled", "There is nothing more to do."]
       : /DELIVERED|COMPLETED/.test(status) ? ["This order was delivered", "You can ask for a return or a refund instead."]
         : ["It has already left the maker", "Orders that are on their way can't be cancelled. If delivery goes wrong, you'll see your options on the order."];
-  } else if (refundBacked) head = [packed ? "Packed, not shipped — you can still cancel" : "The maker hasn't packed it yet — you can cancel", `Cancelling asks for the full ${money(totalOf(o))} back. Nothing moves until you confirm.`];
-  else head = [packed ? "Packed, not shipped — free cancellation" : "The maker hasn't packed it yet — free cancellation", "Nothing was charged for this order. Nothing moves until you confirm."];
+  } else head = [packed ? "Packed, not shipped yet" : "The maker hasn't packed it yet", "Your order is unchanged. Cancelling from the app is paused for now."];
   return (
     <ZrPage id="R03" title="Cancel order" onBack={back}>
       {!online && <ZrOffline />}
@@ -69,23 +62,11 @@ export function R03({ back, ctx, params }) {
             <div className="zr-item"><ZrThumb src={first?.image_url} /><span className="n"><b>{titleOf(o)}</b><small>{o.order_number ? `#${o.order_number}` : fmtWhen(o.created_at)}</small></span><span className="p">{money(totalOf(o))}</span></div>
             <div className="zr-sep"><ZrTop icon={ZI.bag} title={head[0]}><p className="zr-ink">{head[1]}</p></ZrTop></div>
           </ZCard>
-          {allowed && <>
-            <ZrHead title="Why cancel?" hint="Optional" />
-            <ZChips items={WHY} value={why} onChange={(k) => setWhy(why === k ? "" : k)} />
-            {refundBacked && <>
-              <ZrHead title="Refund to" right={<ZrPrev>Preview — payments not live</ZrPrev>} />
-              <ZrChoice label="Refund to" value={refund} onChange={setRefund} items={[{ key: "hpay", title: "HPay wallet", sub: "Instant" }, { key: "orig", title: o.payment_method ? `Original method · ${o.payment_method}` : "Original method", sub: "5–7 working days" }]} />
-              <ZNote kind="lock">Cancelling a paid order needs a refund, and the payment gateway is not connected yet — so this stays off for now.</ZNote>
-            </>}
-          </>}
-          {unsure && <ZNote kind="err">We couldn't confirm the cancellation. Check your order before trying again.</ZNote>}
-          {err && <ZNote kind="err">{err}</ZNote>}
+          <ZNote kind="lock">Cancelling orders is temporarily unavailable. {allowed ? "Your order is unchanged. " : ""}If you need it stopped, ask us for help and we'll look at it with you.</ZNote>
           <div className="zr-actions two">
-            <ZBtn kind="sec" onClick={back}>{allowed ? "Keep my order" : "Back to your order"}</ZBtn>
-            {allowed && <ZBtn disabled={busy || refundBacked} aria-disabled={busy || refundBacked} onClick={cancel}>{busy ? "Cancelling…" : "Cancel order"}</ZBtn>}
+            <ZBtn kind="sec" onClick={back}>Back to your order</ZBtn>
           </div>
-          {unsure && <ZBtn kind="sec" icon={ZI.refresh} onClick={r.reload}>Check my order</ZBtn>}
-          <ZrHelp>{allowed ? "Cancelling is free until it ships. " : ""}Questions? <ZrGetHelp ctx={ctx} /></ZrHelp>
+          <ZrHelp>Questions? <ZrGetHelp ctx={ctx} /></ZrHelp>
         </>)}
       </Gate>
     </ZrPage>
@@ -94,9 +75,9 @@ export function R03({ back, ctx, params }) {
 
 // ---- R04 · Delivery update ------------------------------------------------------------------------------------------------------------------
 const ISSUE_TEXT = {
-  NDR: (n) => `The courier couldn't deliver your ${n}. Pick what works for you.`,
-  DELIVERY_FAILED: (n) => `The courier couldn't deliver your ${n}. Pick what works for you.`,
-  CUSTOMER_UNREACHABLE: (n) => `The courier couldn't reach you with your ${n}. Pick what works for you.`,
+  NDR: (n) => `The courier couldn't deliver your ${n}.`,
+  DELIVERY_FAILED: (n) => `The courier couldn't deliver your ${n}.`,
+  CUSTOMER_UNREACHABLE: (n) => `The courier couldn't reach you with your ${n}.`,
   ADDRESS_ISSUE: (n) => `The courier needs a better address for your ${n}.`,
   RTO: (n) => `Your ${n} is on its way back to the maker.`,
   LOST: (n) => `Your ${n} was reported lost on the way.`,
@@ -123,14 +104,6 @@ export function R04({ back, ctx, params }) {
   if (actions.includes("REPLACEMENT_REVIEW")) rows.push({ key: "REPLACEMENT_REVIEW", title: "Ask for a replacement", sub: "HOWDI checks the shipment first" });
   const sel = rows.find((x) => x.key === pick && !x.disabled) || rows.find((x) => !x.disabled);
   const refundOnly = !rows.some((x) => !x.disabled) && actions.includes("REFUND_REVIEW");
-  const send = async (action, text) => {
-    if (!o || !issue || busy) return; setErr(""); setUnsure(false);
-    if (action === "CONFIRM_ADDRESS" && text.trim().length < 6) { setErr("Add the address or delivery instruction first."); return; }
-    setBusy(true);
-    try { const out = await ctx.api(`/api/orders/${encodeURIComponent(o.id)}/delivery-exceptions/${encodeURIComponent(issue.exception_id)}/action`, { method: "POST", body: { action, ...(text.trim() ? { note: text.trim() } : {}) } }); setDone({ action, ...(out?.resolution || {}) }); setAsk(false); }
-    catch (e) { if (e?.sent && !e?.status) setUnsure(true); else setErr(writeText(e, true)); setAsk(false); }
-    finally { setBusy(false); }
-  };
   const when = issue?.opened_at ? fmtWhen(issue.opened_at) : "";
   return (
     <ZrPage id="R04" title="Delivery update" onBack={back}>
@@ -150,26 +123,14 @@ export function R04({ back, ctx, params }) {
           <ZCard className="zr-card"><ZrTop icon={ZG.truck} title={`${issue.title}${when ? ` — ${when}` : ""}`}>
             <p>{(ISSUE_TEXT[issue.type] || (() => issue.help_text || "Choose what happens next."))(name)}</p>
             <ZrSafe>Your money is safe — nothing is charged twice.</ZrSafe></ZrTop></ZCard>
-          {issue.customer_action && <ZNote kind="info">You already asked for {ACTION_WORD[issue.customer_action] || "an update"}. You can change your mind below.</ZNote>}
-          {rows.length > 0 && <>
-            <ZrHead title="What works for you?" />
-            <ZrChoice label="What works for you?" value={sel?.key} onChange={setPick} items={rows} />
-          </>}
-          {unsure && <ZNote kind="err">We couldn't confirm that went through. Check your order before trying again.</ZNote>}
-          {err && <ZNote kind="err">{err}</ZNote>}
-          {!rows.length && !refundOnly && <ZNote kind="info">There is nothing for you to do right now. We'll update this order when it moves.</ZNote>}
+          {issue.customer_action && <ZNote kind="info">You already asked for {ACTION_WORD[issue.customer_action] || "an update"}.</ZNote>}
+          <ZNote kind="lock">Changing delivery from here is temporarily unavailable. Nothing was sent and your order is unchanged. Ask us for help and we'll arrange it with you.</ZNote>
           <div className="zr-actions">
-            {sel && <ZBtn disabled={busy} onClick={() => send(sel.key, sel.key === "CONFIRM_ADDRESS" ? note : "")}>{busy ? "Sending…" : CTA[sel.key]}</ZBtn>}
-            {actions.includes("REFUND_REVIEW") ? <ZBtn kind={refundOnly ? "pri" : "sec"} disabled={busy} onClick={() => setAsk(true)}>Cancel and get a refund</ZBtn>
-              : rows.length > 0 && <><ZBtn kind="sec" aria-disabled="true" aria-describedby="r04-why" onClick={(e) => e.preventDefault()}>Cancel and get a refund</ZBtn><p id="r04-why" className="zr-why">Cancelling an order that has already shipped isn't available yet. Ask for help if you want your money back.</p></>}
-            {unsure && <ZBtn kind="sec" icon={ZI.refresh} onClick={r.reload}>Check my order</ZBtn>}
+            <ZBtn kind="sec" onClick={back}>Back to your order</ZBtn>
           </div>
           <ZrHelp>Not sure what happened? <ZrGetHelp ctx={ctx} /></ZrHelp>
         </>)}
       </Gate>
-      {ask && <ZSheet title="Open a refund review?" sub="HOWDI checks the shipment and payment records first. A refund isn't promised until they're verified." onClose={() => setAsk(false)}>
-        <div className="zr-actions"><ZBtn disabled={busy} onClick={() => send("REFUND_REVIEW", "")}>{busy ? "Sending…" : "Open refund review"}</ZBtn><ZBtn kind="sec" onClick={() => setAsk(false)}>Not now</ZBtn></div>
-      </ZSheet>}
     </ZrPage>
   );
 }

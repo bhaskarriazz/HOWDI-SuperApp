@@ -35,7 +35,7 @@ const shopApi = (o, policy, cancel) => ({ path, method }) => {
   if (path === `/api/orders/${o.id}`) return { json: { status: "success", order: o } };
   if (/action-policy$/.test(path)) return { json: { status: "success", policy: { cancellation_allowed: true, cancellation_mode: "DIRECT", reasons: [], shipments: [], ...policy } } };
   if (/\/cancel$/.test(path) && method === "POST") return cancel ? cancel() : { json: { status: "success", mode: "DIRECT", message: "Order cancelled" } };
-  if (/\/returns\/status$/.test(path)) return { json: { status: "success", eligibility: { eligible_items: [], message: "Nothing can be returned yet." } } };
+  if (/\/returns\/status$/.test(path)) return { json: { status: "success", eligibility: globalThis.__retEligible ? { eligible: true, eligible_items: [{ order_item_id: "1", product_name: "Crochet tote bag", remaining_quantity: 1 }] } : { eligible_items: [], message: "Nothing can be returned yet." } } };
   if (/delivery-exceptions\/9\/action$/.test(path) && method === "POST") return { status: 202, json: { status: "success", resolution: { ok: true, action: "REATTEMPT", status: "ACKNOWLEDGED", next_attempt_at: ahead(1440), message: "Reattempt request recorded." } } };
 };
 const moveApi = (rides, extra) => (req) => { const { path, method } = req;
@@ -79,41 +79,38 @@ const shot = async (page, w, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recur
 const btn = (page, id, label) => on(page, id).getByRole("button", { name: label, exact: false }).first();
 
 for (const width of (process.env.WIDTHS || "390,1280").split(",").map(Number)) {
-  // ---- R03 Cancel order: unpaid order → real cancel; paid order → inactive (money rule); shipped → not allowed; SH06 link ----
+  // ---- R03 Cancel order · R04 Delivery update (READ-ONLY while Shop S3 order writes are closed): info only, no order-mutation request is ever sent ----
+  const ORDER_WRITE = /\/api\/orders\//;
   { const { ctx, page, errs, writes } = await open({ width, api: shopApi(order()) });
     await deep(page, "zenmod=shop&zen=SH06", "SH06"); await btn(page, "SH06", "Cancel order").click(); await page.waitForTimeout(700);
-    ok(width, "SH06 'Cancel order' link opens R03 (order still with the maker)", await visible(page, "R03"));
-    let t = await text(page, "R03"); ok(width, "R03 shows the order, free cancellation and the four reasons", /Crochet tote bag/.test(t) && /free cancellation/.test(t) && /Ordered by mistake/.test(t) && /Keep my order/.test(t));
-    ok(width, "R03 unpaid order shows no refund chooser", !/Refund to/.test(t)); await shot(page, width, "R03");
-    await on(page, "R03").getByRole("radio", { name: "Changed my mind" }).click(); await btn(page, "R03", "Cancel order").click(); await page.waitForTimeout(800);
-    t = await text(page, "R03"); ok(width, "R03 'Cancel order' sends POST /cancel and shows the success state", writes.includes("POST /api/orders/11111111-1111-4111-8111-111111111111/cancel") && /Order cancelled/.test(t));
+    ok(width, "SH06 'Cancel order' link still opens R03 (navigation stays)", await visible(page, "R03"));
+    const t = await text(page, "R03"); ok(width, "R03 shows the order summary and says cancelling is temporarily unavailable", /Crochet tote bag/.test(t) && /temporarily unavailable/.test(t) && /Back to your order/.test(t));
+    ok(width, "R03 has no Cancel order button, no reasons, no refund chooser", (await btn(page, "R03", "Cancel order").count()) === 0 && !/Ordered by mistake|Refund to/.test(t)); await shot(page, width, "R03");
+    ok(width, "R03 sends no order-mutation request", !writes.some((w) => ORDER_WRITE.test(w)), writes.join(","));
     ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
   { const { ctx, page, errs, writes } = await open({ width, api: shopApi(order({ payment_status: "PAID" }), { cancellation_mode: "REFUND_BACKED" }) });
     await deep(page, "zenmod=shop&zen=R03", "R03"); const t = await text(page, "R03");
-    ok(width, "R03 paid order: refund chooser + Preview pill + plain-words reason", /Refund to/.test(t) && /Preview — payments not live/.test(t) && /payment gateway is not connected yet/.test(t));
-    const dis = await btn(page, "R03", "Cancel order").getAttribute("aria-disabled"); ok(width, "R03 paid order: 'Cancel order' stays inactive (money rule)", dis === "true");
-    await btn(page, "R03", "Cancel order").click({ force: true }).catch(() => {}); await page.waitForTimeout(300); ok(width, "R03 paid order: nothing is sent", !writes.some((w) => /cancel/.test(w)));
+    ok(width, "R03 paid order: read-only, no Cancel button, nothing sent", /temporarily unavailable/.test(t) && (await btn(page, "R03", "Cancel order").count()) === 0 && !writes.some((w) => ORDER_WRITE.test(w)));
     await shot(page, width, "R03-paid"); ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
   { const { ctx, page } = await open({ width, api: shopApi(order({ status: "SHIPPED", shipments: [{ id: "s1", status: "SHIPPED", shipped_at: ago(30) }] }), { cancellation_allowed: false, reasons: ["SHIPMENT_ALREADY_DISPATCHED"] }) });
     await deep(page, "zenmod=shop&zen=R03", "R03"); const t = await text(page, "R03");
     ok(width, "R03 shipped order: says it can't be cancelled, no Cancel button", /already left the maker/.test(t) && (await btn(page, "R03", "Cancel order").count()) === 0); await ctx.close(); }
   { const { ctx, page } = await open({ width, api: shopApi(order()), user: null }); await deep(page, "zenmod=shop&zen=R03", "R03");
     ok(width, "R03 signed out: sign-in state", /Sign in to continue/.test(await text(page, "R03"))); await ctx.close(); }
-  // ---- R04 Delivery update: SH06 pointer card, real actions, Preview for pickup, refund review only when the server offers it ----
   { const { ctx, page, errs, writes } = await open({ width, api: shopApi(order({ status: "SHIPPED", delivery_resolution: { issues: [issue()], events: [] } })) });
     await deep(page, "zenmod=shop&zen=SH06", "SH06"); await on(page, "SH06").getByText("Delivery attempt missed").first().click(); await page.waitForTimeout(700);
-    ok(width, "SH06 open delivery issue card opens R04", await visible(page, "R04"));
-    let t = await text(page, "R04"); ok(width, "R04 shows the issue, the safety line and the server's options", /Delivery attempt missed/.test(t) && /Your money is safe/.test(t) && /Reschedule/.test(t) && /Change address/.test(t));
-    ok(width, "R04 'Pick up from a hub' is honestly marked not available", /Pick up from a hub[\s\S]*Not available yet/.test(t));
-    ok(width, "R04 NDR: refund review is not offered by the server → button inactive with the reason", (await btn(page, "R04", "Cancel and get a refund").getAttribute("aria-disabled")) === "true" && /isn't available yet/.test(t));
-    await shot(page, width, "R04"); await btn(page, "R04", "Reschedule delivery").click(); await page.waitForTimeout(800); t = await text(page, "R04");
-    ok(width, "R04 'Reschedule delivery' posts the REATTEMPT action and shows the result", writes.includes("POST /api/orders/11111111-1111-4111-8111-111111111111/delivery-exceptions/9/action") && /Reschedule requested/.test(t));
+    ok(width, "SH06 open delivery issue card still opens R04 (navigation stays)", await visible(page, "R04"));
+    const t = await text(page, "R04"); ok(width, "R04 shows the issue, the safety line and says changing delivery is temporarily unavailable", /Delivery attempt missed/.test(t) && /Your money is safe/.test(t) && /temporarily unavailable/.test(t));
+    ok(width, "R04 has no action buttons (reschedule / address / replacement / refund)", !(await on(page, "R04").getByRole("button", { name: /Reschedule delivery|Send new address|Ask for a replacement|Cancel and get a refund/ }).count()));
+    await shot(page, width, "R04"); ok(width, "R04 sends no order-mutation request", !writes.some((w) => ORDER_WRITE.test(w)), writes.join(","));
     ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
-  { const { ctx, page } = await open({ width, api: shopApi(order({ delivery_resolution: { issues: [issue({ type: "LOST", title: "Shipment reported lost", actions: ["REFUND_REVIEW", "REPLACEMENT_REVIEW"] })], events: [] } })) });
-    await deep(page, "zenmod=shop&zen=R04", "R04"); const t = await text(page, "R04");
-    ok(width, "R04 lost shipment: replacement + refund review offered as the server allows", /Ask for a replacement/.test(t) && (await btn(page, "R04", "Cancel and get a refund").getAttribute("aria-disabled")) !== "true"); await ctx.close(); }
   { const { ctx, page } = await open({ width, api: shopApi(order()) }); await deep(page, "zenmod=shop&zen=R04", "R04");
     ok(width, "R04 with no open issue: honest empty state", /No delivery problem to fix/.test(await text(page, "R04"))); await ctx.close(); }
+  { const { ctx, page, errs, writes } = await open({ width, api: shopApi(order({ status: "DELIVERED" })) });
+    globalThis.__retEligible = true; await deep(page, "zenmod=shop&zen=SH07", "SH07"); await page.waitForTimeout(600); const t = await text(page, "SH07"); globalThis.__retEligible = false;
+    ok(width, "SH07 renders read-only; any return request is temporarily unavailable or nothing is returnable", /Return requests are temporarily unavailable/.test(t));
+    ok(width, "SH07 has no 'Request return' button and sends no order-mutation request", (await btn(page, "SH07", "Request return").count()) === 0 && !writes.some((w) => ORDER_WRITE.test(w)), writes.join(","));
+    await shot(page, width, "SH07"); ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
   // ---- R07 No autos nearby: M03 redirect, cooldown, real fares for other classes, cancel ----
   { const { ctx, page, errs, writes } = await open({ width, api: moveApi([ride()]) });
     await deep(page, "zenmod=move&zen=M03", "M03"); await page.waitForTimeout(600);

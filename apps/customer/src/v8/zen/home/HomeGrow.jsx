@@ -7,6 +7,7 @@ import { ZI, ZCard, ZBtn, ZList, ZNote, ZRow, ZToggle, ZField, ZInput, ZSheet, Z
 import { LANGS, MOMENTS, loadPrefs, setPref, recordActiveDay, weekActivity, todayCard } from "../../../howdiNewPrefs.js";
 import { loadInterests } from "../../../howdiInterests.js";
 import { Page, Head, signedIn } from "./homeShared.jsx";
+import { fromAccount as langFromAccount, toAccount as langToAccount } from "./langSync.mjs";
 import { Bar, BusyButton, Dots, Ring, SaveState, Spin, Thinking, UploadRow } from "./WaitKit.jsx";
 import "./home-more.css";
 
@@ -72,10 +73,22 @@ export function X21({ back, go, say }) {
 }
 
 // ---------------------------------------------------------------- X22 Speak your language
-export function X22({ back }) {
+export function X22({ back, say, ctx }) {
   const [l, setL] = useState(() => loadPrefs().lang);
   const [tr, setTr] = useState({ status: "idle" });
-  const upd = (patch) => setL(setPref("lang", patch).lang);
+  const signed = Boolean(ctx?.user && ctx?.api);
+  const [sync, setSync] = useState(signed ? "loading" : "local"); // loading | account | local | error
+  const acct = useRef([]);
+  useEffect(() => {
+    if (!signed) return undefined; let live = true;
+    ctx.api("/api/preferences/me").then((d) => { if (!live) return; const list = d?.preferences?.preferred_languages; acct.current = Array.isArray(list) ? list : []; const m = langFromAccount(acct.current, LANGS); if (Object.keys(m).length) setL(setPref("lang", m).lang); setSync("account"); }).catch(() => live && setSync("error"));
+    return () => { live = false; };
+  }, [signed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upd = (patch) => {
+    setL(setPref("lang", patch).lang);
+    const body = signed && sync === "account" ? langToAccount(patch, l, acct.current, LANGS) : null;
+    if (body) ctx.api("/api/preferences/me", { method: "PUT", body }).then((d) => { if (Array.isArray(d?.preferences?.preferred_languages)) acct.current = d.preferences.preferred_languages; }).catch(() => { setSync("error"); say?.("Couldn't save to your account. Kept on this device."); });
+  };
   const label = (c) => LANGS.find((x) => x[0] === c)?.[1] || c;
   const supported = typeof window !== "undefined" && "Translator" in window;
   const demo = async () => {
@@ -93,7 +106,7 @@ export function X22({ back }) {
   return (
     <Page id="X22" bare>
       <Head title="Speak your language" onBack={back} />
-      <ZPreviewBanner>Live translation of chats, listings and lessons isn't connected yet. Your choices are saved on this device and the layout already follows your language.</ZPreviewBanner>
+      <ZPreviewBanner>{sync === "account" ? "Your reading and writing languages are saved to your account. Live translation of chats, listings and lessons isn't connected yet, and the other choices here stay on this device." : sync === "loading" ? "Loading your account settings…" : "Live translation of chats, listings and lessons isn't connected yet. Your choices are saved on this device and the layout already follows your language."}</ZPreviewBanner>
       <ZCard><div className="zm-two"><Sel k="read" label="You read in" /><Sel k="write" label="You write in" /></div></ZCard>
       <ZList>
         <Switch title="Translate chats" on={l.translateChats} onChange={(v) => upd({ translateChats: v })} />

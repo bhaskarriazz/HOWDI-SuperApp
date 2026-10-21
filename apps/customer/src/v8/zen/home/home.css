@@ -83,3 +83,15 @@
 .zh .zh-lockc b{display:block;font-size:14.5px}.zh .zh-lockc small{color:var(--z-ink2);font-size:13px}
 .zh .zh-sec2{display:flex;justify-content:space-between;align-items:baseline}
 .zh .zh-tabs3 .zk-tabs{gap:0}.zh .zh-tabs3 .zk-tabs button{flex:1;text-align:center}
+
+/* Desktop/tablet Home (approved X01 1280 / X04 768): extra panels beside/below the mobile content. Mobile (<768) unchanged: panels hidden. */
+.zh .zh-cols{display:flex;flex-direction:column;gap:inherit}
+.zh .zh-colmain{display:flex;flex-direction:column;gap:inherit;min-width:0}
+.zh .zh-wide{display:none}
+.zh .zh-chip.on{background:var(--z-cobalt);border-color:var(--z-cobalt);color:#fff}
+.zh .zh-spaces{display:flex;flex-wrap:wrap;gap:8px}
+@media (min-width:768px){.zh .zh-wide{display:flex;flex-direction:column;gap:inherit;min-width:0}}
+@media (min-width:1280px){
+  .zk-in.zh-home{max-width:1180px;margin-left:0;padding-left:32px;padding-right:32px}
+  .zh .zh-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start}
+}

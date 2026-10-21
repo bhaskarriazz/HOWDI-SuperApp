@@ -156,3 +156,8 @@
 .zk .sv-tabh{display:flex;justify-content:space-between;gap:6px}.zk .sv-tabt{border:0;background:none;font:inherit;font-weight:700;color:inherit;text-align:left;cursor:pointer}
 .zk .sv-warn{padding:16px;background:#fdecea;display:grid;gap:8px}.zk .sv-host{color:#b42318;font-weight:700;word-break:break-all}
 .zk .sv-del,.zk .sv-clear{color:#b42318}.zk .sv-clear{display:flex;gap:8px;align-items:center}
+.zsp .zsp-ai{align-self:flex-start;max-width:90%;background:var(--z-card);border:1px solid var(--z-line2);border-radius:18px 18px 18px 4px;padding:12px 14px}
+.zsp .zsp-ai p{margin:6px 0 0;font-size:15px;line-height:1.45;color:var(--z-ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.zsp .zsp-aihead{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--z-cobalt)}
+.zsp .zsp-aihead b{display:inline-flex;gap:6px;align-items:center}
+.zsp .zsp-follow input:disabled,.zsp .zsp-follow .go:disabled{opacity:.5}

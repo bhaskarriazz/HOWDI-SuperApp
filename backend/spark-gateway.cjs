@@ -1,0 +1,160 @@
+'use strict';
+// Spark Gateway — Phase 1 (founder-approved 2026-10-21): authenticated, provider-neutral, MOCK PROVIDER ONLY.
+//   GET    /api/v8/spark/status
+//   GET    /api/v8/spark/conversations                       (own, newest first)
+//   POST   /api/v8/spark/conversations                       {title?}
+//   GET    /api/v8/spark/conversations/{SPC-…}               (own history)
+//   DELETE /api/v8/spark/conversations/{SPC-…}               (own; hides it)
+//   POST   /api/v8/spark/conversations/{SPC-…}/messages      {text, stream?:true}  -> SSE (meta, delta*, done|error) or JSON
+// Identity comes from the bearer session only. Every conversation/message query is scoped by user_id; another user's
+// code answers 404. Real providers are NOT implemented and cannot be enabled by configuration alone: SPARK_PROVIDER
+// other than "mock" answers 503 PROVIDER_UNAVAILABLE. Mock output is stamped as test output and never carries
+// citations, search results or HOWDI actions. No keys or credentials are read here.
+const crypto = require('node:crypto');
+
+const MAX_TEXT = 2000, HISTORY_WINDOW = 20, MAX_CONVOS = 200, MAX_MESSAGES_PER_CONVO = 400;
+const MOCK_LABEL = 'Test output from the Spark mock provider — not a real AI answer.';
+const PROVIDERS = {
+  mock: {
+    id: 'mock', real: false,
+    // Deterministic: depends only on the supplied history. Triggers [[fail]] and [[slow]] exist for failure/cancel tests.
+    async *stream({ history, delayMs }) {
+      const users = history.filter((m) => m.role === 'user');
+      const last = users[users.length - 1]?.content || '';
+      if (/\[\[fail\]\]/.test(last)) { yield 'Starting… '; throw Object.assign(new Error('mock provider failure'), { code: 'PROVIDER_FAILED' }); }
+      const prev = users.length > 1 ? users[users.length - 2].content : null;
+      const text = `${MOCK_LABEL} You said: “${last.slice(0, 160)}”. This chat has ${users.length} message${users.length === 1 ? '' : 's'} from you so far.` + (prev ? ` Your previous message was: “${prev.slice(0, 120)}”.` : '');
+      const step = 14, wait = /\[\[slow\]\]/.test(last) ? Math.max(delayMs, 200) : delayMs;
+      for (let i = 0; i < text.length; i += step) { if (wait) await new Promise((r) => setTimeout(r, wait)); yield text.slice(i, i + step); }
+    },
+  },
+};
+const dayKey = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10); // Asia/Kolkata day
+const nextReset = () => { const t = new Date(Date.now() + 5.5 * 3600000); t.setUTCHours(24, 0, 0, 0); return new Date(t.getTime() - 5.5 * 3600000).toISOString(); };
+
+function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON, env = process.env }) {
+  const cfg = () => ({ provider: String(env.SPARK_PROVIDER || 'mock').toLowerCase(), quota: Math.max(1, parseInt(env.SPARK_DAILY_MESSAGE_QUOTA || '30', 10) || 30), delayMs: Math.max(0, parseInt(env.SPARK_MOCK_DELAY_MS || '15', 10) || 0) });
+  const inflight = new Set();
+  async function ensureSchema() {
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_spark_conversations(id BIGSERIAL PRIMARY KEY, code VARCHAR(24) NOT NULL UNIQUE, user_id BIGINT NOT NULL, title VARCHAR(80) NOT NULL DEFAULT 'New chat', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), deleted_at TIMESTAMPTZ)`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS howdi_spark_conv_user_idx ON howdi_spark_conversations(user_id, updated_at DESC)`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_spark_messages(id BIGSERIAL PRIMARY KEY, conversation_id BIGINT NOT NULL REFERENCES howdi_spark_conversations(id) ON DELETE CASCADE, seq INT NOT NULL, role VARCHAR(10) NOT NULL CHECK (role IN ('user','assistant')), content TEXT NOT NULL DEFAULT '', status VARCHAR(12) NOT NULL DEFAULT 'complete', provider VARCHAR(16), mock BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(conversation_id, seq))`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_spark_usage(user_id BIGINT NOT NULL, day DATE NOT NULL, messages INT NOT NULL DEFAULT 0, chars_in INT NOT NULL DEFAULT 0, chars_out INT NOT NULL DEFAULT 0, cancelled INT NOT NULL DEFAULT 0, failed INT NOT NULL DEFAULT 0, PRIMARY KEY(user_id, day))`);
+    await pool.query(`UPDATE howdi_spark_messages SET status='failed' WHERE status='streaming'`); // a restart interrupted these
+  }
+  const err = (res, http, code, message, extra) => sendJSON(res, http, { status: 'error', code, message, ...(extra || {}) });
+  const okj = (res, body, http = 200) => { res.setHeader('Cache-Control', 'no-store'); sendJSON(res, http, { status: 'success', ...body }); };
+  const convDto = (c) => ({ code: c.code, title: c.title, updated_at: c.updated_at, created_at: c.created_at });
+  const msgDto = (m) => ({ seq: m.seq, role: m.role, content: m.content, status: m.status, mock: m.mock, provider: m.provider, created_at: m.created_at });
+  async function usage(uid) {
+    const c = cfg(); const u = (await pool.query(`SELECT messages FROM howdi_spark_usage WHERE user_id=$1 AND day=$2`, [uid, dayKey()])).rows[0];
+    const used = u ? u.messages : 0; return { daily_limit: c.quota, used, remaining: Math.max(0, c.quota - used), resets_at: nextReset() };
+  }
+  const status = async (uid) => {
+    const c = cfg(); const real = c.provider !== 'mock';
+    return { provider: c.provider === 'mock' ? 'mock' : 'unavailable', real_ai: false, mock: true, label: MOCK_LABEL, available: !real, reason: real ? 'Real AI providers are not enabled in this build.' : null,
+      quota: await usage(uid), features: { streaming: true, history: true, citations: false, voice: false, web_search: false, howdi_actions: false } };
+  };
+
+  async function handle(req, res, url) {
+    const p = url.pathname.replace(/\/+$/, '');
+    if (!(p === '/api/v8/spark' || p.startsWith('/api/v8/spark/'))) return false;
+    if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }); res.end(); return true; }
+    let u = null; try { u = await getSessionUserFromRequest(req); } catch { u = null; }
+    const uid = Number(u && u.id);
+    if (!u || u.is_active === false || String(u.account_status || 'ACTIVE').toUpperCase() !== 'ACTIVE' || !Number.isSafeInteger(uid) || uid <= 0) { err(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to use Spark.'); return true; }
+    try {
+      if (p === '/api/v8/spark/status' && req.method === 'GET') { okj(res, await status(uid)); return true; }
+      if (p === '/api/v8/spark/conversations' && req.method === 'GET') {
+        const rows = (await pool.query(`SELECT code,title,created_at,updated_at FROM howdi_spark_conversations WHERE user_id=$1 AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 50`, [uid])).rows;
+        okj(res, { conversations: rows.map(convDto) }); return true;
+      }
+      if (p === '/api/v8/spark/conversations' && req.method === 'POST') {
+        const b = (await getBody(req)) || {};
+        const n = Number((await pool.query(`SELECT COUNT(*) n FROM howdi_spark_conversations WHERE user_id=$1 AND deleted_at IS NULL`, [uid])).rows[0].n);
+        if (n >= MAX_CONVOS) { err(res, 409, 'TOO_MANY_CONVERSATIONS', 'Delete an old chat before starting a new one.'); return true; }
+        const title = String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'New chat';
+        const c = (await pool.query(`INSERT INTO howdi_spark_conversations(code,user_id,title) VALUES($1,$2,$3) RETURNING code,title,created_at,updated_at`, ['SPC-' + crypto.randomBytes(8).toString('hex').toUpperCase(), uid, title])).rows[0];
+        okj(res, { conversation: convDto(c) }, 201); return true;
+      }
+      const m = p.match(/^\/api\/v8\/spark\/conversations\/(SPC-[A-F0-9]{16})(?:\/(messages))?$/);
+      if (!m) { err(res, 404, 'NOT_FOUND', 'Not found.'); return true; }
+      const conv = (await pool.query(`SELECT id,code,title,created_at,updated_at FROM howdi_spark_conversations WHERE code=$1 AND user_id=$2 AND deleted_at IS NULL`, [m[1], uid])).rows[0];
+      if (!conv) { err(res, 404, 'NOT_FOUND', 'Conversation not found.'); return true; }
+      if (!m[2] && req.method === 'GET') {
+        const msgs = (await pool.query(`SELECT seq,role,content,status,provider,mock,created_at FROM howdi_spark_messages WHERE conversation_id=$1 ORDER BY seq LIMIT $2`, [conv.id, MAX_MESSAGES_PER_CONVO])).rows;
+        okj(res, { conversation: convDto(conv), messages: msgs.map(msgDto), label: MOCK_LABEL }); return true;
+      }
+      if (!m[2] && req.method === 'DELETE') { await pool.query(`UPDATE howdi_spark_conversations SET deleted_at=NOW() WHERE id=$1 AND user_id=$2`, [conv.id, uid]); okj(res, { deleted: true }); return true; }
+      if (m[2] === 'messages' && req.method === 'POST') { await send(req, res, uid, conv); return true; }
+      err(res, 405, 'METHOD_NOT_ALLOWED', 'Unsupported action.'); return true;
+    } catch (e) {
+      console.error('[Spark gateway]', e && e.message);
+      if (!res.headersSent) err(res, 500, 'SERVER_ERROR', 'Something went wrong. Please try again.');
+      return true;
+    }
+  }
+
+  async function send(req, res, uid, conv) {
+    const b = (await getBody(req)) || {}; const c = cfg();
+    const text = typeof b.text === 'string' ? b.text.trim() : '';
+    if (!text) return err(res, 400, 'TEXT_REQUIRED', 'Type a message first.');
+    if (text.length > MAX_TEXT) return err(res, 400, 'TEXT_TOO_LONG', `Keep messages under ${MAX_TEXT} characters.`);
+    const provider = PROVIDERS[c.provider];
+    if (!provider) return err(res, 503, 'PROVIDER_UNAVAILABLE', 'Real AI isn’t enabled yet. Nothing was sent or charged.');
+    if (inflight.has(conv.id)) return err(res, 409, 'BUSY', 'Spark is still answering your last message.');
+    inflight.add(conv.id);
+    let am = null, partial = '', finished = false;
+    try {
+      // reserve quota + store the user turn + create the assistant placeholder atomically
+      const client = await pool.connect(); let reserved;
+      try {
+        await client.query('BEGIN');
+        const up = await client.query(`INSERT INTO howdi_spark_usage(user_id,day,messages,chars_in) VALUES($1,$2,1,$3) ON CONFLICT(user_id,day) DO UPDATE SET messages=howdi_spark_usage.messages+1, chars_in=howdi_spark_usage.chars_in+$3 WHERE howdi_spark_usage.messages<$4 RETURNING messages`, [uid, dayKey(), text.length, c.quota]);
+        if (!up.rows.length) { await client.query('ROLLBACK'); return err(res, 429, 'QUOTA_EXHAUSTED', 'You’ve used today’s Spark test messages. Try again tomorrow.', { quota: await usage(uid) }); }
+        const seq = Number((await client.query(`SELECT COALESCE(MAX(seq),0) s FROM howdi_spark_messages WHERE conversation_id=$1`, [conv.id])).rows[0].s);
+        if (seq + 2 > MAX_MESSAGES_PER_CONVO) { await client.query('ROLLBACK'); return err(res, 409, 'CONVERSATION_FULL', 'This chat is full. Start a new one.'); }
+        await client.query(`INSERT INTO howdi_spark_messages(conversation_id,seq,role,content,status) VALUES($1,$2,'user',$3,'complete')`, [conv.id, seq + 1, text]);
+        am = (await client.query(`INSERT INTO howdi_spark_messages(conversation_id,seq,role,content,status,provider,mock) VALUES($1,$2,'assistant','','streaming',$3,$4) RETURNING seq`, [conv.id, seq + 2, provider.id, !provider.real])).rows[0];
+        if (seq === 0) await client.query(`UPDATE howdi_spark_conversations SET title=$2 WHERE id=$1 AND title='New chat'`, [conv.id, text.replace(/\s+/g, ' ').slice(0, 40)]);
+        await client.query(`UPDATE howdi_spark_conversations SET updated_at=NOW() WHERE id=$1`, [conv.id]);
+        await client.query('COMMIT'); reserved = true;
+      } catch (e) { try { await client.query('ROLLBACK'); } catch {} throw e; } finally { client.release(); }
+      if (!reserved) return;
+      const history = (await pool.query(`SELECT role,content FROM howdi_spark_messages WHERE conversation_id=$1 AND seq<$2 AND status IN ('complete','cancelled') AND content<>'' ORDER BY seq DESC LIMIT $3`, [conv.id, am.seq, HISTORY_WINDOW])).rows.reverse();
+      const sse = b.stream !== false;
+      const meta = { conversation: conv.code, assistant_seq: am.seq, mock: !provider.real, label: MOCK_LABEL, quota: await usage(uid) };
+      let aborted = false;
+      if (sse) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'Access-Control-Allow-Origin': '*' });
+        const ev = (name, data) => { if (!res.writableEnded && !aborted) res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`); };
+        res.on('close', () => { if (!finished) aborted = true; });
+        ev('meta', meta);
+        let failed = null;
+        try { for await (const d of provider.stream({ history, delayMs: c.delayMs })) { if (aborted) break; partial += d; ev('delta', { text: d }); } }
+        catch (e) { failed = e; }
+        const state = aborted ? 'cancelled' : failed ? 'failed' : 'complete';
+        await pool.query(`UPDATE howdi_spark_messages SET content=$3,status=$4 WHERE conversation_id=$1 AND seq=$2`, [conv.id, am.seq, partial, state]);
+        await pool.query(`UPDATE howdi_spark_usage SET chars_out=chars_out+$3, cancelled=cancelled+$4, failed=failed+$5 WHERE user_id=$1 AND day=$2`, [uid, dayKey(), partial.length, state === 'cancelled' ? 1 : 0, state === 'failed' ? 1 : 0]);
+        finished = true;
+        if (state === 'failed') ev('error', { code: failed.code || 'PROVIDER_FAILED', message: 'Spark couldn’t finish this answer. What arrived is kept; you can ask again.' });
+        else if (state === 'complete') ev('done', { message: { seq: am.seq, role: 'assistant', content: partial, status: 'complete', mock: !provider.real }, quota: await usage(uid) });
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      let failed = null;
+      try { for await (const d of provider.stream({ history, delayMs: 0 })) partial += d; } catch (e) { failed = e; }
+      const state = failed ? 'failed' : 'complete';
+      await pool.query(`UPDATE howdi_spark_messages SET content=$3,status=$4 WHERE conversation_id=$1 AND seq=$2`, [conv.id, am.seq, partial, state]);
+      await pool.query(`UPDATE howdi_spark_usage SET chars_out=chars_out+$3, failed=failed+$4 WHERE user_id=$1 AND day=$2`, [uid, dayKey(), partial.length, failed ? 1 : 0]);
+      finished = true;
+      if (failed) return err(res, 502, 'PROVIDER_FAILED', 'Spark couldn’t finish this answer. You can ask again.', { partial });
+      okj(res, { message: { seq: am.seq, role: 'assistant', content: partial, status: 'complete', mock: !provider.real, label: MOCK_LABEL }, quota: await usage(uid) });
+    } finally {
+      inflight.delete(conv.id);
+      if (am && !finished) { try { await pool.query(`UPDATE howdi_spark_messages SET content=$3,status='failed' WHERE conversation_id=$1 AND seq=$2 AND status='streaming'`, [conv.id, am.seq, partial]); } catch {} }
+    }
+  }
+  return { ensureSchema, handle, PROVIDERS };
+}
+module.exports = { createSparkGateway, MOCK_LABEL };

@@ -1,7 +1,8 @@
 // SP01–SP06 (Zen V2): Spark home, Ask, Voice, Snap, Review plan ("Moments"), What Spark uses.
 // Real: first name (ctx.user), product lookups in Ask (GET /api/search, same endpoint as Ask HOWDI/global search), "Download my data" (GET /api/v8/me/export).
 // Preview only (no Spark assistant / voice / vision / life-moments / privacy-preference APIs exist): sample plan, voice, snap, review, toggles.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { streamMessage, errorText, BASE as SPARK } from "./sparkChat.mjs";
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
@@ -37,63 +38,51 @@ export function SP01({ go, ctx, say, back, depth }) {
   );
 }
 
-function PlanCard({ go }) {
-  const [on, setOn] = useState({ k: true, c: true, m: true });
-  const [consent, setConsent] = useState(() => consentGet().gift || "");
-  useEffect(() => { if (consent === "once") consentSet("gift", null); }, [consent]); // "once" is used up by this plan card
-  if (consent !== "always" && consent !== "once") return <ZCard className="zsp-plan"><div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.spark}Spark</b><ZPreview /></div>
-    <p style={{ margin: "10px 0", fontSize: 15, lineHeight: 1.4 }}>{consent === "no" ? "You asked Spark not to use Ravi's shared interests or your orders, so there is no personal plan here." : "To suggest a gift plan, Spark would use Ravi's shared interests and your past orders. It asks first."}</p>
-    <ZBtn kind="sec" onClick={() => go("R05", { feature: "gift", who: "Ravi", onAllow: (scope) => setConsent(scope) })}>{consent === "no" ? "Change my answer" : "See what Spark would use"}</ZBtn></ZCard>; // R05 consent gate before personal data is described
-  const total = SAMPLE_PLAN.filter((x) => on[x.id]).reduce((a, x) => a + x.p, 0);
-  return <>
-    <ZCard className="zsp-plan">
-      <div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.spark}Spark</b><ZPreview /></div>
-      <p style={{ margin: "10px 0", fontSize: 15, lineHeight: 1.4 }}>Ravi loves handmade things — here is a warm plan that fits your budget.</p>
-      <div className="zk-chips"><span className="zsp-src"><i>1</i>Ravi's shared interests</span><span className="zsp-src"><i>2</i>Local bakery listing</span></div>
-      <p className="zsp-muted" style={{ marginTop: 10 }}>Sample plan — Spark's planning isn't connected yet, so nothing here is real.</p>
-    </ZCard>
-    <ZCard className="zsp-plan">
-      <span className="zsp-kick">DO IT ON HOWDI</span>
-      {SAMPLE_PLAN.map((x) => <div className="zsp-line" key={x.id}>
-        <ZCheck checked={on[x.id]} onChange={(v) => setOn((o) => ({ ...o, [x.id]: v }))}><span className="t"><b>{x.t}</b><small>{x.s}</small></span></ZCheck>
-        <em>{x.p ? inr(x.p) : "Free"}</em></div>)}
-      <div className="zsp-line" style={{ color: "var(--z-muted)" }}><span className="t">Total · under your ₹1,000</span><em style={{ color: "var(--z-ink)", fontSize: 19 }}>{inr(total)}</em></div>
-    </ZCard>
-    <ZBtn onClick={() => go("SP05")} disabled={!Object.values(on).some(Boolean)}>Review plan</ZBtn>
-  </>;
-}
-
-function Lookup({ q, ctx, go }) {
-  const [st, setSt] = useState({ loading: true, error: "", items: [] }); const [n, setN] = useState(0);
-  useEffect(() => {
-    let live = true; setSt({ loading: true, error: "", items: [] });
-    if (q.length < 2) { setSt({ loading: false, error: "", items: [] }); return undefined; }
-    ctx.api(`/api/search?q=${encodeURIComponent(q.slice(0, 80))}&type=products&limit=4`).then((d) => live && setSt({ loading: false, error: "", items: d?.results || [] })).catch((e) => live && setSt({ loading: false, error: e.message || "Search failed", items: [] }));
-    return () => { live = false; };
-  }, [q, ctx, n]);
-  return <ZCard>
-    <div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.spark}Spark</b><ZPreview /></div>
-    <p style={{ margin: "10px 0 6px", fontSize: 14.5, lineHeight: 1.45 }}>Spark's assistant isn't connected yet. Here is what HOWDI Shop has for this:</p>
-    {st.loading ? <Loading /> : st.error ? <><ErrorBox message={st.error} onRetry={() => setN((x) => x + 1)} /><ZLink onClick={() => go("R06", { q, error: st.error })}>Other ways to get an answer</ZLink></>
-      : !st.items.length ? <Empty icon="search" title="Nothing found in Shop" sub="Try different words." />
-      : <div className="zk-list">{st.items.map((p, i) => <ZRow key={p.id || p.route || i} icon={ZI.bag} title={p.title || "Product"} sub={p.store?.name || p.category || "Shop"} right={p.price != null ? inr(p.price) : null} chev onClick={() => ctx.openArea?.("shop")} />)}</div>}
-  </ZCard>;
-}
-
 export function SP02({ back, go, params, ctx }) {
-  const [turns, setTurns] = useState(() => (params.q ? [params.q] : [])); const [t, setT] = useState("");
-  const send = (e) => { e.preventDefault(); const v = t.trim(); if (v.length < 1) return; setTurns((x) => [...x, v]); setT(""); };
+  const [msgs, setMsgs] = useState([]); const [t, setT] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [st, setSt] = useState(null); const code = useRef(null); const ctl = useRef(null); const bottom = useRef(null); const auto = useRef(false);
+  useEffect(() => { if (!ctx.user) return undefined; let live = true; ctx.api(`${SPARK}/status`).then((d) => live && setSt(d), () => live && setSt({ available: false, reason: "Spark couldn’t be reached.", features: {} })); return () => { live = false; }; }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { bottom.current?.scrollIntoView?.({ block: "end" }); }, [msgs]);
+  useEffect(() => () => ctl.current?.abort(), []);
+  const patchLast = (fn) => setMsgs((m) => m.map((x, i) => (i === m.length - 1 ? fn(x) : x)));
+  const ask = async (text) => {
+    const v = String(text || "").trim(); if (!v || busy) return;
+    if (!ctx.user) { ctx.requireLogin?.(); return; }
+    setErr(""); setBusy(true); setT(""); setMsgs((m) => [...m, { role: "user", content: v }, { role: "assistant", content: "", status: "streaming", mock: true }]);
+    const ac = new AbortController(); ctl.current = ac;
+    try {
+      if (!code.current) code.current = (await ctx.api(`${SPARK}/conversations`, { method: "POST", body: {} })).conversation.code;
+      await streamMessage({ apiBase: ctx.apiBase, headers: ctx.headers(), code: code.current, text: v, signal: ac.signal, onEvent: ({ name, data }) => {
+        if (name === "delta") patchLast((x) => ({ ...x, content: x.content + (data?.text || "") }));
+        else if (name === "done") { patchLast((x) => ({ ...x, content: data.message.content, status: "complete" })); setSt((s) => (s ? { ...s, quota: data.quota } : s)); }
+        else if (name === "error") { patchLast((x) => ({ ...x, status: "failed" })); setErr(errorText(data?.code)); }
+      } });
+    } catch (e) {
+      if (e?.name === "AbortError") patchLast((x) => ({ ...x, status: "cancelled" }));
+      else { setMsgs((m) => (m.length && m[m.length - 1].role === "assistant" && !m[m.length - 1].content ? m.slice(0, -1) : m)); setErr(errorText(e?.code, e?.status)); if (e?.code === "QUOTA_EXHAUSTED") setSt((s) => (s ? { ...s, quota: { ...s.quota, remaining: 0 } } : s)); }
+    } finally { setBusy(false); ctl.current = null; }
+  };
+  useEffect(() => { if (!auto.current && params?.q && ctx.user) { auto.current = true; ask(params.q); } }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const send = (e) => { e.preventDefault(); ask(t); };
+  const q = st?.quota; const out = q && q.remaining <= 0; const off = st && st.available === false;
   return (
     <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
-      {!turns.length && <Empty icon="spark" title="Ask Spark anything" sub="Plan, explain, find or learn — Spark shows you a plan first." />}
-      {turns.map((q, i) => <div key={i} style={{ display: "contents" }}>
-        <div className="zsp-bubble">{q}</div>
-        {/birthday/i.test(q) ? <PlanCard go={go} /> : <Lookup q={q} ctx={ctx} go={go} />}
-      </div>)}
+      <ZPreviewBanner>Test mode — answers come from a mock provider, not a real AI. Citations, web search, voice and HOWDI actions aren’t available yet.</ZPreviewBanner>
+      {!ctx.user && <Empty icon="spark" title="Sign in to ask Spark" sub="Your chats are private to your account."><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></Empty>}
+      {ctx.user && !msgs.length && <Empty icon="spark" title="Ask Spark anything" sub="This is a test conversation. Spark can’t search, book or buy for you yet." />}
+      {msgs.map((m, i) => m.role === "user" ? <div key={i} className="zsp-bubble">{m.content}</div>
+        : <div key={i} className="zsp-ai" data-testid="SP02-answer"><span className="zsp-aihead"><b>{ZI.spark}Spark</b><ZPreview>Test output</ZPreview></span>
+          <p>{m.content || (m.status === "streaming" ? "…" : "")}</p>
+          {m.status === "cancelled" && <small className="zsp-muted">Stopped.</small>}{m.status === "failed" && <small className="zsp-muted">Interrupted.</small>}</div>)}
+      {off && <ZNote kind="lock" icon={ZI.alert}>{st.reason || "Spark isn’t available right now."}</ZNote>}
+      {err && <ZNote kind="err" icon={ZI.alert}>{err}</ZNote>}
+      {q && <small className="zsp-muted" data-testid="SP02-quota">{out ? "No test messages left today." : `${q.remaining} of ${q.daily_limit} test messages left today.`}</small>}
+      <div ref={bottom} />
       <form className="zsp-follow" onSubmit={send}>
-        <button type="button" aria-label="Voice" onClick={() => go("SP03")}>{ZI.mic}</button>
-        <input value={t} onChange={(e) => setT(e.target.value)} placeholder="Ask a follow-up…" aria-label="Ask a follow-up" />
-        <button className="go" type="submit" aria-label="Send">{ZI.send}</button>
+        <button type="button" aria-label="Voice (not available yet)" onClick={() => go("SP03")}>{ZI.mic}</button>
+        <input value={t} maxLength={2000} disabled={Boolean(off || out) || !ctx.user} onChange={(e) => setT(e.target.value)} placeholder={ctx.user ? "Ask a follow-up…" : "Sign in to ask"} aria-label="Ask a follow-up" />
+        {busy ? <button className="go" type="button" aria-label="Stop" onClick={() => ctl.current?.abort()}>{ZI.close || "■"}</button>
+          : <button className="go" type="submit" aria-label="Send" disabled={!t.trim() || Boolean(off || out)}>{ZI.send}</button>}
       </form>
     </Scr>
   );

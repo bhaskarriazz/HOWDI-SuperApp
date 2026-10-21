@@ -21412,6 +21412,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     let ridesSandboxOn = false; // access-v8 rule: HOWDI_PREVIEW_SANDBOX=1 on a *_preview database only
     const ridesSandboxEnabled = () => ridesSandboxOn;
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
+    // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
+    const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
     async function ensureRidesV8PreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
       ridesSandboxOn = process.env.HOWDI_PREVIEW_SANDBOX === "1" && /_preview$/.test(dbName);
@@ -21553,6 +21555,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});
             }
             req.adminSession=adminSession;
+          }
+
+          try {
+            if (await sparkGateway.handle(req, res, url)) return;
+          } catch (e) {
+            console.error("[Spark gateway]", e && e.message);
+            if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
+            return;
           }
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
@@ -57308,6 +57318,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await ensureVibeCommerceV153YSchema();
         await ensureConnectHomeV166K5ASchema();
         await connectHomeK5A.ensureSchema();
+        await sparkGateway.ensureSchema();
         await ensureRidesV8PreviewSchema();
         await ensureWorksV8PreviewSchema();
         await ensureV8CustomerPreviewSchema();

@@ -1,8 +1,13 @@
-# Future migration requirement: `howdi_v8_ledger`
+# howdi_v8_ledger migration (IMPLEMENTED — backend/ledger-v8-schema.cjs)
 
-Commit f4fbe1c added `CREATE TABLE IF NOT EXISTS howdi_v8_ledger` (+ `howdi_v8_ledger_user_idx`) to
-`backend/works-v8-support.cjs` `ensureSchema()` so `GET /api/v8/works/worker/me` stops returning 500.
-No other module in this repository creates that table, although Learn, Me and Works write to it.
-Required before any shared environment: a reviewed, versioned migration owning this table (columns, constraints,
-status values, ownership across Learn/Me/Works), replacing the inline `ensureSchema` DDL. Sandbox/preview only today;
-no live money. Not reviewed further in the Move batch (founder instruction).
+The shared sandbox ledger (Learn, Me, Works; Preview/Test money only) had no owner: no module created it. It is now created
+and upgraded by `ensureLedgerSchema(pool)`, called from the Works schema and from the V8 customer (Learn/Me) schema.
+
+Safe for existing databases: idempotent and additive. Creates the table when absent; for an existing table of any older
+shape it only `ADD COLUMN IF NOT EXISTS` (safe defaults, existing rows untouched, nothing dropped or retyped); the unique
+`txn_code` index is created only when no duplicates exist (otherwise a plain index is used and the result is reported as
+`skipped-duplicates` so a dirty legacy table can never block startup). Evidence: backend/tests/integration-prep-pg (fresh,
+legacy, legacy-with-duplicates, re-run).
+
+Still required before any shared environment: a founder/DBA decision on duplicate-txn clean-up in real data, a status
+vocabulary, and a retention rule. Real money stays out of scope: no provider, no live wallet.

@@ -21486,6 +21486,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if (!v8CustomerPreviewOn) return; // normal mode: no schema; Learn/roles answer 404 V8_CUSTOMER_PREVIEW_DISABLED
       console.log(`[V8 customer preview] ON (database ${dbName}) — Learn, role applications, My HOWDI profile/family/size enabled; payments switched off`);
       await v8CustomerSupport.ensureSchema();
+      await require("./ledger-v8-schema.cjs").ensureLedgerSchema(pool); // Learn/Me write the shared sandbox ledger
       await learnV8.ensureSchema();
       await meV8.ensureSchema();
     }
@@ -47212,7 +47213,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",message:"Creator membership activated",manual_activation:true});
             }
             if(req.method==="GET"&&pathname==="/api/connect/creator-dashboard"){
-              const uid=Number(url.searchParams.get("userId")||0);
+              // Identity comes from the bearer session only; a client-supplied userId is never trusted (IDOR fix).
+              const uid=Number((await getSessionUserFromRequest(req))?.id||0);
+              if(!uid)return sendJSON(res,401,{status:"error",message:"Please sign in to continue."});
               const plan=(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[uid])).rows[0]||null;
               const members=(await pool.query(`
                 SELECT cs.*,u.full_name,(SELECT cpx.public_username FROM howdi_connect_profiles cpx WHERE cpx.user_id=cs.subscriber_user_id) public_username,
@@ -48542,7 +48545,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="GET"&&/^\/api\/connect\/live\/\d+\/creator-dashboard\/?$/.test(pathname)){
-              const cid=Number(pathname.match(/live\/(\d+)\/creator-dashboard/)?.[1]),uid=Number(url.searchParams.get("userId")||0);
+              const cid=Number(pathname.match(/live\/(\d+)\/creator-dashboard/)?.[1]),uid=Number((await getSessionUserFromRequest(req))?.id||0);
+              if(!uid)return sendJSON(res,401,{status:"error",message:"Please sign in to continue."});
               const room=(await pool.query(`SELECT * FROM howdi_connect_communities WHERE id=$1 AND community_type='LIVE'`,[cid])).rows[0];
               if(!room)return sendJSON(res,404,{status:"error",message:"Live not found"});
               if(Number(room.owner_user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Host required"});

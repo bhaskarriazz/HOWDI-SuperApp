@@ -49965,12 +49965,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
               const userId=Number(sessionUser.id);
               const rows=(await pool.query(`SELECT c.id,c.updated_at,u.full_name,cp.public_username,COALESCE(ps.profile_image,'') profile_image,
-                lm.message_text last_message,lm.created_at last_message_at,COALESCE(unread.n,0)::int unread_count
+                (CASE WHEN lm.deleted_at IS NOT NULL OR (lm.expires_at IS NOT NULL AND lm.expires_at<=NOW()) THEN '' ELSE lm.message_text END) last_message,(lm.deleted_at IS NOT NULL OR (lm.expires_at IS NOT NULL AND lm.expires_at<=NOW())) last_message_gone,(CASE WHEN lm.deleted_at IS NOT NULL OR (lm.expires_at IS NOT NULL AND lm.expires_at<=NOW()) THEN NULL ELSE lm.attachment_type END) last_attachment_type,lm.created_at last_message_at,COALESCE(unread.n,0)::int unread_count
                 FROM howdi_connect_conversations c JOIN howdi_connect_conversation_members mine ON mine.conversation_id=c.id AND mine.user_id=$1
                 JOIN LATERAL(SELECT cm.user_id FROM howdi_connect_conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id<>$1 LIMIT 1) other ON TRUE
                 JOIN users u ON u.id=other.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id LEFT JOIN user_profile_settings ps ON ps.user_id=u.id
-                LEFT JOIN LATERAL(SELECT m.message_text,m.created_at FROM howdi_connect_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) lm ON TRUE
-                LEFT JOIN LATERAL(SELECT COUNT(*)::int n FROM howdi_connect_messages m WHERE m.conversation_id=c.id AND m.sender_user_id<>$1 AND (mine.last_read_at IS NULL OR m.created_at>mine.last_read_at)) unread ON TRUE
+                LEFT JOIN LATERAL(SELECT m.message_text,m.created_at,m.deleted_at,m.expires_at,m.attachment_type FROM howdi_connect_messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) lm ON TRUE
+                LEFT JOIN LATERAL(SELECT COUNT(*)::int n FROM howdi_connect_messages m WHERE m.conversation_id=c.id AND m.sender_user_id<>$1 AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>NOW()) AND (mine.last_read_at IS NULL OR m.created_at>mine.last_read_at)) unread ON TRUE
                 WHERE c.conversation_type='DIRECT' ORDER BY COALESCE(lm.created_at,c.updated_at) DESC`,[userId])).rows;
               return sendJSON(res,200,{status:"success",conversations:rows});
             }

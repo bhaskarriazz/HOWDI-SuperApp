@@ -18,6 +18,7 @@
 // "delete for me", "after viewing" / 7-day disappearing, presence ("Online").
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
+import { previewOf } from "./messagePreview.js";
 import "./messages-v2.css";
 
 const Ico = {
@@ -479,7 +480,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           {shown.map((c) => (
             <button key={c.id} className="mv2-item" onClick={() => openChat(c)}>
               {c.kind === "group" ? <span className="mv2-ava sq">{Ico.group}</span> : <span className="mv2-ava">{initials(c.full_name, c.public_username)[0]}</span>}
-              <div className="g"><b>{c.full_name || `@${c.public_username}`}</b><small className={Number(c.unread_count) > 0 ? "strong" : ""}>{c.last_message || (c.public_username ? `@${c.public_username}` : "Start chatting")}</small></div>
+              <div className="g"><b>{c.full_name || `@${c.public_username}`}</b><small className={Number(c.unread_count) > 0 ? "strong" : ""}>{previewOf(c)}</small></div>
               <div className="mv2-meta"><span className={`mv2-time${Number(c.unread_count) > 0 ? " new" : ""}`}>{listTime(c.last_message_at || c.updated_at)}</span>{Number(c.unread_count) > 1 ? <span className="mv2-badge">{c.unread_count}</span> : Number(c.unread_count) === 1 ? <span className="mv2-dot" aria-label="1 unread" /> : null}</div>
             </button>
           ))}

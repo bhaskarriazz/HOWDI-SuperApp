@@ -1,4 +1,5 @@
 'use strict';
+const { posix } = require('node:path');
 // V8 customer preview — route policy (founder authorization 2026-10-13: backend implementation, preview only).
 // Pure functions, no I/O, unit-tested in backend/tests/v8-customer-gate.test.cjs.
 //
@@ -58,4 +59,60 @@ function route(pathname, previewOn) {
   return null;
 }
 
-module.exports = { previewEnabled, route, normalizePath, REFUSE_SHOP, REFUSE_HPAY, REFUSE_PREVIEW, REFUSE_ME };
+// ---------------------------------------------------------------------------------------------------------------------
+// Shop S3 closure — LEGACY ORDER WRITES (founder direction 2026-10-21, "Option 2").
+// Every non-read request under /api/orders/** is refused before any handler, session lookup, body read or database call:
+// order creation, the pricing quote (it writes checkout_quote_locks), cancellation, paid cancellation, refund retries, returns,
+// replacements, delivery-exception actions, payment retries and the payment-provider event.
+// Reads (GET, HEAD, OPTIONS) are not handled here at all: they fall through to the existing handlers, with their own
+// authentication and ownership checks, unchanged.
+// The path is judged in every form the server could end up routing it under: as received, with repeated slashes collapsed,
+// case-folded, and percent-decoded (twice). A path that cannot be decoded is judged as received. A method-override header
+// naming a write verb closes a request that is otherwise a read.
+// ---------------------------------------------------------------------------------------------------------------------
+const ORDERS_PATH = /^\/api\/orders(?:[\/;]|$)/i; // `;` closes parameter-style spellings (/api/orders;x=1/…) as well
+const PAYMENT_EVENT_PATH = /^\/api\/orders\/payment-provider-event$/i;
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const OVERRIDE_HEADERS = ['x-http-method-override', 'x-http-method', 'x-method-override'];
+const LEGACY_WRITE_REFUSE = REFUSE_SHOP; // 404 SHOP_FEATURE_DISABLED — the same answer the S3 gate gives for /api/v8/shop
+// The payment-provider event keeps its existing "disabled" status class (503) so a sender sees what it sees today when the
+// adapter is off; Retry-After spaces its retries. Nothing is verified, stored or acknowledged as processed.
+const PAYMENT_EVENT_REFUSE = Object.freeze([503, 'SHOP_FEATURE_DISABLED', 'Shop features aren’t available here yet.']);
+const PAYMENT_EVENT_RETRY_AFTER_SECONDS = 3600;
+
+function pathForms(pathname) {
+  const forms = new Set();
+  const raw = String(pathname || '');
+  const add = (x) => { forms.add(normalizePath(x)); forms.add(normalizePath(posix.normalize(String(x).replace(/\\/g, '/') || '/'))); };
+  add(raw);
+  let cur = raw;
+  for (let i = 0; i < 2; i++) {
+    try { const d = decodeURIComponent(cur); if (d === cur) break; cur = d; add(cur); } catch { break; }
+  }
+  return forms;
+}
+
+function overrideIsWrite(headers) {
+  const h = headers || {};
+  for (const name of OVERRIDE_HEADERS) {
+    const v = h[name];
+    const list = Array.isArray(v) ? v : (v == null ? [] : [v]);
+    for (const item of list) for (const verb of String(item).split(',')) {
+      const m = verb.trim().toUpperCase();
+      if (m && !READ_METHODS.has(m)) return true;
+    }
+  }
+  return false;
+}
+
+// Returns null (not closed here) or { refuse: [status, code, message], retryAfter? }.
+function legacyOrderWrite(method, pathname, headers) {
+  const forms = [...pathForms(pathname)];
+  if (!forms.some((f) => ORDERS_PATH.test(f))) return null;
+  const m = String(method || '').toUpperCase();
+  if (READ_METHODS.has(m) && !overrideIsWrite(headers)) return null;
+  if (forms.some((f) => PAYMENT_EVENT_PATH.test(f))) return { refuse: PAYMENT_EVENT_REFUSE, retryAfter: PAYMENT_EVENT_RETRY_AFTER_SECONDS };
+  return { refuse: LEGACY_WRITE_REFUSE };
+}
+
+module.exports = { previewEnabled, route, normalizePath, legacyOrderWrite, PAYMENT_EVENT_RETRY_AFTER_SECONDS, REFUSE_SHOP, REFUSE_HPAY, REFUSE_PREVIEW, REFUSE_ME };

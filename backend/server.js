@@ -21511,6 +21511,22 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           }
 
 
+          // SHOP S3 CLOSURE — legacy order writes (policy in ./v8-customer-gate.cjs, legacyOrderWrite): every non-read request
+          // under /api/orders/** is refused here, before the app routes, any session lookup, any body read or any database call.
+          {
+            // Judged twice: on the URL as the server parses it, and on the raw request target (a protocol-relative target such as
+            // //api//orders/… parses with a different host and path, so the raw form is checked as well).
+            let parsedPath = "";
+            try { parsedPath = requestURL(req).pathname; } catch { parsedPath = ""; }
+            const rawPath = String(req.url || "").split("?")[0].split("#")[0];
+            const closed = v8CustomerGate.legacyOrderWrite(req.method, parsedPath, req.headers) || v8CustomerGate.legacyOrderWrite(req.method, rawPath, req.headers);
+            if (closed) {
+              res.setHeader("Cache-Control", "no-store");
+              if (closed.retryAfter) res.setHeader("Retry-After", String(closed.retryAfter));
+              return sendJSON(res, closed.refuse[0], { status: "error", code: closed.refuse[1], message: closed.refuse[2] });
+            }
+          }
+
           // V16 app.* compatibility routes are checked first.
           if (await howdiDispatchAppRouteR2(req,res)) return;
 

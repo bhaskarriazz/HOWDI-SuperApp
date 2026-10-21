@@ -87,3 +87,52 @@ test('privileged, other-module and look-alike paths are not routed here', () => 
     assert.equal(G.route(p, false), null, p);
   }
 });
+
+// ---- Shop S3 closure: legacy order writes (founder direction 2026-10-21, Option 2) ----
+const WRITE = ['POST', 'PUT', 'PATCH', 'DELETE', 'PROPFIND', 'post', 'MKCOL'];
+const ORDER_WRITE_PATHS = ['/api/orders', '/api/orders/pricing-quote', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel-paid',
+  '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancellation-refund-retry', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/returns/items',
+  '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/returns/items/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/refund-retry', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/replacement-cancel',
+  '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/delivery-exceptions/7/action', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/payment-retry', '/api/orders/anything-added-later'];
+
+test('legacy order closure: every write method on every /api/orders/** write path is refused (404 SHOP_FEATURE_DISABLED)', () => {
+  for (const p of ORDER_WRITE_PATHS) for (const m of WRITE) assert.deepEqual(G.legacyOrderWrite(m, p), { refuse: G.REFUSE_SHOP }, `${m} ${p}`);
+});
+
+test('legacy order closure: path spellings cannot bypass it', () => {
+  const base = '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel';
+  for (const p of [base + '/', base + '//', '//api//orders//0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b//cancel', base.toUpperCase(), '/Api/Orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel',
+    '/api/%6frders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/cancel', '/api%2forders%2f0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b%2fcancel', '/api/%256frders/x/cancel',
+    '/api/shop/../orders/x/cancel', '/api/./orders/x', '/api/%2e/orders/x', '\\api\\orders\\x\\cancel', '/api/orders%2f./x', '/api/orders;x=1/x/cancel', '/api/orders;']) {
+    const r = G.legacyOrderWrite('POST', p);
+    assert.ok(r && r.refuse && r.refuse[1] === 'SHOP_FEATURE_DISABLED', p);
+  }
+  assert.doesNotThrow(() => G.legacyOrderWrite('POST', '/api/orders/%zz/x')); // undecodable: judged as received, never throws
+  assert.ok(G.legacyOrderWrite('POST', '/api/orders/%zz/x'));
+});
+
+test('legacy order closure: reads are not handled here (GET, HEAD, OPTIONS fall through to the existing handlers)', () => {
+  for (const m of ['GET', 'HEAD', 'OPTIONS', 'get']) for (const p of ['/api/orders/me', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/action-policy', '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b/returns/status'])
+    assert.equal(G.legacyOrderWrite(m, p, {}), null, `${m} ${p}`);
+});
+
+test('legacy order closure: a method-override header naming a write verb closes a read; one naming a read verb does not', () => {
+  const p = '/api/orders/0b8e6c1e-5d1f-4a7b-9a0e-1c2d3e4f5a6b';
+  for (const h of ['x-http-method-override', 'x-http-method', 'x-method-override']) {
+    assert.deepEqual(G.legacyOrderWrite('GET', p, { [h]: 'POST' }), { refuse: G.REFUSE_SHOP }, h);
+    assert.deepEqual(G.legacyOrderWrite('GET', p, { [h]: 'get, delete' }), { refuse: G.REFUSE_SHOP }, h + ' list');
+    assert.equal(G.legacyOrderWrite('GET', p, { [h]: 'GET' }), null, h + ' read');
+  }
+});
+
+test('legacy order closure: the payment-provider event answers 503 + Retry-After (existing disabled status class), never 200', () => {
+  for (const p of ['/api/orders/payment-provider-event', '/api/orders/payment-provider-event/', '/API/ORDERS/PAYMENT-PROVIDER-EVENT', '/api//orders//payment-provider-event', '/api/orders%2f./payment-provider-event']) {
+    const r = G.legacyOrderWrite('POST', p);
+    assert.deepEqual(r.refuse, [503, 'SHOP_FEATURE_DISABLED', 'Shop features aren’t available here yet.'], p);
+    assert.equal(r.retryAfter, G.PAYMENT_EVENT_RETRY_AFTER_SECONDS);
+  }
+});
+
+test('legacy order closure: look-alike paths and the S1 catalogue are untouched', () => {
+  for (const p of ['/api/ordersx', '/api/order', '/api/shop/catalogue', '/api/shop/cart/validate', '/api/orders-export', '/api/admin/orders/x', '/api/v8/shopping', '/']) assert.equal(G.legacyOrderWrite('POST', p), null, p);
+});

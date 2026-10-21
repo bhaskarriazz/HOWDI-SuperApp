@@ -1,9 +1,12 @@
-// B01–B08 (Zen V2 Boost). Boost pricing, review, delivery and results APIs do not exist yet: the wizard is a local preview,
-// "Submit for review" never submits, budgets/totals are "Price to be announced", and campaign lists/status show sample data only inside Preview cards.
-// Real: your latest Vibes as the post to boost (GET /api/v1/vibes/mine), your name from ctx.user, "Visit" opens Shop.
+// B01–B08 (Zen V2 Boost). Review is real (customer-bridge API → the Admin Boost queue → status back here). Pricing, payment and delivery
+// do NOT exist: budgets/totals stay "Price to be announced", nothing is charged, and an approved request is shown as "Approved — Not Active".
+// Real: your published Vibes (GET /api/v1/vibes/mine) or your store, Submit for review, My boosts, Boost status, Edit-and-resend after Admin asks for changes.
 import { useEffect, useState } from "react";
 import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZSheet, ZKeyVal, ZAvatar, ZProgress } from "../ZenKit.jsx";
 import { Scr, Loading, ErrorBox, Empty, SignIn, Sample, firstName, userName, PREVIEW_MSG } from "./common.jsx";
+import { boostApi, describeError, buildBoostPayload, canSubmitBoost, boostGroup } from "./bridge/bridgeClient.mjs";
+import { useBridgeRead, BridgeState, BoostRequestStatus, BoostRequestList } from "./bridge/BridgeParts.jsx";
+const LIVE_NOTE = "Boost review is open. Paid promotion isn't available yet — nothing is charged and nothing runs.";
 
 const fresh = () => ({ kind: "post", post: null, goal: "reach", mode: "custom", locs: ["Warangal", "Hanamkonda"], radius: 15, ageMin: 18, ageMax: 45, interests: ["Handmade", "Home décor", "Gifts"], days: 7, where: ["Shop", "Connect"], storeGoal: "visits" });
 let draft = fresh();
@@ -15,7 +18,7 @@ function useMyVibes(ctx) {
   const [s, setS] = useState({ loading: !!ctx.user, error: "", items: [] }); const [n, setN] = useState(0);
   useEffect(() => {
     if (!ctx.user) return undefined; let live = true; setS((x) => ({ ...x, loading: true, error: "" }));
-    ctx.api("/api/v1/vibes/mine").then((d) => live && setS({ loading: false, error: "", items: d?.items || [] })).catch((e) => live && setS({ loading: false, error: e.message || "Couldn't load your posts", items: [] }));
+    ctx.api("/api/v1/vibes/mine").then((d) => live && setS({ loading: false, error: "", items: (d?.items || []).filter((v) => String(v.status).toLowerCase() === "published" && String(v.visibility).toLowerCase() === "public" && v.vibe_code) })).catch((e) => live && setS({ loading: false, error: e.message || "Couldn't load your posts", items: [] }));
     return () => { live = false; };
   }, [ctx, n]);
   return { ...s, retry: () => setN((x) => x + 1) };
@@ -30,9 +33,9 @@ export function B01({ back, go, ctx }) {
   const post = d.post;
   return (
     <Scr id="B01" title="Boost this post" onBack={back} right={<Step n={1} />}>
-      <ZPreviewBanner>Preview — Boost isn't live yet. You can explore the steps; nothing is submitted or charged.</ZPreviewBanner>
+      <ZPreviewBanner>{LIVE_NOTE}</ZPreviewBanner>
       {!ctx.user ? <SignIn ctx={ctx} what="your posts" /> : v.loading ? <Loading /> : v.error ? <ErrorBox message={v.error} onRetry={v.retry} />
-        : !post ? <Empty icon="photo" title="No posts to boost yet" sub="Post a Vibe on Connect first, or look around with a sample."><ZBtn kind="sec" full={false} onClick={() => set({ post: SAMPLE_POST })}>Use a sample post</ZBtn></Empty>
+        : !post ? <Empty icon="photo" title="No posts to boost yet" sub="Publish a public Vibe on Connect first, or look around with a sample (a sample can't be submitted)."><ZBtn kind="sec" full={false} onClick={() => set({ post: SAMPLE_POST })}>Use a sample post</ZBtn></Empty>
         : <ZCard><div className="zsp-post"><span className="zsp-thumb">{post.cover_url ? <img src={post.cover_url} alt="" /> : "[Photo]"}</span>
             <div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 16 }}>{postTitle(post)}</b><small className="zsp-muted" style={{ display: "block" }}>{post.sample ? "Sample post" : `Post · ${ago(post.created_at) || "yours"}`}</small></div>
             {v.items.length > 1 && <ZLink onClick={() => setPick(true)}>Change</ZLink>}</div></ZCard>}
@@ -118,11 +121,20 @@ export function B04({ back, go, ctx }) {
 }
 
 export function B05({ back, go, say, ctx }) {
-  const [d] = useDraft(); const store = d.kind === "store"; const goal = store ? (d.storeGoal === "visits" ? "Store visits" : "Followers") : GOALS[d.goal][0];
+  const [d, set] = useDraft(); const store = d.kind === "store"; const goal = store ? (d.storeGoal === "visits" ? "Store visits" : "Followers") : GOALS[d.goal][0];
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
   const aud = d.mode === "auto" ? ["Automatic", "People like your followers"] : [d.locs.join(", ") || "Anywhere nearby", `${d.radius} km · Ages ${d.ageMin}–${d.ageMax} · ${d.interests.length} interests`];
+  const ok = canSubmitBoost(d);
+  const submit = async () => {
+    if (!ctx.user) { ctx.requireLogin?.(); return; }
+    if (!ok || busy) return; setBusy(true); setErr(null);
+    try { const r = await boostApi(ctx.api).submit(buildBoostPayload(d, firstName(ctx.user) || userName(ctx.user))); say?.("Sent for review. Nothing was charged."); go("B06", { code: r.request.code }); }
+    catch (e) { const x = describeError(e); setErr(x); if (x.kind === "signin") ctx.requireLogin?.(); }
+    finally { setBusy(false); }
+  };
   return (
     <Scr id="B05" title="Confirm your boost" onBack={back} right={<Step n={5} />}>
-      <ZPreview>Preview — payments not live</ZPreview>
+      <ZPreview>Review is live — payments are not</ZPreview>
       <ZCard><div className="zk-kv" style={{ gap: 12 }}>
         <div><span>{store ? "Store" : "Post"}</span><b>{store ? `${userName(ctx.user) || "Your"} store` : postTitle(d.post)}</b></div>
         <div><span>Goal</span><b>{goal}</b></div>
@@ -130,48 +142,46 @@ export function B05({ back, go, say, ctx }) {
         <div><span>Duration</span><b>{d.days} days</b></div>
         <div><span>Daily budget</span><b>To be announced</b></div>
         <div className="strong"><span>Total</span><b>To be announced</b></div></div></ZCard>
-      <ZRow className="zk-card" icon={ZI.card} title="Pay with HPay" sub="You'll approve the charge — nothing is auto-charged" right={<span style={{ color: "var(--z-cobalt)" }}>Change</span>} onClick={() => say("Preview — HPay isn't connected yet")} />
-      <ZBtn onClick={() => say("Preview — boosts can't be submitted yet. Nothing was sent or charged.")}>Submit for review</ZBtn>
-      <ZLink onClick={() => go("B06")}>See what the status screen will look like</ZLink>
+      <ZRow className="zk-card" icon={ZI.card} title="Pay with HPay" sub="Not needed yet — nothing is charged" right={<span style={{ color: "var(--z-cobalt)" }}>Change</span>} onClick={() => say("HPay isn't connected yet")} />
+      {!ok && <ZNote kind="info">{store ? "" : "Choose one of your published Vibes to submit. A sample can't be sent."}</ZNote>}
+      {err && <ZNote kind="err">{err.kind === "duplicate" ? "You already have an active request for this." : err.message}{err.kind === "duplicate" && err.existing && <> <ZLink onClick={() => go("B06", { code: err.existing })}>See it</ZLink></>}</ZNote>}
+      <ZBtn disabled={!ok || busy} onClick={submit}>{busy ? "Sending…" : "Submit for review"}</ZBtn>
+      <ZLink onClick={() => go("B07")}>My boosts</ZLink>
     </Scr>
   );
 }
 
-export function B06({ back, go, say }) {
+export function B06({ back, go, say, ctx, params }) {
+  const code = params?.code || "";
+  const read = useBridgeRead(ctx, (api) => (code ? boostApi(api).get(code) : Promise.resolve(null)), [code]);
+  const [busy, setBusy] = useState(false);
+  const resend = async () => { // reopens the wizard prefilled is out of scope: resend the same copy, Admin sees it again
+    const r = read.data.request; setBusy(true);
+    try { await boostApi(ctx.api).resubmit(r.code, { name: r.name, headline: r.headline || "", sub: r.sub || "" }); say?.("Sent for review again."); read.reload(); }
+    catch (e) { say?.(describeError(e).message); } finally { setBusy(false); }
+  };
   return (
     <Scr id="B06" title="Boost status" onBack={back} right={<ZLink onClick={() => go("B07")}>All boosts</ZLink>}>
-      <ZPreviewBanner>Sample status — you have no running boost. These numbers are examples, not real results.</ZPreviewBanner>
-      <ZCard>
-        <div className="zsp-post"><span className="zsp-thumb">[Photo]</span><div style={{ flex: 1 }}><b style={{ fontSize: 16 }}>Sample post boost</b><small className="zsp-muted" style={{ display: "block" }}>Post Boost · sample dates</small></div><span className="zk-pill" style={{ background: "var(--z-cobalt)", color: "#fff", padding: "7px 12px", fontSize: 13 }}>Running</span></div>
-        <div style={{ display: "flex", alignItems: "flex-start", marginTop: 16 }}>
-          {[["In review", "Approved", true], ["Running", "Now · day 3 of 7", true], ["Finished", "—", false]].map(([t, s, on], i, a) => <div key={t} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: i === 0 ? "flex-start" : i === 2 ? "flex-end" : "center", gap: 4, position: "relative" }}>
-            <span style={{ width: 24, height: 24, borderRadius: "50%", border: "2px solid " + (on ? "var(--z-cobalt)" : "var(--z-line2)"), background: i === 0 ? "var(--z-cobalt)" : "var(--z-card)", color: "#fff", display: "grid", placeItems: "center" }}>{i === 0 ? ZI.check : i === 1 ? <i style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--z-cobalt)" }} /> : null}</span>
-            <b style={{ fontSize: 13, color: i === 1 ? "var(--z-cobalt)" : undefined }}>{t}</b><small className="zsp-muted">{s}</small>{i < a.length - 1 && <i style={{ position: "absolute", top: 11, left: i === 0 ? 28 : "60%", right: i === 0 ? "-10%" : "-40%", height: 2, background: i === 0 ? "var(--z-cobalt)" : "var(--z-line2)" }} />}</div>)}
-        </div>
-      </ZCard>
-      <ZCard>
-        <div className="zsp-head2"><span className="zsp-muted">Spend so far</span><b>To be announced</b></div><ZProgress pct={40} className="" />
-        <div className="zsp-head2" style={{ marginTop: 14 }}><b style={{ fontSize: 17 }}>Results</b><span className="zk-pill">Sample numbers</span></div>
-        <div className="zsp-stat3" style={{ marginTop: 10 }}><div><b>1,240</b><small>People reached</small></div><div><b>86</b><small>Profile visits</small></div><div><b>9</b><small>Messages</small></div></div>
-        <p className="zsp-muted" style={{ marginTop: 10 }}>Results appear after delivery. Reach is never guaranteed.</p>
-      </ZCard>
-      <div className="zsp-btnrow"><ZBtn kind="sec" icon={ZI.minus} onClick={() => say(PREVIEW_MSG)}>Pause</ZBtn><ZBtn kind="sec" icon={ZI.edit} onClick={() => go("B01")}>Edit</ZBtn><ZBtn kind="danger" className="zsp-stop" onClick={() => say(PREVIEW_MSG)}>Stop</ZBtn></div>
+      {!code ? <Empty icon="trend" title="Pick a boost" sub="Open one of your boosts to see where it is."><ZBtn full={false} onClick={() => go("B07")}>My boosts</ZBtn></Empty>
+        : read.status !== "ok" ? <BridgeState read={read} ctx={ctx} what="this boost" />
+          : <BoostRequestStatus request={read.data.request} onResubmit={resend} busy={busy} />}
     </Scr>
   );
 }
 
 export function B07({ back, go, ctx }) {
-  const [tab, setTab] = useState("active");
+  const [tab, setTab] = useState("review");
+  const read = useBridgeRead(ctx, (api) => boostApi(api).list());
   const start = (kind) => { draft = fresh(); if (kind === "store") { draft.kind = "store"; go("B08"); } else go("B01"); };
+  const all = read.status === "ok" ? read.data.requests || [] : [];
+  const shown = all.filter((r) => boostGroup(r) === tab);
+  const EMPTY = { review: "Nothing in review", approved: "Nothing approved yet", finished: "No finished boosts" };
   return (
     <Scr id="B07" title="My boosts" onBack={back}>
-      <div className="zsp-seg3" role="tablist">{[["active", "Active"], ["review", "In review"], ["done", "Finished"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-      <Empty icon="trend" title={tab === "active" ? "No active boosts" : tab === "review" ? "Nothing in review" : "No finished boosts"} sub="Boosts you start will be listed here. Boost isn't live yet." />
-      {tab === "active" && <Sample label="Sample list">
-        <ZList>{[["Sample post boost", "Post Boost · ends soon", ZI.photo, "Running"], ["Sample profile boost", "Profile Boost · ends soon", ZI.user, "Running"], ["Sample product boost", "Product Boost · paused by you", ZI.bag, "Paused"], ["Sample shop boost", "Shop Boost · ends soon", ZI.store, "Running"]].map(([t, s, ic, st]) =>
-          <ZRow key={t} icon={ic} title={t} sub={s} right={<span className={st === "Paused" ? "zk-pill" : "zk-pill"} style={st === "Running" ? { background: "var(--z-cobalt)", color: "#fff", padding: "6px 12px" } : { background: "none", border: "1px solid var(--z-line2)", color: "var(--z-ink2)", padding: "6px 12px" }}>{st}</span>} onClick={() => go("B06")} />)}</ZList>
-        <ZRow className="zk-card" icon={ZI.refresh} title="Rejected boost — refunded to HPay" sub="Sample · amount to be announced" chev onClick={() => go("B06")} />
-      </Sample>}
+      <div className="zsp-seg3" role="tablist">{[["review", "In review"], ["approved", "Approved"], ["finished", "Finished"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {read.status !== "ok" ? <BridgeState read={read} ctx={ctx} what="your boosts" />
+        : shown.length ? <BoostRequestList requests={shown} onOpen={(c) => go("B06", { code: c })} />
+          : <Empty icon="trend" title={EMPTY[tab]} sub={tab === "approved" ? "Approved boosts will be listed here. Paid promotion isn't available yet, so none are running." : "Boosts you send for review will be listed here."} />}
       <div className="zsp-btnrow"><ZBtn kind="sec" onClick={() => start("store")}>Boost my store</ZBtn><ZBtn icon={ZI.plus} onClick={() => start("post")}>New boost</ZBtn></div>
     </Scr>
   );
@@ -183,7 +193,7 @@ export function B08({ back, go, ctx }) {
   return (
     <Scr id="B08" title="Boost your store" onBack={back}>
       <p style={{ fontSize: 15 }}>Help more people find your store.</p>
-      <ZPreviewBanner>Preview — Boost isn't live yet. Nothing is submitted or charged.</ZPreviewBanner>
+      <ZPreviewBanner>{LIVE_NOTE}</ZPreviewBanner>
       <ZCard><div className="zsp-prevphoto" style={{ marginBottom: 12 }}>[Photo — your store]</div>
         <div className="zsp-post"><ZAvatar name={nm} size={44} /><div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 16 }}>{nm}</b><div><span className="zsp-tag">Sponsored</span><small className="zsp-muted">Your area</small></div></div><ZBtn full={false} onClick={() => ctx.openArea?.("shop")}>Visit</ZBtn></div></ZCard>
       <h2 className="zsp-h2">Goal</h2>

@@ -34,7 +34,7 @@ export async function zenApi({ apiBase, getAuthHeaders, fetchImpl }, path, opts 
       if (isRead && (timedOut || (err && err.name === "AbortError"))) throw tag(err, { isRead, timedOut: true, offlineBeforeSend });
       if (!isRead && err && err.name === "TypeError" && !/JSON|Unexpected|end of/i.test(String(err.message))) throw tag(err, { isRead, timedOut: false, offlineBeforeSend });
     }
-    if (!r.ok) { const e = new Error(j?.error || j?.message || `Request failed (${r.status})`); e.status = r.status; e.code = j?.code; throw e; }
+    if (!r.ok) { const e = new Error(j?.error || j?.message || `Request failed (${r.status})`); e.status = r.status; e.code = j?.code; e.body = j; throw e; }
     return j;
   } finally { if (timer) clearTimeout(timer); }
 }

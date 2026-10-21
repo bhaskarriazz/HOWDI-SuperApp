@@ -20,8 +20,9 @@ export default function Campaigns() {
     <>
       {head}
       <div className="cardsgrid">
-        {[["Live", counts.live], ["Paused", counts.paused], ["Stopped", counts.stopped]].map(([l, v]) => <div className="card stat" key={l}><div className="v">{v}</div><div className="l">{l}</div></div>)}
+        {[["Approved — Not Active", counts.approved], ["Paused", counts.paused], ["Stopped", counts.stopped]].map(([l, v]) => <div className="card stat" key={l}><div className="v">{v}</div><div className="l">{l}</div></div>)}
       </div>
+      <p className="hint" style={{ margin: "10px 0 0" }}>No campaign is running: paid promotion activation does not exist yet, so approved requests are not delivered to anyone.</p>
       <div style={{ height: 20 }} />
       {items.length === 0 ? <EmptyState what="campaigns" hint="Approved boost requests appear here." /> : (
         <div className="split">
@@ -32,7 +33,7 @@ export default function Campaigns() {
                 <tr key={c.code} className={"rowbtn" + (sel && sel.code === c.code ? " rowsel" : "")} tabIndex={0} onClick={() => { setSelId(c.code); act.clear(); setRefund(null); }}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelId(c.code); } }} aria-label={"Open " + c.name}>
                   <td><div className="tname">{c.name}</div><div className="tsub">{c.code}</div></td><td>{c.owner}</td>
-                  <td><span className="chip soft">{c.status === "approved" ? "Live" : c.status === "paused" ? "Paused" : "Stopped"}</span></td><td className="r">{c.budget}</td></tr>
+                  <td><span className="chip soft">{c.status === "approved" ? "Approved — Not Active" : c.status === "paused" ? "Paused" : "Stopped"}</span></td><td className="r">{c.budget}</td></tr>
               ))}</tbody>
             </table>
           </div>

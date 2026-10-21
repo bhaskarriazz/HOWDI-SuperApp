@@ -66,7 +66,7 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
       const rows = (await pool.query(`SELECT * FROM howdi_boost_requests WHERE status=ANY($1) ORDER BY submitted_at DESC LIMIT 200`, [sts])).rows;
       const c = Object.fromEntries((await pool.query(`SELECT status, COUNT(*)::int n FROM howdi_boost_requests GROUP BY 1`)).rows.map((x) => [x.status, x.n]));
       const flagged = (await pool.query(`SELECT COUNT(*)::int n FROM howdi_boost_requests WHERE status='pending' AND cardinality(flags)>0`)).rows[0].n;
-      return sendJSON(res, 200, { status: "success", view, items: rows.map(boostDto), counts: { pending: c.pending || 0, flagged, changes: c.changes_requested || 0, live: c.approved || 0, paused: c.paused || 0, stopped: c.stopped || 0 } });
+      return sendJSON(res, 200, { status: "success", view, items: rows.map(boostDto), counts: { pending: c.pending || 0, flagged, changes: c.changes_requested || 0, approved: c.approved || 0, paused: c.paused || 0, stopped: c.stopped || 0 } });
     }
     const mm = p.match(/^\/api\/admin\/boosts\/(BST-\d{1,8})(?:\/(decide|state|events))?$/);
     if (!mm) return false;

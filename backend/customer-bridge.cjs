@@ -24,6 +24,8 @@ const AUTO_FLAGS = [
   ['Minors', /\b(kids?|child(ren)?|school|students?|under ?18|minors?)\b/i],
   ['Adult', /\b(adult|18\+|casino|betting|gambl)/i],
 ];
+const GOALS = ['reach', 'visits', 'msgs', 'store', 'followers'];
+const BANNED_TARGETING = /relig|caste|health|politic|party|hindu|muslim|christian|sikh|jain|disab|cancer|diabet|\bhiv\b|pregnan|sexual|lgbt/i;
 const BOOST_LABEL = { pending: 'In review', approved: 'Approved', changes_requested: 'Changes needed', rejected: 'Not approved', paused: 'Paused', stopped: 'Stopped' };
 const REPORT_LABEL = { open: 'In review', blocked: 'Blocked', dismissed: 'Reviewed — no action needed' };
 
@@ -94,7 +96,7 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
     const ev = (await pool.query(`SELECT at,action,to_status,reason FROM howdi_boost_events WHERE code=$1 ORDER BY id`, [r.code])).rows;
     return {
       code: r.code, type: r.boost_type, name: r.name, status: r.status, status_label: BOOST_LABEL[r.status] || r.status,
-      headline: r.creative && r.creative.headline || null, sub: r.creative && r.creative.sub || null,
+      headline: r.creative && r.creative.headline || null, sub: r.creative && r.creative.sub || null, target_type: r.creative && r.creative.target_type || r.boost_type, preferences: r.creative && r.creative.prefs || null,
       flags: r.flags, submitted_at: r.submitted_at, decided_at: r.decided_at,
       message_from_review: ['changes_requested', 'rejected'].includes(r.status) ? (r.decision_reason || null) : null,
       can_resubmit: r.status === 'changes_requested',
@@ -112,6 +114,23 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
     if (name.length < 3) return { error: ['INVALID_INPUT', 'Give the boost a name of at least 3 characters.'] };
     if (/https?:\/\/|www\./i.test(name + ' ' + headline + ' ' + sub)) return { error: ['LINKS_NOT_ALLOWED', 'Links are not allowed in boost text.'] };
     return { name, headline, sub };
+  }
+  // Optional audience/goal/duration preferences chosen in the wizard. Stored for the reviewer; they set no price and start nothing.
+  function readPrefs(raw) {
+    if (raw == null) return { value: null };
+    if (typeof raw !== 'object' || Array.isArray(raw)) return { error: ['INVALID_PREFERENCES', 'Audience settings are not valid.'] };
+    const list = (a, max, len) => (Array.isArray(a) ? a : []).map((x) => clean(x, len)).filter(Boolean).slice(0, max);
+    const out = {
+      goal: GOALS.includes(raw.goal) ? raw.goal : null,
+      days: [3, 7, 14].includes(Number(raw.days)) ? Number(raw.days) : null,
+      mode: raw.mode === 'auto' ? 'auto' : 'custom',
+      locations: list(raw.locations, 5, 30), interests: list(raw.interests, 8, 30),
+      radius_km: Math.min(50, Math.max(1, parseInt(raw.radius_km, 10) || 15)),
+      age_min: Math.min(65, Math.max(13, parseInt(raw.age_min, 10) || 18)), age_max: Math.min(65, Math.max(13, parseInt(raw.age_max, 10) || 45)),
+    };
+    if (out.age_min > out.age_max) return { error: ['INVALID_PREFERENCES', 'The minimum age is above the maximum age.'] };
+    if ([...out.interests, ...out.locations].some((x) => BANNED_TARGETING.test(x))) return { error: ['PROHIBITED_TARGETING', 'HOWDI never targets by religion, caste, health or politics.'] };
+    return { value: out };
   }
   const declared = (b) => (Array.isArray(b.declares) ? b.declares : []).filter((f) => FLAGS.includes(f));
 
@@ -154,8 +173,9 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
         if (active >= MAX_ACTIVE) { err(res, 429, 'TOO_MANY_OPEN', `You can have ${MAX_ACTIVE} requests in review at once.`); return true; }
         const today = (await pool.query(`SELECT COUNT(*)::int n FROM howdi_boost_requests WHERE submitted_by=$1 AND submitted_at>=$2`, [uid, dayStart()])).rows[0].n;
         if (today >= MAX_PER_DAY) { err(res, 429, 'DAILY_LIMIT', 'Daily request limit reached. Try again tomorrow.'); return true; }
+        const pf = readPrefs(b.preferences); if (pf.error) { err(res, 400, pf.error[0], pf.error[1]); return true; }
         const flags = derive(`${copy.name} ${copy.headline} ${copy.sub}`, declared(b));
-        const creative = { kicker: 'SPONSORED', headline: copy.headline, sub: copy.sub, target_type: type, target_label: tg.label };
+        const creative = { kicker: 'SPONSORED', headline: copy.headline, sub: copy.sub, target_type: type, target_label: tg.label, ...(pf.value ? { prefs: pf.value } : {}) };
         let row;
         try {
           row = (await pool.query(`INSERT INTO howdi_boost_requests(name,owner_label,owner_ref,boost_type,flags,creative,submitted_by,target_key) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8) RETURNING *`,

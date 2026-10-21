@@ -7,6 +7,7 @@
 // floating window, web search, sending a page to Shop/Learn/Connect/Work, site permissions.
 // No Shop write, payment action or provider call lives here. No network request is made by this module.
 import { useState } from "react";
+import { ReportLinkSheet } from "../bridge/BridgeParts.jsx";
 import { ZI, ZBtn, ZNote, ZPill, ZToggle, ZChips } from "../../ZenKit.jsx";
 import { Page, Head, lsGet, lsSet } from "../../home/homeShared.jsx";
 import { SV_KEY, EMPTY, classify, titleOf, addHistory, openTab, closeTab, saveLink, newCollection, sanitise, isPrivateHost } from "./svLogic.mjs";
@@ -115,8 +116,8 @@ export function SV08({ go, back, say }) {
 }
 
 // SV09 Unsafe -----------------------------------------------------------------------------------------------------------
-export function SV09({ back, say, params }) {
-  const c = classify(params?.url);
+export function SV09({ back, say, params, ctx }) {
+  const c = classify(params?.url); const [reporting, setReporting] = useState(false);
   return (
     <Page id="SV09" bare>
       <Bar c={c} tabs={load().tabs.length} back={back} />
@@ -124,7 +125,8 @@ export function SV09({ back, say, params }) {
       <div className="zk-card zk-list zv-grp">{c.reasons.map((r) => <div key={r.title} className="zk-row"><span className="zk-ric tile">{IC[r.icon] || ZI.alert}</span><span className="zk-rt"><b>{r.title}</b><small>{r.sub}</small></span></div>)}</div>
       <p className="sv-meta">{ZI.shield} These are on-device checks. A page that passes them can still be unsafe.</p>
       <ZBtn onClick={back}>Go back to safety</ZBtn>
-      <ZBtn kind="sec" className="off" data-soon="1" aria-disabled="true" onClick={() => say?.("Reporting a link isn't available yet.")}>Report this link</ZBtn>
+      <ZBtn kind="sec" onClick={() => setReporting(true)}>Report this link</ZBtn>
+      {reporting && <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />}
     </Page>
   );
 }

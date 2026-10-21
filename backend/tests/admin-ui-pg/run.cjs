@@ -64,11 +64,11 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       t(tag+'no fixture/preview wording or fixture credentials',!/synthetic|fixture|r\.kumar|Preview — /i.test(await body()));
       if(process.env.DBG){const tk=await page.evaluate(()=>sessionStorage.getItem('howdi-admin-session-v1'));for(const pp of ['/api/admin/v8/roles/applications?status=submitted','/api/shop/v162d/admin/queues','/api/v1/vibes/admin/commerce/campaign-dashboard']){const x=await api('GET',pp,{tok:tk});console.log('DBG',pp,x.status,x.text.slice(0,200));}}
       // overview: live figures, honest dashes
-      await page.waitForFunction(()=>['Role applications','Open disputes','Campaigns live'].every((l)=>{const e=document.querySelector(`[data-testid="card-${l}"] .v`);return e&&e.textContent!=='…';}),null,{timeout:15000});
+      await page.waitForFunction(()=>['Role applications','Open disputes','Approved — Not Active'].every((l)=>{const e=document.querySelector(`[data-testid="card-${l}"] .v`);return e&&e.textContent!=='…';}),null,{timeout:15000});
       const card=async(l)=>(await page.textContent(`[data-testid="card-${l}"]`));
       t(tag+'overview: role applications count is live ('+(W===1280?1:0)+')',new RegExp('^'+(W===1280?1:0)).test(await card('Role applications')),await card('Role applications'));
       t(tag+'overview: open disputes = 1 (live)',/^1/.test(await card('Open disputes')),await card('Open disputes'));
-      t(tag+'overview: campaigns live = 1 (live)',/^1/.test(await card('Campaigns live')),await card('Campaigns live'));
+      t(tag+'overview: approved boosts (not active) = 1 (live)',/^1/.test(await card('Approved — Not Active')),await card('Approved — Not Active'));
       t(tag+'overview: boost pending = 1, safety reports = 1, plans = 6 (live)',new RegExp('^'+(W===1280?1:0)).test(await card('Boost approvals pending'))&&new RegExp('^'+(W===1280?1:0)).test(await card('Safety reports open'))&&/^6/.test(await card('Subscription plans')),[await card('Boost approvals pending'),await card('Safety reports open'),await card('Subscription plans')]);
       if(W===1280){
       // Boost approvals: flagged approve needs a reason; real decision

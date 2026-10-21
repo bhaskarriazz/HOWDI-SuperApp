@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZInput, ZField } from "../ZenKit.jsx";
 import { Scr, Loading, ErrorBox, Empty, SignIn, firstName, PREVIEW_MSG } from "./common.jsx";
+import { PlanComparison } from "./bridge/BridgeParts.jsx";
 
 const TBD = "Price to be announced";
 const FEATS = [[ZI.doc, "Theme packs", "Midnight, Sky, Paper"], [ZI.heart, "Custom accent", "Pick your shade of blue"], [ZI.settings, "Icon styles", "Line or Soft icons"], [ZI.home, "Dock appearance", "Classic or Glass-light"]];
@@ -25,7 +26,7 @@ const PLANS = {
   creators: ["Creator", ["Benefits to be announced", "For people with a Creator workspace"]],
   business: ["Business OS", ["Benefits to be announced", "For sellers on HOWDI Shop"]],
 };
-export function P02({ back, go, say }) {
+export function P02({ back, go, say, ctx }) {
   const [tab, setTab] = useState("me"); const [name, feats] = PLANS[tab];
   return (
     <Scr id="P02" title="Compare plans" onBack={back}>
@@ -34,6 +35,8 @@ export function P02({ back, go, say }) {
         <div className="zsp-plan1"><span className="zk-pill" style={{ alignSelf: "flex-start" }}>Current</span><h3>Free</h3><span className="p">₹0, always</span><ul>{["Light, dark & System", "High-contrast", "Official HOWDI Blue"].map((x) => <li key={x}>{ZI.check}{x}</li>)}</ul></div>
         <div className="zsp-plan1 sel"><span className="zk-pill" style={{ alignSelf: "flex-start", background: "var(--z-cobalt)", color: "#fff" }}>Selected</span><h3>{name}</h3><span className="p">{TBD}</span><ul>{feats.map((x) => <li key={x}>{ZI.check}{x}</li>)}</ul></div>
       </div>
+      <h2 className="zsp-h2">Feature comparison</h2>
+      <PlanComparison ctx={ctx} />
       <div className="zk-sec-h"><h2 className="zsp-h2">Also planned</h2><small className="zsp-muted">Organisation · {TBD}</small></div>
       <div className="zk-card zk-list zsp-also">{[["Creator", "For people with a Creator workspace"], ["Business OS", "For sellers on HOWDI Shop"], ["Professional", "Eligibility to be confirmed"]].map(([t, s]) =>
         <div className="zk-row" key={t}><div className="top"><b>{t}</b><b style={{ fontSize: 13 }}>{TBD}</b></div><small>Benefits to be announced</small><small>{s}</small></div>)}</div>

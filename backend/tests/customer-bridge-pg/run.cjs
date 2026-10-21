@@ -57,6 +57,9 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await cust('POST','/api/v8/boost/requests',A,{type:'Profile',name:'Visit now',headline:'see https://evil.example'});t('links in copy refused',r.status===400&&code(r)==='LINKS_NOT_ALLOWED',r.text.slice(0,100));
     r=await cust('POST','/api/v8/boost/requests',A,{type:'Post',name:'Boost my post'});t('post boost needs a target',r.status===400&&code(r)==='TARGET_REQUIRED',r.text.slice(0,100));
     r=await cust('POST','/api/v8/boost/requests',A,{type:'Post',name:'Boost my post',target:String(postB)});t("cannot boost someone else's post (404, indistinguishable)",r.status===404,r.status);
+    r=await cust('POST','/api/v8/boost/requests',A,{type:'Profile',name:'Audience test',preferences:{interests:['Hindu festivals']}});t('targeting by religion refused',r.status===400&&code(r)==='PROHIBITED_TARGETING',r.text.slice(0,100));
+    r=await cust('POST','/api/v8/boost/requests',A,{type:'Profile',name:'Audience test',preferences:{age_min:50,age_max:20}});t('inverted age range refused',r.status===400&&code(r)==='INVALID_PREFERENCES',r.text.slice(0,100));
+    r=await cust('POST','/api/v8/boost/requests',A,{type:'Profile',name:'Audience test',preferences:'everyone'});t('non-object preferences refused',r.status===400&&code(r)==='INVALID_PREFERENCES',r.text.slice(0,100));
     r=await cust('POST','/api/v8/boost/requests',A,{type:'Vibe',name:'Boost my vibe',target:'VB-A2'});t('draft vibe not eligible',r.status===403||r.status===400,r.status);
     r=await cust('POST','/api/v8/boost/requests',A,{type:'Store',name:'Boost my store'});t('no store → not eligible (403)',r.status===403&&code(r)==='NOT_ELIGIBLE',r.text.slice(0,100));
     r=await cust('POST','/api/v8/boost/requests',C,{type:'Profile',name:'Boost profile'});t('no Connect profile → not eligible',r.status===403,r.status);

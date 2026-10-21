@@ -25,7 +25,7 @@ export default function Dashboard({ grants }) {
       <PageHead kicker="ADMIN · OVERVIEW" title="Overview" />
       <div className="cardsgrid">
         <Card label="Boost approvals pending" grants={grants} need="boost.read" st={boost} pick={(d) => d.counts.pending} />
-        <Card label="Campaigns live" grants={grants} need="boost.read" st={boost} pick={(d) => d.counts.live} />
+        <Card label="Approved — Not Active" grants={grants} need="boost.read" st={boost} pick={(d) => d.counts.approved} />
         <Card label="Open disputes" grants={grants} need="finance.read" st={disp} pick={(d) => (d.disputes || []).length} />
         <Card label="Role applications" grants={grants} need="roles.review" st={r} pick={(d) => (d.counts && d.counts.submitted) || 0} />
         <Card label="Safety reports open" grants={grants} need="safety.read" st={safe} pick={(d) => d.reports.length} />

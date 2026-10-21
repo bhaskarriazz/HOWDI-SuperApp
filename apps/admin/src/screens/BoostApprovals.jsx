@@ -52,6 +52,7 @@ export default function BoostApprovals() {
                 <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--ink-2)", fontWeight: 700 }}>{(sel.creative && sel.creative.kicker) || "SPONSORED"}</div>
                 <div style={{ fontWeight: 700, fontSize: 15, margin: "3px 0" }}>{(sel.creative && sel.creative.headline) || sel.name}</div>
                 {sel.creative && sel.creative.sub && <div className="tsub">{sel.creative.sub}</div>}
+                {sel.creative && sel.creative.prefs && <div className="tsub" style={{ marginTop: 6 }}>Audience: {sel.creative.prefs.mode === "auto" ? "Automatic" : [sel.creative.prefs.locations.join(", ") || "Nearby", `${sel.creative.prefs.radius_km} km`, `ages ${sel.creative.prefs.age_min}–${sel.creative.prefs.age_max}`].join(" · ")}{sel.creative.prefs.days ? ` · ${sel.creative.prefs.days} days` : ""}</div>}
               </div>
               <label className="fieldlbl" htmlFor="boost-reason">Reason (required to reject, ask for changes, or approve a flagged request)</label>
               <input id="boost-reason" className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Support or remove the claim." />

@@ -66,6 +66,7 @@
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
     let adminServicesInst = null;
+    let customerBridgeInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -2388,6 +2389,7 @@
 
         if (adminStaffInst) await adminStaffInst.ensureSchema(); // ADM-SEC-002 staff identity tables + session columns
         if (adminServicesInst) await adminServicesInst.ensureSchema(); // Boost / Subscriptions / SmartView admin services
+        if (customerBridgeInst) await customerBridgeInst.ensureSchema(); // Batch 6 customer submission columns/indexes (after the admin tables)
         console.log("✅ HOWDI Security Foundation ready");
 
         // =====================================================
@@ -21455,6 +21457,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const ridesSandboxEnabled = () => ridesSandboxOn;
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
+    customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
     async function ensureRidesV8PreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
@@ -21658,6 +21661,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           try {
             if (await sparkGateway.handle(req, res, url)) return;
+            if (await customerBridgeInst.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Spark gateway]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });

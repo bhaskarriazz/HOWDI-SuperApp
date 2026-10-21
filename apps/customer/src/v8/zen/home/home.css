@@ -92,6 +92,6 @@
 .zh .zh-spaces{display:flex;flex-wrap:wrap;gap:8px}
 @media (min-width:768px){.zh .zh-wide{display:flex;flex-direction:column;gap:inherit;min-width:0}}
 @media (min-width:1280px){
-  .zk-in.zh-home{max-width:1180px;margin-left:0;padding-left:32px;padding-right:32px}
+  .zk-in.zh-home{max-width:1120px}
   .zh .zh-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start}
 }

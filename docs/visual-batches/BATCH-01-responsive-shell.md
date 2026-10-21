@@ -1,3 +1,5 @@
+> **SUPERSEDED in part by FOUNDER-NAV-FREEZE-001 (12:18 IST):** the sidebar rail, tablet header-search change and desktop Ask HOWDI chip described below were REVERTED. Only content-area adaptation (G01 2-column panels) remains.
+
 # Batch 1 — Desktop/tablet responsive shell (recorded BEFORE implementation)
 Founder authority: 21 Oct 2026 11:52 IST "Correct desktop/tablet responsiveness according to approved proofs while preserving approved mobile navigation." This resolves the 6 Oct "dock at every width" vs desktop-sidebar conflict in favour of the approved desktop proofs at desktop width; the mobile/tablet dock is unchanged.
 

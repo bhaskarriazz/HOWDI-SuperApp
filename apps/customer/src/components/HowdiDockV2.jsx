@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './HowdiDockV2.css';
 import HowdiIcon from './HowdiIcon.jsx';
-import HowdiSideRail from './HowdiSideRail.jsx';
 import {
   DESTINATIONS,
   DEFAULT_DOCK_ITEMS,
@@ -97,9 +96,6 @@ export default function HowdiDockV2() {
     if (!requestHowdiDestination(key)) flash(`${DESTINATIONS[key].label} isn’t available on HOWDI yet.`);
   };
 
-  // Desktop rail (≥1280px, approved X01/X02): same bridge as the dock, no navigation logic of its own.
-  const railGo = (key) => { if (!requestHowdiDestination(key)) flash(`${DESTINATIONS[key]?.label || 'That part of HOWDI'} isn’t available on HOWDI yet.`); };
-
   const sparkGo = (key) => {
     setSparkOpen(false);
     if (!requestHowdiDestination(key)) flash('That part of HOWDI isn’t available yet.');
@@ -163,7 +159,6 @@ export default function HowdiDockV2() {
       {notice && <div className="howdi-dock-v2-notice" role="status">{notice}</div>}
 
       {dockNav}
-      <HowdiSideRail onNavigate={railGo} onSpark={() => { setEditing(false); setSparkOpen(true); }} />
 
       {editing && (
         <div className="howdi-dock-v2-backdrop" role="presentation" onMouseDown={(event) => {

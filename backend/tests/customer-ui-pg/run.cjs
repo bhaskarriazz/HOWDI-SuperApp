@@ -44,7 +44,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const {chromium}=await import(PLAY);const browser=await chromium.launch({args:['--no-sandbox']});
     const code=(r)=>r.json&&r.json.code;
     let n=0;const mkU=async(name)=>{n++;const tag=crypto.randomBytes(3).toString('hex');const hid='HWD-'+tag.toUpperCase()+n;const u=(await pool.query(`INSERT INTO users(full_name,email,phone,password_hash,howdi_id,master_id,identity_uuid) VALUES($1,$2,$3,'x',$4,$5,gen_random_uuid()) RETURNING id`,[name,'ui'+n+tag+'@example.test','9'+String(Math.floor(Math.random()*1e9)).padStart(9,'0'),hid,'MST-'+hid])).rows[0];const tok='tok-'+tag+crypto.randomBytes(5).toString('hex');await pool.query(`INSERT INTO user_sessions(id,user_id,session_token,is_active,created_at,last_seen_at) VALUES(gen_random_uuid(),$1,$2,TRUE,NOW(),NOW())`,[u.id,tok]);return {id:Number(u.id),tok,name};};
-    const REAL=/^\/api\/(v8\/(boost|smartview|subscriptions)\b|v1\/vibes\/mine$|notifications\/preferences\/me$|preferences\/me$)/;
+    const REAL=/^\/api\/(v8\/(boost|smartview|subscriptions)\b|v1\/vibes\/mine$|notifications\/preferences\/me$|preferences\/me$|v8\/safety\b)/;
     async function open(width,U,{block}={}){
       const cx=await browser.newContext({viewport:{width,height:900}});const page=await cx.newPage();const errs=[];page.on('pageerror',(e)=>errs.push(e.message));
       await page.addInitScript(([u,tok])=>{try{localStorage.setItem('howdiIntroSeen','1');if(u&&!sessionStorage.getItem('s')){localStorage.setItem('howdiUser',JSON.stringify(u));localStorage.setItem('howdiSessionToken',tok);sessionStorage.setItem('s','1');}}catch{}},[U?{full_name:U.name,public_username:'u'+U.id,id:U.id}:null,U?U.tok:'']);
@@ -217,6 +217,40 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         t(tag+'account language survives a cleared device',await on(page,'X22').getByLabel('You read in').inputValue()==='hi');
         t(tag+'X22 fits the screen',await noScroll(page));
         t(tag+'no page errors (X22)',errs.length===0,errs.slice(0,2));
+        await cx.close(); }
+      // ---- Blocked & muted X07 + Report X11: account-level, session identity
+      { const S1=await mkU('Sana Safety'+W),S2=await mkU('Tara Target'+W);
+        const hs2='tara_'+W+'_'+crypto.randomBytes(2).toString('hex');
+        await pool.query(`INSERT INTO howdi_connect_profiles(user_id,public_username) VALUES($1,$2)`,[S2.id,hs2]);
+        const {cx,page,errs}=await open(W,S1);
+        await deep(page,'X07','zenmod=home&zen=X07');
+        await page.waitForFunction(()=>/saved to your account/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        t(tag+'X07: banner says blocked people are saved to the account',/Blocked people are saved to your account/.test(await page.locator('body').innerText()));
+        await on(page,'X07').getByLabel('Username').fill('@'+hs2);await on(page,'X07').getByRole('button',{name:'Block',exact:true}).click();
+        await page.waitForFunction((h)=>document.body.innerText.includes('@'+h),hs2,{timeout:10000}).catch(()=>{});
+        t(tag+'blocking by username is stored on the account',(await pool.query('SELECT COUNT(*)::int c FROM howdi_connect_profile_blocks WHERE blocker_user_id=$1 AND blocked_user_id=$2',[S1.id,S2.id])).rows[0].c===1);
+        t(tag+'list shows the @handle and display name, no numbers/ids',new RegExp('@'+hs2).test(await txt(page,'X07'))&&/Tara Target/.test(await txt(page,'X07'))&&!new RegExp('\\b'+S2.id+'\\b').test((await on(page,'X07').locator('.zk-list').first().innerText()).replace('@'+hs2,'').replace('Tara Target'+W,'')));
+        await page.evaluate(()=>{try{for(const k of Object.keys(localStorage))if(k!=='howdiSessionToken'&&k!=='howdiUser'&&k!=='howdiIntroSeen')localStorage.removeItem(k);}catch(e){}});
+        await page.reload();await page.waitForFunction(()=>document.body.innerText.length>20,null,{timeout:20000}).catch(()=>{});await deep(page,'X07','zenmod=home&zen=X07');
+        await page.waitForFunction((h)=>document.body.innerText.includes('@'+h),hs2,{timeout:10000}).catch(()=>{});
+        t(tag+'account block survives a cleared device',new RegExp('@'+hs2).test(await txt(page,'X07')));
+        await on(page,'X07').getByRole('tab',{name:'Muted'}).click();
+        t(tag+'Muted tab is honest: device only',/Muting is saved on this device only/.test(await page.locator('body').innerText()));
+        await on(page,'X07').getByRole('tab',{name:'Blocked'}).click();
+        await on(page,'X07').getByRole('button',{name:/Unblock|Remove/}).first().click();
+        await page.waitForFunction(()=>/unblocked/.test(document.body.innerText)||/haven.t blocked anyone/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        t(tag+'unblock removes it from the account',(await pool.query('SELECT COUNT(*)::int c FROM howdi_connect_profile_blocks WHERE blocker_user_id=$1',[S1.id])).rows[0].c===0);
+        // report from a profile (handle comes with the screen entry)
+        await deep(page,'X11','zenmod=home&zen=X11?user='+hs2);
+        t(tag+'X11: no "not connected" banner when it knows who is reported',!/Reports aren.t connected yet/.test(await page.locator('body').innerText()));
+        await on(page,'X11').getByRole('radio',{name:'Scam or fake'}).click();await on(page,'X11').locator('textarea').fill('Asked me to pay first');await on(page,'X11').locator('label.zk-check').click();await on(page,'X11').getByRole('button',{name:'Send report'}).click();
+        await page.waitForFunction(()=>/review this profile/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        const qq=(await pool.query(`SELECT reporter_user_id,entity_id,reason FROM howdi_connect_trust_moderation_queue WHERE entity_id=$1`,[hs2.toLowerCase()])).rows;
+        t(tag+'report stored: reporter = signed-in user, by handle, reason code',qq.length===1&&Number(qq[0].reporter_user_id)===S1.id&&qq[0].reason==='SCAM',qq);
+        t(tag+'"also block" blocked them on the account',(await pool.query('SELECT COUNT(*)::int c FROM howdi_connect_profile_blocks WHERE blocker_user_id=$1 AND blocked_user_id=$2',[S1.id,S2.id])).rows[0].c===1);
+        t(tag+'confirmation shown, no ids',/review this profile/.test(await page.locator('body').innerText()));
+        t(tag+'X07/X11 fit the screen',await noScroll(page));
+        t(tag+'no page errors (X07/X11)',errs.length===0,errs.slice(0,2));
         await cx.close(); }
       // ---- Boost: withdraw a pending request from the status screen
       { const Z=await mkU('Esha Withdraw'+W);

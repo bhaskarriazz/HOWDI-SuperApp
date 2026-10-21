@@ -67,6 +67,7 @@
     let adminStaffInst = null;
     let adminServicesInst = null;
     let customerBridgeInst = null;
+    let customerSafetyInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -21457,6 +21458,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const ridesSandboxEnabled = () => ridesSandboxOn;
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
+    customerSafetyInst = require("./customer-safety.cjs").createCustomerSafety({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
     async function ensureRidesV8PreviewSchema() {
@@ -21662,6 +21664,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           try {
             if (await sparkGateway.handle(req, res, url)) return;
             if (await customerBridgeInst.handle(req, res, url)) return;
+            if (await customerSafetyInst.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Spark gateway]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
@@ -49399,8 +49402,21 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/trust-moderation/report"){
-              const body=await getBody(req),uid=Number(body.userId),target=Number(body.targetUserId)||null;
+              /* SAFETY HARDENING: the reporter is the signed-in session, never a client-supplied userId. Entity/reason are shape-checked,
+                 a repeat open report from the same person on the same item is not queued twice, and reports are capped per day. */
+              const sessionUser=await getSessionUserFromRequest(req);
+              if(!sessionUser)return sendJSON(res,401,{status:"error",code:"SIGN_IN_REQUIRED",message:"Please sign in to send a report."});
+              const body=await getBody(req),uid=Number(sessionUser.id),target=Number(body.targetUserId)||null;
+              const shapeOk=(v,re)=>re.test(String(v==null?"":v).toUpperCase());
+              if(!shapeOk(body.entityType||"PROFILE",/^[A-Z][A-Z0-9_]{1,29}$/)||!clean(body.entityId||"")||!shapeOk(body.reason||"OTHER",/^[A-Z][A-Z0-9_ ]{1,79}$/))return sendJSON(res,400,{status:"error",code:"INVALID_REPORT",message:"Tell us what you are reporting and why."});
               if(target&&(target===uid||!(await pool.query(`SELECT 1 FROM users WHERE id=$1`,[target])).rows[0]))return sendJSON(res,404,{status:"error",message:"Member not found"});
+              {
+                const et=clean(body.entityType||"PROFILE").toUpperCase().slice(0,30),eid=clean(body.entityId||"").slice(0,80);
+                const dup=(await pool.query(`SELECT id,entity_type,entity_id,reason,created_at FROM howdi_connect_trust_moderation_queue WHERE reporter_user_id=$1 AND entity_type=$2 AND entity_id=$3 AND status='OPEN' LIMIT 1`,[uid,et,eid])).rows[0];
+                if(dup)return sendJSON(res,200,{status:"success",already_reported:true,report:dup});
+                const today=Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_connect_trust_moderation_queue WHERE reporter_user_id=$1 AND created_at>NOW()-INTERVAL '24 hours'`,[uid])).rows[0].c);
+                if(today>=20)return sendJSON(res,429,{status:"error",code:"DAILY_LIMIT",message:"You have sent a lot of reports today. Please try again tomorrow."});
+              }
               const trust=Number((await pool.query(`SELECT COALESCE(SUM(points),0)::int p FROM howdi_connect_trust_events WHERE user_id=$1`,[uid])).rows[0]?.p||0);
               const row=(await pool.query(`INSERT INTO howdi_connect_trust_moderation_queue(reporter_user_id,target_user_id,entity_type,entity_id,reason,details,trust_weight) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,entity_type,entity_id,reason,created_at`,[uid,target,clean(body.entityType||"PROFILE").toUpperCase().slice(0,30),clean(body.entityId||"").slice(0,80),clean(body.reason||"OTHER").toUpperCase().slice(0,80),clean(body.details||"").slice(0,1200),trust])).rows[0];
               return sendJSON(res,201,{status:"success",report:row});

@@ -9,6 +9,7 @@ import { AUTO_PRESETS, DEFAULTS, loadPrefs, setPref } from "../../../howdiNewPre
 import { Page, Head } from "./homeShared.jsx";
 import { Bar, BusyButton, SaveState, Spin } from "./WaitKit.jsx";
 import { fromAccount, toAccount } from "./notifSync.mjs";
+import { safetyApi, describeError, REPORT_REASONS, validHandle, cleanHandle } from "./safetyClient.mjs";
 import pkg from "../../../../package.json";
 import ribbon from "../../../assets/howdi-ribbon.png";
 import "./home-more.css";
@@ -249,22 +250,32 @@ export function X06({ back }) {
 }
 
 // ---------------------------------------------------------------- X07 Blocked & muted (device-local list until account-level routes exist)
-export function X07({ back, say }) {
+export function X07({ back, say, ctx }) {
   const [tab, setTab] = useState("blocked"); const [pr, setPr] = useState(loadPrefs); const [h, setH] = useState("");
-  const list = pr[tab]; const clean = h.trim().replace(/^@/, "");
-  const add = () => { if (!clean) return; if (list.includes(clean)) return say("Already on the list"); setPr(setPref(tab, [...list, clean])); setH(""); say(tab === "blocked" ? `Blocked @${clean} on this device` : `Muted @${clean} on this device`); };
-  const remove = (x) => { setPr(setPref(tab, list.filter((y) => y !== x))); say(`@${x} removed`); };
+  const signed = Boolean(ctx?.user && ctx?.api); const acct = signed && tab === "blocked"; // blocked = account list when signed in; muted stays on the device (nothing enforces a mute yet)
+  const [bl, setBl] = useState({ status: signed ? "loading" : "local", items: [] }); const [busy, setBusy] = useState(false);
+  const load = () => { if (!signed) return; ctx.api("/api/v8/safety/blocks").then((d) => setBl({ status: "ok", items: Array.isArray(d?.blocks) ? d.blocks : [] })).catch((e) => setBl({ status: describeError(e).kind === "signin" ? "signin" : "error", items: [] })); };
+  useEffect(() => { load(); }, [signed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const local = pr[tab]; const clean = cleanHandle(h);
+  const list = acct ? bl.items.map((b) => b.handle) : local;
+  const nameOf = (x) => (acct ? (bl.items.find((b) => b.handle === x) || {}).name : null);
+  const add = async () => { if (!clean) return;
+    if (acct && bl.status === "ok") { if (!validHandle(clean)) return say("Enter a username like @name"); if (list.some((x) => x.toLowerCase() === clean.toLowerCase())) return say("Already on the list");
+      setBusy(true); try { await safetyApi(ctx.api).block(clean); say(`Blocked @${clean}`); setH(""); load(); } catch (e) { say(describeError(e).message); } finally { setBusy(false); } return; }
+    if (local.includes(clean)) return say("Already on the list"); setPr(setPref(tab, [...local, clean])); setH(""); say(tab === "blocked" ? `Blocked @${clean} on this device` : `Muted @${clean} on this device`); };
+  const remove = async (x) => { if (acct && bl.status === "ok") { setBusy(true); try { await safetyApi(ctx.api).unblock(x); say(`@${x} unblocked`); load(); } catch (e) { say(describeError(e).message); } finally { setBusy(false); } return; }
+    setPr(setPref(tab, local.filter((y) => y !== x))); say(`@${x} removed`); };
   return (
     <Page id="X07" bare>
       <Head title="Blocked and muted" onBack={back} />
       <ZSeg items={[["blocked", "Blocked"], ["muted", "Muted"]]} value={tab} onChange={setTab} />
-      <ZPreviewBanner>Saved on this device only. Blocking and muting across your account needs a connected service, so other devices and the other person's side are not affected yet.</ZPreviewBanner>
+      <ZPreviewBanner>{acct && bl.status === "ok" ? "Blocked people are saved to your account, so this follows you to your other devices. They are not told." : acct && bl.status === "loading" ? "Loading your blocked list…" : tab === "muted" && signed ? "Muting is saved on this device only. HOWDI can't hide muted people across your account yet." : "Saved on this device only. Sign in to block people across your account."}</ZPreviewBanner>
       <p className="zm-sub" style={{ fontSize: 14 }}>{tab === "blocked" ? "Blocked people can't message you, follow you or see your posts. They are not told." : "Muted people stay connected to you but their posts and notifications are hidden from you."}</p>
       <form onSubmit={(e) => { e.preventDefault(); add(); }} style={{ display: "flex", gap: 8 }}>
         <ZInput aria-label="Username" placeholder="@username" value={h} onChange={(e) => setH(e.target.value)} style={{ flex: 1 }} />
-        <ZBtn full={false} type="submit" disabled={!clean} style={{ width: "auto", padding: "0 18px" }}>{tab === "blocked" ? "Block" : "Mute"}</ZBtn>
+        <ZBtn full={false} type="submit" disabled={!clean || busy || (acct && bl.status === "loading")} style={{ width: "auto", padding: "0 18px" }}>{tab === "blocked" ? "Block" : "Mute"}</ZBtn>
       </form>
-      {list.length ? <ZList>{list.map((x) => <ZRow key={x} avatar={x[0].toUpperCase()} title={`@${x}`} right={<button type="button" className="zk-btn sec" style={{ minHeight: 40, padding: "0 14px", width: "auto" }} onClick={() => remove(x)}>{tab === "blocked" ? "Unblock" : "Unmute"}</button>} />)}</ZList>
+      {acct && bl.status === "error" ? <ZNote kind="err" icon={ZI.alert}>Couldn't load your blocked list. Try again in a moment.</ZNote> : list.length ? <ZList>{list.map((x) => <ZRow key={x} avatar={x[0].toUpperCase()} title={`@${x}`} sub={nameOf(x) || undefined} right={<button type="button" className="zk-btn sec" style={{ minHeight: 40, padding: "0 14px", width: "auto" }} onClick={() => remove(x)}>{tab === "blocked" ? "Unblock" : "Unmute"}</button>} />)}</ZList>
         : <ZCard><b>{tab === "blocked" ? "You haven't blocked anyone." : "You haven't muted anyone."}</b><small className="zm-sub" style={{ display: "block", marginTop: 4 }}>Add a username above, or use the menu on a profile or post.</small></ZCard>}
     </Page>
   );
@@ -302,19 +313,31 @@ export function X09({ back, say }) {
 }
 
 // ---------------------------------------------------------------- X11 Report (collects locally, sends nothing)
-export function X11({ back, say, params }) {
+export function X11({ back, say, params, ctx }) {
   const [why, setWhy] = useState(""); const [more, setMore] = useState(""); const [block, setBlock] = useState(false);
   const what = params?.what || "post";
+  const hq = (() => { try { const m = /zen=X11\?([^#]*)$/.exec(window.location.hash || ""); return m ? Object.fromEntries(new URLSearchParams(m[1])) : {}; } catch { return {}; } })(); // review/test deep link, same convention as the other Zen screens
+  const who = cleanHandle(params?.user || params?.username || hq.user || ""); // set only when opened from a profile; nothing is guessed
+  const live = Boolean(ctx?.user && ctx?.api && validHandle(who));
+  const [state, setState] = useState({ status: "idle", message: "" }); // idle | sending | done | error
+  const send = async () => {
+    if (!live) { say("Not connected yet. Nothing was sent"); return; }
+    setState({ status: "sending", message: "" });
+    try { const r = await safetyApi(ctx.api).report({ username: who, reasonLabel: why, details: more, alsoBlock: block }); setState({ status: "done", message: r?.message || "Thanks. The HOWDI team will review this." }); }
+    catch (e) { setState({ status: "error", message: describeError(e).message }); }
+  };
   return (
     <Page id="X11" bare>
       <Head title="Report" onBack={back} />
-      <ZPreviewBanner>Reports aren't connected yet. Nothing is sent. Use Contact support in Help for anything urgent.</ZPreviewBanner>
+      {live ? null : <ZPreviewBanner>Reports aren't connected yet. Nothing is sent. Use Contact support in Help for anything urgent.</ZPreviewBanner>}
       <b style={{ fontSize: 15 }}>What's wrong with this {what}?</b>
       <div className="zk-card zk-list" role="radiogroup" aria-label="Reason">{["Scam or fake", "Harassment or hate", "Unsafe or illegal", "Wrong or misleading", "Something else"].map((r) => <button type="button" key={r} role="radio" aria-checked={why === r} className="zk-row radio" onClick={() => setWhy(r)}><span className="zk-dot" /><span className="zk-rt"><b>{r}</b></span></button>)}</div>
       <ZField label="Tell us more (optional)"><textarea className="zk-input zk-area" rows={3} placeholder="What happened?" value={more} onChange={(e) => setMore(e.target.value)} /></ZField>
-      <label className="zk-check"><input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} /><span className="zk-cb" /><span>Also block them on this device</span></label>
-      <ZBtn disabled={!why} onClick={() => say("Not connected yet. Nothing was sent")}>Send report</ZBtn>
-      <p className="zm-sub">Reports are private. When this is connected, we'll tell you what we decide.</p>
+      <label className="zk-check"><input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} /><span className="zk-cb" /><span>{live ? "Also block them" : "Also block them on this device"}</span></label>
+      {state.status === "done" ? <ZNote kind="shield" data-testid="X11-done">{state.message}</ZNote> : <>
+        {state.status === "error" && <ZNote kind="err" icon={ZI.alert} data-testid="X11-error">{state.message}</ZNote>}
+        <ZBtn disabled={!why || state.status === "sending"} onClick={send}>Send report</ZBtn></>}
+      <p className="zm-sub">{live ? "Reports are private. The person is not told who reported them." : "Reports are private. When this is connected, we'll tell you what we decide."}</p>
     </Page>
   );
 }

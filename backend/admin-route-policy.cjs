@@ -28,6 +28,8 @@ const RULES = [
   R(/^\/api\/admin\/boosts(\/|$)/, { kind: "action", action: "boost.review", readAction: "boost.read", staffOnly: true }),
   R(/^\/api\/admin\/subscriptions(\/|$)/, { kind: "action", action: "subscriptions.change.initiate", readAction: "subscriptions.read", staffOnly: true }),
   R(/^\/api\/admin\/smartview(\/|$)/, { kind: "action", action: "safety.manage", readAction: "safety.read", staffOnly: true }),
+  R(/^\/api\/admin\/moderation\/reports\/MOD-\d+\/assign$/, { kind: "action", action: "moderation.assign", readAction: "moderation.read", staffOnly: true }),
+  R(/^\/api\/admin\/moderation(\/|$)/, { kind: "action", action: "moderation.manage", readAction: "moderation.read", staffOnly: true }),
   // ---- non-money families -----------------------------------------------------------------------------------------------
   R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "org.admin", readAction: "org.admin" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),

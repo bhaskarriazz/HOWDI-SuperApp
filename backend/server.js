@@ -66,6 +66,7 @@
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
     let adminServicesInst = null;
+    let adminModerationInst = null;
     let customerBridgeInst = null;
     let customerSafetyInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
@@ -2389,6 +2390,7 @@
         await pool.query(`CREATE INDEX IF NOT EXISTS howdi_admin_security_audit_created_idx ON howdi_admin_security_audit(created_at DESC)`);
 
         if (adminStaffInst) await adminStaffInst.ensureSchema(); // ADM-SEC-002 staff identity tables + session columns
+        if (adminModerationInst) await adminModerationInst.ensureSchema();
         if (adminServicesInst) await adminServicesInst.ensureSchema(); // Boost / Subscriptions / SmartView admin services
         if (customerBridgeInst) await customerBridgeInst.ensureSchema(); // Batch 6 customer submission columns/indexes (after the admin tables)
         console.log("✅ HOWDI Security Foundation ready");
@@ -9707,6 +9709,7 @@
     const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
+    adminModerationInst=require("./admin-moderation.cjs").createAdminModeration({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x)});
     async function auditAdminSecurity(req,session,action,metadata={}){
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
@@ -21654,6 +21657,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)
           try {
             if (adminStaffInst && await adminStaffInst.handle(req, res, pathname, req.adminSession || null)) return;
+            if (adminModerationInst && req.adminSession && await adminModerationInst.handle(req, res, pathname, req.adminSession)) return;
             if (adminServicesInst && req.adminSession && await adminServicesInst.handle(req, res, pathname, req.adminSession)) return;
           } catch (e) {
             console.error("[Admin staff]", e && e.message);

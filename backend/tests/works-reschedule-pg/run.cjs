@@ -93,6 +93,26 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST',`/api/v8/works/bookings/${c2}/reschedule`,C.tok,{starts_at:istSlot(5,16)});
     await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '25 hours' WHERE work_order_id=$1 AND status='PENDING'`,[w2]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);
     r=await api('GET',`/api/v8/works/bookings/${c2}`,C.tok);t('unanswered request expires after 24h',!r.json.booking.reschedule.pending&&r.json.booking.reschedule.last.status==='expired',r.text.slice(0,200));
+    // ---- server-side enforcement at every transition (checked straight in the database, no screen read in between)
+    const pend=async(w)=>(await pool.query(`SELECT status,response_note FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id DESC LIMIT 1`,[w])).rows[0];
+    const bk=async(startsAt,wk,cu)=>{const w=await mkBooking(cu,wk,startsAt);const c=(await api('GET','/api/v8/works/bookings?tab=active',cu.tok)).json.items.map((x)=>x.public_key);return {w,codes:c};};
+    const Cx=await mk('Customer Three');const b3=await mkBooking(Cx,Wk2,istSlot(2,12));const cc=(await api('GET','/api/v8/works/bookings?tab=active',Cx.tok)).json.items[0].public_key;
+    r=await api('POST',`/api/v8/works/bookings/${cc}/reschedule`,Cx.tok,{starts_at:istSlot(3,13)});t('request ok (customer 3)',r.status===200,r.text.slice(0,100));
+    r=await api('POST',`/api/v8/works/bookings/${cc}/cancel`,Cx.tok,{});t('customer cancels the booking',r.status===200,r.text.slice(0,100));
+    let pr=await pend(b3);t('db: cancelling the booking ends the pending request immediately',pr&&pr.status==='CANCELLED'&&pr.response_note==='Booking changed',pr);
+    const Cy=await mk('Customer Four');const b4=await mkBooking(Cy,Wk2,istSlot(2,15));const cy=(await api('GET','/api/v8/works/bookings?tab=active',Cy.tok)).json.items[0].public_key;
+    r=await api('POST',`/api/v8/works/bookings/${cy}/reschedule`,Cy.tok,{starts_at:istSlot(3,16)});
+    r=await api('POST',`/api/v8/works/bookings/${cy}/worker-cancel`,Wk2.tok,{reason:'Emergency, sorry'});t('worker cancels the booking',r.status===200,r.text.slice(0,100));
+    pr=await pend(b4);t('db: worker cancel ends the pending request immediately',pr&&pr.status==='CANCELLED',pr);
+    const Cz=await mk('Customer Five');const b5=await mkBooking(Cz,Wk2,istSlot(2,17));const cz=(await api('GET','/api/v8/works/bookings?tab=active',Cz.tok)).json.items[0].public_key;
+    await api('POST',`/api/v8/works/bookings/${cz}/reschedule`,Cz.tok,{starts_at:istSlot(4,16)});
+    await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '25 hours' WHERE work_order_id=$1`,[b5]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);
+    r=await api('POST',`/api/v8/works/bookings/${cz}/reschedule/accept`,Wk2.tok,{});t('worker cannot accept a request older than 24h',r.status===409,r.text.slice(0,100));
+    pr=await pend(b5);t('db: stale request is expired, time unchanged',pr&&pr.status==='EXPIRED'&&new Date((await pool.query(`SELECT starts_at FROM howdi_v8_works_bookings WHERE work_order_id=$1`,[b5])).rows[0].starts_at).toISOString()===istSlot(2,17));
+    // too late
+    const Cv=await mk('Customer Seven');await mkBooking(Cv,Wk2,new Date(Date.now()+3600e3).toISOString());const cv=(await api('GET','/api/v8/works/bookings?tab=active',Cv.tok)).json.items[0].public_key;
+    r=await api('POST',`/api/v8/works/bookings/${cv}/reschedule`,Cv.tok,{starts_at:istSlot(3,9)});t('cannot reschedule a booking starting within 2 hours',r.status===409&&r.json.code==='TOO_LATE',r.text.slice(0,120));
+    t('booking time/payment still untouched on cancelled bookings',(await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_bookings WHERE pay_state<>'HELD' AND method='HPAY' AND state<>'CANCELLED'`)).rows[0].c===0);
     t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
   }catch(e){fail++;console.log('EXC',e);}
   srv.kill();await sleep(500);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();

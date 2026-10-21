@@ -137,6 +137,8 @@ function createWorksV8(deps) {
   async function setState(client, woid, state, extra = '', params = []) {
     await client.query(`UPDATE howdi_v8_works_bookings SET state=$2 ${extra} WHERE work_order_id=$1`, [woid, state, ...params]);
     await client.query(`UPDATE works_work_orders SET status=$2, updated_at=NOW() WHERE id=$1`, [woid, LEGACY_STATUS[state]]);
+    // any state other than CONFIRMED ends a waiting reschedule request in the same transaction (not on the next screen refresh)
+    if (state !== 'CONFIRMED') await client.query(`UPDATE howdi_v8_works_reschedules SET status='CANCELLED', responded_at=NOW(), response_note='Booking changed' WHERE work_order_id=$1 AND status='PENDING'`, [woid]);
   }
   async function refund(client, b, why) {
     if (b.method !== 'HPAY' || b.pay_state !== 'HELD') return null;
@@ -199,6 +201,7 @@ function createWorksV8(deps) {
   }
   const RESCHED_MAX = 3;
   async function reschedDto(b, role) {
+    await settleReschedule(b);
     const rows = (await pool.query(`SELECT status, original_starts_at, requested_starts_at, reason, created_at, responded_at, response_note FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id DESC LIMIT 5`, [b.work_order_id])).rows;
     const count = Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_reschedules WHERE work_order_id=$1`, [b.work_order_id])).rows[0].c);
     const d = (r) => ({ status: r.status.toLowerCase(), original_starts_at: iso(r.original_starts_at), requested_starts_at: iso(r.requested_starts_at), reason: r.reason || null, requested_at: iso(r.created_at), responded_at: r.responded_at ? iso(r.responded_at) : null, response_note: r.response_note || null });
@@ -533,6 +536,7 @@ function createWorksV8(deps) {
       const at = new Date(String(body.starts_at || '')); const atIso = Number.isFinite(at.getTime()) ? at.toISOString() : '';
       if (!atIso) { fail(res, 400, 'VALIDATION', 'Choose a new time.'); return true; }
       if (atIso === new Date(b.starts_at).toISOString()) { fail(res, 400, 'SAME_TIME', 'That is already your booking time.'); return true; }
+      if (new Date(b.starts_at).getTime() < Date.now() + 2 * 3600e3) { fail(res, 409, 'TOO_LATE', 'This booking is too close to move. Contact the worker in chat or cancel it.'); return true; }
       const sl = await slotsFor(Number(b.worker_id), 14); const slot = sl.days.flatMap((d) => d.slots).find((x) => x.starts_at === atIso);
       if (!slot || slot.state === 'past') { fail(res, 409, 'SLOT_TAKEN', 'That time isn’t available. Choose another slot.'); return true; }
       const counts = Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_reschedules WHERE work_order_id=$1`, [woid])).rows[0].c);
@@ -568,7 +572,8 @@ function createWorksV8(deps) {
         await client.query(`SELECT id FROM works_workers WHERE id=$1 FOR UPDATE`, [b.worker_id]);
         const row = (await client.query(`SELECT * FROM howdi_v8_works_bookings WHERE work_order_id=$1 FOR UPDATE`, [woid])).rows[0];
         const rq = (await client.query(`SELECT * FROM howdi_v8_works_reschedules WHERE work_order_id=$1 AND status='PENDING' FOR UPDATE`, [woid])).rows[0];
-        if (!rq || row.state !== 'CONFIRMED') outcome = 'none';
+        if (rq && (row.state !== 'CONFIRMED' || new Date(rq.created_at).getTime() < Date.now() - 24 * 3600e3 || new Date(rq.original_starts_at).getTime() < Date.now() + 2 * 3600e3)) { await client.query(`UPDATE howdi_v8_works_reschedules SET status=$2, responded_at=NOW(), response_note=$3 WHERE id=$1`, [rq.id, row.state === 'CONFIRMED' ? 'EXPIRED' : 'CANCELLED', row.state === 'CONFIRMED' ? 'No reply in time' : 'Booking changed']); outcome = 'none'; }
+        else if (!rq || row.state !== 'CONFIRMED') outcome = 'none';
         else if (!accept) { await client.query(`UPDATE howdi_v8_works_reschedules SET status='DECLINED', responded_at=NOW(), response_note=$2 WHERE id=$1`, [rq.id, note || null]); outcome = 'declined'; }
         else {
           const clash = (await client.query(`SELECT 1 FROM howdi_v8_works_bookings WHERE worker_id=$1 AND work_order_id<>$3 AND state IN ('REQUESTED','ACCEPTED','CONFIRMED','EN_ROUTE','ARRIVED','IN_PROGRESS') AND ABS(EXTRACT(EPOCH FROM (starts_at-$2::timestamptz)))<3600`, [b.worker_id, rq.requested_starts_at, woid])).rowCount;

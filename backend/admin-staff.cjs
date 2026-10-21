@@ -56,7 +56,19 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await pool.query(`ALTER TABLE howdi_admin_sessions ADD COLUMN IF NOT EXISTS auth_method VARCHAR(10) NOT NULL DEFAULT 'shared'`);
     await pool.query(`ALTER TABLE howdi_admin_sessions ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ`);
     await pool.query(`ALTER TABLE howdi_admin_security_audit ADD COLUMN IF NOT EXISTS staff_id BIGINT`).catch(() => {});
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff_recovery_codes (id BIGSERIAL PRIMARY KEY, staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), code_hash VARCHAR(64) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), used_at TIMESTAMPTZ)`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_staff_recovery_hash_uidx ON howdi_staff_recovery_codes(code_hash)`);
     await authz.ensureSchema();
+  }
+  // Recovery codes: 8 per enrolment, 60 random bits each, stored only as HMAC(server key); single use; using one forces re-enrolment of the authenticator.
+  const rcHash = (key, code) => crypto.createHmac("sha256", key).update(String(code).toLowerCase().replace(/[^a-z2-7]/g, "")).digest("hex");
+  async function issueRecoveryCodes(key, staffId) {
+    await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [staffId]);
+    const out = [];
+    for (let i = 0; i < 8; i++) { const raw = b32(crypto.randomBytes(8)).toLowerCase().replace(/=/g, "").slice(0, 12); const code = raw.match(/.{4}/g).join("-"); out.push(code);
+      await pool.query(`INSERT INTO howdi_staff_recovery_codes(staff_id,code_hash) VALUES($1,$2)`, [staffId, rcHash(key, code)]); }
+    return out;
   }
   const audit = (req, actor, action, target, meta = {}) => pool.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
     [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]).catch(() => {});
@@ -116,9 +128,20 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       if (!st) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "enroll" }); return deny(res); }
       await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=mfa_pending_enc,mfa_pending_enc=NULL,mfa_enrolled_at=NOW(),mfa_last_step=$2 WHERE id=$1`, [s.id, st]);
       await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_ENROLLED", s.id);
-      return sendJSON(res, 200, { status: "success", ...(await mintSession(req, { ...s, mfa_enrolled_at: new Date() })) });
+      const recovery_codes = await issueRecoveryCodes(key, s.id);
+      return sendJSON(res, 200, { status: "success", ...(await mintSession(req, { ...s, mfa_enrolled_at: new Date() })), recovery_codes, recovery_note: "Shown once. Each works once; using one resets your authenticator." });
     }
-    // mfa/verify
+    // mfa/verify — with `recovery_code` instead of `code`: consume it, drop the old authenticator, revoke live sessions, require re-enrolment
+    if (route === "mfa/verify" && body.recovery_code) {
+      const used = (await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND code_hash=$2 AND used_at IS NULL RETURNING id`, [s.id, rcHash(key, clean(body.recovery_code, 40))])).rowCount;
+      if (!used) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "recovery" }); return deny(res); }
+      await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
+      await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,updated_at=NOW() WHERE id=$1`, [s.id]);
+      await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [s.id]);
+      const killed = (await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='mfa recovery' WHERE staff_id=$1 AND is_active=TRUE`, [s.id])).rowCount;
+      await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_RECOVERY_USED", s.id, { sessions_revoked: killed });
+      return sendJSON(res, 200, { status: "mfa_required", step: "enroll", pending_token: await newPending(s.id, "enroll"), expires_in: PENDING_TTL_MS / 1000, note: "Recovery code accepted. Set up a new authenticator to continue." });
+    }
     if (!s.mfa_secret_enc) return deny(res);
     const st = totpMatch(open(key, s.mfa_secret_enc), body.code);
     const advanced = st ? (await pool.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0; // a code (step) can be used once
@@ -196,6 +219,25 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         await audit(req, session, "GRANT_ADDED", t.id, { action, organization_id: org }); return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
       }
     }
+    // ---- manager-assisted MFA reset (identity verified out of band by the manager; audited; sessions revoked; re-enrolment forced)
+    const mr = pathname.match(/^\/api\/admin\/staff\/(\d+)\/mfa\/reset\/?$/);
+    if (m === "POST" && mr) {
+      const id = Number(mr[1]); const t = await loadStaff(id);
+      if (!t) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff member not found." });
+      if (session.staff_id && Number(session.staff_id) === id) return sendJSON(res, 409, { status: "error", code: "SELF_ACTION", message: "You cannot reset your own MFA; ask another manager." });
+      if (!(await need(req, res, session, "staff.mfa.reset", t.organization_id, { target: id }))) return;
+      if (t.role === "founder" && !(await need(req, res, session, "staff.manage.founder", null, { target: id }))) return;
+      const b = await getBody(req); const method = clean(b.verification_method, 40), note = clean(b.verification_note, 300);
+      if (!["in_person", "video_id_check", "verified_callback"].includes(method) || note.length < 10 || clean(b.confirm_staff_code, 20) !== t.staff_code)
+        return sendJSON(res, 400, { status: "error", code: "VERIFICATION_REQUIRED", message: "State how you verified the person's identity (in_person | video_id_check | verified_callback), add a note of at least 10 characters, and confirm their staff code." });
+      if (t.status !== "active" && t.status !== "suspended") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or suspended staff can have MFA reset." });
+      await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,failed_attempts=0,locked_until=NULL,updated_at=NOW() WHERE id=$1`, [id]);
+      await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [id]);
+      await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE staff_id=$1 AND used=FALSE`, [id]);
+      const killed = (await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='mfa reset' WHERE staff_id=$1 AND is_active=TRUE`, [id])).rowCount;
+      await audit(req, session, "STAFF_MFA_RESET", id, { verification_method: method, note, sessions_revoked: killed });
+      return sendJSON(res, 200, { status: "success", sessions_revoked: killed, note: "The person must sign in with their password and enrol a new authenticator (new recovery codes are issued then)." });
+    }
     // ---- staff list / invite / lifecycle
     if (m === "GET" && pathname === "/api/admin/staff") {
       const sc = session.auth_method === "staff" ? await authz.scopeOf(session, "staff.read") : ((await authz.can(session, "staff.read")).allowed ? { global: true, orgs: [] } : { global: false, orgs: [] });
@@ -265,14 +307,26 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     if (c.kind === "unclassified") return deny(403, "UNCLASSIFIED_ROUTE");
     if (c.kind === "money" && !c.read) return deny(403, "MONEY_DISABLED");
     const action = c.kind === "money" ? "finance.read" : c.action;
-    const rawOrg = q.get("organization_id") || q.get("tenant_id") || q.get("org_id");
-    let org = null;
-    if (rawOrg != null && rawOrg !== "") { org = Number(rawOrg); if (!Number.isSafeInteger(org) || org <= 0) return deny(400, "BAD_SCOPE"); }
+    // Effective organisations = query values + every organisation id found anywhere in a JSON body (nested objects/arrays, depth<=6).
+    const ORG_KEYS = new Set(["organization_id", "organizationid", "tenant_id", "tenantid", "org_id", "orgid", "organisation_id"]);
+    const found = [];
+    for (const k of ["organization_id", "tenant_id", "org_id", "organisation_id"]) { const v = q.get(k); if (v != null && v !== "") found.push(v); }
+    const walk = (o, depth) => { if (depth > 6 || o === null || typeof o !== "object") return; if (Array.isArray(o)) { for (const x of o.slice(0, 500)) walk(x, depth + 1); return; }
+      for (const [k, v] of Object.entries(o)) { if (ORG_KEYS.has(String(k).toLowerCase())) { if (v !== null && v !== undefined && v !== "") found.push(typeof v === "object" ? "x" : v); } else walk(v, depth + 1); } };
+    const hasBody = !["GET", "HEAD", "OPTIONS"].includes(method);
+    if (hasBody && c.kind === "action" && !/multipart/i.test(String(req.headers["content-type"] || "")) && session && session.auth_method === "staff") {
+      try { walk(await getBody(req), 0); } catch { return deny(400, "BAD_BODY"); }
+    }
+    const orgs = [];
+    for (const v of found) { const n = Number(v); if (typeof v === "object" || !Number.isSafeInteger(n) || n <= 0) return deny(400, "BAD_SCOPE"); if (!orgs.includes(n)) orgs.push(n); }
     if (c.kind === "money" && session && session.auth_method !== "staff") return deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action });
     // Shared (legacy) sessions keep working on classified non-money routes until HOWDI_ADMIN_REQUIRE_STAFF=1 (the guard already rejects them then).
     if (session && session.auth_method !== "staff") return true;
-    const d = await authz.can(session, action, { organizationId: org });
-    if (!d.allowed) return deny(403, "FORBIDDEN", { action, reason: d.reason });
+    // Every distinct organisation named anywhere must be authorised (a request cannot smuggle a second tenant in the body).
+    for (const org of orgs.length ? orgs : [null]) {
+      const d = await authz.can(session, action, { organizationId: org });
+      if (!d.allowed) return deny(d.reason === "ORG_VALIDATION_UNAVAILABLE" ? 503 : 403, d.reason === "ORG_VALIDATION_UNAVAILABLE" ? "ORG_VALIDATION_UNAVAILABLE" : "FORBIDDEN", { action, reason: d.reason, organization_id: org });
+    }
     return true;
   }
 

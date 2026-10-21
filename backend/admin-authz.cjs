@@ -14,7 +14,7 @@ const crypto = require("node:crypto");
 // action -> { risk: standard|sensitive|money, money, checker (needs maker/checker), global_only (never org-scoped) }
 const CATALOG = {
   "staff.read": { risk: "standard" }, "staff.invite": { risk: "sensitive" }, "staff.invite.founder": { risk: "sensitive", global_only: true },
-  "staff.suspend": { risk: "sensitive" }, "staff.reactivate": { risk: "sensitive" }, "staff.revoke": { risk: "sensitive" },
+  "staff.suspend": { risk: "sensitive" }, "staff.mfa.reset": { risk: "sensitive" }, "staff.reactivate": { risk: "sensitive" }, "staff.revoke": { risk: "sensitive" },
   "staff.manage.founder": { risk: "sensitive", global_only: true }, "staff.grant": { risk: "sensitive" }, "staff.grant.global": { risk: "sensitive", global_only: true },
   "audit.read": { risk: "standard" },
   "users.read.masked": { risk: "standard" }, "users.read.pii": { risk: "sensitive" },
@@ -38,7 +38,7 @@ const MONEY = Object.keys(CATALOG).filter((a) => CATALOG[a].money);
 // Provisional role templates. `global` roles carry platform-wide grants; the others are bound to ONE organisation at invite time.
 const TEMPLATES = {
   founder: { global: true, actions: [...NONMONEY, ...MONEY] },
-  super_admin: { global: true, actions: ["staff.read", "staff.invite", "staff.suspend", "staff.reactivate", "staff.revoke", "staff.grant", "audit.read", "users.read.masked", "support.case.read", "support.case.update", "orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "verification.review", "vibes.admin.manage"] },
+  super_admin: { global: true, actions: ["staff.read", "staff.invite", "staff.suspend", "staff.reactivate", "staff.revoke", "staff.mfa.reset", "staff.grant", "audit.read", "users.read.masked", "support.case.read", "support.case.update", "orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "verification.review", "vibes.admin.manage"] },
   operations: { global: false, actions: ["orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "support.case.read", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "vibes.admin.manage"] },
   support: { global: false, actions: ["users.read.masked", "support.case.read", "support.case.update", "orders.read", "works.read"] },
   finance: { global: false, actions: ["finance.read", "orders.read", "finance.refund.initiate", "finance.refund.approve", "finance.payout.initiate", "finance.payout.approve"] },
@@ -49,7 +49,18 @@ const SHARED_BOOTSTRAP = new Set(["staff.read", "staff.invite", "staff.invite.fo
 const APPROVAL_TTL_H = 24;
 const hashPayload = (p) => crypto.createHash("sha256").update(JSON.stringify(p, Object.keys(p || {}).sort())).digest("hex");
 
-function createAdminAuthz({ pool, env = process.env }) {
+function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) {
+  // Organisation identity + status come ONLY from the authoritative Organisation OS records (howdi_org.howdi_org_tenants).
+  // Unavailable / unknown / not-active => denied (fail closed). The lookup is never cached across requests.
+  async function validateOrg(orgId) {
+    let op = null; try { op = getOrgPool(); } catch { op = null; }
+    if (!op) return { ok: false, reason: "ORG_VALIDATION_UNAVAILABLE" };
+    try {
+      const r = await op.query(`SELECT status FROM howdi_org.howdi_org_tenants WHERE id=$1`, [orgId]);
+      if (!r.rows[0]) return { ok: false, reason: "ORG_NOT_FOUND" };
+      return r.rows[0].status === "active" ? { ok: true } : { ok: false, reason: "ORG_NOT_ACTIVE" };
+    } catch { return { ok: false, reason: "ORG_VALIDATION_UNAVAILABLE" }; }
+  }
   const enforced = () => String(env.HOWDI_ADMIN_REQUIRE_STAFF || "") === "1";
   async function ensureSchema() {
     await pool.query(`ALTER TABLE howdi_staff ADD COLUMN IF NOT EXISTS organization_id BIGINT`);
@@ -72,10 +83,15 @@ function createAdminAuthz({ pool, env = process.env }) {
     if (!def) return { allowed: false, reason: "UNKNOWN_ACTION" };
     if (def.money && !moneyEnabled(env)) return { allowed: false, reason: "MONEY_DISABLED" };
     if (!session) return { allowed: false, reason: "NO_SESSION" };
-    if (session.auth_method !== "staff") return SHARED_BOOTSTRAP.has(action) && !enforced() ? { allowed: true, reason: "SHARED_BOOTSTRAP" } : { allowed: false, reason: "SHARED_IDENTITY_NOT_AUTHORISED" };
     const org = organizationId == null ? null : Number(organizationId);
     if (org !== null && (!Number.isSafeInteger(org) || org <= 0)) return { allowed: false, reason: "BAD_SCOPE" };
     if (def.global_only && org !== null) return { allowed: false, reason: "GLOBAL_ONLY" };
+    if (session.auth_method !== "staff") {
+      if (!(SHARED_BOOTSTRAP.has(action) && !enforced())) return { allowed: false, reason: "SHARED_IDENTITY_NOT_AUTHORISED" };
+      if (org !== null) { const v = await validateOrg(org); if (!v.ok) return { allowed: false, reason: v.reason }; }
+      return { allowed: true, reason: "SHARED_BOOTSTRAP" };
+    }
+    if (org !== null) { const v = await validateOrg(org); if (!v.ok) return { allowed: false, reason: v.reason }; }
     const r = await pool.query(`SELECT g.organization_id FROM howdi_staff_grants g JOIN howdi_staff s ON s.id=g.staff_id
       WHERE g.staff_id=$1 AND g.action=$2 AND g.revoked_at IS NULL AND s.status='active' AND (g.organization_id IS NULL OR ($3::bigint IS NOT NULL AND g.organization_id=$3::bigint)) LIMIT 1`, [session.staff_id, action, org]);
     return r.rows[0] ? { allowed: true, reason: r.rows[0].organization_id == null ? "GLOBAL_GRANT" : "ORG_GRANT" } : { allowed: false, reason: "NO_GRANT" };

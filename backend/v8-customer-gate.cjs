@@ -115,4 +115,32 @@ function legacyOrderWrite(method, pathname, headers) {
   return { refuse: LEGACY_WRITE_REFUSE };
 }
 
-module.exports = { previewEnabled, route, normalizePath, legacyOrderWrite, PAYMENT_EVENT_RETRY_AFTER_SECONDS, REFUSE_SHOP, REFUSE_HPAY, REFUSE_PREVIEW, REFUSE_ME };
+// ---------------------------------------------------------------------------------------------------------------------
+// Shop S3 closure — EXTENDED to the other checkout / order / return mutations the audit identified (founder direction
+// 2026-10-21 07:40, section B). Same judgement as above (every path form, method-override headers, reads untouched), same refusal.
+//   * Vibes checkout state:  checkout-journey/start|complete, cart-checkout-start, direct-checkout/issue|link-order,
+//     selection/validate|consume (they persist checkout-selection state), live/:room/checkout-start.
+//   * Vendor order domain:   every non-read request under /api/vendor/orders, /api/vendor/returns and /api/vendor/shipments
+//     (order status, return creation, shipment/courier fulfilment).
+// NOT closed (classified: no order, payment, refund or return state; cart/attribution/analytics only): cart-sync,
+// save-for-later, live cart/add, bundle/recommendation/pin events, conversion, post-purchase-event, order-experience/event.
+// Genuinely read-only operations (every GET, POST /api/shop/cart/validate) are untouched.
+// ---------------------------------------------------------------------------------------------------------------------
+const COMMERCE_WRITE_PATHS = [
+  /^\/api\/v1\/vibes\/commerce\/checkout-journey\/(?:start|complete)\/?$/i,
+  /^\/api\/v1\/vibes\/commerce\/cart-checkout-start\/?$/i,
+  /^\/api\/v1\/vibes\/commerce\/direct-checkout\/(?:issue|link-order)\/?$/i,
+  /^\/api\/v1\/vibes\/commerce\/selection\/(?:validate|consume)\/?$/i,
+  /^\/api\/v1\/vibes\/commerce\/live\/[^\/]+\/checkout-start\/?$/i,
+  /^\/api\/vendor\/(?:orders|returns|shipments)(?:[\/;]|$)/i,
+];
+// Returns null (not closed here) or { refuse }.
+function commerceWrite(method, pathname, headers) {
+  const m = String(method || '').toUpperCase();
+  if (READ_METHODS.has(m) && !overrideIsWrite(headers)) return null;
+  const forms = [...pathForms(pathname)];
+  if (!forms.some((f) => COMMERCE_WRITE_PATHS.some((re) => re.test(f)))) return null;
+  return { refuse: LEGACY_WRITE_REFUSE };
+}
+
+module.exports = { previewEnabled, route, normalizePath, legacyOrderWrite, commerceWrite, PAYMENT_EVENT_RETRY_AFTER_SECONDS, REFUSE_SHOP, REFUSE_HPAY, REFUSE_PREVIEW, REFUSE_ME };

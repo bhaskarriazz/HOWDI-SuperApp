@@ -21519,7 +21519,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             let parsedPath = "";
             try { parsedPath = requestURL(req).pathname; } catch { parsedPath = ""; }
             const rawPath = String(req.url || "").split("?")[0].split("#")[0];
-            const closed = v8CustomerGate.legacyOrderWrite(req.method, parsedPath, req.headers) || v8CustomerGate.legacyOrderWrite(req.method, rawPath, req.headers);
+            const closed = v8CustomerGate.legacyOrderWrite(req.method, parsedPath, req.headers) || v8CustomerGate.legacyOrderWrite(req.method, rawPath, req.headers)
+              || v8CustomerGate.commerceWrite(req.method, parsedPath, req.headers) || v8CustomerGate.commerceWrite(req.method, rawPath, req.headers); // extended closure: Vibes checkout state + vendor order/return/shipment writes
             if (closed) {
               res.setHeader("Cache-Control", "no-store");
               if (closed.retryAfter) res.setHeader("Retry-After", String(closed.retryAfter));

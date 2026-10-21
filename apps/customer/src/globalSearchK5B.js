@@ -110,7 +110,7 @@ export function normalizeBackendSearchResult(item,apiBase=""){
   const rawImage=cleanText(item.image,500);
   const image=rawImage&&rawImage.startsWith("/api/")?String(apiBase||"").replace(/\/+$/,"")+rawImage:(/^https?:\/\//.test(rawImage)?rawImage:"");
   const handle=type==="person"?(route.match(/^\/@([a-z0-9._]{3,30})$/i)||[])[1]||null:null;
-  return {key:type+":"+route,type,type_label:meta.label,icon:meta.icon,title,subtitle:cleanText(item.subtitle,160)||null,meta:null,image_url:image||null,route,public_key:null,public_username:handle,family};
+  return {key:type+":"+route,type,type_label:meta.label,icon:meta.icon,title,subtitle:cleanText(item.subtitle,160)||null,meta:(type==="product"&&item.price!=null?money(item.price,item.currency):null)||null,image_url:image||null,route,public_key:null,public_username:handle,family};
 }
 export async function fetchGlobalSearchK5B({fetchImpl=globalThis.fetch,apiBase="",query,types=TYPES,limit=5,maxResults=50,headers={},signal}={}){
   if(typeof fetchImpl!=="function")throw new TypeError("fetchImpl is required");

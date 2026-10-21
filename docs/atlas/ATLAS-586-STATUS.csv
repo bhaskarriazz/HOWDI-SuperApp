@@ -1,0 +1,587 @@
+Atlas ID,Title,Atlas module,Workstream,Approved proof(s),Status (refreshed 2026-10-21 @851eb35),Blocking issue,Next action
+INT-001,Logo reveal,INT,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INT-002,Onboarding 1 · One identity,INT,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INT-003,Onboarding 2 · Discover,INT,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INT-004,"Onboarding 3 · Create, Earn, Learn, Grow",INT,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INT-005,Sign in / Register,INT,Shared onboarding / account / system,FOUNDER-LOGIN-20261009,BLOCKED BY MISSING SOURCE EVIDENCE (ledger-only approved set; per-screen list missing),,Use approved proof; obtain the set's screen list
+INT-006,Identity setup,INT,Shared onboarding / account / system,Q01 + Q02 + G13,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+INT-007,GLOW 5 interest selection,INT,Shared onboarding / account / system,Q01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+INT-008,HOWDI Home · first visit,INT,Shared onboarding / account / system,G01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SYS-001,Offline,SYS,Shared onboarding / account / system,G17,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SYS-002,Slow network,SYS,Shared onboarding / account / system,G19,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SYS-003,Request timed out,SYS,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SYS-004,Session expired,SYS,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SYS-005,Update required,SYS,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SYS-006,Soft update,SYS,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SYS-007,Maintenance,SYS,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SYS-008,Access denied,SYS,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SYS-009,Not found,SYS,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SYS-010,Upload failed,SYS,Shared onboarding / account / system,R01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SYS-011,Payment not confirmed,SYS,Shared onboarding / account / system,H06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SYS-012,Empty state kit,SYS,Shared onboarding / account / system,G18,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+RSP-T01,GLOW 5 interest selection,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-T02,HOWDI Home,RSP,Shared onboarding / account / system,X04,"BLOCKED — ID COLLISION, needs founder/ChatGPT clarification",,Use approved proof; Founder/ChatGPT to confirm
+RSP-T03,Shop catalogue + cart,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-T04,Product detail,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-T05,Messages · two pane,RSP,Shared onboarding / account / system,MSG-V2-VIS-20261011,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+RSP-T06,Learning classroom,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-T07,Book a worker,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-T08,Store billing counter,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-T09,Teacher attendance,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-T10,Sports match centre,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-W01,HOWDI Home · web,RSP,Shared onboarding / account / system,X01,"BLOCKED — ID COLLISION, needs founder/ChatGPT clarification",,Use approved proof; Founder/ChatGPT to confirm
+RSP-W02,Shop catalogue · web,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-W03,Product page · web,RSP,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RSP-W04,Vendor website on own domain,RSP,Shared onboarding / account / system,BZD2 + BZ07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+RSP-W05,Admin dashboard · wide,RSP,Shared onboarding / account / system,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+RSP-W06,Organisation dashboard · wide,RSP,Shared onboarding / account / system,BZD1 + VIS-ORG-CF01-CF05-20261013,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GID-001,Welcome,GID,Shared onboarding / account / system,FOUNDER-LOGIN-20261009,BLOCKED BY MISSING SOURCE EVIDENCE (ledger-only approved set; per-screen list missing),,Use approved proof; obtain the set's screen list
+GID-002,Login,GID,Shared onboarding / account / system,FOUNDER-LOGIN-20261009,BLOCKED BY MISSING SOURCE EVIDENCE (ledger-only approved set; per-screen list missing),,Use approved proof; obtain the set's screen list
+GID-003,Phone OTP,GID,Shared onboarding / account / system,FOUNDER-LOGIN-20261009,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+GID-004,Email OTP,GID,Shared onboarding / account / system,FOUNDER-LOGIN-20261009,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+GID-005,Google sign-in,GID,Shared onboarding / account / system,FOUNDER-LOGIN-20261009,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+GID-006,Account recovery,GID,Shared onboarding / account / system,G16,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+GID-007,Password reset,GID,Shared onboarding / account / system,G20 + G16,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GID-008,Profile setup,GID,Shared onboarding / account / system,G05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GID-009,Username selection,GID,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GID-010,Account type discovery,GID,Shared onboarding / account / system,Q01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GID-011,Interest selection,GID,Shared onboarding / account / system,Q01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GID-012,Location consent,GID,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GID-013,Language selection,GID,Shared onboarding / account / system,Q02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Founder to order a build batch
+GID-014,Accessibility preferences,GID,Shared onboarding / account / system,Q02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Founder to order a build batch
+GID-015,Identity verification,GID,Shared onboarding / account / system,H11,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GID-016,Role selection,GID,Shared onboarding / account / system,G07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+GID-017,Workspace switcher,GID,Shared onboarding / account / system,G24 + G08,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GID-018,Logout and session management,GID,Shared onboarding / account / system,G20,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Founder to order a build batch
+HOM-001,Personalized home,HOM,Shared onboarding / account / system,G01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-002,Global search,HOM,Shared onboarding / account / system,G03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-003,Search results,HOM,Shared onboarding / account / system,G03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-004,Public profile,HOM,Shared onboarding / account / system,G05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-005,Edit profile,HOM,Shared onboarding / account / system,G05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+HOM-006,My HOWDI dashboard,HOM,Shared onboarding / account / system,G06,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-007,Notification center,HOM,Shared onboarding / account / system,G04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-008,Saved items,HOM,Shared onboarding / account / system,G14,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-009,Activity history,HOM,Shared onboarding / account / system,G25,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-010,Privacy settings,HOM,Shared onboarding / account / system,G13,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-011,Theme and appearance,HOM,Shared onboarding / account / system,G12,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+HOM-012,Account settings,HOM,Shared onboarding / account / system,G12,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-001,Connect feed,CON,Connect,C01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-002,Post composer,CON,Connect,C14 + C02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-003,Media upload,CON,Connect,C14,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-004,Post detail,CON,Connect,C02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-005,Comments and reactions,CON,Connect,C02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-006,Story viewer,CON,Connect,C03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-007,Story composer,CON,Connect,C04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-008,Music picker,CON,Connect,C04 + C06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-009,Vibe vertical feed,CON,Connect,C05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-010,Vibe composer,CON,Connect,C06,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-011,Follow management,CON,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CON-012,Direct messages,CON,Connect,C12,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-013,Group chat,CON,Connect,C12 + MSG-V2-VIS-20261011,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-014,Channels,CON,Connect,C08 + C09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-015,Voice call,CON,Connect,C13,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-016,Video call,CON,Connect,C13 + CALLS-V2-VIS-20261011,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CON-017,Live session,CON,Connect,C07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CON-018,Report and block,CON,Connect,C18,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SPK-001,Spark home,SPK,Spark,SP01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SPK-002,Text conversation,SPK,Spark,SP02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SPK-003,Voice conversation,SPK,Spark,SP03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SPK-004,Conversation history,SPK,Spark,SP05 + SV11,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SPK-005,Search with citations,SPK,Spark,SP02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SPK-006,URL entry,SPK,Spark,SV01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Founder to order a build batch
+SPK-007,In-app browser,SPK,Spark,SV02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Founder to order a build batch
+SPK-008,Page reading assistant,SPK,Spark,SV03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Founder to order a build batch
+SPK-009,Study doubt assistant,SPK,Spark,SP02 + SP04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SPK-010,Business assistant,SPK,Spark,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPK-011,Agriculture assistant,SPK,Spark,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPK-012,Career assistant,SPK,Spark,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPK-013,Event planning assistant,SPK,Spark,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPK-014,Media and entertainment assistant,SPK,Spark,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPK-015,Action discovery,SPK,Spark,SV12,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SPK-016,Action confirmation,SPK,Spark,SV12,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SPK-017,AI privacy and data controls,SPK,Spark,SP06,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SPK-018,Provider error and fallback,SPK,Spark,R06,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-001,Shop home,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-002,Category browse,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH01 + SH02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SHP-003,Product search,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-004,Product detail,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-005,Product variants,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH03,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SHP-006,Shopping cart,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-007,Checkout,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-008,Delivery address,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SHP-009,Order confirmation,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SHP-010,Order tracking,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SHP-011,Returns and replacements,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-012,Customer reviews,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH08,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-013,Wishlist,SHP,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SHP-014,Promotions and coupons,SHP,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SHP-015,Purchase history,SHP,"Shop (incl. vendors, makers, farmers, artists)",SH06,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+SHP-016,Customer support,SHP,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+PAY-001,HPay overview,PAY,HPay / money (blocked),H01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+PAY-002,Wallet eligibility,PAY,HPay / money (blocked),H11,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+PAY-003,Payment methods,PAY,HPay / money (blocked),H01 + H12,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+PAY-004,Payment authorization,PAY,HPay / money (blocked),H04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+PAY-005,Payment confirmation,PAY,HPay / money (blocked),H05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+PAY-006,Transaction history,PAY,HPay / money (blocked),H07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+PAY-007,Refund status,PAY,HPay / money (blocked),H08,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+PAY-008,Payout account setup,PAY,HPay / money (blocked),H09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+PAY-009,Settlement summary,PAY,HPay / money (blocked),H09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+PAY-010,Financial support and dispute,PAY,HPay / money (blocked),H10,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EVT-001,Event discovery,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-002,Event creation,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-003,Event detail,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-004,Ticket booking,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-005,Invitation management,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-006,Guest check-in,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-007,Event organizer dashboard,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-008,Cancellation and refunds,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-009,Seat map selection,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-010,My tickets & QR pass,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-011,Waitlist,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-012,Event live stream,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-013,Event community chat,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-014,Stall & vendor booking,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-015,Sponsorship packages,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-016,Gate staff scanner,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-017,Organiser payouts,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EVT-018,Event reviews & photos,EVT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-001,Sports home,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-002,Live scores,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-003,Match centre,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-004,Player profile,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-005,Become a player / coach,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-006,Team create & manage,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-007,Find players & teams,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-008,Turf & venue discovery,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-009,Slot booking,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-010,Tournament discovery,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-011,Tournament registration,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-012,Fixtures & points table,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-013,Live scoring (scorer),SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-014,Match result & highlights,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-015,Academy & coaching,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-016,Fan club & community,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-017,Match tickets,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPT-018,Venue owner dashboard,SPT,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPD-001,Tournament desk,SPD,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPD-002,Fixtures builder,SPD,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPD-003,Registrations & payments,SPD,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPD-004,Venue bookings calendar,SPD,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPD-005,Sports operations (admin),SPD,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+SPD-006,Venue & academy verification (admin),SPD,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CIV-001,Civic hub,CIV,Connect,CV01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CIV-002,Local community feed,CIV,Connect,CV01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CIV-003,Civic information,CIV,Connect,CV01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+CIV-004,Public issue submission,CIV,Connect,CV02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CIV-005,Issue status tracking,CIV,Connect,CV03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+CIV-006,Community poll,CIV,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CIV-007,Volunteer opportunity,CIV,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CIV-008,Public event,CIV,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CIV-009,Emergency resources,CIV,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CIV-010,Civic moderation,CIV,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FAM-001,Family home,FAM,Connect,CA07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+FAM-002,Add a child,FAM,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FAM-003,Child profile,FAM,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FAM-004,Guardian permissions,FAM,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FAM-005,Add second guardian,FAM,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FAM-006,Transfer primary guardian,FAM,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FAM-007,Learner device session,FAM,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FAM-008,Coming-of-age claim,FAM,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-001,Live status picker,LIF,Connect,MSG-V2-VIS-20261011,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+LIF-002,Status update,LIF,Connect,MSG-V2-VIS-20261011,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+LIF-003,Role availability,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-004,"Store open, closed & holiday",LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-005,Account lifecycle,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-006,Minor to adult lifecycle,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-007,Dormant account reactivation,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-008,Take a break / deactivate,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-009,Delete account,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-010,Deletion grace period,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-011,Legacy contact,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-012,Report a death,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-013,Memorialised profile,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-014,Role lifecycle,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-015,Organisation lifecycle,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-016,Listing & content lifecycle,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-017,Life events & milestones,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LIF-018,Employee lifecycle,LIF,Connect,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LAD-001,Lifecycle state console,LAD,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LAD-002,Memorial & death reports,LAD,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+LAD-003,Dormancy & deletion jobs,LAD,Shared onboarding / account / system,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WRK-001,Work discovery,WRK,Work,W01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-002,Worker registration,WRK,Work,W09,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-003,Worker verification,WRK,Work,W09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WRK-004,Skill profile,WRK,Work,W09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WRK-005,Service listing,WRK,Work,W10,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WRK-006,Job posting,WRK,Work,W02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-007,Job matching,WRK,Work,W10,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WRK-008,Job detail,WRK,Work,W11,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-009,Quote and negotiation,WRK,Work,W05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-010,Booking confirmation,WRK,Work,W04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-011,Work check-in,WRK,Work,W06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WRK-012,Work check-out,WRK,Work,W06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WRK-013,Job completion proof,WRK,Work,W07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WRK-014,Customer approval,WRK,Work,W07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-015,Worker earnings,WRK,Work,W12,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WRK-016,Disputes and safety,WRK,Work,W08,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+MOV-001,Move discovery,MOV,Move,M01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+MOV-002,Rider onboarding,MOV,Move,M09,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+MOV-003,Rider verification,MOV,Move,M09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+MOV-004,Delivery request,MOV,Move,M07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+MOV-005,Pickup scheduling,MOV,Move,M07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+MOV-006,Route and trip status,MOV,Move,M04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+MOV-007,Pickup proof,MOV,Move,M11,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+MOV-008,Delivery proof,MOV,Move,M11,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+MOV-009,Rider earnings,MOV,Move,M12,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+MOV-010,Delivery dispute,MOV,Move,M06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+RID-001,Rider home · online/offline,RID,Move,M10,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+RID-002,Incoming request,RID,Move,M10,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+RID-003,Navigate to pickup,RID,Move,M11,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+RID-004,Arrived · OTP start,RID,Move,M11,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+RID-005,Trip in progress,RID,Move,M11,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+RID-006,Trip complete & collect,RID,Move,M11 + M05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+RID-007,Documents & vehicle,RID,Move,M09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+RID-008,Ratings,RID,Move,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+RID-009,Passenger · book ride,RID,Move,M02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+RID-010,Driver matched,RID,Move,M03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+RID-011,Trip tracking with SOS,RID,Move,M04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+RID-012,Rate & tip,RID,Move,M05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+VEN-001,Seller onboarding,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+VEN-002,Store creation,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ01 + BZ06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-003,Seller verification,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-004,Storefront editor,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ06,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+VEN-005,Product creation,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+VEN-006,Inventory management,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ03,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-007,Pricing and discounts,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ08,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-008,Order management,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+VEN-009,Fulfillment,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-010,Returns handling,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-011,Sales analytics,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ10,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+VEN-012,Settlement ledger,VEN,"Shop (incl. vendors, makers, farmers, artists)",H09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-013,Promotional campaigns,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ08 + B07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+VEN-014,Seller support,VEN,"Shop (incl. vendors, makers, farmers, artists)",BZ12,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+ART-001,Artist onboarding,ART,"Shop (incl. vendors, makers, farmers, artists)",G09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ART-002,Artist portfolio,ART,"Shop (incl. vendors, makers, farmers, artists)",C15,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ART-003,Creator dashboard,ART,"Shop (incl. vendors, makers, farmers, artists)",C15,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+ART-004,Content publishing,ART,"Shop (incl. vendors, makers, farmers, artists)",C14,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ART-005,Creative project listing,ART,"Shop (incl. vendors, makers, farmers, artists)",F04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ART-006,Bookings and collaborations,ART,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ART-007,Media library,ART,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ART-008,Audience analytics,ART,"Shop (incl. vendors, makers, farmers, artists)",C15,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ART-009,Creator monetization,ART,"Shop (incl. vendors, makers, farmers, artists)",C16,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ART-010,Copyright and rights,ART,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ART-011,Live event promotion,ART,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ART-012,Creator payouts,ART,"Shop (incl. vendors, makers, farmers, artists)",H09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+FIL-001,Film discovery,FIL,"Shop (incl. vendors, makers, farmers, artists)",F01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+FIL-002,Film news feed,FIL,"Shop (incl. vendors, makers, farmers, artists)",F01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+FIL-003,Artist profile,FIL,"Shop (incl. vendors, makers, farmers, artists)",F02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+FIL-004,Movie detail,FIL,"Shop (incl. vendors, makers, farmers, artists)",F04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+FIL-005,Trailer and media,FIL,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FIL-006,Fan community,FIL,"Shop (incl. vendors, makers, farmers, artists)",C09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+FIL-007,Film event listing,FIL,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FIL-008,Audition and casting discovery,FIL,"Shop (incl. vendors, makers, farmers, artists)",F03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+FIL-009,Entertainment creator studio,FIL,"Shop (incl. vendors, makers, farmers, artists)",C14,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+FIL-010,Content reporting,FIL,"Shop (incl. vendors, makers, farmers, artists)",C18,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-001,Farmer onboarding,AGR,"Shop (incl. vendors, makers, farmers, artists)",G09 + K01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-002,Farm profile,AGR,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+AGR-003,Crop profile,AGR,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+AGR-004,Agriculture feed,AGR,"Shop (incl. vendors, makers, farmers, artists)",K01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-005,Weather and advisory,AGR,"Shop (incl. vendors, makers, farmers, artists)",K01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-006,Crop issue inquiry,AGR,"Shop (incl. vendors, makers, farmers, artists)",SP04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-007,Input marketplace,AGR,"Shop (incl. vendors, makers, farmers, artists)",K03,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-008,Produce listing,AGR,"Shop (incl. vendors, makers, farmers, artists)",K02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-009,Buyer inquiries,AGR,"Shop (incl. vendors, makers, farmers, artists)",K02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-010,Farm labor request,AGR,"Shop (incl. vendors, makers, farmers, artists)",W02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+AGR-011,Agriculture schemes discovery,AGR,"Shop (incl. vendors, makers, farmers, artists)",none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+AGR-012,Farmer community,AGR,"Shop (incl. vendors, makers, farmers, artists)",C09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+TCH-001,Become a teacher,TCH,Learn,G09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+TCH-002,Verification status,TCH,Learn,AD05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+TCH-003,Studio home,TCH,Learn,T01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+TCH-004,Course builder,TCH,Learn,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+TCH-005,Lesson editor,TCH,Learn,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+TCH-006,Quiz builder,TCH,Learn,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+TCH-007,Batch & schedule,TCH,Learn,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+TCH-008,Go live,TCH,Learn,L09 + T02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+TCH-009,Live class host,TCH,Learn,T02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+TCH-010,Learner roster,TCH,Learn,T02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+TCH-011,Grade submissions,TCH,Learn,T03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+TCH-012,Doubts inbox,TCH,Learn,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+TCH-013,Earnings,TCH,Learn,T04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+TCH-014,Payouts & statements,TCH,Learn,T04 + H09,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EDU-001,Institute landing,EDU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EDU-002,Institute registration,EDU,School,CA09,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EDU-003,Campus dashboard,EDU,School,CA04,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EDU-004,Academic year setup,EDU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EDU-005,Course catalog,EDU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EDU-006,Class and section setup,EDU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EDU-007,Principal dashboard,EDU,School,CA04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EDU-008,Teacher dashboard,EDU,School,CA01 + T01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EDU-009,Student dashboard,EDU,School,CA08,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EDU-010,Parent dashboard,EDU,School,CA07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EDU-011,Admission inquiry,EDU,School,CA05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EDU-012,Application review,EDU,School,CA05,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EDU-013,Enrollment approval,EDU,School,CA05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EDU-014,Class timetable,EDU,School,CA01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EDU-015,Attendance entry,EDU,School,CA03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EDU-016,Homework and assignments,EDU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EDU-017,Exams and assessments,EDU,School,CA02,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+EDU-018,Report cards,EDU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EDU-019,Parent-teacher communication,EDU,School,C12,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EDU-020,Transfer certificate and exit,EDU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-001,Enrollment type selection,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-002,Individual enrollment,ENR,School,L04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ENR-003,Sibling enrollment,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-004,Family linking,ENR,School,CA07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ENR-005,Guardian consent,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-006,Minor account invitation,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-007,Online learner registration,ENR,School,L02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ENR-008,Hybrid enrollment,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-009,Offline enrollment,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-010,Course purchase,ENR,School,L04,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ENR-011,Scholarship and discount,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-012,Fee and installment plan,ENR,School,CA06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ENR-013,Document submission,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-014,Batch assignment,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-015,Learning classroom,ENR,School,L03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+ENR-016,Doubt resolution,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ENR-017,Completion certificate,ENR,School,L08,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+ENR-018,Cancellation and refund request,ENR,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STU-001,My timetable,STU,School,CA01,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+STU-002,Assignment submission,STU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STU-003,Test attempt,STU,School,CA02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+STU-004,Results & progress,STU,School,CA08,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+STU-005,Attendance,STU,School,CA03,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+STU-006,School notices,STU,School,CA08,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+STU-007,Library / resources,STU,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STU-008,Skill passport,STU,School,L06,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+INS-001,Admissions desk,INS,School,CAD1 + CA05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+INS-002,Fee collection,INS,School,CA06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+INS-003,Timetable builder,INS,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INS-004,Exam setup & marks,INS,School,CA02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+INS-005,Staff attendance,INS,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INS-006,Transport,INS,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INS-007,Student records,INS,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+INS-008,Reports,INS,School,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-001,Organization discovery,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-002,Create organization,ORG,Organisation OS,VIS-ORG-CF01-CF05-20261013,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ORG-003,Organization type,ORG,Organisation OS,VIS-ORG-CF01-CF05-20261013,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ORG-004,Business identity verification,ORG,Organisation OS,VIS-ORG-CF01-CF05-20261013,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ORG-005,Organization profile,ORG,Organisation OS,VIS-ORG-CF01-CF05-20261013,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ORG-006,Branch setup,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-007,Department setup,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-008,Team invitations,ORG,Organisation OS,VIS-ORG-CF01-CF05-20261013,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ORG-009,Membership requests,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-010,Role assignment,ORG,Organisation OS,VIS-ORG-CF01-CF05-20261013,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ORG-011,Permission matrix,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-012,Workspace switch,ORG,Organisation OS,G24,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ORG-013,Organization directory,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-014,Service catalog,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-015,Operating hours,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-016,Subscription and billing,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-017,Organization audit log,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ORG-018,Organization closure and offboarding,ORG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-001,Setup Studio,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-002,Template picker,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-003,Module catalogue,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-004,Custom fields,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-005,Form builder,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-006,Pipeline stages,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-007,Automation builder,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-008,Preview & test,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-009,Publish configuration,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CFG-010,Plans & entitlements,CFG,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-001,Sales workspace,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-002,Lead capture,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-003,Lead import,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-004,Lead assignment,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-005,Lead pipeline,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-006,Customer profile,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-007,Call activity,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-008,Visit planning,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-009,Product demonstration,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-010,Quotation creation,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-011,Sales order,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-012,Follow-up scheduler,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-013,Territory dashboard,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-014,Sales targets,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-015,Commission dashboard,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+CRM-016,Sales reporting,CRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-001,HR dashboard,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-002,Job requisition,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-003,Career listings,HRM,Organisation OS,ST02,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+HRM-004,Candidate application,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-005,Applicant tracking,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-006,Interview scheduling,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-007,Offer management,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-008,Employee onboarding,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-009,Employee directory,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-010,Shift roster,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-011,Attendance and leave,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-012,Payroll summary,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-013,Performance review,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HRM-014,Exit and final settlement,HRM,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-001,Employee home,EMP,Organisation OS,WP01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+EMP-002,Punch in / out,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-003,My attendance,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-004,Apply leave,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-005,Leave status,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-006,My shifts,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-007,My tasks,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-008,Expense claim,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-009,My payslips,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-010,Payslip detail,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-011,Policies & acknowledgements,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+EMP-012,My documents,EMP,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-001,Counter select,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-002,Cashier PIN sign-in,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-003,Open shift,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-004,New sale · scan,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-005,Item search / qty,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-006,Discount approval,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-007,Payment method,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-008,Receipt,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-009,Returns / exchange,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-010,Void with approval,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-011,Hold bill,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-012,Offline queue,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-013,Close shift & cash count,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+POS-014,Daily summary,POS,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-001,Branches,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-002,Stock by location,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-003,Stock inward,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-004,Suppliers,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-005,Stock transfer,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-006,Adjustment / damage,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-007,Low stock & reorder,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-008,Batch & expiry,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-009,Barcode labels,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+STR-010,Movement ledger,STR,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-001,Grocery home,GRO,Organisation OS,SH01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+GRO-002,Local store selection,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-003,Grocery categories,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-004,Weight and unit selection,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-005,Fresh produce detail,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-006,Repeat basket,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-007,Delivery slot,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-008,Substitution preferences,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-009,Picking and packing,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+GRO-010,Delivery or pickup confirmation,GRO,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-001,Hospitality discovery,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-002,Hotel property detail,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-003,Room availability,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-004,Room reservation,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-005,Guest check-in,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-006,Guest check-out,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-007,Hotel bill and invoice,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-008,Restaurant discovery,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-009,Menu and table booking,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-010,Dine-in ordering,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-011,Takeaway ordering,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-012,Restaurant bill,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-013,Kitchen order dashboard,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+HOT-014,Hospitality operator dashboard,HOT,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-001,Pharmacy discovery,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-002,Medicine catalog,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-003,Medicine detail,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-004,Prescription upload,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-005,Prescription validation,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-006,Pharmacist review,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-007,Medicine cart,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-008,Delivery or store pickup,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-009,Order status,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-010,Offline counter sale,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-011,Pharmacy stock and expiry,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+MED-012,Returns and safety escalation,MED,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+OAD-001,Org dashboard,OAD,Organisation OS,BZD1 + VIS-ORG-CF01-CF05-20261013,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+OAD-002,Members & roles,OAD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+OAD-003,Branch manager,OAD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+OAD-004,Billing & plan,OAD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+OAD-005,Org reports,OAD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+OAD-006,Org audit,OAD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+OAD-007,Data export,OAD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+OAD-008,Org settings,OAD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-001,My website,WEB,Organisation OS,BZ06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WEB-002,What kind of website?,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-003,Template gallery,WEB,Organisation OS,BZ06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WEB-004,Free template preview,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-005,Premium theme detail,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-006,Buy premium theme,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-007,Theme customiser,WEB,Organisation OS,BZ06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WEB-008,Page builder,WEB,Organisation OS,BZ06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WEB-009,Add section,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-010,Pages & menu,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-011,Choose your domain,WEB,Organisation OS,BZ07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WEB-012,Buy a domain,WEB,Organisation OS,BZ07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WEB-013,Connect my own domain,WEB,Organisation OS,BZ07,IMPLEMENTED — VISUAL COMPARISON PENDING,,Use approved proof; Side-by-side comparison against the proof at 390/768/1280/1440
+WEB-014,Domain & SSL status,WEB,Organisation OS,BZ07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WEB-015,SEO & sharing,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-016,Preview on devices,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-017,Publish & versions,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WEB-018,Website analytics & orders,WEB,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WBD-001,Website editor,WBD,Organisation OS,BZ06 + BZD2,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WBD-002,Theme store,WBD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WBD-003,Theme detail & licence,WBD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WBD-004,Domain manager,WBD,Organisation OS,BZ07,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+WBD-005,Website analytics,WBD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WBD-006,Apps & integrations,WBD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WBD-007,Theme developer studio,WBD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WBD-008,Theme marketplace moderation,WBD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+WBD-009,Domain & site abuse review,WBD,Organisation OS,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ADM-001,Admin sign-in,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-002,Admin dashboard,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-003,User directory,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-004,User detail,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-005,Identity review,ADM,Admin,AD05 + ADMIN-VISUAL-002-20261010,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ADM-006,Organization directory,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-007,Organization approval,ADM,Admin,AJ01 + ADMIN-VISUAL-002-20261010,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ADM-008,Role policy manager,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-009,Permission audit,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-010,Content moderation,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-011,Safety case queue,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-012,Shop operations,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-013,Learn operations,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-014,Work operations,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-015,Move operations,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-016,Provider configuration,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-017,Feature flag control,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-018,Notification management,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-019,Support case management,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-020,Reports and analytics,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-021,System audit events,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ADM-022,Incident management,ADM,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ARV-001,Worker applications,ARV,Admin,AD05 + AJ01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ARV-002,Rider applications,ARV,Admin,AD05 + AJ01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ARV-003,Teacher applications,ARV,Admin,AD05 + AJ01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ARV-004,Vendor / store applications,ARV,Admin,AD05 + AJ01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ARV-005,Institute applications,ARV,Admin,AD05 + AJ01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ARV-006,Pharmacy licence review,ARV,Admin,AD05 + AJ01,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ARV-007,Regulated capability gate,ARV,Admin,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ARV-008,Product moderation,ARV,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ARV-009,Course moderation,ARV,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ARV-010,Payout approval queue,ARV,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+ARV-011,Admin decision detail (AJ),ARV,Admin,AJ04,APPROVED BUT NOT IMPLEMENTED,,Use approved proof; Founder to order a build batch
+ARV-012,Dual-control approval,ARV,Admin,AJ05,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+ARV-013,Support view-as session,ARV,Admin,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+ARV-014,Staff admin roles,ARV,Admin,none,PROPOSAL AWAITING FOUNDER APPROVAL,,Founder visual review
+FIN-001,Finance dashboard,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-002,Transaction reconciliation,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-003,Commission rules,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-004,Seller settlement,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-005,Worker settlement,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-006,Institution billing,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-007,Invoice and tax records,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-008,Refund approvals,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-009,Payout exception queue,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+FIN-010,Financial exports,FIN,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-001,Security dashboard,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-002,Access review,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-003,Admin session controls,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-004,Consent registry,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-005,Data access requests,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-006,Data deletion requests,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-007,Fraud signal review,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-008,Suspension and appeals,SEC,Admin,AJ06,FOUNDER DECISION NEEDED — adopt closest approved proof or treat as NEW,partial match,Founder/ChatGPT decision
+SEC-009,KYC audit,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-010,Sensitive data retention,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-011,Incident response,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list
+SEC-012,Compliance reports,SEC,Admin,ADMIN-VISUAL-002-20261010,BLOCKED BY MISSING SOURCE EVIDENCE,per-screen list for the approved set not available,Founder to supply the set's screen list

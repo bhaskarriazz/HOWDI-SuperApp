@@ -1,0 +1,125 @@
+"use strict";
+// ADM-SEC-002 Batch 2 — Admin authorisation foundation (default-deny RBAC, organisation scope, maker/checker primitives).
+//  * A ROLE LABEL IS NOT A PERMISSION. Authority exists only as explicit rows in howdi_staff_grants (action + scope), looked up on every call
+//    (no cache), so a grant change or suspension applies on the next request.
+//  * Scope: organization_id NULL = platform/global grant; otherwise the grant only matches that organisation. A request for organisation X is
+//    satisfied by a grant for X or by an explicit global grant — never by a grant for another organisation.
+//  * Money-flagged actions are in the catalogue but DENIED (MONEY_DISABLED) and cannot be granted until HOWDI_ADMIN_MONEY_ENABLED=1, which nothing sets.
+//  * Maker/checker: proposal and decision are different permissions held by different identities; the server refuses the same staff id,
+//    the same session, an expired/decided request, an altered payload, and a decision outside the proposal's organisation.
+// The templates below are PROVISIONAL (founder review pending). The organisation id is an opaque tenant id from the Organisation OS; its
+// existence is not checked here (that database is separate and default-off).
+const crypto = require("node:crypto");
+
+// action -> { risk: standard|sensitive|money, money, checker (needs maker/checker), global_only (never org-scoped) }
+const CATALOG = {
+  "staff.read": { risk: "standard" }, "staff.invite": { risk: "sensitive" }, "staff.invite.founder": { risk: "sensitive", global_only: true },
+  "staff.suspend": { risk: "sensitive" }, "staff.reactivate": { risk: "sensitive" }, "staff.revoke": { risk: "sensitive" },
+  "staff.manage.founder": { risk: "sensitive", global_only: true }, "staff.grant": { risk: "sensitive" }, "staff.grant.global": { risk: "sensitive", global_only: true },
+  "audit.read": { risk: "standard" },
+  "users.read.masked": { risk: "standard" }, "users.read.pii": { risk: "sensitive" },
+  "support.case.read": { risk: "standard" }, "support.case.update": { risk: "standard" },
+  "orders.read": { risk: "standard" }, "shop.moderate": { risk: "standard" }, "content.moderate": { risk: "standard" },
+  "learn.teacher.review": { risk: "standard" }, "learn.teacher.kyc": { risk: "sensitive" },
+  "ops.config.change.initiate": { risk: "sensitive", checker: "ops.config.change.approve" }, "ops.config.change.approve": { risk: "sensitive" },
+  "finance.read": { risk: "sensitive" },
+  "finance.refund.initiate": { risk: "money", money: true, checker: "finance.refund.approve" }, "finance.refund.approve": { risk: "money", money: true },
+  "finance.payout.initiate": { risk: "money", money: true, checker: "finance.payout.approve" }, "finance.payout.approve": { risk: "money", money: true },
+  "hpay.manage": { risk: "money", money: true }, "settlement.run": { risk: "money", money: true },
+};
+const NONMONEY = Object.keys(CATALOG).filter((a) => !CATALOG[a].money);
+const MONEY = Object.keys(CATALOG).filter((a) => CATALOG[a].money);
+// Provisional role templates. `global` roles carry platform-wide grants; the others are bound to ONE organisation at invite time.
+const TEMPLATES = {
+  founder: { global: true, actions: [...NONMONEY, ...MONEY] },
+  super_admin: { global: true, actions: ["staff.read", "staff.invite", "staff.suspend", "staff.reactivate", "staff.revoke", "staff.grant", "audit.read", "users.read.masked", "support.case.read", "support.case.update", "orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "ops.config.change.initiate"] },
+  operations: { global: false, actions: ["orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "support.case.read", "ops.config.change.initiate"] },
+  support: { global: false, actions: ["users.read.masked", "support.case.read", "support.case.update", "orders.read"] },
+  finance: { global: false, actions: ["finance.read", "orders.read", "finance.refund.initiate", "finance.refund.approve", "finance.payout.initiate", "finance.payout.approve"] },
+  reviewer: { global: false, actions: ["audit.read", "staff.read", "users.read.masked", "orders.read", "support.case.read", "finance.read"] },
+};
+const moneyEnabled = (env = process.env) => String(env.HOWDI_ADMIN_MONEY_ENABLED || "") === "1";
+const SHARED_BOOTSTRAP = new Set(["staff.read", "staff.invite", "staff.invite.founder"]);   // transition only; gone once HOWDI_ADMIN_REQUIRE_STAFF=1
+const APPROVAL_TTL_H = 24;
+const hashPayload = (p) => crypto.createHash("sha256").update(JSON.stringify(p, Object.keys(p || {}).sort())).digest("hex");
+
+function createAdminAuthz({ pool, env = process.env }) {
+  const enforced = () => String(env.HOWDI_ADMIN_REQUIRE_STAFF || "") === "1";
+  async function ensureSchema() {
+    await pool.query(`ALTER TABLE howdi_staff ADD COLUMN IF NOT EXISTS organization_id BIGINT`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff_grants (
+      id BIGSERIAL PRIMARY KEY, staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), action VARCHAR(80) NOT NULL, organization_id BIGINT,
+      granted_by_staff_id BIGINT, granted_by_shared BOOLEAN NOT NULL DEFAULT FALSE, granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      revoked_at TIMESTAMPTZ, revoked_by_staff_id BIGINT)`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_staff_grants_active_uidx ON howdi_staff_grants(staff_id,action,COALESCE(organization_id,0)) WHERE revoked_at IS NULL`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_admin_approvals (
+      id BIGSERIAL PRIMARY KEY, action VARCHAR(80) NOT NULL, organization_id BIGINT, payload JSONB NOT NULL DEFAULT '{}'::jsonb, payload_hash VARCHAR(64) NOT NULL,
+      status VARCHAR(10) NOT NULL DEFAULT 'pending', maker_staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), maker_session_id UUID,
+      checker_staff_id BIGINT REFERENCES howdi_staff(id), checker_session_id UUID, decided_at TIMESTAMPTZ, decision_note VARCHAR(300),
+      expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CONSTRAINT howdi_admin_approvals_status_chk CHECK (status IN ('pending','approved','rejected','cancelled','expired')),
+      CONSTRAINT howdi_admin_approvals_distinct_chk CHECK (checker_staff_id IS NULL OR checker_staff_id<>maker_staff_id))`);
+  }
+  // can(session, action, {organizationId}) -> {allowed, reason}
+  async function can(session, action, { organizationId = null } = {}) {
+    const def = CATALOG[action];
+    if (!def) return { allowed: false, reason: "UNKNOWN_ACTION" };
+    if (def.money && !moneyEnabled(env)) return { allowed: false, reason: "MONEY_DISABLED" };
+    if (!session) return { allowed: false, reason: "NO_SESSION" };
+    if (session.auth_method !== "staff") return SHARED_BOOTSTRAP.has(action) && !enforced() ? { allowed: true, reason: "SHARED_BOOTSTRAP" } : { allowed: false, reason: "SHARED_IDENTITY_NOT_AUTHORISED" };
+    const org = organizationId == null ? null : Number(organizationId);
+    if (org !== null && (!Number.isSafeInteger(org) || org <= 0)) return { allowed: false, reason: "BAD_SCOPE" };
+    if (def.global_only && org !== null) return { allowed: false, reason: "GLOBAL_ONLY" };
+    const r = await pool.query(`SELECT g.organization_id FROM howdi_staff_grants g JOIN howdi_staff s ON s.id=g.staff_id
+      WHERE g.staff_id=$1 AND g.action=$2 AND g.revoked_at IS NULL AND s.status='active' AND (g.organization_id IS NULL OR ($3::bigint IS NOT NULL AND g.organization_id=$3::bigint)) LIMIT 1`, [session.staff_id, action, org]);
+    return r.rows[0] ? { allowed: true, reason: r.rows[0].organization_id == null ? "GLOBAL_GRANT" : "ORG_GRANT" } : { allowed: false, reason: "NO_GRANT" };
+  }
+  // organisations (and whether global) where the caller holds `action`; used to filter lists
+  async function scopeOf(session, action) {
+    if (!session || session.auth_method !== "staff") return { global: false, orgs: [] };
+    if (CATALOG[action] && CATALOG[action].money && !moneyEnabled(env)) return { global: false, orgs: [] };
+    const r = await pool.query(`SELECT g.organization_id FROM howdi_staff_grants g JOIN howdi_staff s ON s.id=g.staff_id WHERE g.staff_id=$1 AND g.action=$2 AND g.revoked_at IS NULL AND s.status='active'`, [session.staff_id, action]);
+    return { global: r.rows.some((x) => x.organization_id == null), orgs: r.rows.filter((x) => x.organization_id != null).map((x) => Number(x.organization_id)) };
+  }
+  // Issue the template's grants to a newly invited person, limited to what the inviter themself holds (no escalation by inviting).
+  async function applyTemplate({ inviter, staffId, role, organizationId }) {
+    const tpl = TEMPLATES[role]; const given = [], skipped = [];
+    for (const action of tpl.actions) {
+      const def = CATALOG[action]; if (def.money && !moneyEnabled(env)) { skipped.push({ action, why: "MONEY_DISABLED" }); continue; }
+      const scope = tpl.global || def.global_only ? null : organizationId;
+      if (!tpl.global && def.global_only) { skipped.push({ action, why: "GLOBAL_ONLY" }); continue; }
+      const bootstrapOk = inviter.auth_method !== "staff" && role === "founder" && !enforced();   // the one-time shared bootstrap of the first founder
+      const holds = bootstrapOk || (await can(inviter, action, { organizationId: scope })).allowed;
+      if (!holds) { skipped.push({ action, why: "INVITER_LACKS" }); continue; }
+      await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [staffId, action, scope, inviter.staff_id || null, inviter.auth_method !== "staff"]);
+      given.push(action);
+    }
+    return { given, skipped };
+  }
+  // ---- maker / checker
+  async function propose(session, action, organizationId, payload) {
+    const def = CATALOG[action];
+    if (!def || !def.checker) return { error: "NOT_A_CHECKED_ACTION", status: 400 };
+    const d = await can(session, action, { organizationId }); if (!d.allowed) return { error: d.reason, status: 403 };
+    const clean = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+    if (JSON.stringify(clean).length > 4000) return { error: "PAYLOAD_TOO_LARGE", status: 400 };
+    const row = (await pool.query(`INSERT INTO howdi_admin_approvals(action,organization_id,payload,payload_hash,maker_staff_id,maker_session_id,expires_at) VALUES($1,$2,$3::jsonb,$4,$5,$6,NOW()+($7||' hours')::interval) RETURNING *`,
+      [action, organizationId == null ? null : Number(organizationId), JSON.stringify(clean), hashPayload(clean), session.staff_id, session.id, String(APPROVAL_TTL_H)])).rows[0];
+    return { row };
+  }
+  async function decide(session, id, decision, note) {
+    const a = (await pool.query(`SELECT * FROM howdi_admin_approvals WHERE id=$1`, [id])).rows[0];
+    if (!a) return { error: "NOT_FOUND", status: 404 };
+    const approveAction = CATALOG[a.action] && CATALOG[a.action].checker; if (!approveAction) return { error: "NOT_A_CHECKED_ACTION", status: 400 };
+    const d = await can(session, approveAction, { organizationId: a.organization_id }); if (!d.allowed) return { error: d.reason, status: 403, audit: { action: a.action, approval: a.id } };
+    if (Number(a.maker_staff_id) === Number(session.staff_id) || String(a.maker_session_id) === String(session.id)) return { error: "SELF_APPROVAL_FORBIDDEN", status: 403, audit: { action: a.action, approval: a.id } };
+    if (a.payload_hash !== hashPayload(a.payload)) return { error: "PAYLOAD_ALTERED", status: 409 };
+    if (a.status !== "pending") return { error: "ALREADY_" + a.status.toUpperCase(), status: 409 };
+    if (new Date(a.expires_at) <= new Date()) { await pool.query(`UPDATE howdi_admin_approvals SET status='expired' WHERE id=$1 AND status='pending'`, [id]); return { error: "EXPIRED", status: 409 }; }
+    const to = decision === "approve" ? "approved" : "rejected";
+    const row = (await pool.query(`UPDATE howdi_admin_approvals SET status=$2,checker_staff_id=$3,checker_session_id=$4,decided_at=NOW(),decision_note=$5 WHERE id=$1 AND status='pending' AND maker_staff_id<>$3 RETURNING *`, [id, to, session.staff_id, session.id, String(note || "").slice(0, 300) || null])).rows[0];
+    return row ? { row } : { error: "ALREADY_DECIDED", status: 409 };
+  }
+  return { ensureSchema, can, scopeOf, applyTemplate, propose, decide, moneyEnabled: () => moneyEnabled(env), enforced };
+}
+module.exports = { createAdminAuthz, CATALOG, TEMPLATES, NONMONEY, MONEY, hashPayload };

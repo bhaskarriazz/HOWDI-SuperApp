@@ -10,7 +10,6 @@
 const crypto = require("node:crypto");
 
 const ROLES = ["founder", "super_admin", "operations", "support", "finance", "reviewer"];
-const MANAGERS = ["founder", "super_admin"];            // interim: may invite / suspend / reactivate / revoke
 const INVITE_TTL_H = 72, PENDING_TTL_MS = 5 * 60 * 1000, MAX_PENDING_TRIES = 5, MAX_FAILS = 5, LOCK_MS = 15 * 60 * 1000;
 const PUBLIC = new Set(["POST /api/admin/staff/login", "POST /api/admin/staff/activate", "POST /api/admin/staff/mfa/enroll", "POST /api/admin/staff/mfa/confirm", "POST /api/admin/staff/mfa/verify"]);
 
@@ -32,7 +31,7 @@ function open(key, sealed) { const [v, iv, tag, enc] = String(sealed).split(".")
 const staffEnforced = (env = process.env) => String(env.HOWDI_ADMIN_REQUIRE_STAFF || "") === "1";
 const staffActor = (session) => `staff:${session.staff_code || "STF-UNKNOWN"}#${String(session.id || "").replace(/-/g, "").slice(0, 8)}`;
 
-function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHash, newAdminSessionToken, getAdminSessionFromRequest, env = process.env }) {
+function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHash, newAdminSessionToken, getAdminSessionFromRequest, authz, env = process.env }) {
   const clean = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
   async function ensureSchema() {
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff (
@@ -57,6 +56,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await pool.query(`ALTER TABLE howdi_admin_sessions ADD COLUMN IF NOT EXISTS auth_method VARCHAR(10) NOT NULL DEFAULT 'shared'`);
     await pool.query(`ALTER TABLE howdi_admin_sessions ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ`);
     await pool.query(`ALTER TABLE howdi_admin_security_audit ADD COLUMN IF NOT EXISTS staff_id BIGINT`).catch(() => {});
+    await authz.ensureSchema();
   }
   const audit = (req, actor, action, target, meta = {}) => pool.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
     [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]).catch(() => {});
@@ -68,7 +68,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await audit(req, { staff_id: staff.id, staff_code: staff.staff_code, id: row.id }, "STAFF_LOGIN_SUCCESS", staff.id, { mfa: true });
     return { token: raw, session: { id: row.id, expires_at: row.expires_at }, staff: publicStaff(staff) };
   }
-  const publicStaff = (s) => ({ id: String(s.id), staff_code: s.staff_code, email: s.email, display_name: s.display_name, role: s.role, status: s.status, mfa_enrolled: Boolean(s.mfa_enrolled_at) });
+  const publicStaff = (s) => ({ id: String(s.id), staff_code: s.staff_code, email: s.email, display_name: s.display_name, role: s.role, status: s.status, organization_id: s.organization_id == null ? null : String(s.organization_id), mfa_enrolled: Boolean(s.mfa_enrolled_at) });
   async function newPending(staffId, step) { const raw = "stp-" + crypto.randomBytes(24).toString("hex"); await pool.query(`INSERT INTO howdi_staff_pending(token_hash,staff_id,step,expires_at) VALUES($1,$2,$3,NOW()+($4||' milliseconds')::interval)`, [sha(raw), staffId, step, String(PENDING_TTL_MS)]); return raw; }
   async function takePending(raw, step) { // only a live, unused pending token of the right step; counts every attempt
     const r = (await pool.query(`UPDATE howdi_staff_pending SET tries=tries+1 WHERE token_hash=$1 AND used=FALSE AND expires_at>NOW() AND step=$2 AND tries<$3 RETURNING id,staff_id`, [sha(raw), step, MAX_PENDING_TRIES])).rows[0];
@@ -127,49 +127,122 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     return sendJSON(res, 200, { status: "success", ...(await mintSession(req, s)) });
   }
 
-  // interim authorisation for staff management (Batch 2 replaces this with the permission engine)
-  function canManage(session, targetRole) {
-    if (session.auth_method !== "staff") return !staffEnforced(env) && (targetRole === undefined || true); // shared bootstrap only while the shared login is still allowed
-    if (!MANAGERS.includes(session.staff_role)) return false;
-    return targetRole !== "founder" || session.staff_role === "founder";   // only a founder can mint a founder: no escalation through super_admin
+  // ---- authorisation (ADM-SEC-002 Batch 2): every protected action goes through authz.can(); the role label itself grants nothing.
+  const { CATALOG, TEMPLATES } = require("./admin-authz.cjs");
+  const num = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
+  async function need(req, res, session, action, org, extra = {}) {
+    const d = await authz.can(session, action, { organizationId: org });
+    if (d.allowed) return true;
+    await audit(req, session, "AUTHZ_DENIED", extra.target || null, { action, organization_id: org, reason: d.reason });
+    deny(res, 403, "Not allowed.", "FORBIDDEN"); return false;
   }
   async function managed(req, res, pathname, session) {
     const m = req.method;
     if (m === "GET" && pathname === "/api/admin/staff/me") return sendJSON(res, 200, { status: "success", identity: session.auth_method === "staff" ? { type: "staff", staff_code: session.staff_code, role: session.staff_role, display_name: session.staff_name } : { type: "shared", warning: "Shared admin credential: not an individual identity." }, session_ref: String(session.id).slice(0, 8) });
     if (m === "POST" && pathname === "/api/admin/staff/logout") { await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='logout' WHERE id=$1::uuid`, [session.id]); await audit(req, session, "STAFF_LOGOUT", session.staff_id); return sendJSON(res, 200, { status: "success" }); }
-    if (m === "GET" && pathname === "/api/admin/staff") { if (!canManage(session)) return deny(res, 403, "Not allowed.", "FORBIDDEN"); const r = (await pool.query(`SELECT id,staff_code,email,display_name,role,status,mfa_enrolled_at,created_at FROM howdi_staff ORDER BY id`)).rows; return sendJSON(res, 200, { status: "success", staff: r.map((x) => ({ ...publicStaff(x), mfa_enrolled: Boolean(x.mfa_enrolled_at) })) }); }
+    if (m === "GET" && pathname === "/api/admin/authz/whoami") {
+      if (session.auth_method !== "staff") return sendJSON(res, 200, { status: "success", identity: "shared", grants: [] });
+      const g = (await pool.query(`SELECT action,organization_id FROM howdi_staff_grants WHERE staff_id=$1 AND revoked_at IS NULL ORDER BY action`, [session.staff_id])).rows;
+      return sendJSON(res, 200, { status: "success", staff_code: session.staff_code, role_label: session.staff_role, note: "The role label grants nothing; only these grants do.", grants: g.map((x) => ({ action: x.action, scope: x.organization_id == null ? "global" : `org:${x.organization_id}` })), money_enabled: authz.moneyEnabled() });
+    }
+    if (m === "POST" && pathname === "/api/admin/authz/check") { const b = await getBody(req); const d = await authz.can(session, clean(b.action, 80), { organizationId: num(b.organization_id) }); return sendJSON(res, 200, { status: "success", allowed: d.allowed, reason: d.reason }); }
+    // ---- maker / checker primitives (non-money test action: ops.config.change; money actions are refused while money is disabled)
+    if (pathname === "/api/admin/authz/approvals" && m === "POST") {
+      const b = await getBody(req); const action = clean(b.action, 80); const base = action.replace(/\.(initiate|approve)$/, "");
+      const r = await authz.propose(session, CATALOG[action] ? action : base + ".initiate", num(b.organization_id), b.payload);
+      if (r.error) { await audit(req, session, "APPROVAL_PROPOSE_DENIED", null, { action, reason: r.error }); return sendJSON(res, r.status, { status: "error", code: r.error, message: "Not allowed." }); }
+      await audit(req, session, "APPROVAL_PROPOSED", null, { approval: r.row.id, action: r.row.action, organization_id: r.row.organization_id });
+      return sendJSON(res, 201, { status: "success", approval: pubApproval(r.row), note: "Nothing is executed by this record; a different authorised person must approve it." });
+    }
+    if (pathname === "/api/admin/authz/approvals" && m === "GET") {
+      if (session.auth_method !== "staff") return deny(res, 403, "Not allowed.", "FORBIDDEN");
+      const rows = (await pool.query(`SELECT * FROM howdi_admin_approvals WHERE maker_staff_id=$1 OR checker_staff_id=$1 OR action IN (SELECT replace(action,'.approve','.initiate') FROM howdi_staff_grants WHERE staff_id=$1 AND revoked_at IS NULL AND action LIKE '%.approve') ORDER BY id DESC LIMIT 100`, [session.staff_id])).rows;
+      const out = []; for (const a of rows) { if (Number(a.maker_staff_id) === Number(session.staff_id) || Number(a.checker_staff_id) === Number(session.staff_id) || (await authz.can(session, CATALOG[a.action].checker, { organizationId: a.organization_id })).allowed) out.push(pubApproval(a)); }
+      return sendJSON(res, 200, { status: "success", approvals: out });
+    }
+    const am = pathname.match(/^\/api\/admin\/authz\/approvals\/(\d+)\/(approve|reject|cancel)\/?$/);
+    if (m === "POST" && am) {
+      const b = await getBody(req); const id = Number(am[1]);
+      if (am[2] === "cancel") { const r = await pool.query(`UPDATE howdi_admin_approvals SET status='cancelled',decided_at=NOW() WHERE id=$1 AND status='pending' AND maker_staff_id=$2 RETURNING id`, [id, session.staff_id || 0]); return r.rowCount ? sendJSON(res, 200, { status: "success" }) : deny(res, 404, "Not found.", "NOT_FOUND"); }
+      const r = await authz.decide(session, id, am[2], b.note);
+      if (r.error) { await audit(req, session, "APPROVAL_DECISION_DENIED", null, { approval: id, reason: r.error, ...(r.audit || {}) }); return sendJSON(res, r.status, { status: "error", code: r.error, message: "Not allowed." }); }
+      await audit(req, session, "APPROVAL_" + r.row.status.toUpperCase(), null, { approval: r.row.id, action: r.row.action, maker_staff_id: Number(r.row.maker_staff_id) });
+      return sendJSON(res, 200, { status: "success", approval: pubApproval(r.row) });
+    }
+    // ---- grants
+    const gm = pathname.match(/^\/api\/admin\/staff\/(\d+)\/grants(?:\/(\d+)\/revoke)?\/?$/);
+    if (gm) {
+      const t = await loadStaff(Number(gm[1])); if (!t) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff member not found." });
+      if (m === "GET" && !gm[2]) { if (!(await need(req, res, session, "staff.read", t.organization_id, { target: t.id }))) return; const g = (await pool.query(`SELECT id,action,organization_id,granted_at,revoked_at FROM howdi_staff_grants WHERE staff_id=$1 ORDER BY id`, [t.id])).rows; return sendJSON(res, 200, { status: "success", grants: g }); }
+      if (m === "POST") {
+        if (session.staff_id && Number(session.staff_id) === Number(t.id)) { await audit(req, session, "AUTHZ_DENIED", t.id, { reason: "SELF_GRANT" }); return sendJSON(res, 409, { status: "error", code: "SELF_ACTION", message: "You cannot change your own permissions." }); }
+        if (t.status !== "active" && t.status !== "invited") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
+        if (gm[2]) { // revoke one grant
+          const g = (await pool.query(`SELECT * FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL`, [Number(gm[2]), t.id])).rows[0]; if (!g) return deny(res, 404, "Not found.", "NOT_FOUND");
+          if (!(await need(req, res, session, "staff.grant", g.organization_id, { target: t.id }))) return;
+          if (g.organization_id == null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }))) return;
+          await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1`, [g.id, session.staff_id || null]); await audit(req, session, "GRANT_REVOKED", t.id, { action: g.action, organization_id: g.organization_id }); return sendJSON(res, 200, { status: "success" });
+        }
+        const b = await getBody(req); const action = clean(b.action, 80), org = num(b.organization_id); const def = CATALOG[action];
+        if (!def) return sendJSON(res, 400, { status: "error", code: "UNKNOWN_ACTION", message: "Unknown action." });
+        if (def.money && !authz.moneyEnabled()) return sendJSON(res, 409, { status: "error", code: "MONEY_DISABLED", message: "Money-affecting permissions cannot be granted while money actions are disabled." });
+        if (def.global_only && org !== null) return sendJSON(res, 400, { status: "error", code: "GLOBAL_ONLY", message: "This permission is platform-level only." });
+        if (!(await need(req, res, session, "staff.grant", org, { target: t.id }))) return;
+        if (org === null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }))) return;
+        if (!(await need(req, res, session, action, org, { target: t.id }))) return;               // you cannot hand out what you do not hold, in that scope
+        if (org === null && !TEMPLATES[t.role].global) return sendJSON(res, 409, { status: "error", code: "GLOBAL_NOT_FOR_ROLE", message: "This role is organisation-scoped; global permissions are not allowed." });
+        if (org !== null && t.organization_id != null && Number(t.organization_id) !== org) return sendJSON(res, 409, { status: "error", code: "ORG_MISMATCH", message: "This person belongs to a different organisation." });
+        const ins = await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [t.id, action, org, session.staff_id || null, session.auth_method !== "staff"]);
+        await audit(req, session, "GRANT_ADDED", t.id, { action, organization_id: org }); return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
+      }
+    }
+    // ---- staff list / invite / lifecycle
+    if (m === "GET" && pathname === "/api/admin/staff") {
+      const sc = session.auth_method === "staff" ? await authz.scopeOf(session, "staff.read") : ((await authz.can(session, "staff.read")).allowed ? { global: true, orgs: [] } : { global: false, orgs: [] });
+      if (!sc.global && !sc.orgs.length) { await audit(req, session, "AUTHZ_DENIED", null, { action: "staff.read", reason: "NO_GRANT" }); return deny(res, 403, "Not allowed.", "FORBIDDEN"); }
+      const r = (await pool.query(`SELECT id,staff_code,email,display_name,role,status,mfa_enrolled_at,organization_id,created_at FROM howdi_staff WHERE ($1::boolean OR organization_id=ANY($2::bigint[])) ORDER BY id`, [sc.global, sc.orgs])).rows;
+      return sendJSON(res, 200, { status: "success", staff: r.map(publicStaff) });
+    }
     if (m === "POST" && pathname === "/api/admin/staff") {
       const b = await getBody(req); const role = clean(b.role, 30).toLowerCase(), email = clean(b.email, 255).toLowerCase(), name = clean(b.display_name, 120);
       if (!ROLES.includes(role)) return sendJSON(res, 400, { status: "error", code: "INVALID_ROLE", message: "Unknown role." });
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !name) return sendJSON(res, 400, { status: "error", code: "INVALID_INPUT", message: "A valid email and display name are required." });
-      if (!canManage(session, role)) { await audit(req, session, "STAFF_CREATE_DENIED", null, { role }); return deny(res, 403, "Not allowed.", "FORBIDDEN"); }
+      const tpl = TEMPLATES[role]; let org = num(b.organization_id);
+      if (tpl.global && org !== null) return sendJSON(res, 400, { status: "error", code: "ORG_NOT_ALLOWED", message: "This role is platform-level and cannot be tied to one organisation." });
+      if (!tpl.global && (org === null || !Number.isSafeInteger(org) || org <= 0)) return sendJSON(res, 400, { status: "error", code: "ORG_REQUIRED", message: "This role must be tied to one organisation." });
+      if (!(await need(req, res, session, "staff.invite", org))) return;
+      if (role === "founder" && !(await need(req, res, session, "staff.invite.founder", null))) return;
       const invite = "inv-" + crypto.randomBytes(24).toString("hex"); const code = "STF-" + crypto.randomBytes(4).toString("hex").toUpperCase();
       try {
-        const row = (await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,invite_token_hash,invite_expires_at,created_by_staff_id,created_by_shared) VALUES($1,$2,$3,$4,$5,NOW()+($6||' hours')::interval,$7,$8) RETURNING *`, [code, email, name, role, sha(invite), String(INVITE_TTL_H), session.staff_id || null, session.auth_method !== "staff"])).rows[0];
-        await audit(req, session, "STAFF_INVITED", row.id, { role });
-        return sendJSON(res, 201, { status: "success", staff: publicStaff(row), activation_token: invite, note: "Shown once. Give it to the person over a trusted channel." });
+        const row = (await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,organization_id,invite_token_hash,invite_expires_at,created_by_staff_id,created_by_shared) VALUES($1,$2,$3,$4,$5,$6,NOW()+($7||' hours')::interval,$8,$9) RETURNING *`, [code, email, name, role, org, sha(invite), String(INVITE_TTL_H), session.staff_id || null, session.auth_method !== "staff"])).rows[0];
+        const g = await authz.applyTemplate({ inviter: session, staffId: row.id, role, organizationId: org });
+        await audit(req, session, "STAFF_INVITED", row.id, { role, organization_id: org, granted: g.given.length, skipped: g.skipped.length });
+        return sendJSON(res, 201, { status: "success", staff: publicStaff(row), activation_token: invite, grants_issued: g.given, grants_withheld: g.skipped, note: "Shown once. Give it to the person over a trusted channel." });
       } catch (e) { if (e.code === "23505") return sendJSON(res, 409, { status: "error", code: "STAFF_EXISTS", message: "That email already has a staff identity (identities are never reused)." }); throw e; }
     }
     const mm = pathname.match(/^\/api\/admin\/staff\/(\d+)\/(suspend|reactivate|revoke)\/?$/);
     if (m === "POST" && mm) {
       const id = Number(mm[1]), act = mm[2]; const t = await loadStaff(id);
       if (!t) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff member not found." });
-      if (!canManage(session, t.role)) { await audit(req, session, "STAFF_" + act.toUpperCase() + "_DENIED", id); return deny(res, 403, "Not allowed.", "FORBIDDEN"); }
       if (session.staff_id && Number(session.staff_id) === id) return sendJSON(res, 409, { status: "error", code: "SELF_ACTION", message: "You cannot change your own access." });
+      if (!(await need(req, res, session, "staff." + act, t.organization_id, { target: id }))) return;
+      if (t.role === "founder" && !(await need(req, res, session, "staff.manage.founder", null, { target: id }))) return;
       const to = { suspend: "suspended", reactivate: "active", revoke: "revoked" }[act];
       if (t.status === "revoked") return sendJSON(res, 409, { status: "error", code: "REVOKED_FINAL", message: "Revoked access cannot be restored; invite a new identity if needed." });
       if (act === "suspend" && t.status !== "active") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active staff can be suspended." });
       if (act === "reactivate" && t.status !== "suspended") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only suspended staff can be reactivated." });
       await pool.query(`UPDATE howdi_staff SET status=$2,updated_at=NOW() WHERE id=$1`, [id, to]);
       let killed = 0; if (act !== "reactivate") killed = (await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason=$2 WHERE staff_id=$1 AND is_active=TRUE`, [id, "staff " + to])).rowCount;
+      if (act === "revoke") await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE staff_id=$1 AND revoked_at IS NULL`, [id, session.staff_id || null]);
       await audit(req, session, "STAFF_" + to.toUpperCase(), id, { sessions_revoked: killed });
       return sendJSON(res, 200, { status: "success", staff: publicStaff({ ...t, status: to }), sessions_revoked: killed });
     }
     return false;
   }
+  const pubApproval = (a) => ({ id: String(a.id), action: a.action, organization_id: a.organization_id == null ? null : String(a.organization_id), status: a.status, maker_staff_id: String(a.maker_staff_id), checker_staff_id: a.checker_staff_id == null ? null : String(a.checker_staff_id), expires_at: a.expires_at, decided_at: a.decided_at, payload: a.payload });
   // returns true when the request was handled
   async function handle(req, res, pathname, session /* verified admin session or null */) {
-    if (!pathname.startsWith("/api/admin/staff")) return false;
+    if (!pathname.startsWith("/api/admin/staff") && !pathname.startsWith("/api/admin/authz/")) return false;
     const k = `${req.method} ${pathname.replace(/\/$/, "")}`;
     if (PUBLIC.has(k)) { await pub(req, res, pathname.replace(/^\/api\/admin\/staff\//, "").replace(/\/$/, "")); return true; }
     if (!session) { sendJSON(res, 401, { status: "error", code: "ADMIN_SESSION_REQUIRED", message: "Admin session expired or invalid." }); return true; }

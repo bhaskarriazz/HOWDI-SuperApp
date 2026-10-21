@@ -9715,6 +9715,7 @@
         return null;
       }
       req.adminSession=session;
+      if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,String(req.url||"").split("?")[0],session))) return null;
       return session;
     }
     function requiresAdminSessionForAppRouteR2(method,pathname){
@@ -21364,6 +21365,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return true;
         }
         req.adminSession=session;
+        if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,session))) return true;
       }
 
       const denied=await shopV162GuardR2(req,pathname);
@@ -21627,6 +21629,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});
             }
             req.adminSession=adminSession;
+            if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
           // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)

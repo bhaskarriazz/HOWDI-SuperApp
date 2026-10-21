@@ -23,6 +23,11 @@ const RULES = [
   R(/^\/api\/shop\/v162d\/admin(\/|$)/, { kind: "money" }),   // disputes + risk queues
   // any other admin path that names a money verb is treated as money too (refunds, escrow, wallet, ledger …)
   R(/^\/api\/admin\/.*\/(refunds?|payouts?|settlements?|escrow|chargebacks?|wallet|ledger|reconcile-payments?)(\/|$)/, { kind: "money" }),
+  // ---- Batch 5 admin services (staff sessions only: the legacy shared session is never extended to new surfaces)
+  R(/^\/api\/admin\/boosts\/BST-\d+\/state$/, { kind: "action", action: "boost.manage", readAction: "boost.read", staffOnly: true }),
+  R(/^\/api\/admin\/boosts(\/|$)/, { kind: "action", action: "boost.review", readAction: "boost.read", staffOnly: true }),
+  R(/^\/api\/admin\/subscriptions(\/|$)/, { kind: "action", action: "subscriptions.change.initiate", readAction: "subscriptions.read", staffOnly: true }),
+  R(/^\/api\/admin\/smartview(\/|$)/, { kind: "action", action: "safety.manage", readAction: "safety.read", staffOnly: true }),
   // ---- non-money families -----------------------------------------------------------------------------------------------
   R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "org.admin", readAction: "org.admin" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
@@ -54,7 +59,7 @@ const RULES = [
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
   for (const r of RULES) if (r.re.test(p)) {
-    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, family: String(r.re) };
+    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, staffOnly: Boolean(r.staffOnly), family: String(r.re) };
     return { kind: r.kind, read };
   }
   return { kind: "unclassified" };

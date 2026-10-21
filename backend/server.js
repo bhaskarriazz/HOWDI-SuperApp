@@ -65,6 +65,7 @@
     const securityBatch1 = require("./security-batch1.cjs");
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
+    let adminServicesInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -2386,6 +2387,7 @@
         await pool.query(`CREATE INDEX IF NOT EXISTS howdi_admin_security_audit_created_idx ON howdi_admin_security_audit(created_at DESC)`);
 
         if (adminStaffInst) await adminStaffInst.ensureSchema(); // ADM-SEC-002 staff identity tables + session columns
+        if (adminServicesInst) await adminServicesInst.ensureSchema(); // Boost / Subscriptions / SmartView admin services
         console.log("✅ HOWDI Security Foundation ready");
 
         // =====================================================
@@ -9699,7 +9701,9 @@
       await pool.query(`UPDATE howdi_admin_sessions SET last_seen_at=NOW() WHERE id=$1::uuid`,[row.id]).catch(()=>{});
       return row;
     }
-    adminStaffInst=adminStaffLib.createAdminStaff({authz:require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool}),pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
+    const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
+    adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
+    adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
     async function auditAdminSecurity(req,session,action,metadata={}){
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
@@ -21645,6 +21649,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)
           try {
             if (adminStaffInst && await adminStaffInst.handle(req, res, pathname, req.adminSession || null)) return;
+            if (adminServicesInst && req.adminSession && await adminServicesInst.handle(req, res, pathname, req.adminSession)) return;
           } catch (e) {
             console.error("[Admin staff]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });

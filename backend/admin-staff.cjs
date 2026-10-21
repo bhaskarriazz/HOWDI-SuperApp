@@ -59,6 +59,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff_recovery_codes (id BIGSERIAL PRIMARY KEY, staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), code_hash VARCHAR(64) NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), used_at TIMESTAMPTZ)`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_staff_recovery_hash_uidx ON howdi_staff_recovery_codes(code_hash)`);
+    await require('./scripts/founder-recovery.cjs').ensure(pool);
     await authz.ensureSchema();
   }
   // Recovery codes: 8 per enrolment, 60 random bits each, stored only as HMAC(server key); single use; using one forces re-enrolment of the authenticator.
@@ -219,6 +220,19 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         await audit(req, session, "GRANT_ADDED", t.id, { action, organization_id: org }); return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
       }
     }
+    // ---- sole-founder recovery requests (created only by the infrastructure CLI; founders can see and cancel)
+    if (pathname === "/api/admin/staff/recovery-requests" && m === "GET") {
+      if (!(await need(req, res, session, "staff.manage.founder", null))) return;
+      const r = (await pool.query(`SELECT q.id,q.kind,q.status,q.requested_at,q.executes_after,q.operator,q.reason,s.staff_code FROM howdi_staff_recovery_requests q JOIN howdi_staff s ON s.id=q.staff_id ORDER BY q.id DESC LIMIT 50`)).rows;
+      return sendJSON(res, 200, { status: "success", requests: r.map((x) => ({ id: String(x.id), staff_code: x.staff_code, kind: x.kind, status: x.status, requested_at: x.requested_at, executes_after: x.executes_after, operator: x.operator, reason: x.reason })) });
+    }
+    const rc = pathname.match(/^\/api\/admin\/staff\/recovery-requests\/(\d+)\/cancel\/?$/);
+    if (m === "POST" && rc) {
+      if (!(await need(req, res, session, "staff.manage.founder", null))) return;
+      const r = await pool.query(`UPDATE howdi_staff_recovery_requests SET status='cancelled',cancelled_by_staff_id=$2,cancelled_at=NOW() WHERE id=$1 AND status='pending' RETURNING staff_id`, [rc[1], session.staff_id || null]);
+      if (!r.rowCount) return sendJSON(res, 409, { status: "error", code: "NOT_PENDING", message: "That request is not pending." });
+      await audit(req, session, "FOUNDER_RECOVERY_CANCELLED", r.rows[0].staff_id, { request: Number(rc[1]) }); return sendJSON(res, 200, { status: "success" });
+    }
     // ---- manager-assisted MFA reset (identity verified out of band by the manager; audited; sessions revoked; re-enrolment forced)
     const mr = pathname.match(/^\/api\/admin\/staff\/(\d+)\/mfa\/reset\/?$/);
     if (m === "POST" && mr) {
@@ -321,7 +335,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     for (const v of found) { const n = Number(v); if (typeof v === "object" || !Number.isSafeInteger(n) || n <= 0) return deny(400, "BAD_SCOPE"); if (!orgs.includes(n)) orgs.push(n); }
     if (c.kind === "money" && session && session.auth_method !== "staff") return deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action });
     // Shared (legacy) sessions keep working on classified non-money routes until HOWDI_ADMIN_REQUIRE_STAFF=1 (the guard already rejects them then).
-    if (session && session.auth_method !== "staff") return true;
+    if (session && session.auth_method !== "staff") return c.staffOnly ? deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action }) : true;
     // Every distinct organisation named anywhere must be authorised (a request cannot smuggle a second tenant in the body).
     for (const org of orgs.length ? orgs : [null]) {
       const d = await authz.can(session, action, { organizationId: org });

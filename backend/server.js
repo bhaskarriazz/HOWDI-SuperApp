@@ -55810,10 +55810,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,201,{status:"success",message:"HOWDI work request created and sent to worker",booking:worksOrderRow(refreshed.rows[0]),offer:worksOfferRow(oq.rows[0])});
             }
 
+            // WORKS-PRIV-001: single-booking reads are limited to the booking's own customer or the worker it is assigned to (accepted).
+            // Anything else (anonymous, other customers, unrelated workers) gets a uniform 404 so codes cannot be probed.
+            async function worksBookingViewerAllowed(req,workOrderId,customerUserId){
+              const su=await getSessionUserFromRequest(req);const uid=Number(su&&su.id||0);if(!uid)return {ok:false,status:401};
+              if(customerUserId&&Number(customerUserId)===uid)return {ok:true,role:'customer'};
+              const w=await pool.query(`SELECT 1 FROM works_workers w JOIN works_work_offers o ON o.worker_id=w.id WHERE w.user_id=$1 AND o.work_order_id=$2 AND o.status='accepted' UNION SELECT 1 FROM works_workers w JOIN works_job_journeys j ON j.worker_id=w.id WHERE w.user_id=$1 AND j.work_order_id=$2 LIMIT 1`,[uid,workOrderId]);
+              return w.rows[0]?{ok:true,role:'worker'}:{ok:false,status:404};
+            }
             if(req.method==="GET"&&/^\/api\/works\/bookings\/HOWDI-WORK-\d+\/?$/.test(pathname)){
               const workCode=pathname.split("/").filter(Boolean).pop();
               const q=await pool.query(`SELECT * FROM works_work_orders WHERE work_code=$1 LIMIT 1`,[workCode]);
-              if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Booking not found"});
+              const gate=await worksBookingViewerAllowed(req,q.rows[0]&&q.rows[0].id,q.rows[0]&&q.rows[0].customer_user_id);
+              if(gate.status===401)return sendJSON(res,401,{status:"error",message:"Please sign in."});
+              if(!q.rows[0]||!gate.ok)return sendJSON(res,404,{status:"error",message:"Booking not found"});
               return sendJSON(res,200,{status:"success",booking:worksOrderRow(q.rows[0])});
             }
 
@@ -56042,7 +56052,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 w.worker_code,w.full_name worker_name,w.rating worker_rating
                 FROM works_job_journeys j JOIN works_work_orders wo ON wo.id=j.work_order_id
                 JOIN works_workers w ON w.id=j.worker_id WHERE wo.work_code=$1 LIMIT 1`,[workCode]);
-              if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Tracking is available after a worker accepts the job"});
+              const owner=q.rows[0]?(await pool.query(`SELECT id,customer_user_id FROM works_work_orders WHERE work_code=$1`,[workCode])).rows[0]:null;
+              const gate=await worksBookingViewerAllowed(req,owner&&owner.id,owner&&owner.customer_user_id);
+              if(gate.status===401)return sendJSON(res,401,{status:"error",message:"Please sign in."});
+              if(!q.rows[0]||!gate.ok)return sendJSON(res,404,{status:"error",message:"Tracking is available after a worker accepts the job"});
               const j=worksJourneyRow(q.rows[0]);
               return sendJSON(res,200,{status:"success",tracking:{
                 workCode:j.workCode,title:j.title,serviceName:j.serviceName,stage:j.stage,pinVerified:j.pinVerified,

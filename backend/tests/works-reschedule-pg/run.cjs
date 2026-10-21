@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Works V8 worker journey on a real disposable PostgreSQL in preview mode (DB name ends "_preview").
 //   WKRS_PG_URL=postgresql://postgres@127.0.0.1:54330/postgres node backend/tests/works-reschedule-pg/run.cjs
-const {Pool}=require('pg');const {spawn}=require('node:child_process');const crypto=require('node:crypto');const net=require('node:net');const path=require('node:path');
+const {Pool}=require('pg');const {resolvePolicy}=require('../../works-v8-policy.cjs');const PP=resolvePolicy(process.env);const P={max:PP.maxRequests,cutoffH:PP.cutoffHours,expiryH:PP.expiryHours};const {spawn}=require('node:child_process');const crypto=require('node:crypto');const net=require('node:net');const path=require('node:path');
 const base0=process.env.WKRS_PG_URL;if(!base0){console.error('WKRS_PG_URL required');process.exit(2);}
 const withDb=(n)=>{const u=new URL(base0);u.pathname='/'+n;return u.toString();};
 const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
@@ -73,10 +73,6 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('GET',`/api/v8/works/bookings/${code}`,C.tok);
     t('history kept: original time recorded, timeline attributed',r.json.booking.reschedule.last.status==='accepted'&&r.json.booking.reschedule.last.original_starts_at===new Date(t1).toISOString()&&r.json.booking.timeline.some((e)=>e.event==='reschedule_requested'&&e.actor==='customer')&&r.json.booking.timeline.some((e)=>e.event==='reschedule_accepted'&&e.actor==='worker'),r.text.slice(0,200));
     // limit
-    r=await R(C,'reschedule',{starts_at:istSlot(7,10)});t('third request still allowed',r.status===200);
-    r=await R(C,'reschedule/cancel');t('customer withdraws pending',r.status===200&&!r.json.booking.reschedule.pending);
-    r=await R(C,'reschedule/cancel');t('withdraw again 409',r.status===409);
-    r=await R(C,'reschedule',{starts_at:istSlot(7,11)});t('request count capped (withdrawn ones still count)',r.status===409&&r.json.code==='LIMIT',r.text.slice(0,120));
     // db immutability
     const upd=async(q,a)=>{try{await pool.query(q,a);return 'ok';}catch(e){return e.message;}};
     t('db: history rows cannot be deleted',/permanent/.test(await upd(`DELETE FROM howdi_v8_works_reschedules WHERE work_order_id=$1`,[w1])));
@@ -91,7 +87,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     await pool.query(`UPDATE howdi_v8_works_bookings SET state='CONFIRMED' WHERE work_order_id=$1`,[w2]);
     // expiry
     r=await api('POST',`/api/v8/works/bookings/${c2}/reschedule`,C.tok,{starts_at:istSlot(5,16)});
-    await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '25 hours' WHERE work_order_id=$1 AND status='PENDING'`,[w2]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);
+    await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '${P.expiryH+1} hours' WHERE work_order_id=$1 AND status='PENDING'`,[w2]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);
     r=await api('GET',`/api/v8/works/bookings/${c2}`,C.tok);t('unanswered request expires after 24h',!r.json.booking.reschedule.pending&&r.json.booking.reschedule.last.status==='expired',r.text.slice(0,200));
     // ---- server-side enforcement at every transition (checked straight in the database, no screen read in between)
     const pend=async(w)=>(await pool.query(`SELECT status,response_note FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id DESC LIMIT 1`,[w])).rows[0];
@@ -106,13 +102,28 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     pr=await pend(b4);t('db: worker cancel ends the pending request immediately',pr&&pr.status==='CANCELLED',pr);
     const Cz=await mk('Customer Five');const b5=await mkBooking(Cz,Wk2,istSlot(2,17));const cz=(await api('GET','/api/v8/works/bookings?tab=active',Cz.tok)).json.items[0].public_key;
     await api('POST',`/api/v8/works/bookings/${cz}/reschedule`,Cz.tok,{starts_at:istSlot(4,16)});
-    await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '25 hours' WHERE work_order_id=$1`,[b5]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);
-    r=await api('POST',`/api/v8/works/bookings/${cz}/reschedule/accept`,Wk2.tok,{});t('worker cannot accept a request older than 24h',r.status===409,r.text.slice(0,100));
+    await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '${P.expiryH+1} hours' WHERE work_order_id=$1`,[b5]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);
+    r=await api('POST',`/api/v8/works/bookings/${cz}/reschedule/accept`,Wk2.tok,{});t('worker cannot accept a request older than the expiry',r.status===409,r.text.slice(0,100));
     pr=await pend(b5);t('db: stale request is expired, time unchanged',pr&&pr.status==='EXPIRED'&&new Date((await pool.query(`SELECT starts_at FROM howdi_v8_works_bookings WHERE work_order_id=$1`,[b5])).rows[0].starts_at).toISOString()===istSlot(2,17));
     // too late
-    const Cv=await mk('Customer Seven');await mkBooking(Cv,Wk2,new Date(Date.now()+3600e3).toISOString());const cv=(await api('GET','/api/v8/works/bookings?tab=active',Cv.tok)).json.items[0].public_key;
-    r=await api('POST',`/api/v8/works/bookings/${cv}/reschedule`,Cv.tok,{starts_at:istSlot(3,9)});t('cannot reschedule a booking starting within 2 hours',r.status===409&&r.json.code==='TOO_LATE',r.text.slice(0,120));
     t('booking time/payment still untouched on cancelled bookings',(await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_bookings WHERE pay_state<>'HELD' AND method='HPAY' AND state<>'CANCELLED'`)).rows[0].c===0);
+    // ---- configurable policy: boundaries for whatever values this run was started with
+    console.log('policy under test',JSON.stringify(P));
+    const Cc=await mk('Customer Cap');const bc=await mkBooking(Cc,Wk,istSlot(5,9));const cdc=(await api('GET','/api/v8/works/bookings?tab=active',Cc.tok)).json.items[0].public_key;
+    for(let i=1;i<=P.max;i++){r=await api('POST',`/api/v8/works/bookings/${cdc}/reschedule`,Cc.tok,{starts_at:istSlot(6,9+(i%3))});t(`request ${i} of ${P.max} allowed`,r.status===200,r.text.slice(0,100));r=await api('POST',`/api/v8/works/bookings/${cdc}/reschedule/cancel`,Cc.tok,{});t(`request ${i} withdrawn`,r.status===200);}
+    r=await api('POST',`/api/v8/works/bookings/${cdc}/reschedule`,Cc.tok,{starts_at:istSlot(6,12)});t(`request ${P.max+1} refused (limit ${P.max}, withdrawn ones count)`,r.status===409&&r.json.code==='LIMIT',r.text.slice(0,100));
+    r=await api('GET',`/api/v8/works/bookings/${cdc}`,Cc.tok);t('can_request false once the limit is used',r.json.booking.reschedule.can_request===false&&!r.json.booking.actions.includes('reschedule'));
+    if(P.cutoffH>0){
+      const Cb=await mk('Customer Boundary');await mkBooking(Cb,Wk2,new Date(Date.now()+(P.cutoffH-0.25)*3600e3).toISOString());const cb=(await api('GET','/api/v8/works/bookings?tab=active',Cb.tok)).json.items[0].public_key;
+      r=await api('POST',`/api/v8/works/bookings/${cb}/reschedule`,Cb.tok,{starts_at:istSlot(8,10)});t(`booking ${P.cutoffH-0.25}h away is refused (cutoff ${P.cutoffH}h)`,r.status===409&&r.json.code==='TOO_LATE',r.text.slice(0,100));
+    }
+    { const Ca=await mk('Customer Allowed');await mkBooking(Ca,Wk2,new Date(Date.now()+(P.cutoffH+0.5)*3600e3).toISOString());const ca=(await api('GET','/api/v8/works/bookings?tab=active',Ca.tok)).json.items[0].public_key;
+      r=await api('POST',`/api/v8/works/bookings/${ca}/reschedule`,Ca.tok,{starts_at:istSlot(8,11)});t(`booking ${P.cutoffH+0.5}h away is allowed (cutoff ${P.cutoffH}h)`,r.status===200,r.text.slice(0,120)); }
+    { const Ce=await mk('Customer Expiry');const be=await mkBooking(Ce,Wk,istSlot(9,9));const ce=(await api('GET','/api/v8/works/bookings?tab=active',Ce.tok)).json.items[0].public_key;
+      await api('POST',`/api/v8/works/bookings/${ce}/reschedule`,Ce.tok,{starts_at:istSlot(9,12)});
+      const back=async(h)=>{await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '${h} hours' WHERE work_order_id=$1`,[be]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);};
+      await back(P.expiryH-0.5);r=await api('GET',`/api/v8/works/bookings/${ce}`,Wk.tok);t(`request ${P.expiryH-0.5}h old is still pending (expiry ${P.expiryH}h)`,r.json.booking.reschedule.pending&&r.json.booking.actions.includes('accept_reschedule'),r.text.slice(0,150));
+      await back(P.expiryH+0.5);r=await api('GET',`/api/v8/works/bookings/${ce}`,Wk.tok);t(`request ${P.expiryH+0.5}h old has expired`,!r.json.booking.reschedule.pending&&r.json.booking.reschedule.last.status==='expired',r.text.slice(0,150)); }
     t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
   }catch(e){fail++;console.log('EXC',e);}
   srv.kill();await sleep(500);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();

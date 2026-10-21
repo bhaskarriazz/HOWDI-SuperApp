@@ -201,10 +201,9 @@ function createWorksV8(deps) {
   }
   // Reschedule policy (provisional sandbox defaults, pending final founder approval before normal-mode activation).
   // Configurable per environment; values are clamped numbers, never interpolated raw.
-  const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-  const RESCHED_MAX = Math.round(num(process.env.HOWDI_WORKS_RESCHEDULE_MAX_REQUESTS, 3, 1, 10));
-  const RESCHED_CUTOFF_H = num(process.env.HOWDI_WORKS_RESCHEDULE_CUTOFF_HOURS, 2, 0, 72);
-  const RESCHED_EXPIRY_H = num(process.env.HOWDI_WORKS_RESCHEDULE_EXPIRY_HOURS, 24, 1, 168);
+  const POLICY = require('./works-v8-policy.cjs').resolvePolicy(process.env);
+  for (const w of POLICY.warnings) console.warn('[works-v8] ' + w);
+  const RESCHED_MAX = POLICY.maxRequests, RESCHED_CUTOFF_H = POLICY.cutoffHours, RESCHED_EXPIRY_H = POLICY.expiryHours;
   async function reschedDto(b, role) {
     await settleReschedule(b);
     const rows = (await pool.query(`SELECT status, original_starts_at, requested_starts_at, reason, created_at, responded_at, response_note FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id DESC LIMIT 5`, [b.work_order_id])).rows;

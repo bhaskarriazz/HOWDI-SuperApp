@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Connect messaging (C11/C12) authorization + privacy suite. Boots the REAL backend/server.js on a DISPOSABLE database; synthetic data only.
 //   MSG_PG_URL=postgresql://postgres@127.0.0.1:54330/msg_test node backend/tests/connect-messaging-pg/run.cjs
-// Lines starting FINDING are recorded observations (not pass/fail) for the privacy note.
 const {spawn}=require('node:child_process');const net=require('node:net');const path=require('node:path');const crypto=require('node:crypto');
 const {Pool}=require('pg');
 const PG=process.env.MSG_PG_URL;if(!PG){console.error('MSG_PG_URL is required (disposable PostgreSQL database).');process.exit(2);}
@@ -18,10 +17,10 @@ let pass=0,fail=0;const ck=(n,c,x)=>{if(c){pass++;console.log('PASS  '+n);}else{
   await sleep(5000);
   const pool=new Pool({connectionString:PG});
   const mk=async(name,handle)=>{const email=handle+'@example.test',phone='9'+String(Math.floor(Math.random()*1e9)).padStart(9,'0');
-    const u=(await pool.query(`INSERT INTO users(full_name,email,phone,password_hash,howdi_id,master_id) VALUES($1,$2,$3,'x',$4,$5) RETURNING id`,[name,email,phone,'M-'+crypto.randomBytes(4).toString('hex'),'MM-'+crypto.randomBytes(4).toString('hex')])).rows[0];
+    const u=(await pool.query(`INSERT INTO users(full_name,email,phone,password_hash,howdi_id,master_id) VALUES($1,$2,$3,'x',$4,$5) RETURNING id,howdi_id,master_id`,[name,email,phone,'M-'+crypto.randomBytes(4).toString('hex'),'MM-'+crypto.randomBytes(4).toString('hex')])).rows[0];
     await pool.query(`INSERT INTO howdi_connect_profiles(user_id,public_username) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET public_username=EXCLUDED.public_username`,[u.id,handle]);
     const token='tok-'+crypto.randomBytes(8).toString('hex');await pool.query(`INSERT INTO user_sessions(id,user_id,session_token,is_active,created_at,last_seen_at) VALUES(gen_random_uuid(),$1,$2,TRUE,NOW(),NOW())`,[u.id,token]);
-    return {id:Number(u.id),token,email,phone,handle};};
+    return {id:Number(u.id),token,email,phone,handle,howdiId:u.howdi_id,masterId:u.master_id};};
   const call=async(method,p,t,body)=>{const r=await fetch(base+p,{method,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:body===undefined?undefined:JSON.stringify(body)});const text=await r.text();let j=null;try{j=JSON.parse(text);}catch{}return {s:r.status,j,text};};
   const A=await mk('Asha Rao','asha_m1'),B=await mk('Ravi Kumar','ravi_m1'),C=await mk('Chitra Nair','chitra_m1');
   // --- conversation A<->B
@@ -81,11 +80,34 @@ let pass=0,fail=0;const ck=(n,c,x)=>{if(c){pass++;console.log('PASS  '+n);}else{
   await pool.query(`DELETE FROM howdi_connect_profile_blocks`);
   r=await call('POST',`/api/connect/conversations/${cid}/messages`,A.token,{attachmentType:'AUDIO',attachmentMime:'audio/webm',attachmentData:'data:audio/webm;base64,AAAA'});ck('AUDIO (voice note) attachment rejected by server (400)',r.s===400,'got '+r.s+' '+r.text.slice(0,120));
   r=await call('POST',`/api/connect/conversations/${cid}/messages`,A.token,{attachmentType:'LINK',linkUrl:'javascript:alert(1)'});ck('javascript: link rejected (400)',r.s===400);
-  // --- people-search privacy FINDING (recorded, not asserted)
-  r=await call('GET',`/api/users/search?q=${encodeURIComponent('chitra')}`,null);
-  console.log('FINDING  GET /api/users/search signed-out → HTTP '+r.s+'; returns email: '+r.text.includes(C.email)+'; returns phone: '+r.text.includes(C.phone));
-  r=await call('GET',`/api/users/mention-search?q=${encodeURIComponent(C.email.slice(0,8))}`,A.token);
-  console.log('FINDING  GET /api/users/mention-search as ordinary user A → HTTP '+r.s+'; returns C email: '+r.text.includes(C.email)+'; returns C phone: '+r.text.includes(C.phone)+'; matches by email fragment: '+(r.j?.users||[]).some(u=>u.full_name==='Chitra Nair'));
+  // --- P1 correction: /api/users/search + /api/users/mention-search (auth required, no email/phone matching, public handles only)
+  for(const ep of ['/api/users/search','/api/users/mention-search']){
+    r=await call('GET',`${ep}?q=chitra`,null);ck(`${ep} signed-out → 401`,r.s===401,'got '+r.s);
+    ck(`${ep} signed-out body leaks nothing`,!/chitra|example\.test|Chitra/i.test(r.text));
+    r=await call('GET',`${ep}?q=chitra`,'bad-token');ck(`${ep} invalid token → 401`,r.s===401);
+    r=await call('GET',`${ep}?q=${encodeURIComponent(C.email)}`,A.token);ck(`${ep}: full email finds nobody (no enumeration)`,r.s===200&&r.j.users.length===0,r.text.slice(0,160));
+    r=await call('GET',`${ep}?q=${encodeURIComponent('example.te')}`,A.token);ck(`${ep}: email fragment finds nobody`,r.j.users.length===0);
+    r=await call('GET',`${ep}?q=${encodeURIComponent(C.phone)}`,A.token);ck(`${ep}: full phone finds nobody`,r.j.users.length===0);
+    r=await call('GET',`${ep}?q=${encodeURIComponent(C.phone.slice(0,6))}`,A.token);ck(`${ep}: phone fragment finds nobody`,r.j.users.length===0);
+    r=await call('GET',`${ep}?q=`,A.token);ck(`${ep}: empty query lists nobody`,r.s===200&&r.j.users.length===0);
+    r=await call('GET',`${ep}?q=c`,A.token);ck(`${ep}: 1-char query lists nobody`,r.j.users.length===0);
+    r=await call('GET',`${ep}?q=%25`,A.token);ck(`${ep}: wildcard % does not match everyone`,r.j.users.length===0);
+    r=await call('GET',`${ep}?q=chitra_m`,A.token);
+    ck(`${ep}: legitimate @handle prefix search works`,r.s===200&&r.j.users.length===1&&r.j.users[0].public_username==='chitra_m1'&&r.j.users[0].handle==='@chitra_m1',r.text.slice(0,200));
+    r=await call('GET',`${ep}?q=${encodeURIComponent('@chitra_m1')}`,A.token);ck(`${ep}: leading @ accepted`,r.j.users.length===1);
+    r=await call('GET',`${ep}?q=chitra%20nair`,A.token);ck(`${ep}: display-name search works`,r.j.users.length===1&&r.j.users[0].full_name==='Chitra Nair');
+    const row=r.j.users[0]||{};
+    ck(`${ep}: only public fields returned`,JSON.stringify(Object.keys(row).sort())==='["full_name","handle","howdi_id","public_username"]',JSON.stringify(Object.keys(row)));
+    ck(`${ep}: no email, phone, internal id or HOWDI identity id`,!r.text.includes(C.email)&&!r.text.includes(C.phone)&&!r.text.includes('"id"')&&!r.text.includes(C.howdiId)&&!r.text.includes(C.masterId)&&!/role/.test(r.text),r.text.slice(0,200));
+  }
+  r=await call('GET','/api/users/search?q=asha_m',A.token);ck('searcher never sees themselves',r.j.users.length===0);
+  await pool.query(`INSERT INTO howdi_connect_profile_blocks(blocker_user_id,blocked_user_id) VALUES($1,$2)`,[C.id,A.id]);
+  r=await call('GET','/api/users/search?q=chitra_m',A.token);ck('blocked-by-target users are not returned',r.j.users.length===0);
+  r=await call('GET','/api/users/search?q=asha_m',C.token);ck('blocker does not see the blocked user either',r.j.users.length===0);
+  await pool.query(`DELETE FROM howdi_connect_profile_blocks`);
+  await pool.query(`UPDATE howdi_connect_profiles SET mention_permission='NO_ONE' WHERE user_id=$1`,[C.id]);
+  r=await call('GET','/api/users/mention-search?q=chitra_m',A.token);ck('mention_permission NO_ONE is honoured',r.j.users.length===0);
+  await pool.query(`UPDATE howdi_connect_profiles SET mention_permission='EVERYONE' WHERE user_id=$1`,[C.id]);
   r=await call('GET',`/api/search?q=chitra&type=people&limit=5`,A.token);
   ck('messaging people search (/api/search?type=people) exposes no email/phone',r.s===200&&!r.text.includes(C.email)&&!r.text.includes(C.phone),r.text.slice(0,200));
   await pool.end();server.kill();console.log(`Connect messaging suite: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

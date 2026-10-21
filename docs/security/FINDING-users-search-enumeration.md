@@ -1,4 +1,7 @@
-# Finding — `/api/users/search` and `/api/users/mention-search` (recorded 21 Oct 2026; not fixed in the messaging batch)
+# Finding — `/api/users/search` and `/api/users/mention-search` (recorded 21 Oct 2026) — **CORRECTED 21 Oct 2026 (founder P1 direction)**
+
+**Correction:** both routes now require a signed-in session (401 otherwise); match display name or public @handle only (never email, phone or HOWDI ID); need ≥2 characters (wildcards escaped); honour `mention_permission` (only EVERYONE) and profile blocks; exclude the caller; and return only `public_username`, `handle`, `howdi_id` (= the public @handle, kept for the old client) and `full_name` — no internal id, role, email, phone or HOWDI identity id. The legacy Shop-comment @picker now sends the session header. 34 checks in `backend/tests/connect-messaging-pg`. Original finding follows.
+
 
 **Routes:** `GET /api/users/search`, `GET /api/users/mention-search` (`backend/server.js`, one shared handler, search "Users" block before HEALTH).
 **Observed on a disposable database (suite `backend/tests/connect-messaging-pg`):**

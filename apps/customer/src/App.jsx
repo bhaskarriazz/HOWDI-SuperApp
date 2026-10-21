@@ -8576,7 +8576,7 @@ return () => window.clearInterval(timer);
         `${SHOP_API_BASE}/api/users/mention-search?q=${encodeURIComponent(term)}`,
       ]) {
         try {
-          const response = await fetch(endpoint, { cache: "no-store" });
+          const response = await fetch(endpoint, { cache: "no-store", headers: authHeaders() });
           const data = await response.json().catch(() => ({}));
 
           if (response.ok && data.status === "success") {
@@ -19487,7 +19487,7 @@ const removeNotification = async (notificationId) => {
                           </div>
                           {mentionUsers.slice(0, 8).map((user) => (
                             <button
-                              key={user.id}
+                              key={user.public_username || user.id || user.howdi_id}
                               type="button"
                               onClick={() => selectMentionUser(user)}
                               style={{ width: "100%", border: 0, borderTop: "1px solid #eef3ef", background: "#ffffff", color: "#24362d", WebkitTextFillColor: "#24362d", padding: "11px 12px", display: "flex", alignItems: "center", gap: "10px", textAlign: "left", cursor: "pointer" }}

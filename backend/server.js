@@ -28444,64 +28444,35 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 pathname === "/api/users/mention-search/"
               )
             ) {
-              const query = String(
-                url.searchParams.get("q") || ""
-              )
-                .trim()
-                .toLowerCase()
-                .slice(0, 60);
-
+              // P1 correction (21 Oct 2026): sign-in required; people are matched by display name or public @handle ONLY
+              // (never email, phone or HOWDI ID); only public handles are returned (no internal ids, no HOWDI identity id).
+              const mentionViewer=await getSessionUserFromRequest(req);
+              if(!mentionViewer)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const query = String(url.searchParams.get("q") || "").trim().replace(/^@/, "").toLowerCase().slice(0, 40);
+              if (query.length < 2) return sendJSON(res, 200, { status: "success", users: [] });
+              const likeEsc = query.replace(/[\\%_]/g, (c) => "\\" + c);
               const result = await pool.query(
-                `
-                  SELECT
-                    id,
-                    full_name,
-                    email,
-                    phone,
-                    howdi_id,
-                    role
-                  FROM users
-                  WHERE
-                    COALESCE(is_active, TRUE) = TRUE
-                    AND (
-                      $1 = ''
-                      OR LOWER(COALESCE(full_name, '')) LIKE $2
-                      OR LOWER(COALESCE(howdi_id, '')) LIKE $2
-                      OR LOWER(COALESCE(email, '')) LIKE $2
-                      OR COALESCE(phone, '') LIKE $2
-                    )
-                  ORDER BY
-                    CASE
-                      WHEN LOWER(COALESCE(howdi_id, '')) = $1 THEN 0
-                      WHEN LOWER(COALESCE(full_name, '')) = $1 THEN 1
-                      WHEN LOWER(COALESCE(email, '')) = $1 THEN 2
-                      WHEN LOWER(COALESCE(howdi_id, '')) LIKE $3 THEN 3
-                      WHEN LOWER(COALESCE(full_name, '')) LIKE $3 THEN 4
-                      ELSE 5
-                    END,
-                    full_name ASC
-                  LIMIT 20
-                `,
-                [
-                  query,
-                  `%${query}%`,
-                  `${query}%`,
-                ]
+                `SELECT u.full_name, cp.public_username
+                   FROM users u JOIN howdi_connect_profiles cp ON cp.user_id = u.id
+                  WHERE COALESCE(u.is_active, TRUE) = TRUE
+                    AND cp.public_username IS NOT NULL AND cp.public_username <> ''
+                    AND u.id <> $4
+                    AND COALESCE(cp.mention_permission, 'EVERYONE') = 'EVERYONE'
+                    AND (LOWER(cp.public_username) LIKE $2 ESCAPE '\\' OR LOWER(COALESCE(u.full_name, '')) LIKE $2 ESCAPE '\\')
+                    AND NOT EXISTS (SELECT 1 FROM howdi_connect_profile_blocks b WHERE (b.blocker_user_id = $4 AND b.blocked_user_id = u.id) OR (b.blocker_user_id = u.id AND b.blocked_user_id = $4))
+                  ORDER BY CASE WHEN LOWER(cp.public_username) = $1 THEN 0 WHEN LOWER(cp.public_username) LIKE $3 THEN 1 WHEN LOWER(COALESCE(u.full_name, '')) LIKE $3 THEN 2 ELSE 3 END, cp.public_username ASC
+                  LIMIT 10`,
+                [query, `%${likeEsc}%`, `${likeEsc}%`, Number(mentionViewer.id)]
               );
-
-              return sendJSON(
-                res,
-                200,
-                {
-                  status: "success",
-                  users: result.rows.map((user) => ({
-                    id: user.id,
-                    full_name: user.full_name || "HOWDI user",
-                    howdi_id: user.howdi_id || "",
-                    role: user.role || "customer",
-                  })),
-                }
-              );
+              return sendJSON(res, 200, {
+                status: "success",
+                users: result.rows.map((r) => ({
+                  public_username: r.public_username,
+                  handle: "@" + r.public_username,
+                  howdi_id: "@" + r.public_username,
+                  full_name: r.full_name || r.public_username,
+                })),
+              });
             }
 
 

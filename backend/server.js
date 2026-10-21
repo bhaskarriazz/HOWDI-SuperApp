@@ -63,6 +63,8 @@
     const path = require("path");
     const crypto = require("crypto");
     const securityBatch1 = require("./security-batch1.cjs");
+    const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
+    let adminStaffInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -2383,6 +2385,7 @@
         `);
         await pool.query(`CREATE INDEX IF NOT EXISTS howdi_admin_security_audit_created_idx ON howdi_admin_security_audit(created_at DESC)`);
 
+        if (adminStaffInst) await adminStaffInst.ensureSchema(); // ADM-SEC-002 staff identity tables + session columns
         console.log("✅ HOWDI Security Foundation ready");
 
         // =====================================================
@@ -9364,6 +9367,7 @@
     // session. LIMITATION: admin identity today is ONE shared env account, so the actor identifies that account + the session, not a person.
     const ADM_CLIENT_ACTOR_KEYS = ["actor", "actorId", "actor_id", "actorName", "actor_name", "adminId", "admin_id", "adminName", "admin_name", "adminUser", "admin_user", "adminUsername", "admin_username", "performedBy", "performed_by", "actedBy", "acted_by"];
     function admServerActor(session) {
+      if (session && session.auth_method === "staff" && session.staff_code) return adminStaffLib.staffActor(session);
       const u = String((session && session.username) || "admin").replace(/[^\w.@-]/g, "").slice(0, 60) || "admin";
       return `admin:${u}#${String((session && session.id) || "").replace(/-/g, "").slice(0, 8)}`;
     }
@@ -9676,15 +9680,21 @@
       const raw=String(req.headers["x-howdi-admin-token"]||"").trim();
       if(!raw)return null;
       const row=(await pool.query(`
-        SELECT id,username,ip_address,user_agent,is_active,created_at,last_seen_at,expires_at
-        FROM howdi_admin_sessions
-        WHERE token_hash=$1 AND is_active=TRUE AND expires_at>NOW()
+        SELECT s.id,s.username,s.ip_address,s.user_agent,s.is_active,s.created_at,s.last_seen_at,s.expires_at,
+               s.staff_id,s.auth_method,s.mfa_verified_at,st.staff_code,st.role AS staff_role,st.display_name AS staff_name,st.status AS staff_status
+        FROM howdi_admin_sessions s LEFT JOIN howdi_staff st ON st.id=s.staff_id
+        WHERE s.token_hash=$1 AND s.is_active=TRUE AND s.expires_at>NOW()
         LIMIT 1
       `,[adminTokenHash(raw)])).rows[0];
       if(!row)return null;
+      // ADM-SEC-002: a staff session is valid only while that person is active AND the second factor was verified for it;
+      // once individual identity is enforced, the shared-credential sessions stop working (no shared fallback).
+      if(row.auth_method==="staff"&&(row.staff_status!=="active"||!row.mfa_verified_at))return null;
+      if(row.auth_method!=="staff"&&adminStaffLib.staffEnforced())return null;
       await pool.query(`UPDATE howdi_admin_sessions SET last_seen_at=NOW() WHERE id=$1::uuid`,[row.id]).catch(()=>{});
       return row;
     }
+    adminStaffInst=adminStaffLib.createAdminStaff({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     async function auditAdminSecurity(req,session,action,metadata={}){
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
@@ -21609,7 +21619,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // Every /api/admin route is a human product operation and requires the
           // persistent admin session. A customer Bearer token is never an admin credential.
-          if(securityBatch1.isAdminApiPath(pathname) && !securityBatch1.isAdminLoginRequest(req.method,pathname)){
+          if(securityBatch1.isAdminApiPath(pathname) && !securityBatch1.isAdminLoginRequest(req.method,pathname) && !(adminStaffInst&&adminStaffInst.isPublic(req.method,pathname))){
             let adminSession=null;
             try{adminSession=await getAdminSessionFromRequest(req);}catch{}
             if(!adminSession){
@@ -21617,6 +21627,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});
             }
             req.adminSession=adminSession;
+          }
+
+          // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)
+          try {
+            if (adminStaffInst && await adminStaffInst.handle(req, res, pathname, req.adminSession || null)) return;
+          } catch (e) {
+            console.error("[Admin staff]", e && e.message);
+            if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
+            return;
           }
 
           try {
@@ -28659,6 +28678,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               req.method === "POST" &&
               pathname === "/api/admin/login"
             ) {
+              if (adminStaffLib.staffEnforced()) {
+                await auditAdminSecurity(req, null, "ADMIN_SHARED_LOGIN_DISABLED");
+                return sendJSON(res, 403, { status: "error", code: "SHARED_LOGIN_DISABLED", message: "Shared admin sign-in is disabled. Use your individual staff sign-in." });
+              }
               const body =
                 await getBody(req);
 

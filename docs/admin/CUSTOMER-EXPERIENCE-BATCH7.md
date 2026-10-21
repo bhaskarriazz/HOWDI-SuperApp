@@ -7,7 +7,7 @@ Approved Boost requests are labelled **Approved — Not Active** in Campaigns, t
 
 ## Priority 2/3 — customer components, wired only into existing approved Zen screens
 No new screens and no new navigation. Shared code: `apps/customer/src/v8/zen/spark/bridge/` (`bridgeClient.mjs` pure API client + error mapping; `BridgeParts.jsx` reusable states and components).
-- Boost B01–B08: real submit (B05), status and resubmit (B06), list with In review / Approved / Finished (B07). Audience, goal and duration are stored as reviewer-visible preferences (religion, caste, health and politics targeting refused). Price and payment stay "to be announced". Old sample content removed.
+- Boost B01–B08 (incl. Withdraw request on B06): real submit (B05), status and resubmit (B06), list with In review / Approved / Finished (B07). Audience, goal and duration are stored as reviewer-visible preferences (religion, caste, health and politics targeting refused). Price and payment stay "to be announced". Old sample content removed.
 - HOWDI+ P02: read-only plan and feature comparison.
 - SmartView SV09: "Report this link" sheet (domain only is sent) with report history.
 

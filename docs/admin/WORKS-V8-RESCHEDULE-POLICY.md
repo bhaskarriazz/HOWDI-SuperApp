@@ -13,3 +13,5 @@ Invalid values (non-numeric, empty, infinite) fall back to the default with a st
 Fixed behaviour (not policy): the booking keeps its original time until the worker accepts; one pending request per booking; clash re-check at acceptance; permanent request history; no payment, refund or payout step.
 
 Still pending: worker accept/decline interface, R09 "Reschedule instead" entry point, normal-mode activation.
+
+Founder decisions (2026-10-22): defaults 2h / 24h / 3 are provisionally approved for sandbox only; final approval is needed with Works v8 activation. A **zero-hour cutoff is technically supported but is not an approved production policy.**

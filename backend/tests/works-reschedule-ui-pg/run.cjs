@@ -49,9 +49,11 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       const list=await api('GET','/api/v8/works/bookings?tab=active',C.tok);const code=(list.json.items||list.json.bookings||[]).map((x)=>x.public_key)[0];t(tag+'booking code',/^BKG-/.test(code||''),list.text.slice(0,150));
       { const {cx,page,errs}=await open(W,C);await deep(page,'zenmod=work&zen=W01','W01');await page.waitForFunction(()=>/Booking confirmed/.test(document.body.innerText),null,{timeout:15000}).catch(async()=>{console.log('W01TEXT',errs.join('|').slice(0,500),page.url(),await page.evaluate(()=>location.hash));await page.screenshot({path:'/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/w01.png'});throw new Error('no booking on W01');});await page.getByText('Booking confirmed').first().click();await on(page,'W04').waitFor({state:'attached',timeout:15000});await page.waitForTimeout(800);
         let tt=await txt(page);t(tag+'W04 shows a real Reschedule link (not a preview)',/Reschedule/.test(tt)&&!/rescheduling isn't connected/i.test(tt),tt.slice(0,200));
-        await page.getByText('Reschedule',{exact:true}).first().click();await on(page,'W04').waitFor({state:'attached'});await page.waitForSelector('[data-testid="W04-resched-sheet"]',{timeout:10000}).catch(()=>{});
+        await page.getByText('Cancel booking',{exact:true}).first().click();await on(page,'R09').waitFor({state:'attached',timeout:10000});await page.waitForFunction(()=>/Reschedule instead/.test(document.body.innerText),null,{timeout:10000});
+        t(tag+'R09: Reschedule instead is no longer a preview message',!/rescheduling isn't connected/i.test(await txt(page)));
+        await page.getByRole('button',{name:'Reschedule instead'}).click();await on(page,'W04').waitFor({state:'attached',timeout:10000});await page.waitForSelector('[data-testid="W04-resched-sheet"]',{timeout:10000}).catch(()=>{});
         await page.waitForFunction(()=>document.querySelectorAll('[role=radio]').length>0,null,{timeout:10000}).catch(()=>{});
-        t(tag+'sheet lists real open times',(await page.locator('[role=radio]').count())>0);
+        t(tag+'R09 → W04 opens the reschedule sheet directly',(await page.locator('[data-testid="W04-resched-sheet"]').count())>0);t(tag+'sheet lists real open times',(await page.locator('[role=radio]').count())>0);
         t(tag+'sheet fits the screen',await noScroll(page));
         const sendBtn=page.getByRole('button',{name:'Send request'});t(tag+'Send disabled until a time is picked',await sendBtn.isDisabled());
         await page.locator('[role=radio]').nth(2).click();await page.getByPlaceholder('Reason (optional)').fill('Work meeting that day');await sendBtn.click();

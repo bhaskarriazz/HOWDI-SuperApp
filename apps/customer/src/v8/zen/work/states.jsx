@@ -50,7 +50,7 @@ export function R09({ go, back, replace, home, ctx, say, params }) {
         <ZChips items={WHY.map((w) => [w, w])} value={why} onChange={(v) => setWhy((x) => (x === v ? "" : v))} />
         {err && <ZNote kind="err">{err}</ZNote>}
         <ZBtn disabled={busy} onClick={cancel}>{busy ? "Cancelling…" : "Cancel booking"}</ZBtn>
-        <ZBtn kind="sec" className="zw-neutral" disabled={busy} onClick={() => say("Preview — rescheduling isn't connected yet. Your booking is unchanged.")}>Reschedule instead</ZBtn>
+        <ZBtn kind="sec" className="zw-neutral" disabled={busy} onClick={() => ((b.actions || []).includes("reschedule") ? replace("W04", { code, reschedule: true }) : b.reschedule?.pending ? replace("W04", { code }) : say("This booking can't be rescheduled now. Your booking is unchanged."))}>Reschedule instead</ZBtn>
         <Hint icon={ZI.shield}>{nm} is told politely. Your number stays hidden. <ZLink onClick={() => help(ctx)}>Get help</ZLink></Hint>
       </Scr>);
   }}</NeedBooking>;

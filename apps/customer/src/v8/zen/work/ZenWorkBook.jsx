@@ -122,7 +122,7 @@ export function W03({ go, back, ctx, params }) {
 // ------------------------------------------------------------------------------------------------------------------------------------ W04
 export function W04({ go, back, home, ctx, say, params }) {
   const code = params.code; const L = useBook(ctx, code, 6000); const now = useNow(60000);
-  const [chat, setChat] = useState(false); const [fields, setFields] = useState(["address"]); const [busy, setBusy] = useState(false); const [resched, setResched] = useState(false);
+  const [chat, setChat] = useState(false); const [fields, setFields] = useState(["address"]); const [busy, setBusy] = useState(false); const [resched, setResched] = useState(Boolean(params.reschedule)); // R09 "Reschedule instead" lands here with the sheet open
   const act = async (sub, body, msg) => { setBusy(true); try { await postBooking(ctx, code, sub, body); say(msg); await L.reload(true); } catch (e) { say(errMsg(e)); } setBusy(false); };
   return <NeedBooking id="W04" title="Booking confirmed" go={go} back={back} ctx={ctx} code={code} L={L}>{(b) => {
     const nm = first(wname(b.worker)); const pin = b.job_pin?.pin; const ended = ["declined", "expired", "cancelled"].includes(b.state);
@@ -148,7 +148,7 @@ export function W04({ go, back, home, ctx, say, params }) {
         <ZBtn onClick={() => go("W06", { code })}>View booking</ZBtn>
         {!ended && <div className="zw-acts">{(b.actions || []).includes("reschedule") && <ZLink onClick={() => setResched(true)}>Reschedule</ZLink>}{(b.actions || []).includes("cancel_reschedule") && <ZLink disabled={busy} onClick={() => act("reschedule/cancel", {}, "Request withdrawn")}>Withdraw reschedule request</ZLink>}{(b.actions || []).includes("cancel") && <ZLink className="zw-danger" onClick={() => go("R09", { code })}>Cancel booking</ZLink>}</div>}
         {chat && <ChatSheet ctx={ctx} code={code} onClose={() => setChat(false)} />}
-        {resched && <RescheduleSheet ctx={ctx} code={code} booking={b} now={now} onClose={() => setResched(false)} onDone={async (m) => { setResched(false); say(m); await L.reload(true); }} />}
+        {resched && (b.actions || []).includes("reschedule") && <RescheduleSheet ctx={ctx} code={code} booking={b} now={now} onClose={() => setResched(false)} onDone={async (m) => { setResched(false); say(m); await L.reload(true); }} />}
       </Scr>);
   }}</NeedBooking>;
 }

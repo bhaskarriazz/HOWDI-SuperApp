@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet } from "../ZenKit.jsx";
 import { materialsOf, teacherHandle, questionBody, sendErrorText, sendQuestion, MAX_Q } from "./askTeacher.mjs";
+import { passportView } from "./passport.mjs";
 import { S, useLoad, Loading, Empty, ErrBox, SignIn, day, who, NOT_LIVE, Missing, writeMessage } from "./shared.jsx";
 
 const needsAuth = (r, ctx) => !ctx.user || r.status === 401;
@@ -171,24 +172,24 @@ export function L05({ back, say, params }) {
 
 // ---- L06 Skill Passport (built from the learner's real courses/certificates) -------------------------------------------------------------
 export function L06({ go, back, home, ctx, say }) {
-  const r = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/me") : null), [ctx.user]); const u = ctx.user || {};
+  const r = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/me") : null), [ctx.user]); const cr = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/certificates") : null), [ctx.user]); const u = ctx.user || {};
   const name = u.display_name || u.name || u.public_username || "Learner";
-  const done = r.data?.completed || []; const act = r.data?.active || []; const certs = done.filter((c) => c.certificate);
+  const V = passportView(r.data, cr.data); const reload = () => { r.reload?.(); cr.reload?.(); };
   return (
     <S id="L06" title="Skill Passport" onBack={back}>
-      {!ctx.user ? <SignIn ctx={ctx} /> : r.loading ? <Loading rows={3} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : <>
+      {!ctx.user ? <SignIn ctx={ctx} /> : r.loading || cr.loading ? <Loading rows={3} /> : r.err || cr.err ? <ErrBox r={r.err ? r : cr} onRetry={reload} /> : <>
         <ZCard><ZRow avatar={<ZAvatar name={name} size={40} />} title={name} sub={u.public_username ? `@${u.public_username} · Learning on HOWDI` : "Learning on HOWDI"} right={u.verified ? <ZPill>Verified</ZPill> : null} tile={false} /></ZCard>
         <ZSection title="Skills earned">
-          {!done.length && !act.length ? <Empty icon={ZI.award} title="No skills yet" text="Finish a course and its skill appears here." action="Browse courses" onAction={home} />
-            : <div className="zl-sk-scroll">{done.map((c) => <div key={c.public_key} className="zl-sk"><span className="c">{ZI.check}</span><b>{c.title}</b><small>Earned</small></div>)}
-              {act.map((c) => <div key={c.public_key} className="zl-sk"><span className="c p">{ZI.clock}</span><b>{c.title}</b><ZProgress pct={c.progress} /><small>In progress</small></div>)}</div>}
+          {V.empty ? <Empty icon={ZI.award} title="No skills yet" text="Finish a course and its skill appears here." action="Browse courses" onAction={home} />
+            : <div className="zl-sk-scroll">{V.skills.map((c) => <div key={c.number} className="zl-sk"><span className="c">{ZI.check}</span><b>{c.course}</b><small>Earned</small></div>)}
+              {V.inProgress.map((c) => <div key={c.public_key} className="zl-sk"><span className="c p">{ZI.clock}</span><b>{c.title}</b><ZProgress pct={c.progress} /><small>In progress</small></div>)}</div>}
         </ZSection>
         <ZSection title="Certificates">
-          {!certs.length ? <ZCard><p className="zl-muted">No certificates yet — finish every lesson in a course to earn one.</p></ZCard>
-            : <ZList>{certs.map((c) => <ZRow key={c.public_key} icon={ZI.award} title={c.title} sub={`with ${who(c).replace("@", "")} · No. ${c.certificate.code}`} chev onClick={() => go("L08", { code: c.certificate.code })} />)}</ZList>}
+          {!V.certificates.length ? <ZCard><p className="zl-muted">No certificates yet — finish every lesson in a course to earn one.</p></ZCard>
+            : <ZList>{V.certificates.map((c) => <ZRow key={c.number} icon={ZI.award} title={c.course} sub={`No. ${c.number}${c.status === "valid" ? "" : " · Revoked"}`} chev onClick={() => go("L08", { code: c.number })} />)}</ZList>}
         </ZSection>
         <ZTealLink onClick={() => go("L07")} />
-        <ZBtn icon={ZI.share} onClick={() => say("Preview — public passport links aren't live yet")}>Share passport</ZBtn>
+        <ZBtn icon={ZI.share} onClick={() => say("Preview — sharing your passport isn't live yet. It stays private until you choose to share.")}>Share passport</ZBtn>
       </>}
     </S>
   );
@@ -217,11 +218,10 @@ export function L07({ go, back, home, ctx, say }) {
 
 // ---- L08 Certificate ---------------------------------------------------------------------------------------------------------------------
 export function L08({ back, ctx, say, params }) {
-  const me = useLoad(() => (!params.code && ctx.user ? ctx.api("/api/v8/learn/me") : null), [params.code, ctx.user]);
-  const code = params.code || me.data?.completed?.find((c) => c.certificate)?.certificate.code;
+  const me = useLoad(() => (!params.code && ctx.user ? ctx.api("/api/v8/learn/certificates") : null), [params.code, ctx.user]);
+  const code = params.code || me.data?.certificates?.find((c) => c.status === "valid")?.number;
   const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/certificates/${code}`) : null), [code]); const c = r.data?.certificate;
-  const link = c ? `${window.location.origin}/learn/certificates/${c.number}` : "";
-  const share = async () => { try { if (navigator.share) { await navigator.share({ title: c.course, url: link }); return; } await navigator.clipboard.writeText(link); say("Verify link copied"); } catch { /* cancelled */ } };
+  const share = () => say("Preview — sharing certificates isn't live yet. It needs your consent first, so nothing is shared.");
   return (
     <S id="L08" title="Certificate" onBack={back}>
       {me.loading || (code && r.loading) ? <Loading rows={2} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : !c ? <Empty icon={ZI.award} title="No certificate yet" text="Finish every lesson in a course to earn one." action="Back" onAction={back} /> : <>

@@ -187,6 +187,13 @@ function createLearnV8(deps) {
       }
     }
     if (!uid) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
+    // The signed-in learner's own certificates, straight from the certificate records (not from enrolment state), newest first.
+    // Read-only; no learner id, course id or email is returned, and nothing here creates a public link.
+    if (p === '/api/v8/learn/certificates' && req.method === 'GET') {
+      const rows = (await pool.query(`SELECT cert.certificate_code, cert.status, cert.issued_at, c.title FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id WHERE cert.user_id=$1 ORDER BY cert.issued_at DESC, cert.id DESC LIMIT 100`, [uid])).rows;
+      res.setHeader('Cache-Control', 'no-store');
+      ok(res, { certificates: rows.map((r) => ({ number: r.certificate_code, course: line(r.title, 120), issued_at: iso(r.issued_at), status: String(r.status || 'ACTIVE').toUpperCase() === 'ACTIVE' ? 'valid' : 'revoked' })) }); return true;
+    }
     if (p === '/api/v8/learn/me' && req.method === 'GET') {
       const rows = (await pool.query(`SELECT c.* FROM learning_course_entitlements e JOIN learning_courses c ON c.id=e.course_id WHERE e.user_id=$1 AND e.entitlement_status='ACTIVE' AND c.is_active ORDER BY e.updated_at DESC LIMIT 60`, [uid])).rows;
       const items = await Promise.all(rows.map(async (c) => ({ ...(await courseCard(c, uid)), certificate: await certOf(uid, c.id) })));

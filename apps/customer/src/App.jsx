@@ -11179,6 +11179,7 @@ return () => window.clearInterval(timer);
       localStorage.removeItem("howdiSessionToken");
       localStorage.removeItem("howdiUser");
       releaseAccountCaches();
+      try { sessionStorage.removeItem("howdi.work.bookdraft.v1"); } catch {} // WRK-DRAFT-001: a prepared booking (incl. private address) must not outlive the session
       setCurrentUser(null);
       setMyHowdiDrawer(null);
       setAccountMenuOpen(false);

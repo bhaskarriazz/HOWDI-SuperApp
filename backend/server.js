@@ -9357,7 +9357,25 @@
       const n = Number(value);
       return sessionId && Number.isSafeInteger(n) && n === sessionId ? n : 0;
     }
+    // ADM-ACTOR-001: the audit actor of an Admin action is derived from the verified admin session, never from the request.
+    // Every Admin route reads its body through getBody(); when the request carries a verified admin session (req.adminSession, set by the
+    // central /api/admin guard, the R2 app-route guard and requireVibeAdminSessionS0) client-supplied actor fields are removed and
+    // body.actor is replaced by the server-derived value, so the ~90 existing `clean(body.actor)||'HOWDI Admin'` sites record the real
+    // session. LIMITATION: admin identity today is ONE shared env account, so the actor identifies that account + the session, not a person.
+    const ADM_CLIENT_ACTOR_KEYS = ["actor", "actorId", "actor_id", "actorName", "actor_name", "adminId", "admin_id", "adminName", "admin_name", "adminUser", "admin_user", "adminUsername", "admin_username", "performedBy", "performed_by", "actedBy", "acted_by"];
+    function admServerActor(session) {
+      const u = String((session && session.username) || "admin").replace(/[^\w.@-]/g, "").slice(0, 60) || "admin";
+      return `admin:${u}#${String((session && session.id) || "").replace(/-/g, "").slice(0, 8)}`;
+    }
+    function admNormaliseBody(req, body) {
+      if (!req.adminSession || body === null || typeof body !== "object" || Array.isArray(body)) return body;
+      const out = { ...body };
+      for (const k of Object.keys(out)) if (ADM_CLIENT_ACTOR_KEYS.some((a) => a.toLowerCase() === k.toLowerCase())) delete out[k];
+      out.actor = admServerActor(req.adminSession);
+      return out;
+    }
     function k5eNormaliseBody(req, body) {
+      if (req.adminSession) return admNormaliseBody(req, body);
       if (!req.__k5eConnect) return body;
       // A JSON `null` / number / string body is not an object of fields: treat it as an empty one (400/validation, never a 500).
       if (body === null || typeof body !== "object") body = {};

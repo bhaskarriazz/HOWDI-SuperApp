@@ -9700,6 +9700,23 @@
         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
       `,[session?.id||null,session?.username||null,action,req.method,req.url,getRequestIp(req),JSON.stringify(metadata||{})]).catch(()=>{});
     }
+    // ADM-S0 (founder-approved local P0 correction): the six Vibe Admin commerce routes used to accept ANY non-empty x-howdi-admin-token.
+    // This is their single enforcement point. It reuses the persisted admin-session authority (howdi_admin_sessions, the same
+    // getAdminSessionFromRequest as /api/admin/*): missing, unknown, expired and revoked tokens are rejected BEFORE any query or body read.
+    // Any error resolving the session denies (fail-closed); with no admin credentials configured no session can exist, so every call is denied.
+    // The presented token is never logged. Authorization remains "valid admin session" until the platform RBAC batch.
+    async function requireVibeAdminSessionS0(req,res){
+      let session=null;
+      try{session=await getAdminSessionFromRequest(req);}catch{session=null;}
+      if(!session){
+        try{await auditAdminSecurity(req,null,"ADMIN_ROUTE_DENIED",{path:String(req.url||"").split("?")[0].slice(0,200),scope:"vibe-admin-commerce"});}catch{}
+        sendJSON(res,401,{status:"error",message:"Valid HOWDI admin session required.",code:"ADMIN_SESSION_REQUIRED"});
+        return null;
+      }
+      req.adminSession=session;
+      if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,String(req.url||"").split("?")[0],session))) return null;
+      return session;
+    }
     function requiresAdminSessionForAppRouteR2(method,pathname){
       if(securityBatch1.isAdminApiPath(pathname)) return !securityBatch1.isAdminLoginRequest(method,pathname);
       if(method==="GET" && pathname==="/api/hpay/v164a/admin/review-queue") return true;
@@ -21347,6 +21364,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return true;
         }
         req.adminSession=session;
+        if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,session))) return true;
       }
 
       const denied=await shopV162GuardR2(req,pathname);
@@ -21564,6 +21582,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});
             }
             req.adminSession=adminSession;
+            if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
           // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)

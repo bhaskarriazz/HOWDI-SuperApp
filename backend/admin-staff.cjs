@@ -249,6 +249,33 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const r = await managed(req, res, pathname, session); if (r === false) return false; return true;
   }
   const isPublic = (method, pathname) => PUBLIC.has(`${method} ${String(pathname).replace(/\/$/, "")}`);
-  return { ensureSchema, handle, isPublic, staffEnforced: () => staffEnforced(env) };
+
+  // ---- ADM-SEC-002 Batch 3: central, fail-closed route gate. Called after the session is verified. Returns true when the request may proceed.
+  const policy = require("./admin-route-policy.cjs");
+  async function routeGate(req, res, pathname, session) {
+    const method = String(req.method || "GET").toUpperCase();
+    const c = policy.classify(method, pathname);
+    const q = (() => { try { return new URL(req.url, "http://x").searchParams; } catch { return new URLSearchParams(); } })();
+    const deny = async (status, code, extra = {}) => {
+      try { await audit(req, session, "ROUTE_POLICY_DENIED", null, { path: String(pathname).slice(0, 200), method, code, ...extra }); } catch {}
+      sendJSON(res, status, { status: "error", code, message: code === "MONEY_DISABLED" ? "Money-affecting admin operations are disabled." : code === "UNCLASSIFIED_ROUTE" ? "This admin route has no authorization policy and is blocked." : "You do not have permission for this action." });
+      return false;
+    };
+    if (c.kind === "self") return true;
+    if (c.kind === "unclassified") return deny(403, "UNCLASSIFIED_ROUTE");
+    if (c.kind === "money" && !c.read) return deny(403, "MONEY_DISABLED");
+    const action = c.kind === "money" ? "finance.read" : c.action;
+    const rawOrg = q.get("organization_id") || q.get("tenant_id") || q.get("org_id");
+    let org = null;
+    if (rawOrg != null && rawOrg !== "") { org = Number(rawOrg); if (!Number.isSafeInteger(org) || org <= 0) return deny(400, "BAD_SCOPE"); }
+    if (c.kind === "money" && session && session.auth_method !== "staff") return deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action });
+    // Shared (legacy) sessions keep working on classified non-money routes until HOWDI_ADMIN_REQUIRE_STAFF=1 (the guard already rejects them then).
+    if (session && session.auth_method !== "staff") return true;
+    const d = await authz.can(session, action, { organizationId: org });
+    if (!d.allowed) return deny(403, "FORBIDDEN", { action, reason: d.reason });
+    return true;
+  }
+
+  return { routeGate, ensureSchema, handle, isPublic, staffEnforced: () => staffEnforced(env) };
 }
 module.exports = { createAdminStaff, staffActor, staffEnforced, totp, totpMatch, stepNow, b32, unb32, hashPassword, checkPassword, strongPassword, ROLES };

@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// ADM-SEC-002 Batch 3: central fail-closed Admin route policy.
+//   ROUTES_PG_URL=postgresql://postgres@127.0.0.1:54330/postgres node backend/tests/adm-authz-pg/run.cjs
+// Real server.js + real SQL. MFA itself is covered by adm-staff-pg; here staff sessions are minted directly with mfa_verified_at set.
+const {Pool}=require('pg');const {spawn}=require('node:child_process');const crypto=require('node:crypto');const net=require('node:net');const path=require('node:path');
+const {CATALOG,TEMPLATES}=require('../../admin-authz.cjs');
+const base0=process.env.ROUTES_PG_URL;if(!base0){console.error('ROUTES_PG_URL required');process.exit(2);}
+const withDb=(n)=>{const u=new URL(base0);u.pathname='/'+n;return u.toString();};
+const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
+const freePort=()=>new Promise((ok,bad)=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>ok(p));});s.on('error',bad);});
+let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300));}};
+(async()=>{
+  const admin=new Pool({connectionString:withDb('postgres')});const db=`howdi_routes_${process.pid}_preview`;
+  await admin.query(`CREATE DATABASE "${db}"`);const pool=new Pool({connectionString:withDb(db)});
+  const port=await freePort();const base='http://127.0.0.1:'+port;let log='';
+  const AU='routes-shared',AP='shared-pw-'+crypto.randomBytes(6).toString('hex');
+  const srv=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),env:{...process.env,DATABASE_URL:withDb(db),PORT:String(port),HOST:'127.0.0.1',ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP,NODE_ENV:'test',HOWDI_STAFF_SECRET_KEY:crypto.randomBytes(32).toString('hex')},stdio:['ignore','pipe','pipe']});
+  srv.stdout.on('data',(d)=>{log+=d;});srv.stderr.on('data',(d)=>{log+=d;});
+  let up=false;for(let i=0;i<120&&srv.exitCode===null;i++){await sleep(1000);try{if((await fetch(base+'/api/health')).ok){await sleep(3000);up=true;break;}}catch{}}
+  t('server up',up,log.slice(-300));
+  const api=async(m,p,{tok,body}={})=>{const h={'content-type':'application/json'};if(tok)h['x-howdi-admin-token']=tok;const r=await fetch(base+p,{method:m,headers:h,body:m==='GET'?undefined:JSON.stringify(body||{})});const x=await r.text();let j=null;try{j=JSON.parse(x)}catch{}return {status:r.status,json:j,text:x};};
+  const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
+  const session=async(staffId)=>{const raw='howdi-admin-'+crypto.randomBytes(16).toString('hex');const r=await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,staff_id,auth_method,mfa_verified_at) VALUES('x',$1,NOW()+INTERVAL '1 hour',$2,'staff',NOW()) RETURNING id`,[sha(raw),staffId]);return {tok:raw,id:r.rows[0].id};};
+  const check=async(who,action,org)=>{const r=await api('POST','/api/admin/authz/check',{tok:who.tok,body:{action,organization_id:org}});return r.json&&r.json.allowed===true;};
+  const why=async(who,action,org)=>{const r=await api('POST','/api/admin/authz/check',{tok:who.tok,body:{action,organization_id:org}});return r.json&&r.json.reason;};
+  try{
+    // --- bootstrap founder with the shared session (transition), then a real founder session
+    const sh=(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.token;
+    let r=await api('POST','/api/admin/staff',{tok:sh,body:{email:'f@example.test',display_name:'Founder',role:'founder'}});t('shared bootstrap invites the first founder (201)',r.status===201,r.text.slice(0,150));
+    const Fid=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[Fid]);const F=await session(Fid);F.id_staff=Fid;
+    t('founder template grants issued (non-money only)',r.json.grants_issued.length>0&&r.json.grants_issued.every((a)=>!CATALOG[a].money)&&r.json.grants_withheld.some((x)=>x.why==='MONEY_DISABLED'),{n:r.json.grants_issued.length,w:r.json.grants_withheld.length});
+    // shared session is not an omnipotent admin
+    r=await api('POST','/api/admin/staff/1/suspend',{tok:sh});t('shared session cannot suspend staff (default deny)',r.status===403,r.status);
+    r=await api('GET','/api/admin/staff',{tok:sh});t('shared session may still list staff while bootstrapping',r.status===200,r.status);
+    r=await api('POST','/api/admin/authz/check',{tok:sh,body:{action:'orders.read'}});t('shared session holds no business permission',r.json&&r.json.allowed===false&&r.json.reason==='SHARED_IDENTITY_NOT_AUTHORISED',r.text);
+    const invite=async(by,role,org,email)=>{const r=await api('POST','/api/admin/staff',{tok:by.tok,body:{email,display_name:role+org,role,organization_id:org}});if(r.status!==201)return {r};const id=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[id]);const s=await session(id);return {id,tok:s.tok,sid:s.id,r};};
+    const SA=await invite(F,'super_admin',undefined,'sa@example.test');
+    const OPS7=await invite(F,'operations',7,'o7@example.test'),SUP7=await invite(F,'support',7,'s7@example.test'),FIN7=await invite(F,'finance',7,'f7@example.test'),REV7=await invite(F,'reviewer',7,'r7@example.test');
+    t('staff invited',[SA,OPS7,SUP7,FIN7,REV7].every((x)=>x.id));
+    const code=(r)=>r.json&&r.json.code;
+    // --- no session
+    r=await api('GET','/api/admin/orders');t('no session → 401',r.status===401,r.status);
+    // --- unclassified routes fail closed for every session type
+    for(const [n,w] of [['founder',F],['super_admin',SA],['shared',{tok:sh}]]){r=await api('GET','/api/admin/zz-not-a-route',{tok:w.tok});t('unclassified GET refused for '+n,r.status===403&&code(r)==='UNCLASSIFIED_ROUTE',[r.status,code(r)]);
+      r=await api('POST','/api/admin/zz-not-a-route/1/do',{tok:w.tok,body:{}});t('unclassified POST refused for '+n,r.status===403&&code(r)==='UNCLASSIFIED_ROUTE',[r.status,code(r)]);}
+    // --- money: every V19 MONEY family blocked for every session, including the all-powerful founder and the shared session
+    const fs=require('fs');const csv='/home/claude/howdi-review-package/V19-API-CONTRACT-MATRIX.csv';
+    let money=[['POST','/api/admin/commercial/platform-charges'],['POST','/api/admin/hpay/adjustments'],['PUT','/api/admin/hpay/settings'],['POST','/api/admin/hpay/payout-batches'],['POST','/api/admin/hpay/reconciliation/run'],['POST','/api/admin/hpay/finance-close'],['POST','/api/admin/hpay/exceptions'],['POST','/api/admin/hpay/payment-integrity'],['POST','/api/admin/hpay/programs/1/generate-settlements'],['POST','/api/admin/hpay/worker-services/generate-settlements'],['POST','/api/admin/hpay/learn-earn/sync'],['POST','/api/admin/hpay/learn-earn/reward-rules'],['POST','/api/admin/learn-earn/teacher-compensation'],['POST','/api/admin/learn-earn/teacher-payouts/batches'],['POST','/api/admin/learn-earn/teacher-payout-reconciliation/run'],['POST','/api/admin/learn-earn/teacher-settlements/create'],['POST','/api/admin/payments/refunds'],['POST','/api/admin/payments/transactions/1/refunds'],['PUT','/api/admin/payments/transactions/1/status'],['POST','/api/admin/payout-batches'],['PATCH','/api/admin/payout-batches/1'],['POST','/api/admin/settlements/generate'],['PUT','/api/admin/settlements/rule'],['PATCH','/api/admin/settlements/1/approve'],
+      ['PATCH','/api/hpay/v164a/escrow/1/status'],['POST','/api/hpay/v164b/payouts'],['POST','/api/hpay/v164b/chargebacks'],['POST','/api/admin/learn-earn/teachers/1/payout/ready']];
+    if(fs.existsSync(csv)){const rows=fs.readFileSync(csv,'utf8').split('\n').slice(1);for(const l of rows){const c=l.match(/^([^,]+),([A-Z]+),.*?,READ|MONEY/);if(/,MONEY,/.test(l)){const m=l.match(/^([^,]+),([A-Z]+),/);if(m)money.push([m[2],m[1].replace(/:[a-zA-Z_]+/g,'1')]);}}}
+    let blocked=0;const holes=[];for(const [m,p] of money)for(const w of [F,{tok:sh}]){const x=await api(m,p,{tok:w.tok,body:{}});if(x.status===403&&['MONEY_DISABLED'].includes(code(x)))blocked++;else holes.push([w===F?'F':'S',m,p,x.status,code(x)]);}
+    t('all '+money.length+' money routes (and alternates) blocked for founder and shared sessions',holes.length===0,holes.slice(0,5));
+    for(const [m,p] of [['PATCH','/api/hpay/v164a/escrow/1/status'],['POST','/api/hpay/v164b/payouts']]){r=await api(m,p,{tok:F.tok,body:{}});t('alternate money path '+p+' blocked',r.status===403&&code(r)==='MONEY_DISABLED',[r.status,code(r)]);r=await api(m,p,{body:{}});t('alternate money path '+p+' needs a session (401)',r.status===401,r.status);}
+    // money reads need finance.read at platform scope
+    r=await api('GET','/api/admin/hpay/overview',{tok:SUP7.tok});t('support cannot read finance data',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
+    r=await api('GET','/api/admin/hpay/overview',{tok:FIN7.tok});t('finance@7 cannot read PLATFORM finance data (no org scope)',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
+    r=await api('GET','/api/admin/hpay/overview?organization_id=8',{tok:FIN7.tok});t('finance@7 denied for org 8 finance data',r.status===403,r.status);
+    r=await api('GET','/api/admin/hpay/overview?organization_id=7',{tok:FIN7.tok});t('finance@7 passes the gate for org 7 finance reads',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('GET','/api/admin/hpay/overview',{tok:sh});t('shared session cannot read finance data',r.status===403,[r.status,code(r)]);
+    // --- domain actions
+    r=await api('GET','/api/admin/orders',{tok:F.tok});t('founder passes the gate on orders (global grant)',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('GET','/api/admin/orders',{tok:SUP7.tok});t('support@7 denied at platform level',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
+    r=await api('GET','/api/admin/orders?organization_id=7',{tok:SUP7.tok});t('support@7 passes for own org',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('GET','/api/admin/orders?organization_id=8',{tok:SUP7.tok});t('support@7 denied for org 8 (cross-tenant)',r.status===403,r.status);
+    r=await api('GET','/api/admin/orders?tenant_id=8',{tok:SUP7.tok});t('tenant_id alias is scoped too',r.status===403,r.status);
+    r=await api('GET','/api/admin/orders?organization_id=abc',{tok:SUP7.tok});t('malformed organisation id rejected',r.status===400&&code(r)==='BAD_SCOPE',[r.status,code(r)]);
+    r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:SUP7.tok,body:{status:'x'}});t('support@7 holds orders.read but not orders.manage → write denied',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
+    r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:OPS7.tok,body:{status:'x'}});t('operations@7 passes the write gate for org 7',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:REV7.tok,body:{status:'x'}});t('reviewer@7 (read-only) denied the write',r.status===403,r.status);
+    r=await api('GET','/api/admin/v165c/audit',{tok:REV7.tok});t('reviewer@7 platform audit read denied without scope',r.status===403,r.status);
+    r=await api('GET','/api/admin/v165c/audit?organization_id=7',{tok:REV7.tok});t('reviewer@7 org-scoped audit read passes the gate',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('POST','/api/admin/v165c/feature-flags',{tok:OPS7.tok,body:{}});t('operations cannot change platform config',r.status===403,r.status);
+    r=await api('POST','/api/admin/vendors/applications/1/approve',{tok:SUP7.tok,body:{}});t('support cannot review vendor applications',r.status===403,r.status);
+    r=await api('GET','/api/admin/orders',{tok:sh});t('shared session keeps compatibility on classified non-money reads',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    // client-supplied role/actor/scope cannot widen access
+    r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:SUP7.tok,body:{status:'x',role:'founder',organization_id:8,permissions:['orders.manage']}});t('client role/permission fields ignored',r.status===403,r.status);
+    // --- suspended staff lose access at once
+    await pool.query(`UPDATE howdi_staff SET status='suspended' WHERE id=$1`,[OPS7.id]);
+    r=await api('GET','/api/admin/orders?organization_id=7',{tok:OPS7.tok});t('suspended staff denied immediately',r.status===401||r.status===403,r.status);
+    // --- Vibe admin routes under the same permission system
+    r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health');t('vibe admin: no session 401',r.status===401,r.status);
+    r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health',{tok:REV7.tok});t('vibe admin: reviewer@7 without platform scope denied',r.status===403,r.status);
+    r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health',{tok:F.tok});t('vibe admin: founder allowed',r.status===200,[r.status,r.text.slice(0,100)]);
+    r=await api('POST','/api/v1/vibes/admin/commerce-integrity/scan',{tok:REV7.tok,body:{}});t('vibe admin: reviewer cannot run scan',r.status===403,r.status);
+    r=await api('POST','/api/v1/vibes/admin/commerce/cart-abandonment-scan',{tok:SUP7.tok,body:{}});t('vibe admin: support cannot run abandonment scan',r.status===403,r.status);
+    r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health',{tok:sh});t('vibe admin: shared session still works (transition)',r.status===200,r.status);
+    // --- audit trail of denials
+    const au=(await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED'`)).rows[0].n;t('route denials are audited',au>10,au);
+    t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
+  }catch(e){fail++;console.log('EXC',e);}
+  srv.kill();await sleep(800);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();
+  console.log(`adm-routes-pg: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);
+})();

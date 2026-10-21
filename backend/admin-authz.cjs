@@ -23,6 +23,12 @@ const CATALOG = {
   "learn.teacher.review": { risk: "standard" }, "learn.teacher.kyc": { risk: "sensitive" },
   "ops.config.change.initiate": { risk: "sensitive", checker: "ops.config.change.approve" }, "ops.config.change.approve": { risk: "sensitive" },
   "finance.read": { risk: "sensitive" },
+  // Batch 3 domain actions (non-money). *.read are standard; writes/management are sensitive.
+  "catalog.read": { risk: "standard" }, "catalog.write": { risk: "sensitive" }, "orders.manage": { risk: "sensitive" }, "users.manage": { risk: "sensitive" },
+  "vendors.review": { risk: "sensitive" }, "works.read": { risk: "standard" }, "works.manage": { risk: "sensitive" }, "learn.read": { risk: "standard" }, "learn.manage": { risk: "sensitive" },
+  "rides.read": { risk: "standard" }, "rides.manage": { risk: "sensitive" }, "roles.review": { risk: "standard" }, "verification.review": { risk: "sensitive" },
+  "platform.config.read": { risk: "standard" }, "platform.config.write": { risk: "sensitive" }, "org.admin": { risk: "sensitive" },
+  "vibes.admin.read": { risk: "standard" }, "vibes.admin.manage": { risk: "sensitive" },
   "finance.refund.initiate": { risk: "money", money: true, checker: "finance.refund.approve" }, "finance.refund.approve": { risk: "money", money: true },
   "finance.payout.initiate": { risk: "money", money: true, checker: "finance.payout.approve" }, "finance.payout.approve": { risk: "money", money: true },
   "hpay.manage": { risk: "money", money: true }, "settlement.run": { risk: "money", money: true },
@@ -32,11 +38,11 @@ const MONEY = Object.keys(CATALOG).filter((a) => CATALOG[a].money);
 // Provisional role templates. `global` roles carry platform-wide grants; the others are bound to ONE organisation at invite time.
 const TEMPLATES = {
   founder: { global: true, actions: [...NONMONEY, ...MONEY] },
-  super_admin: { global: true, actions: ["staff.read", "staff.invite", "staff.suspend", "staff.reactivate", "staff.revoke", "staff.grant", "audit.read", "users.read.masked", "support.case.read", "support.case.update", "orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "ops.config.change.initiate"] },
-  operations: { global: false, actions: ["orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "support.case.read", "ops.config.change.initiate"] },
-  support: { global: false, actions: ["users.read.masked", "support.case.read", "support.case.update", "orders.read"] },
+  super_admin: { global: true, actions: ["staff.read", "staff.invite", "staff.suspend", "staff.reactivate", "staff.revoke", "staff.grant", "audit.read", "users.read.masked", "support.case.read", "support.case.update", "orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "verification.review", "vibes.admin.manage"] },
+  operations: { global: false, actions: ["orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "support.case.read", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "vibes.admin.manage"] },
+  support: { global: false, actions: ["users.read.masked", "support.case.read", "support.case.update", "orders.read", "works.read"] },
   finance: { global: false, actions: ["finance.read", "orders.read", "finance.refund.initiate", "finance.refund.approve", "finance.payout.initiate", "finance.payout.approve"] },
-  reviewer: { global: false, actions: ["audit.read", "staff.read", "users.read.masked", "orders.read", "support.case.read", "finance.read"] },
+  reviewer: { global: false, actions: ["audit.read", "staff.read", "users.read.masked", "orders.read", "support.case.read", "finance.read", "catalog.read", "works.read", "learn.read", "vibes.admin.read"] },
 };
 const moneyEnabled = (env = process.env) => String(env.HOWDI_ADMIN_MONEY_ENABLED || "") === "1";
 const SHARED_BOOTSTRAP = new Set(["staff.read", "staff.invite", "staff.invite.founder"]);   // transition only; gone once HOWDI_ADMIN_REQUIRE_STAFF=1

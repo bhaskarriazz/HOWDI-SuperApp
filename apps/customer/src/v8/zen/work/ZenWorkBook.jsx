@@ -1,11 +1,12 @@
 // Zen V2 Work — customer side: W01 Home · W02 Describe · W03 Choose · W04 Booked · W05 Quote (preview) · W06 Progress · W07 Done · W08 Issue.
 // Real data: services, workers, bookings, saved, booking detail/consent/cancel/confirm/issue/review, booking chat (all /api/v8/works/*).
 // Preview-only: W05 quote (no quote API), photo attachments, call-inside-HOWDI, reschedule, any HPay payment execution (HOLD).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZSearch, ZChips, ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZArea, ZRadio, ZTimeline, ZPhoto, ZKeyVal, ZCheck, ZPreview, ZPreviewBanner, ZSeg, ZSection, useDirtyGuard } from "../ZenKit.jsx";
 import { API, Scr, useLoad, useNow, useBook, NeedBooking, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, LateNote, Av, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, screenForBooking, STATE_TEXT } from "./work-shared.jsx";
 import { RequestSheet } from "./ZenWorkRequest.jsx";
 import * as B from "./bookLogic.mjs";
+import { loadDraft } from "./bookDraft.mjs";
 
 const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase]];
 
@@ -89,6 +90,14 @@ export function W03({ go, back, ctx, params }) {
     const p = B.pickSlots(r, params.when, now); return p.chosen ? `${p.exact ? "Next slot" : "Next open"}: ${B.slotInline(p.chosen.ms, now)}` : "No open times this week";
   };
   const loading = L.status === "loading" || P.status === "loading";
+  // WRK-DRAFT-001: after sign-in, reopen the sheet with the request the guest had prepared (draft lives in sessionStorage; see bookDraft.mjs)
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !ctx.user || loading || !cur || sheet) return;
+    const d = loadDraft(); if (!d) return; resumed.current = true;
+    const w = items.find((x) => x.ref === d.ref); if (!w) return;
+    setSel(w.ref); setSheet(true);
+  }, [ctx.user?.id, loading, cur?.ref, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const wl = B.WHEN_LABEL[params.when]; const near = B.lastSegment(params.area); const svc = params.svcName || B.searchTerm(params.q) || "Any service";
   return (
     <Scr id="W03" title="Choose a worker" onBack={back} sub={[svc[0].toUpperCase() + svc.slice(1), wl, near ? `near ${near}` : ""].filter(Boolean).join(" · ")}>
@@ -103,7 +112,7 @@ export function W03({ go, back, ctx, params }) {
           <span className="p">{w.price_from != null ? <><b>{rupee(w.price_from)}</b><small>Fixed visit</small></> : <small>No price set</small>}{on && <span className="zw-tick">{ZI.check}</span>}</span></button>; })}
       {!loading && items.length > 0 && <small className="zw-fine l">Visit fee is counted in the final bill. Numbers stay hidden — you talk in HOWDI.</small>}
       {!loading && items.length > 0 && params.price === "hourly" && <ZNote kind="info">Hourly pricing isn't available yet — these workers charge a fixed price per visit.</ZNote>}
-      {cur && <ZBtn onClick={() => (ctx.user ? setSheet(true) : ctx.requireLogin?.())}>Book {first(wname(cur))}</ZBtn>}
+      {cur && <ZBtn onClick={() => setSheet(true)}>Book {first(wname(cur))}</ZBtn>}
       {cur && cur.price_from == null && <small className="zw-fine">{first(wname(cur))} hasn't set a price yet, so they can't be booked.</small>}
       {sheet && cur && <RequestSheet ctx={ctx} worker={cur} summary={params.summary} whenKey={params.when} area={params.area} svcName={params.svcName} now={now} onClose={() => setSheet(false)} onSlotsChanged={() => S.reload(true)} onDone={(code) => { setSheet(false); go("W04", { code }); }} />}
     </Scr>

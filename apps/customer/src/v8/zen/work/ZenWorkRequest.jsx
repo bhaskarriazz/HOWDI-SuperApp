@@ -5,17 +5,19 @@
 // The exact address is private: the worker only sees it after they accept and the person chooses to share it (W04 consent step).
 // Payment: always "pay after the job" — nothing is charged by the app (HPay / the payment gateway is not connected yet).
 import { useRef, useState } from "react";
+import { saveDraft, loadDraft, clearDraft } from "./bookDraft.mjs";
 import { ZSheet, ZChips, ZField, ZInput, ZArea, ZBtn, ZNote, ZKeyVal } from "../ZenKit.jsx";
 import { API, useLoad, rupee, first, wname } from "./work-shared.jsx";
 import * as B from "./bookLogic.mjs";
 
 export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: areaIn, svcName, now, onClose, onDone, onSlotsChanged }) {
   const nm = first(wname(worker));
-  const [service, setService] = useState(() => B.pickServiceCode(worker, svcName));
-  const [slot, setSlot] = useState("");
-  const [summary, setSummary] = useState(summaryIn || ""); const [area, setArea] = useState(areaIn || "");
-  const [address, setAddress] = useState(""); const [pick, setPick] = useState(""); // pick = id of the saved address in use ("" = typed by hand)
-  const [extra, setExtra] = useState({ landmark: "", pincode: "" });
+  const restored = useRef(loadDraft(worker.ref)).current; // WRK-DRAFT-001: a draft saved just before sign-in for THIS worker
+  const [service, setService] = useState(() => restored?.service || B.pickServiceCode(worker, svcName));
+  const [slot, setSlot] = useState(restored?.slot || "");
+  const [summary, setSummary] = useState(summaryIn || restored?.summary || ""); const [area, setArea] = useState(areaIn || restored?.area || "");
+  const [address, setAddress] = useState(restored?.address || ""); const [pick, setPick] = useState(""); // pick = id of the saved address in use ("" = typed by hand)
+  const [extra, setExtra] = useState({ landmark: restored?.landmark || "", pincode: restored?.pincode || "" });
   const [problem, setProblem] = useState(null); const [sending, setSending] = useState(false);
   const key = useRef(B.newKey()); // one key per opened sheet: pressing Send again after an unconfirmed attempt can never create a second booking
   const inflight = useRef(false);
@@ -42,12 +44,16 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
   const send = async () => {
     if (sending || inflight.current) return;
     if (issue) { setProblem({ kind: "other", text: issue }); return; }
+    if (!ctx.user) { // guests prepare the request freely; sign-in is needed only to send it
+      saveDraft(worker.ref, { service, summary, area, address, landmark: extra.landmark, pincode: extra.pincode, slot: slotIso });
+      setProblem({ kind: "info", text: "Sign in to send your request. Your details are kept for this session and filled back in after you sign in." }); ctx.requireLogin?.(); return;
+    }
     setSending(true); setProblem(null); inflight.current = true;
     try {
       const j = await ctx.api(`${API}/bookings`, { method: "POST", body: B.buildBookingBody({ worker, service, startsAt: slotIso, area, summary, address, landmark: extra.landmark, pincode: extra.pincode, key: key.current }) });
       const code = j?.booking?.public_key;
       if (!code) { setProblem({ kind: "unconfirmed", text: "The server didn't return a booking code, so we can't tell if it was saved. Check your bookings in Work before trying again." }); setSending(false); inflight.current = false; return; }
-      onDone(code);
+      clearDraft(); onDone(code);
     } catch (e) {
       const p = B.bookingError(e, nm); setProblem(p); setSending(false); inflight.current = false;
       if (p.kind === "slot") { setSlot(""); await sl.reload(true); onSlotsChanged?.(); }
@@ -56,7 +62,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
   };
 
   return (
-    <ZSheet title={`Request ${nm}`} sub={`${nm} sees the service, area, time and price — not your address or phone.`} onClose={() => { if (!sending) onClose(); }}>
+    <ZSheet title={`Request ${nm}`} sub={`${nm} sees the service, area, time and price — not your address or phone.`} onClose={() => { if (!sending) { clearDraft(); onClose(); } }}>
       <div className="zw zw-req" data-testid="W03-request">
         <ZKeyVal rows={[["Worker", wname(worker)], ...(services.length === 1 ? [["Service", services[0].name]] : []), ...(summaryIn ? [["Problem", summaryIn.length > 70 ? `${summaryIn.slice(0, 69)}…` : summaryIn]] : []), ["Price", price != null ? `${rupee(price)} · fixed visit` : "Not set"], ["Payment", "After the job"]]} />
         {services.length > 1 && <ZField label="Service"><ZChips items={services.map((s) => [s.code, s.name])} value={service} onChange={setService} /></ZField>}
@@ -77,7 +83,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
         </div>
         <ZNote kind="lock">Your exact address stays private. {nm} only sees it after they accept and you choose to share it.</ZNote>
         <ZNote kind="info">You pay {nm} after the job. Card and HPay payments aren't connected yet, so nothing is charged in the app.</ZNote>
-        {problem && <ZNote kind={problem.kind === "unconfirmed" ? "info" : "err"}>{problem.text}</ZNote>}
+        {problem && <ZNote kind={problem.kind === "unconfirmed" || problem.kind === "info" ? "info" : "err"}>{problem.text}</ZNote>}
         <ZBtn disabled={sending || sl.status === "loading" || price == null} onClick={send}>{sending ? "Sending…" : `Send request to ${nm}`}</ZBtn>
         <small className="zw-fine">Nothing is booked until {nm} accepts. You can cancel for free before they arrive.</small>
       </div>

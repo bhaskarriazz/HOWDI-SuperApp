@@ -18,7 +18,7 @@ const T = (h, m = 0, d = 0) => atIst(addDays(istDay(NOW), d), h * 60 + m);
 const safeJson = (s) => { try { return s ? JSON.parse(s) : undefined; } catch { return undefined; } };
 
 async function open(width, { user = USER, db, now = NOW } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = [];
+  const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = []; const st = { user };
   page.on("pageerror", (e) => errs.push(e.message));
   await page.addInitScript(() => { try { localStorage.setItem("howdiIntroSeen", "1"); } catch { /* blocked */ } });
   if (user) await page.addInitScript((u) => { try { if (!sessionStorage.getItem("s")) { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); sessionStorage.setItem("s", "1"); } } catch { /* blocked */ } }, user);
@@ -27,7 +27,7 @@ async function open(width, { user = USER, db, now = NOW } = {}) {
     const req = route.request(); const u = new URL(req.url()); const method = req.method();
     const r = handle(db, { method, path: u.pathname, query: u.searchParams, body: safeJson(req.postData()) });
     if (r === undefined) {
-      if (u.pathname === "/api/profile/me") return route.fulfill({ status: user ? 200 : 401, contentType: "application/json", body: JSON.stringify(user ? { status: "success", user, profile: user } : { status: "error" }) });
+      if (u.pathname === "/api/profile/me") return route.fulfill({ status: st.user ? 200 : 401, contentType: "application/json", body: JSON.stringify(st.user ? { status: "success", user: st.user, profile: st.user } : { status: "error" }) });
       if (/presence\/(heartbeat|offline)$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: "application/json", body: '{"status":"success"}' });
       return route.fulfill({ status: 404, contentType: "application/json", body: '{"status":"error","message":"not mocked"}' });
     }
@@ -35,7 +35,7 @@ async function open(width, { user = USER, db, now = NOW } = {}) {
   });
   await page.goto(`${BASE}/`); await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
   await page.clock.setFixedTime(now);
-  return { ctx, page, errs };
+  return { ctx, page, errs, st };
 }
 const zen = async (page, area, id) => { await page.evaluate(([a, i]) => { window.location.hash = `zenmod=${a}&zen=${i}`; }, [area, id]); await page.locator(`[data-testid="${id}"]`).first().waitFor({ timeout: 15000 }); await page.waitForTimeout(500); };
 const on = (page, id) => page.locator(`[data-testid="${id}"]`).first().isVisible().catch(() => false);
@@ -90,10 +90,25 @@ for (const W of WIDTHS) {
     await ctx.close(); }
 
   // ---- 5. signed out → Book asks to sign in (no sheet, no POST)
-  { const db = makeDb({ now: NOW, user: null }); const { ctx, page } = await open(390, { db, user: null });
+  { const db = makeDb({ now: NOW, user: null }); const { ctx, page, st } = await open(390, { db, user: null });
     await zen(page, "work", "W01"); await page.getByText("Plumber", { exact: true }).first().click(); await page.locator("#zw-prob").fill("Kitchen tap leaking"); await btn(page, "See workers").click(); await page.locator('[data-testid="W03"]').waitFor(); await page.waitForTimeout(900);
-    await btn(page, "Book Suresh").click(); await page.waitForTimeout(500);
-    ok(390, "signed out: Book → requireLogin, no request sheet", !(await on(page, "W03-request")) && !db.writes.includes("POST /api/v8/works/bookings"));
+    await btn(page, "Book Suresh").click(); await page.locator('[data-testid="W03-request"]').waitFor({ timeout: 8000 }).catch(() => {}); await page.waitForTimeout(500);
+    ok(390, "guest: Book opens the request sheet (draft preparation allowed), no request sent", (await on(page, "W03-request")) && !db.writes.includes("POST /api/v8/works/bookings"));
+    ok(390, "guest: nothing stored before the guest asks to send", (await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v1"))) === null);
+    await page.locator('[data-testid="W03-request"] input[aria-required="true"]').first().fill("Nayeem Nagar, Hanamkonda");
+    await page.locator('[data-testid="W03-request"] textarea').first().fill("Flat 4B, Gandhi Street, Hanamkonda"); await page.waitForTimeout(300);
+    await btn(page, "Send request to Suresh").click(); await page.waitForTimeout(700);
+    const sd = await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v1")); const dj = safeJson(sd) || {};
+    ok(390, "guest: Send → sign-in prompt, no booking created, draft kept in sessionStorage (not localStorage)", !db.writes.includes("POST /api/v8/works/bookings") && /Gandhi Street/.test(dj.address || "") && dj.ref === "HW-SUR001" && !(await page.evaluate(() => Object.keys(localStorage).some((k) => /bookdraft/.test(k)))));
+    ok(390, "guest: draft never holds the idempotency key or any token", !Object.keys(dj).some((k) => /^(key|idempotency.*|token.*|pin|password)$/i.test(k)));
+    // sign in (full reload = the strictest case: the sheet's own state is gone), then the draft must come back
+    st.user = USER; db.user = USER; await page.evaluate((u) => { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); }, USER);
+    await page.reload(); await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
+    await describeJob(page); await page.locator('[data-testid="W03-request"]').waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForTimeout(900);
+    ok(390, "after sign-in: request sheet reopens with the guest's address restored", (await on(page, "W03-request")) && /Gandhi Street/.test(await page.locator('[data-testid="W03-request"] textarea').first().inputValue()));
+    await btn(page, "Send request to Suresh").click(); await page.locator('[data-testid="W04"]').waitFor({ timeout: 10000 }).catch(() => {}); await page.waitForTimeout(600);
+    const mine = [...db.bookings.values()].find((b) => b.state === "requested");
+    ok(390, "after sign-in: one booking created for the signed-in customer, draft cleared", db.writes.filter((x) => x === "POST /api/v8/works/bookings").length === 1 && Boolean(mine) && (await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v1"))) === null);
     await ctx.close(); }
 
   // ---- 6. params.ref: a painter is preselected on a plumber list (via saved worker row → W03 {pick})

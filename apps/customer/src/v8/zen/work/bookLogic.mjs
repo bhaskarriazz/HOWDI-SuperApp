@@ -116,3 +116,15 @@ export function eventTime(b, ...keys) {
 }
 // How the person is told about lateness: "15 min late", "1 h 5 min late".
 export const lateText = (min) => (min < 60 ? `${min} min late` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""} late`);
+
+// ---- reschedule status line on W04 -> { kind: "info"|"err"|"ok", text } or null. Only states the backend really reports.
+export function rescheduleNote(rs, name, nowMs) {
+  if (!rs) return null;
+  const at = (iso) => slotLabel(Date.parse(iso), nowMs);
+  if (rs.pending) return { kind: "info", text: `You asked ${name} to move this to ${at(rs.pending.requested_starts_at)}. Your booking stays at ${at(rs.pending.original_starts_at)} until ${name} accepts.` };
+  const l = rs.last; if (!l) return null;
+  if (l.status === "accepted") return { kind: "ok", text: `${name} accepted — your booking moved to ${at(l.requested_starts_at)}.` };
+  if (l.status === "declined") return { kind: "err", text: `${name} couldn't move it${l.response_note ? `: ${l.response_note}` : ""}. Your booking stays at ${at(l.original_starts_at)}.` };
+  if (l.status === "expired") return { kind: "info", text: `Your reschedule request wasn't answered in time. Your booking stays at ${at(l.original_starts_at)}.` };
+  return null;
+}

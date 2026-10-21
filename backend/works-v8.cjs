@@ -47,6 +47,16 @@ function createWorksV8(deps) {
       started_at TIMESTAMPTZ, completed_at TIMESTAMPTZ, closed_at TIMESTAMPTZ, cancelled_at TIMESTAMPTZ, cancelled_by VARCHAR(8), cancel_reason VARCHAR(300), decline_reason VARCHAR(300))`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_v8_works_bookings_idem ON howdi_v8_works_bookings(customer_user_id, idem_key) WHERE idem_key IS NOT NULL`);
     await pool.query(`CREATE INDEX IF NOT EXISTS howdi_v8_works_bookings_worker ON howdi_v8_works_bookings(worker_id, starts_at)`);
+    // Reschedule REQUESTS: the booking's own starts_at changes only when the worker accepts. Rows are never deleted and their
+    // original/requested times and reason can never be rewritten; only the status/response fields move forward from PENDING.
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_reschedules(id BIGSERIAL PRIMARY KEY, work_order_id BIGINT NOT NULL, original_starts_at TIMESTAMPTZ NOT NULL, requested_starts_at TIMESTAMPTZ NOT NULL,
+      reason VARCHAR(300), status VARCHAR(10) NOT NULL DEFAULT 'PENDING', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), responded_at TIMESTAMPTZ, response_note VARCHAR(300))`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_v8_works_resched_pending ON howdi_v8_works_reschedules(work_order_id) WHERE status='PENDING'`);
+    await pool.query(`CREATE OR REPLACE FUNCTION howdi_v8_works_resched_guard() RETURNS trigger AS $$ BEGIN
+      IF TG_OP='DELETE' THEN RAISE EXCEPTION 'reschedule history is permanent'; END IF;
+      IF OLD.status<>'PENDING' OR NEW.work_order_id<>OLD.work_order_id OR NEW.original_starts_at<>OLD.original_starts_at OR NEW.requested_starts_at<>OLD.requested_starts_at OR NEW.reason IS DISTINCT FROM OLD.reason OR NEW.created_at<>OLD.created_at THEN RAISE EXCEPTION 'reschedule history is permanent'; END IF;
+      RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='howdi_v8_works_resched_guard_trg') THEN CREATE TRIGGER howdi_v8_works_resched_guard_trg BEFORE UPDATE OR DELETE ON howdi_v8_works_reschedules FOR EACH ROW EXECUTE FUNCTION howdi_v8_works_resched_guard(); END IF; END $$`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_private(work_order_id BIGINT PRIMARY KEY, name VARCHAR(80), address TEXT, landmark VARCHAR(120), pincode VARCHAR(10), phone VARCHAR(16), notes VARCHAR(600))`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_consents(work_order_id BIGINT PRIMARY KEY, fields JSONB NOT NULL DEFAULT '[]'::jsonb, status VARCHAR(10) NOT NULL, decided_at TIMESTAMPTZ, withdrawn_at TIMESTAMPTZ)`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_release_log(id BIGSERIAL PRIMARY KEY, work_order_id BIGINT NOT NULL, worker_user_id BIGINT NOT NULL, fields JSONB NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
@@ -179,7 +189,21 @@ function createWorksV8(deps) {
     const role = Number(b.customer_user_id) === vid ? 'customer' : Number(b.worker_uid) === vid ? 'worker' : null;
     if (!role) return null;
     const wu = b.worker_uid; b = await advance(b); b.worker_uid = wu;
+    await settleReschedule(b);
     return { b, role, code };
+  }
+  // A pending reschedule request lapses when the booking has moved on, the original time is close, or it sat unanswered for 24h.
+  async function settleReschedule(b) {
+    await pool.query(`UPDATE howdi_v8_works_reschedules SET status=CASE WHEN $2<>'CONFIRMED' THEN 'CANCELLED' ELSE 'EXPIRED' END, responded_at=NOW(), response_note=CASE WHEN $2<>'CONFIRMED' THEN 'Booking changed' ELSE 'No reply in time' END
+      WHERE work_order_id=$1 AND status='PENDING' AND ($2<>'CONFIRMED' OR created_at<NOW()-interval '24 hours' OR original_starts_at<NOW()+interval '2 hours')`, [b.work_order_id, b.state]);
+  }
+  const RESCHED_MAX = 3;
+  async function reschedDto(b, role) {
+    const rows = (await pool.query(`SELECT status, original_starts_at, requested_starts_at, reason, created_at, responded_at, response_note FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id DESC LIMIT 5`, [b.work_order_id])).rows;
+    const count = Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_reschedules WHERE work_order_id=$1`, [b.work_order_id])).rows[0].c);
+    const d = (r) => ({ status: r.status.toLowerCase(), original_starts_at: iso(r.original_starts_at), requested_starts_at: iso(r.requested_starts_at), reason: r.reason || null, requested_at: iso(r.created_at), responded_at: r.responded_at ? iso(r.responded_at) : null, response_note: r.response_note || null });
+    const pending = rows.find((r) => r.status === 'PENDING');
+    return { pending: pending ? d(pending) : null, last: rows.find((r) => r.status !== 'PENDING') ? d(rows.find((r) => r.status !== 'PENDING')) : null, can_request: role === 'customer' && b.state === 'CONFIRMED' && !pending && count < RESCHED_MAX };
   }
   const LIVE = ['REQUESTED', 'ACCEPTED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED'];
   const STEPS = ['REQUESTED', 'ACCEPTED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
@@ -223,6 +247,9 @@ function createWorksV8(deps) {
       if (b.state === 'ARRIVED') { const p = (await pool.query(`SELECT attempts, locked_until FROM howdi_v8_works_pins WHERE work_order_id=$1`, [b.work_order_id])).rows[0]; out.pin_entry = p ? { tries_left: Math.max(0, 5 - Number(p.attempts)), locked_until: p.locked_until && new Date(p.locked_until) > new Date() ? iso(p.locked_until) : null } : null; }
       out.actions = b.state === 'REQUESTED' ? ['accept', 'decline'] : b.state === 'ACCEPTED' ? ['worker_cancel'] : b.state === 'CONFIRMED' ? ['en_route', 'worker_cancel'] : b.state === 'EN_ROUTE' ? ['arrived', 'worker_cancel'] : b.state === 'ARRIVED' ? ['pin', 'worker_cancel'] : b.state === 'IN_PROGRESS' ? ['complete'] : [];
     }
+    out.reschedule = await reschedDto(b, role);
+    if (out.reschedule.pending) out.actions = [...(out.actions || []), ...(role === 'customer' ? ['cancel_reschedule'] : ['accept_reschedule', 'decline_reschedule'])];
+    else if (out.reschedule.can_request) out.actions = [...(out.actions || []), 'reschedule'];
     if (full) {
       out.timeline = (await pool.query(`SELECT actor, event, note, at FROM howdi_v8_works_events WHERE work_order_id=$1 ORDER BY id`, [b.work_order_id])).rows.map((e) => ({ actor: e.actor, event: e.event, note: e.note, at: iso(e.at) }));
       const rv = (await pool.query(`SELECT rating, review, created_at, worker_response, responded_at FROM works_reviews WHERE work_order_id=$1`, [b.work_order_id])).rows[0];
@@ -496,6 +523,64 @@ function createWorksV8(deps) {
       if (!(await tx(async (c, row) => { await setState(c, woid, 'CANCELLED', `, cancelled_at=NOW(), cancelled_by='worker', cancel_reason=$3`, [reason]); await refund(c, row, 'worker cancelled'); await c.query(`UPDATE howdi_v8_works_consents SET status='WITHDRAWN', withdrawn_at=NOW() WHERE work_order_id=$1`, [woid]); }))) { raced(); return true; }
       await event(woid, 'worker', 'cancelled', reason);
       await notify(custU, 'WORKS_CANCELLED', `@${await handleOf(vid)} cancelled your booking`, `${reason}.${b.method === 'HPAY' ? ' Your HPay payment was refunded.' : ''}`, custRoute, vid);
+      await done(); return true;
+    }
+    if (sub === 'reschedule' && req.method === 'POST') {
+      if (!need('customer', ['CONFIRMED'])) return true;
+      if (limited(res, `v8-works-resched:${vid}`, 40, 60 * 60000)) return true;
+      const body = (await getBody(req)) || {}; const reason = text(body.reason, 300);
+      if (/\b[6-9]\d{9}\b/.test(reason)) { fail(res, 400, 'PRIVATE_IN_PUBLIC', 'Don’t put a phone number in the reason.'); return true; }
+      const at = new Date(String(body.starts_at || '')); const atIso = Number.isFinite(at.getTime()) ? at.toISOString() : '';
+      if (!atIso) { fail(res, 400, 'VALIDATION', 'Choose a new time.'); return true; }
+      if (atIso === new Date(b.starts_at).toISOString()) { fail(res, 400, 'SAME_TIME', 'That is already your booking time.'); return true; }
+      const sl = await slotsFor(Number(b.worker_id), 14); const slot = sl.days.flatMap((d) => d.slots).find((x) => x.starts_at === atIso);
+      if (!slot || slot.state === 'past') { fail(res, 409, 'SLOT_TAKEN', 'That time isn’t available. Choose another slot.'); return true; }
+      const counts = Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_reschedules WHERE work_order_id=$1`, [woid])).rows[0].c);
+      if (counts >= RESCHED_MAX) { fail(res, 409, 'LIMIT', 'This booking has used its reschedule requests. Cancel and book again if you need a different time.'); return true; }
+      const client = await pool.connect(); let created = false, busy = false;
+      try {
+        await client.query('BEGIN');
+        await client.query(`SELECT id FROM works_workers WHERE id=$1 FOR UPDATE`, [b.worker_id]);
+        const row = (await client.query(`SELECT * FROM howdi_v8_works_bookings WHERE work_order_id=$1 FOR UPDATE`, [woid])).rows[0];
+        if (row.state !== 'CONFIRMED') { await client.query('ROLLBACK'); raced(); return true; }
+        busy = (await client.query(`SELECT 1 FROM howdi_v8_works_bookings WHERE worker_id=$1 AND work_order_id<>$3 AND state IN ('REQUESTED','ACCEPTED','CONFIRMED','EN_ROUTE','ARRIVED','IN_PROGRESS') AND ABS(EXTRACT(EPOCH FROM (starts_at-$2::timestamptz)))<3600`, [b.worker_id, atIso, woid])).rowCount > 0;
+        if (!busy) { const ins = await client.query(`INSERT INTO howdi_v8_works_reschedules(work_order_id,original_starts_at,requested_starts_at,reason) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [woid, row.starts_at, atIso, reason || null]); created = ins.rowCount > 0; }
+        await client.query('COMMIT');
+      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+      if (busy) { fail(res, 409, 'SLOT_TAKEN', 'That time isn’t available. Choose another slot.'); return true; }
+      if (!created) { fail(res, 409, 'ALREADY_PENDING', 'You already have a reschedule request waiting for the worker.'); return true; }
+      await event(woid, 'customer', 'reschedule_requested', `New time asked: ${atIso}${reason ? ` — ${reason}` : ''}`);
+      await notify(workerU, 'WORKS_RESCHEDULE', 'Reschedule request', 'The customer asked to move this booking. Your booking time stays as it is until you accept.', workRoute, vid);
+      await done({ message: 'Request sent. Your booking time stays the same until the worker accepts.' }); return true;
+    }
+    if (sub === 'reschedule/cancel' && req.method === 'POST') {
+      if (role !== 'customer') { fail(res, 403, 'NOT_ALLOWED', 'Only the customer can do this.'); return true; }
+      const r = await pool.query(`UPDATE howdi_v8_works_reschedules SET status='CANCELLED', responded_at=NOW(), response_note='Withdrawn by customer' WHERE work_order_id=$1 AND status='PENDING'`, [woid]);
+      if (!r.rowCount) { fail(res, 409, 'INVALID_STATE', 'There is no reschedule request waiting.'); return true; }
+      await event(woid, 'customer', 'reschedule_withdrawn'); await done(); return true;
+    }
+    if ((sub === 'reschedule/accept' || sub === 'reschedule/decline') && req.method === 'POST') {
+      if (role !== 'worker') { fail(res, 403, 'NOT_ALLOWED', 'Only the worker can do this.'); return true; }
+      const accept = sub === 'reschedule/accept'; const note = line((await getBody(req) || {}).reason, 300);
+      const client = await pool.connect(); let outcome = 'none', newAt = null;
+      try {
+        await client.query('BEGIN');
+        await client.query(`SELECT id FROM works_workers WHERE id=$1 FOR UPDATE`, [b.worker_id]);
+        const row = (await client.query(`SELECT * FROM howdi_v8_works_bookings WHERE work_order_id=$1 FOR UPDATE`, [woid])).rows[0];
+        const rq = (await client.query(`SELECT * FROM howdi_v8_works_reschedules WHERE work_order_id=$1 AND status='PENDING' FOR UPDATE`, [woid])).rows[0];
+        if (!rq || row.state !== 'CONFIRMED') outcome = 'none';
+        else if (!accept) { await client.query(`UPDATE howdi_v8_works_reschedules SET status='DECLINED', responded_at=NOW(), response_note=$2 WHERE id=$1`, [rq.id, note || null]); outcome = 'declined'; }
+        else {
+          const clash = (await client.query(`SELECT 1 FROM howdi_v8_works_bookings WHERE worker_id=$1 AND work_order_id<>$3 AND state IN ('REQUESTED','ACCEPTED','CONFIRMED','EN_ROUTE','ARRIVED','IN_PROGRESS') AND ABS(EXTRACT(EPOCH FROM (starts_at-$2::timestamptz)))<3600`, [b.worker_id, rq.requested_starts_at, woid])).rowCount;
+          if (clash || new Date(rq.requested_starts_at).getTime() < Date.now() + 3600e3) outcome = 'conflict';
+          else { await client.query(`UPDATE howdi_v8_works_bookings SET starts_at=$2 WHERE work_order_id=$1`, [woid, rq.requested_starts_at]); await client.query(`UPDATE howdi_v8_works_reschedules SET status='ACCEPTED', responded_at=NOW() WHERE id=$1`, [rq.id]); outcome = 'accepted'; newAt = rq.requested_starts_at; }
+        }
+        await client.query('COMMIT');
+      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+      if (outcome === 'none') { fail(res, 409, 'INVALID_STATE', 'There is no reschedule request waiting.'); return true; }
+      if (outcome === 'conflict') { fail(res, 409, 'SLOT_TAKEN', 'That time is no longer free for you. Decline the request or ask the customer to pick another time.'); return true; }
+      await event(woid, 'worker', outcome === 'accepted' ? 'reschedule_accepted' : 'reschedule_declined', outcome === 'declined' ? note : null);
+      await notify(custU, outcome === 'accepted' ? 'WORKS_RESCHEDULED' : 'WORKS_RESCHEDULE_DECLINED', outcome === 'accepted' ? 'Your booking time changed' : 'Reschedule declined', outcome === 'accepted' ? 'The worker accepted your new time.' : 'Your booking stays at the original time.', custRoute, vid);
       await done(); return true;
     }
     if (sub === 'stage' && req.method === 'POST') {

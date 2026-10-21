@@ -1,6 +1,6 @@
 // Zen V2 Work — customer side: W01 Home · W02 Describe · W03 Choose · W04 Booked · W05 Quote (preview) · W06 Progress · W07 Done · W08 Issue.
 // Real data: services, workers, bookings, saved, booking detail/consent/cancel/confirm/issue/review, booking chat (all /api/v8/works/*).
-// Preview-only: W05 quote (no quote API), photo attachments, call-inside-HOWDI, reschedule, any HPay payment execution (HOLD).
+// Preview-only: W05 quote (no quote API), photo attachments, call-inside-HOWDI, any HPay payment execution (HOLD).
 import { useEffect, useRef, useState } from "react";
 import { ZSearch, ZChips, ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZArea, ZRadio, ZTimeline, ZPhoto, ZKeyVal, ZCheck, ZPreview, ZPreviewBanner, ZSeg, ZSection, useDirtyGuard } from "../ZenKit.jsx";
 import { API, Scr, useLoad, useNow, useBook, NeedBooking, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, LateNote, Av, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, screenForBooking, STATE_TEXT } from "./work-shared.jsx";
@@ -122,7 +122,7 @@ export function W03({ go, back, ctx, params }) {
 // ------------------------------------------------------------------------------------------------------------------------------------ W04
 export function W04({ go, back, home, ctx, say, params }) {
   const code = params.code; const L = useBook(ctx, code, 6000); const now = useNow(60000);
-  const [chat, setChat] = useState(false); const [fields, setFields] = useState(["address"]); const [busy, setBusy] = useState(false);
+  const [chat, setChat] = useState(false); const [fields, setFields] = useState(["address"]); const [busy, setBusy] = useState(false); const [resched, setResched] = useState(false);
   const act = async (sub, body, msg) => { setBusy(true); try { await postBooking(ctx, code, sub, body); say(msg); await L.reload(true); } catch (e) { say(errMsg(e)); } setBusy(false); };
   return <NeedBooking id="W04" title="Booking confirmed" go={go} back={back} ctx={ctx} code={code} L={L}>{(b) => {
     const nm = first(wname(b.worker)); const pin = b.job_pin?.pin; const ended = ["declined", "expired", "cancelled"].includes(b.state);
@@ -135,6 +135,7 @@ export function W04({ go, back, home, ctx, say, params }) {
           <small style={{ color: "var(--z-muted)", fontSize: 12.5, borderTop: "1px solid var(--z-line)", paddingTop: 10 }}>Number hidden — calls and chat stay inside HOWDI.</small>
         </div></ZCard>
         <LateNote b={b} go={go} code={code} />
+        {(() => { const rn = B.rescheduleNote(b.reschedule, nm, now); return rn ? <ZNote kind={rn.kind === "ok" ? "info" : rn.kind} data-testid="W04-resched-note">{rn.text}</ZNote> : null; })()}
         {b.state === "requested" && <ZNote kind="info">Waiting for {nm} to reply. They see the service, area, time and price — not your address or phone.</ZNote>}
         {ended && <ZNote kind="err">{b.state === "declined" ? `${nm} declined: ${b.decline_reason || "not available"}.` : b.cancel_reason || "This booking ended."}{b.payment?.state === "refunded" ? " Your payment was refunded." : ""}</ZNote>}
         {b.state === "accepted" && <ZCard><div className="zw" style={{ gap: 10 }}><b>Choose what to share with {nm}</b><small style={{ color: "var(--z-muted)" }}>Nothing private is shared until you confirm. {nm} only gets what you tick, for this booking only.</small>
@@ -145,10 +146,30 @@ export function W04({ go, back, home, ctx, say, params }) {
           <p>{pin ? `Share it only when ${nm} is at your door.` : `Your PIN appears here when ${nm} arrives. Share it only at your door.`}</p></div>}
         {!ended && <ZList className="zw-steps3"><ZRow tile={false} icon={<span className="zw-num">1</span>} title="Quote before work" onClick={() => go("W05", { code })} /><ZRow tile={false} icon={<span className="zw-num">2</span>} title="PIN to start" /><ZRow tile={false} icon={<span className="zw-num">3</span>} title="Pay after you confirm" /></ZList>}
         <ZBtn onClick={() => go("W06", { code })}>View booking</ZBtn>
-        {!ended && <div className="zw-acts"><ZLink onClick={() => say("Preview — rescheduling isn't connected yet")}>Reschedule</ZLink>{(b.actions || []).includes("cancel") && <ZLink className="zw-danger" onClick={() => go("R09", { code })}>Cancel booking</ZLink>}</div>}
+        {!ended && <div className="zw-acts">{(b.actions || []).includes("reschedule") && <ZLink onClick={() => setResched(true)}>Reschedule</ZLink>}{(b.actions || []).includes("cancel_reschedule") && <ZLink disabled={busy} onClick={() => act("reschedule/cancel", {}, "Request withdrawn")}>Withdraw reschedule request</ZLink>}{(b.actions || []).includes("cancel") && <ZLink className="zw-danger" onClick={() => go("R09", { code })}>Cancel booking</ZLink>}</div>}
         {chat && <ChatSheet ctx={ctx} code={code} onClose={() => setChat(false)} />}
+        {resched && <RescheduleSheet ctx={ctx} code={code} booking={b} now={now} onClose={() => setResched(false)} onDone={async (m) => { setResched(false); say(m); await L.reload(true); }} />}
       </Scr>);
   }}</NeedBooking>;
+}
+
+// Ask the worker to move a confirmed booking. Only the worker's open slots are offered; nothing changes until they accept.
+function RescheduleSheet({ ctx, code, booking, now, onClose, onDone }) {
+  const ref = booking.worker?.ref; const S = useLoad(() => ctx.api(`${API}/workers/${encodeURIComponent(ref)}/slots?days=7`), [ref], { enabled: Boolean(ref) });
+  const [pick, setPick] = useState(""); const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const slots = B.openSlots(S.data, now).filter((x) => x.iso !== new Date(booking.starts_at).toISOString()).slice(0, 12);
+  const send = async () => { setBusy(true); setErr(""); try { await postBooking(ctx, code, "reschedule", { starts_at: pick, reason: reason.trim() }); await onDone("Request sent. Your booking time stays the same until the worker accepts."); } catch (e) { setErr(errMsg(e)); if (e?.status === 409) S.reload(true); } setBusy(false); };
+  return <ZSheet title="Ask to reschedule" sub="The worker must accept. Until then your booking stays as it is." onClose={onClose}>
+    <div data-testid="W04-resched-sheet" className="zw" style={{ gap: 10 }}>
+      {S.status === "loading" && <Skeleton h={80} />}
+      {S.status === "error" && <ErrorCard title="Times didn't load" message={S.error} onRetry={S.reload} />}
+      {S.status === "ready" && !slots.length && <ZNote kind="info">No other open times in the next 7 days.</ZNote>}
+      {slots.length > 0 && <ZRadio items={slots.map((x) => [x.iso, B.slotLabel(x.ms, now)])} value={pick} onChange={setPick} />}
+      <ZInput value={reason} maxLength={200} placeholder="Reason (optional)" onChange={(e) => setReason(e.target.value)} />
+      {err && <ZNote kind="err">{err}</ZNote>}
+      <ZBtn disabled={!pick || busy} onClick={send}>Send request</ZBtn>
+    </div>
+  </ZSheet>;
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ W05 (preview)

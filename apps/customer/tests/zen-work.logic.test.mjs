@@ -152,3 +152,15 @@ test("no-show: only a confirmed / on-the-way booking, only 15 minutes after its 
   assert.ok(Number.isNaN(L.eventTime({ timeline: [] }, "en_route")));
   assert.equal(L.lateText(15), "15 min late"); assert.equal(L.lateText(65), "1 h 5 min late"); assert.equal(L.lateText(120), "2 h late");
 });
+
+test("rescheduleNote reports only what the backend says", () => {
+  const rq = { requested_starts_at: new Date(ist(15, 11)).toISOString(), original_starts_at: new Date(ist(13, 10)).toISOString() };
+  assert.equal(L.rescheduleNote(null, "Ravi", NOW), null);
+  assert.equal(L.rescheduleNote({ pending: null, last: null }, "Ravi", NOW), null);
+  const p = L.rescheduleNote({ pending: { ...rq, status: "pending" } }, "Ravi", NOW);
+  assert.equal(p.kind, "info"); assert.match(p.text, /stays at .* until Ravi accepts/);
+  assert.match(L.rescheduleNote({ last: { ...rq, status: "accepted" } }, "Ravi", NOW).text, /accepted — your booking moved to/);
+  const d = L.rescheduleNote({ last: { ...rq, status: "declined", response_note: "Booked" } }, "Ravi", NOW); assert.equal(d.kind, "err"); assert.match(d.text, /couldn't move it: Booked/);
+  assert.match(L.rescheduleNote({ last: { ...rq, status: "expired" } }, "Ravi", NOW).text, /wasn't answered in time/);
+  assert.equal(L.rescheduleNote({ last: { ...rq, status: "cancelled" } }, "Ravi", NOW), null);
+});

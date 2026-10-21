@@ -8,6 +8,7 @@ import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
 import { AUTO_PRESETS, DEFAULTS, loadPrefs, setPref } from "../../../howdiNewPrefs.js";
 import { Page, Head } from "./homeShared.jsx";
 import { Bar, BusyButton, SaveState, Spin } from "./WaitKit.jsx";
+import { fromAccount, toAccount } from "./notifSync.mjs";
 import pkg from "../../../../package.json";
 import ribbon from "../../../assets/howdi-ribbon.png";
 import "./home-more.css";
@@ -18,16 +19,25 @@ const maskEmail = (e) => { const s = String(e || ""); const i = s.indexOf("@"); 
 const mb = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : `${Math.max(0.1, n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`);
 
 // ---------------------------------------------------------------- XA01 Notifications
-export function XA01({ back, go, say }) {
+export function XA01({ back, go, say, ctx }) {
   const [n, setN] = useState(() => loadPrefs().notif);
   const [perm, setPerm] = useState(() => (typeof Notification === "undefined" ? "unsupported" : Notification.permission));
-  const upd = (patch) => setN(setPref("notif", patch).notif);
+  const signedIn = Boolean(ctx?.user && ctx?.api);
+  const [sync, setSync] = useState(signedIn ? "loading" : "local"); // loading | account | local | error
+  useEffect(() => {
+    if (!signedIn) return undefined; let live = true;
+    ctx.api("/api/notifications/preferences/me").then((d) => { if (!live) return; setN(setPref("notif", fromAccount(d?.preferences)).notif); setSync("account"); }).catch(() => live && setSync("error"));
+    return () => { live = false; };
+  }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (patch) => { const body = toAccount(patch); if (!body || !signedIn || sync === "error" || sync === "loading") return;
+    ctx.api("/api/notifications/preferences/me", { method: "PUT", body }).then(() => setSync("account")).catch(() => { setSync("error"); say?.("Couldn't save to your account. Kept on this device."); }); };
+  const upd = (patch) => { setN(setPref("notif", patch).notif); save(patch); };
   const turnPush = (on) => { if (on && perm === "default") { go("X10"); return; } upd({ push: on }); };
   const off = !n.push;
   return (
     <Page id="XA01" bare>
       <Head title="Notifications" onBack={back} />
-      <ZPreviewBanner>Saved on this device. Account-wide notification settings aren't connected yet, so nothing changes on other devices.</ZPreviewBanner>
+      <ZPreviewBanner>{sync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : sync === "loading" ? "Loading your account settings…" : sync === "error" ? "Couldn't reach your account settings, so changes are saved on this device only." : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>
       {perm === "denied" && <ZNote kind="err" icon={ZI.alert}>Notifications are blocked for HOWDI in your browser or phone settings. Allow them there to receive any.</ZNote>}
       {perm === "unsupported" && <ZNote icon={ZI.info}>This browser can't show notifications. Your choices are still saved.</ZNote>}
       <ZList><Switch title="Push notifications" sub="Turn all off in one tap" on={n.push && perm !== "denied"} onChange={turnPush} disabled={perm === "denied"} /></ZList>

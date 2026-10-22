@@ -53,7 +53,9 @@ const RULES = [
   R(/^\/api\/howdi\/v165a\/integration-health$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read" }),
   // Vibe admin (ADM-S0) — the six commerce routes keep their session check and now also need these actions
   // Vibe admin money-adjacent routes (settlements, payouts, refunds, credit notes, invoices, commission, payment reconciliation, finance exceptions)
-  R(/^\/api\/v1\/vibes\/admin\/(commerce\/(payout-batch|settlement-adjustment|settlements|credit-note|commission-rule|issue-invoices|document-reconcile|payment-conversion\/reconcile)|campaign-refunds(\/|$)|returns\/finance-exceptions)/, { kind: "money" }),
+  // SR-02 F3: payout-request status (could mark creator payouts PAID), settlement-dispute resolution, campaign budget ledger
+  // entries and return-item refunds are financial operations too, so they are held by MONEY_DISABLED like the rest.
+  R(/^\/api\/v1\/vibes\/admin\/(commerce\/(payout-batch|payout-request|settlement-adjustment|settlement-dispute|settlements|credit-note|commission-rule|issue-invoices|document-reconcile|payment-conversion\/reconcile|campaign\/[^/]+\/budget-entry)|campaign-refunds(\/|$)|returns\/(finance-exceptions|items\/[^/]+\/refund))/, { kind: "money" }),
   R(/^\/api\/v1\/vibes\/admin\/commerce-integrity\/(dashboard|health)$/, { kind: "action", action: "vibes.admin.read", readAction: "vibes.admin.read" }),
   R(/^\/api\/v1\/vibes\/admin\/(commerce\/(cart-abandonment-scan|reconcile-orders)|commerce-integrity\/(scan|cases(\/[^/]+)?))$/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read" }),
   // every other Vibe admin route: moderation / dashboards / diagnostics (read vs manage by method)

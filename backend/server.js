@@ -64,6 +64,27 @@
     const crypto = require("crypto");
     const securityBatch1 = require("./security-batch1.cjs");
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
+    const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
+    let sr02ThrottleInst = null;
+    const sr02Throttle = () => (sr02ThrottleInst = sr02ThrottleInst || sr02.createAuthThrottle(pool));
+    // SR-02: records one sign-in attempt for each key BEFORE the password is checked. Returns true when the request may
+    // continue; otherwise it has already answered 429 (throttled) or 503 (throttle store unavailable — fail closed).
+    async function sr02ThrottleGate(res, entries) {
+      let r = null;
+      try { r = await sr02Throttle().attempt(entries); } catch (e) { console.error("SR-02 sign-in throttle unavailable:", e.message); }
+      if (!r) { sendJSON(res, 503, sr02.THROTTLE_UNAVAILABLE); return false; }
+      if (r.blocked) { res.setHeader("Retry-After", String(Math.max(1, r.retryAfterSec || 900))); sendJSON(res, 429, sr02.TOO_MANY_ATTEMPTS); return false; }
+      return true;
+    }
+    async function sr02ThrottleSuccess(entries) { try { await sr02Throttle().success(entries); } catch (e) { console.error("SR-02 throttle reset failed:", e.message); } }
+    // X-Forwarded-For is trusted for throttling only for the declared number of proxy hops (default 0: socket address).
+    const SR02_PROXY_HOPS = Math.max(0, Math.min(5, parseInt(process.env.HOWDI_TRUSTED_PROXY_HOPS || "0", 10) || 0));
+    const sr02Address = (req) => sr02.clientAddress(req, SR02_PROXY_HOPS);
+    const sr02LoginKeys = (req, user, identifier) => [
+      { scope: "identifier", key: user ? `user:${user.id}` : `ident:${String(identifier || "").trim().toLowerCase()}` },
+      { scope: "ip", key: sr02Address(req) },
+    ];
+    const sr02PasswordLog = (what, userId, err) => { if (what === "failed") console.error(`SR-02 password upgrade failed for user ${userId}:`, err); };
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
     let adminServicesInst = null;
@@ -8321,7 +8342,9 @@
     }
 
 
-    function hashPassword(password) {
+    // SR-02: plain SHA-256 is no longer used for passwords (see ./security-sr02.cjs, salted scrypt). It remains only for the
+    // short-lived OTP code digest below.
+    function legacySha256Hex(password) {
       return crypto
         .createHash("sha256")
         .update(String(password))
@@ -21704,6 +21727,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
           }
 
+          // SR-02 F1/F5 — default-deny hold on financial writes. Every non-read request whose path uses money vocabulary is
+          // refused unless the exact route was reviewed (./security-sr02.cjs REVIEWED_FINANCIAL_ROUTES). Runs before app routes,
+          // sessions, body reads and database calls; judged on the parsed and the raw path. Admin paths keep the admin route policy.
+          {
+            let sp = "";
+            try { sp = requestURL(req).pathname; } catch { sp = ""; }
+            const rp = String(req.url || "").split("?")[0].split("#")[0];
+            const held = sr02.financialWriteDecision(req.method, sp, req.headers) || sr02.financialWriteDecision(req.method, rp, req.headers);
+            if (held) {
+              res.setHeader("Cache-Control", "no-store");
+              return sendJSON(res, held.status, held.body);
+            }
+          }
+
           // V16 app.* compatibility routes are checked first.
           if (await howdiDispatchAppRouteR2(req,res)) return;
 
@@ -28823,6 +28860,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   body.password || ""
                 );
 
+              // SR-02: bounded throttling of the shared admin sign-in (per username and per network address).
+              const adminKeys=[{scope:"admin_user",key:`admin:${String(username||"").toLowerCase()}`},{scope:"admin_ip",key:sr02Address(req)}];
+              if(!(await sr02ThrottleGate(res,adminKeys))){await auditAdminSecurity(req,null,"ADMIN_LOGIN_THROTTLED");return;}
               const credentialCheck=securityBatch1.checkAdminCredentials(username,password,process.env);
               if(!credentialCheck.configured){
                 await auditAdminSecurity(req,null,"ADMIN_LOGIN_CONFIG_MISSING");
@@ -28842,6 +28882,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 );
               }
 
+              await sr02ThrottleSuccess(adminKeys);
               const adminSession = await createPersistentAdminSession(username,req);
 
               return sendJSON(
@@ -29249,7 +29290,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         client=await pool.connect(); await client.query("BEGIN");
         let user=(await client.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR phone=$2 LIMIT 1",[email,phone])).rows[0];
         if(user){
-          if(user.password_hash!==hashPassword(password)){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",message:"This email/mobile already belongs to a HOWDI account. Login with the existing password to continue."});}
+          const vrKeys=sr02LoginKeys(req,user,email);
+          if(!(await sr02ThrottleGate(res,vrKeys))){await client.query("ROLLBACK");return;}
+          if(!(await sr02.verifyUserPassword(pool,user,password,sr02PasswordLog))){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",message:"This email/mobile already belongs to a HOWDI account. Login with the existing password to continue."});}
+          await sr02ThrottleSuccess(vrKeys);
           // SR-01 DEP-002/DEP-010: a suspended, blocked, deleted or status-less account cannot apply or receive a new session here (checked only
           // after the password, so the route does not reveal the status of an account to someone who does not hold it).
           if(!sr01.accountMayAct(user)){await client.query("ROLLBACK");return sendJSON(res,403,sr01.ACCOUNT_NOT_ACTIVE);}
@@ -29298,7 +29342,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if(!identifier||!password)return sendJSON(res,400,{status:"error",message:"Email/mobile and password are required"});
         const email=identifier.toLowerCase(); const phone=identifier.replace(/\D/g,"").slice(-10);
         const user=(await pool.query(`SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR (phone IS NOT NULL AND phone=$2) LIMIT 1`,[email,phone])).rows[0];
-        if(!user||user.password_hash!==hashPassword(password))return sendJSON(res,401,{status:"error",message:"Invalid email/mobile or password"});
+        const vlKeys=sr02LoginKeys(req,user,identifier);
+        if(!(await sr02ThrottleGate(res,vlKeys)))return;
+        if(!(await sr02.verifyUserPassword(pool,user,password,sr02PasswordLog)))return sendJSON(res,401,{status:"error",message:"Invalid email/mobile or password"});
+        await sr02ThrottleSuccess(vlKeys);
         if(user.is_active!==true||!accountStatusAllowsLogin(user.account_status))return sendJSON(res,403,{status:"error",message:"This account is currently unavailable."}); // SR-01 closeout: generic, no state named
         const vendor=await getVendorForUser(user.id); if(!vendor)return sendJSON(res,403,{status:"error",message:"This HOWDI account does not have an active Vendor profile"});
         if(String(vendor.status).toLowerCase()!=="active")return sendJSON(res,403,{status:"error",message:`Vendor account is ${vendor.status}`});
@@ -33003,7 +33050,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             fullName,
             email,
             phone || null,
-            hashPassword(password),
+            await sr02.hashPassword(password),
             howdiId,
             identityUuid,
             accountTypeId,
@@ -33271,7 +33318,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           });
         }
 
-        if (user.password_hash !== hashPassword(currentPassword)) {
+        if (!(await sr02ThrottleGate(res, [{ scope: "pw_change", key: `user:${user.id}` }]))) {
+          await client.query("ROLLBACK");
+          return;
+        }
+        if (!(await sr02.verifyPassword(user.password_hash, currentPassword)).ok) {
           await client.query("ROLLBACK");
           return sendJSON(res, 401, {
             status: "error",
@@ -33296,7 +33347,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               updated_at = NOW()
             WHERE id = $2
           `,
-          [hashPassword(newPassword), userId]
+          [await sr02.hashPassword(newPassword), userId]
         );
 
         await client.query(
@@ -33598,48 +33649,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           result.rows[0];
 
         // -------------------------------
-        // INVALID USER
+        // SR-02: throttle (counted before the password is checked, same budget for every identifier form of one account),
+        // then one constant-shape verification whether or not an account matched (salted scrypt; legacy SHA-256 hashes are
+        // compared in constant time and upgraded after a successful sign-in).
         // -------------------------------
-
-        if (
-          !user
-        ) {
-          return sendJSON(
-            res,
-            401,
-            {
-              status:
-                "error",
-
-              message:
-                "Invalid email/phone or password",
-            }
-          );
+        const loginKeys = sr02LoginKeys(req, user, identifier);
+        if (!(await sr02ThrottleGate(res, loginKeys))) return;
+        if (!(await sr02.verifyUserPassword(pool, user, password, sr02PasswordLog))) { // no account: one dummy derivation, same cost
+          return sendJSON(res, 401, { status: "error", message: "Invalid email/phone or password" });
         }
-
-        // -------------------------------
-        // PASSWORD CHECK
-        // -------------------------------
-
-        if (
-          user.password_hash !==
-          hashPassword(
-            password
-          )
-        ) {
-          return sendJSON(
-            res,
-            401,
-            {
-              status:
-                "error",
-
-              message:
-                "Invalid email/phone or password",
-            }
-          );
-        }
-
+        await sr02ThrottleSuccess(loginKeys);
         // -------------------------------
         // ACCOUNT STATUS CHECK (SR-01 closeout: only after the password is proven, and with one generic message, so the
         // route never tells a stranger whether an email/phone belongs to a suspended, blocked or deleted account)
@@ -33768,7 +33787,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         }
 
         const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
-        const codeHash = hashPassword(`otp:${phone}:${code}`);
+        const codeHash = legacySha256Hex(`otp:${phone}:${code}`);
         await pool.query(
           `INSERT INTO auth_otp_codes (phone, code_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
           [phone, codeHash]
@@ -33806,7 +33825,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return sendJSON(res, 400, { status: "error", message: "Enter the 6-digit code we sent you." });
         }
 
-        const codeHash = hashPassword(`otp:${phone}:${code}`);
+        const codeHash = legacySha256Hex(`otp:${phone}:${code}`);
 
         // STAGE 2B SECURITY FIX: the old flow was SELECT (attempts check) -> SELECT (code
         // match) -> a separate UPDATE (consume) - three round trips with no locking between
@@ -47211,6 +47230,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!room)return sendJSON(res,404,{status:"error",message:"Space not found"});
               if(Number(room.owner_user_id)===uid)return sendJSON(res,400,{status:"error",message:"You cannot gift your own Space"});
               if(!(await pool.query(`SELECT 1 FROM howdi_connect_realtime_participants WHERE community_id=$1 AND user_id=$2 AND left_at IS NULL`,[cid,uid])).rows[0])return sendJSON(res,403,{status:"error",message:"Join the Space to send a gift"});
+              // SR-02 F5: a valued gift created COMPLETED creator revenue (payout-eligible) without any payment. Held (after the existing Space,
+              // host and attendance checks, so those answers are unchanged) until a
+              // verified payment exists; free gifts keep working.
+              if(value>0)return sendJSON(res,403,sr02.MONEY_WRITES_HELD);
               const g=(await pool.query(`INSERT INTO howdi_connect_space_gifts(community_id,from_user_id,gift_code,gift_value) VALUES($1,$2,$3,$4) RETURNING id`,[cid,uid,gift,value])).rows[0];
               if(value>0){const fee=Number((value*0.05).toFixed(2));await pool.query(`INSERT INTO howdi_connect_creator_revenue_ledger(creator_user_id,source_type,source_id,gross_amount,platform_fee,net_amount,status) VALUES($1,'GIFT',$2,$3,$4,$5,'COMPLETED')`,[room.owner_user_id,String(g.id),value,fee,value-fee]);}
               return sendJSON(res,201,{status:"success",message:"Gift sent"});
@@ -51772,6 +51795,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST" && /^\/api\/referrals\/\d+\/complete\/?$/.test(pathname)){
+              // SR-02 F1: closed. This route had no sign-in check and took the referrer and the reward amount from the request.
+              // A referral can only be completed by a verified server-side event (code change + approval). Also refused earlier
+              // by the SR-02 financial-write hold; this second refusal keeps the handler safe if the hold is ever reordered.
+              if(true) return sendJSON(res,403,sr02.REFERRAL_COMPLETION_CLOSED);
               const referralId=Number(pathname.match(/^\/api\/referrals\/(\d+)\/complete\/?$/)?.[1]);
               const body=await getBody(req);
               const userId=Number(body.user_id ?? body.userId);
@@ -53171,33 +53198,38 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
               if(!giftCode) return sendJSON(res,400,{status:"error",message:"Gift card code is required"});
 
-              await pool.query(`INSERT INTO user_store_credit(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`,[userId]);
-
-              const cardResult=await pool.query(`
-                SELECT * FROM user_gift_cards
-                WHERE gift_code=$1 AND user_id=$2
-                FOR UPDATE
-              `,[giftCode,userId]);
-
-              if(!cardResult.rows.length) return sendJSON(res,404,{status:"error",message:"Gift card not found for this account"});
-
-              const card=cardResult.rows[0];
-              if(card.status!=="ACTIVE") return sendJSON(res,400,{status:"error",message:`Gift card is ${String(card.status).toLowerCase()}`});
-              if(card.expires_at && new Date(card.expires_at).getTime()<Date.now()) {
-                await pool.query(`UPDATE user_gift_cards SET status='EXPIRED',updated_at=NOW() WHERE id=$1`,[card.id]);
-                return sendJSON(res,400,{status:"error",message:"Gift card has expired"});
-              }
-              const amount=Number(card.balance||0);
-              if(amount<=0) return sendJSON(res,400,{status:"error",message:"Gift card has no remaining balance"});
-
-              await pool.query(`UPDATE user_store_credit SET balance=balance+$2,updated_at=NOW() WHERE user_id=$1`,[userId,amount]);
-              await pool.query(`UPDATE user_gift_cards SET balance=0,status='REDEEMED',updated_at=NOW() WHERE id=$1`,[card.id]);
-              await pool.query(`
-                INSERT INTO user_store_credit_transactions(user_id,transaction_type,amount,description,reference_type,reference_id)
-                VALUES($1,'CREDIT',$2,$3,'GIFT_CARD',$4)
-              `,[userId,amount,`Gift card ${giftCode} redeemed`,String(card.id)]);
-
-              return sendJSON(res,200,{status:"success",message:"Gift card redeemed successfully",amount});
+              // SR-02 F2: one transaction. The card is claimed by a single conditional UPDATE (ACTIVE, unexpired, balance>0) that
+              // returns the balance it took, so concurrent or replayed redemptions of one card credit store credit exactly once.
+              const giftClient=await pool.connect();
+              try{
+                await giftClient.query("BEGIN");
+                await giftClient.query(`INSERT INTO user_store_credit(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`,[userId]);
+                const claimed=(await giftClient.query(`
+                  WITH c AS (SELECT id,balance FROM user_gift_cards WHERE gift_code=$1 AND user_id=$2 FOR UPDATE)
+                  UPDATE user_gift_cards g SET balance=0,status='REDEEMED',updated_at=NOW()
+                  FROM c WHERE g.id=c.id AND g.status='ACTIVE' AND g.balance>0 AND (g.expires_at IS NULL OR g.expires_at>NOW())
+                  RETURNING g.id,c.balance AS amount
+                `,[giftCode,userId])).rows[0];
+                if(!claimed){
+                  const card=(await giftClient.query(`SELECT id,status,balance,expires_at FROM user_gift_cards WHERE gift_code=$1 AND user_id=$2`,[giftCode,userId])).rows[0];
+                  if(!card){await giftClient.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Gift card not found for this account"});}
+                  if(card.status==="ACTIVE"&&card.expires_at&&new Date(card.expires_at).getTime()<=Date.now()){
+                    await giftClient.query(`UPDATE user_gift_cards SET status='EXPIRED',updated_at=NOW() WHERE id=$1 AND status='ACTIVE'`,[card.id]);
+                    await giftClient.query("COMMIT");return sendJSON(res,400,{status:"error",message:"Gift card has expired"});
+                  }
+                  await giftClient.query("ROLLBACK");
+                  if(card.status!=="ACTIVE")return sendJSON(res,400,{status:"error",message:`Gift card is ${String(card.status).toLowerCase()}`});
+                  return sendJSON(res,400,{status:"error",message:"Gift card has no remaining balance"});
+                }
+                const amount=Number(claimed.amount||0);
+                await giftClient.query(`UPDATE user_store_credit SET balance=balance+$2,updated_at=NOW() WHERE user_id=$1`,[userId,amount]);
+                await giftClient.query(`
+                  INSERT INTO user_store_credit_transactions(user_id,transaction_type,amount,description,reference_type,reference_id)
+                  VALUES($1,'CREDIT',$2,$3,'GIFT_CARD',$4)
+                `,[userId,amount,`Gift card ${giftCode} redeemed`,String(claimed.id)]);
+                await giftClient.query("COMMIT");
+                return sendJSON(res,200,{status:"success",message:"Gift card redeemed successfully",amount});
+              }catch(e){try{await giftClient.query("ROLLBACK");}catch{}throw e;}finally{giftClient.release();}
             }
 
             if(req.method==="POST" && pathname==="/api/gifts/issue"){
@@ -55746,7 +55778,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               await pool.query(`
                 INSERT INTO hpay_audit_logs(actor_type,actor_id,action,entity_type,entity_id,ip_address,metadata)
                 VALUES('ADMIN',$1,'HPAY_SETTINGS_UPDATED','HPAY_SETTINGS','1',$2,$3::jsonb)
-              `,[String(req.headers["x-howdi-admin-token"]||"admin").slice(0,120),getRequestIp(req),JSON.stringify({riskMode,singleLimit,dailyLimit})]);
+              `,[admServerActor(req.adminSession||null).slice(0,120),getRequestIp(req),JSON.stringify({riskMode,singleLimit,dailyLimit})]); // SR-02: server-derived actor, never the session token
               return sendJSON(res, 200, { status:"success", message:"HPay settings updated", settings:result.rows[0] });
             }
 
@@ -57828,6 +57860,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     console.log("✅ V19.29.2 Teacher Statement Cases Resilience Fix active");
     console.log("✅ V19.29.1 Teacher Statement Resilience Fix active");
     console.log("✅ V19.2G.1 WebRTC Handshake Fix active: READY race fixed + ICE queue + chat POST fix");
+    // SR-02: sign-in throttle table, and session-token redaction on every audit table (existing rows included).
+    await sr02Throttle().ensure();
+    {
+      const a = await sr02.installAuditTokenRedaction(pool);
+      console.log(`✅ SR-02 audit token redaction on ${a.tables.length} audit table(s)` + (a.redacted.length ? `; redacted rows: ${a.redacted.join(", ")}` : "") + (a.failed.length ? `; NOT rewritten (review): ${a.failed.join(" | ")}` : ""));
+      // Audit tables created lazily after start-up are covered by a second pass.
+      setTimeout(() => { sr02.installAuditTokenRedaction(pool).catch((e) => console.error("SR-02 audit redaction re-pass failed:", e.message)); }, 5 * 60 * 1000).unref();
+    }
     server.listen(
         PORT,
         HOST,

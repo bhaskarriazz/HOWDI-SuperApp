@@ -25,12 +25,14 @@ const ST = require('./org-store.cjs');
 const PS = require('./org-pos.cjs');
 const CRM = require('./org-crm.cjs');
 const GRO = require('./org-grocery.cjs');
+const HOS = require('./org-hospitality.cjs');
 // Generic module table (CRM, grocery): GET arrays come back as { rows }, anything else as { item }; every `*_user_id` is turned into a `*_handle`.
 const MODS = {
   '/crm/': { mod: CRM, get: { leads: 'listLeads', lead: 'leadDetail', followups: 'listFollowups', customers: 'listCustomers', quotes: 'listQuotes', quote: 'quoteDetail', orders: 'listOrders', report: 'report' },
     post: { leads: 'createLead', 'leads/import': 'importLeads', 'leads/assign': 'assignLead', 'leads/stage': 'moveStage', 'leads/activity': 'logActivity', 'leads/convert': 'convertLead', followups: 'scheduleFollowup', 'followups/close': 'closeFollowup',
       customers: 'createCustomer', quotes: 'createQuote', 'quotes/status': 'setQuoteStatus', orders: 'confirmOrder', 'orders/cancel': 'cancelOrder' } },
   '/grocery/': { mod: GRO, get: GRO.GET, post: GRO.POST },
+  '/hospitality/': { mod: HOS, get: HOS.GET, post: HOS.POST },
 };
 
 function createOrgV8(deps) {

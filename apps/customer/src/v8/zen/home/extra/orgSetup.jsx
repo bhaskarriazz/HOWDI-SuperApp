@@ -8,7 +8,8 @@ import { Frame } from "./org.jsx";
 import { WORK, LIVE as LIVE_HR } from "./orgWork.jsx";
 import { STORE_WORK, LIVE as LIVE_STORE } from "./orgStore.jsx";
 import { SALES_WORK, LIVE as LIVE_SALES } from "./orgSales.jsx";
-const LIVE = new Set([...LIVE_HR, ...LIVE_STORE, ...LIVE_SALES]);
+import { HOSPITALITY_WORK, LIVE as LIVE_HOT } from "./orgHospitality.jsx";
+const LIVE = new Set([...LIVE_HR, ...LIVE_STORE, ...LIVE_SALES, ...LIVE_HOT]);
 
 const CFG = [
   ["CFG001", "Setup Studio"],
@@ -199,6 +200,6 @@ for (const [id, t] of HOT) SCREENS[id] = make(id, t, id === HOT[0][0] ? HOT.slic
 for (const [id, t] of MED) SCREENS[id] = make(id, t, id === MED[0][0] ? MED.slice(1) : null, WHY_MED);
 for (const [id, t] of WEB) SCREENS[id] = make(id, t, id === WEB[0][0] ? WEB.slice(1) : null, WHY_WEB);
 for (const [id, t] of WBD) SCREENS[id] = make(id, t, id === WBD[0][0] ? WBD.slice(1) : null, WHY_WBD);
-Object.assign(SCREENS, WORK, STORE_WORK, SALES_WORK);
+Object.assign(SCREENS, WORK, STORE_WORK, SALES_WORK, HOSPITALITY_WORK);
 export const HUB_IDS = [GRO[0][0], HOT[0][0], MED[0][0], WEB[0][0], WBD[0][0]];
 export const CFG_IDS = CFG.map((x) => x[0]); export const CRM_IDS = CRM.map((x) => x[0]);

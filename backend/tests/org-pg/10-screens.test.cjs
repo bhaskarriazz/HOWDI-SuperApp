@@ -47,3 +47,32 @@ test('A3 audit: refused without audit.view, for other organisations and signed o
   assert.equal((await h.call('GET', '/api/v8/org/audit', {})).status, 401);
   assert.equal((await h.call('POST', '/api/v8/org/audit', { headers: L.asMember(L.U.lakshmi, { 'x-howdi-space': S.A }) })).status, 405);
 });
+
+// ---- membership operations (POST /api/v8/org/members, /members/status)
+const post = (path, who, space, body) => h.call('POST', path, { headers: L.asMember(who, space ? { 'x-howdi-space': space } : {}), body });
+test('M1 owner invites by @handle; the invitation is listed and audited; no ids leak', async () => {
+  const r = await post('/api/v8/org/members', L.U.lakshmi, S.A, { handle: '@applicant', role: 'packing' });
+  assert.equal(r.status, 201); assert.equal(r.json.member.status, 'invited');
+  const m = await get('/api/v8/org/members', L.U.lakshmi, S.A);
+  assert.ok(m.json.members.some((x) => x.handle === '@applicant' && x.status === 'invited'));
+  const a = await get('/api/v8/org/audit?limit=1', L.U.lakshmi, S.A);
+  assert.equal(a.json.events[0].action, 'membership.invited'); assert.equal(a.json.chain.ok, true);
+  assert.ok(!/5001/.test(JSON.stringify(r.json)));
+  assert.equal((await post('/api/v8/org/members', L.U.lakshmi, S.A, { handle: '@applicant', role: 'packing' })).status, 409);
+});
+test('M2 refused: no manage right, other organisation, unknown person, self, bad role, signed out', async () => {
+  assert.equal((await post('/api/v8/org/members', L.U.ravi_catalog, S.A, { handle: '@cora', role: 'packing' })).status, 403);
+  assert.equal((await post('/api/v8/org/members', L.U.lakshmi, S.B, { handle: '@cora', role: 'packing' })).status, 403);
+  assert.equal((await post('/api/v8/org/members', L.U.lakshmi, S.A, { handle: '@nobody_here', role: 'packing' })).status, 404);
+  assert.equal((await post('/api/v8/org/members', L.U.lakshmi, S.A, { handle: '@lakshmi', role: 'packing' })).status, 422);
+  assert.equal((await post('/api/v8/org/members', L.U.lakshmi, S.A, { handle: '@cora', role: 'nope' })).status, 400);
+  assert.equal((await post('/api/v8/org/members', L.U.lakshmi, S.A, { handle: '@cora' })).status, 400);
+  assert.equal((await h.call('POST', '/api/v8/org/members', { body: { handle: '@cora', role: 'packing' } })).status, 401);
+});
+test('M3 status: a manager can pause and end, but cannot accept an invitation on someone\'s behalf', async () => {
+  assert.equal((await post('/api/v8/org/members/status', L.U.lakshmi, S.A, { handle: '@applicant', role: 'packing', to: 'active' })).status, 422);
+  assert.equal((await post('/api/v8/org/members/status', L.U.lakshmi, S.A, { handle: '@applicant', role: 'packing', to: 'ended' })).status, 200);
+  assert.equal((await post('/api/v8/org/members/status', L.U.lakshmi, S.A, { handle: '@lakshmi', role: 'owner', to: 'ended' })).status, 422);
+  assert.equal((await post('/api/v8/org/members/status', L.U.ravi_catalog, S.A, { handle: '@swathi', role: 'manager', to: 'suspended' })).status, 403);
+  assert.equal((await post('/api/v8/org/members/status', L.U.lakshmi, S.A, { handle: '@swathi', role: 'manager', to: 'suspended' })).status, 200);
+});

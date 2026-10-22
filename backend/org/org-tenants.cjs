@@ -144,7 +144,7 @@ async function addMembership(db, ctx, { userId, role }) {
   });
 }
 
-async function setMembershipStatus(db, ctx, { userId, role, to }) {
+async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }) {
   if (!ctx.can('members.manage')) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.');
   return db.asTenant(ctx, async (q) => {
     const m = (await q.query(
@@ -152,6 +152,8 @@ async function setMembershipStatus(db, ctx, { userId, role, to }) {
        JOIN howdi_org.howdi_org_role_bundles b ON b.id = m.bundle_id
        WHERE m.tenant_id = $1 AND m.user_id = $2 AND b.code = $3 FOR UPDATE OF m`, [ctx.tenantId, String(userId), String(role)])).rows[0];
     if (!m) throw new OrgError(404, 'NOT_FOUND', 'Membership not found.');
+    // A manager can never make an invitation "active" for someone: accepting is the invitee's own act (not built yet).
+    if (noForcedAccept && m.status === 'invited' && to === 'active') throw new OrgError(422, 'ACCEPT_BY_INVITEE', 'Only the invited person can accept an invitation.');
     if (!(MEMBERSHIP_TRANSITIONS[m.status] || []).includes(to)) {
       throw new OrgError(422, 'ILLEGAL_TRANSITION', `A ${m.status} membership cannot become ${to}.`);
     }

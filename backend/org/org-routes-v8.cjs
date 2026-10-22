@@ -3,6 +3,8 @@
 //
 //   GET /api/v8/org/spaces    the signed-in account's active Spaces (organisations) and roles
 //   GET /api/v8/org/members   members of the chosen Space; header X-HOWDI-Space: ORG-XXXXXX; needs members.view
+//   POST /api/v8/org/members        invite a person by @handle into a role; needs members.manage; audited
+//   POST /api/v8/org/members/status change a membership's status (active/suspended/ended...) by @handle + role; needs members.manage; audited
 //   GET /api/v8/org/roles     the roles of this kind of Space and what each may do; needs members.view
 //   GET /api/v8/org/audit     newest-first audit activity (?before=<seq>&limit=); needs audit.view; no ids, no free-form detail
 //
@@ -10,11 +12,12 @@
 // capability are re-checked on the server on every request. Organisation ids, roles or user ids sent in the query
 // string or body are never read. Responses carry public codes and @handles only — never internal ids.
 const { createOrgDb, createReadiness } = require('./org-db.cjs');
-const { listSpaces, resolveSpace, listMembers, listRoles, listAudit } = require('./org-tenants.cjs');
-const { ok, fail, handleError } = require('./org-http.cjs');
+const { listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembership, setMembershipStatus } = require('./org-tenants.cjs');
+const { ok, fail, handleError, readJson } = require('./org-http.cjs');
+const { OrgError } = require('./org-db.cjs');
 
 function createOrgV8(deps) {
-  const { pool, viewer, resolveHandles } = deps;
+  const { pool, viewer, resolveHandles, resolveHandle } = deps;
   const db = deps.db || createOrgDb(pool);
   const ready = deps.ready || createReadiness(pool);
 
@@ -24,10 +27,28 @@ function createOrgV8(deps) {
     try {
       const r = await ready();
       if (!r.ok) { fail(res, 503, 'ORG_NOT_READY', 'Organisation features are not available yet.'); return true; }
-      if (req.method !== 'GET') { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
+      const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
+      if (req.method !== 'GET' && !isWrite) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
       const v = await viewer(req);
       if (!v || !v.id) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
       const userId = String(v.id);
+
+      if (isWrite) {
+        const space = req.headers['x-howdi-space'];
+        if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
+        const ctx = await resolveSpace(db, userId, space);
+        if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
+        const b = await readJson(req);
+        const handle = typeof b.handle === 'string' ? b.handle.trim() : '';
+        if (!/^@?[A-Za-z0-9_.]{2,40}$/.test(handle) || typeof b.role !== 'string') throw new OrgError(400, 'INVALID_INPUT', 'Give a person\u2019s @handle and a role.');
+        const target = resolveHandle ? await resolveHandle(handle.replace(/^@/, '')) : null;
+        if (!target) throw new OrgError(404, 'PERSON_NOT_FOUND', 'No HOWDI member has that @handle.');
+        if (String(target) === String(userId)) throw new OrgError(422, 'SELF_CHANGE', 'You can\u2019t change your own membership here.');
+        if (p === '/api/v8/org/members') { ok(res, { space: ctx.code, member: await addMembership(db, ctx, { userId: String(target), role: b.role }) }, 201); return true; }
+        if (typeof b.to !== 'string') throw new OrgError(400, 'INVALID_INPUT', 'Say which status to move to.');
+        ok(res, { space: ctx.code, member: await setMembershipStatus(db, ctx, { userId: String(target), role: b.role, to: b.to, noForcedAccept: true }) });
+        return true;
+      }
 
       if (p === '/api/v8/org/spaces') {
         const rows = await listSpaces(db, userId);
@@ -93,4 +114,13 @@ function createProfileHandleResolver(pool) {
   };
 }
 
-module.exports = { createOrgV8, createProfileHandleResolver };
+// Reverse lookup for invitations: public @username -> account id. Only used server-side; the id is never returned.
+function createProfileHandleLookup(pool) {
+  return async function resolveHandle(username) {
+    if (!/^[A-Za-z0-9_.]{2,40}$/.test(String(username))) return null;
+    const r = (await pool.query(`SELECT user_id::text AS id FROM howdi_connect_profiles WHERE lower(public_username) = lower($1) LIMIT 1`, [username])).rows[0];
+    return r ? r.id : null;
+  };
+}
+
+module.exports = { createOrgV8, createProfileHandleResolver, createProfileHandleLookup };

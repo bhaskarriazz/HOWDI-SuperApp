@@ -21,7 +21,7 @@
 // ORG-012 Workspace switch is G24 (clear match). Every call carries X-HOWDI-Space as a selector only; the server re-checks membership,
 // role and capability. Nothing here changes data, and nothing is shown that the server did not return.
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZCard, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
+import { ZI, ZBtn, ZCard, ZField, ZInput, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsGet } from "../homeShared.jsx";
 
 const human = (s) => { const t = String(s || "").toLowerCase().replace(/[._]/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
@@ -82,11 +82,43 @@ function Read({ st, retry, what, children }) {
   return children(st.data);
 }
 
-function MemberRows({ members }) {
+const say = (e) => (e && e.message) || "That didn't work. Please try again.";
+const send = (ctx, space, path, body) => ctx.api(path, { method: "POST", headers: { "X-HOWDI-Space": space }, body });
+// Rows. With `act`, a member that has a public @handle gets the actions that make sense for their status; the server decides who may use them.
+function MemberRows({ members, act }) {
+  const next = { active: [["suspended", "Pause"], ["ended", "End"]], suspended: [["active", "Resume"], ["ended", "End"]], invited: [["ended", "Cancel invitation"]] };
   return <div className="zk-card zk-list">{members.map((m, i) => (
-    <div key={i} className="zk-row" data-testid="org-member"><span className="zk-ric tile">{ZI.users}</span>
+    <div key={i} className="zk-row" data-testid="org-member" style={{ flexWrap: "wrap" }}><span className="zk-ric tile">{ZI.users}</span>
       <span className="zk-rt"><b>{m.handle || "A member"}</b><small>{m.role_label || human(m.role)}</small></span>
-      {m.status !== "active" && <ZPill>{STATUS[m.status] || human(m.status)}</ZPill>}</div>))}</div>;
+      {m.status !== "active" && <ZPill>{STATUS[m.status] || human(m.status)}</ZPill>}
+      {act && m.handle && (next[m.status] || []).map(([to, label]) => <button key={to} type="button" className="zk-link" style={{ marginLeft: 10 }} onClick={() => act(m, to)}>{label}</button>)}</div>))}</div>;
+}
+
+// Invite by @handle into a role of this organisation's kind. Nothing is shown as done unless the server said so.
+function InviteForm({ space, ctx, onDone }) {
+  const [roles] = useGet("/api/v8/org/roles", space.code, { ctx });
+  const [h, setH] = useState(""); const [role, setRole] = useState(""); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
+  const list = roles.data?.roles || []; const pick = role || list.find((r) => r.code !== "owner")?.code || "";
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    try { await send(ctx, space.code, "/api/v8/org/members", { handle: h.trim(), role: pick }); setH(""); setMsg({ ok: true, t: "Invitation recorded. The person still has to accept it." }); onDone(); }
+    catch (er) { setMsg({ ok: false, t: say(er) }); }
+    setBusy(false);
+  };
+  return <ZCard><form onSubmit={submit} style={{ display: "grid", gap: 10 }}><b>Invite someone</b>
+    <ZField label="Their HOWDI @handle"><ZInput value={h} maxLength={41} placeholder="@name" onChange={(e) => setH(e.target.value)} /></ZField>
+    <ZField label="Role"><select className="zk-input" value={pick} onChange={(e) => setRole(e.target.value)}>{list.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}</select></ZField>
+    <ZBtn type="submit" disabled={busy || h.trim().length < 2 || !pick}>{busy ? "Sending…" : "Invite"}</ZBtn>
+    {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</form></ZCard>;
+}
+function useActions(space, ctx, reload) {
+  const [msg, setMsg] = useState(null);
+  const act = async (m, to) => {
+    setMsg(null);
+    try { await send(ctx, space.code, "/api/v8/org/members/status", { handle: m.handle, role: m.role, to }); setMsg({ ok: true, t: "Done." }); reload(); }
+    catch (er) { setMsg({ ok: false, t: say(er) }); }
+  };
+  return [act, msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>];
 }
 
 export function OAD002({ back, go, ctx, params }) {
@@ -94,11 +126,13 @@ export function OAD002({ back, go, ctx, params }) {
 }
 function Members({ space, ctx, go }) {
   const [st, retry] = useGet("/api/v8/org/members", space.code, { ctx });
+  const [act, actMsg] = useActions(space, ctx, retry);
   return <>
     <ZNote kind="shield"><span>You are {space.role_label || human(space.role)} in {space.name}. Phone numbers and addresses are never listed.</span></ZNote>
     <ZSection title="People">
-      <Read st={st} retry={retry} what="the member list">{(d) => d.members?.length ? <MemberRows members={d.members} /> : <ZCard><p>No members to show.</p></ZCard>}</Read>
-    </ZSection>
+      <Read st={st} retry={retry} what="the member list">{(d) => d.members?.length ? <MemberRows members={d.members} act={act} /> : <ZCard><p>No members to show.</p></ZCard>}</Read>
+    </ZSection>{actMsg}
+    <InviteForm space={space} ctx={ctx} onDone={retry} />
     <div className="zk-card zk-list">
       <button type="button" className="zk-row" onClick={() => go("ORG009", { space: space.code })}><span className="zk-ric tile">{ZI.users}</span><span className="zk-rt"><b>Membership requests</b><small>People invited and not yet active</small></span><span className="zk-rch">{ZI.chev}</span></button>
       <button type="button" className="zk-row" onClick={() => go("ORG011", { space: space.code })}><span className="zk-ric tile">{ZI.shield}</span><span className="zk-rt"><b>Permission matrix</b><small>What each role can do</small></span><span className="zk-rch">{ZI.chev}</span></button>
@@ -106,7 +140,7 @@ function Members({ space, ctx, go }) {
     </div>
     <div className="zk-card zk-list">{[["ORG008", "Team invitations", "Who has been invited", ZI.users], ["ORG006", "Branch setup", "Branches", ZI.store], ["ORG007", "Department setup", "Departments", ZI.users], ["OAD005", "Org reports", "Counts from your member list", ZI.doc], ["OAD004", "Billing & plan", "Plan and billing", ZI.wallet], ["OAD008", "Org settings", "Name, type and your role", ZI.shield]].map(([id, t, sub, ic]) => (
       <button key={id} type="button" className="zk-row" onClick={() => go(id, { space: space.code })}><span className="zk-ric tile">{ic}</span><span className="zk-rt"><b>{t}</b><small>{sub}</small></span><span className="zk-rch">{ZI.chev}</span></button>))}</div>
-    <ZNote kind="info"><span>Inviting people and changing roles isn't available in the app yet.</span></ZNote>
+    <ZNote kind="info"><span>Changing someone's role isn't available yet. Only the invited person can accept an invitation.</span></ZNote>
   </>;
 }
 
@@ -195,11 +229,13 @@ export function ORG008({ back, ctx, params }) {
 }
 function Invites({ space, ctx }) {
   const [st, retry] = useGet("/api/v8/org/members", space.code, { ctx });
+  const [act, actMsg] = useActions(space, ctx, retry);
   return <Read st={st} retry={retry} what="invitations">{(d) => {
     const inv = (d.members || []).filter((m) => m.status === "invited");
     return <>
-      {inv.length ? <ZSection title={`Invited · ${inv.length}`}><MemberRows members={inv} /></ZSection> : <ZCard><p>No invitations are waiting.</p></ZCard>}
-      <ZNote kind="info"><span>Sending, resending or cancelling invitations isn't available in the app yet.</span></ZNote>
+      {inv.length ? <ZSection title={`Invited · ${inv.length}`}><MemberRows members={inv} act={act} /></ZSection> : <ZCard><p>No invitations are waiting.</p></ZCard>}{actMsg}
+      <InviteForm space={space} ctx={ctx} onDone={retry} />
+      <ZNote kind="info"><span>An invitation stays pending until the invited person accepts it. Accepting isn't available in the app yet.</span></ZNote>
     </>;
   }}</Read>;
 }

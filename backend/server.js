@@ -21553,7 +21553,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     const orgPool = process.env.HOWDI_ORG_DATABASE_URL ? new Pool({ connectionString: process.env.HOWDI_ORG_DATABASE_URL, max: 10 }) : null; // dedicated restricted login (howdi_app); unset => org routes 503
     const orgViewer = async (req) => { const u = await getSessionUserFromRequest(req); return u ? { id: u.id } : null; }; // identity comes only from the customer session
-    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
+    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
     const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, getAdminSession: (req) => (req.adminSession && req.adminSession.username ? { username: req.adminSession.username, viaSharedToken: false } : null), adminRoles: require("./org/org-admin-api-v1.cjs").devAdminRoles(), resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
     // SCHOOL OS (./school/*): a school is an organisation of kind "school"; its routes live under /api/v8/school and use the same
     // restricted organisation pool, the same verified-membership context and the same audit trail. Like the organisation routes they

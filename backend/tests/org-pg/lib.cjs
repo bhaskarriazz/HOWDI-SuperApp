@@ -141,7 +141,8 @@ async function startHarness(pool, { ready } = {}) {
   const adminRoles = () => [];
   const rolesByReq = new WeakMap();
   const orgReady = ready || createReadiness(pool, { ttlMs: 0 });
-  const member = createOrgV8({ pool, viewer, resolveHandles, ready: orgReady });
+  const resolveHandle = async (h) => { for (const [id, v] of HANDLES) if (v.toLowerCase() === `@${h}`.toLowerCase()) return id; return null; };
+  const member = createOrgV8({ pool, viewer, resolveHandles, resolveHandle, ready: orgReady });
   const admin = createOrgAdminApiV1({ pool, getAdminSession: async (req) => { const s = await getAdminSession(req); if (s) rolesByReq.set(s, String(req.headers['x-test-admin-roles'] || '').split(',').filter((r) => ROLES.includes(r))); return s; },
     adminRoles: (s) => rolesByReq.get(s) || adminRoles(s), resolveHandles, ready: orgReady });
   const server = http.createServer(async (req, res) => {

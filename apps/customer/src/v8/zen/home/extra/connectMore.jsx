@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { ZI, ZCard, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn } from "../homeShared.jsx";
+import { CONNECT_EVENTS } from "./connectEvents.jsx";
 
 const G = {
   CON: [
@@ -104,30 +105,48 @@ const pend = (id, title, why) => function P({ back, ctx }) {
 
 const TABS = [["followers", "Followers"], ["following", "Following"], ["requests", "Requests"], ["mutuals", "Mutuals"]];
 export function CON011({ back, ctx }) {
-  const user = signedIn(ctx); const [tab, setTab] = useState("followers"); const [st, setSt] = useState({ status: "loading", people: [] });
+  const user = signedIn(ctx); const [tab, setTab] = useState("followers"); const [st, setSt] = useState({ status: "loading", people: [] }); const [n, setN] = useState(0); const [msg, setMsg] = useState(null);
   useEffect(() => {
     if (!user) return undefined; let live = true; setSt({ status: "loading", people: [] });
     ctx.api(`/api/connect/connections/mine?type=${tab}`).then((d) => live && setSt({ status: "ready", people: Array.isArray(d?.people) ? d.people : [] }), (e) => live && setSt({ status: "error", people: [], code: e?.status }));
     return () => { live = false; };
-  }, [ctx, user, tab]);
+  }, [ctx, user, tab, n]);
+  // Everyone is addressed by public @username; the server applies privacy, blocking and who may be followed. Nothing is shown as done unless the server said so.
+  const act = async (u, kind) => {
+    setMsg(null); const base = `/api/connect/profile/username/${encodeURIComponent(u)}`;
+    try {
+      if (kind === "accept" || kind === "decline") { await ctx.api(`${base}/respond-follow-request`, { method: "PATCH", body: { accept: kind === "accept" } }); setMsg({ ok: true, t: kind === "accept" ? "Request accepted." : "Request declined." }); }
+      else { const r = await ctx.api(`${base}/follow`, { method: "POST" }); setMsg({ ok: true, t: r?.requested ? "Request sent. They decide." : r?.following ? "Following." : "Unfollowed." }); }
+      setN((x) => x + 1);
+    } catch (e) { setMsg({ ok: false, t: (e && e.message) || "That didn't work. Try again." }); }
+  };
+  const Btn = ({ u, kind, children }) => <button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={() => act(u, kind)}>{children}</button>;
+  const right = (p) => {
+    const u = p.public_username; if (!u) return null;
+    if (tab === "requests") return <span><Btn u={u} kind="accept">Accept</Btn><Btn u={u} kind="decline">Decline</Btn></span>;
+    if (p.viewer_following) return <Btn u={u} kind="follow">Unfollow</Btn>;
+    if (p.request_pending) return <Btn u={u} kind="follow">Cancel request</Btn>;
+    return tab === "mutuals" ? null : <Btn u={u} kind="follow">{p.follows_viewer ? "Follow back" : "Follow"}</Btn>;
+  };
   return <Page id="CON011" bare><Head title="Follow management" onBack={back} pill={<ZPill>Proposal</ZPill>} />
     {!user ? <div className="zh-center"><div className="zh-ico-c">{ZI.lock}</div><h2>Sign in to see your network</h2><button type="button" className="zk-btn" onClick={() => ctx.requireLogin()}>Sign in</button></div> : <>
       <div className="zh-chips" role="group" aria-label="Network">{TABS.map(([k, l]) => <button key={k} type="button" className={`zh-chip${tab === k ? " on" : ""}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
       {st.status === "loading" && <div className="zk-card zk-list" aria-hidden="true"><div className="zk-row"><Skel w={40} h={40} r={13} /><Skel w="55%" /></div></div>}
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>{st.code === 403 ? "This list is private." : "Your network didn't load. Try another tab or come back later."}</span></ZNote>}
-      {st.status === "ready" && (st.people.length ? <ZList>{st.people.map((p, i) => <ZRow key={(p.public_username || "") + i} icon={ZI.users} title={p.full_name || p.public_username} sub={[p.public_username ? "@" + p.public_username : "", p.headline || p.profession_title].filter(Boolean).join(" · ")} right={tab === "requests" ? <ZPill>Request</ZPill> : p.viewer_following ? <ZPill>Following</ZPill> : null} />)}</ZList> : <ZCard><p>Nobody here yet.</p></ZCard>)}
-      <ZNote kind="info"><span>Following, unfollowing and answering requests stay on each person's profile for now.</span></ZNote></>}
+      {st.status === "ready" && (st.people.length ? <ZList>{st.people.map((p, i) => <ZRow key={(p.public_username || "") + i} icon={ZI.users} title={p.full_name || p.public_username} sub={[p.public_username ? "@" + p.public_username : "", p.headline || p.profession_title].filter(Boolean).join(" · ")} right={right(p)} />)}</ZList> : <ZCard><p>Nobody here yet.</p></ZCard>)}
+      {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</>}
     <Foot /></Page>;
 }
 
 export const SCREENS = { CON011 };
 for (const [grp, list] of Object.entries(G)) for (const [id, t] of list) if (!SCREENS[id]) SCREENS[id] = pend(id, t, WHY[grp]);
+Object.assign(SCREENS, CONNECT_EVENTS); // EVT001–003/005–007 and CIV006/007/010 are live (org-events.cjs, org-community.cjs)
 
 export function CNX00({ back, go }) {
   return <Page id="CNX00" bare><Head title="More Connect screens" onBack={back} pill={<ZPill>Proposal</ZPill>} />
     <ZNote kind="info"><span>New Zen V2 proposals, awaiting final visual acceptance. Follow management is live; the rest say plainly that they aren't available yet.</span></ZNote>
     <ZList><ZRow icon={ZI.doc} title="More screens" sub="Welcome, system states, Spark assistants, Shop, Teach, Move" chev onClick={() => go("CNX01")} /></ZList>
-    {Object.entries(G).map(([grp, list]) => <ZSection key={grp} title={TITLE[grp]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.users} title={t} sub={id === "CON011" ? "Live" : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
+    {Object.entries(G).map(([grp, list]) => <ZSection key={grp} title={TITLE[grp]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.users} title={t} sub={id === "CON011" || id in CONNECT_EVENTS ? "Live" : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
   </Page>;
 }
 SCREENS.CNX00 = CNX00;

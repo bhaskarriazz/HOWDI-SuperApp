@@ -32,6 +32,8 @@ const HR2 = require('./org-hr2.cjs');
 const MB = require('./org-membership.cjs');
 const CRM2 = require('./org-crm2.cjs');
 const SHOP = require('./org-shop.cjs');
+const EVT = require('./org-events.cjs');
+const COM = require('./org-community.cjs');
 // Generic module table (CRM, grocery): GET arrays come back as { rows }, anything else as { item }; every `*_user_id` is turned into a `*_handle`.
 const MODS = {
   '/crm/': { mod: CRM, get: { leads: 'listLeads', lead: 'leadDetail', followups: 'listFollowups', customers: 'listCustomers', quotes: 'listQuotes', quote: 'quoteDetail', orders: 'listOrders', report: 'report' },
@@ -44,6 +46,8 @@ const MODS = {
   '/hr2/': { mod: HR2, get: HR2.GET, post: HR2.POST },
   '/crm2/': { mod: CRM2, get: CRM2.GET, post: CRM2.POST },
   '/membership/': { mod: MB, get: MB.GET, post: MB.POST },
+  '/events/': { mod: EVT, get: EVT.GET, post: EVT.POST },
+  '/community/': { mod: COM, get: COM.GET, post: COM.POST },
 };
 
 function createOrgV8(deps) {
@@ -72,14 +76,21 @@ function createOrgV8(deps) {
       const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]) || !!stFn || !!psFn || !!modHit;
       const SHOPFN = { 'GET /api/v8/org/shop/store': 'storeInfo', 'GET /api/v8/org/shop/catalogue': 'catalogue', 'GET /api/v8/org/shop/slots': 'slots', 'GET /api/v8/org/shop/orders': 'myOrders', 'GET /api/v8/org/shop/order': 'myOrder', 'POST /api/v8/org/shop/orders': 'placeOrder', 'POST /api/v8/org/shop/orders/cancel': 'cancelMine' };
       const shopFn = SHOPFN[req.method + ' ' + p];
+      const EVTFN = { 'GET /api/v8/org/events/mine': 'mine', 'GET /api/v8/org/events/lookup': 'lookup', 'POST /api/v8/org/events/join': 'registerByCode', 'POST /api/v8/org/events/leave': 'cancelByCode', 'POST /api/v8/org/events/respond': 'respondInvite' };
+      const evtFn = EVTFN[req.method + ' ' + p];
       const USERFN = { 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
       const userFn = USERFN[req.method + ' ' + p];
       const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
-      if (req.method !== 'GET' && !isWrite && !isHr && !userFn && !shopFn) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
+      if (req.method !== 'GET' && !isWrite && !isHr && !userFn && !shopFn && !evtFn) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
       const v = await viewer(req);
       if (!v || !v.id) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
       const userId = String(v.id);
 
+      if (evtFn) {
+        const input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+        const out = await EVT[evtFn](db, userId, input);
+        return ok(res, Array.isArray(out) ? { rows: out } : { item: out }, req.method === 'POST' ? 201 : 200), true;
+      }
       if (shopFn) {
         const input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
         const out = await SHOP[shopFn](db, userId, input);

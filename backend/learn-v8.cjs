@@ -12,6 +12,7 @@
 // Only public codes (CRS/LSN/RAP) and @handles leave the server. The session decides who is acting.
 // =====================================================================================
 const crypto = require('node:crypto');
+const { createTeach } = require('./learn-teach-v8.cjs');
 const CATEGORIES = ['Crochet & Handmade', 'Tailoring & Textiles', 'Cooking', 'Digital skills', 'Business & Selling', 'Languages', 'Wellness'];
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
 const ROLE_FORMS = {
@@ -32,6 +33,7 @@ function createLearnV8(deps) {
   const { issue, checkPin, transfer, line, text, iso, money } = M;
 
   async function ensureSchema() {
+    await teach.ensureSchema();
     await pool.query(`ALTER TABLE learning_courses ADD COLUMN IF NOT EXISTS v8_teacher_user_id BIGINT`);
     await pool.query(`INSERT INTO roles(code,name,description,is_active) VALUES ('INSTITUTE','Institute / College','HOWDI Learn & Earn verified institute',TRUE),('STARTUP','Startup','HOWDI verified startup',TRUE) ON CONFLICT (code) DO NOTHING`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_role_apps(id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, role VARCHAR(12) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'draft',
@@ -82,6 +84,9 @@ function createLearnV8(deps) {
   }
   const published = `is_active AND publish_status='PUBLISHED'`;
 
+  let teach;
+  const enrolledIn = async (uid, courseId) => Boolean((await pool.query(`SELECT 1 FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2 AND entitlement_status='ACTIVE'`, [uid, courseId])).rows[0]);
+  teach = createTeach({ pool, getBody, notify, ok, fail, line, text, iso, key, code, isTeacher, lessonsOf, enrolled: enrolledIn, authorCols, authorJoins, authorDto });
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
     if (p.startsWith('/api/admin/v8/roles/')) return admin(req, res, url, p);
@@ -218,6 +223,7 @@ function createLearnV8(deps) {
       const items = await Promise.all(rows.map(async (c) => ({ ...(await courseCard(c, uid)), certificate: await certOf(uid, c.id) })));
       ok(res, { active: items.filter((x) => !x.certificate), completed: items.filter((x) => x.certificate), teacher: await isTeacher(uid) }); return true;
     }
+    if (await teach.handle(req, res, p, uid)) return true;
     // ------------------------------------------------ teacher workspace
     if (p.startsWith('/api/v8/learn/teach')) {
       if (!(await isTeacher(uid))) { fail(res, 403, 'TEACHER_ROLE_REQUIRED', 'Apply as a Teacher first. HOWDI approves each teacher.'); return true; }

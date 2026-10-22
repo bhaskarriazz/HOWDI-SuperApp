@@ -45,7 +45,7 @@ async function call(body, existingUser) {
     createUserSession: async () => ({ token: 'session-token' }),
     logSecurityEvent: async () => {},
     sendJSON: (_res, status, payload) => ({ status, payload }),
-    sr01: require('../security-sr01.cjs'),sr04: require('../security-sr04.cjs'),
+    sr01: require('../security-sr01.cjs'),sr04: require('../security-sr04.cjs'),sr05: require('../security-sr05.cjs'),
     // SR-02: the handler now verifies through ./security-sr02.cjs and is throttled; the harness keeps its h:<pw> convention.
     sr02: { verifyUserPassword: async (_pool, user, pw) => Boolean(user) && user.password_hash === `h:${pw}` },
     sr02LoginKeys: () => [], sr02ThrottleGate: async () => true, sr02ThrottleSuccess: async () => {}, sr02PasswordLog: () => {},

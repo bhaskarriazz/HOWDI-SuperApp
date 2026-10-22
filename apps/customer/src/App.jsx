@@ -9619,12 +9619,13 @@ return () => window.clearInterval(timer);
       return;
     }
 
+    // SR-05 N-1: same minimum as the server's password policy (the server also refuses common and personal passwords).
     if (
       !loginPassword ||
-      loginPassword.length < 6
+      loginPassword.length < 10
     ) {
       setLoginMessage(
-        "Password must be at least 6 characters."
+        "Use 10 to 128 characters. Avoid common passwords, and do not use your name, email or mobile number."
       );
       return;
     }
@@ -12873,8 +12874,8 @@ const removeNotification = async (notificationId) => {
       setSecurityNotice("Please complete all password fields.");
       return;
     }
-    if (passwordForm.newPassword.length < 6) {
-      setSecurityNotice("New password must contain at least 6 characters.");
+    if (passwordForm.newPassword.length < 10) { // SR-05 N-1: same minimum as the server's password policy
+      setSecurityNotice("Use 10 to 128 characters. Avoid common passwords, and do not use your name, email or mobile number.");
       return;
     }
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {

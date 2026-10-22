@@ -67,6 +67,7 @@
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
     const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
     const sr04 = require("./security-sr04.cjs"); // SR-04 P0 remediation (OTP verification, hashed customer session tokens)
+    const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
     // SR-03 F-3/F-4: X-Forwarded-For is honoured only when the immediate peer is in HOWDI_TRUSTED_PROXIES (CIDR list; empty = none).
     const SR03_TRUST = sr03.parseTrustedProxies(process.env.HOWDI_TRUSTED_PROXIES || "");
     let sr02ThrottleInst = null;
@@ -29318,7 +29319,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if(!ownerName||!businessName||!email||!phone||!password) return sendJSON(res,400,{status:"error",message:"Owner name, business name, email, mobile number and password are required"});
         if(!/^\S+@\S+\.\S+$/.test(email)) return sendJSON(res,400,{status:"error",message:"A valid email is required"});
         if(!/^\d{10}$/.test(phone)) return sendJSON(res,400,{status:"error",message:"A valid 10-digit mobile number is required"});
-        if(password.length<8) return sendJSON(res,400,{status:"error",message:"Password must be at least 8 characters"});
+        // SR-05 N-1: this route never sets a password (it authenticates an existing HOWDI account, below), so the policy for NEW
+        // passwords does not apply; the input is only bounded. Wrong passwords still fail the throttled verification below.
+        if(!sr05.plausibleLoginPassword(password)) return sendJSON(res,400,{status:"error",message:"Enter your HOWDI account password"});
 
         client=await pool.connect(); await client.query("BEGIN");
         let user=(await client.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR phone=$2 LIMIT 1",[email,phone])).rows[0];
@@ -32947,11 +32950,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           });
         }
 
-        if (password.length < 4) {
-          return sendJSON(res, 400, {
-            status: "error",
-            message: "Password must be at least 4 characters",
-          });
+        // SR-05 N-1: the shared password policy (was: at least 4 characters).
+        if (!sr05.checkNewPassword(password, { email, phone, name: fullName }).ok) {
+          return sendJSON(res, 400, sr05.WEAK_PASSWORD);
         }
 
         client = await pool.connect();
@@ -33311,18 +33312,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           });
         }
 
-        if (newPassword.length < 6) {
-          return sendJSON(res, 400, {
-            status: "error",
-            message: "New password must contain at least 6 characters",
-          });
+        // SR-05 N-1: the shared password policy (was: at least 6 characters). Personal-information checks run below, once
+        // the account row is loaded and the current password has been verified.
+        if (!sr05.checkNewPassword(newPassword).ok) {
+          return sendJSON(res, 400, sr05.WEAK_PASSWORD);
         }
 
         await client.query("BEGIN");
 
         const userResult = await client.query(
           `
-            SELECT id, password_hash, account_status, is_active
+            SELECT id, password_hash, account_status, is_active, email, phone, full_name
             FROM users
             WHERE id = $1
             FOR UPDATE
@@ -33369,6 +33369,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             status: "error",
             message: "New password must be different from the current password",
           });
+        }
+
+        if (!sr05.checkNewPassword(newPassword, { email: user.email, phone: user.phone, name: user.full_name }).ok) {
+          await client.query("ROLLBACK");
+          return sendJSON(res, 400, sr05.WEAK_PASSWORD);
         }
 
         await client.query(

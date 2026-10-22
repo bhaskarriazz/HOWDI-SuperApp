@@ -23,7 +23,7 @@ async function run(method,path,body={},options={}){
  const calls=[]; const db={article:options.article,spaceType:options.spaceType||'GROUP'};
  const query=async(sql,params=[])=>{
   sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});let rows=[];
-  if(sql.includes('FROM user_sessions s'))rows=params[0]==='session-A'?[{id:101}]:[];
+  if(sql.includes('FROM user_sessions s'))rows=params[0]==='session-A'?[{id:101,is_active:true,account_status:'ACTIVE'}]:[];
   else if(sql.includes('SELECT * FROM howdi_community_posts'))rows=db.article?[db.article]:[];
   else if(sql.startsWith('INSERT INTO howdi_community_posts')){db.article={id:7,user_id:params[0],content:params[1],article_title:params[2],article_cover_url:params[4],article_cover_data:params[5],post_status:params[9]};rows=[db.article];}
   else if(sql.startsWith('UPDATE howdi_community_posts')){Object.assign(db.article,{article_cover_url:params[4],article_cover_data:params[5]});rows=[db.article];}
@@ -60,7 +60,7 @@ async function run(method,path,body={},options={}){
  };
  const pool={query,connect:async()=>({query,release(){}})};
  const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
- const context={pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
+ const context={sr01:require('../security-sr01.cjs'),pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
  const response=await vm.runInNewContext(helpers+'\n(async()=>{'+dm+spaces+articles+engagement+follow+'})()',context);
  assert.ok(response,'Route must respond');return {...response,calls,db};
 }
@@ -162,7 +162,7 @@ async function runUsernameAction(routeSrc,method,path,options={}){
  const calls=[];
  const query=async(sql,params=[])=>{
   sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});
-  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101}]:[],rowCount:0};
+  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101,is_active:true,account_status:'ACTIVE'}]:[],rowCount:0};
   if(sql.startsWith('UPDATE user_sessions'))return {rows:[],rowCount:0};
   if(sql.startsWith('SELECT id,username,ip_address'))return {rows:options.adminToken==='admin-token-good'&&params[0]===adminTokenHash('admin-token-good')?[{id:'a1',username:'root'}]:[],rowCount:0};
   if(sql.startsWith('SELECT user_id FROM howdi_connect_profiles WHERE LOWER(public_username)'))return {rows:options.knownUsername&&String(params[0]).toLowerCase()===options.knownUsername.toLowerCase()?[{user_id:303}]:[],rowCount:0};
@@ -175,7 +175,7 @@ async function runUsernameAction(routeSrc,method,path,options={}){
  req.method=method;req.headers={...(options.anonymous?{}:{authorization:'Bearer session-A'}),...(options.adminToken?{'x-howdi-admin-token':options.adminToken}:{})};
  const url=new URL('http://localhost'+path);
  const nodeCrypto=require('crypto');
- const context={
+ const context={sr01:require('../security-sr01.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   getBody:async(r)=>{let d='';for await(const c of r)d+=c;return JSON.parse(d||'{}');},
@@ -222,7 +222,7 @@ async function runProfileViewerTest(routeSrc,path,options={}){
  const calls=[];
  const query=async(sql,params=[])=>{
   sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});
-  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101}]:[],rowCount:0};
+  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101,is_active:true,account_status:'ACTIVE'}]:[],rowCount:0};
   if(sql.startsWith('UPDATE user_sessions'))return {rows:[],rowCount:0};
   if(sql.startsWith('SELECT user_id FROM howdi_connect_profiles WHERE LOWER(public_username)'))return {rows:options.knownUsername?[{user_id:Number(options.targetId||303)}]:[],rowCount:0};
   return {rows:[],rowCount:0};
@@ -231,7 +231,7 @@ async function runProfileViewerTest(routeSrc,path,options={}){
  const req={method:'GET',headers:options.anonymous?{}:{authorization:'Bearer session-A'}};
  const url=new URL('http://localhost'+path);
  const profileCalls=[];
- const context={
+ const context={sr01:require('../security-sr01.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   sendJSON:(_res,status,data)=>({status,data}),
@@ -310,7 +310,7 @@ test('getVibeFeedRows excludes blocked creators via SQL predicate when a viewer 
  const calls=[];
  const query=async(sql,params=[])=>{sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});return {rows:[],rowCount:0};};
  const pool={query};
- const context={pool,console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),pool,console:{error:()=>{}}};
  const src=`${vibeCursorDecodeSrc}\n${getVibeFeedRowsSrc}\ngetVibeFeedRows({mode:'for-you',viewerId:101,limit:10})`;
  await vm.runInNewContext(src,context);
  const feedCall=calls.find(c=>c.sql.startsWith('SELECT v.*'));
@@ -323,7 +323,7 @@ test('getVibeFeedRows guest browsing (no viewerId) does not apply the block pred
  const calls=[];
  const query=async(sql,params=[])=>{sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});return {rows:[],rowCount:0};};
  const pool={query};
- const context={pool,console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),pool,console:{error:()=>{}}};
  const src=`${vibeCursorDecodeSrc}\n${getVibeFeedRowsSrc}\ngetVibeFeedRows({mode:'for-you',viewerId:null,limit:10})`;
  const result=await vm.runInNewContext(src,context);
  assert.ok(result.rows);
@@ -364,7 +364,7 @@ async function runK5B(routeSrc,method,path,options={}){
  const calls=[];
  const query=async(sql,params=[])=>{
   sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});
-  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101}]:[],rowCount:0};
+  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101,is_active:true,account_status:'ACTIVE'}]:[],rowCount:0};
   if(sql.startsWith('UPDATE user_sessions'))return {rows:[],rowCount:0};
   if(sql.startsWith('SELECT user_id FROM howdi_connect_profiles WHERE LOWER(public_username)')){
    const map=options.usernameMap||(options.knownUsername?{[String(options.knownUsername).toLowerCase()]:Number(options.targetId||303)}:{});
@@ -394,7 +394,7 @@ async function runK5B(routeSrc,method,path,options={}){
  const req=new Readable({read(){}});req.push(JSON.stringify(options.body||{}));req.push(null);
  req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
  const url=new URL('http://localhost'+path);
- const context={
+ const context={sr01:require('../security-sr01.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   sendJSON:(_res,status,data)=>({status,data}),
@@ -652,7 +652,7 @@ async function runPublicProfile(target,viewer,options={}){
   return {rows:[],rowCount:0};
  };
  const pool={query};
- const context={pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
+ const context={sr01:require('../security-sr01.cjs'),pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
  const src=`${k5eBlockSrc}\n${loadConnectPublicProfileResponseSrc}\nloadConnectPublicProfileResponse({},${target},${viewer})`;
  const response=await vm.runInNewContext(src,context);
  assert.ok(response,'Route must respond');
@@ -941,7 +941,7 @@ async function runK5CCall(routeSrc,method,path,options={}){
  const calls=[];
  const query=async(sql,params=[])=>{
   sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});
-  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101}]:[],rowCount:0};
+  if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101,is_active:true,account_status:'ACTIVE'}]:[],rowCount:0};
   if(sql.startsWith('SELECT user_id,LOWER(public_username)'))return {rows:(options.usernames||['bob']).map((u,i)=>({user_id:options.inviteeIds?options.inviteeIds[i]:202,public_username:u})),rowCount:1};
   if(sql.startsWith('SELECT 1 FROM howdi_connect_profile_blocks'))return options.blocked?{rows:[{exists:1}],rowCount:1}:{rows:[],rowCount:0};
   if(sql.startsWith('INSERT INTO howdi_connect_calls'))return {rows:[{id:55,call_code:'HCALL-X',call_type:params[1],status:'RINGING'}],rowCount:1};
@@ -968,7 +968,7 @@ async function runK5CCall(routeSrc,method,path,options={}){
  const req=new Readable({read(){}});req.push(JSON.stringify(options.body||{}));req.push(null);
  req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
  const url=new URL('http://localhost'+path);
- const context={pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}}};
  const src=`${helpers}\n(async()=>{${routeSrc}})()`;
  const response=await vm.runInNewContext(src,context);
  assert.ok(response,'Route must respond');

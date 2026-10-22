@@ -19,7 +19,8 @@ const reminderRoute=between('            if(req.method==="GET"&&pathname==="/api
 const bootstrapRoute=between('            if (req.method === "GET" && pathname === "/api/connect/bootstrap") {','            // =====================================================\n            // HOWDI CONNECT V16.6K5A — HOME SHELL');
 
 const A=101,B=202,C=303;
-const SESSIONS={'session-A':{id:A,full_name:'Alice Rao',howdi_id:'HOW-SECRET-A'},'session-B':{id:B,full_name:'Bob Singh',howdi_id:'HOW-SECRET-B'}};
+// SR-01 DEP-010: synthetic sessions belong to explicitly ACTIVE accounts.
+const SESSIONS={'session-A':{id:A,full_name:'Alice Rao',howdi_id:'HOW-SECRET-A',is_active:true,account_status:'ACTIVE'},'session-B':{id:B,full_name:'Bob Singh',howdi_id:'HOW-SECRET-B',is_active:true,account_status:'ACTIVE'}};
 
 function seed(){
   return {
@@ -88,7 +89,7 @@ async function call(method,route,{token='session-A',body={},db=seed(),route_src=
   };
   const pool={query,connect:async()=>({query,release(){}})};
   const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=anonymous?{}:{authorization:'Bearer '+token};
-  const context={pool,req,res:{},url:new URL(route,'http://localhost'),pathname:route.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
+  const context={sr01:require('../security-sr01.cjs'),pool,req,res:{},url:new URL(route,'http://localhost'),pathname:route.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
   const response=await vm.runInNewContext(helpers+'\n(async()=>{'+route_src+'})()',context);
   return {response,calls,db};
 }

@@ -21,7 +21,8 @@ const partnerGoalRoute=between('            if(req.method==="POST"&&pathname==="
 const endorsementRoute=between('            if(req.method==="POST"&&pathname==="/api/connect/skill-endorsement-request"){','            if(req.method==="PATCH"&&/^\\/api\\/connect\\/skill-endorsement-request\\/\\d+\\/respond');
 
 const A=101,B=202,C=303;
-const SESSIONS={'session-A':{id:A,full_name:'Alice Rao',howdi_id:'HOW-SECRET-A'},'session-B':{id:B,full_name:'Bob Singh',howdi_id:'HOW-SECRET-B'}};
+// SR-01 DEP-010: the session helper accepts only explicitly ACTIVE accounts, so the synthetic session rows say so.
+const SESSIONS={'session-A':{id:A,full_name:'Alice Rao',howdi_id:'HOW-SECRET-A',is_active:true,account_status:'ACTIVE'},'session-B':{id:B,full_name:'Bob Singh',howdi_id:'HOW-SECRET-B',is_active:true,account_status:'ACTIVE'}};
 const PROFILES={bob_singh:B,cara_devi:C};
 const BLOCKED=[[A,C]]; // A <-> C are blocked
 
@@ -39,7 +40,7 @@ async function run(route_src,{method='GET',route,token='session-A',body={},viewe
   const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=token?{authorization:'Bearer '+token}:{};
   // The real Connect pipeline: guard rewrites the request, the body normaliser runs inside getBody.
   const context={pool,req,res:{},url,pathname:url.pathname,URL,Buffer,crypto:require('node:crypto'),process:{env:{HOWDI_CONNECT_REF_SECRET:'route-test-secret'}},
-    clean:x=>String(x??'').trim(),__last:null,sendJSON:(_r,status,data)=>(context.__last={status,data}),getVibeViewer:async()=>viewer,...(extra.context||{})};
+    clean:x=>String(x??'').trim(),__last:null,sendJSON:(_r,status,data)=>(context.__last={status,data}),getVibeViewer:async()=>viewer,sr01:require('../security-sr01.cjs'),...(extra.context||{})};
   const prelude=`${helpers}
     const getBody=async(r)=>k5eNormaliseBody(r,JSON.parse(await new Promise(ok=>{let b='';r.on('data',c=>b+=c);r.on('end',()=>ok(b||'{}'));})));
     const __guard=async()=>{ if(await k5eConnectGuard(req,res,url)) return true; return false; };

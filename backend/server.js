@@ -63,6 +63,7 @@
     const path = require("path");
     const crypto = require("crypto");
     const securityBatch1 = require("./security-batch1.cjs");
+    const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
     let adminServicesInst = null;
@@ -9287,9 +9288,14 @@
         WHERE s.session_token=$1
           AND s.is_active=TRUE
           AND s.expires_at > NOW()
+          AND u.is_active IS TRUE
+          AND UPPER(TRIM(COALESCE(u.account_status,''))) = 'ACTIVE'
         LIMIT 1
       `,[token]);
-      if (!result.rows[0]) return null;
+      // SR-01 DEP-010: the same rule as sign-in (accountStatusAllowsLogin + is_active). A session issued before an account was
+      // suspended, blocked, deleted, deactivated or left without a status is refused on every request; nothing is cached, so a
+      // status change takes effect on the next request. The SQL filter and this check are deliberately redundant (fail closed).
+      if (!result.rows[0] || !sr01.accountMayAct(result.rows[0])) return null;
       await pool.query(`UPDATE user_sessions SET last_seen_at=NOW() WHERE session_token=$1`,[token]).catch(()=>{});
       return result.rows[0];
     }
@@ -21635,6 +21641,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
           }
 
+          // SR-01 DEP-011 — legacy Learn payment closure. Every payment initiation, verification, provider-session, adapter-event,
+          // webhook and dev-confirm request is refused here, before app routes, sessions, body reads or database calls. The closure
+          // is a code constant in ./security-sr01.cjs; provider credentials in the environment cannot lift it.
+          if (!sr01.legacyLearnPaymentsOpen()) {
+            let sp = "";
+            try { sp = requestURL(req).pathname; } catch { sp = ""; }
+            const rp = String(req.url || "").split("?")[0].split("#")[0];
+            if (sr01.isLegacyLearnPaymentWrite(req.method, sp, req.headers) || sr01.isLegacyLearnPaymentWrite(req.method, rp, req.headers)) {
+              res.setHeader("Cache-Control", "no-store");
+              return sendJSON(res, 503, sr01.LEGACY_LEARN_PAYMENTS_CLOSED);
+            }
+          }
+
           // V16 app.* compatibility routes are checked first.
           if (await howdiDispatchAppRouteR2(req,res)) return;
 
@@ -29155,30 +29174,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         let user=(await client.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR phone=$2 LIMIT 1",[email,phone])).rows[0];
         if(user){
           if(user.password_hash!==hashPassword(password)){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",message:"This email/mobile already belongs to a HOWDI account. Login with the existing password to continue."});}
+          // SR-01 DEP-002/DEP-010: a suspended, blocked, deleted or status-less account cannot apply or receive a new session here (checked only
+          // after the password, so the route does not reveal the status of an account to someone who does not hold it).
+          if(!sr01.accountMayAct(user)){await client.query("ROLLBACK");return sendJSON(res,403,sr01.ACCOUNT_NOT_ACTIVE);}
           const already=(await client.query("SELECT id FROM vendor_profiles WHERE user_id=$1",[user.id])).rows[0];
           if(already){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",message:"Vendor account already exists. Please login."});}
           const activeRole=(await client.query("SELECT ur.role_status FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='VENDOR' AND ur.role_status='ACTIVE' LIMIT 1",[user.id])).rows[0];
           if(activeRole){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",message:"Vendor access is already active. Please login."});}
         }else{
-          // A vendor applicant starts with the normal customer identity. VENDOR is
-          // a pending capability and is activated only by the existing approval flow.
-          const customerAccountType=(await client.query("SELECT id FROM account_types WHERE code='CUSTOMER' AND is_active=TRUE LIMIT 1")).rows[0];
-          if(!customerAccountType) throw new Error("Identity Foundation error: active CUSTOMER account type is missing");
-          let howdiId=customerId();
-          while((await client.query("SELECT id FROM users WHERE howdi_id=$1 LIMIT 1",[howdiId])).rows.length){howdiId=customerId();}
-          const identityUuid=crypto.randomUUID();
-          const created=await client.query(
-            "INSERT INTO users(full_name,email,phone,password_hash,howdi_id,identity_uuid,master_id,account_type_id,account_status,role,is_active) VALUES($1,$2,$3,$4,$5,$6,NULL,$7,'ACTIVE','customer',TRUE) RETURNING *",
-            [ownerName,email,phone,hashPassword(password),howdiId,identityUuid,customerAccountType.id]);
-          user=created.rows[0];
-          const masterId=masterIdentityIdFromUserId(user.id);
-          const identityMaster=(await client.query(
-            "INSERT INTO identity_master(master_id,identity_uuid,account_status,primary_user_id) VALUES($1,$2,'ACTIVE',$3) RETURNING id",
-            [masterId,identityUuid,user.id])).rows[0];
-          user=(await client.query("UPDATE users SET master_id=$1,updated_at=NOW() WHERE id=$2 RETURNING *",[masterId,user.id])).rows[0];
-          await client.query(
-            "INSERT INTO identity_accounts(identity_master_id,account_type_id,user_id,account_reference,account_status,is_primary) VALUES($1,$2,$3,$4,'ACTIVE',TRUE)",
-            [identityMaster.id,customerAccountType.id,user.id,howdiId]);
+          // PTO-D11 H2 (ported in SR-01 DEP-002 from origin/claude/sec-h2-vendor-register-phone-binding @ feea2ea): this public route
+          // must never create a HOWDI account. Creating one here bound an unverified mobile number to a password the requester chose;
+          // OTP sign-in resolves accounts by phone, so the real owner of that number would later sign into an account a stranger can
+          // also open. New applicants sign in with their own account first and apply from there.
+          await client.query("ROLLBACK");
+          return sendJSON(res,403,{status:"error",code:"ACCOUNT_REQUIRED",message:"Sign in to HOWDI with your own account first, then apply to sell from your account."});
         }
 
         // CUSTOMER remains the user's permanent base capability; vendor access is
@@ -39829,6 +39838,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const payable=Math.max(0,Number(course.sale_price==null?course.price:course.sale_price)||0),listPrice=Math.max(0,Number(course.price||0)),discount=Math.max(0,listPrice-payable),isFree=payable<=0||course.purchase_mode==='FREE';
                 const existing=(await client.query(`SELECT * FROM learning_course_purchases WHERE user_id=$1 AND course_id=$2::uuid FOR UPDATE`,[userId,courseId])).rows[0];
                 if(existing?.payment_status==='PAID'&&existing?.purchase_status==='ACTIVE'){await client.query("ROLLBACK");return sendJSON(res,200,{status:"success",message:"Course already purchased",purchase:k5eOmitUserId(existing),already_active:true});}
+                // SR-01 DEP-011: a paid course cannot start a checkout while legacy payments are closed (free unlock is unaffected).
+                if(!isFree&&!sr01.legacyLearnPaymentsOpen()){await client.query("ROLLBACK");return sendJSON(res,503,sr01.LEGACY_LEARN_PAYMENTS_CLOSED);}
                 const purchaseCode=existing?.purchase_code||`HOWDI-LEARN-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
                 let txId=existing?.payment_transaction_id||null;
                 if(!isFree&&!txId){
@@ -39884,6 +39895,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // HOWDI V19.3J — RAZORPAY STANDARD CHECKOUT
             // =====================================================
             if(req.method==="GET" && pathname==="/api/learning/razorpay/status"){
+              // SR-01 DEP-011: read-only status reports the closure; no key id is disclosed while payments are closed.
+              if(!sr01.legacyLearnPaymentsOpen())return sendJSON(res,200,{status:"success",configured:false,closed:true,code:"LEGACY_PAYMENTS_CLOSED",provider:"RAZORPAY",key_id:null,mode:null});
               return sendJSON(res,200,{status:"success",configured:howdiRazorpayConfigured(),provider:"RAZORPAY",key_id:howdiRazorpayConfigured()?String(process.env.RAZORPAY_KEY_ID):null,mode:String(process.env.RAZORPAY_MODE||'test').toLowerCase()});
             }
 
@@ -39947,7 +39960,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{
                 status:"success",
                 provider:howdiPaymentProviderName()||null,
-                adapter_configured:howdiPaymentAdapterEnabled(),
+                closed:!sr01.legacyLearnPaymentsOpen(),
+                adapter_configured:sr01.legacyLearnPaymentsOpen()&&howdiPaymentAdapterEnabled(),
                 live_gateway_connected:false,
                 mode:"PROVIDER_ADAPTER_FOUNDATION"
               });
@@ -44427,6 +44441,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const body=await getBody(req),actor=clean(body.actor||'HOWDI Admin').slice(0,180);
                 const activationSource=clean(body.activation_source||'ADMIN_GRANT').toUpperCase();
                 if(!['ADMIN_GRANT','VERIFIED_PAYMENT','SPONSORED'].includes(activationSource))return sendJSON(res,400,{status:'error',message:'Invalid activation source'});
+                // SR-01 DEP-011: while legacy payments are closed no access can be activated as "paid" from a typed payment reference.
+                if(activationSource==='VERIFIED_PAYMENT'&&!sr01.legacyLearnPaymentsOpen())return sendJSON(res,503,sr01.LEGACY_LEARN_PAYMENTS_CLOSED);
                 await client.query('BEGIN');
                 const sub=(await client.query(`
                   SELECT s.*,p.access_days,p.price,p.currency,p.name AS plan_name
@@ -51312,6 +51328,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!title||!Number.isFinite(amount)||amount<=0||!["CREDIT","DEBIT"].includes(direction)){
                 return sendJSON(res,400,{status:"error",message:"Valid title, positive amount and direction are required"});
               }
+              // SR-01 DEP-012: a client may never create balance. Only a debit of the caller's own balance is accepted here.
+              if(direction!=="DEBIT") return sendJSON(res,403,sr01.CLIENT_CREDIT_CLOSED);
 
               let wallet=await pool.query(`SELECT * FROM user_wallets WHERE user_id=$1`,[userId]);
               if(!wallet.rows[0]){
@@ -52465,6 +52483,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // in the body. Session-derived now, like /api/wallet/debit and /api/wallet/transactions.
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
+              // SR-01 DEP-012: closed. No approved client-side credit source exists; nothing below runs.
+              return sendJSON(res,403,sr01.CLIENT_CREDIT_CLOSED);
               const body=await getBody(req);
               const amount=Number(body.amount);
               const description=clean(body.description||"").trim();
@@ -52624,6 +52644,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // wallet credit). Session-derived now, like every other own-account route.
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
+              // SR-01 DEP-012: closed. Reward points are not minted from a browser request.
+              return sendJSON(res,403,sr01.CLIENT_CREDIT_CLOSED);
               const body=await getBody(req);
               const points=Math.floor(Number(body.points));
               const description=clean(body.description||"").trim();
@@ -53115,6 +53137,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // any anonymous caller could mint a free gift card into ANY account. Session-derived now.
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
+              // SR-01 DEP-012: closed. Gift cards are not issued from a browser request (they redeem into store credit).
+              return sendJSON(res,403,sr01.CLIENT_CREDIT_CLOSED);
               const body=await getBody(req);
               const amount=Number(body.amount);
               const expiresAt=body.expires_at ?? body.expiresAt ?? null;

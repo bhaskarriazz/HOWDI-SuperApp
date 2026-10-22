@@ -27,13 +27,16 @@ test('v166C resolves bearer sessions authoritatively and ignores forged req.user
   const session = between('async function getSessionUserFromRequest(req) {', '// K5E — HOWDI CONNECT IDENTITY GUARD');
   assert.match(session, /s\.is_active=TRUE/);
   assert.match(session, /s\.expires_at > NOW\(\)/);
+  // SR-01 DEP-010: the helper also requires an explicitly ACTIVE account on an active user row.
+  assert.match(session, /u\.is_active IS TRUE/);
+  assert.match(session, /UPPER\(TRIM\(COALESCE\(u\.account_status,''\)\)\) = 'ACTIVE'/);
   const auth = between('async function howdiRequireAuthV166C(req,res){', 'async function howdiRolesV166C');
-  const tokens = new Map([['valid-A', { id: 'user-A', public_username: 'a' }]]);
+  const tokens = new Map([['valid-A', { id: 'user-A', public_username: 'a', is_active: true, account_status: 'ACTIVE' }]]);
   const pool = { query: async (sql, params) => {
     if (String(sql).includes('FROM user_sessions s')) return { rows: tokens.has(params[0]) ? [tokens.get(params[0])] : [] };
     return { rows: [] };
   } };
-  const context = { pool };
+  const context = { pool, sr01: require('../security-sr01.cjs') };
   vm.runInNewContext(`${session}\n${auth}`, context);
   const requireAuth = vm.runInNewContext('howdiRequireAuthV166C', context);
   for (const token of ['', 'invalid', 'expired', 'revoked']) {

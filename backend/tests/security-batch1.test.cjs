@@ -179,9 +179,11 @@ test('HPay webhook rejects unsigned/bad signatures and provider event replay is 
   assert.doesNotMatch(route, /signatureStatus/);
 });
 
-test('vendor registration creates customer plus pending application/role, never active vendor privilege', () => {
+test('vendor registration adds a pending application/role to an existing account, never active vendor privilege', () => {
   const register = between('if(req.method==="POST" && pathname==="/api/vendor/auth/register"){', 'if(req.method==="POST" && pathname==="/api/vendor/auth/login"){');
-  assert.match(register, /'ACTIVE','customer',TRUE/);
+  // PTO-D11 H2 / SR-01 DEP-002: the public vendor route no longer creates accounts (unverified-phone binding).
+  assert.doesNotMatch(register, /INSERT INTO users/);
+  assert.match(register, /code:"ACCOUNT_REQUIRED"/);
   assert.match(register, /r\.code='CUSTOMER'/);
   assert.match(register, /'PENDING'.*'SUBMITTED'/s);
   assert.match(register, /howdi_vendor_applications/);

@@ -43,3 +43,26 @@ test('N-2 production start-up refuses a missing or invalid HOWDI_OTP_SECRET; dev
   assert.equal(sr04.otpSecret({ HOWDI_OTP_SECRET: 'a'.repeat(64) }), null, 'SR-04 key selection uses the same validity rule');
   assert.ok(sr04.otpSecret({ HOWDI_OTP_SECRET: good }));
 });
+
+test('N-3 staff key ring: v2 labels, v1 compatibility, rotation, fail closed, no key material', () => {
+  const crypto = require('node:crypto'); const lib = require('../admin-staff.cjs');
+  const A = crypto.randomBytes(32), B = crypto.randomBytes(32), C = crypto.randomBytes(32);
+  const ringA = lib.keyRing({ HOWDI_STAFF_SECRET_KEY: A.toString('hex') });
+  const ringBA = lib.keyRing({ HOWDI_STAFF_SECRET_KEY: B.toString('base64'), HOWDI_STAFF_SECRET_KEY_PREVIOUS: ` ${A.toString('hex')} , bogus, ${B.toString('hex')}` });
+  const ringB = lib.keyRing({ HOWDI_STAFF_SECRET_KEY: B.toString('hex') }), ringC = lib.keyRing({ HOWDI_STAFF_SECRET_KEY: C.toString('hex') });
+  assert.equal(lib.keyRing({}), null); assert.equal(lib.keyRing({ HOWDI_STAFF_SECRET_KEY: 'short' }), null);
+  assert.equal(ringBA.previous.length, 1); assert.equal(ringBA.ignored, 2, 'invalid and duplicate-of-current entries are ignored');
+  assert.match(ringA.currentId, /^[0-9a-f]{16}$/); assert.notEqual(ringA.currentId, ringB.currentId);
+  const secret = crypto.randomBytes(20); const sA = lib.sealRing(ringA, secret);
+  assert.ok(sA.startsWith('v2.' + ringA.currentId + '.')); assert.ok(!sA.includes(A.toString('hex')) && !sA.includes(A.toString('base64')));
+  const o = lib.openRing(ringBA, sA); assert.ok(o.plain.equals(secret)); assert.equal(o.current, false); assert.equal(o.keyId, ringA.currentId);
+  assert.throws(() => lib.openRing(ringB, sA), lib.StaffKeyMismatch, 'a retired key cannot open its data');
+  assert.throws(() => lib.openRing(ringC, sA), lib.StaffKeyMismatch);
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', A, iv); const enc = Buffer.concat([c.update(secret), c.final()]);
+  const v1 = `v1.${iv.toString('base64')}.${c.getAuthTag().toString('base64')}.${enc.toString('base64')}`;
+  assert.ok(lib.openRing(ringBA, v1).plain.equals(secret), 'pre-SR-05 v1 values open with a previous key'); assert.equal(lib.sealedKeyId(v1), 'v1-unlabelled');
+  assert.throws(() => lib.openRing(ringB, v1), lib.StaffKeyMismatch);
+  const tampered = sA.slice(0, -4) + (sA.slice(-4) === 'AAAA' ? 'BBBB' : 'AAAA');
+  assert.throws(() => lib.openRing(ringA, tampered), lib.StaffKeyMismatch, 'tampering is detected');
+  for (const bad of ['', 'v3.x', 'v2.a.b', null]) assert.throws(() => lib.openRing(ringA, bad), lib.StaffKeyMismatch);
+});

@@ -109,7 +109,9 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
     const pool = await freshDb('key');
     const lib = require(path.join(HERE, 'admin-staff.cjs'));
     const kid = (k) => crypto.createHash('sha256').update('howdi-staff-key-id:' + Buffer.from(k, 'hex').toString('base64')).digest('hex').slice(0, 16);
-    let nextStep = 0; const code = (secB32) => { const sec = lib.unb32(secB32); const st = Math.max(lib.stepNow(), nextStep); nextStep = st + 1; return String(lib.totp(sec, st)).padStart(6, '0'); };
+    // TOTP codes: each step is used once (the server refuses replays) and the server accepts at most one step ahead,
+    // so wait for the wall clock instead of running ahead of it.
+    let nextStep = 0; const code = async (secB32) => { const sec = lib.unb32(secB32); while (nextStep > lib.stepNow() + 1) await sleep(1000); const st = Math.max(lib.stepNow(), nextStep); nextStep = st + 1; return String(lib.totp(sec, st)).padStart(6, '0'); };
     const PW = 'Staff!Key-Rotation-2026';
     try {
       t('server up with key A', (await boot({ HOWDI_STAFF_SECRET_KEY: KEY_A })).up, log.slice(-300));
@@ -119,7 +121,7 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
       await api('POST', '/api/admin/staff/activate', { body: { token: inv, password: PW } });
       const signIn = async () => (await api('POST', '/api/admin/staff/login', { body: { email: 'founder.rot@example.test', password: PW } }));
       let l = await signIn(); const en = await api('POST', '/api/admin/staff/mfa/enroll', { body: { pending_token: l.json.pending_token } }); const SEC = en.json.secret_base32;
-      r = await api('POST', '/api/admin/staff/mfa/confirm', { body: { pending_token: l.json.pending_token, code: code(SEC) } });
+      r = await api('POST', '/api/admin/staff/mfa/confirm', { body: { pending_token: l.json.pending_token, code: (await code(SEC)) } });
       const codesA = r.json && r.json.recovery_codes; t('fixture: enrolled under key A (session + 8 recovery codes)', r.status === 200 && !!r.json.token && Array.isArray(codesA) && codesA.length === 8, r.status);
       const verify = async (extra = {}) => { const x = await signIn(); if (!x.json || x.json.status !== 'mfa_required') return { status: x.status, json: x.json }; return api('POST', '/api/admin/staff/mfa/verify', { body: { pending_token: x.json.pending_token, ...extra } }); };
       const sealed = async () => (await pool.query(`SELECT mfa_secret_enc FROM howdi_staff WHERE lower(email)='founder.rot@example.test'`)).rows[0].mfa_secret_enc;
@@ -128,7 +130,7 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
 
       // ---- rotate: current B, previous A
       t('server up with key B (previous A)', (await boot({ HOWDI_STAFF_SECRET_KEY: KEY_B, HOWDI_STAFF_SECRET_KEY_PREVIOUS: KEY_A })).up, log.slice(-300));
-      r = await verify({ code: code(SEC) });
+      r = await verify({ code: (await code(SEC)) });
       t('after rotation, TOTP sign-in still works (secret opened with the previous key)', r.status === 200 && !!(r.json && r.json.token), [r.status, r.text && r.text.slice(0, 120)]);
       const S1 = r.json && r.json.token;
       t('…and the secret was re-sealed under key B on use', (await sealed()).startsWith('v2.' + kid(KEY_B) + '.'), (await sealed()).slice(0, 24));
@@ -140,11 +142,11 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
       // self-service recovery-code regeneration
       r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: S1, body: { code: '000000' } });
       t('regenerating recovery codes needs a valid current TOTP code (wrong → 401)', r.status === 401, r.status);
-      r = await api('POST', '/api/admin/staff/me/recovery-codes', { body: { code: code(SEC) } });
+      r = await api('POST', '/api/admin/staff/me/recovery-codes', { body: { code: '000001' } }); // negative cases use a dummy code so the TOTP clock is not advanced
       t('regenerating recovery codes needs a staff session (none → 401)', r.status === 401, r.status);
-      r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: sh.json && sh.json.token, body: { code: code(SEC) } });
+      r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: sh.json && sh.json.token, body: { code: '000001' } });
       t('the shared admin session cannot regenerate staff recovery codes (403)', r.status === 403 || r.status === 401, r.status);
-      r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: S1, body: { code: code(SEC) } });
+      r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: S1, body: { code: (await code(SEC)) } });
       const codesB = r.json && r.json.recovery_codes;
       t('regeneration with session + current TOTP returns 8 new codes', r.status === 200 && Array.isArray(codesB) && codesB.length === 8, [r.status, r.text && r.text.slice(0, 120)]);
       const left = (await pool.query(`SELECT key_id, count(*)::int n FROM howdi_staff_recovery_codes WHERE used_at IS NULL GROUP BY 1`)).rows;
@@ -156,7 +158,7 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
 
       // ---- retire A: current B only
       t('server up with key B only (A retired)', (await boot({ HOWDI_STAFF_SECRET_KEY: KEY_B })).up, log.slice(-300));
-      r = await verify({ code: code(SEC) });
+      r = await verify({ code: (await code(SEC)) });
       t('after retiring A, TOTP sign-in works', r.status === 200 && !!(r.json && r.json.token), r.status);
       r = await verify({ recovery_code: codesA[0] });
       t('an invalidated key-A recovery code is refused', !(r.json && r.json.step === 'enroll') && r.status !== 200, [r.status, r.json && r.json.status]);
@@ -164,12 +166,14 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
       t('a key-B recovery code works (forces re-enrolment)', r.status === 200 && r.json && r.json.status === 'mfa_required' && r.json.step === 'enroll', [r.status, r.text && r.text.slice(0, 120)]);
       // re-enrol under B
       const e2 = await api('POST', '/api/admin/staff/mfa/enroll', { body: { pending_token: r.json.pending_token } }); const SEC2 = e2.json && e2.json.secret_base32;
-      r = await api('POST', '/api/admin/staff/mfa/confirm', { body: { pending_token: r.json.pending_token, code: code(SEC2) } });
+      r = await api('POST', '/api/admin/staff/mfa/confirm', { body: { pending_token: r.json.pending_token, code: (await code(SEC2)) } });
       t('re-enrolment under key B issues a session and 8 key-B codes', r.status === 200 && !!r.json.token && (await pool.query(`SELECT count(*)::int n FROM howdi_staff_recovery_codes WHERE used_at IS NULL AND key_id=$1`, [kid(KEY_B)])).rows[0].n === 8, r.status);
       await stop();
 
       // ---- batch re-seal: an old v1 (unlabelled) secret sealed with A, ring B+A, CLI reseal
-      const v1 = lib.sealLegacyV1ForTests ? lib.sealLegacyV1ForTests(Buffer.from(KEY_A, 'hex'), lib.unb32(SEC2)) : null;
+      // a pre-SR-05 "v1" sealed value (same format the original seal() wrote), built here so production code needs no test hook
+      const v1 = (() => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', Buffer.from(KEY_A, 'hex'), iv); const enc = Buffer.concat([c.update(lib.unb32(SEC2)), c.final()]);
+        return `v1.${iv.toString('base64')}.${c.getAuthTag().toString('base64')}.${enc.toString('base64')}`; })();
       t('fixture: legacy v1 sealed secret available', !!v1);
       if (v1) await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=$1 WHERE lower(email)='founder.rot@example.test'`, [v1]);
       const dry = spawnSync(process.execPath, [path.join(HERE, 'scripts/staff-key-rotate.cjs'), 'reseal'], { env: { ...process.env, DATABASE_URL: withDb(db), HOWDI_STAFF_SECRET_KEY: KEY_B, HOWDI_STAFF_SECRET_KEY_PREVIOUS: KEY_A }, encoding: 'utf8' });
@@ -177,13 +181,13 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
       const ex = spawnSync(process.execPath, [path.join(HERE, 'scripts/staff-key-rotate.cjs'), 'reseal', '--execute'], { env: { ...process.env, DATABASE_URL: withDb(db), HOWDI_STAFF_SECRET_KEY: KEY_B, HOWDI_STAFF_SECRET_KEY_PREVIOUS: KEY_A }, encoding: 'utf8' });
       t('batch re-seal --execute moves the legacy secret to key B', (await sealed()).startsWith('v2.' + kid(KEY_B) + '.'), ex.stdout.slice(0, 200) || ex.stderr.slice(0, 200));
       t('server up with key B only after batch re-seal', (await boot({ HOWDI_STAFF_SECRET_KEY: KEY_B })).up);
-      r = await verify({ code: code(SEC2) });
+      r = await verify({ code: (await code(SEC2)) });
       t('TOTP sign-in works after the batch re-seal', r.status === 200 && !!(r.json && r.json.token), r.status);
       await stop();
 
       // ---- wrong key only: fails closed, no secret or stack in the response
       t('server up with an unrelated key C only', (await boot({ HOWDI_STAFF_SECRET_KEY: KEY_C })).up);
-      r = await verify({ code: code(SEC2) });
+      r = await verify({ code: (await code(SEC2)) });
       t('with the wrong key, sign-in fails closed (no session, 503 STAFF_KEY_MISMATCH)', r.status === 503 && !(r.json && r.json.token) && r.json && r.json.code === 'STAFF_KEY_MISMATCH', [r.status, r.text && r.text.slice(0, 160)]);
       t('…and the response carries no stack or key material', !/at |Error:|v2\.|[0-9a-f]{64}/.test(r.text || ''), (r.text || '').slice(0, 160));
       await stop();

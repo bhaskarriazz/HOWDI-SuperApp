@@ -25,9 +25,46 @@ function hashPassword(pw) { const salt = crypto.randomBytes(16); const N = 16384
 function checkPassword(pw, stored) { try { const [, N, r, p, salt, hash] = String(stored).split("$"); const h = crypto.scryptSync(String(pw), Buffer.from(salt, "base64"), 64, { N: +N, r: +r, p: +p }); return eq(h.toString("base64"), hash); } catch { return false; } }
 const DUMMY = hashPassword(crypto.randomBytes(8).toString("hex")); // equalises timing for unknown emails
 function strongPassword(pw) { const s = String(pw || ""); return s.length >= 12 && s.length <= 200 && /[a-z]/.test(s) && /[A-Z]/.test(s) && /\d/.test(s) && /[^A-Za-z0-9]/.test(s); }
-function keyFromEnv(env = process.env) { const v = String(env.HOWDI_STAFF_SECRET_KEY || "").trim(); if (!v) return null; const k = /^[0-9a-f]{64}$/i.test(v) ? Buffer.from(v, "hex") : Buffer.from(v, "base64"); return k.length === 32 ? k : null; }
-function seal(key, plain) { const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", key, iv); const enc = Buffer.concat([c.update(plain), c.final()]); return `v1.${iv.toString("base64")}.${c.getAuthTag().toString("base64")}.${enc.toString("base64")}`; }
-function open(key, sealed) { const [v, iv, tag, enc] = String(sealed).split("."); if (v !== "v1") throw new Error("bad"); const d = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64")); d.setAuthTag(Buffer.from(tag, "base64")); return Buffer.concat([d.update(Buffer.from(enc, "base64")), d.final()]); }
+
+// ---- SR-05 N-3: staff encryption-key ring and rotation.
+//   HOWDI_STAFF_SECRET_KEY            the CURRENT key: seals every new MFA secret and hashes every new recovery code.
+//   HOWDI_STAFF_SECRET_KEY_PREVIOUS   optional comma-separated older keys: used only to OPEN existing data during a rotation.
+// Sealed values are "v2.<key id>.<iv>.<tag>.<ciphertext>" (key id = first 16 hex of SHA-256 of a label + the key, never the key).
+// Older "v1" values (no key id) are opened by trying the current key, then the previous keys (AES-GCM authenticates the key).
+// Anything opened with a previous key is re-sealed under the current key on use (and by scripts/staff-key-rotate.cjs).
+// Recovery codes are one-way: each row records the id of the key that hashed it; codes under a previous key stay usable while
+// that key is configured, and staff can regenerate theirs (session + current TOTP) so a previous key can be retired.
+// No usable key → staff MFA answers 503 STAFF_KEY_MISMATCH / STAFF_AUTH_NOT_CONFIGURED (fail closed; never a stack or key).
+class StaffKeyMismatch extends Error { constructor() { super("STAFF_KEY_MISMATCH"); this.code = "STAFF_KEY_MISMATCH"; } }
+const parseKey = (v) => { v = String(v || "").trim(); if (!v) return null; const k = /^[0-9a-f]{64}$/i.test(v) ? Buffer.from(v, "hex") : Buffer.from(v, "base64"); return k.length === 32 ? k : null; };
+const keyId = (key) => crypto.createHash("sha256").update("howdi-staff-key-id:" + key.toString("base64")).digest("hex").slice(0, 16);
+function keyRing(env = process.env) {
+  const current = parseKey(env.HOWDI_STAFF_SECRET_KEY); if (!current) return null;
+  const ring = { current, currentId: keyId(current), previous: [], ignored: 0 };
+  const seen = new Set([ring.currentId]);
+  for (const part of String(env.HOWDI_STAFF_SECRET_KEY_PREVIOUS || "").split(",").map((x) => x.trim()).filter(Boolean)) {
+    const k = parseKey(part); const id = k && keyId(k);
+    if (!k || seen.has(id)) { ring.ignored++; continue; }
+    seen.add(id); ring.previous.push({ key: k, id });
+  }
+  ring.all = [{ key: current, id: ring.currentId }, ...ring.previous];
+  return ring;
+}
+function sealRing(ring, plain) { const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", ring.current, iv); const enc = Buffer.concat([c.update(plain), c.final()]); return `v2.${ring.currentId}.${iv.toString("base64")}.${c.getAuthTag().toString("base64")}.${enc.toString("base64")}`; }
+function gcmOpen(key, iv, tag, enc) { const d = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64")); d.setAuthTag(Buffer.from(tag, "base64")); return Buffer.concat([d.update(Buffer.from(enc, "base64")), d.final()]); }
+// Returns { plain, keyId, current } or throws StaffKeyMismatch.
+function openRing(ring, sealed) {
+  const parts = String(sealed || "").split(".");
+  if (parts[0] === "v2" && parts.length === 5) {
+    const k = ring.all.find((x) => x.id === parts[1]); if (!k) throw new StaffKeyMismatch();
+    try { return { plain: gcmOpen(k.key, parts[2], parts[3], parts[4]), keyId: k.id, current: k.id === ring.currentId }; } catch { throw new StaffKeyMismatch(); }
+  }
+  if (parts[0] === "v1" && parts.length === 4) {
+    for (const k of ring.all) { try { return { plain: gcmOpen(k.key, parts[1], parts[2], parts[3]), keyId: k.id, current: false }; } catch { /* next key */ } }
+  }
+  throw new StaffKeyMismatch();
+}
+const sealedKeyId = (sealed) => { const p = String(sealed || "").split("."); return p[0] === "v2" && p.length === 5 ? p[1] : p[0] === "v1" ? "v1-unlabelled" : null; };
 const staffEnforced = (env = process.env) => String(env.HOWDI_ADMIN_REQUIRE_STAFF || "") === "1";
 const staffActor = (session) => `staff:${session.staff_code || "STF-UNKNOWN"}#${String(session.id || "").replace(/-/g, "").slice(0, 8)}`;
 
@@ -59,16 +96,18 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff_recovery_codes (id BIGSERIAL PRIMARY KEY, staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), code_hash VARCHAR(64) NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), used_at TIMESTAMPTZ)`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_staff_recovery_hash_uidx ON howdi_staff_recovery_codes(code_hash)`);
+    await pool.query(`ALTER TABLE howdi_staff_recovery_codes ADD COLUMN IF NOT EXISTS key_id VARCHAR(16)`); // SR-05 N-3 (NULL = before SR-05)
+    { const r = keyRing(env); if (r) console.log(`✅ SR-05 staff keys: current ${r.currentId}; previous: ${r.previous.length ? r.previous.map((x) => x.id).join(",") : "none usable"}; ignored ${r.ignored}`); }
     await require('./scripts/founder-recovery.cjs').ensure(pool);
     await authz.ensureSchema();
   }
   // Recovery codes: 8 per enrolment, 60 random bits each, stored only as HMAC(server key); single use; using one forces re-enrolment of the authenticator.
   const rcHash = (key, code) => crypto.createHmac("sha256", key).update(String(code).toLowerCase().replace(/[^a-z2-7]/g, "")).digest("hex");
-  async function issueRecoveryCodes(key, staffId) {
+  async function issueRecoveryCodes(ring, staffId) { const key = ring.current; // SR-05 N-3: always the current key; the row records its id
     await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [staffId]);
     const out = [];
     for (let i = 0; i < 8; i++) { const raw = b32(crypto.randomBytes(8)).toLowerCase().replace(/=/g, "").slice(0, 12); const code = raw.match(/.{4}/g).join("-"); out.push(code);
-      await pool.query(`INSERT INTO howdi_staff_recovery_codes(staff_id,code_hash) VALUES($1,$2)`, [staffId, rcHash(key, code)]); }
+      await pool.query(`INSERT INTO howdi_staff_recovery_codes(staff_id,code_hash,key_id) VALUES($1,$2,$3)`, [staffId, rcHash(key, code), ring.currentId]); }
     return out;
   }
   const audit = (req, actor, action, target, meta = {}) => pool.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
@@ -90,8 +129,26 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   const deny = (res, code = 401, msg = "Invalid credentials or code.", c = "STAFF_AUTH_FAILED") => sendJSON(res, code, { status: "error", code: c, message: msg });
   const loadStaff = async (id) => (await pool.query(`SELECT * FROM howdi_staff WHERE id=$1`, [id])).rows[0] || null;
 
+  // SR-05 N-3: open a sealed MFA secret with the key ring; re-seal under the current key when an older key was used.
+  async function openOrDeny(req, res, s, sealed, column = null) {
+    const ring = keyRing(env);
+    try {
+      const o = openRing(ring, sealed);
+      if (!o.current && column) {
+        await pool.query(`UPDATE howdi_staff SET ${column === "mfa_secret_enc" ? "mfa_secret_enc" : "mfa_pending_enc"}=$2,updated_at=NOW() WHERE id=$1 AND ${column === "mfa_secret_enc" ? "mfa_secret_enc" : "mfa_pending_enc"}=$3`, [s.id, sealRing(ring, o.plain), sealed]);
+        await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_SECRET_RESEALED", s.id, { from_key: o.keyId, to_key: ring.currentId });
+      }
+      return o.plain;
+    } catch (e) {
+      if (!(e instanceof StaffKeyMismatch)) throw e;
+      await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_KEY_MISMATCH", s.id, { sealed_key: sealedKeyId(sealed), current_key: ring.currentId });
+      deny(res, 503, "Staff sign-in cannot read this account's authenticator with the configured keys. Contact the HOWDI security owner.", "STAFF_KEY_MISMATCH");
+      return null;
+    }
+  }
+
   async function pub(req, res, route) {
-    const key = keyFromEnv(env); const body = await getBody(req);
+    const ring = keyRing(env); const key = ring && ring.current; const body = await getBody(req);
     if (route === "activate") {
       const token = clean(body.token, 200), pw = String(body.password || "");
       if (!strongPassword(pw)) return sendJSON(res, 400, { status: "error", code: "WEAK_PASSWORD", message: "Use at least 12 characters with upper and lower case letters, a number and a symbol." });
@@ -120,21 +177,21 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const s = await loadStaff(pend.staff_id); if (!s || s.status !== "active") return deny(res);
     if (route === "mfa/enroll") {
       const secret = crypto.randomBytes(20);
-      await pool.query(`UPDATE howdi_staff SET mfa_pending_enc=$2 WHERE id=$1`, [s.id, seal(key, secret)]);
+      await pool.query(`UPDATE howdi_staff SET mfa_pending_enc=$2 WHERE id=$1`, [s.id, sealRing(ring, secret)]);
       return sendJSON(res, 200, { status: "success", secret_base32: b32(secret), otpauth_uri: `otpauth://totp/HOWDI%20Admin:${encodeURIComponent(s.staff_code)}?secret=${b32(secret)}&issuer=HOWDI%20Admin&digits=6&period=30` });
     }
     if (route === "mfa/confirm") {
       if (!s.mfa_pending_enc) return deny(res);
-      const secret = open(key, s.mfa_pending_enc); const st = totpMatch(secret, body.code);
+      const secret = await openOrDeny(req, res, s, s.mfa_pending_enc); if (!secret) return; const st = totpMatch(secret, body.code);
       if (!st) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "enroll" }); return deny(res); }
       await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=mfa_pending_enc,mfa_pending_enc=NULL,mfa_enrolled_at=NOW(),mfa_last_step=$2 WHERE id=$1`, [s.id, st]);
       await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_ENROLLED", s.id);
-      const recovery_codes = await issueRecoveryCodes(key, s.id);
+      const recovery_codes = await issueRecoveryCodes(ring, s.id);
       return sendJSON(res, 200, { status: "success", ...(await mintSession(req, { ...s, mfa_enrolled_at: new Date() })), recovery_codes, recovery_note: "Shown once. Each works once; using one resets your authenticator." });
     }
     // mfa/verify — with `recovery_code` instead of `code`: consume it, drop the old authenticator, revoke live sessions, require re-enrolment
     if (route === "mfa/verify" && body.recovery_code) {
-      const used = (await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND code_hash=$2 AND used_at IS NULL RETURNING id`, [s.id, rcHash(key, clean(body.recovery_code, 40))])).rowCount;
+      const used = (await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND code_hash = ANY($2::text[]) AND used_at IS NULL RETURNING id`, [s.id, ring.all.map((k) => rcHash(k.key, clean(body.recovery_code, 40)))])).rowCount; // SR-05 N-3: any configured key
       if (!used) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "recovery" }); return deny(res); }
       await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
       await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,updated_at=NOW() WHERE id=$1`, [s.id]);
@@ -144,7 +201,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       return sendJSON(res, 200, { status: "mfa_required", step: "enroll", pending_token: await newPending(s.id, "enroll"), expires_in: PENDING_TTL_MS / 1000, note: "Recovery code accepted. Set up a new authenticator to continue." });
     }
     if (!s.mfa_secret_enc) return deny(res);
-    const st = totpMatch(open(key, s.mfa_secret_enc), body.code);
+    const totpSecret = await openOrDeny(req, res, s, s.mfa_secret_enc, "mfa_secret_enc"); if (!totpSecret) return;
+    const st = totpMatch(totpSecret, body.code);
     const advanced = st ? (await pool.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0; // a code (step) can be used once
     if (!st || !advanced) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "verify", replay: Boolean(st) }); return deny(res); }
     await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
@@ -163,6 +221,20 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   async function managed(req, res, pathname, session) {
     const m = req.method;
     if (m === "GET" && pathname === "/api/admin/staff/me") return sendJSON(res, 200, { status: "success", identity: session.auth_method === "staff" ? { type: "staff", staff_code: session.staff_code, role: session.staff_role, display_name: session.staff_name } : { type: "shared", warning: "Shared admin credential: not an individual identity." }, session_ref: String(session.id).slice(0, 8) });
+    // SR-05 N-3: regenerate my recovery codes (staff session + a fresh TOTP code); old codes are invalidated; new ones use the current key.
+    if (m === "POST" && pathname === "/api/admin/staff/me/recovery-codes") {
+      if (session.auth_method !== "staff" || !session.staff_id) return sendJSON(res, 403, { status: "error", code: "STAFF_ONLY", message: "Only an individual staff session can do this." });
+      const ring = keyRing(env); if (!ring) return deny(res, 503, "Staff sign-in is not configured on this server.", "STAFF_AUTH_NOT_CONFIGURED");
+      const b = await getBody(req); const s = await loadStaff(session.staff_id);
+      if (!s || s.status !== "active" || !s.mfa_secret_enc) return deny(res);
+      const secret = await openOrDeny(req, res, s, s.mfa_secret_enc, "mfa_secret_enc"); if (!secret) return;
+      const st = totpMatch(secret, b.code);
+      const advanced = st ? (await pool.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0;
+      if (!st || !advanced) { await audit(req, session, "STAFF_MFA_FAILED", s.id, { phase: "recovery_regenerate", replay: Boolean(st) }); return deny(res); }
+      const recovery_codes = await issueRecoveryCodes(ring, s.id);
+      await audit(req, session, "STAFF_RECOVERY_CODES_REGENERATED", s.id, { count: recovery_codes.length, key_id: ring.currentId });
+      return sendJSON(res, 200, { status: "success", recovery_codes, recovery_note: "Shown once. Your previous recovery codes no longer work." });
+    }
     if (m === "POST" && pathname === "/api/admin/staff/logout") { await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='logout' WHERE id=$1::uuid`, [session.id]); await audit(req, session, "STAFF_LOGOUT", session.staff_id); return sendJSON(res, 200, { status: "success" }); }
     if (m === "GET" && pathname === "/api/admin/authz/whoami") {
       if (session.auth_method !== "staff") return sendJSON(res, 200, { status: "success", identity: "shared", grants: [] });
@@ -346,4 +418,5 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
 
   return { routeGate, ensureSchema, handle, isPublic, staffEnforced: () => staffEnforced(env) };
 }
-module.exports = { createAdminStaff, staffActor, staffEnforced, totp, totpMatch, stepNow, b32, unb32, hashPassword, checkPassword, strongPassword, ROLES };
+module.exports = { createAdminStaff, staffActor, staffEnforced, totp, totpMatch, stepNow, b32, unb32, hashPassword, checkPassword, strongPassword, ROLES,
+  keyRing, keyId, sealRing, openRing, sealedKeyId, StaffKeyMismatch }; // SR-05 N-3 key ring (used by scripts/staff-key-rotate.cjs)

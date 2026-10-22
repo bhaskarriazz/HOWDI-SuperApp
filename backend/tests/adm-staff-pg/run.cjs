@@ -46,7 +46,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P1,code:'123456'}});t('verify step refused for an enrolment token',r.status===401,r.status);
     r=await api('POST','/api/admin/staff/mfa/enroll',{body:{pending_token:P1}});t('enrol returns a secret once',r.status===200&&/^[A-Z2-7]{32}$/.test(r.json.secret_base32)&&/^otpauth:/.test(r.json.otpauth_uri),r.text.slice(0,120));
     const SEC=r.json.secret_base32;
-    const st=(await pool.query(`SELECT mfa_pending_enc,mfa_secret_enc FROM howdi_staff WHERE id=$1`,[F.id])).rows[0];t('MFA secret stored encrypted (not the base32/raw secret)',/^v1\./.test(st.mfa_pending_enc)&&!st.mfa_pending_enc.includes(SEC));
+    const st=(await pool.query(`SELECT mfa_pending_enc,mfa_secret_enc FROM howdi_staff WHERE id=$1`,[F.id])).rows[0];t('MFA secret stored encrypted (not the base32/raw secret)',/^v2\.[0-9a-f]{16}\./.test(st.mfa_pending_enc)&&!st.mfa_pending_enc.includes(SEC)); // SR-05 N-3: key-labelled v2 format
     r=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:P1,code:'000000'}});t('wrong code at enrolment refused, no session',r.status===401&&!r.json.token,r.status);
     const c1=codeNow(SEC);r=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:P1,code:c1}});t('correct code confirms enrolment and issues the first session',r.status===200&&r.json.token&&r.json.staff.staff_code===F.code&&r.json.staff.mfa_enrolled===true,r.text.slice(0,200));
     const S1=r.json.token;

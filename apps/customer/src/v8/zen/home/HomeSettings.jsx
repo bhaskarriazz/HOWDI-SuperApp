@@ -114,14 +114,21 @@ export function G13({ back, go, say, ctx }) {
 // ---------------------------------------------------------------- G14 Saved
 export function G14({ back, ctx, say }) {
   const [tab, setTab] = useState("all"); const [tick, setTick] = useState(0);
-  const [st, setSt] = useState({ status: "loading", saved: [] });
+  const [st, setSt] = useState({ status: "loading", saved: [], products: [], unavailable: 0 });
   useEffect(() => {
-    if (!signedIn(ctx)) { setSt({ status: "guest", saved: [] }); return undefined; }
+    if (!signedIn(ctx)) { setSt({ status: "guest", saved: [], products: [], unavailable: 0 }); return undefined; }
     let live = true; setSt((s) => ({ ...s, status: "loading" }));
-    ctx.api("/api/connect/profile-content").then((d) => live && setSt({ status: "ready", saved: Array.isArray(d?.saved) ? d.saved : [] })).catch(() => live && setSt({ status: "error", saved: [] }));
+    // Posts come from Connect, products from the Shop wishlist (own list only). One failing does not hide the other.
+    Promise.allSettled([ctx.api("/api/connect/profile-content"), ctx.api("/api/shop/wishlist")]).then(([c, w]) => {
+      if (!live) return;
+      if (c.status === "rejected" && w.status === "rejected") { setSt({ status: "error", saved: [], products: [], unavailable: 0 }); return; }
+      setSt({ status: "ready", saved: c.status === "fulfilled" && Array.isArray(c.value?.saved) ? c.value.saved : [], products: w.status === "fulfilled" && Array.isArray(w.value?.items) ? w.value.items : [], unavailable: w.status === "fulfilled" ? Number(w.value?.unavailableCount) || 0 : 0 });
+    });
     return () => { live = false; };
   }, [ctx, tick]);
-  const shown = tab === "all" || tab === "posts" ? st.saved : [];
+  const removeProduct = async (id) => { try { await ctx.api(`/api/shop/wishlist/${encodeURIComponent(id)}`, { method: "DELETE" }); setTick((n) => n + 1); } catch { say("That didn't work. Try again."); } };
+  const posts = tab === "all" || tab === "posts" ? st.saved : []; const prods = tab === "all" || tab === "products" ? st.products : [];
+  const shown = [...prods, ...posts];
   return (
     <Page id="G14" bare>
       <Head title="Saved" onBack={back} />
@@ -134,8 +141,10 @@ export function G14({ back, ctx, say }) {
         {st.status === "loading" && <ZCard><Skel h={44} /></ZCard>}
         {st.status === "guest" && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see what you saved</b><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
         {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>Saved items didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
-        {st.status === "ready" && shown.length > 0 && <ZList>{shown.slice(0, 20).map((x, i) => <ZRow key={x.id ?? i} icon={ZI.doc} title={String(x.title || x.article_title || x.content || x.text || "Saved post").slice(0, 60)} sub={`Post${x.author_name ? ` · ${x.author_name}` : ""}`} chev onClick={() => ctx.openArea("connect")} />)}</ZList>}
-        {st.status === "ready" && !shown.length && <div className="zh-center"><div className="zh-ico-c">{ZI.flag}</div><h2>Nothing saved here yet</h2><p>{tab === "products" ? "Products you wishlist live in your account." : "Save posts, products and lessons to find them here."}</p>{tab === "products" && <ZBtn onClick={() => ctx.openAccount("wishlist")}>Open wishlist</ZBtn>}</div>}
+        {st.status === "ready" && prods.length > 0 && <ZList>{prods.slice(0, 50).map((x) => <ZRow key={"p" + x.id} icon={ZI.cart} title={String(x.name || "Product").slice(0, 60)} sub={`Product${x.price && x.price.current != null ? ` · ₹${x.price.current}` : ""}`} right={<ZLink onClick={() => removeProduct(x.id)}>Remove</ZLink>} />)}</ZList>}
+        {st.status === "ready" && st.unavailable > 0 && (tab === "all" || tab === "products") && <small style={{ color: "var(--z-muted)", fontSize: 13 }}>{st.unavailable} saved product{st.unavailable === 1 ? " is" : "s are"} no longer available.</small>}
+        {st.status === "ready" && posts.length > 0 && <ZList>{posts.slice(0, 20).map((x, i) => <ZRow key={x.id ?? i} icon={ZI.doc} title={String(x.title || x.article_title || x.content || x.text || "Saved post").slice(0, 60)} sub={`Post${x.author_name ? ` · ${x.author_name}` : ""}`} chev onClick={() => ctx.openArea("connect")} />)}</ZList>}
+        {st.status === "ready" && !shown.length && <div className="zh-center"><div className="zh-ico-c">{ZI.flag}</div><h2>Nothing saved here yet</h2><p>{tab === "products" ? "Tap the heart on a product in the Shop to keep it here." : "Save posts, products and lessons to find them here."}</p>{tab === "products" && <ZBtn onClick={() => ctx.openAccount("wishlist")}>Open wishlist</ZBtn>}</div>}
       </ZSection>
     </Page>
   );

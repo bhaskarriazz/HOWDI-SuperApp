@@ -38,10 +38,14 @@ function Discover({ id, title, back, ctx }) {
 const EVT001 = (p) => <Discover id="EVT001" title="Event discovery" {...p} />;
 
 // ------------------------------------------------------------ EVT003: your organisation's events (register / cancel)
+function Schedule({ space, ctx, code }) {
+  const [s] = useGet(`${E}/sessions?code=${code}`, space.code, { ctx });
+  return <Read st={s} what="the schedule">{(d) => d.rows.length ? <ZList>{d.rows.map((x) => <ZRow key={x.code} icon={ZI.calendar} title={x.title} sub={`${when(x.starts_at)} – ${when(x.ends_at)}${x.room ? " · " + x.room : ""}${x.host_note ? " · " + x.host_note : ""}`} />)}</ZList> : <Empty t="No schedule has been published for this event yet." />}</Read>;
+}
 function OrgEvents({ space, ctx }) {
-  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [sch, setSch] = useState(null);
   return <><Read st={s} retry={retry} what="events">{(d) => d.rows.length ? <ZList>{d.rows.map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)}${e.venue ? " · " + e.venue : ""} · ${e.going}${e.capacity ? "/" + e.capacity : ""} going${e.my_status ? " · you: " + st(e.my_status) : ""}`}
-    right={e.status !== "open" ? null : ["registered", "waitlisted", "checked_in"].includes(e.my_status) ? (e.my_status === "checked_in" ? null : <Link onClick={() => run(E + "/cancel", { code: e.code }, "Registration cancelled.")}>Cancel</Link>) : <Link onClick={() => run(E + "/register", { code: e.code }, "Registered. It's free.")}>Register</Link>} />)}</ZList> : <Empty t="No events yet." />}</Read>{note}</>;
+    right={<span><Link onClick={() => setSch(sch === e.code ? null : e.code)}>Schedule</Link>{e.status !== "open" ? null : ["registered", "waitlisted", "checked_in"].includes(e.my_status) ? (e.my_status === "checked_in" ? null : <Link onClick={() => run(E + "/cancel", { code: e.code }, "Registration cancelled.")}>Cancel</Link>) : <Link onClick={() => run(E + "/register", { code: e.code }, "Registered. It's free.")}>Register</Link>}</span>} />)}</ZList> : <Empty t="No events yet." />}</Read>{sch && <Schedule space={space} ctx={ctx} code={sch} />}{note}</>;
 }
 // ------------------------------------------------------------ EVT002: create
 function Create({ space, ctx }) {
@@ -78,23 +82,41 @@ function CheckBody({ space, ctx, code }) {
   return <><Read st={s} retry={retry} what="registrations">{(d) => { const rows = d.item.people.filter((p) => ["registered", "checked_in"].includes(p.status)); return rows.length ? <ZList>{rows.map((p, i) => <ZRow key={i} icon={ZI.users} title={p.person_handle || "A HOWDI member"} sub={p.status === "checked_in" ? `Checked in ${when(p.checked_in_at)}` : "Registered"} right={p.status === "registered" && p.person_handle ? <Link onClick={() => run(E + "/checkin", { code, handle: p.person_handle }, "Checked in.")}>Check in</Link> : null} />)}</ZList> : <Empty t="No one has registered yet." />; }}</Read>{note}</>;
 }
 // ------------------------------------------------------------ EVT007: organiser dashboard
+function Attendance({ space, ctx, code }) {
+  const [s] = useGet(`${E}/attendance?code=${code}`, space.code, { ctx });
+  return <Read st={s} what="attendance">{(d) => { const x = d.item; return <ZCard><b>{x.title}</b><p>Going {x.counts.registered + x.counts.checked_in} · Checked in {x.counts.checked_in} · Waitlist {x.counts.waitlisted} · Cancelled {x.counts.cancelled}{x.ended ? ` · Did not come ${x.counts.no_show}` : ""}</p>
+    <p>{x.attendance_rate != null ? `Attendance ${x.attendance_rate}%` : "Attendance is worked out after the event ends."} · {x.sessions} session{x.sessions === 1 ? "" : "s"} · Volunteers: signed up {x.volunteers.signed_up || 0}, attended {x.volunteers.attended || 0}</p></ZCard>; }}</Read>;
+}
 function Dash({ space, ctx }) {
-  const [s, retry] = useGet(E + "/report", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  const [s, retry] = useGet(E + "/report", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [att, setAtt] = useState(null);
   const NEXT = { draft: [["open", "Open registration"], ["cancelled", "Cancel"]], open: [["closed", "Close"], ["cancelled", "Cancel"]], closed: [["open", "Reopen"], ["cancelled", "Cancel"]], cancelled: [] };
   const ask = (code, to) => { if (to !== "cancelled") return run(E + "/status", { code, to }, "Updated."); const reason = window.prompt("Why is it cancelled? This is recorded."); if (reason) run(E + "/status", { code, to, reason }, "Event cancelled."); };
   return <><Read st={s} retry={retry} what="the events dashboard">{(d) => d.rows.length ? <ZList>{d.rows.map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)} · going ${e.registered} · checked in ${e.checked_in} · waitlist ${e.waitlisted} · invited ${e.invited}${e.capacity ? " · seats " + e.capacity : ""}`}
-    right={<span>{(NEXT[e.status] || []).map(([to, l]) => <Link key={to} onClick={() => ask(e.code, to)}>{l}</Link>)}</span>} />)}</ZList> : <Empty t="No events yet." />}</Read>{note}
+    right={<span><Link onClick={() => setAtt(att === e.code ? null : e.code)}>Attendance</Link>{(NEXT[e.status] || []).map(([to, l]) => <Link key={to} onClick={() => ask(e.code, to)}>{l}</Link>)}</span>} />)}</ZList> : <Empty t="No events yet." />}</Read>{att && <Attendance space={space} ctx={ctx} code={att} />}{note}
+    <Make title="Add a session to an event's schedule (inside the event's times)" ok="Session added. People with a place are told the schedule changed." done={retry} run={(v) => send(ctx, space.code, E + "/sessions/add", { code: v.c.trim().toUpperCase(), title: v.t.trim(), room: (v.r || "").trim() || undefined, starts_at: ist(v.s), ends_at: ist(v.e) })}
+      fields={[{ k: "c", label: "Event code", max: 10 }, { k: "t", label: "Session title", max: 120 }, { k: "r", label: "Room (optional)", max: 80, opt: true }, { k: "s", label: "Starts (India time)", type: "datetime-local" }, { k: "e", label: "Ends (India time)", type: "datetime-local" }]} />
     <Make title="Add a co-organiser (an active member)" ok="Co-organiser added." done={retry} run={(v) => send(ctx, space.code, E + "/organisers", { code: v.c.trim().toUpperCase(), handle: v.h.trim() })} fields={[{ k: "c", label: "Event code", max: 10 }, { k: "h", label: "Member @handle", max: 40, ph: "@name" }]} /></>;
 }
 
 // ------------------------------------------------------------ CIV006: board (posts and polls)
+function Comments({ space, ctx, code }) {
+  const [s, retry] = useGet(`${C}/comments?code=${code}`, space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  const rep = (c) => { const reason = window.prompt("What is wrong with this comment?"); if (reason) run(C + "/comments/report", { comment: c, reason }, "Reported. A moderator will look."); };
+  return <ZCard><Read st={s} retry={retry} what="comments">{(d) => d.rows.length ? <ZList>{d.rows.map((c) => <ZRow key={c.code} icon={ZI.users} title={c.body} sub={`${c.author_handle || "A member"} · ${when(c.created_at)}${c.status === "hidden" ? " · hidden" : ""}`} right={c.mine ? <Link onClick={() => run(C + "/comments/remove", { comment: c.code }, "Removed.")}>Remove</Link> : <Link onClick={() => rep(c.code)}>Report</Link>} />)}</ZList> : <Empty t="No comments yet." />}</Read>{note}
+    <Make title="Add a comment" ok="Comment added." done={retry} run={(v) => send(ctx, space.code, C + "/comments", { code, body: v.b.trim() })} fields={[{ k: "b", label: "Your comment", max: 500 }]} /></ZCard>;
+}
+function History({ space, ctx }) {
+  const [s] = useGet(C + "/history", space.code, { ctx });
+  return <Read st={s} what="your history">{(d) => { const x = d.item.totals; return <ZCard><p>Your posts {x.posts} · comments {x.comments} · poll votes {x.votes} · events attended {x.events_attended} · volunteer shifts attended {x.volunteer_attended}</p><p style={{ fontSize: 12, opacity: 0.7 }}>Only you can see this summary.</p></ZCard>; }}</Read>;
+}
 function Board({ space, ctx }) {
-  const [s, retry] = useGet(C + "/posts", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  const [s, retry] = useGet(C + "/posts", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [cm, setCm] = useState(null);
   const report = (code) => { const reason = window.prompt("What is wrong with this post?"); if (reason) run(C + "/posts/report", { code, reason }, "Reported. A moderator will look."); };
   return <><Read st={s} retry={retry} what="the board">{(d) => d.rows.length ? <ZList>{d.rows.map((p) => <ZRow key={p.code} icon={ZI.users} title={p.body} sub={`${p.author_handle || "A member"} · ${when(p.created_at)}${p.status === "hidden" ? " · hidden" : ""}${p.kind === "poll" ? (p.closed ? " · poll closed" : " · poll") : ""}`}
-    right={<span>{p.kind === "poll" && !p.closed && !p.my_vote && p.options.map((o) => <Link key={o.option} onClick={() => run(C + "/posts/vote", { code: p.code, option: o.option }, "Vote recorded.")}>{o.label}</Link>)}
+    right={<span><Link onClick={() => setCm(cm === p.code ? null : p.code)}>Comments</Link>{p.kind === "poll" && !p.closed && !p.my_vote && p.options.map((o) => <Link key={o.option} onClick={() => run(C + "/posts/vote", { code: p.code, option: o.option }, "Vote recorded.")}>{o.label}</Link>)}
       {p.mine ? <Link onClick={() => run(C + "/posts/remove", { code: p.code }, "Removed.")}>Remove</Link> : <Link onClick={() => report(p.code)}>Report</Link>}</span>} />)}</ZList> : <Empty t="Nothing posted yet." />}</Read>
-    {s.status === "ready" && s.data.rows.filter((p) => p.kind === "poll").map((p) => <ZCard key={p.code}><b>{p.body}</b>{p.options.map((o) => <p key={o.option}>{o.label}: {o.votes}{p.my_vote === o.option ? " (your vote)" : ""}</p>)}</ZCard>)}{note}
+    {s.status === "ready" && s.data.rows.filter((p) => p.kind === "poll").map((p) => <ZCard key={p.code}><b>{p.body}</b>{p.options.map((o) => <p key={o.option}>{o.label}: {o.votes}{p.my_vote === o.option ? " (your vote)" : ""}</p>)}</ZCard>)}{cm && <Comments space={space} ctx={ctx} code={cm} />}{note}
+    <ZSection title="Your participation"><History space={space} ctx={ctx} /></ZSection>
     <Make title="Post to the board" ok="Posted." done={retry} run={(v) => send(ctx, space.code, C + "/posts", { kind: "post", body: v.b.trim() })} fields={[{ k: "b", label: "What would you like to say?", max: 1000 }]} />
     <Make title="Start a poll (2 to 4 options)" ok="Poll started." done={retry} run={(v) => send(ctx, space.code, C + "/posts", { kind: "poll", body: v.q.trim(), options: [v.a, v.b, v.c, v.d].map((x) => (x || "").trim()).filter(Boolean) })}
       fields={[{ k: "q", label: "Question", max: 1000 }, { k: "a", label: "Option 1", max: 80 }, { k: "b", label: "Option 2", max: 80 }, { k: "c", label: "Option 3 (optional)", max: 80, opt: true }, { k: "d", label: "Option 4 (optional)", max: 80, opt: true }]} />
@@ -103,12 +125,12 @@ function Board({ space, ctx }) {
 // ------------------------------------------------------------ CIV007: volunteering
 function Volunteer({ space, ctx }) {
   const [s, retry] = useGet(C + "/volunteer", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [open, setOpen] = useState(null);
-  return <><Read st={s} retry={retry} what="volunteer opportunities">{(d) => d.rows.length ? <ZList>{d.rows.map((o) => <ZRow key={o.code} icon={ZI.users} title={`${o.title} (${o.code})`} sub={`${st(o.status)} · ${when(o.starts_at)} · ${o.signed_up}/${o.slots} volunteers${o.my_status ? " · you: " + human(o.my_status) : ""}`}
+  return <><Read st={s} retry={retry} what="volunteer opportunities">{(d) => d.rows.length ? <ZList>{d.rows.map((o) => <ZRow key={o.code} icon={ZI.users} title={`${o.title} (${o.code})`} sub={`${st(o.status)} · ${when(o.starts_at)}${o.event ? " · for " + o.event : ""} · ${o.signed_up}/${o.slots} volunteers${o.my_status ? " · you: " + human(o.my_status) : ""}`}
     right={<span>{o.status === "open" && (o.my_status === "signed_up" ? <Link onClick={() => run(C + "/volunteer/withdraw", { code: o.code }, "You withdrew.")}>Withdraw</Link> : <Link onClick={() => run(C + "/volunteer/signup", { code: o.code }, "You're signed up.")}>Sign up</Link>)}
       <Link onClick={() => setOpen(open === o.code ? null : o.code)}>Volunteers</Link>{o.status === "open" && <Link onClick={() => run(C + "/volunteer/status", { code: o.code, to: "closed" }, "Closed.")}>Close</Link>}</span>} />)}</ZList> : <Empty t="No volunteer opportunities yet." />}</Read>
     {open && <Signups space={space} ctx={ctx} code={open} />}{note}
-    <Make title="Create a volunteer opportunity" ok="Opportunity created." done={retry} run={(v) => send(ctx, space.code, C + "/volunteer", { title: v.t.trim(), details: (v.d || "").trim() || undefined, starts_at: ist(v.s), ends_at: ist(v.e), slots: Number(v.n) })}
-      fields={[{ k: "t", label: "Title", max: 120 }, { k: "d", label: "Details (optional)", max: 1000, opt: true }, { k: "s", label: "Starts (India time)", type: "datetime-local" }, { k: "e", label: "Ends (India time)", type: "datetime-local" }, { k: "n", label: "Volunteers needed", type: "number" }]} />
+    <Make title="Create a volunteer opportunity" ok="Opportunity created." done={retry} run={(v) => send(ctx, space.code, C + "/volunteer", { title: v.t.trim(), details: (v.d || "").trim() || undefined, starts_at: ist(v.s), ends_at: ist(v.e), slots: Number(v.n), event: (v.ev || "").trim().toUpperCase() || undefined })}
+      fields={[{ k: "ev", label: "Event code (optional, for an event you organise)", max: 10, opt: true }, { k: "t", label: "Title", max: 120 }, { k: "d", label: "Details (optional)", max: 1000, opt: true }, { k: "s", label: "Starts (India time)", type: "datetime-local" }, { k: "e", label: "Ends (India time)", type: "datetime-local" }, { k: "n", label: "Volunteers needed", type: "number" }]} />
     <ZNote kind="info"><span>Volunteering is unpaid and no rewards or hours are recorded. Only roles that run community activities can create opportunities or mark attendance.</span></ZNote></>;
 }
 function Signups({ space, ctx, code }) {
@@ -117,8 +139,10 @@ function Signups({ space, ctx, code }) {
 }
 // ------------------------------------------------------------ CIV010: moderation
 function Moderate({ space, ctx }) {
-  const [s, retry] = useGet(C + "/reports", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
-  return <><Read st={s} retry={retry} what="moderation">{(d) => d.rows.length ? <ZList>{d.rows.map((r) => <ZRow key={r.id} icon={ZI.alert} title={r.body} sub={`Reported: ${r.reason} · by ${r.author_handle || "a member"} · ${when(r.created_at)}`}
+  const [s, retry] = useGet(C + "/reports", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [cr, retry2] = useGet(C + "/comments/reports", space.code, { ctx });
+  return <><ZSection title="Reported comments"><Read st={cr} retry={retry2} what="reported comments">{(d) => d.rows.length ? <ZList>{d.rows.map((r) => <ZRow key={r.id} icon={ZI.alert} title={r.body} sub={`Reported: ${r.reason} · ${when(r.created_at)}`}
+    right={<span>{[["hide", "Hide"], ["remove", "Remove"], ["dismiss", "Dismiss"]].map(([dd, l]) => <Link key={dd} onClick={async () => { await run(C + "/comments/decide", { id: r.id, decision: dd }, "Done."); retry2(); }}>{l}</Link>)}</span>} />)}</ZList> : <Empty t="No comment reports waiting." />}</Read></ZSection>
+    <ZSection title="Reported posts"></ZSection><Read st={s} retry={retry} what="moderation">{(d) => d.rows.length ? <ZList>{d.rows.map((r) => <ZRow key={r.id} icon={ZI.alert} title={r.body} sub={`Reported: ${r.reason} · by ${r.author_handle || "a member"} · ${when(r.created_at)}`}
     right={<span><Link onClick={() => run(C + "/reports/decide", { id: r.id, decision: "hide" }, "Post hidden.")}>Hide</Link><Link onClick={() => run(C + "/reports/decide", { id: r.id, decision: "remove" }, "Post removed.")}>Remove</Link><Link onClick={() => run(C + "/reports/decide", { id: r.id, decision: "dismiss" }, "Report dismissed.")}>Dismiss</Link></span>} />)}</ZList> : <Empty t="No reports waiting." />}</Read>{note}
     <ZNote kind="shield"><span>Every decision is recorded in the audit trail. You can't decide a report you made yourself. Hidden posts can be restored.</span></ZNote></>;
 }

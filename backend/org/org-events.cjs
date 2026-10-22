@@ -214,6 +214,64 @@ async function mine(db, userId) {
   return db.asUser(userId, async (q) => (await q.query(`SELECT e.public_code AS code, e.title, e.starts_at, e.ends_at, e.venue, e.status AS event_status, r.status, t.display_name AS organisation
     FROM ${T}event_registrations r JOIN ${T}events e ON e.id = r.event_id JOIN ${T}tenants t ON t.id = r.tenant_id WHERE r.user_id = $1 ORDER BY e.starts_at DESC LIMIT 100`, [String(userId)])).rows);
 }
-const GET = { list: 'listEvents', detail: 'eventDetail', registrations: 'registrations', report: 'eventsReport' };
-const POST = { create: 'createEvent', update: 'updateEvent', status: 'setStatus', organisers: 'addOrganiser', invite: 'invite', checkin: 'checkIn', register: 'registerMember', cancel: 'cancelMember' };
-module.exports = { createEvent, updateEvent, setStatus, addOrganiser, invite, registrations, checkIn, listEvents, eventDetail, registerMember, cancelMember, eventsReport, lookup, registerByCode, cancelByCode, respondInvite, mine, newCode, GET, POST };
+
+// ---- sessions (the schedule inside an event). Organisers add and remove them; everyone who can see the event reads them. A change tells people who hold a place.
+const SC = /^SES-[A-Z2-7]{6}$/;
+async function listSessions(db, ctx, input) {
+  need(ctx, 'events.view', 'events.manage');
+  return db.asTenant(ctx, async (q) => {
+    const e = await load(q, ctx, input.code); if (e.status === 'draft' && !(await organiser(q, ctx, e))) throw new OrgError(404, 'NOT_FOUND', 'No event with that code.');
+    return (await q.query(`SELECT public_code AS code, title, room, host_note, starts_at, ends_at FROM ${T}event_sessions WHERE event_id = $1 AND status = 'active' ORDER BY starts_at, id LIMIT 200`, [e.id])).rows;
+  });
+}
+async function addSession(db, ctx, input) {
+  const title = text(input.title, 'the session title', 3, 120), room = input.room ? text(input.room, 'the room', 1, 80) : '', host = input.host_note ? text(input.host_note, 'the host note', 1, 160) : '';
+  const starts = when(input.starts_at, 'the start'), ends = when(input.ends_at, 'the end'); if (Date.parse(ends) <= Date.parse(starts)) throw new OrgError(400, 'INVALID_INPUT', 'The session must end after it starts.');
+  let notes = [];
+  const res = await db.asTenant(ctx, async (q) => {
+    const e = await load(q, ctx, input.code, true); await run(q, ctx, e); if (['cancelled'].includes(e.status)) throw new OrgError(409, 'BAD_TRANSITION', 'A cancelled event cannot be changed.');
+    if (Date.parse(starts) < e.starts_at.getTime() || Date.parse(ends) > e.ends_at.getTime()) throw new OrgError(400, 'OUTSIDE_EVENT', 'A session must fall within the event\'s start and end.');
+    if ((await q.query(`SELECT count(*)::int n FROM ${T}event_sessions WHERE event_id = $1 AND status = 'active'`, [e.id])).rows[0].n >= 100) throw new OrgError(409, 'LIMIT', 'An event can have up to 100 sessions.');
+    for (let k = 0; k < 5; k++) {
+      const c = newCode('SES');
+      try {
+        await q.query(`INSERT INTO ${T}event_sessions (tenant_id, event_id, public_code, title, room, host_note, starts_at, ends_at, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [ctx.tenantId, e.id, c, title, room, host, starts, ends, String(ctx.userId)]);
+        await audit(q, ctx, 'event.session_added', e.public_code, { session: c });
+        if (e.status === 'open') notes = await holders(q, e, 'Schedule updated: ');
+        return { code: c, event: e.public_code, title, starts_at: starts, ends_at: ends };
+      } catch (er) { if (er.code !== '23505') throw er; }
+    }
+    throw new OrgError(500, 'CODE_FAILED', 'Try again.');
+  });
+  await NT.emit(notes); return res;
+}
+async function removeSession(db, ctx, input) {
+  const c = String(input.session || '').trim().toUpperCase(); if (!SC.test(c)) throw new OrgError(400, 'INVALID_INPUT', 'Check the session code.');
+  let notes = [];
+  const res = await db.asTenant(ctx, async (q) => {
+    const e = await load(q, ctx, input.code, true); await run(q, ctx, e);
+    const r = await q.query(`UPDATE ${T}event_sessions SET status='removed' WHERE event_id=$1 AND public_code=$2 AND status='active'`, [e.id, c]); if (!r.rowCount) throw new OrgError(404, 'NOT_FOUND', 'No such session in this event.');
+    await audit(q, ctx, 'event.session_removed', e.public_code, { session: c }); if (e.status === 'open') notes = await holders(q, e, 'Schedule updated: '); return { code: e.public_code, session: c, removed: true };
+  });
+  await NT.emit(notes); return res;
+}
+const holders = async (q, e, prefix) => (await q.query(`SELECT user_id FROM ${T}event_registrations WHERE event_id = $1 AND status IN ('registered','waitlisted','checked_in')`, [e.id])).rows
+  .map((r) => ({ userId: r.user_id, kind: 'EVENT_CHANGED', title: `${prefix}${String(e.title).slice(0, 80)}`, body: 'The programme changed. Open the event to check.', route: `/events/${e.public_code}` }));
+// ---- attendance report for ONE event: who came, who did not, volunteers, sessions. Counts and the organiser's own list only.
+async function attendance(db, ctx, input) {
+  return db.asTenant(ctx, async (q) => {
+    const e = await load(q, ctx, input.code); await run(q, ctx, e);
+    const rows = (await q.query(`SELECT user_id, status, checked_in_at FROM ${T}event_registrations WHERE event_id = $1 ORDER BY id LIMIT 5000`, [e.id])).rows;
+    const n = (s) => rows.filter((r) => r.status === s).length; const over = e.ends_at.getTime() < Date.now();
+    const vol = (await q.query(`SELECT s.status, count(*)::int n FROM ${T}volunteer_signups s JOIN ${T}volunteer_opportunities o ON o.id = s.opportunity_id WHERE o.event_id = $1 GROUP BY s.status`, [e.id])).rows;
+    const sessions = (await q.query(`SELECT count(*)::int n FROM ${T}event_sessions WHERE event_id = $1 AND status = 'active'`, [e.id])).rows[0].n;
+    const expected = n('registered') + n('checked_in');
+    return { code: e.public_code, title: e.title, status: e.status, ended: over, capacity: e.capacity, sessions,
+      counts: { invited: n('invited'), registered: n('registered'), checked_in: n('checked_in'), waitlisted: n('waitlisted'), cancelled: n('cancelled'), declined: n('declined'), no_show: over ? n('registered') : null },
+      attendance_rate: over && expected ? Math.round((n('checked_in') / expected) * 100) : null, volunteers: Object.fromEntries(vol.map((v) => [v.status, v.n])),
+      checked_in: rows.filter((r) => r.status === 'checked_in').map((r) => ({ person_user_id: r.user_id, at: r.checked_in_at })) };
+  });
+}
+const GET = { list: 'listEvents', detail: 'eventDetail', registrations: 'registrations', report: 'eventsReport', sessions: 'listSessions', attendance: 'attendance' };
+const POST = { create: 'createEvent', update: 'updateEvent', status: 'setStatus', organisers: 'addOrganiser', invite: 'invite', checkin: 'checkIn', register: 'registerMember', cancel: 'cancelMember', 'sessions/add': 'addSession', 'sessions/remove': 'removeSession' };
+module.exports = { listSessions, addSession, removeSession, attendance, createEvent, updateEvent, setStatus, addOrganiser, invite, registrations, checkIn, listEvents, eventDetail, registerMember, cancelMember, eventsReport, lookup, registerByCode, cancelByCode, respondInvite, mine, newCode, GET, POST };

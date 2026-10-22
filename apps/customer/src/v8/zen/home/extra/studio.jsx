@@ -8,20 +8,20 @@ import { Page, Head, signedIn } from "../homeShared.jsx";
 const S = "/api/v8/studio";
 const msg = (e) => (e && e.message) || "That didn't work. Please try again.";
 const Foot = () => <p className="zv-foot" style={{ textAlign: "center", fontSize: 12, opacity: 0.7 }}>Zen V2 proposal awaiting final visual acceptance.</p>;
-const Gate = ({ ctx, what, children }) => !signedIn(ctx) ? <ZCard><p>Sign in to {what}.</p><ZBtn onClick={() => ctx.requireLogin()}>Sign in</ZBtn></ZCard> : children;
+export const Gate = ({ ctx, what, children }) => !signedIn(ctx) ? <ZCard><p>Sign in to {what}.</p><ZBtn onClick={() => ctx.requireLogin()}>Sign in</ZBtn></ZCard> : children;
 const Shell = ({ id, title, back, ctx, what, children }) => <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>Proposal</ZPill>} /><Gate ctx={ctx} what={what}>{children}</Gate><Foot /></Page>;
-function useLoad(ctx, path, pick) {
+export function useLoad(ctx, path, pick) {
   const [d, setD] = useState(null); const [err, setErr] = useState("");
   const load = async () => { setErr(""); try { setD(pick(await ctx.api(path))); } catch (e) { setErr(msg(e)); } };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return [d, err, load];
 }
-function useAct(ctx, load) {
+export function useAct(ctx, load) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState("");
   const act = async (path, method, body, done) => { setBusy(true); setErr(""); setOk(""); try { const r = await ctx.api(path, { method, body }); setOk(done || ""); await load(); setBusy(false); return r; } catch (e) { setErr(msg(e)); setBusy(false); return null; } };
   return { busy, err, ok, act, note: <>{err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}{ok && <ZNote kind="info"><span>{ok}</span></ZNote>}</> };
 }
-const Wait = ({ d, err }) => err && !d ? <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote> : <ZCard><p>Loading…</p></ZCard>;
+export const Wait = ({ d, err }) => err && !d ? <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote> : <ZCard><p>Loading…</p></ZCard>;
 const dateOf = (s) => (s ? String(s).slice(0, 10) : "");
 
 // ---------- SHP013

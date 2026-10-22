@@ -21530,6 +21530,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // Notification preferences are honoured before any Learn / organisation notice is written (notify-gate.cjs); organisation updates reach people through the same service.
     const gatedNotify = require("./notify-gate.cjs").createNotifyGate({ pool, notify: v8CustomerSupport.notify });
     require("./org/org-notify.cjs").setNotifier(gatedNotify);
+    const sportsV8 = require("./sports-v8.cjs").createSports({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
     const studioV8 = require("./studio-v8.cjs").createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
     const learnV8 = require("./learn-v8.cjs").createLearnV8({
       pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: gatedNotify,
@@ -21681,6 +21682,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (adminSupportAccessInst && await adminSupportAccessInst.handleCustomer(req, res, url)) return;
             if (await sparkGateway.handle(req, res, url)) return;
             if (await studioV8.handle(req, res, url)) return;
+            if (await sportsV8.handle(req, res, url)) return;
             if (await customerBridgeInst.handle(req, res, url)) return;
             if (await customerSafetyInst.handle(req, res, url)) return;
             if (await activeDaysInst.handle(req, res, url)) return;
@@ -57525,6 +57527,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await connectHomeK5A.ensureSchema();
         await sparkGateway.ensureSchema();
         await studioV8.ensureSchema();
+        await sportsV8.ensureSchema();
         await ensureRidesV8PreviewSchema();
         await ensureWorksV8PreviewSchema();
         await ensureV8CustomerPreviewSchema();

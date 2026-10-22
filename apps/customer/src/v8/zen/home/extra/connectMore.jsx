@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ZI, ZCard, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn } from "../homeShared.jsx";
 import { CONNECT_EVENTS } from "./connectEvents.jsx";
+import { SPORTS_SCREENS } from "./sports.jsx";
 
 const G = {
   CON: [
@@ -95,7 +96,7 @@ const G = {
 ]
 };
 const TITLE = {"CON": "Connections", "EVT": "Events", "SPT": "Sports", "SPD": "Sports desk", "CIV": "Community", "FAM": "Family", "LIF": "Account and life moments"};
-const WHY = {CON: "", EVT: "Events aren't available in the app yet. No events, tickets, passes, invitations, stalls or payouts exist, and no money moves in HOWDI.", SPT: "Sports isn't available in the app yet. No matches, scores, teams, venues, bookings or tickets exist, and nothing is booked or paid.", SPD: "Sports operations aren't available in the app yet. No tournaments, fixtures, registrations, venue bookings or verifications exist, and nothing is paid or published.", CIV: "This community tool isn't available in the app yet. No polls, volunteer posts, public events or emergency listings exist, and nothing is posted or moderated here.", FAM: "Family accounts aren't available in the app yet. No child profiles or guardian links are created, and no children's information is collected or shown.", LIF: "This account and life-moment step isn't available in the app yet. Nothing about your account, content or contacts is changed, deactivated, deleted or memorialised here."};
+const WHY = {CON: "", EVT: "Events aren't available in the app yet. No events, tickets, passes, invitations, stalls or payouts exist, and no money moves in HOWDI.", SPT: "This part of Sports isn't available yet — live scores, live scoring, fan clubs and match tickets have no data source or approved contract. Nothing is sold, booked or paid.", SPD: "This sports operations tool isn't available yet — platform-wide operations and venue or academy verification need an approved admin contract. Nothing is paid or published.", CIV: "This community tool isn't available in the app yet. No polls, volunteer posts, public events or emergency listings exist, and nothing is posted or moderated here.", FAM: "Family accounts aren't available in the app yet. No child profiles or guardian links are created, and no children's information is collected or shown.", LIF: "This account and life-moment step isn't available in the app yet. Nothing about your account, content or contacts is changed, deactivated, deleted or memorialised here."};
 const Foot = () => <p className="zv-foot" style={{ textAlign: "center", fontSize: 12, opacity: 0.7 }}>New Zen V2 proposal — awaiting final visual acceptance.</p>;
 
 const pend = (id, title, why) => function P({ back, ctx }) {
@@ -140,13 +141,13 @@ export function CON011({ back, ctx }) {
 
 export const SCREENS = { CON011 };
 for (const [grp, list] of Object.entries(G)) for (const [id, t] of list) if (!SCREENS[id]) SCREENS[id] = pend(id, t, WHY[grp]);
-Object.assign(SCREENS, CONNECT_EVENTS); // EVT001–003/005–007 and CIV006/007/010 are live (org-events.cjs, org-community.cjs)
+Object.assign(SCREENS, CONNECT_EVENTS, SPORTS_SCREENS); // EVT001–003/005–007 and CIV006/007/010 are live (org-events.cjs, org-community.cjs)
 
 export function CNX00({ back, go }) {
   return <Page id="CNX00" bare><Head title="More Connect screens" onBack={back} pill={<ZPill>Proposal</ZPill>} />
     <ZNote kind="info"><span>New Zen V2 proposals, awaiting final visual acceptance. Follow management is live; the rest say plainly that they aren't available yet.</span></ZNote>
     <ZList><ZRow icon={ZI.doc} title="More screens" sub="Welcome, system states, Spark assistants, Shop, Teach, Move" chev onClick={() => go("CNX01")} /></ZList>
-    {Object.entries(G).map(([grp, list]) => <ZSection key={grp} title={TITLE[grp]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.users} title={t} sub={id === "CON011" || id in CONNECT_EVENTS ? "Live" : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
+    {Object.entries(G).map(([grp, list]) => <ZSection key={grp} title={TITLE[grp]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.users} title={t} sub={id === "CON011" || id in CONNECT_EVENTS || id in SPORTS_SCREENS ? "Live" : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
   </Page>;
 }
 SCREENS.CNX00 = CNX00;

@@ -1,6 +1,6 @@
 'use strict';
 // Events (free registration, organisers, check-in), community board (posts, polls, reports, moderation) and volunteering (0020): permissions, isolation, capacity, audit.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0020';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0020,0025';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');

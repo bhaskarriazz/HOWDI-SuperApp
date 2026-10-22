@@ -6,6 +6,12 @@
 //   ORG011  Permission matrix        (Atlas ORG-011)  GET /api/v8/org/roles            roles x capabilities, read-only
 //   ORG017  Audit activity           (Atlas ORG-017)  GET /api/v8/org/audit            audit.view; tamper-evident chain status
 //   OAD006  Organisation audit       (Atlas OAD-006)  same data, administration framing
+//   ORG006  Branch setup             (Atlas ORG-006)  no branch records exist yet: honest pending state
+//   ORG007  Department setup         (Atlas ORG-007)  no department records exist yet: honest pending state
+//   ORG008  Team invitations         (Atlas ORG-008)  GET /api/v8/org/members  invited people; sending invitations is not available yet
+//   OAD004  Billing & plan           (Atlas OAD-004)  no billing records; nothing is charged or activated
+//   OAD005  Org reports              (Atlas OAD-005)  counts computed from members and the audit chain
+//   OAD008  Org settings             (Atlas OAD-008)  read-only: name, kind, your role
 // ORG-012 Workspace switch is G24 (clear match). Every call carries X-HOWDI-Space as a selector only; the server re-checks membership,
 // role and capability. Nothing here changes data, and nothing is shown that the server did not return.
 import { useEffect, useRef, useState } from "react";
@@ -92,6 +98,8 @@ function Members({ space, ctx, go }) {
       <button type="button" className="zk-row" onClick={() => go("ORG011", { space: space.code })}><span className="zk-ric tile">{ZI.shield}</span><span className="zk-rt"><b>Permission matrix</b><small>What each role can do</small></span><span className="zk-rch">{ZI.chev}</span></button>
       <button type="button" className="zk-row" onClick={() => go("ORG017", { space: space.code })}><span className="zk-ric tile">{ZI.doc}</span><span className="zk-rt"><b>Audit activity</b><small>Who changed what</small></span><span className="zk-rch">{ZI.chev}</span></button>
     </div>
+    <div className="zk-card zk-list">{[["ORG008", "Team invitations", "Who has been invited", ZI.users], ["ORG006", "Branch setup", "Branches", ZI.store], ["ORG007", "Department setup", "Departments", ZI.users], ["OAD005", "Org reports", "Counts from your member list", ZI.doc], ["OAD004", "Billing & plan", "Plan and billing", ZI.wallet], ["OAD008", "Org settings", "Name, type and your role", ZI.shield]].map(([id, t, sub, ic]) => (
+      <button key={id} type="button" className="zk-row" onClick={() => go(id, { space: space.code })}><span className="zk-ric tile">{ic}</span><span className="zk-rt"><b>{t}</b><small>{sub}</small></span><span className="zk-rch">{ZI.chev}</span></button>))}</div>
     <ZNote kind="info"><span>Inviting people and changing roles isn't available in the app yet.</span></ZNote>
   </>;
 }
@@ -161,4 +169,67 @@ export function OAD006({ back, ctx, params }) {
   return <Frame id="OAD006" title="Organisation audit" ctx={ctx} params={params} back={back}>{(space) => <AuditList space={space} ctx={ctx} />}</Frame>;
 }
 
-export const SCREENS = { OAD002, ORG009, ORG010, ORG011, ORG017, OAD006 };
+// A setup area whose records don't exist on the server yet: says so, shows what the organisation is, invents nothing.
+function Pending({ space, title, why, children }) {
+  return <>
+    <ZCard><div className="zk-rt"><b>{title}</b><small>{space.name}</small></div></ZCard>
+    <ZNote kind="info" icon={ZI.alert}><span>{why}</span></ZNote>{children}
+  </>;
+}
+const KIND = { store: "Store", school: "School", college: "College", startup: "Startup", other: "Organisation" };
+const Pend = (id, title, why) => function P({ back, ctx, params }) {
+  return <Frame id={id} title={title} ctx={ctx} params={params} back={back}>{(space) => <Pending space={space} title={title} why={why} />}</Frame>;
+};
+export const ORG006 = Pend("ORG006", "Branch setup", "Branches can't be set up in the app yet. When they can, they'll be listed and managed here. Nothing has been created for this organisation.");
+export const ORG007 = Pend("ORG007", "Department setup", "Departments can't be set up in the app yet. Nothing has been created for this organisation.");
+export const OAD004 = Pend("OAD004", "Billing & plan", "Plans and billing aren't switched on. Nothing is charged, and no plan is active on this organisation through the app.");
+
+export function ORG008({ back, ctx, params }) {
+  return <Frame id="ORG008" title="Team invitations" ctx={ctx} params={params} back={back}>{(space) => <Invites space={space} ctx={ctx} />}</Frame>;
+}
+function Invites({ space, ctx }) {
+  const [st, retry] = useGet("/api/v8/org/members", space.code, { ctx });
+  return <Read st={st} retry={retry} what="invitations">{(d) => {
+    const inv = (d.members || []).filter((m) => m.status === "invited");
+    return <>
+      {inv.length ? <ZSection title={`Invited · ${inv.length}`}><MemberRows members={inv} /></ZSection> : <ZCard><p>No invitations are waiting.</p></ZCard>}
+      <ZNote kind="info"><span>Sending, resending or cancelling invitations isn't available in the app yet.</span></ZNote>
+    </>;
+  }}</Read>;
+}
+
+export function OAD005({ back, ctx, params }) {
+  return <Frame id="OAD005" title="Org reports" ctx={ctx} params={params} back={back}>{(space) => <Reports space={space} ctx={ctx} />}</Frame>;
+}
+function Reports({ space, ctx }) {
+  const [m, retryM] = useGet("/api/v8/org/members", space.code, { ctx });
+  const [a] = useGet("/api/v8/org/audit?limit=1", space.code, { ctx });
+  return <Read st={m} retry={retryM} what="reports">{(d) => {
+    const ms = d.members || []; const n = (f) => ms.filter(f).length; const roles = {};
+    for (const x of ms) { const k = x.role_label || human(x.role); roles[k] = (roles[k] || 0) + 1; }
+    return <>
+      <div className="zk-card zk-list" data-testid="org-report">
+        <div className="zk-row"><span className="zk-rt"><b>{n((x) => x.status === "active")}</b><small>Active members</small></span></div>
+        <div className="zk-row"><span className="zk-rt"><b>{n((x) => x.status === "invited")}</b><small>Invited, not yet active</small></span></div>
+        <div className="zk-row"><span className="zk-rt"><b>{n((x) => x.status === "suspended")}</b><small>Paused</small></span></div>
+        {a.status === "ready" && <div className="zk-row"><span className="zk-rt"><b>{a.data.chain.count}</b><small>Recorded changes</small></span></div>}
+      </div>
+      <ZSection title="By role"><div className="zk-card zk-list">{Object.entries(roles).map(([r, c]) => <div key={r} className="zk-row"><span className="zk-rt"><b>{r}</b></span><ZPill>{c}</ZPill></div>)}</div></ZSection>
+      <ZNote kind="info"><span>Counts come from your organisation's member list. Sales, attendance and other business reports aren't available yet.</span></ZNote>
+    </>;
+  }}</Read>;
+}
+
+export function OAD008({ back, ctx, params }) {
+  return <Frame id="OAD008" title="Org settings" ctx={ctx} params={params} back={back}>{(space) => <>
+    <div className="zk-card zk-list" data-testid="org-settings">
+      <div className="zk-row"><span className="zk-rt"><b>{space.name}</b><small>Organisation name</small></span></div>
+      <div className="zk-row"><span className="zk-rt"><b>{KIND[space.kind] || human(space.kind)}</b><small>Type</small></span></div>
+      <div className="zk-row"><span className="zk-rt"><b>{space.code}</b><small>Organisation code</small></span></div>
+      <div className="zk-row"><span className="zk-rt"><b>{space.role_label || human(space.role)}</b><small>Your role</small></span></div>
+    </div>
+    <ZNote kind="info"><span>Editing organisation details isn't available in the app yet. Ask HOWDI support to change the name or type.</span></ZNote>
+  </>}</Frame>;
+}
+
+export const SCREENS = { OAD002, ORG009, ORG010, ORG011, ORG017, OAD006, ORG006, ORG007, ORG008, OAD004, OAD005, OAD008 };

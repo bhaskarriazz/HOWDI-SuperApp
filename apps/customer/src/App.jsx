@@ -69,6 +69,7 @@ import HowdiNotificationCenter from "./components/HowdiNotificationCenter";
 import ClassroomWaitText from "./v8/lifecycle/ClassroomWaitText.jsx";
 import LearnStatus from "./v8/lifecycle/LearnStatus.jsx";
 import { wrapLearningFetch } from "./v8/lifecycle/learnReads.js";
+import { istDayKey } from "./istDay.mjs";
 import { normalizeAll as normalizeHowdiNotifications, unreadCount as howdiUnreadCount, markLocal as markHowdiNotificationsLocal } from "./components/howdiNotifications";
 import {
   recordTasteEvent,
@@ -13141,10 +13142,10 @@ const removeNotification = async (notificationId) => {
   };
   useEffect(()=>{if(currentUser)loadHowdiNotifications();else{setHowdiNcItems([]);setHowdiNcLoaded(false);}},[currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
   // X26 "Your week": tell the server a signed-in person opened HOWDI today (approved minimal contract). The server decides the day (IST) and
-  // ignores the body; one fire-and-forget call per tab per local day, silent on any failure (feature off / offline → X26 keeps its on-device count).
+  // ignores the body; one fire-and-forget call per tab per IST day (same boundary as the server, not the device's date), silent on any failure (feature off / offline → X26 keeps its on-device count).
   useEffect(()=>{
     if(!currentUser)return undefined;
-    const send=()=>{try{const k=`howdiActiveDay:${new Date().toDateString()}`;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");fetch(`${SHOP_API_BASE}/api/v8/me/active-day`,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",...customerSessionHeaders()},body:"{}"}).catch(()=>{});}catch{}};
+    const send=()=>{try{const k=`howdiActiveDay:${istDayKey()}`;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");fetch(`${SHOP_API_BASE}/api/v8/me/active-day`,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",...customerSessionHeaders()},body:"{}"}).catch(()=>{});}catch{}};
     send();const onVis=()=>{if(document.visibilityState==="visible")send();};document.addEventListener("visibilitychange",onVis);return()=>document.removeEventListener("visibilitychange",onVis);
   },[currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
   const howdiNcPersistRead=async(item)=>{

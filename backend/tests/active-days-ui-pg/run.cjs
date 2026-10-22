@@ -21,7 +21,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   await new Promise((r)=>web.listen(0,'127.0.0.1',r));const WEB='http://127.0.0.1:'+web.address().port;
   const {chromium}=await import(PLAY);const browser=await chromium.launch({args:['--no-sandbox']});
   const REAL=/^\/api\/v8\/me\/active-/;
-  async function open(width,U,pre){const cx=await browser.newContext({viewport:{width,height:900}});const page=await cx.newPage();const errs=[];page.on('pageerror',(e)=>errs.push(e.message));
+  async function open(width,U,pre,tz){const cx=await browser.newContext({viewport:{width,height:900},...(tz?{timezoneId:tz}:{})});const page=await cx.newPage();const errs=[];page.on('pageerror',(e)=>errs.push(e.message));
     await page.addInitScript(([u,tok])=>{try{localStorage.setItem('howdiIntroSeen','1');if(!sessionStorage.getItem('s')){localStorage.setItem('howdiUser',JSON.stringify(u));localStorage.setItem('howdiSessionToken',tok);sessionStorage.setItem('s','1');}}catch{}},[{full_name:U.name,public_username:'u'+U.id,id:U.id},U.tok]);
     await page.route(/fonts\.googleapis|fonts\.gstatic/,(r)=>r.abort());
     await page.route(/^http:\/\/localhost:5000\//,async(route)=>{const rq=route.request();const u=new URL(rq.url());
@@ -62,6 +62,11 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       t('app start records today for a signed-in person without opening X26',(await pool.query(`SELECT to_char(day,'YYYY-MM-DD') d FROM howdi_active_days WHERE user_id=$1`,[U.id])).rows.map((r)=>r.d).join()===today);
       await p.page.reload();await p.page.waitForTimeout(2500);t('reloading the same day adds nothing',(await pool.query(`SELECT COUNT(*)::int c FROM howdi_active_days WHERE user_id=$1`,[U.id])).rows[0].c===1);
       t('app start shows no error or banner',p.errs.length===0&&!/active-day|unavailable/i.test(await txt(p.page)),p.errs.slice(0,2));await p.cx.close(); }
+    // device outside IST: the once-a-day guard uses the IST day, not the device's date
+    for(const tz of ['America/Los_Angeles','Pacific/Auckland']){const U=await mk('Far Away');const p=await open(390,U,null,tz);await p.page.waitForTimeout(2500);
+      const keys=await p.page.evaluate(()=>Object.keys(sessionStorage).filter((k)=>k.startsWith('howdiActiveDay:')));
+      t(`device in ${tz}: dedupe key is the IST day (${today})`,keys.length===1&&keys[0]==='howdiActiveDay:'+today,keys);
+      t(`device in ${tz}: the server recorded the IST day`,(await pool.query(`SELECT to_char(day,'YYYY-MM-DD') d FROM howdi_active_days WHERE user_id=$1`,[U.id])).rows.map((r)=>r.d).join()===today);await p.cx.close();}
     // signed out: no call is made, device copy only
     { const cx=await browser.newContext({viewport:{width:390,height:900}});const page=await cx.newPage();let hits=0;page.on('request',(q)=>{if(/\/api\/v8\/me\/active-/.test(q.url()))hits++;});
       await page.addInitScript(()=>{try{localStorage.setItem('howdiIntroSeen','1');}catch{}});await page.route(/fonts\.googleapis|fonts\.gstatic/,(r)=>r.abort());

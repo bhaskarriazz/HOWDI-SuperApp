@@ -17,8 +17,14 @@ const S=r=>r.status;
   r=await api('POST','/api/connect/realtime/'+sp+'/join',{...t(A),body:{role:'VIEWER'}});
   role=(await pool.query('SELECT participant_role FROM howdi_connect_realtime_participants WHERE community_id=$1 AND user_id=$2',[sp,A.id])).rows[0]?.participant_role;ok(role==='HOST','host rejoin with VIEWER does not demote ('+role+')');
   // gift
-  r=await api('POST','/api/connect/spaces/'+sp+'/gift',{...t(B),body:{giftCode:'DIAMOND',giftValue:1,amount:1,value:1}});ok(S(r)===201,'gift 201 ('+S(r)+')');
-  const gv=(await pool.query('SELECT gift_value FROM howdi_connect_space_gifts WHERE community_id=$1 AND from_user_id=$2',[sp,B.id])).rows[0]?.gift_value;ok(Number(gv)===500,'gift value comes from catalogue (500), got '+gv);
+  // SR-02 approved financial hold (founder, SR-03 Gate 2): a valued gift created COMPLETED creator revenue with no payment, so it is
+  // refused with MONEY_WRITES_HELD after the Space/host/attendance checks. Negative controls kept: client-supplied value is still ignored
+  // (no gift or revenue row at any value), a free gift still works, unknown gifts/non-participants/host keep their own answers.
+  r=await api('POST','/api/connect/spaces/'+sp+'/gift',{...t(B),body:{giftCode:'DIAMOND',giftValue:1,amount:1,value:1}});ok(S(r)===403&&r.json&&r.json.code==='MONEY_WRITES_HELD','valued gift held: 403 MONEY_WRITES_HELD ('+S(r)+')');
+  const gv=(await pool.query('SELECT count(*)::int n FROM howdi_connect_space_gifts WHERE community_id=$1 AND from_user_id=$2 AND gift_code=$3',[sp,B.id,'DIAMOND'])).rows[0].n;ok(gv===0,'held gift wrote no gift row (got '+gv+')');
+  const rv=(await pool.query("SELECT count(*)::int n FROM howdi_connect_creator_revenue_ledger WHERE source_type='GIFT' AND creator_user_id=$1",[A.id])).rows[0].n;ok(rv===0,'held gift created no creator revenue for the host (got '+rv+')');
+  r=await api('POST','/api/connect/spaces/'+sp+'/gift',{...t(B),body:{giftCode:'HEART',giftValue:1000000}});ok(S(r)===201,'free gift still 201 ('+S(r)+')');
+  const hv=(await pool.query('SELECT gift_value FROM howdi_connect_space_gifts WHERE community_id=$1 AND from_user_id=$2 AND gift_code=$3',[sp,B.id,'HEART'])).rows[0]?.gift_value;ok(Number(hv)===0,'free gift value comes from catalogue (0), not the client, got '+hv);
   r=await api('POST','/api/connect/spaces/'+sp+'/gift',{...t(B),body:{giftCode:'MINT',giftValue:1000000}});ok(S(r)===400,'unknown gift rejected');
   r=await api('POST','/api/connect/spaces/'+sp+'/gift',{...t(D),body:{giftCode:'STAR'}});ok(S(r)===403,'non-participant cannot gift ('+S(r)+')');
   r=await api('POST','/api/connect/spaces/'+sp+'/gift',{...t(A),body:{giftCode:'STAR'}});ok(S(r)===400,'host cannot gift own space');

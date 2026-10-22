@@ -69,6 +69,8 @@ const noneRefusedForAuth=(rs)=>rs.every(([,s])=>s!==401);
     const reason=new Proxy({},{get:(_,to)=>L.RC(to)});
     async function activate(code){let s='applied';for(const to of ['under_verification','approved','provisioned','handed_over','active']){await L.T.transitionTenant(db,{admin:sup,code,to,reasonCode:reason[to],expectedStatus:s,idempotencyKey:key()});s=to;}}
     let A,B;
+    // SR-03 P4: the org database is shared across fresh app databases, so user ids repeat; count only spaces created here.
+    const pre=await api('GET','/api/v8/org/spaces',{token:alice.token});const preCodes=new Set(((pre.json&&pre.json.spaces)||[]).map(x=>x.code));
     try{
       A=(await L.T.createTenantApplication(db,{userId:String(alice.id),kind:'store',displayName:'SR01 Space A (example)'})).code;
       B=(await L.T.createTenantApplication(db,{userId:String(bob.id),kind:'store',displayName:'SR01 Space B (example)'})).code;
@@ -78,7 +80,8 @@ const noneRefusedForAuth=(rs)=>rs.every(([,s])=>s!==401);
     }catch(e){console.log('  NOTE org seeding failed: '+e.message);}
     if(A&&B){
       const sp=await api('GET','/api/v8/org/spaces',{token:alice.token});
-      ok(sp.status===200&&sp.json&&(sp.json.spaces||[]).length===2,`active member sees both organisations (got ${sp.status} ${sp.text.slice(0,100)})`);
+      const mine=((sp.json&&sp.json.spaces)||[]).map(x=>x.code).filter(c=>!preCodes.has(c));
+      ok(sp.status===200&&mine.length===2&&mine.includes(A)&&mine.includes(B),`active member sees both organisations (got ${sp.status} ${sp.text.slice(0,100)})`);
       for(const code of [A,B]){const r=await api('GET','/api/v8/org/members',{token:alice.token,headers:{'x-howdi-space':code}});ok(r.status===200,`active member reads ${code} (got ${r.status})`);}
       await setStatus(alice.id,'SUSPENDED',false);
       ok((await api('GET','/api/v8/org/spaces',{token:alice.token})).status===401,'suspended user cannot list organisations');

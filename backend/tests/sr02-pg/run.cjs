@@ -44,7 +44,7 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
   const pool = new Pool({ connectionString: withDb(db) });
   try { fs.unlinkSync(EGRESS); } catch { }
   try {
-    t('server up (boot 1, one trusted proxy hop)', await boot({ HOWDI_TRUSTED_PROXY_HOPS: '1' }), log.slice(-600));
+    t('server up (boot 1, loopback is the trusted proxy — SR-03 HOWDI_TRUSTED_PROXIES)', await boot({ HOWDI_TRUSTED_PROXIES: '127.0.0.1/32' }), log.slice(-600));
     let seq = 0; const users = {};
     const mk = async (name, pw) => {
       seq++; const tag = crypto.randomBytes(3).toString('hex') + seq; const phone = '9' + String(400000000 + crypto.randomInt(0, 90000000)).padStart(9, '0').slice(-9);

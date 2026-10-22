@@ -228,6 +228,10 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         t(tag+'X07: banner says blocked people are saved to the account',/Blocked people are saved to your account/.test(await page.locator('body').innerText()));
         await on(page,'X07').getByLabel('Username').fill('@'+hs2);await on(page,'X07').getByRole('button',{name:'Block',exact:true}).click();
         await page.waitForFunction((h)=>document.body.innerText.includes('@'+h),hs2,{timeout:10000}).catch(()=>{});
+        // SR-03 test reliability: the handle can appear elsewhere before the X07 panel re-renders; wait for the panel itself
+        // (list shows the handle and the empty-state text is gone) before reading it. The assertion below is unchanged.
+        await on(page,'X07').locator('.zk-list').first().getByText('@'+hs2).waitFor({timeout:10000}).catch(()=>{});
+        await page.waitForFunction(()=>!/You haven't blocked anyone/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
         t(tag+'blocking by username is stored on the account',(await pool.query('SELECT COUNT(*)::int c FROM howdi_connect_profile_blocks WHERE blocker_user_id=$1 AND blocked_user_id=$2',[S1.id,S2.id])).rows[0].c===1);
         t(tag+'list shows the @handle and display name, no numbers/ids',new RegExp('@'+hs2).test(await txt(page,'X07'))&&/Tara Target/.test(await txt(page,'X07'))&&!new RegExp('\\b'+S2.id+'\\b').test((await on(page,'X07').locator('.zk-list').first().innerText()).replace('@'+hs2,'').replace('Tara Target'+W,'')));
         await page.evaluate(()=>{try{for(const k of Object.keys(localStorage))if(k!=='howdiSessionToken'&&k!=='howdiUser'&&k!=='howdiIntroSeen')localStorage.removeItem(k);}catch(e){}});

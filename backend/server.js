@@ -65,6 +65,9 @@
     const securityBatch1 = require("./security-batch1.cjs");
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
+    const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
+    // SR-03 F-3/F-4: X-Forwarded-For is honoured only when the immediate peer is in HOWDI_TRUSTED_PROXIES (CIDR list; empty = none).
+    const SR03_TRUST = sr03.parseTrustedProxies(process.env.HOWDI_TRUSTED_PROXIES || "");
     let sr02ThrottleInst = null;
     const sr02Throttle = () => (sr02ThrottleInst = sr02ThrottleInst || sr02.createAuthThrottle(pool));
     // SR-02: records one sign-in attempt for each key BEFORE the password is checked. Returns true when the request may
@@ -77,9 +80,8 @@
       return true;
     }
     async function sr02ThrottleSuccess(entries) { try { await sr02Throttle().success(entries); } catch (e) { console.error("SR-02 throttle reset failed:", e.message); } }
-    // X-Forwarded-For is trusted for throttling only for the declared number of proxy hops (default 0: socket address).
-    const SR02_PROXY_HOPS = Math.max(0, Math.min(5, parseInt(process.env.HOWDI_TRUSTED_PROXY_HOPS || "0", 10) || 0));
-    const sr02Address = (req) => sr02.clientAddress(req, SR02_PROXY_HOPS);
+    // SR-03: one client-address rule everywhere (trusted-proxy aware); HOWDI_TRUSTED_PROXY_HOPS is no longer honoured.
+    const sr02Address = (req) => sr03.clientAddress(req, SR03_TRUST);
     const sr02LoginKeys = (req, user, identifier) => [
       { scope: "identifier", key: user ? `user:${user.id}` : `ident:${String(identifier || "").trim().toLowerCase()}` },
       { scope: "ip", key: sr02Address(req) },
@@ -9193,8 +9195,9 @@
     // =====================================================
 
     function getRequestIp(req) {
-      const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-      return forwarded || req.socket?.remoteAddress || "";
+      // SR-03 F-4: sessions, audit records and address-keyed limits use the trusted-proxy rule; a client-supplied
+      // X-Forwarded-For is ignored unless the immediate peer is a configured trusted proxy.
+      return sr03.clientAddress(req, SR03_TRUST);
     }
 
     function getBrowserName(userAgent = "") {
@@ -45754,6 +45757,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const plan=(await client.query(`SELECT * FROM subscription_plans WHERE code=$1 AND is_active=TRUE`,[planCode])).rows[0];
                 if(!plan){await client.query("ROLLBACK");return sendJSON(res,400,{status:"error",message:"Membership plan is unavailable"})}
                 const amount=Number(billingCycle==="yearly"?plan.yearly_price:plan.monthly_price);
+                // SR-03 F-2: a saved payment method is not a payment. Paid plans are refused while payments are held, with no
+                // subscription change and no billing-history row (which previously recorded an amount that was never charged).
+                if(!sr03.isFreePrice(billingCycle==="yearly"?plan.yearly_price:plan.monthly_price)){await client.query("ROLLBACK");return sendJSON(res,402,sr03.PAYMENT_REQUIRED);}
                 const result=await client.query(`
                   INSERT INTO user_subscriptions(user_id,plan_code,billing_cycle,payment_method_id,auto_renew,status,started_at,updated_at,cancelled_at)
                   VALUES($1,$2,$3,$4,$5,$6,NOW(),NOW(),CASE WHEN $2='free' THEN NOW() ELSE NULL END)
@@ -50648,11 +50654,30 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==="POST"&&/^\/api\/connect\/subscription-plans\/\d+\/subscribe\/?$/.test(pathname)){
               const planId=Number(pathname.match(/subscription-plans\/(\d+)\/subscribe/)?.[1]),body=await getBody(req),userId=Number(body.userId||0),cycle=String(body.billingCycle||'MONTHLY').toUpperCase();if(!userId||!['MONTHLY','YEARLY'].includes(cycle))return sendJSON(res,400,{status:"error",message:"Invalid subscription request"});
               const p=(await pool.query(`SELECT * FROM howdi_connect_subscription_plans WHERE id=$1 AND is_active=TRUE`,[planId])).rows[0];if(!p)return sendJSON(res,404,{status:"error",message:"Plan unavailable"});if(Number(p.creator_user_id)===userId)return sendJSON(res,400,{status:"error",message:"You cannot subscribe to your own plan"});if((await pool.query(`SELECT 1 WHERE ${K5E_BLOCKED_BETWEEN_SQL("$1::bigint","$2::bigint")}`,[userId,p.creator_user_id])).rows[0])return sendJSON(res,404,{status:"error",message:"Plan unavailable"});
-              const existing=(await pool.query(`SELECT id FROM howdi_connect_subscriptions WHERE subscriber_user_id=$1 AND creator_user_id=$2 AND status IN('ACTIVE','TRIALING','PAST_DUE')`,[userId,p.creator_user_id])).rows[0];if(existing)return sendJSON(res,409,{status:"error",message:"You already have an active subscription to this creator"});
+              // SR-03 F-1: a paid plan is never activated, and no creator earnings are recorded, without a verified payment. While payments
+              // are held it is recorded once as PAYMENT_PENDING (no ledger row, no payout eligibility). Free plans activate as before.
+              // One transaction under a per-(member,creator) lock, so parallel and replayed requests create at most one row.
               const amount=Number(cycle==='YEARLY'?p.price_yearly:p.price_monthly)||0,period=cycle==='YEARLY'?`NOW()+INTERVAL '1 year'`:`NOW()+INTERVAL '1 month'`;
-              const s=(await pool.query(`INSERT INTO howdi_connect_subscriptions(subscriber_user_id,creator_user_id,plan_id,billing_cycle,status,amount,currency,current_period_end) VALUES($1,$2,$3,$4,'ACTIVE',$5,$6,${period}) RETURNING id,status,billing_cycle,amount,currency,current_period_end`,[userId,p.creator_user_id,planId,cycle,amount,p.currency])).rows[0];
-              const fee=Number((amount*.10).toFixed(2)),creator=Number((amount-fee).toFixed(2));await pool.query(`INSERT INTO howdi_connect_subscription_ledger(subscription_id,creator_user_id,subscriber_user_id,event_type,gross_amount,platform_fee,creator_amount,currency,reference_code) VALUES($1,$2,$3,'SUBSCRIPTION_STARTED',$4,$5,$6,$7,$8)`,[s.id,p.creator_user_id,userId,amount,fee,creator,p.currency,`HOWDI-SUB-${s.id}`]);
-              return sendJSON(res,201,{status:"success",subscription:s,message:"Subscription activated. Payment gateway settlement remains a production integration."});
+              const paid=!sr03.isFreePrice(cycle==='YEARLY'?p.price_yearly:p.price_monthly);
+              const subClient=await pool.connect();
+              try{
+                await subClient.query('BEGIN');
+                await subClient.query(`SELECT pg_advisory_xact_lock(hashtext($1))`,[`connect-sub:${userId}:${p.creator_user_id}`]);
+                const existing=(await subClient.query(`SELECT id,status FROM howdi_connect_subscriptions WHERE subscriber_user_id=$1 AND creator_user_id=$2 AND status IN('ACTIVE','TRIALING','PAST_DUE','PAYMENT_PENDING') ORDER BY id DESC LIMIT 1`,[userId,p.creator_user_id])).rows[0];
+                if(existing&&existing.status!=='PAYMENT_PENDING'){await subClient.query('ROLLBACK');return sendJSON(res,409,{status:"error",message:"You already have an active subscription to this creator"});}
+                if(paid){
+                  if(existing){await subClient.query('ROLLBACK');return sendJSON(res,402,{...sr03.PAYMENT_REQUIRED,subscription:{id:existing.id,status:'PAYMENT_PENDING'}});}
+                  const pend=(await subClient.query(`INSERT INTO howdi_connect_subscriptions(subscriber_user_id,creator_user_id,plan_id,billing_cycle,status,amount,currency,current_period_end) VALUES($1,$2,$3,$4,'PAYMENT_PENDING',$5,$6,NULL) RETURNING id,status,billing_cycle,amount,currency`,[userId,p.creator_user_id,planId,cycle,amount,p.currency])).rows[0];
+                  await subClient.query('COMMIT');
+                  return sendJSON(res,402,{...sr03.PAYMENT_REQUIRED,subscription:pend});
+                }
+                if(existing){await subClient.query(`UPDATE howdi_connect_subscriptions SET status='CANCELLED',updated_at=NOW() WHERE id=$1 AND status='PAYMENT_PENDING'`,[existing.id]);}
+                const s=(await subClient.query(`INSERT INTO howdi_connect_subscriptions(subscriber_user_id,creator_user_id,plan_id,billing_cycle,status,amount,currency,current_period_end) VALUES($1,$2,$3,$4,'ACTIVE',$5,$6,${period}) RETURNING id,status,billing_cycle,amount,currency,current_period_end`,[userId,p.creator_user_id,planId,cycle,amount,p.currency])).rows[0];
+                // free plan: the original zero-amount SUBSCRIPTION_STARTED ledger event is kept
+                const fee=Number((amount*.10).toFixed(2)),creator=Number((amount-fee).toFixed(2));await subClient.query(`INSERT INTO howdi_connect_subscription_ledger(subscription_id,creator_user_id,subscriber_user_id,event_type,gross_amount,platform_fee,creator_amount,currency,reference_code) VALUES($1,$2,$3,'SUBSCRIPTION_STARTED',$4,$5,$6,$7,$8)`,[s.id,p.creator_user_id,userId,amount,fee,creator,p.currency,`HOWDI-SUB-${s.id}`]);
+                await subClient.query('COMMIT');
+                return sendJSON(res,201,{status:"success",subscription:s,message:"Free subscription activated."});
+              }catch(e){try{await subClient.query('ROLLBACK');}catch{}throw e;}finally{subClient.release();}
             }
             if(req.method==="PATCH"&&/^\/api\/connect\/subscriptions\/\d+\/cancel\/?$/.test(pathname)){
               const id=Number(pathname.match(/subscriptions\/(\d+)\/cancel/)?.[1]),body=await getBody(req),userId=Number(body.userId||0);const row=(await pool.query(`UPDATE howdi_connect_subscriptions SET cancel_at_period_end=TRUE,cancelled_at=NOW(),updated_at=NOW() WHERE id=$1 AND subscriber_user_id=$2 AND status IN('ACTIVE','TRIALING') RETURNING id,status,cancel_at_period_end,current_period_end`,[id,userId])).rows[0];if(!row)return sendJSON(res,404,{status:"error",message:"Active subscription not found"});return sendJSON(res,200,{status:"success",subscription:row});
@@ -52463,6 +52488,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   await client.query("ROLLBACK");
                   return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
                 }
+                // SR-03 F-2: a paid plan needs a verified payment; while payments are held it is refused and nothing changes.
+                if(!sr03.isFreePrice(plan.rows[0].price)){
+                  await client.query("ROLLBACK");
+                  return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
+                }
 
                 // Foundation subscription activation. Paid checkout integration will connect here later.
                 await client.query(`
@@ -53086,7 +53116,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
               const plan=await pool.query(`SELECT * FROM membership_plans WHERE plan_code=$1 AND is_active=TRUE LIMIT 1`,[planCode]);
               if(!plan.rows.length) return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
-
+              // SR-03 F-2: paid plans are refused while payments are held (no row written, current membership untouched).
+              if(!sr03.isFreePrice(plan.rows[0].price)) return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
               await pool.query(`UPDATE user_memberships SET status='CANCELLED',cancelled_at=NOW(),updated_at=NOW() WHERE user_id=$1 AND status='ACTIVE'`,[userId]);
 
               const startedAt=new Date();
@@ -57860,6 +57891,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     console.log("✅ V19.29.2 Teacher Statement Cases Resilience Fix active");
     console.log("✅ V19.29.1 Teacher Statement Resilience Fix active");
     console.log("✅ V19.2G.1 WebRTC Handshake Fix active: READY race fixed + ICE queue + chat POST fix");
+    // SR-03: report (never change) paid entitlements that are active without a verified payment, and the client-address trust in force.
+    try {
+      const r = await require("./scripts/sr03-paid-entitlement-report.cjs").report(pool);
+      const n = (k) => Array.isArray(r[k]) ? r[k].length : "n/a";
+      console.log(`⚠️ SR-03 review: unpaid paid-entitlements — connect subscriptions ${n("connect_paid_active")}, connect earnings rows ${n("connect_unpaid_ledger")}, memberships ${n("memberships_paid_active")}, subscriptions ${n("subscriptions_paid_active")}. Nothing was changed; list with scripts/sr03-paid-entitlement-report.cjs`);
+    } catch (e) { console.error("SR-03 entitlement report failed:", e.message); }
+    console.log(`✅ SR-03 client address: ${SR03_TRUST.accepted.length ? "trusted proxies " + SR03_TRUST.accepted.join(", ") : "no trusted proxies (X-Forwarded-For ignored)"}${SR03_TRUST.rejected.length ? "; IGNORED invalid entries: " + SR03_TRUST.rejected.join(", ") : ""}`);
     // SR-02: sign-in throttle table, and session-token redaction on every audit table (existing rows included).
     await sr02Throttle().ensure();
     {
@@ -61310,9 +61348,10 @@ const cryptoV166D = require("crypto");
 function howdiRequestIdV166D(req){
   return String(req.headers?.["x-request-id"] || cryptoV166D.randomUUID());
 }
+const HOWDI_SR03_TRUST_V166D=require("./security-sr03.cjs").parseTrustedProxies(process.env.HOWDI_TRUSTED_PROXIES||"");
 function howdiClientIpV166D(req){
-  const xf=req.headers?.["x-forwarded-for"];
-  return String(Array.isArray(xf)?xf[0]:(xf||req.socket?.remoteAddress||"unknown")).split(",")[0].trim();
+  // SR-03 F-3: the V16.6 rate limiter keys on the trusted-proxy client address (forged X-Forwarded-For is ignored).
+  return require("./security-sr03.cjs").clientAddress(req,HOWDI_SR03_TRUST_V166D);
 }
 function howdiSafeErrorV166D(err,requestId){
   const production=String(process.env.NODE_ENV||"").toLowerCase()==="production";

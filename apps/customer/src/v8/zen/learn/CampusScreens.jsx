@@ -20,6 +20,7 @@ export function CAHUB({ go, back }) {
         <ZRow icon={ZI.globe} title="Desktop console" sub="Wide-screen view" chev onClick={() => go("CAD1")} />
         <ZRow icon={ZI.settings} title="Set up your school" sub="Staff and student bulk upload" chev onClick={() => go("CA09")} />
       </ZList></ZSection>
+      <ZSection title="More school screens"><ZList><ZRow icon={ZI.cap} title="New proposals" sub="Years, classes, subjects, student records and more" chev onClick={() => go("SCX00")} /></ZList></ZSection>
     </S>
   );
 }

@@ -9,7 +9,7 @@ import { loadInterests } from "../../../howdiInterests.js";
 import { Page, Head, signedIn } from "./homeShared.jsx";
 import { fromAccount as langFromAccount, toAccount as langToAccount } from "./langSync.mjs";
 import { banner, fromServer } from "./weekView.mjs";
-import { fromServer as todayFromServer, viewOf as todayView, bodyFor as todayBody, failKind as todayFail } from "./todaySync.mjs";
+import { fromServer as todayFromServer, viewOf as todayView, bodyFor as todayBody, failKind as todayFail, momentAction, consentOp, SENSITIVE_MOMENT } from "./todaySync.mjs";
 import { Bar, BusyButton, Dots, Ring, SaveState, Spin, Thinking, UploadRow } from "./WaitKit.jsx";
 import "./home-more.css";
 
@@ -175,16 +175,44 @@ export function X23({ ctx, back, go, say }) {
 }
 
 // ---------------------------------------------------------------- X24 Life moments (opt-in only, never inferred)
-export function X24({ back }) {
-  const [m, setM] = useState(() => loadPrefs().moments);
-  const flip = (k) => { const n = { ...m }; if (n[k]) delete n[k]; else n[k] = true; setM(setPref("moments", n).moments); };
+export function X24({ back, ctx, say }) {
+  const [dev, setP] = useState(loadPrefs); const signed = signedIn(ctx);
+  const [sv, setSv] = useState(() => ({ status: signed ? "loading" : "device" })); // device | loading | ok (+saved, prefs) | off | down
+  const [busy, setBusy] = useState(false); const [ask, setAsk] = useState(false);
+  useEffect(() => {
+    if (!signed) { setSv({ status: "device" }); return undefined; } let live = true;
+    ctx.api("/api/v8/me/today-prefs").then((d) => { const m = todayFromServer(d); if (live) setSv(m ? { status: "ok", ...m } : { status: "down" }); }).catch((e) => { if (live) setSv({ status: todayFail(e) }); });
+    return () => { live = false; };
+  }, [ctx?.user]); // eslint-disable-line react-hooks/exhaustive-deps
+  const view = todayView(dev, sv); const m = view.moments || {};
+  const setLocal = (key, on) => setP(setPref("moments", { [key]: Boolean(on) })); // object sections MERGE in setPref, so "off" is written as false (the loader keeps only true)
+  const send = async (op, after) => {
+    setBusy(true);
+    try { const r = todayFromServer(await ctx.api("/api/v8/me/today-prefs", { method: "PUT", body: todayBody(op, dev, sv) })); if (!r) throw new Error("bad response"); setSv({ status: "ok", ...r }); if (after) after(); return true; }
+    catch { say("Couldn't save that. Please try again."); return false; }
+    finally { setBusy(false); }
+  };
+  const flip = (k) => {
+    if (sv.status === "loading" || busy) return;
+    const a = momentAction(k, view, sv);
+    if (a.ask) { setAsk(true); return; }
+    if (a.account) { send(a.op, () => { if (a.clearDevice) setLocal(a.clearDevice, false); }); return; }
+    setLocal(k, a.local);
+  };
+  const yes = async () => { if (await send(consentOp, () => setLocal(SENSITIVE_MOMENT, false))) setAsk(false); }; // the account is the source once the person agrees
+  const no = () => { setLocal(SENSITIVE_MOMENT, true); setAsk(false); say("New baby stays on this device only"); };
+  const acct = sv.status === "ok";
   return (
     <Page id="X24" bare>
       <Head title="Life moments" onBack={back} />
-      <ZPreviewBanner>Saved on this device. A moment only adds a suggestion to your Today card. Nothing is hidden or locked.</ZPreviewBanner>
+      <ZPreviewBanner>{acct ? "Saved to your account so it follows you across devices." : "Saved on this device."} A moment only adds a suggestion to your Today card. Nothing is hidden or locked.</ZPreviewBanner>
+      {sv.status === "down" && <ZNote kind="err" icon={ZI.alert}>We couldn't reach your saved settings, so changes stay on this device for now.</ZNote>}
       <p className="zm-sub" style={{ fontSize: 14 }}>Tell us what's going on and we'll suggest helpful things. We never guess a moment for you, and we don't offer sensitive ones.</p>
       <ZList>{MOMENTS.map(([k, t, s]) => <Switch key={k} title={t} sub={s} on={Boolean(m[k])} onChange={() => flip(k)} />)}</ZList>
       <p className="zm-sub">Turn any of them off whenever you like.</p>
+      {ask && <ZSheet title="Save New baby to your account?" onClose={() => setAsk(false)}>
+        <div className="zm-stack"><p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Saving it to your account lets it follow you across your devices. You can remove it any time by turning it off. Only this choice is saved, with no dates, names or details.</p>
+          <ZBtn onClick={yes} disabled={busy}>Save to my account</ZBtn><ZBtn kind="sec" onClick={no} disabled={busy}>Keep on this device only</ZBtn></div></ZSheet>}
     </Page>
   );
 }

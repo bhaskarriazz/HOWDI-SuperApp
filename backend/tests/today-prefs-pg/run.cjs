@@ -22,7 +22,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const {createTodayPrefs,parseBody}=require('../../today-prefs.cjs');
     const A=await mkU('Asha Alpha','asha_a'),B=await mkU('Bala Beta','bala_b'),OUT=null;
     const put=(c,b)=>call('PUT','/api/v8/me/today-prefs',c,b);const get=(c)=>call('GET','/api/v8/me/today-prefs',c);
-    const rows=async(u)=>(await pool.query(`SELECT paused,personalised,hidden_topics FROM howdi_today_prefs WHERE user_id=$1`,[u.id])).rows;
+    const rows=async(u)=>(await pool.query(`SELECT paused,personalised,hidden_topics,moments FROM howdi_today_prefs WHERE user_id=$1`,[u.id])).rows;
     // ---- auth
     for(const [m,b] of [['GET'],['PUT',{paused:true}]]){const r=await call(m,'/api/v8/me/today-prefs',OUT,b);t(`signed out ${m} -> 401`,r.status===401,r.status);}
     let r=await call('POST','/api/v8/me/today-prefs',A,{});t('wrong method -> 405',r.status===405);
@@ -65,12 +65,46 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const dr=await rows(D);t('two devices seeding at once: exactly one account row, both changes kept, one seed wins',first.every((x)=>x.status===200)&&dr.length===1&&dr[0].hidden_topics.includes('earn')&&dr[0].hidden_topics.includes('move')&&(dr[0].hidden_topics.includes('exam')!==dr[0].hidden_topics.includes('baby')),dr);
     // ---- privacy / separation
     r=await get(A);const keys=Object.keys(r.json).sort().join()+'|'+Object.keys(r.json.prefs).sort().join();
-    t('payload has only status, saved and the three settings — no ids',keys==='prefs,saved,status|hidden_topics,paused,personalised'&&!/user_id|"id"|howdi_id|uuid|email|phone/i.test(r.text)&&(await fetch(base+'/api/v8/me/today-prefs',{headers:{authorization:'Bearer '+A.tok}})).headers.get('cache-control')==='no-store',keys);
-    t('table stores only user_id, paused, personalised, hidden_topics, updated_at',(await pool.query(`SELECT string_agg(column_name,',' ORDER BY column_name) c FROM information_schema.columns WHERE table_name='howdi_today_prefs'`)).rows[0].c==='hidden_topics,paused,personalised,updated_at,user_id');
+    t('payload has only status, saved and the settings — no ids',keys==='prefs,saved,status|hidden_topics,moments,paused,personalised'&&!/user_id|"id"|howdi_id|uuid|email|phone/i.test(r.text)&&(await fetch(base+'/api/v8/me/today-prefs',{headers:{authorization:'Bearer '+A.tok}})).headers.get('cache-control')==='no-store',keys);
+    t('table stores only user_id, paused, personalised, hidden_topics, moments, updated_at',(await pool.query(`SELECT string_agg(column_name,',' ORDER BY column_name) c FROM information_schema.columns WHERE table_name='howdi_today_prefs'`)).rows[0].c==='hidden_topics,moments,paused,personalised,updated_at,user_id');
     await pool.query(`INSERT INTO user_preferences(user_id,push_notifications,marketing_email,promotional_notifications,personalized_recommendations) VALUES($1,FALSE,FALSE,FALSE,FALSE) ON CONFLICT (user_id) DO UPDATE SET push_notifications=FALSE,marketing_email=FALSE,promotional_notifications=FALSE,personalized_recommendations=FALSE`,[A.id]);
     const before=JSON.stringify((await pool.query(`SELECT * FROM user_preferences WHERE user_id=$1`,[A.id])).rows[0]);
     await put(A,{paused:false,personalised:true,hide_topic:'shop'});await put(A,{restore_topic:'shop'});
     t('user_preferences (notifications, Shop personalisation) is untouched',JSON.stringify((await pool.query(`SELECT * FROM user_preferences WHERE user_id=$1`,[A.id])).rows[0])===before);
+    // ---- X24 Life moments (same row): consent for "baby", atomic enable/disable, seeding, isolation
+    { const M=await mkU('Mina Moments','mina_m'),N=await mkU('Nila Neighbour','nila_n'),O=await mkU('Om Other','om_o');
+      r=await get(M);t('moments default to none',r.json.prefs.moments.length===0&&r.json.saved===false,r.text);
+      const badM=[{enable_moment:'wedding'},{enable_moment:5},{disable_moment:'x'},{enable_moment:'exam',disable_moment:'exam'},{enable_moment:'exam',consent_moments:['exam']},{enable_moment:'exam',consent_moments:'baby'},{enable_moment:'exam',seed:{moments:['bad']}},{enable_moment:'exam',seed:{moments:'exam'}},{consent_moments:['baby']},{enable_moment:'exam',dob:'2026-01-01'},{enable_moment:'exam',due_date:'x'}];
+      for(const b of badM){const x=await put(M,b);t('moments rejects '+JSON.stringify(b),x.status===400,x.text);}
+      t('rejected moment changes wrote nothing',(await rows(M)).length===0);
+      // consent for baby
+      for(const b of [{enable_moment:'baby'},{enable_moment:'baby',consent_moments:[]},{enable_moment:'exam',seed:{moments:['baby']}},{enable_moment:'exam',seed:{moments:['exam','baby']},consent_moments:[]}]){const x=await put(M,b);t('baby without explicit consent refused: '+JSON.stringify(b),x.status===400&&x.json.code==='CONSENT_REQUIRED',x.text);}
+      t('refused baby changes wrote nothing (no row, no baby anywhere)',(await rows(M)).length===0);
+      r=await put(M,{enable_moment:'exam',seed:{moments:['travel','exam']}});t('other moments sync without any consent step; first change seeds the device state',r.status===200&&r.json.prefs.moments.join()==='exam,travel',r.text);
+      r=await put(M,{enable_moment:'baby',consent_moments:['baby']});t('baby with explicit consent is stored',r.status===200&&r.json.prefs.moments.join()==='baby,exam,travel',r.text);
+      r=await put(M,{disable_moment:'baby'});t('turning baby off needs no consent and removes it',r.status===200&&r.json.prefs.moments.join()==='exam,travel',r.text);
+      r=await put(M,{enable_moment:'festival',seed:{moments:['baby'],paused:true}});t('later seeds are ignored; an unconsented seed carrying baby is refused even when a row exists',r.status===400&&r.json.code==='CONSENT_REQUIRED');
+      r=await put(M,{enable_moment:'festival',seed:{moments:['shop'],paused:true}});t('an existing account row ignores any seed',r.status===200&&r.json.prefs.moments.join()==='exam,festival,travel'&&r.json.prefs.paused===false,r.text);
+      r=await put(M,{enable_moment:'exam'});t('enabling twice stays de-duplicated',r.json.prefs.moments.join()==='exam,festival,travel');
+      r=await put(M,{disable_moment:'shop'});t('disabling one that is off is a no-op',r.status===200&&r.json.prefs.moments.join()==='exam,festival,travel');
+      r=await put(M,{enable_moment:'shop',disable_moment:'exam',paused:true,hide_topic:'earn'});t('moments combine atomically with other operations',r.json.prefs.moments.join()==='festival,shop,travel'&&r.json.prefs.paused===true&&r.json.prefs.hidden_topics.includes('earn'),r.text);
+      // cross-device + isolation
+      r=await get(M);t('another device reads the same moments',r.json.saved===true&&r.json.prefs.moments.join()==='festival,shop,travel');
+      r=await get(N);t('another person has none',r.json.prefs.moments.length===0&&r.json.saved===false);
+      r=await call('GET','/api/v8/me/today-prefs?user_id='+M.id,N);t('user id in the query is ignored for moments',r.json.prefs.moments.length===0);
+      // concurrency
+      await put(O,{paused:false,seed:{moments:[]}});
+      const outM=await Promise.all([put(O,{enable_moment:'exam'}),put(O,{enable_moment:'festival'}),put(O,{enable_moment:'baby',consent_moments:['baby']}),put(O,{enable_moment:'shop'}),put(O,{enable_moment:'travel'}),put(O,{hide_topic:'move'}),put(O,{paused:true})]);
+      r=await get(O);t('simultaneous enables from several devices all survive (and other fields too)',outM.every((x)=>x.status===200)&&r.json.prefs.moments.join()==='baby,exam,festival,shop,travel'&&r.json.prefs.paused===true&&r.json.prefs.hidden_topics.join()==='move',r.text);
+      const outN=await Promise.all([put(O,{disable_moment:'exam'}),put(O,{enable_moment:'exam',consent_moments:[]}).then((x)=>x),put(O,{disable_moment:'baby'}),put(O,{disable_moment:'shop'})]);
+      r=await get(O);t('simultaneous disables of different moments all apply',r.json.prefs.moments.every((k)=>['festival','travel','exam'].includes(k))&&!r.json.prefs.moments.includes('baby')&&!r.json.prefs.moments.includes('shop'),r.text);
+      // privacy
+      t('moments payload: only fixed keys, no ids/dates/names',/^\[("(exam|festival|baby|shop|travel)",?)*\]$/.test(JSON.stringify(r.json.prefs.moments))&&!/user_id|"id"|dob|birth|due|name|email|phone/i.test(r.text),r.text);
+      // existing X21 row without the column keeps working (migration is additive)
+      await pool.query(`ALTER TABLE howdi_today_prefs DROP COLUMN moments`);await pool.query(`ALTER TABLE howdi_today_prefs ADD COLUMN IF NOT EXISTS moments TEXT[] NOT NULL DEFAULT '{}'`);
+      r=await get(N);t('additive column: existing behaviour intact',r.status===200);
+      await pool.query(`DELETE FROM users WHERE id=$1`,[M.id]);t('removing the account removes its moments (FK cascade)',(await rows(M)).length===0);
+    }
     // ---- in-process: feature off, database failure, unrelated path
     let on=false;const sentR={};const inst=createTodayPrefs({pool,sendJSON:(res,st,b)=>{res._r={st,b};},getBody:async(q)=>q.body,getSessionUserFromRequest:async(q)=>q.u?{id:q.u}:null,enabled:()=>on});
     const hit=async(u,m,p,body)=>{const res={setHeader(){}};const handled=await inst.handle({method:m,u,body},res,{pathname:p});return {handled,...(res._r||{})};};

@@ -22,10 +22,11 @@ async function mkAccount(namePrefix){
   const tag=Date.now().toString(36).slice(-6)+'-'+seq;
   const phone='9'+String(700000000+Math.floor(Math.random()*90000000)).padStart(9,'0').slice(-9);
   const email=`${namePrefix}.${tag}@example.test`.toLowerCase();
-  const r=await api('POST','/api/auth/register',{body:{full_name:`${namePrefix} ${tag}`,email,phone,password:'Str0ng!Pass_'+tag}});
+  const password='Str0ng!Pass_'+tag;
+  const r=await api('POST','/api/auth/register',{body:{full_name:`${namePrefix} ${tag}`,email,phone,password}});
   if((r.status!==200&&r.status!==201)||!r.json||r.json.status!=='success')throw new Error('register failed for '+namePrefix+': '+r.text);
   const row=(await pool.query('SELECT id FROM users WHERE phone=$1',[phone])).rows[0];
-  return {id:Number(row.id),phone,email,token:r.json.token};
+  return {id:Number(row.id),phone,email,password,token:r.json.token}; // password: synthetic, lets SR-01 suites sign in again
 }
 
 module.exports={pool,api,mkAccount,BASE};

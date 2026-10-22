@@ -6,6 +6,8 @@ const {mkAccount,api,pool}=require('./lib.cjs');
 let pass=0,fail=0;
 function ok(c,m){if(c)pass++;else{fail++;console.log('  FAIL',m);}}
 const setStatus=(id,status,isActive)=>pool.query('UPDATE users SET account_status=$2,is_active=$3 WHERE id=$1',[id,status,isActive]);
+// SR-01 closeout: leaving ACTIVE revokes every session for good, so after a restoration the person signs in again.
+const relogin=async(u)=>{const r=await api('POST','/api/auth/login',{body:{email:u.email,password:u.password}});return r.status===200&&r.json?r.json.token:null;};
 
 // A representative set of protected surfaces, each reached through the shared session helper by a different module.
 const PROBES=[
@@ -37,21 +39,25 @@ const noneRefusedForAuth=(rs)=>rs.every(([,s])=>s!==401);
     ok(allRefused(rs),`status=${JSON.stringify(st)} is_active=${act}: existing session refused everywhere (${JSON.stringify(rs)})`);
   }
   await setStatus(bob.id,'active',true);
-  ok(noneRefusedForAuth(await probe(bob.token)),'lower-case "active" with is_active=true is accepted (sign-in normalises case the same way)');
+  ok(allRefused(await probe(bob.token)),'restoration does not revive the revoked session (SR-01 closeout)');
+  const bobNew=await relogin(bob);
+  ok(bobNew&&noneRefusedForAuth(await probe(bobNew)),'lower-case "active" with is_active=true accepts a NEW sign-in (case normalised the same way)');
   await setStatus(bob.id,'ACTIVE',true);
-  ok(noneRefusedForAuth(await probe(bob.token)),'re-activated account works again on the same session (no stale denial, no cache)');
+  ok(noneRefusedForAuth(await probe(bobNew)),'a session issued after restoration keeps working (no stale denial, no cache)');
 
   // ---- the public sign-in path refuses a suspended account too (existing contract unchanged)
   await setStatus(carol.id,'SUSPENDED',false);
   const login=await api('POST','/api/auth/login',{body:{identifier:carol.email,email:carol.email,password:'wrong-on-purpose'}});
   ok(login.status!==200,'a suspended account does not get a new session');
   await setStatus(carol.id,'ACTIVE',true);
+  const carolTok=await relogin(carol);
+  ok(carolTok&&noneRefusedForAuth(await probe(carolTok)),'after restoration carol signs in again');
 
   // ---- expired and revoked sessions stay refused
-  await pool.query(`UPDATE user_sessions SET expires_at=NOW()-INTERVAL '1 minute' WHERE session_token=$1`,[carol.token]);
-  ok(allRefused(await probe(carol.token)),'expired session refused');
-  await pool.query(`UPDATE user_sessions SET expires_at=NOW()+INTERVAL '1 day', is_active=FALSE WHERE session_token=$1`,[carol.token]);
-  ok(allRefused(await probe(carol.token)),'revoked session refused');
+  await pool.query(`UPDATE user_sessions SET expires_at=NOW()-INTERVAL '1 minute' WHERE session_token=$1`,[carolTok]);
+  ok(allRefused(await probe(carolTok)),'expired session refused');
+  await pool.query(`UPDATE user_sessions SET expires_at=NOW()+INTERVAL '1 day', is_active=FALSE WHERE session_token=$1`,[carolTok]);
+  ok(allRefused(await probe(carolTok)),'revoked session refused');
   ok(allRefused(await probe('not-a-real-token-'+Date.now())),'unknown token refused');
   ok(allRefused(await probe(null)),'no token refused');
 
@@ -85,7 +91,9 @@ const noneRefusedForAuth=(rs)=>rs.every(([,s])=>s!==401);
       await setStatus(alice.id,null,true);
       ok((await api('GET','/api/v8/org/spaces',{token:alice.token})).status===401,'missing account status is not treated as active for organisations');
       await setStatus(alice.id,'ACTIVE',true);
-      ok((await api('GET','/api/v8/org/spaces',{token:alice.token})).status===200,'re-activated user regains organisation access');
+      ok((await api('GET','/api/v8/org/spaces',{token:alice.token})).status===401,'restoration does not revive the old session for organisations');
+      const aNew=await relogin(alice);
+      ok(aNew&&(await api('GET','/api/v8/org/spaces',{token:aNew})).status===200,'a new sign-in regains organisation access');
     }
     await opool.end();
   } else console.log('  NOTE organisation part skipped: ORG_TEST_APP_URL not set');

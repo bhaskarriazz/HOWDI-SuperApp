@@ -1648,16 +1648,41 @@
           WHERE identity_uuid IS NULL;
         `);
 
+        // SR-01 closeout: accounts with a missing or blank account_status are NO LONGER promoted to ACTIVE on start-up. They are
+        // left exactly as they are (the session helper and sign-in already refuse them) and recorded for staff review. Staff resolve
+        // each one through PUT /api/admin/users/:id/status with a reason, which is written to identity_status_history and to the
+        // review row below. Nothing here activates or suspends anyone.
         await pool.query(`
-          UPDATE users
-          SET account_status = 'ACTIVE'
-          WHERE account_status IS NULL
-             OR TRIM(account_status) = '';
+          CREATE TABLE IF NOT EXISTS howdi_account_status_reviews (
+            user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            observed_status VARCHAR(50),
+            observed_is_active BOOLEAN,
+            detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            resolved_at TIMESTAMPTZ,
+            resolved_status VARCHAR(50),
+            resolved_by VARCHAR(180),
+            resolution_reason VARCHAR(500)
+          );
         `);
+        {
+          const pending = await pool.query(`
+            INSERT INTO howdi_account_status_reviews (user_id, observed_status, observed_is_active)
+            SELECT id, account_status, is_active FROM users WHERE account_status IS NULL OR TRIM(account_status) = ''
+            ON CONFLICT (user_id) DO UPDATE SET
+              observed_status = EXCLUDED.observed_status, observed_is_active = EXCLUDED.observed_is_active, last_seen_at = NOW(),
+              -- a row that was resolved but is status-less again is re-opened, keeping the earlier resolution in the audit history
+              resolved_at = NULL, resolved_status = NULL
+            RETURNING user_id
+          `);
+          if (pending.rowCount) console.warn(`⚠️ SR-01: ${pending.rowCount} account(s) have no account_status. They were NOT activated; staff review: GET /api/admin/users/status-review`);
+        }
 
+        // Case normalisation only (e.g. 'active' -> 'ACTIVE'); never fills in a missing status, and touches only rows that change.
         await pool.query(`
           UPDATE users
-          SET account_status = UPPER(TRIM(account_status));
+          SET account_status = UPPER(TRIM(account_status))
+          WHERE account_status IS NOT NULL AND TRIM(account_status) <> '' AND account_status IS DISTINCT FROM UPPER(TRIM(account_status));
         `);
 
         await pool.query(`
@@ -3581,6 +3606,31 @@
         await pool.query(`
           CREATE INDEX IF NOT EXISTS user_device_sessions_user_active_idx
           ON user_device_sessions(user_id,is_active,last_active_at DESC);
+        `);
+
+        // SR-01 closeout — durable session revocation. Whenever an account stops being ACTIVE (suspended, blocked, deleted, inactive,
+        // pending or status-less, or is_active turned off) — through the admin route, direct SQL or any future code path — every live
+        // customer session is revoked in the same transaction and every device-session row is ended. Restoring the account later does
+        // NOT revive them (revocation is one-way); the person signs in again. Staff sessions (howdi_admin_sessions) are separate.
+        await pool.query(`
+          CREATE OR REPLACE FUNCTION howdi_revoke_sessions_on_account_state() RETURNS trigger LANGUAGE plpgsql AS $fn$
+          BEGIN
+            IF NEW.is_active IS NOT TRUE OR UPPER(TRIM(COALESCE(NEW.account_status, ''))) <> 'ACTIVE' THEN
+              UPDATE user_sessions
+                 SET is_active = FALSE, revoked_at = COALESCE(revoked_at, NOW()),
+                     revoked_reason = 'ACCOUNT_' || COALESCE(NULLIF(UPPER(TRIM(NEW.account_status)), ''), 'STATUS_MISSING')
+               WHERE user_id = NEW.id AND is_active IS TRUE;
+              UPDATE user_device_sessions
+                 SET is_active = FALSE, is_current = FALSE, ended_at = COALESCE(ended_at, NOW())
+               WHERE user_id = NEW.id AND is_active IS TRUE;
+            END IF;
+            RETURN NEW;
+          END
+          $fn$;
+          DROP TRIGGER IF EXISTS howdi_users_revoke_sessions ON users;
+          CREATE TRIGGER howdi_users_revoke_sessions
+            AFTER UPDATE OF account_status, is_active ON users
+            FOR EACH ROW EXECUTE FUNCTION howdi_revoke_sessions_on_account_state();
         `);
 
         console.log("✅ HOWDI Account Activity & Security PostgreSQL Foundation ready");
@@ -28881,6 +28931,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // ADMIN — SINGLE USER IDENTITY DETAIL
     // =====================================================
 
+    // SR-01 closeout — accounts recorded at start-up because they have no account_status. Read-only, masked contact details.
+    // Resolution is PUT /api/admin/users/:id/status with { account_status, reason } (users.manage; the reason is mandatory here).
+    if (req.method === "GET" && /^\/api\/admin\/users\/status-review\/?$/.test(pathname)) {
+      const mask = (v, keep) => { const t = String(v || ""); return t ? (t.length <= keep ? "•".repeat(t.length) : "•".repeat(Math.max(0, t.length - keep)) + t.slice(-keep)) : null; };
+      const rows = (await pool.query(`
+        SELECT r.user_id, u.howdi_id, u.email, u.phone, u.created_at, u.account_status AS current_status, u.is_active AS current_is_active,
+               r.observed_status, r.observed_is_active, r.detected_at, r.last_seen_at, r.resolved_at, r.resolved_status, r.resolved_by, r.resolution_reason
+        FROM howdi_account_status_reviews r JOIN users u ON u.id = r.user_id
+        ORDER BY (r.resolved_at IS NULL) DESC, r.detected_at ASC LIMIT 500`)).rows;
+      return sendJSON(res, 200, { status: "success", pending: rows.filter((r) => !r.resolved_at).length,
+        reviews: rows.map((r) => ({ ...r, email: mask(r.email, 6), phone: mask(r.phone, 2) })) });
+    }
+
     if (
       req.method === "GET" &&
       /^\/api\/admin\/users\/[^/]+\/?$/.test(pathname)
@@ -29018,6 +29081,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
       const changeReason = clean(body.reason ?? body.change_reason) || null;
       const changedByUserId = body.changed_by_user_id || null;
+      const staffActor = (req.howdiAdminSession && req.howdiAdminSession.username) || (req.adminSession && req.adminSession.username) || null; // server-derived
       const client = await pool.connect();
 
       try {
@@ -29043,7 +29107,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             LEFT JOIN identity_master im ON im.master_id = u.master_id
             LEFT JOIN identity_accounts ia ON ia.user_id = u.id
             WHERE u.id = $1
-            FOR UPDATE
+            FOR UPDATE OF u -- SR-01 closeout: plain FOR UPDATE is rejected by PostgreSQL on the outer-joined side, so this route never worked
           `,
           [userId]
         );
@@ -29058,6 +29122,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         const currentUser = currentResult.rows[0];
         const previousStatus = normalizeAccountStatus(currentUser.account_status);
+        // SR-01 closeout: resolving a status-less account is a recorded staff decision — a reason is required.
+        if (!previousStatus && (!changeReason || changeReason.length < 5)) {
+          await client.query("ROLLBACK");
+          return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "This account has no recorded status. Give a reason (at least 5 characters) for the status you are setting." });
+        }
         const nextIsActive = accountStatusToIsActive(nextStatus);
 
         const updateResult = await client.query(
@@ -29129,10 +29198,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               previousStatus || null,
               nextStatus,
               changedByUserId,
-              changeReason,
+              staffActor ? `${changeReason || ""} [staff:${staffActor}]`.trim() : changeReason,
             ]
           );
         }
+
+        // SR-01 closeout: close the start-up review row, if any, with the decision and who made it.
+        await client.query(
+          `UPDATE howdi_account_status_reviews SET resolved_at = NOW(), resolved_status = $2, resolved_by = $3, resolution_reason = $4
+            WHERE user_id = $1 AND resolved_at IS NULL`,
+          [currentUser.id, nextStatus, staffActor || "unknown-staff", changeReason]
+        );
 
         await client.query("COMMIT");
 
@@ -29223,7 +29299,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const email=identifier.toLowerCase(); const phone=identifier.replace(/\D/g,"").slice(-10);
         const user=(await pool.query(`SELECT * FROM users WHERE LOWER(email)=LOWER($1) OR (phone IS NOT NULL AND phone=$2) LIMIT 1`,[email,phone])).rows[0];
         if(!user||user.password_hash!==hashPassword(password))return sendJSON(res,401,{status:"error",message:"Invalid email/mobile or password"});
-        if(user.is_active!==true||!accountStatusAllowsLogin(user.account_status))return sendJSON(res,403,{status:"error",message:`This account is currently ${normalizeAccountStatus(user.account_status)||"INACTIVE"}`});
+        if(user.is_active!==true||!accountStatusAllowsLogin(user.account_status))return sendJSON(res,403,{status:"error",message:"This account is currently unavailable."}); // SR-01 closeout: generic, no state named
         const vendor=await getVendorForUser(user.id); if(!vendor)return sendJSON(res,403,{status:"error",message:"This HOWDI account does not have an active Vendor profile"});
         if(String(vendor.status).toLowerCase()!=="active")return sendJSON(res,403,{status:"error",message:`Vendor account is ${vendor.status}`});
         const session=await createUserSession(user.id,req); await logSecurityEvent({userId:user.id,eventType:"VENDOR_LOGIN_SUCCESS",eventMessage:"Successful vendor login",req});
@@ -33542,25 +33618,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         }
 
         // -------------------------------
-        // ACCOUNT STATUS CHECK
-        // -------------------------------
-
-        if (
-          user.is_active !== true ||
-          !accountStatusAllowsLogin(user.account_status)
-        ) {
-          return sendJSON(
-            res,
-            403,
-            {
-              status: "error",
-              message: `This account is currently ${normalizeAccountStatus(user.account_status) || "INACTIVE"}`,
-              account_status: normalizeAccountStatus(user.account_status) || "INACTIVE",
-            }
-          );
-        }
-
-        // -------------------------------
         // PASSWORD CHECK
         // -------------------------------
 
@@ -33581,6 +33638,18 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 "Invalid email/phone or password",
             }
           );
+        }
+
+        // -------------------------------
+        // ACCOUNT STATUS CHECK (SR-01 closeout: only after the password is proven, and with one generic message, so the
+        // route never tells a stranger whether an email/phone belongs to a suspended, blocked or deleted account)
+        // -------------------------------
+
+        if (
+          user.is_active !== true ||
+          !accountStatusAllowsLogin(user.account_status)
+        ) {
+          return sendJSON(res, 403, { status: "error", message: "This account is currently unavailable." });
         }
 
         // -------------------------------
@@ -53474,6 +53543,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST" && pathname==="/api/wallet/add-money"){
+              // SR-01 closeout: closed by code while the founder's financial closure is active. The development simulation below could
+              // otherwise credit any amount once NODE_ENV=development|test and HOWDI_DEV_PAYMENT_SIMULATION=true were set — an
+              // environment setting must not be able to create value. Nothing below this line runs.
+              return sendJSON(res,403,sr01.CLIENT_CREDIT_CLOSED);
               if(!securityBatch1.devPaymentSimulationEnabled(process.env))return sendJSON(res,403,{status:"error",message:"Wallet simulation is disabled",code:"WALLET_SIMULATION_DISABLED"});
               // Development/test-only simulation. Production never reaches a wallet credit.
               const userId=await k5eRequireSelf(req,res);

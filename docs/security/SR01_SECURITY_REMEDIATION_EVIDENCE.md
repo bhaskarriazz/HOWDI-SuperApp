@@ -1,6 +1,8 @@
 # SR-01 Security Remediation — Evidence
 
-Scope: DEP-012, DEP-011, DEP-010, DEP-002 only (founder authorisation of 22 Oct 2026). Functional Batch 27 was not started.
+Scope: DEP-012, DEP-011, DEP-010, DEP-002 (founder authorisation of 22 Oct 2026), plus the founder-directed **SR-01 closeout** (section 11). Functional Batch 27 was not started.
+
+Commits: SR-01 `fc47591`; SR-01 closeout = the local commit that adds section 11 (see section 11.0).
 
 **No push, merge, deployment, preview hosting, DNS change, live payment, paid API call or paid-provider activation occurred.** No real credentials were used: every provider setting in the tests is a dummy value, and the server under test ran with a preloaded guard that refuses all non-loopback HTTP(S). It recorded zero outbound attempts on the fixed code. No production data was touched; all accounts are synthetic and every database used is disposable.
 
@@ -10,7 +12,7 @@ Scope: DEP-012, DEP-011, DEP-010, DEP-002 only (founder authorisation of 22 Oct 
 - Baseline reproduction used a separate detached worktree of `a15a502` running the same new suites against fresh databases.
 
 ## 2. Ending commit
-The local commit that adds this file ("SR-01: …"). Run `git log -1` on the branch.
+SR-01: `fc47591`. The closeout commit is described in section 11.0.
 
 ## 3. Dispositions
 
@@ -134,19 +136,145 @@ Each item below is asserted by the suites above:
 - Staff/admin authorisation.
 - Works, Rides, Spark, Connect, HPay suites.
 
-## 9. Remaining security risks (not fixed in SR-01; outside its authorised scope)
-1. **Boot-time status coercion.** At start-up the server rewrites `users.account_status` NULL/blank to `'ACTIVE'` (server.js ~1650). Request-time enforcement is now fail-closed, but a restart turns status-less legacy rows into active ones. This needs a founder decision on legacy rows (see 10).
-2. **Wallet schema drift.** Three competing `user_wallets`/`wallet_transactions` definitions exist; `/api/wallet/debit`, the DEBIT branch of `/api/wallet/transactions` and `transfer-cashback` answer 500 on the schema the server bootstraps. This is a functional defect, not a credit path. Balance fields are read through `??` fallbacks across `balance`/`available_balance`/`wallet_balance`.
-3. **No session revocation on suspension.** Sessions are refused per request but stay `is_active` in `user_sessions`. A suspended user also cannot reach logout. Harmless while enforcement holds; a cleanup policy is a product decision.
-4. **Vendor route password comparison is not constant-time.** It uses `password_hash !== hashPassword(password)`. Low risk; not changed.
+## 9. Remaining security risks after SR-01 (updated by the closeout)
+1. ~~Boot-time status coercion~~ — **closed in the closeout** (section 11.1).
+2. **Wallet schema drift — functional defect, not a security finding.** See section 11.4.
+3. ~~No session revocation on suspension~~ — **closed in the closeout** (section 11.2). A suspended user still cannot call logout, which is now moot: every session is already revoked.
+4. **Vendor route password comparison is not constant-time.** It uses `password_hash !== hashPassword(password)`. The same pattern exists in the main and vendor sign-in. Low risk; not changed.
 5. **Duplicate vendor applications.** A repeat application by the same ACTIVE holder records a second application row. Approval is still required.
-6. **Other env-gated provider paths** outside Learn remain env-gated rather than code-closed: the HPay v164b webhook (`HPAY_WEBHOOK_SECRET`) and `/api/wallet/add-money` (dev simulation, `NODE_ENV` development/test only). Neither was in DEP-011's scope. A single platform-wide money-off switch is still DEP-072.
+6. ~~Env-gated add-money~~ — **closed in the closeout** (section 11.3). The HPay v164b webhook stays env-gated, but it was proven unable to create value (section 11.3). A single platform-wide money-off switch is still DEP-072.
 7. The ~1,500 legacy inline routes still have no end-to-end authorisation proof; the 270-path admin policy check is static.
+8. **New in the closeout:** `ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status … DEFAULT 'ACTIVE'` still gives existing rows ACTIVE on the one occasion the column is first created (PostgreSQL column-default semantics on a pre-Identity-Foundation install). It never runs again once the column exists. Changing it would lock out every legacy user on such an install, so it is left as is and recorded here.
 
-## 10. Founder decisions needed
-1. Legacy rows with NULL/blank `account_status`: keep the boot-time coercion to ACTIVE, or stop it and review those accounts (risk 1).
-2. Whether suspension should also revoke stored sessions and allow logout (risk 3).
+## 10. Founder decisions
+1. ~~Legacy NULL/blank status~~ — **decided** (stop promotion, audited review); implemented in 11.1.
+2. ~~Revoke sessions on suspension~~ — **decided** (durable revocation, new sign-in on restore); implemented in 11.2.
 3. Re-opening any legacy Learn payment path requires a code change to `security-sr01.cjs` plus an approved payments contract. The unmerged `claude/learn-payments-integrity` work (env separation, idempotent verify, webhook) was inspected and **not** merged; it is a candidate input for that later decision.
-4. Whether the historical branch `origin/claude/sec-h2-vendor-register-phone-binding` can now be retired, since its fix is ported here.
+4. Historical branches are **retained, not deleted, not merged** (section 11.5).
+5. **New:** status-less accounts, if any exist in a real database, need staff review through `GET /api/admin/users/status-review` and `PUT /api/admin/users/:id/status`. Until reviewed they can neither sign in nor use any session. That is fail-closed by design and nothing is silently changed.
 
-Functional Batch 27 remains ON HOLD. Deployment and payments remain BLOCKED. Nothing in SR-01 makes the platform production-ready.
+---
+
+## 11. SR-01 closeout (founder direction, 22 Oct 2026 18:31 IST)
+
+### 11.0 Commits and boundaries
+- Start: `fc47591`, clean tree, branch `integration/batch-c-candidate-20261021`.
+- End: the local commit "SR-01 closeout: …" (its SHA is reported with the hand-back; `git log -1`).
+- **No push, merge, deployment, DNS change, hosting, paid call, live payment or provider activation.** The server under test ran with the no-egress guard; zero outbound attempts were recorded.
+- No branch was deleted, merged or rebased.
+
+### 11.1 Start-up account state — no promotion, audited remediation
+**Before:**
+- Every boot ran `UPDATE users SET account_status='ACTIVE' WHERE account_status IS NULL OR TRIM(account_status)=''`.
+- Baseline proof on `fc47591`: a NULL and a blank account were both ACTIVE after restart.
+
+**After (`backend/server.js`, users bootstrap):**
+- The promotion is removed. Case-normalisation remains, but only for rows that change and never for a missing value.
+- Status-less accounts are left untouched and recorded in the new table `howdi_account_status_reviews`: observed status, detection time, and resolution fields. A resolved row that becomes status-less again is re-opened.
+- Start-up logs a count and the review route. It never lists people.
+- **Remediation, audited:**
+  - `GET /api/admin/users/status-review`: staff only, `users.read.masked`, contact details masked. It is registered before the generic `GET /api/admin/users/:id`, so `status-review` can't be read as an id.
+  - Resolution goes through the existing `PUT /api/admin/users/:id/status` (`users.manage`). When the previous status is missing, a reason of at least 5 characters is now **required** (400 `REASON_REQUIRED` otherwise, with no change). The decision is written to `identity_status_history` with the server-derived staff identity appended as `[staff:<actor>]`, and the review row is closed with status, staff and reason.
+- **Pre-existing defect fixed because the remediation path depends on it:** that admin route had never worked on PostgreSQL. Its row lock (`FOR UPDATE` across a `LEFT JOIN`) raised "FOR UPDATE cannot be applied to the nullable side of an outer join", so staff could not change any account status. It is now `FOR UPDATE OF u`.
+
+### 11.2 Durable session revocation
+**Before (baseline proof on `fc47591`):**
+- A staff status change failed outright (defect above).
+- A status change made in SQL left sessions `is_active`, so restoring the account revived them.
+- Password sign-in checked status before the password and answered `This account is currently SUSPENDED` with an `account_status` field. That is an account-enumeration oracle.
+
+**After:**
+- **Database trigger** `howdi_users_revoke_sessions`: `AFTER UPDATE OF account_status, is_active ON users`, function `howdi_revoke_sessions_on_account_state()`. Whenever the new state is not active (not `is_active = TRUE` or not `ACTIVE`), it revokes every live `user_sessions` row (`is_active=FALSE`, `revoked_at`, `revoked_reason='ACCOUNT_<STATUS>'` or `ACCOUNT_STATUS_MISSING`) and ends every `user_device_sessions` row, in the same transaction.
+- It covers the admin route, direct SQL and any future code path.
+- Revocation is one-way: restoration never revives a session, and a new sign-in is required.
+- **Session types covered:**
+  - `user_sessions`: the only customer bearer-token store, used by the shared helper and therefore by every module, organisation and school route.
+  - `user_device_sessions`: the device list, not a credential.
+  - Staff sessions (`howdi_admin_sessions`) are a separate lifecycle with their own suspension, covered by adm-staff-pg 62/62 and adm-recovery-pg 55/55.
+- **Organisation switching:** the space is resolved per request from the customer session, so a revoked session is refused in every organisation. Proven for two organisations, before and after restoration.
+- **Generic errors:**
+  - A revoked or suspended session gets a response byte-identical to an unknown token.
+  - Password sign-in now checks the password first. Suspended/blocked/deleted with a wrong password is byte-identical to an unknown account.
+  - With the right password, any non-active state gets the same 403 "This account is currently unavailable." with no `account_status` field and no state named.
+  - Vendor sign-in uses the same generic message.
+  - OTP sign-in already did this.
+
+### 11.3 HPay webhook and development add-money
+**`POST /api/wallet/add-money`:**
+- **It could create value.** With `NODE_ENV=development|test` and `HOWDI_DEV_PAYMENT_SIMULATION=true`, any signed-in user could add any amount. Baseline proof: 1,500 credited across three requests, including one naming another user.
+- **Contained by code:** it returns 403 `CLIENT_CREDIT_DISABLED` before any environment check. Proven with the simulation switch ON, across two server boots.
+
+**`POST /api/hpay/v164b/webhooks/:provider`:**
+- **It cannot create value**, so it was not changed.
+- Without `HPAY_WEBHOOK_SECRET` it answers 503 and stores nothing.
+- With a (dummy) secret:
+  - unsigned events → 401
+  - forged signatures → 401
+  - events signed with another secret → 401
+  - a validly signed event (claiming a captured payment for a user) is stored once as an **unprocessed log row**; a replay is deduplicated.
+- No balance, `wallet_transactions` or `hpay_transactions` row was created. Nothing in the codebase reads or processes `howdi_hpay_webhook_events_v164b`.
+
+### 11.4 Functional defects recorded (outside this security closeout)
+- On the schema the server bootstraps, `POST /api/wallet/debit`, the DEBIT branch of `POST /api/wallet/transactions` and `POST /api/wallet/transfer-cashback` answer 500. The causes: `wallet_transactions.wallet_id`/`title` are NOT NULL, the handlers omit them or write columns that don't exist, and there are three competing `user_wallets`/`wallet_transactions` definitions.
+- Inspection found **no exploitable security impact**:
+  - each fails inside a transaction and rolls back;
+  - debits can only lower the caller's own balance;
+  - cashback transfer has no client-writable source;
+  - replay never double-credits (asserted in suite 05).
+- Classified as a functional defect for the wallet/HPay reconciliation work (register DEP-072). Not fixed here.
+
+### 11.5 Historical branches
+All are retained, unmerged and unmodified:
+
+| Branch | Tip | Status |
+|---|---|---|
+| `claude/learn-payments-integrity` | `c7f2ce0` | retained; input for a future approved payments contract |
+| `origin/claude/sec-h2-vendor-register-phone-binding` | `feea2ea` | **SUPERSEDED.** Its fix was ported by hand into `fc47591` (SR-01 DEP-002) with an added account-status guard. Kept for history; do not merge. |
+| `fix/adm-s0-vibe-admin-auth-20261021` | `e5a93a9` | retained; its ADM-S0 fix is already in integration via another branch |
+
+### 11.6 Exact files changed in the closeout
+| File | Change |
+|---|---|
+| `backend/server.js` | users bootstrap: promotion removed, review table and recording, narrower case-normalisation; revocation trigger and function; password sign-in reordered and made generic; vendor sign-in made generic; `GET /api/admin/users/status-review`; `PUT /api/admin/users/:id/status`: `FOR UPDATE OF u`, mandatory reason for status-less accounts, staff actor in history, review closure; `POST /api/wallet/add-money` closed |
+| `backend/tests/sr01-closeout-pg/run.cjs` | **new** real-server, real-PostgreSQL closeout suite (restarts the server to test start-up behaviour) |
+| `backend/tests/stage2b-pg/07-sr01-session-account-status.cjs` | updated to the founder's new contract: restoration requires a new sign-in (previously asserted same-session reuse) |
+| `backend/tests/stage2b-pg/lib.cjs` | `mkAccount` also returns the synthetic password, so suites can sign in again |
+| `docs/security/SR01_SECURITY_REMEDIATION_EVIDENCE.md` | this section, plus sections 9 and 10 updated |
+
+No migration file. The schema additions (one review table, one trigger function and trigger) are created idempotently in the server's bootstrap, like the surrounding identity schema. No client code changed.
+
+### 11.7 Test evidence (closeout)
+All real-PostgreSQL runs used PostgreSQL 16 at 127.0.0.1:54330. Commands run from `backend/`.
+
+| Suite | Command | Result | Real PG |
+|---|---|---|---|
+| **SR-01 closeout** (start-up state across a restart, review + remediation, revocation via admin route and SQL for SUSPENDED/BLOCKED/DELETED/INACTIVE/is_active, no revival, new sign-in, organisation switching A/B, generic errors, add-money and HPay webhook with switches ON) | `. /tmp/orgenv.sh; SR01X_PG_URL=…/postgres node tests/sr01-closeout-pg/run.cjs` (creates and drops its own database) | **89 passed, 0 failed**; zero egress | yes |
+| …same suite on the untouched baseline `fc47591` | same, in a detached worktree | 24 passed, 46 failed (then stopped at the review table, which does not exist there) | yes |
+| stage2b-pg, all 8 suites (07 now 32 checks), egress guard, organisation routes on | `SR01_EGRESS_LOG=… NODE_OPTIONS="--require tests/stage2b-pg/sr01-no-egress.cjs" HOWDI_ORG_DATABASE_URL=$ORG_TEST_APP_URL STAGE2B_PG_URL=<disposable> node tests/stage2b-pg/run.cjs` | 8/8 suites, 276 checks, 0 failed | yes |
+| v8-customer-pg | `V8C_PG_URL=…/postgres node tests/v8-customer-pg/run.cjs` | 15/15 suites, 0 failed | yes |
+| k5e-pg / k5a-pg / k5b-pg | `K5E_PG_URL=…` / `K5A_…` / `DATABASE_URL=… node tests/k5b-pg/run-all.cjs` | 9/9 · 6/6 · 6/6 suites, 0 failed | yes |
+| works-worker-me / works-privacy / works-booking-auth / works-reschedule / worker-pg | `<SUITE>_PG_URL=… node tests/<dir>/run.cjs` | 19 / 91 / 24 / 70 / 192, 0 failed | yes |
+| rides-driver / spark-gateway / customer-safety / customer-bridge / integration-prep | same | 50 / 72 / 40 / 95 / 25, 0 failed | yes |
+| adm-authz / adm-routes / adm-staff / adm-recovery / adm-actor / adm-services / adm-support-access / adm-s0 | same | 78 / 48 / 62 / 55 / 25 / 112 / 42 / 68, 0 failed | yes |
+| creator-insights / active-days / today-prefs / verified-skills / zen-activity / shop-s3-closure | same | 14 / 31 / 88 / 42 / 142 / 14, 0 failed | yes |
+| learn-e2e (API parts) | `LEARN_PG_URL=… node tests/learn-e2e/run.cjs` | 74 + 31, 0 failed; browser part not run | yes |
+| connect-messaging-pg, hpay-pg | on fresh disposable databases | 73 / 76, 0 failed | yes |
+| Hermetic backend suites (28 files) | `node --test tests/<file>` | identical to the SR-01 baseline | no |
+
+**Baseline / environmental failures, reported separately:**
+- `admin-moderation-pg` 54/55 ("db: decided report frozen"). Identical on the untouched baseline against the shared `postgres` database; database state, not SR-01.
+- `connect-messaging-pg` and `hpay-pg` crash on the shared `postgres` database with duplicate-key fixture collisions left by earlier runs. Both pass fully on fresh databases (above).
+- The same 7 pre-existing hermetic harness failures as at baseline: connect-k3 9, security-batch1 1, connect-k5e-audit 2, k5a-home 1, shop-s1 2, shop-s2-product-actions 1, works-worker-hardening 1.
+
+**Not run:** Playwright/browser suites (need DIST + Playwright), app builds (no client code changed), org-pg 07–24 (organisation modules unchanged).
+
+### 11.8 Disposition
+| Closeout item | Disposition |
+|---|---|
+| 1 Start-up promotion | **FIXED — VERIFIED** (baseline reproduced; audited remediation path working end-to-end) |
+| 2 Durable session revocation | **FIXED — VERIFIED** (all four states plus is_active; admin and SQL paths; no revival; organisations; generic errors) |
+| 3 HPay webhook / add-money | add-money **FIXED — VERIFIED** (could create value; now code-closed). Webhook **ALREADY SAFE — VERIFIED** (records only; negative tests with a configured secret) |
+| 4 Debit / cashback 500s | Recorded as a **functional defect**; no exploitable security impact found |
+| 5 Historical branches | Retained; vendor fix marked **SUPERSEDED** |
+
+SR-01 has no remaining open P0 condition on this branch. Functional Batch 27 remains ON HOLD. Deployment and payments remain BLOCKED. Nothing in SR-01 makes the platform production-ready.

@@ -160,4 +160,32 @@ function Thread({ ctx, code, reload }) {
     {d.doubt.status !== "closed" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={async (e) => { e.preventDefault(); const r = await run(`${T}/doubts/${code}/reply`, { body: txt }, "Reply sent."); if (r) setTxt(""); }}><ZField label="Your reply"><ZArea value={txt} maxLength={2000} onChange={(e) => setTxt(e.target.value)} /></ZField><ZBtn type="submit" disabled={!txt.trim()}>Send reply</ZBtn><ZBtn kind="sec" type="button" onClick={() => run(`${T}/doubts/${code}/close`, {}, "Closed.")}>Close this doubt</ZBtn></form></ZCard>}<Msg m={m} /></ZSection>}</Load>;
 }
 export const TCH012 = ({ back, ctx }) => <Shell id="TCH012" title="Doubts inbox" ctx={ctx} back={back}><Doubts ctx={ctx} /></Shell>;
-export const TEACH = { TCH004, TCH005, TCH006, TCH007, TCH012 };
+
+// ------------------------------------------------------------ TCHWK1 Learner work (practice evidence review)
+const WS = { SUBMITTED: "Waiting", UNDER_REVIEW: "Waiting", CHANGES_REQUIRED: "Changes asked", APPROVED: "Approved", REJECTED: "Declined" };
+function WorkItem({ ctx, w, reload }) {
+  const [fb, setFb] = useState(""); const [score, setScore] = useState(""); const [url, setUrl] = useState(""); const [run, m] = useAct(ctx, reload);
+  const open = async () => { try { const r = await fetch(`${ctx.apiBase || ""}${T}/work/file?ref=${w.ref}`, { headers: ctx.headers() }); if (!r.ok) throw new Error(); setUrl(URL.createObjectURL(await r.blob())); } catch { setUrl("err"); } };
+  useEffect(() => () => { if (url && url !== "err") URL.revokeObjectURL(url); }, [url]);
+  const decide = (decision) => run(`${T}/work/review`, { ref: w.ref, decision, feedback: fb.trim(), score: score === "" ? null : Number(score) }, decision === "APPROVED" ? "Approved. It now counts toward the learner's Skill Passport." : "Sent to the learner.");
+  return <ZCard><b>{w.lesson.title}</b> <ZPill>{WS[w.status] || w.status}</ZPill>
+    <p className="zl-muted">{w.learner?.display_name || "Learner"}</p>{w.note && <p>{w.note}</p>}
+    {w.has_file && (url === "err" ? <p>Couldn't open the file.</p> : url ? (/pdf/.test(w.file_name || "") ? <a href={url} target="_blank" rel="noreferrer noopener">Open PDF</a> : <img src={url} alt="Learner's work" style={{ maxWidth: "100%", borderRadius: 12 }} />) : <ZBtn kind="sec" onClick={open}>Open {w.file_name || "file"}</ZBtn>)}
+    <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+      <ZField label="Feedback to the learner"><ZArea rows={3} value={fb} maxLength={800} onChange={(e) => setFb(e.target.value)} /></ZField>
+      <ZField label="Score (0–100, optional)"><ZInput inputMode="numeric" value={score} onChange={(e) => setScore(e.target.value.replace(/\D/g, "").slice(0, 3))} /></ZField>
+      <Msg m={m} />
+      <ZBtn onClick={() => decide("APPROVED")}>Approve</ZBtn>
+      <ZBtn kind="sec" disabled={fb.trim().length < 3} onClick={() => decide("CHANGES_REQUIRED")}>Ask for changes</ZBtn>
+      <ZBtn kind="sec" disabled={fb.trim().length < 3} onClick={() => decide("REJECTED")}>Decline</ZBtn></div></ZCard>;
+}
+function LearnerWork({ ctx }) {
+  const [c, setC] = useState("");
+  return <CoursePick ctx={ctx} value={c} onChange={setC}>{(code) => <WorkList key={code} ctx={ctx} code={code} />}</CoursePick>;
+}
+function WorkList({ ctx, code }) {
+  const [st, retry] = useGet(ctx, `${T}/courses/${code}/work`);
+  return <Load st={st} retry={retry}>{(d) => d.work.length ? d.work.map((w) => <WorkItem key={w.ref} ctx={ctx} w={w} reload={retry} />) : <ZCard><p>No learner work yet.</p></ZCard>}</Load>;
+}
+export const TCHWK1 = ({ back, ctx }) => <Shell id="TCHWK1" title="Learner work" ctx={ctx} back={back}><LearnerWork ctx={ctx} /></Shell>;
+export const TEACH = { TCH004, TCH005, TCH006, TCH007, TCH012, TCHWK1 };

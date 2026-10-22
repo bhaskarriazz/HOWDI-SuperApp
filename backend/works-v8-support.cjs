@@ -136,8 +136,8 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
   const line = (v, max) => text(v, max * 2).replace(/\s+/g, ' ').slice(0, max);
   const iso = (v) => { if (!v) return null; const d = new Date(v); return Number.isFinite(d.getTime()) ? d.toISOString() : null; };
   const money = (n) => Math.round(Number(n || 0) * 100) / 100;
-  const PFX = { CONV: 'CNV', CMSG: 'CMS', PAY: 'PAY', UTL: 'UTL', WBKG: 'BKG', WAPP: 'WAP', VAPP: 'VAP', SORD: 'ORD', SRET: 'RTN', LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP', RRPT: 'RPT' };
-  const CODE = /^(CNV|CMS|PAY|UTL|BKG|WAP|VAP|ORD|RTN|CRS|LSN|RAP|RPT)-[0-9A-F]{12}$/;
+  const PFX = { CONV: 'CNV', CMSG: 'CMS', PAY: 'PAY', UTL: 'UTL', WBKG: 'BKG', WAPP: 'WAP', VAPP: 'VAP', SORD: 'ORD', SRET: 'RTN', LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP', RRPT: 'RPT', LWRK: 'WRK' };
+  const CODE = /^(CNV|CMS|PAY|UTL|BKG|WAP|VAP|ORD|RTN|CRS|LSN|RAP|RPT|WRK)-[0-9A-F]{12}$/;
   async function issue(type, keys) {
     const uniq = [...new Set(keys.map(String))]; const out = new Map(); if (!uniq.length) return out;
     for (let a = 0; a < 4; a++) {

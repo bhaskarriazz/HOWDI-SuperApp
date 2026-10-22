@@ -47,7 +47,7 @@ function createLearnV8(deps) {
   // ---------------------------------------------------------------- codes (UUID keys → string resolve)
   const code = async (type, key) => (await issue(type, [String(key)])).get(String(key));
   const codes = async (type, keys) => issue(type, keys.map(String));
-  const PREFIX = { LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP' };
+  const PREFIX = { LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP', LWRK: 'WRK' };
   async function key(c, type) {
     if (!new RegExp(`^${PREFIX[type]}-[0-9A-F]{12}$`).test(String(c || ''))) return null;
     const r = (await pool.query(`SELECT entity_key FROM howdi_v8_refs2 WHERE public_code=$1 AND entity_type=$2`, [c, type])).rows[0]; return r ? String(r.entity_key) : null;

@@ -10,8 +10,6 @@ const Hot = require('./org-hospitality.cjs');
 const { _shopper: shopper } = require('./org-shop.cjs');
 const T = 'howdi_org.howdi_org_';
 const CODE_RE = /^ORG-[A-Z2-7]{6}$/;
-const OPEN_HOURS = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21]; // hourly start times offered until branches can publish their own opening hours (IST)
-const DEFAULT_MINUTES = 90;
 
 async function place(db, userId, spaceCode) {
   const c = String(spaceCode || '').trim().toUpperCase(); if (!CODE_RE.test(c)) throw new OrgError(400, 'INVALID_INPUT', 'Check the property code (it looks like ORG-ABC234).');
@@ -38,12 +36,14 @@ async function tableSlots(db, userId, input) {
   const p = await place(db, userId, input.space), br = branchOk(p, input.branch, 'restaurant'); const d = String(input.day || ''), party = Number(input.party);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < istDay() || !Number.isInteger(party) || party < 1 || party > 50) throw new OrgError(400, 'INVALID_INPUT', 'Choose a day and a party size.');
   return db.asTenant(p.ctx, async (q) => {
-    const tabs = (await q.query(`SELECT t.id FROM ${T}hot_tables t JOIN ${T}branches b ON b.id = t.branch_id WHERE t.tenant_id = $1 AND b.code = $2 AND t.status = 'active' AND t.seats >= $3`, [p.ctx.tenantId, br, party])).rows;
+    const b = (await q.query(`SELECT id FROM ${T}branches WHERE tenant_id = $1 AND code = $2`, [p.ctx.tenantId, br])).rows[0];
+    const { minutes, starts } = await Hot.slotTimes(q, p.ctx, b.id, d);
+    const tabs = (await q.query(`SELECT t.id FROM ${T}hot_tables t WHERE t.tenant_id = $1 AND t.branch_id = $2 AND t.status = 'active' AND t.seats >= $3`, [p.ctx.tenantId, b.id, party])).rows;
     const out = [];
-    for (const h of OPEN_HOURS) {
-      const s = new Date(`${d}T${String(h).padStart(2, '0')}:00:00+05:30`), e = new Date(s.getTime() + DEFAULT_MINUTES * 60000); if (s.getTime() < Date.now()) continue;
+    for (const hhmm of starts) {
+      const s = new Date(`${d}T${hhmm}:00+05:30`), e = new Date(s.getTime() + minutes * 60000); if (s.getTime() < Date.now()) continue;
       let free = 0; for (const t of tabs) if (!(await q.query(`SELECT 1 FROM ${T}hot_table_bookings WHERE tenant_id = $1 AND table_id = $2 AND status IN ('booked','seated') AND starts_at < $4 AND ends_at > $3 LIMIT 1`, [p.ctx.tenantId, t.id, s, e])).rows[0]) free++;
-      if (free) out.push({ starts_at: s.toISOString(), time: `${String(h).padStart(2, '0')}:00`, minutes: DEFAULT_MINUTES });
+      if (free) out.push({ starts_at: s.toISOString(), time: hhmm, minutes });
     }
     return out;
   });
@@ -57,7 +57,13 @@ async function bookRoom(db, userId, input) {
 }
 async function bookTable(db, userId, input) {
   const p = await place(db, userId, input.space), br = branchOk(p, input.branch, 'restaurant'); consent(input);
-  const party = Number(input.party), mins = Number(input.minutes || DEFAULT_MINUTES), g = await guestOf(db, p, input.name);
+  const party = Number(input.party), when = new Date(input.starts_at);
+  if (!Number.isInteger(party) || party < 1 || party > 50 || !Number.isFinite(when.getTime()) || when.getTime() < Date.now()) throw new OrgError(400, 'INVALID_INPUT', 'Choose a time from the list.');
+  // Only a start time the branch itself offers (its hours, slot length and step) can be booked online; the length is the branch's, not the customer's.
+  const day = when.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), hhmm = when.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+  const sl = await db.asTenant(p.ctx, async (q) => { const b = (await q.query(`SELECT id FROM ${T}branches WHERE tenant_id = $1 AND code = $2`, [p.ctx.tenantId, br])).rows[0]; return Hot.slotTimes(q, p.ctx, b.id, day); });
+  if (!sl.starts.includes(hhmm) || when.getUTCSeconds() !== 0) throw new OrgError(409, 'SLOT_NOT_OFFERED', 'That time is outside this restaurant\'s booking hours. Pick one from the list.');
+  const mins = sl.minutes, g = await guestOf(db, p, input.name);
   const tabs = await db.asTenant(p.ctx, async (q) => (await q.query(`SELECT t.code FROM ${T}hot_tables t JOIN ${T}branches b ON b.id = t.branch_id WHERE t.tenant_id = $1 AND b.code = $2 AND t.status = 'active' AND t.seats >= $3 ORDER BY t.seats, t.code`, [p.ctx.tenantId, br, party])).rows);
   if (!tabs.length) throw new OrgError(409, 'OVER_CAPACITY', 'No table here seats that many.');
   let last = null;

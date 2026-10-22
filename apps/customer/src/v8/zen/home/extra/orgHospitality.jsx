@@ -4,7 +4,7 @@
 // Not built, so they stay "not available": HOT001 and HOT008 (public discovery needs a public listing and consent contract; nothing is published). Bills are records
 // that staff finalise or void; no payment, refund, settlement or external booking channel exists. The server decides who may do what and its refusal is shown in words.
 import { useState } from "react";
-import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
+import { ZI, ZBtn, ZCard, ZChips, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
 
@@ -17,6 +17,27 @@ const NoPay = () => <ZNote kind="info"><span>Bills here are records. No payment 
 const hm = (iso) => when(iso);
 const parseLines = (s) => String(s || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const m = /^(\S+)\s*[x×,:\s]\s*(\d+)$/i.exec(l); return m ? { code: m[1], qty: Number(m[2]) } : { code: l, qty: NaN }; });
 
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]; const TM = /^([01]\d|2[0-3]):[0-5]\d$/;
+// Restaurant opening hours and booking-slot rules (POST /hospitality/hours). Customers can only book start times these hours allow; a day left blank is closed; existing bookings are never changed.
+function Hours({ space, ctx, branches }) {
+  const [b, setB] = useState(branches[0]?.branch || ""); const [st, retry] = useGet(H + "/hours?branch=" + encodeURIComponent(b), space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  return <ZSection title="Restaurant hours and booking slots">{!branches.length ? <None t="Switch a branch's restaurant on first." /> : <>
+    {branches.length > 1 && <ZChips items={branches.map((x) => [x.branch, x.name])} value={b} onChange={setB} />}
+    <Read st={st} retry={retry} what="hours">{(d) => <HoursForm key={b + JSON.stringify(d.item || d)} d={d.item || d} b={b} run={run} note={note} />}</Read></>}</ZSection>;
+}
+function HoursForm({ d, b, run, note }) {
+  const [len, setLen] = useState(String(d.slot_minutes)); const [step, setStep] = useState(String(d.slot_step)); const [days, setDays] = useState(d.days.map((x) => [x.opens || "", x.closes || ""]));
+  const bad = days.some(([o, c]) => (o || c) && !(TM.test(o) && TM.test(c) && c > o)) || !(Number(len) >= 30 && Number(len) <= 240);
+  const set = (i, j, v) => setDays((a) => a.map((r, k) => (k === i ? r.map((x, m) => (m === j ? v.replace(/[^\d:]/g, "").slice(0, 5) : x)) : r)));
+  return <ZCard>{!d.configured && <ZNote kind="info"><span>No hours yet — customers see no online table times until you save them.</span></ZNote>}
+    <ZField label="Booking length (minutes, 30–240)"><ZInput inputMode="numeric" value={len} onChange={(e) => setLen(e.target.value.replace(/\D/g, "").slice(0, 3))} /></ZField>
+    <ZChips items={[["15", "Every 15 min"], ["30", "Every 30 min"], ["60", "Every hour"]]} value={step} onChange={setStep} />
+    {DAYS.map((n, i) => <div key={n} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, alignItems: "end" }}><b>{n}</b>
+      <ZField label="Opens"><ZInput value={days[i][0]} placeholder="closed" onChange={(e) => set(i, 0, e.target.value)} /></ZField><ZField label="Closes"><ZInput value={days[i][1]} placeholder="closed" onChange={(e) => set(i, 1, e.target.value)} /></ZField></div>)}
+    <p className="zl-muted">Use 24-hour times like 12:00 and 22:30. Closing must be after opening on the same day. Existing bookings are not changed.</p>
+    {note}<ZBtn disabled={bad} onClick={() => run(H + "/hours", { branch: b, slot_minutes: Number(len), slot_step: Number(step), days: days.map(([o, c], i) => ({ weekday: i, opens: o || null, closes: c || null })) }, "Hours saved.")}>Save hours</ZBtn></ZCard>;
+}
+
 function Property({ space, ctx }) {
   const [st, retry] = useGet(H + "/settings", space.code, { ctx }); const [rt, retryT] = useGet(H + "/room-types", space.code, { ctx }); const [rm, retryR] = useGet(H + "/rooms", space.code, { ctx }); const [run, note] = useDo(space, ctx, () => { retry(); retryT(); retryR(); });
   const flip = (b, k) => run(H + "/settings", { branch: b.branch, hotel: b.hotel, restaurant: b.restaurant, online_bookings: b.online_bookings, [k]: !b[k] }, "Saved.");
@@ -27,6 +48,7 @@ function Property({ space, ctx }) {
     <ZSection title="Rooms"><Read st={rm} retry={retryR} what="rooms">{(d) => d.rows.length ? <ZList>{d.rows.map((r) => <ZRow key={r.branch + r.number} icon={ZI.store} title={`Room ${r.number}`} sub={`${r.branch} · ${r.type}${r.occupied_by_reservation ? " · occupied" : ""}`}
       right={<button type="button" className="zk-link" onClick={() => run(H + "/rooms/status", { branch: r.branch, number: r.number, status: r.status === "active" ? "out_of_service" : "active" }, "Saved.")}>{r.status === "active" ? "Take out of service" : "Back in service"}</button>} />)}</ZList> : <None t="No rooms yet." />}</Read></ZSection>
     <Make title="Add a room" ok="Room added." done={retryR} run={(v) => send(ctx, space.code, H + "/rooms", { branch: v.branch.trim(), type: v.type.trim(), number: v.number.trim() })} fields={[{ k: "branch", label: "Branch code", max: 16 }, { k: "type", label: "Room type code", max: 16 }, { k: "number", label: "Room number", max: 10 }]} />
+    <Read st={st} retry={retry} what="hours">{(d) => <Hours space={space} ctx={ctx} branches={d.rows.filter((x) => x.restaurant)} />}</Read>
     <ZNote kind="info"><span>Nothing is published to travellers. Public listing isn't built yet.</span></ZNote></>;
 }
 function Availability({ space, ctx }) {

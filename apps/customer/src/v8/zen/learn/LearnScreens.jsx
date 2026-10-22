@@ -101,7 +101,7 @@ export function L03({ go, back, replace, ctx, say, params, prevId }) {
           {steps.map((s, i) => <div key={i} className="zl-step"><ZCheck checked={!!checks[i] || l.done} onChange={(v) => setChecks((c) => ({ ...c, [i]: v }))}>{s}</ZCheck></div>)}
         </ZCard>
         {l.tip && <ZNote kind="info" icon={ZI.spark}><b>Tip:</b> {l.tip}</ZNote>}
-        {l.practice && <ZCard><b>Practice</b><p className="zl-muted" style={{ marginTop: 4 }}>{l.practice}</p><ZLink onClick={() => go("L05", { code, title: l.title, teacher })}>Show your work</ZLink></ZCard>}
+        {l.practice && <ZCard><b>Practice</b><p className="zl-muted" style={{ marginTop: 4 }}>{l.practice}</p><ZLink onClick={() => go("L05", { lesson: code, course: l.course.public_key, title: l.title, teacher })}>Show your work</ZLink></ZCard>}
         {materialsOf(cc.data?.course).length > 0 && <ZCard pad={false} className="zl-steps" data-testid="L03-materials"><h2>Materials</h2>
           {materialsOf(cc.data?.course).map((m) => <div key={m} className="zl-mat"><span>{m}</span></div>)}
         </ZCard>}
@@ -154,19 +154,35 @@ export function L04({ go, back, ctx, say, params }) {
   );
 }
 
-// ---- L05 Show your work (no submission API yet: local preview) ---------------------------------------------------------------------------
-export function L05({ back, say, params }) {
-  const [files, setFiles] = useState([]); const [note, setNote] = useState(""); const t = params.teacher || "your teacher";
-  const urls = useRef([]); useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
-  const add = (e) => { const f = [...(e.target.files || [])].slice(0, 6 - files.length).map((x) => { const u = URL.createObjectURL(x); urls.current.push(u); return u; }); setFiles((a) => [...a, ...f]); e.target.value = ""; };
+// ---- L05 Show your work (real: POST /api/v8/learn/courses/{CRS}/work; the teacher reviews, nothing is verified automatically) --------------
+const MAXB = 3 * 1024 * 1024; const readUrl = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+const WSTATE = { SUBMITTED: "Sent — waiting for your teacher", UNDER_REVIEW: "Your teacher is looking at it", CHANGES_REQUIRED: "Your teacher asked for changes", APPROVED: "Approved by your teacher", REJECTED: "Not accepted" };
+export function L05({ back, say, params, ctx }) {
+  const course = params.course || params.code; const t = params.teacher || "your teacher";
+  const r = useLoad(() => (ctx.user && course ? ctx.api(`/api/v8/learn/courses/${course}/work`) : null), [ctx.user, course]);
+  const tasks = r.data?.tasks || []; const [pick, setPick] = useState(params.lesson || ""); const task = tasks.find((x) => x.lesson.public_key === pick) || tasks[0];
+  const [file, setFile] = useState(null); const [note, setNote] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const add = (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (f.size > MAXB) { setErr("Choose a file under 3 MB."); return; } setErr(""); setFile(f); };
+  const send = async () => {
+    setBusy(true); setErr("");
+    try { const body = { lesson: task.lesson.public_key, note: note.trim() }; if (file) body.file = { name: file.name, dataUrl: await readUrl(file) };
+      await ctx.api(`/api/v8/learn/courses/${course}/work`, { method: "POST", body }); setFile(null); setNote(""); say("Sent to " + t + ". They decide if it counts."); r.reload(); }
+    catch (e) { setErr(writeMessage(e, { signedIn: !!ctx.user })); } setBusy(false);
+  };
+  const sub = task?.submission; const locked = sub?.status === "APPROVED";
   return (
-    <S id="L05" title="Show your work" onBack={back} right={<ZPreview />}>
-      <ZPreviewBanner>Preview — sending work to teachers isn't connected yet. Photos stay on your phone.</ZPreviewBanner>
-      <div className="rowf" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 16 }}>Your work</b>{params.title && <span className="zl-muted">{params.title}</span>}</div>
-      <div className="zl-ph3">{files.map((u, i) => <div key={u} className="zl-ph"><img src={u} alt={`Your work ${i + 1}`} /></div>)}{files.length < 6 && <label className="zl-ph add">{ZI.camera}<span>Add photo</span><input type="file" accept="image/*" aria-label="Add photo" onChange={add} /></label>}</div>
-      <label className="zk-field"><span className="zl-muted" style={{ fontWeight: 600 }}>Note to {t}</span><ZArea rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="How did it go?" /></label>
-      <ZBtn onClick={() => say("Preview — not connected yet. Nothing was sent.")}>Send to {t}</ZBtn>
-      <p className="zl-muted rowf" style={{ gap: 8 }}>{ZI.lock} Only {t} sees your photos and note</p>
+    <S id="L05" title="Show your work" onBack={back}>
+      {!ctx.user ? <SignIn ctx={ctx} /> : !course ? <Empty icon={ZI.photo} title="Open this from a lesson" text="Pick the lesson you practised, then choose Show your work." /> : r.loading ? <Loading rows={3} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : !task ? <Empty icon={ZI.photo} title="No practice tasks" text="This course has no practice task to share yet." /> : <>
+        {tasks.length > 1 && <ZChips value={task.lesson.public_key} onChange={setPick} items={tasks.map((x) => [x.lesson.public_key, x.lesson.title])} />}
+        <ZCard><b>{task.lesson.title}</b><p className="zl-muted" style={{ marginTop: 4 }}>{task.task}</p></ZCard>
+        {sub && <ZNote kind={sub.status === "APPROVED" ? "ok" : sub.status === "CHANGES_REQUIRED" || sub.status === "REJECTED" ? "warn" : "info"}><b>{WSTATE[sub.status] || sub.status}</b>{sub.feedback ? <span> — {sub.feedback}</span> : null}{sub.status === "APPROVED" && sub.score != null ? <span> · Score {sub.score}</span> : null}</ZNote>}
+        {!task.lesson_done ? <ZNote kind="info">Finish this lesson first, then you can share your work.</ZNote> : locked ? null : <>
+          <label className="zl-ph add">{ZI.camera}<span>{file ? file.name : "Add a photo or PDF"}</span><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Add photo or PDF" onChange={add} /></label>
+          <label className="zk-field"><span className="zl-muted" style={{ fontWeight: 600 }}>Note to {t}</span><ZArea rows={4} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="How did it go?" /></label>
+          {err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}
+          <ZBtn disabled={busy || (!file && note.trim().length < 3)} onClick={send}>{busy ? "Sending…" : sub ? "Send again" : `Send to ${t}`}</ZBtn></>}
+        <p className="zl-muted rowf" style={{ gap: 8 }}>{ZI.lock} Only {t} sees your photo and note. Sending doesn't add it to your Skill Passport — your teacher decides.</p>
+      </>}
     </S>
   );
 }
@@ -222,6 +238,14 @@ export function L08({ back, ctx, say, params }) {
   const me = useLoad(() => (!params.code && ctx.user ? ctx.api("/api/v8/learn/certificates") : null), [params.code, ctx.user]);
   const code = params.code || me.data?.certificates?.find((c) => c.status === "valid")?.number;
   const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/certificates/${code}`) : null), [code]); const c = r.data?.certificate;
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  // A private, printable copy built only from the learner's own certificate record (nothing is uploaded or shared). Revoked certificates cannot be downloaded.
+  const download = () => {
+    if (!c || c.status !== "valid") return;
+    const who = c.learner?.display_name || (c.learner ? `@${c.learner.public_username}` : "a HOWDI learner");
+    const html = `<!doctype html><meta charset="utf-8"><title>Certificate ${esc(c.number)}</title><style>body{font:16px Georgia,serif;margin:0;padding:40px;background:#fff;color:#222}.c{max-width:720px;margin:auto;border:6px double #1a7f6b;padding:48px;text-align:center}h1{font-size:15px;letter-spacing:.2em;color:#1a7f6b}h2{font-size:30px;margin:24px 0}small{color:#666}</style><div class="c"><h1>HOWDI LEARN &amp; EARN</h1><small>Certificate of skill</small><h2>${esc(c.course)}</h2><p>Awarded to <b>${esc(who)}</b></p><p>Issued on ${esc(day(c.issued_at))}</p><p><small>Certificate no. ${esc(c.number)}</small></p></div>`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = `howdi-certificate-${c.number}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  };
   const share = () => say("Preview — sharing certificates isn't live yet. It needs your consent first, so nothing is shared.");
   return (
     <S id="L08" title="Certificate" onBack={back}>
@@ -232,7 +256,7 @@ export function L08({ back, ctx, say, params }) {
           <div className="meta"><dl><dt>Issued by</dt><dd>HOWDI Learn & Earn</dd><dt>Issued on</dt><dd>{day(c.issued_at)}</dd><dt>Certificate no.</dt><dd>{c.number}</dd></dl><span className="zl-qr" aria-hidden="true">{ZI.qr}</span></div>
         </div></div>
         {c.status === "valid" ? <p className="zl-muted rowf" style={{ gap: 8, fontSize: 13.5 }}>{ZI.shield}<span>Only you can see this certificate for now. Public verification is switched off.</span></p> : <ZNote kind="err">This certificate has been revoked.</ZNote>}
-        <div className="zl-two2"><ZBtn kind="sec" icon={ZI.download} onClick={() => say("Preview — download isn't connected yet")}>Download</ZBtn><ZBtn icon={ZI.share} onClick={share}>Share</ZBtn></div>
+        <div className="zl-two2"><ZBtn kind="sec" icon={ZI.download} disabled={c.status !== "valid"} onClick={download}>Download</ZBtn><ZBtn icon={ZI.share} onClick={share}>Share</ZBtn></div>
       </>}
     </S>
   );

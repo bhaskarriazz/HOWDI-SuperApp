@@ -40,7 +40,7 @@ export function R12({ go, back, home, ctx, params }) {
           <div className="zk-card zk-list zr-list">
             {next ? <button type="button" className="zr-link-row" onClick={() => go("L04", { code: next.public_key })}><span className="zk-ric tile">{ZI.book}</span><span className="zk-rt"><b>Next: {next.title}</b><small>Your Skill Journey · {next.free ? "free" : "joined"} · {next.progress}% done</small></span><span className="zk-rch">{ZI.chev}</span></button>
               : <button type="button" className="zr-link-row" onClick={home}><span className="zk-ric tile">{ZI.book}</span><span className="zk-rt"><b>Pick your next course</b><small>Free, short, practical lessons</small></span><span className="zk-rch">{ZI.chev}</span></button>}
-            <button type="button" className="zr-link-row" onClick={() => go("L05", { title: c.title, teacher })}><span className="zk-ric tile">{ZI.photo}</span><span className="zk-rt"><b>Share your work</b><small>You choose who sees it</small></span><span className="zk-rch">{ZI.chev}</span></button>
+            <button type="button" className="zr-link-row" onClick={() => go("L05", { course: c.public_key || params.code, title: c.title, teacher })}><span className="zk-ric tile">{ZI.photo}</span><span className="zk-rt"><b>Share your work</b><small>You choose who sees it</small></span><span className="zk-rch">{ZI.chev}</span></button>
             <button type="button" className="zr-link-row" onClick={() => go("L07")}><span className="zk-ric tile">{ZI.briefcase}</span><span className="zk-rt"><b>Earn from your skill</b><small>Only if you want — learning stays free</small></span><span className="zk-rch">{ZI.chev}</span></button>
           </div>
           <ZBtn onClick={home}>Back to Learn</ZBtn>

@@ -14,14 +14,20 @@
 //   learner (enrolled in the course):
 //     GET /courses/{CRS}/quizzes (no answers) · POST /quizzes/{QZ}/attempt · GET /courses/{CRS}/batches · POST /batches/{BCH}/join|leave
 //     POST /courses/{CRS}/doubts · GET /doubts (mine)
+//     GET|POST /courses/{CRS}/work   practice evidence for a completed lesson (L05): SUBMITTED only, never auto-verified; an APPROVED item cannot be overwritten
+//   teacher (own courses): GET /teach/courses/{CRS}/work · GET /teach/work/file?ref= · POST /teach/work/review {ref, decision, score?, feedback}; only APPROVED by an approved teacher profile writes VERIFIED passport evidence
 // No payments, payouts, public publishing or provider calls. Publishing a course stays with the existing publish endpoint.
 // =====================================================================================
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const EVID_DIR = path.join(__dirname, 'private_uploads', 'learning_evidence');
+const EVID_MIME = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' };
 const A32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const newCode = (p) => { const b = crypto.randomBytes(6); let s = ''; for (let i = 0; i < 6; i++) s += A32[b[i] % 32]; return `${p}-${s}`; };
 const CAT = ['Crochet & Handmade', 'Tailoring & Textiles', 'Cooking', 'Digital skills', 'Business & Selling', 'Languages', 'Wellness'];
 const LVL = ['beginner', 'intermediate', 'advanced'];
-const RE = { CRS: /^CRS-[0-9A-F]{12}$/, LSN: /^LSN-[0-9A-F]{12}$/, QZ: /^QZ-[A-Z2-7]{6}$/, BCH: /^BCH-[A-Z2-7]{6}$/, DBT: /^DBT-[A-Z2-7]{6}$/ };
+const RE = { CRS: /^CRS-[0-9A-F]{12}$/, LSN: /^LSN-[0-9A-F]{12}$/, QZ: /^QZ-[A-Z2-7]{6}$/, BCH: /^BCH-[A-Z2-7]{6}$/, DBT: /^DBT-[A-Z2-7]{6}$/, WRK: /^WRK-[0-9A-F]{12}$/ };
 class Bad extends Error { constructor(s, c, m) { super(m); this.s = s; this.c = c; } }
 
 function createTeach(deps) {
@@ -51,6 +57,17 @@ function createTeach(deps) {
     await pool.query(`CREATE TABLE IF NOT EXISTS learning_v8_teach_events(id BIGSERIAL PRIMARY KEY, actor_user_id BIGINT NOT NULL, action VARCHAR(40) NOT NULL, subject_type VARCHAR(16) NOT NULL, subject_ref VARCHAR(24) NOT NULL,
       detail JSONB NOT NULL DEFAULT '{}'::jsonb, at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   }
+
+  // ---- learner practice evidence (reuses learning_practice_submissions / learning_skill_passport_evidence) ----
+  function saveEvidence(uid, f) {
+    if (!f || !f.dataUrl) return { name: null, mime: null, orig: null };
+    const m = String(f.dataUrl).match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/); if (!m || !EVID_MIME[m[1].toLowerCase()]) bad('Add a JPG, PNG, WEBP or PDF file.');
+    const raw = Buffer.from(m[2], 'base64'); if (raw.length > 4 * 1024 * 1024) bad('The file must be 4 MB or smaller.');
+    fs.mkdirSync(EVID_DIR, { recursive: true }); const name = `${uid}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${EVID_MIME[m[1].toLowerCase()]}`;
+    fs.writeFileSync(path.join(EVID_DIR, name), raw); return { name, mime: m[1].toLowerCase(), orig: line(f.name || 'evidence', 120) };
+  }
+  const workId = async (ref) => (RE.WRK.test(String(ref)) ? key(ref, 'LWRK') : null);
+  const workDto = (r) => ({ status: r.status, score: r.status === 'APPROVED' || r.status === 'CHANGES_REQUIRED' || r.status === 'REJECTED' ? r.score : null, feedback: r.teacher_feedback || null, note: r.learner_note || null, file_name: r.evidence_original_name || null, submitted_at: iso(r.submitted_at), reviewed_at: iso(r.reviewed_at) });
   const audit = (uid, action, type, ref, detail) => pool.query(`INSERT INTO learning_v8_teach_events(actor_user_id,action,subject_type,subject_ref,detail) VALUES($1,$2,$3,$4,$5::jsonb)`, [uid, action, type, String(ref), JSON.stringify(detail || {})]);
   const bad = (m, c = 'INVALID_INPUT', s = 400) => { throw new Bad(s, c, m); };
   const must = (v, f, min, max) => { const t = line(v, max + 1); if (t.length < min || t.length > max) bad(`Check ${f}.`); return t; };
@@ -201,6 +218,44 @@ function createTeach(deps) {
         return ok(res, { status: to }), true;
       }
     }
+    if ((m = p.match(/^\/api\/v8\/learn\/teach\/courses\/(CRS-[0-9A-F]{12})\/work$/)) && req.method === 'GET') {
+      const c = await own(m[1], uid);
+      const rows = (await pool.query(`SELECT ps.id, ps.status, ps.score, ps.teacher_feedback, ps.learner_note, ps.evidence_original_name, ps.evidence_file, ps.submitted_at, ps.reviewed_at, l.id lesson_id, l.title, ${authorCols('ps.user_id', 'w_')}
+        FROM learning_practice_submissions ps JOIN learning_course_lessons l ON l.id=ps.lesson_id ${authorJoins('ps.user_id', 'w_')} WHERE ps.course_id=$1 ORDER BY (ps.status IN ('SUBMITTED','UNDER_REVIEW')) DESC, ps.submitted_at DESC LIMIT 100`, [c.id])).rows;
+      const cc = await Promise.all(rows.map((r) => code('LLSN', r.lesson_id)));
+      const wc = await Promise.all(rows.map((r) => code('LWRK', r.id)));
+      return ok(res, { work: rows.map((r, i) => ({ ref: wc[i], lesson: { public_key: cc[i], title: r.title }, learner: authorDto(r, 'w_'), has_file: Boolean(r.evidence_file), ...workDto(r) })) }), true;
+    }
+    if (p === '/api/v8/learn/teach/work/file' && req.method === 'GET') {
+      const ref = await workId(url0(req).searchParams.get('ref')); const r = ref ? (await pool.query(`SELECT ps.evidence_file, ps.evidence_mime FROM learning_practice_submissions ps JOIN learning_courses c ON c.id=ps.course_id WHERE ps.id=$1 AND c.v8_teacher_user_id=$2`, [ref, uid])).rows[0] : null;
+      if (!r || !r.evidence_file) bad('No file here.', 'NOT_FOUND', 404);
+      const fp = path.join(EVID_DIR, path.basename(r.evidence_file)); if (!fs.existsSync(fp)) bad('No file here.', 'NOT_FOUND', 404);
+      res.writeHead(200, { 'Content-Type': r.evidence_mime || 'application/octet-stream', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' }); res.end(fs.readFileSync(fp)); return true;
+    }
+    if (p === '/api/v8/learn/teach/work/review' && req.method === 'POST') {
+      const b = await getBody(req).catch(() => ({})); const decision = String(b.decision || '').toUpperCase();
+      if (!['APPROVED', 'CHANGES_REQUIRED', 'REJECTED'].includes(decision)) bad('Choose approve, ask for changes or decline.');
+      const score = b.score == null || b.score === '' ? null : Number(b.score); if (score != null && (!Number.isInteger(score) || score < 0 || score > 100)) bad('Score must be 0 to 100.');
+      const fb = b.feedback == null ? '' : text(b.feedback, 801); if (fb.length > 800) bad('Keep feedback under 800 characters.'); if (decision !== 'APPROVED' && fb.length < 3) bad('Tell the learner what to change.');
+      const ref = await workId(b.ref);
+      const sub = ref ? (await pool.query(`SELECT ps.*, l.title FROM learning_practice_submissions ps JOIN learning_courses c ON c.id=ps.course_id JOIN learning_course_lessons l ON l.id=ps.lesson_id WHERE ps.id=$1 AND c.v8_teacher_user_id=$2`, [ref, uid])).rows[0] : null;
+      if (!sub) bad('Not your learner\'s work.', 'NOT_FOUND', 404);
+      const tp = (await pool.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1 AND application_status='APPROVED' LIMIT 1`, [uid])).rows[0];
+      if (decision === 'APPROVED' && !tp) bad('Only an approved HOWDI teacher profile can verify work.', 'TEACHER_PROFILE_REQUIRED', 409);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`UPDATE learning_practice_submissions SET status=$2, score=$3, teacher_feedback=$4, reviewed_by=$5, reviewed_at=NOW(), updated_at=NOW() WHERE id=$1`, [ref, decision, score, fb || null, tp ? tp.id : null]);
+        if (decision === 'APPROVED') await client.query(`INSERT INTO learning_skill_passport_evidence(user_id,course_id,evidence_type,evidence_ref,title,skill_label,score,verification_status,verified_by,verified_at,metadata) VALUES($1,$2,'PRACTICE',$3,$4,$5,$6,'VERIFIED',$7,NOW(),$8::jsonb)
+          ON CONFLICT(user_id,evidence_type,evidence_ref) DO UPDATE SET title=EXCLUDED.title, skill_label=EXCLUDED.skill_label, score=EXCLUDED.score, verification_status='VERIFIED', verified_by=EXCLUDED.verified_by, verified_at=NOW(), metadata=EXCLUDED.metadata`,
+          [sub.user_id, sub.course_id, ref, line(`Practice · ${sub.title}`, 200), line(sub.title, 120), score, tp.id, JSON.stringify({ feedback: fb || null })]);
+        else await client.query(`UPDATE learning_skill_passport_evidence SET verification_status='REVOKED' WHERE evidence_type='PRACTICE' AND evidence_ref=$1`, [ref]);
+        await client.query('COMMIT');
+      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+      await audit(uid, 'work.' + decision.toLowerCase(), 'work', b.ref, { score });
+      await notify(Number(sub.user_id), 'LEARN_WORK_REVIEWED', decision === 'APPROVED' ? 'Your work was approved' : decision === 'CHANGES_REQUIRED' ? 'Your teacher asked for changes' : 'Your teacher reviewed your work', line(sub.title, 120), '/learn/work', null);
+      return ok(res, { status: decision }), true;
+    }
     if (p === '/api/v8/learn/teach/doubts' && req.method === 'GET') {
       const st = url0(req).searchParams.get('status'); const f = ['open', 'answered', 'closed'].includes(st) ? st : null;
       const rows = (await pool.query(`SELECT d.public_code, d.question, d.status, d.created_at, d.answered_at, d.course_id, c.title course_title, l.title lesson_title, ${authorCols('d.learner_user_id', 'l_')},
@@ -232,6 +287,35 @@ function createTeach(deps) {
     let m;
     const course = async (crs) => { const cid = RE.CRS.test(String(crs)) ? await key(crs, 'LCRS') : null; const c = cid ? (await pool.query(`SELECT * FROM learning_courses WHERE id=$1 AND is_active`, [cid])).rows[0] : null; if (!c) bad('This course isn\'t available.', 'NOT_FOUND', 404);
       if (!(await enrolled(uid, c.id))) bad('Join the course first.', 'ENROLL_REQUIRED', 403); return c; };
+    if ((m = p.match(/^\/api\/v8\/learn\/courses\/(CRS-[0-9A-F]{12})\/work$/))) {
+      const c = await course(m[1]);
+      if (req.method === 'GET') {
+        const rows = (await pool.query(`SELECT l.id, l.title, l.practice_task, (lp.status='COMPLETED') done, ps.status, ps.score, ps.teacher_feedback, ps.learner_note, ps.evidence_original_name, ps.submitted_at, ps.reviewed_at
+          FROM learning_course_lessons l JOIN learning_course_modules mo ON mo.id=l.module_id AND mo.is_active
+          LEFT JOIN learning_lesson_progress lp ON lp.lesson_id=l.id AND lp.user_id=$2 LEFT JOIN learning_practice_submissions ps ON ps.lesson_id=l.id AND ps.user_id=$2
+          WHERE mo.course_id=$1 AND l.is_active AND COALESCE(TRIM(l.practice_task),'')<>'' ORDER BY mo.sort_order, mo.created_at, l.sort_order, l.created_at`, [c.id, uid])).rows;
+        const cc = await Promise.all(rows.map((r) => code('LLSN', r.id)));
+        return ok(res, { tasks: rows.map((r, i) => ({ lesson: { public_key: cc[i], title: r.title }, task: line(r.practice_task, 400), lesson_done: r.done === true, submission: r.status ? workDto(r) : null })) }), true;
+      }
+      if (req.method === 'POST') {
+        const b = await getBody(req).catch(() => ({})); const k = RE.LSN.test(String(b.lesson)) ? await key(b.lesson, 'LLSN') : null;
+        const l = k ? (await pool.query(`SELECT l.id, l.title, l.practice_task FROM learning_course_lessons l JOIN learning_course_modules mo ON mo.id=l.module_id WHERE l.id=$1 AND mo.course_id=$2 AND l.is_active AND mo.is_active`, [k, c.id])).rows[0] : null;
+        if (!l || !line(l.practice_task, 5)) bad('This lesson has no practice task.', 'NOT_FOUND', 404);
+        if (!(await pool.query(`SELECT 1 FROM learning_lesson_progress WHERE user_id=$1 AND lesson_id=$2 AND status='COMPLETED'`, [uid, l.id])).rows[0]) bad('Finish the lesson first.', 'LESSON_NOT_DONE', 409);
+        const prev = (await pool.query(`SELECT status FROM learning_practice_submissions WHERE user_id=$1 AND lesson_id=$2`, [uid, l.id])).rows[0];
+        if (prev && prev.status === 'APPROVED') bad('This work is already approved.', 'ALREADY_APPROVED', 409);
+        const note = b.note == null ? '' : text(b.note, 1001); if (note.length > 1000) bad('Keep the note under 1000 characters.');
+        const f = saveEvidence(uid, b.file); if (!f.name && note.length < 3) bad('Add a photo or a short note.');
+        const r = (await pool.query(`INSERT INTO learning_practice_submissions(user_id,course_id,lesson_id,evidence_file,evidence_mime,evidence_original_name,learner_note,status,submitted_at,updated_at)
+          VALUES($1,$2,$3,$4,$5,$6,$7,'SUBMITTED',NOW(),NOW()) ON CONFLICT(user_id,lesson_id) DO UPDATE SET evidence_file=COALESCE(EXCLUDED.evidence_file,learning_practice_submissions.evidence_file),
+          evidence_mime=COALESCE(EXCLUDED.evidence_mime,learning_practice_submissions.evidence_mime), evidence_original_name=COALESCE(EXCLUDED.evidence_original_name,learning_practice_submissions.evidence_original_name),
+          learner_note=EXCLUDED.learner_note, status='SUBMITTED', score=NULL, teacher_feedback=NULL, reviewed_by=NULL, submitted_at=NOW(), reviewed_at=NULL, updated_at=NOW() RETURNING *`,
+          [uid, c.id, l.id, f.name, f.mime, f.orig, note || null])).rows[0];
+        await audit(uid, 'work.submitted', 'lesson', b.lesson, { course: m[1] });
+        if (c.v8_teacher_user_id) await notify(Number(c.v8_teacher_user_id), 'LEARN_WORK', 'A learner shared their work', line(l.title, 120), '/learn/teach', null);
+        return ok(res, { submission: workDto(r) }, 201), true;
+      }
+    }
     if ((m = p.match(/^\/api\/v8\/learn\/courses\/(CRS-[0-9A-F]{12})\/(quizzes|batches|doubts)$/))) {
       if (m[2] === 'doubts' && req.method === 'POST') {
         const c = await course(m[1]); const b = await getBody(req).catch(() => ({})); const q = body(b.question, 'your question', 3, 1000); let lid = null;
@@ -292,7 +376,7 @@ function createTeach(deps) {
   async function handle(req, res, p, uid) {
     try {
       if (p.startsWith('/api/v8/learn/teach/')) {
-        if (!/^\/api\/v8\/learn\/teach\/(courses\/CRS-[0-9A-F]{12}\/(edit|outline|lessons|lessons\/order|quizzes)|lessons\/|quizzes\/|batches|doubts)/.test(p)) return false;
+        if (!/^\/api\/v8\/learn\/teach\/(courses\/CRS-[0-9A-F]{12}\/(edit|outline|lessons|lessons\/order|quizzes|work)|lessons\/|quizzes\/|batches|doubts|work\/)/.test(p)) return false;
         if (!(await isTeacher(uid))) { fail(res, 403, 'TEACHER_ROLE_REQUIRED', 'Apply as a Teacher first. HOWDI approves each teacher.'); return true; }
         return await teacherSide(req, res, p, uid);
       }

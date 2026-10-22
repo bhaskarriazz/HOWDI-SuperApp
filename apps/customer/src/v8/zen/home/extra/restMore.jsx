@@ -58,7 +58,8 @@ const G = {
   ["TCH005", "Lesson editor"],
   ["TCH006", "Quiz builder"],
   ["TCH007", "Batch & schedule"],
-  ["TCH012", "Doubts inbox"]
+  ["TCH012", "Doubts inbox"],
+  ["TCHWK1", "Learner work"]
 ],
   "Move": [
   ["RID008", "Ratings"]

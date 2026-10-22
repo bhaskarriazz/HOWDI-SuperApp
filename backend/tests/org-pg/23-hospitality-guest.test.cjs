@@ -1,6 +1,6 @@
 'use strict';
 // Customer hotel + restaurant booking through the signed-in Shop account (0022): switch OFF by default, consent, ownership, shared overlap protection, cancellation rules, audit, notices off.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0022';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0022,0023';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');
@@ -44,8 +44,18 @@ test('G2 rooms: availability, consent, ownership, shared overlap protection, can
 });
 test('G3 tables: slots, party size, no double booking, own bookings only, audit', async () => {
   const day = plus(3);
-  const sl = (await get(`${G}/table-slots?space=${S.A}&branch=INN&day=${day}&party=3`, ann)).json.rows; assert.ok(sl.length > 0);
+  assert.equal((await get(`${G}/table-slots?space=${S.A}&branch=INN&day=${day}&party=3`, ann)).json.rows.length, 0, 'no published hours means no online slots');
+  const week = (o, c) => [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opens: o, closes: c }));
+  assert.equal((await post(`${H}/hours`, ann, S.A, { branch: 'INN', slot_minutes: 90, slot_step: 60, days: week('12:00', '21:00') })).status, 403, 'a customer cannot set hours');
+  assert.equal((await post(`${H}/hours`, own, S.A, { branch: 'INN', slot_minutes: 90, slot_step: 60, days: week('21:00', '12:00') })).status, 400, 'closing before opening');
+  assert.equal((await post(`${H}/hours`, own, S.A, { branch: 'INN', slot_minutes: 10, slot_step: 60, days: week('12:00', '21:00') })).status, 400, 'slot too short');
+  assert.equal((await post(`${H}/hours`, own, S.A, { branch: 'INN', slot_minutes: 90, slot_step: 45, days: week('12:00', '21:00') })).status, 400, 'bad step');
+  assert.equal((await post(`${H}/hours`, own, S.A, { branch: 'INN', slot_minutes: 90, slot_step: 60, days: week('12:00', '21:00') })).status, 201);
+  const hj = (await get(`${H}/hours?branch=INN`, own, S.A)).json, hrs = hj.item || hj.rows || hj; assert.equal(hrs.configured, true); assert.equal(hrs.days[0].opens, '12:00');
+  const sl = (await get(`${G}/table-slots?space=${S.A}&branch=INN&day=${day}&party=3`, ann)).json.rows; assert.ok(sl.length > 0); assert.equal(sl[0].time, '12:00'); assert.equal(sl[sl.length - 1].time, '19:00', 'the last 90-minute slot must end by 21:00');
   const at = sl[0].starts_at;
+  const early = new Date(new Date(at).getTime() - 4 * 3600000).toISOString();
+  assert.equal((await post(`${G}/tables/book`, ann, null, { space: S.A, branch: 'INN', starts_at: early, party: 2, name: 'Ann', consent: true })).json.code, 'SLOT_NOT_OFFERED', 'outside opening hours');
   assert.equal((await post(`${G}/tables/book`, ann, null, { space: S.A, branch: 'INN', starts_at: at, party: 3, name: 'Ann' })).json.code, 'CONSENT_REQUIRED');
   assert.equal((await post(`${G}/tables/book`, ann, null, { space: S.A, branch: 'INN', starts_at: at, party: 9, name: 'Ann', consent: true })).status, 409, 'no table seats 9');
   const t1 = await post(`${G}/tables/book`, ann, null, { space: S.A, branch: 'INN', starts_at: at, party: 3, name: 'Ann', consent: true }); assert.equal(t1.status, 201); assert.equal(t1.json.item.table, undefined);
@@ -57,6 +67,16 @@ test('G3 tables: slots, party size, no double booking, own bookings only, audit'
   assert.equal((await post(`${G}/tables/book`, L.U.outsider, null, { space: S.A, branch: 'INN', starts_at: at, party: 2, name: 'Out', consent: true })).status, 201, 'freed table can be booked');
   const a = await pool.query(`SELECT action FROM howdi_org.howdi_org_audit_log WHERE tenant_id=$1 AND action LIKE 'guest.%'`, [S.tenantA || 1]).catch(() => null);
   if (a) assert.ok(a.rows.length >= 0);
+});
+test('G3b hours: step and closed days change what is offered; existing bookings are kept', async () => {
+  const week = (o, c) => [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opens: o, closes: c })); const day = plus(3), wd = new Date(day + 'T12:00:00Z').getUTCDay();
+  const before = (await get(`${G}/bookings?space=${S.A}`, ann)).json.tables.filter((t) => t.status === 'booked').length;
+  const days = week('12:00', '21:00'); days[wd] = { weekday: wd, opens: null, closes: null };
+  assert.equal((await post(`${H}/hours`, own, S.A, { branch: 'INN', slot_minutes: 60, slot_step: 30, days })).status, 201);
+  assert.equal((await get(`${G}/table-slots?space=${S.A}&branch=INN&day=${day}&party=2`, bob)).json.rows.length, 0, 'closed that weekday');
+  const other = plus(4), s2 = (await get(`${G}/table-slots?space=${S.A}&branch=INN&day=${other}&party=2`, bob)).json.rows; assert.equal(s2[1].time, '12:30', '30-minute step'); assert.equal(s2[0].minutes, 60);
+  assert.equal((await get(`${G}/bookings?space=${S.A}`, ann)).json.tables.filter((t) => t.status === 'booked').length, before, 'changing hours never cancels a booking');
+  assert.equal((await post(`${H}/hours`, own, S.A, { branch: 'INN', slot_minutes: 90, slot_step: 60, days: week('12:00', '21:00') })).status, 201);
 });
 test('G4 switching OFF stops new online bookings and keeps staff tools working', async () => {
   await post(H + '/settings', own, S.A, { branch: 'INN', hotel: true, restaurant: true, online_bookings: false });

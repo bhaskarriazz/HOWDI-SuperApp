@@ -39,7 +39,7 @@ function Property({ ctx, space }) {
       : <><ZField label="Day"><ZInput type="date" value={day} onChange={(e) => setDay(e.target.value)} /></ZField><ZField label="Party size"><ZInput value={party} maxLength={2} onChange={(e) => setParty(e.target.value)} /></ZField></>}
       <ZBtn kind="sec" onClick={look}>{tab === "room" ? "See rooms" : "See times"}</ZBtn>
       {tab === "room" && types && (types.length ? <ZChips items={types.filter((t) => t.free > 0).map((t) => [t.type, `${t.name} · ${rs(t.rate_paise)}/night · ${t.free} left`])} value={type} onChange={setType} /> : <p>No room types here.</p>)}
-      {tab === "table" && slots && (slots.length ? <ZChips items={slots.map((s) => [s.starts_at, s.time])} value={slot} onChange={setSlot} /> : <p>No times free on that day.</p>)}</ZCard>
+      {tab === "table" && slots && (slots.length ? <ZChips items={slots.map((s) => [s.starts_at, s.time])} value={slot} onChange={setSlot} /> : <p>No times free on that day. The restaurant may be closed, fully booked, or may not have published its booking hours yet.</p>)}</ZCard>
     {ready || type || slot ? <ZCard><ZField label="Name for the booking"><ZInput value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></ZField>
       <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />I agree to share my name with this property for this booking.</label>
       <ZBtn disabled={!ready || busy || !name.trim()} onClick={book}>Book</ZBtn></ZCard> : null}

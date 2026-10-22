@@ -384,12 +384,58 @@ async function dashboard(db, ctx) {
   });
 }
 
-const GET = { settings: 'listSettings', 'room-types': 'listRoomTypes', rooms: 'listRooms', availability: 'availability', reservations: 'listReservations', 'guest-history': 'guestHistory', menu: 'listMenu', tables: 'listTables', 'table-bookings': 'listTableBookings',
+
+// ---------------------------------------------------------------- operating hours and booking slots (restaurant)
+const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const hm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+const weekdayOf = (day) => new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 = Sunday; a calendar day has the same weekday in every zone
+async function listHours(db, ctx, input) {
+  need(ctx, 'hot.view');
+  return db.asTenant(ctx, async (q) => {
+    const b = await propertyOf(q, ctx, input.branch, 'restaurant');
+    const cfg = (await q.query(`SELECT slot_minutes, slot_step FROM ${T}hot_settings WHERE tenant_id = $1 AND branch_id = $2`, [ctx.tenantId, b.id])).rows[0];
+    const rows = (await q.query(`SELECT weekday, to_char(opens, 'HH24:MI') AS opens, to_char(closes, 'HH24:MI') AS closes FROM ${T}hot_hours WHERE tenant_id = $1 AND branch_id = $2 ORDER BY weekday`, [ctx.tenantId, b.id])).rows;
+    return { branch: b.code, slot_minutes: cfg.slot_minutes, slot_step: cfg.slot_step, configured: rows.length > 0, days: Array.from({ length: 7 }, (_, d) => { const r = rows.find((x) => x.weekday === d); return { weekday: d, opens: r ? r.opens : null, closes: r ? r.closes : null }; }) };
+  });
+}
+async function setHours(db, ctx, input) {
+  need(ctx, 'hot.manage');
+  const sm = Number(input.slot_minutes), st = Number(input.slot_step);
+  if (!Number.isInteger(sm) || sm < 30 || sm > 240) throw new OrgError(400, 'INVALID_INPUT', 'A booking slot lasts 30 to 240 minutes.');
+  if (![15, 30, 60].includes(st)) throw new OrgError(400, 'INVALID_INPUT', 'Slots start every 15, 30 or 60 minutes.');
+  if (!Array.isArray(input.days) || input.days.length > 7) throw new OrgError(400, 'INVALID_INPUT', 'Check the opening days.');
+  const days = new Map();
+  for (const d of input.days) {
+    const w = Number(d && d.weekday); if (!Number.isInteger(w) || w < 0 || w > 6 || days.has(w)) throw new OrgError(400, 'INVALID_INPUT', 'Each weekday can be given once (0 = Sunday … 6 = Saturday).');
+    if (d.opens == null && d.closes == null) { days.set(w, [null, null]); continue; }
+    if (!HHMM.test(String(d.opens)) || !HHMM.test(String(d.closes)) || mins(d.closes) <= mins(d.opens)) throw new OrgError(400, 'INVALID_INPUT', 'Use times like 12:00 and 22:30; closing must be after opening on the same day.');
+    if (mins(d.closes) - mins(d.opens) < sm) throw new OrgError(400, 'INVALID_INPUT', 'Opening hours are shorter than one booking slot.');
+    days.set(w, [d.opens, d.closes]);
+  }
+  return db.asTenant(ctx, async (q) => {
+    const b = await propertyOf(q, ctx, input.branch, 'restaurant');
+    await q.query(`UPDATE ${T}hot_settings SET slot_minutes = $3, slot_step = $4 WHERE tenant_id = $1 AND branch_id = $2`, [ctx.tenantId, b.id, sm, st]);
+    for (let w = 0; w < 7; w++) { const [o, c] = days.get(w) || [null, null]; // a day left out is closed
+      await q.query(`INSERT INTO ${T}hot_hours (tenant_id, branch_id, weekday, opens, closes) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (tenant_id, branch_id, weekday) DO UPDATE SET opens = EXCLUDED.opens, closes = EXCLUDED.closes`, [ctx.tenantId, b.id, w, o, c]); }
+    await audit(q, ctx, 'hot.hours_set', 'branch', b.code, { slot_minutes: sm, slot_step: st, open_days: [...days.values()].filter((v) => v[0]).length });
+    return { branch: b.code, slot_minutes: sm, slot_step: st, days: Array.from({ length: 7 }, (_, d) => ({ weekday: d, opens: (days.get(d) || [null])[0], closes: (days.get(d) || [null, null])[1] })) };
+  });
+}
+// Offered start times for one calendar day (IST) from the branch's own hours; [] when the branch has not published hours for that weekday. Existing bookings are not consulted here.
+async function slotTimes(q, ctx, branchId, day) {
+  const cfg = (await q.query(`SELECT slot_minutes, slot_step FROM ${T}hot_settings WHERE tenant_id = $1 AND branch_id = $2`, [ctx.tenantId, branchId])).rows[0]; if (!cfg) return { minutes: 90, starts: [] };
+  const h = (await q.query(`SELECT to_char(opens, 'HH24:MI') AS opens, to_char(closes, 'HH24:MI') AS closes FROM ${T}hot_hours WHERE tenant_id = $1 AND branch_id = $2 AND weekday = $3 AND opens IS NOT NULL`, [ctx.tenantId, branchId, weekdayOf(day)])).rows[0];
+  const starts = []; if (h) for (let m = mins(h.opens); m + cfg.slot_minutes <= mins(h.closes); m += cfg.slot_step) starts.push(hm(m));
+  return { minutes: cfg.slot_minutes, starts };
+}
+
+const GET = { hours: 'listHours', settings: 'listSettings', 'room-types': 'listRoomTypes', rooms: 'listRooms', availability: 'availability', reservations: 'listReservations', 'guest-history': 'guestHistory', menu: 'listMenu', tables: 'listTables', 'table-bookings': 'listTableBookings',
   orders: 'listOrders', order: 'orderDetail', bills: 'listBills', bill: 'getBill', dashboard: 'dashboard' };
-const POST = { settings: 'setSettings', 'room-types': 'createRoomType', rooms: 'createRoom', 'rooms/status': 'setRoomStatus', reservations: 'reserve', 'reservations/cancel': 'cancelReservation', 'reservations/no-show': 'markNoShow', 'reservations/check-in': 'checkIn', 'reservations/check-out': 'checkOut',
+const POST = { hours: 'setHours', settings: 'setSettings', 'room-types': 'createRoomType', rooms: 'createRoom', 'rooms/status': 'setRoomStatus', reservations: 'reserve', 'reservations/cancel': 'cancelReservation', 'reservations/no-show': 'markNoShow', 'reservations/check-in': 'checkIn', 'reservations/check-out': 'checkOut',
   menu: 'createMenuItem', 'menu/availability': 'setMenuAvailability', tables: 'createTable', 'table-bookings': 'bookTable', 'table-bookings/seat': 'seatBooking', 'table-bookings/complete': 'completeBooking', 'table-bookings/cancel': 'cancelBooking', 'table-bookings/no-show': 'noShowBooking',
   orders: 'placeOrder', 'orders/start': 'startOrder', 'orders/ready': 'readyOrder', 'orders/serve': 'serveOrder', 'orders/collect': 'collectOrder', 'orders/cancel': 'cancelOrder',
   'bills/room': 'createRoomBill', 'bills/order': 'createOrderBill', 'bills/charge': 'addCharge', 'bills/finalise': 'finaliseBill', 'bills/void': 'voidBill' };
-module.exports = { listSettings, setSettings, createRoomType, listRoomTypes, createRoom, listRooms, setRoomStatus, availability, reserve, listReservations, cancelReservation, markNoShow, checkIn, checkOut, guestHistory,
+module.exports = { listHours, setHours, slotTimes, listSettings, setSettings, createRoomType, listRoomTypes, createRoom, listRooms, setRoomStatus, availability, reserve, listReservations, cancelReservation, markNoShow, checkIn, checkOut, guestHistory,
   createMenuItem, setMenuAvailability, listMenu, createTable, listTables, bookTable, listTableBookings, seatBooking, completeBooking, cancelBooking, noShowBooking, placeOrder, listOrders, orderDetail,
   startOrder, readyOrder, serveOrder, collectOrder, cancelOrder, createRoomBill, createOrderBill, addCharge, finaliseBill, voidBill, getBill, listBills, dashboard, GET, POST };

@@ -313,6 +313,7 @@ export function G24({ go, back, ctx, say }) {
         <button type="button" className="zk-row" onClick={() => go("OAD001", activeCode === "personal" ? {} : { space: activeCode })}><span className="zk-ric tile">{ZI.users}</span><span className="zk-rt"><b>Organisation dashboard</b><small>Members, activity and settings</small></span><span className="zk-rch">{ZI.chev}</span></button>
         <button type="button" className="zk-row" onClick={() => go("ORG017", activeCode === "personal" ? {} : { space: activeCode })}><span className="zk-ric tile">{ZI.doc}</span><span className="zk-rt"><b>Audit activity</b><small>Who changed what, and when</small></span><span className="zk-rch">{ZI.chev}</span></button>
       </div></ZSection>}
+      <ZSection title="More" className="zv-orgs"><div className="zk-card zk-list"><button type="button" className="zk-row" onClick={() => go("CNX00")}><span className="zk-ric tile">{ZI.users}</span><span className="zk-rt"><b>More Connect screens</b><small>Follow management, events, sports, family and more</small></span><span className="zk-rch">{ZI.chev}</span></button></div></ZSection>
       <ZNote kind="shield" className="zv-shield"><span>Organisations never see your wallet, personal messages, saved items or other roles.</span></ZNote>
       {user && spaces.length > 0 && <button type="button" className="zv-leave" aria-disabled="true" onClick={() => say("Leaving an organisation isn't available yet. Ask the organisation's owner to remove you.")}>Leave an organisation</button>}
     </Page>

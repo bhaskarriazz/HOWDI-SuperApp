@@ -9,5 +9,6 @@ import { SCREENS as ACTIVITY } from "./activity.jsx";
 import { SCREENS as QUICK } from "./quick.jsx";
 import { SCREENS as STATES } from "./states.jsx";
 import { SCREENS as ORG } from "./org.jsx";
+import { SCREENS as CONNECTMORE } from "./connectMore.jsx";
 import { SCREENS as ORGSETUP } from "./orgSetup.jsx";
-export const ZEN_HOME_EXTRA = { ...ACCOUNT, ...ACTIVITY, ...QUICK, ...STATES, ...ORG, ...ORGSETUP };
+export const ZEN_HOME_EXTRA = { ...ACCOUNT, ...ACTIVITY, ...QUICK, ...STATES, ...ORG, ...ORGSETUP, ...CONNECTMORE };

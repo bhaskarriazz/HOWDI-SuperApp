@@ -1,4 +1,5 @@
-// Zen V2 — Home module: ORGANISATION SETUP (CFG-001..010) and SALES (CRM-001..016). NEW ZEN V2 PROPOSALS composed from the Atlas titles;
+// Zen V2 — Home module: ORGANISATION SETUP (CFG-001..010), SALES (CRM-001..016), HUMAN RESOURCES (HRM-001..014), EMPLOYEE WORKSPACE (EMP-001..012),
+// POINT OF SALE (POS-001..014) and STORE OPERATIONS (STR-001..010). NEW ZEN V2 PROPOSALS composed from the Atlas titles;
 // awaiting final visual acceptance. No backend exists for any of these areas yet (no configuration, lead, customer, quotation, order or
 // target records), so every screen is a truthful "not available yet" state inside the organisation frame. CFG001 and CRM001 are the hubs.
 // Nothing here creates, imports, saves or sends anything, and no sample records, figures or invoices are shown.
@@ -36,6 +37,68 @@ const CRM = [
   ["CRM016", "Sales reporting"]
 ];
 
+const HRM = [
+  ["HRM001", "HR dashboard"],
+  ["HRM002", "Job requisition"],
+  ["HRM003", "Career listings"],
+  ["HRM004", "Candidate application"],
+  ["HRM005", "Applicant tracking"],
+  ["HRM006", "Interview scheduling"],
+  ["HRM007", "Offer management"],
+  ["HRM008", "Employee onboarding"],
+  ["HRM009", "Employee directory"],
+  ["HRM010", "Shift roster"],
+  ["HRM011", "Attendance and leave"],
+  ["HRM012", "Payroll summary"],
+  ["HRM013", "Performance review"],
+  ["HRM014", "Exit and final settlement"]
+];
+const EMP = [
+  ["EMP001", "Employee home"],
+  ["EMP002", "Punch in / out"],
+  ["EMP003", "My attendance"],
+  ["EMP004", "Apply leave"],
+  ["EMP005", "Leave status"],
+  ["EMP006", "My shifts"],
+  ["EMP007", "My tasks"],
+  ["EMP008", "Expense claim"],
+  ["EMP009", "My payslips"],
+  ["EMP010", "Payslip detail"],
+  ["EMP011", "Policies & acknowledgements"],
+  ["EMP012", "My documents"]
+];
+const POS = [
+  ["POS001", "Counter select"],
+  ["POS002", "Cashier PIN sign-in"],
+  ["POS003", "Open shift"],
+  ["POS004", "New sale · scan"],
+  ["POS005", "Item search / qty"],
+  ["POS006", "Discount approval"],
+  ["POS007", "Payment method"],
+  ["POS008", "Receipt"],
+  ["POS009", "Returns / exchange"],
+  ["POS010", "Void with approval"],
+  ["POS011", "Hold bill"],
+  ["POS012", "Offline queue"],
+  ["POS013", "Close shift & cash count"],
+  ["POS014", "Daily summary"]
+];
+const STR = [
+  ["STR001", "Branches"],
+  ["STR002", "Stock by location"],
+  ["STR003", "Stock inward"],
+  ["STR004", "Suppliers"],
+  ["STR005", "Stock transfer"],
+  ["STR006", "Adjustment / damage"],
+  ["STR007", "Low stock & reorder"],
+  ["STR008", "Batch & expiry"],
+  ["STR009", "Barcode labels"],
+  ["STR010", "Movement ledger"]
+];
+const WHY_HRM = "Human-resources tools aren't available in the app yet. No employee, candidate, attendance, leave, payroll or review records exist for this organisation, and none are shown.";
+const WHY_EMP = "The employee workspace isn't available in the app yet. No attendance, leave, shifts, tasks, claims, payslips or documents exist for you here, and none are shown.";
+const WHY_POS = "Point of sale isn't available in the app yet. No sales, receipts, payments or shifts exist for this organisation, and no counter can be opened.";
+const WHY_STR = "Store operations aren't available in the app yet. No stock, suppliers or movements exist for this organisation, and none are shown.";
 const WHY_CFG = "Setup of this kind isn't available in the app yet. Nothing has been configured or published for this organisation.";
 const WHY_CRM = "Sales tools aren't available in the app yet. No leads, customers, quotations, orders or figures exist for this organisation, and none are shown.";
 
@@ -56,4 +119,8 @@ const make = (id, title, list, why) => function Screen({ back, go, ctx, params }
 export const SCREENS = {};
 for (const [id, t] of CFG) SCREENS[id] = make(id, t, id === "CFG001" ? CFG.slice(1) : null, WHY_CFG);
 for (const [id, t] of CRM) SCREENS[id] = make(id, t, id === "CRM001" ? CRM.slice(1) : null, WHY_CRM);
+for (const [id, t] of HRM) SCREENS[id] = make(id, t, id === "HRM001" ? HRM.slice(1) : null, WHY_HRM);
+for (const [id, t] of EMP) SCREENS[id] = make(id, t, id === "EMP001" ? EMP.slice(1) : null, WHY_EMP);
+for (const [id, t] of POS) SCREENS[id] = make(id, t, id === "POS001" ? POS.slice(1) : null, WHY_POS);
+for (const [id, t] of STR) SCREENS[id] = make(id, t, id === "STR001" ? STR.slice(1) : null, WHY_STR);
 export const CFG_IDS = CFG.map((x) => x[0]); export const CRM_IDS = CRM.map((x) => x[0]);

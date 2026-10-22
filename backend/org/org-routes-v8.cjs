@@ -5,6 +5,11 @@
 //   GET /api/v8/org/members   members of the chosen Space; header X-HOWDI-Space: ORG-XXXXXX; needs members.view
 //   POST /api/v8/org/members        invite a person by @handle into a role; needs members.manage; audited
 //   POST /api/v8/org/members/status change a membership's status (active/suspended/ended...) by @handle + role; needs members.manage; audited
+//   Structure / HR / employee workspace (all Space-scoped, capability-checked in org-hr.cjs, every change audited):
+//     GET  /branches /departments (structure.view)    POST /branches /branches/close /departments (structure.manage)
+//     GET  /employees (hr.view)                       POST /employees {handle,title,branch?,department?} (hr.manage; active members only)
+//     GET  /employment /leave /attendance (self.work: your own)        POST /leave {kind,starts_on,ends_on,reason} /leave/cancel {code} /attendance/punch {direction}
+//     GET  /leave/review /attendance/day?day= (hr.view)               POST /leave/decide {code,decision} (hr.manage; never your own)
 //   GET /api/v8/org/roles     the roles of this kind of Space and what each may do; needs members.view
 //   GET /api/v8/org/audit     newest-first audit activity (?before=<seq>&limit=); needs audit.view; no ids, no free-form detail
 //
@@ -15,6 +20,7 @@ const { createOrgDb, createReadiness } = require('./org-db.cjs');
 const { listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembership, setMembershipStatus } = require('./org-tenants.cjs');
 const { ok, fail, handleError, readJson } = require('./org-http.cjs');
 const { OrgError } = require('./org-db.cjs');
+const H = require('./org-hr.cjs');
 
 function createOrgV8(deps) {
   const { pool, viewer, resolveHandles, resolveHandle } = deps;
@@ -27,11 +33,51 @@ function createOrgV8(deps) {
     try {
       const r = await ready();
       if (!r.ok) { fail(res, 503, 'ORG_NOT_READY', 'Organisation features are not available yet.'); return true; }
+      const hrPath = p.slice('/api/v8/org'.length);
+      const hrGet = { '/branches': 1, '/departments': 1, '/employees': 1, '/employment': 1, '/leave': 1, '/leave/review': 1, '/attendance': 1, '/attendance/day': 1 };
+      const hrPost = { '/branches': 1, '/branches/close': 1, '/departments': 1, '/employees': 1, '/leave': 1, '/leave/cancel': 1, '/leave/decide': 1, '/attendance/punch': 1 };
+      const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]);
       const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
-      if (req.method !== 'GET' && !isWrite) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
+      if (req.method !== 'GET' && !isWrite && !isHr) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
       const v = await viewer(req);
       if (!v || !v.id) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
       const userId = String(v.id);
+
+      if (isHr) {
+        const space = req.headers['x-howdi-space'];
+        if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
+        const ctx = await resolveSpace(db, userId, space);
+        if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
+        const names = async (rows) => { const hs = await resolveHandles(rows.map((r) => String(r.user_id))); return rows.map(({ user_id, ...r }) => ({ ...r, handle: hs.get(String(user_id)) || null })); };
+        const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
+        const dayRows = (rows) => rows.map((r) => ({ ...r, ...(r.starts_on ? { starts_on: iso(r.starts_on), ends_on: iso(r.ends_on) } : {}), ...(r.joined_on ? { joined_on: iso(r.joined_on) } : {}), ...(r.day ? { day: iso(r.day) } : {}) }));
+        if (req.method === 'GET') {
+          if (hrPath === '/branches') return ok(res, { space: ctx.code, branches: await H.listBranches(db, ctx) }), true;
+          if (hrPath === '/departments') return ok(res, { space: ctx.code, departments: await H.listDepartments(db, ctx) }), true;
+          if (hrPath === '/employees') return ok(res, { space: ctx.code, employees: dayRows(await names(await H.listEmployees(db, ctx))) }), true;
+          if (hrPath === '/employment') { const e = await H.myEmployment(db, ctx); return ok(res, { space: ctx.code, employment: e ? dayRows([e])[0] : null }), true; }
+          if (hrPath === '/leave') return ok(res, { space: ctx.code, leave: dayRows(await H.listMyLeave(db, ctx)) }), true;
+          if (hrPath === '/leave/review') return ok(res, { space: ctx.code, leave: dayRows(await names(await H.listLeaveForReview(db, ctx))) }), true;
+          if (hrPath === '/attendance') return ok(res, { space: ctx.code, days: dayRows(await H.listMyAttendance(db, ctx)) }), true;
+          const a = await H.listAttendanceDay(db, ctx, { day: url.searchParams.get('day') });
+          return ok(res, { space: ctx.code, day: a.day, rows: await names(a.rows) }), true;
+        }
+        const b = await readJson(req);
+        const person = async () => {
+          const hnd = typeof b.handle === 'string' ? b.handle.trim().replace(/^@/, '') : '';
+          const id = /^[A-Za-z0-9_.]{2,40}$/.test(hnd) && resolveHandle ? await resolveHandle(hnd) : null;
+          if (!id) throw new OrgError(404, 'PERSON_NOT_FOUND', 'No HOWDI member has that @handle.');
+          return id;
+        };
+        if (hrPath === '/branches') return ok(res, { space: ctx.code, branch: await H.createBranch(db, ctx, b) }, 201), true;
+        if (hrPath === '/branches/close') return ok(res, { space: ctx.code, branch: await H.closeBranch(db, ctx, b) }), true;
+        if (hrPath === '/departments') return ok(res, { space: ctx.code, department: await H.createDepartment(db, ctx, b) }, 201), true;
+        if (hrPath === '/employees') return ok(res, { space: ctx.code, employee: dayRows([await H.addEmployee(db, ctx, { ...b, userId: await person() })])[0] }, 201), true;
+        if (hrPath === '/leave') return ok(res, { space: ctx.code, leave: dayRows([await H.requestLeave(db, ctx, b)])[0] }, 201), true;
+        if (hrPath === '/leave/cancel') return ok(res, { space: ctx.code, leave: await H.cancelLeave(db, ctx, b) }), true;
+        if (hrPath === '/leave/decide') return ok(res, { space: ctx.code, leave: await H.decideLeave(db, ctx, b) }), true;
+        return ok(res, { space: ctx.code, punch: await H.punch(db, ctx, b) }), true;
+      }
 
       if (isWrite) {
         const space = req.headers['x-howdi-space'];

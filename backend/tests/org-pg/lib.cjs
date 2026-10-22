@@ -50,7 +50,7 @@ const SLICE0_DIR = (() => {
   const src = pathx.join(__dirname, '..', '..', 'migrations');
   const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'org-slice0-migrations-'));
   for (const f of fsx.readdirSync(src)) {
-    if (!/^\d{4}_.*\.(up|down)\.sql$/.test(f) || f.slice(0, 4) > SLICE0_LAST) continue;
+    if (!/^\d{4}_.*\.(up|down)\.sql$/.test(f) || (f.slice(0, 4) > SLICE0_LAST && !String(process.env.ORG_TEST_INCLUDE_MIGRATIONS || '').split(',').includes(f.slice(0, 4)))) continue;
     fsx.copyFileSync(pathx.join(src, f), pathx.join(dir, f));
   }
   return dir;

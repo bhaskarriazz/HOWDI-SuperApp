@@ -9,6 +9,7 @@ import { loadInterests } from "../../../howdiInterests.js";
 import { Page, Head, signedIn } from "./homeShared.jsx";
 import { fromAccount as langFromAccount, toAccount as langToAccount } from "./langSync.mjs";
 import { banner, fromServer } from "./weekView.mjs";
+import { fromServer as todayFromServer, viewOf as todayView, bodyFor as todayBody, failKind as todayFail } from "./todaySync.mjs";
 import { Bar, BusyButton, Dots, Ring, SaveState, Spin, Thinking, UploadRow } from "./WaitKit.jsx";
 import "./home-more.css";
 
@@ -47,28 +48,47 @@ export function X20({ ctx, back, say }) {
 }
 
 // ---------------------------------------------------------------- X21 Today card
-export function X21({ back, go, say }) {
-  const [p, setP] = useState(loadPrefs); const [why, setWhy] = useState(false); const [done, setDone] = useState(false);
+export function X21({ back, go, say, ctx }) {
+  const [dev, setP] = useState(loadPrefs); const [why, setWhy] = useState(false); const [done, setDone] = useState(false);
+  const signed = signedIn(ctx);
+  const [sv, setSv] = useState(() => ({ status: signed ? "loading" : "device" })); // device | loading | ok (+saved, prefs) | off | down
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!signed) { setSv({ status: "device" }); return undefined; } let live = true;
+    ctx.api("/api/v8/me/today-prefs").then((d) => { const m = todayFromServer(d); if (live) setSv(m ? { status: "ok", ...m } : { status: "down" }); }).catch((e) => { if (live) setSv({ status: todayFail(e) }); });
+    return () => { live = false; };
+  }, [ctx?.user]); // eslint-disable-line react-hooks/exhaustive-deps
+  const p = todayView(dev, sv);
   const ints = loadInterests(); const card = todayCard(p, ints);
   const upd = (section, patch) => setP(setPref(section, patch));
+  // One explicit change. With a usable account: save first and show it only once saved. Otherwise it stays on this device.
+  const act = async (op, local, okMsg) => {
+    if (sv.status === "loading" || busy) return;
+    if (sv.status !== "ok") { local(); if (okMsg) say(okMsg); return; }
+    setBusy(true);
+    try { const m = todayFromServer(await ctx.api("/api/v8/me/today-prefs", { method: "PUT", body: todayBody(op, dev, sv) })); if (!m) throw new Error("bad response"); setSv({ status: "ok", ...m }); if (okMsg) say(okMsg); }
+    catch { say("Couldn't save that. Please try again."); }
+    finally { setBusy(false); }
+  };
   return (
     <Page id="X21" bare>
       <Head title="Today for you" onBack={back} />
       <ZPreviewBanner>A simple daily suggestion made on this device from what you chose. It doesn't read your photos, messages or location.</ZPreviewBanner>
       {card ? <ZCard className="zm-today"><span className="zm-chip" style={{ justifySelf: "start" }}>{card.general ? "General" : "For you"}</span><h3>{card.title}</h3><p>{card.body}</p>
         <div className="zm-actions"><ZBtn kind="sec" onClick={() => { setDone(true); say("Nice. See you tomorrow"); }} disabled={done}>{done ? "Done today" : "Mark done"}</ZBtn><ZBtn kind="sec" onClick={() => setWhy(true)}>Why this?</ZBtn></div>
-        <ZLink onClick={() => { upd("neverTopics", [...new Set([...p.neverTopics, card.topic])]); say("We'll show less like this"); }} style={{ minHeight: 44 }}>Show less like this</ZLink></ZCard>
-        : <ZCard><b>Today cards are paused.</b><small className="zm-sub" style={{ display: "block", margin: "4px 0 10px" }}>Resume any time.</small><ZBtn onClick={() => upd("todayPaused", false)}>Resume today cards</ZBtn></ZCard>}
+        <ZLink onClick={() => act({ hide_topic: card.topic }, () => upd("neverTopics", [...new Set([...p.neverTopics, card.topic])]), "We'll show less like this")} style={{ minHeight: 44 }}>Show less like this</ZLink></ZCard>
+        : <ZCard><b>Today cards are paused.</b><small className="zm-sub" style={{ display: "block", margin: "4px 0 10px" }}>Resume any time.</small><ZBtn onClick={() => act({ paused: false }, () => upd("todayPaused", false))} disabled={busy}>Resume today cards</ZBtn></ZCard>}
+      {sv.status === "down" && <ZNote kind="err" icon={ZI.alert}>We couldn't reach your saved settings, so changes stay on this device for now.</ZNote>}
       <div className="zm-lbl">You decide</div>
       <ZList>
-        <Switch title="Personalised cards" sub="Off = general cards only" on={p.personalised} onChange={(v) => upd("personalised", v)} />
-        <Switch title="Pause today cards" on={p.todayPaused} onChange={(v) => upd("todayPaused", v)} />
+        <Switch title="Personalised cards" sub="Off = general cards only" on={p.personalised} onChange={(v) => act({ personalised: v }, () => upd("personalised", v))} />
+        <Switch title="Pause today cards" on={p.todayPaused} onChange={(v) => act({ paused: v }, () => upd("todayPaused", v))} />
         <ZRow title="Life moments" sub="Turn on a moment you're in" chev onClick={() => go("X24")} />
       </ZList>
-      {p.neverTopics.length > 0 && <ZCard><b style={{ fontSize: 14 }}>Hidden topics</b><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>{p.neverTopics.map((t) => <button type="button" key={t} className="zk-btn sec" style={{ width: "auto", minHeight: 40, padding: "0 14px" }} onClick={() => upd("neverTopics", p.neverTopics.filter((x) => x !== t))}>{t} · Show again</button>)}</div></ZCard>}
+      {p.neverTopics.length > 0 && <ZCard><b style={{ fontSize: 14 }}>Hidden topics</b><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>{p.neverTopics.map((t) => <button type="button" key={t} className="zk-btn sec" style={{ width: "auto", minHeight: 40, padding: "0 14px" }} onClick={() => act({ restore_topic: t }, () => upd("neverTopics", p.neverTopics.filter((x) => x !== t)))} disabled={busy}>{t} · Show again</button>)}</div></ZCard>}
       {why && card && <ZSheet title="Why am I seeing this?" onClose={() => setWhy(false)}>
         <div className="zm-stack"><p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{card.why}</p><p className="zm-sub" style={{ margin: 0 }}>We never use private messages to personalise cards.</p>
-          <ZBtn kind="sec" onClick={() => { upd("personalised", false); setWhy(false); say("Personalised cards are off"); }}>Turn off personalised cards</ZBtn><ZBtn onClick={() => setWhy(false)}>Got it</ZBtn></div></ZSheet>}
+          <ZBtn kind="sec" onClick={() => { act({ personalised: false }, () => upd("personalised", false), "Personalised cards are off"); setWhy(false); }}>Turn off personalised cards</ZBtn><ZBtn onClick={() => setWhy(false)}>Got it</ZBtn></div></ZSheet>}
     </Page>
   );
 }

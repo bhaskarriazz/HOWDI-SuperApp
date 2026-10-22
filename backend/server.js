@@ -70,6 +70,7 @@
     let customerBridgeInst = null;
     let customerSafetyInst = null;
     let activeDaysInst = null;
+    let todayPrefsInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -21463,6 +21464,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
     customerSafetyInst = require("./customer-safety.cjs").createCustomerSafety({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
+    todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
@@ -21672,6 +21674,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (await customerBridgeInst.handle(req, res, url)) return;
             if (await customerSafetyInst.handle(req, res, url)) return;
             if (await activeDaysInst.handle(req, res, url)) return;
+            if (await todayPrefsInst.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Spark gateway]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });

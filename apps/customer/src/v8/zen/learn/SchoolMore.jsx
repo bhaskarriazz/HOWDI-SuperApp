@@ -4,7 +4,7 @@
 // (role and tenant are enforced by the server). Every other screen is an honest "not available yet" state. Nothing here saves, sends, charges or invents a record. Student records are
 // shown only as the server returns them (admission number, name, class, status) and only to roles the server allows.
 import { useState } from "react";
-import { ZI, ZCard, ZNote, ZList, ZRow, ZSection, ZPill, ZBtn, ZField, ZInput, ZChips } from "../ZenKit.jsx";
+import { ZI, ZCard, ZNote, ZList, ZRow, ZSection, ZPill, ZBtn, ZField, ZInput, ZChips, ZArea } from "../ZenKit.jsx";
 import { S, Empty } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason } from "./SchoolShared.jsx";
 
@@ -173,8 +173,60 @@ function Reports({ api }) {
   const [k, setK] = useState("attendance"); const st = useAsk(() => api.report(k), [api, k]);
   return <><ZChips items={[["attendance", "Attendance"], ["marks", "Marks"], ["fees", "Fees"]]} value={k} onChange={setK} /><Rows st={st}>{(d) => <Data d={d} />}</Rows>{k === "fees" && <ZNote kind="info" icon={ZI.info}>Fee records only. The payment gateway isn't connected, so no money moves in HOWDI.</ZNote>}</>;
 }
+// ---- INS003 Timetable builder (real: GET|POST /api/v8/school/timetable; school staff with the structure permission set it, teachers and students only read) ----
+const DAYN = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ttText = (slots) => slots.map((x) => `${DAYN[x.weekday]} ${x.period} ${x.starts_at}-${x.ends_at} ${x.subject}${x.room ? " " + x.room : ""}`).join("\n");
+function ttParse(text) {
+  const out = [];
+  for (const [i, raw] of text.split("\n").map((l) => l.trim()).filter(Boolean).entries()) {
+    const m = /^(Mon|Tue|Wed|Thu|Fri|Sat)\s+(\d{1,2})\s+(\d{2}:\d{2})-(\d{2}:\d{2})\s+([A-Za-z0-9_-]+)(?:\s+(.{1,20}))?$/i.exec(raw);
+    if (!m) throw new Error(`Line ${i + 1} should look like: Mon 1 09:00-09:45 MATH R8`);
+    out.push({ weekday: DAYN.indexOf(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()), period: Number(m[2]), starts_at: m[3], ends_at: m[4], subject: m[5].toUpperCase(), room: m[6] || "" });
+  }
+  return out;
+}
+function Timetable({ api }) {
+  const cl = useAsk(() => api.classes(), [api]); const [pick, setPick] = useState(null);
+  const flat = (cl.data?.classes || []).flatMap((c) => c.sections.map((x) => [`${c.label}|${x.name}`, `${c.label} ${x.name}`]));
+  const cur = pick || flat[0]?.[0] || null; const [klass, section] = cur ? cur.split("|") : [];
+  const tt = useAsk(() => api.timetable({ class: klass, section }), [api, cur], { enabled: Boolean(cur) });
+  if (cl.loading) return <Rows st={{ loading: true }}>{() => null}</Rows>;
+  if (cl.err) return <ZNote kind="err" icon={ZI.alert}>{reason(cl.err)}</ZNote>;
+  if (!flat.length) return <ZCard><p>Set up a class and section first (Class and section setup).</p></ZCard>;
+  return <><ZChips items={flat} value={cur} onChange={setPick} scroll />
+    <Rows st={tt}>{(d) => <TTEdit key={cur + (d.slots || []).length} api={api} klass={klass} section={section} slots={d.slots || []} reload={tt.reload} />}</Rows></>;
+}
+function TTEdit({ api, klass, section, slots, reload }) {
+  const [t, setT] = useState(ttText(slots)); const [msg, setMsg] = useState(null); const [busy, setBusy] = useState(false);
+  const save = async () => { setBusy(true); setMsg(null); try { const r = await api.setTimetable({ class: klass, section, slots: ttParse(t) }); setMsg({ ok: true, t: `Timetable saved (${r.periods} periods).` }); reload?.(); } catch (e) { setMsg({ ok: false, t: e.status ? reason(e) : e.message }); } setBusy(false); };
+  return <>
+    {slots.length ? <ZList>{DAYN.slice(1).map((n, i) => { const day = slots.filter((x) => x.weekday === i + 1); return day.length ? <ZRow key={n} icon={ZI.calendar} title={n} sub={day.map((x) => `${x.period}: ${x.starts_at} ${x.subject_name}`).join(" · ")} /> : null; })}</ZList> : <ZCard><p>No timetable has been set for this section.</p></ZCard>}
+    <ZCard><ZField label="Edit timetable (one period per line: Day Period Start-End SUBJECT Room)"><ZArea rows={8} value={t} onChange={(e) => setT(e.target.value)} placeholder="Mon 1 09:00-09:45 MATH R8" /></ZField>
+      <p className="zl-muted">Saving replaces this section's whole week. Only school staff with structure access can save; subjects must already be taught in the section.</p>
+      {msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}<ZBtn disabled={busy} onClick={save}>Save timetable</ZBtn></ZCard></>;
+}
+export const INS003 = (p) => <Screen id="INS003" title="Timetable builder" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Timetable api={api} />}</Screen>;
+
+// ---- STU007 Study notes (real: GET|POST /api/v8/school/notes + /notes/:code/withdraw; the section's own teachers publish, students read them on Today / Exam notes) ----
+function Notes({ api }) {
+  const cl = useAsk(() => api.classes(), [api]); const sb = useAsk(() => api.subjects(), [api]); const [pick, setPick] = useState(null);
+  const flat = (cl.data?.classes || []).flatMap((c) => c.sections.map((x) => [`${c.label}|${x.name}`, `${c.label} ${x.name}`]));
+  const cur = pick || flat[0]?.[0] || null; const [klass, section] = cur ? cur.split("|") : [];
+  const ns = useAsk(() => api.notes({ class: klass, section }), [api, cur], { enabled: Boolean(cur) });
+  if (cl.loading || sb.loading) return <Rows st={{ loading: true }}>{() => null}</Rows>;
+  if (cl.err) return <ZNote kind="err" icon={ZI.alert}>{reason(cl.err)}</ZNote>;
+  if (!flat.length) return <ZCard><p>No classes yet. Students read published notes on their Today screen.</p></ZCard>;
+  return <><ZChips items={flat} value={cur} onChange={setPick} scroll />
+    <Rows st={ns}>{(d) => d.notes?.length ? <ZList>{d.notes.map((n) => <ZRow key={n.code} icon={ZI.doc} title={n.title} sub={`${n.code} · ${n.subject_name}${n.kind === "exam" ? " · exam prep" : ""}`}
+      right={<button type="button" className="zk-link" onClick={async () => { try { await api.withdrawNote(n.code); ns.reload?.(); } catch { /* only the author can withdraw; the list stays as it was */ } }}>Withdraw</button>} />)}</ZList> : <ZCard><p>No notes published for this section.</p></ZCard>}</Rows>
+    <Make title={`Publish notes for ${klass} ${section}`} ok="Published to the class." done={ns.reload} send={(v) => api.createNote({ class: klass, section, subject: v.subject.trim(), title: v.title.trim(), body: v.body.trim(), kind: /^exam/i.test(v.kind || "") ? "exam" : "notes" })}
+      fields={[{ k: "subject", label: `Subject code${sb.data?.subjects?.length ? ` (${sb.data.subjects.map((x) => x.code).join(", ")})` : ""}`, max: 16 }, { k: "title", label: "Title", max: 120 }, { k: "body", label: "Notes", max: 4000 }, { k: "kind", label: "Type the word exam for exam prep (optional)", opt: true, max: 8 }]} />
+  </>;
+}
+export const STU007 = (p) => <Screen id="STU007" title="Study notes and exam prep" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Notes api={api} />}</Screen>;
+
 export const INS008 = (p) => <Screen id="INS008" title="Reports" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Reports api={api} />}</Screen>;
-const REAL = { EDU004, EDU006, EDU005, EDU016, INS007, EDU018, STU002, INS008 };
+const REAL = { EDU004, EDU006, EDU005, EDU016, INS007, EDU018, STU002, INS008, INS003, STU007 };
 export const SCREENS = {};
 for (const g of Object.values(GROUPS)) for (const [id, t] of g) SCREENS[id] = REAL[id] || pend(id, t);
 

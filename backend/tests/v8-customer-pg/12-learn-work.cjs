@@ -55,6 +55,10 @@ K.run(LABEL, async () => {
   const ev = (await pool.query(`SELECT verification_status, verified_by FROM learning_skill_passport_evidence WHERE user_id=$1`, [l1.id])).rows;
   check('VERIFIED evidence written only now, with the teacher profile', ev.length === 1 && ev[0].verification_status === 'VERIFIED' && ev[0].verified_by);
   r = await call('POST', W, { token: l1.token, body: { lesson: A, note: 'overwrite' } }); check('approved work cannot be overwritten', r.status === 409 && r.json.code === 'ALREADY_APPROVED');
+  const ids = (await pool.query(`SELECT course_id, lesson_id FROM learning_practice_submissions WHERE user_id=$1`, [l1.id])).rows[0];
+  r = await call('POST', '/api/learning/practice-submissions', { token: l1.token, body: { course_id: ids.course_id, lesson_id: ids.lesson_id, learner_note: 'legacy overwrite' } });
+  check('legacy route also refuses to overwrite approved work', r.status === 409 && r.json.code === 'ALREADY_APPROVED', r.text.slice(0, 200));
+  check('approved evidence untouched by the legacy attempt', (await pool.query(`SELECT status FROM learning_practice_submissions WHERE user_id=$1`, [l1.id])).rows[0].status === 'APPROVED');
   check('decline revokes the evidence', (await call('POST', `${T}/work/review`, { token: tea.token, body: { ref, decision: 'REJECTED', feedback: 'Not your own work.' } })).status === 200 && (await pool.query(`SELECT verification_status FROM learning_skill_passport_evidence WHERE user_id=$1`, [l1.id])).rows[0].verification_status === 'REVOKED');
   const acts = (await pool.query(`SELECT action FROM learning_v8_teach_events`)).rows.map((x) => x.action);
   for (const a of ['work.submitted', 'work.changes_required', 'work.approved', 'work.rejected']) check('audit ' + a, acts.includes(a));

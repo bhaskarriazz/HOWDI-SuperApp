@@ -44920,6 +44920,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!lesson||!clean(lesson.practice_task))return sendJSON(res,404,{status:"error",message:"Practice task not found"});
                 const completed=(await pool.query(`SELECT status FROM learning_lesson_progress WHERE user_id=$1 AND lesson_id=$2::uuid LIMIT 1`,[userId,lessonId])).rows[0];
                 if(completed?.status!=='COMPLETED')return sendJSON(res,409,{status:"error",message:"Complete the lesson before submitting practice evidence"});
+                const prevP=(await pool.query(`SELECT status FROM learning_practice_submissions WHERE user_id=$1 AND lesson_id=$2::uuid`,[userId,lessonId])).rows[0];
+                if(prevP&&prevP.status==='APPROVED')return sendJSON(res,409,{status:"error",code:"ALREADY_APPROVED",message:"This work is already approved by your teacher"});
                 const file=saveLearningEvidenceFile(userId,body.file||null);
                 if(!file.fileName&&!clean(body.learner_note))return sendJSON(res,400,{status:"error",message:"Add an evidence file or learner note"});
                 const row=(await pool.query(`
@@ -44955,6 +44957,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(Number(enrollment.progress||0)<100)return sendJSON(res,409,{status:"error",message:"Complete the course lessons before submitting the final project"});
                 const project=(await pool.query(`SELECT id,title FROM learning_course_projects WHERE id=$1::uuid AND course_id=$2::uuid AND is_active=TRUE LIMIT 1`,[projectId,courseId])).rows[0];
                 if(!project)return sendJSON(res,404,{status:"error",message:"Project not found"});
+                const prevJ=(await pool.query(`SELECT status FROM learning_project_submissions WHERE project_id=$1::uuid AND enrollment_id=$2`,[projectId,enrollment.id])).rows[0];
+                if(prevJ&&prevJ.status==='APPROVED')return sendJSON(res,409,{status:"error",code:"ALREADY_APPROVED",message:"This project is already approved by your teacher"});
                 const file=saveLearningEvidenceFile(userId,body.file||null);
                 if(!file.fileName&&!clean(body.learner_note))return sendJSON(res,400,{status:"error",message:"Add a project file or learner note"});
                 const row=(await pool.query(`
@@ -48770,6 +48774,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",helpful:!exists,count});
             }
 
+            // The member's own knowledge settings (the connect guard forces userId to the signed-in member; a guest gets nothing).
+            if(req.method==="GET"&&pathname==="/api/connect/knowledge/preferences"){
+              const uid=Number(url.searchParams.get("userId")||0);
+              if(!uid)return sendJSON(res,401,{status:"error",message:"Please sign in to continue."});
+              const pr=(await pool.query(`SELECT preferred_language,local_city,serendipity_enabled,diversity_level,local_priority FROM howdi_connect_knowledge_preferences WHERE user_id=$1`,[uid])).rows[0]||null;
+              const follows=(await pool.query(`SELECT knowledge_domain FROM howdi_connect_domain_follows WHERE user_id=$1 ORDER BY knowledge_domain`,[uid])).rows.map((r)=>r.knowledge_domain);
+              const muted=(await pool.query(`SELECT topic_slug FROM howdi_connect_muted_topics WHERE user_id=$1 ORDER BY topic_slug`,[uid])).rows.map((r)=>r.topic_slug);
+              return sendJSON(res,200,{status:"success",preferences:pr,domain_follows:follows,muted_topics:muted});
+            }
             if(req.method==="POST"&&pathname==="/api/connect/knowledge/preferences"){
               const body=await getBody(req),uid=Number(body.userId),lang=clean(body.preferredLanguage||"en").slice(0,20),city=clean(body.localCity||"").slice(0,120),ser=Boolean(body.serendipityEnabled),div=Math.max(0,Math.min(100,Number(body.diversityLevel)||50)),local=Math.max(0,Math.min(100,Number(body.localPriority)||50));
               const row=(await pool.query(`INSERT INTO howdi_connect_knowledge_preferences(user_id,preferred_language,local_city,serendipity_enabled,diversity_level,local_priority) VALUES($1,$2,$3,$4,$5,$6)

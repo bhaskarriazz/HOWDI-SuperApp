@@ -438,6 +438,9 @@ async function dayFor(q, ctx, { studentId, sectionId, onDate, scopes }) {
     };
   }
   if (sectionId) {
+    const wd = new Date(onDate + 'T12:00:00Z').getUTCDay();
+    out.timetable = { weekday: wd, periods: wd >= 1 && wd <= 6 ? await ttRows(q, ctx, sectionId, wd) : [] };
+    out.notes = await noteRows(q, ctx, sectionId);
     out.notices = (await q.query(
       `SELECT title, body, audience, published_at FROM howdi_org.howdi_school_notices
        WHERE tenant_id = $1 AND status = 'published' AND (audience = 'school' OR audience = 'guardians' OR (audience = 'section' AND section_id = $2))
@@ -448,6 +451,76 @@ async function dayFor(q, ctx, { studentId, sectionId, onDate, scopes }) {
        WHERE ss.tenant_id = $1 AND ss.section_id = $2 ORDER BY s.code`, [ctx.tenantId, sectionId])).rows;
   }
   return out;
+}
+
+// ---------------------------------------------------------------- timetable and study / exam notes
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+// The whole weekly timetable of one section is replaced in one step by someone with the structure permission (school staff, not teachers). Subjects must already be taught in that section.
+async function setTimetable(db, ctx, input) {
+  C.need(ctx, 'school.structure');
+  const days = Array.isArray(input.slots) ? input.slots : null;
+  if (!days) throw new OrgError(400, 'INVALID_INPUT', 'Send the timetable slots.');
+  if (days.length > 72) throw new OrgError(413, 'TOO_MANY_ROWS', 'A section has at most 72 periods a week.');
+  return db.asTenant(ctx, async (q) => {
+    const { section, cls, year } = await S.resolveSection(q, ctx, input);
+    const seen = new Set(); const rows = [];
+    for (const d of days) {
+      const weekday = C.wholeNumber(d && d.weekday, { field: 'the weekday', min: 1, max: 6 }), period = C.wholeNumber(d && d.period, { field: 'the period', min: 1, max: 12 });
+      if (seen.has(weekday + ':' + period)) throw new OrgError(400, 'INVALID_INPUT', 'Each period can be used once a day.');
+      seen.add(weekday + ':' + period);
+      if (!HHMM.test(String(d.starts_at)) || !HHMM.test(String(d.ends_at)) || String(d.ends_at) <= String(d.starts_at)) throw new OrgError(400, 'INVALID_INPUT', 'Use times like 09:00 and 09:45; a period must end after it starts.');
+      const subject = await S.resolveSubject(q, ctx, year, d.subject);
+      if (!(await q.query(`SELECT 1 FROM howdi_org.howdi_school_section_subjects WHERE tenant_id = $1 AND section_id = $2 AND subject_id = $3`, [ctx.tenantId, section.id, subject.id])).rows[0]) throw new OrgError(409, 'NOT_TAUGHT', `${subject.code} is not taught in this section yet.`);
+      rows.push({ weekday, period, starts_at: d.starts_at, ends_at: d.ends_at, subject: subject.id, room: C.text(d.room, { field: 'the room', min: 0, max: 20, optional: true }) || '' });
+    }
+    for (const w of new Set(rows.map((r) => r.weekday))) { // periods of one day must not overlap
+      const day = rows.filter((r) => r.weekday === w).sort((a, b) => (a.starts_at < b.starts_at ? -1 : 1));
+      for (let i = 1; i < day.length; i++) if (day[i].starts_at < day[i - 1].ends_at) throw new OrgError(400, 'INVALID_INPUT', 'Two periods on the same day overlap.');
+    }
+    await q.query(`DELETE FROM howdi_org.howdi_school_timetable WHERE tenant_id = $1 AND section_id = $2`, [ctx.tenantId, section.id]);
+    for (const r of rows) await q.query(`INSERT INTO howdi_org.howdi_school_timetable (tenant_id, section_id, weekday, period, starts_at, ends_at, subject_id, room) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [ctx.tenantId, section.id, r.weekday, r.period, r.starts_at, r.ends_at, r.subject, r.room]);
+    await S.audit(q, ctx, 'school.timetable_set', 'section', `${year.name}/${cls.label}/${section.name}`, { periods: rows.length });
+    return { year: year.name, class: cls.label, section: section.name, periods: rows.length };
+  });
+}
+const ttRows = async (q, ctx, sectionId, weekday) => (await q.query(
+  `SELECT t.weekday, t.period, to_char(t.starts_at, 'HH24:MI') AS starts_at, to_char(t.ends_at, 'HH24:MI') AS ends_at, s.code AS subject, s.name AS subject_name, t.room
+   FROM howdi_org.howdi_school_timetable t JOIN howdi_org.howdi_school_subjects s ON s.id = t.subject_id
+   WHERE t.tenant_id = $1 AND t.section_id = $2 AND ($3::int IS NULL OR t.weekday = $3) ORDER BY t.weekday, t.period`, [ctx.tenantId, sectionId, weekday])).rows;
+async function sectionTimetable(db, ctx, input) {
+  C.need(ctx, 'homework.view');
+  return db.asTenant(ctx, async (q) => { const { section, cls, year } = await S.resolveSection(q, ctx, input); return { year: year.name, class: cls.label, section: section.name, slots: await ttRows(q, ctx, section.id, null) }; });
+}
+async function createNote(db, ctx, input) {
+  C.need(ctx, 'homework.manage');
+  const title = C.text(input.title, { field: 'the title', min: 2, max: 120 }), body = C.text(input.body, { field: 'the notes', min: 1, max: 4000 });
+  const kind = input.kind === 'exam' ? 'exam' : 'notes';
+  return db.asTenant(ctx, async (q) => {
+    const { section, cls, year } = await S.resolveSection(q, ctx, input);
+    await needsSection(q, ctx, section.id);
+    const subject = await S.resolveSubject(q, ctx, year, input.subject);
+    const r = (await q.query(`INSERT INTO howdi_org.howdi_school_notes (tenant_id, public_code, section_id, subject_id, title, body, kind, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING public_code`,
+      [ctx.tenantId, C.newCode(C.PREFIX.note), section.id, subject.id, title, body, kind, ctx.userId])).rows[0];
+    await S.audit(q, ctx, 'school.note_published', 'section', `${year.name}/${cls.label}/${section.name}/${subject.code}`, { kind });
+    return { code: r.public_code, class: cls.label, section: section.name, subject: subject.code, title, kind };
+  });
+}
+async function withdrawNote(db, ctx, code) {
+  C.need(ctx, 'homework.manage');
+  if (!C.isCode(C.PREFIX.note, code)) throw new OrgError(404, 'NOT_FOUND', 'That note was not found.');
+  return db.asTenant(ctx, async (q) => {
+    const r = (await q.query(`UPDATE howdi_org.howdi_school_notes SET status = 'withdrawn' WHERE tenant_id = $1 AND public_code = $2 AND created_by_user_id = $3 AND status = 'published' RETURNING public_code`, [ctx.tenantId, code, ctx.userId])).rows[0];
+    if (!r) throw new OrgError(404, 'NOT_FOUND', 'That note was not found, or it is not yours.');
+    await S.audit(q, ctx, 'school.note_withdrawn', 'note', code, {}); return { code, status: 'withdrawn' };
+  });
+}
+const noteRows = async (q, ctx, sectionId) => (await q.query(
+  `SELECT n.public_code, n.title, n.body, n.kind, n.created_at, s.code AS subject, s.name AS subject_name FROM howdi_org.howdi_school_notes n JOIN howdi_org.howdi_school_subjects s ON s.id = n.subject_id
+   WHERE n.tenant_id = $1 AND n.section_id = $2 AND n.status = 'published' ORDER BY n.id DESC LIMIT 30`, [ctx.tenantId, sectionId])).rows
+  .map((r) => ({ code: r.public_code, title: r.title, body: r.body, kind: r.kind, subject: r.subject, subject_name: r.subject_name, published_at: new Date(r.created_at).toISOString() }));
+async function listNotes(db, ctx, input) {
+  C.need(ctx, 'homework.view');
+  return db.asTenant(ctx, async (q) => { const { section, cls, year } = await S.resolveSection(q, ctx, input); return { year: year.name, class: cls.label, section: section.name, notes: await noteRows(q, ctx, section.id) }; });
 }
 
 // ---------------------------------------------------------------- internals
@@ -483,5 +556,6 @@ module.exports = {
   homeworkRows, needsSection,
   markAttendance, sectionAttendance, setHomework, listHomework, createNotice, listNotices,
   createAssessment, enterMarks, submitMarks, reviewMarks, approveMarks, publishMarks, listAssessments, assessmentMarks,
+  setTimetable, sectionTimetable, createNote, withdrawNote, listNotes,
   issueFee, recordFee, listFees, studentToday, childView, COLLECTION_NOTE,
 };

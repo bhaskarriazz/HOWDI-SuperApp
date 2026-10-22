@@ -382,6 +382,11 @@ function StudentDay({ api, back, depth }) {
         </div>
       </ZCard>
 
+      <ZSection title={`Timetable · ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.timetable?.weekday ?? 0]}`}>
+        {d.timetable?.periods?.length ? <ZList>{d.timetable.periods.map((p) => <ZRow key={p.period} tile={false} icon={<span className="zl-time">{p.starts_at}</span>} title={p.subject_name} sub={`Period ${p.period} · until ${p.ends_at}${p.room ? ` · ${p.room}` : ""}`} />)}</ZList>
+          : <ZCard><p className="zl-muted">No classes are timetabled for today.</p></ZCard>}
+      </ZSection>
+
       {d.subjects?.length ? (
         <ZSection title="Your subjects"><ZList>
           {d.subjects.map((s) => <ZRow key={s.code} tile={false} icon={<span className="zl-time" style={{ width: 52, fontSize: 13 }}>{s.code}</span>} title={s.name} />)}
@@ -406,6 +411,8 @@ function StudentDay({ api, back, depth }) {
         </ZList></ZSection>
       ) : null}
 
+      {d.notes?.length ? <ZSection title="Notes and exam prep"><ZList>{d.notes.slice(0, 5).map((n) => <ZRow key={n.code} icon={ZI.doc} title={n.title} sub={`${n.subject_name}${n.kind === "exam" ? " · exam prep" : ""}`} />)}</ZList></ZSection> : null}
+
       {d.notices?.length ? (
         <ZSection title="Notices"><ZList>{d.notices.map((n, i) => <ZRow key={i} icon={ZI.bell} title={n.title} sub={n.body} />)}</ZList></ZSection>
       ) : null}
@@ -413,6 +420,52 @@ function StudentDay({ api, back, depth }) {
       <p className="zl-sub">Ticking homework is just for you — it stays on this device.</p>
       <BackLink back={back} depth={depth} />
     </>
+  );
+}
+
+// ---- CA01 Campus today / CA02 Exam notes / CA03 Faculty tools: real, from the School records (timetable, homework, notes). No live class, QR or sample data here. ----------
+export function CA01({ back, depth, ctx, go }) {
+  const s = useSchool(ctx);
+  return (
+    <SchoolGate id="CA01" kicker="CAMPUS" title="Today" sub="Your timetable, homework and notes from your school." s={s} ctx={ctx} go={go} back={back}>
+      {({ api }) => <StudentDay api={api} back={back} depth={depth} />}
+    </SchoolGate>
+  );
+}
+export function CA02({ back, ctx, go }) {
+  const s = useSchool(ctx); const [q, setQ] = useState(""); const [open, setOpen] = useState(null);
+  return (
+    <SchoolGate id="CA02" title="Exam notes" onBack={back} s={s} ctx={ctx} go={go} back={back}>
+      {({ api }) => <ExamNotes api={api} q={q} setQ={setQ} open={open} setOpen={setOpen} />}
+    </SchoolGate>
+  );
+}
+function ExamNotes({ api, q, setQ, open, setOpen }) {
+  const r = useAsk(() => api.myToday(), [api.space]);
+  if (r.loading) return <Loading rows={3} />;
+  if (r.err) return <Empty icon={ZI.cap} title="This is the student view" text="Notes appear here for students of a school. Teachers publish notes from Study notes." />;
+  const all = r.data.notes || []; const rows = all.filter((n) => `${n.title} ${n.subject_name} ${n.body}`.toLowerCase().includes(q.toLowerCase()));
+  return <>
+    <ZNote kind="info" icon={ZI.info}><span>Notes published by your teachers. Notifications are not paused by this screen.</span></ZNote>
+    <input className="zk-input" aria-label="Search notes" placeholder="Search notes" value={q} onChange={(e) => setQ(e.target.value)} />
+    {rows.length ? <ZList>{rows.map((n) => <div key={n.code}><ZRow icon={ZI.doc} title={n.title} sub={`${n.subject_name}${n.kind === "exam" ? " · exam prep" : ""}`} chev onClick={() => setOpen(open === n.code ? null : n.code)} />{open === n.code && <ZCard><p style={{ whiteSpace: "pre-wrap" }}>{n.body}</p></ZCard>}</div>)}</ZList>
+      : <Empty icon={ZI.doc} title={all.length ? "No notes match" : "No notes yet"} text={all.length ? "Try another word." : "Your teachers haven't published any notes for your class."} />}
+  </>;
+}
+export function CA03({ back, ctx, go }) {
+  const s = useSchool(ctx);
+  return (
+    <SchoolGate id="CA03" title="Teaching tools" onBack={back} s={s} ctx={ctx} go={go} back={back}>
+      {() => <>
+        <ZNote kind="info" icon={ZI.info}><span>Live QR attendance and live classes are not available. Mark attendance by roll call instead.</span></ZNote>
+        <ZList>
+          <ZRow icon={ZI.check} title="Mark attendance" sub="Roll call for your class" chev onClick={() => go("SC02")} />
+          <ZRow icon={ZI.book} title="Homework and assignments" sub="Set work, review what students send" chev onClick={() => go("EDU016")} />
+          <ZRow icon={ZI.doc} title="Study notes and exam prep" sub="Publish notes for your class" chev onClick={() => go("STU007")} />
+          <ZRow icon={ZI.calendar} title="Timetable" sub="See and (for school staff) set the weekly timetable" chev onClick={() => go("INS003")} />
+        </ZList>
+      </>}
+    </SchoolGate>
   );
 }
 

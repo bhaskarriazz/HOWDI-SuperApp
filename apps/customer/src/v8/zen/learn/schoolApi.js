@@ -54,6 +54,11 @@ export function school(ctx, space) {
 
     attendance: (o) => call(`/attendance${q(o)}`),
     markAttendance: (body) => call("/attendance", { method: "POST", body }),
+    timetable: (o) => call(`/timetable${q(o)}`),
+    setTimetable: (body) => call("/timetable", { method: "POST", body }),
+    notes: (o) => call(`/notes${q(o)}`),
+    createNote: (body) => call("/notes", { method: "POST", body }),
+    withdrawNote: (code) => call(`/notes/${encodeURIComponent(code)}/withdraw`, { method: "POST" }),
     homework: (o) => call(`/homework${q(o)}`),
     setHomework: (body) => call("/homework", { method: "POST", body }),
     submitHomework: (code, body) => call(`/homework/${encodeURIComponent(code)}/submit`, { method: "POST", body }),

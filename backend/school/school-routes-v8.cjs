@@ -68,6 +68,11 @@ function createSchoolV8(deps) {
       year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section'),
       from: url.searchParams.get('from') })],
 
+    ['POST', '/timetable', true, (ctx, b) => A.setTimetable(db, ctx, b)],
+    ['GET', '/timetable', true, (ctx, b, url) => A.sectionTimetable(db, ctx, { year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section') })],
+    ['POST', '/notes', true, (ctx, b) => A.createNote(db, ctx, b)],
+    ['GET', '/notes', true, (ctx, b, url) => A.listNotes(db, ctx, { year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section') })],
+    ['POST', '/notes/:code/withdraw', true, (ctx, b, url, p) => A.withdrawNote(db, ctx, p.code)],
     ['POST', '/homework/:code/submit', true, (ctx, b, url, p) => R.submitHomework(db, ctx, p.code, b)],
     ['GET', '/homework/:code/submissions', true, (ctx, b, url, p) => R.listSubmissions(db, ctx, p.code)],
     ['POST', '/homework/:code/review', true, (ctx, b, url, p) => R.reviewSubmission(db, ctx, p.code, b)],

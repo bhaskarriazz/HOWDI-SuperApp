@@ -12,6 +12,7 @@ import { RID008 } from "./moveRatings.jsx";
 import { SUPACC1 } from "./supportAccess.jsx";
 import { BOOKHOS1 } from "./guestBooking.jsx";
 import { CNXKNOW1 } from "./connectPrefs.jsx";
+import { SHP013, ART006, ART007, ART010, AGR002, AGR003, AGR011 } from "./studio.jsx";
 
 const G = {
   "Start and welcome": [
@@ -121,7 +122,7 @@ const sys = (id, title) => function S({ back, ctx }) {
 export const SCREENS = {};
 for (const [grp, list] of Object.entries(G)) for (const [id, t] of list) SCREENS[id] = id.startsWith("INT") ? wel(id, t) : id.startsWith("SYS") ? sys(id, t) : pend(id, t, grp);
 
-Object.assign(SCREENS, TEACH, SPARK_ASSISTANTS, { RID008, SUPACC1, BOOKHOS1, CNXKNOW1 }); // SPK010–014: test-mode assistants on the Spark gateway (mock provider only)
+Object.assign(SCREENS, TEACH, SPARK_ASSISTANTS, { RID008, SUPACC1, BOOKHOS1, CNXKNOW1, SHP013, ART006, ART007, ART010, AGR002, AGR003, AGR011 }); // SPK010–014: test-mode assistants on the Spark gateway (mock provider only)
 //  // TCH004–007 and TCH012 are live (backend/learn-teach-v8.cjs); the rest of Teach stays a truthful "not available" state
 
 export function CNX01({ back, go }) {

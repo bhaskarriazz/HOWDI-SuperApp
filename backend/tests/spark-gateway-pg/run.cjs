@@ -91,6 +91,39 @@ async function boot(db,extra){
     r=await api('GET',`/api/v8/spark/conversations/${cB}`,B.tok);t('deleted -> 404',r.status===404,r);
     t('no server errors in log',!/TypeError|ReferenceError|does not exist|\[Spark gateway\]/.test(S.getLog()),S.getLog().split('\n').filter(l=>/TypeError|ReferenceError|does not exist|Spark gateway/.test(l)).slice(0,3));
     // ---- real provider requested but not implemented -> honest 503, nothing stored or charged
+    // ---- Batch 18: assistants, routing, explicit cancel, rate limit
+    const A2=await mk('Asha');
+    r=await api('GET','/api/v8/spark/assistants',A2.tok);t('assistants listed, none live, test mode',r.status===200&&r.json.assistants.length===6&&r.json.assistants.every(a=>a.live===false&&a.mode==='test')&&['business','agriculture','career','events','media'].every(k=>r.json.assistants.some(a=>a.id===k)),r.json);
+    r=await api('GET','/api/v8/spark/assistants');t('assistants need sign-in',r.status===401,r);
+    r=await api('POST','/api/v8/spark/route',A2.tok,{text:'Help me price my shop stock and send an invoice'});t('routing: business',r.status===200&&r.json.assistant==='business'&&r.json.matched>=2,r.json);
+    r=await api('POST','/api/v8/spark/route',A2.tok,{text:'When should I harvest my wheat crop'});t('routing: agriculture',r.json.assistant==='agriculture',r.json);
+    r=await api('POST','/api/v8/spark/route',A2.tok,{text:'hello there'});t('routing: no topic -> general, says so',r.json.assistant==='general'&&r.json.matched===0,r.json);
+    r=await api('POST','/api/v8/spark/route',A2.tok,{text:' '});t('routing needs text',r.status===400,r);
+    r=await api('POST','/api/v8/spark/conversations',A2.tok,{assistant:'astrologer'});t('unknown assistant 400',r.status===400&&r.json.code==='UNKNOWN_ASSISTANT',r);
+    r=await api('POST','/api/v8/spark/conversations',A2.tok,{assistant:'career'});t('career chat created',r.status===201&&r.json.conversation.assistant==='career',r);const cCar=r.json.conversation.code;
+    r=await api('POST',`/api/v8/spark/conversations/${cCar}/messages`,A2.tok,{text:'Review my CV',stream:false});t('assistant answer is test output, labelled with the assistant',r.status===200&&r.json.message.mock===true&&/Career assistant, test mode/.test(r.json.message.content)&&/not a real AI answer/.test(r.json.message.content),r);
+    r=await api('GET','/api/v8/spark/conversations?assistant=career',A2.tok);t('list filtered by assistant',r.json.conversations.length===1&&r.json.conversations[0].code===cCar,r.json);
+    r=await api('GET','/api/v8/spark/conversations?assistant=events',A2.tok);t('other assistant filter empty',r.json.conversations.length===0,r.json);
+    r=await api('GET','/api/v8/spark/conversations',A2.tok);t('unfiltered list includes the chat',r.json.conversations.length>=1&&r.json.conversations.every(c=>typeof c.assistant==='string'),r.json);
+    r=await api('GET','/api/v8/spark/status',A2.tok);t('status advertises routing and cancel',r.json.features.routing===true&&r.json.features.cancel===true&&r.json.real_ai===false,r.json);
+    // explicit cancel mid-stream
+    { const rr=await api('POST','/api/v8/spark/conversations',A2.tok,{assistant:'media'});const cm=rr.json.conversation.code;
+      const resp=await fetch(S.base+`/api/v8/spark/conversations/${cm}/messages`,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+A2.tok},body:JSON.stringify({text:'Write a long song [[slow]]'})});
+      const rd=resp.body.getReader();const dec=new TextDecoder();let buf='',gotDelta=false,cancelledEv=false,cancelRes=null;
+      for(let i=0;i<400;i++){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+        if(!gotDelta&&/event: delta/.test(buf)){gotDelta=true;cancelRes=await api('POST',`/api/v8/spark/conversations/${cm}/cancel`,A2.tok,{});}
+        if(/event: cancelled/.test(buf)){cancelledEv=true;break;}}
+      t('explicit cancel reports cancelled',gotDelta&&cancelRes&&cancelRes.status===200&&cancelRes.json.cancelled===true,cancelRes);t('stream ends with a cancelled event',cancelledEv,buf.slice(-200));
+      const h=await api('GET',`/api/v8/spark/conversations/${cm}`,A2.tok);t('partial text kept, marked cancelled',h.json.messages[1].status==='cancelled'&&h.json.messages[1].content.length>0,h.json.messages);
+      const u=(await pool.query(`SELECT cancelled FROM howdi_spark_usage WHERE user_id=$1 ORDER BY day DESC LIMIT 1`,[A2.id])).rows[0];t('cancel counted in usage',u&&u.cancelled>=1,u);
+      const nb=await api('POST',`/api/v8/spark/conversations/${cm}/cancel`,A2.tok,{});t('nothing to cancel afterwards',nb.status===200&&nb.json.cancelled===false,nb);
+      const ob=await api('POST',`/api/v8/spark/conversations/${cm}/cancel`,B.tok,{});t('another user cannot cancel (404)',ob.status===404,ob);
+      const again=await api('POST',`/api/v8/spark/conversations/${cm}/messages`,A2.tok,{text:'Again',stream:false});t('chat usable after a cancel',again.status===200,again); }
+    S.srv.kill();await sleep(800);
+    S=await boot(db,{SPARK_RATE_PER_MINUTE:'2'});t('server up (rate limit 2/min)',S.up);
+    { const R=await mk('Rita');const rr=await api('POST','/api/v8/spark/conversations',R.tok,{});const cr=rr.json.conversation.code;
+      const a1=await api('POST',`/api/v8/spark/conversations/${cr}/messages`,R.tok,{text:'one',stream:false});const a2=await api('POST',`/api/v8/spark/conversations/${cr}/messages`,R.tok,{text:'two',stream:false});const a3=await api('POST',`/api/v8/spark/conversations/${cr}/messages`,R.tok,{text:'three',stream:false});
+      t('rate limit: third message in a minute -> 429 RATE_LIMITED, nothing stored or counted',a1.status===200&&a2.status===200&&a3.status===429&&a3.json.code==='RATE_LIMITED'&&(await pool.query(`SELECT messages FROM howdi_spark_usage WHERE user_id=$1`,[R.id])).rows[0].messages===2,a3); }
     S.srv.kill();await sleep(800);
     S=await boot(db,{SPARK_PROVIDER:'openai',OPENAI_API_KEY:'sk-test-should-never-be-used'});t('server up (provider=openai)',S.up);
     const C=await mk('Carol');r=await api('POST','/api/v8/spark/conversations',C.tok,{});const cC=r.json.conversation.code;

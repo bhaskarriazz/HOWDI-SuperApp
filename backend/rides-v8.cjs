@@ -174,6 +174,23 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
           const available = b.available === true;
           await db.query('UPDATE howdi_ride_applications SET available=$2 WHERE code=$1', [a.code, available]); await event(db, a.code, 'applicant', 'availability_changed', { from: a.available, to: available }); return { available };
         }
+        if (p === '/api/v8/rides/history' && req.method === 'GET') {
+          // Trip history and completion records: only the signed-in user's own trips (customer or assigned driver); completion time comes from the ride's own event log.
+          const rows = (await db.query(`SELECT r.*, (SELECT MAX(e.created_at) FROM howdi_ride_events e WHERE e.ref=r.code AND e.action='completed') AS completed_at,
+            (SELECT stars FROM howdi_ride_ratings g WHERE g.ride_code=r.code AND g.user_id=$1) AS my_stars
+            FROM howdi_rides r WHERE (r.customer_id=$1 OR r.driver_id=$1) AND r.state IN ('completed','cancelled','expired') ORDER BY r.created_at DESC LIMIT 100`, [uid])).rows;
+          return { trips: rows.map(r => ({ code: r.code, side: String(r.customer_id) === String(uid) ? 'customer' : 'driver', state: r.state, completed_at: r.completed_at, scheduled_at: r.quote.scheduled_at,
+            vehicle_class: r.quote.vehicle_class, fare_total: r.quote.fare.total, currency: r.quote.fare.currency, payment: r.quote.payment, payment_state: r.payment_state, my_rating: r.my_stars || null,
+            can_rate: r.state === 'completed' && !!r.driver_id && !r.my_stars })), preview: true };
+        }
+        if (p === '/api/v8/rides/ratings' && req.method === 'GET') {
+          // Ratings the user gave, and ratings others gave them on shared trips (stars only; the rater's identity is not shown).
+          const given = (await db.query('SELECT ride_code,stars FROM howdi_ride_ratings WHERE user_id=$1 ORDER BY ride_code DESC LIMIT 100', [uid])).rows;
+          const got = (await db.query(`SELECT g.ride_code,g.stars FROM howdi_ride_ratings g JOIN howdi_rides r ON r.code=g.ride_code
+            WHERE g.user_id<>$1 AND (r.customer_id=$1 OR r.driver_id=$1) AND g.user_id IN (r.customer_id,r.driver_id) ORDER BY g.ride_code DESC LIMIT 100`, [uid])).rows;
+          const avg = got.length ? Math.round(got.reduce((n, x) => n + x.stars, 0) / got.length * 10) / 10 : null;
+          return { given, received: { count: got.length, average: avg, items: got }, preview: true };
+        }
         if (p === '/api/v8/rides' && req.method === 'GET') {
           const applications = (await db.query('SELECT * FROM howdi_ride_applications WHERE user_id=$1', [uid])).rows;
           const rides = (await db.query('SELECT * FROM howdi_rides WHERE customer_id=$1 OR driver_id=$1 ORDER BY created_at DESC LIMIT 100', [uid])).rows;
@@ -241,7 +258,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
             const c = code('RC'); await db.query('INSERT INTO howdi_ride_cases(code,ride_code,user_id,kind,reason) VALUES($1,$2,$3,$4,$5)', [c, r.code, uid, kind, clean(b.reason)]);
             await event(db, r.code, side, 'case_opened', { kind, case: c }); await notice(db, uid, r.code, `Case ${c} opened for staff review; no automatic fee or emergency dispatch.`); if (action === 'late') await both(db, r, 'Driver reported late arrival. Open the ride for support or free cancellation.'); return { case: c };
           } else if (action === 'rating') {
-            requireThat(r.state === 'completed' && Number.isInteger(b.stars) && b.stars >= 1 && b.stars <= 5, 400, 'RATING_INVALID', 'Rate a completed ride from 1 to 5.');
+            requireThat(r.state === 'completed' && r.driver_id && Number.isInteger(b.stars) && b.stars >= 1 && b.stars <= 5, 400, 'RATING_INVALID', 'Rate a completed ride from 1 to 5.');
             await db.query('INSERT INTO howdi_ride_ratings(ride_code,user_id,stars) VALUES($1,$2,$3) ON CONFLICT(ride_code,user_id) DO UPDATE SET stars=$3', [r.code, uid, b.stars]); return { saved: true };
           }
           return { ride: await rideDto(db, r, uid) };

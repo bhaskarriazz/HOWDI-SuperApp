@@ -7,6 +7,8 @@ import { useState } from "react";
 import { ZI, ZBtn, ZCard, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Page, Head } from "../homeShared.jsx";
 import { TEACH } from "./learnTeach.jsx";
+import { SPARK_ASSISTANTS } from "./sparkAssistants.jsx";
+import { RID008 } from "./moveRatings.jsx";
 
 const G = {
   "Start and welcome": [
@@ -106,7 +108,8 @@ const sys = (id, title) => function S({ back, ctx }) {
 export const SCREENS = {};
 for (const [grp, list] of Object.entries(G)) for (const [id, t] of list) SCREENS[id] = id.startsWith("INT") ? wel(id, t) : id.startsWith("SYS") ? sys(id, t) : pend(id, t, grp);
 
-Object.assign(SCREENS, TEACH); // TCH004–007 and TCH012 are live (backend/learn-teach-v8.cjs); the rest of Teach stays a truthful "not available" state
+Object.assign(SCREENS, TEACH, SPARK_ASSISTANTS, { RID008 }); // SPK010–014: test-mode assistants on the Spark gateway (mock provider only)
+//  // TCH004–007 and TCH012 are live (backend/learn-teach-v8.cjs); the rest of Teach stays a truthful "not available" state
 
 export function CNX01({ back, go }) {
   return <Page id="CNX01" bare><Head title="More screens" onBack={back} pill={<ZPill>Proposal</ZPill>} />

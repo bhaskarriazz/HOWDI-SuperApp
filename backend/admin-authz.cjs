@@ -19,6 +19,7 @@ const CATALOG = {
   "audit.read": { risk: "standard" },
   "users.read.masked": { risk: "standard" }, "users.read.pii": { risk: "sensitive" },
   "support.case.read": { risk: "standard" }, "support.case.update": { risk: "standard" },
+  "support.access.read": { risk: "standard" }, "support.access.request": { risk: "sensitive" },
   "orders.read": { risk: "standard" }, "shop.moderate": { risk: "standard" }, "content.moderate": { risk: "standard" },
   "learn.teacher.review": { risk: "standard" }, "learn.teacher.kyc": { risk: "sensitive" },
   "ops.config.change.initiate": { risk: "sensitive", checker: "ops.config.change.approve" }, "ops.config.change.approve": { risk: "sensitive" },
@@ -44,7 +45,7 @@ const TEMPLATES = {
   founder: { global: true, actions: [...NONMONEY, ...MONEY] },
   super_admin: { global: true, actions: ["staff.read", "staff.invite", "staff.suspend", "staff.reactivate", "staff.revoke", "staff.mfa.reset", "staff.grant", "audit.read", "users.read.masked", "support.case.read", "support.case.update", "orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "verification.review", "vibes.admin.manage", "boost.read", "boost.review", "boost.manage", "subscriptions.read", "subscriptions.change.initiate", "safety.read", "safety.manage", "moderation.read", "moderation.manage", "moderation.assign"] },
   operations: { global: false, actions: ["orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "support.case.read", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "vibes.admin.manage", "boost.read", "boost.review", "boost.manage", "subscriptions.read", "safety.read", "safety.manage"] },
-  support: { global: false, actions: ["users.read.masked", "support.case.read", "support.case.update", "orders.read", "works.read"] },
+  support: { global: false, actions: ["users.read.masked", "support.case.read", "support.case.update", "support.access.read", "support.access.request", "orders.read", "works.read"] },
   finance: { global: false, actions: ["finance.read", "subscriptions.read", "orders.read", "finance.refund.initiate", "finance.refund.approve", "finance.payout.initiate", "finance.payout.approve"] },
   reviewer: { global: false, actions: ["audit.read", "staff.read", "users.read.masked", "orders.read", "support.case.read", "finance.read", "catalog.read", "works.read", "learn.read", "vibes.admin.read", "boost.read", "subscriptions.read", "safety.read"] },
 };

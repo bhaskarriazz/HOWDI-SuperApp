@@ -70,6 +70,20 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('GET','/api/v8/rides',D.tok);const mine=r.json.rides.find(x=>x.code===code);
     t('list shows completed driver ride with ledger',mine&&mine.side==='driver'&&mine.state==='completed'&&mine.ledger.some(l=>l.kind==='collection'&&l.created_at),mine);
     t('driver list leaks no email/phone',!/@example\.test/.test(r.text),r.text.slice(0,200));
+    // Batch 18: trip history, completion record, ratings (own trips only)
+    r=await api('GET','/api/v8/rides/history');t('anon history 401',r.status===401,r);
+    r=await api('GET','/api/v8/rides/history',C.tok);const h=r.json.trips&&r.json.trips.find(x=>x.code===code);
+    t('customer history has completed trip with completion time',r.status===200&&h&&h.state==='completed'&&h.side==='customer'&&!!h.completed_at&&h.can_rate===true&&h.my_rating===null,r.json);
+    t('history hides addresses',!/MG Road|Indiranagar/.test(r.text),r.text.slice(0,200));
+    r=await api('GET','/api/v8/rides/history',X.tok);t('non-party history empty',r.status===200&&r.json.trips.length===0,r.json);
+    r=await api('POST','/api/v8/rides/'+code+'/rating',X.tok,{stars:5});t('non-party cannot rate (404)',r.status===404,r);
+    r=await api('POST','/api/v8/rides/'+code+'/rating',C.tok,{stars:9});t('bad stars rejected',r.status===400,r);
+    r=await api('POST','/api/v8/rides/'+code+'/rating',C.tok,{stars:4});t('customer rates',r.status===200&&r.json.saved===true,r);
+    r=await api('POST','/api/v8/rides/'+code+'/rating',D.tok,{stars:5});t('driver rates',r.status===200,r);
+    r=await api('GET','/api/v8/rides/ratings',D.tok);t('driver received 4 from customer, gave 5',r.status===200&&r.json.received.count===1&&r.json.received.average===4&&r.json.given.length===1&&r.json.given[0].stars===5,r.json);
+    t('ratings do not name the rater',!/Cust|user_id/.test(r.text),r.text.slice(0,200));
+    r=await api('GET','/api/v8/rides/ratings',X.tok);t('other user sees no ratings',r.json.received.count===0&&r.json.given.length===0,r.json);
+    r=await api('GET','/api/v8/rides/history',C.tok);t('history shows my rating, no longer rateable',r.json.trips.find(x=>x.code===code).my_rating===4&&r.json.trips.find(x=>x.code===code).can_rate===false,r.json);
     t('no unhandled errors in log',!/TypeError|ReferenceError|does not exist/.test(log),log.split('\n').filter(l=>/TypeError|ReferenceError|does not exist/.test(l)).slice(0,3));
   }catch(e){fail++;console.log('EXC',e);}
   srv.kill();await sleep(500);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();

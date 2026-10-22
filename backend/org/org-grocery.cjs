@@ -8,6 +8,7 @@ const { appendAudit } = require('./org-audit.cjs');
 const { istDay } = require('./org-hr.cjs');
 const { _internal: S } = require('./org-store.cjs');
 
+const NT = require('./org-notify.cjs');
 const need = (ctx, ...caps) => { if (!caps.some((c) => ctx.can(c))) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.'); };
 const text = (v, f, min, max) => { const t = typeof v === 'string' ? v.trim() : ''; if (t.length < min || t.length > max) throw new OrgError(400, 'INVALID_INPUT', `Check ${f}.`); return t; };
 const whole = (v, f, min, max) => { const n = typeof v === 'number' ? v : (typeof v === 'string' && /^-?\d+$/.test(v.trim()) ? Number(v) : NaN); if (!Number.isInteger(n) || n < min || n > max) throw new OrgError(400, 'INVALID_INPUT', `Check ${f}.`); return n; };
@@ -140,7 +141,17 @@ async function orderView(q, ctx, o) {
   const lines = (await q.query(`SELECT l.id, i.sku, i.name, l.qty, l.price_paise, l.picked_qty, l.line_status, si.sku AS substitute_sku, COALESCE(d.sell_by,'unit') = 'weight' AS by_weight
     FROM ${T}gro_order_lines l JOIN ${T}items i ON i.id = l.item_id LEFT JOIN ${T}items si ON si.id = l.substitute_item_id LEFT JOIN ${T}gro_item_details d ON d.item_id = l.item_id WHERE l.tenant_id = $1 AND l.order_id = $2 ORDER BY l.id`, [ctx.tenantId, o.id])).rows;
   const out = lines.map((l, i) => ({ position: i + 1, sku: l.sku, name: l.name, qty: l.qty, unit: l.by_weight ? 'g' : 'pcs', picked_qty: l.picked_qty, line_status: l.line_status, substitute_sku: l.substitute_sku, price_paise: l.price_paise, line_paise: lineValue(l.qty, l.price_paise, l.by_weight) }));
-  return { code: o.code, status: o.status, mode: o.mode, substitution: o.substitution, note: o.note, picker_user_id: o.picker_user_id, ...head, lines: out, total_paise: out.reduce((a, l) => a + l.line_paise, 0), ...NOPAY };
+  return { code: o.code, status: o.status, mode: o.mode, substitution: o.substitution, note: o.note, picker_user_id: o.picker_user_id, ...head, delivery_address: o.delivery_address && (ctx.shopperView || ctx.can('gro.deliver')) ? o.delivery_address : null, address_shared: !!o.address_consent_at, lines: out, total_paise: out.reduce((a, l) => a + l.line_paise, 0), ...NOPAY };
+}
+// A delivery order needs the shopper's explicit consent and a complete address; a pickup order never stores one.
+function deliveryAddress(input, mode, ctx) {
+  if (mode !== 'delivery' || !ctx.shopperView) return null; // only a shopper ordering for themselves shares an address; staff-entered orders store none
+  const a = input.delivery_address; if (!a || typeof a !== 'object') throw new OrgError(400, 'ADDRESS_REQUIRED', 'Add a delivery address for a delivery slot.');
+  if (input.address_consent !== true) throw new OrgError(400, 'ADDRESS_CONSENT_REQUIRED', 'Confirm that you agree to share this address with the store for this order.');
+  const opt = (v, f, max) => (v == null || v === '' ? '' : text(v, f, 1, max)), phone = String(a.phone || '').replace(/[\s-]/g, '');
+  if (!/^\+?\d{10,13}$/.test(phone)) throw new OrgError(400, 'INVALID_INPUT', 'Check the phone number for delivery.');
+  if (!/^\d{6}$/.test(String(a.pincode || '').trim())) throw new OrgError(400, 'INVALID_INPUT', 'Check the pincode.');
+  return { name: opt(a.name, 'the name', 100), phone, line1: text(a.line1, 'address line 1', 3, 200), line2: opt(a.line2, 'address line 2', 200), landmark: opt(a.landmark, 'the landmark', 120), city: text(a.city, 'the city', 2, 100), pincode: String(a.pincode).trim() };
 }
 async function placeOrder(db, ctx, input) {
   need(ctx, 'gro.order');
@@ -170,10 +181,11 @@ async function placeOrder(db, ctx, input) {
       const qty = whole(w.qty, 'the quantity', 1, 1000000); if (it.sell_by === 'weight' && qty % it.step !== 0) throw new OrgError(400, 'INVALID_INPUT', `${it.sku} is sold in steps of ${it.step} g.`);
       prepared.push({ id: it.id, qty, price: it.price_paise });
     }
-    const r = await q.query(`INSERT INTO ${T}gro_orders (tenant_id, branch_id, customer_id, slot_id, mode, substitution, note, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [ctx.tenantId, b.id, c.id, slot.id, slot.mode, sub, note, ctx.userId]);
+    const addr = deliveryAddress(input, slot.mode, ctx);
+    const r = await q.query(`INSERT INTO ${T}gro_orders (tenant_id, branch_id, customer_id, slot_id, mode, substitution, note, created_by_user_id, delivery_address, address_consent_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $9::jsonb IS NULL THEN NULL ELSE NOW() END) RETURNING id`, [ctx.tenantId, b.id, c.id, slot.id, slot.mode, sub, note, ctx.userId, addr ? JSON.stringify(addr) : null]);
     const number = 'G' + r.rows[0].id; await q.query(`UPDATE ${T}gro_orders SET code = $3 WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, r.rows[0].id, number]);
     for (const p of prepared) await q.query(`INSERT INTO ${T}gro_order_lines (tenant_id, order_id, item_id, qty, price_paise) VALUES ($1,$2,$3,$4,$5)`, [ctx.tenantId, r.rows[0].id, p.id, p.qty, p.price]);
-    await audit(q, ctx, 'gro.order_placed', 'order', number, { branch: b.code, mode: slot.mode });
+    await audit(q, ctx, 'gro.order_placed', 'order', number, { branch: b.code, mode: slot.mode, address_shared: !!addr });
     return orderView(q, ctx, await orderRow(q, ctx, number));
   });
 }
@@ -243,13 +255,18 @@ async function pack(db, ctx, input) {
     return orderView(q, ctx, await orderRow(q, ctx, o.code));
   });
 }
+// Tell the shopper who placed this order (if it came through the Shop app) that its status changed. Sent after commit; staff-entered orders have no shopper.
+const SAYS = { ready: 'is ready to collect', collected: 'was collected', out_for_delivery: 'is out for delivery', delivered: 'was delivered', cancelled: 'was cancelled by the store' };
+const shopperNotice = async (q, ctx, o, to) => { const sh = (await q.query(`SELECT user_id FROM ${T}gro_shoppers WHERE tenant_id = $1 AND customer_id = $2`, [ctx.tenantId, o.customer_id])).rows[0];
+  return sh && SAYS[to] ? [{ userId: sh.user_id, kind: 'GROCERY_ORDER', title: `Order ${o.code} ${SAYS[to]}`, body: null, route: `/shop/grocery/${o.code}` }] : []; };
 async function advance(db, ctx, input, cap, from, to, mode, action) {
-  need(ctx, cap);
-  return db.asTenant(ctx, async (q) => {
+  need(ctx, cap); let notes = [];
+  const out = await db.asTenant(ctx, async (q) => {
     const o = await orderRow(q, ctx, input.number, true); need2(o, from);
     if (mode && o.mode !== mode) throw new OrgError(409, 'BAD_TRANSITION', `That step is only for ${mode} orders.`);
-    await setStatus(q, ctx, o, to); await audit(q, ctx, action, 'order', o.code); return orderView(q, ctx, await orderRow(q, ctx, o.code));
+    await setStatus(q, ctx, o, to); await audit(q, ctx, action, 'order', o.code); notes = await shopperNotice(q, ctx, o, to); return orderView(q, ctx, await orderRow(q, ctx, o.code));
   });
+  await NT.emit(notes); return out;
 }
 const markReady = (db, ctx, i) => advance(db, ctx, i, 'gro.deliver', 'packed', 'ready', 'pickup', 'gro.order_ready');
 const collected = (db, ctx, i) => advance(db, ctx, i, 'gro.deliver', 'ready', 'collected', 'pickup', 'gro.order_collected');
@@ -258,10 +275,12 @@ const delivered = (db, ctx, i) => advance(db, ctx, i, 'gro.deliver', 'out_for_de
 async function cancelOrder(db, ctx, input) {
   need(ctx, 'gro.order', 'gro.manage');
   const why = text(input.reason, 'the reason', 3, 200);
-  return db.asTenant(ctx, async (q) => {
+  let notes = [];
+  const out = await db.asTenant(ctx, async (q) => {
     const o = await orderRow(q, ctx, input.number, true); need2(o, 'placed', 'picking'); // after packing, stock has left: use the store return path instead
-    await setStatus(q, ctx, o, 'cancelled'); await audit(q, ctx, 'gro.order_cancelled', 'order', o.code, { reason: why }); return orderView(q, ctx, await orderRow(q, ctx, o.code));
+    await setStatus(q, ctx, o, 'cancelled'); await audit(q, ctx, 'gro.order_cancelled', 'order', o.code, { reason: why }); notes = await shopperNotice(q, ctx, o, 'cancelled'); return orderView(q, ctx, await orderRow(q, ctx, o.code));
   });
+  await NT.emit(notes); return out;
 }
 
 const GET = { config: 'listConfig', categories: 'listCategories', catalog: 'catalog', slots: 'listSlots', baskets: 'listBaskets', orders: 'listOrders', order: 'orderDetail' };

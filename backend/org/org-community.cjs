@@ -5,6 +5,7 @@
 const { OrgError } = require('./org-db.cjs');
 const { appendAudit } = require('./org-audit.cjs');
 const { newCode } = require('./org-events.cjs');
+const NT = require('./org-notify.cjs');
 const T = 'howdi_org.howdi_org_';
 const need = (ctx, ...caps) => { if (!caps.some((c) => ctx.can(c))) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.'); };
 const text = (v, f, min, max) => { const t = typeof v === 'string' ? v.trim() : ''; if (t.length < min || t.length > max) throw new OrgError(400, 'INVALID_INPUT', `Check ${f}.`); return t; };
@@ -114,8 +115,12 @@ async function listOpportunities(db, ctx) {
 }
 async function setOppStatus(db, ctx, input) {
   need(ctx, 'community.manage'); const to = String(input.to || ''); if (!['closed', 'cancelled', 'open'].includes(to)) throw new OrgError(400, 'INVALID_INPUT', 'Choose open, closed or cancelled.');
-  return db.asTenant(ctx, async (q) => { const o = await opp(q, ctx, input.code, true); if (o.status === 'cancelled') throw new OrgError(409, 'BAD_TRANSITION', 'A cancelled opportunity cannot change.'); if (o.status === to) throw new OrgError(409, 'BAD_TRANSITION', `Already ${to}.`);
-    await q.query(`UPDATE ${T}volunteer_opportunities SET status = $2 WHERE id = $1`, [o.id, to]); await audit(q, ctx, 'volunteer.' + to, 'opportunity', o.public_code); return { code: o.public_code, status: to }; });
+  let notes = [];
+  const res = await db.asTenant(ctx, async (q) => { const o = await opp(q, ctx, input.code, true); if (o.status === 'cancelled') throw new OrgError(409, 'BAD_TRANSITION', 'A cancelled opportunity cannot change.'); if (o.status === to) throw new OrgError(409, 'BAD_TRANSITION', `Already ${to}.`);
+    await q.query(`UPDATE ${T}volunteer_opportunities SET status = $2 WHERE id = $1`, [o.id, to]); await audit(q, ctx, 'volunteer.' + to, 'opportunity', o.public_code);
+    if (to === 'cancelled') notes = (await q.query(`SELECT user_id FROM ${T}volunteer_signups WHERE opportunity_id = $1 AND status = 'signed_up'`, [o.id])).rows.map((r) => ({ userId: r.user_id, kind: 'VOLUNTEER_CANCELLED', title: `Volunteering cancelled: ${String(o.title || o.public_code).slice(0, 80)}`, body: null, route: `/volunteer/${o.public_code}` }));
+    return { code: o.public_code, status: to }; });
+  await NT.emit(notes); return res;
 }
 async function signUp(db, ctx, input) {
   need(ctx, 'community.post');

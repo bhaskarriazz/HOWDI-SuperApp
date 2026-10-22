@@ -144,6 +144,7 @@ export function L04({ go, back, ctx, say, params }) {
           {!all && lessons.length > 6 && <button type="button" className="zk-link" style={{ padding: "8px 14px 14px" }} onClick={() => setAll(true)}>+{lessons.length - 6} more</button>}
         </ZCard>
         {c.free && <ZNote kind="shield">Free forever — no fees, no lock-in, selling is your choice</ZNote>}
+        {c.enrolled && !c.is_mine && <ZRow icon={ZI.book} title="Practice, batches and doubts" sub="Quizzes, join a batch, ask your teacher" chev onClick={() => go("LNX01", { code })} className="zk-card" />}
         {c.certificate ? <ZRow icon={ZI.award} title={`Certificate ${c.certificate.code}`} sub="Course completed" chev onClick={() => go("L08", { code: c.certificate.code })} className="zk-card" />
           : c.enrolled ? <ZBtn onClick={() => go("L03", { code: c.next_lesson })}>{c.done_count ? `Continue lesson ${c.done_count + 1}` : "Start first lesson"}</ZBtn>
             : c.is_mine ? <ZNote kind="info">This is your course.</ZNote>

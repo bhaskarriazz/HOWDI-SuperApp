@@ -55,11 +55,11 @@ async function placeOrder(db, userId, input) {
   const open = await db.asTenant(s.ctx, async (q) => (await q.query(`SELECT count(*)::int n FROM ${T}gro_orders o JOIN ${T}gro_shoppers sh ON sh.customer_id = o.customer_id WHERE o.tenant_id = $1 AND sh.user_id = $2 AND o.status IN ('placed','picking','packed','ready','out_for_delivery')`, [s.ctx.tenantId, s.ctx.userId])).rows[0].n);
   if (open >= 3) throw new OrgError(409, 'LIMIT', 'You already have three open orders with this store. Wait for one to finish first.');
   const cust = await shopper(db, s.ctx, input.name, true);
-  const o = await G.placeOrder(db, s.ctx, { customer: cust.code, branch: br, slot: input.slot, lines: input.lines, substitution: input.substitution, note: input.note });
+  const o = await G.placeOrder(db, { ...s.ctx, shopperView: true }, { customer: cust.code, branch: br, slot: input.slot, lines: input.lines, substitution: input.substitution, note: input.note, delivery_address: input.delivery_address, address_consent: input.address_consent });
   await db.asTenant(s.ctx, (q) => appendAudit(q, { tenantId: s.ctx.tenantId, actorKind: 'system', actorUserId: s.ctx.userId, action: 'shop.order_placed', subjectType: 'order', subjectRef: o.code, detail: { by: 'shopper' } }));
   return publicView(o);
 }
-const publicView = (o) => ({ number: o.code, status: o.status, mode: o.mode, branch: o.branch, day: o.day, starts_at: o.starts_at, ends_at: o.ends_at, substitution: o.substitution, note: o.note, total_paise: o.total_paise, payment_processing: 'not_connected',
+const publicView = (o) => ({ number: o.code, status: o.status, mode: o.mode, branch: o.branch, day: o.day, starts_at: o.starts_at, ends_at: o.ends_at, substitution: o.substitution, note: o.note, total_paise: o.total_paise, payment_processing: 'not_connected', delivery_address: o.delivery_address || null,
   lines: o.lines.map((l) => ({ sku: l.sku, name: l.name, qty: l.qty, unit: l.unit, price_paise: l.price_paise, line_paise: l.line_paise, line_status: l.line_status, substitute_sku: l.substitute_sku })) });
 async function myOrders(db, userId, input) {
   const s = await store(db, userId, input.space);
@@ -72,7 +72,7 @@ async function owned(q, ctx, number, lock) {
 }
 async function myOrder(db, userId, input) {
   const s = await store(db, userId, input.space); await db.asTenant(s.ctx, (q) => owned(q, s.ctx, input.number));
-  return publicView(await G.orderDetail(db, { ...s.ctx, can: (c) => c === 'gro.view' }, { number: input.number }));
+  return publicView(await G.orderDetail(db, { ...s.ctx, shopperView: true, can: (c) => c === 'gro.view' }, { number: input.number }));
 }
 async function cancelMine(db, userId, input) {
   const s = await store(db, userId, input.space);

@@ -1,0 +1,46 @@
+// NEW PROPOSAL (not an Atlas screen id): "Course practice" for an enrolled learner — quizzes, batches and doubts, opened from L04.
+// Real routes (backend/learn-teach-v8.cjs): GET /api/v8/learn/courses/{CRS}/quizzes|batches, POST /learn/quizzes/{QZ}/attempt, POST /learn/batches/{BCH}/join|leave,
+// POST /learn/courses/{CRS}/doubts, GET /learn/doubts. Marking is done on the server: the quiz list never contains answers, the result and explanations come back after submitting.
+import { useState } from "react";
+import { ZCard, ZBtn, ZChips, ZNote, ZPill, ZArea, ZRow, ZI } from "../ZenKit.jsx";
+import { S, useLoad, Loading, Empty, ErrBox, SignIn, Missing, day } from "./shared.jsx";
+
+const errText = (e) => e?.message || "Something went wrong. Try again.";
+function Quizzes({ code, ctx }) {
+  const r = useLoad(() => ctx.api(`/api/v8/learn/courses/${code}/quizzes`), [code]); const [open, setOpen] = useState(null); const [ans, setAns] = useState([]); const [res, setRes] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  if (r.loading) return <Loading rows={2} />; if (r.err) return <ErrBox r={r} onRetry={r.reload} />;
+  const qs = r.data?.quizzes || []; if (!qs.length) return <Empty icon={ZI.info} title="No quizzes yet" text="Your teacher hasn't published a quiz for this course." />;
+  const z = qs.find((x) => x.public_key === open);
+  const submit = async () => { setBusy(true); setErr(""); try { setRes(await ctx.api(`/api/v8/learn/quizzes/${z.public_key}/attempt`, { method: "POST", body: { answers: ans } })); r.reload(); } catch (e) { setErr(errText(e)); } setBusy(false); };
+  if (z && res) return <><ZCard><b>{res.passed ? "Passed" : "Not passed yet"} · {res.score} of {res.total} ({res.percent}%)</b><p>Pass mark {res.pass_percent}%. Marked by HOWDI Learn.</p></ZCard>
+    {z.questions.map((q, i) => <ZCard key={i}><b>{i + 1}. {q.prompt}</b><p>{res.review[i].correct ? "Correct" : `Not quite — the answer is “${q.options[res.review[i].answer]}”`}</p>{res.review[i].explanation && <small>{res.review[i].explanation}</small>}</ZCard>)}
+    <ZBtn kind="sec" onClick={() => { setOpen(null); setRes(null); setAns([]); }}>Back to quizzes</ZBtn></>;
+  if (z) { const done = ans.length === z.questions.length && z.questions.every((_, i) => Number.isInteger(ans[i]));
+    return <>{z.questions.map((q, i) => <ZCard key={i}><b>{i + 1}. {q.prompt}</b><div role="radiogroup" style={{ display: "grid", gap: 6, marginTop: 8 }}>{q.options.map((o, j) => <ZBtn key={j} kind={ans[i] === j ? undefined : "sec"} onClick={() => setAns((a) => { const n = [...a]; n[i] = j; return n; })}>{o}</ZBtn>)}</div></ZCard>)}
+      {err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}<ZBtn disabled={!done || busy} onClick={submit}>Submit answers</ZBtn><ZBtn kind="sec" onClick={() => { setOpen(null); setAns([]); }}>Cancel</ZBtn></>; }
+  return <>{qs.map((x) => <ZRow key={x.public_key} icon={ZI.book} title={x.title} sub={`${x.questions.length} questions · pass ${x.pass_percent}%${x.best_percent != null ? ` · best ${Math.round(x.best_percent)}%` : ""}`} chev onClick={() => { setAns([]); setOpen(x.public_key); }} className="zk-card" />)}</>;
+}
+function Batches({ code, ctx }) {
+  const r = useLoad(() => ctx.api(`/api/v8/learn/courses/${code}/batches`), [code]); const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
+  if (r.loading) return <Loading rows={2} />; if (r.err) return <ErrBox r={r} onRetry={r.reload} />;
+  const bs = r.data?.batches || []; if (!bs.length) return <Empty icon={ZI.info} title="No batches open" text="No batch is scheduled for this course right now." />;
+  const act = async (b, what) => { setBusy(b.public_key); setErr(""); try { await ctx.api(`/api/v8/learn/batches/${b.public_key}/${what}`, { method: "POST", body: {} }); r.reload(); } catch (e) { setErr(errText(e)); } setBusy(""); };
+  return <>{err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}{bs.map((b) => { const mine = b.my_status && b.my_status !== "left";
+    return <ZCard key={b.public_key}><b>{b.title}</b><p>Starts {day(b.start_date)} · {b.seats_left} of {b.capacity} seats left</p>
+      {mine ? <><ZPill>{b.my_status === "waitlisted" ? "On the waiting list" : "You're in"}</ZPill> <ZBtn kind="sec" disabled={busy === b.public_key} onClick={() => act(b, "leave")}>Leave batch</ZBtn></> : <ZBtn disabled={busy === b.public_key} onClick={() => act(b, "join")}>{b.seats_left ? "Join batch" : "Join waiting list"}</ZBtn>}</ZCard>; })}</>;
+}
+function Doubts({ code, ctx }) {
+  const r = useLoad(() => ctx.api(`/api/v8/learn/doubts`), [code]); const [q, setQ] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const ask = async () => { setBusy(true); setErr(""); try { await ctx.api(`/api/v8/learn/courses/${code}/doubts`, { method: "POST", body: { question: q.trim() } }); setQ(""); r.reload(); } catch (e) { setErr(errText(e)); } setBusy(false); };
+  const mine = (r.data?.doubts || []).filter((d) => d.course.public_key === code);
+  return <><ZCard><b>Ask your teacher</b><ZArea value={q} maxLength={1000} placeholder="Type your doubt" onChange={(e) => setQ(e.target.value)} />{err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}<ZBtn disabled={busy || q.trim().length < 3} onClick={ask}>Send</ZBtn></ZCard>
+    {r.loading ? <Loading rows={1} /> : mine.map((d) => <ZCard key={d.public_key}><b>{d.question}</b><p>{d.status === "open" ? "Waiting for your teacher" : d.status}</p>{d.replies.map((x, i) => <p key={i}><b>Teacher:</b> {x.body}</p>)}</ZCard>)}</>;
+}
+export function LNX01({ back, ctx, params }) {
+  const code = params?.code; const [tab, setTab] = useState("quizzes");
+  if (!code) return <Missing id="LNX01" back={back} what="Course practice" />;
+  return <S id="LNX01" title="Course practice" onBack={back}>
+    {!ctx.user ? <SignIn ctx={ctx} /> : <><ZChips items={[["quizzes", "Quizzes"], ["batches", "Batches"], ["doubts", "Doubts"]]} value={tab} onChange={setTab} />
+      {tab === "quizzes" ? <Quizzes code={code} ctx={ctx} /> : tab === "batches" ? <Batches code={code} ctx={ctx} /> : <Doubts code={code} ctx={ctx} />}</>}
+    <p className="zl-muted" style={{ textAlign: "center", fontSize: 12 }}>New Zen V2 proposal — awaiting final visual acceptance.</p></S>;
+}

@@ -69,9 +69,11 @@ async function roleBundle(q, ctx, role) {
   if (b.code === 'owner' && !isOwner(ctx)) throw new OrgError(403, 'NOT_ALLOWED', 'Only an owner can give the owner role.');
   return b;
 }
+const NT = require('./org-notify.cjs');
 async function decideJoin(db, ctx, input) {
   need(ctx, 'members.manage'); const approve = input.decision === 'approve'; if (!approve && input.decision !== 'decline') throw new OrgError(400, 'INVALID_INPUT', 'Choose approve or decline.');
-  return db.asTenant(ctx, async (q) => {
+  let notes = [];
+  const res = await db.asTenant(ctx, async (q) => {
     const j = (await q.query(`SELECT id, user_id, status FROM ${M}join_requests WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [ctx.tenantId, String(input.id || '').replace(/\D/g, '') || '0'])).rows[0];
     if (!j) throw new OrgError(404, 'NOT_FOUND', 'There is no request with that number.'); if (j.status !== 'pending') throw new OrgError(409, 'BAD_TRANSITION', 'That request was already settled.');
     if (String(j.user_id) === String(ctx.userId)) throw new OrgError(403, 'SELF_APPROVAL', 'Someone else must decide your own request.');
@@ -84,8 +86,10 @@ async function decideJoin(db, ctx, input) {
     }
     await q.query(`UPDATE ${M}join_requests SET status = $2, decided_by_user_id = $3, decided_at = now(), role_given = $4 WHERE tenant_id = $1 AND id = $5`, [ctx.tenantId, approve ? 'approved' : 'declined', ctx.userId, role, j.id]);
     await audit(q, ctx.tenantId, ctx.userId, approve ? 'membership.join_approved' : 'membership.join_declined', 'join_request', j.id, { role, subject_user_id: String(j.user_id) });
+    notes = [{ userId: j.user_id, kind: 'ORG_JOIN', title: approve ? 'Your request to join was approved' : 'Your request to join was declined', body: null, route: '/spaces' }];
     return { id: String(j.id), status: approve ? 'approved' : 'declined', role, requester_user_id: String(j.user_id) };
   });
+  await NT.emit(notes); return res;
 }
 async function changeRole(db, ctx, input) {
   need(ctx, 'members.manage'); if (String(input.userId) === String(ctx.userId)) throw new OrgError(422, 'SELF_CHANGE', 'You can’t change your own role here.');

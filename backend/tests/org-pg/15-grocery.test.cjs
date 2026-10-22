@@ -1,6 +1,6 @@
 'use strict';
 // Grocery (migration 0011): ordering off by default, slots/capacity, weight steps, substitution rules, picking -> packing posts the ONE stock ledger, status machine.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0021';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');

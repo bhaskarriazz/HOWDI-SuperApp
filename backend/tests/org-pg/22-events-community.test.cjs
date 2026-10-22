@@ -141,3 +141,19 @@ test('C3 student and guardian roles hold none of these capabilities; RLS blocks 
   assert.deepEqual(caps, []);
   const n = (await pool.query(`SELECT count(*)::int n FROM howdi_org.howdi_org_events`)).rows[0].n; assert.equal(n, 0, 'no scope set, no rows');
 });
+test('N1 notifications: invitees and registrants of a cancelled event are told, bystanders are not, no reason leaks', async () => {
+  const NT = require('../../org/org-notify.cjs'); const got = []; NT.setNotifier(async (...a) => { got.push(a); });
+  try {
+    const c = (await post(O + '/events/create', own, S.A, { title: 'Notice day', starts_at: iso(6), ends_at: iso(6.1), capacity: 5 })).json.item.code;
+    await post(O + '/events/status', own, S.A, { code: c, to: 'open' });
+    assert.equal((await post(O + '/events/invite', own, S.A, { code: c, handle: '@outsider' })).status, 201);
+    assert.equal(got.filter((n) => n[1] === 'EVENT_INVITE').length, 1); assert.equal(got[0][0], Number(out)); assert.match(got[0][2], /Notice day/);
+    assert.equal((await post(O + '/events/register', cat, S.A, { code: c })).json.item.status, 'registered');
+    assert.equal((await post(O + '/events/register', mgr, S.A, { code: c })).json.item.status, 'registered');
+    got.length = 0;
+    assert.equal((await post(O + '/events/status', own, S.A, { code: c, to: 'cancelled', reason: 'Private reason' })).status, 201);
+    const who = got.filter((n) => n[1] === 'EVENT_CANCELLED').map((n) => n[0]).sort(); assert.deepEqual(who, [Number(cat), Number(mgr), Number(out)].sort(), 'registered and invited people only');
+    assert.ok(!JSON.stringify(got).includes('Private reason'));
+    assert.equal(new Set(got.map((n) => n[0])).size, got.length, 'one notice per person');
+  } finally { NT.setNotifier(null); }
+});

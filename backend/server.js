@@ -21527,8 +21527,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const v8CustomerSupport = require("./v8-customer-support.cjs").createV8CustomerSupport({
       pool, sendJSON, getBody, getSessionUserFromRequest, rateLimit: vibeRateLimitV151B, mediaDir: DATA_DIR,
     });
+    // Notification preferences are honoured before any Learn / organisation notice is written (notify-gate.cjs); organisation updates reach people through the same service.
+    const gatedNotify = require("./notify-gate.cjs").createNotifyGate({ pool, notify: v8CustomerSupport.notify });
+    require("./org/org-notify.cjs").setNotifier(gatedNotify);
     const learnV8 = require("./learn-v8.cjs").createLearnV8({
-      pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: v8CustomerSupport.notify,
+      pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: gatedNotify,
       auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet,
     });
     // My HOWDI (./me-v8.cjs, reused byte-for-byte from c967dd1). Only profile, family and size are routed (see the gate);

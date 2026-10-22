@@ -9,6 +9,7 @@ import Disputes from "./screens/Disputes.jsx";
 import BoostApprovals from "./screens/BoostApprovals.jsx";
 import Subscriptions from "./screens/Subscriptions.jsx";
 import SmartViewSafety from "./screens/SmartViewSafety.jsx";
+import SupportAccess from "./screens/SupportAccess.jsx";
 import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
@@ -19,6 +20,7 @@ const SCREENS = {
   subscriptions: { label: "Subscriptions", need: "subscriptions.read", C: Subscriptions, search: "Search plan or feature" },
   disputes: { label: "Disputes", need: "finance.read", C: Disputes, search: "Search case, order or trip ID" },
   roles: { label: "Role verification", need: "roles.review", C: RoleVerification, search: "Search applicant or application ID" },
+  "support-access": { label: "Support access", need: "support.access.read", C: SupportAccess, search: "Search case reference" },
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, C: MoreAdmin, search: "Search" }]))
 };
@@ -31,7 +33,7 @@ const NAV_MAIN = [
 ];
 const NAV_NEW = [
   nav("boost", "Boost approvals"), nav("campaigns", "Campaigns"), nav("subscriptions", "Subscriptions"),
-  nav("disputes", "Disputes"), nav("roles", "Role verification"), nav("safety", "SmartView safety"),
+  nav("disputes", "Disputes"), nav("roles", "Role verification"), nav("safety", "SmartView safety"), nav("support-access", "Support access"),
   ...MORE.map(([r, label]) => nav(r, label))
 ];
 const NOT_RELEASE = Object.fromEntries(NAV_MAIN.filter((n) => n.route.startsWith("x/")).map((n) => [n.route, n]));

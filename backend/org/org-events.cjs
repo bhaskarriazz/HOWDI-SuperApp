@@ -16,6 +16,7 @@ const evCode = (v) => { const c = String(v || '').trim().toUpperCase(); if (!COD
 const audit = (q, ctx, action, ref, detail, kind) => appendAudit(q, { tenantId: ctx.tenantId, actorKind: kind || 'member', actorUserId: ctx.userId, action, subjectType: 'event', subjectRef: String(ref), detail: detail || {} });
 const capacity = (v) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 5000) throw new OrgError(400, 'INVALID_INPUT', 'Check the capacity (1 to 5,000, or leave it empty).'); return n; };
 
+const NT = require('./org-notify.cjs');
 async function load(q, ctx, code, lock) {
   const e = (await q.query(`SELECT * FROM ${T}events WHERE tenant_id = $1 AND public_code = $2${lock ? ' FOR UPDATE' : ''}`, [ctx.tenantId, evCode(code)])).rows[0];
   if (!e) throw new OrgError(404, 'NOT_FOUND', 'No event with that code.'); return e;
@@ -80,14 +81,19 @@ async function updateEvent(db, ctx, input) {
 const NEXT = { open: ['draft', 'closed'], closed: ['open'], cancelled: [], draft: [] };
 async function setStatus(db, ctx, input) {
   const to = String(input.to || '');
-  return db.asTenant(ctx, async (q) => {
+  let notes = [];
+  const res = await db.asTenant(ctx, async (q) => {
     const e = await load(q, ctx, input.code, true); await run(q, ctx, e);
     const ok = to === 'open' ? ['draft', 'closed'].includes(e.status) : to === 'closed' ? e.status === 'open' : to === 'cancelled' ? e.status !== 'cancelled' : false;
     if (!ok) throw new OrgError(409, 'BAD_TRANSITION', `An event that is ${e.status} cannot become ${to || 'that'}.`);
     const reason = to === 'cancelled' ? text(input.reason, 'the reason', 3, 200) : null;
     await q.query(`UPDATE ${T}events SET status=$2, cancel_reason=$3, updated_at=now() WHERE id=$1`, [e.id, to, reason]);
-    if (to === 'open') await promote(q, e); await audit(q, ctx, 'event.' + (to === 'open' ? 'opened' : to), e.public_code, reason ? { reason } : {}); return { code: e.public_code, status: to };
+    if (to === 'open') await promote(q, e); await audit(q, ctx, 'event.' + (to === 'open' ? 'opened' : to), e.public_code, reason ? { reason } : {});
+    if (to === 'cancelled') notes = (await q.query(`SELECT user_id FROM ${T}event_registrations WHERE event_id = $1 AND status IN ('registered','waitlisted','invited','checked_in')`, [e.id])).rows
+      .map((r) => ({ userId: r.user_id, kind: 'EVENT_CANCELLED', title: `Event cancelled: ${String(e.title || e.public_code).slice(0, 80)}`, body: null, route: `/events/${e.public_code}` }));
+    return { code: e.public_code, status: to };
   });
+  await NT.emit(notes); return res;
 }
 async function addOrganiser(db, ctx, input) {
   need(ctx, 'events.manage');
@@ -101,14 +107,17 @@ async function addOrganiser(db, ctx, input) {
   });
 }
 async function invite(db, ctx, input) {
-  return db.asTenant(ctx, async (q) => {
+  let notes = [];
+  const res = await db.asTenant(ctx, async (q) => {
     const e = await load(q, ctx, input.code, true); await run(q, ctx, e); if (['cancelled'].includes(e.status)) throw new OrgError(409, 'BAD_TRANSITION', 'This event is cancelled.');
     const uid = String(input.userId || ''); const ex = (await q.query(`SELECT id, status FROM ${T}event_registrations WHERE event_id = $1 AND user_id = $2 FOR UPDATE`, [e.id, uid])).rows[0];
     if (ex && ['registered', 'waitlisted', 'checked_in', 'invited'].includes(ex.status)) throw new OrgError(409, 'ALREADY', 'They are already invited or registered.');
     if (ex) await q.query(`UPDATE ${T}event_registrations SET status='invited', invited_by_user_id=$2, updated_at=now() WHERE id=$1`, [ex.id, String(ctx.userId)]);
     else await q.query(`INSERT INTO ${T}event_registrations (tenant_id, event_id, user_id, status, invited_by_user_id) VALUES ($1,$2,$3,'invited',$4)`, [ctx.tenantId, e.id, uid, String(ctx.userId)]);
-    await audit(q, ctx, 'event.invited', e.public_code, { subject_user_id: uid }); return { code: e.public_code, status: 'invited' };
+    await audit(q, ctx, 'event.invited', e.public_code, { subject_user_id: uid });
+    notes = [{ userId: uid, kind: 'EVENT_INVITE', title: `You're invited: ${String(e.title || e.public_code).slice(0, 80)}`, body: null, route: `/events/${e.public_code}` }]; return { code: e.public_code, status: 'invited' };
   });
+  await NT.emit(notes); return res;
 }
 async function registrations(db, ctx, input) {
   return db.asTenant(ctx, async (q) => {

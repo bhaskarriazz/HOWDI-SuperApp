@@ -15,7 +15,7 @@ export const LIVE = new Set(["ORG006", "OAD003", "ORG007", "HRM009", "HRM011", "
 const day = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""; };
 const time = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""; };
 
-function Make({ title, fields, run, ok, done }) {
+export function Make({ title, fields, run, ok, done }) {
   const [v, setV] = useState({}); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null);
@@ -29,7 +29,7 @@ function Make({ title, fields, run, ok, done }) {
     <ZBtn type="submit" disabled={busy || fields.some((f) => !f.opt && !f.options && !String(v[f.k] || "").trim())}>{busy ? "Saving…" : "Save"}</ZBtn>
     {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</form></ZCard>;
 }
-function useDo(space, ctx, reload) {
+export function useDo(space, ctx, reload) {
   const [msg, setMsg] = useState(null);
   const run = async (path, body, okText = "Done.") => { setMsg(null); try { await send(ctx, space.code, path, body); setMsg({ ok: true, t: okText }); reload(); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
   return [run, msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>];
@@ -42,7 +42,7 @@ function Branches({ space, ctx }) {
     : <ZCard><p>No branches yet.</p></ZCard>}</Read>{note}
     <Make title="Add a branch" ok="Branch added." done={retry} run={(v) => send(ctx, space.code, "/api/v8/org/branches", { code: v.code.trim(), name: v.name.trim() })} fields={[{ k: "code", label: "Short code", ph: "MAIN", max: 16 }, { k: "name", label: "Name", ph: "Main shop" }]} /></>;
 }
-const frame = (id, title, Body) => function S({ back, go, ctx, params }) { return <Frame id={id} title={title} ctx={ctx} params={params} back={back}>{(space) => <Body space={space} ctx={ctx} go={go} />}</Frame>; };
+export const frame = (id, title, Body) => function S({ back, go, ctx, params }) { return <Frame id={id} title={title} ctx={ctx} params={params} back={back}>{(space) => <Body space={space} ctx={ctx} go={go} />}</Frame>; };
 
 function Departments({ space, ctx }) {
   const [st, retry] = useGet("/api/v8/org/departments", space.code, { ctx });

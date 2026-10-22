@@ -21,6 +21,8 @@ const { listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembersh
 const { ok, fail, handleError, readJson } = require('./org-http.cjs');
 const { OrgError } = require('./org-db.cjs');
 const H = require('./org-hr.cjs');
+const ST = require('./org-store.cjs');
+const PS = require('./org-pos.cjs');
 
 function createOrgV8(deps) {
   const { pool, viewer, resolveHandles, resolveHandle } = deps;
@@ -36,7 +38,14 @@ function createOrgV8(deps) {
       const hrPath = p.slice('/api/v8/org'.length);
       const hrGet = { '/branches': 1, '/departments': 1, '/employees': 1, '/employment': 1, '/leave': 1, '/leave/review': 1, '/attendance': 1, '/attendance/day': 1 };
       const hrPost = { '/branches': 1, '/branches/close': 1, '/departments': 1, '/employees': 1, '/leave': 1, '/leave/cancel': 1, '/leave/decide': 1, '/attendance/punch': 1 };
-      const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]);
+      const stGet = { '/store/items': 'listItems', '/store/suppliers': 'listSuppliers', '/store/stock': 'stockByBranch', '/store/low': 'lowStock', '/store/ledger': 'ledger', '/store/batches': 'batches' };
+      const stPost = { '/store/items': 'createItem', '/store/items/archive': 'archiveItem', '/store/suppliers': 'createSupplier', '/store/reorder': 'setReorderLevel', '/store/inward': 'stockInward', '/store/transfer': 'stockTransfer', '/store/adjust': 'stockAdjust' };
+      const psGet = { '/pos/counters': 'listCounters', '/pos/assignments': 'listAssignments', '/pos/my-counters': 'myCounters', '/pos/shift': 'currentShift', '/pos/shifts': 'listShifts', '/pos/lookup': 'lookup', '/pos/bill': 'getBill', '/pos/bills': 'listBills', '/pos/discounts': 'pendingDiscounts', '/pos/summary': 'dailySummary' };
+      const psPost = { '/pos/counters': 'createCounter', '/pos/assignments': 'assignCashier', '/pos/shift/open': 'openShift', '/pos/shift/close': 'closeShift', '/pos/bill/new': 'newBill', '/pos/bill/line': 'addLine', '/pos/bill/line/remove': 'removeLine',
+        '/pos/bill/hold': 'holdBill', '/pos/bill/discount': 'requestDiscount', '/pos/bill/discount/decide': 'decideDiscount', '/pos/bill/finalise': 'finalise', '/pos/bill/abandon': 'abandon', '/pos/bill/void': 'voidBill', '/pos/bill/return': 'recordReturn' };
+      const psFn = req.method === 'GET' ? psGet[hrPath] : req.method === 'POST' ? psPost[hrPath] : null;
+      const stFn = req.method === 'GET' ? stGet[hrPath] : req.method === 'POST' ? stPost[hrPath] : null;
+      const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]) || !!stFn || !!psFn;
       const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
       if (req.method !== 'GET' && !isWrite && !isHr) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
       const v = await viewer(req);
@@ -51,6 +60,30 @@ function createOrgV8(deps) {
         const names = async (rows) => { const hs = await resolveHandles(rows.map((r) => String(r.user_id))); return rows.map(({ user_id, ...r }) => ({ ...r, handle: hs.get(String(user_id)) || null })); };
         const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
         const dayRows = (rows) => rows.map((r) => ({ ...r, ...(r.starts_on ? { starts_on: iso(r.starts_on), ends_on: iso(r.ends_on) } : {}), ...(r.joined_on ? { joined_on: iso(r.joined_on) } : {}), ...(r.day ? { day: iso(r.day) } : {}) }));
+        if (psFn) {
+          let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+          if (psFn === 'assignCashier') {
+            const hnd = typeof input.handle === 'string' ? input.handle.trim().replace(/^@/, '') : '';
+            const id = /^[A-Za-z0-9_.]{2,40}$/.test(hnd) && resolveHandle ? await resolveHandle(hnd) : null;
+            if (!id) throw new OrgError(404, 'PERSON_NOT_FOUND', 'No HOWDI member has that @handle.');
+            input = { ...input, userId: id };
+          }
+          const out = await PS[psFn](db, ctx, input);
+          const key = hrPath.split('/')[2] === 'shift' ? 'shift' : hrPath.split('/').slice(2).join('_').replace(/-/g, '_');
+          let body;
+          if (Array.isArray(out)) {
+            const rows = psFn === 'listShifts' || psFn === 'listAssignments' ? await names(out) : out;
+            body = { [key]: rows.map((r) => ({ ...r, ...(r.opened_at ? { opened_at: new Date(r.opened_at).toISOString(), closed_at: r.closed_at ? new Date(r.closed_at).toISOString() : null } : {}) })) };
+          } else body = { [key.startsWith('bill') || key === 'shift' || key === 'summary' ? key.split('_')[0] : 'result']: out };
+          return ok(res, { space: ctx.code, ...body }, req.method === 'POST' ? 201 : 200), true;
+        }
+        if (stFn) {
+          const input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+          const out = await ST[stFn](db, ctx, input);
+          const key = hrPath.split('/')[2];
+          const rows = (out && out.constructor === Object) ? { item: out } : { [key]: (Array.isArray(out) ? out : []).map((r) => ({ ...r, ...(r.expiry_on ? { expiry_on: iso(r.expiry_on) } : {}) })) };
+          return ok(res, { space: ctx.code, ...rows }, req.method === 'POST' ? 201 : 200), true;
+        }
         if (req.method === 'GET') {
           if (hrPath === '/branches') return ok(res, { space: ctx.code, branches: await H.listBranches(db, ctx) }), true;
           if (hrPath === '/departments') return ok(res, { space: ctx.code, departments: await H.listDepartments(db, ctx) }), true;

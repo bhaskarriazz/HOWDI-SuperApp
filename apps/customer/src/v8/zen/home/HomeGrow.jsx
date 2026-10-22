@@ -8,6 +8,7 @@ import { LANGS, MOMENTS, loadPrefs, setPref, recordActiveDay, weekActivity, toda
 import { loadInterests } from "../../../howdiInterests.js";
 import { Page, Head, signedIn } from "./homeShared.jsx";
 import { fromAccount as langFromAccount, toAccount as langToAccount } from "./langSync.mjs";
+import { banner, fromServer } from "./weekView.mjs";
 import { Bar, BusyButton, Dots, Ring, SaveState, Spin, Thinking, UploadRow } from "./WaitKit.jsx";
 import "./home-more.css";
 
@@ -194,15 +195,23 @@ export function X25({ ctx, back }) {
 
 // ---------------------------------------------------------------- X26 Your week (real: the days you opened HOWDI on this device)
 const DAYS = ["M", "T", "W", "T", "F", "S", "S"];
-export function X26({ back }) {
+export function X26({ back, ctx }) {
   const [p] = useState(() => recordActiveDay());
-  const week = weekActivity(p); const n = week.filter(Boolean).length; const today = (new Date().getDay() + 6) % 7;
+  const [srv, setSrv] = useState(() => (signedIn(ctx) ? "loading" : null)); // null = use this device; "loading"; or the server week
+  useEffect(() => {
+    if (!signedIn(ctx)) { setSrv(null); return undefined; }
+    let live = true;
+    ctx.api("/api/v8/me/active-day", { method: "POST", body: {} }).then((d) => { if (live) setSrv(fromServer(d)); }).catch(() => { if (live) setSrv(null); });
+    return () => { live = false; };
+  }, [ctx?.user]); // eslint-disable-line react-hooks/exhaustive-deps
+  const server = srv && srv !== "loading" ? srv : null; const loading = srv === "loading";
+  const week = server ? server.days : loading ? Array(7).fill(false) : weekActivity(p); const n = week.filter(Boolean).length; const today = server ? server.todayIndex : (new Date().getDay() + 6) % 7;
   return (
     <Page id="X26" bare>
       <Head title="Your week" onBack={back} />
-      <ZPreviewBanner>Counts the days you opened HOWDI on this device. Learning time, earnings and helpful actions appear when those services are connected.</ZPreviewBanner>
-      <ZCard><small style={{ color: "var(--z-muted)" }}>Days you opened HOWDI</small><div style={{ fontSize: 26, fontWeight: 800 }}>{n} of 7</div>
-        <div className="zm-week" role="img" aria-label={`Opened on ${n} of 7 days this week`}>{week.map((on, i) => <div key={i} className={on ? "on" : ""}><i style={{ height: on ? 60 : 16, outline: i === today ? "2px solid var(--z-cobalt)" : "none" }} /><small>{DAYS[i]}</small></div>)}</div></ZCard>
+      <ZPreviewBanner>{loading ? "Checking your week…" : banner(server)}</ZPreviewBanner>
+      <ZCard><small style={{ color: "var(--z-muted)" }}>Days you opened HOWDI</small><div style={{ fontSize: 26, fontWeight: 800 }}>{loading ? "…" : `${n} of 7`}</div>
+        <div className="zm-week" role="img" aria-label={loading ? "Loading your week" : `Opened on ${n} of 7 days this week`}>{week.map((on, i) => <div key={i} className={on ? "on" : ""}><i style={{ height: on ? 60 : 16, outline: i === today ? "2px solid var(--z-cobalt)" : "none" }} /><small>{DAYS[i]}</small></div>)}</div></ZCard>
       <ZList>
         <ZRow title="Lessons finished" sub="Not connected yet" right={<b>—</b>} />
         <ZRow title="Things made" sub="Not connected yet" right={<b>—</b>} />

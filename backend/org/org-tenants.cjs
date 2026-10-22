@@ -126,10 +126,11 @@ async function listMembers(db, ctx) {
      ORDER BY m.id`, [ctx.tenantId])).rows);
 }
 
+const NT = require('./org-notify.cjs');
 async function addMembership(db, ctx, { userId, role }) {
   if (!ctx.can('members.manage')) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.');
   if (!isId(userId)) throw new OrgError(400, 'INVALID_PERSON', 'Choose a HOWDI account.');
-  return db.asTenant(ctx, async (q) => {
+  const res = await db.asTenant(ctx, async (q) => {
     const b = (await q.query(`SELECT id FROM howdi_org.howdi_org_role_bundles WHERE tenant_kind = $1 AND code = $2`,
       [ctx.kind, String(role)])).rows[0];
     if (!b) throw new OrgError(400, 'INVALID_ROLE', 'Choose a role that exists for this organisation.');
@@ -142,6 +143,8 @@ async function addMembership(db, ctx, { userId, role }) {
       subjectType: 'membership', subjectRef: `${role}`, detail: { role, subject_user_id: String(userId) } });
     return { role, status: 'invited' };
   });
+  await NT.emit([{ userId, kind: 'ORG_INVITE', title: 'You have an invitation to join an organisation', body: 'Open your invitations to accept or decline.', route: '/spaces/invitations' }]);
+  return res;
 }
 
 async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }) {

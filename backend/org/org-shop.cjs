@@ -84,4 +84,4 @@ async function cancelMine(db, userId, input) {
   });
   return { number: String(input.number).toUpperCase(), status: 'cancelled' };
 }
-module.exports = { storeInfo, catalogue, slots, placeOrder, myOrders, myOrder, cancelMine };
+module.exports = { _shopper: shopper, storeInfo, catalogue, slots, placeOrder, myOrders, myOrder, cancelMine };

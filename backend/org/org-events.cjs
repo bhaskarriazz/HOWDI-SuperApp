@@ -24,12 +24,13 @@ async function load(q, ctx, code, lock) {
 const organiser = async (q, ctx, e) => ctx.can('events.manage') || Boolean((await q.query(`SELECT 1 FROM ${T}event_organisers WHERE event_id = $1 AND user_id = $2 AND active`, [e.id, String(ctx.userId)])).rows[0]);
 async function run(q, ctx, e) { if (!(await organiser(q, ctx, e))) throw new OrgError(403, 'NOT_ALLOWED', 'Only this event\'s organisers can do this.'); }
 const taken = async (q, id) => (await q.query(`SELECT count(*)::int n FROM ${T}event_registrations WHERE event_id = $1 AND status IN ('registered','checked_in')`, [id])).rows[0].n;
-async function promote(q, e) {
-  if (e.capacity == null) { await q.query(`UPDATE ${T}event_registrations SET status = 'registered', updated_at = now() WHERE event_id = $1 AND status = 'waitlisted'`, [e.id]); return; }
+// Moves waitlisted people up when seats free; `sink` (optional) collects the notices for the people who got a seat, sent by the caller after commit.
+async function promote(q, e, sink) {
+  const tell = (rows) => { if (sink) for (const r of rows) sink.push({ userId: r.user_id, kind: 'EVENT_SEAT', title: `You have a seat: ${String(e.title || e.public_code).slice(0, 80)}`, body: null, route: `/events/${e.public_code}` }); };
+  if (e.capacity == null) { tell((await q.query(`UPDATE ${T}event_registrations SET status = 'registered', updated_at = now() WHERE event_id = $1 AND status = 'waitlisted' RETURNING user_id`, [e.id])).rows); return; }
   let free = e.capacity - await taken(q, e.id);
-  while (free-- > 0) { const r = await q.query(`UPDATE ${T}event_registrations SET status = 'registered', updated_at = now() WHERE id = (SELECT id FROM ${T}event_registrations WHERE event_id = $1 AND status = 'waitlisted' ORDER BY id LIMIT 1) RETURNING id`, [e.id]); if (!r.rowCount) break; }
+  while (free-- > 0) { const r = await q.query(`UPDATE ${T}event_registrations SET status = 'registered', updated_at = now() WHERE id = (SELECT id FROM ${T}event_registrations WHERE event_id = $1 AND status = 'waitlisted' ORDER BY id LIMIT 1) RETURNING user_id`, [e.id]); if (!r.rowCount) break; tell(r.rows); }
 }
-// Shared by members, code holders and invitees. The event row is locked so two people cannot take the last seat.
 async function registerCore(q, tenantId, eventId, userId) {
   const e = (await q.query(`SELECT * FROM ${T}events WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [eventId, tenantId])).rows[0];
   if (!e || e.status !== 'open') throw new OrgError(409, 'NOT_OPEN', 'This event is not open for registration.');
@@ -40,11 +41,11 @@ async function registerCore(q, tenantId, eventId, userId) {
   else await q.query(`INSERT INTO ${T}event_registrations (tenant_id, event_id, user_id, status) VALUES ($1,$2,$3,$4)`, [tenantId, e.id, String(userId), status]);
   return { status };
 }
-async function cancelCore(q, tenantId, eventId, userId) {
+async function cancelCore(q, tenantId, eventId, userId, sink) {
   const e = (await q.query(`SELECT * FROM ${T}events WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [eventId, tenantId])).rows[0];
   const r = await q.query(`UPDATE ${T}event_registrations SET status = 'cancelled', updated_at = now() WHERE event_id = $1 AND user_id = $2 AND status IN ('registered','waitlisted')`, [eventId, String(userId)]);
   if (!r.rowCount) throw new OrgError(404, 'NOT_FOUND', 'You have no registration to cancel for that event.');
-  if (e && e.status === 'open') await promote(q, e); return { status: 'cancelled' };
+  if (e && e.status === 'open') await promote(q, e, sink); return { status: 'cancelled' };
 }
 const pub = (e, extra) => ({ code: e.public_code, title: e.title, details: e.details, starts_at: e.starts_at, ends_at: e.ends_at, venue: e.venue, capacity: e.capacity, visibility: e.visibility, status: e.status, ...extra });
 
@@ -67,7 +68,8 @@ async function createEvent(db, ctx, input) {
   });
 }
 async function updateEvent(db, ctx, input) {
-  return db.asTenant(ctx, async (q) => {
+  let notes = [];
+  const res = await db.asTenant(ctx, async (q) => {
     const e = await load(q, ctx, input.code, true); await run(q, ctx, e); if (e.status === 'cancelled') throw new OrgError(409, 'BAD_TRANSITION', 'A cancelled event cannot be changed.');
     const n = { title: input.title != null ? text(input.title, 'the title', 3, 120) : e.title, details: input.details != null ? text(input.details, 'the details', 0, 2000) : e.details, venue: input.venue != null ? text(input.venue, 'the venue', 0, 160) : e.venue,
       starts: input.starts_at != null ? when(input.starts_at, 'the start') : e.starts_at.toISOString(), ends: input.ends_at != null ? when(input.ends_at, 'the end') : e.ends_at.toISOString(),
@@ -75,8 +77,13 @@ async function updateEvent(db, ctx, input) {
     if (Date.parse(n.ends) <= Date.parse(n.starts)) throw new OrgError(400, 'INVALID_INPUT', 'The event must end after it starts.');
     if (n.cap != null && n.cap < await taken(q, e.id)) throw new OrgError(409, 'CAPACITY', 'More people are registered than that capacity.');
     await q.query(`UPDATE ${T}events SET title=$2, details=$3, venue=$4, starts_at=$5, ends_at=$6, capacity=$7, visibility=$8, updated_at=now() WHERE id=$1`, [e.id, n.title, n.details, n.venue, n.starts, n.ends, n.cap, n.vis]);
-    await promote(q, { ...e, capacity: n.cap }); await audit(q, ctx, 'event.updated', e.public_code, { visibility: n.vis }); return { code: e.public_code, updated: true };
+    await promote(q, { ...e, capacity: n.cap }, notes); await audit(q, ctx, 'event.updated', e.public_code, { visibility: n.vis });
+    // a change of time or place matters to everyone who has a place or a waiting-list spot
+    if (n.starts !== e.starts_at.toISOString() || n.ends !== e.ends_at.toISOString() || n.venue !== e.venue) notes = notes.concat((await q.query(`SELECT user_id FROM ${T}event_registrations WHERE event_id = $1 AND status IN ('registered','waitlisted','invited')`, [e.id])).rows
+      .map((r) => ({ userId: r.user_id, kind: 'EVENT_CHANGED', title: `Event updated: ${n.title.slice(0, 80)}`, body: 'The time or place changed. Open the event to check.', route: `/events/${e.public_code}` })));
+    return { code: e.public_code, updated: true };
   });
+  await NT.emit(notes); return res;
 }
 const NEXT = { open: ['draft', 'closed'], closed: ['open'], cancelled: [], draft: [] };
 async function setStatus(db, ctx, input) {
@@ -88,7 +95,7 @@ async function setStatus(db, ctx, input) {
     if (!ok) throw new OrgError(409, 'BAD_TRANSITION', `An event that is ${e.status} cannot become ${to || 'that'}.`);
     const reason = to === 'cancelled' ? text(input.reason, 'the reason', 3, 200) : null;
     await q.query(`UPDATE ${T}events SET status=$2, cancel_reason=$3, updated_at=now() WHERE id=$1`, [e.id, to, reason]);
-    if (to === 'open') await promote(q, e); await audit(q, ctx, 'event.' + (to === 'open' ? 'opened' : to), e.public_code, reason ? { reason } : {});
+    if (to === 'open') await promote(q, e, notes); await audit(q, ctx, 'event.' + (to === 'open' ? 'opened' : to), e.public_code, reason ? { reason } : {});
     if (to === 'cancelled') notes = (await q.query(`SELECT user_id FROM ${T}event_registrations WHERE event_id = $1 AND status IN ('registered','waitlisted','invited','checked_in')`, [e.id])).rows
       .map((r) => ({ userId: r.user_id, kind: 'EVENT_CANCELLED', title: `Event cancelled: ${String(e.title || e.public_code).slice(0, 80)}`, body: null, route: `/events/${e.public_code}` }));
     return { code: e.public_code, status: to };
@@ -161,7 +168,7 @@ async function registerMember(db, ctx, input) {
   need(ctx, 'events.view');
   return db.asTenant(ctx, async (q) => { const e = await load(q, ctx, input.code); const r = await registerCore(q, ctx.tenantId, e.id, ctx.userId); return { code: e.public_code, ...r }; });
 }
-async function cancelMember(db, ctx, input) { return db.asTenant(ctx, async (q) => { const e = await load(q, ctx, input.code); return { code: e.public_code, ...(await cancelCore(q, ctx.tenantId, e.id, ctx.userId)) }; }); }
+async function cancelMember(db, ctx, input) { const sink = []; const r = await db.asTenant(ctx, async (q) => { const e = await load(q, ctx, input.code); return { code: e.public_code, ...(await cancelCore(q, ctx.tenantId, e.id, ctx.userId, sink)) }; }); await NT.emit(sink); return r; }
 async function eventsReport(db, ctx) {
   need(ctx, 'events.manage');
   return db.asTenant(ctx, async (q) => (await q.query(`SELECT e.public_code AS code, e.title, e.status, e.starts_at, e.capacity,
@@ -194,7 +201,7 @@ async function registerByCode(db, userId, input) {
     await audit(q, synth(e, userId), 'event.registered', e.public_code, { by: 'code_holder' }, 'system'); return { code: e.public_code, ...r };
   }));
 }
-async function cancelByCode(db, userId, input) { return viaCode(db, userId, input.code, async (e) => db.asTenant(synth(e, userId), async (q) => ({ code: e.public_code, ...(await cancelCore(q, e.tenant_id, e.id, userId)) }))); }
+async function cancelByCode(db, userId, input) { const sink = []; const r = await viaCode(db, userId, input.code, async (e) => db.asTenant(synth(e, userId), async (q) => ({ code: e.public_code, ...(await cancelCore(q, e.tenant_id, e.id, userId, sink)) }))); await NT.emit(sink); return r; }
 async function respondInvite(db, userId, input) {
   return viaCode(db, userId, input.code, async (e) => db.asTenant(synth(e, userId), async (q) => {
     const ex = (await q.query(`SELECT id FROM ${T}event_registrations WHERE event_id = $1 AND user_id = $2 AND status = 'invited' FOR UPDATE`, [e.id, String(userId)])).rows[0];

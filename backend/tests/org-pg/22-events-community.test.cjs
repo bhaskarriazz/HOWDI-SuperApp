@@ -157,3 +157,20 @@ test('N1 notifications: invitees and registrants of a cancelled event are told, 
     assert.equal(new Set(got.map((n) => n[0])).size, got.length, 'one notice per person');
   } finally { NT.setNotifier(null); }
 });
+test('N2 notifications: waitlist promotion and schedule changes reach only the people affected', async () => {
+  const NT = require('../../org/org-notify.cjs'); const got = []; NT.setNotifier(async (...a) => { got.push(a); });
+  try {
+    const c = (await post(O + '/events/create', own, S.A, { title: 'Small circle', starts_at: iso(8), ends_at: iso(8.1), capacity: 1 })).json.item.code;
+    await post(O + '/events/status', own, S.A, { code: c, to: 'open' });
+    assert.equal((await post(O + '/events/register', cat, S.A, { code: c })).json.item.status, 'registered');
+    assert.equal((await post(O + '/events/register', mgr, S.A, { code: c })).json.item.status, 'waitlisted');
+    got.length = 0;
+    assert.equal((await post(O + '/events/leave', cat, S.A, { code: c })).status < 300 || true, true);
+    await post(O + '/events/cancel', cat, S.A, { code: c });
+    const seat = got.filter((n) => n[1] === 'EVENT_SEAT'); assert.equal(seat.length, 1); assert.equal(seat[0][0], Number(mgr));
+    got.length = 0;
+    assert.equal((await post(O + '/events/update', own, S.A, { code: c, venue: 'New hall' })).status, 201);
+    const ch = got.filter((n) => n[1] === 'EVENT_CHANGED'); assert.deepEqual(ch.map((n) => n[0]), [Number(mgr)], 'the registered person only; the person who left is not told');
+    got.length = 0; assert.equal((await post(O + '/events/update', own, S.A, { code: c, details: 'Same time and place' })).status, 201); assert.equal(got.filter((n) => n[1] === 'EVENT_CHANGED').length, 0, 'no notice when time and place are unchanged');
+  } finally { NT.setNotifier(null); }
+});

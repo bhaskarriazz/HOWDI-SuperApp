@@ -1,4 +1,4 @@
-// NEW PROPOSAL (no Atlas screen id): Support access request. Staff ask a customer for read-only, scoped, expiring access; nothing is visible until the customer approves.
+// ARV-013 Support view-as session (NEW ZEN-CONSISTENT PROPOSAL, awaiting final visual acceptance): Support access request. Staff ask a customer for read-only, scoped, expiring access; nothing is visible until the customer approves.
 // API: /api/admin/support-access (backend/admin-support-access.cjs). No impersonation: the data is shown here as a masked, read-only view.
 import React, { useState } from "react";
 import { useLive, PageHead, stateView, EmptyState, useAct, Msg, when } from "../core.jsx";
@@ -8,7 +8,7 @@ const SC = [["profile", "Profile (name, @handle, masked contact, status)"], ["ri
 export default function SupportAccess() {
   const st = useLive("/api/admin/support-access"); const act = useAct(st.reload);
   const [f, setF] = useState({ handle: "", case_ref: "", reason: "", minutes: 30, scopes: ["profile"] }); const [view, setView] = useState(null); const [vmsg, setVmsg] = useState("");
-  const head = <PageHead kicker="SUPPORT · ACCESS" title="Support access" />;
+  const head = <PageHead kicker="ARV-013 · PROPOSAL" title="Support view-as session" />;
   const sv = stateView(st, { what: "Support access", need: "support.access.read" }); if (sv) return <>{head}{sv}</>;
   const set = (k, v) => setF((x) => ({ ...x, [k]: v })); const tog = (s) => set("scopes", f.scopes.includes(s) ? f.scopes.filter((x) => x !== s) : [...f.scopes, s]);
   const send = async () => { const r = await act.run("/api/admin/support-access", { method: "POST", body: { ...f, handle: f.handle.trim(), minutes: Number(f.minutes) } }, "Request sent. Nothing is visible until the customer approves."); if (r.ok) setF({ ...f, handle: "", case_ref: "", reason: "" }); };

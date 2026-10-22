@@ -29,14 +29,16 @@ const customerOf = async (q, ctx, c) => { const r = (await q.query(`SELECT id, c
 // ---------------------------------------------------------------- setup
 async function listSettings(db, ctx) {
   need(ctx, 'hot.view');
-  return db.asTenant(ctx, async (q) => (await q.query(`SELECT b.code AS branch, b.name, COALESCE(s.hotel,false) AS hotel, COALESCE(s.restaurant,false) AS restaurant FROM ${T}branches b LEFT JOIN ${T}hot_settings s ON s.branch_id = b.id WHERE b.tenant_id = $1 AND b.status = 'active' ORDER BY b.code`, [ctx.tenantId])).rows);
+  return db.asTenant(ctx, async (q) => (await q.query(`SELECT b.code AS branch, b.name, COALESCE(s.hotel,false) AS hotel, COALESCE(s.restaurant,false) AS restaurant, COALESCE(s.online_bookings,false) AS online_bookings FROM ${T}branches b LEFT JOIN ${T}hot_settings s ON s.branch_id = b.id WHERE b.tenant_id = $1 AND b.status = 'active' ORDER BY b.code`, [ctx.tenantId])).rows);
 }
 async function setSettings(db, ctx, input) {
   need(ctx, 'hot.manage');
   return db.asTenant(ctx, async (q) => {
     const b = await S.branchByCode(q, ctx, input.branch), h = input.hotel === true, r = input.restaurant === true;
-    await q.query(`INSERT INTO ${T}hot_settings (tenant_id, branch_id, hotel, restaurant) VALUES ($1,$2,$3,$4) ON CONFLICT (tenant_id, branch_id) DO UPDATE SET hotel = EXCLUDED.hotel, restaurant = EXCLUDED.restaurant`, [ctx.tenantId, b.id, h, r]);
-    await audit(q, ctx, 'hot.settings_set', 'branch', b.code, { hotel: h, restaurant: r }); return { branch: b.code, hotel: h, restaurant: r };
+    const prev = (await q.query(`SELECT online_bookings FROM ${T}hot_settings WHERE tenant_id = $1 AND branch_id = $2`, [ctx.tenantId, b.id])).rows[0];
+    const ob = input.online_bookings === undefined ? Boolean(prev && prev.online_bookings) : input.online_bookings === true; // OFF unless a manager turns it on; an omitted field keeps the current value
+    await q.query(`INSERT INTO ${T}hot_settings (tenant_id, branch_id, hotel, restaurant, online_bookings) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (tenant_id, branch_id) DO UPDATE SET hotel = EXCLUDED.hotel, restaurant = EXCLUDED.restaurant, online_bookings = EXCLUDED.online_bookings`, [ctx.tenantId, b.id, h, r, ob]);
+    await audit(q, ctx, 'hot.settings_set', 'branch', b.code, { hotel: h, restaurant: r, online_bookings: ob }); return { branch: b.code, hotel: h, restaurant: r, online_bookings: ob };
   });
 }
 async function createRoomType(db, ctx, input) {
@@ -124,7 +126,7 @@ async function reserve(db, ctx, input) {
     await q.query(`SELECT id FROM ${T}hot_rooms WHERE tenant_id = $1 AND room_type_id = $2 AND status = 'active' ORDER BY id FOR UPDATE`, [ctx.tenantId, t.id]);
     const room = (await q.query(FREE_ROOMS + ' ORDER BY r.id LIMIT 1', [ctx.tenantId, t.id, a, z])).rows[0];
     if (!room) throw new OrgError(409, 'NO_AVAILABILITY', 'No room of that type is free for those dates.');
-    const r = await q.query(`INSERT INTO ${T}hot_reservations (tenant_id, branch_id, room_id, customer_id, check_in, check_out, guests, rate_paise, note, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [ctx.tenantId, b.id, room.id, g.id, a, z, guests, t.rate_paise, note, ctx.userId]);
+    const r = await q.query(`INSERT INTO ${T}hot_reservations (tenant_id, branch_id, room_id, customer_id, check_in, check_out, guests, rate_paise, note, created_by_user_id, guest_consent_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11 THEN now() END) RETURNING id`, [ctx.tenantId, b.id, room.id, g.id, a, z, guests, t.rate_paise, note, ctx.userId, input.guest_consent === true]);
     const c = await setCode(q, ctx, 'hot_reservations', r.rows[0].id, 'RV');
     await audit(q, ctx, 'hot.reserved', 'reservation', c, { branch: b.code, room: room.number, check_in: a, check_out: z });
     return (await q.query(RES_SQL + ' WHERE x.tenant_id = $1 AND x.code = $2', [ctx.tenantId, c])).rows[0];
@@ -287,7 +289,7 @@ async function bookTable(db, ctx, input) {
     const t = (await q.query(`SELECT id, seats, status FROM ${T}hot_tables WHERE tenant_id = $1 AND branch_id = $2 AND code = $3 FOR UPDATE`, [ctx.tenantId, b.id, code(input.table, 'the table', /^[A-Z0-9-]{1,10}$/)])).rows[0];
     if (!t) throw new OrgError(404, 'NOT_FOUND', 'There is no such table.'); if (t.status !== 'active') throw new OrgError(409, 'TABLE_INACTIVE', 'That table is not in use.'); if (party > t.seats) throw new OrgError(409, 'OVER_CAPACITY', `That table seats ${t.seats}.`);
     if ((await q.query(`SELECT 1 FROM ${T}hot_table_bookings WHERE tenant_id = $1 AND table_id = $2 AND status IN ('booked','seated') AND starts_at < $4 AND ends_at > $3 LIMIT 1`, [ctx.tenantId, t.id, s, e])).rows[0]) throw new OrgError(409, 'TABLE_TAKEN', 'That table is already booked for part of that time.');
-    const r = await q.query(`INSERT INTO ${T}hot_table_bookings (tenant_id, branch_id, table_id, customer_id, party, starts_at, ends_at, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [ctx.tenantId, b.id, t.id, g && g.id, party, s, e, ctx.userId]);
+    const r = await q.query(`INSERT INTO ${T}hot_table_bookings (tenant_id, branch_id, table_id, customer_id, party, starts_at, ends_at, created_by_user_id, guest_consent_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $9 THEN now() END) RETURNING id`, [ctx.tenantId, b.id, t.id, g && g.id, party, s, e, ctx.userId, input.guest_consent === true]);
     const c = await setCode(q, ctx, 'hot_table_bookings', r.rows[0].id, 'TB'); await audit(q, ctx, 'hot.table_booked', 'booking', c, { table: input.table });
     return (await q.query(TB_SQL + ' WHERE x.tenant_id = $1 AND x.code = $2', [ctx.tenantId, c])).rows[0];
   });

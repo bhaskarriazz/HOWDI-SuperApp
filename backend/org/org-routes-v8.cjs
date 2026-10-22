@@ -35,6 +35,7 @@ const SHOP = require('./org-shop.cjs');
 const GUEST = require('./org-guest.cjs');
 const EVT = require('./org-events.cjs');
 const COM = require('./org-community.cjs');
+const OPS = require('./org-ops.cjs');
 // Generic module table (CRM, grocery): GET arrays come back as { rows }, anything else as { item }; every `*_user_id` is turned into a `*_handle`.
 const MODS = {
   '/crm/': { mod: CRM, get: { leads: 'listLeads', lead: 'leadDetail', followups: 'listFollowups', customers: 'listCustomers', quotes: 'listQuotes', quote: 'quoteDetail', orders: 'listOrders', report: 'report' },
@@ -49,6 +50,7 @@ const MODS = {
   '/membership/': { mod: MB, get: MB.GET, post: MB.POST },
   '/events/': { mod: EVT, get: EVT.GET, post: EVT.POST },
   '/community/': { mod: COM, get: COM.GET, post: COM.POST },
+  '/ops/': { mod: OPS, get: OPS.GET, post: OPS.POST },
 };
 
 function createOrgV8(deps) {
@@ -67,7 +69,7 @@ function createOrgV8(deps) {
       const hrPost = { '/branches': 1, '/branches/close': 1, '/departments': 1, '/employees': 1, '/leave': 1, '/leave/cancel': 1, '/leave/decide': 1, '/attendance/punch': 1 };
       const stGet = { '/store/items': 'listItems', '/store/suppliers': 'listSuppliers', '/store/stock': 'stockByBranch', '/store/low': 'lowStock', '/store/ledger': 'ledger', '/store/batches': 'batches' };
       const stPost = { '/store/items': 'createItem', '/store/items/archive': 'archiveItem', '/store/suppliers': 'createSupplier', '/store/reorder': 'setReorderLevel', '/store/inward': 'stockInward', '/store/transfer': 'stockTransfer', '/store/adjust': 'stockAdjust' };
-      const psGet = { '/pos/counters': 'listCounters', '/pos/assignments': 'listAssignments', '/pos/my-counters': 'myCounters', '/pos/shift': 'currentShift', '/pos/shifts': 'listShifts', '/pos/lookup': 'lookup', '/pos/bill': 'getBill', '/pos/bills': 'listBills', '/pos/discounts': 'pendingDiscounts', '/pos/summary': 'dailySummary' };
+      const psGet = { '/pos/counters': 'listCounters', '/pos/assignments': 'listAssignments', '/pos/my-counters': 'myCounters', '/pos/shift': 'currentShift', '/pos/shifts': 'listShifts', '/pos/lookup': 'lookup', '/pos/bill': 'getBill', '/pos/bills': 'listBills', '/pos/discounts': 'pendingDiscounts', '/pos/summary': 'dailySummary', '/pos/batches': 'batches' };
       const psPost = { '/pos/counters': 'createCounter', '/pos/assignments': 'assignCashier', '/pos/shift/open': 'openShift', '/pos/shift/close': 'closeShift', '/pos/bill/new': 'newBill', '/pos/bill/line': 'addLine', '/pos/bill/line/remove': 'removeLine',
         '/pos/bill/hold': 'holdBill', '/pos/bill/discount': 'requestDiscount', '/pos/bill/discount/decide': 'decideDiscount', '/pos/bill/finalise': 'finalise', '/pos/bill/abandon': 'abandon', '/pos/bill/void': 'voidBill', '/pos/bill/return': 'recordReturn' };
       const psFn = req.method === 'GET' ? psGet[hrPath] : req.method === 'POST' ? psPost[hrPath] : null;
@@ -75,7 +77,7 @@ function createOrgV8(deps) {
       for (const pre of Object.keys(MODS)) if (hrPath.startsWith(pre)) { const m = MODS[pre], key = hrPath.slice(pre.length), fn = (req.method === 'GET' ? m.get : req.method === 'POST' ? m.post : {})[key]; if (fn) modHit = { m, fn }; }
       const stFn = req.method === 'GET' ? stGet[hrPath] : req.method === 'POST' ? stPost[hrPath] : null;
       const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]) || !!stFn || !!psFn || !!modHit;
-      const SHOPFN = { 'GET /api/v8/org/shop/store': 'storeInfo', 'GET /api/v8/org/shop/catalogue': 'catalogue', 'GET /api/v8/org/shop/slots': 'slots', 'GET /api/v8/org/shop/orders': 'myOrders', 'GET /api/v8/org/shop/order': 'myOrder', 'POST /api/v8/org/shop/orders': 'placeOrder', 'POST /api/v8/org/shop/orders/cancel': 'cancelMine' };
+      const SHOPFN = { 'GET /api/v8/org/shop/store': 'storeInfo', 'GET /api/v8/org/shop/catalogue': 'catalogue', 'GET /api/v8/org/shop/slots': 'slots', 'GET /api/v8/org/shop/orders': 'myOrders', 'GET /api/v8/org/shop/order': 'myOrder', 'POST /api/v8/org/shop/orders': 'placeOrder', 'POST /api/v8/org/shop/orders/cancel': 'cancelMine', 'GET /api/v8/org/shop/returns': 'returnsMine', 'POST /api/v8/org/shop/returns': 'requestReturn', 'POST /api/v8/org/shop/returns/cancel': 'cancelReturnMine' };
       const shopFn = SHOPFN[req.method + ' ' + p];
       const GUESTFN = { 'GET /api/v8/org/guest/property': 'property', 'GET /api/v8/org/guest/rooms': 'rooms', 'GET /api/v8/org/guest/table-slots': 'tableSlots', 'GET /api/v8/org/guest/bookings': 'mine', 'POST /api/v8/org/guest/rooms/book': 'bookRoom',
         'POST /api/v8/org/guest/tables/book': 'bookTable', 'POST /api/v8/org/guest/rooms/cancel': 'cancelRoom', 'POST /api/v8/org/guest/tables/cancel': 'cancelTable' };

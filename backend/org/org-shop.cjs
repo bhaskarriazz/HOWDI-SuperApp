@@ -84,4 +84,7 @@ async function cancelMine(db, userId, input) {
   });
   return { number: String(input.number).toUpperCase(), status: 'cancelled' };
 }
-module.exports = { _shopper: shopper, storeInfo, catalogue, slots, placeOrder, myOrders, myOrder, cancelMine };
+async function returnsMine(db, userId, input) { const s = await store(db, userId, input.space); return db.asTenant(s.ctx, async (q) => { const o = await owned(q, s.ctx, input.number); return G._returns.returnsForOrders(q, s.ctx, o.code, s.ctx.userId); }); }
+async function requestReturn(db, userId, input) { const s = await store(db, userId, input.space); return db.asTenant(s.ctx, async (q) => { const o = await owned(q, s.ctx, input.number, true); return G._returns.createReturn(q, s.ctx, o, s.ctx.userId, input); }); }
+async function cancelReturnMine(db, userId, input) { const s = await store(db, userId, input.space); return db.asTenant(s.ctx, (q) => G._returns.cancelReturn(q, s.ctx, s.ctx.userId, input.code)); }
+module.exports = { returnsMine, requestReturn, cancelReturnMine, _shopper: shopper, storeInfo, catalogue, slots, placeOrder, myOrders, myOrder, cancelMine };

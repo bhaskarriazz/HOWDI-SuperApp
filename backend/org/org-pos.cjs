@@ -128,7 +128,7 @@ async function billRow(q, ctx, number, { forUpdate } = {}) {
 }
 const own = (ctx, b) => { if (String(b.cashier_id) !== String(ctx.userId)) throw new OrgError(403, 'NOT_YOUR_BILL', 'This bill belongs to another cashier.'); };
 async function lines(q, ctx, b) {
-  return (await q.query(`SELECT i.sku, i.name, l.qty, l.price_paise, (l.qty * l.price_paise)::int AS line_paise FROM howdi_org.howdi_org_pos_bill_lines l JOIN howdi_org.howdi_org_items i ON i.id = l.item_id WHERE l.tenant_id = $1 AND l.bill_id = $2 ORDER BY l.id`, [ctx.tenantId, b.id])).rows;
+  return (await q.query(`SELECT i.sku, i.name, l.qty, l.price_paise, l.batch_code, to_char(l.expiry_on,'YYYY-MM-DD') AS expiry_on, (l.qty * l.price_paise)::int AS line_paise FROM howdi_org.howdi_org_pos_bill_lines l JOIN howdi_org.howdi_org_items i ON i.id = l.item_id WHERE l.tenant_id = $1 AND l.bill_id = $2 ORDER BY l.id`, [ctx.tenantId, b.id])).rows;
 }
 async function view(q, ctx, b) {
   const ls = await lines(q, ctx, b), sub = ls.reduce((a, l) => a + l.line_paise, 0);
@@ -162,6 +162,20 @@ async function listBills(db, ctx, input) {
      WHERE b.tenant_id = $1 AND ($2 OR s.user_id = $3) AND ($4::text IS NULL OR b.status = $4) ORDER BY b.id DESC LIMIT 100`, [ctx.tenantId, all, ctx.userId, st])).rows);
 }
 const editable = (b) => { if (b.status !== 'draft') throw new OrgError(409, 'BILL_NOT_EDITABLE', 'Only a draft bill can be changed.'); };
+async function batchStock(q, ctx, itemId, branchId, batch) {
+  return (await q.query(`SELECT SUM(qty)::int AS on_hand, to_char(MAX(expiry_on),'YYYY-MM-DD') AS expiry_on FROM howdi_org.howdi_org_stock_movements WHERE tenant_id = $1 AND item_id = $2 AND branch_id = $3 AND batch_code = $4 HAVING SUM(qty) > 0`, [ctx.tenantId, itemId, branchId, batch])).rows[0] || null;
+}
+async function batches(db, ctx, input) {
+  need(ctx, 'pos.sell');
+  return db.asTenant(ctx, async (q) => {
+    const b = await billRow(q, ctx, input.number); own(ctx, b);
+    const it = (await q.query(`SELECT id, sku, tracks_batches FROM howdi_org.howdi_org_items WHERE tenant_id = $1 AND status = 'active' AND (sku = upper($2) OR barcode = $2)`, [ctx.tenantId, String(input.sku || '')])).rows[0];
+    if (!it) throw new OrgError(404, 'NOT_FOUND', 'No active item matches that SKU or barcode.');
+    if (!it.tracks_batches) return [];
+    return (await q.query(`SELECT batch_code AS batch, to_char(MAX(expiry_on),'YYYY-MM-DD') AS expiry_on, SUM(qty)::int AS on_hand FROM howdi_org.howdi_org_stock_movements WHERE tenant_id = $1 AND item_id = $2 AND branch_id = $3 AND batch_code IS NOT NULL GROUP BY batch_code HAVING SUM(qty) > 0 ORDER BY MAX(expiry_on) NULLS LAST, batch_code`, [ctx.tenantId, it.id, b.branch_id])).rows
+      .map((r) => ({ ...r, expired: !!(r.expiry_on && String(r.expiry_on) < istDay()) }));
+  });
+}
 async function addLine(db, ctx, input) {
   need(ctx, 'pos.sell');
   const qty = whole(input.qty == null ? 1 : input.qty, 'the quantity', 1, 100000), key = text(String(input.sku || input.barcode || ''), 'the item', 1, 40);
@@ -169,8 +183,16 @@ async function addLine(db, ctx, input) {
     const b = await billRow(q, ctx, input.number, { forUpdate: true }); own(ctx, b); editable(b);
     const it = (await q.query(`SELECT id, sku, price_paise, tracks_batches FROM howdi_org.howdi_org_items WHERE tenant_id = $1 AND status = 'active' AND (sku = upper($2) OR barcode = $2)`, [ctx.tenantId, key])).rows[0];
     if (!it) throw new OrgError(404, 'NOT_FOUND', 'No active item matches that SKU or barcode.');
-    if (it.tracks_batches) throw new OrgError(409, 'BATCH_SELECTION_REQUIRED', 'Batch-tracked items cannot be sold at the counter yet.');
-    await q.query(`INSERT INTO howdi_org.howdi_org_pos_bill_lines (tenant_id, bill_id, item_id, qty, price_paise) VALUES ($1,$2,$3,$4,$5)`, [ctx.tenantId, b.id, it.id, qty, it.price_paise]);
+    let batch = null, expiry = null;
+    if (it.tracks_batches) {
+      batch = String(input.batch || '').trim().toUpperCase(); if (!batch) throw new OrgError(409, 'BATCH_SELECTION_REQUIRED', 'Choose a batch for this item.');
+      const bs = await batchStock(q, ctx, it.id, b.branch_id, batch); if (!bs) throw new OrgError(404, 'NOT_FOUND', 'That batch has no stock at this branch.');
+      if (bs.expiry_on && String(bs.expiry_on) < istDay()) throw new OrgError(409, 'BATCH_EXPIRED', 'That batch has expired and cannot be sold.');
+      const already = (await q.query(`SELECT COALESCE(SUM(qty),0)::int n FROM howdi_org.howdi_org_pos_bill_lines WHERE tenant_id = $1 AND bill_id = $2 AND item_id = $3 AND batch_code = $4`, [ctx.tenantId, b.id, it.id, batch])).rows[0].n;
+      if (already + qty > bs.on_hand) throw new OrgError(409, 'NOT_ENOUGH_STOCK', `Only ${bs.on_hand} in batch ${batch}.`);
+      expiry = bs.expiry_on;
+    }
+    await q.query(`INSERT INTO howdi_org.howdi_org_pos_bill_lines (tenant_id, bill_id, item_id, qty, price_paise, batch_code, expiry_on) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [ctx.tenantId, b.id, it.id, qty, it.price_paise, batch, expiry]);
     return view(q, ctx, b);
   });
 }
@@ -231,16 +253,17 @@ async function finalise(db, ctx, input) {
   return db.asTenant(ctx, async (q) => {
     const b = await billRow(q, ctx, input.number, { forUpdate: true }); own(ctx, b); editable(b);
     if (b.discount_status === 'pending' || b.discount_status === 'rejected') throw new OrgError(409, 'DISCOUNT_NOT_APPROVED', 'The discount needs approval first, or remove it.');
-    const ls = (await q.query(`SELECT l.item_id, l.qty, i.sku FROM howdi_org.howdi_org_pos_bill_lines l JOIN howdi_org.howdi_org_items i ON i.id = l.item_id WHERE l.tenant_id = $1 AND l.bill_id = $2 ORDER BY l.item_id`, [ctx.tenantId, b.id])).rows;
+    const ls = (await q.query(`SELECT l.item_id, l.qty, i.sku, l.batch_code, to_char(l.expiry_on,'YYYY-MM-DD') AS expiry_on FROM howdi_org.howdi_org_pos_bill_lines l JOIN howdi_org.howdi_org_items i ON i.id = l.item_id WHERE l.tenant_id = $1 AND l.bill_id = $2 ORDER BY l.item_id, l.batch_code`, [ctx.tenantId, b.id])).rows;
     if (!ls.length) throw new OrgError(409, 'EMPTY_BILL', 'Add an item first.');
-    const per = new Map(); for (const l of ls) per.set(l.item_id, { qty: (per.get(l.item_id)?.qty || 0) + l.qty, sku: l.sku });
-    for (const [itemId, v] of per) {
-      await S.lockStock(q, ctx, itemId, b.branch_id);
-      const have = await S.onHand(q, ctx, itemId, b.branch_id);
+    const per = new Map(); for (const l of ls) { const k = l.item_id + '|' + (l.batch_code || ''); const o = per.get(k); per.set(k, { itemId: l.item_id, qty: (o?.qty || 0) + l.qty, sku: l.sku, batch: l.batch_code, expiry: l.expiry_on }); }
+    for (const v of per.values()) {
+      const itemId = v.itemId; await S.lockStock(q, ctx, itemId, b.branch_id);
+      if (v.batch) { const bs = await batchStock(q, ctx, itemId, b.branch_id, v.batch); if (!bs || bs.on_hand < v.qty) throw new OrgError(409, 'NOT_ENOUGH_STOCK', `Only ${bs ? bs.on_hand : 0} of ${v.sku} in batch ${v.batch}.`); if (v.expiry && String(v.expiry) < istDay()) throw new OrgError(409, 'BATCH_EXPIRED', `Batch ${v.batch} of ${v.sku} has expired.`); }
+      const have = v.batch ? v.qty : await S.onHand(q, ctx, itemId, b.branch_id);
       if (have < v.qty) throw new OrgError(409, 'NOT_ENOUGH_STOCK', `Only ${have} of ${v.sku} in stock at this branch.`);
     }
     const v0 = await view(q, ctx, b); const total = v0.total_paise, rn = 'R' + b.id.toString();
-    for (const [itemId, v] of per) await S.move(q, ctx, { itemId, branchId: b.branch_id, kind: 'sale', qty: -v.qty, ref: b.number });
+    for (const v of per.values()) await S.move(q, ctx, { itemId: v.itemId, branchId: b.branch_id, kind: 'sale', qty: -v.qty, batch: v.batch, expiry: v.expiry, ref: b.number });
     await q.query(`UPDATE howdi_org.howdi_org_pos_bills SET status = 'finalised', total_paise = $3, tender = $4, receipt_no = $5, finalised_at = now() WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, b.id, total, tender, rn]);
     await audit(q, ctx, 'pos.bill_finalised', 'bill', b.number, { total_paise: total, tender, receipt_no: rn });
     return view(q, ctx, await billRow(q, ctx, b.number));
@@ -265,8 +288,8 @@ async function voidBill(db, ctx, input) {
     if (b.status !== 'finalised') throw new OrgError(409, 'BILL_NOT_FINAL', 'Only a finalised bill needs a void with approval.');
     if (String(b.cashier_id) === String(ctx.userId)) throw new OrgError(403, 'SELF_APPROVAL', 'Someone else must approve a void on your own bill.');
     if ((await q.query(`SELECT 1 FROM howdi_org.howdi_org_pos_returns WHERE tenant_id = $1 AND bill_id = $2 LIMIT 1`, [ctx.tenantId, b.id])).rows[0]) throw new OrgError(409, 'HAS_RETURNS', 'This bill already has returns recorded.');
-    for (const l of await q.query(`SELECT item_id, SUM(qty)::int qty FROM howdi_org.howdi_org_pos_bill_lines WHERE tenant_id = $1 AND bill_id = $2 GROUP BY item_id`, [ctx.tenantId, b.id]).then((r) => r.rows))
-      await S.move(q, ctx, { itemId: l.item_id, branchId: b.branch_id, kind: 'void_restore', qty: l.qty, ref: b.number, note: reason });
+    for (const l of await q.query(`SELECT item_id, batch_code, to_char(MAX(expiry_on),'YYYY-MM-DD') AS expiry_on, SUM(qty)::int qty FROM howdi_org.howdi_org_pos_bill_lines WHERE tenant_id = $1 AND bill_id = $2 GROUP BY item_id, batch_code`, [ctx.tenantId, b.id]).then((r) => r.rows))
+      await S.move(q, ctx, { itemId: l.item_id, branchId: b.branch_id, kind: 'void_restore', qty: l.qty, batch: l.batch_code, expiry: l.expiry_on, ref: b.number, note: reason });
     await q.query(`UPDATE howdi_org.howdi_org_pos_bills SET status = 'voided', voided_by = $3, void_reason = $4 WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, b.id, ctx.userId, reason]);
     await audit(q, ctx, 'pos.bill_voided', 'bill', b.number, { total_paise: b.total_paise });
     return view(q, ctx, await billRow(q, ctx, b.number));
@@ -284,8 +307,15 @@ async function recordReturn(db, ctx, input) {
     const sold = (await q.query(`SELECT COALESCE(SUM(qty),0)::int n FROM howdi_org.howdi_org_pos_bill_lines WHERE tenant_id = $1 AND bill_id = $2 AND item_id = $3`, [ctx.tenantId, b.id, it.id])).rows[0].n;
     const back = (await q.query(`SELECT COALESCE(SUM(qty),0)::int n FROM howdi_org.howdi_org_pos_returns WHERE tenant_id = $1 AND bill_id = $2 AND item_id = $3`, [ctx.tenantId, b.id, it.id])).rows[0].n;
     if (qty > sold - back) throw new OrgError(409, 'RETURN_TOO_LARGE', `Only ${sold - back} of ${it.sku} can still be returned on this bill.`);
+    let rb = null, rexp = null;
+    if ((await q.query(`SELECT tracks_batches FROM howdi_org.howdi_org_items WHERE id = $1`, [it.id])).rows[0].tracks_batches) {
+      rb = String(input.batch || '').trim().toUpperCase(); if (!rb) throw new OrgError(409, 'BATCH_SELECTION_REQUIRED', 'Say which batch is being returned.');
+      const sb = (await q.query(`SELECT COALESCE(SUM(qty),0)::int n, to_char(MAX(expiry_on),'YYYY-MM-DD') e FROM howdi_org.howdi_org_pos_bill_lines WHERE tenant_id = $1 AND bill_id = $2 AND item_id = $3 AND batch_code = $4`, [ctx.tenantId, b.id, it.id, rb])).rows[0];
+      const bb = (await q.query(`SELECT COALESCE(SUM(qty),0)::int n FROM howdi_org.howdi_org_stock_movements WHERE tenant_id = $1 AND kind = 'return' AND ref = $2 AND item_id = $3 AND batch_code = $4`, [ctx.tenantId, b.number, it.id, rb])).rows[0].n;
+      if (qty > sb.n - bb) throw new OrgError(409, 'RETURN_TOO_LARGE', `Only ${sb.n - bb} of batch ${rb} can still be returned on this bill.`); rexp = sb.e;
+    }
     await q.query(`INSERT INTO howdi_org.howdi_org_pos_returns (tenant_id, bill_id, item_id, qty, reason, approved_by) VALUES ($1,$2,$3,$4,$5,$6)`, [ctx.tenantId, b.id, it.id, qty, reason, ctx.userId]);
-    await S.move(q, ctx, { itemId: it.id, branchId: b.branch_id, kind: 'return', qty, ref: b.number, note: reason });
+    await S.move(q, ctx, { itemId: it.id, branchId: b.branch_id, kind: 'return', qty, batch: rb, expiry: rexp, ref: b.number, note: reason });
     await audit(q, ctx, 'pos.return_recorded', 'bill', b.number, { sku: it.sku, qty });
     return { number: b.number, sku: it.sku, qty, refund_status: 'not_issued', ...NOPAY };
   });
@@ -304,4 +334,4 @@ async function dailySummary(db, ctx, input) {
 }
 
 module.exports = { listCounters, createCounter, assignCashier, listAssignments, myCounters, currentShift, openShift, closeShift, listShifts, lookup, newBill, getBill, listBills,
-  addLine, removeLine, holdBill, requestDiscount, pendingDiscounts, decideDiscount, finalise, abandon, voidBill, recordReturn, dailySummary };
+  addLine, removeLine, holdBill, requestDiscount, pendingDiscounts, decideDiscount, finalise, abandon, voidBill, recordReturn, dailySummary, batches };

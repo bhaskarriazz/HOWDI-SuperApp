@@ -283,8 +283,104 @@ async function cancelOrder(db, ctx, input) {
   await NT.emit(notes); return out;
 }
 
-const GET = { config: 'listConfig', categories: 'listCategories', catalog: 'catalog', slots: 'listSlots', baskets: 'listBaskets', orders: 'listOrders', order: 'orderDetail' };
+
+// ---------------------------------------------------------------- post-packing return requests (migration 0026)
+// A return is a REQUEST that staff review. Nothing is refunded here, ever. Stock returns to the ledger only after staff record a verified physical receipt, once, for resellable lines of non-batch items.
+const RETURNABLE = ['ready', 'collected', 'out_for_delivery', 'delivered'];
+const RC = /^RET-[A-Z2-7]{6}$/;
+const retRow = async (q, ctx, c, lock) => { const r = (await q.query(`SELECT r.*, o.code AS order_code, o.branch_id, o.customer_id FROM ${T}gro_returns r JOIN ${T}gro_orders o ON o.id = r.order_id WHERE r.tenant_id = $1 AND r.code = $2${lock ? ' FOR UPDATE OF r' : ''}`, [ctx.tenantId, String(c || '').trim().toUpperCase()])).rows[0]; if (!r || !RC.test(r.code)) throw new OrgError(404, 'NOT_FOUND', 'There is no such return.'); return r; };
+const retLines = async (q, ctx, id) => (await q.query(`SELECT l.id, i.sku, i.name, rl.qty_requested, rl.qty_received, rl.resellable, i.tracks_batches FROM ${T}gro_return_lines rl JOIN ${T}gro_order_lines l ON l.id = rl.order_line_id JOIN ${T}items i ON i.id = CASE WHEN l.line_status = 'substituted' THEN l.substitute_item_id ELSE l.item_id END WHERE rl.tenant_id = $1 AND rl.return_id = $2 ORDER BY rl.id`, [ctx.tenantId, id])).rows;
+const retView = async (q, ctx, r) => ({ code: r.code, order: r.order_code, reason: r.reason, note: r.note, status: r.status, review_note: r.review_note, created_at: r.created_at, requested_by_user_id: r.requested_by_user_id,
+  restocked: !!r.restocked_at, refund_status: 'not_issued', note_to_customer: 'Any refund is arranged directly with the store. Howdi does not issue refunds.', lines: (await retLines(q, ctx, r.id)).map((l) => ({ sku: l.sku, name: l.name, qty_requested: l.qty_requested, qty_received: l.qty_received, resellable: l.resellable })) });
+// Called by the Shop module AFTER it has proved the order belongs to the caller.
+async function createReturn(q, ctx, o, userId, input) {
+  const order = await orderRow(q, ctx, o.code, true);
+  if (!RETURNABLE.includes(order.status)) throw new OrgError(409, 'NOT_RETURNABLE', 'A return can be requested once the store has packed the order.');
+  const reason = ['damaged', 'wrong_item', 'quality', 'missing', 'other'].includes(input.reason) ? input.reason : null; if (!reason) throw new OrgError(400, 'INVALID_INPUT', 'Choose a reason.');
+  const note = input.note == null ? '' : String(input.note).trim().slice(0, 300); const items = Array.isArray(input.lines) ? input.lines : []; if (!items.length || items.length > 30) throw new OrgError(400, 'INVALID_INPUT', 'Choose 1 to 30 items to return.');
+  const ls = (await q.query(`SELECT l.id, l.picked_qty, l.line_status, i.sku FROM ${T}gro_order_lines l JOIN ${T}items i ON i.id = CASE WHEN l.line_status = 'substituted' THEN l.substitute_item_id ELSE l.item_id END WHERE l.tenant_id = $1 AND l.order_id = $2 AND l.line_status IN ('picked','substituted') AND l.picked_qty > 0`, [ctx.tenantId, order.id])).rows;
+  const taken = new Map((await q.query(`SELECT rl.order_line_id, SUM(rl.qty_requested)::int n FROM ${T}gro_return_lines rl JOIN ${T}gro_returns r ON r.id = rl.return_id WHERE rl.tenant_id = $1 AND r.order_id = $2 AND r.status IN ('requested','approved','received') GROUP BY rl.order_line_id`, [ctx.tenantId, order.id])).rows.map((x) => [x.order_line_id, x.n]));
+  const picked = [], seen = new Set();
+  for (const it of items) {
+    const sku = String(it.sku || '').trim().toUpperCase(), qty = Number(it.qty); const l = ls.find((x) => x.sku === sku);
+    if (!l || seen.has(l.id)) throw new OrgError(400, 'INVALID_INPUT', 'An item is not on this order, or is listed twice.'); seen.add(l.id);
+    if (!Number.isInteger(qty) || qty < 1 || qty > l.picked_qty - (taken.get(l.id) || 0)) throw new OrgError(409, 'RETURN_TOO_LARGE', `You can return at most ${l.picked_qty - (taken.get(l.id) || 0)} of ${sku}.`);
+    picked.push({ id: l.id, qty });
+  }
+  for (let k = 0; k < 5; k++) {
+    const code = require('./org-events.cjs').newCode('RET');
+    try {
+      const r = await q.query(`INSERT INTO ${T}gro_returns (tenant_id, code, order_id, requested_by_user_id, reason, note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [ctx.tenantId, code, order.id, userId, reason, note]);
+      for (const p of picked) await q.query(`INSERT INTO ${T}gro_return_lines (tenant_id, return_id, order_line_id, qty_requested) VALUES ($1,$2,$3,$4)`, [ctx.tenantId, r.rows[0].id, p.id, p.qty]);
+      await appendAudit(q, { tenantId: ctx.tenantId, actorKind: 'system', actorUserId: userId, action: 'gro.return_requested', subjectType: 'return', subjectRef: code, detail: { order: order.code, reason } });
+      return retView(q, ctx, await retRow(q, ctx, code));
+    } catch (e) { if (e.code !== '23505') throw e; }
+  }
+  throw new OrgError(500, 'CODE_FAILED', 'Try again.');
+}
+async function cancelReturn(q, ctx, userId, code) {
+  const r = await retRow(q, ctx, code, true); if (String(r.requested_by_user_id) !== String(userId)) throw new OrgError(404, 'NOT_FOUND', 'There is no such return.');
+  if (r.status !== 'requested') throw new OrgError(409, 'BAD_TRANSITION', 'The store has already reviewed this return.');
+  await q.query(`UPDATE ${T}gro_returns SET status = 'cancelled' WHERE id = $1`, [r.id]);
+  await appendAudit(q, { tenantId: ctx.tenantId, actorKind: 'system', actorUserId: userId, action: 'gro.return_cancelled', subjectType: 'return', subjectRef: r.code, detail: {} }); return { code: r.code, status: 'cancelled' };
+}
+async function listReturns(db, ctx, input) {
+  need(ctx, 'gro.view'); const st = ['requested', 'approved', 'rejected', 'received', 'cancelled'].includes(input.status) ? input.status : null;
+  return db.asTenant(ctx, async (q) => (await q.query(`SELECT r.code, o.code AS order_code, r.reason, r.status, r.created_at, (r.restocked_at IS NOT NULL) AS restocked, (SELECT COALESCE(SUM(qty_requested),0)::int FROM ${T}gro_return_lines WHERE return_id = r.id) AS units FROM ${T}gro_returns r JOIN ${T}gro_orders o ON o.id = r.order_id WHERE r.tenant_id = $1 AND ($2::text IS NULL OR r.status = $2) ORDER BY r.id DESC LIMIT 200`, [ctx.tenantId, st])).rows);
+}
+async function returnDetail(db, ctx, input) { need(ctx, 'gro.view'); return db.asTenant(ctx, async (q) => retView(q, ctx, await retRow(q, ctx, input.code))); }
+async function decideReturn(db, ctx, input) {
+  need(ctx, 'gro.manage'); const approve = input.decision === 'approve'; if (!approve && input.decision !== 'reject') throw new OrgError(400, 'INVALID_INPUT', 'Choose approve or reject.');
+  const note = String(input.note || '').trim().slice(0, 200); if (!approve && note.length < 3) throw new OrgError(400, 'INVALID_INPUT', 'Say why the return is rejected.');
+  let notes = [];
+  const out = await db.asTenant(ctx, async (q) => {
+    const r = await retRow(q, ctx, input.code, true); if (r.status !== 'requested') throw new OrgError(409, 'BAD_TRANSITION', 'That return has already been reviewed.');
+    const st = approve ? 'approved' : 'rejected';
+    await q.query(`UPDATE ${T}gro_returns SET status = $2, review_note = $3, reviewed_by_user_id = $4, reviewed_at = now() WHERE id = $1`, [r.id, st, note || null, ctx.userId]);
+    await audit(q, ctx, `gro.return_${st}`, 'return', r.code, { order: r.order_code });
+    const sh = (await q.query(`SELECT user_id FROM ${T}gro_shoppers WHERE tenant_id = $1 AND customer_id = $2`, [ctx.tenantId, r.customer_id])).rows[0];
+    if (sh) notes = [{ userId: sh.user_id, kind: 'GROCERY_ORDER', title: `Return ${r.code} ${st}`, body: approve ? 'Please hand the items back to the store. Any refund is arranged with the store.' : note, route: `/shop/grocery/${r.order_code}` }];
+    return { code: r.code, status: st, refund_status: 'not_issued' };
+  });
+  await NT.emit(notes); return out;
+}
+// Staff confirm what physically came back. Only now can stock return — and only through restockReturn, once.
+async function receiveReturn(db, ctx, input) {
+  need(ctx, 'gro.manage'); const rows = Array.isArray(input.lines) ? input.lines : [];
+  return db.asTenant(ctx, async (q) => {
+    const r = await retRow(q, ctx, input.code, true); if (r.status !== 'approved') throw new OrgError(409, 'BAD_TRANSITION', 'Only an approved return can be received.');
+    const ls = await retLines(q, ctx, r.id); if (rows.length !== ls.length) throw new OrgError(400, 'INVALID_INPUT', 'Record every line (use 0 if nothing came back).');
+    for (const l of ls) {
+      const x = rows.find((y) => String(y.sku || '').trim().toUpperCase() === l.sku); const n = x ? Number(x.qty_received) : NaN;
+      if (!x || !Number.isInteger(n) || n < 0 || n > l.qty_requested) throw new OrgError(400, 'INVALID_INPUT', `Check the received quantity for ${l.sku}.`);
+      await q.query(`UPDATE ${T}gro_return_lines SET qty_received = $2, resellable = $3 WHERE id IN (SELECT rl.id FROM ${T}gro_return_lines rl JOIN ${T}gro_order_lines ol ON ol.id = rl.order_line_id JOIN ${T}items i ON i.id = CASE WHEN ol.line_status = 'substituted' THEN ol.substitute_item_id ELSE ol.item_id END WHERE rl.return_id = $1 AND i.sku = $4)`, [r.id, n, n > 0 && x.resellable === true, l.sku]);
+    }
+    await q.query(`UPDATE ${T}gro_returns SET status = 'received', received_by_user_id = $2, received_at = now() WHERE id = $1`, [r.id, ctx.userId]);
+    await audit(q, ctx, 'gro.return_received', 'return', r.code, {}); return retView(q, ctx, await retRow(q, ctx, r.code));
+  });
+}
+async function restockReturn(db, ctx, input) {
+  need(ctx, 'gro.manage', 'stock.manage');
+  return db.asTenant(ctx, async (q) => {
+    const r = await retRow(q, ctx, input.code, true); if (r.status !== 'received') throw new OrgError(409, 'NOT_RECEIVED', 'Record the physical receipt before restocking.');
+    if (r.restocked_at) throw new OrgError(409, 'ALREADY_RESTOCKED', 'This return has already been restocked.');
+    const done = [], skipped = [];
+    for (const l of await q.query(`SELECT i.id AS item_id, i.sku, i.tracks_batches, rl.qty_received, rl.resellable FROM ${T}gro_return_lines rl JOIN ${T}gro_order_lines ol ON ol.id = rl.order_line_id JOIN ${T}items i ON i.id = CASE WHEN ol.line_status = 'substituted' THEN ol.substitute_item_id ELSE ol.item_id END WHERE rl.return_id = $1 ORDER BY i.id`, [r.id]).then((x) => x.rows)) {
+      if (!l.resellable || !(l.qty_received > 0)) { skipped.push({ sku: l.sku, why: 'not resellable' }); continue; }
+      if (l.tracks_batches) { skipped.push({ sku: l.sku, why: 'batch-tracked: adjust manually with its batch' }); continue; }
+      await S.lockStock(q, ctx, l.item_id, r.branch_id);
+      await S.move(q, ctx, { itemId: l.item_id, branchId: r.branch_id, kind: 'return', qty: l.qty_received, ref: r.code, note: 'grocery return, physically received' }); done.push({ sku: l.sku, qty: l.qty_received });
+    }
+    await q.query(`UPDATE ${T}gro_returns SET restocked_by_user_id = $2, restocked_at = now() WHERE id = $1`, [r.id, ctx.userId]);
+    await audit(q, ctx, 'gro.return_restocked', 'return', r.code, { restocked: done.length }); return { code: r.code, restocked: done, skipped, refund_status: 'not_issued' };
+  });
+}
+async function returnsForOrders(q, ctx, orderCode, userId) {
+  const o = await orderRow(q, ctx, orderCode); const rs = (await q.query(`SELECT * FROM ${T}gro_returns r WHERE r.tenant_id = $1 AND r.order_id = $2 AND r.requested_by_user_id = $3 ORDER BY r.id DESC`, [ctx.tenantId, o.id, userId])).rows.map((r) => ({ ...r, order_code: o.code }));
+  const out = []; for (const r of rs) out.push(await retView(q, ctx, r)); return out;
+}
+const GET = { config: 'listConfig', categories: 'listCategories', catalog: 'catalog', slots: 'listSlots', baskets: 'listBaskets', orders: 'listOrders', order: 'orderDetail', returns: 'listReturns', 'returns/detail': 'returnDetail' };
 const POST = { config: 'setConfig', categories: 'createCategory', detail: 'setDetail', slots: 'createSlot', 'slots/close': 'closeSlot', baskets: 'saveBasketLine', orders: 'placeOrder', 'orders/pick-start': 'startPicking', 'orders/pick': 'pickLine',
-  'orders/substitute': 'substituteLine', 'orders/pack': 'pack', 'orders/ready': 'markReady', 'orders/collected': 'collected', 'orders/dispatch': 'dispatch', 'orders/delivered': 'delivered', 'orders/cancel': 'cancelOrder' };
+  'orders/substitute': 'substituteLine', 'orders/pack': 'pack', 'orders/ready': 'markReady', 'orders/collected': 'collected', 'orders/dispatch': 'dispatch', 'orders/delivered': 'delivered', 'orders/cancel': 'cancelOrder', 'returns/decide': 'decideReturn', 'returns/receive': 'receiveReturn', 'returns/restock': 'restockReturn' };
 module.exports = { listConfig, setConfig, listCategories, createCategory, setDetail, catalog, listSlots, createSlot, closeSlot, listBaskets, saveBasketLine, placeOrder, listOrders, orderDetail,
-  startPicking, pickLine, substituteLine, pack, markReady, collected, dispatch, delivered, cancelOrder, GET, POST };
+  startPicking, pickLine, substituteLine, pack, markReady, collected, dispatch, delivered, cancelOrder, listReturns, returnDetail, decideReturn, receiveReturn, restockReturn, _returns: { createReturn, cancelReturn, returnsForOrders }, GET, POST };

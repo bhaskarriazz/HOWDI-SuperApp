@@ -188,4 +188,4 @@ async function batches(db, ctx, input) {
 }
 
 module.exports = { listItems, createItem, archiveItem, listSuppliers, createSupplier, stockByBranch, lowStock, setReorderLevel, stockInward, stockTransfer, stockAdjust, ledger, batches,
-  _internal: { itemByCode, branchByCode, onHand, lockStock, move } };
+  _internal: { itemByCode, branchByCode, onHand, lockStock, move, batchFields } };

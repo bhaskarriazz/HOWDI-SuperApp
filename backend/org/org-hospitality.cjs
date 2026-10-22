@@ -145,7 +145,7 @@ async function moveRes(db, ctx, input, from, to, action, extra, guard) {
     if (guard) await guard(q, r);
     await q.query(`UPDATE ${T}hot_reservations SET status = $3${extra || ''} WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, r.id, to]);
     await audit(q, ctx, action, 'reservation', r.code);
-    if (to === 'checked_out') await ensureRoomBill(q, ctx, { ...r, status: to });
+    if (to === 'checked_out') { await ensureRoomBill(q, ctx, { ...r, status: to }); await autoClean(q, ctx, r); }
     return (await q.query(RES_SQL + ' WHERE x.tenant_id = $1 AND x.code = $2', [ctx.tenantId, r.code])).rows[0];
   });
 }
@@ -321,25 +321,32 @@ async function orderRow(q, ctx, number, lock) {
 async function orderView(q, ctx, o) {
   const head = (await q.query(`SELECT b.code AS branch, t.code AS "table", c.code AS guest FROM ${T}branches b LEFT JOIN ${T}hot_tables t ON t.id = $2 LEFT JOIN ${T}crm_customers c ON c.id = $3 WHERE b.id = $1`, [o.branch_id, o.table_id, o.customer_id])).rows[0];
   const lines = (await q.query(`SELECT m.code, m.name, l.qty, l.price_paise, l.note, (l.qty * l.price_paise)::int AS line_paise FROM ${T}hot_order_lines l JOIN ${T}hot_menu_items m ON m.id = l.menu_item_id WHERE l.tenant_id = $1 AND l.order_id = $2 ORDER BY l.id`, [ctx.tenantId, o.id])).rows;
-  return { code: o.code, kind: o.kind, status: o.status, pickup_name: o.pickup_name, note: o.note, ...head, lines, total_paise: lines.reduce((a, l) => a + l.line_paise, 0), ...NOPAY };
+  const rs = o.reservation_id ? (await q.query(`SELECT x.code AS reservation, r.number AS room FROM ${T}hot_reservations x JOIN ${T}hot_rooms r ON r.id = x.room_id WHERE x.id = $1`, [o.reservation_id])).rows[0] : {};
+  return { code: o.code, kind: o.kind, status: o.status, pickup_name: o.pickup_name, note: o.note, ...head, ...rs, lines, total_paise: lines.reduce((a, l) => a + l.line_paise, 0), ...NOPAY };
 }
 async function placeOrder(db, ctx, input) {
   need(ctx, 'hot.front');
-  const kind = input.kind === 'takeaway' ? 'takeaway' : input.kind === 'dine_in' ? 'dine_in' : null; if (!kind) throw new OrgError(400, 'INVALID_INPUT', 'Choose dine-in or takeaway.');
+  const kind = ['takeaway', 'dine_in', 'room_service'].includes(input.kind) ? input.kind : null; if (!kind) throw new OrgError(400, 'INVALID_INPUT', 'Choose dine-in, takeaway or room service.');
   const ls = Array.isArray(input.lines) ? input.lines : []; if (!ls.length || ls.length > 40) throw new OrgError(400, 'INVALID_INPUT', 'Add between 1 and 40 lines.');
   const pickup = input.pickup_name ? text(input.pickup_name, 'the pickup name', 1, 60) : null, note = input.note ? text(input.note, 'the note', 1, 200) : '';
   return db.asTenant(ctx, async (q) => {
     const b = await propertyOf(q, ctx, input.branch, 'restaurant'); let tid = null, cid = null;
-    if (input.guest) cid = (await customerOf(q, ctx, input.guest)).id;
+    let rid = null;
+    if (kind === 'room_service') {
+      const rv = (await q.query(`SELECT x.id, x.status, x.customer_id, r.branch_id FROM ${T}hot_reservations x JOIN ${T}hot_rooms r ON r.id = x.room_id WHERE x.tenant_id = $1 AND x.code = $2`, [ctx.tenantId, String(input.reservation || '').trim().toUpperCase().slice(0, 16)])).rows[0];
+      if (!rv || rv.branch_id !== b.id) throw new OrgError(404, 'NOT_FOUND', 'There is no such reservation at this property.');
+      if (rv.status !== 'checked_in') throw new OrgError(409, 'NOT_CHECKED_IN', 'Room service is only for guests who are checked in.');
+      rid = rv.id; cid = rv.customer_id;
+    } else if (input.guest) cid = (await customerOf(q, ctx, input.guest)).id;
     if (kind === 'dine_in') { const t = (await q.query(`SELECT id, status FROM ${T}hot_tables WHERE tenant_id = $1 AND branch_id = $2 AND code = $3`, [ctx.tenantId, b.id, code(input.table, 'the table', /^[A-Z0-9-]{1,10}$/)])).rows[0]; if (!t) throw new OrgError(404, 'NOT_FOUND', 'There is no such table.'); if (t.status !== 'active') throw new OrgError(409, 'TABLE_INACTIVE', 'That table is not in use.'); tid = t.id; }
-    else if (!pickup && !cid) throw new OrgError(400, 'INVALID_INPUT', 'A takeaway order needs a pickup name or a guest.');
+    else if (kind === 'takeaway' && !pickup && !cid) throw new OrgError(400, 'INVALID_INPUT', 'A takeaway order needs a pickup name or a guest.');
     const prepared = [];
     for (const l of ls) {
       const m = (await q.query(`SELECT id, price_paise, available FROM ${T}hot_menu_items WHERE tenant_id = $1 AND branch_id = $2 AND code = $3`, [ctx.tenantId, b.id, code(l && l.code, 'the menu code')])).rows[0];
       if (!m) throw new OrgError(404, 'NOT_FOUND', `No menu item ${String(l.code).slice(0, 16)} at this branch.`); if (!m.available) throw new OrgError(409, 'ITEM_UNAVAILABLE', `${String(l.code).toUpperCase()} is not available right now.`);
       prepared.push({ id: m.id, price: m.price_paise, qty: whole(l.qty, 'the quantity', 1, 100), note: l.note ? text(l.note, 'the line note', 1, 80) : '' });
     }
-    const r = await q.query(`INSERT INTO ${T}hot_orders (tenant_id, branch_id, kind, table_id, customer_id, pickup_name, note, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [ctx.tenantId, b.id, kind, tid, cid, pickup, note, ctx.userId]);
+    const r = await q.query(`INSERT INTO ${T}hot_orders (tenant_id, branch_id, kind, table_id, customer_id, pickup_name, note, created_by_user_id, reservation_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, [ctx.tenantId, b.id, kind, tid, cid, pickup, note, ctx.userId, rid]);
     const c = await setCode(q, ctx, 'hot_orders', r.rows[0].id, 'HO');
     for (const p of prepared) await q.query(`INSERT INTO ${T}hot_order_lines (tenant_id, order_id, menu_item_id, qty, price_paise, note) VALUES ($1,$2,$3,$4,$5,$6)`, [ctx.tenantId, r.rows[0].id, p.id, p.qty, p.price, p.note]);
     await audit(q, ctx, 'hot.order_placed', 'order', c, { kind, branch: b.code }); return orderView(q, ctx, await orderRow(q, ctx, c));
@@ -357,13 +364,13 @@ async function moveOrder(db, ctx, input, caps, from, to, kind, action) {
   need(ctx, ...caps);
   return db.asTenant(ctx, async (q) => {
     const o = await orderRow(q, ctx, input.number, true);
-    if (!from.includes(o.status)) throw new OrgError(409, 'BAD_TRANSITION', `An order that is ${o.status} cannot do that.`); if (kind && o.kind !== kind) throw new OrgError(409, 'BAD_TRANSITION', `That step is only for ${kind.replace('_', '-')} orders.`);
+    if (!from.includes(o.status)) throw new OrgError(409, 'BAD_TRANSITION', `An order that is ${o.status} cannot do that.`); if (kind && ![].concat(kind).includes(o.kind)) throw new OrgError(409, 'BAD_TRANSITION', `That step is only for ${[].concat(kind).map((k) => k.replace('_', '-')).join(' / ')} orders.`);
     await q.query(`UPDATE ${T}hot_orders SET status = $3 WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, o.id, to]); await audit(q, ctx, action, 'order', o.code); return orderView(q, ctx, { ...o, status: to });
   });
 }
 const startOrder = (db, ctx, i) => moveOrder(db, ctx, i, ['hot.kitchen'], ['placed'], 'preparing', null, 'hot.order_preparing');
 const readyOrder = (db, ctx, i) => moveOrder(db, ctx, i, ['hot.kitchen'], ['preparing'], 'ready', null, 'hot.order_ready');
-const serveOrder = (db, ctx, i) => moveOrder(db, ctx, i, ['hot.front', 'hot.kitchen'], ['ready'], 'served', 'dine_in', 'hot.order_served');
+const serveOrder = (db, ctx, i) => moveOrder(db, ctx, i, ['hot.front', 'hot.kitchen'], ['ready'], 'served', ['dine_in', 'room_service'], 'hot.order_served');
 const collectOrder = (db, ctx, i) => moveOrder(db, ctx, i, ['hot.front'], ['ready'], 'collected', 'takeaway', 'hot.order_collected');
 async function cancelOrder(db, ctx, input) { text(input.reason, 'the reason', 3, 200); return moveOrder(db, ctx, input, ['hot.front'], ['placed'], 'cancelled', null, 'hot.order_cancelled'); }
 // ---------------------------------------------------------------- operator dashboard
@@ -430,12 +437,58 @@ async function slotTimes(q, ctx, branchId, day) {
   return { minutes: cfg.slot_minutes, starts };
 }
 
+
+// ---------------------------------------------------------------- housekeeping (migration 0026)
+const HK_KINDS = ['clean', 'turndown', 'inspect', 'maintenance'];
+async function autoClean(q, ctx, r) {
+  const rm = (await q.query(`SELECT id, branch_id FROM ${T}hot_rooms WHERE id = $1`, [r.room_id])).rows[0]; if (!rm) return;
+  const x = await q.query(`INSERT INTO ${T}hot_housekeeping (tenant_id, branch_id, room_id, kind, priority, note, reservation_id, created_by_user_id, auto) VALUES ($1,$2,$3,'clean','normal','Guest checked out',$4,$5,TRUE) RETURNING id`, [ctx.tenantId, rm.branch_id, rm.id, r.id, ctx.userId]);
+  const c = await setCode(q, ctx, 'hot_housekeeping', x.rows[0].id, 'HK'); await audit(q, ctx, 'hot.hk_created', 'housekeeping', c, { auto: true });
+}
+const HK_SQL = `SELECT h.code, h.kind, h.priority, h.status, h.note, h.auto, h.assigned_user_id, b.code AS branch, r.number AS room, h.created_at, h.done_at FROM ${T}hot_housekeeping h JOIN ${T}branches b ON b.id = h.branch_id JOIN ${T}hot_rooms r ON r.id = h.room_id`;
+async function hkRow(q, ctx, c, lock) { const h = (await q.query(`SELECT * FROM ${T}hot_housekeeping WHERE tenant_id = $1 AND code = $2${lock ? ' FOR UPDATE' : ''}`, [ctx.tenantId, String(c || '').trim().toUpperCase().slice(0, 16)])).rows[0]; if (!h) throw new OrgError(404, 'NOT_FOUND', 'There is no such task.'); return h; }
+async function createHk(db, ctx, input) {
+  need(ctx, 'hot.front', 'hot.manage');
+  const kind = HK_KINDS.includes(input.kind) ? input.kind : null; if (!kind) throw new OrgError(400, 'INVALID_INPUT', 'Choose the kind of task.');
+  const note = input.note ? text(input.note, 'the note', 1, 200) : '', priority = input.priority === 'urgent' ? 'urgent' : 'normal';
+  return db.asTenant(ctx, async (q) => {
+    const b = await propertyOf(q, ctx, input.branch, 'hotel');
+    const rm = (await q.query(`SELECT id FROM ${T}hot_rooms WHERE tenant_id = $1 AND branch_id = $2 AND number = $3`, [ctx.tenantId, b.id, code(input.room, 'the room number', /^[A-Z0-9-]{1,10}$/)])).rows[0]; if (!rm) throw new OrgError(404, 'NOT_FOUND', 'There is no such room.');
+    if ((await q.query(`SELECT 1 FROM ${T}hot_housekeeping WHERE tenant_id = $1 AND room_id = $2 AND kind = $3 AND status IN ('open','in_progress')`, [ctx.tenantId, rm.id, kind])).rows[0]) throw new OrgError(409, 'ALREADY_OPEN', 'That room already has an open task of this kind.');
+    const x = await q.query(`INSERT INTO ${T}hot_housekeeping (tenant_id, branch_id, room_id, kind, priority, note, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [ctx.tenantId, b.id, rm.id, kind, priority, note, ctx.userId]);
+    const c = await setCode(q, ctx, 'hot_housekeeping', x.rows[0].id, 'HK'); await audit(q, ctx, 'hot.hk_created', 'housekeeping', c, { kind, priority }); return { code: c, status: 'open' };
+  });
+}
+async function listHk(db, ctx, input) {
+  need(ctx, 'hot.view'); const st = ['open', 'in_progress', 'done', 'cancelled'].includes(input && input.status) ? input.status : null;
+  return db.asTenant(ctx, async (q) => (await q.query(`${HK_SQL} WHERE h.tenant_id = $1 AND ($2::text IS NULL OR h.status = $2) ORDER BY (h.status IN ('done','cancelled')), (h.priority = 'urgent') DESC, h.id DESC LIMIT 200`, [ctx.tenantId, st])).rows);
+}
+async function assignHk(db, ctx, input) {
+  need(ctx, 'hot.manage'); const uid = String(input.userId || '').trim(); if (!/^\d+$/.test(uid)) throw new OrgError(400, 'INVALID_INPUT', 'Choose a staff member.');
+  return db.asTenant(ctx, async (q) => {
+    const h = await hkRow(q, ctx, input.code, true); if (!['open', 'in_progress'].includes(h.status)) throw new OrgError(409, 'BAD_TRANSITION', 'That task is finished.');
+    if (!(await q.query(`SELECT 1 FROM ${T}memberships WHERE tenant_id = $1 AND user_id = $2 AND status = 'active'`, [ctx.tenantId, uid])).rows[0]) throw new OrgError(404, 'NOT_FOUND', 'That person is not an active member of this organisation.');
+    await q.query(`UPDATE ${T}hot_housekeeping SET assigned_user_id = $2 WHERE id = $1`, [h.id, uid]); await audit(q, ctx, 'hot.hk_assigned', 'housekeeping', h.code, {}); return { code: h.code, assigned: true };
+  });
+}
+async function stepHk(db, ctx, input, from, to, action) {
+  need(ctx, 'hot.front', 'hot.manage');
+  return db.asTenant(ctx, async (q) => {
+    const h = await hkRow(q, ctx, input.code, true); if (!from.includes(h.status)) throw new OrgError(409, 'BAD_TRANSITION', `A task that is ${h.status.replace('_', ' ')} cannot do that.`);
+    if (h.assigned_user_id && String(h.assigned_user_id) !== String(ctx.userId) && !ctx.can('hot.manage')) throw new OrgError(403, 'NOT_YOUR_TASK', 'This task is assigned to someone else.');
+    await q.query(`UPDATE ${T}hot_housekeeping SET status = $2${to === 'done' ? ', done_by_user_id = ' + Number(ctx.userId) + ', done_at = now()' : ''}${to === 'in_progress' && !h.assigned_user_id ? ', assigned_user_id = ' + Number(ctx.userId) : ''} WHERE id = $1`, [h.id, to]);
+    await audit(q, ctx, action, 'housekeeping', h.code, {}); return { code: h.code, status: to };
+  });
+}
+const startHk = (db, ctx, i) => stepHk(db, ctx, i, ['open'], 'in_progress', 'hot.hk_started');
+const doneHk = (db, ctx, i) => stepHk(db, ctx, i, ['open', 'in_progress'], 'done', 'hot.hk_done');
+const cancelHk = (db, ctx, i) => { need(ctx, 'hot.manage'); return stepHk(db, ctx, i, ['open', 'in_progress'], 'cancelled', 'hot.hk_cancelled'); };
 const GET = { hours: 'listHours', settings: 'listSettings', 'room-types': 'listRoomTypes', rooms: 'listRooms', availability: 'availability', reservations: 'listReservations', 'guest-history': 'guestHistory', menu: 'listMenu', tables: 'listTables', 'table-bookings': 'listTableBookings',
-  orders: 'listOrders', order: 'orderDetail', bills: 'listBills', bill: 'getBill', dashboard: 'dashboard' };
+  orders: 'listOrders', order: 'orderDetail', bills: 'listBills', bill: 'getBill', dashboard: 'dashboard', housekeeping: 'listHk' };
 const POST = { hours: 'setHours', settings: 'setSettings', 'room-types': 'createRoomType', rooms: 'createRoom', 'rooms/status': 'setRoomStatus', reservations: 'reserve', 'reservations/cancel': 'cancelReservation', 'reservations/no-show': 'markNoShow', 'reservations/check-in': 'checkIn', 'reservations/check-out': 'checkOut',
   menu: 'createMenuItem', 'menu/availability': 'setMenuAvailability', tables: 'createTable', 'table-bookings': 'bookTable', 'table-bookings/seat': 'seatBooking', 'table-bookings/complete': 'completeBooking', 'table-bookings/cancel': 'cancelBooking', 'table-bookings/no-show': 'noShowBooking',
-  orders: 'placeOrder', 'orders/start': 'startOrder', 'orders/ready': 'readyOrder', 'orders/serve': 'serveOrder', 'orders/collect': 'collectOrder', 'orders/cancel': 'cancelOrder',
+  orders: 'placeOrder', 'orders/start': 'startOrder', 'orders/ready': 'readyOrder', 'orders/serve': 'serveOrder', 'orders/collect': 'collectOrder', 'orders/cancel': 'cancelOrder', housekeeping: 'createHk', 'housekeeping/assign': 'assignHk', 'housekeeping/start': 'startHk', 'housekeeping/done': 'doneHk', 'housekeeping/cancel': 'cancelHk',
   'bills/room': 'createRoomBill', 'bills/order': 'createOrderBill', 'bills/charge': 'addCharge', 'bills/finalise': 'finaliseBill', 'bills/void': 'voidBill' };
 module.exports = { listHours, setHours, slotTimes, listSettings, setSettings, createRoomType, listRoomTypes, createRoom, listRooms, setRoomStatus, availability, reserve, listReservations, cancelReservation, markNoShow, checkIn, checkOut, guestHistory,
   createMenuItem, setMenuAvailability, listMenu, createTable, listTables, bookTable, listTableBookings, seatBooking, completeBooking, cancelBooking, noShowBooking, placeOrder, listOrders, orderDetail,
-  startOrder, readyOrder, serveOrder, collectOrder, cancelOrder, createRoomBill, createOrderBill, addCharge, finaliseBill, voidBill, getBill, listBills, dashboard, GET, POST };
+  startOrder, readyOrder, serveOrder, collectOrder, cancelOrder, createRoomBill, createOrderBill, addCharge, finaliseBill, voidBill, getBill, listBills, dashboard, createHk, listHk, assignHk, startHk, doneHk, cancelHk, GET, POST };

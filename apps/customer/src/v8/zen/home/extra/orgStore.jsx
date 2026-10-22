@@ -79,19 +79,24 @@ function OpenShift({ space, ctx, go }) {
 }
 function BillView({ bill }) {
   return <ZCard><div className="zk-rt"><b>{bill.number} · {human(bill.status)}</b></div>
-    {bill.lines.map((l, i) => <div key={i} className="zk-rt"><span>{i + 1}. {l.name} × {l.qty}</span><small>{rupees(l.line_paise)}</small></div>)}
+    {bill.lines.map((l, i) => <div key={i} className="zk-rt"><span>{i + 1}. {l.name} × {l.qty}{l.batch_code ? ` (batch ${l.batch_code})` : ""}</span><small>{rupees(l.line_paise)}</small></div>)}
     {bill.discount_paise > 0 && <div className="zk-rt"><small>Discount {rupees(bill.discount_paise)} · {human(bill.discount_status)}</small></div>}
     <div className="zk-rt"><b>Total {rupees(bill.total_paise)}</b>{bill.receipt_no && <small>Receipt {bill.receipt_no} · paid by {bill.tender}</small>}</div></ZCard>;
 }
 function Sale({ space, ctx, go }) {
   const [bill, setBill] = useState(null); const [msg, setMsg] = useState(null); const [code, setCode] = useState(""); const [qty, setQty] = useState("1"); const [disc, setDisc] = useState(""); const [why, setWhy] = useState("");
-  const call = async (path, body) => { setMsg(null); try { const r = await send(ctx, space.code, PS + path, body); setBill(r.bill); current = r.bill.number; return r.bill; } catch (e) { setMsg(say(e)); return null; } };
+  const [pick, setPick] = useState(null);
+  const call = async (path, body) => { setMsg(null); try { const r = await send(ctx, space.code, PS + path, body); setBill(r.bill); current = r.bill.number; setPick(null); return r.bill; } catch (e) {
+    if (path === "/bill/line" && /choose a batch/i.test(say(e))) { try { const b = await ctx.api(`${PS}/batches?number=${encodeURIComponent(body.number)}&sku=${encodeURIComponent(body.sku)}`, { headers: { "X-HOWDI-Space": space.code } }); setPick({ body, rows: b.batches || [] }); setMsg("This item is batch-tracked. Choose the batch being sold."); } catch (e2) { setMsg(say(e2)); } return null; }
+    setMsg(say(e)); return null; } };
   const begin = () => call("/bill/new", {});
   return <>{!bill ? <><ZBtn onClick={begin}>New bill</ZBtn>{current && <ZBtn onClick={async () => { try { const r = await ctx.api(`${PS}/bill?number=${current}`, { headers: { "X-HOWDI-Space": space.code } }); setBill(r.bill); } catch (e) { setMsg(say(e)); } }}>Continue {current}</ZBtn>}</> : <>
     <BillView bill={bill} />
     {bill.status === "draft" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/line", { number: bill.number, sku: code.trim(), qty: Number(qty) || 1 }).then((b) => b && setCode("")); }}>
       <ZField label="Scan or type SKU / barcode"><ZInput value={code} maxLength={40} onChange={(e) => setCode(e.target.value)} /></ZField><ZField label="Quantity"><ZInput value={qty} maxLength={6} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} /></ZField>
       <ZBtn type="submit" disabled={!code.trim()}>Add</ZBtn></form>
+      {pick && <ZSection title="Choose a batch (earliest expiry first)">{pick.rows.length ? <ZList>{pick.rows.map((r) => <ZRow key={r.batch} icon={ZI.doc} title={`Batch ${r.batch}`} sub={`${r.on_hand} in stock${r.expiry_on ? " · expires " + r.expiry_on : ""}${r.expired ? " · EXPIRED" : ""}`}
+        right={r.expired ? <ZPill>Expired</ZPill> : <button type="button" className="zk-link" onClick={() => call("/bill/line", { ...pick.body, batch: r.batch })}>Sell from this batch</button>} />)}</ZList> : <ZNote kind="info"><span>No batch has stock at this branch.</span></ZNote>}</ZSection>}
       {bill.lines.length > 0 && <button type="button" className="zk-link" onClick={() => call("/bill/line/remove", { number: bill.number, position: bill.lines.length })}>Remove last line</button>}</ZCard>}
     {bill.status === "draft" && bill.lines.length > 0 && <>
       <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/discount", { number: bill.number, discount_paise: toPaise(disc), reason: why.trim() }); }}>
@@ -127,7 +132,7 @@ function Receipts({ space, ctx }) {
   const show = async (n) => { setOpen(n); setB(null); try { setB((await ctx.api(`${PS}/bill?number=${n}`, { headers: { "X-HOWDI-Space": space.code } })).bill); } catch { setB(null); } };
   return <><Read st={st} retry={retry} what="receipts">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.receipt_no} · ${rupees(x.total_paise)}`} sub={`${x.number} · ${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={() => show(x.number)}>View</button>} />)}</ZList> : <None t="No receipts yet." />}</Read>{open && b && <BillView bill={b} />}</>;
 }
-const Returns = ({ space, ctx }) => <><Make title="Record a return" ok="Return recorded. No refund has been issued." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/return", { number: v.number.trim(), sku: v.sku.trim(), qty: Number(v.qty), reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24, ph: "B12" }, { k: "sku", label: "Item SKU", max: 32 }, { k: "qty", label: "Quantity", max: 6 }, { k: "reason", label: "Reason", max: 200 }]} /><Pay />
+const Returns = ({ space, ctx }) => <><Make title="Record a return" ok="Return recorded. No refund has been issued." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/return", { number: v.number.trim(), sku: v.sku.trim(), qty: Number(v.qty), batch: (v.batch || "").trim() || undefined, reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24, ph: "B12" }, { k: "sku", label: "Item SKU", max: 32 }, { k: "qty", label: "Quantity", max: 6 }, { k: "batch", label: "Batch (for batch-tracked items)", max: 24, opt: true }, { k: "reason", label: "Reason", max: 200 }]} /><Pay />
   <ZNote kind="shield"><span>Needs approval rights, and not on your own bill.</span></ZNote></>;
 const Void = ({ space, ctx }) => <><Make title="Void a finalised bill" ok="Bill voided and stock restored." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/void", { number: v.number.trim(), reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24 }, { k: "reason", label: "Reason", max: 200 }]} />
   <ZNote kind="shield"><span>Needs approval rights, and not on your own bill. Voiding does not refund anyone.</span></ZNote></>;

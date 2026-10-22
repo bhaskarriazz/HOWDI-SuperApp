@@ -107,10 +107,10 @@ const OrderForm = (kind) => function F({ space, ctx }) {
 };
 function Kitchen({ space, ctx }) {
   const [st, retry] = useGet(H + "/orders", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
-  return <><Read st={st} retry={retry} what="orders">{(d) => { const r = d.rows.filter((o) => ["placed", "preparing", "ready"].includes(o.status)).reverse(); return r.length ? <ZList>{r.map((o) => <ZRow key={o.code} icon={ZI.doc} title={`${o.code} · ${o.kind === "dine_in" ? "Table " + o.table : "Takeaway " + (o.pickup_name || "")}`} sub={`${o.items} · ${human(o.status)}`}
+  return <><Read st={st} retry={retry} what="orders">{(d) => { const r = d.rows.filter((o) => ["placed", "preparing", "ready"].includes(o.status)).reverse(); return r.length ? <ZList>{r.map((o) => <ZRow key={o.code} icon={ZI.doc} title={`${o.code} · ${o.kind === "dine_in" ? "Table " + o.table : o.kind === "room_service" ? "Room service" : "Takeaway " + (o.pickup_name || "")}`} sub={`${o.items} · ${human(o.status)}`}
     right={<span>{o.status === "placed" && <><button type="button" className="zk-link" onClick={() => run(H + "/orders/start", { number: o.code }, "Preparing.")}>Start</button> <button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={() => { const x = window.prompt("Why is this order being cancelled?"); if (x && x.trim().length > 2) run(H + "/orders/cancel", { number: o.code, reason: x.trim() }, "Cancelled."); }}>Cancel</button></>}
       {o.status === "preparing" && <button type="button" className="zk-link" onClick={() => run(H + "/orders/ready", { number: o.code }, "Ready.")}>Ready</button>}
-      {o.status === "ready" && (o.kind === "dine_in" ? <button type="button" className="zk-link" onClick={() => run(H + "/orders/serve", { number: o.code }, "Served.")}>Served</button> : <button type="button" className="zk-link" onClick={() => run(H + "/orders/collect", { number: o.code }, "Collected.")}>Collected</button>)}</span>} />)}</ZList> : <None t="No open orders." />; }}</Read>{note}</>;
+      {o.status === "ready" && (o.kind !== "takeaway" ? <button type="button" className="zk-link" onClick={() => run(H + "/orders/serve", { number: o.code }, "Served.")}>Served</button> : <button type="button" className="zk-link" onClick={() => run(H + "/orders/collect", { number: o.code }, "Collected.")}>Collected</button>)}</span>} />)}</ZList> : <None t="No open orders." />; }}</Read>{note}</>;
 }
 function Dashboard({ space, ctx, go }) {
   const [st, retry] = useGet(H + "/dashboard", space.code, { ctx });

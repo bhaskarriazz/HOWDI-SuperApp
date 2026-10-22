@@ -52,11 +52,27 @@ export function SH12({ back, ctx }) {
     <ZNote kind="info"><span>You only ever see your own orders.</span></ZNote></Screen>;
 }
 function Orders({ ctx, space }) {
-  const l = useLoad(() => ctx.api(`${O}/orders${q({ space })}`), [space]); const [msg, setMsg] = useState(null);
+  const l = useLoad(() => ctx.api(`${O}/orders${q({ space })}`), [space]); const [msg, setMsg] = useState(null); const [ret, setRet] = useState(null);
   if (l.status === "loading") return <Loading />;
   if (l.status === "error") return <ErrorBox msg={l.error} onRetry={l.reload} />;
   const cancel = async (number) => { setMsg(null); try { await ctx.api(`${O}/orders/cancel`, { method: "POST", body: { space, number } }); setMsg({ ok: true, t: "Order cancelled." }); l.reload(); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
   const rows = l.data?.rows || [];
-  return <>{rows.length ? <ZList>{rows.map((o) => <ZRow key={o.number} icon={ZI.bag} title={o.number} sub={`${String(o.status).replace(/_/g, " ")} · ${o.mode} · ${fmtDay(o.day + "T" + (o.starts_at || "00:00"))}`} right={o.status === "placed" ? <button type="button" className="zk-link" onClick={() => cancel(o.number)}>Cancel</button> : null} />)}</ZList> : <Empty title="No orders" sub="You haven't ordered from this store." />}
+  return <>{rows.length ? <ZList>{rows.map((o) => <ZRow key={o.number} icon={ZI.bag} title={o.number} sub={`${String(o.status).replace(/_/g, " ")} · ${o.mode} · ${fmtDay(o.day + "T" + (o.starts_at || "00:00"))}`} right={o.status === "placed" ? <button type="button" className="zk-link" onClick={() => cancel(o.number)}>Cancel</button> : ["ready", "out_for_delivery", "collected", "delivered"].includes(o.status) ? <button type="button" className="zk-link" onClick={() => setRet(ret === o.number ? null : o.number)}>Return</button> : null} />)}</ZList> : <Empty title="No orders" sub="You haven't ordered from this store." />}
+    {ret && <ReturnForm key={ret} ctx={ctx} space={space} number={ret} onDone={(t) => { setMsg({ ok: true, t }); setRet(null); }} />}
     {msg && <ZNote kind={msg.ok ? "info" : "err"}><span>{msg.t}</span></ZNote>}</>;
+}
+// GRORET2 (Zen V2 proposal awaiting final visual acceptance): ask the store to take items back after packing. A request only — the store reviews it, and any refund is arranged with the store.
+const REASONS = [["damaged", "Damaged"], ["wrong_item", "Wrong item"], ["quality", "Quality problem"], ["missing", "Missing item"], ["other", "Other"]];
+function ReturnForm({ ctx, space, number, onDone }) {
+  const mine = useLoad(() => ctx.api(`${O}/returns${q({ space, number })}`), [space, number]); const [v, setV] = useState({ reason: "damaged" }); const [msg, setMsg] = useState(null); const [busy, setBusy] = useState(false);
+  const lines = String(v.lines || "").split("\n").map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.split(/[\s,x×:]+/).filter(Boolean); return { sku: m[0], qty: Number(m[1]) }; });
+  const go = async () => { setMsg(null); if (!lines.length || lines.some((x) => !Number.isInteger(x.qty) || x.qty < 1)) return setMsg("Write each item as SKU quantity, e.g. SOAP 1."); setBusy(true);
+    try { const r = await ctx.api(`${O}/returns`, { method: "POST", body: { space, number, reason: v.reason, note: (v.note || "").trim() || undefined, lines } }); onDone(`Return ${un(r).code} requested. The store will review it; no refund is issued automatically.`); } catch (e) { setMsg(say(e)); } setBusy(false); };
+  const cancel = async (code) => { try { await ctx.api(`${O}/returns/cancel`, { method: "POST", body: { space, code } }); mine.reload(); } catch (e) { setMsg(say(e)); } };
+  return <ZCard><div style={{ display: "grid", gap: 8 }}><b>Request a return · {number}</b>
+    {(mine.data?.rows || []).map((r) => <div key={r.code} className="zk-rt"><span>{r.code} · {String(r.status).replace(/_/g, " ")}{r.review_note ? " · " + r.review_note : ""}</span>{r.status === "requested" && <button type="button" className="zk-link" onClick={() => cancel(r.code)}>Cancel</button>}</div>)}
+    <ZField label="Reason"><select className="zk-input" value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })}>{REASONS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></ZField>
+    <ZField label="Items to return, one per line: SKU quantity"><textarea className="zk-input" rows={3} value={v.lines || ""} onChange={(e) => setV({ ...v, lines: e.target.value })} /></ZField><ZField label="What went wrong (optional)"><ZInput value={v.note || ""} maxLength={300} onChange={(e) => setV({ ...v, note: e.target.value })} /></ZField>
+    <ZBtn disabled={busy || !v.lines} onClick={go}>Send return request</ZBtn>{msg && <ZNote kind="err"><span>{msg}</span></ZNote>}
+    <ZNote kind="info"><span>Zen V2 proposal awaiting final visual acceptance. This only asks the store to review. Stock and any refund are handled by the store after it receives the items.</span></ZNote></div></ZCard>;
 }

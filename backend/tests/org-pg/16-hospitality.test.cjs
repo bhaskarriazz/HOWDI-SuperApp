@@ -1,6 +1,6 @@
 'use strict';
 // Hospitality (migration 0012): no double-booking (sequential and concurrent), valid transitions, check-in/out -> room bill record, restaurant orders and kitchen workflow, isolation.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0022';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0022,0026';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');

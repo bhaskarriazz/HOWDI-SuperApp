@@ -11,7 +11,8 @@ import { SALES_WORK, LIVE as LIVE_SALES } from "./orgSales.jsx";
 import { HOSPITALITY_WORK, LIVE as LIVE_HOT } from "./orgHospitality.jsx";
 import { BATCH15_WORK, LIVE as LIVE_B15 } from "./orgBatch15.jsx";
 import { BATCH16_WORK, LIVE as LIVE_B16 } from "./orgBatch16.jsx";
-const LIVE = new Set([...LIVE_HR, ...LIVE_STORE, ...LIVE_SALES, ...LIVE_HOT, ...LIVE_B15, ...LIVE_B16]);
+import { OPS_WORK, LIVE as LIVE_OPS } from "./orgOps.jsx";
+const LIVE = new Set([...LIVE_HR, ...LIVE_STORE, ...LIVE_SALES, ...LIVE_HOT, ...LIVE_B15, ...LIVE_B16, ...LIVE_OPS]);
 
 const CFG = [
   ["CFG001", "Setup Studio"],
@@ -100,7 +101,8 @@ const STR = [
   ["STR007", "Low stock & reorder"],
   ["STR008", "Batch & expiry"],
   ["STR009", "Barcode labels"],
-  ["STR010", "Movement ledger"]
+  ["STR010", "Movement ledger"],
+  ["STRPO1", "Purchase orders"]
 ];
 const WHY_HRM = "Human-resources tools aren't available in the app yet. No employee, candidate, attendance, leave, payroll or review records exist for this organisation, and none are shown.";
 const WHY_EMP = "The employee workspace isn't available in the app yet. No attendance, leave, shifts, tasks, claims, payslips or documents exist for you here, and none are shown.";
@@ -115,7 +117,8 @@ const GRO = [
   ["GRO007", "Delivery slot"],
   ["GRO008", "Substitution preferences"],
   ["GRO009", "Picking and packing"],
-  ["GRO010", "Delivery or pickup confirmation"]
+  ["GRO010", "Delivery or pickup confirmation"],
+  ["GRORET1", "Return requests"]
 ];
 const HOT = [
   ["HOT001", "Hospitality discovery"],
@@ -131,7 +134,9 @@ const HOT = [
   ["HOT011", "Takeaway ordering"],
   ["HOT012", "Restaurant bill"],
   ["HOT013", "Kitchen order dashboard"],
-  ["HOT014", "Hospitality operator dashboard"]
+  ["HOT014", "Hospitality operator dashboard"],
+  ["HOTHK1", "Housekeeping"],
+  ["HOTRS1", "Room service"]
 ];
 const MED = [
   ["MED001", "Pharmacy discovery"],
@@ -202,6 +207,6 @@ for (const [id, t] of HOT) SCREENS[id] = make(id, t, id === HOT[0][0] ? HOT.slic
 for (const [id, t] of MED) SCREENS[id] = make(id, t, id === MED[0][0] ? MED.slice(1) : null, WHY_MED);
 for (const [id, t] of WEB) SCREENS[id] = make(id, t, id === WEB[0][0] ? WEB.slice(1) : null, WHY_WEB);
 for (const [id, t] of WBD) SCREENS[id] = make(id, t, id === WBD[0][0] ? WBD.slice(1) : null, WHY_WBD);
-Object.assign(SCREENS, WORK, STORE_WORK, SALES_WORK, HOSPITALITY_WORK, BATCH15_WORK, BATCH16_WORK);
+Object.assign(SCREENS, WORK, STORE_WORK, SALES_WORK, HOSPITALITY_WORK, BATCH15_WORK, BATCH16_WORK, OPS_WORK);
 export const HUB_IDS = [GRO[0][0], HOT[0][0], MED[0][0], WEB[0][0], WBD[0][0]];
 export const CFG_IDS = CFG.map((x) => x[0]); export const CRM_IDS = CRM.map((x) => x[0]);

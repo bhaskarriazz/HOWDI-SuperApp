@@ -56,7 +56,7 @@ function useSpace(ctx, params) {
   return { user, sp, space, code, setCode };
 }
 
-function Frame({ id, title, ctx, params, back, children }) {
+export function Frame({ id, title, ctx, params, back, children }) {
   const S = useSpace(ctx, params);
   const picker = S.sp.spaces.length > 1 && (
     <div className="zh-chips" role="group" aria-label="Organisation">{S.sp.spaces.map((s) => <button key={s.code} type="button" className={`zh-chip${S.code === s.code ? " on" : ""}`} aria-pressed={S.code === s.code} onClick={() => S.setCode(s.code)}>{s.name}</button>)}</div>
@@ -273,7 +273,7 @@ export function OAD001({ back, go, ctx, params }) {
 function Dash({ space, ctx, go }) {
   const [m, retryM] = useGet("/api/v8/org/members", space.code, { ctx });
   const [a] = useGet("/api/v8/org/audit?limit=3", space.code, { ctx });
-  const tools = [["OAD002", "Members & roles", ZI.users], ["ORG008", "Team invitations", ZI.users], ["ORG011", "Permission matrix", ZI.shield], ["OAD005", "Org reports", ZI.doc], ["ORG017", "Audit activity", ZI.doc], ["OAD003", "Branch manager", ZI.store], ["ORG014", "Service catalog", ZI.store], ["ORG015", "Operating hours", ZI.clock || ZI.doc], ["ORG016", "Subscription and billing", ZI.wallet], ["OAD007", "Data export", ZI.doc], ["OAD008", "Org settings", ZI.shield], ["ORG018", "Closure and offboarding", ZI.alert]];
+  const tools = [["OAD002", "Members & roles", ZI.users], ["ORG008", "Team invitations", ZI.users], ["ORG011", "Permission matrix", ZI.shield], ["OAD005", "Org reports", ZI.doc], ["ORG017", "Audit activity", ZI.doc], ["OAD003", "Branch manager", ZI.store], ["ORG014", "Service catalog", ZI.store], ["ORG015", "Operating hours", ZI.clock || ZI.doc], ["ORG016", "Subscription and billing", ZI.wallet], ["OAD007", "Data export", ZI.doc], ["OAD008", "Org settings", ZI.shield], ["CFG001", "Setup Studio", ZI.doc], ["CRM001", "Sales workspace", ZI.users], ["ORG018", "Closure and offboarding", ZI.alert]];
   return <>
     <ZCard><div className="zk-rt"><b>{space.name}</b><small>{KIND[space.kind] || human(space.kind)} · you are {space.role_label || human(space.role)}</small></div></ZCard>
     <Read st={m} retry={retryM} what="the member list">{(d) => { const ms = d.members || []; const n = (s) => ms.filter((x) => x.status === s).length;

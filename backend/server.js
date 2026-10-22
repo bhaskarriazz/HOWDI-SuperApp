@@ -66,6 +66,7 @@
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
     const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
+    const sr04 = require("./security-sr04.cjs"); // SR-04 P0 remediation (OTP verification, hashed customer session tokens)
     // SR-03 F-3/F-4: X-Forwarded-For is honoured only when the immediate peer is in HOWDI_TRUSTED_PROXIES (CIDR list; empty = none).
     const SR03_TRUST = sr03.parseTrustedProxies(process.env.HOWDI_TRUSTED_PROXIES || "");
     let sr02ThrottleInst = null;
@@ -2403,6 +2404,15 @@
           CREATE INDEX IF NOT EXISTS user_sessions_user_active_idx
           ON user_sessions(user_id, is_active);
         `);
+
+        // SR-04: OTP purpose/supersession columns; hashed customer session tokens (Phase A, additive and idempotent).
+        await sr04.ensureOtpSchema(pool);
+        await sr04.ensureSessionSchema(pool);
+        {
+          const filled = await sr04.backfillSessionHashes(pool);
+          console.log(`✅ SR-04 session tokens: mode ${sr04.sessionTokenMode()}; hashes backfilled for ${filled} existing session(s)` +
+            (sr04.otpSecret() ? "" : "; ⚠️ HOWDI_OTP_SECRET not set — OTP codes use a per-process key (invalid after restart)"));
+        }
 
         await pool.query(`
           CREATE INDEX IF NOT EXISTS user_security_events_user_created_idx
@@ -9252,7 +9262,10 @@
 
     async function createUserSession(userId, req) {
       const userAgent = String(req.headers["user-agent"] || "");
-      const sessionToken = createSessionToken(userId);
+      // SR-04: opaque token (no account id or time inside); stored as a SHA-256 hash. Phase A ("compat") also keeps the
+      // plaintext column populated so a rollback to an older build keeps working; "hash_only" (Phase C) stops that.
+      const sessionToken = sr04.newSessionToken();
+      const sessionTokenHash = sr04.hashSessionToken(sessionToken);
       const configuredSessionHours = Number(process.env.USER_SESSION_HOURS || 720);
       const sessionHours = Number.isFinite(configuredSessionHours)
         ? Math.max(1, Math.min(2160, configuredSessionHours))
@@ -9261,17 +9274,18 @@
       const result = await pool.query(
         `
           INSERT INTO user_sessions
-          (user_id, session_token, device_name, browser_name, ip_address, expires_at)
-          VALUES ($1, $2, $3, $4, $5, NOW() + ($6 || ' hours')::interval)
+          (user_id, session_token, session_token_hash, device_name, browser_name, ip_address, expires_at)
+          VALUES ($1, $2, $7, $3, $4, $5, NOW() + ($6 || ' hours')::interval)
           RETURNING id, user_id, device_name, browser_name, ip_address, created_at, last_seen_at, expires_at
         `,
         [
           userId,
-          sessionToken,
+          sr04.sessionTokenMode() === "hash_only" ? null : sessionToken,
           getDeviceName(userAgent),
           getBrowserName(userAgent),
           getRequestIp(req),
           String(sessionHours),
+          sessionTokenHash,
         ]
       );
 
@@ -9356,23 +9370,39 @@
     async function getSessionUserFromRequest(req) {
       const auth = String(req.headers.authorization || "");
       const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
-      if (!token) return null;
-      const result = await pool.query(`
-        SELECT u.*
+      if (!token || !sr04.plausibleToken(token)) return null;
+      // SR-04: look up by hash. Legacy rows that have no hash yet are matched by plaintext (compat mode only) and given
+      // their hash on first use; the plaintext column is left for Phase C so a rollback stays possible.
+      const SR04_SESSION_SQL = `
+        SELECT u.*, s.id AS sr04_session_id, (s.session_token_hash IS NULL) AS sr04_needs_hash
         FROM user_sessions s
         JOIN users u ON u.id=s.user_id
-        WHERE s.session_token=$1
+        WHERE %MATCH%
           AND s.is_active=TRUE
           AND s.expires_at > NOW()
           AND u.is_active IS TRUE
           AND UPPER(TRIM(COALESCE(u.account_status,''))) = 'ACTIVE'
         LIMIT 1
-      `,[token]);
+      `;
+      const tokenHash = sr04.hashSessionToken(token);
+      let result = await pool.query(SR04_SESSION_SQL.replace("%MATCH%", "s.session_token_hash=$1"), [tokenHash]);
+      if (!result.rows[0] && sr04.sessionTokenMode() === "compat") {
+        // Race-safe: a parallel request may have just written this row's hash, so accept the plaintext match whether the
+        // hash is still NULL or already equals the presented token's hash (never a row whose hash belongs to another token).
+        result = await pool.query(SR04_SESSION_SQL.replace("%MATCH%", "s.session_token=$1 AND (s.session_token_hash IS NULL OR s.session_token_hash=$2)"), [token, tokenHash]);
+      }
+      const sr04Row = result.rows[0];
+      if (sr04Row) {
+        const sid = sr04Row.sr04_session_id, needsHash = sr04Row.sr04_needs_hash;
+        delete sr04Row.sr04_session_id; delete sr04Row.sr04_needs_hash;
+        if (needsHash) await pool.query(`UPDATE user_sessions SET session_token_hash=$2 WHERE id=$1 AND session_token_hash IS NULL`, [sid, tokenHash]).catch(() => {});
+        Object.defineProperty(sr04Row, "__sr04SessionId", { value: sid, enumerable: false });
+      }
       // SR-01 DEP-010: the same rule as sign-in (accountStatusAllowsLogin + is_active). A session issued before an account was
       // suspended, blocked, deleted, deactivated or left without a status is refused on every request; nothing is cached, so a
       // status change takes effect on the next request. The SQL filter and this check are deliberately redundant (fail closed).
       if (!result.rows[0] || !sr01.accountMayAct(result.rows[0])) return null;
-      await pool.query(`UPDATE user_sessions SET last_seen_at=NOW() WHERE session_token=$1`,[token]).catch(()=>{});
+      await pool.query(`UPDATE user_sessions SET last_seen_at=NOW() WHERE id=$1`,[result.rows[0].__sr04SessionId]).catch(()=>{});
       return result.rows[0];
     }
 
@@ -33453,8 +33483,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await pool.query(`
           UPDATE user_sessions
           SET is_active = FALSE, revoked_at = NOW(), revoked_reason = 'LOGOUT'
-          WHERE session_token = $1 AND is_active = TRUE
-        `, [token]);
+          WHERE (session_token_hash = $2 OR (session_token_hash IS NULL AND session_token = $1)) AND is_active = TRUE
+        `, [token, sr04.hashSessionToken(token)]);
         // Idempotent: an already revoked token is also successfully signed out.
         return sendJSON(res, 200, { status: "success", message: "Signed out" });
       } catch (error) {
@@ -33489,10 +33519,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               revoked_reason = 'LOGOUT_ALL_OTHER_DEVICES'
             WHERE user_id = $1
               AND is_active = TRUE
-              AND ($2 = '' OR session_token <> $2)
+              AND ($2 = '' OR NOT (COALESCE(session_token_hash, '') = $3 OR (session_token_hash IS NULL AND COALESCE(session_token, '') = $2)))
             RETURNING id
           `,
-          [userId, keepSessionToken]
+          [userId, keepSessionToken, keepSessionToken ? sr04.hashSessionToken(keepSessionToken) : ""]
         );
 
         await logSecurityEvent({
@@ -33789,12 +33819,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return sendJSON(res, 200, GENERIC_OTP_PAYLOAD);
         }
 
-        const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
-        const codeHash = legacySha256Hex(`otp:${phone}:${code}`);
-        await pool.query(
-          `INSERT INTO auth_otp_codes (phone, code_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
-          [phone, codeHash]
-        );
+        // SR-04: one live code per phone (older live codes are superseded), HMAC under a server secret, 30-second cooldown.
+        const code = await sr04.issueOtp(pool, phone);
+        if (!code) return sendJSON(res, 200, GENERIC_OTP_PAYLOAD);
 
         // STAGE 2B SECURITY FIX (requirement #3): dev_otp used to ride along in this response's
         // JSON body outside production — reachable by anything that can call this customer API,
@@ -33803,7 +33830,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         // No SMS gateway is wired up in this environment, so for local development only, the
         // generated code is written to a server-side-only fixture file (never sent over HTTP)
         // that a developer or a test runner can read directly off disk.
-        if (process.env.NODE_ENV !== "production") {
+        if (sr04.devOtpLogEnabled()) { // SR-04: opt-in only (HOWDI_DEV_OTP_LOG=1), never in production
           try {
             const devOtpLogPath = path.join(__dirname, ".dev-otp-log.jsonl");
             fs.appendFileSync(devOtpLogPath, JSON.stringify({ phone, code, at: new Date().toISOString() }) + "\n");
@@ -33828,54 +33855,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return sendJSON(res, 400, { status: "error", message: "Enter the 6-digit code we sent you." });
         }
 
-        const codeHash = legacySha256Hex(`otp:${phone}:${code}`);
-
-        // STAGE 2B SECURITY FIX: the old flow was SELECT (attempts check) -> SELECT (code
-        // match) -> a separate UPDATE (consume) - three round trips with no locking between
-        // them, so two concurrent requests carrying the same correct code could both pass
-        // every check before either one flipped consumed_at, i.e. a double-verify race. This
-        // is now a single atomic UPDATE ... RETURNING: only a request whose code_hash matches
-        // AND finds the row still unconsumed, unexpired and under the attempt limit can ever
-        // set consumed_at, and only one concurrent request can win - Postgres row-level locking
-        // on the UPDATE ensures the second one's WHERE clause is evaluated after the first's
-        // write, so it matches zero rows instead of also succeeding.
-        const consumed = (await pool.query(
-          `UPDATE auth_otp_codes
-           SET consumed_at = NOW()
-           WHERE phone = $1
-             AND code_hash = $2
-             AND consumed_at IS NULL
-             AND expires_at > NOW()
-             AND attempts < max_attempts
-           RETURNING id`,
-          [phone, codeHash]
-        )).rows[0];
-
-        if (!consumed) {
-          // The atomic consume above didn't match - figure out which generic message applies.
-          // This lookup is read-only and only shapes the error response; it never re-opens the
-          // consume decision made above.
-          const row = (await pool.query(
-            `SELECT id, attempts, max_attempts FROM auth_otp_codes
-             WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
-             ORDER BY created_at DESC LIMIT 1`,
-            [phone]
-          )).rows[0];
-
-          if (!row) {
-            return sendJSON(res, 400, { status: "error", message: "That code has expired. Request a new one." });
-          }
-          if (row.attempts >= row.max_attempts) {
-            return sendJSON(res, 429, { status: "error", message: "Too many incorrect attempts. Request a new code." });
-          }
-
-          // A still-live row exists but the code didn't match it - record the attempt.
-          await pool.query(
-            `UPDATE auth_otp_codes SET attempts = attempts + 1 WHERE id = $1 AND consumed_at IS NULL`,
-            [row.id]
-          );
+        // SR-04: verification is throttled per phone and per client address independently of code generation (every
+        // request counts before the code is checked), serialised per phone, and charges a wrong guess to every live code.
+        const otpKeys = [{ scope: "otp_phone", key: `phone:${phone}` }, { scope: "otp_ip", key: sr02Address(req) }];
+        if (!(await sr02ThrottleGate(res, otpKeys))) return;
+        const otpResult = await sr04.verifyOtp(pool, phone, code, { legacyHash: legacySha256Hex(`otp:${phone}:${code}`) });
+        if (!otpResult.ok) {
+          if (otpResult.reason === "expired") return sendJSON(res, 400, { status: "error", message: "That code has expired. Request a new one." });
+          if (otpResult.reason === "locked") return sendJSON(res, 429, { status: "error", message: "Too many incorrect attempts. Request a new code." });
           return sendJSON(res, 401, { status: "error", message: "That code is incorrect." });
         }
+        await sr02ThrottleSuccess([otpKeys[0]]);
 
         const user = (await pool.query(
           `SELECT id, full_name, email, phone, account_type_id, account_status, role, is_active

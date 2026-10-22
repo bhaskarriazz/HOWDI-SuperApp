@@ -36,7 +36,7 @@ test('v166C resolves bearer sessions authoritatively and ignores forged req.user
     if (String(sql).includes('FROM user_sessions s')) return { rows: tokens.has(params[0]) ? [tokens.get(params[0])] : [] };
     return { rows: [] };
   } };
-  const context = { pool, sr01: require('../security-sr01.cjs') };
+  const context = { pool, sr01: require('../security-sr01.cjs'),sr04: require('../security-sr04.cjs') };
   vm.runInNewContext(`${session}\n${auth}`, context);
   const requireAuth = vm.runInNewContext('howdiRequireAuthV166C', context);
   for (const token of ['', 'invalid', 'expired', 'revoked']) {
@@ -176,7 +176,8 @@ test('core refund transitions lock records, enforce one-way states and cap reser
 test('static admin tokens do not satisfy product admin routes; privileged registration stays pending', () => {
   assert.match(source, /getAdminSessionFromRequest\(req\)/);
   assert.match(source, /HOWDI_CONNECT_REF_SECRET is required in production/);
-  assert.match(source, /if \(process\.env\.NODE_ENV !== \"production\"\)/);
+  // SR-04: the developer OTP file is gated more strictly (opt-in HOWDI_DEV_OTP_LOG=1 and never in production).
+  assert.match(source, /if \(sr04\.devOtpLogEnabled\(\)\)/);
   assert.doesNotMatch(between('function requiresAdminSessionForAppRouteR2', 'async function getVendorForUser'), /HOWDI_ADMIN_TOKEN|ADMIN_TOKEN/);
   const vendor = between('if(req.method==="POST" && pathname==="/api/vendor/auth/register"){', 'if(req.method==="POST" && pathname==="/api/vendor/auth/login"){');
   assert.match(vendor, /'PENDING'.*'SUBMITTED'/s);

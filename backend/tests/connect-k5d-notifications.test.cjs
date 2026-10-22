@@ -89,7 +89,7 @@ async function call(method,route,{token='session-A',body={},db=seed(),route_src=
   };
   const pool={query,connect:async()=>({query,release(){}})};
   const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=anonymous?{}:{authorization:'Bearer '+token};
-  const context={sr01:require('../security-sr01.cjs'),pool,req,res:{},url:new URL(route,'http://localhost'),pathname:route.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
+  const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,req,res:{},url:new URL(route,'http://localhost'),pathname:route.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
   const response=await vm.runInNewContext(helpers+'\n(async()=>{'+route_src+'})()',context);
   return {response,calls,db};
 }

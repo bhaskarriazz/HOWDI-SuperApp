@@ -45,7 +45,10 @@ async function mkUser(name,{id,phone,email}={}){
   if(id!==undefined){cols.unshift('id');vals.unshift(id);}
   const u=(await pool.query(`INSERT INTO users(${cols.join(',')}) VALUES(${vals.map((_,i)=>'$'+(i+1)).join(',')}) RETURNING id,email,phone`,vals)).rows[0];
   const token='tok-'+tag+'-'+crypto.randomBytes(6).toString('hex');
-  await pool.query(`INSERT INTO user_sessions(id,user_id,session_token,is_active,created_at,last_seen_at) VALUES(gen_random_uuid(),$1,$2,TRUE,NOW(),NOW())`,[u.id,token]);
+  // SR-04: store the token hash too when the column exists (the state the start-up backfill produces), so suites that
+  // fingerprint user_sessions do not see the Phase A lazy hash upgrade as a write. Older schemas: plaintext only.
+  try { await pool.query(`INSERT INTO user_sessions(id,user_id,session_token,session_token_hash,is_active,created_at,last_seen_at) VALUES(gen_random_uuid(),$1,$2,encode(sha256(convert_to($2,'UTF8')),'hex'),TRUE,NOW(),NOW())`,[u.id,token]); }
+  catch (e) { if (!/session_token_hash/.test(String(e.message))) throw e; await pool.query(`INSERT INTO user_sessions(id,user_id,session_token,is_active,created_at,last_seen_at) VALUES(gen_random_uuid(),$1,$2,TRUE,NOW(),NOW())`,[u.id,token]); }
   return {id:Number(u.id),howdi:hid,master:'MST-'+hid+'-'+tag,email:u.email,phone:u.phone,name,token};
 }
 // a Worker Portal account bound to a member; `id` pins works_workers.id

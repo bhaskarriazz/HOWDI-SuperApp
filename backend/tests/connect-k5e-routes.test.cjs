@@ -40,7 +40,7 @@ async function run(route_src,{method='GET',route,token='session-A',body={},viewe
   const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=token?{authorization:'Bearer '+token}:{};
   // The real Connect pipeline: guard rewrites the request, the body normaliser runs inside getBody.
   const context={pool,req,res:{},url,pathname:url.pathname,URL,Buffer,crypto:require('node:crypto'),process:{env:{HOWDI_CONNECT_REF_SECRET:'route-test-secret'}},
-    clean:x=>String(x??'').trim(),__last:null,sendJSON:(_r,status,data)=>(context.__last={status,data}),getVibeViewer:async()=>viewer,sr01:require('../security-sr01.cjs'),...(extra.context||{})};
+    clean:x=>String(x??'').trim(),__last:null,sendJSON:(_r,status,data)=>(context.__last={status,data}),getVibeViewer:async()=>viewer,sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),...(extra.context||{})};
   const prelude=`${helpers}
     const getBody=async(r)=>k5eNormaliseBody(r,JSON.parse(await new Promise(ok=>{let b='';r.on('data',c=>b+=c);r.on('end',()=>ok(b||'{}'));})));
     const __guard=async()=>{ if(await k5eConnectGuard(req,res,url)) return true; return false; };

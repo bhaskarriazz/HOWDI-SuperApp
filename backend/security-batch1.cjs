@@ -14,20 +14,19 @@ function adminSessionTokenFromRequest(req) {
   return String(req?.headers?.["x-howdi-admin-token"] || "").trim();
 }
 
+// SR-04: no default ("admin"/"admin") and no empty credentials in ANY environment. Missing or blank configuration means the
+// shared login is unavailable (503); NODE_ENV no longer changes the answer. Individual staff sign-in is unaffected.
 function checkAdminCredentials(username, password, env = process.env) {
   const configuredUsername = String(env.ADMIN_USERNAME || "").trim();
   const configuredPassword = String(env.ADMIN_PASSWORD || "");
-  const production = env.NODE_ENV === "production";
-  if (production && (!configuredUsername || !configuredPassword)) {
+  if (!configuredUsername || !configuredPassword.trim()) {
     return { configured: false, authenticated: false };
   }
-
-  const expectedUsername = configuredUsername || (production ? "" : "admin");
-  const expectedPassword = configuredPassword || (production ? "" : "admin");
   const actualUsername = String(username || "");
   const actualPassword = String(password || "");
-  const usernameOk = safeEqual(actualUsername, expectedUsername);
-  const passwordOk = safeEqual(actualPassword, expectedPassword);
+  if (!actualUsername || !actualPassword) return { configured: true, authenticated: false };
+  const usernameOk = safeEqual(actualUsername, configuredUsername);
+  const passwordOk = safeEqual(actualPassword, configuredPassword);
   return { configured: true, authenticated: usernameOk && passwordOk };
 }
 

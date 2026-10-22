@@ -25,7 +25,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   try{fs.unlinkSync(devOtpLogPath);}catch{}
   const server=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{
     cwd:path.join(__dirname,'../..'),
-    env:{...process.env,DATABASE_URL:PG,PORT:String(port),HOST:'127.0.0.1',NODE_ENV:process.env.STAGE2B_NODE_ENV||'development',HOWDI_CONNECT_REF_SECRET:process.env.HOWDI_CONNECT_REF_SECRET||'stage2b-pg-e2e-secret'},
+    env:{...process.env,DATABASE_URL:PG,PORT:String(port),HOST:'127.0.0.1',NODE_ENV:process.env.STAGE2B_NODE_ENV||'development',HOWDI_CONNECT_REF_SECRET:process.env.HOWDI_CONNECT_REF_SECRET||'stage2b-pg-e2e-secret',HOWDI_DEV_OTP_LOG:'1'/* SR-04: dev OTP file is opt-in */},
     stdio:['ignore','pipe','pipe']});
   let log='';server.stdout.on('data',d=>{log+=d;});server.stderr.on('data',d=>{log+=d;});
   let up=false;

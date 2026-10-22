@@ -60,7 +60,7 @@ async function run(method,path,body={},options={}){
  };
  const pool={query,connect:async()=>({query,release(){}})};
  const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
- const context={sr01:require('../security-sr01.cjs'),pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
  const response=await vm.runInNewContext(helpers+'\n(async()=>{'+dm+spaces+articles+engagement+follow+'})()',context);
  assert.ok(response,'Route must respond');return {...response,calls,db};
 }
@@ -175,7 +175,7 @@ async function runUsernameAction(routeSrc,method,path,options={}){
  req.method=method;req.headers={...(options.anonymous?{}:{authorization:'Bearer session-A'}),...(options.adminToken?{'x-howdi-admin-token':options.adminToken}:{})};
  const url=new URL('http://localhost'+path);
  const nodeCrypto=require('crypto');
- const context={sr01:require('../security-sr01.cjs'),
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   getBody:async(r)=>{let d='';for await(const c of r)d+=c;return JSON.parse(d||'{}');},
@@ -231,7 +231,7 @@ async function runProfileViewerTest(routeSrc,path,options={}){
  const req={method:'GET',headers:options.anonymous?{}:{authorization:'Bearer session-A'}};
  const url=new URL('http://localhost'+path);
  const profileCalls=[];
- const context={sr01:require('../security-sr01.cjs'),
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   sendJSON:(_res,status,data)=>({status,data}),
@@ -310,7 +310,7 @@ test('getVibeFeedRows excludes blocked creators via SQL predicate when a viewer 
  const calls=[];
  const query=async(sql,params=[])=>{sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});return {rows:[],rowCount:0};};
  const pool={query};
- const context={sr01:require('../security-sr01.cjs'),pool,console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,console:{error:()=>{}}};
  const src=`${vibeCursorDecodeSrc}\n${getVibeFeedRowsSrc}\ngetVibeFeedRows({mode:'for-you',viewerId:101,limit:10})`;
  await vm.runInNewContext(src,context);
  const feedCall=calls.find(c=>c.sql.startsWith('SELECT v.*'));
@@ -323,7 +323,7 @@ test('getVibeFeedRows guest browsing (no viewerId) does not apply the block pred
  const calls=[];
  const query=async(sql,params=[])=>{sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});return {rows:[],rowCount:0};};
  const pool={query};
- const context={sr01:require('../security-sr01.cjs'),pool,console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,console:{error:()=>{}}};
  const src=`${vibeCursorDecodeSrc}\n${getVibeFeedRowsSrc}\ngetVibeFeedRows({mode:'for-you',viewerId:null,limit:10})`;
  const result=await vm.runInNewContext(src,context);
  assert.ok(result.rows);
@@ -394,7 +394,7 @@ async function runK5B(routeSrc,method,path,options={}){
  const req=new Readable({read(){}});req.push(JSON.stringify(options.body||{}));req.push(null);
  req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
  const url=new URL('http://localhost'+path);
- const context={sr01:require('../security-sr01.cjs'),
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   sendJSON:(_res,status,data)=>({status,data}),
@@ -652,7 +652,7 @@ async function runPublicProfile(target,viewer,options={}){
   return {rows:[],rowCount:0};
  };
  const pool={query};
- const context={sr01:require('../security-sr01.cjs'),pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
  const src=`${k5eBlockSrc}\n${loadConnectPublicProfileResponseSrc}\nloadConnectPublicProfileResponse({},${target},${viewer})`;
  const response=await vm.runInNewContext(src,context);
  assert.ok(response,'Route must respond');
@@ -968,7 +968,7 @@ async function runK5CCall(routeSrc,method,path,options={}){
  const req=new Readable({read(){}});req.push(JSON.stringify(options.body||{}));req.push(null);
  req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
  const url=new URL('http://localhost'+path);
- const context={sr01:require('../security-sr01.cjs'),pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}}};
  const src=`${helpers}\n(async()=>{${routeSrc}})()`;
  const response=await vm.runInNewContext(src,context);
  assert.ok(response,'Route must respond');

@@ -13,7 +13,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const port=await freePort();const base=`http://127.0.0.1:${port}`;
   const env={...process.env,DATABASE_URL:PG,PORT:String(port),HOST:'127.0.0.1'};
   delete env.ADMIN_USERNAME;delete env.ADMIN_PASSWORD;
-  if(process.env.ADM_S0_NO_AUTH_CONFIG==='1'){env.NODE_ENV='production';}
+  if(process.env.ADM_S0_NO_AUTH_CONFIG==='1'){env.NODE_ENV='production';env.HOWDI_OTP_SECRET=require('node:crypto').randomBytes(32).toString('hex');/* SR-05 N-2: synthetic OTP secret so this variant still tests missing ADMIN credentials */}
   else{env.ADMIN_USERNAME='s0-synthetic-admin';env.ADMIN_PASSWORD='s0-synthetic-password-'+require('node:crypto').randomBytes(6).toString('hex');env.NODE_ENV='test';}
   const server=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),env,stdio:['ignore','pipe','pipe']});
   let log='';server.stdout.on('data',d=>{log+=d;});server.stderr.on('data',d=>{log+=d;});

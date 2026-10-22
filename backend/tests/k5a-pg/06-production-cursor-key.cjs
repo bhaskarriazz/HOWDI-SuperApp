@@ -1,6 +1,7 @@
 // K5A Phase 1 — HOWDI_HOME_CURSOR_KEY is required outside development: with NODE_ENV=production and no key the
 // For You feed fails closed (no predictable fallback key), while the rest of Connect Home keeps working.
 process.env.NODE_ENV = 'production';
+process.env.HOWDI_OTP_SECRET = require('node:crypto').randomBytes(32).toString('hex'); // SR-05 N-2: production needs a valid OTP secret (synthetic)
 process.env.HOWDI_HOME_CURSOR_KEY = '';
 const L = require('./lib.cjs');
 process.env.HOWDI_HOME_CURSOR_KEY = '';   // lib.cjs sets a suite key when none is present; remove it again for this suite

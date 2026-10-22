@@ -47,7 +47,8 @@ const BASE_ENV = (() => {
 async function boot(extra) {
   const port = await freePort();
   const env = { ...BASE_ENV, DATABASE_URL: LEGACY, PORT: String(port), HOST: '127.0.0.1', JWT_SECRET: `jwt-${rand()}`,
-    HOWDI_CONNECT_REF_SECRET: `ref-${rand()}`, HOWDI_HOME_CURSOR_KEY: `cur-${rand()}`, ...extra };
+    HOWDI_CONNECT_REF_SECRET: `ref-${rand()}`, HOWDI_HOME_CURSOR_KEY: `cur-${rand()}`,
+    HOWDI_OTP_SECRET: rand(32) /* SR-05 N-2: production-mode boots need a valid OTP secret (synthetic) */, ...extra };
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });

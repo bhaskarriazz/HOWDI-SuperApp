@@ -28,3 +28,18 @@ test('N-1 the vendor route only bounds an authentication password (it never sets
   assert.equal(sr05.plausibleLoginPassword('x'.repeat(1025)), false);
   assert.equal(sr05.plausibleLoginPassword(undefined), false);
 });
+
+test('N-2 production start-up refuses a missing or invalid HOWDI_OTP_SECRET; development does not', () => {
+  const good = require('node:crypto').randomBytes(32).toString('hex');
+  for (const v of [undefined, '', '   ', 'short', 'a'.repeat(64), 'abababababababababababababababab', '0123456789'.slice(0, 9).repeat(4)])
+    assert.equal(sr05.otpSecretStartupCheck({ NODE_ENV: 'production', HOWDI_OTP_SECRET: v }).ok, false, String(v));
+  assert.equal(sr05.otpSecretStartupCheck({ NODE_ENV: 'Production ', HOWDI_OTP_SECRET: undefined }).ok, false);
+  assert.equal(sr05.otpSecretStartupCheck({ NODE_ENV: 'production', HOWDI_OTP_SECRET: good }).ok, true);
+  assert.equal(sr05.otpSecretStartupCheck({ NODE_ENV: 'production', HOWDI_OTP_SECRET: '  ' + good + '  ' }).ok, true);
+  for (const e of [{}, { NODE_ENV: 'development' }, { NODE_ENV: 'test', HOWDI_OTP_SECRET: 'short' }]) assert.equal(sr05.otpSecretStartupCheck(e).ok, true);
+  const msg = sr05.otpSecretStartupCheck({ NODE_ENV: 'production', HOWDI_OTP_SECRET: 'not-long-enough-secret' }).message;
+  assert.match(msg, /invalid/); assert.ok(!msg.includes('not-long-enough-secret'), 'the message never echoes the value');
+  const sr04 = require('../security-sr04.cjs');
+  assert.equal(sr04.otpSecret({ HOWDI_OTP_SECRET: 'a'.repeat(64) }), null, 'SR-04 key selection uses the same validity rule');
+  assert.ok(sr04.otpSecret({ HOWDI_OTP_SECRET: good }));
+});

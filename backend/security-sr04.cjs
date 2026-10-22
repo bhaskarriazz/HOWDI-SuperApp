@@ -22,8 +22,9 @@ const OTP = Object.freeze({
 });
 
 function otpSecret(env = process.env) {
+  // SR-05 N-2: same validity rule as the production start-up check (32+ characters, 10+ distinct characters).
   const v = String(env.HOWDI_OTP_SECRET || '').trim();
-  return v.length >= 32 ? { key: v, configured: true } : null;
+  return v.length >= 32 && new Set(v).size >= 10 ? { key: v, configured: true } : null;
 }
 // Without a configured secret a random per-process key is used: codes simply stop verifying after a restart (fail closed).
 const EPHEMERAL_OTP_KEY = crypto.randomBytes(32).toString('hex');

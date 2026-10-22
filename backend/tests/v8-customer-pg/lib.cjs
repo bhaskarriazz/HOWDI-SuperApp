@@ -8,6 +8,8 @@ const PREVIEW_ENV = ['HOWDI_V8_CUSTOMER_PREVIEW', 'HOWDI_PREVIEW_SANDBOX', 'NODE
 async function startWith(vars) {
   for (const k of PREVIEW_ENV) delete process.env[k];
   Object.assign(process.env, vars);
+  // SR-05 N-2: production-mode starts need a valid OTP secret (synthetic, per test process); development ignores it.
+  if (!process.env.HOWDI_OTP_SECRET) process.env.HOWDI_OTP_SECRET = require('node:crypto').randomBytes(32).toString('hex');
   return L.start();
 }
 

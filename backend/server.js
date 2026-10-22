@@ -68,6 +68,11 @@
     const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
     const sr04 = require("./security-sr04.cjs"); // SR-04 P0 remediation (OTP verification, hashed customer session tokens)
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
+    {
+      // SR-05 N-2: in production a missing or invalid HOWDI_OTP_SECRET stops the server before it serves anything (fail closed).
+      const otpCheck = sr05.otpSecretStartupCheck(process.env);
+      if (!otpCheck.ok) { console.error("❌ SR-05: " + otpCheck.message); process.exit(1); }
+    }
     // SR-03 F-3/F-4: X-Forwarded-For is honoured only when the immediate peer is in HOWDI_TRUSTED_PROXIES (CIDR list; empty = none).
     const SR03_TRUST = sr03.parseTrustedProxies(process.env.HOWDI_TRUSTED_PROXIES || "");
     let sr02ThrottleInst = null;

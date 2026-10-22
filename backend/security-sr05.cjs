@@ -58,3 +58,18 @@ const AUTH_PASSWORD_MAX = 1024;
 function plausibleLoginPassword(password) { return typeof password === 'string' && password.length > 0 && password.length <= AUTH_PASSWORD_MAX; }
 
 module.exports = { PASSWORD_POLICY, WEAK_PASSWORD, checkNewPassword, plausibleLoginPassword, AUTH_PASSWORD_MAX };
+
+// N-2  HOWDI_OTP_SECRET at start-up. Valid = at least 32 characters (after trimming) with at least 10 distinct characters
+//      (rejects blanks, placeholders and repeated characters). In production a missing or invalid secret stops the server
+//      before it serves anything (fail closed). Elsewhere the SR-04 per-process key and the start-up warning still apply.
+function otpSecretValid(value) { const v = String(value || '').trim(); return v.length >= 32 && new Set(v).size >= 10; }
+function otpSecretStartupCheck(env = process.env) {
+  const production = String(env.NODE_ENV || '').trim().toLowerCase() === 'production';
+  const raw = env.HOWDI_OTP_SECRET;
+  if (otpSecretValid(raw)) return { ok: true, production, state: 'valid' };
+  const state = raw === undefined || String(raw).trim() === '' ? 'missing' : 'invalid';
+  if (!production) return { ok: true, production, state };
+  return { ok: false, production, state, message: `HOWDI_OTP_SECRET is ${state} (production requires at least 32 characters with at least 10 distinct characters, the same value on every instance). The server will not start.` };
+}
+module.exports.otpSecretValid = otpSecretValid;
+module.exports.otpSecretStartupCheck = otpSecretStartupCheck;

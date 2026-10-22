@@ -20,13 +20,13 @@ test('shared admin: no admin/admin or empty-password fallback in any environment
 });
 
 test('OTP hash is keyed, purpose- and phone-bound, and not the legacy unsalted SHA-256', () => {
-  const env = { HOWDI_OTP_SECRET: 'k'.repeat(40) };
+  const env = { HOWDI_OTP_SECRET: crypto.randomBytes(32).toString('hex') }; // SR-05 N-2: a valid secret (32+ chars, 10+ distinct)
   const h = sr04.otpHash('9876543210', '123456', 'login', env);
   assert.match(h, /^h2:[0-9a-f]{64}$/);
   assert.notEqual(h, crypto.createHash('sha256').update('otp:9876543210:123456').digest('hex'));
   assert.notEqual(h, sr04.otpHash('9876543210', '123456', 'recovery', env));
   assert.notEqual(h, sr04.otpHash('9876543211', '123456', 'login', env));
-  assert.notEqual(h, sr04.otpHash('9876543210', '123456', 'login', { HOWDI_OTP_SECRET: 'z'.repeat(40) }));
+  assert.notEqual(h, sr04.otpHash('9876543210', '123456', 'login', { HOWDI_OTP_SECRET: crypto.randomBytes(32).toString('hex') }));
   assert.equal(sr04.otpSecret({ HOWDI_OTP_SECRET: 'short' }), null);
 });
 

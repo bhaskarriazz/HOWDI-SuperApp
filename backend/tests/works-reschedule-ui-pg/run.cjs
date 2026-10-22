@@ -122,12 +122,15 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         await pool.query(`INSERT INTO howdi_v8_works_private(work_order_id,address) VALUES($1,'3 Test Lane')`,[wo3]);await pool.query(`INSERT INTO howdi_v8_works_consents(work_order_id,status,fields) VALUES($1,'GIVEN','["address"]'::jsonb)`,[wo3]);
         const code3=(await api('GET','/api/v8/works/bookings?tab=active',C3.tok)).json.items[0].public_key;
         await api('POST',`/api/v8/works/bookings/${code3}/reschedule`,C3.tok,{starts_at:istSlot(7,14),reason:'Rain forecast'});
-        const p3=await open(W,Wu);await p3.page.evaluate(()=>{window.location.hash='';});await p3.page.locator('[data-howdi-bell]').first().click();await on(p3.page,'G04').waitFor({state:'attached',timeout:15000}).catch(()=>{});await p3.page.waitForTimeout(600);
+        const p3=await open(W,Wu);await p3.page.waitForTimeout(2500);const b0=Number(((await p3.page.locator('[data-howdi-bell] em').first().textContent({timeout:3000}).catch(()=>'0'))||'0').trim()||0);await p3.page.evaluate(()=>{window.location.hash='';});await p3.page.locator('[data-howdi-bell]').first().click();await on(p3.page,'G04').waitFor({state:'attached',timeout:15000}).catch(()=>{});await p3.page.waitForTimeout(600);
         await p3.page.waitForFunction(()=>/Reschedule request/.test(document.body.innerText),null,{timeout:15000}).catch(async()=>{console.log('G04TEXT',(await txt(p3.page)).slice(0,500));});
         t(tag+'notification centre lists the worker’s Reschedule request notice',/Reschedule request/.test(await txt(p3.page)));
         await p3.page.getByText('Reschedule request').first().click();await on(p3.page,'W11').waitFor({state:'attached',timeout:10000}).catch(()=>{});
         await p3.page.waitForFunction(()=>/asked to move this job/.test(document.body.innerText),null,{timeout:15000}).catch(async()=>{console.log('W11NTEXT',JSON.stringify(await p3.page.evaluate(()=>[...document.querySelectorAll('[data-zen-area]')].map((e)=>e.dataset.zenArea+':'+e.dataset.zenScreen))));});
         tt=await txt(p3.page);t(tag+'tapping the notice opens that booking’s job card with the pending reschedule card',/asked to move this job/.test(tt)&&/Rain forecast/.test(tt)&&/Accept new time/.test(tt),tt.slice(0,300));
+        { const bell=async()=>Number(((await p3.page.locator('[data-howdi-bell] em').first().textContent({timeout:3000}).catch(()=>'0'))||'0').trim()||0);
+          t(tag+'header bell counts the unread Works notice before it is opened',b0>=1,b0);
+          await p3.page.reload();await p3.page.waitForTimeout(2500);const b1=await bell();t(tag+'after opening it, a reload shows a lower bell count',b1<b0,[b0,b1]); }
         t(tag+'notice is marked read after opening',(await api('GET','/api/v8/works/notifications',Wu.tok)).json.notifications.find((x)=>x.booking===code3&&x.kind==='works_reschedule').unread===false);
         await api('POST',`/api/v8/works/bookings/${code3}/reschedule/cancel`,C3.tok,{});
         await p3.page.evaluate(()=>{window.location.hash='';});await p3.page.locator('[data-howdi-bell]').first().click();await on(p3.page,'G04').waitFor({state:'attached',timeout:15000}).catch(()=>{});await p3.page.waitForTimeout(600);await p3.page.waitForFunction(()=>/Reschedule request/.test(document.body.innerText),null,{timeout:15000}).catch(()=>{});

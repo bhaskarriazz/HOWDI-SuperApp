@@ -13126,14 +13126,15 @@ const removeNotification = async (notificationId) => {
     if(!currentUser){setHowdiNcItems([]);setHowdiNcLoaded(false);return;}
     setHowdiNcLoading(true);setHowdiNcError("");
     const get=async(path,pick)=>{const r=await fetch(`${SHOP_API_BASE}${path}`,{cache:"no-store",headers:customerSessionHeaders()});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"unavailable");return pick(d);};
-    const [general,orders,works,connect]=await Promise.allSettled([
+    const [general,orders,works,connect,v8works]=await Promise.allSettled([
       get("/api/notifications/me",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
       get("/api/communications/user/me",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
       get("/api/works/customer/notifications",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
       get("/api/connect/notifications?limit=50",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
+      get("/api/v8/works/notifications",(d)=>Array.isArray(d.notifications)?d.notifications:[]), // sandbox-only API: unavailable (404) in normal mode → silently empty, never counted as a load failure
     ]);
     const ok=(x)=>x.status==="fulfilled"?x.value:[];
-    setHowdiNcItems(normalizeHowdiNotifications({general:ok(general),orders:ok(orders),works:ok(works),connect:ok(connect)}));
+    setHowdiNcItems(normalizeHowdiNotifications({general:ok(general),orders:ok(orders),works:ok(works),connect:ok(connect),v8works:ok(v8works)}));
     const failed=[general,orders,works,connect].filter((x)=>x.status==="rejected").length;
     setHowdiNcError(failed===4?"Couldn’t load notifications.":failed?"Some notifications couldn’t load.":"");
     setHowdiNcLoaded(true);setHowdiNcLoading(false);

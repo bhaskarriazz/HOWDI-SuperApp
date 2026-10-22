@@ -21,7 +21,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   await new Promise((r)=>web.listen(0,'127.0.0.1',r));const WEB='http://127.0.0.1:'+web.address().port;
   const {chromium}=await import(PLAY);const browser=await chromium.launch({args:['--no-sandbox']});
   const REAL=/^\/api\/v8\/me\/active-/;
-  async function open(width,U){const cx=await browser.newContext({viewport:{width,height:900}});const page=await cx.newPage();const errs=[];page.on('pageerror',(e)=>errs.push(e.message));
+  async function open(width,U,pre){const cx=await browser.newContext({viewport:{width,height:900}});const page=await cx.newPage();const errs=[];page.on('pageerror',(e)=>errs.push(e.message));
     await page.addInitScript(([u,tok])=>{try{localStorage.setItem('howdiIntroSeen','1');if(!sessionStorage.getItem('s')){localStorage.setItem('howdiUser',JSON.stringify(u));localStorage.setItem('howdiSessionToken',tok);sessionStorage.setItem('s','1');}}catch{}},[{full_name:U.name,public_username:'u'+U.id,id:U.id},U.tok]);
     await page.route(/fonts\.googleapis|fonts\.gstatic/,(r)=>r.abort());
     await page.route(/^http:\/\/localhost:5000\//,async(route)=>{const rq=route.request();const u=new URL(rq.url());
@@ -30,6 +30,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       const h={'access-control-allow-origin':'*','content-type':'application/json'};
       if(u.pathname==='/api/profile/me')return route.fulfill({status:200,headers:h,body:JSON.stringify({status:'success',user:{full_name:U.name,id:U.id},profile:{}})});
       return route.fulfill({status:404,headers:h,body:'{"status":"error","message":"not mocked"}'});});
+    if(pre)await pre(page);
     await page.goto(WEB+'/');await page.waitForFunction(()=>document.body&&document.body.innerText.length>20,null,{timeout:30000});return {cx,page,errs};}
   const on=(page,id)=>page.locator(`[data-testid="${id}"]:has(> *:visible)`).first();
   const deepOld=async(page,h,id='W04')=>{await page.evaluate(()=>{window.location.hash='';});await page.waitForTimeout(200);await page.evaluate((x)=>{window.location.hash=x;},h);await on(page,id).waitFor({state:'attached',timeout:15000}).catch(()=>{});await page.waitForTimeout(800);};
@@ -50,12 +51,17 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       t(tag+'reopening the same day does not add a second day',/1 of 7/.test(tt)&&(await pool.query(`SELECT COUNT(*)::int c FROM howdi_active_days WHERE user_id=$1`,[U.id])).rows[0].c===1);
       t(tag+'no page errors',p.errs.length===0,p.errs.slice(0,2));await p.cx.close();
       // service unavailable → honest on-device fallback
-      const U2=await mk('Week Offline'+W);const p2=await open(W,U2);await p2.page.route(/^http:\/\/localhost:5000\/api\/v8\/me\/active-/,(r)=>r.fulfill({status:503,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:'{"status":"error","code":"ACTIVE_DAYS_UNAVAILABLE"}'}));
+      const U2=await mk('Week Offline'+W);const p2=await open(W,U2,(pg)=>pg.route(/^http:\/\/localhost:5000\/api\/v8\/me\/active-/,(r)=>r.fulfill({status:503,headers:{'access-control-allow-origin':'*','content-type':'application/json'},body:'{"status":"error","code":"ACTIVE_DAYS_UNAVAILABLE"}'})));
       await deep(p2.page);tt=await txt(p2.page);
       t(tag+'unavailable service: falls back to the on-device count and says so',/on this device/.test(tt)&&/1 of 7/.test(tt)&&!/saved to your account/.test(tt),tt.slice(0,200));
       t(tag+'unavailable service: no record created for this person',(await pool.query(`SELECT COUNT(*)::int c FROM howdi_active_days WHERE user_id=$1`,[U2.id])).rows[0].c===0);
       t(tag+'fallback fits the screen',await noScroll(p2.page));await p2.cx.close();
     }
+    // app start: opening HOWDI (never visiting X26) records today once, silently
+    { const U=await mk('Home Only');const p=await open(1280,U);await p.page.waitForTimeout(3000);
+      t('app start records today for a signed-in person without opening X26',(await pool.query(`SELECT to_char(day,'YYYY-MM-DD') d FROM howdi_active_days WHERE user_id=$1`,[U.id])).rows.map((r)=>r.d).join()===today);
+      await p.page.reload();await p.page.waitForTimeout(2500);t('reloading the same day adds nothing',(await pool.query(`SELECT COUNT(*)::int c FROM howdi_active_days WHERE user_id=$1`,[U.id])).rows[0].c===1);
+      t('app start shows no error or banner',p.errs.length===0&&!/active-day|unavailable/i.test(await txt(p.page)),p.errs.slice(0,2));await p.cx.close(); }
     // signed out: no call is made, device copy only
     { const cx=await browser.newContext({viewport:{width:390,height:900}});const page=await cx.newPage();let hits=0;page.on('request',(q)=>{if(/\/api\/v8\/me\/active-/.test(q.url()))hits++;});
       await page.addInitScript(()=>{try{localStorage.setItem('howdiIntroSeen','1');}catch{}});await page.route(/fonts\.googleapis|fonts\.gstatic/,(r)=>r.abort());

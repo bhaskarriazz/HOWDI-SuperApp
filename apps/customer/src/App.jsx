@@ -13140,6 +13140,13 @@ const removeNotification = async (notificationId) => {
     setHowdiNcLoaded(true);setHowdiNcLoading(false);
   };
   useEffect(()=>{if(currentUser)loadHowdiNotifications();else{setHowdiNcItems([]);setHowdiNcLoaded(false);}},[currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  // X26 "Your week": tell the server a signed-in person opened HOWDI today (approved minimal contract). The server decides the day (IST) and
+  // ignores the body; one fire-and-forget call per tab per local day, silent on any failure (feature off / offline → X26 keeps its on-device count).
+  useEffect(()=>{
+    if(!currentUser)return undefined;
+    const send=()=>{try{const k=`howdiActiveDay:${new Date().toDateString()}`;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");fetch(`${SHOP_API_BASE}/api/v8/me/active-day`,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",...customerSessionHeaders()},body:"{}"}).catch(()=>{});}catch{}};
+    send();const onVis=()=>{if(document.visibilityState==="visible")send();};document.addEventListener("visibilitychange",onVis);return()=>document.removeEventListener("visibilitychange",onVis);
+  },[currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
   const howdiNcPersistRead=async(item)=>{
     const h={method:"POST",headers:customerSessionHeaders()};const id=encodeURIComponent(item.sourceId);
     try{

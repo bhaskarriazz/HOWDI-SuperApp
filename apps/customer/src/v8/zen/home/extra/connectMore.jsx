@@ -126,6 +126,7 @@ for (const [grp, list] of Object.entries(G)) for (const [id, t] of list) if (!SC
 export function CNX00({ back, go }) {
   return <Page id="CNX00" bare><Head title="More Connect screens" onBack={back} pill={<ZPill>Proposal</ZPill>} />
     <ZNote kind="info"><span>New Zen V2 proposals, awaiting final visual acceptance. Follow management is live; the rest say plainly that they aren't available yet.</span></ZNote>
+    <ZList><ZRow icon={ZI.doc} title="More screens" sub="Welcome, system states, Spark assistants, Shop, Teach, Move" chev onClick={() => go("CNX01")} /></ZList>
     {Object.entries(G).map(([grp, list]) => <ZSection key={grp} title={TITLE[grp]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.users} title={t} sub={id === "CON011" ? "Live" : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
   </Page>;
 }

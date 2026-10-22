@@ -135,7 +135,7 @@ async function addMembership(db, ctx, { userId, role }) {
     if (!b) throw new OrgError(400, 'INVALID_ROLE', 'Choose a role that exists for this organisation.');
     const r = await q.query(
       `INSERT INTO howdi_org.howdi_org_memberships (tenant_id, user_id, bundle_id, status, invited_by_user_id)
-       VALUES ($1, $2, $3, 'invited', $4) ON CONFLICT (tenant_id, user_id, bundle_id) DO NOTHING RETURNING id`,
+       VALUES ($1, $2, $3, 'invited', $4) ON CONFLICT (tenant_id, user_id, bundle_id) DO UPDATE SET status = 'invited', ended_at = NULL WHERE howdi_org.howdi_org_memberships.status = 'ended' RETURNING id`,
       [ctx.tenantId, String(userId), b.id, ctx.userId]);
     if (!r.rows[0]) throw new OrgError(409, 'ALREADY_MEMBER', 'This person already has this role here.');
     await appendAudit(q, { tenantId: ctx.tenantId, actorKind: 'member', actorUserId: ctx.userId, action: 'membership.invited',

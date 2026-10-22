@@ -86,11 +86,11 @@ async function setHomework(db, ctx, input) {
     await needsSection(q, ctx, section.id);
     const subject = await S.resolveSubject(q, ctx, year, input.subject);
     const r = (await q.query(
-      `INSERT INTO howdi_org.howdi_school_homework (tenant_id, section_id, subject_id, title, details, due_on, created_by_user_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, title, due_on`,
-      [ctx.tenantId, section.id, subject.id, title, details, dueOn, ctx.userId])).rows[0];
+      `INSERT INTO howdi_org.howdi_school_homework (tenant_id, section_id, subject_id, title, details, due_on, created_by_user_id, public_code)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, title, due_on, public_code`,
+      [ctx.tenantId, section.id, subject.id, title, details, dueOn, ctx.userId, C.newCode(C.PREFIX.homework)])).rows[0];
     await S.audit(q, ctx, 'school.homework_set', 'section', `${year.name}/${cls.label}/${section.name}/${subject.code}`, { due_on: dueOn });
-    return { year: year.name, class: cls.label, section: section.name, subject: subject.code, title: r.title, due_on: S.iso(r.due_on) };
+    return { code: r.public_code, year: year.name, class: cls.label, section: section.name, subject: subject.code, title: r.title, due_on: S.iso(r.due_on) };
   });
 }
 
@@ -103,14 +103,15 @@ async function listHomework(db, ctx, input) {
   });
 }
 
-async function homeworkRows(q, ctx, sectionId, from) {
+async function homeworkRows(q, ctx, sectionId, from, studentId) {
   const since = from ? C.date(from, { field: 'the start date' }) : today();
   return (await q.query(
-    `SELECT h.title, h.details, h.due_on, s.code AS subject, s.name AS subject_name
+    `SELECT h.public_code, h.title, h.details, h.due_on, s.code AS subject, s.name AS subject_name,
+            (SELECT x.status FROM howdi_org.howdi_school_homework_submissions x WHERE x.homework_id = h.id AND x.student_id = $4::bigint) AS submission
      FROM howdi_org.howdi_school_homework h JOIN howdi_org.howdi_school_subjects s ON s.id = h.subject_id
      WHERE h.tenant_id = $1 AND h.section_id = $2 AND h.due_on >= $3::date
-     ORDER BY h.due_on, s.code LIMIT 100`, [ctx.tenantId, sectionId, since])).rows
-    .map((r) => ({ title: r.title, details: r.details, due_on: S.iso(r.due_on), subject: r.subject, subject_name: r.subject_name }));
+     ORDER BY h.due_on, s.code LIMIT 100`, [ctx.tenantId, sectionId, since, studentId || null])).rows
+    .map((r) => ({ code: r.public_code, title: r.title, details: r.details, due_on: S.iso(r.due_on), subject: r.subject, subject_name: r.subject_name, ...(studentId ? { submission: r.submission } : {}) }));
 }
 
 // ---------------------------------------------------------------- notices
@@ -415,7 +416,7 @@ async function dayFor(q, ctx, { studentId, sectionId, onDate, scopes }) {
     out.attendance = { today: a.map((r) => ({ period: r.period, status: r.status })),
       month: { marked: month.marked, present: month.present, percent: month.marked ? Math.round((month.present / month.marked) * 100) : null } };
   }
-  if (sectionId && allow('homework')) out.homework = await homeworkRows(q, ctx, sectionId, onDate);
+  if (sectionId && allow('homework')) out.homework = await homeworkRows(q, ctx, sectionId, onDate, studentId);
   if (allow('marks')) {
     out.results = (await q.query(
       `SELECT DISTINCT ON (a.id) a.name, a.max_marks, a.published_at, s.code AS subject, m.score
@@ -479,6 +480,7 @@ const human = (state) => ({ draft: 'still being entered', submitted: 'waiting fo
   hod_approved: 'waiting for approval', principal_approved: 'approved and waiting to be published', published: 'published' }[state] || state);
 
 module.exports = {
+  homeworkRows, needsSection,
   markAttendance, sectionAttendance, setHomework, listHomework, createNotice, listNotices,
   createAssessment, enterMarks, submitMarks, reviewMarks, approveMarks, publishMarks, listAssessments, assessmentMarks,
   issueFee, recordFee, listFees, studentToday, childView, COLLECTION_NOTE,

@@ -56,6 +56,13 @@ export function school(ctx, space) {
     markAttendance: (body) => call("/attendance", { method: "POST", body }),
     homework: (o) => call(`/homework${q(o)}`),
     setHomework: (body) => call("/homework", { method: "POST", body }),
+    submitHomework: (code, body) => call(`/homework/${encodeURIComponent(code)}/submit`, { method: "POST", body }),
+    submissions: (code) => call(`/homework/${encodeURIComponent(code)}/submissions`),
+    reviewHomework: (code, body) => call(`/homework/${encodeURIComponent(code)}/review`, { method: "POST", body }),
+    reportCard: (student) => call(`/report-card${q({ student })}`),
+    myReportCard: () => call("/me/report-card"),
+    childReportCard: (code) => call(`/me/children/${encodeURIComponent(code)}/report-card`),
+    report: (kind, o) => call(`/reports/${kind}${q(o)}`),
     notices: (status) => call(`/notices${q({ status })}`),
     createNotice: (body) => call("/notices", { method: "POST", body }),
 

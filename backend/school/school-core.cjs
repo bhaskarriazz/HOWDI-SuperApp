@@ -12,7 +12,7 @@ const { OrgError } = require('../org/org-db.cjs');
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const b32 = (n) => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i += 1) s += B32[b[i] % 32]; return s; };
 
-const PREFIX = { guardianLink: 'GRD', invite: 'INV', importJob: 'IMP', assessment: 'ASM', fee: 'FEE' };
+const PREFIX = { guardianLink: 'GRD', invite: 'INV', importJob: 'IMP', assessment: 'ASM', fee: 'FEE', homework: 'HW' };
 const newCode = (prefix) => `${prefix}-${b32(6)}`;
 const codeRe = (prefix) => new RegExp(`^${prefix}-[A-Z2-7]{6}$`);
 const isCode = (prefix, v) => typeof v === 'string' && codeRe(prefix).test(v);

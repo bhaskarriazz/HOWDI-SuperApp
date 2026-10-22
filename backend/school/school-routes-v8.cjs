@@ -18,6 +18,7 @@ const S = require('./school-structure.cjs');
 const P = require('./school-people.cjs');
 const A = require('./school-academics.cjs');
 const AD = require('./school-admissions.cjs');
+const R = require('./school-reports.cjs');
 
 const BASE = '/api/v8/school';
 
@@ -67,6 +68,15 @@ function createSchoolV8(deps) {
       year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section'),
       from: url.searchParams.get('from') })],
 
+    ['POST', '/homework/:code/submit', true, (ctx, b, url, p) => R.submitHomework(db, ctx, p.code, b)],
+    ['GET', '/homework/:code/submissions', true, (ctx, b, url, p) => R.listSubmissions(db, ctx, p.code)],
+    ['POST', '/homework/:code/review', true, (ctx, b, url, p) => R.reviewSubmission(db, ctx, p.code, b)],
+    ['GET', '/report-card', true, (ctx, b, url) => R.reportCard(db, ctx, { student: url.searchParams.get('student') })],
+    ['GET', '/me/report-card', true, (ctx) => R.myReportCard(db, ctx)],
+    ['GET', '/me/children/:code/report-card', true, (ctx, b, url, p) => R.childReportCard(db, ctx, p.code)],
+    ['GET', '/reports/attendance', true, (ctx, b, url) => R.attendanceReport(db, ctx, { from: url.searchParams.get('from'), to: url.searchParams.get('to') })],
+    ['GET', '/reports/marks', true, (ctx) => R.marksReport(db, ctx)],
+    ['GET', '/reports/fees', true, (ctx) => R.feesReport(db, ctx)],
     ['POST', '/notices', true, (ctx, b) => A.createNotice(db, ctx, b)],
     ['GET', '/notices', true, (ctx, b, url) => A.listNotices(db, ctx, { status: url.searchParams.get('status') })],
 

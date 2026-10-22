@@ -118,17 +118,63 @@ function Homework({ api }) {
   if (!flat.length) return <ZCard><p>Set up a class and section first (Class and section setup).</p></ZCard>;
   return <>
     <ZChips items={flat} value={cur} onChange={setPick} scroll />
-    <Rows st={hw}>{(d) => d.homework?.length ? <ZList>{d.homework.map((h, i) => <ZRow key={i} icon={ZI.book} title={h.title} sub={`${h.subject_name || h.subject} · due ${D(h.due_on)}`} />)}</ZList> : <ZCard><p>No homework set for this section.</p></ZCard>}</Rows>
+    <Rows st={hw}>{(d) => d.homework?.length ? <ZList>{d.homework.map((h, i) => <ZRow key={i} icon={ZI.book} title={h.title} sub={`${h.code ? h.code + " · " : ""}${h.subject_name || h.subject} · due ${D(h.due_on)}`} />)}</ZList> : <ZCard><p>No homework set for this section.</p></ZCard>}</Rows>
+    <HWCODE api={api} />
     <Make title={`Set homework for ${klass} ${section}`} ok="Homework set." done={hw.reload} send={(v) => api.setHomework({ class: klass, section, subject: v.subject.trim(), title: v.title.trim(), details: (v.details || "").trim(), due_on: v.due_on })}
       fields={[{ k: "subject", label: `Subject code${sb.data?.subjects?.length ? ` (${sb.data.subjects.map((x) => x.code).join(", ")})` : ""}`, max: 16 }, { k: "title", label: "Title", max: 120 }, { k: "details", label: "Details (optional)", opt: true, max: 2000 }, { k: "due_on", label: "Due on", type: "date" }]} />
   </>;
 }
+function Submissions({ api, code }) {
+  const st = useAsk(() => api.submissions(code), [api, code]); const [msg, setMsg] = useState(null);
+  const rv = async (adm, decision, feedback) => { setMsg(null); try { await api.reviewHomework(code, { student: adm, decision, feedback }); st.reload?.(); setMsg({ ok: true, t: "Saved." }); } catch (e) { setMsg({ ok: false, t: reason(e) }); } };
+  return <Rows st={st}>{(d) => <><ZCard><p>{d.title} · {d.submitted} of {d.students} submitted</p></ZCard>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}
+    <ZList>{(d.rows || d.submissions || []).map((r, i) => <ZRow key={i} icon={ZI.book} title={r.name || r.admission_no} sub={`${r.status ? human(r.status) : "Not submitted"}${r.late ? " · late" : ""}`}
+      right={r.status === "submitted" ? <span><button type="button" className="zk-link" onClick={() => rv(r.admission_no, "reviewed")}>Mark reviewed</button><button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={() => { const f = window.prompt("What should the student fix?"); if (f) rv(r.admission_no, "returned", f); }}>Return</button></span> : null} />)}</ZList></>}</Rows>;
+}
+const HWCODE = ({ api }) => { const [c, setC] = useState(""); const [go, setGo] = useState(null); return <><ZCard><form onSubmit={(e) => { e.preventDefault(); setGo(c.trim().toUpperCase()); }} style={{ display: "grid", gap: 8 }}><ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} /></ZField><ZBtn type="submit" disabled={!c.trim()}>See submissions</ZBtn></form></ZCard>{go && <Submissions api={api} code={go} />}</>; };
 export const EDU016 = (p) => <Screen id="EDU016" title="Homework and assignments" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Homework api={api} />}</Screen>;
 
 export const INS007 = (p) => <Live id="INS007" title="Student records" ctx={p.ctx} back={p.back} go={p.go} call={(a) => a.students()} none="No students have been added yet."
   render={(d) => d.students?.length ? <><ZNote kind="shield" icon={ZI.info}>Only admission number, name, class and status are shown. Contact details and guardian information stay in each student's record.</ZNote><ZList>{d.students.map((x) => <ZRow key={x.admission_no} icon={ZI.users} title={x.name} sub={`${x.admission_no} · ${x.class || "No class"}${x.section ? ` ${x.section}` : ""}`} right={<ZPill>{human(x.status)}</ZPill>} />)}</ZList>{d.next_cursor && <ZNote kind="info" icon={ZI.info}>Showing the first page of students.</ZNote>}</> : null} />;
 
-const REAL = { EDU004, EDU006, EDU005, EDU016, INS007 };
+// Generic, honest viewers for report data: shows exactly what the server computed.
+const label = (k) => human(k);
+function Data({ d }) {
+  if (d == null) return null;
+  const scalars = Object.entries(d).filter(([, v]) => v == null || typeof v !== "object");
+  const lists = Object.entries(d).filter(([, v]) => Array.isArray(v));
+  const objs = Object.entries(d).filter(([, v]) => v && typeof v === "object" && !Array.isArray(v));
+  const line = (o) => Object.entries(o).filter(([, v]) => v == null || typeof v !== "object").map(([k, v]) => `${label(k)}: ${v ?? "—"}`).join(" · ");
+  return <>{scalars.length > 0 && <ZCard>{scalars.map(([k, v]) => <p key={k}>{label(k)}: {String(v ?? "—")}</p>)}</ZCard>}
+    {objs.map(([k, v]) => <ZSection key={k} title={label(k)}><ZCard>{Object.entries(v).map(([a, b]) => <p key={a}>{label(a)}: {typeof b === "object" ? JSON.stringify(b) : String(b)}</p>)}</ZCard></ZSection>)}
+    {lists.map(([k, v]) => <ZSection key={k} title={label(k)}>{v.length ? <ZList>{v.map((r, i) => <ZRow key={i} icon={ZI.doc} title={typeof r === "object" ? (r.name || r.subject || r.admission_no || r.section || r.term || `#${i + 1}`) : String(r)} sub={typeof r === "object" ? line(r) : ""} />)}</ZList> : <ZCard><p>Nothing recorded yet.</p></ZCard>}</ZSection>)}</>;
+}
+function ReportCard({ api }) {
+  const [adm, setAdm] = useState(""); const [q, setQ] = useState(null); const [kids, setKids] = useState(null);
+  const mine = useAsk(() => api.myReportCard(), [api]); const ch = useAsk(() => api.myChildren(), [api]);
+  const staff = useAsk(() => api.reportCard(q), [api, q], { enabled: Boolean(q) });
+  return <>
+    {!mine.err && !mine.loading && mine.data && <ZSection title="Your report card"><Data d={mine.data} /></ZSection>}
+    {ch.data?.children?.length > 0 && <ZSection title="Your children">{ch.data.children.map((c) => <ZRow key={c.code} icon={ZI.users} title={c.name || c.code} chev onClick={() => setKids(c.code)} />)}{kids && <ChildCard api={api} code={kids} />}</ZSection>}
+    <ZSection title="Staff: look up a student"><ZCard><form onSubmit={(e) => { e.preventDefault(); setQ(adm.trim()); }} style={{ display: "grid", gap: 8 }}><ZField label="Admission number"><ZInput value={adm} onChange={(e) => setAdm(e.target.value)} maxLength={24} /></ZField><ZBtn type="submit" disabled={!adm.trim()}>Open report card</ZBtn></form></ZCard>
+      {q && (staff.loading ? <ZCard><p>Loading…</p></ZCard> : staff.err ? <ZNote kind="err" icon={ZI.alert}>{reason(staff.err)}</ZNote> : <Data d={staff.data} />)}</ZSection>
+    <ZNote kind="info" icon={ZI.info}>Built only from approved marks that exist. Where marks are missing, nothing is estimated. Grading scales aren't configured.</ZNote></>;
+}
+function ChildCard({ api, code }) { const st = useAsk(() => api.childReportCard(code), [api, code]); return <Rows st={st}>{(d) => <Data d={d} />}</Rows>; }
+export const EDU018 = (p) => <Screen id="EDU018" title="Report cards" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <ReportCard api={api} />}</Screen>;
+function Submit({ api }) {
+  const [c, setC] = useState(""); const [t, setT] = useState(""); const [msg, setMsg] = useState(null);
+  return <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={async (e) => { e.preventDefault(); setMsg(null); try { const r = await api.submitHomework(c.trim().toUpperCase(), { body: t.trim() }); setMsg({ ok: true, t: r.late ? "Submitted (late)." : "Submitted." }); setT(""); } catch (er) { setMsg({ ok: false, t: reason(er) }); } }}>
+    <ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} /></ZField><ZField label="Your answer"><ZInput value={t} onChange={(e) => setT(e.target.value)} maxLength={4000} /></ZField>
+    <ZBtn type="submit" disabled={!c.trim() || !t.trim()}>Submit</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}</form></ZCard>;
+}
+export const STU002 = (p) => <Screen id="STU002" title="Assignment submission" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Submit api={api} />}</Screen>;
+function Reports({ api }) {
+  const [k, setK] = useState("attendance"); const st = useAsk(() => api.report(k), [api, k]);
+  return <><ZChips items={[["attendance", "Attendance"], ["marks", "Marks"], ["fees", "Fees"]]} value={k} onChange={setK} /><Rows st={st}>{(d) => <Data d={d} />}</Rows>{k === "fees" && <ZNote kind="info" icon={ZI.info}>Fee records only. The payment gateway isn't connected, so no money moves in HOWDI.</ZNote>}</>;
+}
+export const INS008 = (p) => <Screen id="INS008" title="Reports" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Reports api={api} />}</Screen>;
+const REAL = { EDU004, EDU006, EDU005, EDU016, INS007, EDU018, STU002, INS008 };
 export const SCREENS = {};
 for (const g of Object.values(GROUPS)) for (const [id, t] of g) SCREENS[id] = REAL[id] || pend(id, t);
 

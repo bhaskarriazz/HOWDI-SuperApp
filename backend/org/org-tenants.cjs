@@ -2,7 +2,7 @@
 // Organisation OS — tenant lifecycle (ADM-TEN) and memberships.
 const crypto = require('crypto');
 const { OrgError, isId } = require('./org-db.cjs');
-const { appendAudit } = require('./org-audit.cjs');
+const { appendAudit, verifyChain } = require('./org-audit.cjs');
 
 const KINDS = new Set(['store', 'school', 'college', 'startup', 'other']);
 // Slice 0 activated stores only. A kind stays refused — no new application, no move into approval or beyond — unless it is named in
@@ -213,7 +213,43 @@ async function transitionTenant(db, { admin, code, to, reason, reasonCode, expec
   });
 }
 
+// ---------- read-only views for the organisation screens (roles matrix, audit activity) ----------
+// Roles and what each may do, for the viewer's own kind of organisation. Needs members.view. Codes and labels only.
+async function listRoles(db, ctx) {
+  if (!ctx.can('members.view')) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.');
+  return db.asTenant(ctx, async (q) => {
+    const caps = (await q.query(`SELECT code, description FROM howdi_org.howdi_org_capabilities ORDER BY code`)).rows;
+    const rows = (await q.query(
+      `SELECT b.code, b.label, bc.capability FROM howdi_org.howdi_org_role_bundles b
+       LEFT JOIN howdi_org.howdi_org_bundle_capabilities bc ON bc.bundle_id = b.id
+       WHERE b.tenant_kind = $1 ORDER BY b.id`, [ctx.kind])).rows;
+    const roles = [];
+    for (const r of rows) {
+      let x = roles.find((y) => y.code === r.code);
+      if (!x) { x = { code: r.code, label: r.label, capabilities: [] }; roles.push(x); }
+      if (r.capability) x.capabilities.push(r.capability);
+    }
+    return { capabilities: caps, roles };
+  });
+}
+
+// Newest-first page of this organisation's audit trail. Needs audit.view. before = a seq to page from. Returns only what a
+// reader needs: no internal ids, no free-form detail. The hash chain is re-verified so the screen can say whether it holds.
+async function listAudit(db, ctx, { before, limit } = {}) {
+  if (!ctx.can('audit.view')) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.');
+  const lim = Math.min(Math.max(parseInt(limit, 10) || 30, 1), 100);
+  const bf = /^\d{1,18}$/.test(String(before || '')) ? String(before) : null;
+  return db.asTenant(ctx, async (q) => {
+    const rows = (await q.query(
+      `SELECT seq, created_at, action, actor_kind, actor_user_id, subject_type, subject_ref
+       FROM howdi_org.howdi_org_audit_events WHERE tenant_id = $1 AND ($2::bigint IS NULL OR seq < $2::bigint)
+       ORDER BY seq DESC LIMIT $3`, [ctx.tenantId, bf, lim + 1])).rows;
+    const chain = await verifyChain(q, ctx.tenantId);
+    return { rows: rows.slice(0, lim), more: rows.length > lim, chain: { ok: Boolean(chain.ok), count: Number(chain.count || 0) } };
+  });
+}
+
 module.exports = {
   KINDS, ACTIVE_KINDS, activeKinds, ACTIVATION_STATUSES, REASON_CODES, isReasonCodeFor, TRANSITIONS, REVIEWER_TARGETS, MEMBERSHIP_TRANSITIONS, CODE_RE, canTransition,
-  createTenantApplication, listSpaces, resolveSpace, listMembers, addMembership, setMembershipStatus, transitionTenant,
+  createTenantApplication, listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembership, setMembershipStatus, transitionTenant,
 };

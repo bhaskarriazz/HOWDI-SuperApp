@@ -230,7 +230,7 @@ export function L08({ back, ctx, say, params }) {
           <h2>{c.course}</h2><p className="aw">Awarded to <b>{c.learner?.display_name || (c.learner ? `@${c.learner.public_username}` : "a HOWDI learner")}</b></p>
           <div className="meta"><dl><dt>Issued by</dt><dd>HOWDI Learn & Earn</dd><dt>Issued on</dt><dd>{day(c.issued_at)}</dd><dt>Certificate no.</dt><dd>{c.number}</dd></dl><span className="zl-qr" aria-hidden="true">{ZI.qr}</span></div>
         </div></div>
-        {c.status === "valid" ? <p className="zl-muted rowf" style={{ gap: 8, fontSize: 13.5 }}>{ZI.shield}<span>Anyone can verify at <b style={{ color: "var(--z-cobalt)" }}>howdi.in/verify</b></span></p> : <ZNote kind="err">This certificate has been revoked.</ZNote>}
+        {c.status === "valid" ? <p className="zl-muted rowf" style={{ gap: 8, fontSize: 13.5 }}>{ZI.shield}<span>Only you can see this certificate for now. Public verification is switched off.</span></p> : <ZNote kind="err">This certificate has been revoked.</ZNote>}
         <div className="zl-two2"><ZBtn kind="sec" icon={ZI.download} onClick={() => say("Preview — download isn't connected yet")}>Download</ZBtn><ZBtn icon={ZI.share} onClick={share}>Share</ZBtn></div>
       </>}
     </S>

@@ -4,7 +4,7 @@
 // Reuses the legacy learning tables: learning_courses, learning_course_modules, learning_course_lessons,
 // learning_lesson_progress, learning_course_entitlements, user_course_enrollments, user_learning_certificates.
 //   learner: GET /api/v8/learn/courses · GET /api/v8/learn/courses/{CRS} · POST …/{CRS}/enroll {pin?, idem_key}
-//            GET /api/v8/learn/lessons/{LSN} · POST …/{LSN}/complete · GET /api/v8/learn/me · GET /api/v8/learn/certificates/{code} (public verify)
+//            GET /api/v8/learn/lessons/{LSN} · POST …/{LSN}/complete · GET /api/v8/learn/me · GET /api/v8/learn/certificates/{code} (signed-in owner only; public verification disabled)
 //   teacher: GET /api/v8/learn/teach · POST /api/v8/learn/teach/courses · GET …/courses/{CRS} (learners) · POST …/{CRS}/publish|unpublish
 //   roles:   GET|PUT /api/v8/roles/{teacher|institute|startup}/application · POST …/submit
 //   admin:   GET /api/admin/v8/roles/applications?role=&status= · GET …/{RAP} · POST …/{RAP}/decide {decision, reason}
@@ -87,9 +87,13 @@ function createLearnV8(deps) {
     if (p.startsWith('/api/admin/v8/roles/')) return admin(req, res, url, p);
     if (!/^\/api\/v8\/(learn|roles)(\/|$)/.test(p)) return false;
     let m;
-    // public certificate verification (no sign-in needed; shows @handle only)
+    // Certificate detail: signed-in owner only. Public verification and sharing are OFF until learner consent, privacy controls
+    // and revocation rules exist (founder decision 2026-10-22). Anyone else gets the same 404 as an unknown number.
     if ((m = p.match(/^\/api\/v8\/learn\/certificates\/([A-Z0-9-]{6,80})$/)) && req.method === 'GET') {
-      const c = (await pool.query(`SELECT cert.certificate_code, cert.status, cert.issued_at, c.title, ${authorCols('cert.user_id', 'l_')} FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id ${authorJoins('cert.user_id', 'l_')} WHERE cert.certificate_code=$1`, [m[1]])).rows[0];
+      res.setHeader('Cache-Control', 'no-store');
+      const vc = await viewer(req);
+      if (!vc) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to see your certificate.'); return true; }
+      const c = (await pool.query(`SELECT cert.certificate_code, cert.status, cert.issued_at, c.title, ${authorCols('cert.user_id', 'l_')} FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id ${authorJoins('cert.user_id', 'l_')} WHERE cert.certificate_code=$1 AND cert.user_id=$2`, [m[1], vc.id])).rows[0];
       if (!c) { fail(res, 404, 'NOT_FOUND', 'No HOWDI certificate has this number.'); return true; }
       ok(res, { certificate: { number: c.certificate_code, course: c.title, learner: authorDto(c, 'l_'), issued_at: iso(c.issued_at), status: String(c.status || 'ACTIVE') === 'ACTIVE' ? 'valid' : 'revoked' } }); return true;
     }

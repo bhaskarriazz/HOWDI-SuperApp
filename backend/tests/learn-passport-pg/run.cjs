@@ -51,7 +51,17 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     t('response not cacheable',(await fetch(base+'/api/v8/learn/certificates',{headers:{authorization:'Bearer '+A.tok}})).headers.get('cache-control')==='no-store');
     r=await api('GET','/api/v8/learn/certificates',B.tok);t('other learner sees only theirs',r.json.certificates.length===1&&r.json.certificates[0].number==='HOWDI-BBBB1111');
     r=await api('GET','/api/v8/learn/certificates',E.tok);t('learner with none gets an empty list (not sample data)',r.status===200&&r.json.certificates.length===0);
-    r=await fetch(base+'/api/v8/learn/certificates/HOWDI-AAAA1111');t('existing public verify route unchanged',r.status===200);
+    // ---- certificate detail: public verification disabled, owner only
+    r=await fetch(base+'/api/v8/learn/certificates/HOWDI-AAAA1111');t('detail: signed out → 401, no learner data',r.status===401&&!/Asha|Crochet/.test(await r.text()));
+    r=await fetch(base+'/api/v8/learn/certificates/HOWDI-AAAA1111');t('detail 401 is not cacheable',r.headers.get('cache-control')==='no-store');
+    r=await api('GET','/api/v8/learn/certificates/HOWDI-AAAA1111','bogus-token');t('detail: bad token → 401',r.status===401);
+    r=await api('GET','/api/v8/learn/certificates/HOWDI-AAAA1111',A.tok);t('detail: owner sees it',r.status===200&&r.json.certificate.number==='HOWDI-AAAA1111'&&r.json.certificate.status==='valid',r.text.slice(0,200));
+    t('detail: owner payload has no email/uuid',!/@example\.test|[0-9a-f]{8}-[0-9a-f]{4}-/.test(r.text));
+    r=await api('GET','/api/v8/learn/certificates/HOWDI-AAAA3333',A.tok);t('detail: owner sees their revoked certificate as revoked',r.status===200&&r.json.certificate.status==='revoked');
+    const other=await api('GET','/api/v8/learn/certificates/HOWDI-AAAA1111',B.tok);const unknown=await api('GET','/api/v8/learn/certificates/HOWDI-NOSUCH99',B.tok);
+    t('detail: another signed-in learner gets 404 identical to an unknown number',other.status===404&&unknown.status===404&&other.text===unknown.text&&!/Asha|Crochet/.test(other.text),[other.text,unknown.text]);
+    r=await api('GET','/api/v8/learn/certificates/HOWDI-BBBB1111',A.tok);t('detail: cannot read another learner’s certificate by number',r.status===404&&!/Tailoring/.test(r.text));
+    t('records preserved: all certificate rows intact',(await pool.query(`SELECT COUNT(*)::int c FROM user_learning_certificates`)).rows[0].c===4);
     r=await api('POST','/api/v8/learn/certificates',A.tok,{});t('write method not supported',r.status!==200&&r.status!==201,r.status);
     // ---- browser
     for(const W of [390,768,1280]){

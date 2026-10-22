@@ -1,29 +1,38 @@
 #!/usr/bin/env node
 // Learn & Earn end-to-end runner.
 //
-//   LEARN_PG_URL=postgresql://user:pass@host:5432/disposable_db node backend/tests/learn-e2e/run.cjs
+//   LEARN_PG_URL=postgresql://user:pass@host:5432/postgres node backend/tests/learn-e2e/run.cjs
 //   LEARN_BROWSER=1 LEARN_PG_URL=... node backend/tests/learn-e2e/run.cjs        # also builds the customer app and runs the STRICT browser smoke
 //
-// * LEARN_PG_URL must be a DISPOSABLE database (members, courses, sessions... are created).
+// * LEARN_PG_URL points at a server/maintenance database (needs CREATEDB). Every run creates its OWN disposable database
+//   (howdi_learn_e2e_<pid>_<rand>_preview), points the server and every suite at it, and drops it afterwards — so re-runs never
+//   collide with data from an earlier run (duplicate usernames etc.) and no existing database is ever written to.
 // * Boots backend/server.js on a free port and runs every NN-*.cjs API suite (real HTTP + real SQL).
 // * With LEARN_BROWSER=1 it also runs `vite build` (production, multi-page) into a temp dir with VITE_API_BASE_URL pointing at that server,
 //   checks that BOTH index.html and learn-earn.html were emitted, serves the build statically on a different origin and drives it with
 //   Chromium with normal browser security (CORS enforced). Needs playwright-core (LEARN_PLAYWRIGHT or NODE_PATH) and, optionally, LEARN_CHROMIUM.
 const {spawn,spawnSync}=require('node:child_process');
 const fs=require('node:fs');const http=require('node:http');const net=require('node:net');const os=require('node:os');const path=require('node:path');
-const PG=process.env.LEARN_PG_URL;
-if(!PG){console.error('LEARN_PG_URL is required (disposable PostgreSQL database).');process.exit(2);}
+const ADMIN_PG=process.env.LEARN_PG_URL;
+if(!ADMIN_PG){console.error('LEARN_PG_URL is required (a PostgreSQL server URL whose user can CREATE DATABASE).');process.exit(2);}
+const {Pool}=require('pg');
+const DB_NAME=`howdi_learn_e2e_${process.pid}_${require('node:crypto').randomBytes(3).toString('hex')}_preview`;
+const urlFor=(name)=>{const u=new URL(ADMIN_PG);u.pathname='/'+name;return u.toString();};
+const PG=urlFor(DB_NAME);
+const dropDb=async()=>{const a=new Pool({connectionString:ADMIN_PG});try{await a.query(`DROP DATABASE IF EXISTS "${DB_NAME}" WITH (FORCE)`);}catch(e){console.error('could not drop '+DB_NAME+': '+e.message);}finally{await a.end().catch(()=>{});}};
 const freePort=()=>new Promise((ok,bad)=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>ok(p));});s.on('error',bad);});
 const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
 const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.png':'image/png'};
 (async()=>{
+  { const a=new Pool({connectionString:ADMIN_PG});try{await a.query(`CREATE DATABASE "${DB_NAME}"`);}finally{await a.end();} }
+  process.env.LEARN_PG_URL=PG; // suites (lib.cjs) inherit the per-run database
   const api=await freePort();const apiBase=`http://127.0.0.1:${api}`;
   const server=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),
     env:{...process.env,DATABASE_URL:PG,PORT:String(api),HOST:'127.0.0.1',HOWDI_CONNECT_REF_SECRET:'learn-e2e'},stdio:['ignore','pipe','pipe']});
   let log='';server.stdout.on('data',(d)=>{log+=d;});server.stderr.on('data',(d)=>{log+=d;});
   let up=false;
   for(let i=0;i<120&&!up;i++){await sleep(1000);if(server.exitCode!==null)break;try{up=(await fetch(apiBase+'/api/health')).ok;}catch{}}
-  if(!up){console.error('server did not start:\n'+log.slice(-3000));server.kill();process.exit(2);}
+  if(!up){console.error('server did not start:\n'+log.slice(-3000));server.kill();await dropDb();process.exit(2);}
   await sleep(4000); // async schema bootstraps
   let failed=0,site=null;const cleanup=()=>{try{server.kill();}catch{}try{site&&site.close();}catch{}};
   // async on purpose: the static site server below must keep answering while a suite runs
@@ -55,5 +64,5 @@ const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg'
       if(both)await runSuite('02-browser-smoke.cjs',{LEARN_APP_URL:`http://127.0.0.1:${sport}`});
     }
   }
-  cleanup();process.exit(failed?1:0);
+  cleanup();await sleep(500);await dropDb();process.exit(failed?1:0);
 })();

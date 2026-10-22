@@ -128,3 +128,12 @@ export function rescheduleNote(rs, name, nowMs) {
   if (l.status === "expired") return { kind: "info", text: `Your reschedule request wasn't answered in time. Your booking stays at ${at(l.original_starts_at)}.` };
   return null;
 }
+
+// ---- worker job card (W11): pending reschedule request -> display lines (or null). Expiry is the earlier of the 24h reply window and the booking start.
+export function workerRescheduleCard(rs, nowMs) {
+  const p = rs?.pending; if (!p) return null;
+  const exp = Date.parse(p.expires_at); const left = Number.isFinite(exp) ? exp - nowMs : NaN;
+  const mins = Math.max(0, Math.ceil(left / 60000));
+  const expiry = !Number.isFinite(left) ? "" : left <= 0 ? "This request has expired." : mins < 60 ? `Reply within ${mins} min.` : `Reply within ${Math.ceil(mins / 60)} h.`;
+  return { original: slotLabel(Date.parse(p.original_starts_at), nowMs), proposed: slotLabel(Date.parse(p.requested_starts_at), nowMs), reason: p.reason || "", expiry, expired: Number.isFinite(left) && left <= 0 };
+}

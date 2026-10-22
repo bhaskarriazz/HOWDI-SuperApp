@@ -164,3 +164,11 @@ test("rescheduleNote reports only what the backend says", () => {
   assert.match(L.rescheduleNote({ last: { ...rq, status: "expired" } }, "Ravi", NOW).text, /wasn't answered in time/);
   assert.equal(L.rescheduleNote({ last: { ...rq, status: "cancelled" } }, "Ravi", NOW), null);
 });
+
+test("workerRescheduleCard: null without a pending request; expiry wording; expired disables", () => {
+  assert.equal(L.workerRescheduleCard(null, NOW), null); assert.equal(L.workerRescheduleCard({ pending: null }, NOW), null);
+  const mk = (expMs) => ({ pending: { status: "pending", reason: "Meeting", original_starts_at: new Date(ist(14, 10)).toISOString(), requested_starts_at: new Date(ist(15, 11)).toISOString(), expires_at: new Date(expMs).toISOString() } });
+  const a = L.workerRescheduleCard(mk(NOW + 90 * 60000), NOW); assert.equal(a.expiry, "Reply within 2 h."); assert.equal(a.expired, false); assert.equal(a.reason, "Meeting"); assert.match(a.proposed, /11 am/);
+  assert.equal(L.workerRescheduleCard(mk(NOW + 20 * 60000), NOW).expiry, "Reply within 20 min.");
+  const e = L.workerRescheduleCard(mk(NOW - 1000), NOW); assert.equal(e.expired, true); assert.equal(e.expiry, "This request has expired.");
+});

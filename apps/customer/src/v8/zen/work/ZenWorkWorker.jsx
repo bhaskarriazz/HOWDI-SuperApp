@@ -1,8 +1,10 @@
 // Zen V2 Work — worker side: W09 Become a worker (skills step) · W10 Worker desk · W11 Job card · W12 Earnings & payouts.
 // Real data: /application (GET/PUT), /worker/me, /worker/status, /worker/jobs, /bookings/{code} actions (accept/decline/stage/pin/complete), /worker/earnings.
+// Real reschedule requests on W11 (accept/decline via /bookings/{code}/reschedule/*).
 // Preview-only: sending a quote (no API), SOS (no API — shows 112 guidance), payout request & statements (HPay HOLD), ID/training/go-live steps (continue in full application).
 import { useMemo, useState } from "react";
 import { ZSteps, ZChips, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZToggle, ZKeyVal, ZPreview, ZPreviewBanner, ZPill, ZSection, ZCheck, useDirtyGuard } from "../ZenKit.jsx";
+import * as B from "./bookLogic.mjs";
 import { API, Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, STATE_TEXT } from "./work-shared.jsx";
 import { ZAvatar } from "../ZenKit.jsx";
 
@@ -149,7 +151,7 @@ export function W11({ go, back, ctx, say, params }) {
   if (L.status === "loading") return <Scr id="W11" title="Job card" onBack={back}><Skeleton h={150} /><Skeleton h={90} /></Scr>;
   if (L.status === "error") return <Scr id="W11" title="Job card" onBack={back}><ErrorCard title="Couldn't load this job" message={L.error} onRetry={L.reload} /></Scr>;
   const b = L.data; const cn = b.customer?.name || (b.customer?.handle ? `@${b.customer.handle}` : "HOWDI customer"); const hidden = b.private?.hidden;
-  const run = async (sub, body, msg) => { setBusy(true); setPinErr(""); try { await postBooking(ctx, code, sub, body); say(msg); await L.reload(true); setPin(["", "", "", ""]); } catch (e) { if (sub === "pin") { setPinErr(errMsg(e)); setPin(["", "", "", ""]); } else say(errMsg(e)); } setBusy(false); };
+  const run = async (sub, body, msg) => { setBusy(true); setPinErr(""); try { await postBooking(ctx, code, sub, body); say(msg); await L.reload(true); setPin(["", "", "", ""]); } catch (e) { if (sub === "pin") { setPinErr(errMsg(e)); setPin(["", "", "", ""]); } else { say(errMsg(e)); if (String(sub).startsWith("reschedule")) await L.reload(true); } } setBusy(false); };
   const pinStr = pin.join(""); const arrived = b.state === "arrived";
   const primary = { requested: ["Accept job", () => run("accept", {}, "Accepted — waiting for the customer to confirm")], confirmed: ["I'm on the way", () => run("stage", { stage: "en_route" }, "Customer told you're on the way")], en_route: ["I've arrived", () => run("stage", { stage: "arrived" }, "Customer told you've arrived")],
     arrived: ["Start job", () => run("pin", { pin: pinStr }, "PIN verified — job started"), pinStr.length !== 4], in_progress: ["Mark job done", () => run("complete", {}, "Marked as done")] }[b.state];
@@ -164,6 +166,15 @@ export function W11({ go, back, ctx, say, params }) {
       <h2 className="zw-h">Enter customer's Job PIN</h2>
       <div className="zw-pinbox">{pin.map((c, i) => <input key={i} id={`zw-pin-${i}`} inputMode="numeric" autoComplete="one-time-code" aria-label={`PIN digit ${i + 1}`} disabled={!arrived || Boolean(b.pin_entry?.locked_until)} value={c} onChange={(e) => setDigit(i, e.target.value)} />)}</div>
       {pinErr ? <ZNote kind="err">{pinErr}</ZNote> : <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>{arrived ? `Ask ${first(cn)} for the PIN at the door. The job starts once it matches.${b.pin_entry?.tries_left != null ? ` ${b.pin_entry.tries_left} tries left.` : ""}` : `Ask ${first(cn)} for the PIN at the door once you arrive. The job starts once it matches.`}</small>}
+      {(() => { const rc = B.workerRescheduleCard(b.reschedule, Date.now()); if (!rc) return null; const can = (b.actions || []).includes("accept_reschedule");
+        return <ZCard><div className="zw" style={{ gap: 10 }} data-testid="W11-resched">
+          <b className="zw-b15">{first(cn)} asked to move this job</b>
+          <ZKeyVal rows={[["Now", rc.original], ["Asked for", rc.proposed]]} />
+          {rc.reason && <small style={{ color: "var(--z-muted)" }}>“{rc.reason}”</small>}
+          <small style={{ color: "var(--z-muted)" }}>{rc.expiry} The booking stays at the current time until you accept.</small>
+          {can && !rc.expired && <><ZBtn disabled={busy} onClick={() => run("reschedule/accept", {}, "Accepted — the booking time was changed")}>Accept new time</ZBtn>
+            <ZBtn kind="sec" disabled={busy} onClick={() => run("reschedule/decline", { reason: "" }, "Declined — the booking stays as it is")}>Decline</ZBtn></>}
+        </div></ZCard>; })()}
       {primary ? <ZBtn disabled={busy || primary[2]} onClick={primary[1]}>{primary[0]}</ZBtn> : waitMsg ? <ZNote kind="info">{waitMsg}</ZNote> : <ZBtn kind="sec" onClick={back}>Back to desk</ZBtn>}
       {b.state === "requested" && <ZLink onClick={() => run("decline", { reason: "Not available" }, "Declined")}>Decline this request</ZLink>}
       {["arrived", "in_progress"].includes(b.state) && <ZBtn kind="sec" onClick={() => say("Preview — sending quotes isn't connected yet")}>Send quote</ZBtn>}

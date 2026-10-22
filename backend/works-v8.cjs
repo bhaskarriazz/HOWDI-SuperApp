@@ -208,7 +208,7 @@ function createWorksV8(deps) {
     await settleReschedule(b);
     const rows = (await pool.query(`SELECT status, original_starts_at, requested_starts_at, reason, created_at, responded_at, response_note FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id DESC LIMIT 5`, [b.work_order_id])).rows;
     const count = Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_reschedules WHERE work_order_id=$1`, [b.work_order_id])).rows[0].c);
-    const d = (r) => ({ status: r.status.toLowerCase(), original_starts_at: iso(r.original_starts_at), requested_starts_at: iso(r.requested_starts_at), reason: r.reason || null, requested_at: iso(r.created_at), responded_at: r.responded_at ? iso(r.responded_at) : null, response_note: r.response_note || null });
+    const d = (r) => ({ status: r.status.toLowerCase(), expires_at: r.status === 'PENDING' ? iso(new Date(new Date(r.created_at).getTime() + RESCHED_EXPIRY_H * 3600e3)) : null, original_starts_at: iso(r.original_starts_at), requested_starts_at: iso(r.requested_starts_at), reason: r.reason || null, requested_at: iso(r.created_at), responded_at: r.responded_at ? iso(r.responded_at) : null, response_note: r.response_note || null });
     const pending = rows.find((r) => r.status === 'PENDING');
     return { pending: pending ? d(pending) : null, last: rows.find((r) => r.status !== 'PENDING') ? d(rows.find((r) => r.status !== 'PENDING')) : null, can_request: role === 'customer' && b.state === 'CONFIRMED' && !pending && count < RESCHED_MAX };
   }

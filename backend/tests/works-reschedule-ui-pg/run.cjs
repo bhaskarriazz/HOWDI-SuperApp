@@ -73,8 +73,50 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         t(tag+'no private data, ids or phone on the page',!/12 Test Lane|"?work_order_id|9\d{9}/.test(tt));
         t(tag+'no page errors',errs.length===0,errs.slice(0,2));
         await cx.close(); }
-    }
-    t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
+      // ---------------- worker side (W11)
+      { const C2=await mk('Chitra Second'+W);const t1w=istSlot(2,13);
+        const wo2=(await pool.query(`INSERT INTO works_work_orders(customer_user_id,worker_user_id,status,title,service_name,work_type,city,schedule_date,schedule_time,booking_source,active,work_code) VALUES($1,$2,'accepted','Wiring','Wiring','on_site','Khammam',CURRENT_DATE,CURRENT_TIME,'V8',TRUE,$3) RETURNING id`,[C2.id,Wu.id,'V8-'+crypto.randomBytes(5).toString('hex').toUpperCase()])).rows[0].id;
+        await pool.query(`INSERT INTO howdi_v8_works_bookings(work_order_id,worker_id,customer_user_id,state,starts_at,area,summary,amount,fee,method,pay_state) VALUES($1,$2,$3,'CONFIRMED',$4,'Wyra Road','Fix wiring',700,70,'LATER','NONE')`,[wo2,wid,C2.id,t1w]);
+        await pool.query(`INSERT INTO howdi_v8_works_private(work_order_id,address) VALUES($1,'9 Test Lane')`,[wo2]);await pool.query(`INSERT INTO howdi_v8_works_consents(work_order_id,status,fields) VALUES($1,'GIVEN','["address"]'::jsonb)`,[wo2]);
+        const lc=await api('GET','/api/v8/works/bookings?tab=active',C2.tok);const code2=(lc.json.items||[]).map((x)=>x.public_key)[0];
+        const pay0=(await pool.query(`SELECT amount,fee,pay_state,method FROM howdi_v8_works_bookings WHERE work_order_id=$1`,[wo2])).rows[0];
+        let r=await api('POST',`/api/v8/works/bookings/${code2}/reschedule`,C2.tok,{starts_at:istSlot(4,15),reason:'Family function'});t(tag+'(worker) customer request created',r.status===200,r.text.slice(0,100));
+        const { cx, page, errs } = await open(W,Wu);
+        await deep(page,'zenmod=work&zen=W10','W10');await page.waitForFunction(()=>/HOWDI customer|Fix wiring|Wyra Road/.test(document.body.innerText),null,{timeout:15000}).catch(async()=>{console.log('W10TEXT',(await txt(page)).slice(0,400));});
+        await page.getByText(/Fix wiring|Wyra Road|HOWDI customer/).first().click().catch(()=>{});await on(page,'W11').waitFor({state:'attached',timeout:10000}).catch(()=>{});
+        await page.waitForFunction(()=>/asked to move this job/.test(document.body.innerText),null,{timeout:15000}).catch(async()=>{console.log('W11TEXT',(await txt(page)).slice(0,500));});
+        let tt=await txt(page);
+        t(tag+'W11 shows the request: current time, asked-for time, reason and expiry',/asked to move this job/.test(tt)&&/Now/.test(tt)&&/Asked for/.test(tt)&&/Family function/.test(tt)&&/Reply within \d+ h\./.test(tt)&&/stays at the current time until you accept/.test(tt),tt.slice(0,500));
+        t(tag+'Accept and Decline buttons present',(await page.getByRole('button',{name:'Accept new time'}).count())===1&&(await page.getByRole('button',{name:'Decline',exact:true}).count())===1);
+        t(tag+'W11 fits the screen',await noScroll(page));
+        const cardTxt=await page.locator('[data-testid="W11-resched"]').innerText();t(tag+'reschedule card carries no address, ids or phone (address shown elsewhere only because the customer consented)',!/Test Lane|\b[6-9]\d{9}\b/.test(cardTxt)&&!/work_order_id|customer_user_id/.test(tt),cardTxt);
+        // decline
+        await page.getByRole('button',{name:'Decline',exact:true}).click();await page.waitForFunction(()=>!/Accept new time/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});
+        let row=(await pool.query(`SELECT starts_at FROM howdi_v8_works_bookings WHERE work_order_id=$1`,[wo2])).rows[0];
+        t(tag+'decline: request gone from the card, booking time unchanged',!/Accept new time/.test(await txt(page))&&new Date(row.starts_at).toISOString()===t1w&&(await pool.query(`SELECT 1 FROM howdi_v8_works_reschedules WHERE work_order_id=$1 AND status='DECLINED'`,[wo2])).rowCount===1);
+        // second request; double-click accept
+        r=await api('POST',`/api/v8/works/bookings/${code2}/reschedule`,C2.tok,{starts_at:istSlot(4,16)});t(tag+'(worker) second request created',r.status===200,r.text.slice(0,100));
+        await page.waitForFunction(()=>/Accept new time/.test(document.body.innerText),null,{timeout:20000});
+        const acc=page.getByRole('button',{name:'Accept new time'});await acc.dblclick().catch(()=>{});
+        await page.waitForFunction(()=>!/Accept new time/.test(document.body.innerText),null,{timeout:10000}).catch(()=>{});await page.waitForTimeout(800);
+        row=(await pool.query(`SELECT starts_at,amount,fee,pay_state,method FROM howdi_v8_works_bookings WHERE work_order_id=$1`,[wo2])).rows[0];
+        const hist=(await pool.query(`SELECT status FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id`,[wo2])).rows.map((x)=>x.status);
+        t(tag+'accept (double-click): moved exactly once, history kept',new Date(row.starts_at).toISOString()===istSlot(4,16)&&hist.join()==='DECLINED,ACCEPTED',{hist,at:row.starts_at});
+        t(tag+'payment fields untouched',Number(row.amount)===Number(pay0.amount)&&Number(row.fee)===Number(pay0.fee)&&row.pay_state===pay0.pay_state&&row.method===pay0.method);
+        t(tag+'no page errors (worker)',errs.length===0,errs.slice(0,2));await cx.close();
+        // authorization + lifecycle via API
+        r=await api('POST',`/api/v8/works/bookings/${code2}/reschedule/accept`,C2.tok,{});t(tag+'customer cannot accept',r.status===403||r.status===409);
+        r=await api('POST',`/api/v8/works/bookings/${code2}/reschedule/accept`,Wu.tok,{});t(tag+'accept with nothing pending → 409',r.status===409);
+        r=await api('GET',`/api/v8/works/bookings/${code2}`,(await mk('Stranger'+W)).tok);t(tag+'stranger cannot see the booking',r.status===404);
+        // expired / withdrawn handled safely in the UI
+        r=await api('POST',`/api/v8/works/bookings/${code2}/reschedule`,C2.tok,{starts_at:istSlot(5,10)});t(tag+'(worker) third request',r.status===200,r.text.slice(0,100));
+        const p2=await open(W,Wu);await deep(p2.page,'zenmod=work&zen=W10','W10');await p2.page.getByText(/Fix wiring|Wyra Road|HOWDI customer/).first().click().catch(()=>{});await p2.page.waitForFunction(()=>/Accept new time/.test(document.body.innerText),null,{timeout:15000}).catch(()=>{});
+        await api('POST',`/api/v8/works/bookings/${code2}/reschedule/cancel`,C2.tok,{});
+        await p2.page.getByRole('button',{name:'Accept new time'}).click().catch(()=>{});await p2.page.waitForTimeout(1200);
+        tt=await txt(p2.page);row=(await pool.query(`SELECT starts_at FROM howdi_v8_works_bookings WHERE work_order_id=$1`,[wo2])).rows[0];
+        t(tag+'accepting a withdrawn request: safe message, card refreshed, time unchanged',!/Accept new time/.test(tt)&&new Date(row.starts_at).toISOString()===istSlot(4,16),tt.slice(0,200));
+        await p2.cx.close(); }
+    }    t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
   }catch(e){fail++;console.log('EXC',e);}
   await browser.close();web.close();srv.kill();await sleep(500);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();
   console.log(`works-reschedule-ui-pg: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

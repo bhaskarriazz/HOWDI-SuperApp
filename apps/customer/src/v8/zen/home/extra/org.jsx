@@ -24,11 +24,11 @@ import { useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsGet } from "../homeShared.jsx";
 
-const human = (s) => { const t = String(s || "").toLowerCase().replace(/[._]/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
-const when = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
+export const human = (s) => { const t = String(s || "").toLowerCase().replace(/[._]/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
+export const when = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
 const STATUS = { active: "Active", invited: "Invited", suspended: "Paused" };
 
-function useGet(path, space, deps) {
+export function useGet(path, space, deps) {
   const [st, setSt] = useState({ status: "idle", data: null, error: null });
   const [tick, setTick] = useState(0);
   const ref = useRef(null); ref.current = { path, space };
@@ -73,7 +73,7 @@ export function Frame({ id, title, ctx, params, back, children }) {
 }
 
 // Shows one read: loading, "your role can't see this", failure with retry, or the ready view.
-function Read({ st, retry, what, children }) {
+export function Read({ st, retry, what, children }) {
   if (st.status === "idle" || st.status === "loading") return <div className="zk-card zk-list" aria-hidden="true">{[0, 1, 2].map((i) => <div key={i} className="zk-row"><Skel w={40} h={40} r={13} /><Skel w="55%" /></div>)}</div>;
   if (st.status === "error") {
     if (st.error?.status === 403) return <ZNote kind="info" icon={ZI.lock}><span>Your role here doesn't include {what}.</span></ZNote>;
@@ -82,10 +82,10 @@ function Read({ st, retry, what, children }) {
   return children(st.data);
 }
 
-const say = (e) => (e && e.message) || "That didn't work. Please try again.";
-const send = (ctx, space, path, body) => ctx.api(path, { method: "POST", headers: { "X-HOWDI-Space": space }, body });
+export const say = (e) => (e && e.message) || "That didn't work. Please try again.";
+export const send = (ctx, space, path, body) => ctx.api(path, { method: "POST", headers: { "X-HOWDI-Space": space }, body });
 // Rows. With `act`, a member that has a public @handle gets the actions that make sense for their status; the server decides who may use them.
-function MemberRows({ members, act }) {
+export function MemberRows({ members, act }) {
   const next = { active: [["suspended", "Pause"], ["ended", "End"]], suspended: [["active", "Resume"], ["ended", "End"]], invited: [["ended", "Cancel invitation"]] };
   return <div className="zk-card zk-list">{members.map((m, i) => (
     <div key={i} className="zk-row" data-testid="org-member" style={{ flexWrap: "wrap" }}><span className="zk-ric tile">{ZI.users}</span>
@@ -274,7 +274,6 @@ export function OAD008({ back, ctx, params }) {
   </>}</Frame>;
 }
 
-export const OAD003 = Pend("OAD003", "Branch manager", "Branch management isn't available in the app yet. Nothing has been created for this organisation.");
 export const OAD007 = Pend("OAD007", "Data export", "Exporting organisation data isn't available yet. No file has been prepared and nothing is downloaded.");
 export const ORG014 = Pend("ORG014", "Service catalog", "A service catalog can't be set up in the app yet. Nothing is listed for this organisation.");
 export const ORG015 = Pend("ORG015", "Operating hours", "Operating hours can't be set in the app yet. No hours are shown to customers.");
@@ -319,4 +318,4 @@ function Dash({ space, ctx, go }) {
   </>;
 }
 
-export const SCREENS = { OAD002, ORG009, ORG010, ORG011, ORG017, OAD006, ORG006, ORG007, ORG008, OAD004, OAD005, OAD008, OAD001, OAD003, OAD007, ORG001, ORG013, ORG014, ORG015, ORG016, ORG018 };
+export const SCREENS = { OAD002, ORG009, ORG010, ORG011, ORG017, OAD006, ORG008, OAD004, OAD005, OAD008, OAD001, OAD007, ORG001, ORG013, ORG014, ORG015, ORG016, ORG018 };

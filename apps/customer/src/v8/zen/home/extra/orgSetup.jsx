@@ -5,6 +5,7 @@
 // Nothing here creates, imports, saves or sends anything, and no sample records, figures or invoices are shown.
 import { ZI, ZCard, ZNote } from "../../ZenKit.jsx";
 import { Frame } from "./org.jsx";
+import { WORK, LIVE } from "./orgWork.jsx";
 
 const CFG = [
   ["CFG001", "Setup Studio"],
@@ -173,7 +174,7 @@ function Hub({ id, title, list, why, go, space }) {
   return <>
     <ZCard><div className="zk-rt"><b>{title}</b><small>{space.name}</small></div></ZCard>
     <div className="zk-card zk-list" data-testid={`${id}-list`}>{list.map(([sid, t]) => (
-      <button key={sid} type="button" className="zk-row" onClick={() => go(sid, { space: space.code })}><span className="zk-ric tile">{ZI.doc}</span><span className="zk-rt"><b>{t}</b><small>Not available yet</small></span><span className="zk-rch">{ZI.chev}</span></button>))}</div>
+      <button key={sid} type="button" className="zk-row" onClick={() => go(sid, { space: space.code })}><span className="zk-ric tile">{ZI.doc}</span><span className="zk-rt"><b>{t}</b><small>{LIVE.has(sid) ? "Live" : "Not available yet"}</small></span><span className="zk-rch">{ZI.chev}</span></button>))}</div>
     <ZNote kind="info" icon={ZI.alert}><span>{why}</span></ZNote>
   </>;
 }
@@ -195,5 +196,6 @@ for (const [id, t] of HOT) SCREENS[id] = make(id, t, id === HOT[0][0] ? HOT.slic
 for (const [id, t] of MED) SCREENS[id] = make(id, t, id === MED[0][0] ? MED.slice(1) : null, WHY_MED);
 for (const [id, t] of WEB) SCREENS[id] = make(id, t, id === WEB[0][0] ? WEB.slice(1) : null, WHY_WEB);
 for (const [id, t] of WBD) SCREENS[id] = make(id, t, id === WBD[0][0] ? WBD.slice(1) : null, WHY_WBD);
+Object.assign(SCREENS, WORK);
 export const HUB_IDS = [GRO[0][0], HOT[0][0], MED[0][0], WEB[0][0], WBD[0][0]];
 export const CFG_IDS = CFG.map((x) => x[0]); export const CRM_IDS = CRM.map((x) => x[0]);

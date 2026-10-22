@@ -23,6 +23,15 @@ const { OrgError } = require('./org-db.cjs');
 const H = require('./org-hr.cjs');
 const ST = require('./org-store.cjs');
 const PS = require('./org-pos.cjs');
+const CRM = require('./org-crm.cjs');
+const GRO = require('./org-grocery.cjs');
+// Generic module table (CRM, grocery): GET arrays come back as { rows }, anything else as { item }; every `*_user_id` is turned into a `*_handle`.
+const MODS = {
+  '/crm/': { mod: CRM, get: { leads: 'listLeads', lead: 'leadDetail', followups: 'listFollowups', customers: 'listCustomers', quotes: 'listQuotes', quote: 'quoteDetail', orders: 'listOrders', report: 'report' },
+    post: { leads: 'createLead', 'leads/import': 'importLeads', 'leads/assign': 'assignLead', 'leads/stage': 'moveStage', 'leads/activity': 'logActivity', 'leads/convert': 'convertLead', followups: 'scheduleFollowup', 'followups/close': 'closeFollowup',
+      customers: 'createCustomer', quotes: 'createQuote', 'quotes/status': 'setQuoteStatus', orders: 'confirmOrder', 'orders/cancel': 'cancelOrder' } },
+  '/grocery/': { mod: GRO, get: GRO.GET, post: GRO.POST },
+};
 
 function createOrgV8(deps) {
   const { pool, viewer, resolveHandles, resolveHandle } = deps;
@@ -44,8 +53,10 @@ function createOrgV8(deps) {
       const psPost = { '/pos/counters': 'createCounter', '/pos/assignments': 'assignCashier', '/pos/shift/open': 'openShift', '/pos/shift/close': 'closeShift', '/pos/bill/new': 'newBill', '/pos/bill/line': 'addLine', '/pos/bill/line/remove': 'removeLine',
         '/pos/bill/hold': 'holdBill', '/pos/bill/discount': 'requestDiscount', '/pos/bill/discount/decide': 'decideDiscount', '/pos/bill/finalise': 'finalise', '/pos/bill/abandon': 'abandon', '/pos/bill/void': 'voidBill', '/pos/bill/return': 'recordReturn' };
       const psFn = req.method === 'GET' ? psGet[hrPath] : req.method === 'POST' ? psPost[hrPath] : null;
+      let modHit = null;
+      for (const pre of Object.keys(MODS)) if (hrPath.startsWith(pre)) { const m = MODS[pre], key = hrPath.slice(pre.length), fn = (req.method === 'GET' ? m.get : req.method === 'POST' ? m.post : {})[key]; if (fn) modHit = { m, fn }; }
       const stFn = req.method === 'GET' ? stGet[hrPath] : req.method === 'POST' ? stPost[hrPath] : null;
-      const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]) || !!stFn || !!psFn;
+      const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]) || !!stFn || !!psFn || !!modHit;
       const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
       if (req.method !== 'GET' && !isWrite && !isHr) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
       const v = await viewer(req);
@@ -60,6 +71,21 @@ function createOrgV8(deps) {
         const names = async (rows) => { const hs = await resolveHandles(rows.map((r) => String(r.user_id))); return rows.map(({ user_id, ...r }) => ({ ...r, handle: hs.get(String(user_id)) || null })); };
         const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
         const dayRows = (rows) => rows.map((r) => ({ ...r, ...(r.starts_on ? { starts_on: iso(r.starts_on), ends_on: iso(r.ends_on) } : {}), ...(r.joined_on ? { joined_on: iso(r.joined_on) } : {}), ...(r.day ? { day: iso(r.day) } : {}) }));
+        if (modHit) {
+          let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+          if (typeof input.handle === 'string') {
+            const hnd = input.handle.trim().replace(/^@/, '');
+            const id = /^[A-Za-z0-9_.]{2,40}$/.test(hnd) && resolveHandle ? await resolveHandle(hnd) : null;
+            if (!id) throw new OrgError(404, 'PERSON_NOT_FOUND', 'No HOWDI member has that @handle.');
+            input = { ...input, userId: id };
+          }
+          const out = await modHit.m.mod[modHit.fn](db, ctx, input);
+          const ids = new Set(); const scan = (o) => { if (Array.isArray(o)) o.forEach(scan); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (/_user_id$/.test(k) && v != null) ids.add(String(v)); else scan(v); } }; scan(out);
+          const hs = ids.size ? await resolveHandles([...ids]) : new Map();
+          const clean = (o) => { if (Array.isArray(o)) return o.map(clean); if (o instanceof Date) return o.toISOString(); if (o && typeof o === 'object') { const r = {}; for (const [k, v] of Object.entries(o)) { if (/_user_id$/.test(k)) r[k.replace(/_user_id$/, '_handle')] = v == null ? null : (hs.get(String(v)) || null); else r[k] = clean(v); } return r; } return o; };
+          const body = Array.isArray(out) ? { rows: clean(out) } : { item: clean(out) };
+          return ok(res, { space: ctx.code, ...body }, req.method === 'POST' ? 201 : 200), true;
+        }
         if (psFn) {
           let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
           if (psFn === 'assignCashier') {

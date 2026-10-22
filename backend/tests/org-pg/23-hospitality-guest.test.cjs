@@ -1,6 +1,6 @@
 'use strict';
 // Customer hotel + restaurant booking through the signed-in Shop account (0022): switch OFF by default, consent, ownership, shared overlap protection, cancellation rules, audit, notices off.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0022,0023,0026';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0022,0023,0026,0027';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');

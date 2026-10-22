@@ -1,6 +1,6 @@
 'use strict';
 // Batch 25 (migration 0026): settings/services/hours, expense claims (records only), purchase orders + goods received, POS batch selection, grocery return requests, housekeeping and room service.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0022,0023,0026';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0022,0023,0026,0027';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');
@@ -10,6 +10,7 @@ let pool; let h; let S;
 test.before(async () => {
   await L.freshMigrated(); pool = L.appPool(6); S = await L.seed(pool); const db = createOrgDb(pool); const cx = await T.resolveSpace(db, L.U.lakshmi, S.A);
   await T.addMembership(db, cx, { userId: L.U.outsider, role: 'kitchen' }); await T.setMembershipStatus(db, cx, { userId: L.U.outsider, role: 'kitchen', to: 'active' });
+  await T.addMembership(db, cx, { userId: L.U.cora, role: 'housekeeper' }); await T.setMembershipStatus(db, cx, { userId: L.U.cora, role: 'housekeeper', to: 'active' });
   h = await L.startHarness(pool);
 });
 test.after(async () => { await h.close(); await pool.end(); });
@@ -171,4 +172,31 @@ test('X6 housekeeping tasks follow check-out; room service only for checked-in g
   assert.equal((await get(H + '/housekeeping', cat, S.A)).status, 403);
   assert.equal((await post(H + '/housekeeping/done', own, S.A, { code: hk })).status, 201);
   assert.equal((await post(H + '/housekeeping/done', own, S.A, { code: hk })).status, 409);
+});
+
+test('X7 room-service charges post once to the room bill record; the housekeeper role sees tasks only', async () => {
+  const hk = L.U.cora;
+  await post(H + '/rooms', own, S.A, { branch: 'MAIN', type: 'DLX', number: '102' });
+  const g = (await get(O + '/crm/customers', own, S.A)).json.rows[0].code;
+  const rv = (await post(H + '/reservations', own, S.A, { branch: 'MAIN', type: 'DLX', guest: g, from: today, to: plus(1) })).json.item.code;
+  await post(H + '/reservations/check-in', own, S.A, { number: rv });
+  const od = async (qty) => { const c = (await post(H + '/orders', own, S.A, { branch: 'MAIN', kind: 'room_service', reservation: rv, lines: [{ code: 'DOSA', qty }] })).json.item.code; for (const st of ['start', 'ready', 'serve']) await post(H + '/orders/' + st, own, S.A, { number: c }); return c; };
+  const a = await od(2), b = await od(1);
+  const nb = (await get(H + '/bills', own, S.A)).json.rows.length;
+  const co = await post(H + '/reservations/check-out', own, S.A, { number: rv }); assert.equal(co.status, 201); assert.equal((await get(H + '/bills', own, S.A)).json.rows.length, nb + 1, 'the room bill record appears at check-out');
+  const bc = co.json.item.bill; const bill = (await get(H + '/bill?code=' + bc, own, S.A)).json.item;
+  const rsl = bill.lines.filter((l) => l.description.startsWith('Room service')); assert.deepEqual(rsl.map((l) => l.line_paise).sort((x, y) => x - y), [9000, 18000]); assert.equal(bill.total_paise, 300000 + 27000); assert.equal(bill.payment_processing, 'not_connected');
+  assert.ok(rsl.some((l) => l.description.endsWith(a)) && rsl.some((l) => l.description.endsWith(b)));
+  // finalised bills are never touched again and nothing double-posts
+  await post(H + '/bills/finalise', own, S.A, { code: bc });
+  assert.equal((await get(H + '/bill?code=' + bc, own, S.A)).json.item.lines.filter((l) => l.description.startsWith('Room service')).length, 2);
+  // housekeeper: tasks yes, everything else no
+  const t = (await get(H + '/housekeeping?status=open', hk, S.A)); assert.equal(t.status, 200); const code = t.json.rows.find((x) => x.auto && x.status === 'open').code, rm = t.json.rows.find((x) => x.code === code).room;
+  assert.equal((await get(H + '/reservations', hk, S.A)).status, 403); assert.equal((await get(H + '/bills', hk, S.A)).status, 403); assert.equal((await get(H + '/orders', hk, S.A)).status, 403);
+  assert.equal((await post(H + '/housekeeping', hk, S.A, { branch: 'MAIN', room: rm, kind: 'inspect' })).status, 403, 'cannot create tasks');
+  assert.equal((await post(H + '/housekeeping/assign', hk, S.A, { code, handle: 'cora' })).status, 403, 'cannot assign');
+  await post(H + '/housekeeping/assign', own, S.A, { code, handle: 'swathi' });
+  assert.equal((await post(H + '/housekeeping/start', hk, S.A, { code })).status, 403, 'assigned to someone else');
+  const free = (await post(H + '/housekeeping', own, S.A, { branch: 'MAIN', room: rm, kind: 'maintenance' })).json.item.code;
+  assert.equal((await post(H + '/housekeeping/start', hk, S.A, { code: free })).status, 201); assert.equal((await post(H + '/housekeeping/done', hk, S.A, { code: free })).status, 201);
 });

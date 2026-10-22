@@ -145,7 +145,7 @@ async function moveRes(db, ctx, input, from, to, action, extra, guard) {
     if (guard) await guard(q, r);
     await q.query(`UPDATE ${T}hot_reservations SET status = $3${extra || ''} WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, r.id, to]);
     await audit(q, ctx, action, 'reservation', r.code);
-    if (to === 'checked_out') { await ensureRoomBill(q, ctx, { ...r, status: to }); await autoClean(q, ctx, r); }
+    if (to === 'checked_out') { await ensureRoomBill(q, ctx, { ...r, status: to }); await postRoomService(q, ctx, r.id); await autoClean(q, ctx, r); }
     return (await q.query(RES_SQL + ' WHERE x.tenant_id = $1 AND x.code = $2', [ctx.tenantId, r.code])).rows[0];
   });
 }
@@ -184,7 +184,7 @@ async function createRoomBill(db, ctx, input) {
   need(ctx, 'hot.front');
   return db.asTenant(ctx, async (q) => {
     const r = await resRow(q, ctx, input.number, true); if (r.status !== 'checked_out') throw new OrgError(409, 'BAD_TRANSITION', 'A room bill is made when the guest checks out.');
-    const b = await ensureRoomBill(q, ctx, r); if (!b) throw new OrgError(409, 'ALREADY_EXISTS', 'This stay already has a bill.');
+    const b = await ensureRoomBill(q, ctx, r); if (!b) throw new OrgError(409, 'ALREADY_EXISTS', 'This stay already has a bill.'); await postRoomService(q, ctx, r.id);
     return billView(q, ctx, await billRow(q, ctx, b.code));
   });
 }
@@ -360,12 +360,25 @@ async function listOrders(db, ctx, input) {
     FROM ${T}hot_orders o JOIN ${T}branches b ON b.id = o.branch_id LEFT JOIN ${T}hot_tables t ON t.id = o.table_id WHERE o.tenant_id = $1 AND ($2::text IS NULL OR o.status = $2) ORDER BY o.id DESC LIMIT 100`, [ctx.tenantId, st])).rows);
 }
 async function orderDetail(db, ctx, input) { need(ctx, 'hot.view', 'hot.kitchen'); return db.asTenant(ctx, async (q) => orderView(q, ctx, await orderRow(q, ctx, input.number))); }
+// Room-service orders that have been delivered are posted ONCE to the stay's open room bill RECORD (one line per order). No payment is taken; a final or void bill is never changed.
+async function postRoomService(q, ctx, resId) {
+  const bill = (await q.query(`SELECT id, code FROM ${T}hot_bills WHERE tenant_id = $1 AND reservation_id = $2 AND status = 'open' ORDER BY id LIMIT 1 FOR UPDATE`, [ctx.tenantId, resId])).rows[0]; if (!bill) return 0;
+  const os = (await q.query(`SELECT o.id, o.code, COALESCE((SELECT SUM(l.qty * l.price_paise) FROM ${T}hot_order_lines l WHERE l.order_id = o.id),0)::int AS total FROM ${T}hot_orders o WHERE o.tenant_id = $1 AND o.reservation_id = $2 AND o.kind = 'room_service' AND o.status = 'served' AND o.billed_at IS NULL ORDER BY o.id FOR UPDATE`, [ctx.tenantId, resId])).rows;
+  for (const o of os) {
+    await q.query(`INSERT INTO ${T}hot_bill_lines (tenant_id, bill_id, description, qty, unit_paise) VALUES ($1,$2,$3,1,$4)`, [ctx.tenantId, bill.id, `Room service ${o.code}`, o.total]);
+    await q.query(`UPDATE ${T}hot_orders SET billed_at = now() WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, o.id]);
+    await audit(q, ctx, 'hot.room_service_posted', 'bill', bill.code, { order: o.code, total_paise: o.total });
+  }
+  return os.length;
+}
 async function moveOrder(db, ctx, input, caps, from, to, kind, action) {
   need(ctx, ...caps);
   return db.asTenant(ctx, async (q) => {
     const o = await orderRow(q, ctx, input.number, true);
     if (!from.includes(o.status)) throw new OrgError(409, 'BAD_TRANSITION', `An order that is ${o.status} cannot do that.`); if (kind && ![].concat(kind).includes(o.kind)) throw new OrgError(409, 'BAD_TRANSITION', `That step is only for ${[].concat(kind).map((k) => k.replace('_', '-')).join(' / ')} orders.`);
-    await q.query(`UPDATE ${T}hot_orders SET status = $3 WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, o.id, to]); await audit(q, ctx, action, 'order', o.code); return orderView(q, ctx, { ...o, status: to });
+    await q.query(`UPDATE ${T}hot_orders SET status = $3 WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, o.id, to]); await audit(q, ctx, action, 'order', o.code);
+    if (to === 'served' && o.kind === 'room_service') await postRoomService(q, ctx, o.reservation_id);
+    return orderView(q, ctx, { ...o, status: to });
   });
 }
 const startOrder = (db, ctx, i) => moveOrder(db, ctx, i, ['hot.kitchen'], ['placed'], 'preparing', null, 'hot.order_preparing');
@@ -460,7 +473,7 @@ async function createHk(db, ctx, input) {
   });
 }
 async function listHk(db, ctx, input) {
-  need(ctx, 'hot.view'); const st = ['open', 'in_progress', 'done', 'cancelled'].includes(input && input.status) ? input.status : null;
+  need(ctx, 'hot.view', 'hot.housekeep'); const st = ['open', 'in_progress', 'done', 'cancelled'].includes(input && input.status) ? input.status : null;
   return db.asTenant(ctx, async (q) => (await q.query(`${HK_SQL} WHERE h.tenant_id = $1 AND ($2::text IS NULL OR h.status = $2) ORDER BY (h.status IN ('done','cancelled')), (h.priority = 'urgent') DESC, h.id DESC LIMIT 200`, [ctx.tenantId, st])).rows);
 }
 async function assignHk(db, ctx, input) {
@@ -472,7 +485,7 @@ async function assignHk(db, ctx, input) {
   });
 }
 async function stepHk(db, ctx, input, from, to, action) {
-  need(ctx, 'hot.front', 'hot.manage');
+  need(ctx, 'hot.front', 'hot.manage', 'hot.housekeep');
   return db.asTenant(ctx, async (q) => {
     const h = await hkRow(q, ctx, input.code, true); if (!from.includes(h.status)) throw new OrgError(409, 'BAD_TRANSITION', `A task that is ${h.status.replace('_', ' ')} cannot do that.`);
     if (h.assigned_user_id && String(h.assigned_user_id) !== String(ctx.userId) && !ctx.can('hot.manage')) throw new OrgError(403, 'NOT_YOUR_TASK', 'This task is assigned to someone else.');

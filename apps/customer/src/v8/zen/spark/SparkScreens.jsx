@@ -55,6 +55,10 @@ export function SP02({ back, go, params, ctx }) {
     try { const d = await ctx.api(`${SPARK}/conversations/${c}`); code.current = c; setMsgs((d?.messages || []).map((m) => ({ role: m.role, content: m.content, status: m.status, mock: m.mock }))); setHist(null); }
     catch (e) { setErr(e?.status === 404 ? "That chat is no longer available." : errorText(e?.code, e?.status)); }
   };
+  const removeChat = async (c) => {
+    try { await ctx.api(`${SPARK}/conversations/${c}`, { method: "DELETE" }); setHist((h) => (h ? { ...h, items: h.items.filter((x) => x.code !== c) } : h)); if (code.current === c) { code.current = null; setMsgs([]); } }
+    catch (e) { setErr(errorText(e?.code, e?.status)); }
+  };
   const newChat = () => { if (busy) return; code.current = null; setMsgs([]); setErr(""); setHist(null); };
   useEffect(() => { if (params?.code && ctx.user) resume(params.code); }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const patchLast = (fn) => setMsgs((m) => m.map((x, i) => (i === m.length - 1 ? fn(x) : x)));
@@ -86,7 +90,7 @@ export function SP02({ back, go, params, ctx }) {
         {hist.loading && <Loading label="Loading your chats…" />}
         {hist.error && <ZNote kind="err" icon={ZI.alert}>{hist.error}</ZNote>}
         {!hist.loading && !hist.error && !hist.items.length && <p className="zsp-muted" style={{ padding: 12 }}>No past chats yet.</p>}
-        {hist.items.map((c) => <ZRow key={c.code} icon={ZI.spark} title={c.title || "Chat"} sub={new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })} chev onClick={() => resume(c.code)} />)}
+        {hist.items.map((c) => <ZRow key={c.code} icon={ZI.spark} title={c.title || "Chat"} sub={new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })} chev right={<button type="button" className="zk-link" aria-label={`Delete chat ${c.title || ""}`} onClick={(e) => { e.stopPropagation(); removeChat(c.code); }}>Delete</button>} onClick={() => resume(c.code)} />)}
       </div>}
       {!ctx.user && <Empty icon="spark" title="Sign in to ask Spark" sub="Your chats are private to your account."><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></Empty>}
       {ctx.user && !msgs.length && <Empty icon="spark" title="Ask Spark anything" sub="This is a test conversation. Spark can’t search, book or buy for you yet." />}

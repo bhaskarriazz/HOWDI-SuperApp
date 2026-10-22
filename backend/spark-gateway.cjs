@@ -179,7 +179,7 @@ function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON
       try { for await (const d of provider.stream({ history, delayMs: 0, assistant: conv.assistant })) { partial += d; if (ctl.cancelled) break; } } catch (e) { failed = e; }
       const state = failed ? 'failed' : ctl.cancelled ? 'cancelled' : 'complete';
       await pool.query(`UPDATE howdi_spark_messages SET content=$3,status=$4 WHERE conversation_id=$1 AND seq=$2`, [conv.id, am.seq, partial, state]);
-      await pool.query(`UPDATE howdi_spark_usage SET chars_out=chars_out+$3, failed=failed+$4 WHERE user_id=$1 AND day=$2`, [uid, dayKey(), partial.length, failed ? 1 : 0]);
+      await pool.query(`UPDATE howdi_spark_usage SET chars_out=chars_out+$3, failed=failed+$4, cancelled=cancelled+$5 WHERE user_id=$1 AND day=$2`, [uid, dayKey(), partial.length, failed ? 1 : 0, state === 'cancelled' ? 1 : 0]);
       finished = true;
       if (failed) return err(res, 502, 'PROVIDER_FAILED', 'Spark couldn’t finish this answer. You can ask again.', { partial });
       okj(res, { message: { seq: am.seq, role: 'assistant', content: partial, status: state, mock: !provider.real, label: MOCK_LABEL }, quota: await usage(uid) });

@@ -84,6 +84,10 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     t('ratings do not name the rater',!/Cust|user_id/.test(r.text),r.text.slice(0,200));
     r=await api('GET','/api/v8/rides/ratings',X.tok);t('other user sees no ratings',r.json.received.count===0&&r.json.given.length===0,r.json);
     r=await api('GET','/api/v8/rides/history',C.tok);t('history shows my rating, no longer rateable',r.json.trips.find(x=>x.code===code).my_rating===4&&r.json.trips.find(x=>x.code===code).can_rate===false,r.json);
+    r=await api('GET','/api/v8/rides/cases');t('anon cases 401',r.status===401,r);
+    r=await api('POST','/api/v8/rides/'+code+'/support',C.tok,{kind:'lost_item',reason:'Left a bag in the auto'});t('customer opens a case',r.status<300,r);
+    r=await api('GET','/api/v8/rides/cases',C.tok);t('customer sees own open case',r.status===200&&r.json.cases.length>=1&&r.json.cases[0].ride_code===code&&r.json.cases[0].state==='open'&&r.json.cases[0].resolution===null,r.json);
+    r=await api('GET','/api/v8/rides/cases',X.tok);t('non-party sees no cases',r.status===200&&r.json.cases.length===0,r.json);
     t('no unhandled errors in log',!/TypeError|ReferenceError|does not exist/.test(log),log.split('\n').filter(l=>/TypeError|ReferenceError|does not exist/.test(l)).slice(0,3));
   }catch(e){fail++;console.log('EXC',e);}
   srv.kill();await sleep(500);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();

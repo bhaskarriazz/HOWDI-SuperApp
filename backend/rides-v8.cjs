@@ -183,6 +183,11 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
             vehicle_class: r.quote.vehicle_class, fare_total: r.quote.fare.total, currency: r.quote.fare.currency, payment: r.quote.payment, payment_state: r.payment_state, my_rating: r.my_stars || null,
             can_rate: r.state === 'completed' && !!r.driver_id && !r.my_stars })), preview: true };
         }
+        if (p === '/api/v8/rides/cases' && req.method === 'GET') {
+          // The signed-in user's OWN support cases and their outcome. Staff identities and other people's cases are never shown.
+          const rows = (await db.query('SELECT code,ride_code,kind,state,resolution,created_at FROM howdi_ride_cases WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100', [uid])).rows;
+          return { cases: rows.map(c => ({ code: c.code, ride_code: c.ride_code, kind: c.kind, state: c.state, resolution: c.resolution || null, created_at: c.created_at })), preview: true };
+        }
         if (p === '/api/v8/rides/ratings' && req.method === 'GET') {
           // Ratings the user gave, and ratings others gave them on shared trips (stars only; the rater's identity is not shown).
           const given = (await db.query('SELECT ride_code,stars FROM howdi_ride_ratings WHERE user_id=$1 ORDER BY ride_code DESC LIMIT 100', [uid])).rows;

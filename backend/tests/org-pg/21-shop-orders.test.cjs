@@ -1,6 +1,6 @@
 'use strict';
 // Customer-facing grocery ordering through the signed-in Shop account (0018): opt-in per branch, own orders only, no payment, no member powers.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0026';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0013,0014,0015,0016,0017,0018,0021,0026,0027';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');

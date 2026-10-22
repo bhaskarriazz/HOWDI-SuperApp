@@ -155,7 +155,7 @@ function RoomService({ space, ctx }) {
       <ZField label="Branch code"><ZInput value={v.branch || ""} maxLength={16} onChange={(e) => set("branch", e.target.value)} /></ZField><ZField label="Reservation number (guest must be checked in)"><ZInput value={v.res || ""} maxLength={16} onChange={(e) => set("res", e.target.value)} /></ZField>
       <ZField label="Items, one per line: CODE quantity"><textarea className="zk-input" rows={3} value={v.lines || ""} onChange={(e) => set("lines", e.target.value)} /></ZField><ZField label="Note (optional)"><ZInput value={v.note || ""} maxLength={200} onChange={(e) => set("note", e.target.value)} /></ZField>
       <ZBtn disabled={!v.branch || !v.res || !v.lines} onClick={go}>Send to kitchen</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</div></ZCard>
-    <ZNote kind="info"><span>Uses the restaurant menu and kitchen flow. Only checked-in guests can order. No payment is taken and nothing is charged to the room from here.</span></ZNote></>;
+    <ZNote kind="info"><span>Uses the restaurant menu and kitchen flow. Only checked-in guests can order. Delivered orders are added once to the stay's room bill record at check-out. No payment is taken.</span></ZNote></>;
 }
 export const OPS_WORK = {
   OAD008: frame("OAD008", "Org settings", Settings), ORG014: frame("ORG014", "Service catalog", Services), ORG015: frame("ORG015", "Operating hours", Hours), EMP008: frame("EMP008", "Expense claim", Expenses),

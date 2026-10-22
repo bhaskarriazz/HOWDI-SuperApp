@@ -1,6 +1,6 @@
 'use strict';
 // POS foundation (migration 0009): assignment-gated shifts, bills, discount approval, finalise -> ledger, void/return approvals, cash count, isolation.
-process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0026';
+process.env.ORG_TEST_INCLUDE_MIGRATIONS = '0007,0008,0009,0010,0011,0012,0026,0027';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');

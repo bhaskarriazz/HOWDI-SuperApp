@@ -137,10 +137,10 @@ export function G04({ ctx, back, say }) {
     if (!signedIn(ctx)) { setSt({ status: "guest", items: [] }); return undefined; }
     let live = true; setSt((s) => ({ ...s, status: "loading" }));
     const pick = (d) => (Array.isArray(d?.notifications) ? d.notifications : []);
-    Promise.allSettled([ctx.api("/api/notifications/me"), ctx.api("/api/communications/user/me"), ctx.api("/api/works/customer/notifications"), ctx.api("/api/connect/notifications?limit=50")]).then((r) => {
+    Promise.allSettled([ctx.api("/api/notifications/me"), ctx.api("/api/communications/user/me"), ctx.api("/api/works/customer/notifications"), ctx.api("/api/connect/notifications?limit=50"), ctx.api("/api/v8/works/notifications")]).then((r) => {
       if (!live) return; if (r.every((x) => x.status === "rejected")) return setSt({ status: "error", items: [] });
-      const [general, orders, works, connect] = r.map((x) => (x.status === "fulfilled" ? pick(x.value) : []));
-      setSt({ status: "ready", items: normalizeAll({ general, orders, works, connect }), partial: r.some((x) => x.status === "rejected") });
+      const [general, orders, works, connect, v8works] = r.map((x) => (x.status === "fulfilled" ? pick(x.value) : []));
+      setSt({ status: "ready", items: normalizeAll({ general, orders, works, connect, v8works }), partial: r.slice(0, 4).some((x) => x.status === "rejected") });
     });
     return () => { live = false; };
   }, [ctx, tick]);
@@ -149,7 +149,7 @@ export function G04({ ctx, back, say }) {
   const today = list.filter((i) => isToday(i.at)); const earlier = list.filter((i) => !isToday(i.at));
   const markAll = async () => {
     setSt((s) => ({ ...s, items: markLocal(s.items, s.items.map((i) => i.key)) }));
-    await Promise.allSettled([ctx.api("/api/notifications/read-all", { method: "POST", body: {} }), ctx.api("/api/works/customer/notifications/read-all", { method: "PATCH" }), ctx.api("/api/connect/notifications/read-all", { method: "PATCH" })]);
+    await Promise.allSettled([ctx.api("/api/notifications/read-all", { method: "POST", body: {} }), ctx.api("/api/works/customer/notifications/read-all", { method: "PATCH" }), ctx.api("/api/connect/notifications/read-all", { method: "PATCH" }), ctx.api("/api/v8/works/notifications/read", { method: "POST", body: { all: true } })]);
   };
   const openItem = (it) => {
     if (it.unread) {
@@ -158,7 +158,9 @@ export function G04({ ctx, back, say }) {
       if (it.source === "general") ctx.api(`/api/notifications/${id}/read`, { method: "POST", body: {} }).catch(() => {});
       if (it.source === "works") ctx.api(`/api/works/customer/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
       if (it.source === "connect") ctx.api(`/api/connect/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
+      if (it.source === "v8works") ctx.api("/api/v8/works/notifications/read", { method: "POST", body: { booking: it.sourceId } }).catch(() => {});
     }
+    const z = it.target?.zen; if (z && ctx.openZen) { ctx.openZen(z.area, z.screen, z.params); return; } // Works v8 notice → the exact booking / job card
     const area = AREA[it.target?.area]; if (area) ctx.openArea(area, it.target.view); else if (!it.unread) say("Nothing more to open for this one.");
   };
   const row = (it) => (

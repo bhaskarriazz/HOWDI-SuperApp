@@ -124,6 +124,22 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       const back=async(h)=>{await pool.query(`ALTER TABLE howdi_v8_works_reschedules DISABLE TRIGGER howdi_v8_works_resched_guard_trg`);await pool.query(`UPDATE howdi_v8_works_reschedules SET created_at=NOW()-interval '${h} hours' WHERE work_order_id=$1`,[be]);await pool.query(`ALTER TABLE howdi_v8_works_reschedules ENABLE TRIGGER howdi_v8_works_resched_guard_trg`);};
       await back(P.expiryH-0.5);r=await api('GET',`/api/v8/works/bookings/${ce}`,Wk.tok);t(`request ${P.expiryH-0.5}h old is still pending (expiry ${P.expiryH}h)`,r.json.booking.reschedule.pending&&r.json.booking.actions.includes('accept_reschedule'),r.text.slice(0,150));
       await back(P.expiryH+0.5);r=await api('GET',`/api/v8/works/bookings/${ce}`,Wk.tok);t(`request ${P.expiryH+0.5}h old has expired`,!r.json.booking.reschedule.pending&&r.json.booking.reschedule.last.status==='expired',r.text.slice(0,150)); }
+    // ---- Works notices list (feeds the app's notification centre; opens the right booking screen)
+    { const Cn=await mk('Customer Notice');const bn=await mkBooking(Cn,Wk,istSlot(6,9));const cn=(await api('GET','/api/v8/works/bookings?tab=active',Cn.tok)).json.items[0].public_key;
+      let r=await fetch(base+'/api/v8/works/notifications');t('notices: anonymous 401',r.status===401);
+      await api('POST',`/api/v8/works/bookings/${cn}/reschedule`,Cn.tok,{starts_at:istSlot(7,9)});
+      r=await api('GET','/api/v8/works/notifications',Wk.tok);const n=(r.json.notifications||[]).find((x)=>x.kind==='works_reschedule'&&x.booking===cn);
+      t('notices: assigned worker gets the reschedule notice with the booking code and worker side',r.status===200&&n&&n.as==='worker'&&n.unread===true,r.text.slice(0,300));
+      t('notices: no numeric ids, user ids or route strings in the payload',!/"id"|user_id|route|\/works\//.test(r.text));
+      r=await api('GET','/api/v8/works/notifications',Cn.tok);t('notices: the customer does not get the worker’s notice',!(r.json.notifications||[]).some((x)=>x.kind==='works_reschedule'));
+      r=await api('GET','/api/v8/works/notifications',Wk2.tok);t('notices: an unrelated worker sees none of it',!(r.json.notifications||[]).some((x)=>x.booking===cn));
+      r=await api('POST','/api/v8/works/notifications/read',Cn.tok,{booking:cn});t('notices: another user cannot mark my notice read',r.status===200&&r.json.marked===0||r.json.marked===1&&false);
+      r=await api('GET','/api/v8/works/notifications',Wk.tok);t('notices: still unread after the other user’s attempt',(r.json.notifications||[]).find((x)=>x.kind==='works_reschedule'&&x.booking===cn).unread===true);
+      r=await api('POST','/api/v8/works/notifications/read',Wk.tok,{booking:'nonsense'});t('notices: bad booking code 400',r.status===400);
+      r=await api('POST','/api/v8/works/notifications/read',Wk.tok,{booking:cn});t('notices: worker marks it read',r.status===200&&r.json.marked>=1);
+      r=await api('GET','/api/v8/works/notifications',Wk.tok);t('notices: now read',(r.json.notifications||[]).find((x)=>x.kind==='works_reschedule'&&x.booking===cn).unread===false);
+      r=await api('POST','/api/v8/works/notifications/read',Wk.tok,{all:true});t('notices: mark all ok',r.status===200);
+      r=await fetch(base+'/api/v8/works/notifications/read',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});t('notices: mark read signed out 401',r.status===401); }
     t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
   }catch(e){fail++;console.log('EXC',e);}
   srv.kill();await sleep(500);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();

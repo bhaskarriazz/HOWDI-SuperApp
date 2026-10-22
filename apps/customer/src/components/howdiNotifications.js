@@ -47,8 +47,15 @@ export function targetFor(category, hint = "") {
 
 const ts = (v) => { const t = Date.parse(v || ""); return Number.isFinite(t) ? t : 0; };
 
-export function normalizeAll({ general = [], orders = [], works = [], connect = [] } = {}) {
+export function normalizeAll({ general = [], orders = [], works = [], connect = [], v8works = [] } = {}) {
   const out = [];
+  // Works v8 notices (GET /api/v8/works/notifications): opened on the exact booking screen for the user's side; mark: POST …/read {booking}.
+  for (const n of v8works) {
+    if (!n || !n.booking || !/^BKG-[0-9A-F]{12}$/.test(n.booking) || !n.title) continue;
+    const screen = n.as === "worker" ? "W11" : "W04";
+    out.push({ key: `v8w:${n.kind}:${n.booking}`, source: "v8works", sourceId: n.booking, category: "works", title: safeText(n.title, 90), message: safeText(n.message),
+      unread: Boolean(n.unread), at: n.at || null, target: { area: "works", view: "bookings", zen: { area: "work", screen, params: { code: n.booking } } }, canMarkOne: true });
+  }
   for (const n of general) {
     if (n?.id == null) continue;
     const category = categorize(n.notification_type, n.reference_type, n.action_path);

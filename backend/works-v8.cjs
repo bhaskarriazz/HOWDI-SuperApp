@@ -20,7 +20,8 @@
 // Worker     GET  /api/v8/works/worker/me · /worker/jobs?tab=offers|active|history · /worker/earnings · GET|PUT /worker/hours
 //            POST /api/v8/works/worker/status {online|busy|offline} · POST /worker/payouts
 //            POST /api/v8/works/bookings/{BKG}/accept | decline | stage {en_route|arrived} | pin {pin} | complete | worker-cancel | review/respond
-// Both       GET|POST /api/v8/works/bookings/{BKG}/messages   (after the customer consents, until 7 days after closing)
+// Both       GET /api/v8/works/notifications · POST /notifications/read {booking|all}
+//            GET|POST /api/v8/works/bookings/{BKG}/messages   (after the customer consents, until 7 days after closing)
 // Rules: session-only actor; public codes (BKG-…), worker codes and @handles only; no numeric ids, phone numbers or emails
 // in any payload unless that field was consented; blocks both ways hide workers and stop bookings.
 // =====================================================================================
@@ -401,6 +402,21 @@ function createWorksV8(deps) {
       await notify(Number(r.wuid), 'WORKS_JOB_OFFER', `New job request: ${line(svc.name, 60)}`, `${area} · ${new Date(slot.starts_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · ₹${amount}. Respond within ${REQUEST_TTL_MIN} minutes.`, `/works/worker/jobs/${code}`, null);
       const bb = await bookingFor(code, vid);
       ok(res, { booking: await bookingDto(bb.b, 'customer', code, vid) }, 201); return true;
+    }
+
+    // The signed-in user's own Works notices (job offers, accepted, confirmed, reschedule asks …), newest first. Each carries the public
+    // booking code and which side the user is on, so the app can open the right booking screen. No numeric ids; own rows only.
+    if (p === '/api/v8/works/notifications' && req.method === 'GET') {
+      const rows = (await pool.query(`SELECT kind, title, body, route, created_at, read_at FROM howdi_v8_notifications WHERE user_id=$1 AND kind LIKE 'WORKS\\_%' ORDER BY created_at DESC, id DESC LIMIT 50`, [vid])).rows;
+      res.setHeader('Cache-Control', 'no-store');
+      ok(res, { notifications: rows.map((r) => { const m = /^\/works\/(worker\/jobs|bookings)\/(BKG-[0-9A-F]{12})$/.exec(String(r.route || '')); return { kind: String(r.kind).toLowerCase(), title: line(r.title, 160), message: line(r.body, 300) || null, at: iso(r.created_at), unread: !r.read_at, booking: m ? m[2] : null, as: m ? (m[1] === 'bookings' ? 'customer' : 'worker') : null }; }) }); return true;
+    }
+    if (p === '/api/v8/works/notifications/read' && req.method === 'POST') {
+      const b = (await getBody(req)) || {}; const code = String(b.booking || '');
+      if (!b.all && !/^BKG-[0-9A-F]{12}$/.test(code)) { fail(res, 400, 'VALIDATION', 'Say which notice to mark.'); return true; }
+      const r = b.all ? await pool.query(`UPDATE howdi_v8_notifications SET read_at=NOW() WHERE user_id=$1 AND kind LIKE 'WORKS\\_%' AND read_at IS NULL`, [vid])
+        : await pool.query(`UPDATE howdi_v8_notifications SET read_at=NOW() WHERE user_id=$1 AND kind LIKE 'WORKS\\_%' AND read_at IS NULL AND (route=$2 OR route=$3)`, [vid, `/works/worker/jobs/${code}`, `/works/bookings/${code}`]);
+      ok(res, { marked: r.rowCount }); return true;
     }
 
     if (p === '/api/v8/works/bookings' && req.method === 'GET') {

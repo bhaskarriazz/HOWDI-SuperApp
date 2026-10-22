@@ -115,7 +115,30 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
         await p2.page.getByRole('button',{name:'Accept new time'}).click().catch(()=>{});await p2.page.waitForTimeout(1200);
         tt=await txt(p2.page);row=(await pool.query(`SELECT starts_at FROM howdi_v8_works_bookings WHERE work_order_id=$1`,[wo2])).rows[0];
         t(tag+'accepting a withdrawn request: safe message, card refreshed, time unchanged',!/Accept new time/.test(tt)&&new Date(row.starts_at).toISOString()===istSlot(4,16),tt.slice(0,200));
-        await p2.cx.close(); }
+        await p2.cx.close();
+        // notification → exact job card
+        const C3=await mk('Chitra Third'+W);const wo3=(await pool.query(`INSERT INTO works_work_orders(customer_user_id,worker_user_id,status,title,service_name,work_type,city,schedule_date,schedule_time,booking_source,active,work_code) VALUES($1,$2,'accepted','Painting','Painting','on_site','Khammam',CURRENT_DATE,CURRENT_TIME,'V8',TRUE,$3) RETURNING id`,[C3.id,Wu.id,'V8-'+crypto.randomBytes(5).toString('hex').toUpperCase()])).rows[0].id;
+        await pool.query(`INSERT INTO howdi_v8_works_bookings(work_order_id,worker_id,customer_user_id,state,starts_at,area,summary,amount,fee,method,pay_state) VALUES($1,$2,$3,'CONFIRMED',$4,'Wyra Road','Paint wall',900,90,'LATER','NONE')`,[wo3,wid,C3.id,istSlot(6,13)]);
+        await pool.query(`INSERT INTO howdi_v8_works_private(work_order_id,address) VALUES($1,'3 Test Lane')`,[wo3]);await pool.query(`INSERT INTO howdi_v8_works_consents(work_order_id,status,fields) VALUES($1,'GIVEN','["address"]'::jsonb)`,[wo3]);
+        const code3=(await api('GET','/api/v8/works/bookings?tab=active',C3.tok)).json.items[0].public_key;
+        await api('POST',`/api/v8/works/bookings/${code3}/reschedule`,C3.tok,{starts_at:istSlot(7,14),reason:'Rain forecast'});
+        const p3=await open(W,Wu);await p3.page.evaluate(()=>{window.location.hash='';});await p3.page.locator('[data-howdi-bell]').first().click();await on(p3.page,'G04').waitFor({state:'attached',timeout:15000}).catch(()=>{});await p3.page.waitForTimeout(600);
+        await p3.page.waitForFunction(()=>/Reschedule request/.test(document.body.innerText),null,{timeout:15000}).catch(async()=>{console.log('G04TEXT',(await txt(p3.page)).slice(0,500));});
+        t(tag+'notification centre lists the worker’s Reschedule request notice',/Reschedule request/.test(await txt(p3.page)));
+        await p3.page.getByText('Reschedule request').first().click();await on(p3.page,'W11').waitFor({state:'attached',timeout:10000}).catch(()=>{});
+        await p3.page.waitForFunction(()=>/asked to move this job/.test(document.body.innerText),null,{timeout:15000}).catch(async()=>{console.log('W11NTEXT',JSON.stringify(await p3.page.evaluate(()=>[...document.querySelectorAll('[data-zen-area]')].map((e)=>e.dataset.zenArea+':'+e.dataset.zenScreen))));});
+        tt=await txt(p3.page);t(tag+'tapping the notice opens that booking’s job card with the pending reschedule card',/asked to move this job/.test(tt)&&/Rain forecast/.test(tt)&&/Accept new time/.test(tt),tt.slice(0,300));
+        t(tag+'notice is marked read after opening',(await api('GET','/api/v8/works/notifications',Wu.tok)).json.notifications.find((x)=>x.booking===code3&&x.kind==='works_reschedule').unread===false);
+        await api('POST',`/api/v8/works/bookings/${code3}/reschedule/cancel`,C3.tok,{});
+        await p3.page.evaluate(()=>{window.location.hash='';});await p3.page.locator('[data-howdi-bell]').first().click();await on(p3.page,'G04').waitFor({state:'attached',timeout:15000}).catch(()=>{});await p3.page.waitForTimeout(600);await p3.page.waitForFunction(()=>/Reschedule request/.test(document.body.innerText),null,{timeout:15000}).catch(()=>{});
+        await p3.page.getByText('Reschedule request').first().click();await on(p3.page,'W11').waitFor({state:'attached',timeout:10000}).catch(()=>{});await p3.page.waitForTimeout(1500);
+        tt=await txt(p3.page);t(tag+'withdrawn request: the old notice still opens the job card gracefully, without the card or buttons',/Job card|Paint wall|Wyra Road/.test(tt)&&!/Accept new time/.test(tt)&&!/asked to move this job/.test(tt),tt.slice(0,200));
+        t(tag+'notification centre and job card fit the screen',await noScroll(p3.page));
+        // a different signed-in user never gets this booking from the stale notice
+        const Xu=await mk('Other User'+W);const px=await open(W,Xu);await deep(px.page,'zenmod=work&zen=W11','W11');t(tag+'no booking is opened without a code (no leak)',!/Paint wall|Rain forecast/.test(await txt(px.page)));
+        r=await api('GET',`/api/v8/works/bookings/${code3}`,Xu.tok);t(tag+'another user is refused the booking behind the notice (404)',r.status===404);
+        t(tag+'no page errors (notice flow)',p3.errs.length===0,p3.errs.slice(0,2));await p3.cx.close();await px.cx.close();
+      }
     }    t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
   }catch(e){fail++;console.log('EXC',e);}
   await browser.close();web.close();srv.kill();await sleep(500);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.end();

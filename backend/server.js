@@ -44792,12 +44792,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const body=await getBody(req);
                 const visibility=clean(body.visibility||'PRIVATE').toUpperCase();
                 if(!['PRIVATE','SHARED','PUBLIC'].includes(visibility))return sendJSON(res,400,{status:'error',message:'Visibility must be Private, Shared or Public'});
+                if(visibility!=='PRIVATE')return sendJSON(res,403,{status:'error',code:'SHARING_DISABLED',message:'Sharing your Skill Passport is switched off for now. It stays private.'});
                 const headline=clean(body.headline).slice(0,220)||null;
                 const summary=clean(body.summary).slice(0,1200)||null;
                 const rotate=body.rotate_share_token===true;
                 const row=(await pool.query(`
                   INSERT INTO learning_skill_passport_profiles(user_id,visibility,headline,summary,last_published_at)
-                  VALUES($1,$2,$3,$4,CASE WHEN $2 IN ('SHARED','PUBLIC') THEN NOW() ELSE NULL END)
+                  VALUES($1,$2::varchar,$3,$4,CASE WHEN $2::varchar IN ('SHARED','PUBLIC') THEN NOW() ELSE NULL END)
                   ON CONFLICT(user_id) DO UPDATE SET
                     visibility=EXCLUDED.visibility,headline=EXCLUDED.headline,summary=EXCLUDED.summary,
                     share_token=CASE WHEN $5::boolean THEN gen_random_uuid() ELSE learning_skill_passport_profiles.share_token END,
@@ -44810,36 +44811,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               }catch(error){console.error("Unable to save Skill Passport settings:", error);return sendJSON(res,500,{status:'error',message:'Unable to save Skill Passport settings'});}
             }
 
+            // Founder rule (2026-10-22): public certificate / passport sharing stays OFF until consent, privacy controls and revocation rules exist.
+            // Default-deny: this token route never reads the database and never returns learner records; every token gets the same answer.
             const sharedPassportMatch=pathname.match(/^\/api\/learning\/skill-passport\/shared\/([0-9a-f-]+)\/?$/i);
             if(req.method==="GET" && sharedPassportMatch){
-              try{
-                const token=sharedPassportMatch[1];
-                const profile=(await pool.query(`
-                  SELECT sp.*,u.full_name AS learner_name,cp.public_username
-                  FROM learning_skill_passport_profiles sp
-                  JOIN users u ON u.id=sp.user_id
-                  LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id
-                  WHERE sp.share_token=$1::uuid AND sp.visibility IN ('SHARED','PUBLIC') LIMIT 1
-                `,[token])).rows[0];
-                if(!profile)return sendJSON(res,404,{status:'error',message:'Skill Passport is private or unavailable'});
-                const evidence=(await pool.query(`
-                  SELECT e.id,e.course_id,e.evidence_type,e.evidence_ref,e.skill_label,e.skill_level,e.score,e.verified_at,e.metadata,
-                         c.title AS course_title,COALESCE(l.title,p.title,e.title) AS display_title,
-                         COALESCE(tp.display_name,tu.full_name,'HOWDI Teacher') AS verified_by_name
-                  FROM learning_skill_passport_evidence e
-                  JOIN learning_courses c ON c.id=e.course_id
-                  LEFT JOIN learning_course_lessons l ON e.evidence_type='PRACTICE' AND l.id=e.evidence_ref
-                  LEFT JOIN learning_course_projects p ON e.evidence_type='PROJECT' AND p.id=e.evidence_ref
-                  LEFT JOIN learning_teacher_profiles tp ON tp.id=e.verified_by
-                  LEFT JOIN users tu ON tu.id=tp.user_id
-                  WHERE e.user_id=$1 AND e.verification_status='VERIFIED' AND e.is_visible=TRUE
-                  ORDER BY e.verified_at DESC
-                `,[profile.user_id])).rows;
-                const certificates=(await pool.query(`SELECT cert.certificate_code,cert.issued_at,c.title AS course_title FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id WHERE cert.user_id=$1 ORDER BY cert.issued_at DESC`,[profile.user_id])).rows;
-                const projectCount=evidence.filter(x=>x.evidence_type==='PROJECT').length;
-                const readiness=Math.min(100,(evidence.length*12)+(projectCount*18)+(certificates.length*12));
-                return sendJSON(res,200,{status:'success',profile:{visibility:profile.visibility,headline:profile.headline,summary:profile.summary,learner_name:profile.learner_name,public_username:profile.public_username||null,last_published_at:profile.last_published_at},summary:{verified_evidence:evidence.length,verified_projects:projectCount,courses_proven:new Set(evidence.map(x=>String(x.course_id))).size,certificates:certificates.length,readiness,readiness_label:readiness>=75?'STRONG PROOF':readiness>=40?'PROVEN PROGRESS':'BUILDING PROOF'},evidence,certificates});
-              }catch(error){console.error("Unable to open shared Skill Passport:", error);return sendJSON(res,500,{status:'error',message:'Unable to open shared Skill Passport'});}
+              res.setHeader("Cache-Control","no-store");
+              return sendJSON(res,404,{status:'error',message:'Skill Passport is private or unavailable'});
             }
 
             if(req.method==="GET" && (pathname==="/api/admin/learn-earn/skill-passports" || pathname==="/api/admin/learn-earn/skill-passports/")){

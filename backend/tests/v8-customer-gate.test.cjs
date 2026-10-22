@@ -166,3 +166,14 @@ test('extended closure: classified read-only / non-checkout paths and look-alike
   assert.doesNotThrow(() => G.commerceWrite('POST', '/api/vendor/orders/%zz/x'));
   assert.ok(G.commerceWrite('POST', '/api/vendor/orders/%zz/x'));
 });
+
+test('X20 verified skills: Learn module when the preview is on, refused otherwise; siblings stay closed', () => {
+  for (const p of ['/api/v8/me/skills/verified', '/api/v8/me/skills/verified/', '//api/v8/me/skills//verified']) {
+    assert.deepEqual(G.route(p, true), { module: 'learn' }, p);
+    assert.deepEqual(G.route(p, false), { refuse: G.REFUSE_PREVIEW }, p);
+    assert.deepEqual(G.route(p, 'yes'), { refuse: G.REFUSE_PREVIEW }, 'only boolean true opens');
+  }
+  assert.equal(G.route('/api/v8/me/skills', true), null);            // no other /me/skills route is opened
+  assert.equal(G.route('/api/v8/me/skills/other', true), null);
+  assert.deepEqual(G.route('/api/v8/me/export', true), { refuse: G.REFUSE_ME }); // closed routes unchanged
+});

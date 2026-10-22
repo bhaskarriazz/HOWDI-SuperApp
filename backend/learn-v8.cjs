@@ -85,7 +85,7 @@ function createLearnV8(deps) {
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
     if (p.startsWith('/api/admin/v8/roles/')) return admin(req, res, url, p);
-    if (!/^\/api\/v8\/(learn|roles)(\/|$)/.test(p)) return false;
+    if (!/^\/api\/v8\/(learn|roles)(\/|$)/.test(p) && p !== '/api/v8/me/skills/verified') return false;
     let m;
     // Certificate detail: signed-in owner only. Public verification and sharing are OFF until learner consent, privacy controls
     // and revocation rules exist (founder decision 2026-10-22). Anyone else gets the same 404 as an unknown number.
@@ -191,6 +191,21 @@ function createLearnV8(deps) {
       }
     }
     if (!uid) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
+    // X20 — the signed-in person's VERIFIED skills, and nothing else. Two authorities only, both existing Learn records:
+    //   credential : a HOWDI Learn certificate that is ACTIVE and not revoked
+    //   teacher    : practice / project evidence a teacher approved (VERIFIED, with a still-existing teacher approval) and not revoked
+    // Self-added skills, Connect endorsements and outside claims are never read here. The display name is the course title (or an
+    // evidence skill_label that is a real label, not the generic "Practice/Project evidence"); no names are matched or inferred.
+    // No ids, certificate numbers, scores or other people's data. No expiry is checked or claimed: none exists in these records.
+    if (p === '/api/v8/me/skills/verified' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'no-store');
+      const certs = (await pool.query(`SELECT c.title, cert.issued_at, cert.issued_by FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id WHERE cert.user_id=$1 AND cert.status='ACTIVE' AND cert.revoked_at IS NULL ORDER BY cert.issued_at DESC, cert.id DESC LIMIT 100`, [uid])).rows;
+      const ev = (await pool.query(`SELECT c.title AS course, e.evidence_type, MAX(e.skill_label) AS label, MAX(e.skill_level) AS level, COUNT(*)::int AS n, MAX(e.verified_at) AS at FROM learning_skill_passport_evidence e JOIN learning_courses c ON c.id=e.course_id WHERE e.user_id=$1 AND e.verification_status='VERIFIED' AND e.verified_by IS NOT NULL GROUP BY c.title, e.evidence_type ORDER BY MAX(e.verified_at) DESC LIMIT 100`, [uid])).rows;
+      const GENERIC = /^(practice|project) evidence$/i;
+      const credentials = certs.map((r) => ({ skill: line(r.title, 120), kind: 'credential', basis: 'HOWDI Learn certificate', issued_by: line(r.issued_by, 80) || 'HOWDI', verified_at: iso(r.issued_at) }));
+      const teacher = ev.map((r) => ({ skill: line(r.label && !GENERIC.test(String(r.label).trim()) ? r.label : r.course, 120), kind: 'teacher', basis: r.evidence_type === 'PROJECT' ? 'Project reviewed by a teacher' : 'Practice reviewed by a teacher', level: r.level ? line(r.level, 30) : null, count: r.n, verified_at: iso(r.at) }));
+      ok(res, { verified: [...credentials, ...teacher] }); return true;
+    }
     // The signed-in learner's own certificates, straight from the certificate records (not from enrolment state), newest first.
     // Read-only; no learner id, course id or email is returned, and nothing here creates a public link.
     if (p === '/api/v8/learn/certificates' && req.method === 'GET') {

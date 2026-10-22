@@ -9,6 +9,7 @@ import { loadInterests } from "../../../howdiInterests.js";
 import { Page, Head, signedIn } from "./homeShared.jsx";
 import { fromAccount as langFromAccount, toAccount as langToAccount } from "./langSync.mjs";
 import { banner, fromServer } from "./weekView.mjs";
+import { fromServer as verifiedFromServer, bannerText as verifiedBanner } from "./verifiedSkills.mjs";
 import { fromServer as todayFromServer, viewOf as todayView, bodyFor as todayBody, failKind as todayFail, momentAction, consentOp, SENSITIVE_MOMENT } from "./todaySync.mjs";
 import { Bar, BusyButton, Dots, Ring, SaveState, Spin, Thinking, UploadRow } from "./WaitKit.jsx";
 import "./home-more.css";
@@ -28,15 +29,26 @@ export function X20({ ctx, back, say }) {
     try { if (navigator.share) await navigator.share({ title: "My skills on HOWDI", text }); else { await navigator.clipboard.writeText(text); say("Copied to your clipboard"); } } catch { /* cancelled */ }
   };
   const who = ctx?.user?.full_name || ctx?.user?.name || "You";
+  // Verified skills are read from HOWDI Learn records for the signed-in person only; self-added skills below never become verified.
+  const signed = signedIn(ctx); const [vf, setVf] = useState(() => ({ status: signed ? "loading" : "none", items: [] })); const [vTick, setVTick] = useState(0);
+  useEffect(() => {
+    if (!signed) { setVf({ status: "none", items: [] }); return undefined; } let live = true; setVf((x) => ({ ...x, status: "loading" }));
+    ctx.api("/api/v8/me/skills/verified").then((d) => { const it = verifiedFromServer(d); if (live) setVf(it ? { status: "ok", items: it } : { status: "error", items: [] }); })
+      .catch((e) => { if (live) setVf({ status: e && (e.status === 404 || e.code === "V8_CUSTOMER_PREVIEW_DISABLED") ? "none" : "error", items: [] }); });
+    return () => { live = false; };
+  }, [ctx?.user, vTick]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Page id="X20" bare>
       <Head title="Skill passport" onBack={back} />
-      <ZPreviewBanner>Verification isn't connected yet. Skills here are added by you, saved on this device, and marked "Self-added" so nobody mistakes them for checked skills.</ZPreviewBanner>
+      <ZPreviewBanner>{verifiedBanner(vf.status === "ok")}</ZPreviewBanner>
       <ZCard style={{ display: "flex", gap: 14, alignItems: "center" }}><span className="zk-av" style={{ width: 56, height: 56 }}>{String(who)[0].toUpperCase()}</span><span><b style={{ fontSize: 17 }}>{who}</b><small style={{ display: "block", color: "var(--z-muted)" }}>{signedIn(ctx) ? "Signed in" : "Not signed in"}</small></span></ZCard>
       <p className="zm-sub" style={{ fontSize: 14 }}>Every lesson finished and job done will add to your passport once those services are connected. For now, list what you can do.</p>
       <div className="zm-lbl">Your skills</div>
+      {vf.status === "loading" && <small className="zm-sub" role="status">Checking your verified skills…</small>}
+      {vf.status === "error" && <ZNote kind="err" icon={ZI.alert}>We couldn't check your verified skills. Your self-added skills are still shown. <ZLink onClick={() => setVTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+      {vf.items.length > 0 && <ZList>{vf.items.map((v) => <ZRow key={v.key} icon={ZI.star} title={<span>{v.name} <span className="zm-chip">{v.chip}</span></span>} sub={v.sub} />)}</ZList>}
       {skills.length ? <ZList>{skills.map((s) => <ZRow key={s.name} icon={ZI.star} title={<span>{s.name} <span className="zm-chip">{s.level}</span></span>} sub="Self-added. Not verified yet" right={<button type="button" className="zk-link" style={{ minHeight: 44 }} onClick={() => save(skills.filter((x) => x.name !== s.name))} aria-label={`Remove ${s.name}`}>Remove</button>} />)}</ZList>
-        : <ZCard><b>No skills yet.</b><small className="zm-sub" style={{ display: "block", marginTop: 4 }}>Add your first skill below. Finishing a lesson will add one here later.</small></ZCard>}
+        : vf.items.length ? null : <ZCard><b>No skills yet.</b><small className="zm-sub" style={{ display: "block", marginTop: 4 }}>Add your first skill below. Finishing a lesson will add one here later.</small></ZCard>}
       <form onSubmit={(e) => { e.preventDefault(); add(); }} className="zm-stack">
         <ZField label="Add a skill"><ZInput value={name} maxLength={40} placeholder="e.g. Crochet, Tutoring, Cooking" onChange={(e) => setName(e.target.value)} /></ZField>
         <ZField label="Level"><select className="zm-sel" value={lv} onChange={(e) => setLv(e.target.value)}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></ZField>

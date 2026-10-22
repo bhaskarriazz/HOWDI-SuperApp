@@ -40,7 +40,7 @@ const apps=async(uid)=>Number((await pool.query('SELECT count(*)::int n FROM how
 
   // ---- existing valid behaviour: the account holder who proves the password can apply; vendor stays PENDING
   // A fresh account registered through the public account API, with a password the test controls.
-  const t2=tag(), em2=`sr01.owner.${t2}@example.test`, ph2=phone(), pw2='Own3r!Pass_'+t2;
+  const t2=tag(), em2=`sr01.owner.${t2}@example.test`, ph2=phone(), pw2='Own3r!Pass_'+tag()+'7'; // SR-05: independent of the name token
   const reg=await api('POST','/api/auth/register',{body:{full_name:'Sr Owner2 '+t2,email:em2,phone:ph2,password:pw2}});
   ok(reg.status===200||reg.status===201,`fixture: account registered through the public account API (got ${reg.status})`);
   const uid2=Number((await pool.query('SELECT id FROM users WHERE phone=$1',[ph2])).rows[0].id);
@@ -55,7 +55,7 @@ const apps=async(uid)=>Number((await pool.query('SELECT count(*)::int n FROM how
   if(await apps(uid2)>1) console.log('  NOTE pre-existing, out of SR-01 scope: a repeat application by the same holder records a second application row (approval still required)');
 
   // ---- a suspended account holder cannot apply even with the right password; status not revealed without the password
-  const t3=tag(), em3=`sr01.susp.${t3}@example.test`, ph3=phone(), pw3='Susp3!Pass_'+t3;
+  const t3=tag(), em3=`sr01.susp.${t3}@example.test`, ph3=phone(), pw3='Susp3!Pass_'+tag()+'7'; // SR-05: independent of the name token
   await api('POST','/api/auth/register',{body:{full_name:'Sr Susp '+t3,email:em3,phone:ph3,password:pw3}});
   const uid3=Number((await pool.query('SELECT id FROM users WHERE phone=$1',[ph3])).rows[0].id);
   await pool.query(`UPDATE users SET account_status='SUSPENDED',is_active=FALSE WHERE id=$1`,[uid3]);

@@ -22,7 +22,8 @@ async function mkAccount(namePrefix){
   const tag=Date.now().toString(36).slice(-6)+'-'+seq;
   const phone='9'+String(700000000+Math.floor(Math.random()*90000000)).padStart(9,'0').slice(-9);
   const email=`${namePrefix}.${tag}@example.test`.toLowerCase();
-  const password='Str0ng!Pass_'+tag;
+  // SR-05: the password's random part is independent of the tag in the name (the policy refuses passwords containing a name part).
+  const password='Str0ng!Pass_'+require('node:crypto').randomBytes(4).toString('hex')+'9';
   const r=await api('POST','/api/auth/register',{body:{full_name:`${namePrefix} ${tag}`,email,phone,password}});
   if((r.status!==200&&r.status!==201)||!r.json||r.json.status!=='success')throw new Error('register failed for '+namePrefix+': '+r.text);
   const row=(await pool.query('SELECT id FROM users WHERE phone=$1',[phone])).rows[0];

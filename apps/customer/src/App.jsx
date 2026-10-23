@@ -2711,7 +2711,7 @@ function App() {
     setHowdiOnboardingPending(false);
     // Onboarding ALWAYS ends on personalized Home — never on Works or any
     // other pillar, no matter which interest was picked.
-    if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "howdihome", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // Zen V2 Home (zenHome = area "howdihome"): same landing as a returning login
+    if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // Zen V2 Home (zenHome = area "howdihome"): same landing as a returning login
     else openNavigationOSArea("home");
   };
 
@@ -9569,7 +9569,7 @@ return () => window.clearInterval(timer);
       }
 
       setCurrentUser(data.user);
-      if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "howdihome", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // a signed-in user lands on Zen Home, not the screen they left
+      if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // a signed-in user lands on Zen Home, not the screen they left
       setNotificationPreferencesNotice("");
       setProfileNotice("");
       setLearningNotice("");
@@ -9732,7 +9732,7 @@ return () => window.clearInterval(timer);
     localStorage.setItem("howdiUser", JSON.stringify(data.user));
     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
     setCurrentUser(data.user);
-    if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "howdihome", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // signed-in users land on Zen Home
+    if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // signed-in users land on Zen Home
     setNotificationPreferencesNotice("");
     setProfileNotice("");
     setLearningNotice("");

@@ -176,8 +176,11 @@ test('core refund transitions lock records, enforce one-way states and cap reser
 test('static admin tokens do not satisfy product admin routes; privileged registration stays pending', () => {
   assert.match(source, /getAdminSessionFromRequest\(req\)/);
   assert.match(source, /HOWDI_CONNECT_REF_SECRET is required in production/);
-  // SR-04: the developer OTP file is gated more strictly (opt-in HOWDI_DEV_OTP_LOG=1 and never in production).
-  assert.match(source, /if \(sr04\.devOtpLogEnabled\(\)\)/);
+  // SR-04 → OTP-4 (23 Oct): developer OTP output now goes only through the test-only delivery adapter (otp-delivery.cjs:
+  // NODE_ENV test/development + explicit opt-in), and production start-up refuses any test delivery setting.
+  assert.match(source, /otpDelivery\.deliver\(\{ phone, code \}\)/);
+  assert.match(source, /otpDelivery\.startupCheck\(process\.env\)/);
+  assert.doesNotMatch(source, /\.dev-otp-log\.jsonl/);
   assert.doesNotMatch(between('function requiresAdminSessionForAppRouteR2', 'async function getVendorForUser'), /HOWDI_ADMIN_TOKEN|ADMIN_TOKEN/);
   const vendor = between('if(req.method==="POST" && pathname==="/api/vendor/auth/register"){', 'if(req.method==="POST" && pathname==="/api/vendor/auth/login"){');
   assert.match(vendor, /'PENDING'.*'SUBMITTED'/s);

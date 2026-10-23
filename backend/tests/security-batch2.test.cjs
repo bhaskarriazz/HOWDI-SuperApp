@@ -179,7 +179,16 @@ test('static admin tokens do not satisfy product admin routes; privileged regist
   // SR-04 → OTP-4 (23 Oct): developer OTP output now goes only through the test-only delivery adapter (otp-delivery.cjs:
   // NODE_ENV test/development + explicit opt-in), and production start-up refuses any test delivery setting.
   assert.match(source, /otpDelivery\.deliver\(\{ phone, code \}\)/);
-  assert.match(source, /otpDelivery\.startupCheck\(process\.env\)/);
+  // Start-up refusal, not just call presence: a failed check must exit inside the same block, and the check must run before the
+  // database pool is built. The real subprocess refusal (server exits non-zero with the OTP-4 message) is otp4-unit.test.cjs test 6.
+  assert.match(source, /const deliveryCheck = otpDelivery\.startupCheck\(process\.env\);\s*if \(!deliveryCheck\.ok\) \{[^}]*process\.exit\(1\)/);
+  const gate = source.indexOf('otpDelivery.startupCheck(process.env)');
+  assert.notEqual(gate, -1);
+  assert.ok(gate < source.indexOf('const pool = new Pool({'), 'OTP-4 start-up refusal must run before the database pool is built');
+  const otpDeliveryAdapter = require('../otp-delivery.cjs');
+  assert.equal(otpDeliveryAdapter.startupCheck({ NODE_ENV: 'production', HOWDI_OTP_DELIVERY: 'test-file' }).ok, false);
+  assert.equal(otpDeliveryAdapter.startupCheck({ NODE_ENV: 'production', HOWDI_DEV_OTP_LOG: '1' }).ok, false);
+  assert.equal(otpDeliveryAdapter.startupCheck({ NODE_ENV: 'production' }).ok, true);
   assert.doesNotMatch(source, /\.dev-otp-log\.jsonl/);
   assert.doesNotMatch(between('function requiresAdminSessionForAppRouteR2', 'async function getVendorForUser'), /HOWDI_ADMIN_TOKEN|ADMIN_TOKEN/);
   const vendor = between('if(req.method==="POST" && pathname==="/api/vendor/auth/register"){', 'if(req.method==="POST" && pathname==="/api/vendor/auth/login"){');

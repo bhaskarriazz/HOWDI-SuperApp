@@ -47,6 +47,7 @@ export function useToast() {
 // screens: { ID: Component } — each gets { go, back, params, ctx, say }. A deep link `#zen=SH03` (or SH03?x=1) jumps to a screen (used by the tests).
 const Ctx = createContext(null); export const useZen = () => useContext(Ctx);
 const ZEN_STACKS = new Map(); // last in-app stack per module (memory only), used by ctx.resume
+export const zenForgetStacks = () => ZEN_STACKS.clear(); // a new sign-in must not restore the previous account's screens
 // R3-B shell bridge (memory only). ACTIVE = the mounted Zen module, so the shell's single Back path (appBack: in-app Back, browser Back,
 // swipe-back) and its leave-guards can reach it. SHEETS = open ZSheets, top-most last (Escape / Back close only the top one).
 let ACTIVE = null; const SHEETS = [];

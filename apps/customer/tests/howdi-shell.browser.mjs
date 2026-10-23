@@ -1,23 +1,31 @@
-// HOWDI dock v2 + shell (Batch 1) — browser regression against the built customer app.
-//   npm run build && PLAYWRIGHT=/path/to/playwright/index.mjs node apps/customer/tests/howdi-shell.browser.mjs
+// HOWDI dock v2 + shell (Batch 1) — browser regression against the built customer app, retargeted to the approved Zen V2 shell (ZEN-Z1 routing).
+//   npm run build && PLAYWRIGHT=/path/to/playwright/index.mjs DIST=<built app dir> node apps/customer/tests/howdi-shell.browser.mjs
+// Zen V2 routing: the HOWDI logo opens the Zen Home screen G01 (the legacy HowdiHome page no longer mounts). Continue is the G01 CONTINUE block.
 // Mocks only the existing APIs the shell reads: /api/profile/me, /api/orders/me, /api/works/customer/bookings,
-// /api/works/customer/history, /api/learning/me/home. Mocks include raw ids, codes and PINs that must never show.
+// /api/works/customer/history, /api/learning/me/home, /api/connect/home (the G01 sections). Mocks include raw ids, codes and PINs that must never show.
+// A missing element is a FAIL result recorded by its assertion, never a crash: the helpers below return false / "" and the assertion decides.
+// PRODUCT DEFECT comments name approved Zen V2 features that the current screens lack; those assertions are kept and are expected to fail.
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 const { chromium } = await import(process.env.PLAYWRIGHT || "playwright");
 const SHOTS = process.env.SHELL_SHOTS || "";
-const server = await preview({ root: fileURLToPath(new URL("..", import.meta.url)), preview: { host: "127.0.0.1", port: 0 } });
+const server = await preview({ root: fileURLToPath(new URL("..", import.meta.url)), ...(process.env.DIST ? { build: { outDir: path.resolve(process.env.DIST) } } : {}), preview: { host: "127.0.0.1", port: 0 } });
 const BASE = server.resolvedUrls.local[0].replace(/\/$/, "");
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const results = []; const consoleErrors = []; const ok = (w, n, c, x = "") => results.push(`${c ? "PASS" : "FAIL"}  [${w}] ${n}${x ? `  — ${x}` : ""}`);
 const USER = { full_name: "Lakshmi Devi", public_username: "lakshmi" };
 const TRAPS = /4182|HOWDI-WORK-991|7319|9848012345|reference_id|\b812\b/;
+const ready = (loc, ms = 8000) => loc.first().waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
+const txt = (loc) => loc.first().innerText({ timeout: 2000 }).then((t) => t.trim(), () => "");
+// Returns whether the click landed; a missing or blocked element is reported by the calling assertion, not thrown.
+const clickIf = (loc, ms = 3000) => loc.first().click({ timeout: ms }).then(() => true, () => false);
 
 async function open(width, { signedIn = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = [];
   // Batch 0 (23 Oct): returning visitor. Since the approved Auth V2 journey (8477124) a first open shows Welcome 02–04 before Home;
   // that path is covered by howdi-auth.browser.mjs and auth-v2/onboarding-journey.browser.mjs.
-  await page.addInitScript(() => { try { localStorage.setItem("howdiWelcomeSeen", "1"); } catch { /* storage blocked */ } });
+  await page.addInitScript(() => { try { localStorage.setItem("howdiWelcomeSeen", "1"); localStorage.setItem("howdiIntroSeen", "1"); } catch { /* storage blocked */ } });
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(`[${width}] ${msg.text()}`); });
   if (signedIn) await page.addInitScript((u) => { if (!sessionStorage.getItem("s")) { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); sessionStorage.setItem("s", "1"); } }, USER);
@@ -34,6 +42,8 @@ async function open(width, { signedIn = true } = {}) {
     if (p === "/api/connect/home") {
       const sections = {};
       for (const key of (url.searchParams.get("sections") || "").split(",").map((s) => s.trim()).filter(Boolean)) {
+        // G01 CONTINUE reads the learner's current course from continueYourJourney (signed-in only; same synthetic course as the learning mock)
+        if (key === "continueYourJourney") { sections[key] = signedIn ? { state: "ready", items: [{ title: "Crochet basics live class", progress_percent: 40 }] } : { state: "empty", items: [], next_cursor: null, has_more: false }; continue; }
         sections[key] = key === "special" || key === "hero" || key === "dailyQuote"
           ? { state: "empty", item: null }
           : { state: "empty", items: [], next_cursor: null, has_more: false };
@@ -82,6 +92,9 @@ async function open(width, { signedIn = true } = {}) {
 const logo = async (page) => { const l = page.locator("header .brand").first(); if (await l.isVisible().catch(() => false)) return l; throw new Error("no visible HOWDI logo"); };
 const dockBtn = (page, key) => page.locator(`.howdi-dock-v2 [data-destination="${key}"]`);
 const activeKey = (page) => page.locator(".howdi-dock-v2 .is-active").getAttribute("data-destination").catch(() => null);
+// Zen Home (G01) is the approved home; its CONTINUE block is the Continue surface.
+const zenHome = (page) => page.locator('[data-testid="G01"]');
+const continueBlock = (page) => page.locator('[data-testid="G01"] .zh-cont');
 
 for (const width of (process.env.WIDTHS || "390,768,1024,1280,1440").split(",").map(Number)) {
   const { ctx, page, errs } = await open(width);
@@ -119,14 +132,17 @@ for (const width of (process.env.WIDTHS || "390,768,1024,1280,1440").split(",").
   ok(width, "HOWDI logo is the top-left brand", (await (await logo(page)).innerText()).includes("HOWDI") && brandBox.x - hdrBox.x <= Math.max(24, hdrBox.width * 0.05) && brandBox.y - hdrBox.y <= 24, JSON.stringify({ brandBox, hdrBox }));
   await (await logo(page)).click(); await page.waitForTimeout(400);
   ok(width, "a visible HOWDI logo exists and is a button", (await (await logo(page)).evaluate((n) => n.tagName)) === "BUTTON");
-  ok(width, "HOWDI logo opens HOWDI Home and no dock pillar is active", (await page.locator("[data-howdi-home]").count()) === 1 && (await activeKey(page)) === null, `home=${await page.locator("[data-howdi-home]").count()} active=${await activeKey(page)}`);
+  // Zen V2 routing: the logo opens the approved Zen Home G01 (the legacy HowdiHome page is not mounted under Zen).
+  ok(width, "HOWDI logo opens Zen Home (G01) and no dock pillar is active", (await zenHome(page).count()) === 1 && (await activeKey(page)) === null, `home=${await zenHome(page).count()} active=${await activeKey(page)}`);
   ok(width, "only one HOWDI wordmark on screen (no second Home brand)", (await page.locator(".hc-home-brand").count()) === 0 && (await page.locator(".howdi-master-sidebar-head:visible").count()) === 0);
-  // Continue where you left off
-  await page.locator("[data-howdi-continue]").waitFor({ timeout: 8000 });
-  const rows = await page.locator("[data-howdi-continue] .howdi-continue-row").evaluateAll((a) => a.map((b) => b.dataset.kind));
+  // Continue where you left off — the approved G01 CONTINUE block (Zen V2 Home).
+  await ready(continueBlock(page));
+  // PRODUCT DEFECT LEGACY-SHELL-01: approved Zen V2 Home (G01) CONTINUE shows only a Learn course (continueYourJourney). It has no
+  // Works-booking or Shop-order rows, although the master map (Oct 2026) asks Continue to show active Works bookings and Shop orders.
+  const rows = await page.locator('[data-testid="G01"] .zh-cont').evaluateAll((a) => a.map((b) => b.dataset.kind || "learn"));
   ok(width, "Continue shows Works (arrived) → Shop (shipped) → Learn (live) from existing APIs", rows.join(",") === "works,order,learn", rows.join(","));
-  ok(width, "Continue is the first content block after the Home greeting", await page.evaluate(() => { const c = document.querySelector("[data-howdi-home] [data-howdi-continue]"); const hello = document.querySelector("[data-howdi-home] .v8-home-hello"); return !!(c && hello && hello.nextElementSibling === c); }));
-  ok(width, "Continue exposes no ids, codes, PINs or phones", !TRAPS.test(await page.locator("[data-howdi-continue]").innerText()));
+  ok(width, "Continue is the first content block after the Home greeting", await page.evaluate(() => { const c = document.querySelector('[data-testid="G01"] .zh-colmain'); const first = c?.firstElementChild; return Boolean(first && first.classList.contains("zh-cont")) && Boolean(document.querySelector('[data-testid="G01"] .zh-greet')); }));
+  ok(width, "Continue exposes no ids, codes, PINs or phones", (await continueBlock(page).count()) === 1 && !TRAPS.test(await txt(continueBlock(page))));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/home-${width}.png` });
   // Dock wiring through the App's own navigation
   for (const [key, area] of [["shop", "shop"], ["work", "work"], ["learn", "learn"]]) {
@@ -152,13 +168,17 @@ for (const width of (process.env.WIDTHS || "390,768,1024,1280,1440").split(",").
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(300);
   ok(width, "2s hold opens customize and release does not navigate", (await page.locator(".howdi-dock-v2-editor").count()) === 1 && (await activeKey(page)) === "connect");
   await page.locator(".howdi-dock-v2-done").click();
-  // Continue item opens the owning screen
-  await (await logo(page)).click(); await page.locator("[data-howdi-continue]").waitFor();
-  await page.locator('[data-howdi-continue] [data-kind="works"]').click(); await page.waitForTimeout(500);
-  ok(width, "Continue › Works booking opens Works", (await activeKey(page)) === "work");
-  await (await logo(page)).click(); await page.locator("[data-howdi-continue]").waitFor();
-  await page.locator('[data-howdi-continue] [data-kind="order"]').click(); await page.waitForTimeout(700);
-  ok(width, "Continue › Shop order opens My Orders", await page.evaluate(() => Boolean(document.querySelector(".ppv8-orders [role=tab][aria-selected=true]")?.innerText === "My Orders")));
+  // Continue item opens the owning screen (Zen V2 G01 Continue)
+  await (await logo(page)).click(); await ready(zenHome(page));
+  // PRODUCT DEFECT LEGACY-SHELL-01: no Works row on the approved G01 CONTINUE, so there is nothing to open for a Works booking.
+  const worksClicked = await clickIf(page.locator('[data-testid="G01"] [data-kind="works"]'));
+  await page.waitForTimeout(500);
+  ok(width, "Continue › Works booking opens Works", (await activeKey(page)) === "work", `row clicked=${worksClicked}`);
+  await (await logo(page)).click(); await ready(zenHome(page));
+  // PRODUCT DEFECT LEGACY-SHELL-01: no Shop-order row on the approved G01 CONTINUE, so an order cannot open My Orders from Continue.
+  const orderClicked = await clickIf(page.locator('[data-testid="G01"] [data-kind="order"]'));
+  await page.waitForTimeout(700);
+  ok(width, "Continue › Shop order opens My Orders", await page.evaluate(() => Boolean(document.querySelector(".ppv8-orders [role=tab][aria-selected=true]")?.innerText === "My Orders")), `row clicked=${orderClicked}`);
   // Global items preserved
   ok(width, "HPay, Notifications and Search still present", (await page.getByRole("button", { name: "Open HPay" }).count()) === 1 && (await page.getByRole("button", { name: "Notifications" }).count()) >= 1 && (await page.locator("header input").count()) >= 1);
   // HPay via header → dock has no HPay pinned → nothing wrongly active
@@ -175,7 +195,8 @@ for (const width of (process.env.WIDTHS || "390,768,1024,1280,1440").split(",").
 }
 { // signed out: no Continue, no Spaces, dock still works
   const { ctx, page } = await open(390, { signedIn: false });
-  ok(390, "signed out: no Continue card and no Spaces entry", (await page.locator("[data-howdi-continue]").count()) === 0 && (await page.locator(".howdi-space-trigger").count()) === 0);
+  await (await logo(page)).click(); await ready(zenHome(page));
+  ok(390, "signed out: no Continue card and no Spaces entry", (await continueBlock(page).count()) === 0 && (await page.locator(".howdi-space-trigger").count()) === 0);
   await ctx.close();
 }
 await browser.close(); await server.close();

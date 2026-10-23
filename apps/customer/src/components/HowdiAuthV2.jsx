@@ -31,7 +31,7 @@ const isPhone = (v) => /^[+\d][\d\s-]{6,}$/.test(String(v || "").trim());
 export default function HowdiAuthV2({
   apiBase = "http://localhost:5000", authMode, setAuthMode,
   setLoginName, setLoginPhone, setLoginPassword, loginName, loginPhone, loginPassword,
-  loginLoading, loginMessage, onRegister, onSession, onClose,
+  loginLoading, loginMessage, onRegister, onSession, onClose, onSignupComplete,
 }) {
   const rootRef = useRef(null);
   const [stage, setStage] = useState(authMode === "signup" ? "welcome" : "login");
@@ -51,6 +51,9 @@ export default function HowdiAuthV2({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [registering, setRegistering] = useState(false);
+  // DEP-010 create-account verification: the pending-signup token lives only in this tab (sessionStorage).
+  const [signupToken, setSignupToken] = useState("");
+  const [signupMode, setSignupMode] = useState(false);
   const boxes = useRef([]);
 
   useEffect(() => { const el = document.documentElement; el.classList.add("howdi-auth-open"); return () => el.classList.remove("howdi-auth-open"); }, []);
@@ -65,7 +68,7 @@ export default function HowdiAuthV2({
     if (loginName === name && onlyDigits(loginPhone) === onlyDigits(phone) && loginPassword === np1) { setRegistering(false); onRegister?.(); }
   }, [registering, loginName, loginPhone, loginPassword]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (s) => { setNotice(""); setStage(s); };
+  const go = (s) => { setNotice(""); if (s === "login" || s === "otp" || s === "welcome") setSignupMode(false); setStage(s); };
   const fail = (err) => setNotice(err?.message === "Failed to fetch" ? "Can't reach HOWDI right now. Check your connection and try again." : err?.message || "Something went wrong. Please try again.");
   const post = async (path, body) => {
     const r = await fetch(`${apiBase}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -87,6 +90,7 @@ export default function HowdiAuthV2({
   };
   // 07 · one-time code (existing accounts only; length from the server)
   const sendCode = async (raw = otpPhone) => {
+    if (signupMode) return resendSignup();
     const n = onlyDigits(raw).slice(-10);
     if (n.length !== 10) return setNotice("Enter your 10-digit mobile number.");
     try {
@@ -101,6 +105,11 @@ export default function HowdiAuthV2({
     e?.preventDefault();
     const c = digits.join("");
     if (c.length !== codeLength) return setNotice(`Enter the ${codeLength}-digit code.`);
+    if (signupMode) {
+      try { setBusy(true); setNotice(""); await post("/api/auth/signup/verify", { signup_token: signupToken, code: c }); go("newpass"); }
+      catch (err) { fail(err); } finally { setBusy(false); }
+      return;
+    }
     try { setBusy(true); setNotice(""); const data = await post("/api/auth/otp/verify", { phone: otpPhone, code: c }); onSession?.(data); }
     catch (err) { fail(err); } finally { setBusy(false); }
   };
@@ -111,18 +120,59 @@ export default function HowdiAuthV2({
     if (clean && i < codeLength - 1) boxes.current[i + 1]?.focus();
   };
   // 06 · Create account → 08 · Set password → existing registration
-  const signupNext = (e) => {
+  const signupNext = async (e) => {
     e.preventDefault();
     if (!name.trim()) return setNotice("Enter your full name.");
     if (onlyDigits(phone).length !== 10) return setNotice("Enter a valid 10-digit mobile number.");
     if (!agree) return setNotice("Please agree to the Terms and Privacy Policy to continue.");
-    go("newpass");
+    try {
+      setBusy(true); setNotice("");
+      const data = await post("/api/auth/signup/start", { phone: onlyDigits(phone) });
+      const len = Number(data.code_length) || DEFAULT_CODE_LENGTH;
+      try { sessionStorage.setItem("howdiSignupToken", data.signup_token); } catch { }
+      setSignupToken(data.signup_token); setSignupMode(true);
+      setOtpPhone(onlyDigits(phone)); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(Number(data.resend_after_seconds) || 60);
+      go("code"); setTimeout(() => boxes.current[0]?.focus(), 30);
+    } catch (err) { fail(err); } finally { setBusy(false); }
   };
+  const resendSignup = async () => {
+    try {
+      setBusy(true); setNotice("");
+      const data = await post("/api/auth/signup/resend", { signup_token: signupToken });
+      setDigits(Array(codeLength).fill("")); setResendIn(Number(data.resend_after_seconds) || 60); boxes.current[0]?.focus();
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  };
+  // Resume after a refresh: the server reports where the pending signup stands.
+  useEffect(() => {
+    let saved = "";
+    try { saved = sessionStorage.getItem("howdiSignupToken") || ""; } catch { }
+    if (!saved || authMode !== "signup") return undefined;
+    fetch(`${apiBase}/api/auth/signup/status`, { headers: { "x-signup-token": saved } })
+      .then((r) => r.json().catch(() => ({})).then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        if (!ok || d.stage === "expired" || d.stage === "completed") { try { sessionStorage.removeItem("howdiSignupToken"); } catch { } return; }
+        setSignupToken(saved); setSignupMode(true);
+        if (d.stage === "verified") go("newpass");
+        else { setDigits(Array(DEFAULT_CODE_LENGTH).fill("")); setResendIn(0); go("code"); }
+      })
+      .catch(() => { });
+  }, [authMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const rules = [[np1.length >= 8, "8 or more characters"], [/[a-z]/i.test(np1) && /\d/.test(np1), "A letter and a number"], [np1 && np1 === np2, "Both passwords match"]];
+  const completeSignup = async () => {
+    if (!name.trim()) { go("signup"); return setNotice("Enter your full name to finish creating your account."); }
+    try {
+      setBusy(true); setNotice("");
+      const data = await post("/api/auth/signup/complete", { signup_token: signupToken, name: name.trim(), password: np1 });
+      try { sessionStorage.removeItem("howdiSignupToken"); } catch { }
+      setSignupMode(false);
+      (onSignupComplete || onSession)?.(data);
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  };
   const createAccount = (e) => {
     e.preventDefault();
     if (!rules[0][0] || !rules[1][0]) return setNotice("Choose a password with at least 8 characters, including a letter and a number.");
     if (np1 !== np2) return setNotice("The two passwords don't match.");
+    if (signupMode) return completeSignup();
     setNotice(""); setLoginName?.(name.trim()); setLoginPhone?.(onlyDigits(phone)); setLoginPassword?.(np1); setRegistering(true);
   };
 
@@ -187,7 +237,7 @@ export default function HowdiAuthV2({
   );
   else if (stage === "code") body = (
     <form className="hv2-screen" onSubmit={verify} noValidate>
-      <div className="hv2-row"><Back to="otp" /></div>
+      <div className="hv2-row"><Back to={signupMode ? "signup" : "otp"} /></div>
       <div className="hv2-tile"><Svg d={I.phone} size={28} /></div>
       <h1 className="hv2-h1">Enter the code</h1>
       <p className="hv2-sub">Enter the {codeLength}-digit code for <strong>+91 {otpPhone.replace(/^(\d{5})(\d+)/, "$1 $2")}</strong>. <button type="button" className="hv2-link" onClick={() => go("otp")}>Change</button></p>

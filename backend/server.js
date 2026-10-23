@@ -68,6 +68,7 @@
     const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
     const sr04 = require("./security-sr04.cjs"); // SR-04 P0 remediation (OTP verification, hashed customer session tokens)
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
+    const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
     {
       const deliveryCheck = otpDelivery.startupCheck(process.env);
@@ -2411,6 +2412,7 @@
           );
         `);
         await pool.query(`CREATE INDEX IF NOT EXISTS auth_otp_codes_phone_idx ON auth_otp_codes(phone, created_at DESC)`);
+        await signupFlow.ensureSignupSchema(pool);
 
         await pool.query(`
           CREATE INDEX IF NOT EXISTS user_sessions_user_active_idx
@@ -33007,6 +33009,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     // =====================================================
+    // DEP-010 create-account verification: /api/auth/signup/{start,resend,verify,status,complete}
+    if (pathname.startsWith("/api/auth/signup/")) {
+      if (await signupFlow.handle(req, res, pathname, {
+        pool, sr04, sr02, sr05, otpDelivery, env: process.env,
+        clean, getBody, sendJSON, customerId, masterIdentityIdFromUserId,
+        createUserSession, logSecurityEvent,
+      })) return;
+    }
+
     // CUSTOMER REGISTER
     // Identity-aware PostgreSQL registration
     // =====================================================

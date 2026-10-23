@@ -110,7 +110,7 @@ export default function HowdiAuthPortal({
   loginPhone, setLoginPhone,
   loginPassword, setLoginPassword,
   loginLoading, loginMessage, onRegister,
-  onOtpSuccess,
+  onOtpSuccess, onSignupComplete,
   onboardingPending, onCloseOnboarding, user,
   apiBase, onRequestLocation,
 }) {
@@ -122,7 +122,7 @@ export default function HowdiAuthPortal({
       apiBase={apiBase} authMode={authMode} setAuthMode={setAuthMode}
       loginName={loginName} setLoginName={setLoginName} loginPhone={loginPhone} setLoginPhone={setLoginPhone}
       loginPassword={loginPassword} setLoginPassword={setLoginPassword} loginLoading={loginLoading} loginMessage={loginMessage}
-      onRegister={onRegister} onSession={onOtpSuccess} onClose={() => { if (!loginLoading) onClose?.(); }}
+      onRegister={onRegister} onSession={onOtpSuccess} onSignupComplete={onSignupComplete} onClose={() => { if (!loginLoading) onClose?.(); }}
     />,
     document.body
   );

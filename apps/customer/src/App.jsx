@@ -9744,6 +9744,24 @@ return () => window.clearInterval(timer);
     }, 700);
   };
 
+  // DEP-010: a brand-new account created after phone verification (POST /api/auth/signup/complete). Stores the same session
+  // as handleOtpSuccess, then shows the first-run interest picker exactly as handleRegister did. No placeholder email is created.
+  const handleSignupComplete = (data) => {
+    claimAccountCaches(data.user?.public_username || data.user?.username);
+    localStorage.setItem("howdiUser", JSON.stringify(data.user));
+    if (data.token) localStorage.setItem("howdiSessionToken", data.token);
+    setCurrentUser(data.user);
+    setTimeout(() => {
+      setLoginMessage("");
+      setLoginName("");
+      setLoginPhone("");
+      setLoginPassword("");
+      setAuthMode("login");
+      setShowLogin(false);
+      setHowdiOnboardingPending(true);
+    }, 900);
+  };
+
   // ==============================
   // CUSTOMER HOME / LOCATION HELPERS
   // ==============================
@@ -22375,6 +22393,7 @@ const removeNotification = async (notificationId) => {
           onLogin={handleLogin}
           onRegister={handleRegister}
           onOtpSuccess={handleOtpSuccess}
+          onSignupComplete={handleSignupComplete}
           onboardingPending={howdiOnboardingPending}
           onCloseOnboarding={closeHowdiOnboarding}
           apiBase={SHOP_API_BASE}

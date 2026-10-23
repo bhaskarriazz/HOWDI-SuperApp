@@ -18,6 +18,9 @@ const CATALOGUE = [["Sunflower Bouquet", 28, "#f6c445", "in_stock", "In stock", 
   .map(([name, price, c, state, label, avg, count, u], i) => ({ id: `p${i + 1}`, name, image: svg(c), price: { current: price, onSale: false }, availability: { state, label }, reviews: { count, average: avg }, creator: { display_name: `@${u}`, public_username: u } }));
 async function open(width, { signedIn = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = [];
+  // Batch 0 (23 Oct): returning visitor. Since the approved Auth V2 journey (8477124) a first open shows Welcome 02–04 before Home;
+  // that path is covered by howdi-auth.browser.mjs and auth-v2/onboarding-journey.browser.mjs.
+  await page.addInitScript(() => { try { localStorage.setItem("howdiWelcomeSeen", "1"); } catch { /* storage blocked */ } });
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(`[${width}] ${msg.text()}`); });
   if (signedIn) await page.addInitScript((u) => { if (!sessionStorage.getItem("s")) { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); sessionStorage.setItem("s", "1"); } }, USER);

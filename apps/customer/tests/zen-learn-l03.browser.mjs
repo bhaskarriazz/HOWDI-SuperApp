@@ -49,6 +49,9 @@ const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1)
 
 async function open({ width, api, user = USER, init }) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = []; const writes = []; const cons = []; const failed = [];
+  // Batch 0 (23 Oct): returning visitor. Since the approved Auth V2 journey (8477124) a first open shows Welcome 02–04 before Home;
+  // that path is covered by howdi-auth.browser.mjs and auth-v2/onboarding-journey.browser.mjs.
+  await page.addInitScript(() => { try { localStorage.setItem("howdiWelcomeSeen", "1"); } catch { /* storage blocked */ } });
   page.on("console", (m) => { if (m.type() === "error") cons.push(m.text()); }); page.on("requestfailed", (r) => { if (!/fonts\.g/.test(r.url())) failed.push(`${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText || ""}`); }); page.on("response", (r) => { if (r.status() >= 400 && r.url().startsWith("http://localhost:5000/")) failed.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()}`); });
   page.on("pageerror", (e) => errs.push(e.message));
   await page.addInitScript(() => { try { localStorage.setItem("howdiIntroSeen", "1"); } catch { /* */ } });

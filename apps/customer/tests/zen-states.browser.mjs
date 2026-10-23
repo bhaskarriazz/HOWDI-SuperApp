@@ -54,6 +54,9 @@ const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1)
 
 async function open({ width, api, user = USER, init }) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = []; const writes = [];
+  // Batch 0 (23 Oct): returning visitor. Since the approved Auth V2 journey (8477124) a first open shows Welcome 02–04 before Home;
+  // that path is covered by howdi-auth.browser.mjs and auth-v2/onboarding-journey.browser.mjs.
+  await page.addInitScript(() => { try { localStorage.setItem("howdiWelcomeSeen", "1"); } catch { /* storage blocked */ } });
   page.on("pageerror", (e) => errs.push(e.message));
   await page.addInitScript(() => { try { localStorage.setItem("howdiIntroSeen", "1"); } catch { /* */ } });
   if (user) await page.addInitScript((u) => { try { if (!sessionStorage.getItem("s")) { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); sessionStorage.setItem("s", "1"); } } catch { /* */ } }, user);
@@ -61,7 +64,9 @@ async function open({ width, api, user = USER, init }) {
   await page.route(/fonts\.googleapis|fonts\.gstatic/, (r) => r.abort());
   await page.route(/^http:\/\/localhost:5000\//, async (route) => {
     const req = route.request(); const u = new URL(req.url()); const method = req.method(); let body; try { body = req.postData() ? JSON.parse(req.postData()) : undefined; } catch { body = undefined; }
-    if (method !== "GET" && !/presence|profile\/me\/settings/.test(u.pathname)) writes.push(`${method} ${u.pathname}`); // shell housekeeping writes are not what these checks are about
+    // shell housekeeping writes are not what these checks are about: presence heartbeat, settings sync and (Batch 0: X26 056e9ea,
+    // 22 Oct) the once-per-day app-start active-day record — none of them are order, Learn or draft writes.
+    if (method !== "GET" && !/presence|profile\/me\/settings|^\/api\/v8\/me\/active-day$/.test(u.pathname)) writes.push(`${method} ${u.pathname}`);
     const r = api && (await api({ method, path: u.pathname, query: u.searchParams, body }));
     if (r && r.sse) return route.fulfill({ status: 200, contentType: "text/event-stream", body: r.sse });
     if (r) return route.fulfill({ status: r.status || 200, contentType: "application/json", body: JSON.stringify(r.json) });

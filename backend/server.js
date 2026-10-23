@@ -103,6 +103,7 @@
     let customerSafetyInst = null;
     let activeDaysInst = null;
     let todayPrefsInst = null;
+    let connectPromptsInst = null; // CB-01 A — Join the Vibe prompts
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -21585,6 +21586,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
     customerSafetyInst = require("./customer-safety.cjs").createCustomerSafety({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
+    connectPromptsInst = require("./connect-prompts.cjs").createConnectPrompts({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, clean: (v) => clean(v), storyVisibleSql: connectStoryVisibleSql, blockedBetweenSql: K5E_BLOCKED_BETWEEN_SQL, privateOkSql: k5ePrivateProfileOkSql }); // CB-01 A
     todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
@@ -21832,6 +21834,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (await customerSafetyInst.handle(req, res, url)) return;
             if (await activeDaysInst.handle(req, res, url)) return;
             if (await todayPrefsInst.handle(req, res, url)) return;
+            if (await connectPromptsInst.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Spark gateway]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
@@ -50440,12 +50443,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   return sendJSON(res,400,{status:"error",message:isVideo?"Please choose a supported story video up to about 20 MB":"Please choose a supported story image up to about 5 MB"});
                 }
               }
+              // CB-01 A: optional Join the Vibe link. The prompt must be visible to this author and still open; the story keeps its own 24 h expiry.
+              await connectPromptsInst.ensure();
+              let promptId=null;
+              if(body.prompt_id!=null&&body.prompt_id!==""){
+                const joined=await connectPromptsInst.checkJoin(userId,body.prompt_id);
+                if(!joined.ok)return sendJSON(res,joined.http,{status:"error",code:joined.code,message:joined.message});
+                promptId=joined.id;
+              }
               const row=(await pool.query(`
-                INSERT INTO howdi_connect_stories(user_id,content,media_data,media_type,music_track,filter_name,audience)
-                VALUES($1,$2,$3,$4,$5,$6,$7)
-                RETURNING id,content,media_data,media_type,music_track,filter_name,audience,created_at,expires_at
-              `,[userId,content,mediaData||null,mediaType||null,musicTrack,filterName,audience])).rows[0];
-              return sendJSON(res,201,{status:"success",message:"Story shared successfully",story:{...row,mine:true}});
+                INSERT INTO howdi_connect_stories(user_id,content,media_data,media_type,music_track,filter_name,audience,prompt_id)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+                RETURNING id,content,media_data,media_type,music_track,filter_name,audience,created_at,expires_at,prompt_id
+              `,[userId,content,mediaData||null,mediaType||null,musicTrack,filterName,audience,promptId])).rows[0];
+              return sendJSON(res,201,{status:"success",message:"Story shared successfully",story:{...row,prompt_id:row.prompt_id==null?null:String(row.prompt_id),mine:true}});
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/stories\/\d+\/view\/?$/.test(pathname)){

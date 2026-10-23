@@ -4,13 +4,13 @@ Generated 23 Oct 2026 from worktree `integration/batch-c-candidate-20261021` @ a
 
 ## How statuses were assigned (evidence rules)
 - Base: Visual Acceptance Ledger `acceptance_status` (519 rows) + Atlas 586 status; founder 23 Oct Auth board for AUTH-01..12; `apps/admin/src` for ADMAPP-* rows.
-- **IMPLEMENTED-VERIFIED** = ledger says functional, every listed route exists in backend source (direct path, mount prefix + segment, or dispatch-table key), and at least one test suite references the screen id or a listed route path (or, for Org/Events/Community, a module-matched `org-pg` file — flagged in notes as not screen-specific). Rows whose only matching suites are known-failing (shop-s2-pg, shop-s3-closure-pg, learn-passport-pg, admin-moderation-pg, old howdi-auth.browser) were downgraded to UNVERIFIED. **No suite was executed for this inventory**; "verified" means a test exists that exercises it, not that it passed today.
+- **SCREEN-SPECIFIC TEST REFERENCE PRESENT** (label until 23 Oct: SCREEN-SPECIFIC TEST REFERENCE PRESENT) = ledger says functional, every listed route exists in backend source (direct path, mount prefix + segment, or dispatch-table key), and at least one test suite references the screen id or a listed route path (or, for Org/Events/Community, a module-matched `org-pg` file — flagged in notes as not screen-specific). Rows whose only matching suites are known-failing (shop-s2-pg, shop-s3-closure-pg, learn-passport-pg, admin-moderation-pg, old howdi-auth.browser) were downgraded to UNVERIFIED. **No suite was executed for this inventory**; the label means a test exists that exercises it, not that it passed today and not that anyone independently accepted it.
 - Ledger "Not applicable (unavailable state)" → NOT BUILT (honest unavailable frame rendered); "Preview only" → PREVIEW-ONLY; "partial function" → PARTIAL; overridden to BLOCKED-PROVIDER (Spark live AI: SP0x/SPK; SP02 has a mock gateway + tests but stays provider-blocked), BLOCKED-APPROVAL (HPay/money H*/P*/PAY/FIN, paid Boost B*, pharmacy MED/Org-Pharmacy, publishing WEB/WBD/Org-Website, lifecycle DEP-020) or HELD (Work — Batch 27).
 - design_approval: ledger "Approved Zen V2/V8 frame" → founder-approved frame; ledger/Atlas proposals → approved by global authorisation (founder 22 Oct, HOWDI-FOUNDER-SCREENS-20261022); Atlas "missing source evidence" → no source; Atlas ID collision → proposal pending founder. Design approval ≠ implementation acceptance.
 - visual_comparison = none for every row: Atlas reconciliation records 0 pixel-verified screens and no side-by-side comparison artefact was found.
 
 ## Headline counts (all 669 rows)
-IMPLEMENTED-VERIFIED: 219, NOT BUILT: 204, IMPLEMENTED-UNVERIFIED: 63, BLOCKED-APPROVAL: 60, PREVIEW-ONLY: 55, PARTIAL: 47, HELD: 13, BLOCKED-PROVIDER: 8
+SCREEN-SPECIFIC TEST REFERENCE PRESENT: 219, NOT BUILT: 204, IMPLEMENTED-UNVERIFIED: 63, BLOCKED-APPROVAL: 60, PREVIEW-ONLY: 55, PARTIAL: 47, HELD: 13, BLOCKED-PROVIDER: 8
 
 Design approval × status:
 
@@ -20,7 +20,7 @@ Design approval × status:
 | approved by global authorisation | BLOCKED-PROVIDER | 3 |
 | approved by global authorisation | HELD | 1 |
 | approved by global authorisation | IMPLEMENTED-UNVERIFIED | 32 |
-| approved by global authorisation | IMPLEMENTED-VERIFIED | 159 |
+| approved by global authorisation | SCREEN-SPECIFIC TEST REFERENCE PRESENT | 159 |
 | approved by global authorisation | NOT BUILT | 145 |
 | approved by global authorisation | PARTIAL | 7 |
 | approved by global authorisation | PREVIEW-ONLY | 31 |
@@ -28,7 +28,7 @@ Design approval × status:
 | founder-approved frame | BLOCKED-PROVIDER | 5 |
 | founder-approved frame | HELD | 12 |
 | founder-approved frame | IMPLEMENTED-UNVERIFIED | 31 |
-| founder-approved frame | IMPLEMENTED-VERIFIED | 60 |
+| founder-approved frame | SCREEN-SPECIFIC TEST REFERENCE PRESENT | 60 |
 | founder-approved frame | NOT BUILT | 12 |
 | founder-approved frame | PARTIAL | 40 |
 | founder-approved frame | PREVIEW-ONLY | 24 |
@@ -38,7 +38,7 @@ Design approval × status:
 ## Counts by module × status
 (Atlas-only rows keep their Atlas module code, e.g. ADM, SEC, GID, RSP.)
 
-| Module | NOT BUILT | PARTIAL | PREVIEW-ONLY | IMPLEMENTED-UNVERIFIED | IMPLEMENTED-VERIFIED | BLOCKED-APPROVAL | BLOCKED-PROVIDER | HELD | Total |
+| Module | NOT BUILT | PARTIAL | PREVIEW-ONLY | IMPLEMENTED-UNVERIFIED | SCREEN-SPECIFIC TEST REFERENCE PRESENT | BLOCKED-APPROVAL | BLOCKED-PROVIDER | HELD | Total |
 |---|---|---|---|---|---|---|---|---|---|
 | ADM | 21 |  |  |  |  |  |  |  | 21 |
 | AGR | 1 |  |  |  |  |  |  |  | 1 |
@@ -96,7 +96,7 @@ Design approval × status:
 | **All** | **204** | **47** | **55** | **63** | **219** | **60** | **8** | **13** | **669** |
 
 ## Counts by role
-| Role | NOT BUILT | PARTIAL | PREVIEW-ONLY | IMPLEMENTED-UNVERIFIED | IMPLEMENTED-VERIFIED | BLOCKED-APPROVAL | BLOCKED-PROVIDER | HELD | Total |
+| Role | NOT BUILT | PARTIAL | PREVIEW-ONLY | IMPLEMENTED-UNVERIFIED | SCREEN-SPECIFIC TEST REFERENCE PRESENT | BLOCKED-APPROVAL | BLOCKED-PROVIDER | HELD | Total |
 |---|---|---|---|---|---|---|---|---|---|
 | customer | 85 | 26 | 44 | 53 | 51 | 29 | 8 | 11 | 307 |
 | driver/rider | 1 | 2 | 2 | 1 | 10 | 1 |  | 1 | 18 |

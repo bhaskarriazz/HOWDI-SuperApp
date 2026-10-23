@@ -137,7 +137,7 @@ def classify(v):
     elif 'partial' in acc:
         status='PARTIAL'
     else:
-        status='IMPLEMENTED-VERIFIED' if (th and rts and not miss) else 'IMPLEMENTED-UNVERIFIED'
+        status='SCREEN-SPECIFIC TEST REFERENCE PRESENT' if (th and rts and not miss) else 'IMPLEMENTED-UNVERIFIED'
         if not rts: notes.append('no backend route listed')
     if status in('NOT BUILT','PREVIEW-ONLY','PARTIAL'):
         if re.match(r'^(SP0|SPK)',sid): status='BLOCKED-PROVIDER'; notes.append('Spark live AI provider-blocked (mock gateway only)')
@@ -165,7 +165,7 @@ for k,t,f,ts in adm:
     p=R+'/apps/admin/src/screens/'+f
     ex=os.path.exists(os.path.normpath(p))
     hits=[s for s in ts.split('; ') if s in tests] if ts!='none' else []
-    st='NOT BUILT' if not ex else ('PREVIEW-ONLY' if k=='more' else ('PARTIAL' if k=='disputes' else ('IMPLEMENTED-VERIFIED' if hits else 'IMPLEMENTED-UNVERIFIED')))
+    st='NOT BUILT' if not ex else ('PREVIEW-ONLY' if k=='more' else ('PARTIAL' if k=='disputes' else ('SCREEN-SPECIFIC TEST REFERENCE PRESENT' if hits else 'IMPLEMENTED-UNVERIFIED')))
     out.append(dict(canonical_id='ADMAPP-'+k,source_ids='apps/admin route #'+k,module='Admin app',role='staff/admin',title=t,design_approval='approved by global authorisation',implementation_status=st,source_files='apps/admin/src/screens/'+f,backend_routes='/api/admin/* (see backend admin modules)',tests='; '.join(hits) or 'none',visual_comparison='none',dependency='DEP-068; DEP-033',notes=('money operations disabled (HOLD)' if k=='disputes' else '')+(' Atlas AD01-AD06/AJ01-AJ07 approved proofs; AJ04 (ARV-011) not implemented per Atlas' if k in('disputes','overview') else '')))
 for i in range(1,7): out.append(dict(canonical_id=f'AD0{i}',source_ids=f'proof:AD0{i} (Atlas reconciliation)',module='Admin app',role='staff/admin',title=f'Admin approved proof AD0{i}',design_approval='founder-approved frame',implementation_status='NOT BUILT',source_files='',backend_routes='',tests='none',visual_comparison='none',dependency='DEP-068',notes='Atlas reconciliation lists as approved & missing; per-screen PDF list (ADMIN-VISUAL-002) missing; admin app has partial equivalents (styles reference AD03/AD04)'))
 for i in range(1,8): out.append(dict(canonical_id=f'AJ0{i}',source_ids=f'proof:AJ0{i}'+(' | atlas:ARV-011' if i==4 else ''),module='Admin app',role='staff/admin',title=f'Admin dispute journey AJ0{i}',design_approval='founder-approved frame',implementation_status='PARTIAL' if i in(1,7) else 'NOT BUILT',source_files='apps/admin/src/screens/Disputes.jsx' if i in(1,7) else '',backend_routes='',tests='none',visual_comparison='none',dependency='DEP-068; DEP-072 (money HOLD)',notes='Disputes.jsx references AJ01/AJ07 only'))

@@ -18,7 +18,7 @@ Basis: `inventory.csv` / `summary.md` (23 Oct 2026, worktree @ a8909c5). Nothing
 - **Backend:** CB-01 acceptance (Connect prompts DEP-023, Shop account cart DEP-026); DEP-013 Connect; DEP-015/DEP-030 notifications delivery; DEP-057 profile categories; X24 moments column (contract approved in OCT22-18).
 - **Fix defects:** Connect heading overlap at 1440px; mobile dark-mode header stays light.
 - **Tests to add:** one screen-id-tagged browser test per screen at 390/768/1280/1440 widths; PG tests for every write route; a test that pins the cart merge when a guest signs in.
-- **Acceptance:** every row in this batch reaches IMPLEMENTED-VERIFIED in the inventory, with a side-by-side visual comparison artefact saved.
+- **Acceptance:** every row in this batch reaches SCREEN-SPECIFIC TEST REFERENCE PRESENT in the inventory, its tests executed in the acceptance regression and independently reviewed, with a side-by-side visual comparison artefact saved.
 
 ## Batch 3: Admin console
 - **Screens:** AD01–AD06, AJ01–AJ07 (AJ04 = ARV-011), ADMAPP-overview, ADMAPP-disputes (non-money parts only), ADMAPP-more stubs, Atlas ARV-001..014.
@@ -36,7 +36,7 @@ Basis: `inventory.csv` / `summary.md` (23 Oct 2026, worktree @ a8909c5). Nothing
 ## Batch 5: Organisation OS completion
 - **Screens:** CFG001–CFG010 (DEP-032, currently screen only), OAD004, OAD007, ORG016, ORG018, HRM003, HRM004, HRM012, EMP009, EMP010, POS002, POS012, STR001, HOT001, HOT008, CRM015, plus the RSP-T/W responsive variants.
 - **Backend:** DEP-027, DEP-028, DEP-031, DEP-052, DEP-058–061.
-- **Tests to add:** screen-specific org-pg cases. Current Org rows are rated VERIFIED only through module-level suites matched by file name.
+- **Tests to add:** screen-specific org-pg cases. Current Org rows hold a test reference only through module-level suites matched by file name.
 - **Acceptance:** each Org screen is referenced by a named test.
 
 ## Batch 6: Connect extended, Events, Community, Sports, Studio, Family/Life (non-restricted parts)
@@ -47,7 +47,7 @@ Basis: `inventory.csv` / `summary.md` (23 Oct 2026, worktree @ a8909c5). Nothing
 ## Batch 7: SmartView, Agriculture and the preview-to-live conversions
 - **Screens:** SV01–SV12 (several are partial or preview), K01–K03, AGR*, F01–F04, CV01–CV03, BZ04–BZ12, G17–G19 (system states), M07, M08, SH08, SHP014, SHP016.
 - **Backend:** DEP-065, DEP-022 (support cases).
-- **Acceptance:** each item either moves to IMPLEMENTED-VERIFIED or is recorded as an intentional unavailable state.
+- **Acceptance:** each item either moves to SCREEN-SPECIFIC TEST REFERENCE PRESENT (then executed + independently reviewed) or is recorded as an intentional unavailable state.
 
 ## Batch 8: Final integrated verification (Wave E)
 - Full regression on a fresh PostgreSQL, responsive review at 4 widths for every screen, dark/light review, visual comparison artefacts for all approved frames, independent security review, founder visual acceptance.

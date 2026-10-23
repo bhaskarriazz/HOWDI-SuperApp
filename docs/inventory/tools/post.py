@@ -14,12 +14,12 @@ for r in o:
             ex=[t for t in r['tests'].split('; ') if t and t!='none']
             r['tests']='; '.join(ex+['org-pg/'+h for h in hits])
             if r['implementation_status']=='IMPLEMENTED-UNVERIFIED' and r['backend_routes'] and 'route not found' not in r['notes']:
-                r['implementation_status']='IMPLEMENTED-VERIFIED'; r['notes']+=' / verified by module-level org-pg suite (file-name match), not screen-specific'
+                r['implementation_status']='SCREEN-SPECIFIC TEST REFERENCE PRESENT'; r['notes']+=' / test reference only from a module-level org-pg suite (file-name match), not screen-specific'
 for r in o:
     ts=[t for t in r['tests'].split('; ') if t and t!='none']
     bad=[t for t in ts if t in BAD]
     if bad: r['notes']=(r['notes']+' / ' if r['notes'] else '')+'known-failing suite: '+', '.join(f'{b} ({BAD[b]})' for b in bad)
-    if r['implementation_status']=='IMPLEMENTED-VERIFIED' and ts and all(t in BAD for t in ts):
+    if r['implementation_status']=='SCREEN-SPECIFIC TEST REFERENCE PRESENT' and ts and all(t in BAD for t in ts):
         r['implementation_status']='IMPLEMENTED-UNVERIFIED'
     if r['canonical_id'] in('INT001','INT002','INT003','INT004'):
         r['notes']+=' / DUPLICATE of AUTH-0'+r['canonical_id'][-1]+' (founder 23 Oct board); ledger preview row superseded by 8477124'
@@ -28,7 +28,7 @@ for r in o:
     if r['module']=='Connect': r['notes']+=' / open defect: Connect heading overlap at 1440px'
 with open(P+'inventory.csv','w',newline='') as fh:
     w=csv.DictWriter(fh,list(o[0].keys()));w.writeheader();w.writerows(o)
-S=['NOT BUILT','PARTIAL','PREVIEW-ONLY','IMPLEMENTED-UNVERIFIED','IMPLEMENTED-VERIFIED','BLOCKED-APPROVAL','BLOCKED-PROVIDER','HELD']
+S=['NOT BUILT','PARTIAL','PREVIEW-ONLY','IMPLEMENTED-UNVERIFIED','SCREEN-SPECIFIC TEST REFERENCE PRESENT','BLOCKED-APPROVAL','BLOCKED-PROVIDER','HELD']
 mods=sorted(set(r['module'] for r in o))
 c=collections.Counter((r['module'],r['implementation_status']) for r in o)
 lines=['| Module | '+' | '.join(S)+' | Total |','|'+'---|'*(len(S)+2)]

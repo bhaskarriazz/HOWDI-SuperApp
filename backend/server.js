@@ -33755,7 +33755,31 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         // FIND CUSTOMER FROM POSTGRESQL
         // -------------------------------
 
-        const result =
+        // CB-01 C: a public @username is a third identifier form. It is recognised only when the value is a
+        // well-formed handle (optionally prefixed with "@", never all digits, never an email). The lookup returns the
+        // same user columns, so the SR-02 throttle (keyed on the matched account), the single constant-shape password
+        // verification and the generic failure message are shared unchanged by every identifier form.
+        const usernameCandidate =
+          identifier.replace(/^@/, "").toLowerCase();
+        const isUsernameLogin =
+          (identifier.startsWith("@") || (body.username != null && body.email == null && body.phone == null) || !identifier.includes("@")) &&
+          /^[a-z0-9._]{3,30}$/.test(usernameCandidate) &&
+          !/^\d+$/.test(usernameCandidate);
+
+        const result = isUsernameLogin
+          ? await pool.query(
+            `
+              SELECT
+                u.id, u.full_name, u.email, u.phone, u.password_hash, u.howdi_id, u.identity_uuid, u.master_id,
+                u.account_type_id, u.account_status, u.role, u.is_active
+              FROM howdi_connect_profiles cp
+              JOIN users u ON u.id = cp.user_id
+              WHERE LOWER(cp.public_username) = $1
+              LIMIT 1
+            `,
+            [usernameCandidate]
+          )
+          :
           await pool.query(
             `
               SELECT
@@ -33776,6 +33800,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 LOWER(email) = LOWER($1)
                 OR (
                   phone IS NOT NULL
+                  AND $2 <> ''
                   AND phone = $2
                 )
               LIMIT 1

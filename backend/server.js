@@ -16597,6 +16597,25 @@
     }
 
 
+    async function ensureHowdiShopCartS2Schema(){
+      await pool.query(`CREATE TABLE IF NOT EXISTS howdi_shop_cart_items(
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id BIGINT NOT NULL REFERENCES vendor_products(id) ON DELETE CASCADE,
+        variant_id BIGINT REFERENCES vendor_product_variants(id) ON DELETE CASCADE,
+        variant_key BIGINT NOT NULL DEFAULT 0,
+        quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 99),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK(variant_key=COALESCE(variant_id,0))
+      );`);
+      await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_shop_cart_items_owner_product_variant_uq
+        ON howdi_shop_cart_items(user_id,product_id,variant_key);`);
+      await pool.query(`CREATE INDEX IF NOT EXISTS howdi_shop_cart_items_owner_updated_idx
+        ON howdi_shop_cart_items(user_id,updated_at DESC,id DESC);`);
+    }
+
+
     async function ensureVibeCommerceV150ISchema(){
       await pool.query(`
         CREATE TABLE IF NOT EXISTS vibe_commerce_cart_sessions(
@@ -30448,6 +30467,82 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         return sendJSON(res, 500, { status: "error", message: "Unable to check your cart" });
       }
     }
+
+    // ---- persisted Shop S2 cart (CB-01 B; ported from the unmerged M1 fix; session-authoritative; checkout remains a separate disabled flow) ----
+    async function shopS2PersistentCartSnapshot(userId){
+      const saved=(await pool.query(`SELECT product_id,variant_id,quantity,created_at,updated_at FROM howdi_shop_cart_items WHERE user_id=$1 ORDER BY updated_at DESC,id DESC LIMIT ${SHOP_S2_MAX_CART_LINES}`,[userId])).rows;
+      const ids=[...new Set(saved.map(x=>String(x.product_id)))];
+      const loaded=ids.length?await loadShopS1Rows({ids}):{rows:[],variantsByProduct:new Map()};
+      const byId=new Map(loaded.rows.map(row=>[String(row.id),{row,variants:loaded.variantsByProduct.get(String(row.id))||[]}]));
+      const lines=saved.map(x=>({...shopS2CartLine({productId:String(x.product_id),variantId:x.variant_id===null?null:String(x.variant_id),quantity:Number(x.quantity)},byId.get(String(x.product_id))),createdAt:x.created_at,updatedAt:x.updated_at}));
+      const ok=lines.filter(x=>x.status==='ok');
+      return {lines,summary:{lineCount:lines.length,itemCount:ok.reduce((n,x)=>n+x.quantity,0),subtotal:shopS1Money(ok.reduce((n,x)=>n+x.lineTotal,0)),allOk:ok.length===lines.length}};
+    }
+    async function shopS2CartWrite(userId,line,mode){
+      if(!['add','set'].includes(mode))return {http:400,body:{status:'error',message:'Unsupported cart operation'}};
+      const client=await pool.connect();
+      try{
+        await client.query('BEGIN');
+        // Serialize per-owner writes so simultaneous adds cannot bypass the 30-line limit.
+        const owner=(await client.query(`SELECT id FROM users WHERE id=$1 FOR UPDATE`,[userId])).rows[0];
+        if(!owner){await client.query('ROLLBACK');return {http:401,body:{status:'error',message:'Customer session is no longer valid'}};}
+        const loaded=await shopS2LoadPurchasable(client,line.productId,{lock:true});
+        if(!loaded){await client.query('ROLLBACK');return {http:404,body:{status:'error',code:'PRODUCT_UNAVAILABLE',message:'This product is unavailable'}};}
+        const resolved=shopS2Resolve(loaded.row,loaded.variants,{variantId:line.variantId,quantity:line.quantity});
+        // CB-01: a hidden (draft/archived/moderated/inactive-vendor) product answers exactly like a missing one, so ids cannot be probed.
+        if(!resolved.ok&&resolved.code==='UNAVAILABLE'){await client.query('ROLLBACK');return {http:404,body:{status:'error',code:'PRODUCT_UNAVAILABLE',message:'This product is unavailable'}};}
+        if(!resolved.ok){await client.query('ROLLBACK');return {http:409,body:{status:'error',code:resolved.code,message:resolved.message,available:resolved.available??null}};}
+        // Keep BIGINT identifiers as decimal strings; converting to Number would corrupt
+        // values above Number.MAX_SAFE_INTEGER before PostgreSQL can compare the key.
+        const variantKey=line.variantId===null?"0":String(line.variantId);
+        const existing=(await client.query(`SELECT quantity FROM howdi_shop_cart_items WHERE user_id=$1 AND product_id=$2 AND variant_key=$3 FOR UPDATE`,[userId,line.productId,variantKey])).rows[0];
+        const quantity=mode==='add'?Number(existing?.quantity||0)+line.quantity:line.quantity;
+        if(quantity>SHOP_S2_MAX_QTY||quantity>resolved.stock){await client.query('ROLLBACK');return {http:409,body:{status:'error',code:'INSUFFICIENT_STOCK',message:`Only ${Math.min(resolved.stock,SHOP_S2_MAX_QTY)} can be added`,available:resolved.stock}};}
+        if(!existing){
+          const count=Number((await client.query(`SELECT COUNT(*)::int n FROM howdi_shop_cart_items WHERE user_id=$1`,[userId])).rows[0]?.n||0);
+          if(count>=SHOP_S2_MAX_CART_LINES){await client.query('ROLLBACK');return {http:409,body:{status:'error',code:'CART_LINE_LIMIT',message:`A cart can hold at most ${SHOP_S2_MAX_CART_LINES} lines`}};}
+        }
+        const saved=(await client.query(`INSERT INTO howdi_shop_cart_items(user_id,product_id,variant_id,variant_key,quantity)
+          VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,product_id,variant_key) DO UPDATE SET variant_id=EXCLUDED.variant_id,quantity=EXCLUDED.quantity,updated_at=NOW()
+          RETURNING product_id,variant_id,quantity,created_at,updated_at`,[userId,line.productId,line.variantId,variantKey,quantity])).rows[0];
+        await client.query('COMMIT');
+        return {http:200,body:{status:'success',item:{...shopS2CartLine({productId:String(saved.product_id),variantId:saved.variant_id===null?null:String(saved.variant_id),quantity:Number(saved.quantity)},loaded),createdAt:saved.created_at,updatedAt:saved.updated_at}}};
+      }catch(error){try{await client.query('ROLLBACK')}catch{}throw error}finally{client.release();}
+    }
+    if(req.method==='GET'&&pathname==='/api/shop/cart'){
+      try{
+        const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Sign in to see your cart'});
+        if([...url.searchParams.keys()].some(k=>k!=='userId'&&k!=='user_id'))return sendJSON(res,400,{status:'error',message:'Unsupported query parameter'});
+        const cart=await shopS2PersistentCartSnapshot(Number(customer.id));
+        return sendJSON(res,200,{status:'success',...cart,checkout_enabled:false});
+      }catch(error){console.error('❌ Shop cart load error:',error);return sendJSON(res,500,{status:'error',message:'Unable to load your cart'});}
+    }
+    if((req.method==='POST'||req.method==='PUT')&&pathname==='/api/shop/cart/items'){
+      try{
+        const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Sign in to update your cart'});
+        let body;try{body=await getBody(req)}catch{return sendJSON(res,400,{status:'error',message:'Invalid request body'});}
+        if(!body||typeof body!=='object'||Array.isArray(body))return sendJSON(res,400,{status:'error',message:'Invalid cart item'});
+        // The shared session guard stamps userId/user_id with the caller's id; anything else is a spoof. They never reach the cart line.
+        for(const k of ['userId','user_id']){if(body[k]!=null&&String(body[k])!==String(customer.id))return sendJSON(res,403,{status:'error',message:'You can only change your own cart'});}
+        body=Object.fromEntries(Object.entries(body).filter(([k])=>k!=='userId'&&k!=='user_id'));
+        if(Object.keys(body).some(k=>!['productId','variantId','quantity'].includes(k)))return sendJSON(res,400,{status:'error',message:'Invalid cart item'});
+        const parsed=parseShopCartValidate({items:[body]});if(parsed.error)return sendJSON(res,400,{status:'error',message:parsed.error});
+        const out=await shopS2CartWrite(Number(customer.id),parsed.lines[0],req.method==='POST'?'add':'set');
+        return sendJSON(res,out.http,out.body);
+      }catch(error){console.error('❌ Shop cart update error:',error);return sendJSON(res,500,{status:'error',message:'Unable to update your cart'});}
+    }
+    const shopS2CartDeleteMatch=pathname.match(/^\/api\/shop\/cart\/items\/(\d{1,18})\/?$/);
+    if(req.method==='DELETE'&&shopS2CartDeleteMatch){
+      try{
+        const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Sign in to update your cart'});
+        if([...url.searchParams.keys()].some(k=>!['variantId','userId','user_id'].includes(k)))return sendJSON(res,400,{status:'error',message:'Unsupported query parameter'});
+        const variantRaw=url.searchParams.get('variantId');if(variantRaw!==null&&!SHOP_S2_ID.test(variantRaw))return sendJSON(res,400,{status:'error',message:'Invalid variant id'});
+        const productId=shopS2CartDeleteMatch[1],variantId=variantRaw===null?null:variantRaw,variantKey=variantId===null?"0":String(variantId);
+        const removed=await pool.query(`DELETE FROM howdi_shop_cart_items WHERE user_id=$1 AND product_id=$2 AND variant_key=$3 RETURNING id`,[Number(customer.id),productId,variantKey]);
+        return sendJSON(res,200,{status:'success',removed:removed.rowCount>0,checkout_enabled:false});
+      }catch(error){console.error('❌ Shop cart remove error:',error);return sendJSON(res,500,{status:'error',message:'Unable to update your cart'});}
+    }
+
 
     // ---- wishlist (session-authoritative) ----
     async function shopS2WishlistSnapshot(userId) {
@@ -57597,6 +57692,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await ensureLearnEarnV20074Schema();
         await ensureLearnEarnRuntimeCompatibility();
         await initializeDatabase();
+        await ensureHowdiShopCartS2Schema(); // CB-01 B — account cart mirror
         await ensureCriticalPortalTables();
         await initializeWorksLiveTables();
         await ensureHPayTables();

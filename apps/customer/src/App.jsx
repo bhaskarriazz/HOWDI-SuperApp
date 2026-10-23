@@ -49,6 +49,7 @@ import { HowdiStoryMusicPrompt, HowdiStoryMusicPicker, HowdiStoryMusicField } fr
 import { trackLabel as storyTrackLabel } from "./components/storyMusic.js";
 import "./components/HowdiVibeV8.css";
 import HowdiHome from "./components/HowdiHome.jsx";
+import { WelcomeIntro, welcomeSeen, savedOnboardingStep, onboardingWho } from "./components/HowdiOnboardingV2.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
@@ -2737,6 +2738,11 @@ function App() {
       return null;
     }
   });
+
+  // Founder board 23 Oct: first open shows 02–04 once (after the logo animation), then 05 Sign in. An onboarding that was
+  // interrupted (app closed between 09 and 11) resumes for the same account on the next launch.
+  const [showWelcome, setShowWelcome] = useState(() => { try { return !welcomeSeen() && !localStorage.getItem("howdiSessionToken"); } catch { return false; } });
+  useEffect(() => { if (currentUser && savedOnboardingStep(onboardingWho(currentUser))) setHowdiOnboardingPending(true); }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // FB-1: return to the intended destination after sign-in (password, code, or new account after onboarding).
   useEffect(() => {
@@ -22350,7 +22356,9 @@ const removeNotification = async (notificationId) => {
             LOGIN / SIGNUP MODAL
         ==================================== */}
 
+        {showWelcome && !currentUser && <WelcomeIntro onDone={() => { setShowWelcome(false); setAuthMode("login"); setShowLogin(true); }} />}
         <HowdiAuthPortal
+          user={currentUser}
           open={showLogin || howdiOnboardingPending}
           onClose={closeAuth}
           authMode={authMode}

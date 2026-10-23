@@ -1,0 +1,162 @@
+// HOWDI onboarding — founder board 23 Oct 2026: 02–04 (first-open welcome), 09 Choose your handle, 10 Where are you? + roles.
+// Frame 11 is the existing approved interest picker (HowdiAuthPortal InterestPicker) and frame 12 is Home (ledger G01).
+// Illustrations are taken from the founder's board image until the original artwork files are supplied (asset gap, reported).
+// Data: handle → existing PATCH /api/connect/social-profile (server validates, reserves and de-duplicates); one line about you →
+// existing PUT /api/connect/profile/me {headline}; area and role are device-local preferences (no role is granted here — each
+// role keeps its own approved application journey). Interrupted onboarding resumes at the saved step.
+import { useEffect, useRef, useState } from "react";
+import art2 from "../assets/onboarding/onb-02.png";
+import art3 from "../assets/onboarding/onb-03.png";
+import art4 from "../assets/onboarding/onb-04.png";
+import "./HowdiAuthV2.css";
+
+export const WELCOME_SEEN_KEY = "howdiWelcomeSeen";
+export const ONB_STEP_KEY = "howdiOnboardingStep";
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+export const welcomeSeen = () => store.get(WELCOME_SEEN_KEY) === "1";
+export const markWelcomeSeen = () => store.set(WELCOME_SEEN_KEY, "1");
+export const savedOnboardingStep = (who) => { try { const v = JSON.parse(store.get(ONB_STEP_KEY) || "null"); return v && v.who === who ? v.step : null; } catch { return null; } };
+export const onboardingWho = (user) => String(user?.id || user?.phone || user?.email || "me");
+export const saveOnboardingStep = (who, step) => store.set(ONB_STEP_KEY, step ? JSON.stringify({ who, step }) : null);
+
+const Svg = ({ d, size = 22, stroke = 2 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const P = {
+  back: <path d="M15 18l-6-6 6-6" />, arrow: <path d="M5 12h14M13 6l6 6-6 6" />, user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></>,
+  pin: <><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>, check: <path d="M5 12l5 5 9-10" />,
+  target: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></>,
+  individual: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.7 3.5 2.6 3.5 5.6" /></>,
+  business: <><path d="M4 10h16l-1.5-5h-13z" /><path d="M5 10v10h14V10M9 20v-5h6v5" /></>,
+  worker: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5h6v2M3 12h18" /></>,
+  creator: <path d="M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5" />,
+};
+
+const SLIDES = [
+  { art: art2, title: <>One identity.<br />Many possibilities.</>, text: "Connect, create, shop, work, learn and grow — all in one place." },
+  { art: art3, title: <>Discover<br />everything around you.</>, text: "Explore people, services, creators, opportunities and businesses." },
+  { art: art4, title: <>Create. Earn. Learn.<br />Grow.</>, text: "Build your skills, work, share your talent and explore new possibilities." },
+];
+
+// 02–04 · first-open welcome (once per device; Skip or the last Continue opens 05 Sign in)
+export function WelcomeIntro({ onDone }) {
+  const [i, setI] = useState(0);
+  const btn = useRef(null);
+  useEffect(() => { document.documentElement.classList.add("howdi-auth-open"); return () => document.documentElement.classList.remove("howdi-auth-open"); }, []);
+  useEffect(() => { btn.current?.focus({ preventScroll: true }); }, [i]);
+  const finish = (how) => { markWelcomeSeen(); onDone?.(how); };
+  const s = SLIDES[i];
+  return (
+    <div className="hv2-onb" role="dialog" aria-modal="true" aria-label="Welcome to HOWDI" data-howdi-welcome data-slide={i + 2}>
+      <div className="wrap">
+        <div className="top"><button type="button" className="skip" onClick={() => finish("skip")}>Skip</button></div>
+        <div className="intro" aria-live="polite">
+          <h1>{s.title}</h1>
+          <p>{s.text}</p>
+          <div className="art"><img src={s.art} alt="" /></div>
+          <div className="dots" aria-label={`Screen ${i + 1} of ${SLIDES.length}`}>{SLIDES.map((_, k) => <i key={k} className={k === i ? "on" : ""} />)}</div>
+        </div>
+        <div className="cta"><button ref={btn} type="button" className="hv2-btn" onClick={() => (i < SLIDES.length - 1 ? setI(i + 1) : finish("done"))}>Continue <Svg d={P.arrow} size={18} /></button></div>
+      </div>
+    </div>
+  );
+}
+
+const authHeaders = () => { let t = ""; try { t = localStorage.getItem("howdiSessionToken") || ""; } catch { /* ignore */ } return t ? { Authorization: `Bearer ${t}` } : {}; };
+
+// 09 · Choose your handle
+export function HandleStep({ apiBase, user, onNext, onBack }) {
+  const mine = String(user?.public_username || "").toLowerCase();
+  const [h, setH] = useState(mine);
+  const [bio, setBio] = useState("");
+  const [state, setState] = useState(mine ? "ok" : "idle"); // idle | wait | ok | taken | invalid | error
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const valid = /^[a-z0-9._]{3,30}$/.test(h);
+  useEffect(() => {
+    if (!h) { setState("idle"); return undefined; }
+    if (!valid) { setState("invalid"); return undefined; }
+    if (h === mine) { setState("ok"); return undefined; }
+    setState("wait");
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`${apiBase}/api/connect/public-profile/username/${encodeURIComponent(h)}`, { headers: authHeaders() });
+        setState(r.status === 404 ? "ok" : r.status >= 500 ? "error" : "taken");
+      } catch { setState("error"); }
+    }, 350);
+    return () => clearTimeout(t);
+  }, [h]); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = async (e) => {
+    e.preventDefault(); setErr("");
+    if (!valid) return setErr("Use 3–30 letters, numbers, dots or underscores.");
+    try {
+      setBusy(true);
+      if (h !== mine) {
+        const r = await fetch(`${apiBase}/api/connect/social-profile`, { method: "PATCH", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ publicUsername: h }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { setState(r.status === 409 ? "taken" : "error"); throw new Error(d.message || "Couldn't save your handle. Try another one."); }
+      }
+      if (bio.trim()) await fetch(`${apiBase}/api/connect/profile/me`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ headline: bio.trim().slice(0, 120) }) }).catch(() => null);
+      onNext?.({ handle: h });
+    } catch (x) { setErr(x.message === "Failed to fetch" ? "Can't reach HOWDI right now. Check your connection and try again." : x.message); }
+    finally { setBusy(false); }
+  };
+  const msg = { ok: [`@${h} is available`, "ok"], wait: ["Checking…", "wait"], taken: [`@${h} is taken. Try another.`, "bad"], invalid: ["Use 3–30 letters, numbers, dots or underscores.", "bad"], error: ["Couldn't check right now. You can still continue.", "wait"] }[state];
+  return (
+    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Choose your handle" data-howdi-onboarding="handle" onSubmit={submit} noValidate>
+      <div className="wrap">
+        <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
+        <div className="center">
+          <div className="badge"><Svg d={P.user} size={26} /></div>
+          <h1>Choose your handle</h1>
+          <p>This is how people will find and recognize you on the platform. You can change it later.</p>
+          <div className="handle"><label htmlFor="onb-h" className="hv2-sr">Handle</label><span className="at" aria-hidden="true">@</span>
+            <input id="onb-h" className="in" value={h} onChange={(e) => setH(e.target.value.toLowerCase().replace(/\s/g, ""))} autoCapitalize="none" autoComplete="username" spellCheck="false" />
+            {state === "ok" && <span className="ok"><Svg d={P.check} size={22} stroke={2.6} /></span>}</div>
+          {msg && <p className={`avail ${msg[1]}`} role="status">{msg[1] === "ok" && <Svg d={P.check} size={14} stroke={3} />}{msg[0]}</p>}
+          <div className="field"><label htmlFor="onb-bio" className="lbl">One line about you (optional)</label>
+            <textarea id="onb-bio" className="in" value={bio} maxLength={120} onChange={(e) => setBio(e.target.value)} placeholder="Share what you love to do" /></div>
+          {err && <p className="err" role="alert">{err}</p>}
+        </div>
+        <div className="cta"><button type="submit" className="hv2-btn" disabled={busy || state === "taken" || state === "invalid" || state === "wait"}>{busy ? "Saving…" : "Continue"}</button></div>
+      </div>
+    </form>
+  );
+}
+
+const ROLES = [["individual", "Individual"], ["business", "Business"], ["worker", "Worker / Service"], ["creator", "Creator"]];
+export const AREA_KEY = "howdiOnboardingArea";
+export const ROLE_KEY = "howdiOnboardingRoles";
+
+// 10 · Location & role (optional)
+export function AreaRoleStep({ onNext, onBack, onRequestLocation }) {
+  const [area, setArea] = useState(() => store.get(AREA_KEY) || "");
+  const [roles, setRoles] = useState(() => { try { const v = JSON.parse(store.get(ROLE_KEY) || "[]"); return Array.isArray(v) && v.length ? v : ["individual"]; } catch { return ["individual"]; } });
+  const [locMsg, setLocMsg] = useState("");
+  const toggle = (k) => setRoles((r) => (r.includes(k) ? r.filter((x) => x !== k) : [...r, k]));
+  const useMine = () => {
+    if (onRequestLocation) { onRequestLocation(); setLocMsg("Asking your device for your location…"); return; }
+    setLocMsg("Location isn't available here. Type your area instead.");
+  };
+  const submit = (e) => { e.preventDefault(); store.set(AREA_KEY, area.trim() || null); store.set(ROLE_KEY, JSON.stringify(roles)); onNext?.({ area: area.trim(), roles }); };
+  return (
+    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Where are you?" data-howdi-onboarding="area" onSubmit={submit} noValidate>
+      <div className="wrap">
+        <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
+        <div className="center">
+          <div className="badge"><Svg d={P.pin} size={26} /></div>
+          <h1>Where are you?</h1>
+          <p>We use your area to show relevant people, services and opportunities.</p>
+          <div className="loc"><label htmlFor="onb-area" className="hv2-sr">Your area (optional)</label>
+            <input id="onb-area" className="in" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Search your locality or pincode" autoComplete="address-level2" /><Svg d={P.pin} size={20} /></div>
+          <button type="button" className="use" onClick={useMine}><Svg d={P.target} size={16} />Use my current location</button>
+          {locMsg && <p className="later" role="status">{locMsg}</p>}
+          <p className="q" id="onb-q">How will you use the app?</p>
+          <div className="roles" role="group" aria-labelledby="onb-q">{ROLES.map(([k, l]) => (
+            <button key={k} type="button" className="role" aria-pressed={roles.includes(k)} onClick={() => toggle(k)}>
+              {roles.includes(k) && <span className="tick"><Svg d={P.check} size={11} stroke={3.5} /></span>}<Svg d={P[k]} size={22} />{l}</button>))}</div>
+          <p className="later">You can add more roles later.</p>
+        </div>
+        <div className="cta"><button type="submit" className="hv2-btn">Continue</button></div>
+      </div>
+    </form>
+  );
+}

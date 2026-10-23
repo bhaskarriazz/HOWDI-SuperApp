@@ -1,0 +1,256 @@
+// HOWDI Zen V2 — Auth & Onboarding (founder board 23 Oct 2026, frames 05–08; Zen V2 design project "HOWDI Zen V2 — Auth &
+// Onboarding", 15 Oct 2026: Welcome, Log in, Create account, Verify code, New password, Tablet, Laptop/desktop welcome).
+// Replaces the 7 Oct auth layout (HowdiAuthScreen.jsx, now unused). Full screen: no global header, Home content or floating dock.
+// Backend truth is unchanged: /api/auth/login (phone, email or @username + password, SR-02 throttle, SR-05 policy),
+// /api/auth/otp/request|verify (existing accounts; the server decides the code length, 6 digits today), registration through
+// the App's existing handleRegister. Google, WhatsApp and Passkey are NOT connected and say so.
+import { useEffect, useRef, useState } from "react";
+import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
+import "./HowdiAuthV2.css";
+
+const DEFAULT_CODE_LENGTH = 6;
+const I = {
+  back: <path d="M15 18l-6-6 6-6" />,
+  eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  phone: <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>,
+  wa: <path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z M9 9.5c.3 2 2.5 4.3 4.5 4.5l1-1 1.8.8" />,
+  key: <><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M17 6l3 3" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  shield: <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />,
+  check: <path d="M5 12l5 5 9-10" />,
+  dot: <circle cx="12" cy="12" r="4" />,
+  users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.7 3.5 2.6 3.5 5.6" /></>,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
+  spark: <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />,
+};
+const Svg = ({ d, size = 22, stroke = 2 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const onlyDigits = (v) => String(v || "").replace(/\D/g, "");
+const isPhone = (v) => /^[+\d][\d\s-]{6,}$/.test(String(v || "").trim());
+
+export default function HowdiAuthV2({
+  apiBase = "http://localhost:5000", authMode, setAuthMode,
+  setLoginName, setLoginPhone, setLoginPassword, loginName, loginPhone, loginPassword,
+  loginLoading, loginMessage, onRegister, onSession, onClose,
+}) {
+  const rootRef = useRef(null);
+  const [stage, setStage] = useState(authMode === "signup" ? "welcome" : "login");
+  const [id, setId] = useState("");
+  const [pw, setPw] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [np1, setNp1] = useState("");
+  const [np2, setNp2] = useState("");
+  const [otpPhone, setOtpPhone] = useState("");
+  const [otpFrom, setOtpFrom] = useState("login");
+  const [codeLength, setCodeLength] = useState(DEFAULT_CODE_LENGTH);
+  const [digits, setDigits] = useState([]);
+  const [devCode, setDevCode] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [registering, setRegistering] = useState(false);
+  const boxes = useRef([]);
+
+  useEffect(() => { const el = document.documentElement; el.classList.add("howdi-auth-open"); return () => el.classList.remove("howdi-auth-open"); }, []);
+  useEffect(() => { setStage(authMode === "signup" ? "welcome" : "login"); setNotice(""); }, [authMode]);
+  useEffect(() => { rootRef.current?.scrollTo?.({ top: 0 }); }, [stage]);
+  useEffect(() => { if (resendIn <= 0) return undefined; const t = setTimeout(() => setResendIn((n) => n - 1), 1000); return () => clearTimeout(t); }, [resendIn]);
+  useEffect(() => { const k = (e) => { if (e.key === "Escape" && !busy) onClose?.(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [busy, onClose]);
+  // Registration goes through the App's existing handleRegister, which reads the App's form state. Run it once that
+  // state holds exactly what this screen collected (frame 06 name + phone, frame 08 password).
+  useEffect(() => {
+    if (!registering) return;
+    if (loginName === name && onlyDigits(loginPhone) === onlyDigits(phone) && loginPassword === np1) { setRegistering(false); onRegister?.(); }
+  }, [registering, loginName, loginPhone, loginPassword]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const go = (s) => { setNotice(""); setStage(s); };
+  const fail = (err) => setNotice(err?.message === "Failed to fetch" ? "Can't reach HOWDI right now. Check your connection and try again." : err?.message || "Something went wrong. Please try again.");
+  const post = async (path, body) => {
+    const r = await fetch(`${apiBase}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.status === "error") throw new Error(data.message || "Something went wrong. Please try again.");
+    return data;
+  };
+  const notConnected = (what) => setNotice(`${what} sign-in isn't connected yet. Use your phone number, email or @username.`);
+
+  // 05 · Log in (phone, email or @username + password — the existing, throttled /api/auth/login)
+  const login = async (e) => {
+    e.preventDefault();
+    const v = id.trim();
+    if (!v) return setNotice("Enter your phone number, email or @username.");
+    if (!pw) return setNotice("Enter your password.");
+    const body = isPhone(v) ? { phone: onlyDigits(v).slice(-10) } : v.includes("@") && !v.startsWith("@") ? { email: v } : { username: v };
+    try { setBusy(true); setNotice(""); const data = await post("/api/auth/login", { ...body, password: pw }); onSession?.(data); }
+    catch (err) { fail(err); } finally { setBusy(false); }
+  };
+  // 07 · one-time code (existing accounts only; length from the server)
+  const sendCode = async (raw = otpPhone) => {
+    const n = onlyDigits(raw).slice(-10);
+    if (n.length !== 10) return setNotice("Enter your 10-digit mobile number.");
+    try {
+      setBusy(true); setNotice("");
+      const data = await post("/api/auth/otp/request", { phone: n, channel: "sms" });
+      const len = Number(data.code_length) || Number((/(\d+)-digit/.exec(data.message || "") || [])[1]) || DEFAULT_CODE_LENGTH;
+      setOtpPhone(n); setCodeLength(len); setDigits(Array(len).fill("")); setDevCode(data.dev_otp || ""); setResendIn(42); go("code");
+      setTimeout(() => boxes.current[0]?.focus(), 30);
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  };
+  const verify = async (e) => {
+    e?.preventDefault();
+    const c = digits.join("");
+    if (c.length !== codeLength) return setNotice(`Enter the ${codeLength}-digit code.`);
+    try { setBusy(true); setNotice(""); const data = await post("/api/auth/otp/verify", { phone: otpPhone, code: c }); onSession?.(data); }
+    catch (err) { fail(err); } finally { setBusy(false); }
+  };
+  const setDigit = (i, v) => {
+    const clean = onlyDigits(v);
+    if (clean.length > 1) { const next = Array(codeLength).fill("").map((_, k) => clean[k] || ""); setDigits(next); boxes.current[Math.min(clean.length, codeLength) - 1]?.focus(); return; }
+    setDigits((d) => { const n = [...d]; n[i] = clean; return n; });
+    if (clean && i < codeLength - 1) boxes.current[i + 1]?.focus();
+  };
+  // 06 · Create account → 08 · Set password → existing registration
+  const signupNext = (e) => {
+    e.preventDefault();
+    if (!name.trim()) return setNotice("Enter your full name.");
+    if (onlyDigits(phone).length !== 10) return setNotice("Enter a valid 10-digit mobile number.");
+    if (!agree) return setNotice("Please agree to the Terms and Privacy Policy to continue.");
+    go("newpass");
+  };
+  const rules = [[np1.length >= 8, "8 or more characters"], [/[a-z]/i.test(np1) && /\d/.test(np1), "A letter and a number"], [np1 && np1 === np2, "Both passwords match"]];
+  const createAccount = (e) => {
+    e.preventDefault();
+    if (!rules[0][0] || !rules[1][0]) return setNotice("Choose a password with at least 8 characters, including a letter and a number.");
+    if (np1 !== np2) return setNotice("The two passwords don't match.");
+    setNotice(""); setLoginName?.(name.trim()); setLoginPhone?.(onlyDigits(phone)); setLoginPassword?.(np1); setRegistering(true);
+  };
+
+  const shown = notice || (stage === "newpass" ? loginMessage : "");
+  const Back = ({ to }) => <button type="button" className="hv2-back" aria-label="Back" onClick={() => (to ? go(to) : onClose?.())}><Svg d={I.back} /></button>;
+  const Note = () => shown ? <p className="hv2-note" role="alert">{shown}</p> : null;
+  const Footer = ({ q, a, to }) => <div className="hv2-foot">{q} <button type="button" className="hv2-link" onClick={() => go(to)}>{a}</button></div>;
+  const Legal = () => <p className="hv2-legal">By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
+
+  let body;
+  if (stage === "welcome") body = (
+    <div className="hv2-screen hv2-top">
+      <div className="hv2-logo"><HowdiRibbonMark size={48} /></div>
+      <h1 className="hv2-h1 big">One identity. Many opportunities.</h1>
+      <p className="hv2-sub">Connect, discover, earn, learn and move — all with one HOWDI account.</p>
+      <div className="hv2-methods">
+        <button type="button" className="hv2-m primary" onClick={() => go("signup")}><span className="ic"><Svg d={I.phone} size={18} /></span><span className="l">Continue with phone number</span></button>
+        <button type="button" className="hv2-m" onClick={() => notConnected("Google")} aria-describedby="hv2-nc"><span className="ic g">G</span><span className="l">Continue with Google</span><em>Not connected yet</em></button>
+        <button type="button" className="hv2-m" onClick={() => go("signup")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
+        <button type="button" className="hv2-m" onClick={() => notConnected("WhatsApp")} aria-describedby="hv2-nc"><span className="ic"><Svg d={I.wa} size={18} /></span><span className="l">Continue with WhatsApp</span><em>Not connected yet</em></button>
+      </div>
+      <p className="hv2-small" id="hv2-nc">Google and WhatsApp sign-in aren't connected yet. Every account confirms a phone number once, so people, orders and payments stay trusted.</p>
+      <Note />
+      <div className="hv2-end"><Footer q="Already have an account?" a="Log in" to="login" /><Legal /></div>
+    </div>
+  );
+  else if (stage === "login") body = (
+    <form className="hv2-screen hv2-top" onSubmit={login} noValidate>
+      <div className="hv2-row"><Back /></div>
+      <div className="hv2-logo"><HowdiRibbonMark size={48} /></div>
+      <h1 className="hv2-h1">Welcome back</h1>
+      <p className="hv2-sub">Log in with your phone number, email or @username.</p>
+      <div className="hv2-card">
+        <div><label htmlFor="hv2-id">Phone, email or @username</label>
+          <div className="hv2-phone">{isPhone(id) && <span className="cc">+91</span>}<input id="hv2-id" value={id} onChange={(e) => setId(e.target.value)} placeholder="98765 43210" autoComplete="username" autoCapitalize="none" /></div></div>
+        <div><label htmlFor="hv2-pw">Password</label>
+          <div className="hv2-pw"><input id="hv2-pw" type={showPw ? "text" : "password"} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Your password" autoComplete="current-password" />
+            <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw((v) => !v)}><Svg d={I.eye} /></button></div></div>
+        <div className="hv2-right"><button type="button" className="hv2-link" onClick={() => { setOtpFrom("forgot"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}>Forgot password?</button></div>
+        <Note />
+        <button type="submit" className="hv2-btn" disabled={busy || loginLoading}>{busy ? "Logging in…" : "Log in"}</button>
+      </div>
+      <div className="hv2-or"><span>or</span></div>
+      <button type="button" className="hv2-btn ghost" onClick={() => { setOtpFrom("login"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}><Svg d={I.key} size={18} />Get a one-time code instead</button>
+      <div className="hv2-end"><Footer q="New to HOWDI?" a="Create an account" to="welcome" /></div>
+    </form>
+  );
+  else if (stage === "otp") body = (
+    <form className="hv2-screen" onSubmit={(e) => { e.preventDefault(); sendCode(); }} noValidate>
+      <div className="hv2-row"><Back to="login" /></div>
+      <div className="hv2-tile"><Svg d={I.phone} size={28} /></div>
+      <h1 className="hv2-h1">{otpFrom === "forgot" ? "Forgot your password?" : "Log in with a code"}</h1>
+      <p className="hv2-sub">{otpFrom === "forgot" ? "Enter the phone number you signed up with. We'll send a code so you can get back in." : "We'll send a one-time code to the phone number on your account."}</p>
+      <div className="hv2-card">
+        <div><label htmlFor="hv2-op">Phone number</label>
+          <div className="hv2-phone"><span className="cc">+91</span><input id="hv2-op" type="tel" inputMode="numeric" autoComplete="tel-national" value={otpPhone} onChange={(e) => setOtpPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="98765 43210" /></div></div>
+        <Note />
+        <button type="submit" className="hv2-btn" disabled={busy}>{busy ? "Sending…" : "Send code"}</button>
+      </div>
+      <p className="hv2-small">Codes go to Indian (+91) numbers that already have a HOWDI account.</p>
+    </form>
+  );
+  else if (stage === "code") body = (
+    <form className="hv2-screen" onSubmit={verify} noValidate>
+      <div className="hv2-row"><Back to="otp" /></div>
+      <div className="hv2-tile"><Svg d={I.phone} size={28} /></div>
+      <h1 className="hv2-h1">Enter the code</h1>
+      <p className="hv2-sub">We sent a {codeLength}-digit code to <strong>+91 {otpPhone.replace(/^(\d{5})(\d+)/, "$1 $2")}</strong>. <button type="button" className="hv2-link" onClick={() => go("otp")}>Change</button></p>
+      <fieldset className="hv2-code" style={{ "--n": codeLength }}><legend className="hv2-sr">{codeLength}-digit code</legend>
+        {digits.map((d, i) => <input key={i} ref={(el) => { boxes.current[i] = el; }} className="box" inputMode="numeric" maxLength={codeLength} aria-label={`Digit ${i + 1}`} value={d}
+          autoComplete={i === 0 ? "one-time-code" : "off"} onChange={(e) => setDigit(i, e.target.value)} onKeyDown={(e) => { if (e.key === "Backspace" && !digits[i] && i > 0) boxes.current[i - 1]?.focus(); }} />)}
+      </fieldset>
+      {devCode && <p className="hv2-small">Local test code: {devCode}</p>}
+      <p className="hv2-resend"><Svg d={I.clock} size={18} />{resendIn > 0 ? `Resend code in 0:${String(resendIn).padStart(2, "0")}` : "You can resend the code now"}</p>
+      <Note />
+      <button type="submit" className="hv2-btn" disabled={busy}>{busy ? "Checking…" : "Verify"}</button>
+      <button type="button" className="hv2-btn text" disabled={busy || resendIn > 0} onClick={() => sendCode(otpPhone)}>Resend code</button>
+      <div className="hv2-end"><div className="hv2-info"><Svg d={I.shield} size={18} /><span>HOWDI will never ask for this code on a call or chat. Don't share it with anyone.</span></div></div>
+    </form>
+  );
+  else if (stage === "signup") body = (
+    <form className="hv2-screen" onSubmit={signupNext} noValidate>
+      <div className="hv2-row"><Back to="welcome" /></div>
+      <h1 className="hv2-h1">Create your account</h1>
+      <p className="hv2-sub">One account for Connect, Shop, Move, Work and Learn.</p>
+      <div className="hv2-card">
+        <div><label htmlFor="hv2-nm">Full name</label><input id="hv2-nm" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your name" /></div>
+        <div><label htmlFor="hv2-ph">Phone number</label>
+          <div className="hv2-phone"><span className="cc">+91</span><input id="hv2-ph" type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="98765 43210" /></div></div>
+        <label className="hv2-check" htmlFor="hv2-tc"><input id="hv2-tc" type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span></label>
+        <Note />
+        <button type="submit" className="hv2-btn">Continue</button>
+      </div>
+      <div className="hv2-end"><Footer q="Already have an account?" a="Log in" to="login" /></div>
+    </form>
+  );
+  else if (stage === "newpass") body = (
+    <form className="hv2-screen" onSubmit={createAccount} noValidate>
+      <div className="hv2-row"><Back to="signup" /></div>
+      <h1 className="hv2-h1">Set your password</h1>
+      <p className="hv2-sub">You'll use it with your phone number, email or @username to log in.</p>
+      <div className="hv2-card">
+        <div><label htmlFor="hv2-p1">New password</label><input id="hv2-p1" type="password" autoComplete="new-password" value={np1} onChange={(e) => setNp1(e.target.value)} placeholder="At least 8 characters" /></div>
+        <ul className="hv2-rules">{rules.map(([ok, t]) => <li key={t} className={ok ? "ok" : ""}><Svg d={ok ? I.check : I.dot} size={18} />{t}</li>)}</ul>
+        <div><label htmlFor="hv2-p2">Confirm password</label><input id="hv2-p2" type="password" autoComplete="new-password" value={np2} onChange={(e) => setNp2(e.target.value)} placeholder="Type it again" /></div>
+        <Note />
+        <button type="submit" className="hv2-btn" disabled={registering || loginLoading}>{registering || loginLoading ? "Creating your account…" : "Create account"}</button>
+      </div>
+      <div className="hv2-end"><div className="hv2-info"><Svg d={I.shield} size={18} /><span>HOWDI also refuses common passwords and ones that contain your name or number.</span></div></div>
+    </form>
+  );
+
+  return (
+    <div ref={rootRef} className="hv2-root" role="dialog" aria-modal="true" aria-label="Log in or join HOWDI" data-howdi-auth data-stage={stage}>
+      <aside className="hv2-brand" aria-hidden="true">
+        <div className="hv2-logo light"><HowdiRibbonMark size={52} /></div>
+        <h2>One identity. Many opportunities.</h2>
+        <p>Connect, discover, earn, learn and move — all with one HOWDI account.</p>
+        <ul>
+          <li><span><Svg d={I.users} size={18} /></span>Connect with people and communities</li>
+          <li><span><Svg d={I.search} size={18} /></span>Discover products and services</li>
+          <li><span><Svg d={I.spark} size={18} /></span>Earn, learn and move</li>
+        </ul>
+      </aside>
+      <main className="hv2-main">
+        {body}
+      </main>
+    </div>
+  );
+}

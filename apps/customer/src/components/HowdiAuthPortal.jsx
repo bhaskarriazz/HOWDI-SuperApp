@@ -1,10 +1,11 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import HowdiAuthScreen from "./HowdiAuthScreen.jsx";
+import HowdiAuthV2 from "./HowdiAuthV2.jsx";
+import { HandleStep, AreaRoleStep, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
 
-// Dedicated sign-in / create-account screen (approved Auth visual 2026-10-07, see HowdiAuthScreen.jsx) rendered via a portal
+// Sign-in / create-account (Zen V2, founder board 23 Oct; the 7 Oct HowdiAuthScreen.jsx layout is superseded) rendered via a portal
 // between the locked global header and the floating dock, plus the one-time "One identity. Many opportunities." onboarding step
 // shown right after a fresh signup (founder-approved 2026-10-15; replaces the earlier role/neighbourhood-first picker).
 // Interests are OPTIONAL: Continue with none, or Skip, both land on Home. Session handling stays in the App.
@@ -91,6 +92,18 @@ function InterestPicker({ onDone }) {
   );
 }
 
+// Founder board 23 Oct 2026: 05–08 are HowdiAuthV2 (Zen V2); after a new account, 09 handle → 10 area & role → 11 interests
+// (InterestPicker above) → 12 Home. The step is saved per account so an interrupted onboarding resumes where it stopped.
+function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
+  const who = onboardingWho(user);
+  const [step, setStep] = React.useState(() => savedOnboardingStep(who) || "handle");
+  React.useEffect(() => { saveOnboardingStep(who, step); }, [who, step]);
+  const finish = (list) => { saveOnboardingStep(who, null); onDone && onDone(list); };
+  if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("area")} />, document.body);
+  if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} onBack={() => setStep("handle")} onNext={() => setStep("interests")} />, document.body);
+  return <InterestPicker onDone={finish} />;
+}
+
 export default function HowdiAuthPortal({
   open, onClose, authMode, setAuthMode,
   loginName, setLoginName,
@@ -98,19 +111,18 @@ export default function HowdiAuthPortal({
   loginPassword, setLoginPassword,
   loginLoading, loginMessage, onRegister,
   onOtpSuccess,
-  onboardingPending, onCloseOnboarding,
-  apiBase, onSearch, onExplore, onRequestLocation, onChooseLocation,
+  onboardingPending, onCloseOnboarding, user,
+  apiBase, onRequestLocation,
 }) {
   if (!open) return null;
-  if (onboardingPending) return <InterestPicker onDone={(list) => onCloseOnboarding && onCloseOnboarding(list)} />;
+  if (onboardingPending) return <OnboardingFlow apiBase={apiBase} user={user} onRequestLocation={onRequestLocation} onDone={(list) => onCloseOnboarding && onCloseOnboarding(list)} />;
 
   return createPortal(
-    <HowdiAuthScreen
+    <HowdiAuthV2
       apiBase={apiBase} authMode={authMode} setAuthMode={setAuthMode}
       loginName={loginName} setLoginName={setLoginName} loginPhone={loginPhone} setLoginPhone={setLoginPhone}
       loginPassword={loginPassword} setLoginPassword={setLoginPassword} loginLoading={loginLoading} loginMessage={loginMessage}
       onRegister={onRegister} onSession={onOtpSuccess} onClose={() => { if (!loginLoading) onClose?.(); }}
-      onSearch={onSearch} onExplore={onExplore} onRequestLocation={onRequestLocation} onChooseLocation={onChooseLocation}
     />,
     document.body
   );

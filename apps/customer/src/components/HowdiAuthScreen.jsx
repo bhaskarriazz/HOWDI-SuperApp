@@ -1,3 +1,4 @@
+// SUPERSEDED — DO NOT IMPLEMENT (founder, 23 Oct 2026). Replaced by HowdiAuthV2.jsx (Zen V2 + founder 12-step board). Kept for audit only; not imported.
 // HOWDI Auth screen — approved Auth visual (Founder, 2026-10-07): a dedicated sign-in / create-account screen opened by
 // "Sign in", "Create an account" or any action that needs login. Guest HOWDI Home is unchanged; the locked global header and
 // the floating dock stay in place, so this screen sits between them.

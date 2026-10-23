@@ -40,6 +40,9 @@ const OTP = Object.freeze({
   GLOBAL_MAX_FAILS: 300,
   GLOBAL_WINDOW_MINUTES: 5,
   GLOBAL_PAUSE_MINUTES: 5,
+  // Founder direction 23 Oct: in production the service-wide threshold is ALERT-ONLY (a security event is logged, nothing is
+  // paused), so an attacker cannot switch code sign-in off for everyone. Per-phone and per-network controls stay enforced.
+  // Outside production the bounded pause stays available for tests (HOWDI_OTP_GLOBAL_MODE=pause|alert, default pause).
   PURPOSE_LOGIN: 'login',
 });
 const CODE_RE = new RegExp(`^[0-9]{${OTP.CODE_LENGTH}}$`);
@@ -95,7 +98,11 @@ async function guardState(c, phone, purpose) {
 async function guardBlock(c, phone, purpose) { const g = await guardState(c, phone, purpose); return g.reauth ? Math.max(g.left, 1) : g.left; }
 
 // Records one wrong guess for the phone (progressive, bounded, decaying) and for the service-wide breaker. Atomic upserts.
-async function recordFailure(c, phone, purpose) {
+function globalMode(env = process.env) {
+  if (String(env.NODE_ENV || '').trim().toLowerCase() === 'production') return 'alert';
+  return String(env.HOWDI_OTP_GLOBAL_MODE || 'pause').trim().toLowerCase() === 'alert' ? 'alert' : 'pause';
+}
+async function recordFailure(c, phone, purpose, env = process.env) {
   const steps = OTP.COOLDOWN_STEPS_MINUTES;
   await c.query(`
     INSERT INTO howdi_otp_guard(key_hash, fails, step, window_start, last_fail_at, locked_until, updated_at)
@@ -123,7 +130,12 @@ async function recordFailure(c, phone, purpose) {
       locked_until = CASE WHEN howdi_otp_guard.locked_until > NOW() THEN howdi_otp_guard.locked_until
                           WHEN howdi_otp_guard.window_start >= NOW() - ($2::int * INTERVAL '1 minute') AND howdi_otp_guard.fails + 1 > $3::int
                             THEN NOW() + ($4::int * INTERVAL '1 minute') ELSE NULL END,
-      last_fail_at = NOW(), updated_at = NOW()`, [GLOBAL_KEY, OTP.GLOBAL_WINDOW_MINUTES, OTP.GLOBAL_MAX_FAILS, OTP.GLOBAL_PAUSE_MINUTES]);
+      last_fail_at = NOW(), updated_at = NOW()`, [GLOBAL_KEY, OTP.GLOBAL_WINDOW_MINUTES, OTP.GLOBAL_MAX_FAILS, globalMode(env) === 'alert' ? 0 : OTP.GLOBAL_PAUSE_MINUTES]);
+  if (globalMode(env) === 'alert') {
+    // Alert-only: clear any pause and raise one security event per window (no phone number, no code).
+    const a = (await c.query(`UPDATE howdi_otp_guard SET locked_until=NULL WHERE key_hash=$1 RETURNING fails, (window_start >= NOW() - ($2::int * INTERVAL '1 minute')) AS in_window`, [GLOBAL_KEY, OTP.GLOBAL_WINDOW_MINUTES])).rows[0];
+    if (a && a.in_window && a.fails === OTP.GLOBAL_MAX_FAILS + 1) console.warn(`[OTP-4 SECURITY ALERT] more than ${OTP.GLOBAL_MAX_FAILS} failed code verifications across all phones in ${OTP.GLOBAL_WINDOW_MINUTES} minutes (alert-only; per-phone and per-network limits still apply)`);
+  }
 }
 
 // Issues a code unless: inside the 60 s cooldown, over 5/hour or 10/day for the phone, or the phone / service is cooling down.
@@ -239,6 +251,6 @@ async function backfillSessionHashes(pool, { batch = 1000, maxBatches = 1000 } =
 }
 
 module.exports = {
-  OTP, otpSecret, otpHash, devOtpLogEnabled, ensureOtpSchema, issueOtp, verifyOtp, isWellFormedCode, newOtpCode, clearOtpGuard,
+  OTP, otpSecret, otpHash, devOtpLogEnabled, ensureOtpSchema, issueOtp, verifyOtp, isWellFormedCode, newOtpCode, clearOtpGuard, globalMode,
   sessionTokenMode, newSessionToken, hashSessionToken, plausibleToken, ensureSessionSchema, backfillSessionHashes,
 };

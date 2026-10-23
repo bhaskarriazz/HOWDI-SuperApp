@@ -37,3 +37,7 @@ test('production start-up refuses test OTP delivery settings (fail closed, befor
   const r = spawnSync(process.execPath, [path.join(__dirname, '../server.js')], { env: { PATH: process.env.PATH, NODE_ENV: 'production', HOWDI_DEV_OTP_LOG: '1', HOWDI_OTP_SECRET: 'x'.repeat(10) + 'abcdefghijklmnopqrstuvwxyz', DATABASE_URL: 'postgresql://invalid@127.0.0.1:1/none' }, encoding: 'utf8', timeout: 20000 });
   assert.notEqual(r.status, 0); assert.match(r.stderr + r.stdout, /Test OTP delivery settings/);
 });
+test('service-wide breaker is alert-only in production', () => {
+  assert.equal(sr04.globalMode({ NODE_ENV: 'production', HOWDI_OTP_GLOBAL_MODE: 'pause' }), 'alert');
+  assert.equal(sr04.globalMode({ NODE_ENV: 'development' }), 'pause'); assert.equal(sr04.globalMode({ HOWDI_OTP_GLOBAL_MODE: 'alert' }), 'alert');
+});

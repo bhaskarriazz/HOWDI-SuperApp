@@ -21,11 +21,11 @@ const db = 'otp4_' + crypto.randomBytes(4).toString('hex');
 const OTP_FILE = path.join(HERE, '.dev-otp-log.jsonl');
 const SECRET = 'otp4-' + crypto.randomBytes(24).toString('hex');
 const servers = [];
-async function boot() {
+async function boot(extra = {}) {
   const port = await freePort(); const s = { base: 'http://127.0.0.1:' + port, log: '' };
   const env = { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'development', HOWDI_OTP_SECRET: SECRET,
     ADMIN_USERNAME: 'otp4-admin', ADMIN_PASSWORD: 'Otp4!' + crypto.randomBytes(8).toString('hex'),
-    HOWDI_CONNECT_REF_SECRET: 'otp4-ref', HOWDI_OTP_DELIVERY: 'test-file', HOWDI_TRUSTED_PROXIES: '127.0.0.1/32', NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS };
+    HOWDI_CONNECT_REF_SECRET: 'otp4-ref', HOWDI_OTP_DELIVERY: 'test-file', HOWDI_TRUSTED_PROXIES: '127.0.0.1/32', ...extra, NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS };
   s.proc = spawn(process.execPath, [path.join(HERE, 'server.js')], { cwd: HERE, env, stdio: ['ignore', 'pipe', 'pipe'] });
   s.proc.stdout.on('data', (d) => { s.log += d; }); s.proc.stderr.on('data', (d) => { s.log += d; });
   for (let i = 0; i < 150 && s.proc.exitCode === null; i++) { await sleep(1000); try { if ((await fetch(s.base + '/api/health')).ok) { await sleep(1500); servers.push(s); return s; } } catch { } }
@@ -203,6 +203,19 @@ const wrong = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)).pa
       t('during the pause code verification answers 429 (other instance)', blocked.status === 429, blocked.status);
       const pw = await call(A, 'POST', '/api/auth/login', { email: k.email, password: k.password });
       t('password sign-in is unaffected by the breaker', pw.status === 200, pw.status);
+    });
+
+    await section('alert-only service-wide breaker (production behaviour)', async () => {
+      await reset(); const C = await boot({ HOWDI_OTP_GLOBAL_MODE: 'alert' });
+      await pool.query(`INSERT INTO howdi_otp_guard(key_hash, fails, window_start, last_fail_at) VALUES('__global__', 300, NOW(), NOW())`);
+      const r1 = await ver(C, randPhone(), '1234');
+      const g = await q1(`SELECT fails, locked_until FROM howdi_otp_guard WHERE key_hash='__global__'`);
+      t('alert mode: crossing the threshold pauses nothing', !g.locked_until && r1.status === 401, [g, r1.status]);
+      const u = U.f; await back(u.phone, 3600); await pool.query('DELETE FROM howdi_auth_throttle'); await req(C, u.phone); const cf = codes(u.phone).slice(-1)[0];
+      t('alert mode: a correct code still works for everyone during the alert', (await ver(C, u.phone, cf)).status === 200);
+      await sleep(300); t('alert mode: one security alert is logged, with no phone number or code', /OTP-4 SECURITY ALERT/.test(C.log) && !C.log.includes(cf) && !C.log.includes(u.phone), C.log.slice(-300));
+      const st = []; for (let i = 0; i < 3; i++) st.push((await ver(C, U.g.phone, '0000')).status);
+      t('alert mode: per-phone cooldown still enforced', st[2] === 429, st);
     });
 
     await section('6-digit transition', async () => {

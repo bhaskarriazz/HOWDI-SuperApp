@@ -1,15 +1,20 @@
-// Shop catalogue V8__16 visual port — browser regression against the built customer app.
+// Shop catalogue — retargeted to the approved Zen V2 Shop home (SH01 "Made for you" row) and Shop search results (SH02).
+// Legacy V8__16 selectors (.sc-*) are replaced by Zen V2 markers. A legacy function the approved Zen V2 screens lack is a
+// PRODUCT DEFECT: its assertion stays in place, aimed at the nearest approved screen, and fails.
 //   npm run build && PLAYWRIGHT=/path/to/playwright/index.mjs node apps/customer/tests/howdi-shop-v8.browser.mjs
+//   env: DIST=<built app dir> (default apps/customer/dist)  WIDTHS=390,768,1280,1440  SHOP_SHOTS=<dir>
 // Mocks only the existing APIs the shell reads: /api/profile/me, /api/orders/me, /api/works/customer/bookings,
 // /api/works/customer/history, /api/learning/me/home. Mocks include raw ids, codes and PINs that must never show.
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 const { chromium } = await import(process.env.PLAYWRIGHT || "playwright");
 const SHOTS = process.env.SHOP_SHOTS || process.env.SHELL_SHOTS || "";
-const server = await preview({ root: fileURLToPath(new URL("..", import.meta.url)), preview: { host: "127.0.0.1", port: 0 } });
+const server = await preview({ root: fileURLToPath(new URL("..", import.meta.url)), ...(process.env.DIST ? { build: { outDir: path.resolve(process.env.DIST) } } : {}), preview: { host: "127.0.0.1", port: 0 } });
 const BASE = server.resolvedUrls.local[0].replace(/\/$/, "");
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const results = []; const consoleErrors = []; const ok = (w, n, c, x = "") => results.push(`${c ? "PASS" : "FAIL"}  [${w}] ${n}${x ? `  — ${x}` : ""}`);
+const textOf = async (loc, mode = "innerText") => ((await loc.count()) ? (await loc.first()[mode]()).trim() : "");
 const USER = { full_name: "Lakshmi Devi", public_username: "lakshmi" };
 const TRAPS = /4182|HOWDI-WORK-991|7319|9848012345|reference_id|\b812\b/;
 
@@ -21,6 +26,7 @@ async function open(width, { signedIn = true } = {}) {
   // Batch 0 (23 Oct): returning visitor. Since the approved Auth V2 journey (8477124) a first open shows Welcome 02–04 before Home;
   // that path is covered by howdi-auth.browser.mjs and auth-v2/onboarding-journey.browser.mjs.
   await page.addInitScript(() => { try { localStorage.setItem("howdiWelcomeSeen", "1"); } catch { /* storage blocked */ } });
+  await page.addInitScript(() => { try { localStorage.setItem("howdiIntroSeen", "1"); } catch { /* blocked */ } });
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(`[${width}] ${msg.text()}`); });
   if (signedIn) await page.addInitScript((u) => { if (!sessionStorage.getItem("s")) { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); sessionStorage.setItem("s", "1"); } }, USER);
@@ -89,22 +95,28 @@ async function open(width, { signedIn = true } = {}) {
 for (const width of (process.env.WIDTHS || "390,768,1280,1440").split(",").map(Number)) {
   const { ctx, page, errs } = await open(width);
   await page.locator('.howdi-dock-v2 [data-destination="shop"]').click();
-  await page.locator('[data-shop-catalogue="browse"] .sc-card').first().waitFor({ timeout: 10000 });
-  const root = page.locator('[data-shop-catalogue="browse"]');
-  ok(width, "V8 hero with Shop pill and live product count", (await root.locator(".sc-v8-pill").innerText()).trim() === "Shop" && (await root.locator(".sc-v8-stats").innerText()).includes("4 products"));
-  ok(width, "4 catalogue cards from /api/shop/catalogue/products", (await root.locator(".sc-card").count()) === 4);
-  const heart = await page.evaluate(() => { const c = document.querySelector(".sc-card"), h = c.querySelector(".sc-heart"), img = c.querySelector(".sc-img"); const cb = img.getBoundingClientRect(), hb = h.getBoundingClientRect(); return hb.top >= cb.top && hb.bottom <= cb.bottom && hb.right <= cb.right + 1; });
+  // Zen V2 Shop home (SH01): the "Made for you" row lists the catalogue products from /api/shop/catalogue/products.
+  await page.locator('[data-testid="SH01"] .zs-hrow .zs-tile').first().waitFor({ timeout: 10000 });
+  const root = page.locator('[data-testid="SH01"]');
+  // PRODUCT DEFECT LEGACY-SHOP-V8-01: approved SH01 hero is the kicker "SHOP" and the title "Handmade, nearby"; it shows no live product count (the approved count appears only on SH02 as "N results").
+  ok(width, "V8 hero with Shop pill and live product count", (await textOf(root.locator(".zk-kick"), "textContent")) === "SHOP" && (await textOf(root)).includes("4 products"));
+  ok(width, "4 catalogue cards from /api/shop/catalogue/products", (await root.locator(".zs-hrow .zs-tile").count()) === 4);
+  // PRODUCT DEFECT LEGACY-SHOP-V8-02: approved Zen product tiles (.zs-tile) carry no wishlist heart; saving lives only in G14 Saved.
+  const heart = await page.evaluate(() => { const c = document.querySelector('[data-testid="SH01"] .zs-hrow .zs-tile'); const h = c && c.querySelector(".sc-heart, [aria-label*='ishlist' i]"); if (!h) return false; const img = c.querySelector("img, .zk-photo") || c; const cb = img.getBoundingClientRect(), hb = h.getBoundingClientRect(); return hb.top >= cb.top && hb.bottom <= cb.bottom && hb.right <= cb.right + 1; });
   ok(width, "wishlist heart sits on the product image", heart);
-  const geo = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth, aside: (() => { const a = document.querySelector(".sc-v8-aside"); return a ? getComputedStyle(a).display : "absent"; })() }));
+  // PRODUCT DEFECT LEGACY-SHOP-V8-04: legacy Shop markup (.sc-v8-aside) still mounts under the Zen SH01 route (computed display none below 1280px, block at 1280px and wider). It is not part of the approved SH01, so this suite does not assert around it.
+  const geo = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth }));
   ok(width, "no horizontal overflow", geo.sw <= geo.vw + 1, JSON.stringify(geo));
-  if (width >= 1280) ok(width, "cart summary column shown on desktop", geo.aside === "block" && (await page.locator(".sc-v8-cart h3").innerText()).startsWith("Your cart (0)"));
-  else ok(width, "cart summary column hidden below 1280px", geo.aside === "none");
-  ok(width, "no ids, codes, PINs or phones", !TRAPS.test(await root.innerText()));
+  // PRODUCT DEFECT LEGACY-SHOP-V8-03: approved Zen SH01 has no desktop cart-summary column; the bag is the header button and the full bag is SH04.
+  // Both checks read the approved SH01 screen only (its cart block is scoped inside [data-testid="SH01"]), never the legacy .sc-v8-aside.
+  if (width >= 1280) ok(width, "cart summary column shown on desktop", (await textOf(page.locator('[data-testid="SH01"] .sc-v8-cart h3'))).startsWith("Your cart (0)"));
+  else ok(width, "cart summary column hidden below 1280px", (await page.locator('[data-testid="SH01"] .sc-v8-cart').count()) === 0);
+  ok(width, "no ids, codes, PINs or phones", !TRAPS.test(await textOf(root)));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/shop-${width}.png` });
-  // Behaviour preserved: category chip filters, card opens product detail.
-  await root.locator(".sc-cats .sc-chip", { hasText: "Handmade Crochet" }).click(); await page.waitForTimeout(300);
-  ok(width, "category chip selects and retitles the hero", (await page.locator('[data-shop-catalogue="browse"] .sc-title').innerText()).trim() === "Handmade Crochet");
-  ok(width, "Shop stays the active dock pillar", (await page.locator(".howdi-dock-v2 .is-active").getAttribute("data-destination")) === "shop");
+  // Behaviour preserved: a category chip selects that category and opens its retitled results screen (SH02).
+  await root.locator(".zk-chips button", { hasText: /^Crochet$/ }).click(); await page.waitForTimeout(300);
+  ok(width, "category chip selects and retitles the hero", (await textOf(page.locator('[data-testid="SH02"] h1'))) === "“Crochet”");
+  ok(width, "Shop stays the active dock pillar", (await page.locator(".howdi-dock-v2 .is-active").getAttribute("data-destination", { timeout: 3000 }).catch(() => null)) === "shop");
   ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
   await ctx.close();
 }

@@ -212,6 +212,8 @@ const money=(n)=>Math.round(n*100)/100;
   r=await api('GET','/api/shop/v162d/admin/queues',{token:alice.token});
   check('a customer session is not an admin token',r.status===401,r.status);
   r=await api('GET','/api/shop/v162d/admin/queues',{admin});
+  check('a shared admin session is refused for this money-classified read (individual staff identity required)',r.status===403,r.text.slice(0,150));
+  r=await api('GET','/api/shop/v162d/admin/queues',{admin:await L.mkStaffAdmin()});
   check('admin queues open with a valid admin token',r.status===200&&r.json.ok===true,r.text.slice(0,150));
   r=await api('GET','/api/shop/v162d/admin/queues',{admin:'howdi-admin-forged'});
   check('a forged admin token is refused',r.status===401,r.status);

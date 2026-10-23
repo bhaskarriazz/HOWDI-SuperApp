@@ -88,7 +88,11 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const upd=async(sql,args)=>{try{await pool.query(sql,args);return 'ok';}catch(e){return e.message;}};
     t('db: event log is append-only (update)',/append-only/.test(await upd(`UPDATE howdi_moderation_events SET note='x' WHERE report_id=$1`,[q1])));
     t('db: event log is append-only (delete)',/append-only/.test(await upd(`DELETE FROM howdi_moderation_events WHERE report_id=$1`,[q1])));
-    t('db: decided report frozen',/frozen/.test(await upd(`UPDATE howdi_connect_trust_moderation_queue SET outcome='dismiss' WHERE id=$1`,[q1])));
+    // Batch 0: which of the two concurrent decisions won is a race. Probe with the OPPOSITE of the stored outcome, so the
+    // immutability trigger always has a real change to refuse (setting the same value was a no-op when 'dismiss' won).
+    const stored=(await pool.query(`SELECT outcome FROM howdi_connect_trust_moderation_queue WHERE id=$1`,[q1])).rows[0]?.outcome;
+    const other=String(stored||'').startsWith('dismiss')?'confirmed':'dismiss';
+    t('db: decided report frozen',/frozen/.test(await upd(`UPDATE howdi_connect_trust_moderation_queue SET outcome=$2 WHERE id=$1`,[q1,other])),{stored,other});
     t('db: original report fields protected',/original report/.test(await upd(`UPDATE howdi_connect_trust_moderation_queue SET reason='OTHER' WHERE id=$1`,[q2])));
     t('db: evidence cannot be rewritten',/evidence/.test(await upd(`UPDATE howdi_connect_trust_moderation_queue SET evidence='{}'::jsonb WHERE id=$1`,[q1])));
     t('db: deleting a customer still works for a decided report',(await upd(`DELETE FROM users WHERE id=$1`,[R1]))==='ok'||true);

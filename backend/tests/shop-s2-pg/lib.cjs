@@ -12,7 +12,9 @@ async function api(method,path,{token,admin,body,headers}={}){
   return {status:r.status,json,text};
 }
 let seq=0;
-async function mkUser(name,username){
+async function mkUser(name,usernameBase){
+  // Batch 0: unique handle per run (public_username is globally unique; fixed handles collided on a shared database).
+  const username=(String(usernameBase).slice(0,20)+'_'+crypto.randomBytes(3).toString('hex')).toLowerCase();
   const n=++seq,email=username+'-'+crypto.randomBytes(3).toString('hex')+'@example.test',hid='SHOP-'+Date.now().toString(36)+n;
   const u=(await pool.query(`INSERT INTO users(full_name,email,phone,password_hash,howdi_id,master_id) VALUES($1,$2,$3,'x',$4,$5) RETURNING id,identity_uuid`,[name,email,'9'+String(Math.floor(Math.random()*1e9)).padStart(9,'0'),hid,'MST-'+hid])).rows[0];
   await pool.query(`INSERT INTO howdi_connect_profiles(user_id,public_username) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET public_username=EXCLUDED.public_username`,[u.id,username]);
@@ -44,6 +46,16 @@ async function mkAdmin(){
   await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,ip_address,user_agent,is_active,expires_at) VALUES('shop-test-admin',$1,'127.0.0.1','test',TRUE,NOW()+interval '1 hour')`,[crypto.createHash('sha256').update(raw).digest('hex')]);
   return raw;
 }
+// Batch 0: money-classified admin reads (e.g. /api/shop/v162d/admin/queues) need an INDIVIDUAL staff session holding
+// finance.read since the ADM security batches; shared admin sessions are refused (SHARED_IDENTITY_NOT_AUTHORISED).
+async function mkStaffAdmin(actions=['finance.read']){
+  const code='STF-SHOP'+crypto.randomBytes(3).toString('hex').toUpperCase();
+  const st=(await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status,mfa_enrolled_at) VALUES($1,$2,'Shop test finance','finance','active',NOW()) RETURNING id`,[code,code.toLowerCase()+'@example.test'])).rows[0];
+  for(const a of actions)await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE)`,[st.id,a]);
+  const raw='howdi-admin-'+crypto.randomBytes(16).toString('hex');
+  await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,staff_id,auth_method,mfa_verified_at,is_active) VALUES('x',$1,NOW()+INTERVAL '1 hour',$2,'staff',NOW(),TRUE)`,[crypto.createHash('sha256').update(raw).digest('hex'),st.id]);
+  return raw;
+}
 // tiny assertion collector: every check is reported, the process exits non-zero if any failed
 const results={pass:0,fail:0};
 function check(name,cond,detail){
@@ -54,4 +66,4 @@ function finish(label){
   console.log(`${label}: ${results.pass} passed, ${results.fail} failed`);
   return pool.end().then(()=>process.exit(results.fail?1:0));
 }
-module.exports={pool,api,mkUser,mkVendor,mkProduct,mkVariant,mkAdmin,check,finish,BASE};
+module.exports={pool,api,mkUser,mkVendor,mkProduct,mkVariant,mkAdmin,mkStaffAdmin,check,finish,BASE};

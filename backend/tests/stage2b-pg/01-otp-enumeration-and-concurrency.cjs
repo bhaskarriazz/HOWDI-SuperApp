@@ -23,7 +23,7 @@ function ok(c,m){if(c)pass++;else{fail++;failures.push(m);console.log('  FAIL',m
   let fixtureLines=[];
   try{fixtureLines=fs.readFileSync(devOtpLogPath,'utf8').trim().split('\n').filter(Boolean);}catch{}
   const lastForPhone=fixtureLines.map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(Boolean).reverse().find(x=>x.phone===acct.phone);
-  ok(!!lastForPhone&&/^\d{6}$/.test(lastForPhone.code),'dev OTP code was written to the server-side-only fixture file, not the response');
+  ok(!!lastForPhone&&/^\d{4}$/.test(lastForPhone.code),'dev OTP code was written to the server-side-only fixture file, not the response');
 
   // --- Concurrent verification of the SAME correct code must produce exactly one new session, one success.
   const before=Number((await pool.query('SELECT COUNT(*)::int n FROM user_sessions WHERE user_id=$1',[acct.id])).rows[0].n);
@@ -36,7 +36,7 @@ function ok(c,m){if(c)pass++;else{fail++;failures.push(m);console.log('  FAIL',m
   ok(rejected.length===7,'the other 7 concurrent attempts are rejected, not silently accepted (got '+rejected.length+' rejected)');
 
   // --- A wrong code never succeeds, and its rejection message reveals nothing about which digit was wrong.
-  const rWrong=await api('POST','/api/auth/otp/verify',{body:{phone:acct.phone,code:'000000'}});
+  const rWrong=await api('POST','/api/auth/otp/verify',{body:{phone:acct.phone,code:'0000'}});
   ok(rWrong.status!==200,'a wrong code is rejected');
 
   console.log(`otp-enumeration-and-concurrency: ${pass} passed, ${fail} failed`);

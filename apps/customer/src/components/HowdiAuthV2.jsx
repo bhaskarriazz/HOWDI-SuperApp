@@ -2,13 +2,13 @@
 // Onboarding", 15 Oct 2026: Welcome, Log in, Create account, Verify code, New password, Tablet, Laptop/desktop welcome).
 // Replaces the 7 Oct auth layout (HowdiAuthScreen.jsx, now unused). Full screen: no global header, Home content or floating dock.
 // Backend truth is unchanged: /api/auth/login (phone, email or @username + password, SR-02 throttle, SR-05 policy),
-// /api/auth/otp/request|verify (existing accounts; the server decides the code length, 6 digits today), registration through
+// /api/auth/otp/request|verify (existing accounts; 4-digit codes, length confirmed by the server), registration through
 // the App's existing handleRegister. Google, WhatsApp and Passkey are NOT connected and say so.
 import { useEffect, useRef, useState } from "react";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import "./HowdiAuthV2.css";
 
-const DEFAULT_CODE_LENGTH = 6;
+const DEFAULT_CODE_LENGTH = 4; // approved Zen V2 code length; the server confirms it in `code_length`
 const I = {
   back: <path d="M15 18l-6-6 6-6" />,
   eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
@@ -47,7 +47,6 @@ export default function HowdiAuthV2({
   const [otpFrom, setOtpFrom] = useState("login");
   const [codeLength, setCodeLength] = useState(DEFAULT_CODE_LENGTH);
   const [digits, setDigits] = useState([]);
-  const [devCode, setDevCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -93,8 +92,8 @@ export default function HowdiAuthV2({
     try {
       setBusy(true); setNotice("");
       const data = await post("/api/auth/otp/request", { phone: n, channel: "sms" });
-      const len = Number(data.code_length) || Number((/(\d+)-digit/.exec(data.message || "") || [])[1]) || DEFAULT_CODE_LENGTH;
-      setOtpPhone(n); setCodeLength(len); setDigits(Array(len).fill("")); setDevCode(data.dev_otp || ""); setResendIn(42); go("code");
+      const len = Number(data.code_length) || DEFAULT_CODE_LENGTH;
+      setOtpPhone(n); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(60); go("code");
       setTimeout(() => boxes.current[0]?.focus(), 30);
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
@@ -176,14 +175,14 @@ export default function HowdiAuthV2({
       <div className="hv2-row"><Back to="login" /></div>
       <div className="hv2-tile"><Svg d={I.phone} size={28} /></div>
       <h1 className="hv2-h1">{otpFrom === "forgot" ? "Forgot your password?" : "Log in with a code"}</h1>
-      <p className="hv2-sub">{otpFrom === "forgot" ? "Enter the phone number you signed up with. We'll send a code so you can get back in." : "We'll send a one-time code to the phone number on your account."}</p>
+      <p className="hv2-sub">{otpFrom === "forgot" ? "Enter the phone number you signed up with to get a one-time code." : "We'll issue a one-time code for the phone number on your account."}</p>
       <div className="hv2-card">
         <div><label htmlFor="hv2-op">Phone number</label>
           <div className="hv2-phone"><span className="cc">+91</span><input id="hv2-op" type="tel" inputMode="numeric" autoComplete="tel-national" value={otpPhone} onChange={(e) => setOtpPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="98765 43210" /></div></div>
         <Note />
         <button type="submit" className="hv2-btn" disabled={busy}>{busy ? "Sending…" : "Send code"}</button>
       </div>
-      <p className="hv2-small">Codes go to Indian (+91) numbers that already have a HOWDI account.</p>
+      <p className="hv2-small">Codes are for Indian (+91) numbers that already have a HOWDI account. Text-message and WhatsApp delivery aren't connected yet.</p>
     </form>
   );
   else if (stage === "code") body = (
@@ -191,12 +190,11 @@ export default function HowdiAuthV2({
       <div className="hv2-row"><Back to="otp" /></div>
       <div className="hv2-tile"><Svg d={I.phone} size={28} /></div>
       <h1 className="hv2-h1">Enter the code</h1>
-      <p className="hv2-sub">We sent a {codeLength}-digit code to <strong>+91 {otpPhone.replace(/^(\d{5})(\d+)/, "$1 $2")}</strong>. <button type="button" className="hv2-link" onClick={() => go("otp")}>Change</button></p>
+      <p className="hv2-sub">Enter the {codeLength}-digit code for <strong>+91 {otpPhone.replace(/^(\d{5})(\d+)/, "$1 $2")}</strong>. <button type="button" className="hv2-link" onClick={() => go("otp")}>Change</button></p>
       <fieldset className="hv2-code" style={{ "--n": codeLength }}><legend className="hv2-sr">{codeLength}-digit code</legend>
         {digits.map((d, i) => <input key={i} ref={(el) => { boxes.current[i] = el; }} className="box" inputMode="numeric" maxLength={codeLength} aria-label={`Digit ${i + 1}`} value={d}
           autoComplete={i === 0 ? "one-time-code" : "off"} onChange={(e) => setDigit(i, e.target.value)} onKeyDown={(e) => { if (e.key === "Backspace" && !digits[i] && i > 0) boxes.current[i - 1]?.focus(); }} />)}
       </fieldset>
-      {devCode && <p className="hv2-small">Local test code: {devCode}</p>}
       <p className="hv2-resend"><Svg d={I.clock} size={18} />{resendIn > 0 ? `Resend code in 0:${String(resendIn).padStart(2, "0")}` : "You can resend the code now"}</p>
       <Note />
       <button type="submit" className="hv2-btn" disabled={busy}>{busy ? "Checking…" : "Verify"}</button>

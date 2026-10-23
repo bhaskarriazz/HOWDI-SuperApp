@@ -33929,7 +33929,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         // here already claiming otherwise. Every branch below now returns the exact same status, message
         // and shape; only the internal side effect (whether a code is actually generated and stored)
         // differs, and it never reaches the response.
-        const GENERIC_OTP_PAYLOAD = { status: "success", message: "If this mobile number has a HOWDI account, a 6-digit code was sent to it.", expires_in: 300 };
+        // OTP-4: one authoritative length (sr04.OTP.CODE_LENGTH). No SMS / WhatsApp provider is connected, so the message never claims
+        // delivery; code_length and expires_in are constants, so the payload still reveals nothing about the account.
+        const GENERIC_OTP_PAYLOAD = { status: "success", message: `If this mobile number has a HOWDI account, a ${sr04.OTP.CODE_LENGTH}-digit code is issued for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES * 60, delivery: "not_connected" };
 
         const userExists = (await pool.query(
           `SELECT id FROM users WHERE phone = $1 AND is_active = TRUE LIMIT 1`,
@@ -33983,19 +33985,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const phone = clean(body.phone).replace(/\D/g, "").slice(-10);
         const code = clean(body.code).replace(/\D/g, "");
 
-        if (!/^[0-9]{10}$/.test(phone) || !/^[0-9]{6}$/.test(code)) {
-          return sendJSON(res, 400, { status: "error", message: "Enter the 6-digit code we sent you." });
+        if (!/^[0-9]{10}$/.test(phone) || !sr04.isWellFormedCode(code)) {
+          return sendJSON(res, 400, { status: "error", message: `Enter the ${sr04.OTP.CODE_LENGTH}-digit code.`, code_length: sr04.OTP.CODE_LENGTH });
         }
 
         // SR-04: verification is throttled per phone and per client address independently of code generation (every
         // request counts before the code is checked), serialised per phone, and charges a wrong guess to every live code.
         const otpKeys = [{ scope: "otp_phone", key: `phone:${phone}` }, { scope: "otp_ip", key: sr02Address(req) }];
         if (!(await sr02ThrottleGate(res, otpKeys))) return;
-        const otpResult = await sr04.verifyOtp(pool, phone, code, { legacyHash: legacySha256Hex(`otp:${phone}:${code}`) });
+        const otpResult = await sr04.verifyOtp(pool, phone, code);
         if (!otpResult.ok) {
-          if (otpResult.reason === "expired") return sendJSON(res, 400, { status: "error", message: "That code has expired. Request a new one." });
-          if (otpResult.reason === "locked") return sendJSON(res, 429, { status: "error", message: "Too many incorrect attempts. Request a new code." });
-          return sendJSON(res, 401, { status: "error", message: "That code is incorrect." });
+          // OTP-4: wrong, expired, used-up and "no such account" answer identically (no enumeration); a cooldown says when to retry.
+          if (otpResult.reason === "cooldown") { res.setHeader("Retry-After", String(otpResult.retryAfterSec || 60)); return sendJSON(res, 429, { status: "error", code: "OTP_COOLDOWN", message: "Too many attempts. Wait a few minutes, or log in with your password." }); }
+          return sendJSON(res, 401, { status: "error", code: "OTP_INVALID", message: "That code didn't work. Check it, or request a new one." });
         }
         await sr02ThrottleSuccess([otpKeys[0]]);
 

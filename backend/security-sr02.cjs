@@ -195,7 +195,7 @@ const THROTTLE_LIMITS = Object.freeze({
   pw_change: { max: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 },
   // SR-04: OTP verification, counted before the code is checked and independent of code generation.
   otp_phone: { max: 10, windowMs: 15 * 60 * 1000, lockMs: 30 * 60 * 1000 },
-  otp_ip: { max: 50, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 },
+  otp_ip: { max: 20, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 }, // OTP-4: tightened for 4-digit codes
 });
 
 // Network address used for throttling. X-Forwarded-For is client-controlled, so it is trusted only for the number of proxy

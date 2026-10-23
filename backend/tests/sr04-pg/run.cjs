@@ -39,13 +39,13 @@ const api = async (m, p, { tok, body, headers } = {}) => { const h = { 'content-
 const otpFile = () => path.join(backDir, '.dev-otp-log.jsonl');
 const codes = (phone) => { try { return fs.readFileSync(otpFile(), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.phone === phone).map((x) => x.code); } catch { return []; } };
 const randPhone = () => '9' + String(crypto.randomInt(100000000, 999999999));
-const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); } while (avoid.includes(w)); return w; };
+const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)).padStart(4, '0'); /* OTP-4: 4-digit codes */ } while (avoid.includes(w)); return w; };
 
 (async () => {
   const admin = new Pool({ connectionString: base0 }); await admin.query(`CREATE DATABASE "${db}"`);
   const pool = new Pool({ connectionString: withDb(db) });
   const q1 = async (sql, args = []) => (await pool.query(sql, args)).rows[0];
-  const clearThrottle = () => pool.query('DELETE FROM howdi_auth_throttle').catch(() => {});
+  const clearThrottle = () => Promise.all([pool.query('DELETE FROM howdi_auth_throttle').catch(() => {}), pool.query('DELETE FROM howdi_otp_guard').catch(() => {})]); // OTP-4 guard isolated per section
   const hasCol = async (tb, col) => !!(await q1(`SELECT 1 x FROM information_schema.columns WHERE table_name=$1 AND column_name=$2`, [tb, col]));
   try { fs.unlinkSync(EGRESS); } catch { } try { fs.unlinkSync(otpFile()); } catch { }
   const U = {}; let seq = 0;
@@ -65,10 +65,10 @@ const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 100000
     await section('OTP older-code attack', async () => {
       const u = U.otp1; await clearThrottle();
       await api('POST', '/api/auth/otp/request', { body: { phone: u.phone } });
-      await sleep(31000); // past the SR-04 request cooldown, so a second code really is issued
+      await sleep(61000); // past the OTP-4 60 s request cooldown, so a second code really is issued
       await api('POST', '/api/auth/otp/request', { body: { phone: u.phone } });
       const [older, newer] = codes(u.phone);
-      t('fixture: two codes were issued 31 s apart', !!older && !!newer, codes(u.phone).length);
+      t('fixture: two codes were issued 61 s apart', !!older && !!newer, codes(u.phone).length);
       const live = Number((await q1(`SELECT count(*)::int n FROM auth_otp_codes WHERE phone=$1 AND consumed_at IS NULL AND expires_at>NOW() ${await hasCol('auth_otp_codes', 'superseded_at') ? 'AND superseded_at IS NULL' : ''}`, [u.phone])).n);
       t('a new code supersedes the older one (exactly one live code)', live === 1, live);
       const st = {}; for (let i = 0; i < 60; i++) { const r = await api('POST', '/api/auth/otp/verify', { body: { phone: u.phone, code: wrongCode([older, newer]) } }); st[r.status] = (st[r.status] || 0) + 1; }
@@ -83,10 +83,10 @@ const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 100000
     await section('OTP attempt limit across challenges', async () => {
       const u = U.otp2; await clearThrottle();
       await api('POST', '/api/auth/otp/request', { body: { phone: u.phone } }); const [c] = codes(u.phone);
-      for (let i = 0; i < 5; i++) await api('POST', '/api/auth/otp/verify', { body: { phone: u.phone, code: wrongCode([c]) } });
-      await clearThrottle();
+      for (let i = 0; i < 3; i++) await api('POST', '/api/auth/otp/verify', { body: { phone: u.phone, code: wrongCode([c]) } });
+      await pool.query('DELETE FROM howdi_auth_throttle').catch(() => {}); await pool.query('DELETE FROM howdi_otp_guard').catch(() => {});
       const r = await api('POST', '/api/auth/otp/verify', { body: { phone: u.phone, code: c } });
-      t('after 5 wrong guesses the correct code is refused (429)', r.status === 429, r.status);
+      t('after 3 wrong guesses the correct code is refused (used-up code, generic refusal)', r.status !== 200 && !(r.json && r.json.token), r.status);
       const rows = (await pool.query(`SELECT attempts,max_attempts FROM auth_otp_codes WHERE phone=$1`, [u.phone])).rows;
       t('the attempt counter reached the per-code cap', rows.some((x) => x.attempts >= x.max_attempts), rows);
     });
@@ -96,7 +96,7 @@ const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 100000
       const rs = await Promise.all(Array.from({ length: 25 }, () => api('POST', '/api/auth/otp/verify', { body: { phone: u.phone, code: wrongCode([c]) } })));
       const charged = Number((await q1(`SELECT COALESCE(max(attempts),0)::int n FROM auth_otp_codes WHERE phone=$1`, [u.phone])).n);
       t('25 parallel wrong guesses: none succeeds', rs.every((r) => r.status !== 200), rs.map((r) => r.status));
-      t('parallel guesses cannot exceed the per-code cap without locking the code (attempts >= 5)', charged >= 5, charged);
+      t('parallel guesses cannot exceed the per-code cap without locking the code (attempts >= 3)', charged >= 3, charged);
       await clearThrottle();
       t('the correct code is refused after the parallel burst', (await api('POST', '/api/auth/otp/verify', { body: { phone: u.phone, code: c } })).status !== 200);
     });
@@ -112,18 +112,18 @@ const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 100000
       t('stored code is keyed (HMAC), not the reversible unsalted SHA-256', row && row.code_hash !== sha(`otp:${u.phone}:${c}`) && /^h2:[0-9a-f]{64}$/.test(row.code_hash), row && row.code_hash.slice(0, 8));
       const v = U.otp5; await clearThrottle();
       await api('POST', '/api/auth/otp/request', { body: { phone: v.phone } }); await api('POST', '/api/auth/otp/request', { body: { phone: v.phone } });
-      t('cooldown: two requests inside 30 s issue one code', codes(v.phone).length === 1, codes(v.phone).length);
+      t('cooldown: two requests inside 60 s issue one code', codes(v.phone).length === 1, codes(v.phone).length);
       const [cv] = codes(v.phone); await pool.query(`UPDATE auth_otp_codes SET expires_at=NOW()-INTERVAL '1 second' WHERE phone=$1`, [v.phone]);
       const re = await api('POST', '/api/auth/otp/verify', { body: { phone: v.phone, code: cv } });
-      t('an expired code is refused (400)', re.status === 400, re.status);
+      t('an expired code is refused (generic 401)', re.status === 401, re.status);
     });
     await section('OTP verification throttled independently of generation', async () => {
       await clearThrottle(); const ghost = randPhone(); const st = [];
-      for (let i = 0; i < 12; i++) st.push((await api('POST', '/api/auth/otp/verify', { body: { phone: ghost, code: '123456' } })).status);
+      for (let i = 0; i < 12; i++) st.push((await api('POST', '/api/auth/otp/verify', { body: { phone: ghost, code: '1234' } })).status);
       t('EXPLOIT C-1b: per-phone verify throttle trips (429) with no code ever requested', st.slice(10).every((s) => s === 429), st);
       await clearThrottle(); const st2 = [];
-      for (let i = 0; i < 55; i++) st2.push((await api('POST', '/api/auth/otp/verify', { body: { phone: randPhone(), code: '123456' } })).status);
-      t('per-address verify throttle trips across many phones (429 after 50)', st2.slice(50).every((s) => s === 429), st2.slice(45));
+      for (let i = 0; i < 25; i++) st2.push((await api('POST', '/api/auth/otp/verify', { body: { phone: randPhone(), code: '1234' } })).status);
+      t('per-address verify throttle trips across many phones (429 after 20)', st2.slice(20).every((s) => s === 429), st2.slice(15));
       await clearThrottle();
       const a = await api('POST', '/api/auth/otp/request', { body: { phone: randPhone() } }); const b = await api('POST', '/api/auth/otp/request', { body: { phone: U.otp6.phone } });
       t('enumeration parity kept: unknown and known phone get byte-identical responses', a.status === 200 && a.text === b.text, [a.text, b.text]);

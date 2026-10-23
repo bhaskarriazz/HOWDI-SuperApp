@@ -51,7 +51,7 @@ for (const [w, h] of [[390, 844], [768, 1024], [1280, 800], [1440, 900]]) for (c
   await p.getByRole("button", { name: "Sign in" }).first().click().catch(() => {}); await wait(p, 500);
   await p.getByRole("button", { name: "Get a one-time code instead" }).click(); await p.fill("#hv2-op", ph); await p.getByRole("button", { name: "Send code" }).click(); await wait(p, 1500);
   r.otpBoxes = await p.locator(".hv2-code .box").count(); await shot("07-otp");
-  r.pass = Object.entries(r).filter(([k]) => !["tag", "errs", "otpBoxes"].includes(k)).every(([, v]) => v === true) && r.otpBoxes === 6 && r.errs.length === 0;
+  r.pass = Object.entries(r).filter(([k]) => !["tag", "errs", "otpBoxes"].includes(k)).every(([, v]) => v === true) && r.otpBoxes === 4 && r.errs.length === 0;
   res.push(r); await ctx.close();
 }
 await b.close(); fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(res, null, 1));

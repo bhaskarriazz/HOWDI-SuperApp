@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(require.resolve('../server.js'), 'utf8').replace(/\r\n/g, '\n');
 const start = source.indexOf('// ---- persisted Shop S2 cart (CB-01 B');
-const end = source.indexOf('// ---- wishlist (session-authoritative) ----', start);
+const end = source.indexOf('// ---- end persisted Shop S2 cart (CB-01 B) ----', start);
 assert.notEqual(start, -1); assert.notEqual(end, -1);
 const routes = source.slice(start, end);
 

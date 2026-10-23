@@ -30468,6 +30468,79 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       }
     }
 
+    // ---- wishlist (session-authoritative) ----
+    async function shopS2WishlistSnapshot(userId) {
+      const saved = (await pool.query(
+        `SELECT product_id,created_at FROM user_wishlist WHERE user_id=$1 ORDER BY created_at DESC LIMIT ${SHOP_S2_MAX_WISHLIST}`, [userId]
+      )).rows;
+      const numeric = saved.filter((r) => SHOP_S2_ID.test(String(r.product_id)));
+      const loaded = numeric.length ? await loadShopS1Rows({ ids: numeric.map((r) => String(r.product_id)) }) : { rows: [], variantsByProduct: new Map() };
+      const models = new Map(loaded.rows.map((r) => [String(r.id), shopS1Model(r, loaded.variantsByProduct.get(String(r.id)))]));
+      const items = [];
+      for (const r of saved) {
+        const m = models.get(String(r.product_id));
+        if (m) items.push({ ...shopS1Card(m), savedAt: r.created_at });
+      }
+      // Gone / hidden / legacy non-catalogue entries are counted, never listed.
+      return { items, ids: items.map((i) => i.id), unavailableCount: saved.length - items.length };
+    }
+    async function shopS2WishlistAdd(userId, idText) {
+      if (!SHOP_S2_ID.test(String(idText))) return { http: 400, body: { status: "error", message: "Valid product id is required" } };
+      const loaded = await loadShopS1Rows({ id: String(idText) });
+      const row = loaded.rows.find((r) => String(r.id) === String(idText));
+      if (!row) return { http: 404, body: { status: "error", message: "Product not found" } };
+      const existing = await pool.query(`SELECT 1 FROM user_wishlist WHERE user_id=$1 AND product_id=$2`, [userId, String(row.id)]);
+      if (!existing.rows.length) {
+        const count = Number((await pool.query(`SELECT COUNT(*)::int n FROM user_wishlist WHERE user_id=$1`, [userId])).rows[0].n);
+        if (count >= SHOP_S2_MAX_WISHLIST) return { http: 409, body: { status: "error", message: `Your wishlist is full (${SHOP_S2_MAX_WISHLIST} items). Remove something to save more.` } };
+      }
+      await pool.query(
+        `INSERT INTO user_wishlist(user_id,product_id,product_name,product_data,updated_at) VALUES($1,$2,$3,'{}'::jsonb,NOW())
+         ON CONFLICT(user_id,product_id) DO UPDATE SET updated_at=NOW()`,
+        [userId, String(row.id), shopS1Text(row.name, 255) || "Product"]
+      );
+      const model = shopS1Model(row, loaded.variantsByProduct.get(String(row.id)));
+      return { http: 200, body: { status: "success", saved: true, productId: String(row.id), item: shopS1Card(model) } };
+    }
+    async function shopS2WishlistRemove(userId, idText) {
+      const r = await pool.query(`DELETE FROM user_wishlist WHERE user_id=$1 AND product_id=$2`, [userId, String(idText)]);
+      return { removed: r.rowCount > 0 };
+    }
+
+    if (req.method === "GET" && pathname === "/api/shop/wishlist") {
+      try {
+        const customer = await requireCustomerSessionV152X(req);
+        if (!customer) return sendJSON(res, 401, { status: "error", message: "Sign in to see your wishlist" });
+        if ([...url.searchParams.keys()].length) return sendJSON(res, 400, { status: "error", message: "Unsupported query parameter" });
+        const snap = await shopS2WishlistSnapshot(Number(customer.id));
+        return sendJSON(res, 200, { status: "success", items: snap.items, ids: snap.ids, count: snap.items.length, unavailableCount: snap.unavailableCount });
+      } catch (error) {
+        console.error("❌ Shop wishlist error:", error);
+        return sendJSON(res, 500, { status: "error", message: "Unable to load your wishlist" });
+      }
+    }
+    const shopS2WishlistItemMatch = pathname.match(/^\/api\/shop\/wishlist\/([^/]+)\/?$/);
+    if ((req.method === "PUT" || req.method === "DELETE") && shopS2WishlistItemMatch) {
+      try {
+        const customer = await requireCustomerSessionV152X(req);
+        if (!customer) return sendJSON(res, 401, { status: "error", message: "Sign in to save products" });
+        let idText;
+        try { idText = decodeURIComponent(shopS2WishlistItemMatch[1]); } catch { return sendJSON(res, 400, { status: "error", message: "Valid product id is required" }); }
+        if (req.method === "PUT") {
+          const out = await shopS2WishlistAdd(Number(customer.id), idText);
+          return sendJSON(res, out.http, out.body);
+        }
+        if (!idText || idText.length > 150) return sendJSON(res, 400, { status: "error", message: "Valid product id is required" });
+        const out = await shopS2WishlistRemove(Number(customer.id), idText);
+        return sendJSON(res, 200, { status: "success", saved: false, removed: out.removed });
+      } catch (error) {
+        console.error("❌ Shop wishlist update error:", error);
+        return sendJSON(res, 500, { status: "error", message: "Unable to update your wishlist" });
+      }
+    }
+
+
+    // Public customer catalogue — no login required.
     // ---- persisted Shop S2 cart (CB-01 B; ported from the unmerged M1 fix; session-authoritative; checkout remains a separate disabled flow) ----
     async function shopS2PersistentCartSnapshot(userId){
       const saved=(await pool.query(`SELECT product_id,variant_id,quantity,created_at,updated_at FROM howdi_shop_cart_items WHERE user_id=$1 ORDER BY updated_at DESC,id DESC LIMIT ${SHOP_S2_MAX_CART_LINES}`,[userId])).rows;
@@ -30542,81 +30615,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         return sendJSON(res,200,{status:'success',removed:removed.rowCount>0,checkout_enabled:false});
       }catch(error){console.error('❌ Shop cart remove error:',error);return sendJSON(res,500,{status:'error',message:'Unable to update your cart'});}
     }
-
-
-    // ---- wishlist (session-authoritative) ----
-    async function shopS2WishlistSnapshot(userId) {
-      const saved = (await pool.query(
-        `SELECT product_id,created_at FROM user_wishlist WHERE user_id=$1 ORDER BY created_at DESC LIMIT ${SHOP_S2_MAX_WISHLIST}`, [userId]
-      )).rows;
-      const numeric = saved.filter((r) => SHOP_S2_ID.test(String(r.product_id)));
-      const loaded = numeric.length ? await loadShopS1Rows({ ids: numeric.map((r) => String(r.product_id)) }) : { rows: [], variantsByProduct: new Map() };
-      const models = new Map(loaded.rows.map((r) => [String(r.id), shopS1Model(r, loaded.variantsByProduct.get(String(r.id)))]));
-      const items = [];
-      for (const r of saved) {
-        const m = models.get(String(r.product_id));
-        if (m) items.push({ ...shopS1Card(m), savedAt: r.created_at });
-      }
-      // Gone / hidden / legacy non-catalogue entries are counted, never listed.
-      return { items, ids: items.map((i) => i.id), unavailableCount: saved.length - items.length };
-    }
-    async function shopS2WishlistAdd(userId, idText) {
-      if (!SHOP_S2_ID.test(String(idText))) return { http: 400, body: { status: "error", message: "Valid product id is required" } };
-      const loaded = await loadShopS1Rows({ id: String(idText) });
-      const row = loaded.rows.find((r) => String(r.id) === String(idText));
-      if (!row) return { http: 404, body: { status: "error", message: "Product not found" } };
-      const existing = await pool.query(`SELECT 1 FROM user_wishlist WHERE user_id=$1 AND product_id=$2`, [userId, String(row.id)]);
-      if (!existing.rows.length) {
-        const count = Number((await pool.query(`SELECT COUNT(*)::int n FROM user_wishlist WHERE user_id=$1`, [userId])).rows[0].n);
-        if (count >= SHOP_S2_MAX_WISHLIST) return { http: 409, body: { status: "error", message: `Your wishlist is full (${SHOP_S2_MAX_WISHLIST} items). Remove something to save more.` } };
-      }
-      await pool.query(
-        `INSERT INTO user_wishlist(user_id,product_id,product_name,product_data,updated_at) VALUES($1,$2,$3,'{}'::jsonb,NOW())
-         ON CONFLICT(user_id,product_id) DO UPDATE SET updated_at=NOW()`,
-        [userId, String(row.id), shopS1Text(row.name, 255) || "Product"]
-      );
-      const model = shopS1Model(row, loaded.variantsByProduct.get(String(row.id)));
-      return { http: 200, body: { status: "success", saved: true, productId: String(row.id), item: shopS1Card(model) } };
-    }
-    async function shopS2WishlistRemove(userId, idText) {
-      const r = await pool.query(`DELETE FROM user_wishlist WHERE user_id=$1 AND product_id=$2`, [userId, String(idText)]);
-      return { removed: r.rowCount > 0 };
-    }
-
-    if (req.method === "GET" && pathname === "/api/shop/wishlist") {
-      try {
-        const customer = await requireCustomerSessionV152X(req);
-        if (!customer) return sendJSON(res, 401, { status: "error", message: "Sign in to see your wishlist" });
-        if ([...url.searchParams.keys()].length) return sendJSON(res, 400, { status: "error", message: "Unsupported query parameter" });
-        const snap = await shopS2WishlistSnapshot(Number(customer.id));
-        return sendJSON(res, 200, { status: "success", items: snap.items, ids: snap.ids, count: snap.items.length, unavailableCount: snap.unavailableCount });
-      } catch (error) {
-        console.error("❌ Shop wishlist error:", error);
-        return sendJSON(res, 500, { status: "error", message: "Unable to load your wishlist" });
-      }
-    }
-    const shopS2WishlistItemMatch = pathname.match(/^\/api\/shop\/wishlist\/([^/]+)\/?$/);
-    if ((req.method === "PUT" || req.method === "DELETE") && shopS2WishlistItemMatch) {
-      try {
-        const customer = await requireCustomerSessionV152X(req);
-        if (!customer) return sendJSON(res, 401, { status: "error", message: "Sign in to save products" });
-        let idText;
-        try { idText = decodeURIComponent(shopS2WishlistItemMatch[1]); } catch { return sendJSON(res, 400, { status: "error", message: "Valid product id is required" }); }
-        if (req.method === "PUT") {
-          const out = await shopS2WishlistAdd(Number(customer.id), idText);
-          return sendJSON(res, out.http, out.body);
-        }
-        if (!idText || idText.length > 150) return sendJSON(res, 400, { status: "error", message: "Valid product id is required" });
-        const out = await shopS2WishlistRemove(Number(customer.id), idText);
-        return sendJSON(res, 200, { status: "success", saved: false, removed: out.removed });
-      } catch (error) {
-        console.error("❌ Shop wishlist update error:", error);
-        return sendJSON(res, 500, { status: "error", message: "Unable to update your wishlist" });
-      }
-    }
-
-
-    // Public customer catalogue — no login required.
+    // ---- end persisted Shop S2 cart (CB-01 B) ----
     if(req.method==="GET" && pathname==="/api/shop/products"){
       try{
         const q=clean(url.searchParams.get("q"));

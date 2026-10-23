@@ -67,7 +67,7 @@
 .hauth-back:hover { background: var(--ha-soft); }
 .hauth-stage-identify .hauth-back { display: none; }
 .hauth-field { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--ha-line-2); background: #fbfcff; }
-.hauth-field:focus-within { border-color: var(--ha-primary); box-shadow: 0 0 0 3px rgba(31, 90, 246, .14); background: #fff; }
+.hauth-field:focus-within { border-color: var(--ha-primary); box-shadow: 0 0 0 3px rgba(31, 90, 246, .14); background: var(--ha-surface); }
 .hauth-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 15px; color: var(--ha-ink); }
 .hauth-eye { border: 0; background: transparent; color: var(--ha-primary); font-size: 13px; font-weight: 700; cursor: pointer; }
 .hauth-primary { min-height: 50px; border: 0; border-radius: 12px; background: var(--ha-primary); color: #fff; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: 0 8px 20px rgba(31, 90, 246, .25); }
@@ -79,7 +79,7 @@
 .hauth-divider { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; color: var(--ha-muted); font-size: 13px; }
 .hauth-divider::before, .hauth-divider::after { content: ""; flex: 1; height: 1px; background: var(--ha-line); }
 .hauth-alts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.hauth-alts button { display: grid; justify-items: center; gap: 6px; padding: 14px 4px 10px; border: 1px solid var(--ha-line); border-radius: 12px; background: #fff; color: var(--ha-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.hauth-alts button { display: grid; justify-items: center; gap: 6px; padding: 14px 4px 10px; border: 1px solid var(--ha-line); border-radius: 12px; background: var(--ha-surface); color: var(--ha-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .hauth-alts button:hover { border-color: var(--ha-primary); }
 .hauth-alts b { font-size: 22px; line-height: 1; font-weight: 800; }
 .hauth-alts b.g { background: conic-gradient(from -45deg, #ea4335 0 25%, #4285f4 0 50%, #34a853 0 75%, #fbbc05 0); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -105,7 +105,7 @@
 
 /* channel selector — compact rows, not cards */
 .hauth-channels { display: grid; gap: 8px; }
-.hauth-channels button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid var(--ha-line); border-radius: 12px; background: #fff; cursor: pointer; text-align: left; }
+.hauth-channels button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid var(--ha-line); border-radius: 12px; background: var(--ha-surface); cursor: pointer; text-align: left; }
 .hauth-channels button.on { border-color: var(--ha-primary); background: #f5f8ff; box-shadow: 0 0 0 3px rgba(31, 90, 246, .1); }
 .hauth-channels .ic { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
 .hauth-channels .ic.wa { background: #22c55e; } .hauth-channels .ic.sms { background: #6366f1; }
@@ -213,3 +213,17 @@
 /* While the dedicated sign-in screen is open, Connect's section chips (Vibe · Explore · Stories…) don't belong above it.
    The locked header itself is unchanged; the chips return as soon as the screen closes. */
 html body:has([data-howdi-auth]) .howdi-app .header nav.howdi-mobile-subnav { display: none !important; }
+
+/* ---------- AUTH-P0 (founder defect 23 Oct): full-screen authentication ----------
+   No global header, floating dock or Home-like service grid over sign-in / sign-up / OTP / password steps.
+   The card is the screen at every width; layout only, behaviour and backend unchanged. */
+html.howdi-auth-open .howdi-dock-v2, html.howdi-auth-open .howdi-dock-v2-top { display: none !important; }
+html.howdi-auth-open .hauth-root { top: 0 !important; z-index: 2147483000; }
+html.howdi-auth-open .hauth-root .hauth-hero { display: none !important; }
+html.howdi-auth-open .hauth-root .hauth-layout { grid-template-columns: minmax(0, 1fr); max-width: 520px; padding: max(24px, env(safe-area-inset-top, 0px)) 16px max(32px, env(safe-area-inset-bottom, 0px)); }
+html.howdi-auth-open .hauth-root .hauth-card { position: static; width: 100%; justify-self: center; }
+/* AUTH-P0: dark theme from the approved Zen V2 kit tokens (zen-kit.css --z-*); no new colours. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hauth-root { --ha-ink:#EAF0FF; --ha-ink-2:#C9D5F0; --ha-muted:#93A3C8; --ha-faint:#93A3C8; --ha-line:#24345E; --ha-line-2:#2D4070; --ha-bg:#0B1430; --ha-surface:#121D3D; --ha-soft:#16254B; background:var(--ha-bg) !important; color-scheme:dark; } }
+:root[data-theme="dark"] .hauth-root { --ha-ink:#EAF0FF; --ha-ink-2:#C9D5F0; --ha-muted:#93A3C8; --ha-faint:#93A3C8; --ha-line:#24345E; --ha-line-2:#2D4070; --ha-bg:#0B1430; --ha-surface:#121D3D; --ha-soft:#16254B; background:var(--ha-bg) !important; color-scheme:dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hauth-root .hauth-field { background: var(--ha-soft); } }
+:root[data-theme="dark"] .hauth-root .hauth-field { background: var(--ha-soft); }

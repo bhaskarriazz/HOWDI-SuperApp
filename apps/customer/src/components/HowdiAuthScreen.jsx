@@ -80,6 +80,9 @@ export default function HowdiAuthScreen({
   }, []);
   useEffect(() => { setStage(authMode === "signup" ? "signup" : "identify"); setNotice(""); }, [authMode]);
   useEffect(() => { rootRef.current?.scrollTo?.({ top: 0 }); }, [stage]);
+  // AUTH-P0 (founder defect 23 Oct): authentication is a full screen. The global header, the floating dock and the
+  // 7 Oct ecosystem hero (service grid) are not shown over it; the class is removed when the screen closes.
+  useEffect(() => { const el = document.documentElement; el.classList.add("howdi-auth-open"); return () => el.classList.remove("howdi-auth-open"); }, []);
   useEffect(() => { if (resendIn <= 0) return undefined; const t = window.setTimeout(() => setResendIn((n) => n - 1), 1000); return () => window.clearTimeout(t); }, [resendIn]);
 
   const go = (next) => { setNotice(""); setStage(next); };
@@ -309,7 +312,7 @@ export default function HowdiAuthScreen({
 
   const heroStage = stage === "identify" || stage === "signup" || stage === "password";
   return (
-    <div ref={rootRef} className={`hauth-root hauth-stage-${stage}${heroStage ? "" : " hauth-flow"}`} style={{ top }} role="dialog" aria-modal="true" aria-label="Sign in to HOWDI" data-howdi-auth>
+    <div ref={rootRef} className={`hauth-root hauth-stage-${stage}${heroStage ? "" : " hauth-flow"}`} style={{ top: 0 }} data-header-offset={top} role="dialog" aria-modal="true" aria-label="Sign in to HOWDI" data-howdi-auth>
       <div className="hauth-layout">
         <section className="hauth-hero" aria-label="HOWDI ecosystem">
           <div className="hauth-hero-top">

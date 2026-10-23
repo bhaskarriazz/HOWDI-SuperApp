@@ -56,6 +56,6 @@ test('session mode defaults to the rollback-safe compat mode; unknown values do 
 
 test('OTP verify throttle scopes exist and are independent of generation', () => {
   assert.ok(sr02.THROTTLE_LIMITS.otp_phone && sr02.THROTTLE_LIMITS.otp_ip);
-  assert.equal(sr04.OTP.MAX_ATTEMPTS_PER_CODE, 5);
+  assert.equal(sr04.OTP.MAX_ATTEMPTS_PER_CODE, 3); // OTP-4: 3 attempts per 4-digit code
   assert.ok(sr04.OTP.REQUEST_COOLDOWN_SECONDS >= 30);
 });

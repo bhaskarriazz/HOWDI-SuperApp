@@ -16,7 +16,7 @@ async function boot(dbName,env){const port=await freePort();const base='http://1
 (async()=>{
   const admin=new Pool({connectionString:withDb('postgres')});const db=`howdi_mar_${process.pid}_preview`,off=`howdi_mar_${process.pid}_plain`;
   await admin.query(`CREATE DATABASE "${db}"`);await admin.query(`CREATE DATABASE "${off}"`);const pool=new Pool({connectionString:withDb(db)});
-  const AU='mar-shared',AP='shared-pw-'+crypto.randomBytes(6).toString('hex');
+  let offPool=null;const AU='mar-shared',AP='shared-pw-'+crypto.randomBytes(6).toString('hex');
   const S=await boot(db,{HOWDI_RIDES_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP});t('server up (preview)',S.up,S.log().slice(-300));
   const O=await boot(off,{HOWDI_RIDES_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP});t('server up (non-preview db)',O.up,O.log().slice(-300));
   const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
@@ -40,7 +40,7 @@ async function boot(dbName,env){const port=await freePort();const base='http://1
     if(sh){r=await A('GET','/api/admin/v8/rides',sh);t('shared admin token refused for Rides',[401,403].includes(r.status),{s:r.status,c:r.json?.code});}else t('shared login available for gate check',true);
     r=await A('GET','/api/admin/v8/rides',noGrant.tok);t('staff without a rides grant -> 403 (grant, not role name, decides)',r.status===403,r.status);
     for(const [nm,s] of [['support',sup],['finance',fin],['reviewer',rev]]){r=await A('GET','/api/admin/v8/rides',s.tok);t(nm+' role cannot read rides queue (403)',r.status===403,{s:r.status,c:r.json?.code});}
-    const offOps=await staff('operations',new Pool({connectionString:withDb(off)}));
+    offPool=new Pool({connectionString:withDb(off)});const offOps=await staff('operations',offPool);
     r=await api(O.base,'GET','/api/admin/v8/rides',offOps.tok);t('non-preview database -> 404 PREVIEW_DISABLED',r.status===404&&r.json?.code==='PREVIEW_DISABLED',{s:r.status,c:r.json?.code});
     // ---- queue
     const D=await mkUser('Driver Applicant'),Self=await mkUser('Staff Self');
@@ -83,7 +83,7 @@ async function boot(dbName,env){const port=await freePort();const base='http://1
     console.log('NOTE second operations session without its own link ->',r.status,r.json?.code);
   }finally{
     console.log(`move-admin-rides: ${pass} passed, ${fail} failed`);
-    S.srv.kill();O.srv.kill();await sleep(800);await pool.end();
+    S.srv.kill();O.srv.kill();await sleep(800);await pool.end();if(offPool)await offPool.end();
     await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await admin.query(`DROP DATABASE IF EXISTS "${off}" WITH (FORCE)`);await admin.end();
     process.exit(fail?1:0);
   }

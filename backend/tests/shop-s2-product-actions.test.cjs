@@ -319,7 +319,9 @@ test('Catalogue wiring: hearts on cards, actions on the product page, wishlist v
   assert.match(catalogue,/<ProductActions product=\{product\} selectedVariant=\{selectedVariant\} needsChoice=\{needsChoice\} availability=\{shownAvailability\} \/>/);
   assert.equal((catalogue.match(/<ShopActionsContext\.Provider value=\{actions\}>/g)||[]).length,3,'browse, detail and wishlist views share one actions instance');
   assert.match(catalogue,/data-shop-catalogue="wishlist"/);
-  assert.match(app,/<ShopCatalogue apiBase=\{SHOP_API_BASE\} onExit=\{\(\)=>openNavigationOSArea\("shop","home"\)\}\s+signedIn=\{Boolean\(currentUser\?\.id\)\} getAuthHeaders=\{customerSessionHeaders\} onRequireLogin=\{openLogin\}\s+onAddToCart=\{addCatalogueLineToCart\} onBuyNow=\{buyCatalogueLine\}/);
+  // Batch 0: the approved Handmade Crochet collection added onOpenCollection, and signedIn derives from the session-backed
+  // currentUser (null whenever there is no token; see the currentUser initialiser), not from its numeric id.
+  assert.match(app,/<ShopCatalogue apiBase=\{SHOP_API_BASE\} onExit=\{\(\)=>openNavigationOSArea\("shop","home"\)\} onOpenCollection=\{\(\)=>openNavigationOSArea\("shop","crochet"\)\}\s+signedIn=\{Boolean\(currentUser\)\} getAuthHeaders=\{customerSessionHeaders\} onRequireLogin=\{openLogin\}\s+onAddToCart=\{addCatalogueLineToCart\} onBuyNow=\{buyCatalogueLine\}/);
   assert.match(app,/openProductId=\{shopCatalogueProductId\} onOpenProductHandled=\{\(\)=>setShopCatalogueProductId\(""\)\}/);
 });
 test('App wishlist: the localhost/user-id calls are gone; everything goes through the session API',()=>{

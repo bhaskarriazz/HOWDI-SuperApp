@@ -20935,6 +20935,7 @@ const removeNotification = async (notificationId) => {
           {connectPublicProfile&&<ProfileV2 username={connectPublicProfile.profile?.public_username} initial={connectPublicProfile} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
             isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
             onClose={()=>setConnectPublicProfile(null)} onRequireLogin={openLogin}
+            onOpenVibe={(code)=>{setConnectVibeFocusCode(code||"");openNavigationOSArea("connect","vibe");setConnectPublicProfile(null);}}
             onOpenProduct={(id)=>{setConnectPublicProfile(null);openCatalogueProduct(id);}} onOpenCourse={(code)=>{setConnectPublicProfile(null);openNavigationOSArea("learn",`courses/${code}`);}}
             onMessage={(u)=>{setConnectPublicProfile(null);setConnectMessageHandle(u);setConnectView("messages");}}
             onEditProfile={()=>{setConnectPublicProfile(null);openConnectProfileEditor();}} />}

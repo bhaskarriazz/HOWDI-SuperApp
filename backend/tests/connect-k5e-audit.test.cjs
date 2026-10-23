@@ -153,7 +153,9 @@ test('K5E app 2: every /api/notifications call from the customer app sends the s
   assert.ok(calls.length>=10,'found '+calls.length);
   // window after each URL is large enough to include the options object
   for(const m of app.matchAll(/\$\{SHOP_API_BASE\}\/api\/notifications[^\n]*/g)){
-    const at=m.index;const win=app.slice(at,at+420);
+    // Batch 0: headers may be built in a local options object on the line just above (howdiNcPersistRead: const h={...headers:customerSessionHeaders()}),
+    // so the window also covers 400 characters before the URL (read-all builds h three lines above). It still requires the session headers next to every call.
+    const at=m.index;const win=app.slice(Math.max(0,at-400),at+420);
     assert.match(win,/customerSessionHeaders\(\)/,'notification call without session headers near: '+m[0].slice(0,90));
   }
   assert.ok(!/api\/notifications\/preferences\/\$\{encodeURIComponent\(currentUser\.id\)\}/.test(app),'preferences never address a user id');

@@ -45,7 +45,7 @@ const initials = (s) => clean(s).replace(/^@/, "").split(/[\s']+/).filter(Boolea
 const andList = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1].toLowerCase()}`);
 const isImg = (s) => /^(data:image\/|https?:\/\/)/i.test(String(s || ""));
 
-export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () => ({}), user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse }) {
+export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () => ({}), user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe }) {
   const [data, setData] = useState(initial || null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("posts");
@@ -132,7 +132,7 @@ export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () 
   const posts = data?.recent_posts || [];
   const vibes = data?.vibes || [];
   const tiles = tab === "posts" ? posts.map((x) => ({ key: `p${x.id || x.created_at}`, img: x.media_data || "", label: x.content || "Post" }))
-    : tab === "vibe" ? vibes.map((v) => ({ key: `v${v.vibe_code}`, img: v.cover_url || "", label: v.caption || "Vibe" }))
+    : tab === "vibe" ? vibes.map((v) => ({ key: `v${v.vibe_code}`, img: v.cover_url || "", label: v.caption || "Vibe", vibe: v.vibe_code }))
     : tab === "shop" ? (shop?.products || []).map((x) => ({ key: `s${x.id}`, img: x.image || "", label: clean(x.name), price: x.price?.current, product: x.id }))
     : tab === "saved" ? (saved || []).map((x) => ({ key: `sv${x.id || x.created_at}`, img: x.media_data || "", label: x.content || "Saved post" }))
     : [];
@@ -214,6 +214,7 @@ export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () 
           </div>
           {tiles.length ? <div className="pv2-grid">
             {tiles.map((t) => t.product ? <button key={t.key} className="pv2-tile" onClick={() => onOpenProduct?.(t.product)}>{t.img ? <img src={t.img} alt="" loading="lazy" /> : <span>{t.label}<em>{inr(t.price)}</em></span>}</button>
+              : t.vibe && onOpenVibe ? <button key={t.key} type="button" className="pv2-tile" aria-label={`Open Vibe: ${clean(t.label).slice(0, 60)}`} onClick={() => onOpenVibe(t.vibe)}>{isImg(t.img) ? <img src={t.img} alt="" loading="lazy" /> : <span>{clean(t.label).slice(0, 48)}</span>}</button>
               : <div key={t.key} className="pv2-tile">{isImg(t.img) ? <img src={t.img} alt="" loading="lazy" /> : <span>{clean(t.label).slice(0, 48)}</span>}</div>)}
           </div> : <div className="pv2-state"><span className="ic">{Ico.grid}</span><b>{emptyText}</b>{isSelf && tab === "posts" && <span>Share your first post from Connect.</span>}</div>}
         </section>}

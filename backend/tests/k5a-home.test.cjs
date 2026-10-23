@@ -137,14 +137,18 @@ test('server.js: guard lets guests reach Home; module dispatched after the sessi
   assert.ok(server.includes('if (req.method === "GET" && pathname === "/api/connect/feed") {'), 'legacy /api/connect/feed is untouched');
 });
 
+// Batch 0 (23 Oct): the approved Zen V2 C01 Connect Home (v8/connect/ConnectHomeV2.jsx, imported in 515f953) replaced the legacy
+// K5A dashboard render; renderConnectHomeFeed stays in source only for the sections it still feeds. The same guarantees are
+// asserted against what renders today.
 test('frontend: one Home render, Home opens Connect Home, public keys drive React keys', () => {
   const app = fs.readFileSync(path.join(__dirname, '../../apps/customer/src/App.jsx'), 'utf8');
-  assert.equal((app.match(/renderConnectHomeFeed\(\)/g) || []).length, 1, 'Connect Home is rendered exactly once');
-  assert.match(app, /if\(next==="home"&&view!=="crochet"\)return openNavigationOSArea\("connect","home"\);/);
-  const render = app.slice(app.indexOf('const renderConnectHomeFeed = () => {'), app.indexOf('return (\n    <div className="howdi-app"'));
-  assert.ok(!/key=\{[a-z]+\.id\}|key=\{[a-z]+\.(vibeId|course_id)\}/.test(render), 'no internal id used as a React key');
-  assert.ok(!/openProductDetails\(/.test(render), 'Home cards never open products by internal id');
-  assert.match(render, /\/api\/connect\/home\/feed|loadConnectHomeForYouMore/);
+  const c01 = fs.readFileSync(path.join(__dirname, '../../apps/customer/src/v8/connect/ConnectHomeV2.jsx'), 'utf8');
+  assert.equal((app.match(/<ConnectHomeV2 /g) || []).length, 1, 'Connect Home (C01) is rendered exactly once');
+  assert.equal((app.match(/\{renderConnectHomeFeed\(\)\}/g) || []).length, 0, 'the legacy K5A dashboard is not rendered as a second Home');
+  assert.match(app, /if\(next==="home"&&view!=="crochet"\)return openNavigationOSArea\("connect","home"/);
+  assert.ok(!/key=\{[a-z]+\.(user_id|userId|howdi_id|vibeId|course_id)\}/.test(c01), 'no person id or internal course/vibe id used as a React key');
+  assert.ok(!/openProductDetails\(/.test(c01), 'Home cards never open products by internal id');
+  assert.ok(!/howdi_id|master_id|identity_uuid/.test(c01), 'C01 never reads internal identity fields');
   assert.match(app, /\/api\/connect\/home\/feed\?cursor=/);
-  assert.ok(!/forYouCursor/.test(app), 'old readable cursor parameter is gone from the client');
+  assert.ok(!/forYouCursor/.test(app + c01), 'old readable cursor parameter is gone from the client');
 });

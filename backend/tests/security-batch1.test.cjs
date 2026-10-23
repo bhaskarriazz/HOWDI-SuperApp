@@ -31,7 +31,7 @@ test('admin surface requires stored admin session; customer Bearer and static en
 });
 
 test('admin session lookup queries howdi_admin_sessions and rejects customer bearer/static token without a stored session', async () => {
-  const sessionSource = between('function adminTokenHash(token){', 'async function auditAdminSecurity');
+  const sessionSource = between('function adminTokenHash(token){', '    const adminAuthzInst='); // ADM security batches: module instances follow
   const seen = [];
   const context = {
     crypto,
@@ -39,6 +39,7 @@ test('admin session lookup queries howdi_admin_sessions and rejects customer bea
     process: { env: { HOWDI_ADMIN_TOKEN: 'static-admin-token' } },
     pool: { query: async (sql, params) => { seen.push({ sql: String(sql), params }); return { rows: [] }; } },
     getRequestIp: () => '127.0.0.1',
+    adminStaffLib: require('../admin-staff.cjs'),
   };
   vm.runInNewContext(sessionSource, context);
   const getAdminSession = vm.runInNewContext('getAdminSessionFromRequest', context);

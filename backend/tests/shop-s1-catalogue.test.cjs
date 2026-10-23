@@ -504,7 +504,9 @@ test('UI: product cards, chips and controls are real buttons with accessible nam
   assert.match(css,/:focus-visible/);assert.match(css,/min-height:44px/);
 });
 test('UI: no demo fallback, no purchase behaviour, only the public catalogue endpoints',async()=>{
-  const code=jsx.replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,'');
+  // Batch 0: strip line comments FIRST. The header comment mentions "/api/shop/catalogue/*", whose "/*" made the block-comment
+  // pass swallow the real code, so the endpoint checks below were running on an almost empty string.
+  const code=jsx.replace(/^\s*\/\/.*$/gm,'').replace(/\/\*[\s\S]*?\*\//g,'');
   assert.doesNotMatch(code,/fallbackProducts|demoProducts|sampleProducts|Math\.random|localStorage|sessionStorage/);
   // Shop S2 adds Wishlist/Add to cart/Buy now, but they live in ShopProductActions.jsx (see shop-s2-product-actions.test.cjs);
   // this component itself still never touches coupons, checkout, payment, orders or the cart API.
@@ -535,8 +537,9 @@ test('App wiring: only the Shop entry points open the catalogue and the legacy S
   assert.equal((app.match(/openNavigationOSArea\("shop","catalogue"\)/g)||[]).length,3,'header Shop button + sidebar Shop pillar + (S2) opening a saved product');
   assert.match(app,/<ShopCatalogue apiBase=\{SHOP_API_BASE\}/);
   assert.match(app,/shopOSView==="catalogue" && <ShopCatalogue/);
-  assert.match(app,/className="hs2-layout" style=\{shopOSView==="catalogue"\?\{display:"none"\}:undefined\}/,'legacy Shop home is hidden, not deleted');
-  assert.match(app,/\["catalogue","Catalogue"\],\["home","Shop Home"\],\["cart","Cart"\],\["vendor","Vendor \/ Creator"\]/);
+  // Batch 0: the vendor view also hides the legacy home, and the approved Handmade Crochet collection tab sits between Shop Home and Cart.
+  assert.match(app,/className="hs2-layout" style=\{shopOSView==="catalogue"\|\|shopOSView==="vendor"\?\{display:"none"\}:undefined\}/,'legacy Shop home is hidden, not deleted');
+  assert.match(app,/\["catalogue", "Catalogue"\], \["home", "Shop Home"\], \["crochet", "Handmade Crochet"\], \["cart", "Cart"\], \["vendor", "Vendor \/ Creator"\]/);
   assert.match(app,/const shopView=view==="categories"\|\|view==="discovery"\?"catalogue":view;/);
   // Connect entry points are untouched
   assert.match(app,/openNavigationOSArea\("connect","home"\)/);

@@ -60,7 +60,7 @@ async function run(method,path,body={},options={}){
  };
  const pool={query,connect:async()=>({query,release(){}})};
  const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
  const response=await vm.runInNewContext(helpers+'\n(async()=>{'+dm+spaces+articles+engagement+follow+'})()',context);
  assert.ok(response,'Route must respond');return {...response,calls,db};
 }
@@ -157,14 +157,16 @@ test('Connect Home is rate-limited per guest IP / per authenticated user',async(
 // =====================================================
 const usernameFollowRoute=block('            if(req.method==="POST"&&/^\\/api\\/connect\\/profile\\/username\\/[^\\/?]+\\/follow\\/?$/.test(pathname)){');
 const adminConfigRoute=block('            if(req.method==="GET"&&pathname==="/api/admin/connect/home/config"){');
-const getAdminSessionSrc=between('    async function getAdminSessionFromRequest(req){','    async function auditAdminSecurity(');
+// ADM security batches added staff sessions after this suite was written: the function now ends where the admin module
+// instances begin, and it consults adminStaffLib.staffEnforced() (real module injected below).
+const getAdminSessionSrc=between('    async function getAdminSessionFromRequest(req){','    const adminAuthzInst=');
 async function runUsernameAction(routeSrc,method,path,options={}){
  const calls=[];
  const query=async(sql,params=[])=>{
   sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});
   if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101,is_active:true,account_status:'ACTIVE'}]:[],rowCount:0};
   if(sql.startsWith('UPDATE user_sessions'))return {rows:[],rowCount:0};
-  if(sql.startsWith('SELECT id,username,ip_address'))return {rows:options.adminToken==='admin-token-good'&&params[0]===adminTokenHash('admin-token-good')?[{id:'a1',username:'root'}]:[],rowCount:0};
+  if(/^SELECT (s\.)?id,(s\.)?username,(s\.)?ip_address/.test(sql) /* admin-session lookup; since ADM-SEC-002 it joins howdi_staff */)return {rows:options.adminToken==='admin-token-good'&&params[0]===adminTokenHash('admin-token-good')?[{id:'a1',username:'root'}]:[],rowCount:0};
   if(sql.startsWith('SELECT user_id FROM howdi_connect_profiles WHERE LOWER(public_username)'))return {rows:options.knownUsername&&String(params[0]).toLowerCase()===options.knownUsername.toLowerCase()?[{user_id:303}]:[],rowCount:0};
   if(options.queryOverride){const over=options.queryOverride(sql,params);if(over!==undefined)return over;}
   return {rows:[],rowCount:0};
@@ -175,7 +177,7 @@ async function runUsernameAction(routeSrc,method,path,options={}){
  req.method=method;req.headers={...(options.anonymous?{}:{authorization:'Bearer session-A'}),...(options.adminToken?{'x-howdi-admin-token':options.adminToken}:{})};
  const url=new URL('http://localhost'+path);
  const nodeCrypto=require('crypto');
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   getBody:async(r)=>{let d='';for await(const c of r)d+=c;return JSON.parse(d||'{}');},
@@ -231,7 +233,7 @@ async function runProfileViewerTest(routeSrc,path,options={}){
  const req={method:'GET',headers:options.anonymous?{}:{authorization:'Bearer session-A'}};
  const url=new URL('http://localhost'+path);
  const profileCalls=[];
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   sendJSON:(_res,status,data)=>({status,data}),
@@ -310,7 +312,7 @@ test('getVibeFeedRows excludes blocked creators via SQL predicate when a viewer 
  const calls=[];
  const query=async(sql,params=[])=>{sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});return {rows:[],rowCount:0};};
  const pool={query};
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,console:{error:()=>{}}};
  const src=`${vibeCursorDecodeSrc}\n${getVibeFeedRowsSrc}\ngetVibeFeedRows({mode:'for-you',viewerId:101,limit:10})`;
  await vm.runInNewContext(src,context);
  const feedCall=calls.find(c=>c.sql.startsWith('SELECT v.*'));
@@ -323,7 +325,7 @@ test('getVibeFeedRows guest browsing (no viewerId) does not apply the block pred
  const calls=[];
  const query=async(sql,params=[])=>{sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});return {rows:[],rowCount:0};};
  const pool={query};
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,console:{error:()=>{}}};
  const src=`${vibeCursorDecodeSrc}\n${getVibeFeedRowsSrc}\ngetVibeFeedRows({mode:'for-you',viewerId:null,limit:10})`;
  const result=await vm.runInNewContext(src,context);
  assert.ok(result.rows);
@@ -394,7 +396,7 @@ async function runK5B(routeSrc,method,path,options={}){
  const req=new Readable({read(){}});req.push(JSON.stringify(options.body||{}));req.push(null);
  req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
  const url=new URL('http://localhost'+path);
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   sendJSON:(_res,status,data)=>({status,data}),
@@ -652,7 +654,7 @@ async function runPublicProfile(target,viewer,options={}){
   return {rows:[],rowCount:0};
  };
  const pool={query};
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
  const src=`${k5eBlockSrc}\n${loadConnectPublicProfileResponseSrc}\nloadConnectPublicProfileResponse({},${target},${viewer})`;
  const response=await vm.runInNewContext(src,context);
  assert.ok(response,'Route must respond');
@@ -778,8 +780,14 @@ test('Discover still excludes bidirectionally blocked profiles for an authentica
 // text, asserting the specific wiring exists rather than just "some handler".
 // =====================================================
 const connectAppSource=fs.readFileSync(require('node:path').join(__dirname,'../../apps/customer/src/App.jsx'),'utf8');
+// Batch 0 (23 Oct): the legacy public-profile modal was replaced by the approved Zen V2 profile (C03, v8/connect/ProfileV2.jsx,
+// imported in 515f953). The same behaviour is asserted where it now lives: a Vibe tile is a real <button> that opens that
+// exact vibe_code through the existing focus plumbing.
+const profileV2Source=fs.readFileSync(require('node:path').join(__dirname,'../../apps/customer/src/v8/connect/ProfileV2.jsx'),'utf8');
 test('Public Profile Vibe card sets the clicked vibe_code before opening the Vibe screen (not just a generic open)',()=>{
- assert.match(connectAppSource,/setConnectVibeFocusCode\(v\.vibe_code\|\|""\);openNavigationOSArea\("connect","vibe"\);setConnectPublicProfile\(null\);/);
+ assert.match(profileV2Source,/vibe: v\.vibe_code \}\)\)/);
+ assert.match(profileV2Source,/<button key=\{t\.key\} type="button" className="pv2-tile" aria-label=\{`Open Vibe: [^`]+`\} onClick=\{\(\) => onOpenVibe\(t\.vibe\)\}>/);
+ assert.match(connectAppSource,/onOpenVibe=\{\(code\)=>\{setConnectVibeFocusCode\(code\|\|""\);openNavigationOSArea\("connect","vibe"\);setConnectPublicProfile\(null\);\}\}/);
 });
 test('HowdiVibeCore focuses the exact vibe_code via the existing search + applyDiscoveryItems plumbing (no new backend route)',()=>{
  assert.match(connectAppSource,/if\(!focusVibeCode\)return;/);
@@ -789,16 +797,19 @@ test('HowdiVibeCore focuses the exact vibe_code via the existing search + applyD
  assert.match(connectAppSource,/function HowdiVibeCore\(\{[^}]*focusVibeCode,onFocusVibeConsumed\}\)/);
  assert.match(connectAppSource,/focusVibeCode=\{connectVibeFocusCode\} onFocusVibeConsumed=\{\(\)=>setConnectVibeFocusCode\(""\)\}/);
 });
-test('Public Profile Community card opens the exact clicked community via openConnectGCSpace(target), not only the generic Communities tab',()=>{
- assert.match(connectAppSource,/const target=\{id:c\.id,name:c\.name,description:c\.description,space_type:String\(c\.community_type\|\|"GROUP"\)\.toUpperCase\(\),privacy:"PUBLIC",member_count:c\.member_count\};/);
- assert.match(connectAppSource,/setTimeout\(\(\)=>openConnectGCSpace\(target\),0\);/);
+// Batch 0 (23 Oct): the approved C03 profile has no Community or Article cards (tabs: posts, vibe, shop, tagged, saved), so the
+// legacy community-card wiring is obsolete. Its intent is kept: items open by CONTENT id only, and open controls are native
+// keyboard-operable buttons (Enter/Space), not clickable divs.
+test('Public Profile items open by content id only (vibe_code / product id), never a numeric user id',()=>{
+ assert.match(profileV2Source,/onOpenVibe\(t\.vibe\)/);
+ assert.match(profileV2Source,/onOpenProduct\?\.\(t\.product\)/);
+ assert.doesNotMatch(profileV2Source,/onOpenVibe\([^)]*(user_id|\.id\b)/);
 });
-test('Vibe/Community/Article cards keep keyboard support (role=button, tabIndex, Enter/Space) after being wired to specific-item handlers',()=>{
- const section=connectAppSource.slice(connectAppSource.indexOf('K5B UX CORRECTION — see connectVibeFocusCode'),connectAppSource.indexOf('hc112-strength'));
- for(const openFn of ['openThisVibe','openThisArticle','openThisCommunity']){
-  const re=new RegExp(`role="button" tabIndex=\\{0\\} onClick=\\{${openFn}\\} onKeyDown=\\{e=>\\{if\\(e\\.key==="Enter"\\|\\|e\\.key===" "\\)\\{e\\.preventDefault\\(\\);${openFn}\\(\\);\\}\\}\\}`);
-  assert.match(section,re,openFn);
- }
+test('Profile open controls are native buttons (keyboard Enter/Space by default), not clickable divs',()=>{
+ const tileBlock=profileV2Source.slice(profileV2Source.indexOf('{tiles.map((t) =>'),profileV2Source.indexOf('</div> : <div className="pv2-state">'));
+ assert.ok(tileBlock.length>0);
+ assert.doesNotMatch(tileBlock,/<div[^>]*onClick/);
+ assert.match(tileBlock,/<button key=\{t\.key\} type="button" className="pv2-tile"[^>]*onClick=\{\(\) => onOpenVibe/);
 });
 test('Vibe/Community open handlers never reference a numeric user id (only content ids: vibe_code / community id)',()=>{
  const vibeBlock=connectAppSource.slice(connectAppSource.indexOf('const openThisVibe=()=>{'),connectAppSource.indexOf('return <article key={v.vibe_code}'));
@@ -968,7 +979,7 @@ async function runK5CCall(routeSrc,method,path,options={}){
  const req=new Readable({read(){}});req.push(JSON.stringify(options.body||{}));req.push(null);
  req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
  const url=new URL('http://localhost'+path);
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}}};
+ const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}}};
  const src=`${helpers}\n(async()=>{${routeSrc}})()`;
  const response=await vm.runInNewContext(src,context);
  assert.ok(response,'Route must respond');

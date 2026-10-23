@@ -9565,6 +9565,7 @@
       /^\/api\/connect\/(?:spaces\/(?:bookmarked|history)|spaces\/\d+\/(?:analytics|certificate|completion-dashboard)|live\/costream-invites\/mine|live\/\d+\/(?:analytics|creator-dashboard)|realtime\/\d+\/(?:state|signals))\/?$/,
       /^\/api\/connect\/profiles\/\d+\/(?:public-knowledge-dna|trust-trail|skill-passport)\/?$/,
       /^\/api\/connect\/learning-circles\/\d+\/messages\/?$/,
+      /^\/api\/connect\/knowledge\/preferences\/?$/, // Batch 0: owner-only preferences (handler already required a session)
     ];
     async function k5eConnectGuard(req, res, url) {
       if (!/^\/api\/connect(?:\/|$)/.test(url.pathname)) return false;
@@ -49021,8 +49022,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             // The member's own knowledge settings (the connect guard forces userId to the signed-in member; a guest gets nothing).
             if(req.method==="GET"&&pathname==="/api/connect/knowledge/preferences"){
-              const uid=Number(url.searchParams.get("userId")||0);
-              if(!uid)return sendJSON(res,401,{status:"error",message:"Please sign in to continue."});
+              // Batch 0 (23 Oct): personal preferences (language, city, muted topics) are owner-only. The reader is the signed-in
+              // session; a client-supplied ?userId never selects whose preferences are returned (was readable by guests).
+              const prefSession=await getSessionUserFromRequest(req);
+              if(!prefSession)return sendJSON(res,401,{status:"error",message:"Please sign in to continue."});
+              const uid=Number(prefSession.id);
               const pr=(await pool.query(`SELECT preferred_language,local_city,serendipity_enabled,diversity_level,local_priority FROM howdi_connect_knowledge_preferences WHERE user_id=$1`,[uid])).rows[0]||null;
               const follows=(await pool.query(`SELECT knowledge_domain FROM howdi_connect_domain_follows WHERE user_id=$1 ORDER BY knowledge_domain`,[uid])).rows.map((r)=>r.knowledge_domain);
               const muted=(await pool.query(`SELECT topic_slug FROM howdi_connect_muted_topics WHERE user_id=$1 ORDER BY topic_slug`,[uid])).rows.map((r)=>r.topic_slug);

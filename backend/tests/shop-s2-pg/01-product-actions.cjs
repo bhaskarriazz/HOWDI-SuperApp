@@ -246,100 +246,52 @@ const money=(n)=>Math.round(n*100)/100;
   const audit=Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_admin_security_audit WHERE action='SHOP_PRODUCT_MODERATION'`)).rows[0].n);
   check('admin moderation is audited',audit>=2,audit);
 
-  // ---------- purchase path: quote and order use the same resolver ----------
-  const quote=(items,token=alice.token)=>api('POST','/api/orders/pricing-quote',{token,body:{items}});
-  const order=(items,qt,key)=>api('POST','/api/orders',{token:alice.token,headers:{'idempotency-key':key},body:{items,quote_token:qt,payment_method:'COD'}});
-  r=await api('POST','/api/orders/pricing-quote',{body:{items:[{product_id:P.simple,quantity:1}]}});
-  check('quote without a session -> 401',r.status===401,r.status);
-  for(const [label,id] of Object.entries({draft:P.draft,archived:P.archived,scheduled:P.scheduled,moderated:P.moderated,suspendedVendor:P.suspended})){
-    r=await quote([{product_id:id,quantity:1}]);
-    check(`quote refuses a ${label} product (409)`,r.status===409&&/unavailable/i.test(r.text),{status:r.status,text:r.text.slice(0,150)});
+  // ---------- S3 closure cannot be bypassed ----------
+  // Checkout and stock assertions that expect checkout to be open are HELD (backend/tests/shop-s2-pg/held-checkout-stock.cjs,
+  // not run while the feature is held). These active checks prove the closed state: no exact route, path variant, role or burst
+  // returns a price, a quote or an order, and no stock, order, order item or quote lock is written.
+  const CLOSED=(x)=>x.status===404&&x.json&&x.json.code==='SHOP_FEATURE_DISABLED';
+  const closureState=async()=>JSON.stringify({
+    stock:(await pool.query(`SELECT COALESCE(json_agg(stock ORDER BY id),'[]'::json) s FROM vendor_products`)).rows[0].s,
+    variantStock:(await pool.query(`SELECT COALESCE(json_agg(stock ORDER BY id),'[]'::json) s FROM vendor_product_variants`)).rows[0].s,
+    orders:(await pool.query(`SELECT COUNT(*)::int n FROM orders`)).rows[0].n,
+    items:(await pool.query(`SELECT COUNT(*)::int n FROM order_items`)).rows[0].n,
+    quoteLocks:(await pool.query(`SELECT COUNT(*)::int n FROM checkout_quote_locks`)).rows[0].n,
+  });
+  const stateBefore=await closureState();
+  const closureStaff=await L.mkStaffAdmin();
+  const quoteBody={items:[{product_id:P.simple,quantity:1}]};
+  const orderBody={items:[{product_id:P.simple,quantity:1}],quote_token:'q'.repeat(24),payment_method:'COD'};
+  r=await api('POST','/api/orders/pricing-quote',{token:alice.token,body:quoteBody});
+  check('closure: exact quote path answers 404 SHOP_FEATURE_DISABLED for a signed-in customer',CLOSED(r),{status:r.status,text:r.text.slice(0,150)});
+  r=await api('POST','/api/orders/pricing-quote',{body:quoteBody});
+  check('closure: exact quote path answers 404 SHOP_FEATURE_DISABLED for a guest',CLOSED(r),{status:r.status,text:r.text.slice(0,150)});
+  r=await api('POST','/api/orders',{token:alice.token,headers:{'idempotency-key':'closure-order-000001'},body:orderBody});
+  check('closure: exact order path answers 404 SHOP_FEATURE_DISABLED for a signed-in customer',CLOSED(r),{status:r.status,text:r.text.slice(0,150)});
+  r=await api('POST','/api/v8/shop/orders',{token:alice.token,headers:{'idempotency-key':'closure-v8-000001'},body:orderBody});
+  check('closure: the v8 shop gate answers 404 SHOP_FEATURE_DISABLED for an order write',CLOSED(r),{status:r.status,text:r.text.slice(0,150)});
+  const closureVariants=[
+    ['shared admin session on quote',()=>api('POST','/api/orders/pricing-quote',{admin,body:quoteBody})],
+    ['staff session on quote',()=>api('POST','/api/orders/pricing-quote',{admin:closureStaff,body:quoteBody})],
+    ['forged admin token on order',()=>api('POST','/api/orders',{admin:'howdi-admin-forged',headers:{'idempotency-key':'closure-forged-000001'},body:orderBody})],
+    ['quote with trailing slash',()=>api('POST','/api/orders/pricing-quote/',{token:alice.token,body:quoteBody})],
+    ['quote with query string',()=>api('POST','/api/orders/pricing-quote?channel=web',{token:alice.token,body:quoteBody})],
+    ['order with trailing slash',()=>api('POST','/api/orders/',{token:alice.token,headers:{'idempotency-key':'closure-slash-000001'},body:orderBody})],
+    ['quote with malformed JSON',()=>api('POST','/api/orders/pricing-quote',{token:alice.token,body:'{not json'})],
+  ];
+  for(const [label,go] of closureVariants){
+    const x=await go();
+    check(`closure: ${label} is refused and returns no price, quote or order`,x.status>=400&&x.status<500&&!/quote_token|subtotal|grand_total|"order"/i.test(x.text),{status:x.status,text:x.text.slice(0,150)});
   }
-  r=await quote([{product_id:P.variant,quantity:1}]);
-  check('quote refuses a variant product without a variant',r.status===409&&/choose an option/i.test(r.text),r.text);
-  r=await quote([{product_id:P.variant,variant_id:vOld,quantity:1}]);
-  check('quote refuses an inactive variant',r.status===409,r.text);
-  r=await quote([{product_id:P.variant,variant_id:vGreen,quantity:1}]);
-  check('quote refuses a sold-out variant',r.status===409&&/out of stock/i.test(r.text),r.text);
-  // parity: for every purchasable line, the quote subtotal equals the cart-validate line total
-  const parity=[[{productId:P.simple,quantity:2},{product_id:P.simple,quantity:2}],
-    [{productId:P.variant,variantId:vRed,quantity:2},{product_id:P.variant,variant_id:vRed,quantity:2}],
-    [{productId:P.variant,variantId:vBlue,quantity:1},{product_id:P.variant,variant_id:vBlue,quantity:1}],
-    [{productId:P.offer,quantity:3},{product_id:P.offer,quantity:3}]];
-  for(const [cartLine,quoteLine] of parity){
-    const c=(await cv([cartLine])).json.lines[0], q=await quote([quoteLine]);
-    check(`price parity cart validate == pricing-quote for ${JSON.stringify(cartLine)}`,q.status===200&&money(q.json.pricing.subtotal)===money(c.lineTotal),{cart:c.lineTotal,quote:q.json&&q.json.pricing&&q.json.pricing.subtotal,text:q.text.slice(0,120)});
-  }
-  // stale-quote attack: quote first, hide the product, then try to place the order
-  let q=await quote([{product_id:P.simple,quantity:1}]);
-  await mod(P.simple,{status:'REJECTED'},{admin});
-  r=await order([{product_id:P.simple,quantity:1}],q.json.quote_token,'stale-quote-attack-0001');
-  const stockNow=Number((await pool.query(`SELECT stock FROM vendor_products WHERE id=$1`,[P.simple])).rows[0].stock);
-  check('order path re-applies the visibility gate (product hidden after quoting)',r.status===409&&stockNow===5,{status:r.status,text:r.text.slice(0,150),stockNow});
-  await mod(P.simple,{status:'APPROVED'},{admin});
-  // variant order: option required at order time too
-  q=await quote([{product_id:P.variant,variant_id:vRed,quantity:2}]);
-  r=await order([{product_id:P.variant,quantity:2}],q.json.quote_token,'variant-missing-order-01');
-  check('order without a variant for a variant product is refused',r.status===409,{status:r.status,text:r.text.slice(0,150)});
-  const redStockBefore=Number((await pool.query(`SELECT stock FROM vendor_product_variants WHERE id=$1`,[vRed])).rows[0].stock);
-  check('...and nothing was reserved',redStockBefore===3,redStockBefore);
-  q=await quote([{product_id:P.variant,variant_id:vRed,quantity:2}]);
-  r=await order([{product_id:P.variant,variant_id:vRed,quantity:2}],q.json.quote_token,'variant-good-order-0001');
-  check('order for a chosen variant succeeds at the variant price',r.status===201&&r.json.order.items[0].unit_price===800&&r.json.order.subtotal===1600,r.text.slice(0,250));
-  const after=(await pool.query(`SELECT (SELECT stock FROM vendor_product_variants WHERE id=$1) v,(SELECT stock FROM vendor_products WHERE id=$2) p`,[vRed,P.variant])).rows[0];
-  check('variant stock is decremented and parent stock is the active-variant aggregate',after.v===1&&after.p===(1+2+0),after);
-  r=await quote([{product_id:P.variant,variant_id:vRed,quantity:2}]);
-  check('quote after the sale reports the remaining stock',r.status===409&&/only 1 left/i.test(r.text),r.text);
-  r=await cv([{productId:P.variant,variantId:vRed,quantity:2}]);
-  check('cart validate agrees (insufficient_stock, 1 available)',r.json.lines[0].status==='insufficient_stock'&&r.json.lines[0].available===1,r.json.lines[0]);
-  // offer product order is charged the offer price
-  q=await quote([{product_id:P.offer,quantity:1}]);
-  r=await order([{product_id:P.offer,quantity:1}],q.json.quote_token,'offer-order-000000001');
-  check('order for an offer product charges the offer price (800), matching what the shopper saw',r.status===201&&r.json.order.items[0].unit_price===800&&r.json.order.grand_total===800,r.text.slice(0,250));
-  // simple product order end to end
-  q=await quote([{product_id:P.simple,quantity:2}]);
-  r=await order([{product_id:P.simple,quantity:2}],q.json.quote_token,'simple-order-00000001');
-  const simpleStock=Number((await pool.query(`SELECT stock FROM vendor_products WHERE id=$1`,[P.simple])).rows[0].stock);
-  check('simple order succeeds and decrements stock',r.status===201&&simpleStock===3&&r.json.order.subtotal===1000,{status:r.status,simpleStock});
+  const closureBurst=await Promise.all(Array.from({length:8},(_,i)=>api('POST','/api/orders',{token:alice.token,headers:{'idempotency-key':'closure-burst-'+String(i).padStart(6,'0')},body:orderBody})));
+  check('closure: 8 concurrent order attempts are all refused, none 500',closureBurst.every(CLOSED),closureBurst.map((x)=>x.status));
+  const stateAfter=await closureState();
+  check('closure: no stock moved and no order, order item or quote lock written by any attempt',stateBefore===stateAfter,{before:stateBefore,after:stateAfter});
 
   // ---------- review hardening: no free items, safe ids, campaign lines, lock order ----------
   const freeFlat=await L.mkProduct(vid,'Flat Offer Free',{price:300,offer:{type:'flat',value:500}});
   const zeroPrice=await L.mkProduct(vid,'Unpriced Item',{price:0});
-  r=await quote([{product_id:freeFlat,quantity:1}]);
-  check('quote refuses an item an offer would make free (409)',r.status===409,{status:r.status,text:r.text.slice(0,150)});
-  r=await quote([{product_id:zeroPrice,quantity:1}]);
-  check('quote refuses an unpriced item (409)',r.status===409,{status:r.status,text:r.text.slice(0,150)});
   r=await cv([{productId:freeFlat,quantity:1},{productId:zeroPrice,quantity:1}]);
   check('cart validate reports both as unavailable, not ok',r.status===200&&r.json.lines.every((l)=>l.status==='unavailable'),r.json&&r.json.lines);
-  r=await order([{product_id:freeFlat,quantity:1}],'x'.repeat(24),'free-item-order-00001');
-  check('order refuses a would-be-free item and creates nothing for it',r.status!==201&&r.status<500,{status:r.status,text:r.text.slice(0,150)});
-  const freeStock=Number((await pool.query(`SELECT stock FROM vendor_products WHERE id=$1`,[freeFlat])).rows[0].stock);
-  check('...and reserves no stock',freeStock===5,freeStock);
-  // huge ids never reach the ::bigint cast
-  for(const huge of [1e21,'1e21',99999999999999999999,Number.MAX_SAFE_INTEGER+2]){
-    const body=`{"items":[{"product_id":${typeof huge==='string'?JSON.stringify(huge):String(huge)},"quantity":1}]}`;
-    let rr=await api('POST','/api/orders/pricing-quote',{token:alice.token,body});
-    check(`quote with a huge id ${huge} -> 409, no database error text`,rr.status===409&&!/bigint|invalid input|out of range|syntax/i.test(rr.text),{status:rr.status,text:rr.text.slice(0,150)});
-    rr=await api('POST','/api/orders',{token:alice.token,headers:{'idempotency-key':'huge-id-order-'+String(huge).replace(/\W/g,'')+'-000'},body:`{"items":[{"product_id":${typeof huge==='string'?JSON.stringify(huge):String(huge)},"quantity":1}],"quote_token":"${'q'.repeat(24)}","payment_method":"COD"}`});
-    check(`order with a huge id ${huge} is refused without a 500`,rr.status>=400&&rr.status<500&&!/bigint|invalid input|out of range/i.test(rr.text),{status:rr.status,text:rr.text.slice(0,150)});
-  }
-  // a Vibe-campaign line is priced on the list price (no stacked vendor offer)
-  r=await quote([{product_id:P.offer,quantity:1}]);
-  const plainSub=r.json&&r.json.pricing&&r.json.pricing.subtotal;
-  r=await quote([{product_id:P.offer,quantity:1,vibe_attribution:{vibeId:'00000000-0000-0000-0000-000000000001'}}]);
-  check('plain offer line quotes at the offer price, a campaign-attributed line at the list price',plainSub===800&&r.status===200&&r.json.pricing.subtotal===1000,{plainSub,status:r.status,text:r.text.slice(0,200)});
-  // opposite-order carts on the same products never deadlock
-  const dA=await L.mkProduct(vid,'Deadlock A',{price:100,stock:50}),dB=await L.mkProduct(vid,'Deadlock B',{price:200,stock:50});
-  const ab=[{product_id:dA,quantity:1},{product_id:dB,quantity:1}],ba=[{product_id:dB,quantity:1},{product_id:dA,quantity:1}];
-  const runs=[];
-  for(let i=0;i<8;i++){
-    const items=i%2?ba:ab,qi=await quote(items);
-    runs.push(order(items,qi.json.quote_token,'deadlock-order-'+String(i).padStart(6,'0')));
-  }
-  const done=await Promise.all(runs);
-  check('8 concurrent opposite-order carts all succeed (no deadlock 500)',done.every((x)=>x.status===201),done.map((x)=>x.status));
-  const dStock=(await pool.query(`SELECT id,stock FROM vendor_products WHERE id=ANY($1::bigint[]) ORDER BY id`,[[dA,dB]])).rows.map((x)=>x.stock);
-  check('...and each product lost exactly 8 units',dStock.every((x)=>x===42),dStock);
-
   await L.finish('shop-s2 product actions');
 })().catch(e=>{console.log('CRASH '+(e&&e.stack||e));process.exit(1);});

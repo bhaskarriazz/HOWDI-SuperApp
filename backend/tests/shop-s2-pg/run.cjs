@@ -35,6 +35,10 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await sleep(4000); // let the async schema bootstraps (v16.2 packs, vendor tables) finish
   let failed=0;
   const suites=fs.readdirSync(__dirname).filter(f=>/^\d\d-.*\.cjs$/.test(f)).sort();
+  // Held groups (checkout and stock, held by founder direction while Shop checkout is closed) are not run unless SHOP_RUN_HELD=1.
+  const held=fs.readdirSync(__dirname).filter(f=>/^held-.*\.cjs$/.test(f)).sort();
+  if(process.env.SHOP_RUN_HELD==='1') suites.push(...held);
+  else if(held.length) console.log('HELD, not run (feature closed): '+held.join(', ')+'  [set SHOP_RUN_HELD=1 to run]');
   for(const f of suites){
     const r=spawnSync(process.execPath,[path.join(__dirname,f)],{env:{...process.env,SHOP_BASE_URL:base},encoding:'utf8',timeout:10*60*1000});
     const out=(r.stdout||'')+(r.stderr||'');

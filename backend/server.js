@@ -68,6 +68,11 @@
     const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
     const sr04 = require("./security-sr04.cjs"); // SR-04 P0 remediation (OTP verification, hashed customer session tokens)
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
+    const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
+    {
+      const deliveryCheck = otpDelivery.startupCheck(process.env);
+      if (!deliveryCheck.ok) { console.error("❌ OTP-4: " + deliveryCheck.message); process.exit(1); }
+    }
     {
       // SR-05 N-2: in production a missing or invalid HOWDI_OTP_SECRET stops the server before it serves anything (fail closed).
       const otpCheck = sr05.otpSecretStartupCheck(process.env);
@@ -33823,6 +33828,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if (!(await sr02.verifyUserPassword(pool, user, password, sr02PasswordLog))) { // no account: one dummy derivation, same cost
           return sendJSON(res, 401, { status: "error", message: "Invalid email/phone or password" });
         }
+        // OTP-4: a successful password sign-in lifts this account's code cooldown / re-authentication requirement.
+        if (user && user.phone) await sr04.clearOtpGuard(pool, String(user.phone).replace(/\D/g, "").slice(-10));
         await sr02ThrottleSuccess(loginKeys);
         // -------------------------------
         // ACCOUNT STATUS CHECK (SR-01 closeout: only after the password is proven, and with one generic message, so the
@@ -33964,14 +33971,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         // No SMS gateway is wired up in this environment, so for local development only, the
         // generated code is written to a server-side-only fixture file (never sent over HTTP)
         // that a developer or a test runner can read directly off disk.
-        if (sr04.devOtpLogEnabled()) { // SR-04: opt-in only (HOWDI_DEV_OTP_LOG=1), never in production
-          try {
-            const devOtpLogPath = path.join(__dirname, ".dev-otp-log.jsonl");
-            fs.appendFileSync(devOtpLogPath, JSON.stringify({ phone, code, at: new Date().toISOString() }) + "\n");
-          } catch (logError) {
-            console.error("[dev-otp-fixture]", logError.message);
-          }
-        }
+        // OTP-4: delivery goes through the adapter. No provider is connected; the test-only file mode exists for automated tests
+        // (NODE_ENV test/development + explicit opt-in) and production refuses to start with it configured.
+        otpDelivery.deliver({ phone, code });
         return sendJSON(res, 200, GENERIC_OTP_PAYLOAD);
       } catch (error) {
         console.error("❌ OTP request error:", error);
@@ -33996,6 +33998,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const otpResult = await sr04.verifyOtp(pool, phone, code);
         if (!otpResult.ok) {
           // OTP-4: wrong, expired, used-up and "no such account" answer identically (no enumeration); a cooldown says when to retry.
+          if (otpResult.reason === "reauth") return sendJSON(res, 429, { status: "error", code: "OTP_PASSWORD_REQUIRED", message: "For your security, log in with your password this time." });
           if (otpResult.reason === "cooldown") { res.setHeader("Retry-After", String(otpResult.retryAfterSec || 60)); return sendJSON(res, 429, { status: "error", code: "OTP_COOLDOWN", message: "Too many attempts. Wait a few minutes, or log in with your password." }); }
           return sendJSON(res, 401, { status: "error", code: "OTP_INVALID", message: "That code didn't work. Check it, or request a new one." });
         }

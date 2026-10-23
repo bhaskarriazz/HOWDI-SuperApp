@@ -32,6 +32,9 @@ const OTP = Object.freeze({
   FAILS_PER_STEP: 3,
   COOLDOWN_STEPS_MINUTES: [5, 15, 60, 240, 720],
   DECAY_HOURS: 24,
+  // Re-authentication safeguard: once a phone has used up REAUTH_AFTER_LOCKS cooldowns, code sign-in for it stays off until a
+  // successful PASSWORD sign-in for that account (or DECAY_HOURS pass without a failure). Bounded, never permanent.
+  REAUTH_AFTER_LOCKS: 1,
   // Service-wide breaker: more than GLOBAL_MAX_FAILS wrong guesses across all phones inside GLOBAL_WINDOW_MINUTES pauses code
   // sign-in for GLOBAL_PAUSE_MINUTES (bounded; password sign-in unaffected).
   GLOBAL_MAX_FAILS: 300,
@@ -57,9 +60,7 @@ function otpHash(phone, code, purpose = OTP.PURPOSE_LOGIN, env = process.env) {
 }
 const guardKey = (phone, purpose) => crypto.createHash('sha256').update(`howdi-otp-guard:${purpose}:${phone}`).digest('hex');
 const GLOBAL_KEY = '__global__';
-function devOtpLogEnabled(env = process.env) {
-  return String(env.HOWDI_DEV_OTP_LOG || '') === '1' && String(env.NODE_ENV || '').toLowerCase() !== 'production';
-}
+function devOtpLogEnabled(env = process.env) { return require('./otp-delivery.cjs').deliveryMode(env) === 'test-file'; }
 
 async function ensureOtpSchema(pool) {
   await pool.query(`ALTER TABLE auth_otp_codes ADD COLUMN IF NOT EXISTS purpose VARCHAR(20) NOT NULL DEFAULT 'login'`);
@@ -68,6 +69,7 @@ async function ensureOtpSchema(pool) {
   await pool.query(`ALTER TABLE auth_otp_codes ADD COLUMN IF NOT EXISTS code_length SMALLINT`);
   await pool.query(`CREATE INDEX IF NOT EXISTS auth_otp_codes_live_idx ON auth_otp_codes(phone, purpose, created_at DESC) WHERE consumed_at IS NULL AND superseded_at IS NULL`);
   // Per-phone (and one service-wide) guard row; keyed by a hash so phone numbers are not stored a second time.
+  await pool.query(`ALTER TABLE IF EXISTS howdi_otp_guard ADD COLUMN IF NOT EXISTS reauth_until TIMESTAMPTZ`).catch(() => {});
   await pool.query(`CREATE TABLE IF NOT EXISTS howdi_otp_guard (
     key_hash VARCHAR(64) PRIMARY KEY,
     fails INTEGER NOT NULL DEFAULT 0,
@@ -75,17 +77,22 @@ async function ensureOtpSchema(pool) {
     window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_fail_at TIMESTAMPTZ,
     locked_until TIMESTAMPTZ,
+    reauth_until TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await pool.query(`ALTER TABLE howdi_otp_guard ADD COLUMN IF NOT EXISTS reauth_until TIMESTAMPTZ`);
 }
 
 const LIVE = `consumed_at IS NULL AND superseded_at IS NULL AND expires_at > NOW()`;
 
-// Returns seconds remaining on the phone's cooldown or the service-wide pause (0 when free). Read inside the caller's lock.
-async function guardBlock(c, phone, purpose) {
-  const r = (await c.query(`SELECT key_hash, GREATEST(0, CEIL(EXTRACT(EPOCH FROM (locked_until - NOW()))))::int AS left FROM howdi_otp_guard
-    WHERE key_hash = ANY($1::text[]) AND locked_until > NOW()`, [[guardKey(phone, purpose), GLOBAL_KEY]])).rows;
-  return r.reduce((m, x) => Math.max(m, x.left), 0);
+// Returns { left, reauth }: seconds remaining on the phone's cooldown or the service-wide pause (0 when free), and whether the
+// phone needs a password sign-in before codes work again. Read inside the caller's per-phone lock.
+async function guardState(c, phone, purpose) {
+  const r = (await c.query(`SELECT key_hash, GREATEST(0, CEIL(EXTRACT(EPOCH FROM (locked_until - NOW()))))::int AS left,
+      COALESCE(reauth_until > NOW(), FALSE) AS reauth FROM howdi_otp_guard
+    WHERE key_hash = ANY($1::text[]) AND (locked_until > NOW() OR reauth_until > NOW())`, [[guardKey(phone, purpose), GLOBAL_KEY]])).rows;
+  return { left: r.reduce((m, x) => Math.max(m, x.left), 0), reauth: r.some((x) => x.reauth && x.key_hash !== GLOBAL_KEY) };
 }
+async function guardBlock(c, phone, purpose) { const g = await guardState(c, phone, purpose); return g.reauth ? Math.max(g.left, 1) : g.left; }
 
 // Records one wrong guess for the phone (progressive, bounded, decaying) and for the service-wide breaker. Atomic upserts.
 async function recordFailure(c, phone, purpose) {
@@ -99,9 +106,14 @@ async function recordFailure(c, phone, purpose) {
       last_fail_at = NOW(), updated_at = NOW()`, [guardKey(phone, purpose), OTP.DECAY_HOURS]);
   const g = (await c.query(`SELECT fails, step FROM howdi_otp_guard WHERE key_hash=$1`, [guardKey(phone, purpose)])).rows[0];
   if (g && g.fails >= OTP.FAILS_PER_STEP) {
-    const minutes = steps[Math.min(g.step, steps.length - 1)];
-    await c.query(`UPDATE howdi_otp_guard SET fails=0, step=LEAST(step+1, $2::int), locked_until=NOW() + ($3::int * INTERVAL '1 minute') WHERE key_hash=$1`,
-      [guardKey(phone, purpose), steps.length - 1, minutes]);
+    if (g.step >= OTP.REAUTH_AFTER_LOCKS) {
+      await c.query(`UPDATE howdi_otp_guard SET fails=0, step=LEAST(step+1, $2::int), reauth_until=NOW() + ($3::int * INTERVAL '1 hour'), locked_until=NULL WHERE key_hash=$1`,
+        [guardKey(phone, purpose), steps.length - 1, OTP.DECAY_HOURS]);
+    } else {
+      const minutes = steps[Math.min(g.step, steps.length - 1)];
+      await c.query(`UPDATE howdi_otp_guard SET fails=0, step=LEAST(step+1, $2::int), locked_until=NOW() + ($3::int * INTERVAL '1 minute') WHERE key_hash=$1`,
+        [guardKey(phone, purpose), steps.length - 1, minutes]);
+    }
   }
   await c.query(`
     INSERT INTO howdi_otp_guard(key_hash, fails, window_start, last_fail_at, updated_at) VALUES($1, 1, NOW(), NOW(), NOW())
@@ -149,8 +161,9 @@ async function verifyOtp(pool, phone, code, { purpose = OTP.PURPOSE_LOGIN, env =
   try {
     await c.query('BEGIN');
     await c.query(`SELECT pg_advisory_xact_lock(hashtext('howdi-otp:' || $1 || ':' || $2))`, [phone, purpose]);
-    const left = await guardBlock(c, phone, purpose);
-    if (left > 0) { await c.query('COMMIT'); return { ok: false, reason: 'cooldown', retryAfterSec: left }; }
+    const gs = await guardState(c, phone, purpose);
+    if (gs.reauth) { await c.query('COMMIT'); return { ok: false, reason: 'reauth' }; }
+    if (gs.left > 0) { await c.query('COMMIT'); return { ok: false, reason: 'cooldown', retryAfterSec: gs.left }; }
     await c.query(`UPDATE auth_otp_codes SET superseded_at=NOW() WHERE phone=$1 AND purpose=$2 AND ${LIVE} AND COALESCE(code_length, 6) <> $3`, [phone, purpose, OTP.CODE_LENGTH]);
     const live = (await c.query(`SELECT id, code_hash, attempts, max_attempts FROM auth_otp_codes WHERE phone=$1 AND purpose=$2 AND ${LIVE} ORDER BY created_at DESC FOR UPDATE`,
       [phone, purpose])).rows;
@@ -158,25 +171,26 @@ async function verifyOtp(pool, phone, code, { purpose = OTP.PURPOSE_LOGIN, env =
       // No live code (none issued, expired, or no such account): charged to the guard exactly like a wrong guess, so the
       // response sequence (wrong … cooldown) is identical whether or not the phone has an account.
       await recordFailure(c, phone, purpose);
-      const now = await guardBlock(c, phone, purpose);
+      const st = await guardState(c, phone, purpose);
       await c.query('COMMIT');
-      return now > 0 ? { ok: false, reason: 'cooldown', retryAfterSec: now } : { ok: false, reason: 'expired' };
+      return st.reauth ? { ok: false, reason: 'reauth' } : st.left > 0 ? { ok: false, reason: 'cooldown', retryAfterSec: st.left } : { ok: false, reason: 'expired' };
     }
     if (live.some((r) => r.attempts >= r.max_attempts)) {
       await c.query(`UPDATE auth_otp_codes SET superseded_at=NOW() WHERE id = ANY($1::uuid[])`, [live.map((r) => r.id)]);
       // Charged like any other failed guess so a used-up code and "no such account" stay indistinguishable.
       await recordFailure(c, phone, purpose);
-      const now = await guardBlock(c, phone, purpose);
-      await c.query('COMMIT'); return now > 0 ? { ok: false, reason: 'cooldown', retryAfterSec: now } : { ok: false, reason: 'locked' };
+      const st = await guardState(c, phone, purpose);
+      await c.query('COMMIT'); return st.reauth ? { ok: false, reason: 'reauth' } : st.left > 0 ? { ok: false, reason: 'cooldown', retryAfterSec: st.left } : { ok: false, reason: 'locked' };
     }
     const want = otpHash(phone, code, purpose, env);
     const hit = live.find((r) => safeEq(r.code_hash, want));
     if (!hit) {
       const upd = (await c.query(`UPDATE auth_otp_codes SET attempts=attempts+1 WHERE id = ANY($1::uuid[]) RETURNING attempts, max_attempts`, [live.map((r) => r.id)])).rows;
       await recordFailure(c, phone, purpose);
-      const now = await guardBlock(c, phone, purpose);
+      const st = await guardState(c, phone, purpose);
       await c.query('COMMIT');
-      if (now > 0) return { ok: false, reason: 'cooldown', retryAfterSec: now };
+      if (st.reauth) return { ok: false, reason: 'reauth' };
+      if (st.left > 0) return { ok: false, reason: 'cooldown', retryAfterSec: st.left };
       return { ok: false, reason: upd.some((r) => r.attempts >= r.max_attempts) ? 'locked' : 'wrong' };
     }
     await c.query(`UPDATE auth_otp_codes SET consumed_at=NOW() WHERE id=$1`, [hit.id]);
@@ -184,6 +198,12 @@ async function verifyOtp(pool, phone, code, { purpose = OTP.PURPOSE_LOGIN, env =
     await c.query('COMMIT');
     return { ok: true };
   } catch (e) { try { await c.query('ROLLBACK'); } catch { } throw e; } finally { c.release(); }
+}
+
+// Successful PASSWORD sign-in for the account that owns `phone`: lifts its code cooldown and re-authentication requirement.
+async function clearOtpGuard(pool, phone, purpose = OTP.PURPOSE_LOGIN) {
+  if (!/^[0-9]{10}$/.test(String(phone || ''))) return;
+  await pool.query(`DELETE FROM howdi_otp_guard WHERE key_hash=$1`, [guardKey(String(phone), purpose)]).catch(() => {});
 }
 
 function safeEq(a, b) { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); }
@@ -219,6 +239,6 @@ async function backfillSessionHashes(pool, { batch = 1000, maxBatches = 1000 } =
 }
 
 module.exports = {
-  OTP, otpSecret, otpHash, devOtpLogEnabled, ensureOtpSchema, issueOtp, verifyOtp, isWellFormedCode, newOtpCode,
+  OTP, otpSecret, otpHash, devOtpLogEnabled, ensureOtpSchema, issueOtp, verifyOtp, isWellFormedCode, newOtpCode, clearOtpGuard,
   sessionTokenMode, newSessionToken, hashSessionToken, plausibleToken, ensureSessionSchema, backfillSessionHashes,
 };

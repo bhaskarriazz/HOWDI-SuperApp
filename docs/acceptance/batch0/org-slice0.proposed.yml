@@ -1,0 +1,282 @@
+# =============================================================================
+# PROPOSAL ONLY. NOT ACTIVE. NOT A WORKFLOW IN THIS REPOSITORY.
+# This file lives under docs/acceptance/batch0/ on purpose: GitHub runs only files in .github/workflows/.
+# Adopting it is one reviewed change that copies it to .github/workflows/org-slice0.yml.
+# Not adopted yet. These three blockers keep G4, G5 and G6 from passing (see ORG-SLICE0-WORKFLOW-PROPOSAL.md, section 9):
+#   1. Every action pin below is an unresolved placeholder. G4 requires a full 40-hex commit SHA and fails closed on it.
+#   2. backend/package-lock.json does not exist. G4 reads it, and every `npm ci` needs it.
+#   3. .github/workflows/b1-runtime-gate.yml does not exist. G5 requires it to be present.
+# The synthetic passwords below exist only inside throwaway postgres:16 service containers on the runner.
+# They are not repository secrets, and they must never be pointed at a real database.
+# =============================================================================
+name: Organisation OS slice 0
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  org-slice0-pg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-synthetic-superuser-1
+          POSTGRES_DB: postgres
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci-synthetic-superuser-1
+      ORG_TEST_APP_URL: postgresql://howdi_app:ci-synthetic-app-1@127.0.0.1:5432/org_slice0_ci_disposable_preview
+      ORG_TEST_MIGRATOR_URL: postgresql://howdi_migrator:ci-synthetic-migrator-1@127.0.0.1:5432/org_slice0_ci_disposable_preview
+      ORG_TEST_SUPERUSER_URL: postgresql://postgres:ci-synthetic-superuser-1@127.0.0.1:5432/org_slice0_ci_disposable_preview
+    steps:
+      - name: Check out the pull request head
+        uses: actions/checkout@PIN-SHA-REQUIRED-actions-checkout-v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@PIN-SHA-REQUIRED-actions-setup-node-v4
+        with:
+          node-version: "22"
+
+      - name: Install backend dependencies from the lockfile
+        run: npm ci --prefix backend
+
+      - name: Create the synthetic roles and the disposable database
+        run: |
+          psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+          CREATE ROLE howdi_org_owner NOLOGIN;
+          CREATE ROLE howdi_migrator LOGIN PASSWORD 'ci-synthetic-migrator-1' IN ROLE howdi_org_owner;
+          CREATE ROLE howdi_app LOGIN PASSWORD 'ci-synthetic-app-1';
+          CREATE DATABASE org_slice0_ci_disposable_preview OWNER postgres;
+          SQL
+          psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -d org_slice0_ci_disposable_preview -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
+
+      - name: One-time bootstrap as the superuser, using the repository file unchanged
+        run: psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -v app_role=howdi_app -d org_slice0_ci_disposable_preview -f backend/migrations/bootstrap/org-roles-and-schema.sql
+
+      - name: Prove the test roles are restricted
+        run: |
+          set -euo pipefail
+          # Attribute order is fixed: SUPERUSER, BYPASSRLS, CREATEDB, CREATEROLE, REPLICATION.
+          # concat_ws renders booleans as 'f' and 't', so a restricted role reads 'f f f f f'.
+          RESTRICTED='f f f f f'
+          ATTRS="SELECT concat_ws(' ', rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolreplication) FROM pg_roles WHERE rolname = current_user"
+          app_attrs=$(psql "$ORG_TEST_APP_URL" -v ON_ERROR_STOP=1 -X -At -c "$ATTRS")
+          if [ "$app_attrs" != "$RESTRICTED" ]; then
+            echo "howdi_app must be NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION (attributes: $app_attrs)"
+            exit 1
+          fi
+          mig_attrs=$(psql "$ORG_TEST_MIGRATOR_URL" -v ON_ERROR_STOP=1 -X -At -c "$ATTRS")
+          if [ "$mig_attrs" != "$RESTRICTED" ]; then
+            echo "howdi_migrator must be NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION (attributes: $mig_attrs)"
+            exit 1
+          fi
+          echo "restricted roles proven: howdi_app and howdi_migrator"
+
+      - name: Run the Organisation OS isolated suite
+        run: node backend/tests/org-pg/run.cjs
+
+  org-actual-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-synthetic-superuser-1
+          POSTGRES_DB: postgres
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci-synthetic-superuser-1
+      ORG_SERVER_REQUIRED: '1'
+      ORG_SERVER_LEGACY_DB_URL: postgresql://howdi_main:ci-synthetic-main-1@127.0.0.1:5432/org_slice0_ci_disposable_preview
+      ORG_SERVER_ORG_DB_URL: postgresql://howdi_app:ci-synthetic-app-1@127.0.0.1:5432/org_slice0_ci_disposable_preview
+      MIGRATION_DATABASE_URL: postgresql://howdi_migrator:ci-synthetic-migrator-1@127.0.0.1:5432/org_slice0_ci_disposable_preview
+    steps:
+      - name: Check out the pull request head
+        uses: actions/checkout@PIN-SHA-REQUIRED-actions-checkout-v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@PIN-SHA-REQUIRED-actions-setup-node-v4
+        with:
+          node-version: "22"
+
+      - name: Install backend dependencies from the lockfile
+        run: npm ci --prefix backend
+
+      - name: Create the synthetic roles and the disposable database
+        run: |
+          psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+          CREATE ROLE howdi_org_owner NOLOGIN;
+          CREATE ROLE howdi_migrator LOGIN PASSWORD 'ci-synthetic-migrator-1' IN ROLE howdi_org_owner;
+          CREATE ROLE howdi_app LOGIN PASSWORD 'ci-synthetic-app-1';
+          CREATE ROLE howdi_main LOGIN PASSWORD 'ci-synthetic-main-1' CREATEDB;
+          CREATE DATABASE org_slice0_ci_disposable_preview OWNER howdi_main;
+          SQL
+          psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -d org_slice0_ci_disposable_preview -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
+
+      - name: One-time bootstrap as the superuser, using the repository file unchanged
+        run: psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -v app_role=howdi_app -d org_slice0_ci_disposable_preview -f backend/migrations/bootstrap/org-roles-and-schema.sql
+
+      - name: Apply the migrations as the migration role
+        run: node backend/scripts/migrate.cjs up
+
+      - name: Run the actual-server gate and require exactly nine passing tests
+        run: |
+          status=0
+          node --test --test-reporter=tap backend/tests/org-pg/server/actual-server.test.cjs > "$RUNNER_TEMP/actual-server.tap" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/actual-server.tap"
+          cat > "$RUNNER_TEMP/count-actual-server.cjs" <<'JS'
+          const t = require('fs').readFileSync(process.argv[2], 'utf8');
+          const n = (k) => { const m = t.match(new RegExp('^# ' + k + ' (\\d+)$', 'm')); return m ? Number(m[1]) : -1; };
+          const tests = n('tests'); const skipped = n('skipped'); const failed = n('fail');
+          console.log(`actual-server: tests=${tests} skipped=${skipped} failed=${failed}`);
+          if (tests !== 9 || skipped !== 0 || failed !== 0) { console.error('actual-server gate: expected 9 tests, 0 skipped, 0 failed'); process.exit(1); }
+          JS
+          node "$RUNNER_TEMP/count-actual-server.cjs" "$RUNNER_TEMP/actual-server.tap"
+          exit "$status"
+
+  legacy-regression:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [base, head]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-synthetic-superuser-1
+          POSTGRES_DB: postgres
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci-synthetic-superuser-1
+      REGRESSION_PG_URL: postgresql://regress_ci:ci-synthetic-regress-1@127.0.0.1:5432/postgres
+    steps:
+      - name: Check out the driver from the pull request head
+        uses: actions/checkout@PIN-SHA-REQUIRED-actions-checkout-v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: driver
+          persist-credentials: false
+
+      - name: Check out the commit under test (base or head)
+        uses: actions/checkout@PIN-SHA-REQUIRED-actions-checkout-v4
+        with:
+          ref: ${{ matrix.ref == 'base' && github.event.pull_request.base.sha || github.event.pull_request.head.sha }}
+          path: target
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@PIN-SHA-REQUIRED-actions-setup-node-v4
+        with:
+          node-version: "22"
+
+      - name: Install the driver's backend dependencies from the head lockfile
+        run: npm ci --prefix driver/backend
+
+      - name: Install the commit under test's root dependencies
+        run: npm ci --prefix target
+
+      - name: Create the synthetic regression role (CREATEDB only)
+        run: psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -d postgres -c "CREATE ROLE regress_ci LOGIN PASSWORD 'ci-synthetic-regress-1' CREATEDB NOCREATEROLE NOREPLICATION;"
+
+      - name: Install Playwright Chromium for the B1 browser gates
+        working-directory: target
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the existing B1 and k5 checks on this commit and write its summary
+        env:
+          REGRESSION_NODE_PATH: ${{ github.workspace }}/driver/backend/node_modules
+        run: node driver/backend/tests/org-pg/regression/legacy-regression.cjs --repo target --label ${{ matrix.ref }} --out summary-${{ matrix.ref }}.json --logs logs-${{ matrix.ref }}
+
+      - name: Upload the summary and logs
+        if: always()
+        uses: actions/upload-artifact@PIN-SHA-REQUIRED-actions-upload-artifact-v4
+        with:
+          name: regression-${{ matrix.ref }}
+          path: |
+            summary-${{ matrix.ref }}.json
+            logs-${{ matrix.ref }}
+          if-no-files-found: error
+          retention-days: 7
+
+  g1g2-verdict:
+    needs: legacy-regression
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the driver from the pull request head
+        uses: actions/checkout@PIN-SHA-REQUIRED-actions-checkout-v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@PIN-SHA-REQUIRED-actions-setup-node-v4
+        with:
+          node-version: "22"
+
+      - name: Download the base summary
+        uses: actions/download-artifact@PIN-SHA-REQUIRED-actions-download-artifact-v4
+        with:
+          name: regression-base
+          path: summaries/base
+
+      - name: Download the head summary
+        uses: actions/download-artifact@PIN-SHA-REQUIRED-actions-download-artifact-v4
+        with:
+          name: regression-head
+          path: summaries/head
+
+      - name: Compare base and head (no new failure, no lost check, no new skip)
+        env:
+          ORG_REGRESSION_BASE: summaries/base/summary-base.json
+          ORG_REGRESSION_HEAD: summaries/head/summary-head.json
+          ORG_REGRESSION_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          ORG_REGRESSION_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node --test backend/tests/org-pg/regression/g1g2.test.cjs

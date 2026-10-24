@@ -179,3 +179,6 @@ html.howdi-auth-open .howdi-dock-v2, html.howdi-auth-open .howdi-dock-v2-top { d
 
 /* Onboarding steps: the dialog is the wrapper; the form inside passes layout straight through. */
 .hv2-onb-form { display: contents; }
+
+/* Desktop brand panel: white text on the brand blue (4.5:1 or better). */
+.hv2-root .hv2-brand p { color: #ffffff; }

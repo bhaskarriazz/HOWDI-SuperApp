@@ -256,7 +256,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   // X02 Connect desktop (project/X02-Connect-Desktop.dc.html): right rail with Messages · Suggested communities · Live now — real data only;
   // a card is left out when its source is empty (no sample rooms or people)
   const rail = (
-    <aside className="ch-rail" aria-label="Connect desktop rail">
+    <section className="ch-rail" aria-label="Connect desktop rail">
       {user && <section className="ch-card ch-rcard"><div className="h"><b>Messages</b><button type="button" onClick={() => onOpenMessages?.()}>Open</button></div>
         {convs.length ? convs.map((c) => <button type="button" key={c.id} className="row" onClick={() => onOpenMessages?.(c.public_username)}><span className="ch-ava sm">{initial(c.full_name || c.public_username)}</span><span className="g"><b>{first(c.full_name) || `@${c.public_username}`}</b><small>{c.last_message || "Start chatting"}</small></span><em>{c.last_message_at ? new Date(c.last_message_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""}</em></button>)
           : <p className="empty">No messages yet.</p>}</section>}
@@ -264,7 +264,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
         {suggest.map((g) => <div key={g.id} className="row"><span className="ch-ava sm soft">{I.group}</span><span className="g"><b>{g.name}</b><small>{[g.category, g.member_count ? `${g.member_count} members` : ""].filter(Boolean).join(" · ")}</small></span><button type="button" className="join" onClick={() => joinGroup(g)}>Join</button></div>)}</section>}
       {live.length > 0 && <section className="ch-card ch-rcard"><div className="h"><b>Live now</b><button type="button" onClick={() => onOpenLive?.()}>Preview</button></div>
         {live.map((r) => <div key={r.id} className="row"><span className="ch-ava sm live">LIVE</span><span className="g"><b>{[first(r.owner_name), r.name].filter(Boolean).join(" · ")}</b><small>{[r.category, r.started_at ? `started ${ago(r.started_at)} ago` : ""].filter(Boolean).join(" · ")}</small></span></div>)}</section>}
-    </aside>);
+    </section>);
   const body = (
     <div className="ch-in">
       {(pull > 0 || refresh.state === "busy") && <div className="ch-ptr" style={{ height: refresh.state === "busy" ? 56 : pull }} aria-hidden="true">

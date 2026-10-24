@@ -63,7 +63,8 @@ const step = async (name, fn) => { try { return await fn(); } catch (e) { rec(na
     for (let i = 0; i < 10; i++) {
       const dlg = p.locator('form[data-howdi-onboarding]').first();
       if (await dlg.isVisible().catch(() => false)) {
-        steps.push(await dlg.getAttribute('data-howdi-onboarding'));
+        const kind = await dlg.getAttribute('data-howdi-onboarding'); steps.push(kind);
+        if (kind === 'role') { await dlg.getByRole('radio', { name: 'Personal' }).click(); await p.waitForTimeout(200); }
         await dlg.locator('button[type=submit]').first().click().catch(() => {}); await p.waitForTimeout(900); continue;
       }
       if (await p.getByRole('button', { name: 'Skip', exact: true }).first().isVisible().catch(() => false)) { steps.push('skip-welcome'); await p.getByRole('button', { name: 'Skip', exact: true }).first().click(); await p.waitForTimeout(900); continue; }

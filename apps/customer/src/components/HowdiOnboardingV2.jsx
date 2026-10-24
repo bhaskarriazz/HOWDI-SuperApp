@@ -130,23 +130,94 @@ export const AREA_KEY = "howdiOnboardingArea";
 export const ROLE_KEY = "howdiOnboardingRoles";
 
 // 10 · Location & role (optional)
+// 9b · How will you use HOWDI? — founder-approved six-option role selection (single select, Continue gated).
+export const ROLE_KEY2 = "howdiOnboardingRole";
+const ROLE_OPTIONS = [
+  { id: "personal", label: "Personal", icon: "individual", stores: "individual", status: "available" },
+  { id: "business", label: "Business / Seller", icon: "business", stores: "business", status: "available" },
+  { id: "worker", label: "Worker", icon: "worker", stores: "worker", status: "available" },
+  { id: "teacher", label: "Teacher / Student", icon: "creator", stores: null, status: "available", secondary: true },
+  { id: "kisan", label: "Kisan / Farmer", icon: "target", stores: "kisan", status: "unavailable", reason: "Kisan onboarding is not available yet." },
+  { id: "organisation", label: "Organisation", icon: "business", stores: null, status: "unavailable", reason: "Organisation registration is not available yet." },
+];
+const TEACHER_SUB = [{ id: "TEACHER", label: "Teacher" }, { id: "LEARNER", label: "Student" }];
+export function RoleSelectStep({ onNext, onBack }) {
+  const saved = (() => { try { return JSON.parse(store.get(ROLE_KEY2) || "null"); } catch { return null; } })();
+  const [sel, setSel] = useState(saved?.id || null);
+  const [sub, setSub] = useState(saved?.sub || null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const opt = ROLE_OPTIONS.find((o) => o.id === sel);
+  const ready = !!opt && opt.status === "available" && (!opt.secondary || !!sub) && !busy;
+  const pick = (o) => { if (o.status !== "available" || busy) return; setSel(o.id); setErr(""); if (!o.secondary) setSub(null); };
+  const submit = (e) => {
+    e.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    try {
+      const stored = opt.secondary ? sub : opt.stores;
+      store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, stored }));
+      setBusy(false);
+      onNext?.({ role: opt.id, stored });
+    } catch {
+      setBusy(false);
+      setErr("Couldn't save your choice. Try again.");
+    }
+  };
+  return (
+    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="How will you use HOWDI?" data-howdi-onboarding="role" onSubmit={submit} noValidate>
+      <div className="wrap">
+        <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
+        <div className="center">
+          <div className="hv2-step" aria-hidden="true">Step 2 of 3</div>
+          <h1>How will you use HOWDI?</h1>
+          <p className="later">You can add more roles later.</p>
+          <div className="rsel-grid" role="radiogroup" aria-label="How will you use HOWDI?">
+            {ROLE_OPTIONS.map((o) => {
+              const on = sel === o.id; const off = o.status !== "available";
+              return (
+                <button key={o.id} type="button" role="radio" aria-checked={on} aria-disabled={off || undefined}
+                  disabled={busy} className={"rsel-card" + (on ? " on" : "") + (off ? " off" : "")} onClick={() => pick(o)}>
+                  {on && <span className="rsel-tick" aria-hidden="true"><Svg d={P.check} size={11} stroke={3.5} /></span>}
+                  <Svg d={P[o.icon] || P.user} size={22} />
+                  <span className="rsel-label">{o.label}</span>
+                  {off && <span className="rsel-note">Temporarily unavailable</span>}
+                </button>);
+            })}
+          </div>
+          {opt && opt.status === "unavailable" && <p className="later" role="status">{opt.reason}</p>}
+          {opt && opt.secondary && (
+            <div className="rsel-sub" role="radiogroup" aria-label="Teacher or student">
+              {TEACHER_SUB.map((t) => (
+                <button key={t.id} type="button" role="radio" aria-checked={sub === t.id} disabled={busy}
+                  className={"rsel-card" + (sub === t.id ? " on" : "")} onClick={() => setSub(t.id)}>
+                  {sub === t.id && <span className="rsel-tick" aria-hidden="true"><Svg d={P.check} size={11} stroke={3.5} /></span>}
+                  <span className="rsel-label">{t.label}</span>
+                </button>))}
+            </div>)}
+          {err && <p className="later" role="alert">{err}</p>}
+        </div>
+        <div className="cta"><button type="submit" className="hv2-btn" disabled={!ready} aria-disabled={!ready || undefined}>{busy ? "Saving…" : "Continue"}</button></div>
+      </div>
+    </form>
+  );
+}
+
 export function AreaRoleStep({ onNext, onBack, onRequestLocation }) {
   const [area, setArea] = useState(() => store.get(AREA_KEY) || "");
-  const [roles, setRoles] = useState(() => { try { const v = JSON.parse(store.get(ROLE_KEY) || "[]"); return Array.isArray(v) && v.length ? v : ["individual"]; } catch { return ["individual"]; } });
   const [locMsg, setLocMsg] = useState("");
-  const toggle = (k) => setRoles((r) => (r.includes(k) ? r.filter((x) => x !== k) : [...r, k]));
   const useMine = () => {
     if (onRequestLocation) { onRequestLocation(); setLocMsg("Asking your device for your location…"); return; }
     setLocMsg("Location isn't available here. Type your area instead.");
   };
-  const submit = (e) => { e.preventDefault(); store.set(AREA_KEY, area.trim() || null); store.set(ROLE_KEY, JSON.stringify(roles)); onNext?.({ area: area.trim(), roles }); };
+  const submit = (e) => { e.preventDefault(); store.set(AREA_KEY, area.trim() || null); onNext?.({ area: area.trim() }); };
   return (
     <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Where are you?" data-howdi-onboarding="area" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
           <div className="badge"><Svg d={P.pin} size={26} /></div>
-          <div className="hv2-step" aria-hidden="true">Step 2 of 2</div>
+          <div className="hv2-step" aria-hidden="true">Step 3 of 3</div>
           <h1>Where are you?</h1>
           <p>We use your area to show nearby people, shops, rides and work.</p>
           <p className="q">Your area</p>
@@ -154,11 +225,6 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation }) {
             <input id="onb-area" className="in" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Search your locality or pincode" autoComplete="address-level2" /><Svg d={P.pin} size={20} /></div>
           <button type="button" className="use" onClick={useMine}><Svg d={P.target} size={16} />Use my current location</button>
           {locMsg && <p className="later" role="status">{locMsg}</p>}
-          <p className="q" id="onb-q">How will you use HOWDI?</p>
-          <div className="roles" role="group" aria-labelledby="onb-q">{ROLES.map(([k, l]) => (
-            <button key={k} type="button" className="role" aria-pressed={roles.includes(k)} onClick={() => toggle(k)}>
-              {roles.includes(k) && <span className="tick"><Svg d={P.check} size={11} stroke={3.5} /></span>}<Svg d={P[k]} size={22} />{l}</button>))}</div>
-          <p className="later">You can add more roles later in Account.</p>
         </div>
         <div className="cta"><button type="submit" className="hv2-btn">Finish and continue</button></div>
       </div>

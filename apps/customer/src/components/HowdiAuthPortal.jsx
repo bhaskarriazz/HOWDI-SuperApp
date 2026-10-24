@@ -1,7 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import HowdiAuthV2 from "./HowdiAuthV2.jsx";
-import { HandleStep, AreaRoleStep, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
+import { HandleStep, RoleSelectStep, AreaRoleStep, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
 
@@ -99,8 +99,9 @@ function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
   const [step, setStep] = React.useState(() => savedOnboardingStep(who) || "handle");
   React.useEffect(() => { saveOnboardingStep(who, step); }, [who, step]);
   const finish = (list) => { saveOnboardingStep(who, null); onDone && onDone(list); };
-  if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("area")} />, document.body);
-  if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} onBack={() => setStep("handle")} onNext={() => setStep("interests")} />, document.body);
+  if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("role")} />, document.body);
+  if (step === "role") return createPortal(<RoleSelectStep onBack={() => setStep("handle")} onNext={() => setStep("area")} />, document.body);
+  if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} onBack={() => setStep("role")} onNext={() => setStep("interests")} />, document.body);
   return <InterestPicker onDone={finish} />;
 }
 

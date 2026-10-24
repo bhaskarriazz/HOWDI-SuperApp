@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZLink, ZNote, ZPill, ZRow, ZSheet } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsSet } from "../homeShared.jsx";
 import { AddPasswordSheet } from "./addPassword.jsx";
+import { AccountCloseSheet } from "./accountClose.jsx";
 import "./activity.css";
 
 const RECENT_SEARCH_KEY = "howdi.zen.recentSearch";
@@ -44,6 +45,7 @@ export function G20({ back, ctx, say }) {
   const sessions = Array.isArray(ss.data?.sessions) ? ss.data.sessions : [];
   const [pwState, retryPw] = useGet("/api/auth/password/status", ctx, user);
   const [addingPw, setAddingPw] = useState(false);
+  const [closing, setClosing] = useState(false);
   const hasPassword = pwState.data?.password_enabled === true;
   const signOutAll = async () => {
     if (busy) return; setBusy(true);
@@ -76,9 +78,11 @@ export function G20({ back, ctx, say }) {
           <Soon title="Recovery contacts" />
           <ZRow title="Recovery email" sub={email ? "Your sign-in email" : "Not added"} right={<ZPill>{email ? "On file" : "Off"}</ZPill>} />
           <ZRow title="Lost your phone?" chev onClick={() => ctx.openAccount("support")} />
+          {user && <ZRow title="Deactivate account" sub="Take a break; come back within 30 days" chev data-testid="G20-deactivate" onClick={() => setClosing(true)} />}
         </Group>
       </>}
       {addingPw && <AddPasswordSheet ctx={ctx} onAdded={retryPw} onClose={() => { setAddingPw(false); retryPw(); }} />}
+      {closing && <AccountCloseSheet ctx={ctx} mode="deactivate" onClose={() => setClosing(false)} />}
       {confirm && (
         <ZSheet title="Sign out of all devices?" sub="You'll need to sign in again on every device, including this one." onClose={() => !busy && setConfirm(false)}>
           <div className="zv-sheetbody" data-testid="G20-confirm"><ZBtn onClick={signOutAll} disabled={busy}>{busy ? "Signing out…" : "Sign out everywhere"}</ZBtn><ZBtn kind="sec" onClick={() => setConfirm(false)} disabled={busy}>Cancel</ZBtn></div>
@@ -88,31 +92,7 @@ export function G20({ back, ctx, say }) {
 }
 
 // ---------------------------------------------------------------- G21 Audiences & data
-function DeleteSheet({ ctx, onClose, say }) {
-  const [st, retry] = useGet("/api/v8/me/deletion", ctx);
-  const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
-  const d = st.data || {}; const pending = (done || d.deletion?.status) === "pending"; const blockers = d.blockers || [];
-  const act = async (method) => {
-    if (busy) return; setBusy(true);
-    try { const r = await ctx.api("/api/v8/me/deletion", { method, body: method === "POST" ? {} : undefined }); setDone(method === "POST" ? "pending" : "none"); say?.(method === "POST" ? "Deletion requested. You can cancel any time during the grace period." : "Deletion cancelled."); return r; }
-    catch { say?.("That didn't go through. Try again."); } finally { setBusy(false); }
-  };
-  return (
-    <ZSheet title="Delete account" sub="Removes your personal space for good." onClose={onClose}>
-      <div className="zv-sheetbody" data-testid="G21-delete">
-        {st.status === "loading" && <Skel h={14} w="70%" />}
-        {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>This didn't load. <ZLink onClick={retry}>Try again</ZLink></span></ZNote>}
-        {st.status === "ready" && <>
-          <p>{`You have ${d.grace_days || 30} days to change your mind before anything is removed.`}</p>
-          {blockers.map((b) => <ZNote key={b} kind="err" icon={ZI.alert}><span>{b}</span></ZNote>)}
-          {(d.warnings || []).map((w) => <ZNote key={w} icon={ZI.info}><span>{w}</span></ZNote>)}
-          {pending ? <ZBtn kind="sec" onClick={() => act("DELETE")} disabled={busy}>Cancel deletion</ZBtn>
-            : <ZBtn onClick={() => act("POST")} disabled={busy || blockers.length > 0}>{blockers.length ? "Finish the items above first" : "Request deletion"}</ZBtn>}
-        </>}
-      </div>
-    </ZSheet>
-  );
-}
+// The earlier DeleteSheet (GET/POST/DELETE /api/v8/me/deletion, closed by policy) is replaced by AccountCloseSheet.
 
 export function G21({ back, ctx, say }) {
   const user = signedIn(ctx);
@@ -143,11 +123,11 @@ export function G21({ back, ctx, say }) {
           <ZRow title="Download my data" sub={busy ? "Preparing…" : "A file with your profile, orders and more"} chev onClick={download} />
           <Soon title="Correct my data" sub="Edit your details in Profile for now" />
           <ZRow title="Clear search history" sub="This device only" chev onClick={() => { lsSet(RECENT_SEARCH_KEY, []); say?.("Search history cleared on this device."); }} />
-          <ZRow title={<span style={{ color: "var(--z-err, #d92d20)" }}>Delete account</span>} sub="Removes your personal space for good" chev onClick={() => setSheet(true)} />
+          <ZRow title={<span style={{ color: "var(--z-err, #d92d20)" }}>Delete account</span>} sub="Request deletion; 30 days to cancel" chev onClick={() => setSheet(true)} />
         </Group>
         <a ref={link} hidden aria-hidden="true" tabIndex={-1}>download</a>
       </>}
-      {sheet && <DeleteSheet ctx={ctx} say={say} onClose={() => setSheet(false)} />}
+      {sheet && <AccountCloseSheet ctx={ctx} mode="delete" onClose={() => setSheet(false)} />}
     </Page>
   );
 }

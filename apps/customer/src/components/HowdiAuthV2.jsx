@@ -64,6 +64,8 @@ export default function HowdiAuthV2({
   // Shared lifecycle for the account-creation write (Set password / Skip for now). Writes are never replayed automatically.
   const flowLife = useLifecycle({ kind: "write", method: "POST" });
   // Forgot password (reset an existing password with a code). Passwordless accounts use "Log in with a code" instead.
+  // Restore a deactivated account or cancel a deletion request (fresh verification; signs in on success).
+  const [roPhone, setRoPhone] = useState(""); const [roSent, setRoSent] = useState(false); const [roCode, setRoCode] = useState(""); const [roLocal, setRoLocal] = useState(""); const [roDone, setRoDone] = useState("");
   const [rsPhone, setRsPhone] = useState(""); const [rsSent, setRsSent] = useState(false); const [rsCode, setRsCode] = useState("");
   const [rsPw1, setRsPw1] = useState(""); const [rsPw2, setRsPw2] = useState(""); const [rsDone, setRsDone] = useState(false); const [rsLocal, setRsLocal] = useState("");
   // Resume read after a refresh: a safe read on the shared lifecycle (auto-retried once when back online; Try again shown).
@@ -208,6 +210,18 @@ export default function HowdiAuthV2({
   const Legal = () => <p className="hv2-legal">By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
 
   const rsBusy = flowLife.phase === "loading";
+  const restoreRequest = async (e) => {
+    e?.preventDefault?.(); setRoLocal("");
+    if (onlyDigits(roPhone).length !== 10) { setRoLocal("Enter your 10-digit mobile number."); return; }
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/account/reactivate/request`, { body: { phone: onlyDigits(roPhone) } }, signal));
+    if (res?.ok) { setRoSent(true); setRoCode(""); }
+  };
+  const restoreSubmit = async (e) => {
+    e?.preventDefault?.(); setRoLocal("");
+    if (roCode.length !== DEFAULT_CODE_LENGTH) { setRoLocal(`Enter the ${DEFAULT_CODE_LENGTH}-digit code.`); return; }
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/account/reactivate`, { body: { phone: onlyDigits(roPhone), code: roCode } }, signal));
+    if (res?.ok) { setRoDone(res.json?.message || "Your account is active again."); onSession?.(res.json); }
+  };
   const resetRequest = async (e) => {
     e?.preventDefault?.(); setRsLocal("");
     if (onlyDigits(rsPhone).length !== 10) { setRsLocal("Enter your 10-digit mobile number."); return; }
@@ -260,7 +274,28 @@ export default function HowdiAuthV2({
       </div>
       <div className="hv2-or"><span>or</span></div>
       <button type="button" className="hv2-btn ghost" onClick={() => { setOtpFrom("login"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}><Svg d={I.key} size={18} />Get a one-time code instead</button>
+      <div className="hv2-right" style={{ justifyContent: "center", display: "flex" }}><button type="button" className="hv2-link" onClick={() => { setRoPhone(isPhone(id) ? onlyDigits(id) : ""); setRoSent(false); setRoCode(""); setRoLocal(""); setRoDone(""); go("restore"); }}>Restore your account</button></div>
       <div className="hv2-end"><Footer q="New to HOWDI?" a="Create an account" to="welcome" /></div>
+    </form>
+  );
+  else if (stage === "restore") body = (
+    <form className="hv2-screen" data-testid="hv2-restore" onSubmit={roSent ? restoreSubmit : restoreRequest} noValidate>
+      <div className="hv2-row"><Back to="login" /></div>
+      <div className="hv2-tile"><Svg d={I.key} size={28} /></div>
+      <h1 className="hv2-h1">Restore your account</h1>
+      <p className="hv2-sub">Deactivated your account, or asked to delete it? Within 30 days you can bring it back by verifying your phone number.</p>
+      <div className="hv2-card">
+        {roDone ? <p className="hv2-note" role="status">{roDone}</p> : <>
+          <div><label htmlFor="hv2-ro-ph">Phone number</label>
+            <div className="hv2-phone"><span className="cc">+91</span><input id="hv2-ro-ph" type="tel" inputMode="numeric" autoComplete="tel-national" value={roPhone} readOnly={roSent} onChange={(e) => setRoPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="98765 43210" /></div></div>
+          {roSent && <div><label htmlFor="hv2-ro-code">Code</label><div className="hv2-pw"><input id="hv2-ro-code" inputMode="numeric" autoComplete="one-time-code" maxLength={DEFAULT_CODE_LENGTH} value={roCode} onChange={(e) => setRoCode(e.target.value.replace(/\D/g, "").slice(0, DEFAULT_CODE_LENGTH))} /></div></div>}
+          {roLocal && <p className="hv2-note" role="alert">{roLocal}</p>}
+          <Note />
+          <button type="submit" className="hv2-btn" disabled={rsBusy}>{rsBusy ? (roSent ? "Restoring…" : "Sending…") : (roSent ? "Restore account" : "Send code")}</button>
+          {roSent && <button type="button" className="hv2-link" onClick={() => restoreRequest()} disabled={rsBusy}>Send a new code</button>}
+        </>}
+      </div>
+      <p className="hv2-small">Suspended accounts can't be restored here; contact support.</p>
     </form>
   );
   else if (stage === "reset") body = (

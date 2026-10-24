@@ -73,6 +73,7 @@
     const kisanProfile = require("./kisan-profile.cjs"); // Kisan persona domain profile (own row only; no authorisation)
     const passwordAdd = require("./password-add.cjs"); // add a password to a passwordless account (session + code); shared by all accounts
     const passwordReset = require("./password-reset.cjs"); // forgot password (reset an existing password with a code)
+    const accountLifecycle = require("./account-lifecycle.cjs"); // deactivation, deletion request, verified reactivation / cancellation
     const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
     {
       const deliveryCheck = otpDelivery.startupCheck(process.env);
@@ -2419,6 +2420,7 @@
         await signupFlow.ensureSignupSchema(pool);
         await onboardingPersonas.ensureSchema(pool);
         await kisanProfile.ensureSchema(pool);
+        await accountLifecycle.ensureSchema(pool); // deactivation / deletion audit events
 
         await pool.query(`
           CREATE INDEX IF NOT EXISTS user_sessions_user_active_idx
@@ -33040,6 +33042,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if (await passwordAdd.handle(req, res, pathname, {
         pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
         sr02, sr04, sr05, otpDelivery, accountStatusAllowsLogin,
+      })) return;
+    }
+
+    // Account deactivation and deletion (shared by every account)
+    if (pathname.startsWith("/api/account/")) {
+      if (await accountLifecycle.handle(req, res, pathname, {
+        pool, sendJSON, getBody, requireSelf: k5eRequireSelf, sr04, otpDelivery, createUserSession, getOrgPool: () => orgPool,
       })) return;
     }
 

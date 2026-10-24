@@ -24,8 +24,8 @@ const step = async (name, fn) => { try { return await fn(); } catch (e) { rec(na
   await p.goto('http://127.0.0.1:5173/', { waitUntil: 'domcontentloaded' });
 
   await step('1', async () => {
-    rec('1a intro screen renders', await vis(p, 'text=One identity.', 20000));
-    for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: /^Continue/ }).first().click(); await p.waitForTimeout(700); }
+    rec('1a intro screen renders', await vis(p, 'text=Discover everything', 20000));
+    for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: /^(Continue|Get Started)/ }).first().click(); await p.waitForTimeout(700); }
     rec('1b intro completes to login screen', await vis(p, '#hv2-id'));
   });
   await step('2', async () => {

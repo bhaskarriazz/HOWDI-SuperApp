@@ -142,10 +142,12 @@ html.howdi-auth-open .howdi-dock-v2, html.howdi-auth-open .howdi-dock-v2-top { d
 .hv2-onb .later { margin: 10px 0 0; font-size: 13px; color: var(--v-muted); }
 .hv2-onb .err { margin: 12px 0 0; font-size: 14px; color: var(--v-err); }
 
-/* Welcome intro (02–04): full cobalt screen with white copy, per founder board 02–04. */
-[data-howdi-welcome] { background: linear-gradient(180deg, #1F5AF6 0%, #0B3FD1 100%) !important; }
-[data-howdi-welcome] h1, [data-howdi-welcome] p, [data-howdi-welcome] .skip { color: #fff !important; }
-[data-howdi-welcome] .dots i { background: rgba(255,255,255,.45); }
-[data-howdi-welcome] .dots i.on { background: #fff; }
-[data-howdi-welcome] .hv2-btn { background: #fff !important; color: #1F5AF6 !important; }
+/* Welcome intro (02–04): founder-supplied design. Slide 1 is cobalt; slides 2–3 are pale blue. */
+[data-howdi-welcome] .onb-icon { display: block; width: 84px; height: 84px; margin: 4px auto 14px; border-radius: 22px; }
+[data-howdi-welcome] .hl { color: #1F5AF6; }
+[data-howdi-welcome][data-tone="blue"] { background: linear-gradient(180deg, #1F5AF6 0%, #0B3FD1 100%) !important; }
+[data-howdi-welcome][data-tone="blue"] h1, [data-howdi-welcome][data-tone="blue"] p, [data-howdi-welcome][data-tone="blue"] .skip { color: #fff !important; }
+[data-howdi-welcome][data-tone="blue"] .hl { color: #fff; }
+[data-howdi-welcome][data-tone="blue"] .hv2-btn { background: #fff !important; color: #1F5AF6 !important; }
+[data-howdi-welcome][data-tone="light"] { background: linear-gradient(180deg, #F4F8FF 0%, #E6EFFF 100%) !important; }
 .hv2-step { font-size: 13px; font-weight: 600; color: var(--v-muted); text-align: left; margin: 0 0 6px; }

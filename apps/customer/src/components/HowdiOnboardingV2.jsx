@@ -5,9 +5,10 @@
 // existing PUT /api/connect/profile/me {headline}; area and role are device-local preferences (no role is granted here — each
 // role keeps its own approved application journey). Interrupted onboarding resumes at the saved step.
 import { useEffect, useRef, useState } from "react";
-import art2 from "../assets/onboarding/onb-02.png";
-import art3 from "../assets/onboarding/onb-03.png";
-import art4 from "../assets/onboarding/onb-04.png";
+import art2 from "../assets/onboarding/onb-v2-1.jpg";
+import art3 from "../assets/onboarding/onb-v2-2.jpg";
+import art4 from "../assets/onboarding/onb-v2-3.jpg";
+import onbIcon from "../assets/onboarding/onb-v2-icon.png";
 import "./HowdiAuthV2.css";
 
 export const WELCOME_SEEN_KEY = "howdiWelcomeSeen";
@@ -31,9 +32,9 @@ const P = {
 };
 
 const SLIDES = [
-  { art: art2, title: <>One identity.<br />Many possibilities.</>, text: "Connect, create, shop, work, learn and grow — all in one place." },
-  { art: art3, title: <>Discover<br />everything around you.</>, text: "Explore people, services, creators, opportunities and businesses." },
-  { art: art4, title: <>Create. Earn. Learn.<br />Grow.</>, text: "Build your skills, work, share your talent and explore new possibilities." },
+  { art: art2, title: <>Discover everything<br /><span className="hl">around you.</span></>, text: "Explore nearby shops, services, creators, opportunities and local businesses.", cta: "Continue" },
+  { art: art3, title: <>Connect with<br /><span className="hl">amazing people.</span></>, text: "Meet friends, follow creators, join communities and be part of what matters to you.", cta: "Continue" },
+  { art: art4, title: <>Find new<br /><span className="hl">opportunities.</span></>, text: "Learn, work, sell, grow and turn your ideas into reality with HOWDI.", cta: "Get Started" },
 ];
 
 // 02–04 · first-open welcome (once per device; Skip or the last Continue opens 05 Sign in)
@@ -45,16 +46,17 @@ export function WelcomeIntro({ onDone }) {
   const finish = (how) => { markWelcomeSeen(); onDone?.(how); };
   const s = SLIDES[i];
   return (
-    <div className="hv2-onb" role="dialog" aria-modal="true" aria-label="Welcome to HOWDI" data-howdi-welcome data-slide={i + 2}>
+    <div className="hv2-onb" role="dialog" aria-modal="true" aria-label="Welcome to HOWDI" data-howdi-welcome data-slide={i + 2} data-tone={i === 0 ? "blue" : "light"}>
       <div className="wrap">
         <div className="top"><button type="button" className="skip" onClick={() => finish("skip")}>Skip</button></div>
         <div className="intro" aria-live="polite">
+          <img className="onb-icon" src={onbIcon} alt="" />
           <h1>{s.title}</h1>
           <p>{s.text}</p>
           <div className="art"><img src={s.art} alt="" /></div>
           <div className="dots" aria-label={`Screen ${i + 1} of ${SLIDES.length}`}>{SLIDES.map((_, k) => <i key={k} className={k === i ? "on" : ""} />)}</div>
         </div>
-        <div className="cta"><button ref={btn} type="button" className="hv2-btn" onClick={() => (i < SLIDES.length - 1 ? setI(i + 1) : finish("done"))}>Continue <Svg d={P.arrow} size={18} /></button></div>
+        <div className="cta"><button ref={btn} type="button" className="hv2-btn" onClick={() => (i < SLIDES.length - 1 ? setI(i + 1) : finish("done"))}>{s.cta} <Svg d={P.arrow} size={18} /></button></div>
       </div>
     </div>
   );

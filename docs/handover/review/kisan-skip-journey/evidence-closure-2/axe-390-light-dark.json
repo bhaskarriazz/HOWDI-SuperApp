@@ -1,0 +1,122 @@
+[
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "01-set-password-skip",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "02-role-kisan-selected",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "03-kisan-language",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "04-slow-loading",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "05-error-retry",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "06-kisan-location",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "07-kisan-home",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "08-kisan-home-offline",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "screen": "kisan-home-offline-shell-visible",
+    "ok": true
+  },
+  {
+    "size": 390,
+    "theme": "light",
+    "pageErrors": [],
+    "phoneTail": "3516"
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "01-set-password-skip",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "02-role-kisan-selected",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "03-kisan-language",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "04-slow-loading",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "05-error-retry",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "06-kisan-location",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "07-kisan-home",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "08-kisan-home-offline",
+    "axe": []
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "screen": "kisan-home-offline-shell-visible",
+    "ok": true
+  },
+  {
+    "size": 390,
+    "theme": "dark",
+    "pageErrors": [],
+    "phoneTail": "4396"
+  }
+]

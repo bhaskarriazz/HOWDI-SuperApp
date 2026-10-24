@@ -1,0 +1,9 @@
+PASS | setup: pending signup token stored
+PASS | R1 a 500 on resume shows the shared server-error status
+PASS | R1 the pending signup token is kept for a retry
+PASS | R2 Try again is offered
+PASS | R2 Try again returns to the code screen
+PASS | R3 a 404 clears the pending signup token
+PASS | R3 a 404 shows no status line (no server text, no retry)
+PASS | no page errors
+SUMMARY 8 pass, 0 fail | pageErrors=0

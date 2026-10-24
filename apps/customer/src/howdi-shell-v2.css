@@ -160,3 +160,6 @@ html body .howdi-app .header .howdi-account-trigger { background: var(--v8-surfa
   html body .howdi-app .header .location-button { background: var(--v8-surface, #fff) !important; border-color: var(--v8-line, #e1e8f4) !important; color: var(--v8-ink, #0d1a3a) !important; }
   html body .howdi-app .header .location-button span { color: inherit !important; }
 }
+
+/* The phone header keeps its light surface under the system dark setting, so its location text keeps the light-theme muted ink (5.6:1 on white). */
+@media (prefers-color-scheme: dark) and (max-width: 1279px) { html:not([data-theme="light"]) body .howdi-app .header .location-button { color: #5a6784 !important; } }

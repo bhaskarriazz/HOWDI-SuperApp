@@ -1,0 +1,69 @@
+PASS | K0 launch intro keeps focus inside while open | [true,true,true,true]
+PASS | K0 launch intro skipped by keyboard
+PASS | K0 welcome slides keep focus inside the dialog | [true,true,true,true]
+PASS | K1 sign-up method reachable by Tab
+PASS | K2 full name field reachable by Tab
+PASS | K2 terms checkbox reachable by Tab
+PASS | K2 sign-up order: name, phone, terms, Continue | input[text]:Full name(false) > input[tel]:Phone number(false) > input[checkbox]:I agree to the Terms and Privacy Policy.(false) > button[submit]:Continue
+PASS | K3 focus moves to the first code box | input[text]:Digit 1(false)
+PASS | K4 Skip for now reachable by Tab | button[button]:Skip for now
+PASS | K4 focus ring visible on Skip for now
+PASS | K4b handle availability is announced before Continue
+PASS | K5 role options reachable by Tab
+PASS | K5 the role group is a single Tab stop | button[button]:Back
+PASS | K5 arrow keys move between role options | Personal | Business / Seller | Worker | Teacher / Student | Kisan / Farmer
+PASS | K5 every role option reached by arrows shows a focus ring
+PASS | K5 selection follows the arrow keys (aria-checked=true on the focused option)
+PASS | K5 arrows skip the unavailable Organisation option
+PASS | K5 Organisation option is marked unavailable (aria-disabled) | {"disabled":"true","text":"Organisation Temporarily unavailable"}
+PASS | K5 Kisan selected by keyboard (aria-checked=true) | button[radio]:Kisan / Farmer(true)
+PASS | K6 language options reachable by Tab | input[radio]:English(false)
+PASS | K6 arrow keys reach and select Tamil | input[radio]:Tamil(true)
+PASS | K7 area field reachable by Tab | input[text]:Your area (optional)(false)
+PASS | K7 Continue reachable by Tab | use-my-location present: true
+PASS | K8 Kisan Home opens
+PASS | K8 every focus stop on Kisan Home shows a focus ring
+PASS | K8 no focus on invisible elements
+PASS | K8 voice button reachable by Tab
+PASS | K9 lifecycle status elements carry role status/alert when shown | []
+PASS | no page errors
+ORDERS {
+ "signup": [
+  "input[text]:Full name(false)",
+  "input[tel]:Phone number(false)",
+  "input[checkbox]:I agree to the Terms and Privacy Policy.(false)",
+  "button[submit]:Continue"
+ ],
+ "role": [
+  "button[radio]:Personal(false)",
+  "button[radio]:Personal(true)",
+  "button[radio]:Business / Seller(true)",
+  "button[radio]:Worker(true)",
+  "button[radio]:Teacher / Student(true)",
+  "button[radio]:Kisan / Farmer(true)",
+  "button[radio]:Personal(true)",
+  "button[radio]:Business / Seller(true)"
+ ],
+ "location": [
+  "input[text]:Your area (optional)(false)"
+ ],
+ "kisanHome": [
+  "button[submit]:HOWDI Home",
+  "button[button]:Search HOWDI",
+  "button[button]:Khammam",
+  "button[button]:Notifications",
+  "button[button]:Open HPay",
+  "button[button]:My HOWDI, Key Board",
+  "button[submit]:Back",
+  "button[button]:Switch role",
+  "button[button]:Speak in Tamil",
+  "button[button]:MANDI TODAY Not connected Sample prices Live price",
+  "button[submit]:Tractor",
+  "button[submit]:Labour",
+  "button[submit]:Transport",
+  "button[button]:Voice lessons Tamil · preview, not connected yet",
+  "button[button]:Your FPO circle Farmer groups in Connect",
+  "button[button]:Open Connect"
+ ]
+}
+SUMMARY 29 pass, 0 fail | pageErrors=0

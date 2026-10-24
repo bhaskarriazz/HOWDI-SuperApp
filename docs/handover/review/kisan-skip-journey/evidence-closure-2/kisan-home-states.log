@@ -1,0 +1,15 @@
+PASS | H1 Kisan Home opens (Namaskaram)
+PASS | H1 voice uses the profile language | Tamil
+PASS | H1 area from the profile is shown | Warangal
+PASS | H1 no sample figures on Kisan Home
+PASS | H1 unavailable services say so
+PASS | H2 slow read shows the shared slow message
+PASS | H2 slow read then shows the profile language
+PASS | H3 server error shows the shared message
+PASS | H3 no raw error text
+PASS | H3 Try again is offered
+PASS | H3 Try again shows the profile language
+PASS | H4 offline read shows the shared offline message
+PASS | H4 back online: the read repeats without a button press
+PASS | no page errors
+SUMMARY 14 pass, 0 fail | pageErrors=0

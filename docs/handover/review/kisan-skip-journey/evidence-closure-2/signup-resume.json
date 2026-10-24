@@ -1,0 +1,46 @@
+{
+  "phone": "9485308587",
+  "results": [
+    {
+      "name": "setup: pending signup token stored",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "R1 a 500 on resume shows the shared server-error status",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "R1 the pending signup token is kept for a retry",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "R2 Try again is offered",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "R2 Try again returns to the code screen",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "R3 a 404 clears the pending signup token",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "R3 a 404 shows no status line (no server text, no retry)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "pageErrors": []
+}

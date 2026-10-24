@@ -5,6 +5,7 @@
 // existing PUT /api/connect/profile/me {headline}; area and role are device-local preferences (no role is granted here — each
 // role keeps its own approved application journey). Interrupted onboarding resumes at the saved step.
 import { useEffect, useRef, useState } from "react";
+import { useModalFocus } from "./useModalFocus.js";
 import art2 from "../assets/onboarding/onb-v2-1.jpg";
 import art3 from "../assets/onboarding/onb-v2-2.jpg";
 import art4 from "../assets/onboarding/onb-v2-3.jpg";
@@ -43,6 +44,7 @@ const SLIDES = [
 
 // 02–04 · first-open welcome (once per device; Skip or the last Continue opens 05 Sign in)
 export function WelcomeIntro({ onDone }) {
+  const trap = useModalFocus();
   const [i, setI] = useState(0);
   const btn = useRef(null);
   useEffect(() => { document.documentElement.classList.add("howdi-auth-open"); return () => document.documentElement.classList.remove("howdi-auth-open"); }, []);
@@ -50,7 +52,7 @@ export function WelcomeIntro({ onDone }) {
   const finish = (how) => { markWelcomeSeen(); onDone?.(how); };
   const s = SLIDES[i];
   return (
-    <div className="hv2-onb" role="dialog" aria-modal="true" aria-label="Welcome to HOWDI" data-howdi-welcome data-slide={i + 2} data-tone={i === 0 ? "blue" : "light"}>
+    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="Welcome to HOWDI" data-howdi-welcome data-slide={i + 2} data-tone={i === 0 ? "blue" : "light"}>
       <div className="wrap">
         <div className="top"><button type="button" className="skip" onClick={() => finish("skip")}>Skip</button></div>
         <div className="intro" aria-live="polite">
@@ -70,6 +72,7 @@ const authHeaders = () => { let t = ""; try { t = localStorage.getItem("howdiSes
 
 // 09 · Choose your handle
 export function HandleStep({ apiBase, user, onNext, onBack }) {
+  const trap = useModalFocus();
   const mine = String(user?.public_username || "").toLowerCase();
   const [h, setH] = useState(mine);
   const [bio, setBio] = useState("");
@@ -109,7 +112,8 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
   const submit = (e) => { e.preventDefault(); doSave(); };
   const msg = { ok: [`@${h} is available`, "ok"], wait: ["Checking…", "wait"], taken: [`@${h} is taken. Try another.`, "bad"], invalid: ["Use 3–30 letters, numbers, dots or underscores.", "bad"], error: ["Couldn't check right now. You can still continue.", "wait"] }[state];
   return (
-    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Pick your handle" data-howdi-onboarding="handle" onSubmit={submit} noValidate>
+    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="Pick your handle">
+    <form className="hv2-onb-form" data-howdi-onboarding="handle" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
@@ -129,6 +133,7 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
         <div className="cta"><button type="submit" className="hv2-btn" disabled={busy || state === "taken" || state === "invalid" || state === "wait"}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>
     </form>
+    </div>
   );
 }
 
@@ -149,6 +154,7 @@ const ROLE_OPTIONS = [
 ];
 const TEACHER_SUB = [{ id: "TEACHER", label: "Teacher" }, { id: "LEARNER", label: "Student" }];
 export function RoleSelectStep({ onNext, onBack, apiBase }) {
+  const trap = useModalFocus();
   const saved = (() => { try { return JSON.parse(store.get(ROLE_KEY2) || "null"); } catch { return null; } })();
   const [sel, setSel] = useState(saved?.id || null);
   const [sub, setSub] = useState(saved?.sub || null);
@@ -159,6 +165,23 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
   const opt = ROLE_OPTIONS.find((o) => o.id === sel);
   const ready = !!opt && opt.status === "available" && (!opt.secondary || !!sub) && !busy;
   const pick = (o) => { if (o.status !== "available" || busy) return; setSel(o.id); setErr(""); if (!o.secondary) setSub(null); };
+  // Radio-group keyboard pattern: one Tab stop (the selected option, else the first available one); arrows, Home and End move
+  // focus and selection. Unavailable options are skipped by the arrows but stay in the group, marked aria-disabled.
+  const cardRefs = useRef({}); const subRefs = useRef({});
+  const avail = ROLE_OPTIONS.filter((o) => o.status === "available");
+  const tabStop = sel && avail.some((o) => o.id === sel) ? sel : avail[0]?.id;
+  const subStop = sub || TEACHER_SUB[0]?.id;
+  const arrow = (e, list, current, choose, refs) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    if (busy || !list.length) return;
+    let i = list.findIndex((x) => x.id === current);
+    if (e.key === "Home") i = 0;
+    else if (e.key === "End") i = list.length - 1;
+    else { if (i < 0) i = step > 0 ? -1 : 0; i = (i + step + list.length) % list.length; }
+    const next = list[i]; choose(next); refs.current[next.id]?.focus();
+  };
   // Persona id sent to the backend (persona state, never a capability grant). Teacher/Student uses the secondary choice.
   const PERSONA_FOR = { personal: "PERSONAL", business: "SELLER", worker: "WORKER", teacher: null, kisan: "KISAN", organisation: "ORGANISATION" };
   const personaOf = () => (opt.id === "teacher" ? (sub === "LEARNER" ? "STUDENT" : "TEACHER") : PERSONA_FOR[opt.id]);
@@ -173,7 +196,8 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
     onNext?.({ role: opt.id, persona });
   };
   return (
-    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="How will you use HOWDI?" data-howdi-onboarding="role" onSubmit={submit} noValidate>
+    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="How will you use HOWDI?">
+    <form className="hv2-onb-form" data-howdi-onboarding="role" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
@@ -184,7 +208,8 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
             {ROLE_OPTIONS.map((o) => {
               const on = sel === o.id; const off = o.status !== "available";
               return (
-                <button key={o.id} type="button" role="radio" aria-checked={on} aria-disabled={off || undefined}
+                <button key={o.id} ref={(n) => { cardRefs.current[o.id] = n; }} type="button" role="radio" aria-checked={on} aria-disabled={off || undefined}
+                  tabIndex={o.id === tabStop ? 0 : -1} onKeyDown={(e) => arrow(e, avail, sel, pick, cardRefs)}
                   disabled={busy} className={"rsel-card" + (on ? " on" : "") + (off ? " off" : "")} onClick={() => pick(o)}>
                   {on && <span className="rsel-tick" aria-hidden="true"><Svg d={P.check} size={11} stroke={3.5} /></span>}
                   <Svg d={P[o.icon] || P.user} size={22} />
@@ -197,7 +222,8 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
           {opt && opt.secondary && (
             <div className="rsel-sub" role="radiogroup" aria-label="Teacher or student">
               {TEACHER_SUB.map((t) => (
-                <button key={t.id} type="button" role="radio" aria-checked={sub === t.id} disabled={busy}
+                <button key={t.id} ref={(n) => { subRefs.current[t.id] = n; }} type="button" role="radio" aria-checked={sub === t.id} disabled={busy}
+                  tabIndex={t.id === subStop ? 0 : -1} onKeyDown={(e) => arrow(e, TEACHER_SUB, sub, (x) => setSub(x.id), subRefs)}
                   className={"rsel-card" + (sub === t.id ? " on" : "")} onClick={() => setSub(t.id)}>
                   {sub === t.id && <span className="rsel-tick" aria-hidden="true"><Svg d={P.check} size={11} stroke={3.5} /></span>}
                   <span className="rsel-label">{t.label}</span>
@@ -209,6 +235,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!ready} aria-disabled={!ready || undefined}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>
     </form>
+    </div>
   );
 }
 
@@ -218,6 +245,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
 export const isKisanRoleSelected = () => { try { return JSON.parse(store.get(ROLE_KEY2) || "null")?.persona === "KISAN"; } catch { return false; } };
 export const KISAN_LANGUAGES = [["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["gu", "Gujarati"], ["kn", "Kannada"], ["ml", "Malayalam"], ["pa", "Punjabi"]];
 export function KisanLanguageStep({ apiBase, onNext, onBack }) {
+  const trap = useModalFocus();
   const [lang, setLang] = useState("");
   // Shared lifecycle: one read (prefill) and one write (save). Writes are never replayed automatically; retry is a person's action.
   const read = useLifecycle({ kind: "read", method: "GET" });
@@ -237,7 +265,8 @@ export function KisanLanguageStep({ apiBase, onNext, onBack }) {
   };
   const busy = save.phase === "loading";
   return (
-    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Choose your language" data-howdi-onboarding="kisan-language" onSubmit={submit} noValidate>
+    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="Choose your language">
+    <form className="hv2-onb-form" data-howdi-onboarding="kisan-language" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
@@ -258,10 +287,12 @@ export function KisanLanguageStep({ apiBase, onNext, onBack }) {
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!lang || busy}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>
     </form>
+    </div>
   );
 }
 
 export function AreaRoleStep({ onNext, onBack, onRequestLocation, status, busy }) {
+  const trap = useModalFocus();
   const [area, setArea] = useState(() => store.get(AREA_KEY) || "");
   const [locMsg, setLocMsg] = useState("");
   const useMine = () => {
@@ -270,7 +301,8 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation, status, busy }
   };
   const submit = (e) => { e.preventDefault(); store.set(AREA_KEY, area.trim() || null); onNext?.({ area: area.trim() }); };
   return (
-    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Where are you?" data-howdi-onboarding="area" onSubmit={submit} noValidate>
+    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="Where are you?">
+    <form className="hv2-onb-form" data-howdi-onboarding="area" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
@@ -288,5 +320,6 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation, status, busy }
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!!busy}>{busy ? "Saving…" : "Finish and continue"}</button></div>
       </div>
     </form>
+    </div>
   );
 }

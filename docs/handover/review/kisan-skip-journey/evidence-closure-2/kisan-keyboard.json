@@ -1,0 +1,190 @@
+{
+  "phoneTail": "2267",
+  "results": [
+    {
+      "name": "K0 launch intro keeps focus inside while open",
+      "ok": true,
+      "note": "[true,true,true,true]"
+    },
+    {
+      "name": "K0 launch intro skipped by keyboard",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K0 welcome slides keep focus inside the dialog",
+      "ok": true,
+      "note": "[true,true,true,true]"
+    },
+    {
+      "name": "K1 sign-up method reachable by Tab",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K2 full name field reachable by Tab",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K2 terms checkbox reachable by Tab",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K2 sign-up order: name, phone, terms, Continue",
+      "ok": true,
+      "note": "input[text]:Full name(false) > input[tel]:Phone number(false) > input[checkbox]:I agree to the Terms and Privacy Policy.(false) > button[submit]:Continue"
+    },
+    {
+      "name": "K3 focus moves to the first code box",
+      "ok": true,
+      "note": "input[text]:Digit 1(false)"
+    },
+    {
+      "name": "K4 Skip for now reachable by Tab",
+      "ok": true,
+      "note": "button[button]:Skip for now"
+    },
+    {
+      "name": "K4 focus ring visible on Skip for now",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K4b handle availability is announced before Continue",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K5 role options reachable by Tab",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K5 the role group is a single Tab stop",
+      "ok": true,
+      "note": "button[button]:Back"
+    },
+    {
+      "name": "K5 arrow keys move between role options",
+      "ok": true,
+      "note": "Personal | Business / Seller | Worker | Teacher / Student | Kisan / Farmer"
+    },
+    {
+      "name": "K5 every role option reached by arrows shows a focus ring",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K5 selection follows the arrow keys (aria-checked=true on the focused option)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K5 arrows skip the unavailable Organisation option",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K5 Organisation option is marked unavailable (aria-disabled)",
+      "ok": true,
+      "note": "{\"disabled\":\"true\",\"text\":\"Organisation Temporarily unavailable\"}"
+    },
+    {
+      "name": "K5 Kisan selected by keyboard (aria-checked=true)",
+      "ok": true,
+      "note": "button[radio]:Kisan / Farmer(true)"
+    },
+    {
+      "name": "K6 language options reachable by Tab",
+      "ok": true,
+      "note": "input[radio]:English(false)"
+    },
+    {
+      "name": "K6 arrow keys reach and select Tamil",
+      "ok": true,
+      "note": "input[radio]:Tamil(true)"
+    },
+    {
+      "name": "K7 area field reachable by Tab",
+      "ok": true,
+      "note": "input[text]:Your area (optional)(false)"
+    },
+    {
+      "name": "K7 Continue reachable by Tab",
+      "ok": true,
+      "note": "use-my-location present: true"
+    },
+    {
+      "name": "K8 Kisan Home opens",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K8 every focus stop on Kisan Home shows a focus ring",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K8 no focus on invisible elements",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K8 voice button reachable by Tab",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "K9 lifecycle status elements carry role status/alert when shown",
+      "ok": true,
+      "note": "[]"
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "orders": {
+    "signup": [
+      "input[text]:Full name(false)",
+      "input[tel]:Phone number(false)",
+      "input[checkbox]:I agree to the Terms and Privacy Policy.(false)",
+      "button[submit]:Continue"
+    ],
+    "role": [
+      "button[radio]:Personal(false)",
+      "button[radio]:Personal(true)",
+      "button[radio]:Business / Seller(true)",
+      "button[radio]:Worker(true)",
+      "button[radio]:Teacher / Student(true)",
+      "button[radio]:Kisan / Farmer(true)",
+      "button[radio]:Personal(true)",
+      "button[radio]:Business / Seller(true)"
+    ],
+    "location": [
+      "input[text]:Your area (optional)(false)"
+    ],
+    "kisanHome": [
+      "button[submit]:HOWDI Home",
+      "button[button]:Search HOWDI",
+      "button[button]:Khammam",
+      "button[button]:Notifications",
+      "button[button]:Open HPay",
+      "button[button]:My HOWDI, Key Board",
+      "button[submit]:Back",
+      "button[button]:Switch role",
+      "button[button]:Speak in Tamil",
+      "button[button]:MANDI TODAY Not connected Sample prices Live price",
+      "button[submit]:Tractor",
+      "button[submit]:Labour",
+      "button[submit]:Transport",
+      "button[button]:Voice lessons Tamil · preview, not connected yet",
+      "button[button]:Your FPO circle Farmer groups in Connect",
+      "button[button]:Open Connect"
+    ]
+  },
+  "pageErrors": []
+}

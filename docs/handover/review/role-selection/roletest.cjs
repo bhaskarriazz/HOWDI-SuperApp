@@ -31,7 +31,8 @@ const codeFor = () => { const l = fs.readFileSync(OTP_LOG, 'utf8').trim().split(
   ok('no selection: Continue disabled', await cont.isDisabled());
   const radios = p.getByRole('radio');
   ok('six primary options in order', (await p.locator('.rsel-grid [role=radio]').allInnerTexts()).map(t => t.split('\n').pop()).join('|').startsWith('Personal') && (await p.locator('.rsel-grid [role=radio]').count()) === 6);
-  ok('Kisan not selectable (disabled)', await p.getByRole('radio', { name: /Kisan/ }).isDisabled());
+  // Kisan is enabled since the Kisan journey work (it was disabled when this test was first written).
+  ok('Kisan selectable (enabled)', !(await p.getByRole('radio', { name: /Kisan/ }).isDisabled()));
   ok('Organisation not selectable (disabled)', await p.getByRole('radio', { name: /Organisation/ }).isDisabled());
   await p.getByRole('radio', { name: 'Personal' }).click();
   ok('Personal selected -> aria-checked', (await p.getByRole('radio', { name: 'Personal' }).getAttribute('aria-checked')) === 'true');
@@ -50,7 +51,8 @@ const codeFor = () => { const l = fs.readFileSync(OTP_LOG, 'utf8').trim().split(
   await cont.click(); await cont.click().catch(() => {});
   await p.locator('form[data-howdi-onboarding="area"]').waitFor();
   const stored = await p.evaluate(() => localStorage.getItem('howdiOnboardingRole'));
-  ok('saved role on Continue', stored && stored.includes('individual'), stored);
+  // The stored choice uses the persona model ({ id, sub, persona }) since the persona architecture change.
+  ok('saved role on Continue', !!stored && JSON.parse(stored).persona === 'PERSONAL', stored);
   ok('double-tap produced one navigation', (await p.locator('form[data-howdi-onboarding="area"]').count()) === 1);
   await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(1500);
   const shown = await p.locator('form[data-howdi-onboarding]').first().getAttribute('data-howdi-onboarding').catch(() => null);

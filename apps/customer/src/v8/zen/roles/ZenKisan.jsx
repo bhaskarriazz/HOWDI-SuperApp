@@ -1,6 +1,9 @@
-// Kisan K01–K04. No kisan backend (mandi prices, machinery booking, voice lessons): all figures are SAMPLE data in Preview-labelled cards,
-// bookings / listings / playback are honest previews and never claim success.
-import { useState } from "react";
+// Kisan K01–K04. K01 reads the person's own Kisan profile (language, area). No mandi, machinery or voice-lesson service exists yet:
+// K01 says so plainly; K02–K04 remain SAMPLE previews in Preview-labelled cards, and bookings / listings / playback never claim success.
+import { useEffect, useState } from "react";
+import { LANGS } from "../../../howdiNewPrefs.js";
+import { useLifecycle } from "../../lifecycle/useLifecycle.js";
+import { LifecycleStatus } from "../../lifecycle/LifecycleStatus.jsx";
 import { S, PreviewTag, ZPreviewBanner, PREVIEW_MSG, SecH, RoleChip, userName, RI, rupee } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZChips, ZSeg, ZField, ZInput, ZNote, ZProgress } from "../ZenKit.jsx";
 
@@ -11,19 +14,47 @@ const MANDI = {
   Chilli: [["Sample mandi A", "Your mandi · 4 km", 16800, 200], ["Sample mandi B", "46 km", 17100, -150], ["Sample mandi C", "62 km", 16650, 90]],
 };
 
+// Kisan Home reads the person's own Kisan profile (language, area) on the shared lifecycle: loading, slow, offline,
+// server error, session ended and Try again all use the approved messages. No mandi, crop-calendar, machinery or voice
+// service exists yet, so those cards say so plainly instead of showing sample figures. Sub-screens K02–K04 stay labelled previews.
+function useKisanProfile(ctx) {
+  const life = useLifecycle({ kind: "read", method: "GET", signedIn: true });
+  const load = () => life.run(async (signal) => {
+    try {
+      const r = await fetch(`${ctx.apiBase || ""}/api/kisan/profile`, { headers: ctx.headers ? ctx.headers() : {}, signal });
+      const json = await r.json().catch(() => ({}));
+      return { ok: r.ok, status: r.status, json };
+    } catch (e) {
+      return { ok: false, status: 0, aborted: e?.name === "AbortError", json: {} };
+    }
+  });
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const profile = life.phase === "done" && life.result?.ok ? (life.result.json?.profile || null) : null;
+  const statusKey = life.phase === "failed" ? life.key : (life.phase === "loading" && life.stage === "slow" ? "slow" : null);
+  return { life, profile, statusKey };
+}
+
+const langName = (code) => (LANGS.find((l) => l[0] === code) || [])[1] || "";
+
 export function K01({ go, say, ctx }) {
   const nm = userName(ctx).split(/\s+/)[0];
-  return <S id="K01" title={nm ? `Namaskaram, ${nm}` : "Namaskaram"}>
+  const { life, profile, statusKey } = useKisanProfile(ctx);
+  const lang = langName(profile?.language_code);
+  const area = profile?.location_text || "";
+  return <S id="K01" title={nm ? `Namaskaram, ${nm}` : "Namaskaram"} sub={area || undefined}>
     <RoleChip icon={ZI.nav} label="Kisan role" ctx={ctx} say={say} />
-    <ZPreviewBanner>Kisan tools aren't connected yet. Sample figures are marked Preview.</ZPreviewBanner>
-    <button type="button" className="zk-btn pri full" style={{ minHeight: 56 }} onClick={() => say("Voice — preview, not connected yet")}>{ZI.mic}Speak in Telugu</button>
-    <ZCard><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">CROP CALENDAR</span><PreviewTag>Preview · sample</PreviewTag></div><b style={{ fontSize: 20, display: "block", margin: "6px 0 10px" }}>Cotton — boll stage</b><ZProgress pct={70} />
-      <div className="zk-row" style={{ padding: "12px 0 0", border: 0 }}><span style={{ color: "var(--z-muted)", display: "grid" }}>{ZI.calendar}</span><span className="zk-rt"><b>Next: Spray neem oil Thursday</b></span><span className="muted">2 acres</span></div></ZCard>
-    <ZCard onClick={() => go("K02")}><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">MANDI TODAY</span><span style={{ display: "flex", gap: 8, alignItems: "center" }}><PreviewTag>Sample</PreviewTag><span className="zk-link">All prices</span></span></div>
-      <div className="stat-cols" style={{ marginTop: 10 }}><div><small>Cotton · sample mandi</small><b>₹7,150<span>/q</span></b></div><div><small>Paddy · sample mandi</small><b>₹2,203<span>/q</span></b></div></div></ZCard>
+    {statusKey && <LifecycleStatus state={statusKey} variant="card" method="GET" onRetry={life.retry} />}
+    <ZPreviewBanner>Mandi prices, crop calendar and bookings aren't connected yet. Your language and area come from your profile.</ZPreviewBanner>
+    <button type="button" className="zk-btn pri full" style={{ minHeight: 56 }} onClick={() => say("Voice — preview, not connected yet")}>{ZI.mic}{lang ? `Speak in ${lang}` : "Speak"}</button>
+    <ZCard><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">CROP CALENDAR</span><PreviewTag>Not connected</PreviewTag></div>
+      <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>No crop calendar yet</b>
+      <small className="muted">{area ? `Crop stages for ${area} will show here once the calendar is connected.` : "Crop stages will show here once the calendar is connected."}</small></ZCard>
+    <ZCard onClick={() => go("K02")}><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">MANDI TODAY</span><span style={{ display: "flex", gap: 8, alignItems: "center" }}><PreviewTag>Not connected</PreviewTag><span className="zk-link">Sample prices</span></span></div>
+      <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>Live prices aren't available</b>
+      <small className="muted">Mandi prices will show here once a price source is connected.</small></ZCard>
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Book quickly</h2>
     <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t })}>{ic}{t}</button>)}</div>
-    <ZList><ZRow icon={RI.headph} title="Pink bollworm — early signs" sub="Voice lesson · Telugu · 6 min" chev onClick={() => go("K04")} /><ZRow icon={ZI.users} title="Your FPO circle" sub="Farmer groups in Connect" chev onClick={() => ctx.openArea?.("connect")} /></ZList>
+    <ZList><ZRow icon={RI.headph} title="Voice lessons" sub={lang ? `${lang} · preview, not connected yet` : "Preview, not connected yet"} chev onClick={() => go("K04")} /><ZRow icon={ZI.users} title="Your FPO circle" sub="Farmer groups in Connect" chev onClick={() => ctx.openArea?.("connect")} /></ZList>
   </S>;
 }
 

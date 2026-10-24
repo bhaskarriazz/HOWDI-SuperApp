@@ -1,0 +1,75 @@
+{
+  "results": [
+    {
+      "name": "H1 Kisan Home opens (Namaskaram)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H1 voice uses the profile language",
+      "ok": true,
+      "note": "Tamil"
+    },
+    {
+      "name": "H1 area from the profile is shown",
+      "ok": true,
+      "note": "Warangal"
+    },
+    {
+      "name": "H1 no sample figures on Kisan Home",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H1 unavailable services say so",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H2 slow read shows the shared slow message",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H2 slow read then shows the profile language",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H3 server error shows the shared message",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H3 no raw error text",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H3 Try again is offered",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H3 Try again shows the profile language",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H4 offline read shows the shared offline message",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "H4 back online: the read repeats without a button press",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "pageErrors": []
+}

@@ -145,3 +145,7 @@
 
 /* BATCH-03: empty/loading comment state spans the full row (was squeezed into the 32px avatar column). */
 .ch .ch-c > .g:only-child{grid-column:1 / -1}
+
+/* Dark theme: the soft primary chip uses the light blue ink (6:1 on the soft fill). */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ch .ch-more button.pri { color: #8fb0ff; } }
+:root[data-theme="dark"] .ch .ch-more button.pri { color: #8fb0ff; }

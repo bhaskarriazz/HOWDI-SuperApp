@@ -1,4 +1,5 @@
 import React from "react";
+import { useModalFocus } from "./useModalFocus.js";
 import introMp4 from "../assets/intro/howdi-intro.mp4";
 import introWebm from "../assets/intro/howdi-intro.webm";
 import introPoster from "../assets/intro/howdi-intro-poster.jpg";
@@ -26,6 +27,7 @@ const STALL_MS = 4000; // video never started (slow network or blocked): carry o
 export const GLOW_MS = 520; // video finished on its own: soft blue/cyan glow from the last logo frame into the app (400-600 ms)
 
 export default function HowdiLaunchIntro({ children }) {
+  const trap = useModalFocus();
   const [show, setShow] = React.useState(() => !introAlreadySeen());
   const [leaving, setLeaving] = React.useState(false);
   const [muted, setMuted] = React.useState(true);
@@ -67,6 +69,7 @@ export default function HowdiLaunchIntro({ children }) {
       {children}
       {show && (
         <div
+          ref={trap}
           className={`howdi-intro${leaving ? " glow" : ""}`}
           role="dialog"
           aria-modal={leaving ? undefined : "true"}

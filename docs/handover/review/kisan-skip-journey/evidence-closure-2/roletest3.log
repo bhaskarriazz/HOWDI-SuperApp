@@ -1,0 +1,15 @@
+PASS | no selection: Continue disabled
+PASS | six primary options in order
+PASS | Kisan selectable (enabled)
+PASS | Organisation not selectable (disabled)
+PASS | Personal selected -> aria-checked
+PASS | Continue enabled after selection
+PASS | changing selection leaves only one checked
+PASS | re-tapping selected card keeps it selected
+PASS | Teacher/Student needs secondary choice
+PASS | secondary chosen -> Continue enabled
+PASS | reselect Personal clears sub-choice
+PASS | saved role on Continue | {"id":"personal","sub":null,"persona":"PERSONAL"}
+PASS | double-tap produced one navigation
+PASS | reload during onboarding restores a step | step=area
+SUMMARY 14 pass 0 fail

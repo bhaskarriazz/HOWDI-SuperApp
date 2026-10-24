@@ -172,3 +172,10 @@ html.howdi-auth-open .howdi-dock-v2, html.howdi-auth-open .howdi-dock-v2-top { d
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rsel-card.on { background: rgba(111, 155, 255, .14); color: #8FB0FF; border-color: #6F9BFF; box-shadow: 0 0 0 3px rgba(111, 155, 255, .18), 0 6px 18px rgba(111, 155, 255, .28); } :root:not([data-theme="light"]) .rsel-card.on svg { color: #8FB0FF; } }
 :root[data-theme="dark"] .rsel-card.on { background: rgba(111, 155, 255, .14); color: #8FB0FF; border-color: #6F9BFF; box-shadow: 0 0 0 3px rgba(111, 155, 255, .18), 0 6px 18px rgba(111, 155, 255, .28); }
 :root[data-theme="dark"] .rsel-card.on svg { color: #8FB0FF; }
+
+/* Dark theme: links and the location action use the light blue ink so they meet 4.5:1 on dark cards (Zen V2 dark tokens). */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.hv2-root, .hv2-onb) :is(.hv2-link, .use) { color: var(--v-blue-ink); } }
+:root[data-theme="dark"] :is(.hv2-root, .hv2-onb) :is(.hv2-link, .use) { color: var(--v-blue-ink); }
+
+/* Onboarding steps: the dialog is the wrapper; the form inside passes layout straight through. */
+.hv2-onb-form { display: contents; }

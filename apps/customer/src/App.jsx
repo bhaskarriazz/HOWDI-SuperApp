@@ -10524,6 +10524,14 @@ return () => window.clearInterval(timer);
     setShowLogin(true);
   };
 
+  // A sign-up that was in progress when the page was refreshed: reopen sign-up so the resume read (signup/status) can run.
+  // Only when nobody is signed in. The token itself is checked by the server; a gone or invalid one is cleared quietly.
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("howdiSessionToken") && sessionStorage.getItem("howdiSignupToken")) openSignup();
+    } catch { /* storage unavailable: nothing to resume */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ==============================
   // CLOSE AUTH
   // ==============================
@@ -18169,7 +18177,7 @@ const removeNotification = async (notificationId) => {
           MAIN
       ====================================== */}
 
-      <main className={navigationOSArea === "home" ? "howdi-os-workspace howdi-os-home" : navigationOSArea === "howdihome" ? "howdi-os-workspace howdi-home-v2" : undefined}>
+      <main aria-label="HOWDI" className={navigationOSArea === "home" ? "howdi-os-workspace howdi-os-home" : navigationOSArea === "howdihome" ? "howdi-os-workspace howdi-home-v2" : undefined}>
         <style>{`.howdi-os-home{display:block!important;overflow-y:auto!important;overscroll-behavior:contain}`}</style>
         {zenHome && <ZenHost key={zenKey("home")} {...zenHostProps("home")} />}
         {navigationOSArea === "howdihome" && !ZEN_ON && (
@@ -20379,7 +20387,7 @@ const removeNotification = async (notificationId) => {
               <div className="hc2-me"><div>{customerDisplayName.slice(0,1).toUpperCase()}</div><span><b>{customerDisplayName}</b><small>{connectSocialSummary?.profile?.public_username?`@${connectSocialSummary.profile.public_username}`:"HOWDI member"}</small></span></div>
             </aside>
 
-            <main className="hc2-main">
+            <div className="hc2-main">
               <header className="hc2-topbar">
                 <div className="hc2-mobile-brand"><b>HOWDI</b><span>Connect Home</span></div>
                 <div className="hc14-context"><b>{connectContentMode==="vibe"?"Vibe":connectView==="dashboard"?"Home":connectView==="feed"?"Feed":connectView==="discover"?"Explore":connectView==="stories"?"Stories":connectView==="messages"?"Messages":connectView==="communities"?"Communities":connectView==="hpay"?"HPay":"Connect"}</b><small>HOWDI ecosystem</small></div>
@@ -20878,7 +20886,7 @@ const removeNotification = async (notificationId) => {
                   <div className="hc2-privacy-panel"><div className="hc2-section-head"><b>Account privacy</b><small>Saved to the server.</small></div><label><span><b>Private profile</b><small>Limit who can follow your account.</small></span><input type="checkbox" checked={connectProfilePrivate} onChange={e=>{setConnectProfilePrivate(e.target.checked);saveConnectPreferences({privateProfile:e.target.checked})}}/></label><label><span><b>Activity status</b><small>Let connections see when you're active.</small></span><input type="checkbox" checked={connectActivityVisible} onChange={e=>{setConnectActivityVisible(e.target.checked);saveConnectPreferences({activityVisible:e.target.checked})}}/></label></div>
                 </section>}
               </div>
-            </main>
+            </div>
 
             <nav className="hc2-mobile-nav">
               {[["feed","⌂","Home"],["discover","⌕","Explore"],["create","＋","Create"],["messages","◌","Chats"],["hpay","₹","HPay"]].map(([id,ic,l])=><button key={id} className={connectView===id?"active":""} onClick={()=>id==="create"?setConnectCreateOpen(true):setConnectView(id)}><i>{ic}</i><span>{l}</span></button>)}

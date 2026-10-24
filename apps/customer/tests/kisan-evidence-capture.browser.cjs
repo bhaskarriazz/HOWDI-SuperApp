@@ -15,14 +15,14 @@ async function waitForCode(phone, before, ms = 60000) { const until = Date.now()
 const vis = (p, sel, t = 15000) => p.locator(sel).first().waitFor({ state: 'visible', timeout: t }).then(() => true).catch(() => false);
 const visText = (p, text, t = 15000) => p.getByText(text, { exact: false }).locator('visible=true').first().waitFor({ state: 'visible', timeout: t }).then(() => true).catch(() => false);
 
-const SIZES = [390, 768, 1280, 1440];
-const THEMES = ['light', 'dark'];
+const SIZES = (process.env.SIZES || '390,768,1280,1440').split(',').map(Number);
+const THEMES = (process.env.THEMES || 'light,dark').split(',');
 const results = [];
 
 async function axeRun(p) {
   if (!AXE) return null;
   await p.addScriptTag({ path: AXE });
-  const r = await p.evaluate(async () => { const x = await window.axe.run(document, { resultTypes: ['violations'] }); return x.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help })); });
+  const r = await p.evaluate(async () => { const x = await window.axe.run(document, { resultTypes: ['violations'] }); return x.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help, targets: v.nodes.slice(0, 8).map((n) => ({ t: n.target.join(' ').slice(0, 140), d: (n.any[0] || n.all[0] || n.none[0] || {}).data || null, h: n.html.slice(0, 120) })) })); });
   return r;
 }
 

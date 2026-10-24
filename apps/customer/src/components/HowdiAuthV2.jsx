@@ -5,6 +5,7 @@
 // /api/auth/otp/request|verify (existing accounts; 4-digit codes, length confirmed by the server), registration through
 // the App's existing handleRegister. Google, WhatsApp and Passkey are NOT connected and say so.
 import { useEffect, useRef, useState } from "react";
+import { useModalFocus } from "./useModalFocus.js";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
@@ -38,6 +39,7 @@ export default function HowdiAuthV2({
   loginLoading, loginMessage, onRegister, onSession, onClose, onSignupComplete,
 }) {
   const rootRef = useRef(null);
+  const trapRef = useModalFocus();
   const [stage, setStage] = useState(authMode === "signup" ? "welcome" : "login");
   const [id, setId] = useState("");
   const [pw, setPw] = useState("");
@@ -61,6 +63,11 @@ export default function HowdiAuthV2({
   const boxes = useRef([]);
   // Shared lifecycle for the account-creation write (Set password / Skip for now). Writes are never replayed automatically.
   const flowLife = useLifecycle({ kind: "write", method: "POST" });
+  // Resume read after a refresh: a safe read on the shared lifecycle (auto-retried once when back online; Try again shown).
+  const statusLife = useLifecycle({ kind: "read", method: "GET" });
+  const resumeToken = useRef("");
+  const resumeGone = statusLife.phase === "failed" && statusLife.result?.status >= 400 && statusLife.result?.status < 500;
+  const statusView = resumeGone ? { state: null } : lifecycleView(statusLife);
   const flowView = lifecycleView(flowLife);
 
   useEffect(() => { const el = document.documentElement; el.classList.add("howdi-auth-open"); return () => el.classList.remove("howdi-auth-open"); }, []);
@@ -147,16 +154,25 @@ export default function HowdiAuthV2({
     let saved = "";
     try { saved = sessionStorage.getItem("howdiSignupToken") || ""; } catch { }
     if (!saved || authMode !== "signup") return undefined;
-    fetch(`${apiBase}/api/auth/signup/status`, { headers: { "x-signup-token": saved } })
-      .then((r) => r.json().catch(() => ({})).then((d) => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => {
-        if (!ok || d.stage === "expired" || d.stage === "completed") { try { sessionStorage.removeItem("howdiSignupToken"); } catch { } return; }
-        setSignupToken(saved); setSignupMode(true);
-        if (d.stage === "verified") go("newpass");
-        else { setDigits(Array(DEFAULT_CODE_LENGTH).fill("")); setResendIn(0); go("code"); }
-      })
-      .catch(() => { });
+    resumeToken.current = saved;
+    statusLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/status`, { method: "GET", headers: { "x-signup-token": saved } }, signal));
   }, [authMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The result is handled here, so a first run and a Try again end the same way.
+  useEffect(() => {
+    if (statusLife.phase !== "done" && statusLife.phase !== "failed") return;
+    const res = statusLife.result; const saved = resumeToken.current;
+    if (!res || !saved) return;
+    const clear = () => { resumeToken.current = ""; try { sessionStorage.removeItem("howdiSignupToken"); } catch { } };
+    // A 4xx means the pending signup is gone or invalid: forget it quietly. A network or server failure keeps it, and the status line offers Try again.
+    if (!res.ok && res.status >= 400 && res.status < 500) { clear(); return; }
+    if (!res.ok) return;
+    const d = res.json || {};
+    if (d.stage === "expired" || d.stage === "completed") { clear(); return; }
+    resumeToken.current = "";
+    setSignupToken(saved); setSignupMode(true);
+    if (d.stage === "verified") go("newpass");
+    else { setDigits(Array(DEFAULT_CODE_LENGTH).fill("")); setResendIn(0); go("code"); }
+  }, [statusLife.phase, statusLife.result]); // eslint-disable-line react-hooks/exhaustive-deps
   const rules = [[np1.length >= 8, "8 or more characters"], [/[a-z]/i.test(np1) && /\d/.test(np1), "A letter and a number"], [np1 && np1 === np2, "Both passwords match"]];
   // passwordless = "Skip for now": the account is created with NO password (password_enabled = false, hash NULL).
   // Nothing is generated. Authentication stays OTP/session; a password can be added later from Account > Security.
@@ -184,6 +200,7 @@ export default function HowdiAuthV2({
   const Back = ({ to }) => <button type="button" className="hv2-back" aria-label="Back" onClick={() => (to ? go(to) : onClose?.())}><Svg d={I.back} /></button>;
   // One message line for the whole auth journey: the shared lifecycle status when a write fails or is loading, else the local notice.
   const Note = () => (flowView.state ? <LifecycleStatus state={flowView.state} text={flowView.text} method="POST" variant="inline" onRetry={() => flowLife.retry()} /> : shown ? <p className="hv2-note" role="alert">{shown}</p> : null);
+  const ResumeStatus = () => (statusView.state && authMode === "signup" ? <LifecycleStatus state={statusView.state} text={statusView.text} method="GET" variant="inline" onRetry={() => statusLife.retry()} /> : null);
   const Footer = ({ q, a, to }) => <div className="hv2-foot">{q} <button type="button" className="hv2-link" onClick={() => go(to)}>{a}</button></div>;
   const Legal = () => <p className="hv2-legal">By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
 
@@ -291,8 +308,8 @@ export default function HowdiAuthV2({
   );
 
   return (
-    <div ref={rootRef} className="hv2-root" role="dialog" aria-modal="true" aria-label="Log in or join HOWDI" data-howdi-auth data-stage={stage}>
-      <aside className="hv2-brand" aria-hidden="true">
+    <div ref={(n) => { rootRef.current = n; trapRef.current = n; }} className="hv2-root" role="dialog" aria-modal="true" aria-label="Log in or join HOWDI" data-howdi-auth data-stage={stage}>
+      <div className="hv2-brand" aria-hidden="true">
         <div className="hv2-logo light"><HowdiRibbonMark size={52} /></div>
         <h2>One identity. Many opportunities.</h2>
         <p>Connect, discover, earn, learn and move — all with one HOWDI account.</p>
@@ -301,10 +318,11 @@ export default function HowdiAuthV2({
           <li><span><Svg d={I.search} size={18} /></span>Discover products and services</li>
           <li><span><Svg d={I.spark} size={18} /></span>Earn, learn and move</li>
         </ul>
-      </aside>
-      <main className="hv2-main">
+      </div>
+      <div className="hv2-main">
+        <ResumeStatus />
         {body}
-      </main>
+      </div>
     </div>
   );
 }

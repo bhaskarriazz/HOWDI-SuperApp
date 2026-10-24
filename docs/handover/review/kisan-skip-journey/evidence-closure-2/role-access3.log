@@ -1,0 +1,18 @@
+PASS | A1 radiogroup has an accessible name
+PASS | A2 all six options expose role=radio with a name | Personal | Business / Seller | Worker | Teacher / Student | Kisan / Farmer | OrganisationTemporarily unavailable
+PASS | A3 nothing selected at start (aria-checked=false on all)
+PASS | A4 keyboard: Tab reaches a role option
+PASS | A5 keyboard: Enter selects the focused option (exactly one checked) | focused=Personal; checked=Personal
+PASS | A6 visible keyboard focus: focused option has a non-none outline | {"style":"dashed","width":"2px","focusVisible":true}
+PASS | A7 Organisation is exposed as disabled to assistive tech
+PASS | A8 selected option has a visible tick in addition to colour
+PASS | A9 failed save is announced (role=alert) as unconfirmed and the selection is kept | We couldn't confirm this. Check before trying again.Try again
+PASS | C light 390px captured; no horizontal overflow
+PASS | C light 768px captured; no horizontal overflow
+PASS | C light 1280px captured; no horizontal overflow
+PASS | C light 1440px captured; no horizontal overflow
+PASS | C dark 390px captured; no horizontal overflow
+PASS | C dark 768px captured; no horizontal overflow
+PASS | C dark 1280px captured; no horizontal overflow
+PASS | C dark 1440px captured; no horizontal overflow
+SUMMARY 17 pass, 0 fail

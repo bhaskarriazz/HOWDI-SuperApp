@@ -117,11 +117,11 @@ export function ZPage({ title, kicker, sub, onBack, rootBack: rootBackProp, righ
   const autoBack = useRootBack(); const rootBack = rootBackProp === false ? undefined : rootBackProp || autoBack;
   return (
     <div className={`zk zk-page${dark ? " zk-dark" : ""} ${className}`} style={{ top }} role="region" aria-label={title}>
-      <main className="zk-in">
+      <div className="zk-in">
         {!bare && (onBack ? <div className="zk-head"><div className="l"><button className="zk-ib" aria-label="Back" onClick={onBack}>{ZI.back}</button><div className="t"><h1>{title}</h1>{sub && <small>{sub}</small>}</div></div>{right && <div className="r">{right}</div>}</div>
           : <div className="zk-root-head">{rootBack && <button className="zk-ib zk-rootback" aria-label="Back" onClick={rootBack}>{ZI.back}</button>}<div>{kicker && <span className="zk-kick">{kicker}</span>}<h1>{title}</h1>{sub && <small>{sub}</small>}</div>{right && <div className="r">{right}</div>}</div>)}
         {children}
-      </main>
+      </div>
       {foot}
     </div>
   );
@@ -160,7 +160,7 @@ export const ZStat = ({ label, value, className }) => <div className={cx("zk-sta
 export const ZMoney = ({ children, className }) => <b className={cx("zk-money", className)}>{children}</b>;
 export const ZHero = ({ kick, title, children, action, onAction, sub, className }) => <div className={cx("zk-hero", className)}>{kick && <small className="k">{kick}</small>}{title && <h2>{title}</h2>}{children}{(sub || action) && <div className="f">{sub && <small>{sub}</small>}{action && <button type="button" onClick={onAction}>{action}</button>}</div>}</div>;
 export const ZTeal = ({ kick, value, sub, onClick, className }) => <button type="button" className={cx("zk-teal", className)} onClick={onClick}>{kick && <small>{kick}</small>}<b>{value}</b>{sub && <span>{sub}</span>}{onClick && ZI.chev}</button>;
-export function ZProgress({ pct = 0, className }) { return <div className={cx("zk-prog", className)} role="progressbar" aria-valuenow={pct}><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>; }
+export function ZProgress({ pct = 0, className, label }) { const v = Math.max(0, Math.min(100, Math.round(pct))); return <div className={cx("zk-prog", className)} role="progressbar" aria-label={label || "Progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v}><i style={{ width: `${v}%` }} /></div>; }
 // ZSteps: default render unchanged (M09/W09 proofs). Opt-in `check` adds ✓ before done labels; `tone` picks which label is accented,
 // matching the two approved variants: "done-accent" (BZ01 proof: done = cobalt ✓, current = bold ink) and "current-accent" (G09 proof: done = ink ✓, current = cobalt).
 export function ZSteps({ steps, current = 0, check = false, tone }) { return <div className={cx("zk-steps", check && "chk", tone && `t-${tone}`)}>{steps.map((s, i) => <div key={s} className={cx(i < current && "done", i === current && "cur")} aria-current={i === current ? "step" : undefined}><i />{check && i < current ? <span className="lbl"><b className="ck" aria-hidden="true">{ZI.check}</b>{s}</span> : s}</div>)}</div>; }

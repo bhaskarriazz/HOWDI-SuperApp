@@ -80,7 +80,8 @@ async function reachRoleStep(p, phone, handle) {
     await alert.waitFor({ timeout: 8000 }).catch(() => {});
     const alertText = (await alert.count()) ? (await alert.first().textContent()) : '';
     const kept = await p.evaluate(() => [...document.querySelectorAll('[role="radio"]')].some((e) => e.getAttribute('aria-checked') === 'true'));
-    rec('A9 failed save is announced (role=alert) and the selection is kept', /Couldn't save your choice/.test(alertText) && kept, alertText.slice(0, 80));
+    // Shared lifecycle: a server error after the request was sent is an unknown result, so it is announced as "could not confirm" (never as a failure), with no automatic replay.
+    rec('A9 failed save is announced (role=alert) as unconfirmed and the selection is kept', /We couldn't confirm this/.test(alertText) && kept, alertText.slice(0, 80));
     await p.unroute('**/api/onboarding/persona');
     await ctx.close();
   }

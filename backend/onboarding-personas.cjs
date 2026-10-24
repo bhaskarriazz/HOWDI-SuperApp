@@ -6,7 +6,8 @@
 // and only capabilities that need no verification (CUSTOMER at account creation, LEARNER for students).
 'use strict';
 
-const PERSONAS = ['PERSONAL', 'SELLER', 'WORKER', 'TEACHER', 'STUDENT', 'KISAN', 'ORGANISATION'];
+// Base list; identity-core.cjs widens it (GUARDIAN, CREATOR, RIDER, EMPLOYEE) on the same table and the same rules shape.
+const PERSONAS = ['PERSONAL', 'SELLER', 'WORKER', 'TEACHER', 'STUDENT', 'KISAN', 'ORGANISATION', 'GUARDIAN', 'CREATOR', 'RIDER', 'EMPLOYEE'];
 
 // status: ACTIVE (no verification needed) | PENDING_VERIFICATION (application awaiting checks) |
 //         PROFILE_CREATED (domain profile, no protected capability) | DRAFT (organisation registration not built yet)
@@ -18,6 +19,10 @@ const RULES = {
   TEACHER:      { status: 'PENDING_VERIFICATION', grants: null },
   KISAN:        { status: 'PROFILE_CREATED',       grants: null },
   ORGANISATION: { status: 'DRAFT',                grants: null },
+  GUARDIAN:     { status: 'PROFILE_CREATED',       grants: null }, // capability comes from an approved guardian relationship, never the persona
+  CREATOR:      { status: 'PROFILE_CREATED',       grants: null }, // CREATOR is activated through Role Center (instant, no verification)
+  RIDER:        { status: 'PENDING_VERIFICATION', grants: null }, // driver + vehicle verification (rides application)
+  EMPLOYEE:     { status: 'PROFILE_CREATED',       grants: null }, // an organisation membership, never a global role
 };
 
 async function ensureSchema(pool) {
@@ -39,7 +44,7 @@ async function ensureSchema(pool) {
     CREATE TABLE IF NOT EXISTS user_personas (
       id BIGSERIAL PRIMARY KEY,
       user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      persona VARCHAR(30) NOT NULL CHECK (persona IN ('PERSONAL','SELLER','WORKER','TEACHER','STUDENT','KISAN','ORGANISATION')),
+      persona VARCHAR(30) NOT NULL CHECK (persona IN ('PERSONAL','SELLER','WORKER','TEACHER','STUDENT','KISAN','ORGANISATION','GUARDIAN','CREATOR','RIDER','EMPLOYEE')),
       status VARCHAR(30) NOT NULL CHECK (status IN ('ACTIVE','PENDING_VERIFICATION','PROFILE_CREATED','DRAFT')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

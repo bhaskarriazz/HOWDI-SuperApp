@@ -5,7 +5,18 @@ const { OrgError, isId } = require('./org-db.cjs');
 const { appendAudit, verifyChain } = require('./org-audit.cjs');
 const V = require('./org-verification.cjs'); // organisation verification (0029)
 
+// Organisation kinds come from the catalogue howdi_org.howdi_org_kinds (migration 0030): one kernel for every organisation type.
+// Before 0030 is applied the kernel keeps the original five. The set is refreshed from the database by refreshKinds(pool).
 const KINDS = new Set(['store', 'school', 'college', 'startup', 'other']);
+let KIND_ROWS = new Map(); // kind -> { family, label, unit_label, regulated }
+async function refreshKinds(q) {
+  try {
+    const rows = (await q.query(`SELECT kind, family, template_kind, label, unit_label, regulated FROM howdi_org.howdi_org_kinds ORDER BY sort_order`)).rows;
+    if (rows.length) { KINDS.clear(); KIND_ROWS = new Map(); for (const r of rows) { KINDS.add(r.kind); KIND_ROWS.set(r.kind, r); } }
+  } catch { /* catalogue not migrated yet: original five stay */ }
+  return KINDS;
+}
+const kindInfo = (kind) => KIND_ROWS.get(kind) || null;
 // Slice 0 activated stores only. A kind stays refused — no new application, no move into approval or beyond — unless it is named in
 // HOWDI_ORG_ACTIVE_KINDS, so every deployment is store-only until someone switches a kind on deliberately
 // (for the School OS pilot: HOWDI_ORG_ACTIVE_KINDS=school). Read per call, never cached, so a test or a deployment can set it.
@@ -258,8 +269,11 @@ async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }
                    WHERE id = $1`, [m.id, to, to === 'ended']);
     await appendAudit(q, { tenantId: ctx.tenantId, actorKind: 'member', actorUserId: ctx.userId, action: 'membership.status_changed',
       subjectType: 'membership', subjectRef: `${role}`, detail: { from: m.status, to, subject_user_id: String(userId) } });
+    // Offboarding (founder batch, step 30): ending a membership closes the employee record when no role remains, revokes open
+    // invitations here, and records it. The global identity is untouched; every later request re-checks membership (resolveSpace).
+    if (to === 'ended') await require('./org-people.cjs').offboard(q, ctx, userId, { role });
     return { role, status: to };
-  });
+  }).then(async (out) => { if (to === 'ended' || to === 'suspended') await require('./org-people.cjs').clearContextFor(db, userId, ctx.tenantId); return out; });
 }
 
 // ---------- HOWDI Admin: lifecycle transitions (Admin API v1) ----------
@@ -377,6 +391,7 @@ async function listAudit(db, ctx, { before, limit } = {}) {
 }
 
 module.exports = {
+  refreshKinds, kindInfo, KIND_ROWS: () => KIND_ROWS,
   applyForOrganisation, myApplications, availableKinds, MAX_OPEN_APPLICATIONS,
   KINDS, ACTIVE_KINDS, activeKinds, ACTIVATION_STATUSES, REASON_CODES, isReasonCodeFor, TRANSITIONS, REVIEWER_TARGETS, MEMBERSHIP_TRANSITIONS, CODE_RE, canTransition,
   createTenantApplication, listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembership, setMembershipStatus, transitionTenant,

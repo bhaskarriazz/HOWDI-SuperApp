@@ -70,6 +70,7 @@
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
+    const identityCore = require("./identity-core.cjs"); // one identity view, persona catalogue, duplicate-identity link requests (no merge)
     const kisanProfile = require("./kisan-profile.cjs"); // Kisan persona domain profile (own row only; no authorisation)
     const passwordAdd = require("./password-add.cjs"); // add a password to a passwordless account (session + code); shared by all accounts
     const passwordReset = require("./password-reset.cjs"); // forgot password (reset an existing password with a code)
@@ -2421,6 +2422,7 @@
         await signupFlow.ensureSignupSchema(pool);
         await onboardingPersonas.ensureSchema(pool);
         await kisanProfile.ensureSchema(pool);
+        await identityCore.ensureSchema(pool);
         await accountLifecycle.ensureSchema(pool); // deactivation / deletion audit events
 
         await pool.query(`
@@ -21725,7 +21727,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       issue: async (userId) => { const phone = await orgPhoneOf(userId); if (!phone) return { ok: false }; const code = await sr04.issueOtp(pool, phone, "org_contact"); if (!code) return { ok: false }; otpDelivery.deliver({ phone, code }); return { ok: true, codeLength: sr04.OTP.CODE_LENGTH }; },
       verify: async (userId, code) => { const phone = await orgPhoneOf(userId); if (!phone || !sr04.isWellFormedCode(code)) return false; const r = await sr04.verifyOtp(pool, phone, code, { purpose: "org_contact" }); return r.ok ? true : (r.reason === "cooldown" || r.reason === "reauth" ? { status: 429 } : false); },
     };
-    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ contact: orgContact, pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
+    // People foundation deps (shared identity): find an existing HOWDI identity by handle / phone / e-mail (never create one),
+    // the signed-in account's own verified contacts (for invitation claims), one-time invitation codes through the OTP delivery
+    // channel (test-file in tests; never returned by the API), and in-app notification.
+    const orgFindUser = async ({ handle, phone, email }) => {
+      if (handle) return orgFindUser.byHandle ? orgFindUser.byHandle(String(handle).replace(/^@/, "")) : null;
+      if (phone) return (await pool.query(`SELECT id FROM users WHERE phone = $1 AND is_active = TRUE LIMIT 1`, [String(phone)])).rows[0]?.id ?? null;
+      if (email) return (await pool.query(`SELECT id FROM users WHERE lower(email) = lower($1) AND is_active = TRUE LIMIT 1`, [String(email)])).rows[0]?.id ?? null;
+      return null;
+    };
+    const orgMyContacts = async (userId) => { const r = (await pool.query(`SELECT phone, email FROM users WHERE id = $1`, [userId])).rows[0] || {}; return { phone: r.phone || null, email: r.email ? String(r.email).toLowerCase() : null }; };
+    const orgDeliverInvite = async ({ userId, contactKind, contactValue, code, invitation }) => {
+      let phone = contactKind === "phone" ? contactValue : null;
+      if (!phone && userId) phone = (await pool.query(`SELECT phone FROM users WHERE id = $1`, [userId])).rows[0]?.phone || null;
+      if (phone) otpDelivery.deliver({ phone, code, purpose: "org_invite", ref: invitation });
+      // e-mail-only invitations: delivery channel not configured yet (recorded, not sent); the organisation sees the invitation as pending.
+    };
+    const orgNotifyUser = async (userId, n) => require("./org/org-notify.cjs").emit([{ userId, kind: n.kind, title: n.title, body: n.body || "Open your invitations to accept or decline.", route: n.route }]).catch(() => {});
+    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ contact: orgContact, pool: orgPool, viewer: orgViewer, findUser: orgFindUser, myContacts: orgMyContacts, deliver: orgDeliverInvite, notifyUser: orgNotifyUser, exposeHandleLookup: (fn) => { orgFindUser.byHandle = fn; }, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
     // Organisation review: staff sessions only. The reviewer's name in decisions is the server-derived staff label. Roles come from
     // explicit platform grants checked on every request (mapping accepted by the founder 24 Oct 2026; capabilities, not job titles):
     // verification.review -> org_reviewer; verification.review + org.admin -> org_supervisor; audit.read -> org_auditor. Test identities (devAdminRoles) still work only in NODE_ENV=test|development.
@@ -33074,6 +33093,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if (await accountLifecycle.handle(req, res, pathname, {
         pool, sendJSON, getBody, requireSelf: k5eRequireSelf, sr04, otpDelivery, createUserSession, getOrgPool: () => orgPool,
       })) return;
+    }
+
+    // Shared identity foundation (one identity, many personas): /api/me/identity*
+    if (pathname.startsWith("/api/me/identity")) {
+      if (await identityCore.handle(req, res, pathname, { pool, sendJSON, getBody, requireSelf: k5eRequireSelf, orgPool })) return;
     }
 
     // Kisan persona profile (own row only)

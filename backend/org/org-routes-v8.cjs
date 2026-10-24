@@ -39,6 +39,7 @@ const EVT = require('./org-events.cjs');
 const COM = require('./org-community.cjs');
 const OPS = require('./org-ops.cjs');
 // Generic module table (CRM, grocery): GET arrays come back as { rows }, anything else as { item }; every `*_user_id` is turned into a `*_handle`.
+const PEOPLE = require('./org-people.cjs');
 const MODS = {
   '/crm/': { mod: CRM, get: { leads: 'listLeads', lead: 'leadDetail', followups: 'listFollowups', customers: 'listCustomers', quotes: 'listQuotes', quote: 'quoteDetail', orders: 'listOrders', report: 'report' },
     post: { leads: 'createLead', 'leads/import': 'importLeads', 'leads/assign': 'assignLead', 'leads/stage': 'moveStage', 'leads/activity': 'logActivity', 'leads/convert': 'convertLead', followups: 'scheduleFollowup', 'followups/close': 'closeFollowup',
@@ -53,12 +54,24 @@ const MODS = {
   '/events/': { mod: EVT, get: EVT.GET, post: EVT.POST },
   '/community/': { mod: COM, get: COM.GET, post: COM.POST },
   '/ops/': { mod: OPS, get: OPS.GET, post: OPS.POST },
+  // People foundation (steps E–I): invitations, employees, bulk imports. Bound to deps in createOrgV8 (peopleMod).
+  '/people/': { mod: null, get: { invitations: 'listInvitations', employees: 'listEmployees', import: 'importStatus' },
+    post: { invitations: 'createInvitation', 'invitations/revoke': 'revokeInvitation', employees: 'addEmployee', 'employees/update': 'updateEmployee', imports: 'createImport', 'imports/validate': 'validateImport', 'imports/apply': 'applyImport' } },
 };
 
 function createOrgV8(deps) {
   const { pool, viewer, resolveHandles, resolveHandle } = deps;
+  // People module deps: identity lookups (handle / phone / e-mail -> user id) and the signed-in account's own contacts are supplied by
+  // the server (deps.findUser, deps.myContacts); invitation codes go out through deps.deliver (never in a response).
+  if (deps.exposeHandleLookup && resolveHandle) deps.exposeHandleLookup(resolveHandle); // the server's findUser reuses this module's @handle lookup
+  const peopleDeps = { findUser: deps.findUser || (async ({ handle }) => (handle && resolveHandle ? resolveHandle(String(handle).replace(/^@/, '')) : null)), myContacts: deps.myContacts || (async () => ({})), deliver: deps.deliver || null, notify: deps.notifyUser || null };
+  const peopleMod = { listInvitations: (db, ctx, i) => PEOPLE.listInvitations(db, ctx, i.status), listEmployees: (db, ctx) => PEOPLE.listEmployees(db, ctx), importStatus: (db, ctx, i) => PEOPLE.importStatus(db, ctx, i),
+    createInvitation: (db, ctx, i) => PEOPLE.createInvitation(db, ctx, peopleDeps, i), revokeInvitation: (db, ctx, i) => PEOPLE.revokeInvitation(db, ctx, i), addEmployee: (db, ctx, i) => PEOPLE.addEmployee(db, ctx, peopleDeps, i),
+    updateEmployee: (db, ctx, i) => PEOPLE.updateEmployee(db, ctx, peopleDeps, i), createImport: (db, ctx, i) => PEOPLE.createImport(db, ctx, i), validateImport: (db, ctx, i) => PEOPLE.validateImport(db, ctx, peopleDeps, i), applyImport: (db, ctx, i) => PEOPLE.applyImport(db, ctx, peopleDeps, i) };
+  MODS['/people/'].mod = peopleMod;
   const db = deps.db || createOrgDb(pool);
   const ready = deps.ready || createReadiness(pool);
+  let kindsLoaded = false;
 
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
@@ -66,6 +79,12 @@ function createOrgV8(deps) {
     try {
       const r = await ready();
       if (!r.ok) { fail(res, 503, 'ORG_NOT_READY', 'Organisation features are not available yet.'); return true; }
+      if (!kindsLoaded) { await T.refreshKinds(pool); kindsLoaded = true; }
+      // The organisation-kind catalogue (public reference data; what can be applied for right now is in `available`).
+      if (req.method === 'GET' && p === '/api/v8/org/kinds') {
+        const rows = [...T.KINDS].map((k) => ({ kind: k, ...(T.kindInfo(k) || { label: k, unit_label: 'Branch', family: 'other', regulated: false }), available: T.ACTIVE_KINDS.has(k) }));
+        return ok(res, { kinds: rows.map(({ template_kind, ...x }) => x) }), true;
+      }
       const hrPath = p.slice('/api/v8/org'.length);
       const hrGet = { '/branches': 1, '/departments': 1, '/employees': 1, '/employment': 1, '/leave': 1, '/leave/review': 1, '/attendance': 1, '/attendance/day': 1 };
       const hrPost = { '/branches': 1, '/branches/close': 1, '/departments': 1, '/employees': 1, '/leave': 1, '/leave/cancel': 1, '/leave/decide': 1, '/attendance/punch': 1 };
@@ -86,7 +105,8 @@ function createOrgV8(deps) {
       const guestFn = GUESTFN[req.method + ' ' + p];
       const EVTFN = { 'GET /api/v8/org/events/mine': 'mine', 'GET /api/v8/org/events/lookup': 'lookup', 'POST /api/v8/org/events/join': 'registerByCode', 'POST /api/v8/org/events/leave': 'cancelByCode', 'POST /api/v8/org/events/respond': 'respondInvite' };
       const evtFn = EVTFN[req.method + ' ' + p];
-      const USERFN = { 'GET /api/v8/org/applications': 'myApplications', 'POST /api/v8/org/applications': 'apply', 'POST /api/v8/org/applications/contact-code': 'contactCode', 'POST /api/v8/org/applications/evidence': 'evidence', 'POST /api/v8/org/applications/resubmit': 'resubmit', 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
+      const USERFN = { 'GET /api/v8/org/contexts': 'contexts', 'POST /api/v8/org/contexts': 'setContext', 'GET /api/v8/org/invites': 'myInvites', 'POST /api/v8/org/invites/respond': 'respondInvite',
+        'GET /api/v8/org/applications': 'myApplications', 'POST /api/v8/org/applications': 'apply', 'POST /api/v8/org/applications/contact-code': 'contactCode', 'POST /api/v8/org/applications/evidence': 'evidence', 'POST /api/v8/org/applications/resubmit': 'resubmit', 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
       const userFn = USERFN[req.method + ' ' + p];
       const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
       if (req.method !== 'GET' && !isWrite && !isHr && !userFn && !shopFn && !guestFn && !evtFn) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
@@ -114,7 +134,11 @@ function createOrgV8(deps) {
       if (userFn) {
         const input = req.method === 'GET' ? {} : await readJson(req, userFn === 'evidence' ? 6 * 1024 * 1024 : undefined);
         // Organisation registration: the signed-in person applies for themselves; the body never names the applicant.
-        if (userFn === 'myApplications') return ok(res, { applications: await T.myApplications(db, userId), kinds: T.availableKinds(), max_open: T.MAX_OPEN_APPLICATIONS }), true;
+        if (userFn === 'contexts') return ok(res, await PEOPLE.listContexts(db, userId)), true;
+        if (userFn === 'setContext') return ok(res, await PEOPLE.setContext(db, userId, { organisation: input.organisation || null, branch: input.branch || null })), true;
+        if (userFn === 'myInvites') return ok(res, { invitations: await PEOPLE.myInvitations(db, userId) }), true;
+        if (userFn === 'respondInvite') return ok(res, await PEOPLE.respondInvitation(db, userId, peopleDeps, { invitation: input.invitation, code: input.code, accept: input.accept !== false })), true;
+        if (userFn === 'myApplications') return ok(res, { applications: await T.myApplications(db, userId), kinds: T.availableKinds(), catalogue: [...T.KINDS].map((k) => ({ kind: k, label: (T.kindInfo(k) || {}).label || k, available: T.ACTIVE_KINDS.has(k) })), max_open: T.MAX_OPEN_APPLICATIONS }), true;
         // Representative contact: a fresh code to the applicant's own phone (wired by the server; refused when unavailable).
         const contactOk = async () => {
           if (!deps.contact) throw new OrgError(503, 'CONTACT_VERIFICATION_UNAVAILABLE', 'Phone verification is not available right now.');
@@ -151,7 +175,7 @@ function createOrgV8(deps) {
       }
 
       if (isHr) {
-        const space = req.headers['x-howdi-space'];
+        const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
         const ctx = await resolveSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
@@ -229,7 +253,7 @@ function createOrgV8(deps) {
       }
 
       if (isWrite) {
-        const space = req.headers['x-howdi-space'];
+        const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
         const ctx = await resolveSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
@@ -252,7 +276,7 @@ function createOrgV8(deps) {
       }
 
       if (p === '/api/v8/org/members') {
-        const space = req.headers['x-howdi-space'];
+        const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
         const ctx = await resolveSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
@@ -266,7 +290,7 @@ function createOrgV8(deps) {
       }
 
       if (p === '/api/v8/org/roles' || p === '/api/v8/org/audit') {
-        const space = req.headers['x-howdi-space'];
+        const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
         const ctx = await resolveSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }

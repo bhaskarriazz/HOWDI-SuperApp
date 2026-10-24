@@ -148,7 +148,13 @@ async function startHarness(pool, { ready } = {}) {
   const resolveHandle = async (h) => { for (const [id, v] of HANDLES) if (v.toLowerCase() === `@${h}`.toLowerCase()) return id; return null; };
   // Representative phone verification double: the code 2468 is "right", anything else is wrong; issuing always succeeds.
   const contact = { issue: async () => ({ ok: true, codeLength: 4 }), verify: async (_uid, code) => code === '2468' };
-  const member = createOrgV8({ pool, viewer, resolveHandles, resolveHandle, ready: orgReady, contact });
+  // People foundation doubles: phone / e-mail directory of the fictional people, their own contacts, and captured invitation codes.
+  const CONTACTS = new Map(Object.entries({ [U.lakshmi]: { phone: '9000001001', email: 'lakshmi@example.test' }, [U.cora]: { phone: '9000004001', email: 'cora@example.test' }, [U.outsider]: { phone: '9000009001', email: 'outsider@example.test' }, [U.arjun]: { phone: '9000002001', email: null } }));
+  const delivered = [];
+  const findUser = async ({ handle, phone, email }) => { if (handle) return resolveHandle(String(handle).replace(/^@/, '')); for (const [id, c] of CONTACTS) { if (phone && c.phone === phone) return id; if (email && c.email === email) return id; } return null; };
+  const myContacts = async (uid) => CONTACTS.get(String(uid)) || {};
+  const deliver = async (d) => { delivered.push(d); };
+  const member = createOrgV8({ pool, viewer, resolveHandles, resolveHandle, ready: orgReady, contact, findUser, myContacts, deliver });
   const admin = createOrgAdminApiV1({ pool, getAdminSession: async (req) => { const s = await getAdminSession(req); if (s) rolesByReq.set(s, String(req.headers['x-test-admin-roles'] || '').split(',').filter((r) => ROLES.includes(r))); return s; },
     adminRoles: (s) => rolesByReq.get(s) || adminRoles(s), resolveHandles, ready: orgReady,
     reviewerIdentity: async (s) => { if (!s || s.linkStatus === 'unavailable') throw new Error('UNAVAILABLE'); return { status: s.linkStatus, userIds: s.links }; } });
@@ -170,7 +176,7 @@ async function startHarness(pool, { ready } = {}) {
     responses.push({ path, status: r.status, json });
     return { status: r.status, json, text, headers: Object.fromEntries(r.headers.entries()) };
   }
-  return { call, responses, close: () => new Promise((r) => server.close(r)) };
+  return { call, responses, delivered, CONTACTS, close: () => new Promise((r) => server.close(r)) };
 }
 
 const asMember = (userId, extra = {}) => ({ 'x-test-session': String(userId), ...extra });

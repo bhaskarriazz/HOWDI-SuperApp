@@ -37,6 +37,40 @@ async function ensureSchema(pool) {
     obligations JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE INDEX IF NOT EXISTS account_lifecycle_events_user_idx ON account_lifecycle_events (user_id, created_at DESC)`);
+  // Retention policy framework. One row per record class. Periods and legal bases are NOT invented here: every class starts
+  // unapproved with no period. A class becomes "approved" only with a legal basis, a period, who approved it and when
+  // (set through a reviewed change after legal approval). Final deletion stays blocked while any class is unapproved.
+  await pool.query(`CREATE TABLE IF NOT EXISTS retention_policies (
+    record_class VARCHAR(40) PRIMARY KEY CHECK (record_class ~ '^[a-z_]{3,40}$'),
+    description TEXT NOT NULL,
+    legal_basis TEXT,
+    retention_period_days INT CHECK (retention_period_days IS NULL OR retention_period_days > 0),
+    status VARCHAR(12) NOT NULL DEFAULT 'unapproved' CHECK (status IN ('unapproved','approved')),
+    approved_by VARCHAR(80), approved_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (status <> 'approved' OR (legal_basis IS NOT NULL AND char_length(btrim(legal_basis)) > 0 AND retention_period_days IS NOT NULL AND approved_by IS NOT NULL AND approved_at IS NOT NULL)))`);
+  for (const [cls, desc] of RETENTION_CLASSES) {
+    await pool.query(`INSERT INTO retention_policies (record_class, description) VALUES ($1, $2) ON CONFLICT (record_class) DO NOTHING`, [cls, desc]);
+  }
+}
+
+const RETENTION_CLASSES = [
+  ['account_profile', 'Name, phone, email, handle and profile details'],
+  ['security_logs', 'Sign-in, session and security events'],
+  ['financial_ledger', 'HPay wallet, ledger, payouts and refunds'],
+  ['tax_invoices', 'Invoices and tax records for orders and payments'],
+  ['orders', 'Shop and Work orders, bookings and their history'],
+  ['disputes', 'Disputes, chargebacks and their evidence'],
+  ['messages', 'Messages and shared media'],
+  ['kyc_documents', 'Identity and verification documents'],
+  ['organisation_records', 'Organisation applications, evidence and memberships'],
+  ['audit_trails', 'Tamper-evident audit records'],
+];
+
+async function retentionReadiness(pool) {
+  const rows = (await pool.query(`SELECT record_class, status FROM retention_policies ORDER BY record_class`)).rows;
+  const unapproved = rows.filter((r) => r.status !== 'approved').map((r) => r.record_class);
+  return { classes: rows.length, approved: rows.length - unapproved.length, unapproved };
 }
 
 // What would block a final deletion. Each check reports open items; a check that cannot run is reported as unconfirmed.
@@ -74,7 +108,11 @@ async function obligations(pool, user, getOrgPool) {
       return last;
     });
   }
-  return { items, unconfirmed, final_deletion_blocked: items.length > 0 || unconfirmed.length > 0 };
+  let retention;
+  try { retention = await retentionReadiness(pool); } catch { unconfirmed.push('retention_policy'); retention = null; }
+  const retentionBlocked = !retention || retention.unapproved.length > 0 || retention.classes === 0;
+  // Final deletion is also blocked until every retention class is approved (no irreversible deletion before legal approval).
+  return { items, unconfirmed, retention, final_deletion_blocked: items.length > 0 || unconfirmed.length > 0 || retentionBlocked };
 }
 
 async function handle(req, res, pathname, deps) {
@@ -190,4 +228,4 @@ async function handle(req, res, pathname, deps) {
   });
 }
 
-module.exports = { handle, ensureSchema, obligations, WINDOW_DAYS, CLOSE, REACTIVATE };
+module.exports = { handle, ensureSchema, obligations, retentionReadiness, RETENTION_CLASSES, WINDOW_DAYS, CLOSE, REACTIVATE };

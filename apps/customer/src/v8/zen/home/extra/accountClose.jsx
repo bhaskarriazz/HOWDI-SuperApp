@@ -77,6 +77,7 @@ export function AccountCloseSheet({ ctx, mode, onClose }) {
           {deleting && infoKey && <LifecycleStatus state={infoKey} variant="inline" method="GET" onRetry={info.retry} />}
           {deleting && ob && ob.items.map((i) => <ZNote key={i.kind} icon={ZI.info}><span>{OBLIGATION_TEXT[i.kind] || "Something on your account is still open; final deletion waits until it is resolved."}</span></ZNote>)}
           {deleting && ob && ob.unconfirmed.length > 0 && <ZNote icon={ZI.info}><span>We couldn't check everything on your account right now. Final deletion stays on hold until it is checked.</span></ZNote>}
+          {deleting && ob && ob.retention && ob.retention.unapproved.length > 0 && <ZNote icon={ZI.info}><span>Final deletion happens only after HOWDI's record-keeping rules are approved. Until then your request stays open, your account can't be used, and you can cancel it within 30 days.</span></ZNote>}
           {!sent ? <ZBtn onClick={sendCode} disabled={busy}>{codeLife.phase === "loading" ? "Sending…" : "Send a code to my phone"}</ZBtn> : <>
             <ZField label={`Code (${CODE_LEN} digits)`}><ZInput inputMode="numeric" autoComplete="one-time-code" maxLength={CODE_LEN} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, CODE_LEN))} /></ZField>
             <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>

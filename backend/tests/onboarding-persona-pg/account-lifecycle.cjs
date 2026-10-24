@@ -85,6 +85,7 @@ const wrong = (c) => c.split('').map((d) => (Number(d) + 1) % 10).join('');
   const p4 = rnd('86'); const b4 = await signup(p4, 'Lifecycle Four'); const t4 = b4.data.token;
   const lif = await call('GET', '/api/account/lifecycle', null, t4);
   ok('X1 the account sees what would block a final deletion before deleting', lif.status === 200 && lif.data.deletion && Array.isArray(lif.data.deletion.items), JSON.stringify(lif.data.deletion || {}).slice(0, 120));
+  ok('X1b final deletion stays blocked while retention classes are unapproved (no periods invented)', lif.data.deletion.final_deletion_blocked === true && lif.data.deletion.retention && lif.data.deletion.retention.unapproved.length === lif.data.deletion.retention.classes && lif.data.deletion.retention.classes >= 10, JSON.stringify(lif.data.deletion.retention || {}));
   const c4 = await closeCode(p4, t4);
   ok('X2 deletion needs an explicit confirmation (400)', (await call('POST', '/api/account/delete', { code: c4 }, t4)).status === 400 && (await status(p4)) === 'ACTIVE');
   const del = await call('POST', '/api/account/delete', { code: c4, confirm: 'DELETE' }, t4);

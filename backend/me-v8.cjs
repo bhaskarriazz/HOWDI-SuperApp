@@ -4,7 +4,7 @@
 // size profile (height / width / length / chest / hands / waist; shared with a seller only when the buyer chooses at checkout),
 // HOWDI Rewards (10 points per ₹1,000 on delivered Shop orders, valid 1 year, 1 point = ₹1 redeemed into HPay; each seller
 // chooses who funds the points: HOWDI or the seller), and the HOWDI Admin queue for reported reviews.
-//   GET|PATCH /api/v8/me/profile · GET|POST|DELETE /api/v8/me/deletion · GET /api/v8/me/export
+//   GET|PATCH /api/v8/me/profile · GET /api/v8/me/export   (account deletion: account-lifecycle.cjs, /api/account/*)
 //   GET|POST|DELETE /api/v8/me/family · POST /api/v8/me/family/(invite|respond|remove|leave)
 //   GET|PUT|DELETE /api/v8/me/size
 //   GET /api/v8/me/rewards · POST /api/v8/me/rewards/redeem · GET|PUT /api/v8/me/rewards/seller-setting
@@ -76,8 +76,6 @@ function createMeV8(deps) {
   }
 
   // ------------------------------------------------------------ helpers
-  const openOrders = async (uid) => Number((await pool.query(`SELECT COUNT(*) n FROM howdi_v8_shop_orders WHERE buyer_user_id=$1 AND state IN ('placed','accepted','packed','shipped')`, [uid])).rows[0].n);
-  const openSales = async (uid) => Number((await pool.query(`SELECT COUNT(*) n FROM howdi_v8_shop_orders s JOIN vendor_profiles v ON v.id=s.vendor_profile_id WHERE v.user_id=$1 AND s.state IN ('placed','accepted','packed','shipped')`, [uid])).rows[0].n);
   async function familyOf(uid) {
     const mem = (await pool.query(`SELECT f.*, m.status mstatus FROM howdi_v8_family_members m JOIN howdi_v8_families f ON f.id=m.family_id WHERE m.user_id=$1 AND m.status='active'`, [uid])).rows[0];
     return mem || null;
@@ -97,7 +95,7 @@ function createMeV8(deps) {
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
     if (p.startsWith('/api/admin/v8/reviews/')) return admin(req, res, url, p);
-    if (!/^\/api\/v8\/me\/(profile|deletion|export|family|size|rewards)(\/|$)/.test(p)) return false;
+    if (!/^\/api\/v8\/me\/(profile|export|family|size|rewards)(\/|$)/.test(p)) return false;
     const v = await viewer(req); if (!v) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
     const uid = v.id; let m;
     const body = async () => (await getBody(req).catch(() => ({}))) || {};
@@ -113,32 +111,8 @@ function createMeV8(deps) {
       const r = (await pool.query(`SELECT u.full_name, u.created_at, cp.headline, cp.about FROM users u LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE u.id=$1`, [uid])).rows[0];
       ok(res, { profile: { me: await person(uid), name: r.full_name, headline: r.headline || '', about: r.about || '', member_since: iso(r.created_at), public_route: `/@${await handleOf(uid)}` } }); return true;
     }
-    // ---- account deletion
-    if (p === '/api/v8/me/deletion') {
-      const d = (await pool.query(`SELECT * FROM howdi_v8_account_deletions WHERE user_id=$1`, [uid])).rows[0];
-      const w = await wallet(uid); const rw = await rewardSummary(uid);
-      const blockers = []; const oo = await openOrders(uid); const os = await openSales(uid);
-      if (oo) blockers.push(`${oo} Shop order${oo > 1 ? 's are' : ' is'} still on the way`); if (os) blockers.push(`${os} order${os > 1 ? 's' : ''} from your store still need${os > 1 ? '' : 's'} to be delivered`);
-      const warnings = []; if (w && Number(w.balance) > 0) warnings.push(`HPay balance ₹${money(w.balance)} — spend or transfer it first; it can’t be refunded after deletion`); if (rw.available) warnings.push(`${rw.available} reward points will be lost`);
-      const fam = await familyOf(uid); if (fam) warnings.push(Number(fam.owner_id) === uid ? 'Your family group will be closed' : 'You’ll leave your family group');
-      const state = d && d.status === 'pending' ? { status: 'pending', scheduled_for: iso(d.scheduled_for), requested_at: iso(d.requested_at) } : { status: 'none' };
-      if (req.method === 'GET') { ok(res, { deletion: state, blockers, warnings, grace_days: GRACE_DAYS, handle: await handleOf(uid) }); return true; }
-      if (req.method === 'POST') {
-        const b = await body();
-        if (String(b.confirm || '').replace(/^@/, '').toLowerCase() !== await handleOf(uid)) { fail(res, 400, 'CONFIRM', 'Type your @username exactly to confirm.'); return true; }
-        if (blockers.length) { fail(res, 409, 'BLOCKED', `You can’t delete your account yet: ${blockers.join('; ')}.`); return true; }
-        await pool.query(`INSERT INTO howdi_v8_account_deletions(user_id,status,reason,scheduled_for) VALUES($1,'pending',$2,NOW()+($3||' days')::interval)
-          ON CONFLICT(user_id) DO UPDATE SET status='pending', reason=$2, requested_at=NOW(), scheduled_for=NOW()+($3||' days')::interval, cancelled_at=NULL`, [uid, line(b.reason, 300) || null, String(GRACE_DAYS)]);
-        await notify(uid, 'ACCOUNT_DELETION', 'Account deletion scheduled', `Your HOWDI account will be deleted in ${GRACE_DAYS} days. Sign in and cancel any time before then.`, '/me/delete', null);
-        const n = (await pool.query(`SELECT scheduled_for FROM howdi_v8_account_deletions WHERE user_id=$1`, [uid])).rows[0];
-        ok(res, { deletion: { status: 'pending', scheduled_for: iso(n.scheduled_for) } }); return true;
-      }
-      if (req.method === 'DELETE') {
-        await pool.query(`UPDATE howdi_v8_account_deletions SET status='cancelled', cancelled_at=NOW() WHERE user_id=$1 AND status='pending'`, [uid]);
-        await notify(uid, 'ACCOUNT_DELETION_CANCELLED', 'Account deletion cancelled', 'Your HOWDI account stays active.', '/me', null);
-        ok(res, { deletion: { status: 'none' } }); return true;
-      }
-    }
+    // Account deletion moved to account-lifecycle.cjs (/api/account/*: step-up code, 30-day cancellation, obligations, retention).
+    // The old /api/v8/me/deletion handler was removed; the v8 gate still answers it with 404 ME_FEATURE_DISABLED.
     // ---- download my data (no internal ids; sent as a JSON file)
     if (p === '/api/v8/me/export' && req.method === 'GET') {
       const prof = (await pool.query(`SELECT u.full_name, u.created_at, cp.headline, cp.about FROM users u LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE u.id=$1`, [uid])).rows[0];

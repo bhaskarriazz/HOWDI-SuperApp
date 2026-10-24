@@ -16,6 +16,9 @@ const OBLIGATION_TEXT = {
   open_orders: "You have orders that are not finished. Final deletion waits until they are completed or cancelled.",
   open_disputes: "You have an open dispute. Final deletion waits until it is resolved.",
   open_work_orders: "You have Work bookings that are not finished. Final deletion waits until they are closed.",
+  hpay_balance_v8: "You have an HPay balance. It stays yours: final deletion waits until it is withdrawn or transferred.",
+  open_shop_orders: "You have Shop orders on the way. Final deletion waits until they are delivered or cancelled.",
+  open_store_sales: "Your store has orders still to deliver. Final deletion waits until they are completed.",
   organisation_last_owner: "You are the only owner of an organisation. Make someone else an owner first; final deletion waits until then.",
 };
 

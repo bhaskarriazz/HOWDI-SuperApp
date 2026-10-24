@@ -28,7 +28,9 @@ test("registry hook: account.jsx exports G20 and G21 and index registers it", ()
 test("scope guard: no Shop/checkout/payment/cancellation endpoints are called", () => {
   const src = read("../src/v8/zen/home/extra/account.jsx").replace(/^\/\/.*$/gm, "");
   for (const bad of ["/shop", "checkout", "/hpay", "payment", "cancel-order", "refund"]) assert.ok(!src.toLowerCase().includes(bad), `references ${bad}`);
-  assert.deepEqual([...src.matchAll(/ctx\.api\(\s*"([^"]+)"/g)].map((m) => m[1]).sort(), ["/api/auth/logout-all-devices", "/api/v8/me/deletion", "/api/v8/me/export"]);
+  assert.deepEqual([...src.matchAll(/ctx\.api\(\s*"([^"]+)"/g)].map((m) => m[1]).sort(), ["/api/auth/logout-all-devices", "/api/v8/me/export"]);
+  // Account deletion now goes through the account lifecycle (accountClose.jsx); the old closed route is never called.
+  assert.ok(!src.includes("/api/v8/me/deletion"), "the legacy deletion route is not called");
 });
 
 test("G20/G21 render: guest gate, signed-in sections, truthful unavailable states", { skip }, async () => {

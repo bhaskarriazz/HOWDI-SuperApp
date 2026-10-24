@@ -82,6 +82,12 @@ async function obligations(pool, user, getOrgPool) {
     const r = (await pool.query(`SELECT COALESCE(SUM(COALESCE(available_balance,0) + COALESCE(held_balance,0)),0)::numeric AS b FROM howdi_hpay_wallets_v164a WHERE user_id = $1`, [user.identity_uuid])).rows[0];
     return Number(r.b) > 0 ? 1 : 0;
   });
+  // v8 Shop and HPay sandbox tables (moved here from the removed /api/v8/me/deletion check). A table that does not exist means the
+  // feature never ran for anyone, so there is nothing open; a check that errors is still "unconfirmed" and blocks.
+  const exists = async (t) => (await pool.query(`SELECT to_regclass($1) IS NOT NULL AS ok`, [`public.${t}`])).rows[0].ok;
+  await check('hpay_balance_v8', async () => ((await exists('howdi_v8_wallets')) ? (Number((await pool.query(`SELECT COALESCE(SUM(balance),0) AS b FROM howdi_v8_wallets WHERE user_id = $1`, [user.id])).rows[0].b) > 0 ? 1 : 0) : 0));
+  await check('open_shop_orders', async () => ((await exists('howdi_v8_shop_orders')) ? Number((await pool.query(`SELECT count(*)::int n FROM howdi_v8_shop_orders WHERE buyer_user_id = $1 AND state IN ('placed','accepted','packed','shipped')`, [user.id])).rows[0].n) : 0));
+  await check('open_store_sales', async () => ((await exists('howdi_v8_shop_orders')) && (await exists('vendor_profiles')) ? Number((await pool.query(`SELECT count(*)::int n FROM howdi_v8_shop_orders s JOIN vendor_profiles v ON v.id = s.vendor_profile_id WHERE v.user_id = $1 AND s.state IN ('placed','accepted','packed','shipped')`, [user.id])).rows[0].n) : 0));
   await check('open_orders', async () => (await pool.query(`SELECT count(*)::int n FROM orders WHERE user_id = $1 AND NOT (upper(COALESCE(status,'')) = ANY($2::text[]))`, [user.id, ORDER_DONE])).rows[0].n);
   await check('open_disputes', async () => {
     if (!user.identity_uuid) return 0;

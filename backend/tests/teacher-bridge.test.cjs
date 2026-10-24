@@ -47,9 +47,9 @@ test('TB1-TB6 teacher bridge', async () => {
     assert.ok(q.headline.length <= 255 && q.bio.length <= 2000 && q.languages.length <= 12); assert.equal(Number(q.experience_years), 0);
   } finally { await c.query('ROLLBACK'); await c.end(); }
 });
-test('TB7 wiring: approval calls the bridge inside the decision transaction and records a skipped bridge', () => {
+test('TB7 wiring: approval calls the bridge inside the decision transaction and refuses (rolls back) when the bridge refuses', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../learn-v8.cjs'), 'utf8');
   const i = src.indexOf("ensureLegacyTeacherProfile(client"); assert.ok(i > 0);
   assert.ok(src.indexOf("await client.query('BEGIN')") < i && i < src.indexOf("await client.query('COMMIT')", i));
-  assert.match(src, /'bridge_skipped'/);
+  assert.match(src, /TEACHER_PROFILE_BLOCKED/); assert.match(src, /ROLLBACK'\); fail\(res, 409, 'TEACHER_PROFILE_BLOCKED'/);
 });

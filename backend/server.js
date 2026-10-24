@@ -33598,39 +33598,51 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // CUSTOMER SECURITY — ACTIVE SESSIONS
     // =====================================================
 
-    if (
-      req.method === "GET" &&
-      pathname === "/api/auth/sessions/me"
-    ) {
+    // CUSTOMER SECURITY — DEVICES. Session-derived (never a caller-supplied account id). Each session is named by an opaque
+    // reference (no row id, token, hash or IP address leaves the server); `current` marks the device making the request.
+    // POST /api/auth/sessions/revoke { ref } signs out ONE other device of the same account; the current device uses /logout.
+    const sessionRef = (userId, id) => require("crypto").createHash("sha256").update(`howdi-session-ref:v1:${userId}:${id}`).digest("base64url").slice(0, 22);
+    const bearerHash = (req) => { const a = String(req.headers.authorization || ""); const t = a.toLowerCase().startsWith("bearer ") ? a.slice(7).trim() : ""; return t ? { t, h: sr04.hashSessionToken(t) } : null; };
+    if (req.method === "GET" && pathname === "/api/auth/sessions/me") {
       try {
-        // STAGE 2B SECURITY FIX: session-derived, was /api/auth/sessions/:id (IDOR)
         const userId = await k5eRequireSelf(req, res);
         if (userId === null) return;
-
+        const cur = bearerHash(req);
         const result = await pool.query(
-          `
-            SELECT
-              id,
-              device_name,
-              browser_name,
-              ip_address,
-              created_at,
-              last_seen_at
-            FROM user_sessions
-            WHERE user_id = $1
-              AND is_active = TRUE
-            ORDER BY last_seen_at DESC
-          `,
-          [userId]
+          `SELECT id, device_name, browser_name, created_at, last_seen_at,
+                  (session_token_hash = $2 OR (session_token_hash IS NULL AND session_token = $3)) AS current
+           FROM user_sessions WHERE user_id = $1 AND is_active = TRUE ORDER BY last_seen_at DESC NULLS LAST`,
+          [userId, cur ? cur.h : "", cur ? cur.t : ""]
         );
-
         return sendJSON(res, 200, {
           status: "success",
-          sessions: result.rows,
+          sessions: result.rows.map((r) => ({ ref: sessionRef(userId, r.id), device_name: r.device_name, browser_name: r.browser_name, created_at: r.created_at, last_seen_at: r.last_seen_at, current: r.current === true })),
         });
       } catch (error) {
         console.error("❌ Session list error:", error);
         return sendJSON(res, 500, { status: "error", message: "Unable to load sessions" });
+      }
+    }
+    if (req.method === "POST" && pathname === "/api/auth/sessions/revoke") {
+      try {
+        const userId = await k5eRequireSelf(req, res);
+        if (userId === null) return;
+        const body = (await getBody(req)) || {};
+        const ref = String(body.ref || "");
+        if (!/^[A-Za-z0-9_-]{22}$/.test(ref)) return sendJSON(res, 400, { status: "error", message: "Choose a device." });
+        const cur = bearerHash(req);
+        const rows = (await pool.query(
+          `SELECT id, (session_token_hash = $2 OR (session_token_hash IS NULL AND session_token = $3)) AS current FROM user_sessions WHERE user_id = $1 AND is_active = TRUE`,
+          [userId, cur ? cur.h : "", cur ? cur.t : ""])).rows;
+        const hit = rows.find((r) => sessionRef(userId, r.id) === ref);
+        if (!hit) return sendJSON(res, 404, { status: "error", message: "That device is no longer signed in." });
+        if (hit.current) return sendJSON(res, 409, { status: "error", code: "CURRENT_DEVICE", message: "Use Sign out to sign out of this device." });
+        await pool.query(`UPDATE user_sessions SET is_active = FALSE, revoked_at = NOW(), revoked_reason = 'SIGNED_OUT_BY_OWNER' WHERE id = $1 AND user_id = $2 AND is_active = TRUE`, [hit.id, userId]);
+        await logSecurityEvent({ userId, eventType: "SESSION_REVOKED", eventMessage: "Signed out one device", req }).catch(() => {});
+        return sendJSON(res, 200, { status: "success", message: "That device is signed out." });
+      } catch (error) {
+        console.error("❌ Session revoke error:", error);
+        return sendJSON(res, 500, { status: "error", message: "Unable to sign out that device" });
       }
     }
 

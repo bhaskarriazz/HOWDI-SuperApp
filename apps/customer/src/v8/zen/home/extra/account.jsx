@@ -1,8 +1,9 @@
 // Owner: A1 account-security. Zen V2 — Home module: G20 Security & recovery, G21 Audiences & data.
 // Proofs: AMENDMENT-REVIEW-20261012 G20-Security.png / G21-Audiences-Data.png (approved).
-//   G20  GET /api/auth/sessions/me (read) · POST /api/auth/logout-all-devices (sign out everywhere)
+//   G20  GET /api/auth/sessions/me (devices, opaque refs, "This device") · POST /api/auth/sessions/revoke (one other device)
+//        POST /api/auth/logout-all-devices (sign out everywhere) · POST /api/auth/change-password · account deactivation
 //        Passkey, recovery contacts, HPay PIN change: no backend yet -> shown inactive with the plain reason.
-//   G21  GET /api/v8/me/export (download my data) · GET|POST|DELETE /api/v8/me/deletion (delete account, 30-day grace)
+//   G21  GET /api/v8/me/export (download my data) · account deletion request (account-lifecycle.cjs, 30-day cancellation)
 //        Default audiences / custom lists / correct my data: no backend yet -> inactive. Search history clears this device only.
 // Nothing here invents data. No Shop, checkout, payment or cancellation write is touched.
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +11,10 @@ import { ZI, ZBtn, ZLink, ZNote, ZPill, ZRow, ZSheet } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsSet } from "../homeShared.jsx";
 import { AddPasswordSheet } from "./addPassword.jsx";
 import { AccountCloseSheet } from "./accountClose.jsx";
+import { ChangePasswordSheet } from "./changePassword.jsx";
+import { useLifecycle } from "../../../lifecycle/useLifecycle.js";
+import { LifecycleStatus } from "../../../lifecycle/LifecycleStatus.jsx";
+import { jsonWrite, writeStatusView } from "../../../../components/onboardingWrite.js";
 import "./activity.css";
 
 const RECENT_SEARCH_KEY = "howdi.zen.recentSearch";
@@ -34,6 +39,22 @@ function Guest({ ctx, what }) {
 const Soon = ({ title, sub }) => <button type="button" className="zk-row off" aria-disabled="true" data-soon="1"><span className="zk-rt"><b>{title}</b><small>{sub || SOON}</small></span><span className="zk-rch">{ZI.chev}</span></button>;
 const Group = ({ label, children, testid }) => <div className="zk-card zk-list zv-grp" data-testid={testid}><div className="zv-lab">{label}</div>{children}</div>;
 
+// One device: "This device" is marked; any other device can be signed out on its own (shared lifecycle; never replayed).
+function DeviceRow({ s, ctx, onDone }) {
+  const life = useLifecycle({ kind: "write", method: "POST", signedIn: true });
+  const view = writeStatusView(life);
+  const out = async () => {
+    const res = await life.run((signal) => jsonWrite(`${ctx.apiBase || ""}/api/auth/sessions/revoke`, { method: "POST", headers: ctx.headers ? ctx.headers() : {}, body: { ref: s.ref } }, signal));
+    if (res?.ok) onDone?.();
+  };
+  const name = [s.device_name, s.browser_name].filter(Boolean).join(" — ") || "Device";
+  return <>
+    <ZRow title={s.current ? `${name} (this device)` : name} sub={[fmtWhen(s.last_seen_at)].filter(Boolean).join(" · ")}
+      right={s.current ? <ZPill>This device</ZPill> : <ZLink onClick={out} disabled={life.phase === "loading"} aria-label={`Sign out ${name}`}>{life.phase === "loading" ? "Signing out…" : "Sign out"}</ZLink>} />
+    {view.state && <div className="zv-rownote"><LifecycleStatus state={view.state} text={view.text} variant="inline" method="POST" onRetry={out} /></div>}
+  </>;
+}
+
 // ---------------------------------------------------------------- G20 Security & recovery
 export function G20({ back, ctx, say }) {
   const user = signedIn(ctx);
@@ -46,6 +67,7 @@ export function G20({ back, ctx, say }) {
   const [pwState, retryPw] = useGet("/api/auth/password/status", ctx, user);
   const [addingPw, setAddingPw] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [changingPw, setChangingPw] = useState(false);
   const hasPassword = pwState.data?.password_enabled === true;
   const signOutAll = async () => {
     if (busy) return; setBusy(true);
@@ -61,17 +83,17 @@ export function G20({ back, ctx, say }) {
           <ZRow title="Phone OTP" right={<ZPill>{phone ? "On" : "Off"}</ZPill>} />
           <ZRow title="Email" sub={email ? mask(email) : "Not added"} right={<ZPill>{email ? "On" : "Off"}</ZPill>} />
           {user && <ZRow title="Password" data-testid="G20-password"
-            sub={pwState.status === "loading" ? "Checking…" : pwState.status === "error" ? "Couldn't check. Try again later." : hasPassword ? "Added" : "Not added · you sign in with a code"}
+            sub={pwState.status === "loading" ? "Checking…" : pwState.status === "error" ? "Couldn't check. Try again later." : hasPassword ? "Added · change it" : "Not added · you sign in with a code"}
             right={<ZPill>{hasPassword ? "On" : "Off"}</ZPill>}
-            chev={!hasPassword && pwState.status === "ready"} onClick={!hasPassword && pwState.status === "ready" ? () => setAddingPw(true) : undefined} />}
+            chev={pwState.status === "ready"} onClick={pwState.status === "ready" ? () => (hasPassword ? setChangingPw(true) : setAddingPw(true)) : undefined} />}
           <Soon title="Passkey" sub="Sign in with your fingerprint or face · not available yet" />
         </Group>
         <Group label="ACTIVE SESSIONS" testid="G20-sessions">
           {ss.status === "loading" && <div className="zk-row" aria-hidden="true"><div style={{ flex: 1, display: "grid", gap: 7 }}><Skel w="55%" h={15} /><Skel w="40%" h={11} /></div></div>}
           {ss.status === "error" && <div className="zv-rownote"><ZNote kind="err" icon={ZI.alert}><span>Your devices didn't load. <ZLink onClick={retry}>Try again</ZLink></span></ZNote></div>}
           {ss.status === "ready" && !sessions.length && <p className="zv-none">No active devices to show.</p>}
-          {sessions.map((s) => <ZRow key={s.id} title={[s.device_name, s.browser_name].filter(Boolean).join(" — ") || "Device"} sub={[fmtWhen(s.last_seen_at)].filter(Boolean).join(" · ")} />)}
-          {ss.status === "ready" && sessions.length > 0 && <ZRow title="Sign out of all devices" sub="Includes this one. Signing out of one device at a time isn't available yet." chev onClick={() => setConfirm(true)} />}
+          {sessions.map((s) => <DeviceRow key={s.ref} s={s} ctx={ctx} onDone={retry} />)}
+          {ss.status === "ready" && sessions.length > 0 && <ZRow title="Sign out of all devices" sub="Includes this one." chev onClick={() => setConfirm(true)} />}
         </Group>
         <Group label="PIN & RECOVERY" testid="G20-recovery">
           <Soon title="HPay PIN" sub="Change · not available yet" />
@@ -83,6 +105,7 @@ export function G20({ back, ctx, say }) {
       </>}
       {addingPw && <AddPasswordSheet ctx={ctx} onAdded={retryPw} onClose={() => { setAddingPw(false); retryPw(); }} />}
       {closing && <AccountCloseSheet ctx={ctx} mode="deactivate" onClose={() => setClosing(false)} />}
+      {changingPw && <ChangePasswordSheet ctx={ctx} onClose={() => setChangingPw(false)} />}
       {confirm && (
         <ZSheet title="Sign out of all devices?" sub="You'll need to sign in again on every device, including this one." onClose={() => !busy && setConfirm(false)}>
           <div className="zv-sheetbody" data-testid="G20-confirm"><ZBtn onClick={signOutAll} disabled={busy}>{busy ? "Signing out…" : "Sign out everywhere"}</ZBtn><ZBtn kind="sec" onClick={() => setConfirm(false)} disabled={busy}>Cancel</ZBtn></div>

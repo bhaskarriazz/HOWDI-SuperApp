@@ -85,3 +85,81 @@ All 14 mismatches are the same pattern: users says SUSPENDED (10) or DEACTIVATED
 - F19 (Store role matrix): kept pending; complete matrix to be submitted for founder review (not yet produced).
 
 Implementation is complete locally. Independent founder acceptance is pending.
+
+---
+
+## Founder review round 2 — final verification index (HEAD 24ff719 for regressions; docs at this commit)
+
+### Commits (local, branch `integration/batch-c-candidate-20261021`, nothing pushed)
+| SHA | Content |
+|---|---|
+| 9119853 | P0-1/P0-2 invitations: suspended never reactivated; recipient proof |
+| a51131a | P0-3 account-status vocabulary, fail-closed |
+| 9425a27 | P1-5 vendor seller profile on approval; P1-6 teacher runtime profile on approval |
+| 718528a | invitation model design + first evidence |
+| 863f135 | teacher approval refused when legacy profile suspended/rejected; admin-session E2E |
+| 31fcdb8 | founder-review verification evidence |
+| 24ff719 | teacher suspension closes the workspace; no self-resubmit out of a suspension; E2E AS |
+
+### Regression on HEAD (targeted, run in this round)
+| Suite | Result |
+|---|---|
+| unit (account-status, teacher-bridge, vendor-activation, sr01, global-search-k5b, k5a-home, works-v8-policy, works-worker-identity) | 65 pass, 0 fail |
+| admin-session approval E2E (vendor, teacher, suspension bypass) | 4 pass, 0 fail |
+| org-pg 01 migrations/privileges | 17 / 0 |
+| org-pg 02 isolation, 19, 26, 27, 28, 29, 31 | 13, 3, 8, 8, 18, 11, 2 — all pass |
+| org-pg 32 invitation security | 6 / 0 |
+| org-pg 10-screens, 12-store, 21-shop-orders | 8, 4, 5 — all pass |
+| school-pg (all 10 files) | 53 / 0 |
+| v8-customer-pg 02, 11, 12 | 66, 87, 35 — all pass |
+| stage2b-pg 08 vendor registration | 20 / 0 |
+| migration 0033 up → down 0032 → up (fresh database, second run) | policy hash identical (`5a8a93b7…`) before and after |
+| k5a-pg, k5b-pg, spark-gateway-pg, sr01-closeout, rides-driver, customer-bridge, works-worker-me | passed earlier in round 1 on P0-3 code; not re-run on HEAD (no change to those modules since) |
+
+Failures in this run: none. Known, not failures: stage2b prints a pre-existing NOTE (a repeat vendor application records a second application row; approval still required); org-pg 10-screens R1 shows store role-count drift only when every migration is pinned (D8/F19).
+
+### Teacher approval/retry paths (verification item 2)
+Every route that can produce usable teacher access, and its status:
+| Path | Suspended / rejected legacy profile |
+|---|---|
+| V8 role application decide (`approve`) | refused, 409 `TEACHER_PROFILE_BLOCKED`, rolled back (E2E AT) |
+| Legacy staff `approve` (`/api/admin/learn-earn/teachers/:id/review|approve`) | accepted only from SUBMITTED / UNDER_REVIEW / CHANGES_REQUIRED; a SUSPENDED profile is refused with 400 (existing rule) |
+| Teacher self-submit (`/api/teacher/profile/submit`) | **was a retry path; now refused with 409 `TEACHER_PROFILE_SUSPENDED`** (E2E AS) |
+| Workspace gate (`isTeacher`, `/api/v8/learn/teach`) | **was role-only; now also excludes SUSPENDED and REJECTED profiles** (E2E AS) |
+| Practice verification (`learn-teach-v8`) | requires an APPROVED profile (unchanged) |
+| Staff suspend after approval | closes the workspace immediately (E2E AS) |
+Residual: a REJECTED profile can be resubmitted by the applicant (rejection is a reapplication path, so the profile returns to SUBMITTED and needs a new staff approval). It gives no access until approved, so it is not an access bypass, but founder should confirm this is intended.
+
+### Mirror mismatches — indirect consumers (verification item 3)
+- Only one code path reads the mirror columns: the admin user detail view (`server.js` ~29137). It displays them and makes no access decision. Its effect after remediation: it shows the true status.
+- No authorisation path reads `identity_master` or `identity_accounts` status (grep over all backend `.cjs` and `server.js`; the only other occurrences are writes in `signup-flow.cjs` (new ACTIVE mirror rows at signup, correct for new accounts) and the lifecycle `mirrorStatus` sync).
+- Limit: the scan is text-based over the repository; it cannot see ad-hoc queries run outside the code.
+- Result: no current authorisation impact from the 14 mismatches.
+
+### MFA coverage (verification item 4)
+See `MFA-COVERAGE-PLAN.md`. Summary: shared-credential admin access is allowed by default (MFA enforced only with `HOWDI_ADMIN_REQUIRE_STAFF=1`); named-staff MFA has no end-to-end test. Separate plan, not implemented.
+
+### Decisions and their status
+| ID | Status |
+|---|---|
+| F22 mirror remediation | HOLD. Proposal with exact tables, read-only before/after for 14 ids, transactional SQL, rollback in `F22-MIRROR-REMEDIATION-PROPOSAL.md`. No writes. Needs production evidence first. |
+| F19 Store roles | Matrix submitted in `F19-STORE-ROLE-PERMISSION-MATRIX.md` for approval. Gaps: no finance/payout capability, no cross-channel order or customer-support capability. Not implemented. |
+| F23 dual-write | Not activated. |
+| F24 verified e-mail | Future; e-mail invitations unclaimable. |
+| F25 School invitations | Re-issue with verified numbers; no bulk update. |
+| F26 Vendor-to-Store | Approved in principle; not implemented. |
+
+### Acceptance checklist (remaining, for founder)
+- [ ] Founder accepts the teacher fix commits 863f135 and 24ff719, and decides whether REJECTED resubmission is intended.
+- [ ] Founder approves or amends F19 matrix (section A), gaps (B), sensitive controls (C).
+- [ ] F22: production read-only count of the same mismatch; written approval of the exact SQL; then execution as a separate, approved step.
+- [ ] MFA: production config check (`HOWDI_ADMIN_REQUIRE_STAFF`); approve steps 1–5 of the MFA plan.
+- [ ] Visual approval for any new screen remains pending (no new screens in this round).
+- [ ] No push, merge, deployment, or legacy migration has occurred or is authorised.
+
+### Unresolved risks
+1. Shared admin credential is the default path; no MFA unless the flag is set.
+2. The 14 mirror mismatches exist in the test database; production state unknown.
+3. Teacher REJECTED resubmission semantics awaiting decision.
+4. Store capability gaps (finance/payouts, support) unaddressed until F19 is decided.
+5. Evidence is from the local preview environment and synthetic data; production has not been exercised.

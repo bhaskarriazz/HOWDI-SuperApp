@@ -1,0 +1,87 @@
+[
+  {
+    "name": "A1 radiogroup has an accessible name",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "A2 all six options expose role=radio with a name",
+    "ok": true,
+    "note": "Personal | Business / Seller | Worker | Teacher / Student | Kisan / Farmer | OrganisationTemporarily unavailable"
+  },
+  {
+    "name": "A3 nothing selected at start (aria-checked=false on all)",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "A4 keyboard: Tab reaches a role option",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "A5 keyboard: Enter selects the focused option (exactly one checked)",
+    "ok": true,
+    "note": "focused=Personal; checked=Personal"
+  },
+  {
+    "name": "A6 visible keyboard focus: focused option has a non-none outline",
+    "ok": true,
+    "note": "{\"style\":\"dashed\",\"width\":\"2px\",\"focusVisible\":true}"
+  },
+  {
+    "name": "A7 Organisation is exposed as disabled to assistive tech",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "A8 selected option has a visible tick in addition to colour",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "A9 failed save is announced (role=alert) and the selection is kept",
+    "ok": true,
+    "note": "Couldn't save your choice. Your selection is kept — try again."
+  },
+  {
+    "name": "C light 390px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "C light 768px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "C light 1280px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "C light 1440px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "C dark 390px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "C dark 768px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "C dark 1280px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  },
+  {
+    "name": "C dark 1440px captured; no horizontal overflow",
+    "ok": true,
+    "note": ""
+  }
+]

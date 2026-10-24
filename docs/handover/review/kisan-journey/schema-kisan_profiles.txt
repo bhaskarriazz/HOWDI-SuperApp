@@ -1,0 +1,16 @@
+                                   Table "public.kisan_profiles"
+     Column      |           Type           | Collation | Nullable |            Default            
+-----------------+--------------------------+-----------+----------+-------------------------------
+ user_id         | bigint                   |           | not null | 
+ language_code   | character varying(10)    |           |          | 
+ location_text   | text                     |           |          | 
+ created_at      | timestamp with time zone |           | not null | now()
+ updated_at      | timestamp with time zone |           | not null | now()
+ onboarding_step | character varying(20)    |           | not null | 'LANGUAGE'::character varying
+Indexes:
+    "kisan_profiles_pkey" PRIMARY KEY, btree (user_id)
+Check constraints:
+    "kisan_profiles_step_check" CHECK (onboarding_step::text = ANY (ARRAY['LANGUAGE'::character varying, 'LOCATION'::character varying, 'DONE'::character varying]::text[]))
+Foreign-key constraints:
+    "kisan_profiles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+

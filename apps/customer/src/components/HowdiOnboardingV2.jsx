@@ -10,6 +10,7 @@ import art3 from "../assets/onboarding/onb-v2-2.jpg";
 import art4 from "../assets/onboarding/onb-v2-3.jpg";
 import onbIcon from "../assets/onboarding/onb-v2-icon.png";
 import "./HowdiAuthV2.css";
+import "./HowdiKisanOnboarding.css";
 
 export const WELCOME_SEEN_KEY = "howdiWelcomeSeen";
 export const ONB_STEP_KEY = "howdiOnboardingStep";
@@ -137,7 +138,7 @@ const ROLE_OPTIONS = [
   { id: "business", label: "Business / Seller", icon: "business", stores: "business", status: "available" },
   { id: "worker", label: "Worker", icon: "worker", stores: "worker", status: "available" },
   { id: "teacher", label: "Teacher / Student", icon: "creator", stores: null, status: "available", secondary: true },
-  { id: "kisan", label: "Kisan / Farmer", icon: "target", stores: "kisan", status: "unavailable", reason: "Kisan onboarding is not available yet." },
+  { id: "kisan", label: "Kisan / Farmer", icon: "target", stores: "kisan", status: "available" },
   { id: "organisation", label: "Organisation", icon: "business", stores: null, status: "unavailable", reason: "Organisation registration is not available yet." },
 ];
 const TEACHER_SUB = [{ id: "TEACHER", label: "Teacher" }, { id: "LEARNER", label: "Student" }];
@@ -211,7 +212,65 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
   );
 }
 
-export function AreaRoleStep({ onNext, onBack, onRequestLocation }) {
+// Kisan language — persists to the Kisan profile only (kisan_profiles.language_code). Language never changes identity or roles.
+// Language list matches the app's existing preference options (howdiNewPrefs.js). Native radios give keyboard and screen-reader behaviour.
+// Device-local onboarding choice only: the server stores the persona. Used to pick the Kisan path in this flow.
+export const isKisanRoleSelected = () => { try { return JSON.parse(store.get(ROLE_KEY2) || "null")?.persona === "KISAN"; } catch { return false; } };
+export const KISAN_LANGUAGES = [["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["gu", "Gujarati"], ["kn", "Kannada"], ["ml", "Malayalam"], ["pa", "Punjabi"]];
+export function KisanLanguageStep({ apiBase, onNext, onBack }) {
+  const [lang, setLang] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    fetch(`${apiBase}/api/kisan/profile`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live && d?.profile?.language_code) setLang(d.profile.language_code); })
+      .catch(() => { /* first visit: nothing saved yet */ });
+    return () => { live = false; };
+  }, [apiBase]);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!lang || busy) return;
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch(`${apiBase}/api/kisan/profile`, {
+        method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ language_code: lang }),
+      });
+      if (!r.ok) throw new Error(`save ${r.status}`);
+      setBusy(false);
+      onNext?.({ language: lang });
+    } catch {
+      setBusy(false);
+      setErr("Couldn't save your language. Your choice is kept — try again.");
+    }
+  };
+  return (
+    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Choose your language" data-howdi-onboarding="kisan-language" onSubmit={submit} noValidate>
+      <div className="wrap">
+        <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
+        <div className="center">
+          <h1>Choose your language</h1>
+          <p>HOWDI will use this language for the Kisan screens. You can change it later.</p>
+          <fieldset className="kl-set" disabled={busy}>
+            <legend className="hv2-sr">Language</legend>
+            {KISAN_LANGUAGES.map(([code, name]) => (
+              <label key={code} className={`kl-opt${lang === code ? " on" : ""}`}>
+                <input type="radio" name="kisan-language" value={code} checked={lang === code} onChange={() => { setLang(code); setErr(""); }} />
+                <span>{name}</span>
+              </label>
+            ))}
+          </fieldset>
+          {err && <p className="err" role="alert">{err}</p>}
+        </div>
+        <div className="cta"><button type="submit" className="hv2-btn" disabled={!lang || busy}>{busy ? "Saving…" : "Continue"}</button></div>
+      </div>
+    </form>
+  );
+}
+
+export function AreaRoleStep({ onNext, onBack, onRequestLocation, error, busy }) {
   const [area, setArea] = useState(() => store.get(AREA_KEY) || "");
   const [locMsg, setLocMsg] = useState("");
   const useMine = () => {
@@ -234,7 +293,8 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation }) {
           <button type="button" className="use" onClick={useMine}><Svg d={P.target} size={16} />Use my current location</button>
           {locMsg && <p className="later" role="status">{locMsg}</p>}
         </div>
-        <div className="cta"><button type="submit" className="hv2-btn">Finish and continue</button></div>
+        {error && <p className="err" role="alert">{error}</p>}
+        <div className="cta"><button type="submit" className="hv2-btn" disabled={!!busy}>{busy ? "Saving…" : "Finish and continue"}</button></div>
       </div>
     </form>
   );

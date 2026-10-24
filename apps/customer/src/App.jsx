@@ -2703,7 +2703,13 @@ function App() {
   // orders/personalizes Home content but never routes into a pillar.
   const [howdiOnboardingPending, setHowdiOnboardingPending] = useState(false);
   const [howdiOnboardingChoice, setHowdiOnboardingChoice] = useState(null);
-  const closeHowdiOnboarding = (interests) => {
+  const closeHowdiOnboarding = (interests, opts) => {
+    // Kisan path: the location step is the last step, so onboarding ends on Kisan Home (Zen K01), not the interest picker.
+    if (opts?.kisan && typeof window !== "undefined" && !/[?&]legacy=1/.test(window.location.search)) {
+      setHowdiOnboardingPending(false);
+      openZen("roles", "K01");
+      return;
+    }
     // "One identity. Many opportunities." — interests are optional and device-local (no backend preference route yet).
     // Skip (null) or Continue with nothing stores nothing. Interests never gate navigation or change permissions.
     const saved = Array.isArray(interests) ? saveInterests(interests) : [];

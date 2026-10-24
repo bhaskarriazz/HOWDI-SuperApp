@@ -70,6 +70,7 @@
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
+    const kisanProfile = require("./kisan-profile.cjs"); // Kisan persona domain profile (own row only; no authorisation)
     const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
     {
       const deliveryCheck = otpDelivery.startupCheck(process.env);
@@ -2415,6 +2416,7 @@
         await pool.query(`CREATE INDEX IF NOT EXISTS auth_otp_codes_phone_idx ON auth_otp_codes(phone, created_at DESC)`);
         await signupFlow.ensureSignupSchema(pool);
         await onboardingPersonas.ensureSchema(pool);
+        await kisanProfile.ensureSchema(pool);
 
         await pool.query(`
           CREATE INDEX IF NOT EXISTS user_sessions_user_active_idx
@@ -33023,6 +33025,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // Onboarding persona state (selection + application state; never a capability grant by itself)
     if (pathname.startsWith("/api/onboarding/")) {
       if (await onboardingPersonas.handle(req, res, pathname, {
+        pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
+      })) return;
+    }
+
+    // Kisan persona profile (own row only)
+    if (pathname === "/api/kisan/profile") {
+      if (await kisanProfile.handle(req, res, pathname, {
         pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
       })) return;
     }

@@ -1,0 +1,17 @@
+/* Kisan onboarding — language options (HowdiKisanOnboarding). Uses the Zen V2 tokens: cobalt #1F5AF6, ink #0D1A3A. */
+.kl-set { border: 0; margin: 16px 0 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+.kl-set:disabled { opacity: .6; }
+.kl-opt {
+  display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 14px;
+  border: 1px solid #C9D2E6; border-radius: 12px; background: #fff; color: #0D1A3A;
+  font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.kl-opt input { width: 20px; height: 20px; margin: 0; accent-color: #1F5AF6; flex: none; }
+.kl-opt.on { border: 2px solid #1F5AF6; background: rgba(31, 90, 246, .08); box-shadow: 0 0 0 3px rgba(31, 90, 246, .14); }
+.kl-opt:focus-within { outline: 2px dashed #0D1A3A; outline-offset: 3px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .kl-opt { background: #14213F; color: #EAF0FF; border-color: #33476E; }
+  :root:not([data-theme="light"]) .kl-opt.on { background: rgba(31, 90, 246, .22); border-color: #5C8BFF; }
+}
+:root[data-theme="dark"] .kl-opt { background: #14213F; color: #EAF0FF; border-color: #33476E; }
+:root[data-theme="dark"] .kl-opt.on { background: rgba(31, 90, 246, .22); border-color: #5C8BFF; }

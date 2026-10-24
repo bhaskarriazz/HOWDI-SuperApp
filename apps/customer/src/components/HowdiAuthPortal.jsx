@@ -1,7 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import HowdiAuthV2 from "./HowdiAuthV2.jsx";
-import { HandleStep, RoleSelectStep, AreaRoleStep, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
+import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, isKisanRoleSelected, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
 
@@ -98,11 +98,35 @@ function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
   const who = onboardingWho(user);
   const [step, setStep] = React.useState(() => savedOnboardingStep(who) || "handle");
   React.useEffect(() => { saveOnboardingStep(who, step); }, [who, step]);
-  const finish = (list) => { saveOnboardingStep(who, null); onDone && onDone(list); };
+  // opts.kisan: onboarding ended on the Kisan path, so the app opens Kisan Home instead of the interest step.
+  const finish = (list, opts) => { saveOnboardingStep(who, null); onDone && onDone(list, opts); };
+  const [kisanErr, setKisanErr] = React.useState("");
+  const [kisanBusy, setKisanBusy] = React.useState(false);
+  // Kisan path: language, then the existing location step. Location is saved as manual text only (no coordinates).
+  const finishKisan = async (area) => {
+    if (kisanBusy) return;
+    setKisanBusy(true); setKisanErr("");
+    try {
+      const token = (() => { try { return localStorage.getItem("howdiSessionToken") || ""; } catch { return ""; } })();
+      const r = await fetch(`${apiBase}/api/kisan/profile`, {
+        method: "PUT", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ location_text: area || null }),
+      });
+      if (!r.ok) throw new Error(`save ${r.status}`);
+      setKisanBusy(false);
+      finish(null, { kisan: true });
+    } catch {
+      setKisanBusy(false);
+      setKisanErr("Couldn't save your location. Your choice is kept — try again.");
+    }
+  };
   if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("role")} />, document.body);
-  if (step === "role") return createPortal(<RoleSelectStep apiBase={apiBase} onBack={() => setStep("handle")} onNext={() => setStep("area")} />, document.body);
-  if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} onBack={() => setStep("role")} onNext={() => setStep("interests")} />, document.body);
-  return <InterestPicker onDone={finish} />;
+  if (step === "role") return createPortal(<RoleSelectStep apiBase={apiBase} onBack={() => setStep("handle")} onNext={() => setStep(isKisanRoleSelected() ? "kisan-language" : "area")} />, document.body);
+  if (step === "kisan-language") return createPortal(<KisanLanguageStep apiBase={apiBase} onBack={() => setStep("role")} onNext={() => setStep("area")} />, document.body);
+  if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} error={kisanErr} busy={kisanBusy}
+    onBack={() => setStep(isKisanRoleSelected() ? "kisan-language" : "role")}
+    onNext={(v) => (isKisanRoleSelected() ? finishKisan(v?.area) : setStep("interests"))} />, document.body);
+  return <InterestPicker onDone={(list) => finish(list)} />;
 }
 
 export default function HowdiAuthPortal({
@@ -116,7 +140,7 @@ export default function HowdiAuthPortal({
   apiBase, onRequestLocation,
 }) {
   if (!open) return null;
-  if (onboardingPending) return <OnboardingFlow apiBase={apiBase} user={user} onRequestLocation={onRequestLocation} onDone={(list) => onCloseOnboarding && onCloseOnboarding(list)} />;
+  if (onboardingPending) return <OnboardingFlow apiBase={apiBase} user={user} onRequestLocation={onRequestLocation} onDone={(list, opts) => onCloseOnboarding && onCloseOnboarding(list, opts)} />;
 
   return createPortal(
     <HowdiAuthV2

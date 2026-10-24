@@ -1,0 +1,13 @@
+PHONE 9732993368 HANDLE kisan94891
+PASS | 1a intro screen renders
+PASS | 1b intro completes to login screen
+PASS | 2 signup start: 4-digit code screen
+PASS | 3 correct code advances to password
+PASS | 4a account created and handle step shown
+PASS | 5a role step shows Kisan / Farmer as selectable
+PASS | 5b Kisan option is enabled
+PASS | 5c Kisan leads to the language step
+PASS | 5d language step leads to location
+PASS | 5e onboarding ends on Kisan Home (Namaskaram)
+PASS | 6a backend profile saved: language ta, location Warangal, step DONE | {"language_code":"ta","location_text":"Warangal","onboarding_step":"DONE"}
+SUMMARY 11 pass, 0 fail | pageErrors=0

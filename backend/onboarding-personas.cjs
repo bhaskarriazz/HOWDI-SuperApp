@@ -45,6 +45,16 @@ async function ensureSchema(pool) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE (user_id, persona)
     )`);
+  // Records which user_roles rows were added BY a persona grant, so a change of primary persona revokes exactly those.
+  // Base grants (CUSTOMER from signup) are never recorded here, so they are never revoked.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_persona_grants (
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role_id BIGINT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+      persona VARCHAR(30) NOT NULL,
+      granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, role_id)
+    )`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS kisan_profiles (
       user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -93,23 +103,41 @@ async function handle(req, res, pathname, deps) {
         `INSERT INTO user_personas (user_id, persona, status) VALUES ($1, $2, $3)
          ON CONFLICT (user_id, persona) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()`,
         [userId, persona, rule.status]);
-      if (rule.grants) {
-        // Capability grant for a verification-free role only (see RULES). Idempotent.
+      // Grants follow the PRIMARY persona only. Selecting a non-primary persona records it and grants nothing.
+      const cur = (await client.query(`SELECT primary_persona FROM user_onboarding WHERE user_id = $1 FOR UPDATE`, [userId])).rows[0];
+      const becomesPrimary = body.primary === true || !cur || !cur.primary_persona;
+      if (becomesPrimary) {
+        // Revoke only the capabilities that a DIFFERENT persona added. Base grants (CUSTOMER from signup) are not recorded.
         await client.query(
-          `INSERT INTO user_roles (user_id, role_id, is_primary)
-           SELECT $1, r.id, FALSE FROM roles r WHERE r.code = $2 AND r.is_active = TRUE
-           ON CONFLICT (user_id, role_id) DO NOTHING`,
-          [userId, rule.grants]);
+          `DELETE FROM user_roles WHERE user_id = $1 AND role_id IN
+             (SELECT role_id FROM user_persona_grants WHERE user_id = $1 AND persona <> $2)`,
+          [userId, persona]);
+        await client.query(`DELETE FROM user_persona_grants WHERE user_id = $1 AND persona <> $2`, [userId, persona]);
+        if (rule.grants) {
+          // Grant only for a verification-free role (see RULES). Record only rows this persona actually added.
+          const added = await client.query(
+            `INSERT INTO user_roles (user_id, role_id, is_primary)
+             SELECT $1, r.id, FALSE FROM roles r WHERE r.code = $2 AND r.is_active = TRUE
+             ON CONFLICT (user_id, role_id) DO NOTHING RETURNING role_id`,
+            [userId, rule.grants]);
+          for (const row of added.rows) {
+            await client.query(
+              `INSERT INTO user_persona_grants (user_id, role_id, persona) VALUES ($1, $2, $3)
+               ON CONFLICT (user_id, role_id) DO NOTHING`,
+              [userId, row.role_id, persona]);
+          }
+        }
       }
       if (persona === 'KISAN') {
         await client.query(`INSERT INTO kisan_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
       }
       await client.query(
-        `INSERT INTO user_onboarding (user_id, primary_persona, state) VALUES ($1, $2, 'IN_PROGRESS')
+        `INSERT INTO user_onboarding (user_id, primary_persona, state)
+         VALUES ($1, CASE WHEN $3::boolean THEN $2 ELSE NULL END, 'IN_PROGRESS')
          ON CONFLICT (user_id) DO UPDATE SET
-           primary_persona = CASE WHEN user_onboarding.primary_persona IS NULL OR $3 = TRUE THEN EXCLUDED.primary_persona ELSE user_onboarding.primary_persona END,
+           primary_persona = CASE WHEN $3::boolean THEN EXCLUDED.primary_persona ELSE user_onboarding.primary_persona END,
            updated_at = NOW()`,
-        [userId, persona, body.primary === true]);
+        [userId, persona, becomesPrimary]);
       await client.query('COMMIT');
     } catch (e) {
       try { await client.query('ROLLBACK'); } catch { }

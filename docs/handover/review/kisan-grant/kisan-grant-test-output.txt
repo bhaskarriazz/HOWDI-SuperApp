@@ -1,0 +1,17 @@
+PASS | A0 fresh account: no persona, no primary, CUSTOMER only | ["CUSTOMER"]
+PASS | B1 selecting KISAN leaves CUSTOMER as the only capability | ["CUSTOMER"]
+PASS | B2 no LEARNER/TEACHER/WORKER/VENDOR or any other protected role is granted | CUSTOMER
+PASS | B3 persona is KISAN with status PROFILE_CREATED, primary set
+PASS | B4 Kisan profile row exists (domain record, not an authorisation role)
+PASS | B5 no KISAN global role exists in the roles table | count 0
+PASS | B6 no grant rows recorded for the KISAN persona
+PASS | C1 STUDENT as primary grants LEARNER (baseline for the transition) | CUSTOMER,LEARNER
+PASS | C2 STUDENT -> KISAN revokes the LEARNER that STUDENT added | CUSTOMER
+PASS | C3 after STUDENT -> KISAN only CUSTOMER remains | CUSTOMER
+PASS | C4 no grant record is left behind for LEARNER
+PASS | D1 KISAN -> WORKER grants no protected role
+PASS | D2 STUDENT -> PERSONAL removes LEARNER and keeps CUSTOMER | CUSTOMER
+PASS | E1 selecting STUDENT as a non-primary persona grants nothing | CUSTOMER
+PASS | F1 injected role, roles, capabilities and status are ignored for KISAN | CUSTOMER
+PASS | G1 changing one account does not alter another account
+SUMMARY 16 pass, 0 fail

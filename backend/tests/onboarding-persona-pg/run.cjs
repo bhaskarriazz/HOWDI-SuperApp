@@ -73,13 +73,14 @@ const capsOf = async (token) => (await call('GET', '/api/onboarding/state', null
   ok('T8 injected role/capability/status fields in the body are ignored', esc.status === 200 && !capsAfterInjection.includes('ADMIN') && !capsAfterInjection.includes('VENDOR'), capsAfterInjection.join(','));
   const bad = await call('PUT', '/api/onboarding/persona', { persona: 'ADMIN' }, token2);
   ok('T9 unknown or privileged persona name is rejected (400)', bad.status === 400, `status ${bad.status}`);
-  const st = await call('PUT', '/api/onboarding/persona', { persona: 'STUDENT' }, token2);
+  const st = await call('PUT', '/api/onboarding/persona', { persona: 'STUDENT', primary: true }, token2);
   const capsStudent = await capsOf(token2);
-  ok('T10 Student (verification-free) grants LEARNER only', st.status === 200 && capsStudent.includes('LEARNER') && !capsStudent.includes('TEACHER'), capsStudent.join(','));
-  const kis = await call('PUT', '/api/onboarding/persona', { persona: 'KISAN' }, token2);
+  ok('T10 Student (verification-free) as primary grants LEARNER only', st.status === 200 && capsStudent.includes('LEARNER') && !capsStudent.includes('TEACHER'), capsStudent.join(','));
+  const kis = await call('PUT', '/api/onboarding/persona', { persona: 'KISAN', primary: true }, token2);
   const capsKisan = await capsOf(token2);
   const kp = (await pool.query(`SELECT 1 FROM kisan_profiles kp JOIN users u ON u.id = kp.user_id WHERE u.phone = $1`, [phone])).rows.length;
-  ok('T11 Kisan persona creates a Kisan profile and grants no global role', kis.status === 200 && kp === 1 && !capsKisan.some((c) => /KISAN/.test(c)), `caps ${capsKisan.join(',')}`);
+  ok('T11 Kisan as primary: profile created, transition revokes the Student LEARNER, only CUSTOMER remains',
+    kis.status === 200 && kp === 1 && capsKisan.length === 1 && capsKisan[0] === 'CUSTOMER', `caps ${capsKisan.join(',')}`);
   const org = await call('PUT', '/api/onboarding/persona', { persona: 'ORGANISATION' }, token2);
   ok('T12 Organisation persona is a draft only (no membership, no role)', org.status === 200 && org.data.state.personas.find((p) => p.persona === 'ORGANISATION')?.status === 'DRAFT');
 

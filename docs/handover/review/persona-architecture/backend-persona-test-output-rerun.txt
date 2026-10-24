@@ -1,0 +1,22 @@
+PASS | T1 passwordless signup creates an account (201) with a session | status 201
+PASS | T2 no hidden password credential: password_hash IS NULL and password_enabled = false
+PASS | T3 password login is rejected for a passwordless account | status 401
+PASS | T4 phone OTP login still works for the passwordless account | status 200
+PASS | T5 signup grants only CUSTOMER (no WORKER/VENDOR/TEACHER/KISAN/ADMIN) | ["CUSTOMER"]
+PASS | T6 persona write without a session is refused (401) | status 401
+PASS | T7 WORKER selection saves persona as pending and grants NO protected capability | status 200, caps CUSTOMER
+PASS | T7 SELLER selection saves persona as pending and grants NO protected capability | status 200, caps CUSTOMER
+PASS | T7 TEACHER selection saves persona as pending and grants NO protected capability | status 200, caps CUSTOMER
+PASS | T8 injected role/capability/status fields in the body are ignored | CUSTOMER
+PASS | T9 unknown or privileged persona name is rejected (400) | status 400
+PASS | T10 Student (verification-free) as primary grants LEARNER only | CUSTOMER,LEARNER
+PASS | T11 Kisan as primary: profile created, transition revokes the Student LEARNER, only CUSTOMER remains | caps CUSTOMER
+PASS | T12 Organisation persona is a draft only (no membership, no role)
+PASS | T13 cross-device: the signup device session sees the same persona state as the OTP-login session
+PASS | T14 logout-all-devices revokes the old session (401) | status 401
+PASS | T15 logout/login restores the persona state
+PASS | T16 password signup still requires and stores a password
+PASS | T17 password login still works for password accounts | status 200
+PASS | T18 password accounts keep password_enabled = true
+PASS | T19 change-password on a passwordless account is refused (no hidden credential) | status 401
+SUMMARY 21 pass, 0 fail

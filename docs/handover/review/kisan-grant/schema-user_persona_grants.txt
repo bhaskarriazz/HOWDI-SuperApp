@@ -1,0 +1,13 @@
+                   Table "public.user_persona_grants"
+   Column   |           Type           | Collation | Nullable | Default 
+------------+--------------------------+-----------+----------+---------
+ user_id    | bigint                   |           | not null | 
+ role_id    | bigint                   |           | not null | 
+ persona    | character varying(30)    |           | not null | 
+ granted_at | timestamp with time zone |           | not null | now()
+Indexes:
+    "user_persona_grants_pkey" PRIMARY KEY, btree (user_id, role_id)
+Foreign-key constraints:
+    "user_persona_grants_role_id_fkey" FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+    "user_persona_grants_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+

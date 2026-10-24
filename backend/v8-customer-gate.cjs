@@ -33,6 +33,7 @@ const LEARN_PATH = /^\/api\/v8\/(learn|roles)(\/|$)/;
 const SKILLS_VERIFIED_PATH = /^\/api\/v8\/me\/skills\/verified$/; // owner-only verified skills (Learn data) — served by the Learn module, same preview gate
 const ME_OPEN_PATH = /^\/api\/v8\/me\/(profile|family|size)(\/|$)/;
 const ME_CLOSED_PATH = /^\/api\/v8\/me\/(deletion|export|rewards)(\/|$)/;
+const COMMERCE_PATH = /^\/api\/v8\/commerce(\/|$)/; // payer/beneficiary, entitlement and adjustment RECORDS (no money); preview-gated like Learn
 
 const REFUSE_SHOP = Object.freeze([404, 'SHOP_FEATURE_DISABLED', 'Shop features aren’t available here yet.']);
 const REFUSE_HPAY = Object.freeze([503, 'HPAY_UNAVAILABLE', 'HPay isn’t available yet.']);
@@ -59,6 +60,7 @@ function route(pathname, previewOn) {
   if (LEARN_PATH.test(p)) return previewOn === true ? { module: 'learn' } : { refuse: REFUSE_PREVIEW };
   if (ME_CLOSED_PATH.test(p)) return { refuse: REFUSE_ME };
   if (ME_OPEN_PATH.test(p)) return previewOn === true ? { module: 'me' } : { refuse: REFUSE_PREVIEW };
+  if (COMMERCE_PATH.test(p)) return previewOn === true ? { module: 'commerce' } : { refuse: REFUSE_PREVIEW };
   return null;
 }
 

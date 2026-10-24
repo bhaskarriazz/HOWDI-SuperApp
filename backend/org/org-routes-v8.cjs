@@ -65,7 +65,7 @@ function createOrgV8(deps) {
   const { pool, viewer, resolveHandles, resolveHandle } = deps;
   // People module deps: identity lookups (handle / phone / e-mail -> user id) and the signed-in account's own contacts are supplied by
   // the server (deps.findUser, deps.myContacts); invitation codes go out through deps.deliver (never in a response).
-  if (deps.exposeHandleLookup && resolveHandle) deps.exposeHandleLookup(resolveHandle); // the server's findUser reuses this module's @handle lookup
+  if (deps.exposeHandleLookup && resolveHandle) deps.exposeHandleLookup(resolveHandle, resolveHandles); // the server's findUser reuses this module's @handle lookup
   const peopleDeps = { findUser: deps.findUser || (async ({ handle }) => (handle && resolveHandle ? resolveHandle(String(handle).replace(/^@/, '')) : null)), myContacts: deps.myContacts || (async () => ({})), deliver: deps.deliver || null, notify: deps.notifyUser || null };
   const peopleMod = { listInvitations: (db, ctx, i) => PEOPLE.listInvitations(db, ctx, i.status), listEmployees: (db, ctx) => PEOPLE.listEmployees(db, ctx), importStatus: (db, ctx, i) => PEOPLE.importStatus(db, ctx, i),
     createInvitation: (db, ctx, i) => PEOPLE.createInvitation(db, ctx, peopleDeps, i), revokeInvitation: (db, ctx, i) => PEOPLE.revokeInvitation(db, ctx, i), addEmployee: (db, ctx, i) => PEOPLE.addEmployee(db, ctx, peopleDeps, i),

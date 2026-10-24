@@ -21702,6 +21702,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: v8CustomerSupport.notify,
       auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet,
     });
+    // Commerce foundation records (payer ≠ beneficiary, entitlements, adjustments); guardian `pay` scope read from the organisation database.
+    const commerceFoundation = require("./commerce-foundation.cjs");
+    // Read under the payer's own RLS scope (user scope): the relationship is visible only to its two parties.
+    const commerceGuardianScopes = async (payerId, beneficiaryId) => { if (!orgPool) return null; try { return await require("./org/org-db.cjs").createOrgDb(orgPool).asUser(String(payerId), (q) => require("./org/org-domains.cjs").guardianScopes(q, payerId, beneficiaryId)); } catch { return null; } };
+    const commerceV8 = { handle: (req, res, url) => commerceFoundation.handle(req, res, url.pathname, { pool, sendJSON, getBody, requireSelf: k5eRequireSelf, guardianScopes: commerceGuardianScopes,
+      resolveHandle: (h) => (orgFindUser.byHandle ? orgFindUser.byHandle(h) : null), resolveHandles: (ids) => (orgFindUser.handlesOf ? orgFindUser.handlesOf(ids) : new Map()) }) };
     async function ensureV8CustomerPreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
       v8CustomerPreviewOn = v8CustomerGate.previewEnabled(process.env, dbName);
@@ -21711,6 +21717,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       // NOTE: no ledger table here by design — the V8 customer preview has payments switched off (tests 02/03/04 assert no money tables).
       await learnV8.ensureSchema();
       await meV8.ensureSchema();
+      await commerceFoundation.ensureSchema(pool);
     }
 
     // =====================================================
@@ -21744,7 +21751,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       // e-mail-only invitations: delivery channel not configured yet (recorded, not sent); the organisation sees the invitation as pending.
     };
     const orgNotifyUser = async (userId, n) => require("./org/org-notify.cjs").emit([{ userId, kind: n.kind, title: n.title, body: n.body || "Open your invitations to accept or decline.", route: n.route }]).catch(() => {});
-    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ contact: orgContact, pool: orgPool, viewer: orgViewer, findUser: orgFindUser, myContacts: orgMyContacts, deliver: orgDeliverInvite, notifyUser: orgNotifyUser, exposeHandleLookup: (fn) => { orgFindUser.byHandle = fn; }, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
+    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ contact: orgContact, pool: orgPool, viewer: orgViewer, findUser: orgFindUser, myContacts: orgMyContacts, deliver: orgDeliverInvite, notifyUser: orgNotifyUser, exposeHandleLookup: (fn, many) => { orgFindUser.byHandle = fn; orgFindUser.handlesOf = many; }, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
     // Organisation review: staff sessions only. The reviewer's name in decisions is the server-derived staff label. Roles come from
     // explicit platform grants checked on every request (mapping accepted by the founder 24 Oct 2026; capabilities, not job titles):
     // verification.review -> org_reviewer; verification.review + org.admin -> org_supervisor; audit.read -> org_auditor. Test identities (devAdminRoles) still work only in NODE_ENV=test|development.
@@ -21969,7 +21976,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
             if (v8c && v8c.module) {
               try {
-                if (await (v8c.module === "me" ? meV8 : learnV8).handle(req, res, url)) return;
+                if (await (v8c.module === "me" ? meV8 : v8c.module === "commerce" ? commerceV8 : learnV8).handle(req, res, url)) return;
               } catch (e) {
                 console.error("[V8 customer preview]", e && e.message);
                 if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });

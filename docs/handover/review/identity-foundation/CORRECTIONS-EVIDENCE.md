@@ -163,3 +163,65 @@ See `MFA-COVERAGE-PLAN.md`. Summary: shared-credential admin access is allowed b
 3. Teacher REJECTED resubmission semantics awaiting decision.
 4. Store capability gaps (finance/payouts, support) unaddressed until F19 is decided.
 5. Evidence is from the local preview environment and synthetic data; production has not been exercised.
+
+---
+
+## Founder decision round 3 — evidence index (final for this round)
+
+### Commits in this round (local, branch `integration/batch-c-candidate-20261021`, nothing pushed)
+| SHA | Content |
+|---|---|
+| 863f135 | teacher approval refused for suspended/rejected legacy profile; admin-session E2E |
+| 24ff719 | workspace closes for suspended teacher; no self-resubmit out of suspension; E2E AS |
+| 1ef3ee9 | round-2 docs (F19 matrix, F22 proposal, MFA plan, index) |
+| 31fcdb8 | round-2 verification evidence |
+| cd211f2 | one teaching-access rule at the dispatcher and in the workspace; REJECTED may reapply (approval still mandatory); MFA negative tests MF1–MF3 |
+| 64898c8 | round-3 docs: TEACHER-FINAL-SECURITY-EVIDENCE, F19-CAPABILITY-PROPOSAL, F22-PRODUCTION-READONLY-PROCEDURE, MFA-SECURITY-DESIGN |
+
+Working tree: clean except the untracked local `backend/node_modules` symlink (not committed by design).
+
+### Test results on cd211f2 (code HEAD; docs at 64898c8)
+| Suite | Result |
+|---|---|
+| unit (account-status 7, teacher-bridge 2+TB3b, vendor-activation 7, sr01, global-search-k5b, k5a-home, works-v8-policy, works-worker-identity) | 65 pass / 0 fail |
+| approval-admin-e2e (vendor AV, teacher AT, suspension AS, rejection AR, API-level AS2) | 6 pass / 0 fail |
+| admin-mfa-enforcement (MF1 shared credential, MF2 no MFA, MF3 revoked/expired/deactivated) | 3 pass / 0 fail |
+| security-batch1 | 12 pass / 0 fail |
+| v8-customer-pg 02 / 11 / 12 (learn, authoring, work) | 66 / 87 / 35 — all pass |
+| Earlier on this code path (round 2, before cd211f2): org-pg 01, 02, 10, 12, 19, 21, 26, 27, 28, 29, 31, 32; school-pg 53; stage2b-08 20 | all pass (not re-run after cd211f2; cd211f2 changes only teacher routes, learn-v8, teacher-gate and the dispatcher teacher gate) |
+| migration 0033 up → down 0032 → up (second fresh database) | policy hash identical |
+
+Failures in these runs: none. Limits: the org and school suites were not re-run after cd211f2; that change does not touch org or school code, but a full re-run on the release candidate is still required.
+
+### Teacher final security (item 5) — see TEACHER-FINAL-SECURITY-EVIDENCE.md
+- Verified paths: V8 approval (refuses suspended; allows only a new approval for rejected), duplicate decisions (refused, one profile), staff suspend/reject (closes every gated route at once), self-submit (refuses suspended), retained role row (refused), workspace gate, every `/api/teacher/*` teaching route (central gate), practice verification, public teacher search (APPROVED only).
+- Findings fixed: the suspended-teacher workspace bypass; the self-resubmit out of suspension; the legacy teaching APIs that checked profile existence only; the rejected teacher's retained-role path back into the workspace; the inability to reapply after rejection.
+- Open: Connect not gated (founder decision); earnings statements closed to suspended teachers (confirm); a TEACHER role row with no profile still accepted by the workspace (compatibility; confirm whether to close).
+
+### F22 (item 3)
+HOLD. No production access. The production read-only procedure is `F22-PRODUCTION-READONLY-PROCEDURE.md` (session settings, counts-only checks, stop conditions, retained evidence, two-person rule). The local 14-account result does not authorise any production correction.
+
+### F19 (item 2)
+Organisation-role / platform-admin separation approved in principle. Capability definitions for Finance, payouts, order operations and customer support are in `F19-CAPABILITY-PROPOSAL.md`, with sensitivity, holders, controls and thresholds for founder decision. Nothing implemented; the complete matrix is not approved.
+
+### MFA (item 4)
+`MFA-SECURITY-DESIGN.md` — fail-closed design: named identity mandatory, enforcement as default (inverted), step-up for sensitive actions, expiry and revocation, recovery codes, sealed break-glass, audit, and a negative-test matrix. Currently tested: MF1–MF3 (with the flag set explicitly). Not yet tested: the default-inversion test, config-missing enforcement, TOTP replay, recovery reuse, lockout, step-up expiry, break-glass. Production default remains as it is today (shared access allowed) until founder approval.
+
+### Acceptance checklist (for founder)
+- [ ] Accept cd211f2 teacher access rule and the commits 863f135, 24ff719 (teacher).
+- [ ] Decide: Connect visibility for suspended/rejected teachers.
+- [ ] Decide: earnings statements for suspended teachers.
+- [ ] Decide: close the "TEACHER role without profile" case after a production data check.
+- [ ] Approve or amend F19 capability definitions and thresholds (`F19-CAPABILITY-PROPOSAL.md`).
+- [ ] Approve F22 production read-only procedure (no execution until separately authorised).
+- [ ] Approve MFA design; decide the break-glass holders; approve preview rollout.
+- [ ] Full org and school re-run on the release candidate.
+- [ ] Production configuration check for `HOWDI_ADMIN_REQUIRE_STAFF` (no change made).
+- [ ] No push, merge, deployment, production migration, or database remediation has occurred or is authorised.
+
+### Unresolved risks
+1. Shared-credential administration remains the production default until the MFA design is approved and enacted.
+2. Connect remains reachable by suspended/rejected teachers (public presence) until decided.
+3. Store finance, payout and support capabilities are not implemented; the risk stays until F19 is decided.
+4. The 14 mirror mismatches exist in the test database; production state unknown; no production check performed.
+5. Org and school suites not re-run after the last teacher-only change.

@@ -125,7 +125,7 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
   );
 }
 
-const ROLES = [["individual", "Individual"], ["business", "Business"], ["worker", "Worker / Service"], ["creator", "Creator"]];
+const ROLES = [["individual", "Neighbour"], ["business", "Shop owner"], ["worker", "Find work"], ["creator", "Teach or learn"]];
 export const AREA_KEY = "howdiOnboardingArea";
 export const ROLE_KEY = "howdiOnboardingRoles";
 
@@ -146,19 +146,21 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation }) {
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
           <div className="badge"><Svg d={P.pin} size={26} /></div>
+          <div className="hv2-step" aria-hidden="true">Step 2 of 2</div>
           <h1>Where are you?</h1>
-          <p>We use your area to show relevant people, services and opportunities.</p>
+          <p>We use your area to show nearby people, shops, rides and work.</p>
+          <p className="q">Your area</p>
           <div className="loc"><label htmlFor="onb-area" className="hv2-sr">Your area (optional)</label>
             <input id="onb-area" className="in" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Search your locality or pincode" autoComplete="address-level2" /><Svg d={P.pin} size={20} /></div>
           <button type="button" className="use" onClick={useMine}><Svg d={P.target} size={16} />Use my current location</button>
           {locMsg && <p className="later" role="status">{locMsg}</p>}
-          <p className="q" id="onb-q">How will you use the app?</p>
+          <p className="q" id="onb-q">How will you use HOWDI?</p>
           <div className="roles" role="group" aria-labelledby="onb-q">{ROLES.map(([k, l]) => (
             <button key={k} type="button" className="role" aria-pressed={roles.includes(k)} onClick={() => toggle(k)}>
               {roles.includes(k) && <span className="tick"><Svg d={P.check} size={11} stroke={3.5} /></span>}<Svg d={P[k]} size={22} />{l}</button>))}</div>
-          <p className="later">You can add more roles later.</p>
+          <p className="later">You can add more roles later in Account.</p>
         </div>
-        <div className="cta"><button type="submit" className="hv2-btn">Continue</button></div>
+        <div className="cta"><button type="submit" className="hv2-btn">Finish and continue</button></div>
       </div>
     </form>
   );

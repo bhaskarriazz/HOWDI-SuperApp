@@ -51,6 +51,8 @@ import "./components/HowdiVibeV8.css";
 import HowdiHome from "./components/HowdiHome.jsx";
 import { WelcomeIntro, welcomeSeen, savedOnboardingStep, onboardingWho } from "./components/HowdiOnboardingV2.jsx";
 import { zenForgetStacks } from "./v8/zen/ZenKit.jsx";
+import { useLifecycle } from "./v8/lifecycle/useLifecycle.js";
+import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
@@ -2754,29 +2756,45 @@ function App() {
   // Kisan restore: a signed-in Kisan user whose Kisan onboarding is complete lands on Kisan Home (once per sign-in).
   // The persona is read from the server; nothing here grants or checks a capability.
   const kisanRestoredFor = useRef(null);
-  // Takes the token and user id explicitly, so it can run straight after a sign-in has stored the session.
+  // Restore is a SAFE read on the shared lifecycle: offline/timeout/server/401/403/empty each resolve to a catalog state,
+  // and a failed read is repeated once when the network comes back (useLifecycle). Nothing here is a second lifecycle.
+  const kisanRestore = useLifecycle({ kind: "read", method: "GET", signedIn: true });
+  const kisanRestoreKey = kisanRestore.phase === "failed" ? kisanRestore.key : (kisanRestore.phase === "loading" && kisanRestore.stage === "slow" ? "slow" : null);
   const kisanKey = (u) => (u && (u.public_username || u.username || u.id)) || "";
   const restoreKisanHome = async (token, user) => {
     const key = kisanKey(user);
     if (!token || !key || kisanRestoredFor.current === key) return;
-    try {
+    // The read's outcome is handled below from the lifecycle result, so a Try-again retry routes the same way as the first attempt.
+    await kisanRestore.run(async (signal) => {
       const headers = { Authorization: `Bearer ${token}` };
-      const st = await fetch(`${API_BASE}/api/onboarding/state`, { headers });
-      if (!st.ok) return;
+      const st = await fetch(`${API_BASE}/api/onboarding/state`, { headers, signal });
+      if (!st.ok) return { ok: false, status: st.status, json: await st.json().catch(() => ({})) };
       const sd = (await st.json()).state;
-      if (sd?.primary_persona !== "KISAN") return;
-      const pr = await fetch(`${API_BASE}/api/kisan/profile`, { headers });
-      if (!pr.ok) return;
+      if (sd?.primary_persona !== "KISAN") return { ok: true, status: 200, json: { done: false, key } };
+      const pr = await fetch(`${API_BASE}/api/kisan/profile`, { headers, signal });
+      if (!pr.ok) return { ok: false, status: pr.status, json: await pr.json().catch(() => ({})) };
       const pd = (await pr.json()).profile;
-      if (pd?.onboarding_step !== "DONE") return;
-      kisanRestoredFor.current = key;
-      if (ZEN_ON) openZen("roles", "K01");
-    } catch { /* offline or unavailable: stay on Home; the Kisan profile is still saved */ }
+      return { ok: true, status: 200, json: { done: pd?.onboarding_step === "DONE", key } };
+    });
   };
+  // A successful restore on the shared lifecycle opens Kisan Home once per sign-in (first attempt or retry).
+  useEffect(() => {
+    const res = kisanRestore.result;
+    if (kisanRestore.phase !== "done" || !res?.ok || !res.json?.done || !res.json.key) return;
+    if (kisanRestoredFor.current === res.json.key) return;
+    kisanRestoredFor.current = res.json.key;
+    // Land on Kisan Home directly. openZen would run the Zen leave-guard, which belongs to user-initiated navigation, not to a restore.
+    if (ZEN_ON) {
+      zenSeqRef.current += 1;
+      setZenNav({ area: "roles", screen: "K01", params: {}, n: zenSeqRef.current });
+      openNavigationOSArea("roles", "home", { keepZen: true, keepNav: true });
+    }
+  }, [kisanRestore.phase, kisanRestore.result]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One trigger per sign-in: the account key changes when someone signs in (the login response carries no numeric id).
   useEffect(() => {
     if (!currentUser || howdiOnboardingPending) return;
     restoreKisanHome(localStorage.getItem("howdiSessionToken") || "", currentUser);
-  }, [currentUser?.id, howdiOnboardingPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kisanKey(currentUser), howdiOnboardingPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // FB-1: return to the intended destination after sign-in (password, code, or new account after onboarding).
   useEffect(() => {
@@ -9764,7 +9782,6 @@ return () => window.clearInterval(timer);
     localStorage.setItem("howdiUser", JSON.stringify(data.user));
     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
     setCurrentUser(data.user);
-    if (data.token) restoreKisanHome(data.token, data.user);
     if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // signed-in users land on Zen Home
     setNotificationPreferencesNotice("");
     setProfileNotice("");
@@ -13548,6 +13565,7 @@ const removeNotification = async (notificationId) => {
 
   return (
     <div className="howdi-app" data-active-pillar={navigationOSArea} style={{ "--howdi-header-bottom": `${headerBottom}px`, "--howdi-location-right": `${locationRight}px` }}>
+      {kisanRestoreKey && <div className="kisan-restore-status" role="presentation" style={{ position: "relative", zIndex: 2147483000 }}><LifecycleStatus state={kisanRestoreKey} variant="banner" method="GET" onRetry={kisanRestore.retry} /></div>}
       <button
         type="button"
         className="howdi-sticky-home-logo"

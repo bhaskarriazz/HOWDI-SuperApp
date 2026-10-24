@@ -1,0 +1,6 @@
+PHONE 9222502410
+PASS | bootstrap: Kisan account reaches Kisan Home
+PASS | bootstrap: passwordless (password_enabled=false)
+PASS | S1 normal restore: Kisan Home (Namaskaram), no lingering status or spinner | []
+PASS | no page errors during restore scenarios
+SUMMARY 4 pass, 0 fail | pageErrors=0

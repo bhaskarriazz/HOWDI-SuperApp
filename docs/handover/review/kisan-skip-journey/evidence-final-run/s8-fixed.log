@@ -1,0 +1,7 @@
+PHONE 9216982209
+PASS | bootstrap: Kisan account reaches Kisan Home
+PASS | bootstrap: passwordless (password_enabled=false)
+PASS | S8 offline restore shows the shared offline message
+PASS | S8 back online: the restore repeats and reaches Kisan Home without a button press
+PASS | no page errors during restore scenarios
+SUMMARY 5 pass, 0 fail | pageErrors=0

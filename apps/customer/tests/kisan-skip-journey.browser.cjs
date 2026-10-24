@@ -25,7 +25,7 @@ async function waitForNewCode(before, ms = 60000) {
   return null;
 }
 const vis = (p, sel, t = 10000) => p.locator(sel).first().waitFor({ state: 'visible', timeout: t }).then(() => true).catch(() => false);
-const visText = (p, text, t = 12000) => p.getByText(text, { exact: false }).first().waitFor({ state: 'visible', timeout: t }).then(() => true).catch(() => false);
+const visText = (p, text, t = 12000) => p.getByText(text, { exact: false }).locator('visible=true').first().waitFor({ state: 'visible', timeout: t }).then(() => true).catch(() => false);
 
 (async () => {
   const db = new Client({ connectionString: process.env.DATABASE_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1' });
@@ -44,7 +44,7 @@ const visText = (p, text, t = 12000) => p.getByText(text, { exact: false }).firs
   await p.getByText('Discover everything', { exact: false }).first().waitFor({ timeout: 20000 });
   for (let i = 0; i < 4; i++) { const bt = p.getByRole('button', { name: /^(Continue|Get Started)/ }).first(); if (await bt.isVisible().catch(() => false)) await bt.click().catch(() => {}); await sleep(600); }
   rec('1 intro completes to the login screen', await vis(p, '#hv2-id'));
-  rec('1b login offers "Log in with a code instead" (no password-reset wording)', await visText(p, 'Log in with a code instead', 3000) && !(await p.getByText('Forgot password', { exact: false }).count()));
+  rec('1b login offers "Log in with a code" (no password-reset wording)', await visText(p, 'Log in with a code', 3000) && !(await p.getByText('Forgot password', { exact: false }).count()));
 
   // 2. Create account -> OTP
   await p.getByRole('button', { name: 'Create an account' }).first().click(); await sleep(400);
@@ -106,7 +106,7 @@ const visText = (p, text, t = 12000) => p.getByText(text, { exact: false }).firs
   rec('6c back at the login screen after logout', await vis(p, '#hv2-id', 20000));
 
   const before = logRows().length;
-  await p.getByRole('button', { name: 'Log in with a code instead' }).click();
+  await p.getByRole('button', { name: 'Log in with a code' }).click();
   await p.locator('#hv2-op').fill(phone);
   await p.getByRole('button', { name: 'Send code' }).click();
   rec('7a code screen after sending a login code', await vis(p, 'input[aria-label="Digit 1"]', 15000));

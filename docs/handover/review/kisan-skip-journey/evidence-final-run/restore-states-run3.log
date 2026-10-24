@@ -1,0 +1,23 @@
+PHONE 9250033082
+PASS | bootstrap: Kisan account reaches Kisan Home
+PASS | bootstrap: passwordless (password_enabled=false)
+DEBUG S1 pillar roles zen-screens [ 'K01', 'K01' ]
+DEBUG S1 fail text HOWDI Khammam HPay R Namaskaram, Restore Kisan role Switch role Kisan tools aren't connected yet. Sample figures are marked Preview. Speak in Telugu CROP CALENDAR Preview · sample Cotton — boll stage Next: Spray neem oil Thursday 2 acres MANDI TODAY Sample All prices Cotton · sample mandi ₹7,150/q Paddy · sample mandi ₹2,203/q Book quickly Tractor Labour Transport Pink bollworm — early signs Voice lc ["","loading","","loading","","slow",""]
+FAIL | S1 normal restore: Kisan Home (Namaskaram), no lingering status or spinner | []
+DEBUG S2 body HOWDI Khammam HPay R Connect Shop Spark Move Work Learn
+PASS | S2 slow restore shows the shared slow message (recorded during the wait)
+PASS | S2 slow restore then completes to Kisan Home
+PASS | S3 server error shows the shared server-error message
+PASS | S3 server error shows no raw error text
+PASS | S3 Try again after recovery reaches Kisan Home
+PASS | S4 401 shows the shared "session ended" message
+PASS | S4 401 does not show Kisan Home
+PASS | S5 403 shows the shared "no access" message (not session expired)
+PASS | S6 empty onboarding state: no restore banner, no raw error
+PASS | S7 network failure shows the shared "couldn't reach" message
+PASS | S7 the shared message offers Try again
+PASS | S7 Try again after network recovery reaches Kisan Home
+FAIL | S8 offline restore shows the shared offline message
+PASS | S8 back online: the restore repeats and reaches Kisan Home without a button press
+PASS | no page errors during restore scenarios
+SUMMARY 16 pass, 2 fail | pageErrors=0

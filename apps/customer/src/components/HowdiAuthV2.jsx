@@ -76,13 +76,6 @@ export default function HowdiAuthV2({
   }, [registering, loginName, loginPhone, loginPassword]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (s) => { setNotice(""); flowLife.reset(); if (s === "login" || s === "otp" || s === "welcome") setSignupMode(false); setStage(s); };
-  const fail = (err) => setNotice(err?.message === "Failed to fetch" ? "Can't reach HOWDI right now. Check your connection and try again." : err?.message || "Something went wrong. Please try again.");
-  const post = async (path, body) => {
-    const r = await fetch(`${apiBase}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.status === "error") throw new Error(data.message || "Something went wrong. Please try again.");
-    return data;
-  };
   const notConnected = (what) => setNotice(`${what} sign-in isn't connected yet. Use your phone number, email or @username.`);
 
   // 05 · Log in (phone, email or @username + password — the existing, throttled /api/auth/login)
@@ -92,8 +85,10 @@ export default function HowdiAuthV2({
     if (!v) return setNotice("Enter your phone number, email or @username.");
     if (!pw) return setNotice("Enter your password.");
     const body = isPhone(v) ? { phone: onlyDigits(v).slice(-10) } : v.includes("@") && !v.startsWith("@") ? { email: v } : { username: v };
-    try { setBusy(true); setNotice(""); const data = await post("/api/auth/login", { ...body, password: pw }); onSession?.(data); }
-    catch (err) { fail(err); } finally { setBusy(false); }
+    setNotice("");
+    // Password sign-in is an auth write on the shared lifecycle: its status shows in the same Note line as the other auth writes.
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/login`, { body: { ...body, password: pw } }, signal));
+    if (res?.ok) onSession?.(res.json);
   };
   // 07 · one-time code (existing accounts only; length from the server)
   const sendCode = async (raw = otpPhone) => {
@@ -221,7 +216,7 @@ export default function HowdiAuthV2({
         <div><label htmlFor="hv2-pw">Password</label>
           <div className="hv2-pw"><input id="hv2-pw" type={showPw ? "text" : "password"} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Your password" autoComplete="current-password" />
             <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw((v) => !v)}><Svg d={I.eye} /></button></div></div>
-        <div className="hv2-right"><button type="button" className="hv2-link" onClick={() => { setOtpFrom("forgot"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}>Log in with a code instead</button></div>
+        <div className="hv2-right"><button type="button" className="hv2-link" onClick={() => { setOtpFrom("forgot"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}>Log in with a code</button></div>
         <Note />
         <button type="submit" className="hv2-btn" disabled={busy || loginLoading}>{busy ? "Logging in…" : "Log in"}</button>
       </div>

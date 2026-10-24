@@ -11,7 +11,7 @@ import art4 from "../assets/onboarding/onb-v2-3.jpg";
 import onbIcon from "../assets/onboarding/onb-v2-icon.png";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
-import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
+import { jsonWrite, lifecycleView, writeStatusView } from "./onboardingWrite.js";
 import "./HowdiAuthV2.css";
 import "./HowdiKisanOnboarding.css";
 
@@ -74,7 +74,9 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
   const [h, setH] = useState(mine);
   const [bio, setBio] = useState("");
   const [state, setState] = useState(mine ? "ok" : "idle"); // idle | wait | ok | taken | invalid | error
-  const [busy, setBusy] = useState(false);
+  const save = useLifecycle({ kind: "write", method: "PATCH" });
+  const busy = save.phase === "loading";
+  const saveView = writeStatusView(save);
   const [err, setErr] = useState("");
   const valid = /^[a-z0-9._]{3,30}$/.test(h);
   useEffect(() => {
@@ -90,21 +92,21 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
     }, 350);
     return () => clearTimeout(t);
   }, [h]); // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async (e) => {
-    e.preventDefault(); setErr("");
+  // Handle + one line are two writes on the shared lifecycle. A failed or unconfirmed write stops here: no step is claimed as saved.
+  const doSave = async () => {
+    setErr("");
     if (!valid) return setErr("Use 3–30 letters, numbers, dots or underscores.");
-    try {
-      setBusy(true);
-      if (h !== mine) {
-        const r = await fetch(`${apiBase}/api/connect/social-profile`, { method: "PATCH", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ publicUsername: h }) });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) { setState(r.status === 409 ? "taken" : "error"); throw new Error(d.message || "Couldn't save your handle. Try another one."); }
-      }
-      if (bio.trim()) await fetch(`${apiBase}/api/connect/profile/me`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ headline: bio.trim().slice(0, 120) }) }).catch(() => null);
-      onNext?.({ handle: h });
-    } catch (x) { setErr(x.message === "Failed to fetch" ? "Can't reach HOWDI right now. Check your connection and try again." : x.message); }
-    finally { setBusy(false); }
+    if (h !== mine) {
+      const res = await save.run((signal) => jsonWrite(`${apiBase}/api/connect/social-profile`, { method: "PATCH", headers: authHeaders(), body: { publicUsername: h } }, signal));
+      if (!res.ok) { if (res.status === 409) setState("taken"); else if (res.status === 0 || res.status >= 500) setState("error"); return; }
+    }
+    if (bio.trim()) {
+      const res = await save.run((signal) => jsonWrite(`${apiBase}/api/connect/profile/me`, { method: "PUT", headers: authHeaders(), body: { headline: bio.trim().slice(0, 120) } }, signal));
+      if (!res.ok) return;
+    }
+    onNext?.({ handle: h });
   };
+  const submit = (e) => { e.preventDefault(); doSave(); };
   const msg = { ok: [`@${h} is available`, "ok"], wait: ["Checking…", "wait"], taken: [`@${h} is taken. Try another.`, "bad"], invalid: ["Use 3–30 letters, numbers, dots or underscores.", "bad"], error: ["Couldn't check right now. You can still continue.", "wait"] }[state];
   return (
     <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Pick your handle" data-howdi-onboarding="handle" onSubmit={submit} noValidate>
@@ -122,6 +124,7 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
           <div className="field"><label htmlFor="onb-bio" className="lbl">One line about you (optional)</label>
             <textarea id="onb-bio" className="in" value={bio} maxLength={120} onChange={(e) => setBio(e.target.value)} placeholder="Share what you love to do" /></div>
           {err && <p className="err" role="alert">{err}</p>}
+          {saveView.state && <LifecycleStatus state={saveView.state} text={saveView.text} variant="inline" method="PATCH" onRetry={doSave} />}
         </div>
         <div className="cta"><button type="submit" className="hv2-btn" disabled={busy || state === "taken" || state === "invalid" || state === "wait"}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>
@@ -149,7 +152,9 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
   const saved = (() => { try { return JSON.parse(store.get(ROLE_KEY2) || "null"); } catch { return null; } })();
   const [sel, setSel] = useState(saved?.id || null);
   const [sub, setSub] = useState(saved?.sub || null);
-  const [busy, setBusy] = useState(false);
+  const personaSave = useLifecycle({ kind: "write", method: "PUT" });
+  const busy = personaSave.phase === "loading";
+  const personaView = writeStatusView(personaSave);
   const [err, setErr] = useState("");
   const opt = ROLE_OPTIONS.find((o) => o.id === sel);
   const ready = !!opt && opt.status === "available" && (!opt.secondary || !!sub) && !busy;
@@ -160,21 +165,12 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!ready || busy) return;
-    setBusy(true); setErr("");
+    setErr("");
     const persona = personaOf();
-    try {
-      const r = await fetch(`${apiBase}/api/onboarding/persona`, {
-        method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ persona, primary: true }),
-      });
-      if (!r.ok) throw new Error(`save ${r.status}`);
-      store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, persona }));
-      setBusy(false);
-      onNext?.({ role: opt.id, persona });
-    } catch {
-      setBusy(false);
-      setErr("Couldn't save your choice. Your selection is kept — try again.");
-    }
+    const res = await personaSave.run((signal) => jsonWrite(`${apiBase}/api/onboarding/persona`, { method: "PUT", headers: authHeaders(), body: { persona, primary: true } }, signal));
+    if (!res.ok) return; // the status line explains it; the selection is kept and nothing is claimed as saved
+    store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, persona }));
+    onNext?.({ role: opt.id, persona });
   };
   return (
     <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="How will you use HOWDI?" data-howdi-onboarding="role" onSubmit={submit} noValidate>
@@ -208,6 +204,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
                 </button>))}
             </div>)}
           {err && <p className="later" role="alert">{err}</p>}
+          {personaView.state && <LifecycleStatus state={personaView.state} text={personaView.text} variant="inline" method="PUT" onRetry={() => submit({ preventDefault() {} })} />}
         </div>
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!ready} aria-disabled={!ready || undefined}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>

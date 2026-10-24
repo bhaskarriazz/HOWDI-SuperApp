@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZLink, ZNote, ZPill, ZRow, ZSheet } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsSet } from "../homeShared.jsx";
+import { AddPasswordSheet } from "./addPassword.jsx";
 import "./activity.css";
 
 const RECENT_SEARCH_KEY = "howdi.zen.recentSearch";
@@ -41,6 +42,9 @@ export function G20({ back, ctx, say }) {
   const phone = Boolean(u.phone || u.phone_number || u.mobile);
   const email = String(u.email || "");
   const sessions = Array.isArray(ss.data?.sessions) ? ss.data.sessions : [];
+  const [pwState, retryPw] = useGet("/api/auth/password/status", ctx, user);
+  const [addingPw, setAddingPw] = useState(false);
+  const hasPassword = pwState.data?.password_enabled === true;
   const signOutAll = async () => {
     if (busy) return; setBusy(true);
     try { await ctx.api("/api/auth/logout-all-devices", { method: "POST", body: {} }); setConfirm(false); say?.("Signed out of all devices."); ctx.requireLogin?.(); }
@@ -54,6 +58,10 @@ export function G20({ back, ctx, say }) {
         <Group label="SIGN-IN METHODS" testid="G20-methods">
           <ZRow title="Phone OTP" right={<ZPill>{phone ? "On" : "Off"}</ZPill>} />
           <ZRow title="Email" sub={email ? mask(email) : "Not added"} right={<ZPill>{email ? "On" : "Off"}</ZPill>} />
+          {user && <ZRow title="Password" data-testid="G20-password"
+            sub={pwState.status === "loading" ? "Checking…" : pwState.status === "error" ? "Couldn't check. Try again later." : hasPassword ? "Added" : "Not added · you sign in with a code"}
+            right={<ZPill>{hasPassword ? "On" : "Off"}</ZPill>}
+            chev={!hasPassword && pwState.status === "ready"} onClick={!hasPassword && pwState.status === "ready" ? () => setAddingPw(true) : undefined} />}
           <Soon title="Passkey" sub="Sign in with your fingerprint or face · not available yet" />
         </Group>
         <Group label="ACTIVE SESSIONS" testid="G20-sessions">
@@ -70,6 +78,7 @@ export function G20({ back, ctx, say }) {
           <ZRow title="Lost your phone?" chev onClick={() => ctx.openAccount("support")} />
         </Group>
       </>}
+      {addingPw && <AddPasswordSheet ctx={ctx} onAdded={retryPw} onClose={() => { setAddingPw(false); retryPw(); }} />}
       {confirm && (
         <ZSheet title="Sign out of all devices?" sub="You'll need to sign in again on every device, including this one." onClose={() => !busy && setConfirm(false)}>
           <div className="zv-sheetbody" data-testid="G20-confirm"><ZBtn onClick={signOutAll} disabled={busy}>{busy ? "Signing out…" : "Sign out everywhere"}</ZBtn><ZBtn kind="sec" onClick={() => setConfirm(false)} disabled={busy}>Cancel</ZBtn></div>

@@ -1,0 +1,25 @@
+PHONE 9455169571
+PASS | 1 intro completes to the login screen
+PASS | 1b login offers "Log in with a code" (no password-reset wording)
+PASS | 2 signup start shows the 4-digit code screen
+PASS | 3a Set password screen shows with a "Skip for now" action
+PASS | 3b Set password copy does not say a password is required | Set your password A password is another secure way to sign in to HOWDI. You can skip this and sign in with a code. New p
+PASS | 3c offline Skip shows the shared lifecycle message (not a silent failure) | You're offline. Some things may be unavailable.
+PASS | 3d offline failure created no account state | no row
+PASS | 3e after reconnecting, Skip for now continues to Handle
+PASS | 4 DB: password_enabled = false AND password_hash IS NULL (no generated credential) | {"id":"239","password_enabled":false,"hash_null":true}
+PASS | 5a Kisan leads to the language step
+PASS | 5b language saved, then the location step
+PASS | 5c onboarding ends on Kisan Home
+PASS | 5d Kisan profile saved: ta / Warangal / DONE | {"language_code":"ta","location_text":"Warangal","onboarding_step":"DONE"}
+PASS | 6a logout accepted by the server (200) | status 200
+PASS | 6b the old session is rejected (401) | status 401
+PASS | 6c back at the login screen after logout
+PASS | 7a code screen after sending a login code
+PASS | 7b a new login code was issued to the phone (value not shown)
+PASS | 7c OTP login restores Kisan Home (Namaskaram) | api after login: 200 /api/kisan/profile, 200 /api/kisan/profile, 401 /api/onboarding/state, 200 /api/auth/otp/verify, 200 /api/onboarding/state, 200 /api/kisan/profile
+PASS | 8a restored Kisan profile equals the saved one | {"language_code":"ta","location_text":"Warangal","onboarding_step":"DONE"}
+PASS | 8b password login fails safely (no password exists): 401, no token | status 401
+PASS | 8c DB still has no password after the whole journey
+PASS | 8d no page errors during the journey
+SUMMARY 23 pass, 0 fail | pageErrors=0

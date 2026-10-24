@@ -1,0 +1,16 @@
+PHONE 9239974353
+PASS | bootstrap: Kisan account reaches Kisan Home
+PASS | bootstrap: passwordless (password_enabled=false)
+DEBUG S1 pillar roles zen-screens [ 'K01', 'K01' ]
+DEBUG S1 fail text HOWDI Khammam HPay R Namaskaram, Restore Kisan role Switch role Kisan tools aren't connected yet. Sample figures are marked Preview. Speak in Telugu CROP CALENDAR Preview · sample Cotton — boll stage Next: Spray neem oil Thursday 2 acres MANDI TODAY Sample All prices Cotton · sample mandi ₹7,150/q Paddy · sample mandi ₹2,203/q Book quickly Tractor Labour Transport Pink bollworm — early signs Voice lc ["","loading","","loading","","slow",""]
+FAIL | S1 normal restore: Kisan Home (Namaskaram), no lingering status or spinner | []
+DEBUG S2 body HOWDI Khammam HPay R Connect Shop Spark Move Work Learn
+PASS | S2 slow restore shows the shared slow message (recorded during the wait)
+PASS | S2 slow restore then completes to Kisan Home
+PASS | S3 server error shows the shared server-error message
+PASS | S3 server error shows no raw error text
+PASS | S3 Try again after recovery reaches Kisan Home
+PASS | S4 401 shows the shared "session ended" message
+PASS | S4 401 does not show Kisan Home
+DEBUG no code, text: HOWDI Khammam HPay Vibe Explore Stories Messages Communities My Connect Profile Network & Privacy Articles Creator Subscriptions More Connect tools CONNECT Your people, close by Your story Join the Vibe For you Following Nearby No posts yet Be the first to share something. Vibe Live Spaces Articles Hype & Tips Create Enter the code Enter the 4-digit code for +91 92399 74353. Change 4-digit code Re
+FATAL Cannot read properties of null (reading '0')

@@ -1,0 +1,8 @@
+PHONE 9237244984
+PASS | bootstrap: Kisan account reaches Kisan Home
+PASS | bootstrap: passwordless (password_enabled=false)
+DEBUG S1 pillar roles zen-screens [ 'K01', 'K01' ]
+DEBUG S1 fail text HOWDI Khammam HPay R Namaskaram, Restore Kisan role Switch role Kisan tools aren't connected yet. Sample figures are marked Preview. Speak in Telugu CROP CALENDAR Preview · sample Cotton — boll stage Next: Spray neem oil Thursday 2 acres MANDI TODAY Sample All prices Cotton · sample mandi ₹7,150/q Paddy · sample mandi ₹2,203/q Book quickly Tractor Labour Transport Pink bollworm — early signs Voice lc ["","loading","","loading","","slow",""]
+FAIL | S1 normal restore: Kisan Home (Namaskaram), no lingering status or spinner | []
+PASS | no page errors during restore scenarios
+SUMMARY 3 pass, 1 fail | pageErrors=0

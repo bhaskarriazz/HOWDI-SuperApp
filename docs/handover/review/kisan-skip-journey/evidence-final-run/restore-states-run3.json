@@ -1,0 +1,97 @@
+{
+  "phone": "9250033082",
+  "handle": "rst008058",
+  "results": [
+    {
+      "name": "bootstrap: Kisan account reaches Kisan Home",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "bootstrap: passwordless (password_enabled=false)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S1 normal restore: Kisan Home (Namaskaram), no lingering status or spinner",
+      "ok": false,
+      "note": "[]"
+    },
+    {
+      "name": "S2 slow restore shows the shared slow message (recorded during the wait)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S2 slow restore then completes to Kisan Home",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S3 server error shows the shared server-error message",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S3 server error shows no raw error text",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S3 Try again after recovery reaches Kisan Home",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S4 401 shows the shared \"session ended\" message",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S4 401 does not show Kisan Home",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S5 403 shows the shared \"no access\" message (not session expired)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S6 empty onboarding state: no restore banner, no raw error",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S7 network failure shows the shared \"couldn't reach\" message",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S7 the shared message offers Try again",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S7 Try again after network recovery reaches Kisan Home",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "S8 offline restore shows the shared offline message",
+      "ok": false,
+      "note": ""
+    },
+    {
+      "name": "S8 back online: the restore repeats and reaches Kisan Home without a button press",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "no page errors during restore scenarios",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "pageErrors": []
+}

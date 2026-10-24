@@ -347,6 +347,7 @@ function createLearnV8(deps) {
             ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=$2, decided_at=NOW(), onboarding_state=$3, rejection_reason=$4, updated_at=NOW()`,
           [uid, decision === 'approve' ? 'ACTIVE' : decision === 'reject' ? 'REJECTED' : 'PENDING', decision === 'approve' ? 'COMPLETE' : decision === 'reject' ? 'REJECTED' : 'INFO_REQUESTED', decision === 'approve' ? null : reason, F.code]);
           await client.query(`INSERT INTO howdi_v8_role_app_events(app_id,actor,admin_username,action,reason) VALUES($1,'admin',$2,$3,$4)`, [a.id, who, ns, reason || null]);
+          if (decision === 'approve' && a.role === 'teacher') { const tb = await require('./teacher-profile-bridge.cjs').ensureLegacyTeacherProfile(client, { userId: uid, fields: a.fields, adminName: who }); if (!tb.ok) await client.query(`INSERT INTO howdi_v8_role_app_events(app_id,actor,admin_username,action,reason) VALUES($1,'system',$2,'bridge_skipped',$3)`, [a.id, who, String(tb.reason).slice(0, 200)]); }
           await client.query('COMMIT');
         } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
         await auditAdmin(req, session, 'V8_ROLE_APP_DECISION', { application: m[1], role: a.role, decision, reason: reason || null });

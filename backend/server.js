@@ -72,6 +72,7 @@
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const kisanProfile = require("./kisan-profile.cjs"); // Kisan persona domain profile (own row only; no authorisation)
     const passwordAdd = require("./password-add.cjs"); // add a password to a passwordless account (session + code); shared by all accounts
+    const passwordReset = require("./password-reset.cjs"); // forgot password (reset an existing password with a code)
     const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
     {
       const deliveryCheck = otpDelivery.startupCheck(process.env);
@@ -33032,6 +33033,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     // Optional password for passwordless accounts (Set password -> Skip for now; later via Account > Security)
     if (pathname.startsWith("/api/auth/password/")) {
+      // Forgot password (no session; generic replies; never gives a passwordless account a password).
+      if (await passwordReset.handle(req, res, pathname, {
+        pool, sendJSON, getBody, sr02, sr04, sr05, otpDelivery, accountStatusAllowsLogin,
+      })) return;
       if (await passwordAdd.handle(req, res, pathname, {
         pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
         sr02, sr04, sr05, otpDelivery, accountStatusAllowsLogin,

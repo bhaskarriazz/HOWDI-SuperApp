@@ -63,6 +63,9 @@ export default function HowdiAuthV2({
   const boxes = useRef([]);
   // Shared lifecycle for the account-creation write (Set password / Skip for now). Writes are never replayed automatically.
   const flowLife = useLifecycle({ kind: "write", method: "POST" });
+  // Forgot password (reset an existing password with a code). Passwordless accounts use "Log in with a code" instead.
+  const [rsPhone, setRsPhone] = useState(""); const [rsSent, setRsSent] = useState(false); const [rsCode, setRsCode] = useState("");
+  const [rsPw1, setRsPw1] = useState(""); const [rsPw2, setRsPw2] = useState(""); const [rsDone, setRsDone] = useState(false); const [rsLocal, setRsLocal] = useState("");
   // Resume read after a refresh: a safe read on the shared lifecycle (auto-retried once when back online; Try again shown).
   const statusLife = useLifecycle({ kind: "read", method: "GET" });
   const resumeToken = useRef("");
@@ -204,6 +207,22 @@ export default function HowdiAuthV2({
   const Footer = ({ q, a, to }) => <div className="hv2-foot">{q} <button type="button" className="hv2-link" onClick={() => go(to)}>{a}</button></div>;
   const Legal = () => <p className="hv2-legal">By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
 
+  const rsBusy = flowLife.phase === "loading";
+  const resetRequest = async (e) => {
+    e?.preventDefault?.(); setRsLocal("");
+    if (onlyDigits(rsPhone).length !== 10) { setRsLocal("Enter your 10-digit mobile number."); return; }
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/password/reset/request`, { body: { phone: onlyDigits(rsPhone) } }, signal));
+    if (res?.ok) { setRsSent(true); setRsCode(""); }
+  };
+  const resetSubmit = async (e) => {
+    e?.preventDefault?.(); setRsLocal("");
+    if (rsCode.replace(/\D/g, "").length !== DEFAULT_CODE_LENGTH) { setRsLocal(`Enter the ${DEFAULT_CODE_LENGTH}-digit code.`); return; }
+    if (!rsPw1) { setRsLocal("Enter a new password."); return; }
+    if (rsPw1 !== rsPw2) { setRsLocal("The two passwords don't match."); return; }
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/password/reset`, { body: { phone: onlyDigits(rsPhone), code: rsCode.replace(/\D/g, ""), new_password: rsPw1 } }, signal));
+    if (res?.ok) { setRsDone(true); setRsPw1(""); setRsPw2(""); setRsCode(""); }
+  };
+
   let body;
   if (stage === "welcome") body = (
     <div className="hv2-screen hv2-top">
@@ -233,13 +252,42 @@ export default function HowdiAuthV2({
         <div><label htmlFor="hv2-pw">Password</label>
           <div className="hv2-pw"><input id="hv2-pw" type={showPw ? "text" : "password"} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Your password" autoComplete="current-password" />
             <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw((v) => !v)}><Svg d={I.eye} /></button></div></div>
-        <div className="hv2-right"><button type="button" className="hv2-link" onClick={() => { setOtpFrom("forgot"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}>Log in with a code</button></div>
+        <div className="hv2-right" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <button type="button" className="hv2-link" onClick={() => { setRsPhone(isPhone(id) ? onlyDigits(id) : ""); setRsSent(false); setRsDone(false); setRsCode(""); setRsPw1(""); setRsPw2(""); setRsLocal(""); go("reset"); }}>Reset password</button>
+          <button type="button" className="hv2-link" onClick={() => { setOtpFrom("forgot"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}>Log in with a code</button></div>
         <Note />
         <button type="submit" className="hv2-btn" disabled={busy || loginLoading}>{busy ? "Logging in…" : "Log in"}</button>
       </div>
       <div className="hv2-or"><span>or</span></div>
       <button type="button" className="hv2-btn ghost" onClick={() => { setOtpFrom("login"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}><Svg d={I.key} size={18} />Get a one-time code instead</button>
       <div className="hv2-end"><Footer q="New to HOWDI?" a="Create an account" to="welcome" /></div>
+    </form>
+  );
+  else if (stage === "reset") body = (
+    <form className="hv2-screen" data-testid="hv2-reset" onSubmit={rsSent ? resetSubmit : resetRequest} noValidate>
+      <div className="hv2-row"><Back to="login" /></div>
+      <div className="hv2-tile"><Svg d={I.key} size={28} /></div>
+      <h1 className="hv2-h1">Reset password</h1>
+      <p className="hv2-sub">{rsDone ? "Your password was reset." : rsSent ? "Enter the code and choose a new password." : "We'll issue a one-time code for the phone number on your account."}</p>
+      <div className="hv2-card">
+        {rsDone ? <>
+          <p className="hv2-note" role="status">Password reset. Sign in with your new password. You were signed out on every device.</p>
+          <button type="button" className="hv2-btn" onClick={() => go("login")}>Log in</button>
+        </> : <>
+          <div><label htmlFor="hv2-rs-ph">Phone number</label>
+            <div className="hv2-phone"><span className="cc">+91</span><input id="hv2-rs-ph" type="tel" inputMode="numeric" autoComplete="tel-national" value={rsPhone} readOnly={rsSent} onChange={(e) => setRsPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="98765 43210" /></div></div>
+          {rsSent && <>
+            <div><label htmlFor="hv2-rs-code">Code</label><div className="hv2-pw"><input id="hv2-rs-code" inputMode="numeric" autoComplete="one-time-code" maxLength={DEFAULT_CODE_LENGTH} value={rsCode} onChange={(e) => setRsCode(e.target.value.replace(/\D/g, "").slice(0, DEFAULT_CODE_LENGTH))} /></div></div>
+            <div><label htmlFor="hv2-rs-pw1">New password</label><div className="hv2-pw"><input id="hv2-rs-pw1" type="password" autoComplete="new-password" value={rsPw1} onChange={(e) => setRsPw1(e.target.value)} /></div></div>
+            <div><label htmlFor="hv2-rs-pw2">Confirm new password</label><div className="hv2-pw"><input id="hv2-rs-pw2" type="password" autoComplete="new-password" value={rsPw2} onChange={(e) => setRsPw2(e.target.value)} /></div></div>
+          </>}
+          {rsLocal && <p className="hv2-note" role="alert">{rsLocal}</p>}
+          <Note />
+          <button type="submit" className="hv2-btn" disabled={rsBusy}>{rsBusy ? (rsSent ? "Resetting…" : "Sending…") : (rsSent ? "Reset password" : "Send code")}</button>
+          {rsSent && <button type="button" className="hv2-link" onClick={() => resetRequest()} disabled={rsBusy}>Send a new code</button>}
+        </>}
+      </div>
+      <p className="hv2-small">Accounts created without a password don't need one: use "Log in with a code", then add a password from Account &gt; Security if you want one.</p>
     </form>
   );
   else if (stage === "otp") body = (

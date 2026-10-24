@@ -53,7 +53,9 @@ function createLearnV8(deps) {
     const r = (await pool.query(`SELECT entity_key FROM howdi_v8_refs2 WHERE public_code=$1 AND entity_type=$2`, [c, type])).rows[0]; return r ? String(r.entity_key) : null;
   }
   const safeUrl = (u) => (/^\/api\/v8\/media\/[\w./-]+$/.test(String(u || '')) || /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(String(u || '')) ? String(u) : null);
-  const isTeacher = async (uid) => Boolean((await pool.query(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER' AND ur.role_status='ACTIVE'`, [uid])).rows[0]);
+  // A TEACHER role grant alone is not enough: a legacy teacher profile that staff suspended or rejected closes the workspace too (fail closed).
+  const isTeacher = async (uid) => Boolean((await pool.query(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER' AND ur.role_status='ACTIVE'
+    AND NOT EXISTS (SELECT 1 FROM learning_teacher_profiles p WHERE p.user_id=ur.user_id AND p.application_status IN ('SUSPENDED','REJECTED'))`, [uid])).rows[0]);
 
   async function lessonsOf(courseId) {
     return (await pool.query(`SELECT l.id, l.title, l.lesson_type, l.duration_minutes, l.is_preview, m.id module_id, m.title module_title, m.sort_order ms, l.sort_order ls

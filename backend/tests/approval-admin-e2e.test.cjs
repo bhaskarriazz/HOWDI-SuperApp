@@ -125,3 +125,23 @@ test('AT teacher approval end to end: the approved teacher reaches the teaching 
   assert.equal((await pool.query(`SELECT application_status FROM learning_teacher_profiles WHERE user_id=$1`, [s.id])).rows[0].application_status, 'SUSPENDED');
   assert.equal((await api('GET', '/api/v8/learn/teach', { tok: s.tok })).status, 403);
 });
+
+test('AS suspension cannot be bypassed: staff suspend closes the teaching workspace; the teacher cannot resubmit out of a suspension; approval is refused', async () => {
+  const q = await user('Quin Quit');
+  const pq = await api('PUT', '/api/v8/roles/teacher/application', { tok: q.tok, body: { skill: 'Weaving', experience_years: '3', languages: 'Hindi', bio: `Weaver teacher example ref ${q.id}.`, declaration: true } });
+  assert.equal(pq.status, 200, pq.text.slice(0, 200));
+  assert.equal((await api('POST', '/api/v8/roles/teacher/application/submit', { tok: q.tok, body: {} })).status, 200);
+  const rows = (await api('GET', '/api/admin/v8/roles/applications?role=teacher&status=submitted', { admTok: ADM })).json.items || [];
+  const mine = rows.find((r) => String(r.fields && r.fields.bio).includes(' ref ' + q.id + '.'));
+  assert.ok(mine, 'listed');
+  assert.equal((await api('POST', `/api/admin/v8/roles/applications/${mine.public_key}/decide`, { admTok: ADM, body: { decision: 'approve' } })).status, 200);
+  assert.equal((await api('GET', '/api/v8/learn/teach', { tok: q.tok })).status, 200, 'approved teacher is in the workspace');
+  const pid = (await pool.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1`, [q.id])).rows[0].id;
+  const sus = await api('POST', `/api/admin/learn-earn/teachers/${pid}/suspend`, { admTok: ADM, body: { actor: 'founder-test', note: 'suspended for test' } });
+  assert.equal(sus.status, 200, 'staff suspension: ' + sus.text.slice(0, 200));
+  assert.equal((await api('GET', '/api/v8/learn/teach', { tok: q.tok })).status, 403, 'suspension closes the teaching workspace even though the role row is still ACTIVE');
+  const resub = await api('POST', '/api/teacher/profile/submit', { tok: q.tok, body: {} });
+  assert.equal(resub.status, 409, 'no self-service retry out of a suspension: ' + resub.text.slice(0, 200));
+  assert.equal(resub.json.code, 'TEACHER_PROFILE_SUSPENDED');
+  assert.equal((await pool.query(`SELECT application_status FROM learning_teacher_profiles WHERE user_id=$1`, [q.id])).rows[0].application_status, 'SUSPENDED');
+});

@@ -17,6 +17,7 @@
 const { createOrgDb, createReadiness, OrgError } = require('./org-db.cjs');
 const { appendAudit, verifyChain } = require('./org-audit.cjs');
 const { transitionTenant, CODE_RE, isReasonCodeFor } = require('./org-tenants.cjs');
+const V = require('./org-verification.cjs'); // organisation verification (0029)
 const { ok, fail, readJson, handleError } = require('./org-http.cjs');
 
 const CONTRACT = '1.1'; // 1.1: transitions take reason_code (controlled codes); free-text reason is refused and never returned
@@ -168,15 +169,36 @@ function createOrgAdminApiV1(deps) {
           const history = (await q.query(
             `SELECT seq, actor_kind, actor_admin, detail, created_at FROM howdi_org.howdi_org_audit_events
              WHERE tenant_id = $1 AND action IN ('tenant.applied', 'tenant.transition') ORDER BY seq`, [t.id])).rows;
+          let application = null;
+          if (await V.hasVerificationTables(q)) {
+            const rep = (await q.query(`SELECT user_id, position_title, verification_status, contact_verified_at, contact_channel, declared_at FROM howdi_org.howdi_org_tenant_representatives WHERE tenant_id = $1`, [t.id])).rows[0];
+            const x = (await V.applicationExtras(q, [t.id])).get(String(t.id));
+            const reviews = (await q.query(`SELECT revision, decision, reason_code, checks, reviewer_admin, decided_at FROM howdi_org.howdi_org_reviews WHERE tenant_id = $1 ORDER BY decided_at, id`, [t.id])).rows;
+            const files = (await q.query(`SELECT public_ref, file_mime, file_size, file_sha256 FROM howdi_org.howdi_org_authority_evidence WHERE tenant_id = $1`, [t.id])).rows;
+            const fmeta = new Map(files.map((f) => [f.public_ref, f]));
+            application = { rep, details: x.details, evidence: x.evidence.map((e) => ({ ...e, file_mime: fmeta.get(e.ref).file_mime, file_size: fmeta.get(e.ref).file_size, sha256: fmeta.get(e.ref).file_sha256 })), reviews };
+          }
           // Reading an organisation's record (including its lifecycle reasons) is itself audited.
           await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'tenant.read',
             subjectType: 'tenant', subjectRef: t.public_code, detail: {} });
-          return { t, counts, history };
+          return { t, counts, history, application };
         });
         ok(res, {
           tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
             created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
           member_counts: Object.fromEntries(out.counts.map((c) => [c.role, c.n])),
+          application: out.application ? await (async () => {
+            const a = out.application; const hs = a.rep ? await resolveHandles([String(a.rep.user_id)]) : new Map();
+            return {
+              details: a.details,
+              representative: a.rep ? { handle: hs.get(String(a.rep.user_id)) || null, position_title: a.rep.position_title, verification_status: a.rep.verification_status,
+                contact_verified_at: a.rep.contact_verified_at ? new Date(a.rep.contact_verified_at).toISOString() : null, contact_channel: a.rep.contact_channel || null,
+                declared_at: new Date(a.rep.declared_at).toISOString() } : null,
+              evidence: a.evidence,
+              reviews: a.reviews.map((r) => ({ revision: r.revision, decision: r.decision, reason_code: r.reason_code, checks: r.checks, reviewer: r.reviewer_admin, decided_at: new Date(r.decided_at).toISOString() })),
+              approval_requires: V.REQUIRED_CHECKS,
+            };
+          })() : null,
           history: out.history.map((h) => ({ seq: String(h.seq), by: h.actor_kind === 'howdi_admin' ? h.actor_admin : h.actor_kind === 'member' ? 'applicant' : 'system',
             from: STATUS_SET.has(h.detail && h.detail.from) ? h.detail.from : null, to: STATUS_SET.has(h.detail && h.detail.to) ? h.detail.to : 'applied',
             reason_code: publicReasonCode(h.detail), at: new Date(h.created_at).toISOString() })),
@@ -188,8 +210,28 @@ function createOrgAdminApiV1(deps) {
         const key = String(req.headers['idempotency-key'] || '');
         if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
         const body = await readJson(req);
-        const result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key });
+        const result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks });
         ok(res, result);
+        return true;
+      }
+
+      // Evidence of authority: only a named reviewer or supervisor may open a file; every opening is audited.
+      if ((m = sub.match(/^\/tenants\/([^/]+)\/evidence\/([^/]+)$/)) && req.method === 'GET') {
+        need(admin.roles, ['org_reviewer', 'org_supervisor']);
+        const code = m[1]; const ref = m[2];
+        if (!CODE_RE.test(code) || !V.REF_RE.test(ref)) throw new OrgError(404, 'NOT_FOUND', 'Document not found.');
+        const f = await db.asAdmin(admin.username, async (q) => {
+          const row = (await q.query(`SELECT e.storage_key, e.file_mime, e.file_sha256, t.id AS tenant_id FROM howdi_org.howdi_org_authority_evidence e
+            JOIN howdi_org.howdi_org_tenants t ON t.id = e.tenant_id WHERE t.public_code = $1 AND e.public_ref = $2`, [code, ref])).rows[0];
+          if (!row) throw new OrgError(404, 'NOT_FOUND', 'Document not found.');
+          await appendAudit(q, { tenantId: row.tenant_id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'evidence.read', subjectType: 'evidence', subjectRef: ref, detail: {} });
+          return row;
+        });
+        const fp = require('path').join(V.evidenceDir(), require('path').basename(f.storage_key));
+        let buf; try { buf = require('fs').readFileSync(fp); } catch { throw new OrgError(404, 'NOT_FOUND', 'Document not found.'); }
+        if (require('crypto').createHash('sha256').update(buf).digest('hex') !== f.file_sha256) throw new OrgError(409, 'FILE_INTEGRITY', 'The stored document does not match its record.');
+        res.writeHead(200, { 'Content-Type': f.file_mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment', 'Content-Security-Policy': "default-src 'none'" });
+        res.end(buf);
         return true;
       }
 

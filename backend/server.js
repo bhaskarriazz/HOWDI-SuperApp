@@ -108,6 +108,7 @@
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
     let adminServicesInst = null;
+    let adminReviewerLinkInst = null; // reviewer independence: staff -> HOWDI customer account link (Organisation review)
     let adminModerationInst = null;
     let adminSupportAccessInst = null;
     let customerBridgeInst = null;
@@ -2477,6 +2478,7 @@
         if (adminModerationInst) await adminModerationInst.ensureSchema();
         if (adminSupportAccessInst) await adminSupportAccessInst.ensureSchema();
         if (adminServicesInst) await adminServicesInst.ensureSchema(); // Boost / Subscriptions / SmartView admin services
+        if (adminReviewerLinkInst) await adminReviewerLinkInst.ensureSchema(); // reviewer independence links
         if (customerBridgeInst) await customerBridgeInst.ensureSchema(); // Batch 6 customer submission columns/indexes (after the admin tables)
         console.log("✅ HOWDI Security Foundation ready");
 
@@ -9847,6 +9849,7 @@
     }
     const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
+    adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
     adminSupportAccessInst=require("./admin-support-access.cjs").createAdminSupportAccess({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
     adminModerationInst=require("./admin-moderation.cjs").createAdminModeration({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x)});
@@ -21723,7 +21726,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       verify: async (userId, code) => { const phone = await orgPhoneOf(userId); if (!phone || !sr04.isWellFormedCode(code)) return false; const r = await sr04.verifyOtp(pool, phone, code, { purpose: "org_contact" }); return r.ok ? true : (r.reason === "cooldown" || r.reason === "reauth" ? { status: 429 } : false); },
     };
     const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ contact: orgContact, pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
-    const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, getAdminSession: (req) => (req.adminSession && req.adminSession.username ? { username: req.adminSession.username, viaSharedToken: false } : null), adminRoles: require("./org/org-admin-api-v1.cjs").devAdminRoles(), resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
+    // Organisation review: staff sessions only. The reviewer's name in decisions is the server-derived staff label. Roles come from
+    // explicit platform grants checked on every request (provisional mapping, founder review): verification.review -> org_reviewer;
+    // + org.admin -> org_supervisor; + audit.read -> org_auditor. Test identities (devAdminRoles) still work only in NODE_ENV=test|development.
+    const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, withDevRoles: true, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool),
+      getAdminSession: (req) => { const s = req.adminSession; if (!s) return null; const staff = s.auth_method === "staff" && s.staff_code; return { username: staff ? admServerActor(s) : (s.username || null), viaSharedToken: !staff && !/^test\./.test(String(s.username || "")), raw: s }; },
+      adminRoles: async (s) => {
+        const out = new Set(); const raw = s && s.raw;
+        if (raw && raw.auth_method === "staff" && adminAuthzInst) {
+          const has = async (a) => { try { return (await adminAuthzInst.can(raw, a)).allowed === true; } catch { return false; } };
+          if (await has("verification.review")) { out.add("org_reviewer"); if (await has("org.admin")) out.add("org_supervisor"); if (await has("audit.read")) out.add("org_auditor"); }
+        }
+        return [...out];
+      },
+      reviewerIdentity: async (s) => { if (!adminReviewerLinkInst || !s || !s.raw) throw new Error("UNAVAILABLE"); return adminReviewerLinkInst.reviewerIdentity(s.raw); } });
     // SCHOOL OS (./school/*): a school is an organisation of kind "school"; its routes live under /api/v8/school and use the same
     // restricted organisation pool, the same verified-membership context and the same audit trail. Like the organisation routes they
     // answer 503 until that database is migrated, and a school can only be activated where HOWDI_ORG_ACTIVE_KINDS names "school".
@@ -21860,6 +21876,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (adminSupportAccessInst && req.adminSession && await adminSupportAccessInst.handleStaff(req, res, pathname, req.method, req.adminSession)) return;
             if (adminModerationInst && req.adminSession && await adminModerationInst.handle(req, res, pathname, req.adminSession)) return;
             if (adminServicesInst && req.adminSession && await adminServicesInst.handle(req, res, pathname, req.adminSession)) return;
+            if (adminReviewerLinkInst && req.adminSession && await adminReviewerLinkInst.handle(req, res, pathname, req.adminSession)) return;
           } catch (e) {
             console.error("[Admin staff]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });

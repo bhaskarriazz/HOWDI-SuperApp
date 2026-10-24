@@ -263,7 +263,7 @@ async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }
 }
 
 // ---------- HOWDI Admin: lifecycle transitions (Admin API v1) ----------
-async function transitionTenant(db, { admin, code, to, reason, reasonCode, expectedStatus, idempotencyKey, checks }) {
+async function transitionTenant(db, { admin, code, to, reason, reasonCode, expectedStatus, idempotencyKey, checks, guard }) {
   if (typeof code !== 'string' || !CODE_RE.test(code)) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
   if (typeof to !== 'string' || !(to in TRANSITIONS)) throw new OrgError(400, 'INVALID_STATUS', 'Unknown target status.');
   if (typeof expectedStatus !== 'string' || !(expectedStatus in TRANSITIONS)) throw new OrgError(400, 'EXPECTED_STATUS_REQUIRED', 'expected_status is required.');
@@ -276,6 +276,8 @@ async function transitionTenant(db, { admin, code, to, reason, reasonCode, expec
       `SELECT id, public_code, status, created_by_user_id, kind FROM howdi_org.howdi_org_tenants WHERE public_code = $1 FOR UPDATE`,
       [code])).rows[0];
     if (!t) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
+    // Reviewer independence (conflict of interest) is checked here, inside the same transaction and after the row lock.
+    if (guard) await guard(q, t);
     const prior = (await q.query(
       `SELECT seq, detail, actor_admin FROM howdi_org.howdi_org_audit_events
        WHERE tenant_id = $1 AND detail ? 'idempotency_key' AND detail ->> 'idempotency_key' = $2 LIMIT 1`,

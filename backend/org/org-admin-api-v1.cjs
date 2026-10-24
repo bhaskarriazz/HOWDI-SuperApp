@@ -16,7 +16,7 @@
 // No endpoint moves money. Admins can never edit an organisation's members or settings through this API.
 const { createOrgDb, createReadiness, OrgError } = require('./org-db.cjs');
 const { appendAudit, verifyChain } = require('./org-audit.cjs');
-const { transitionTenant, CODE_RE, isReasonCodeFor } = require('./org-tenants.cjs');
+const { transitionTenant, CODE_RE, isReasonCodeFor, TRANSITIONS, REASON_CODES, canTransition } = require('./org-tenants.cjs');
 const V = require('./org-verification.cjs'); // organisation verification (0029)
 const { ok, fail, readJson, handleError } = require('./org-http.cjs');
 
@@ -107,12 +107,43 @@ function publicReasonCode(detail) {
 
 function createOrgAdminApiV1(deps) {
   const { pool, getAdminSession, adminRoles, resolveHandles } = deps;
+  // withDevRoles: also accept the test identities from devAdminRoles (they resolve only in NODE_ENV=test|development).
+  const devRoles = deps.withDevRoles ? devAdminRoles() : null;
   const db = deps.db || createOrgDb(pool);
   const ready = deps.ready || createReadiness(pool);
 
   function need(roles, allowed) {
     if (!roles.some((r) => allowed.includes(r))) throw new OrgError(403, 'ADMIN_ROLE_REQUIRED', 'Your admin role cannot do this.');
   }
+
+  // Reviewer independence (conflict of interest). The reviewer's HOWDI customer identities come from deps.reviewerIdentity
+  // (verified staff-to-customer link plus any customer account with the staff e-mail). Fail closed: no verified identity,
+  // an unavailable check, or any tie to the application (applicant, representative, member) means no decision.
+  async function independenceOf(q, admin, tenantId) {
+    let idn = null;
+    try { idn = deps.reviewerIdentity ? await deps.reviewerIdentity(admin.session) : null; } catch { idn = null; }
+    if (!idn) return { independent: false, reason: 'REVIEWER_IDENTITY_UNAVAILABLE' };
+    if (idn.status !== 'verified') return { independent: false, reason: 'REVIEWER_NOT_LINKED' };
+    const ids = [...new Set((idn.userIds || []).map(String).filter((x) => /^[1-9]\d{0,18}$/.test(x)))];
+    if (!ids.length) return { independent: false, reason: 'REVIEWER_NOT_LINKED' };
+    const hasReps = (await q.query(`SELECT to_regclass('howdi_org.howdi_org_tenant_representatives') IS NOT NULL AS ok`)).rows[0].ok;
+    const c = (await q.query(
+      `SELECT (t.created_by_user_id::text = ANY($2::text[])) AS applicant,
+              ${hasReps ? `EXISTS (SELECT 1 FROM howdi_org.howdi_org_tenant_representatives r WHERE r.tenant_id = t.id AND r.user_id::text = ANY($2::text[]))` : 'FALSE'} AS representative,
+              EXISTS (SELECT 1 FROM howdi_org.howdi_org_memberships m WHERE m.tenant_id = t.id AND m.status <> 'ended' AND m.user_id::text = ANY($2::text[])) AS member
+       FROM howdi_org.howdi_org_tenants t WHERE t.id = $1`, [tenantId, ids])).rows[0] || {};
+    if (c.applicant) return { independent: false, reason: 'REVIEWER_IS_APPLICANT' };
+    if (c.representative) return { independent: false, reason: 'REVIEWER_IS_REPRESENTATIVE' };
+    if (c.member) return { independent: false, reason: 'REVIEWER_IS_MEMBER' };
+    return { independent: true, reason: null };
+  }
+  const INDEPENDENCE_TEXT = {
+    REVIEWER_IDENTITY_UNAVAILABLE: 'Your independence could not be checked, so no decision can be made. Try again later.',
+    REVIEWER_NOT_LINKED: 'Link your HOWDI account before reviewing, so conflicts of interest can be checked.',
+    REVIEWER_IS_APPLICANT: 'You applied for this organisation. Another reviewer must decide it.',
+    REVIEWER_IS_REPRESENTATIVE: 'You are this organisation\u2019s representative. Another reviewer must decide it.',
+    REVIEWER_IS_MEMBER: 'You belong to this organisation. Another reviewer must decide it.',
+  };
 
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
@@ -124,7 +155,7 @@ function createOrgAdminApiV1(deps) {
       if (!session || !session.username || session.viaSharedToken) {
         fail(res, 401, 'ADMIN_SESSION_REQUIRED', 'Sign in with your own HOWDI admin account.'); return true;
       }
-      const admin = { username: String(session.username), roles: (adminRoles(session) || []).filter((x) => ROLES.includes(x)) };
+      const admin = { username: String(session.username), roles: [...new Set([...(devRoles ? devRoles(session) || [] : []), ...((await adminRoles(session)) || [])])].filter((x) => ROLES.includes(x)), session };
       if (!admin.roles.length) throw new OrgError(403, 'ADMIN_ROLE_REQUIRED', 'Your admin account has no organisation role.');
       const sub = p.slice(BASE.length) || '/';
       let m;
@@ -145,10 +176,19 @@ function createOrgAdminApiV1(deps) {
            ORDER BY created_at, public_code LIMIT ${PAGE + 1}`,
           [status, cur ? cur.t : null, cur ? cur.c : null])).rows);
         const page = rows.slice(0, PAGE);
+        const extra = await db.asAdmin(admin.username, async (q) => {
+          if (!page.length || !(await V.hasVerificationTables(q))) return new Map();
+          const r = (await q.query(
+            `SELECT t.public_code, d.revision, (SELECT count(*)::int FROM howdi_org.howdi_org_authority_evidence e WHERE e.tenant_id = t.id) AS documents
+             FROM howdi_org.howdi_org_tenants t LEFT JOIN howdi_org.howdi_org_application_details d ON d.tenant_id = t.id
+             WHERE t.public_code = ANY($1::text[])`, [page.map((t) => t.public_code)])).rows;
+          return new Map(r.map((x) => [x.public_code, x]));
+        });
         const now = Date.now();
         ok(res, {
-          applications: page.map((t) => ({ code: t.public_code, kind: t.kind, name: t.display_name, status: t.status,
-            submitted_at: new Date(t.created_at).toISOString(), waiting_hours: Math.floor((now - new Date(t.created_at).getTime()) / 3600e3) })),
+          applications: page.map((t) => { const x = extra.get(t.public_code); return { code: t.public_code, kind: t.kind, name: t.display_name, status: t.status,
+            submitted_at: new Date(t.created_at).toISOString(), waiting_hours: Math.floor((now - new Date(t.created_at).getTime()) / 3600e3),
+            ...(x ? { revision: x.revision || 1, resubmitted: (x.revision || 1) > 1, documents: x.documents } : {}) }; }),
           next_cursor: rows.length > PAGE ? encodeCursor({ t: page[page.length - 1].cursor_ts, c: page[page.length - 1].public_code }) : null,
         });
         return true;
@@ -181,11 +221,14 @@ function createOrgAdminApiV1(deps) {
           // Reading an organisation's record (including its lifecycle reasons) is itself audited.
           await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'tenant.read',
             subjectType: 'tenant', subjectRef: t.public_code, detail: {} });
-          return { t, counts, history, application };
+          const viewer = await independenceOf(q, admin, t.id);
+          return { t, counts, history, application, viewer };
         });
         ok(res, {
           tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
             created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
+          viewer: { roles: admin.roles, independent: out.viewer.independent, conflict_code: out.viewer.reason || null, message: out.viewer.reason ? INDEPENDENCE_TEXT[out.viewer.reason] : null },
+          actions: (TRANSITIONS[out.t.status] || []).filter((to) => canTransition(admin.roles, to)).map((to) => ({ to, reason_codes: REASON_CODES[to] || [] })),
           member_counts: Object.fromEntries(out.counts.map((c) => [c.role, c.n])),
           application: out.application ? await (async () => {
             const a = out.application; const hs = a.rep ? await resolveHandles([String(a.rep.user_id)]) : new Map();
@@ -210,7 +253,19 @@ function createOrgAdminApiV1(deps) {
         const key = String(req.headers['idempotency-key'] || '');
         if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
         const body = await readJson(req);
-        const result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks });
+        let blocked = null;
+        const guard = async (q, t) => {
+          const ind = await independenceOf(q, admin, t.id);
+          if (!ind.independent) { blocked = { tenantId: t.id, code: t.public_code, reason: ind.reason }; throw new OrgError(409, ind.reason, INDEPENDENCE_TEXT[ind.reason]); }
+        };
+        let result;
+        try {
+          result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks, guard });
+        } catch (e) {
+          // The refused attempt is recorded in its own transaction (the decision's transaction was rolled back).
+          if (blocked) await db.asAdmin(admin.username, (q) => appendAudit(q, { tenantId: blocked.tenantId, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'review.blocked', subjectType: 'tenant', subjectRef: blocked.code, detail: { reason_code: blocked.reason.toLowerCase(), to: typeof body.to === 'string' ? body.to.slice(0, 30) : null } })).catch(() => {});
+          throw e;
+        }
         ok(res, result);
         return true;
       }

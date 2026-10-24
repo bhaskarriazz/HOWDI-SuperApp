@@ -134,7 +134,11 @@ async function startHarness(pool, { ready } = {}) {
   };
   const getAdminSession = async (req) => {
     const named = req.headers['x-test-admin'];
-    if (named) return { username: String(named), viaSharedToken: false };
+    // Reviewer identity double: x-test-admin-links = linked customer ids (comma); x-test-admin-link-status = verified | unverified | unavailable.
+    // Without these headers the reviewer is linked to an account unrelated to every test organisation (independent).
+    if (named) return { username: String(named), viaSharedToken: false,
+      links: String(req.headers['x-test-admin-links'] || '999999').split(',').map((x) => x.trim()).filter(Boolean),
+      linkStatus: String(req.headers['x-test-admin-link-status'] || 'verified') };
     if (req.headers['x-howdi-admin-token']) return { username: 'shared-token', viaSharedToken: true };
     return null;
   };
@@ -146,7 +150,8 @@ async function startHarness(pool, { ready } = {}) {
   const contact = { issue: async () => ({ ok: true, codeLength: 4 }), verify: async (_uid, code) => code === '2468' };
   const member = createOrgV8({ pool, viewer, resolveHandles, resolveHandle, ready: orgReady, contact });
   const admin = createOrgAdminApiV1({ pool, getAdminSession: async (req) => { const s = await getAdminSession(req); if (s) rolesByReq.set(s, String(req.headers['x-test-admin-roles'] || '').split(',').filter((r) => ROLES.includes(r))); return s; },
-    adminRoles: (s) => rolesByReq.get(s) || adminRoles(s), resolveHandles, ready: orgReady });
+    adminRoles: (s) => rolesByReq.get(s) || adminRoles(s), resolveHandles, ready: orgReady,
+    reviewerIdentity: async (s) => { if (!s || s.linkStatus === 'unavailable') throw new Error('UNAVAILABLE'); return { status: s.linkStatus, userIds: s.links }; } });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local');
     if (await member.handle(req, res, url)) return;

@@ -31,7 +31,9 @@ const RULES = [
   R(/^\/api\/admin\/moderation\/reports\/MOD-\d+\/assign$/, { kind: "action", action: "moderation.assign", readAction: "moderation.read", staffOnly: true }),
   R(/^\/api\/admin\/moderation(\/|$)/, { kind: "action", action: "moderation.manage", readAction: "moderation.read", staffOnly: true }),
   // ---- non-money families -----------------------------------------------------------------------------------------------
-  R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "org.admin", readAction: "org.admin" }),
+  // Organisation review: staff sessions only; entry needs verification.review (approval also needs org.admin, checked inside the API).
+  R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", staffOnly: true }),
+  R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", staffOnly: true }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review" }),
   R(/^\/api\/admin\/learn-earn(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read" }),

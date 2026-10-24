@@ -87,4 +87,65 @@ test('I7 every refused attempt is in the audit trail', async () => {
   assert.ok(blocked.length >= 6, `blocked events: ${blocked.length}`);
 });
 
+const view = (extra, roles = ['org_supervisor'], code = APP) => h.call('GET', `/api/admin/v1/org/tenants/${code}`, { headers: ADMIN(roles, extra) });
+const evidenceRef = async () => (await view({})).json.application.evidence[0].ref;
+const openDoc = (code, ref, extra, roles = ['org_supervisor']) => h.call('GET', `/api/admin/v1/org/tenants/${code}/evidence/${ref}`, { headers: ADMIN(roles, extra) });
+
+test('I9 before linking the record is read-only: no actions, no applicant personal data', async () => {
+  for (const extra of [{ 'x-test-admin-link-status': 'unverified', 'x-test-admin-links': '' }, { 'x-test-admin-link-status': 'unavailable' }, { 'x-test-admin-link-status': 'cooling' }]) {
+    const v = (await view(extra)).json;
+    assert.equal(v.viewer.independent, false); assert.deepEqual(v.actions, [], 'nothing is offered');
+    assert.deepEqual(v.application, { restricted: true }, 'details, representative and documents are withheld');
+    assert.ok(v.tenant && Array.isArray(v.history), 'organisation status and lifecycle stay readable');
+  }
+});
+
+test('I10 a newly relinked account in its waiting period cannot decide (fail closed)', async () => {
+  const r2 = (await post(O + '/applications', L.U.cora, { kind: 'store', name: 'Cooling Check (example)', position_title: 'Owner', authority_declared: true, details: DETAILS, contact_code: '2468' })).json.application.code;
+  const r = await move(r2, 'under_verification', 'applied', { 'x-test-admin-link-status': 'cooling' });
+  assert.equal(r.status, 409); assert.equal(r.json.code, 'REVIEWER_LINK_COOLING'); assert.equal(await status(r2), 'applied');
+});
+
+test('I11 a former member (ended membership) is still conflicted', async () => {
+  const r = await move(S.A, 'suspended', 'active', { 'x-test-admin-links': L.U.ended });
+  assert.equal(r.status, 409); assert.equal(r.json.code, 'REVIEWER_IS_MEMBER');
+});
+
+test('D1 documents need a verified reviewer link; refusals are audited', async () => {
+  const ref = await evidenceRef();
+  for (const extra of [{ 'x-test-admin-link-status': 'unverified', 'x-test-admin-links': '' }, { 'x-test-admin-link-status': 'unavailable' }, { 'x-test-admin-link-status': 'cooling' }]) {
+    const r = await openDoc(APP, ref, extra); assert.equal(r.status, 409, JSON.stringify(extra)); assert.ok(!r.text || !r.text.startsWith('%PDF'));
+  }
+  const ok = await openDoc(APP, ref, {}); assert.equal(ok.status, 200);
+  const ev = (await h.call('GET', `/api/admin/v1/org/tenants/${APP}/audit`, { headers: ADMIN(['org_auditor']) })).json.events;
+  assert.equal(ev.filter((e) => e.action === 'evidence.blocked').length, 3);
+  assert.ok(ev.filter((e) => e.action === 'evidence.blocked').every((e) => /^reviewer_/.test(e.detail.conflict_code)));
+  assert.ok(ev.some((e) => e.action === 'evidence.read'), 'every opening is recorded');
+});
+
+test('D2 cross-case: a document cannot be reached through another organisation\'s code, or with a guessed reference', async () => {
+  const ref = await evidenceRef();
+  const other = (await post(O + '/applications', L.U.arjun, { kind: 'store', name: 'Cross Case (example)', position_title: 'Owner', authority_declared: true, details: DETAILS, contact_code: '2468' })).json.application.code;
+  assert.equal((await openDoc(other, ref, {})).status, 404, 'right reference, wrong organisation');
+  assert.equal((await openDoc(S.A, ref, {})).status, 404);
+  const guessed = ref.slice(0, -1) + (ref.slice(-1) === 'a' ? 'b' : 'a');
+  assert.equal((await openDoc(APP, guessed, {})).status, 404, 'guessed reference');
+  assert.equal((await openDoc(APP, '..%2F..%2Fetc%2Fpasswd', {})).status, 404, 'path traversal');
+});
+
+test('D3 only reviewers and supervisors open documents; auditors and unauthenticated callers cannot', async () => {
+  const ref = await evidenceRef();
+  assert.equal((await openDoc(APP, ref, {}, ['org_auditor'])).status, 403);
+  assert.equal((await h.call('GET', `/api/admin/v1/org/tenants/${APP}/evidence/${ref}`, {})).status, 401);
+  const r = await openDoc(APP, ref, {});
+  assert.match(r.headers['cache-control'] || '', /no-store/);
+});
+
+test('A1 an auditor reads the record and audit trail but is offered no decision', async () => {
+  const v = (await view({}, ['org_auditor'])).json;
+  assert.deepEqual(v.actions, []);
+  const r = await h.call('POST', `/api/admin/v1/org/tenants/${APP}/transitions`, { headers: { ...L.asAdmin(['org_auditor'], 'test.auditor.one'), 'idempotency-key': 'ind-key-auditor-xxxxxxxxxxxxxxxx' }, body: { to: 'rejected', reason_code: 'documents_invalid', expected_status: 'approved' } });
+  assert.equal(r.status, 403);
+});
+
 test('I8 no internal ids in any response', async () => { assert.deepEqual(L.findLeaks(h.responses), []); });

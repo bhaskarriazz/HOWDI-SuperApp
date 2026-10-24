@@ -75,6 +75,9 @@ const AUDIT_DETAIL_ALLOWLIST = {
   'tenant.applied': { kind: inSet(KIND_SET) },
   'tenant.transition': { from: inSet(STATUS_SET), to: inSet(STATUS_SET), reason_code: (v) => typeof v === 'string' },
   'tenant.read': {},
+  'evidence.read': {},
+  'review.blocked': { conflict_code: (v) => typeof v === 'string' && /^reviewer_[a-z_]{3,40}$/.test(v), to: inSet(STATUS_SET) },
+  'evidence.blocked': { conflict_code: (v) => typeof v === 'string' && /^reviewer_[a-z_]{3,40}$/.test(v) },
   'audit.read': { from_seq: (v) => typeof v === 'string' && /^\d{1,18}$/.test(v) },
   'membership.invited': { role: isRoleCode, [SUBJECT]: true },
   'membership.status_changed': { from: inSet(MEMBERSHIP_STATUS_SET), to: inSet(MEMBERSHIP_STATUS_SET), [SUBJECT]: true },
@@ -123,6 +126,7 @@ function createOrgAdminApiV1(deps) {
     let idn = null;
     try { idn = deps.reviewerIdentity ? await deps.reviewerIdentity(admin.session) : null; } catch { idn = null; }
     if (!idn) return { independent: false, reason: 'REVIEWER_IDENTITY_UNAVAILABLE' };
+    if (idn.status === 'cooling') return { independent: false, reason: 'REVIEWER_LINK_COOLING' };
     if (idn.status !== 'verified') return { independent: false, reason: 'REVIEWER_NOT_LINKED' };
     const ids = [...new Set((idn.userIds || []).map(String).filter((x) => /^[1-9]\d{0,18}$/.test(x)))];
     if (!ids.length) return { independent: false, reason: 'REVIEWER_NOT_LINKED' };
@@ -130,19 +134,22 @@ function createOrgAdminApiV1(deps) {
     const c = (await q.query(
       `SELECT (t.created_by_user_id::text = ANY($2::text[])) AS applicant,
               ${hasReps ? `EXISTS (SELECT 1 FROM howdi_org.howdi_org_tenant_representatives r WHERE r.tenant_id = t.id AND r.user_id::text = ANY($2::text[]))` : 'FALSE'} AS representative,
-              EXISTS (SELECT 1 FROM howdi_org.howdi_org_memberships m WHERE m.tenant_id = t.id AND m.status <> 'ended' AND m.user_id::text = ANY($2::text[])) AS member
+              EXISTS (SELECT 1 FROM howdi_org.howdi_org_memberships m WHERE m.tenant_id = t.id AND m.user_id::text = ANY($2::text[])) AS member
        FROM howdi_org.howdi_org_tenants t WHERE t.id = $1`, [tenantId, ids])).rows[0] || {};
     if (c.applicant) return { independent: false, reason: 'REVIEWER_IS_APPLICANT' };
     if (c.representative) return { independent: false, reason: 'REVIEWER_IS_REPRESENTATIVE' };
     if (c.member) return { independent: false, reason: 'REVIEWER_IS_MEMBER' };
     return { independent: true, reason: null };
   }
+  // Without an established reviewer identity the record is read-only and the application's personal data is withheld.
+  const UNVERIFIED = new Set(['REVIEWER_IDENTITY_UNAVAILABLE', 'REVIEWER_NOT_LINKED', 'REVIEWER_LINK_COOLING']);
   const INDEPENDENCE_TEXT = {
     REVIEWER_IDENTITY_UNAVAILABLE: 'Your independence could not be checked, so no decision can be made. Try again later.',
     REVIEWER_NOT_LINKED: 'Link your HOWDI account before reviewing, so conflicts of interest can be checked.',
     REVIEWER_IS_APPLICANT: 'You applied for this organisation. Another reviewer must decide it.',
     REVIEWER_IS_REPRESENTATIVE: 'You are this organisation\u2019s representative. Another reviewer must decide it.',
-    REVIEWER_IS_MEMBER: 'You belong to this organisation. Another reviewer must decide it.',
+    REVIEWER_IS_MEMBER: 'You are or were a member of this organisation. Another reviewer must decide it.',
+    REVIEWER_LINK_COOLING: 'Your newly linked HOWDI account is in its waiting period. Another reviewer must decide until it ends.',
   };
 
   async function handle(req, res, url) {
@@ -163,7 +170,7 @@ function createOrgAdminApiV1(deps) {
       if (req.method === 'GET' && sub === '/health/contract') { ok(res, { contract: CONTRACT }); return true; }
 
       if (req.method === 'GET' && sub === '/applications') {
-        need(admin.roles, ['org_reviewer', 'org_supervisor']);
+        need(admin.roles, ['org_reviewer', 'org_supervisor', 'org_auditor']); // organisation-level queue metadata only (no personal data)
         const status = url.searchParams.get('status') || 'applied';
         if (!QUEUE_STATUSES.includes(status)) throw new OrgError(400, 'INVALID_STATUS', `status must be one of ${QUEUE_STATUSES.join(', ')}`);
         const cur = decodeCursor(url.searchParams.get('cursor'));
@@ -209,8 +216,10 @@ function createOrgAdminApiV1(deps) {
           const history = (await q.query(
             `SELECT seq, actor_kind, actor_admin, detail, created_at FROM howdi_org.howdi_org_audit_events
              WHERE tenant_id = $1 AND action IN ('tenant.applied', 'tenant.transition') ORDER BY seq`, [t.id])).rows;
+          const viewer = await independenceOf(q, admin, t.id);
           let application = null;
-          if (await V.hasVerificationTables(q)) {
+          if (UNVERIFIED.has(viewer.reason) && await V.hasVerificationTables(q)) application = { restricted: true };
+          else if (await V.hasVerificationTables(q)) {
             const rep = (await q.query(`SELECT user_id, position_title, verification_status, contact_verified_at, contact_channel, declared_at FROM howdi_org.howdi_org_tenant_representatives WHERE tenant_id = $1`, [t.id])).rows[0];
             const x = (await V.applicationExtras(q, [t.id])).get(String(t.id));
             const reviews = (await q.query(`SELECT revision, decision, reason_code, checks, reviewer_admin, decided_at FROM howdi_org.howdi_org_reviews WHERE tenant_id = $1 ORDER BY decided_at, id`, [t.id])).rows;
@@ -221,16 +230,16 @@ function createOrgAdminApiV1(deps) {
           // Reading an organisation's record (including its lifecycle reasons) is itself audited.
           await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'tenant.read',
             subjectType: 'tenant', subjectRef: t.public_code, detail: {} });
-          const viewer = await independenceOf(q, admin, t.id);
           return { t, counts, history, application, viewer };
         });
         ok(res, {
           tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
             created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
           viewer: { roles: admin.roles, independent: out.viewer.independent, conflict_code: out.viewer.reason || null, message: out.viewer.reason ? INDEPENDENCE_TEXT[out.viewer.reason] : null },
-          actions: (TRANSITIONS[out.t.status] || []).filter((to) => canTransition(admin.roles, to)).map((to) => ({ to, reason_codes: REASON_CODES[to] || [] })),
+          // Only decisions this caller may actually make right now: role AND independence. Nothing is offered otherwise.
+          actions: out.viewer.independent ? (TRANSITIONS[out.t.status] || []).filter((to) => canTransition(admin.roles, to)).map((to) => ({ to, reason_codes: REASON_CODES[to] || [] })) : [],
           member_counts: Object.fromEntries(out.counts.map((c) => [c.role, c.n])),
-          application: out.application ? await (async () => {
+          application: out.application && out.application.restricted ? { restricted: true } : out.application ? await (async () => {
             const a = out.application; const hs = a.rep ? await resolveHandles([String(a.rep.user_id)]) : new Map();
             return {
               details: a.details,
@@ -263,7 +272,7 @@ function createOrgAdminApiV1(deps) {
           result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks, guard });
         } catch (e) {
           // The refused attempt is recorded in its own transaction (the decision's transaction was rolled back).
-          if (blocked) await db.asAdmin(admin.username, (q) => appendAudit(q, { tenantId: blocked.tenantId, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'review.blocked', subjectType: 'tenant', subjectRef: blocked.code, detail: { reason_code: blocked.reason.toLowerCase(), to: typeof body.to === 'string' ? body.to.slice(0, 30) : null } })).catch(() => {});
+          if (blocked) await db.asAdmin(admin.username, (q) => appendAudit(q, { tenantId: blocked.tenantId, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'review.blocked', subjectType: 'tenant', subjectRef: blocked.code, detail: { conflict_code: blocked.reason.toLowerCase(), to: typeof body.to === 'string' ? body.to.slice(0, 30) : null } })).catch(() => {});
           throw e;
         }
         ok(res, result);
@@ -275,12 +284,19 @@ function createOrgAdminApiV1(deps) {
         need(admin.roles, ['org_reviewer', 'org_supervisor']);
         const code = m[1]; const ref = m[2];
         if (!CODE_RE.test(code) || !V.REF_RE.test(ref)) throw new OrgError(404, 'NOT_FOUND', 'Document not found.');
+        let refused = null;
         const f = await db.asAdmin(admin.username, async (q) => {
           const row = (await q.query(`SELECT e.storage_key, e.file_mime, e.file_sha256, t.id AS tenant_id FROM howdi_org.howdi_org_authority_evidence e
             JOIN howdi_org.howdi_org_tenants t ON t.id = e.tenant_id WHERE t.public_code = $1 AND e.public_ref = $2`, [code, ref])).rows[0];
           if (!row) throw new OrgError(404, 'NOT_FOUND', 'Document not found.');
+          // Documents need an established reviewer identity (verified link); the refusal is recorded below.
+          const ind = await independenceOf(q, admin, row.tenant_id);
+          if (UNVERIFIED.has(ind.reason)) { refused = { tenantId: row.tenant_id, reason: ind.reason }; throw new OrgError(409, ind.reason, INDEPENDENCE_TEXT[ind.reason]); }
           await appendAudit(q, { tenantId: row.tenant_id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'evidence.read', subjectType: 'evidence', subjectRef: ref, detail: {} });
           return row;
+        }).catch(async (e) => {
+          if (refused) await db.asAdmin(admin.username, (q) => appendAudit(q, { tenantId: refused.tenantId, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'evidence.blocked', subjectType: 'evidence', subjectRef: ref, detail: { conflict_code: refused.reason.toLowerCase() } })).catch(() => {});
+          throw e;
         });
         const fp = require('path').join(V.evidenceDir(), require('path').basename(f.storage_key));
         let buf; try { buf = require('fs').readFileSync(fp); } catch { throw new OrgError(404, 'NOT_FOUND', 'Document not found.'); }

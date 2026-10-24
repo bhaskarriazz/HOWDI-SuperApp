@@ -168,7 +168,7 @@ async function startHarness(pool, { ready } = {}) {
     const text = await r.text();
     let json = null; try { json = JSON.parse(text); } catch { json = null; }
     responses.push({ path, status: r.status, json });
-    return { status: r.status, json };
+    return { status: r.status, json, text, headers: Object.fromEntries(r.headers.entries()) };
   }
   return { call, responses, close: () => new Promise((r) => server.close(r)) };
 }

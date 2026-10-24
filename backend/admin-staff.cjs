@@ -410,7 +410,9 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     if (session && session.auth_method !== "staff") return c.staffOnly ? deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action }) : true;
     // Every distinct organisation named anywhere must be authorised (a request cannot smuggle a second tenant in the body).
     for (const org of orgs.length ? orgs : [null]) {
-      const d = await authz.can(session, action, { organizationId: org });
+      // anyOf: the caller needs any one of the listed actions; otherwise the first refusal is reported.
+      let d = null;
+      for (const a of c.anyOf || [action]) { const x = await authz.can(session, a, { organizationId: org }); if (x.allowed) { d = x; break; } if (!d) d = x; }
       if (!d.allowed) return deny(d.reason === "ORG_VALIDATION_UNAVAILABLE" ? 503 : 403, d.reason === "ORG_VALIDATION_UNAVAILABLE" ? "ORG_VALIDATION_UNAVAILABLE" : "FORBIDDEN", { action, reason: d.reason, organization_id: org });
     }
     return true;

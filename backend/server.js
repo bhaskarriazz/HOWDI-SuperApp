@@ -9849,7 +9849,7 @@
     }
     const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
-    adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
+    adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,authz:adminAuthzInst,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
     adminSupportAccessInst=require("./admin-support-access.cjs").createAdminSupportAccess({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
     adminModerationInst=require("./admin-moderation.cjs").createAdminModeration({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x)});
@@ -21727,15 +21727,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     };
     const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ contact: orgContact, pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
     // Organisation review: staff sessions only. The reviewer's name in decisions is the server-derived staff label. Roles come from
-    // explicit platform grants checked on every request (provisional mapping, founder review): verification.review -> org_reviewer;
-    // + org.admin -> org_supervisor; + audit.read -> org_auditor. Test identities (devAdminRoles) still work only in NODE_ENV=test|development.
+    // explicit platform grants checked on every request (mapping accepted by the founder 24 Oct 2026; capabilities, not job titles):
+    // verification.review -> org_reviewer; verification.review + org.admin -> org_supervisor; audit.read -> org_auditor. Test identities (devAdminRoles) still work only in NODE_ENV=test|development.
     const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, withDevRoles: true, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool),
-      getAdminSession: (req) => { const s = req.adminSession; if (!s) return null; const staff = s.auth_method === "staff" && s.staff_code; return { username: staff ? admServerActor(s) : (s.username || null), viaSharedToken: !staff && !/^test\./.test(String(s.username || "")), raw: s }; },
+      getAdminSession: (req) => { const s = req.adminSession; if (!s) return null; const staff = s.auth_method === "staff" && s.staff_code; return { username: staff ? admServerActor(s).replace("#", ":") : (s.username || null), viaSharedToken: !staff && !/^test\./.test(String(s.username || "")), raw: s }; },
       adminRoles: async (s) => {
         const out = new Set(); const raw = s && s.raw;
         if (raw && raw.auth_method === "staff" && adminAuthzInst) {
           const has = async (a) => { try { return (await adminAuthzInst.can(raw, a)).allowed === true; } catch { return false; } };
-          if (await has("verification.review")) { out.add("org_reviewer"); if (await has("org.admin")) out.add("org_supervisor"); if (await has("audit.read")) out.add("org_auditor"); }
+          if (await has("verification.review")) { out.add("org_reviewer"); if (await has("org.admin")) out.add("org_supervisor"); }
+          if (await has("audit.read")) out.add("org_auditor");
         }
         return [...out];
       },

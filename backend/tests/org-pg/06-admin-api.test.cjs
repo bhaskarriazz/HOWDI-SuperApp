@@ -35,8 +35,12 @@ test('X1 authentication: named admin sessions only; the shared token, member ses
   }
 });
 
-test('X2 GET /applications: reviewer and supervisor only; status filter and cursor pagination', async () => {
-  assert.equal((await h.call('GET', '/api/admin/v1/org/applications', { headers: L.asAdmin(R.auditor) })).status, 403);
+test('X2 GET /applications: reviewer, supervisor and auditor (organisation-level metadata only); status filter and cursor pagination', async () => {
+  // Founder review 24 Oct 2026: audit.read is the auditor capability; the queue carries no personal data.
+  const aq = await h.call('GET', '/api/admin/v1/org/applications', { headers: L.asAdmin(R.auditor) });
+  assert.equal(aq.status, 200);
+  for (const a of aq.json.applications) assert.deepEqual(Object.keys(a).filter((k) => !['code', 'kind', 'name', 'status', 'submitted_at', 'waiting_hours', 'revision', 'resubmitted', 'documents'].includes(k)), []);
+  assert.equal((await h.call('GET', '/api/admin/v1/org/applications', { headers: L.asAdmin([]) })).status, 403);
   const p1 = await h.call('GET', '/api/admin/v1/org/applications', { headers: L.asAdmin(R.reviewer) });
   assert.equal(p1.status, 200); assert.equal(p1.json.applications.length, 50); assert.ok(p1.json.next_cursor);
   assert.ok(p1.json.applications.every((a) => a.status === 'applied' && /^ORG-[A-Z2-7]{6}$/.test(a.code)));

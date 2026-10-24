@@ -31,9 +31,12 @@ const RULES = [
   R(/^\/api\/admin\/moderation\/reports\/MOD-\d+\/assign$/, { kind: "action", action: "moderation.assign", readAction: "moderation.read", staffOnly: true }),
   R(/^\/api\/admin\/moderation(\/|$)/, { kind: "action", action: "moderation.manage", readAction: "moderation.read", staffOnly: true }),
   // ---- non-money families -----------------------------------------------------------------------------------------------
-  // Organisation review: staff sessions only; entry needs verification.review (approval also needs org.admin, checked inside the API).
-  R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", staffOnly: true }),
-  R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", staffOnly: true }),
+  // Organisation review: staff sessions only. Changes need verification.review (approval also needs org.admin, checked inside the API);
+  // reading needs verification.review OR audit.read (auditor capability). The API applies its own role and independence checks.
+  R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", readAnyOf: ["verification.review", "audit.read"], staffOnly: true }),
+  R(/^\/api\/admin\/reviewer\/links\/[^/]+\/release$/, { kind: "action", action: "staff.grant", readAction: "staff.grant", staffOnly: true }),
+  // Linking one's own HOWDI account: anyone with an Organisation review capability (reviewer or auditor).
+  R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", anyOf: ["verification.review", "audit.read"], staffOnly: true }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review" }),
   R(/^\/api\/admin\/learn-earn(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read" }),
@@ -66,7 +69,7 @@ const RULES = [
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
   for (const r of RULES) if (r.re.test(p)) {
-    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, staffOnly: Boolean(r.staffOnly), family: String(r.re) };
+    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), family: String(r.re) };
     return { kind: r.kind, read };
   }
   return { kind: "unclassified" };

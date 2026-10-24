@@ -30,7 +30,10 @@ async function signup(phone, name, email) {
 }
 const audits = [];
 let body = {};
-const mod = createReviewerLink({ pool, sendJSON: (res, code, b) => { res.code = code; res.body = b; }, getBody: async () => body, sr04, otpDelivery, audit: async (_req, _s, action) => { audits.push(action); } });
+const granted = new Set(); // staff ids holding staff.grant in this test
+const env = { HOWDI_REVIEWER_RELINK_COOLING_HOURS: '0' };
+const authz = { can: async (s, a) => ({ allowed: a === 'staff.grant' && granted.has(Number(s.staff_id)) }) };
+const mod = createReviewerLink({ pool, sendJSON: (res, code, b) => { res.code = code; res.body = b; }, getBody: async () => body, sr04, otpDelivery, authz, env, audit: async (_req, _s, action) => { audits.push(action); } });
 const hit = async (session, method, p, b = {}) => { body = b; const res = {}; await mod.handle({ method, headers: {} }, res, p, session); return res; };
 async function staff(email) {
   const code = 'HS-' + Math.random().toString(36).slice(2, 10).toUpperCase();
@@ -44,6 +47,7 @@ async function staff(email) {
   const emailA = `reviewer.${tag}@example.test`;
   const A = await staff(emailA);
   const B = await staff(`reviewer.b.${tag}@example.test`);
+  const B0 = await staff(`reviewer.b0.${tag}@example.test`);
   const custPhone = rnd('61'); const custId = await signup(custPhone, 'Reviewer Customer', null);
   const mailPhone = rnd('62'); const mailId = await signup(mailPhone, 'Same Email Person', emailA);
 
@@ -73,14 +77,38 @@ async function staff(email) {
   const bCode = await newCode(custPhone, bBefore, 6000);
   ok('L10 no code is issued to link an account already linked to another staff member', !bCode);
   const st = await hit(A, 'GET', '/api/admin/reviewer/link');
-  ok('L11 the reviewer sees the link status', st.code === 200 && st.body.linked === true && st.body.email_matches >= 1);
-  await hit(A, 'DELETE', '/api/admin/reviewer/link');
-  const id2 = await mod.reviewerIdentity(A);
-  ok('L12 after unlinking the reviewer is "unverified" again', id2.status === 'unverified');
+  ok('L11 the reviewer sees the link status', st.code === 200 && st.body.linked === true && st.body.effective === true && st.body.email_matches >= 1);
+  const del = await hit(A, 'DELETE', '/api/admin/reviewer/link');
+  ok('L12 a reviewer cannot unlink themself (409) and stays linked', del.code === 409 && del.body.code === 'LINK_CHANGE_NEEDS_APPROVAL' && (await mod.reviewerIdentity(A)).status === 'verified');
+  const again = await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: rnd('64') });
+  ok('L13 a linked reviewer cannot start linking another account (no silent overwrite)', again.code === 409 && again.body.code === 'ALREADY_LINKED');
+  const C = await staff(`reviewer.c.${tag}@example.test`); granted.add(C.staff_id); granted.add(A.staff_id);
+  const selfRel = await hit(A, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'account_lost' });
+  ok('L14 even with staff.grant, nobody releases their own link', selfRel.code === 409 && selfRel.body.code === 'SELF_ACTION');
+  const noGrant = await hit(B0, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'account_lost' });
+  ok('L15 staff without staff.grant cannot release a link (403)', noGrant.code === 403);
+  ok('L15b a release needs a recorded reason', (await hit(C, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'because' })).code === 400);
+  const rel = await hit(C, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'linked_in_error' });
+  const idR = await mod.reviewerIdentity(A);
+  ok('L16 another authorised staff member releases it; the old account still counts as the reviewer\'s identity', rel.code === 200 && idR.status === 'unverified' && idR.userIds.includes(String(custId)));
+  const evs = (await pool.query(`SELECT event, by_staff_id, reason FROM howdi_staff_customer_link_events WHERE staff_id = $1 ORDER BY id`, [A.staff_id])).rows;
+  ok('L17 history keeps the link and the release (who and why)', evs.length === 2 && evs[0].event === 'linked' && evs[1].event === 'released' && Number(evs[1].by_staff_id) === C.staff_id && evs[1].reason === 'linked_in_error');
+  let imm = 0; for (const q of [`UPDATE howdi_staff_customer_link_events SET reason = 'x' WHERE staff_id = ${A.staff_id}`, `DELETE FROM howdi_staff_customer_link_events WHERE staff_id = ${A.staff_id}`]) { try { await pool.query(q); } catch { imm++; } }
+  ok('L18 history cannot be edited or deleted (append-only)', imm === 2);
+  await sleep(61000);
+  const b2 = logRows(custPhone).length; await hit(B0, 'POST', '/api/admin/reviewer/link/request', { phone: custPhone });
+  ok('L19 an account once linked to another staff member can never be linked by someone else', !(await newCode(custPhone, b2, 6000)));
+  env.HOWDI_REVIEWER_RELINK_COOLING_HOURS = '24';
+  const cust2Phone = rnd('65'); const cust2 = await signup(cust2Phone, 'Second Account', `twin.${tag}@example.test`);
+  const b3 = logRows(cust2Phone).length; await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: cust2Phone });
+  const c3 = await newCode(cust2Phone, b3); const re = await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code: c3 });
+  const idC = await mod.reviewerIdentity(A);
+  ok('L20 a relink after release waits out the configured cooling period (not verified yet)', re.code === 200 && re.body.effective === false && idC.status === 'cooling', `${re.code} ${idC.status}`);
+  ok('L21 identities = current link + every past link + the account holding the staff e-mail', [custId, mailId, cust2].every((x) => idC.userIds.includes(String(x))));
   await pool.query(`UPDATE howdi_staff SET status = 'suspended' WHERE id = $1`, [B.staff_id]);
   let t2 = false; try { await mod.reviewerIdentity(B); } catch { t2 = true; }
-  ok('L13 a suspended staff member has no reviewer identity (fail closed)', t2);
-  ok('L14 link actions are audited', ['REVIEWER_LINK_REQUESTED', 'REVIEWER_LINK_FAILED', 'REVIEWER_LINK_VERIFIED', 'REVIEWER_LINK_REMOVED'].every((a) => audits.includes(a)), audits.join(','));
+  ok('L22 a suspended staff member has no reviewer identity (fail closed)', t2);
+  ok('L23 link actions are audited', ['REVIEWER_LINK_REQUESTED', 'REVIEWER_LINK_FAILED', 'REVIEWER_LINK_VERIFIED', 'REVIEWER_LINK_RELEASED', 'REVIEWER_LINK_RELEASE_DENIED'].every((a) => audits.includes(a)), [...new Set(audits)].join(','));
   await pool.end();
   const fails = results.filter((r) => !r.pass).length;
   console.log(`SUMMARY ${results.length - fails} pass, ${fails} fail`);

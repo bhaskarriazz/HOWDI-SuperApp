@@ -20,7 +20,7 @@ const SCREENS = {
   subscriptions: { label: "Subscriptions", need: "subscriptions.read", C: Subscriptions, search: "Search plan or feature" },
   disputes: { label: "Disputes", need: "finance.read", C: Disputes, search: "Search case, order or trip ID" },
   roles: { label: "Role verification", need: "roles.review", C: RoleVerification, search: "Search applicant or application ID" },
-  orgs: { label: "Organisation review", need: "verification.review", C: OrgReview, search: "Search organisation or application code" },
+  orgs: { label: "Organisation review", need: ["verification.review", "audit.read"], C: OrgReview, search: "Search organisation or application code" },
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, C: MoreAdmin, search: "Search" }]))
 };
@@ -73,7 +73,7 @@ export default function App() {
   const Screen = (SCREENS[base] || SCREENS[""]).C;
   const need = (SCREENS[base] || {}).need;
   const loaded = grants !== null;
-  const allowed = !need || (loaded && holds(grants, need));
+  const allowed = !need || (loaded && (Array.isArray(need) ? need.some((a) => holds(grants, a)) : holds(grants, need)));
   const roleLabel = me ? String(me.role || "").replace("_", " ") : "";
 
   const link = (n) => (

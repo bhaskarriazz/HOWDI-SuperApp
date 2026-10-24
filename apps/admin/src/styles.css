@@ -341,3 +341,6 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 
 .stepwrap { margin: -20px -24px 22px; overflow: hidden; }
 @media (max-width: 768px) { .stepwrap { margin: -18px -16px 20px; } }
+
+/* visually hidden, still announced by screen readers */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

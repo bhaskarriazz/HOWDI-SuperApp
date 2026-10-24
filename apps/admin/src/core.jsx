@@ -45,7 +45,7 @@ export function Denied({ need, why }) {
         <span className="chip danger">Access denied</span>
         <div className="statetitle">You don't have access to this</div>
         <div className="statebody">
-          {why || <>This needs the <code>{need}</code> permission at platform level.</>} Ask a HOWDI founder to review your access. Every denied attempt is logged.
+          {why || (Array.isArray(need) ? <>This needs one of these permissions at platform level: {need.map((n, i) => <React.Fragment key={n}>{i ? " or " : ""}<code>{n}</code></React.Fragment>)}.</> : <>This needs the <code>{need}</code> permission at platform level.</>)} Ask a HOWDI founder to review your access. Every denied attempt is logged.
         </div>
       </div>
     </div>

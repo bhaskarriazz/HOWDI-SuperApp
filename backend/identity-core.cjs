@@ -77,10 +77,12 @@ async function identityView(pool, userId, { orgPool } = {}) {
   await probe('rider', 'howdi_ride_applications', `SELECT state FROM howdi_ride_applications WHERE user_id = $1 ORDER BY id DESC LIMIT 1`, [userId]);
   let memberships = [];
   if (orgPool) {
-    memberships = (await orgPool.query(
+    // read under the person's own RLS scope (user scope) through the kernel's scoped runner
+    const orgDb = require('./org/org-db.cjs').createOrgDb(orgPool);
+    memberships = await orgDb.asUser(String(userId), async (q) => (await q.query(
       `SELECT t.public_code AS organisation, t.display_name AS name, t.kind, t.status AS organisation_status, b.code AS role, b.label AS role_label, m.status
        FROM howdi_org.howdi_org_memberships m JOIN howdi_org.howdi_org_tenants t ON t.id = m.tenant_id JOIN howdi_org.howdi_org_role_bundles b ON b.id = m.bundle_id
-       WHERE m.user_id = $1 AND m.status <> 'ended' ORDER BY t.display_name, b.code`, [String(userId)]).catch(() => ({ rows: [] }))).rows;
+       WHERE m.user_id = $1 AND m.status <> 'ended' ORDER BY t.display_name, b.code`, [String(userId)])).rows).catch(() => []);
   }
   return {
     identity: { ref: String(u.identity_uuid || '').slice(0, 8) || null, name: u.full_name, handle, phone_masked: u.phone ? '••••••' + String(u.phone).slice(-4) : null,

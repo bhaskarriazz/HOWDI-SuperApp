@@ -1,0 +1,51 @@
+ password_hash       | text                     |           |          | 
+ password_enabled    | boolean                  |           | not null | true
+    "users_passwordless_consistent" CHECK (password_hash IS NOT NULL OR password_enabled = false)
+                                       Table "public.user_personas"
+   Column   |           Type           | Collation | Nullable |                  Default                  
+------------+--------------------------+-----------+----------+-------------------------------------------
+ id         | bigint                   |           | not null | nextval('user_personas_id_seq'::regclass)
+ user_id    | bigint                   |           | not null | 
+ persona    | character varying(30)    |           | not null | 
+ status     | character varying(30)    |           | not null | 
+ created_at | timestamp with time zone |           | not null | now()
+ updated_at | timestamp with time zone |           | not null | now()
+Indexes:
+    "user_personas_pkey" PRIMARY KEY, btree (id)
+    "user_personas_user_id_persona_key" UNIQUE CONSTRAINT, btree (user_id, persona)
+Check constraints:
+    "user_personas_persona_check" CHECK (persona::text = ANY (ARRAY['PERSONAL'::character varying, 'SELLER'::character varying, 'WORKER'::character varying, 'TEACHER'::character varying, 'STUDENT'::character varying, 'KISAN'::character varying, 'ORGANISATION'::character varying]::text[]))
+    "user_personas_status_check" CHECK (status::text = ANY (ARRAY['ACTIVE'::character varying, 'PENDING_VERIFICATION'::character varying, 'PROFILE_CREATED'::character varying, 'DRAFT'::character varying]::text[]))
+Foreign-key constraints:
+    "user_personas_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+
+                                    Table "public.user_onboarding"
+     Column      |           Type           | Collation | Nullable |             Default              
+-----------------+--------------------------+-----------+----------+----------------------------------
+ user_id         | bigint                   |           | not null | 
+ primary_persona | character varying(30)    |           |          | 
+ state           | character varying(30)    |           | not null | 'IN_PROGRESS'::character varying
+ updated_at      | timestamp with time zone |           | not null | now()
+Indexes:
+    "user_onboarding_pkey" PRIMARY KEY, btree (user_id)
+Foreign-key constraints:
+    "user_onboarding_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+
+                       Table "public.kisan_profiles"
+    Column     |           Type           | Collation | Nullable | Default 
+---------------+--------------------------+-----------+----------+---------
+ user_id       | bigint                   |           | not null | 
+ language_code | character varying(10)    |           |          | 
+ location_text | text                     |           |          | 
+ created_at    | timestamp with time zone |           | not null | now()
+ updated_at    | timestamp with time zone |           | not null | now()
+Indexes:
+    "kisan_profiles_pkey" PRIMARY KEY, btree (user_id)
+Foreign-key constraints:
+    "kisan_profiles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+
+            conname            |                        pg_get_constraintdef                         
+-------------------------------+---------------------------------------------------------------------
+ users_passwordless_consistent | CHECK (((password_hash IS NOT NULL) OR (password_enabled = false)))
+(1 row)
+

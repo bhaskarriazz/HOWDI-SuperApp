@@ -141,7 +141,7 @@ const ROLE_OPTIONS = [
   { id: "organisation", label: "Organisation", icon: "business", stores: null, status: "unavailable", reason: "Organisation registration is not available yet." },
 ];
 const TEACHER_SUB = [{ id: "TEACHER", label: "Teacher" }, { id: "LEARNER", label: "Student" }];
-export function RoleSelectStep({ onNext, onBack }) {
+export function RoleSelectStep({ onNext, onBack, apiBase }) {
   const saved = (() => { try { return JSON.parse(store.get(ROLE_KEY2) || "null"); } catch { return null; } })();
   const [sel, setSel] = useState(saved?.id || null);
   const [sub, setSub] = useState(saved?.sub || null);
@@ -150,18 +150,26 @@ export function RoleSelectStep({ onNext, onBack }) {
   const opt = ROLE_OPTIONS.find((o) => o.id === sel);
   const ready = !!opt && opt.status === "available" && (!opt.secondary || !!sub) && !busy;
   const pick = (o) => { if (o.status !== "available" || busy) return; setSel(o.id); setErr(""); if (!o.secondary) setSub(null); };
-  const submit = (e) => {
+  // Persona id sent to the backend (persona state, never a capability grant). Teacher/Student uses the secondary choice.
+  const PERSONA_FOR = { personal: "PERSONAL", business: "SELLER", worker: "WORKER", teacher: null, kisan: "KISAN", organisation: "ORGANISATION" };
+  const personaOf = () => (opt.id === "teacher" ? (sub === "LEARNER" ? "STUDENT" : "TEACHER") : PERSONA_FOR[opt.id]);
+  const submit = async (e) => {
     e.preventDefault();
     if (!ready || busy) return;
-    setBusy(true);
+    setBusy(true); setErr("");
+    const persona = personaOf();
     try {
-      const stored = opt.secondary ? sub : opt.stores;
-      store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, stored }));
+      const r = await fetch(`${apiBase}/api/onboarding/persona`, {
+        method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ persona, primary: true }),
+      });
+      if (!r.ok) throw new Error(`save ${r.status}`);
+      store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, persona }));
       setBusy(false);
-      onNext?.({ role: opt.id, stored });
+      onNext?.({ role: opt.id, persona });
     } catch {
       setBusy(false);
-      setErr("Couldn't save your choice. Try again.");
+      setErr("Couldn't save your choice. Your selection is kept — try again.");
     }
   };
   return (

@@ -1,0 +1,123 @@
+// Onboarding persona state, kept SEPARATE from authorisation.
+//   user_personas   : what the person chose and where its application stands (never a grant).
+//   user_onboarding : which persona is primary and whether onboarding is complete.
+//   user_roles      : the only place a capability is granted (existing table, unchanged rules).
+// Selecting a persona never grants a privileged capability. Only the rules below with grants != null grant anything,
+// and only capabilities that need no verification (CUSTOMER at account creation, LEARNER for students).
+'use strict';
+
+const PERSONAS = ['PERSONAL', 'SELLER', 'WORKER', 'TEACHER', 'STUDENT', 'KISAN', 'ORGANISATION'];
+
+// status: ACTIVE (no verification needed) | PENDING_VERIFICATION (application awaiting checks) |
+//         PROFILE_CREATED (domain profile, no protected capability) | DRAFT (organisation registration not built yet)
+const RULES = {
+  PERSONAL:     { status: 'ACTIVE',               grants: 'CUSTOMER' },
+  STUDENT:      { status: 'ACTIVE',               grants: 'LEARNER' },
+  WORKER:       { status: 'PENDING_VERIFICATION', grants: null },
+  SELLER:       { status: 'PENDING_VERIFICATION', grants: null },
+  TEACHER:      { status: 'PENDING_VERIFICATION', grants: null },
+  KISAN:        { status: 'PROFILE_CREATED',       grants: null },
+  ORGANISATION: { status: 'DRAFT',                grants: null },
+};
+
+async function ensureSchema(pool) {
+  // Passwordless accounts: password_hash may be NULL only when password_enabled is FALSE.
+  await pool.query(`ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_enabled BOOLEAN NOT NULL DEFAULT TRUE`);
+  await pool.query(`
+    ALTER TABLE users DROP CONSTRAINT IF EXISTS users_passwordless_consistent;
+    ALTER TABLE users ADD CONSTRAINT users_passwordless_consistent CHECK (password_hash IS NOT NULL OR password_enabled = FALSE);
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_onboarding (
+      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      primary_persona VARCHAR(30),
+      state VARCHAR(30) NOT NULL DEFAULT 'IN_PROGRESS',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_personas (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      persona VARCHAR(30) NOT NULL CHECK (persona IN ('PERSONAL','SELLER','WORKER','TEACHER','STUDENT','KISAN','ORGANISATION')),
+      status VARCHAR(30) NOT NULL CHECK (status IN ('ACTIVE','PENDING_VERIFICATION','PROFILE_CREATED','DRAFT')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (user_id, persona)
+    )`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS kisan_profiles (
+      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      language_code VARCHAR(10),
+      location_text TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+}
+
+async function readState(pool, userId) {
+  const ob = (await pool.query(`SELECT primary_persona, state FROM user_onboarding WHERE user_id = $1`, [userId])).rows[0];
+  const personas = (await pool.query(
+    `SELECT persona, status FROM user_personas WHERE user_id = $1 ORDER BY persona`, [userId])).rows;
+  const capabilities = (await pool.query(
+    `SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY r.code`, [userId])).rows.map((r) => r.code);
+  return {
+    primary_persona: ob?.primary_persona || null,
+    onboarding_state: ob?.state || 'NOT_STARTED',
+    personas: personas.map((p) => ({ persona: p.persona, status: p.status })),
+    capabilities,
+  };
+}
+
+// Returns true when the request was handled.
+async function handle(req, res, pathname, deps) {
+  const { pool, sendJSON, getBody, requireSelf } = deps;
+  const send = (code, body) => { sendJSON(res, code, body); return true; };
+  if (req.method === 'GET' && pathname === '/api/onboarding/state') {
+    const userId = await requireSelf(req, res);
+    if (userId === null) return true;
+    return send(200, { status: 'success', state: await readState(pool, userId) });
+  }
+  if (req.method === 'PUT' && pathname === '/api/onboarding/persona') {
+    const userId = await requireSelf(req, res);
+    if (userId === null) return true;
+    const body = (await getBody(req)) || {};
+    // Only `persona` and `primary` are read. Any role, capability or status field in the body is ignored.
+    const persona = String(body.persona || '').toUpperCase();
+    if (!PERSONAS.includes(persona)) return send(400, { status: 'error', code: 'UNKNOWN_PERSONA', message: 'Choose one of the listed options.' });
+    const rule = RULES[persona];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO user_personas (user_id, persona, status) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, persona) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()`,
+        [userId, persona, rule.status]);
+      if (rule.grants) {
+        // Capability grant for a verification-free role only (see RULES). Idempotent.
+        await client.query(
+          `INSERT INTO user_roles (user_id, role_id, is_primary)
+           SELECT $1, r.id, FALSE FROM roles r WHERE r.code = $2 AND r.is_active = TRUE
+           ON CONFLICT (user_id, role_id) DO NOTHING`,
+          [userId, rule.grants]);
+      }
+      if (persona === 'KISAN') {
+        await client.query(`INSERT INTO kisan_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
+      }
+      await client.query(
+        `INSERT INTO user_onboarding (user_id, primary_persona, state) VALUES ($1, $2, 'IN_PROGRESS')
+         ON CONFLICT (user_id) DO UPDATE SET
+           primary_persona = CASE WHEN user_onboarding.primary_persona IS NULL OR $3 = TRUE THEN EXCLUDED.primary_persona ELSE user_onboarding.primary_persona END,
+           updated_at = NOW()`,
+        [userId, persona, body.primary === true]);
+      await client.query('COMMIT');
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch { }
+      throw e;
+    } finally { client.release(); }
+    return send(200, { status: 'success', state: await readState(pool, userId) });
+  }
+  return false;
+}
+
+module.exports = { ensureSchema, handle, readState, PERSONAS, RULES };

@@ -166,6 +166,8 @@ async function verifyPassword(stored, password) {
 // concurrent password change or migration is never overwritten. A failed upgrade never fails the sign-in.
 async function verifyUserPassword(pool, user, password, log = () => {}) {
   if (!user) { await verifyPassword(null, password); return false; }
+  // Passwordless accounts have no password credential: never verify against a missing hash.
+  if (user.password_enabled === false || user.password_hash == null) { await verifyPassword(null, password); return false; }
   const v = await verifyPassword(user.password_hash, password);
   if (v.ok && v.needsRehash) {
     try {

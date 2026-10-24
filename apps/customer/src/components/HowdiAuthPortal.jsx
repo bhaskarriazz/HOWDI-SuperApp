@@ -100,7 +100,7 @@ function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
   React.useEffect(() => { saveOnboardingStep(who, step); }, [who, step]);
   const finish = (list) => { saveOnboardingStep(who, null); onDone && onDone(list); };
   if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("role")} />, document.body);
-  if (step === "role") return createPortal(<RoleSelectStep onBack={() => setStep("handle")} onNext={() => setStep("area")} />, document.body);
+  if (step === "role") return createPortal(<RoleSelectStep apiBase={apiBase} onBack={() => setStep("handle")} onNext={() => setStep("area")} />, document.body);
   if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} onBack={() => setStep("role")} onNext={() => setStep("interests")} />, document.body);
   return <InterestPicker onDone={finish} />;
 }

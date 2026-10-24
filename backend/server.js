@@ -69,6 +69,7 @@
     const sr04 = require("./security-sr04.cjs"); // SR-04 P0 remediation (OTP verification, hashed customer session tokens)
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
+    const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
     {
       const deliveryCheck = otpDelivery.startupCheck(process.env);
@@ -2413,6 +2414,7 @@
         `);
         await pool.query(`CREATE INDEX IF NOT EXISTS auth_otp_codes_phone_idx ON auth_otp_codes(phone, created_at DESC)`);
         await signupFlow.ensureSignupSchema(pool);
+        await onboardingPersonas.ensureSchema(pool);
 
         await pool.query(`
           CREATE INDEX IF NOT EXISTS user_sessions_user_active_idx
@@ -33018,6 +33020,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       })) return;
     }
 
+    // Onboarding persona state (selection + application state; never a capability grant by itself)
+    if (pathname.startsWith("/api/onboarding/")) {
+      if (await onboardingPersonas.handle(req, res, pathname, {
+        pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
+      })) return;
+    }
+
     // CUSTOMER REGISTER
     // Identity-aware PostgreSQL registration
     // =====================================================
@@ -33786,7 +33795,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           ? await pool.query(
             `
               SELECT
-                u.id, u.full_name, u.email, u.phone, u.password_hash, u.howdi_id, u.identity_uuid, u.master_id,
+                u.id, u.full_name, u.email, u.phone, u.password_hash, u.password_enabled, u.howdi_id, u.identity_uuid, u.master_id,
                 u.account_type_id, u.account_status, u.role, u.is_active
               FROM howdi_connect_profiles cp
               JOIN users u ON u.id = cp.user_id
@@ -33804,6 +33813,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 email,
                 phone,
                 password_hash,
+                password_enabled,
                 howdi_id,
                 identity_uuid,
                 master_id,
@@ -34010,7 +34020,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const otpResult = await sr04.verifyOtp(pool, phone, code);
         if (!otpResult.ok) {
           // OTP-4: wrong, expired, used-up and "no such account" answer identically (no enumeration); a cooldown says when to retry.
-          if (otpResult.reason === "reauth") return sendJSON(res, 429, { status: "error", code: "OTP_PASSWORD_REQUIRED", message: "For your security, log in with your password this time." });
+          if (otpResult.reason === "reauth") {
+            // Brute-force pause stays in force. A passwordless account has no password to fall back to, so it is told to wait.
+            const pl = (await pool.query(`SELECT password_enabled, password_hash FROM users WHERE phone = $1 LIMIT 1`, [phone])).rows[0];
+            if (pl && (pl.password_enabled === false || pl.password_hash == null)) {
+              res.setHeader("Retry-After", "900");
+              return sendJSON(res, 429, { status: "error", code: "OTP_RETRY_LATER", message: "Too many attempts. Try again later." });
+            }
+            return sendJSON(res, 429, { status: "error", code: "OTP_PASSWORD_REQUIRED", message: "For your security, log in with your password this time." });
+          }
           if (otpResult.reason === "cooldown") { res.setHeader("Retry-After", String(otpResult.retryAfterSec || 60)); return sendJSON(res, 429, { status: "error", code: "OTP_COOLDOWN", message: "Too many attempts. Wait a few minutes, or log in with your password." }); }
           return sendJSON(res, 401, { status: "error", code: "OTP_INVALID", message: "That code didn't work. Check it, or request a new one." });
         }

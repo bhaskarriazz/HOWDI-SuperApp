@@ -104,11 +104,13 @@ async function status(deps, token) {
 
 async function complete(deps, body, req) {
   const name = deps.clean(body.name ?? body.fullName ?? body.full_name);
+  const passwordless = body.passwordless === true;
   const password = String(body.password || '');
-  if (!name || !password) return [400, { status: 'error', message: 'Name and password are required' }];
+  // Passwordless signup is an explicit choice (Kisan OTP-only journey). No password credential is created at all.
+  if (!name || (!passwordless && !password)) return [400, { status: 'error', message: passwordless ? 'Name is required' : 'Name and password are required' }];
   const row0 = await findPending(deps.pool, body.signup_token);
   if (!row0) return [410, { status: 'error', message: 'This signup has expired. Start again.' }];
-  if (!deps.sr05.checkNewPassword(password, { email: '', phone: row0.phone, name }).ok) return [400, deps.sr05.WEAK_PASSWORD];
+  if (!passwordless && !deps.sr05.checkNewPassword(password, { email: '', phone: row0.phone, name }).ok) return [400, deps.sr05.WEAK_PASSWORD];
 
   const client = await deps.pool.connect();
   try {
@@ -134,10 +136,10 @@ async function complete(deps, body, req) {
 
     // Mirrors /api/auth/register account creation, without the placeholder email and without referral handling.
     const ins = await client.query(
-      `INSERT INTO users (full_name, email, phone, password_hash, howdi_id, identity_uuid, master_id, account_type_id, account_status, role, is_active)
-       VALUES ($1, NULL, $2, $3, $4, $5, NULL, $6, 'ACTIVE', 'customer', TRUE)
+      `INSERT INTO users (full_name, email, phone, password_hash, password_enabled, howdi_id, identity_uuid, master_id, account_type_id, account_status, role, is_active)
+       VALUES ($1, NULL, $2, $3, $4, $5, $6, NULL, $7, 'ACTIVE', 'customer', TRUE)
        RETURNING id, full_name, email, phone, howdi_id, identity_uuid, account_type_id, account_status, role, is_active`,
-      [name, phone, await deps.sr02.hashPassword(password), howdiId, identityUuid, accountTypeId]);
+      [name, phone, passwordless ? null : await deps.sr02.hashPassword(password), !passwordless, howdiId, identityUuid, accountTypeId]);
     const created = ins.rows[0];
     const masterId = deps.masterIdentityIdFromUserId(created.id);
 

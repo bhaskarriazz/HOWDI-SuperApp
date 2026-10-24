@@ -13,6 +13,7 @@
 const { createOrgDb, createReadiness } = require('../org/org-db.cjs');
 const { resolveSpace } = require('../org/org-tenants.cjs');
 const { ok, fail, readJson, handleError } = require('../org/org-http.cjs');
+const { OrgError } = require('../org/org-db.cjs');
 const C = require('./school-core.cjs');
 const S = require('./school-structure.cjs');
 const P = require('./school-people.cjs');
@@ -53,7 +54,7 @@ function createSchoolV8(deps) {
       year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section'),
       status: url.searchParams.get('status'), cursor: url.searchParams.get('cursor') })],
     ['GET', '/students/:no', true, (ctx, b, url, p) => P.getStudent(db, ctx, p.no)],
-    ['POST', '/students/:no/invite', true, (ctx, b, url, p) => P.inviteStudent(db, ctx, p.no)],
+    ['POST', '/students/:no/invite', true, (ctx, b, url, p) => P.inviteStudent(db, ctx, p.no, b)],
     ['POST', '/students/:no/guardians', true, (ctx, b, url, p) => P.addGuardian(db, ctx, p.no, b)],
     ['POST', '/guardian-links/:code/revoke', true, (ctx, b, url, p) => P.revokeGuardianLink(db, ctx, p.code)],
     ['POST', '/guardian-links/:code/consent', true, (ctx, b, url, p) => P.setConsent(db, ctx, p.code, b)],
@@ -109,7 +110,13 @@ function createSchoolV8(deps) {
 
     // No Space: the person is not a member yet and holds only the one-time code.
     ['GET', '/invites/preview', false, (user, b, url) => P.previewInvite(db, user.id, url.searchParams.get('code'))],
-    ['POST', '/invites/claim', false, (user, b) => P.claimInvite(db, user.id, b.code, b)],
+    ['POST', '/invites/claim', false, (user, b) => P.claimInvite(db, user.id, b.code, b, { myContacts: deps.myContacts, contact: deps.contact })],
+    ['POST', '/invites/contact-code', false, async (user) => {
+      if (!deps.contact) throw new OrgError(503, 'CONTACT_VERIFICATION_UNAVAILABLE', 'Phone verification is not available right now.');
+      const r = await deps.contact.issue(user.id);
+      if (!r || r.ok !== true) throw new OrgError(429, 'CONTACT_CODE_COOLDOWN', 'Please wait a moment before requesting another code.');
+      return { sent: true, code_length: r.codeLength || 4 };
+    }],
   ];
 
   async function handle(req, res, url) {

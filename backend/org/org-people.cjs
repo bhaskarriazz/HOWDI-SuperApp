@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const { OrgError } = require('./org-db.cjs');
 const { appendAudit } = require('./org-audit.cjs');
+const { joinByInvitation } = require('./org-join.cjs');
 
 const need = (ctx, cap) => { if (!ctx.can(cap)) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.'); };
 const text = (v, field, min, max) => { const t = typeof v === 'string' ? v.trim() : ''; if (t.length < min || t.length > max) throw new OrgError(400, 'INVALID_INPUT', `Check ${field}.`); return t; };
@@ -69,8 +70,8 @@ async function createInvitation(db, ctx, deps, input) {
   let userId = null; let contactKind = null; let contactValue = null;
   if (input.userId) userId = String(input.userId); // the route resolved @handle -> id (an id in the client body is never used)
   else if (input.handle) { userId = await deps.findUser({ handle: String(input.handle) }); if (!userId) throw new OrgError(404, 'NOT_FOUND', 'No HOWDI account has that handle.'); }
-  else if (input.phone) { contactValue = normPhone(input.phone); if (!contactValue) throw new OrgError(400, 'INVALID_INPUT', 'Check the phone number.'); contactKind = 'phone'; userId = await deps.findUser({ phone: contactValue }); }
-  else if (input.email) { contactValue = normEmail(input.email); if (!contactValue) throw new OrgError(400, 'INVALID_INPUT', 'Check the e-mail address.'); contactKind = 'email'; userId = await deps.findUser({ email: contactValue }); }
+  else if (input.phone) { contactValue = normPhone(input.phone); if (!contactValue) throw new OrgError(400, 'INVALID_INPUT', 'Check the phone number.'); contactKind = 'phone'; /* contact-bound on purpose: a phone on an account is not proof the holder owns it (see respondInvitation) */ }
+  else if (input.email) { contactValue = normEmail(input.email); if (!contactValue) throw new OrgError(400, 'INVALID_INPUT', 'Check the e-mail address.'); contactKind = 'email'; }
   else throw new OrgError(400, 'INVALID_INPUT', 'Give a HOWDI handle, a phone number or an e-mail address.');
   if (userId && String(userId) === String(ctx.userId)) throw new OrgError(409, 'SELF_ACTION', 'You cannot invite yourself.');
   const token = crypto.randomBytes(6).toString('hex').toUpperCase().slice(0, 10); // one-time claim code
@@ -125,7 +126,7 @@ async function myInvitations(db, userId) {
      FROM howdi_org.howdi_org_invitations i JOIN howdi_org.howdi_org_tenants t ON t.id = i.tenant_id JOIN howdi_org.howdi_org_role_bundles b ON b.id = i.bundle_id
      WHERE i.user_id = $1 AND i.status = 'pending' AND i.expires_at > now() ORDER BY i.id DESC`, [String(userId)])).rows);
 }
-async function respondInvitation(db, userId, deps, { invitation, code, accept }) {
+async function respondInvitation(db, userId, deps, { invitation, code, accept, contact_code }) {
   // An expired invitation is marked expired in its own transaction (the refusal below would roll it back otherwise).
   await db.asUser(userId, (q) => q.query(`UPDATE howdi_org.howdi_org_invitations SET status = 'expired' WHERE status = 'pending' AND expires_at < now() AND (user_id = $1 OR ($2::text IS NOT NULL AND token_hash = $2))`, [String(userId), code ? sha(`howdi.invite.${String(code).trim().toUpperCase()}`) : null])).catch(() => {});
   return db.asUser(userId, async (q) => {
@@ -135,11 +136,21 @@ async function respondInvitation(db, userId, deps, { invitation, code, accept })
       inv = (await q.query(`SELECT i.*, t.kind AS tenant_kind FROM howdi_org.howdi_org_invitations i JOIN howdi_org.howdi_org_tenants t ON t.id = i.tenant_id WHERE i.token_hash = current_setting('howdi_org.invite_hash', true) AND i.status = 'pending' FOR UPDATE OF i`)).rows[0];
       if (!inv) throw new OrgError(404, 'NOT_FOUND', 'That code does not match an open invitation.');
       if (inv.user_id && String(inv.user_id) !== String(userId)) throw new OrgError(403, 'NOT_FOR_YOU', 'This invitation is for another HOWDI account.');
-      // Identity verification at claim: the contact the invitation was made for must be one of THIS account's verified contacts.
+      // Recipient identity at claim (founder security direction, 25 Oct 2026): holding the code is never enough. The invitation was made for
+      // a PHONE or an E-MAIL; the claiming account must own that contact and prove it now with a fresh code sent to it.
+      // E-mail cannot be proven yet (no verified e-mail channel exists), so an e-mail invitation cannot be claimed by code: it fails closed.
       if (!inv.user_id) {
-        const mine = await deps.myContacts(userId); // { phone, email } of the signed-in account (phone is verified at signup)
-        const ok = (inv.contact_kind === 'phone' && mine.phone && contactHash('phone', mine.phone) === inv.contact_hash) || (inv.contact_kind === 'email' && mine.email && contactHash('email', mine.email) === inv.contact_hash);
-        if (!ok) throw new OrgError(403, 'CONTACT_MISMATCH', `This invitation was sent to a different ${inv.contact_kind}. Sign in with the account that has it, or ask the organisation to re-invite you.`);
+        if (inv.contact_kind !== 'phone') throw new OrgError(409, 'CONTACT_UNVERIFIABLE', 'This invitation was sent to an e-mail address, which HOWDI cannot verify yet. Ask the organisation to invite your HOWDI handle or mobile number.');
+        const mine = await deps.myContacts(userId);
+        const owns = !!(mine && mine.phone) && contactHash('phone', normPhone(mine.phone) || '') === inv.contact_hash;
+        if (!owns) throw new OrgError(403, 'CONTACT_MISMATCH', 'This invitation was sent to a different phone number. Sign in with the account that has it, or ask the organisation to re-invite you.');
+        if (accept) {
+        const proof = String(contact_code == null ? '' : contact_code).replace(/\D/g, '');
+        if (!proof) throw new OrgError(401, 'CONTACT_CODE_REQUIRED', 'Enter the code we send to your phone number to confirm it is you.');
+        if (!deps.contact || typeof deps.contact.verify !== 'function') throw new OrgError(503, 'CONTACT_VERIFICATION_UNAVAILABLE', 'Phone verification is not available right now.');
+        const r = await deps.contact.verify(userId, proof);
+        if (r !== true) throw new OrgError(r && r.status === 429 ? 429 : 401, r && r.status === 429 ? 'CONTACT_CODE_RETRY_LATER' : 'CONTACT_CODE_INVALID', r && r.status === 429 ? 'Too many attempts. Try again later.' : "That code didn't work. Check it, or request a new one.");
+        }
       }
     } else {
       inv = (await q.query(`SELECT i.*, t.kind AS tenant_kind FROM howdi_org.howdi_org_invitations i JOIN howdi_org.howdi_org_tenants t ON t.id = i.tenant_id WHERE i.public_code = $1 AND i.user_id = $2 AND i.status = 'pending' FOR UPDATE OF i`, [String(invitation || ''), String(userId)])).rows[0];
@@ -154,8 +165,7 @@ async function respondInvitation(db, userId, deps, { invitation, code, accept })
     }
     await q.query(`UPDATE howdi_org.howdi_org_invitations SET status = 'accepted', accepted_at = now(), user_id = $2 WHERE id = $1`, [inv.id, String(userId)]);
     await q.setScope('tenant', { tenantId: inv.tenant_id, userId });
-    await q.query(`INSERT INTO howdi_org.howdi_org_memberships (tenant_id, user_id, bundle_id, status, invited_by_user_id) VALUES ($1, $2, $3, 'active', $4)
-      ON CONFLICT (tenant_id, user_id, bundle_id) DO UPDATE SET status = 'active', ended_at = NULL`, [inv.tenant_id, String(userId), inv.bundle_id, inv.invited_by_user_id]);
+    await joinByInvitation(q, { tenantId: inv.tenant_id, userId, bundleId: inv.bundle_id, invitedBy: inv.invited_by_user_id });
     const p = inv.payload || {};
     if (inv.kind === 'employee') {
       await q.query(`INSERT INTO howdi_org.howdi_org_employees (tenant_id, user_id, job_title, branch_id, employee_code, designation, work_type, joined_on)

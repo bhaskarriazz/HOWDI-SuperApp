@@ -60,13 +60,13 @@ test('C1 contexts: personal + one per active membership; switching is server-sid
 });
 
 let INV1; let INV2;
-test('E1 invitations: existing identity by handle (linked at creation) and by contact (linked at claim); one open per person+role; isolation', async () => {
+test('E1 invitations: existing identity by handle (linked at creation) and by contact (bound to the number, proven at claim); one open per person+role; isolation', async () => {
   const r1 = await pp(O + '/people/invitations', L.U.lakshmi, { kind: 'employee', handle: '@cora', designation: 'Analyst', employee_code: 'E-001' }, S.A);
   assert.equal(r1.status, 200, JSON.stringify(r1.json)); INV1 = r1.json.invitation; assert.equal(r1.json.linked_identity, true);
   const dup = await pp(O + '/people/invitations', L.U.lakshmi, { kind: 'employee', handle: '@cora' }, S.A);
   assert.equal(dup.status, 409); assert.equal(dup.json.code, 'DUPLICATE_INVITATION');
   const r2 = await pp(O + '/people/invitations', L.U.lakshmi, { kind: 'employee', phone: '9000009001', display_name: 'Out Sider', designation: 'Clerk' }, S.A);
-  assert.equal(r2.status, 200); INV2 = r2.json.invitation; assert.equal(r2.json.linked_identity, true, 'a phone held by an existing account links that identity (no duplicate human)');
+  assert.equal(r2.status, 200); INV2 = r2.json.invitation; assert.equal(r2.json.linked_identity, false, 'a phone is never linked at creation (an account\'s phone may be unverified); the owner of the number proves it at claim');
   const r3 = await pp(O + '/people/invitations', L.U.lakshmi, { kind: 'employee', phone: '9000005555', display_name: 'New Person' }, S.A);
   assert.equal(r3.status, 200); assert.equal(r3.json.linked_identity, false, 'unknown contact: matched at claim time');
   assert.ok(h.delivered.some((d) => d.contactValue === '9000005555' && d.code && d.invitation === r3.json.invitation), 'the one-time code went out through delivery, not the API');
@@ -90,7 +90,10 @@ test('E2 the person accepts (by code or by invitation): membership becomes activ
   const code2 = lastCode((d) => d.invitation === INV2);
   const wrong = await post(O + '/invites/respond', L.U.arjun, { code: code2, accept: true });
   assert.equal(wrong.status, 403, 'a different account (not the invited one) is refused');
-  const right = await post(O + '/invites/respond', L.U.outsider, { code: code2, accept: true });
+  const noProof = await post(O + '/invites/respond', L.U.outsider, { code: code2, accept: true });
+  assert.equal(noProof.status, 401); assert.equal(noProof.json.code, 'CONTACT_CODE_REQUIRED', 'the right number but no fresh code: still refused');
+  assert.equal((await post(O + '/invites/respond', L.U.outsider, { code: code2, accept: true, contact_code: '0000' })).status, 401, 'a wrong code is refused');
+  const right = await post(O + '/invites/respond', L.U.outsider, { code: code2, accept: true, contact_code: '2468' });
   assert.equal(right.status, 200, JSON.stringify(right.json));
   assert.equal((await post(O + '/invites/respond', L.U.outsider, { code: code2, accept: true })).status, 404, 'a claim code works once');
   const audit = (await h.call('GET', `/api/admin/v1/org/tenants/${S.A}/audit`, { headers: L.asAdmin(['org_auditor'], 'test.auditor') })).json.events.map((e) => e.action);
@@ -114,7 +117,7 @@ let JOB;
 test('G1 bulk employee import: create -> validate (invalid / duplicate / existing user / conflict) -> apply (pending invitations, never active memberships); idempotent; auditable', async () => {
   const rows = [
     { employee_code: 'B-01', name: 'Valid One', phone: '9000007001', designation: 'Clerk', work_type: 'full_time', joining_date: '2026-11-01' },
-    { employee_code: 'B-02', name: 'Existing Arjun', phone: '9000002001' },                  // a HOWDI account holds this phone -> linked (Arjun)
+    { employee_code: 'B-02', name: 'Existing Arjun', phone: '9000002001' },                  // a HOWDI account holds this phone -> reported as existing, bound to the number
     { employee_code: 'B-03', name: 'No Contact' },                                            // invalid
     { employee_code: 'B-01', name: 'Dup Code', phone: '9000007002' },                         // duplicate of row 1 (code)
     { employee_code: 'B-05', name: 'Dup Phone', phone: '9000007001' },                        // duplicate of row 1 (phone)
@@ -145,7 +148,7 @@ test('G1 bulk employee import: create -> validate (invalid / duplicate / existin
   // nothing became an active membership: only pending invitations exist for the two successful rows
   const inv = (await L.withMigrator(async (c) => { await c.query(`SELECT set_config('howdi_org.scope', 'admin', false), set_config('howdi_org.admin', 'test.read', false)`); return c.query(`SELECT status, user_id FROM howdi_org.howdi_org_invitations WHERE import_ref = $1`, [JOB]); })).rows;
   assert.equal(inv.length, 2); assert.ok(inv.every((i) => i.status === 'pending'));
-  assert.ok(inv.some((i) => String(i.user_id) === L.U.arjun), 'the existing account was linked, not duplicated');
+  assert.ok(inv.every((i) => i.user_id === null), 'phone rows stay bound to the number; the account holding it proves ownership at claim, nobody is linked by an unverified phone');
   const audit = (await h.call('GET', `/api/admin/v1/org/tenants/${S.A}/audit`, { headers: L.asAdmin(['org_auditor'], 'test.auditor') })).json.events.map((e) => e.action);
   for (const x of ['import.created', 'import.validated', 'import.applied']) assert.ok(audit.includes(x), x);
 });

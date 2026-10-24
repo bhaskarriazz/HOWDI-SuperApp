@@ -21772,7 +21772,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // restricted organisation pool, the same verified-membership context and the same audit trail. Like the organisation routes they
     // answer 503 until that database is migrated, and a school can only be activated where HOWDI_ORG_ACTIVE_KINDS names "school".
     const schoolV8 = require("./school/school-routes-v8.cjs").createSchoolV8({
-      pool: orgPool, viewer: orgViewer, resolveHandleToUserId: require("./school/school-routes-v8.cjs").createHandleResolver(pool),
+      pool: orgPool, viewer: orgViewer, myContacts: orgMyContacts, contact: orgContact, resolveHandleToUserId: require("./school/school-routes-v8.cjs").createHandleResolver(pool),
     });
     const orgSafeHandle = async (mod, req, res, url) => {
       // The organisation and school modules write their own JSON (org/org-http.cjs) and know nothing about CORS; the same

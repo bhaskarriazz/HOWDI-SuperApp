@@ -97,7 +97,9 @@ export function school(ctx, space) {
 
 /** Claiming an invitation needs no school: the one-time code is the whole authority. */
 export const previewInvite = (ctx, code) => ctx.api(`/api/v8/school/invites/preview?code=${encodeURIComponent(code)}`);
-export const claimInvite = (ctx, code, scopes) => ctx.api("/api/v8/school/invites/claim", { method: "POST", body: { code, scopes } });
+export const claimInvite = (ctx, code, scopes, contactCode) => ctx.api("/api/v8/school/invites/claim", { method: "POST", body: { code, scopes, contact_code: contactCode } });
+// A code alone never joins anyone: a fresh code goes to the mobile number on this account and must be typed with the invitation code.
+export const requestContactCode = (ctx) => ctx.api("/api/v8/school/invites/contact-code", { method: "POST", body: {} });
 
 export const today = () => {
   const d = new Date();

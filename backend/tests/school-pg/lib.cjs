@@ -43,6 +43,16 @@ const HANDLES = new Map(Object.entries({
   [U.guardianA]: 'guardian.asha', [U.guardianB]: 'guardian.ram', [U.studentA]: 'arjun', [U.studentB]: 'divya',
   [U.otherHead]: 'other.head', [U.stranger]: 'stranger',
 }));
+// Mobile numbers of the fictional accounts: the school typed these on the invitations (guardian i of the roster is 98765432(10+i)).
+// A claim must come from the account that owns the number AND carry the fresh code; the double accepts only CONTACT_PROOF.
+const PHONES = new Map(Object.entries({
+  [U.guardianA]: '9876543211', [U.guardianB]: '9876543212', [U.studentA]: '9000007201', [U.studentB]: '9000007202', [U.stranger]: '9000007999',
+  [U.kavitha]: '9000007005', [U.naresh]: '9000007006',
+}));
+const STUDENT_CONTACT = { 'A-101': '9000007201', 'A-102': '9000007202', 'S-31': '9000007201', 'A-201': '9000007202' };
+const CONTACT_PROOF = '4242';
+const myContacts = async (id) => ({ phone: PHONES.get(String(id)) || null, email: null });
+const contact = { issue: async () => ({ ok: true, codeLength: 4 }), verify: async (id, code) => (String(code) === CONTACT_PROOF ? true : false) };
 const resolveHandleToUserId = async (h) => {
   for (const [id, handle] of HANDLES) if (handle === String(h).toLowerCase()) return id;
   return null;
@@ -116,8 +126,8 @@ async function startHarness(pool) {
     const s = req.headers['x-test-session'];
     return s && /^[1-9]\d*$/.test(String(s)) ? { id: String(s) } : null;
   };
-  const org = createOrgV8({ pool, db, ready, viewer, resolveHandles });
-  const school = createSchoolV8({ pool, db, ready, viewer, resolveHandleToUserId });
+  const org = createOrgV8({ pool, db, ready, viewer, resolveHandles, resolveHandle: resolveHandleToUserId });
+  const school = createSchoolV8({ pool, db, ready, viewer, resolveHandleToUserId, myContacts, contact });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     try {
@@ -132,8 +142,15 @@ async function startHarness(pool) {
   const base = `http://127.0.0.1:${server.address().port}`;
   return {
     base,
-    async call(method, path, { headers = {}, body } = {}) {
+    async call(method, path, { headers = {}, body, raw } = {}) {
       const h = { ...headers };
+      // Convenience for the many fixtures that only care about the flow after a legitimate claim: unless a test asks for the raw
+      // request (raw: true) the claim carries the fresh code and a student invitation carries the student's own number.
+      if (!raw) {
+        if (method === 'POST' && /\/invites\/claim$/.test(path)) body = { contact_code: CONTACT_PROOF, ...(body || {}) };
+        const m = /\/students\/([A-Z0-9-]+)\/invite$/.exec(path);
+        if (method === 'POST' && m && STUDENT_CONTACT[m[1]]) body = { contact: STUDENT_CONTACT[m[1]], ...(body || {}) };
+      }
       if (body !== undefined) h['content-type'] = 'application/json';
       const r = await fetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
       const text = await r.text();
@@ -185,5 +202,5 @@ async function setUpSchool(h, space, { count = 3 } = {}) {
   return { head, job: job.json, applied: applied.json };
 }
 
-module.exports = { APP_URL, MIGRATOR_URL, inTenant, U, HANDLES, resolveHandles, resolveHandleToUserId, migrateCmd, withMigrator, resetSchema,
+module.exports = { PHONES, CONTACT_PROOF, STUDENT_CONTACT, APP_URL, MIGRATOR_URL, inTenant, U, HANDLES, resolveHandles, resolveHandleToUserId, migrateCmd, withMigrator, resetSchema,
   freshMigrated, appPool, seed, startHarness, as, setUpSchool, RC };

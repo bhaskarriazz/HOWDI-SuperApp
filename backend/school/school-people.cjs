@@ -10,6 +10,7 @@
 //   * a guardian's contact number is matched by hash and never stored in the clear.
 
 const { appendAudit } = require('../org/org-audit.cjs');
+const { joinByInvitation } = require('../org/org-join.cjs');
 const C = require('./school-core.cjs');
 const S = require('./school-structure.cjs');
 const { OrgError } = C;
@@ -225,7 +226,7 @@ async function getStudent(db, ctx, admissionNo) {
 }
 
 // The student's own one-time code. Issuing it is safe at any time: the claim itself refuses until a guardian has confirmed.
-async function inviteStudent(db, ctx, admissionNo) {
+async function inviteStudent(db, ctx, admissionNo, input = {}) {
   C.need(ctx, 'roster.import');
   return db.asTenant(ctx, async (q) => {
     const st = await studentByAdmission(q, ctx, admissionNo);
@@ -233,12 +234,15 @@ async function inviteStudent(db, ctx, admissionNo) {
     if (st.status === 'left') throw new OrgError(409, 'STUDENT_LEFT', `${st.admission_no} has left the school.`);
     await q.query(`UPDATE howdi_org.howdi_school_invites SET status = 'revoked' WHERE tenant_id = $1 AND student_id = $2 AND kind = 'student' AND status = 'sent'`,
       [ctx.tenantId, st.id]);
-    const inv = await createInvite(q, ctx, { kind: 'student', displayName: st.full_name, studentId: st.id });
+    const contactHashHex = input && input.contact ? C.contactHash(input.contact).toString('hex') : null;
+    const inv = await createInvite(q, ctx, { kind: 'student', displayName: st.full_name, studentId: st.id, contactHashHex });
     if (st.status !== 'invited') await q.query(`UPDATE howdi_org.howdi_school_students SET status = 'invited' WHERE id = $1`, [st.id]);
     await S.audit(q, ctx, 'school.student_invited', 'student', C.studentRef(ctx, st.id), {});
     return {
       student: st.admission_no, invite: inv.public_code, invite_code: inv.code,
-      note: 'This code is shown once. A parent or guardian must have confirmed their link before the student can use it.',
+      contact_bound: !!contactHashHex,
+      note: contactHashHex ? 'This code is shown once. A parent or guardian must have confirmed their link before the student can use it, and the student must confirm the mobile number on this invitation.'
+        : 'This code cannot be used yet: add the student\'s mobile number to the invitation (send contact) — a code on its own never joins anyone.',
     };
   });
 }
@@ -316,11 +320,12 @@ async function previewInvite(db, userId, code) {
   });
 }
 
-async function claimInvite(db, userId, code, input = {}) {
+async function claimInvite(db, userId, code, input = {}, deps = {}) {
   const hash = C.inviteHash(code);
   return db.asUser(userId, async (q) => {
     const inv = await inviteByHash(q, hash);
     if (!inv) throw new OrgError(404, 'INVITE_NOT_VALID', 'This code is not valid any more. Ask the school for a new one.');
+    await proveRecipient(inv, userId, input, deps);
     await q.setScope('tenant', { tenantId: inv.tenant_id, userId });
     const tctx = { tenantId: String(inv.tenant_id), userId: String(userId) };
 
@@ -367,6 +372,23 @@ async function claimInvite(db, userId, code, input = {}) {
     await close(q, tctx, inv, userId, 'school.student_activated', 'student', C.studentRef(tctx, st.id), {});
     return { joined: true, as: 'student' };
   });
+}
+
+// The invitation code alone never joins anyone. The person claiming has to be the person the invitation was made for: the mobile number
+// on the invitation must be the one on THIS account, and they must prove they hold it right now with a fresh code sent to it.
+// Invitations that carry no number (issued before this rule, or without one) are refused until the school adds it. Fail closed:
+// when the verification service is not wired, nothing can be claimed.
+async function proveRecipient(inv, userId, input, deps) {
+  if (!inv.contact_hash) throw new OrgError(409, 'INVITE_NEEDS_CONTACT', 'This invitation has no mobile number on it yet. Ask the school to add yours and send a new code.');
+  if (typeof deps.myContacts !== 'function' || !deps.contact || typeof deps.contact.verify !== 'function') throw new OrgError(503, 'CONTACT_VERIFICATION_UNAVAILABLE', 'Phone verification is not available right now.');
+  const mine = await deps.myContacts(userId);
+  let ok = false;
+  try { ok = !!(mine && mine.phone) && C.contactHash(mine.phone).equals(inv.contact_hash); } catch { ok = false; }
+  if (!ok) throw new OrgError(403, 'CONTACT_MISMATCH', 'This invitation was made for a different mobile number. Sign in with the account that has it, or ask the school to send a new one.');
+  const proof = String(input && input.contact_code !== undefined && input.contact_code !== null ? input.contact_code : '').replace(/\D/g, '');
+  if (!proof) throw new OrgError(401, 'CONTACT_CODE_REQUIRED', 'Enter the code we send to your mobile number to confirm it is you.');
+  const r = await deps.contact.verify(userId, proof);
+  if (r !== true) throw new OrgError(r && r.status === 429 ? 429 : 401, r && r.status === 429 ? 'CONTACT_CODE_RETRY_LATER' : 'CONTACT_CODE_INVALID', r && r.status === 429 ? 'Too many attempts. Try again later.' : "That code didn't work. Check it, or request a new one.");
 }
 
 // ---------------------------------------------------------------- portals
@@ -478,7 +500,7 @@ async function createInvite(q, ctx, { kind, displayName, roleBundle = null, cont
 async function inviteByHash(q, hash) {
   await q.query(`SELECT set_config('howdi_org.invite_hash', $1, true)`, [hash.toString('hex')]);
   return (await q.query(
-    `SELECT id, tenant_id, kind, display_name, role_bundle, student_id, link_id, expires_at
+    `SELECT id, tenant_id, kind, display_name, role_bundle, student_id, link_id, expires_at, contact_hash
      FROM howdi_org.howdi_school_invites WHERE token_hash = $1 AND status = 'sent' AND expires_at > now()`, [hash])).rows[0] || null;
 }
 
@@ -489,12 +511,7 @@ async function addMembershipDirect(q, ctx, userId, bundleCode) {
     `SELECT b.id FROM howdi_org.howdi_org_role_bundles b JOIN howdi_org.howdi_org_tenants t ON t.kind = b.tenant_kind
      WHERE t.id = $1 AND b.code = $2`, [ctx.tenantId, bundleCode])).rows[0];
   if (!b) throw new OrgError(409, 'INVALID_ROLE', 'That role does not exist in this school.');
-  await q.query(
-    `INSERT INTO howdi_org.howdi_org_memberships (tenant_id, user_id, bundle_id, status)
-     VALUES ($1, $2, $3, 'active')
-     ON CONFLICT (tenant_id, user_id, bundle_id) DO UPDATE SET status = 'active', ended_at = NULL
-     WHERE howdi_org_memberships.status <> 'ended'`,
-    [ctx.tenantId, String(userId), b.id]);
+  await joinByInvitation(q, { tenantId: ctx.tenantId, userId, bundleId: b.id });
 }
 
 async function close(q, ctx, inv, userId, action, subjectType, subjectRef, detail) {

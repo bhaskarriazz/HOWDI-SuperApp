@@ -88,6 +88,7 @@ test('S2.3 the one-time code is never stored, and a used or wrong code is refuse
 });
 
 test('S2.4 a guardian claims the link with their own account; a student can only activate afterwards', async () => {
+  L.PHONES.set(L.U.guardianA, '9876500131'); // the number the school typed for student 31's guardian (see studentRow)
   const r = await h.call('POST', '/api/v8/school/imports', { headers: head, body: { kind: 'student', rows: [studentRow(31)] } });
   const applied = await h.call('POST', `/api/v8/school/imports/${r.json.code}/apply`, { headers: head });
   const { invite_code: guardianCode } = applied.json.created[0];
@@ -175,6 +176,7 @@ test('S2.6 the school can end a guardian link, which stops the guardian seeing t
 });
 
 test('S2.7 staff are invited with a role, and the role they claim is the role the school chose', async () => {
+  L.PHONES.set(L.U.stranger, '9876511111'); // the number the school typed for Teacher One
   const r = await h.call('POST', '/api/v8/school/imports', { headers: head, body: { kind: 'staff', rows: [
     { full_name: 'Teacher One (example)', role: 'teacher', contact: '9876511111' },
     { full_name: 'Nobody (example)', role: 'superuser', contact: '9876511112' },

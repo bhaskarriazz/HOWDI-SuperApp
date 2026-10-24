@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZBtn, ZNote, ZField, ZInput, ZArea, ZSeg, ZSearch, ZSheet, ZRadio } from "../ZenKit.jsx";
 import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode } from "./SchoolShared.jsx";
-import { today, initials, claimInvite, previewInvite } from "./schoolApi.js";
+import { today, initials, claimInvite, previewInvite, requestContactCode } from "./schoolApi.js";
 
 const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
 
@@ -398,6 +398,13 @@ export function SC05({ back, go, ctx }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  // ZEN V2 CONSISTENT — NEW PROPOSAL / FOUNDER VISUAL APPROVAL PENDING: the "confirm it is you" step (fresh code to the account's own number).
+  const [proof, setProof] = useState("");
+  const [sent, setSent] = useState(false);
+  const sendProof = async () => {
+    setBusy(true); setErr(null);
+    try { await requestContactCode(ctx); setSent(true); } catch (e) { setErr(reason(e)); } finally { setBusy(false); }
+  };
 
   const look = async () => {
     setBusy(true); setErr(null); setFound(null);
@@ -406,7 +413,7 @@ export function SC05({ back, go, ctx }) {
   };
   const join = async () => {
     setBusy(true); setErr(null);
-    try { setDone(await claimInvite(ctx, code, found.kind === "guardian" ? scopes : undefined)); }
+    try { setDone(await claimInvite(ctx, code, found.kind === "guardian" ? scopes : undefined, proof)); }
     catch (e) { setErr(reason(e)); } finally { setBusy(false); }
   };
 
@@ -451,7 +458,11 @@ export function SC05({ back, go, ctx }) {
               ))}
             </>
           ) : null}
-          <ZBtn disabled={busy} onClick={join}>Join {found.school?.name ? `“${found.school.name}”` : "this school"}</ZBtn>
+          <ZField label="Confirm it is you" hint="We send a code to the mobile number on your HOWDI account. It must be the number the school gave us.">
+            <ZInput value={proof} onChange={(e) => setProof(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Code from the text message" inputMode="numeric" />
+          </ZField>
+          <ZBtn disabled={busy} onClick={sendProof}>{sent ? "Send a new code" : "Send me a code"}</ZBtn>
+          <ZBtn disabled={busy || proof.length < 4} onClick={join}>Join {found.school?.name ? `“${found.school.name}”` : "this school"}</ZBtn>
           <p className="zl-sub">This code works once. A student’s code only works after a parent or guardian has confirmed.</p>
         </ZCard>
       ) : null}

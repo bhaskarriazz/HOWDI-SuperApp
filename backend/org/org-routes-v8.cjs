@@ -66,7 +66,7 @@ function createOrgV8(deps) {
   // People module deps: identity lookups (handle / phone / e-mail -> user id) and the signed-in account's own contacts are supplied by
   // the server (deps.findUser, deps.myContacts); invitation codes go out through deps.deliver (never in a response).
   if (deps.exposeHandleLookup && resolveHandle) deps.exposeHandleLookup(resolveHandle, resolveHandles); // the server's findUser reuses this module's @handle lookup
-  const peopleDeps = { findUser: deps.findUser || (async ({ handle }) => (handle && resolveHandle ? resolveHandle(String(handle).replace(/^@/, '')) : null)), myContacts: deps.myContacts || (async () => ({})), deliver: deps.deliver || null, notify: deps.notifyUser || null };
+  const peopleDeps = { findUser: deps.findUser || (async ({ handle }) => (handle && resolveHandle ? resolveHandle(String(handle).replace(/^@/, '')) : null)), myContacts: deps.myContacts || (async () => ({})), contact: deps.contact || null, deliver: deps.deliver || null, notify: deps.notifyUser || null };
   const peopleMod = { listInvitations: (db, ctx, i) => PEOPLE.listInvitations(db, ctx, i.status), listEmployees: (db, ctx) => PEOPLE.listEmployees(db, ctx), importStatus: (db, ctx, i) => PEOPLE.importStatus(db, ctx, i),
     createInvitation: (db, ctx, i) => PEOPLE.createInvitation(db, ctx, peopleDeps, i), revokeInvitation: (db, ctx, i) => PEOPLE.revokeInvitation(db, ctx, i), addEmployee: (db, ctx, i) => PEOPLE.addEmployee(db, ctx, peopleDeps, i),
     updateEmployee: (db, ctx, i) => PEOPLE.updateEmployee(db, ctx, peopleDeps, i), createImport: (db, ctx, i) => PEOPLE.createImport(db, ctx, i), validateImport: (db, ctx, i) => PEOPLE.validateImport(db, ctx, peopleDeps, i), applyImport: (db, ctx, i) => PEOPLE.applyImport(db, ctx, peopleDeps, i) };
@@ -107,7 +107,7 @@ function createOrgV8(deps) {
       const guestFn = GUESTFN[req.method + ' ' + p];
       const EVTFN = { 'GET /api/v8/org/events/mine': 'mine', 'GET /api/v8/org/events/lookup': 'lookup', 'POST /api/v8/org/events/join': 'registerByCode', 'POST /api/v8/org/events/leave': 'cancelByCode', 'POST /api/v8/org/events/respond': 'respondInvite' };
       const evtFn = EVTFN[req.method + ' ' + p];
-      const USERFN = { 'GET /api/v8/org/contexts': 'contexts', 'POST /api/v8/org/contexts': 'setContext', 'GET /api/v8/org/invites': 'myInvites', 'POST /api/v8/org/invites/respond': 'respondInvite',
+      const USERFN = { 'GET /api/v8/org/contexts': 'contexts', 'POST /api/v8/org/contexts': 'setContext', 'GET /api/v8/org/invites': 'myInvites', 'POST /api/v8/org/invites/respond': 'respondInvite', 'POST /api/v8/org/invites/contact-code': 'contactCode',
         'GET /api/v8/org/guardians': 'myRelationships', 'POST /api/v8/org/guardians': 'proposeRelationship', 'POST /api/v8/org/guardians/respond': 'respondRelationship', 'POST /api/v8/org/guardians/end': 'endRelationship',
         'GET /api/v8/org/applications': 'myApplications', 'POST /api/v8/org/applications': 'apply', 'POST /api/v8/org/applications/contact-code': 'contactCode', 'POST /api/v8/org/applications/evidence': 'evidence', 'POST /api/v8/org/applications/resubmit': 'resubmit', 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
       const userFn = USERFN[req.method + ' ' + p];
@@ -144,7 +144,7 @@ function createOrgV8(deps) {
         if (userFn === 'proposeRelationship') { const hnd = String(input.handle || '').trim().replace(/^@/, ''); const other = /^[A-Za-z0-9_.]{2,40}$/.test(hnd) && resolveHandle ? await resolveHandle(hnd) : null; if (!other) throw new OrgError(404, 'PERSON_NOT_FOUND', 'No HOWDI member has that @handle.'); return ok(res, await DOM.proposeRelationship(db, userId, { otherUserId: other, as: input.as, relation: input.relation, scopes: input.scopes }), 201), true; }
         if (userFn === 'respondRelationship') return ok(res, await DOM.respondRelationship(db, userId, { relationship: input.relationship, accept: input.accept !== false })), true;
         if (userFn === 'endRelationship') return ok(res, await DOM.endRelationship(db, userId, { relationship: input.relationship })), true;
-        if (userFn === 'respondInvite') return ok(res, await PEOPLE.respondInvitation(db, userId, peopleDeps, { invitation: input.invitation, code: input.code, accept: input.accept !== false })), true;
+        if (userFn === 'respondInvite') return ok(res, await PEOPLE.respondInvitation(db, userId, peopleDeps, { invitation: input.invitation, code: input.code, accept: input.accept !== false, contact_code: input.contact_code })), true;
         if (userFn === 'myApplications') return ok(res, { applications: await T.myApplications(db, userId), kinds: T.availableKinds(), catalogue: [...T.KINDS].map((k) => ({ kind: k, label: (T.kindInfo(k) || {}).label || k, available: T.ACTIVE_KINDS.has(k) })), max_open: T.MAX_OPEN_APPLICATIONS }), true;
         // Representative contact: a fresh code to the applicant's own phone (wired by the server; refused when unavailable).
         const contactOk = async () => {

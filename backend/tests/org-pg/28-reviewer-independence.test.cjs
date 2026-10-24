@@ -14,7 +14,7 @@ const ADMIN = (roles, extra = {}) => ({ ...L.asAdmin(roles, 'test.supervisor.one
 let k = 0;
 const move = (code, to, from, extra, checks) => h.call('POST', `/api/admin/v1/org/tenants/${code}/transitions`, {
   headers: { ...ADMIN(['org_supervisor'], extra), 'idempotency-key': `ind-key-${String(++k).padStart(4, '0')}-xxxxxxxxxxxx` },
-  body: { to, reason_code: L.RC(to), expected_status: from, ...(checks ? { checks } : {}) } });
+  body: { to, reason_code: L.RC(to), expected_status: from, ...(checks ? { checks } : {}), ...(to === 'approved' ? { declaration: L.DECL } : {}) } });
 const DETAILS = { legal_name: 'Applicant Shop Private Limited', registration_type: 'gstin', registration_number: '36ABCDE1234F1Z5', address_line: '1 Main Road', city: 'Warangal', state: 'Telangana', pincode: '506002' };
 const ALL = { details_ok: true, identity_ok: true, contact_ok: true, authority_ok: true };
 const pdf = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n% x\n').toString('base64');
@@ -146,6 +146,39 @@ test('A1 an auditor reads the record and audit trail but is offered no decision'
   assert.deepEqual(v.actions, []);
   const r = await h.call('POST', `/api/admin/v1/org/tenants/${APP}/transitions`, { headers: { ...L.asAdmin(['org_auditor'], 'test.auditor.one'), 'idempotency-key': 'ind-key-auditor-xxxxxxxxxxxxxxxx' }, body: { to: 'rejected', reason_code: 'documents_invalid', expected_status: 'approved' } });
   assert.equal(r.status, 403);
+});
+
+test('C1 every approval needs the conflict-of-interest declaration; it is recorded with the decision', async () => {
+  const code = (await post(O + '/applications', L.U.lakshmi, { kind: 'store', name: 'Declaration Check (example)', position_title: 'Owner', authority_declared: true, details: DETAILS, contact_code: '2468' })).json.application.code;
+  await post(O + '/applications/evidence', L.U.lakshmi, { code, evidence_type: 'other', description: 'Authority letter', file: { name: 'a.pdf', dataUrl: pdf } });
+  await move(code, 'under_verification', 'applied');
+  const raw = (body, key) => h.call('POST', `/api/admin/v1/org/tenants/${code}/transitions`, { headers: { ...ADMIN(['org_supervisor']), 'idempotency-key': key }, body });
+  const base = { to: 'approved', reason_code: L.RC('approved'), expected_status: 'under_verification', checks: ALL };
+  for (const [decl, key] of [[undefined, 'decl-key-missing-xxxxxxxxx'], [{ no_conflict: false, version: L.DECL.version }, 'decl-key-false-xxxxxxxxxxx'], [{ no_conflict: true, version: 'coi-1999-01' }, 'decl-key-oldver-xxxxxxxxxx'], ['yes', 'decl-key-string-xxxxxxxxxx']]) {
+    const r = await raw({ ...base, ...(decl === undefined ? {} : { declaration: decl }) }, key);
+    assert.equal(r.status, 400, JSON.stringify(decl)); assert.equal(r.json.code, 'COI_DECLARATION_REQUIRED');
+  }
+  assert.equal(await status(code), 'under_verification', 'nothing changed without the declaration');
+  const v = (await view({})).json; assert.equal(v.declaration.version, L.DECL.version); assert.ok(v.declaration.text.length > 40, 'the screen gets the declaration text');
+  assert.equal((await raw({ ...base, declaration: L.DECL }, 'decl-key-ok-xxxxxxxxxxxxxx')).status, 200);
+  const ev = (await h.call('GET', `/api/admin/v1/org/tenants/${code}/audit`, { headers: ADMIN(['org_auditor']) })).json.events;
+  const d = ev.filter((e) => e.action === 'review.declared'); const t = ev.findIndex((e) => e.action === 'tenant.transition' && e.detail.to === 'approved');
+  assert.equal(d.length, 1); assert.equal(d[0].detail.version, L.DECL.version); assert.ok(ev.indexOf(d[0]) < t, 'declared in the same transaction, before the decision');
+  // a refused decision (conflict) records no declaration
+  assert.equal(ev.filter((e) => e.action === 'review.declared').length, 1);
+});
+
+test('C2 identity not manager-verified, link awaiting approval, or account no longer matching the verified identity: no decision, no documents', async () => {
+  const code = (await post(O + '/applications', L.U.naresh_mgr, { kind: 'store', name: 'Identity States (example)', position_title: 'Owner', authority_declared: true, details: DETAILS, contact_code: '2468' })).json.application.code;
+  await post(O + '/applications/evidence', L.U.naresh_mgr, { code, evidence_type: 'other', description: 'Authority letter', file: { name: 'a.pdf', dataUrl: pdf } });
+  const ref = (await view({}, ['org_supervisor'], code)).json.application.evidence[0].ref;
+  for (const [st, want] of [['pending_approval', 'REVIEWER_LINK_PENDING'], ['identity_unverified', 'REVIEWER_IDENTITY_UNVERIFIED'], ['identity_mismatch', 'REVIEWER_IDENTITY_MISMATCH'], ['something_new', 'REVIEWER_NOT_LINKED']]) {
+    const x = { 'x-test-admin-link-status': st };
+    const r = await move(code, 'under_verification', 'applied', x); assert.equal(r.status, 409, st); assert.equal(r.json.code, want, st);
+    const v = (await view(x, ['org_supervisor'], code)).json; assert.deepEqual(v.actions, []); assert.deepEqual(v.application, { restricted: true });
+    assert.equal((await openDoc(code, ref, x)).status, 409, st);
+  }
+  assert.equal(await status(code), 'applied');
 });
 
 test('I8 no internal ids in any response', async () => { assert.deepEqual(L.findLeaks(h.responses), []); });

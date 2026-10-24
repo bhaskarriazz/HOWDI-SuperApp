@@ -263,7 +263,7 @@ async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }
 }
 
 // ---------- HOWDI Admin: lifecycle transitions (Admin API v1) ----------
-async function transitionTenant(db, { admin, code, to, reason, reasonCode, expectedStatus, idempotencyKey, checks, guard }) {
+async function transitionTenant(db, { admin, code, to, reason, reasonCode, expectedStatus, idempotencyKey, checks, guard, onApply }) {
   if (typeof code !== 'string' || !CODE_RE.test(code)) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
   if (typeof to !== 'string' || !(to in TRANSITIONS)) throw new OrgError(400, 'INVALID_STATUS', 'Unknown target status.');
   if (typeof expectedStatus !== 'string' || !(expectedStatus in TRANSITIONS)) throw new OrgError(400, 'EXPECTED_STATUS_REQUIRED', 'expected_status is required.');
@@ -316,6 +316,8 @@ async function transitionTenant(db, { admin, code, to, reason, reasonCode, expec
         `UPDATE howdi_org.howdi_org_tenant_representatives SET verification_status = $2, decided_at = now(), decided_reason_code = $3
          WHERE tenant_id = $1 AND verification_status = 'pending'`, [t.id, to === 'approved' ? 'verified' : 'rejected', reasonCode]);
     }
+    // onApply: runs only for a change that is really applied (never for a replay or a refused change), in the same transaction.
+    if (onApply) await onApply(q, t);
     const ev = await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'tenant.transition',
       subjectType: 'tenant', subjectRef: t.public_code, detail: { from: t.status, to, reason_code: reasonCode, idempotency_key: idempotencyKey } });
     if (to === 'handed_over') {

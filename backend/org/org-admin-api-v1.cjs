@@ -76,6 +76,7 @@ const AUDIT_DETAIL_ALLOWLIST = {
   'tenant.transition': { from: inSet(STATUS_SET), to: inSet(STATUS_SET), reason_code: (v) => typeof v === 'string' },
   'tenant.read': {},
   'evidence.read': {},
+  'review.declared': { version: (v) => typeof v === 'string' && /^coi-\d{4}-\d{2}$/.test(v), to: inSet(STATUS_SET) },
   'review.blocked': { conflict_code: (v) => typeof v === 'string' && /^reviewer_[a-z_]{3,40}$/.test(v), to: inSet(STATUS_SET) },
   'evidence.blocked': { conflict_code: (v) => typeof v === 'string' && /^reviewer_[a-z_]{3,40}$/.test(v) },
   'audit.read': { from_seq: (v) => typeof v === 'string' && /^\d{1,18}$/.test(v) },
@@ -108,6 +109,9 @@ function publicReasonCode(detail) {
   return isReasonCodeFor(detail.to, detail.reason_code) ? detail.reason_code : null;
 }
 
+// The declaration a reviewer confirms before every approval (versioned; the text is shown in the admin screen).
+const COI_DECLARATION = { version: 'coi-2026-10', text: 'I have no personal, family, financial or employment relationship with this organisation, its applicant or its representative, and I am not acting for anyone who does.' };
+
 function createOrgAdminApiV1(deps) {
   const { pool, getAdminSession, adminRoles, resolveHandles } = deps;
   // withDevRoles: also accept the test identities from devAdminRoles (they resolve only in NODE_ENV=test|development).
@@ -126,7 +130,8 @@ function createOrgAdminApiV1(deps) {
     let idn = null;
     try { idn = deps.reviewerIdentity ? await deps.reviewerIdentity(admin.session) : null; } catch { idn = null; }
     if (!idn) return { independent: false, reason: 'REVIEWER_IDENTITY_UNAVAILABLE' };
-    if (idn.status === 'cooling') return { independent: false, reason: 'REVIEWER_LINK_COOLING' };
+    const BY_STATUS = { cooling: 'REVIEWER_LINK_COOLING', pending_approval: 'REVIEWER_LINK_PENDING', identity_unverified: 'REVIEWER_IDENTITY_UNVERIFIED', identity_mismatch: 'REVIEWER_IDENTITY_MISMATCH' };
+    if (BY_STATUS[idn.status]) return { independent: false, reason: BY_STATUS[idn.status] };
     if (idn.status !== 'verified') return { independent: false, reason: 'REVIEWER_NOT_LINKED' };
     const ids = [...new Set((idn.userIds || []).map(String).filter((x) => /^[1-9]\d{0,18}$/.test(x)))];
     if (!ids.length) return { independent: false, reason: 'REVIEWER_NOT_LINKED' };
@@ -142,13 +147,16 @@ function createOrgAdminApiV1(deps) {
     return { independent: true, reason: null };
   }
   // Without an established reviewer identity the record is read-only and the application's personal data is withheld.
-  const UNVERIFIED = new Set(['REVIEWER_IDENTITY_UNAVAILABLE', 'REVIEWER_NOT_LINKED', 'REVIEWER_LINK_COOLING']);
+  const UNVERIFIED = new Set(['REVIEWER_IDENTITY_UNAVAILABLE', 'REVIEWER_NOT_LINKED', 'REVIEWER_LINK_COOLING', 'REVIEWER_LINK_PENDING', 'REVIEWER_IDENTITY_UNVERIFIED', 'REVIEWER_IDENTITY_MISMATCH']);
   const INDEPENDENCE_TEXT = {
     REVIEWER_IDENTITY_UNAVAILABLE: 'Your independence could not be checked, so no decision can be made. Try again later.',
     REVIEWER_NOT_LINKED: 'Link your HOWDI account before reviewing, so conflicts of interest can be checked.',
     REVIEWER_IS_APPLICANT: 'You applied for this organisation. Another reviewer must decide it.',
     REVIEWER_IS_REPRESENTATIVE: 'You are this organisation\u2019s representative. Another reviewer must decide it.',
     REVIEWER_IS_MEMBER: 'You are or were a member of this organisation. Another reviewer must decide it.',
+    REVIEWER_LINK_PENDING: 'Your linked HOWDI account is waiting for approval by another authorised staff member.',
+    REVIEWER_IDENTITY_UNVERIFIED: 'A manager has not verified your identity yet, so your independence cannot be established.',
+    REVIEWER_IDENTITY_MISMATCH: 'Your linked HOWDI account no longer matches your verified identity. Ask a manager to review it.',
     REVIEWER_LINK_COOLING: 'Your newly linked HOWDI account is in its waiting period. Another reviewer must decide until it ends.',
   };
 
@@ -235,6 +243,7 @@ function createOrgAdminApiV1(deps) {
         ok(res, {
           tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
             created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
+          declaration: COI_DECLARATION,
           viewer: { roles: admin.roles, independent: out.viewer.independent, conflict_code: out.viewer.reason || null, message: out.viewer.reason ? INDEPENDENCE_TEXT[out.viewer.reason] : null },
           // Only decisions this caller may actually make right now: role AND independence. Nothing is offered otherwise.
           actions: out.viewer.independent ? (TRANSITIONS[out.t.status] || []).filter((to) => canTransition(admin.roles, to)).map((to) => ({ to, reason_codes: REASON_CODES[to] || [] })) : [],
@@ -263,13 +272,20 @@ function createOrgAdminApiV1(deps) {
         if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
         const body = await readJson(req);
         let blocked = null;
+        // Every approval carries the reviewer's conflict-of-interest declaration, recorded in the same transaction as the decision.
+        const d = body.declaration;
+        // (Callers whose role cannot approve at all get the role refusal from the transition itself.)
+        if (body.to === 'approved' && canTransition(admin.roles, 'approved') && !(d && typeof d === 'object' && d.no_conflict === true && d.version === COI_DECLARATION.version)) {
+          throw new OrgError(400, 'COI_DECLARATION_REQUIRED', `Confirm the conflict-of-interest declaration (${COI_DECLARATION.version}) to approve.`);
+        }
         const guard = async (q, t) => {
           const ind = await independenceOf(q, admin, t.id);
           if (!ind.independent) { blocked = { tenantId: t.id, code: t.public_code, reason: ind.reason }; throw new OrgError(409, ind.reason, INDEPENDENCE_TEXT[ind.reason]); }
         };
+        const onApply = body.to === 'approved' ? (q, t) => appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'review.declared', subjectType: 'tenant', subjectRef: t.public_code, detail: { version: COI_DECLARATION.version, to: 'approved' } }) : null;
         let result;
         try {
-          result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks, guard });
+          result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks, guard, onApply });
         } catch (e) {
           // The refused attempt is recorded in its own transaction (the decision's transaction was rolled back).
           if (blocked) await db.asAdmin(admin.username, (q) => appendAudit(q, { tenantId: blocked.tenantId, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'review.blocked', subjectType: 'tenant', subjectRef: blocked.code, detail: { conflict_code: blocked.reason.toLowerCase(), to: typeof body.to === 'string' ? body.to.slice(0, 30) : null } })).catch(() => {});
@@ -354,4 +370,4 @@ function createOrgAdminApiV1(deps) {
   return { handle };
 }
 
-module.exports = { createOrgAdminApiV1, devAdminRoles, parseDevIdentities, auditDetailFor, publicReasonCode, AUDIT_DETAIL_ALLOWLIST, CONTRACT, ROLES };
+module.exports = { COI_DECLARATION, createOrgAdminApiV1, devAdminRoles, parseDevIdentities, auditDetailFor, publicReasonCode, AUDIT_DETAIL_ALLOWLIST, CONTRACT, ROLES };

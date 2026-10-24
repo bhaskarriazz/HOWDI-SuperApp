@@ -168,7 +168,7 @@ test('S6 named Admin-session provenance: roles and the audited actor come from t
   const app = await createTenantApplication(createOrgDb(orgPool), { userId: members.owner.id, kind: 'store', displayName: 'Server Gate Store (example)' });
   T.code = app.code;
   const move = (token, to, expected, key) => call(S.base, 'POST', `/api/admin/v1/org/tenants/${app.code}/transitions`,
-    { headers: admin(token, { ...spoof, 'idempotency-key': key }), body: { to, reason_code: RCODE[to], expected_status: expected } });
+    { headers: admin(token, { ...spoof, 'idempotency-key': key }), body: { to, reason_code: RCODE[to], expected_status: expected, ...(to === 'approved' ? { declaration: { no_conflict: true, version: 'coi-2026-10' } } : {}) } });
   // Audit reason privacy on the real server: free text (here with an e-mail address and phone number) is refused.
   const freeText = await call(S.base, 'POST', `/api/admin/v1/org/tenants/${app.code}/transitions`, { headers: admin(T.reviewer, { 'idempotency-key': `s6-free-${stamp}` }),
     body: { to: 'under_verification', reason: 'Spoke to owner at owner@example.com / +91 98765 43210', expected_status: 'applied' } });

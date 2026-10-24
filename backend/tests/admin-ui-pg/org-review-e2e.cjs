@@ -62,10 +62,17 @@ async function staff(label, grants) {
   for (const a of grants) await pool.query(`INSERT INTO howdi_staff_grants (staff_id, action, organization_id, granted_by_shared) VALUES ($1, $2, NULL, TRUE)`, [id, a]);
   return { label, email, id, code: inv.json.staff.staff_code, sec: e.json.secret_base32, tok: c.json.token };
 }
-async function link(st, cust) {
+let MGR = null; let APR = null; // MGR verifies identities; APR (a different staff member) approves links
+async function verifyIdentity(st, cust) {
+  const r = await api('POST', `/api/admin/reviewer/identities/${st.code}`, { staff: MGR.tok, body: { phone: cust.phone, legal_name: `${st.label} Person`, method: 'document_check' } });
+  if (r.status !== 200) throw new Error(`verify identity ${st.label}: ${r.status} ${r.text}`);
+}
+async function link(st, cust, { approve = true } = {}) {
+  await verifyIdentity(st, cust);
   const code = await codeFor(cust.phone, () => api('POST', '/api/admin/reviewer/link/request', { staff: st.tok, body: { phone: cust.phone } }));
   const v = await api('POST', '/api/admin/reviewer/link/verify', { staff: st.tok, body: { code } });
   if (v.status !== 200) throw new Error(`link ${st.label}: ${v.status} ${v.text}`);
+  if (approve) { const a = await api('POST', `/api/admin/reviewer/links/${st.code}/approve`, { staff: APR.tok, body: {} }); if (a.status !== 200) throw new Error(`approve ${st.label}: ${a.status} ${a.text}`); }
 }
 const pdf = (t) => 'data:application/pdf;base64,' + Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj 4 0 obj<</Length 60>>stream\nBT /F1 14 Tf 20 100 Td (${t}) Tj ET\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n`).toString('base64');
 const DETAILS = (n) => ({ legal_name: `${n} Private Limited`, registration_type: 'gstin', registration_number: '36ABCDE1234F1Z5', address_line: '1 Main Road', city: 'Warangal', state: 'Telangana', pincode: '506002' });
@@ -112,8 +119,14 @@ function serve(port) {
   const NOP = await staff('NoPermission', []);
   const UNL = await staff('Unlinked', ['verification.review']);
   const COI = await staff('Conflicted', ['verification.review', 'org.admin']);
-  await link(REV, revOwn); await link(SUP, supOwn); await link(AUD, audOwn); await link(COI, applicant); // COI's own HOWDI account IS the applicant
-  ok('setup: six staff with real password + TOTP sessions; four linked through the real code flow', true);
+  MGR = await staff('Manager', ['staff.grant']); APR = await staff('LinkApprover', ['staff.grant']);
+  // identity verified by MGR, account proven by the staff member, link approved by APR (AUD's approval is done in the browser below)
+  await link(REV, revOwn); await link(SUP, supOwn); await link(AUD, audOwn, { approve: false }); await link(COI, applicant); // COI's own HOWDI account IS the applicant
+  ok('setup: eight staff with real password + TOTP sessions; identities verified, links proven and independently approved through the real API', true);
+  const selfApprove = await api('POST', `/api/admin/reviewer/links/${AUD.code}/approve`, { staff: AUD.tok, body: {} });
+  ok('S0a nobody approves their own link (refused by the route policy or the module)', selfApprove.status === 403 || selfApprove.status === 409, String(selfApprove.status));
+  const verifierApprove = await api('POST', `/api/admin/reviewer/links/${AUD.code}/approve`, { staff: MGR.tok, body: {} });
+  ok('S0b the manager who verified the identity cannot approve the link (409 NOT_INDEPENDENT)', verifierApprove.status === 409 && verifierApprove.json.code === 'NOT_INDEPENDENT');
 
   // ---------- server-side checks with the real staff sessions ----------
   const T = (who, p, init = {}) => api(init.method || 'GET', '/api/admin/v1/org' + p, { staff: who.tok, ...init });
@@ -139,6 +152,8 @@ function serve(port) {
   ok('S10 documents: no-permission staff refused (403)', (await T(NOP, `/tenants/${ORG1}/evidence/${ref1}`)).status === 403);
   ok('S11 documents: no session refused (401)', (await api('GET', `/api/admin/v1/org/tenants/${ORG1}/evidence/${ref1}`)).status === 401);
   ok('S12 documents: cross-case — ORG1 document through ORG2 code is 404, and vice versa', (await T(REV, `/tenants/${ORG2}/evidence/${ref1}`)).status === 404 && (await T(REV, `/tenants/${ORG1}/evidence/${ref2}`)).status === 404);
+  const noDecl = await api('POST', `/api/admin/v1/org/tenants/${ORG2}/transitions`, { staff: SUP.tok, headers: { 'idempotency-key': 'e2e-' + crypto.randomBytes(12).toString('hex') }, body: { to: 'approved', reason_code: 'documents_verified', expected_status: 'applied' } });
+  ok('S16 an approval without the conflict-of-interest declaration is refused (400)', noDecl.status === 400 && noDecl.json.code === 'COI_DECLARATION_REQUIRED');
   const docOk = await T(REV, `/tenants/${ORG1}/evidence/${ref1}`);
   ok('S13 documents: an authorised, linked reviewer gets the file, never cached', docOk.status === 200 && docOk.text.startsWith('%PDF') && /no-store/.test(docOk.cache) && /application\/pdf/.test(docOk.type));
   const rows = (await pool.query(`SELECT count(*)::int n FROM howdi_admin_security_audit WHERE path LIKE '%/evidence/%'`)).rows[0].n;
@@ -163,6 +178,7 @@ function serve(port) {
   const WIDTHS = [390, 768, 1280, 1440];
   async function capture(pg, name, note, { widths = WIDTHS, theme = 'light' } = {}) {
     const vp = pg.viewportSize();
+    await pg.evaluate(() => window.scrollTo(0, 0));
     const prevTheme = await pg.evaluate((t) => { const p = document.documentElement.getAttribute('data-theme'); document.documentElement.setAttribute('data-theme', t); return p; }, theme);
     for (const w of widths) {
       await pg.setViewportSize({ width: w, height: 1000 }); await sleep(250);
@@ -173,6 +189,15 @@ function serve(port) {
     }
     await pg.evaluate((t) => document.documentElement.setAttribute('data-theme', t || 'light'), prevTheme);
     await pg.setViewportSize(vp); await sleep(150);
+  }
+  async function tagContrast(pg, label) { // measured contrast of the Resubmitted tag (component-local colour)
+    const r = await pg.evaluate(() => {
+      const el = [...document.querySelectorAll('.chip.orgrev-ok')].find((e) => /Resubmitted/.test(e.textContent)); if (!el) return null;
+      const rgb = (s) => s.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number); const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const cs = getComputedStyle(el); const a = lum(rgb(cs.color)), b = lum(rgb(cs.backgroundColor));
+      return { color: cs.color, background: cs.backgroundColor, ratio: Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100, theme: document.documentElement.getAttribute('data-theme') };
+    });
+    (report.contrast = report.contrast || []).push({ label, ...r }); return r;
   }
   async function axe(pg, label) {
     if (!AXE) return;
@@ -210,6 +235,7 @@ function serve(port) {
     ok('B6 start review recorded; now offered Request corrections and Reject, still no Approve', /Being reviewed/.test(t2) && /Request corrections/.test(t2) && /Reject/.test(t2) && !/\bApprove\b/.test(t2));
     await pg.selectOption('select[aria-label="Reason for Request corrections"]', 'documents_unreadable');
     await capture(pg, '05-request-changes', 'Request changes with a controlled reason (reviewer)');
+    await axe(pg, 'request changes with Reject visible (light)');
     await pg.click('button:has-text("Request corrections")'); await acted(pg);
     ok('B7 correction request recorded and shown in decision history', /Changes requested/.test(await text(pg)) && /Documents unreadable/.test(await text(pg)));
     await pg.goto(`${APP}/#/orgs?status=correction_requested&code=${ORG1}`); await pg.waitForSelector('[data-testid=awaiting-applicant]');
@@ -243,7 +269,9 @@ function serve(port) {
   {
     const { ctx, pg } = await pageAs(UNL); await pg.goto(`${APP}/#/orgs?code=${ORG1}`); await pg.waitForSelector('[data-testid=org-detail]'); await sleep(500);
     const t = await text(pg);
-    ok('B10 unlinked staff: link required, application details and documents withheld, no decisions', (await pg.$('[data-testid=link-required]')) !== null && (await pg.$('[data-testid=restricted]')) !== null && !/gst-certificate/.test(t) && (await pg.$('[data-testid=org-actions]')) === null);
+    ok('B10 staff without a verified identity: told a manager must verify it; application details and documents withheld, no decisions', (await pg.$('[data-testid=identity-required]')) !== null && (await pg.$('[data-testid=restricted]')) !== null && !/gst-certificate/.test(t) && (await pg.$('[data-testid=org-actions]')) === null);
+    const c1 = await tagContrast(pg, 'Resubmitted tag (light)');
+    ok('A11Y-1 Resubmitted tag meets 4.5:1 in light mode', c1 && c1.ratio >= 4.5, JSON.stringify(c1));
     await capture(pg, '10-unlinked', 'Unlinked staff: queue only, details withheld until a HOWDI account is linked', { widths: [390, 1440] });
     await axe(pg, 'unlinked view (light)');
     await ctx.close();
@@ -258,6 +286,9 @@ function serve(port) {
   // B12 independent supervisor: keyboard-only checks and approval, dark theme
   {
     const { ctx, pg } = await pageAs(SUP, { theme: 'dark' }); await pg.goto(`${APP}/#/orgs?code=${ORG1}&theme=dark`); await pg.waitForSelector('[data-testid=org-detail]'); await sleep(500);
+    const c2 = await tagContrast(pg, 'Resubmitted tag (dark)');
+    ok('A11Y-2 Resubmitted tag meets 4.5:1 in dark mode', c2 && c2.ratio >= 4.5 && c2.theme === 'dark', JSON.stringify(c2));
+    await axe(pg, 'queue with Resubmitted tag (dark)');
     ok('B12 resubmission is flagged in the queue and on the application', /Resubmitted · revision 2/.test(await text(pg)) && (await pg.$('[data-testid=resubmitted]')) !== null);
     await capture(pg, '02-application', 'Application details: organisation, representative, evidence (resubmitted, supervisor)', { theme: 'dark' });
     await capture(pg, '02-application', 'Application details (light)');
@@ -274,15 +305,15 @@ function serve(port) {
     }
     report.keyboard.push({ flow: 'supervisor: checks and approval (keyboard only)', order });
     const prog = await pg.innerText('[data-testid=checks-progress]');
-    ok('B13 keyboard only: all four checks reachable with Tab and set with Space; progress is announced', order.filter((o) => o && o.type === 'checkbox').length === 4 && /4 of 4 checks complete/.test(prog), prog);
-    await capture(pg, '04-checks', 'Mandatory checks complete (4 of 4), Approve enabled', { theme: 'dark' });
+    ok('B13 keyboard only: the four checks and the conflict-of-interest declaration are reachable with Tab and set with Space; progress is announced', order.filter((o) => o && o.type === 'checkbox').length === 5 && order.some((o) => o && /conflict-of-interest declaration/i.test(o.name)) && /4 of 4 checks complete/.test(prog), prog);
+    await capture(pg, '04-checks', 'Mandatory checks complete (4 of 4) and declaration confirmed; Approve enabled', { theme: 'dark' });
     await capture(pg, '04-checks', 'Mandatory checks complete (light)');
     await pg.keyboard.press('Enter'); await acted(pg);
     const t = await text(pg);
     ok('B14 independent supervisor approves with the keyboard; decision history shows all checks recorded', /Approved/.test(t) && /all checks recorded/.test(t));
     await pg.waitForSelector('[data-testid=audit-timeline]', { timeout: 10000 }).catch(() => {});
     const at = await text(pg);
-    ok('B15 audit timeline (supervisor): chain verified, includes the refused decisions and document openings', /Chain verified/.test(at) && /Decision refused/.test(at) && /Document opened/.test(at) && /Document access refused/.test(at));
+    ok('B15 audit timeline (supervisor): chain verified, includes the refused decisions and document openings', /Chain verified/.test(at) && /Decision refused/.test(at) && /Document opened/.test(at) && /Document access refused/.test(at) && /Conflict-of-interest declaration confirmed/.test(at));
     await capture(pg, '08-history-audit', 'Decision history and audit timeline (supervisor)', { theme: 'dark' });
     await capture(pg, '06-approved', 'Approved state (light)');
     await axe(pg, 'approved + audit (dark)');
@@ -322,6 +353,27 @@ function serve(port) {
     await pg.goto(`${APP}/#/orgs?status=applied`); await sleep(900);
     await capture(pg, '15-unavailable', 'Service unavailable (induced 503)', { widths: [390, 1440] });
     ok('B20 service unavailable state', /isn't available|unavailable/i.test(await text(pg)));
+    await ctx.close();
+  }
+  // B22 link pending: the auditor's link waits for approval
+  {
+    const { ctx, pg } = await pageAs(AUD); await pg.goto(`${APP}/#/orgs?code=${ORG1}`); await sleep(1200);
+    ok('B22 a link waiting for approval: told so, application details withheld', (await pg.$('[data-testid=link-pending]')) !== null && (await pg.$('[data-testid=restricted]')) !== null);
+    await capture(pg, '17-link-pending', 'Link waiting for independent approval (reviewer view)', { widths: [390, 1440] });
+    await ctx.close();
+  }
+  // B23 manager screen: the independent approver approves the auditor's link in the browser
+  {
+    const { ctx, pg } = await pageAs(APR); await pg.goto(`${APP}/#/reviewers`); await pg.waitForSelector('[data-testid=pending-links]'); await sleep(500);
+    ok('B23 manager screen lists the pending link with masked phone and verifying manager', (await text(pg)).includes(AUD.code) && /••••••\d{4}/.test(await text(pg)));
+    await capture(pg, '18-reviewer-identities', 'Reviewer identities (manager screen): pending link, verified identities, actions');
+    await axe(pg, 'reviewer identities (light)');
+    await pg.click(`[data-testid=staff-${AUD.code}] button:has-text("Approve link")`); await sleep(1200);
+    ok('B24 independent approval from the manager screen activates the link', /Active/.test(await pg.innerText(`[data-testid=staff-${AUD.code}]`)));
+    await capture(pg, '18-reviewer-identities-dark', 'Reviewer identities after approval (dark)', { theme: 'dark', widths: [390, 1440] });
+    await pg.fill('#rid-search', APR.code); await sleep(300);
+    const own = await pg.innerText(`[data-testid=staff-${APR.code}]`).catch(() => '');
+    ok('B25 the manager cannot act on their own identity or link (no controls on their own row)', /Another authorised staff member must act on your own/.test(own));
     await ctx.close();
   }
   // B21 auditor in the browser: queue + audit, no decisions

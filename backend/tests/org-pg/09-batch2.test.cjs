@@ -60,7 +60,7 @@ test('RP2 reason_code must be a listed code for that target status; codes carryi
   // Idempotent replay must carry the same reason code; a different code with the same key is a conflict.
   await assert.rejects(move('under_verification', 'correction_received', 'applied', 'rp2-good-00000000001'), (e) => e.code === 'IDEMPOTENCY_CONFLICT');
   const http = await h.call('POST', `/api/admin/v1/org/tenants/${fresh.code}/transitions`, { headers: { ...L.asAdmin(['org_supervisor'], 'test.sup'), 'idempotency-key': 'rp2-http-bad-0000001' },
-    body: { to: 'approved', reason_code: 'ravi.kumar@example.com', expected_status: 'under_verification' } });
+    body: { to: 'approved', reason_code: 'ravi.kumar@example.com', expected_status: 'under_verification', declaration: L.DECL } });
   assert.equal(http.status, 400); assert.equal(http.json.code, 'INVALID_REASON_CODE');
   assert.ok(!JSON.stringify(http.json).includes('ravi.kumar'), 'the refused value is not echoed back');
 });
@@ -114,7 +114,7 @@ test('RP5 the contract endpoint advertises 1.1 (reason_code)', async () => {
 
 test('RP6 contract 1.1 (D1): a successful transition keeps status "success" and reports the lifecycle state as tenant_status, including on replay', async () => {
   const fresh = await L.T.createTenantApplication(db, { userId: L.U.applicant, kind: 'store', displayName: 'Envelope Store (example)' });
-  const post = (body, key) => h.call('POST', `/api/admin/v1/org/tenants/${fresh.code}/transitions`, { headers: { ...L.asAdmin(['org_supervisor'], 'test.sup'), 'idempotency-key': key }, body });
+  const post = (body, key) => h.call('POST', `/api/admin/v1/org/tenants/${fresh.code}/transitions`, { headers: { ...L.asAdmin(['org_supervisor'], 'test.sup'), 'idempotency-key': key }, body: body && body.to === 'approved' && !('declaration' in body) ? { ...body, declaration: L.DECL } : body });
   const first = await post({ to: 'under_verification', reason_code: 'review_started', expected_status: 'applied' }, 'rp6-envelope-0000001');
   assert.equal(first.status, 200);
   assert.deepEqual(Object.keys(first.json).sort(), ['audit_seq', 'code', 'replayed', 'status', 'tenant_status']);

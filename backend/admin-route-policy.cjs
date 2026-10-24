@@ -34,7 +34,8 @@ const RULES = [
   // Organisation review: staff sessions only. Changes need verification.review (approval also needs org.admin, checked inside the API);
   // reading needs verification.review OR audit.read (auditor capability). The API applies its own role and independence checks.
   R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", readAnyOf: ["verification.review", "audit.read"], staffOnly: true }),
-  R(/^\/api\/admin\/reviewer\/links\/[^/]+\/release$/, { kind: "action", action: "staff.grant", readAction: "staff.grant", staffOnly: true }),
+  // Managing reviewer identities and links (verify identity, approve / reject / release links): staff.grant; never about yourself (checked in the module).
+  R(/^\/api\/admin\/reviewer\/(links|identities)(\/|$)/, { kind: "action", action: "staff.grant", readAction: "staff.grant", staffOnly: true }),
   // Linking one's own HOWDI account: anyone with an Organisation review capability (reviewer or auditor).
   R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", anyOf: ["verification.review", "audit.read"], staffOnly: true }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),

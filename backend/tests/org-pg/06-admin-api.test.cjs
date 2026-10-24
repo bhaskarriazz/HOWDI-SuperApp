@@ -73,7 +73,8 @@ test('X3 GET /tenants/{code}: all three roles; counts by role only; unknown code
 
 test('X4 POST /transitions: role matrix, idempotency, stale status, reason and legality', async () => {
   const path = `/api/admin/v1/org/tenants/${S.D}/transitions`;
-  const post = (roles, body, key) => h.call('POST', path, { headers: { ...L.asAdmin(roles, 'named.admin'), ...(key ? { 'idempotency-key': key } : {}) }, body });
+  const withDecl = (b) => (b && b.to === 'approved' && !('declaration' in b) ? { ...b, declaration: L.DECL } : b);
+  const post = (roles, body, key) => h.call('POST', path, { headers: { ...L.asAdmin(roles, 'named.admin'), ...(key ? { 'idempotency-key': key } : {}) }, body: withDecl(body) });
 
   assert.equal((await post(R.reviewer, { to: 'under_verification', reason_code: 'review_started', expected_status: 'applied' })).json.code, 'IDEMPOTENCY_KEY_REQUIRED');
   assert.equal((await post(R.auditor, { to: 'under_verification', reason_code: 'review_started', expected_status: 'applied' }, 'x4-key-auditor-000001')).status, 403);
@@ -93,11 +94,12 @@ test('X4 POST /transitions: role matrix, idempotency, stale status, reason and l
   assert.equal(a1.status, 200); assert.equal(a1.json.replayed, false);
   assert.equal(a2.status, 200); assert.equal(a2.json.replayed, true); assert.equal(a2.json.audit_seq, a1.json.audit_seq);
   assert.equal(a2.json.status, 'success'); assert.equal(a2.json.tenant_status, 'approved', 'a replay reports the same lifecycle state');
-  assert.equal(await auditCount(S.D), before + 1, 'a replayed request writes no second event');
+  // the approval writes its conflict-of-interest declaration and the decision; the replay writes nothing
+  assert.equal(await auditCount(S.D), before + 2, 'a replayed request writes no second event');
   const reuse = await post(R.supervisor, { to: 'provisioned', reason_code: 'workspace_provisioned', expected_status: 'approved' }, 'x4-key-approve-000001');
   assert.equal(reuse.status, 409); assert.equal(reuse.json.code, 'IDEMPOTENCY_CONFLICT');
   const otherAdmin = await h.call('POST', path, { headers: { ...L.asAdmin(R.supervisor, 'someone.else'), 'idempotency-key': 'x4-key-approve-000001' },
-    body: { to: 'approved', reason_code: 'documents_verified', expected_status: 'under_verification' } });
+    body: { to: 'approved', reason_code: 'documents_verified', expected_status: 'under_verification', declaration: L.DECL } });
   assert.equal(otherAdmin.status, 409, 'a key can only be replayed by the admin who used it');
 
   const audit = await h.call('GET', `/api/admin/v1/org/tenants/${S.D}/audit`, { headers: L.asAdmin(R.auditor) });

@@ -1,5 +1,6 @@
-// Reviewer independence link (staff -> HOWDI customer account). Module-level test against the disposable PostgreSQL 54330.
+// Reviewer identity binding (staff -> HOWDI customer account). Module-level test against the disposable PostgreSQL 54330.
 // Customer accounts are created through the live backend :5000 (real signup). Synthetic data only; codes never printed.
+// Model: manager-verified identity -> code to that phone's account -> pending -> independent approval -> active (7-day cooling on relink).
 'use strict';
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 process.env.HOWDI_OTP_DELIVERY = process.env.HOWDI_OTP_DELIVERY || 'test-file';
@@ -31,86 +32,94 @@ async function signup(phone, name, email) {
 const audits = [];
 let body = {};
 const granted = new Set(); // staff ids holding staff.grant in this test
-const env = { HOWDI_REVIEWER_RELINK_COOLING_HOURS: '0' };
+const env = {}; // HOWDI_REVIEWER_RELINK_COOLING_HOURS unset -> the 7-day default
 const authz = { can: async (s, a) => ({ allowed: a === 'staff.grant' && granted.has(Number(s.staff_id)) }) };
 const mod = createReviewerLink({ pool, sendJSON: (res, code, b) => { res.code = code; res.body = b; }, getBody: async () => body, sr04, otpDelivery, authz, env, audit: async (_req, _s, action) => { audits.push(action); } });
 const hit = async (session, method, p, b = {}) => { body = b; const res = {}; await mod.handle({ method, headers: {} }, res, p, session); return res; };
 async function staff(email) {
   const code = 'HS-' + Math.random().toString(36).slice(2, 10).toUpperCase();
-  const r = await pool.query(`INSERT INTO howdi_staff (staff_code, email, display_name, role, status) VALUES ($1, $2, 'Test Reviewer', 'reviewer', 'active') RETURNING id`, [code, email]);
+  const r = await pool.query(`INSERT INTO howdi_staff (staff_code, email, display_name, role, status) VALUES ($1, $2, 'Test Staff', 'reviewer', 'active') RETURNING id`, [code, email]);
   return { auth_method: 'staff', staff_id: Number(r.rows[0].id), staff_code: code };
 }
+const verifyId = (by, who, phone, method = 'document_check') => hit(by, 'POST', `/api/admin/reviewer/identities/${who.staff_code}`, { phone, legal_name: 'Asha Reviewer', method });
+const state = async (s) => (await mod.reviewerIdentity(s)).status;
 
 (async () => {
   await mod.ensureSchema();
   const tag = Math.random().toString(36).slice(2, 8);
   const emailA = `reviewer.${tag}@example.test`;
-  const A = await staff(emailA);
-  const B = await staff(`reviewer.b.${tag}@example.test`);
-  const B0 = await staff(`reviewer.b0.${tag}@example.test`);
-  const custPhone = rnd('61'); const custId = await signup(custPhone, 'Reviewer Customer', null);
-  const mailPhone = rnd('62'); const mailId = await signup(mailPhone, 'Same Email Person', emailA);
+  const A = await staff(emailA); const B = await staff(`b.${tag}@example.test`); const N = await staff(`n.${tag}@example.test`);
+  const C = await staff(`mgr.c.${tag}@example.test`); const D = await staff(`mgr.d.${tag}@example.test`);
+  granted.add(C.staff_id); granted.add(D.staff_id); granted.add(A.staff_id);
+  const pA = rnd('61'); const custA = await signup(pA, 'Reviewer Own Account', null);
+  const mailId = await signup(rnd('62'), 'Same Email Person', emailA);
 
-  let id0; try { id0 = await mod.reviewerIdentity(A); } catch { id0 = null; }
-  ok('L1 an unlinked reviewer is "unverified" (cannot decide)', id0 && id0.status === 'unverified');
-  ok('L2 a customer account with the staff e-mail is treated as the reviewer\'s identity', id0 && id0.userIds.includes(String(mailId)));
-  let threw = false; try { await mod.reviewerIdentity({ auth_method: 'shared', username: 'admin' }); } catch { threw = true; }
-  ok('L3 a non-staff session has no reviewer identity (fail closed)', threw);
-  ok('L4 the link routes refuse a non-staff session (403)', (await hit({ auth_method: 'shared' }, 'GET', '/api/admin/reviewer/link')).code === 403);
-
-  const g2 = await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: rnd('63') });
-  const before = logRows(custPhone).length;
-  const g1 = await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: custPhone });
-  ok('L5 the same reply for a real and an unknown number', g1.code === 200 && g2.code === 200 && JSON.stringify(g1.body) === JSON.stringify(g2.body));
-  const code = await newCode(custPhone, before);
-  ok('L6 a code (purpose staff_link) is sent to the customer account phone', !!code && (await pool.query(`SELECT count(*)::int n FROM auth_otp_codes WHERE phone = $1 AND purpose = 'staff_link'`, [custPhone])).rows[0].n >= 1);
-  const wrong = await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code: code.split('').map((d) => (Number(d) + 1) % 10).join('') });
-  ok('L7 a wrong code does not link (401)', wrong.code === 401);
-  const good = await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code });
-  ok('L8 the right code links the account', good.code === 200 && good.body.linked === true, `code ${good.code}`);
-  const id1 = await mod.reviewerIdentity(A);
-  ok('L9 the linked reviewer is "verified" and both identities are checked', id1.status === 'verified' && id1.userIds.includes(String(custId)) && id1.userIds.includes(String(mailId)));
-  // another staff member cannot take the same customer account (after the 60-second per-phone code cooldown)
-  await sleep(61000);
-  const bBefore = logRows(custPhone).length;
-  await hit(B, 'POST', '/api/admin/reviewer/link/request', { phone: custPhone });
-  const bCode = await newCode(custPhone, bBefore, 6000);
-  ok('L10 no code is issued to link an account already linked to another staff member', !bCode);
-  const st = await hit(A, 'GET', '/api/admin/reviewer/link');
-  ok('L11 the reviewer sees the link status', st.code === 200 && st.body.linked === true && st.body.effective === true && st.body.email_matches >= 1);
-  const del = await hit(A, 'DELETE', '/api/admin/reviewer/link');
-  ok('L12 a reviewer cannot unlink themself (409) and stays linked', del.code === 409 && del.body.code === 'LINK_CHANGE_NEEDS_APPROVAL' && (await mod.reviewerIdentity(A)).status === 'verified');
-  const again = await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: rnd('64') });
-  ok('L13 a linked reviewer cannot start linking another account (no silent overwrite)', again.code === 409 && again.body.code === 'ALREADY_LINKED');
-  const C = await staff(`reviewer.c.${tag}@example.test`); granted.add(C.staff_id); granted.add(A.staff_id);
-  const selfRel = await hit(A, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'account_lost' });
-  ok('L14 even with staff.grant, nobody releases their own link', selfRel.code === 409 && selfRel.body.code === 'SELF_ACTION');
-  const noGrant = await hit(B0, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'account_lost' });
-  ok('L15 staff without staff.grant cannot release a link (403)', noGrant.code === 403);
-  ok('L15b a release needs a recorded reason', (await hit(C, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'because' })).code === 400);
-  const rel = await hit(C, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'linked_in_error' });
-  const idR = await mod.reviewerIdentity(A);
-  ok('L16 another authorised staff member releases it; the old account still counts as the reviewer\'s identity', rel.code === 200 && idR.status === 'unverified' && idR.userIds.includes(String(custId)));
-  const evs = (await pool.query(`SELECT event, by_staff_id, reason FROM howdi_staff_customer_link_events WHERE staff_id = $1 ORDER BY id`, [A.staff_id])).rows;
-  ok('L17 history keeps the link and the release (who and why)', evs.length === 2 && evs[0].event === 'linked' && evs[1].event === 'released' && Number(evs[1].by_staff_id) === C.staff_id && evs[1].reason === 'linked_in_error');
-  let imm = 0; for (const q of [`UPDATE howdi_staff_customer_link_events SET reason = 'x' WHERE staff_id = ${A.staff_id}`, `DELETE FROM howdi_staff_customer_link_events WHERE staff_id = ${A.staff_id}`]) { try { await pool.query(q); } catch { imm++; } }
-  ok('L18 history cannot be edited or deleted (append-only)', imm === 2);
-  await sleep(61000);
-  const b2 = logRows(custPhone).length; await hit(B0, 'POST', '/api/admin/reviewer/link/request', { phone: custPhone });
-  ok('L19 an account once linked to another staff member can never be linked by someone else', !(await newCode(custPhone, b2, 6000)));
-  env.HOWDI_REVIEWER_RELINK_COOLING_HOURS = '24';
-  const cust2Phone = rnd('65'); const cust2 = await signup(cust2Phone, 'Second Account', `twin.${tag}@example.test`);
-  const b3 = logRows(cust2Phone).length; await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: cust2Phone });
-  const c3 = await newCode(cust2Phone, b3); const re = await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code: c3 });
-  const idC = await mod.reviewerIdentity(A);
-  ok('L20 a relink after release waits out the configured cooling period (not verified yet)', re.code === 200 && re.body.effective === false && idC.status === 'cooling', `${re.code} ${idC.status}`);
-  ok('L21 identities = current link + every past link + the account holding the staff e-mail', [custId, mailId, cust2].every((x) => idC.userIds.includes(String(x))));
+  // --- 1. manager-verified identity
+  const r1 = await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: pA });
+  ok('M1 without a manager-verified identity a reviewer cannot start linking', r1.code === 409 && r1.body.code === 'IDENTITY_NOT_VERIFIED');
+  ok('M2 nobody verifies their own identity, even with staff.grant', (await verifyId(A, A, pA)).code === 409);
+  ok('M3 staff without staff.grant cannot verify identities (403)', (await verifyId(N, A, pA)).code === 403);
+  ok('M3b a verification needs a phone, a legal name and a method', (await hit(C, 'POST', `/api/admin/reviewer/identities/${A.staff_code}`, { phone: pA, legal_name: 'Asha', method: 'guess' })).code === 400);
+  ok('M4 a manager records the verified identity', (await verifyId(C, A, pA)).code === 200);
+  // --- 2. the link must be to the verified phone's account
+  const wrong = await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: rnd('63') });
+  ok('M5 linking a different phone than the verified one is refused', wrong.code === 409 && wrong.body.code === 'NOT_VERIFIED_PHONE');
+  const b0 = logRows(pA).length; await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: pA }); const code = await newCode(pA, b0);
+  ok('M6 a code (purpose staff_link) goes to the verified phone', !!code);
+  ok('M7 a wrong code does not link (401)', (await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code: code.split('').map((d) => (Number(d) + 1) % 10).join('') })).code === 401);
+  const v = await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code });
+  ok('M8 the right code records the link as pending approval (cannot decide yet)', v.code === 200 && v.body.link_status === 'pending_approval' && (await state(A)) === 'pending_approval');
+  ok('M8b the pending account already counts as the reviewer\'s identity (conservative)', (await mod.reviewerIdentity(A)).userIds.includes(String(custA)));
+  // --- 3. independent approval
+  ok('M9 nobody approves their own link', (await hit(A, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`)).code === 409);
+  const byVerifier = await hit(C, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`);
+  ok('M10 the manager who verified the identity cannot also approve the link', byVerifier.code === 409 && byVerifier.body.code === 'NOT_INDEPENDENT');
+  ok('M11 staff without staff.grant cannot approve (403)', (await hit(N, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`)).code === 403);
+  const ap = await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`);
+  ok('M12 an independent staff member approves; a first link is effective at once', ap.code === 200 && ap.body.cooling_hours === 0 && (await state(A)) === 'verified');
+  const list = await hit(D, 'GET', '/api/admin/reviewer/links');
+  const rowA = list.body.staff.find((x) => x.staff_code === A.staff_code);
+  ok('M13 managers see identity and link state; phone numbers are masked', list.code === 200 && rowA.identity && /^••••••\d{4}$/.test(rowA.identity.phone) && rowA.link.status === 'active' && rowA.link.approved_by === D.staff_code && list.body.cooling_hours === 168);
+  ok('M14 the link list is for staff.grant holders only (403)', (await hit(N, 'GET', '/api/admin/reviewer/links')).code === 403);
+  // --- 4. no self-change, fail closed on mismatch
+  ok('M15 a reviewer cannot unlink themself, or start a second link', (await hit(A, 'DELETE', '/api/admin/reviewer/link')).code === 409 && (await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: pA })).code === 409);
+  const pX = rnd('64'); const custX = await signup(pX, 'Other Phone Account', null);
+  await verifyId(C, A, pX);
+  ok('M16 when the verified identity no longer matches the linked account, decisions stop (identity_mismatch)', (await state(A)) === 'identity_mismatch');
+  await verifyId(C, A, pA);
+  ok('M17 restoring the verified identity restores independence', (await state(A)) === 'verified');
+  ok('M18 any phone ever verified for the person counts as their identity (historical)', (await mod.reviewerIdentity(A)).userIds.includes(String(custX)));
+  // --- 5. release, history, relink with cooling
+  ok('M19 a release needs a recorded reason', (await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'x' })).code === 400);
+  ok('M20 another authorised staff member releases the link', (await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'account_lost' })).code === 200 && (await state(A)) === 'unverified');
+  let imm = 0;
+  for (const q of [`UPDATE howdi_staff_customer_link_events SET reason = 'x' WHERE staff_id = ${A.staff_id}`, `DELETE FROM howdi_staff_customer_link_events WHERE staff_id = ${A.staff_id}`,
+    `UPDATE howdi_staff_identity_events SET legal_name = 'x' WHERE staff_id = ${A.staff_id}`, `DELETE FROM howdi_staff_identity_events WHERE staff_id = ${A.staff_id}`]) { try { await pool.query(q); } catch { imm++; } }
+  const evs = (await pool.query(`SELECT event FROM howdi_staff_customer_link_events WHERE staff_id = $1 ORDER BY id`, [A.staff_id])).rows.map((r) => r.event).join(',');
+  ok('M21 link and identity history are append-only and complete', imm === 4 && evs === 'requested,approved,released', evs);
+  await verifyId(C, B, pA); // a manager (wrongly) verifies B with A's phone
+  const bb = logRows(pA).length; await hit(B, 'POST', '/api/admin/reviewer/link/request', { phone: pA });
+  ok('M22 an account once linked to another staff member is never linked again', !(await newCode(pA, bb, 6000)));
+  const p2 = rnd('65'); const cust2 = await signup(p2, 'Second Own Account', null);
+  await verifyId(C, A, p2);
+  const b2 = logRows(p2).length; await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: p2 }); const c2 = await newCode(p2, b2);
+  await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code: c2 });
+  const ap2 = await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`);
+  const eff = (await pool.query(`SELECT effective_at - approved_at AS d FROM howdi_staff_customer_links WHERE staff_id = $1`, [A.staff_id])).rows[0].d;
+  ok('M23 a relink after release waits the 7-day default cooling period', ap2.code === 200 && ap2.body.cooling_hours === 168 && (await state(A)) === 'cooling' && eff.days === 7, JSON.stringify(eff));
+  const idsNow = (await mod.reviewerIdentity(A)).userIds;
+  ok('M24 identities = current, every past account, every verified phone, the staff e-mail account', [custA, cust2, custX, mailId].map(String).every((x) => idsNow.includes(x)));
+  const rejTarget = await staff(`r.${tag}@example.test`); const pR = rnd('66'); await signup(pR, 'Rejected Link', null); await verifyId(C, rejTarget, pR);
+  const br = logRows(pR).length; await hit(rejTarget, 'POST', '/api/admin/reviewer/link/request', { phone: pR }); await hit(rejTarget, 'POST', '/api/admin/reviewer/link/verify', { code: await newCode(pR, br) });
+  ok('M25 a pending link can be rejected with a reason; the person stays unable to decide', (await hit(D, 'POST', `/api/admin/reviewer/links/${rejTarget.staff_code}/reject`, { reason: 'linked_in_error' })).code === 200 && (await state(rejTarget)) === 'unverified');
+  // --- 6. fail closed
+  let t1 = false; try { await mod.reviewerIdentity({ auth_method: 'shared', username: 'admin' }); } catch { t1 = true; }
   await pool.query(`UPDATE howdi_staff SET status = 'suspended' WHERE id = $1`, [B.staff_id]);
   let t2 = false; try { await mod.reviewerIdentity(B); } catch { t2 = true; }
-  ok('L22 a suspended staff member has no reviewer identity (fail closed)', t2);
-  ok('L23 link actions are audited', ['REVIEWER_LINK_REQUESTED', 'REVIEWER_LINK_FAILED', 'REVIEWER_LINK_VERIFIED', 'REVIEWER_LINK_RELEASED', 'REVIEWER_LINK_RELEASE_DENIED'].every((a) => audits.includes(a)), [...new Set(audits)].join(','));
+  ok('M26 no staff session or an inactive staff member has no identity (fail closed)', t1 && t2 && (await hit({ auth_method: 'shared' }, 'GET', '/api/admin/reviewer/link')).code === 403);
+  ok('M27 actions are audited', ['REVIEWER_IDENTITY_VERIFIED', 'REVIEWER_IDENTITY_VERIFY_DENIED', 'REVIEWER_LINK_REQUESTED', 'REVIEWER_LINK_FAILED', 'REVIEWER_LINK_VERIFIED', 'REVIEWER_LINK_APPROVED', 'REVIEWER_LINK_APPROVE_DENIED', 'REVIEWER_LINK_REJECTED', 'REVIEWER_LINK_RELEASED', 'REVIEWER_LINK_RELEASE_DENIED'].every((a) => audits.includes(a)), [...new Set(audits)].join(','));
   await pool.end();
   const fails = results.filter((r) => !r.pass).length;
   console.log(`SUMMARY ${results.length - fails} pass, ${fails} fail`);
   process.exit(fails ? 1 : 0);
-})().catch((e) => { console.error('FATAL', e.message); process.exit(1); });
+})().catch((e) => { console.error('FATAL', e.stack || e.message); process.exit(1); });

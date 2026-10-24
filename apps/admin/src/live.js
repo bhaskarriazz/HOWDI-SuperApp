@@ -10,8 +10,8 @@ export function setToken(t) { token = t || null; try { if (t) sessionStorage.set
 
 // -> { ok, status, kind, data, code, message }
 //   kind: ok | denied (403 FORBIDDEN/UNCLASSIFIED) | money (403 MONEY_DISABLED) | expired (401) | unavailable (503/network) | invalid (400/404/409/422) | error
-export async function call(path, { method = "GET", body, auth = true } = {}) {
-  const headers = { "content-type": "application/json" };
+export async function call(path, { method = "GET", body, auth = true, headers: extra } = {}) {
+  const headers = { "content-type": "application/json", ...(extra || {}) };
   if (auth && token) headers["x-howdi-admin-token"] = token;
   let res;
   try { res = await fetch(path, { method, headers, body: method === "GET" ? undefined : JSON.stringify(body || {}) }); }
@@ -29,3 +29,14 @@ export async function call(path, { method = "GET", body, auth = true } = {}) {
 // Grants from /api/admin/authz/whoami: [{action, scope:'global'|'org:N'}]
 export const holds = (grants, action) => (grants || []).some((g) => g.action === action && g.scope === "global");
 export const holdsAny = (grants, action) => (grants || []).some((g) => g.action === action);
+
+// Fetches a protected file (for example an evidence document) with the staff session and returns a Blob, or a typed failure.
+// The file never gets a public URL: the caller shows it from a short-lived object URL and revokes it when closed.
+export async function callBlob(path) {
+  const headers = {}; if (token) headers["x-howdi-admin-token"] = token;
+  let res; try { res = await fetch(path, { headers, cache: "no-store" }); } catch { return { ok: false, kind: "unavailable", message: "The server could not be reached." }; }
+  if (res.ok) return { ok: true, blob: await res.blob(), type: res.headers.get("content-type") || "application/octet-stream" };
+  let data = null; try { data = await res.json(); } catch { /* binary or empty */ }
+  if (res.status === 401) { onExpired(); return { ok: false, kind: "expired" }; }
+  return { ok: false, kind: res.status === 403 ? "denied" : res.status === 503 ? "unavailable" : "invalid", message: (data && data.message) || "" };
+}

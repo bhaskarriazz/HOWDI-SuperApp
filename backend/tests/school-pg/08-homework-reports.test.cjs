@@ -4,7 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');
 let pool; let h; let S; let head; let link;
+// Two "today"s on purpose, matching the two clocks the module uses today (production semantics unchanged):
+//  - homework lateness is judged against the IST calendar day (school-reports istDay), so homework is due on the IST day;
+//  - the attendance future-date guard uses the server's UTC day (school-academics today()), so attendance is marked on the UTC day.
+// Between 00:00 and 05:30 IST the two differ; marking attendance on the IST day was refused as "future" and S8.2/S8.3 then saw no attendance.
 const TODAY = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const TODAY_UTC = new Date().toISOString().slice(0, 10);
 const B = '/api/v8/school';
 const call = (m, p, who, body) => h.call(m, B + p, { headers: L.as(who, S.A), body });
 
@@ -16,7 +21,7 @@ test.before(async () => {
   const si = await h.call('POST', B + '/students/A-101/invite', { headers: head });
   await h.call('POST', B + '/invites/claim', { headers: L.as(L.U.studentA), body: { code: si.json.invite_code } });
   link = (await h.call('GET', B + '/me/children', { headers: L.as(L.U.guardianA, S.A) })).json.children[0].link;
-  await call('POST', '/attendance', L.U.kavitha, { class: 'Class 8', section: 'A', date: TODAY, marks: [{ student: 'A-101', status: 'present' }, { student: 'A-102', status: 'absent' }] });
+  await call('POST', '/attendance', L.U.kavitha, { class: 'Class 8', section: 'A', date: TODAY_UTC, marks: [{ student: 'A-101', status: 'present' }, { student: 'A-102', status: 'absent' }] });
   const a = await call('POST', '/assessments', L.U.kavitha, { class: 'Class 8', section: 'A', subject: 'MATH', name: 'Unit test 1', max_marks: 25 });
   await call('POST', `/assessments/${a.json.code}/marks`, L.U.kavitha, { marks: [{ student: 'A-101', score: 20 }, { student: 'A-102', score: null }] });
   await call('POST', `/assessments/${a.json.code}/submit`, L.U.kavitha);

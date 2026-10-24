@@ -129,7 +129,7 @@ export default function HowdiLaunchIntro({ children }) {
             )}
             <button ref={skipRef} type="button" className="howdi-intro-btn" onClick={finish}>Skip</button>
           </div>
-          <div className="howdi-intro-word">One identity. Many opportunities.</div>
+          <div className="howdi-intro-word">One identity. Many possibilities.</div>
         </div>
       )}
     </>

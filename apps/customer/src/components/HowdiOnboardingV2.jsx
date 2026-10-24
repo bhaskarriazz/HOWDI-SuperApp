@@ -101,13 +101,14 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
   };
   const msg = { ok: [`@${h} is available`, "ok"], wait: ["Checking…", "wait"], taken: [`@${h} is taken. Try another.`, "bad"], invalid: ["Use 3–30 letters, numbers, dots or underscores.", "bad"], error: ["Couldn't check right now. You can still continue.", "wait"] }[state];
   return (
-    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Choose your handle" data-howdi-onboarding="handle" onSubmit={submit} noValidate>
+    <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Pick your handle" data-howdi-onboarding="handle" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
           <div className="badge"><Svg d={P.user} size={26} /></div>
-          <h1>Choose your handle</h1>
-          <p>This is how people will find and recognize you on the platform. You can change it later.</p>
+          <div className="hv2-step" aria-hidden="true">Step 1 of 2</div>
+          <h1>Pick your handle</h1>
+          <p>This is how neighbours find and tag you on Connect. You can change it later.</p>
           <div className="handle"><label htmlFor="onb-h" className="hv2-sr">Handle</label><span className="at" aria-hidden="true">@</span>
             <input id="onb-h" className="in" value={h} onChange={(e) => setH(e.target.value.toLowerCase().replace(/\s/g, ""))} autoCapitalize="none" autoComplete="username" spellCheck="false" />
             {state === "ok" && <span className="ok"><Svg d={P.check} size={22} stroke={2.6} /></span>}</div>

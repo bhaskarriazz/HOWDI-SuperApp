@@ -21716,7 +21716,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     const orgPool = process.env.HOWDI_ORG_DATABASE_URL ? new Pool({ connectionString: process.env.HOWDI_ORG_DATABASE_URL, max: 10 }) : null; // dedicated restricted login (howdi_app); unset => org routes 503
     const orgViewer = async (req) => { const u = await getSessionUserFromRequest(req); return u ? { id: u.id } : null; }; // identity comes only from the customer session
-    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
+    // Organisation representative contact verification: a fresh code to the applicant's OWN phone (purpose org_contact; never a login code).
+    const orgPhoneOf = async (userId) => (await pool.query(`SELECT phone FROM users WHERE id = $1 AND is_active = TRUE`, [userId])).rows[0]?.phone || null;
+    const orgContact = {
+      issue: async (userId) => { const phone = await orgPhoneOf(userId); if (!phone) return { ok: false }; const code = await sr04.issueOtp(pool, phone, "org_contact"); if (!code) return { ok: false }; otpDelivery.deliver({ phone, code }); return { ok: true, codeLength: sr04.OTP.CODE_LENGTH }; },
+      verify: async (userId, code) => { const phone = await orgPhoneOf(userId); if (!phone || !sr04.isWellFormedCode(code)) return false; const r = await sr04.verifyOtp(pool, phone, code, { purpose: "org_contact" }); return r.ok ? true : (r.reason === "cooldown" || r.reason === "reauth" ? { status: 429 } : false); },
+    };
+    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ contact: orgContact, pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool), resolveHandle: require("./org/org-routes-v8.cjs").createProfileHandleLookup(pool) });
     const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, getAdminSession: (req) => (req.adminSession && req.adminSession.username ? { username: req.adminSession.username, viaSharedToken: false } : null), adminRoles: require("./org/org-admin-api-v1.cjs").devAdminRoles(), resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
     // SCHOOL OS (./school/*): a school is an organisation of kind "school"; its routes live under /api/v8/school and use the same
     // restricted organisation pool, the same verified-membership context and the same audit trail. Like the organisation routes they

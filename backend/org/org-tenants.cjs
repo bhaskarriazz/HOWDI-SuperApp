@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { OrgError, isId } = require('./org-db.cjs');
 const { appendAudit, verifyChain } = require('./org-audit.cjs');
+const V = require('./org-verification.cjs'); // organisation verification (0029)
 
 const KINDS = new Set(['store', 'school', 'college', 'startup', 'other']);
 // Slice 0 activated stores only. A kind stays refused — no new application, no move into approval or beyond — unless it is named in
@@ -91,7 +92,7 @@ async function createTenantApplication(db, { userId, kind, displayName }) {
 const OPEN_APPLICATION_STATUSES = ['applied', 'under_verification', 'correction_requested'];
 const MAX_OPEN_APPLICATIONS = 3;
 const availableKinds = () => [...activeKinds()].sort();
-async function applyForOrganisation(db, { userId, kind, displayName, positionTitle, authorityDeclared }) {
+async function applyForOrganisation(db, { userId, kind, displayName, positionTitle, authorityDeclared, details, contactVerified }) {
   if (!isId(userId)) throw new OrgError(401, 'SIGN_IN_REQUIRED', 'Sign in first.');
   if (!KINDS.has(kind)) throw new OrgError(400, 'INVALID_KIND', 'Choose a valid organisation type.');
   if (!ACTIVE_KINDS.has(kind)) throw new OrgError(400, 'KIND_NOT_AVAILABLE', `Only ${availableKinds().join(' and ')} organisations can apply at the moment.`);
@@ -101,6 +102,9 @@ async function applyForOrganisation(db, { userId, kind, displayName, positionTit
   if (position.length < 2 || position.length > 80) throw new OrgError(400, 'INVALID_POSITION', 'Enter your position in the organisation (2–80 characters).');
   if (authorityDeclared !== true) throw new OrgError(400, 'AUTHORITY_DECLARATION_REQUIRED', 'Confirm that you are authorised to represent this organisation.');
   return db.asUser(userId, async (q) => {
+    // With organisation verification (0029) every application carries details and a verified contact; nothing is optional.
+    const det = (await V.hasVerificationTables(q)) ? V.validateDetails(details) : null;
+    if (det && contactVerified !== true) throw new OrgError(400, 'CONTACT_NOT_VERIFIED', 'Verify your phone number with the code we sent.');
     // One applicant at a time: the open-application limit cannot be raced.
     await q.query(`SELECT pg_advisory_xact_lock(hashtext('howdi_org_apply:' || $1))`, [String(userId)]);
     const open = (await q.query(
@@ -116,9 +120,16 @@ async function applyForOrganisation(db, { userId, kind, displayName, positionTit
       row = r.rows[0];
     }
     if (!row) throw new OrgError(503, 'CODE_UNAVAILABLE', 'Please try again.');
-    await q.query(
-      `INSERT INTO howdi_org.howdi_org_tenant_representatives (tenant_id, user_id, position_title, authority_declared)
-       VALUES ($1, $2, $3, TRUE)`, [row.id, String(userId), position]);
+    if (det) {
+      await q.query(
+        `INSERT INTO howdi_org.howdi_org_tenant_representatives (tenant_id, user_id, position_title, authority_declared, contact_verified_at, contact_channel)
+         VALUES ($1, $2, $3, TRUE, now(), 'phone')`, [row.id, String(userId), position]);
+      await V.insertDetails(q, row.id, det);
+    } else {
+      await q.query(
+        `INSERT INTO howdi_org.howdi_org_tenant_representatives (tenant_id, user_id, position_title, authority_declared)
+         VALUES ($1, $2, $3, TRUE)`, [row.id, String(userId), position]);
+    }
     await q.setScope('tenant', { tenantId: row.id, userId });
     // Audit privacy: no free text (the position title stays out of the immutable trail).
     await appendAudit(q, { tenantId: row.id, actorKind: 'member', actorUserId: userId, action: 'tenant.applied',
@@ -129,18 +140,29 @@ async function applyForOrganisation(db, { userId, kind, displayName, positionTit
 
 async function myApplications(db, userId) {
   if (!isId(userId)) throw new OrgError(401, 'SIGN_IN_REQUIRED', 'Sign in first.');
-  return db.asUser(userId, async (q) => (await q.query(
-    `SELECT t.public_code AS code, t.kind, t.display_name AS name, t.status, t.created_at, t.updated_at,
-            r.position_title, r.verification_status
-     FROM howdi_org.howdi_org_tenants t
-     LEFT JOIN howdi_org.howdi_org_tenant_representatives r ON r.tenant_id = t.id
-     WHERE t.created_by_user_id = $1
-     ORDER BY t.created_at DESC, t.id DESC`, [String(userId)])).rows.map((r) => ({
-    code: r.code, kind: r.kind, name: r.name, status: r.status,
-    created_at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
-    updated_at: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
-    representative: r.verification_status ? { position_title: r.position_title, verification_status: r.verification_status } : null,
-  })));
+  return db.asUser(userId, async (q) => {
+    const hasV = await V.hasVerificationTables(q);
+    const contactCol = hasV ? 'r.contact_verified_at' : 'NULL::timestamptz AS contact_verified_at';
+    const rows = (await q.query(
+      `SELECT t.id, t.public_code AS code, t.kind, t.display_name AS name, t.status, t.created_at, t.updated_at,
+              r.position_title, r.verification_status, ${contactCol}
+       FROM howdi_org.howdi_org_tenants t
+       LEFT JOIN howdi_org.howdi_org_tenant_representatives r ON r.tenant_id = t.id
+       WHERE t.created_by_user_id = $1
+       ORDER BY t.created_at DESC, t.id DESC`, [String(userId)])).rows;
+    const extras = hasV ? await V.applicationExtras(q, rows.map((r) => r.id)) : new Map();
+    return rows.map((r) => {
+      const x = extras.get(String(r.id)) || {};
+      return {
+        code: r.code, kind: r.kind, name: r.name, status: r.status,
+        created_at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+        updated_at: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+        representative: r.verification_status ? { position_title: r.position_title, verification_status: r.verification_status, contact_verified: !!r.contact_verified_at } : null,
+        details: x.details || null, evidence: x.evidence || [], decision: x.decision || null,
+        can_add_evidence: ['applied', 'correction_requested'].includes(r.status), can_resubmit: r.status === 'correction_requested',
+      };
+    });
+  });
 }
 
 // ---------- spaces and membership context ----------
@@ -241,7 +263,7 @@ async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }
 }
 
 // ---------- HOWDI Admin: lifecycle transitions (Admin API v1) ----------
-async function transitionTenant(db, { admin, code, to, reason, reasonCode, expectedStatus, idempotencyKey }) {
+async function transitionTenant(db, { admin, code, to, reason, reasonCode, expectedStatus, idempotencyKey, checks }) {
   if (typeof code !== 'string' || !CODE_RE.test(code)) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
   if (typeof to !== 'string' || !(to in TRANSITIONS)) throw new OrgError(400, 'INVALID_STATUS', 'Unknown target status.');
   if (typeof expectedStatus !== 'string' || !(expectedStatus in TRANSITIONS)) throw new OrgError(400, 'EXPECTED_STATUS_REQUIRED', 'expected_status is required.');
@@ -276,7 +298,17 @@ async function transitionTenant(db, { admin, code, to, reason, reasonCode, expec
     if (to === 'handed_over' && rep && (rep.verification_status !== 'verified' || String(rep.user_id) !== String(t.created_by_user_id))) {
       throw new OrgError(409, 'REPRESENTATIVE_NOT_VERIFIED', 'The representative has not been verified for this organisation.');
     }
+    // Organisation verification (0029): an approval needs details, a verified contact, evidence of authority and every reviewer
+    // check; each review decision is kept as an immutable record (decision, reason code, checklist, reviewer, time).
+    const verifying = rep && hasReps && await V.hasVerificationTables(q);
+    if (verifying && to === 'approved') {
+      const gaps = await V.approvalGaps(q, t.id, checks);
+      if (gaps.length) throw new OrgError(422, 'APPROVAL_REQUIREMENTS_NOT_MET', `Before approving: ${gaps.join(', ')}.`);
+    }
     await q.query(`UPDATE howdi_org.howdi_org_tenants SET status = $2, updated_at = now() WHERE id = $1`, [t.id, to]);
+    if (verifying && ['under_verification', 'correction_requested', 'approved', 'rejected'].includes(to)) {
+      await V.recordReview(q, { tenantId: t.id, decision: to, reasonCode, checks, admin: admin.username });
+    }
     if (rep && (to === 'approved' || to === 'rejected')) {
       await q.query(
         `UPDATE howdi_org.howdi_org_tenant_representatives SET verification_status = $2, decided_at = now(), decided_reason_code = $3

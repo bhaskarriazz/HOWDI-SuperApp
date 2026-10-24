@@ -19,6 +19,7 @@
 const { createOrgDb, createReadiness } = require('./org-db.cjs');
 const { listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembership, setMembershipStatus } = require('./org-tenants.cjs');
 const T = require('./org-tenants.cjs'); // organisation registration (applyForOrganisation, myApplications)
+const V = require('./org-verification.cjs'); // organisation verification: evidence, resubmission
 const { ok, fail, handleError, readJson } = require('./org-http.cjs');
 const { OrgError } = require('./org-db.cjs');
 const H = require('./org-hr.cjs');
@@ -85,7 +86,7 @@ function createOrgV8(deps) {
       const guestFn = GUESTFN[req.method + ' ' + p];
       const EVTFN = { 'GET /api/v8/org/events/mine': 'mine', 'GET /api/v8/org/events/lookup': 'lookup', 'POST /api/v8/org/events/join': 'registerByCode', 'POST /api/v8/org/events/leave': 'cancelByCode', 'POST /api/v8/org/events/respond': 'respondInvite' };
       const evtFn = EVTFN[req.method + ' ' + p];
-      const USERFN = { 'GET /api/v8/org/applications': 'myApplications', 'POST /api/v8/org/applications': 'apply', 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
+      const USERFN = { 'GET /api/v8/org/applications': 'myApplications', 'POST /api/v8/org/applications': 'apply', 'POST /api/v8/org/applications/contact-code': 'contactCode', 'POST /api/v8/org/applications/evidence': 'evidence', 'POST /api/v8/org/applications/resubmit': 'resubmit', 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
       const userFn = USERFN[req.method + ' ' + p];
       const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
       if (req.method !== 'GET' && !isWrite && !isHr && !userFn && !shopFn && !guestFn && !evtFn) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
@@ -111,13 +112,36 @@ function createOrgV8(deps) {
       }
 
       if (userFn) {
-        const input = req.method === 'GET' ? {} : await readJson(req);
+        const input = req.method === 'GET' ? {} : await readJson(req, userFn === 'evidence' ? 6 * 1024 * 1024 : undefined);
         // Organisation registration: the signed-in person applies for themselves; the body never names the applicant.
         if (userFn === 'myApplications') return ok(res, { applications: await T.myApplications(db, userId), kinds: T.availableKinds(), max_open: T.MAX_OPEN_APPLICATIONS }), true;
+        // Representative contact: a fresh code to the applicant's own phone (wired by the server; refused when unavailable).
+        const contactOk = async () => {
+          if (!deps.contact) throw new OrgError(503, 'CONTACT_VERIFICATION_UNAVAILABLE', 'Phone verification is not available right now.');
+          const code = String(input.contact_code || '').replace(/\D/g, '');
+          const r = await deps.contact.verify(userId, code);
+          if (r !== true) throw new OrgError(r && r.status === 429 ? 429 : 401, r && r.status === 429 ? 'CONTACT_CODE_RETRY_LATER' : 'CONTACT_CODE_INVALID', r && r.status === 429 ? 'Too many attempts. Try again later.' : "That code didn't work. Check it, or request a new one.");
+          return true;
+        };
+        if (userFn === 'contactCode') {
+          if (!deps.contact) throw new OrgError(503, 'CONTACT_VERIFICATION_UNAVAILABLE', 'Phone verification is not available right now.');
+          const r = await deps.contact.issue(userId);
+          if (!r || r.ok !== true) throw new OrgError(429, 'CONTACT_CODE_COOLDOWN', 'Please wait a moment before requesting another code.');
+          return ok(res, { sent: true, code_length: r.codeLength || 4 }), true;
+        }
         if (userFn === 'apply') {
+          const contactVerified = input.contact_code !== undefined ? await contactOk() : false;
           const out = await T.applyForOrganisation(db, { userId, kind: typeof input.kind === 'string' ? input.kind.trim().toLowerCase() : '',
-            displayName: input.name, positionTitle: input.position_title, authorityDeclared: input.authority_declared === true });
+            displayName: input.name, positionTitle: input.position_title, authorityDeclared: input.authority_declared === true,
+            details: input.details, contactVerified });
           return ok(res, { application: out }, 201), true;
+        }
+        if (userFn === 'evidence') {
+          return ok(res, { evidence: await V.addEvidence(db, { userId, code: input.code, evidenceType: input.evidence_type, description: input.description, file: input.file }) }, 201), true;
+        }
+        if (userFn === 'resubmit') {
+          await contactOk();
+          return ok(res, { application: await V.resubmit(db, { userId, code: input.code, details: input.details, positionTitle: input.position_title }) }), true;
         }
         if (userFn === 'myInvitations') return ok(res, { invitations: await MB.myInvitations(db, userId) }), true;
         if (userFn === 'myJoinRequests') return ok(res, { requests: await MB.myJoinRequests(db, userId) }), true;

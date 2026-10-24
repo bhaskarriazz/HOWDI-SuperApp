@@ -21,10 +21,10 @@ const CHECKS = [["details_ok", "Organisation details", "Name, type, registration
 const REG = { gstin: "GSTIN", cin: "Company (CIN)", llpin: "LLP (LLPIN)", udyam: "Udyam", shop_establishment: "Shop & establishment", society: "Society", trust: "Trust", school_udise: "School UDISE", other: "Other", not_registered: "Not registered" };
 const EVT = { registration_certificate: "Registration certificate", authorisation_letter: "Authorisation letter", board_resolution: "Board resolution", partnership_deed: "Partnership deed", trust_deed: "Trust deed", gst_certificate: "GST certificate", other: "Other document" };
 const AUDIT_LABEL = { "tenant.applied": "Application submitted", "tenant.transition": "Status changed", "tenant.read": "Record viewed", "audit.read": "Audit trail viewed",
-  "evidence.read": "Document opened", "evidence.added": "Document added", "tenant.resubmitted": "Application resubmitted", "evidence.blocked": "Document access refused", "review.blocked": "Decision refused (independence check)",
+  "evidence.read": "Document opened", "evidence.added": "Document added", "tenant.resubmitted": "Application resubmitted", "evidence.blocked": "Document access refused", "review.blocked": "Decision refused (independence check)", "review.declared": "Conflict-of-interest declaration confirmed",
   "membership.invited": "Member invited", "membership.status_changed": "Membership changed", "membership.created": "Member added" };
 const CONFLICT_LABEL = { reviewer_not_linked: "reviewer not linked", reviewer_identity_unavailable: "identity could not be checked", reviewer_link_cooling: "link in waiting period",
-  reviewer_is_applicant: "reviewer is the applicant", reviewer_is_representative: "reviewer is the representative", reviewer_is_member: "reviewer is or was a member" };
+  reviewer_is_applicant: "reviewer is the applicant", reviewer_is_representative: "reviewer is the representative", reviewer_is_member: "reviewer is or was a member", reviewer_link_pending: "link awaiting approval", reviewer_identity_unverified: "identity not verified by a manager", reviewer_identity_mismatch: "linked account does not match the verified identity" };
 const auditText = (e) => { const d = e.detail || {}; const x = AUDIT_LABEL[e.action] || (e.action.charAt(0).toUpperCase() + e.action.slice(1)).replace(/[._]/g, " ");
   if (e.action === "tenant.transition" && d.to) return `${x}: ${STATUS[d.from] || d.from || "—"} → ${STATUS[d.to] || d.to}`;
   if (d.conflict_code) return `${x} · ${CONFLICT_LABEL[d.conflict_code] || d.conflict_code.replace(/_/g, " ")}`; return x; };
@@ -41,9 +41,13 @@ function ReviewerLink() {
   if (st.kind === "loading") return null;
   if (st.kind !== "ok") return <div className="notebox" role="status" data-testid="link-unavailable"><IconLock width="15" height="15" /><span>Your reviewer independence couldn't be checked. Decisions stay blocked until it can.</span></div>;
   const run = async (path, opts, ok) => { setBusy(true); setMsg(null); const r = await call(path, opts); setBusy(false); if (r.ok) { ok && ok(r); st.reload(); } else setMsg({ bad: true, t: r.message || "That didn't go through." }); return r; };
-  if (st.data.linked && !st.data.effective) {
-    return <div className="notebox" role="status" data-testid="link-cooling"><IconLock width="15" height="15" /><span>Your HOWDI account{st.data.handle ? ` @${st.data.handle}` : ""} is linked but still in its waiting period (until {dt(st.data.effective_at)}). Until then you can read applications but not decide them or open documents.</span></div>;
-  }
+  const who = st.data.handle ? ` @${st.data.handle}` : "";
+  const note = (id, text) => <div className="notebox" role="status" data-testid={id}><IconLock width="15" height="15" /><span>{text}</span></div>;
+  if (!st.data.linked && !st.data.identity_verified) return note("identity-required", "A manager must verify your identity before you can link your HOWDI account and review applications. Until then you see the queue only.");
+  if (st.data.link_status === "pending_approval") return note("link-pending", `Your HOWDI account${who} is linked and waiting for approval by another authorised staff member. Until then you see the queue only.`);
+  if (st.data.linked && st.data.state === "identity_mismatch") return note("link-mismatch", "Your linked HOWDI account no longer matches your verified identity. Decisions and documents are blocked until a manager reviews it.");
+  if (st.data.linked && st.data.state === "identity_unverified") return note("identity-required", "Your identity has not been verified by a manager, so decisions and documents stay blocked.");
+  if (st.data.linked && !st.data.effective) return note("link-cooling", `Your HOWDI account${who} is linked but still in its waiting period (until ${dt(st.data.effective_at)}). Until then you see the queue only.`);
   if (st.data.linked) {
     return <div className="notebox" data-testid="link-ok"><IconLock width="15" height="15" /><span>Your HOWDI account{st.data.handle ? ` @${st.data.handle}` : ""} is linked. You can't decide applications you are tied to. Only another authorised staff member can change this link; every link stays on record.</span></div>;
   }
@@ -51,9 +55,9 @@ function ReviewerLink() {
     <div className="card" data-testid="link-required" style={{ marginBottom: 14 }}><div className="pad">
       <span className="chip hold">Link required</span>
       <div className="statetitle" style={{ marginTop: 8 }}>Link your HOWDI account before reviewing</div>
-      <p className="hint">HOWDI checks every decision for conflicts of interest. Enter the phone number of the HOWDI account you use; we'll send a code to it. Until it is linked you see the queue only: no application details, no documents and no decisions. Once linked, only another authorised staff member can change it.</p>
+      <p className="hint">HOWDI checks every decision for conflicts of interest. Enter the phone number your manager verified ({st.data.verified_phone}); we'll send a code to the HOWDI account with that number. Another authorised staff member then approves the link. Until then you see the queue only: no application details, no documents and no decisions.</p>
       <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-        <input className="input" id="link-phone" aria-label="Phone number of your HOWDI account" autoComplete="tel-national" inputMode="numeric" style={{ flex: "1 1 180px", width: "auto", height: 44 }} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile number" />
+        <input className="input" id="link-phone" aria-label="Your verified phone number" autoComplete="tel-national" inputMode="numeric" style={{ flex: "1 1 180px", width: "auto", height: 44 }} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile number" />
         <button className="btn" style={{ height: 44 }} disabled={busy || phone.length !== 10} onClick={() => run("/api/admin/reviewer/link/request", { method: "POST", body: { phone } }, () => setSent(true))}>Send code</button>
         {sent && <><input className="input" aria-label="Code sent to that phone" autoComplete="one-time-code" inputMode="numeric" style={{ flex: "0 1 120px", width: "auto", height: 44 }} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="Code" />
           <button className="btn primary" style={{ height: 44 }} disabled={busy || code.length !== 4} onClick={() => run("/api/admin/reviewer/link/verify", { method: "POST", body: { code } }, () => { setSent(false); setCode(""); })}>Link account</button></>}
@@ -94,26 +98,28 @@ function EvidenceViewer({ code, ev, onClose }) {
 
 function Detail({ code, onDecided }) {
   const st = useLive(`/api/admin/v1/org/tenants/${code}`);
-  const [checks, setChecks] = useState({}); const [reasons, setReasons] = useState({}); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null); const [open, setOpen] = useState(null);
+  const [checks, setChecks] = useState({}); const [declared, setDeclared] = useState(false); const [reasons, setReasons] = useState({}); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null); const [open, setOpen] = useState(null);
   // The audit trail is requested and the server decides; a refusal falls back to the lifecycle history.
   const audit = useLive(st.kind === "ok" ? `/api/admin/v1/org/tenants/${code}/audit` : null);
   const canAudit = audit.kind === "ok";
   const openers = useRef({});
   const closeDoc = () => { const r = open && open.ref; setOpen(null); setTimeout(() => openers.current[r] && openers.current[r].focus(), 0); };
-  useEffect(() => { setChecks({}); setReasons({}); setMsg(null); setOpen(null); }, [code]);
+  useEffect(() => { setChecks({}); setDeclared(false); setReasons({}); setMsg(null); setOpen(null); }, [code]);
   if (st.kind === "loading") return <Loading what="application" />;
   if (st.kind !== "ok") return stateView(st, { what: "this application", need: "verification.review" }) || <ErrorState what="this application" />;
   const restricted = !!(st.data.application && st.data.application.restricted);
   const { tenant, application: app, viewer = {}, actions = [], history = [] } = st.data;
   const allChecked = CHECKS.every(([k]) => checks[k]);
   const doneCount = CHECKS.filter(([k]) => checks[k]).length;
+  const decl = st.data.declaration;
+  const approveReady = allChecked && declared;
   const decide = async (a) => {
     const reason = reasons[a.to] || a.reason_codes[0];
-    if (a.to === "approved" && !allChecked) { setMsg({ bad: true, t: "Complete all four checks before approving." }); return; }
+    if (a.to === "approved" && !approveReady) { setMsg({ bad: true, t: "Complete all four checks and confirm the declaration before approving." }); return; }
     setBusy(true); setMsg(null);
-    const r = await call(`/api/admin/v1/org/tenants/${code}/transitions`, { method: "POST", headers: { "idempotency-key": idemKey() }, body: { to: a.to, reason_code: reason, expected_status: tenant.status, ...(a.to === "approved" ? { checks } : {}) } });
+    const r = await call(`/api/admin/v1/org/tenants/${code}/transitions`, { method: "POST", headers: { "idempotency-key": idemKey() }, body: { to: a.to, reason_code: reason, expected_status: tenant.status, ...(a.to === "approved" ? { checks, declaration: { no_conflict: true, version: decl && decl.version } } : {}) } });
     setBusy(false);
-    if (r.ok) { setMsg({ t: `${ACTION_LABEL[a.to] || human(a.to)}: recorded.` }); setChecks({}); st.reload(); audit.reload && audit.reload(); onDecided && onDecided(a.to); }
+    if (r.ok) { setMsg({ t: `${ACTION_LABEL[a.to] || human(a.to)}: recorded.` }); setChecks({}); setDeclared(false); st.reload(); audit.reload && audit.reload(); onDecided && onDecided(a.to); }
     else setMsg({ bad: true, t: r.kind === "denied" ? "Your role can't make this decision. The attempt was logged." : r.kind === "expired" ? "Your session ended." : r.message || "The decision wasn't recorded." });
   };
   const rep = app && !restricted ? app.representative : null; const det = app && !restricted ? app.details : null;
@@ -177,20 +183,26 @@ function Detail({ code, onDecided }) {
       <hr className="sep" />
       {actions.length === 0 ? <p className="hint" data-testid="no-actions">{!viewer.independent ? "No decision is offered to you for this application (see the notice above)." : viewer.roles && viewer.roles.length ? "No decision is available to your role at this stage." : "You have no organisation review role."}</p> : (
         <div className="stack" style={{ gap: 10 }} data-testid="org-actions">
+          {actions.some((a) => a.to === "approved") && decl && (
+            <label className="checkline" style={{ cursor: "pointer", alignItems: "flex-start" }} data-testid="coi-declaration">
+              <span><b style={{ fontWeight: 600 }}>Conflict-of-interest declaration</b><br /><span className="hint" id="coi-text">{decl.text}</span></span>
+              <input type="checkbox" aria-label="I confirm the conflict-of-interest declaration" aria-describedby="coi-text" checked={declared} onChange={(e) => setDeclared(e.target.checked)} />
+            </label>
+          )}
           {actions.map((a) => (
             <div className="row" key={a.to} style={{ flexWrap: "wrap", gap: 8 }}>
               {a.reason_codes.length > 1 && <select className="input" aria-label={`Reason for ${ACTION_LABEL[a.to] || a.to}`} style={{ flex: "1 1 220px", width: "auto", height: 44 }} value={reasons[a.to] || a.reason_codes[0]} onChange={(e) => setReasons({ ...reasons, [a.to]: e.target.value })} disabled={!viewer.independent || busy}>
                 {a.reason_codes.map((c) => <option key={c} value={c}>{REASON_LABEL[c] || human(c)}</option>)}</select>}
               {/* aria-disabled keeps the button focusable so its reason is announced; the click is ignored while blocked. */}
-              <button className={"btn" + (a.to === "approved" ? " primary" : a.to === "rejected" ? " danger" : "")} style={{ height: 44, minWidth: 160, ...(busy || (a.to === "approved" && !allChecked) ? { opacity: 0.55, cursor: "not-allowed" } : {}) }}
-                aria-disabled={busy || (a.to === "approved" && !allChecked) ? "true" : undefined} aria-describedby={a.to === "approved" && !allChecked ? "approve-why" : undefined}
-                onClick={() => { if (busy || (a.to === "approved" && !allChecked)) return; decide(a); }}>{ACTION_LABEL[a.to] || human(a.to)}</button>
-              {a.to === "approved" && !allChecked && <span className="hint" id="approve-why">Complete all four checks to approve.</span>}
+              <button className={"btn" + (a.to === "approved" ? " primary" : a.to === "rejected" ? " danger orgrev-danger" : "")} style={{ height: 44, minWidth: 160, ...(busy || (a.to === "approved" && !approveReady) ? { opacity: 0.55, cursor: "not-allowed" } : {}) }}
+                aria-disabled={busy || (a.to === "approved" && !approveReady) ? "true" : undefined} aria-describedby={a.to === "approved" && !approveReady ? "approve-why" : undefined}
+                onClick={() => { if (busy || (a.to === "approved" && !approveReady)) return; decide(a); }}>{ACTION_LABEL[a.to] || human(a.to)}</button>
+              {a.to === "approved" && !approveReady && <span className="hint" id="approve-why">{allChecked ? "Confirm the declaration to approve." : "Complete all four checks and confirm the declaration to approve."}</span>}
             </div>
           ))}
         </div>
       )}
-      {msg && <p role={msg.bad ? "alert" : "status"} aria-live={msg.bad ? "assertive" : "polite"} className={"chip " + (msg.bad ? "danger" : "ok")} style={{ marginTop: 12 }} data-testid={msg.bad ? "act-error" : "act-ok"}>{msg.t}</p>}
+      {msg && <p role={msg.bad ? "alert" : "status"} aria-live={msg.bad ? "assertive" : "polite"} className={"chip " + (msg.bad ? "danger" : "ok orgrev-ok")} style={{ marginTop: 12 }} data-testid={msg.bad ? "act-error" : "act-ok"}>{msg.t}</p>}
       <p className="auditline">The server records your staff name, the decision, the reason, the checks and the time in a tamper-evident audit trail.</p>
       <div className="sectionlbl" role="heading" aria-level="3" style={{ marginTop: 18 }}>AUDIT TIMELINE</div>
       {canAudit && audit.kind === "ok" ? (audit.data.events || []).length === 0 ? <p className="hint">No events.</p> : <div data-testid="audit-timeline">
@@ -238,7 +250,7 @@ export default function OrgReview({ params }) {
             <span style={{ flex: 1, minWidth: 0 }}>
               <span className="ct" style={{ display: "block", margin: 0 }}>{a.name}</span>
               <span className="cp" style={{ display: "block" }}>{a.code} · {human(a.kind)}{a.documents !== undefined ? ` · ${a.documents} document${a.documents === 1 ? "" : "s"}` : ""}</span>
-              {a.resubmitted && <span className="chip ok" style={{ marginTop: 4, display: "inline-block" }}>Resubmitted · revision {a.revision}</span>}
+              {a.resubmitted && <span className="chip ok orgrev-ok" style={{ marginTop: 4, display: "inline-block" }}>Resubmitted · revision {a.revision}</span>}
             </span>
             <span className="cp">{a.waiting_hours < 48 ? `${a.waiting_hours} h` : `${Math.floor(a.waiting_hours / 24)} d`}</span>
           </a>

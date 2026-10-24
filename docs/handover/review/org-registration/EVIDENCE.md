@@ -23,7 +23,7 @@ Status kept separate. Not pushed, merged or deployed. No production migration. T
 - Browser, organisation from onboarding (`org-onboarding.browser.cjs`): 8 pass, 0 fail. org-onboarding.json.
 - Regression after the Organisation changes (one run each): passwordless Kisan journey 23/23, add-password 12/12, signup resume 8/8,
   keyboard journey 29/29, Kisan Home states 14/14, role-access 17/17, role selection 14/14.
-- UNCONFIRMED at commit time: restore-states suite and backend onboarding-persona suite (the run was still in progress; no result recorded).
+- Confirmed after the checkpoint commit (same code): restore-states 18/18; backend onboarding-persona suite 21/21 (one file, run.cjs).
 - Updated test expectations (behaviour changed on purpose): role-access A7, keyboard K5 and role selection now expect Organisation
   to be selectable; events test 24 names the check-in attendee by @handle (a raw id is now ignored).
 

@@ -1,55 +1,55 @@
-# Reviewer identity binding and conflict-of-interest model (investigation and current implementation)
+# Reviewer identity binding and conflict-of-interest model
 
-Founder review, 24 Oct 2026: linking is mandatory for decisions; the conflict-of-interest (COI) model stays **OPEN**. This note
-records what is built, what it proves, and what it cannot prove.
+Founder reviews, 24 Oct 2026 (second review at 22:25): implement manager-verified binding, independent link approval, a declaration
+before each approval, a 7-day relink cooling period, permanent historical checks, and fail closed. Final acceptance is on HOLD.
 
-## 1. How a link is established
-- A staff member (own staff account: password + mandatory TOTP) enters the phone number of the HOWDI customer account they use.
-- A code (purpose `staff_link`, never a login code) is sent to that account's phone; entering it proves control of that account.
-- Self-service only when the staff member has **no current link**. The reply is identical for every number (no account discovery).
+## 1. Steps before a reviewer can decide
+1. **Manager-verified identity.** A different staff member holding `staff.grant` records the person's legal name and the phone number
+   they checked outside HOWDI (method: in person, identity document, or HR record). Nobody verifies themselves.
+2. **Account proof.** The reviewer requests a code; it goes only to the HOWDI customer account whose phone equals the verified phone
+   (any other number is refused). Entering the code records the link as *pending approval*.
+3. **Independent approval.** Another `staff.grant` holder approves (or rejects with a reason). The approver must be neither the reviewer
+   nor the manager who verified their identity.
+4. **Cooling on relink.** A first link is effective at approval. A relink after a release is effective 7 days after approval
+   (default; `HOWDI_REVIEWER_RELINK_COOLING_HOURS` overrides).
+5. **Declaration on every approval.** The reviewer confirms the versioned conflict-of-interest declaration (`coi-2026-10`). It is
+   recorded in the Organisation audit trail in the same transaction as the decision; a refused or replayed request records nothing.
 
 ## 2. One staff member ↔ one canonical HOWDI identity
-- One current link per staff member; one staff member per customer account (database unique keys).
-- A customer account that was **ever** linked to a different staff member can never be linked again (no hand-over of identities).
-- No silent overwrite: a linked staff member cannot start a new link (409) and cannot unlink themself (409).
+- One current link per staff member; one staff member per customer account.
+- An account ever requested or linked by a different staff member can never be linked again.
+- No self-unlink, no overwrite. Release only by another `staff.grant` holder with a recorded reason.
+- Changing a verified phone makes the current link stop counting (`identity_mismatch`) until it matches again.
 
-## 3. Who can change a link
-- Only a **different** staff member holding `staff.grant` can release a link, with a recorded reason
-  (`account_lost`, `account_closed`, `linked_in_error`, `staff_offboarding`, `security_concern`). Self-release is refused even with the grant.
-- After release the person may link again. An optional cooling period applies to that relink
-  (`HOWDI_REVIEWER_RELINK_COOLING_HOURS`, default **0 — founder decision pending**). During it the reviewer is treated as not independent.
-- A separate supervisor approval step for the relink itself is not built (decision below).
+## 3. History (append-only, database triggers refuse UPDATE and DELETE)
+- `howdi_staff_customer_link_events`: requested, approved, rejected, released (who, when, why).
+- `howdi_staff_identity_events`: every recorded verification (phone, legal name, method, verifier, time).
+- Kept permanently, subject to the retention policy for `audit_trails` once legal review approves one.
 
-## 4. History
-- `howdi_staff_customer_link_events` records every `linked` and `released` event (who, when, why). A database trigger refuses UPDATE and
-  DELETE (append-only). Each link action is also written to the admin security audit.
-
-## 5. What the server checks on every decision (and on document access)
-Inside the decision's locked transaction, independence is evaluated from known relationships:
+## 4. What the server checks on every decision and document opening
+Inside the decision's locked transaction:
 | Relationship | Source |
 |---|---|
-| Current linked HOWDI user id | link table |
-| **Every previously linked** HOWDI user id (never forgotten after release) | link history |
-| HOWDI account holding the staff e-mail (customer e-mails are unique) | users |
-| Applicant user id | organisation record |
-| Representative user id | representative declaration |
-| Organisation membership, **including ended memberships** | memberships |
-| Staff identity active (suspended/revoked staff have no identity) | staff table |
+| Current linked HOWDI user | link table |
+| Every account ever requested or linked by this person | link history |
+| Every account holding a phone ever verified for this person | identity history |
+| Account holding the staff e-mail | users |
+| Applicant, representative | organisation records |
+| Membership, including ended memberships | memberships |
+| Staff active; identity verified; link approved; past cooling; linked account still matches the verified phone | staff, identity, link |
 
-Outcomes (each refusal is written to the Organisation audit trail with its code):
-`REVIEWER_NOT_LINKED`, `REVIEWER_IDENTITY_UNAVAILABLE` (any error: fail closed), `REVIEWER_LINK_COOLING`, `REVIEWER_IS_APPLICANT`,
-`REVIEWER_IS_REPRESENTATIVE`, `REVIEWER_IS_MEMBER`. The tenant record offers **no actions** unless the caller is independent and
-holds the role; without a verified link the application's personal data and documents are withheld and document opening is refused.
+Refusal codes (each audited): `REVIEWER_NOT_LINKED`, `REVIEWER_IDENTITY_UNAVAILABLE` (any error), `REVIEWER_IDENTITY_UNVERIFIED`,
+`REVIEWER_LINK_PENDING`, `REVIEWER_LINK_COOLING`, `REVIEWER_IDENTITY_MISMATCH`, `REVIEWER_IS_APPLICANT`, `REVIEWER_IS_REPRESENTATIVE`,
+`REVIEWER_IS_MEMBER`. Without an established identity the record is read-only with personal data and documents withheld; with a
+conflict, no action is offered and an independent authorised reviewer must decide.
 
-## 6. What this cannot prove (why COI stays OPEN)
-- A staff member can still control a second HOWDI customer account with a different phone and e-mail and link that one first. The
-  system cannot tell that both accounts belong to one person. Staff records hold no phone number, and no identity document is
-  bound to staff accounts, so there is no authoritative cross-check today.
-- No biometric, device or fingerprint matching is attempted (per direction).
+## 5. Residual risk (for the founder's judgement)
+- The binding is only as strong as the manager's out-of-band check. A manager who verifies the wrong phone, or colludes, defeats it;
+  the independent approver and the permanent history make that visible after the fact but cannot prevent it.
+- No biometric, device or fingerprint matching (per direction).
+- Customer e-mails are unique, so e-mail matching covers one account at most; it is one input among several.
 
-## 7. Stronger binding options for decision (not built)
-1. Bind staff to a verified identity at onboarding (HR-verified legal name + phone recorded on the staff record by a manager) and
-   require the linked customer account's verified phone to equal it.
-2. Require supervisor approval (maker/checker) for the first link and every relink, not only for release.
-3. Require a declared-relationships attestation per decision (reviewer confirms no relationship), recorded in the review.
-4. Set a non-zero cooling period for relinks.
+## 6. Decisions still open
+- Should the link approver also hold Organisation supervisor capability (`verification.review` + `org.admin`), not only `staff.grant`?
+- Should a declaration also be required for rejections and correction requests (today: approvals only, as directed)?
+- Is 7 days the final cooling period?

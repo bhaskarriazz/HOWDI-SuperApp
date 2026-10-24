@@ -156,7 +156,7 @@ async function startHarness(pool, { ready } = {}) {
   const deliver = async (d) => { delivered.push(d); };
   const member = createOrgV8({ pool, viewer, resolveHandles, resolveHandle, ready: orgReady, contact, findUser, myContacts, deliver });
   const admin = createOrgAdminApiV1({ pool, getAdminSession: async (req) => { const s = await getAdminSession(req); if (s) rolesByReq.set(s, String(req.headers['x-test-admin-roles'] || '').split(',').filter((r) => ROLES.includes(r))); return s; },
-    adminRoles: (s) => rolesByReq.get(s) || adminRoles(s), resolveHandles, ready: orgReady,
+    adminRoles: (s) => rolesByReq.get(s) || adminRoles(s), resolveHandles, resolveHandle, ready: orgReady,
     reviewerIdentity: async (s) => { if (!s || s.linkStatus === 'unavailable') throw new Error('UNAVAILABLE'); return { status: s.linkStatus, userIds: s.links }; } });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local');

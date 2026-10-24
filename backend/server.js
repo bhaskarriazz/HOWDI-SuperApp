@@ -21759,7 +21759,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         }
         return [...out];
       },
-      reviewerIdentity: async (s) => { if (!adminReviewerLinkInst || !s || !s.raw) throw new Error("UNAVAILABLE"); return adminReviewerLinkInst.reviewerIdentity(s.raw); } });
+      reviewerIdentity: async (s) => { if (!adminReviewerLinkInst || !s || !s.raw) throw new Error("UNAVAILABLE"); return adminReviewerLinkInst.reviewerIdentity(s.raw); },
+      resolveHandle: (h) => (orgFindUser.byHandle ? orgFindUser.byHandle(h) : null) });
     // SCHOOL OS (./school/*): a school is an organisation of kind "school"; its routes live under /api/v8/school and use the same
     // restricted organisation pool, the same verified-membership context and the same audit trail. Like the organisation routes they
     // answer 503 until that database is migrated, and a school can only be activated where HOWDI_ORG_ACTIVE_KINDS names "school".

@@ -85,6 +85,11 @@ const AUDIT_DETAIL_ALLOWLIST = {
   'import.created': { kind: inSet(new Set(['employee', 'student'])), rows: Number.isInteger },
   'import.validated': { valid: Number.isInteger, invalid: Number.isInteger, duplicate: Number.isInteger, existing_user: Number.isInteger, conflict: Number.isInteger },
   'import.applied': { success: Number.isInteger, failed: Number.isInteger },
+  'licence.submitted': { licence_type: (v) => typeof v === 'string' && /^[a-z][a-z0-9_]{2,39}$/.test(v), valid_to: (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) },
+  'licence.decided': { licence_type: (v) => typeof v === 'string' && /^[a-z][a-z0-9_]{2,39}$/.test(v), decision: inSet(new Set(['verified', 'rejected', 'revoked'])), reason_code: (v) => v === null || (typeof v === 'string' && /^[a-z_]{3,40}$/.test(v)), branch_status: inSet(new Set(['not_required', 'pending', 'verified', 'expired', 'suspended', 'revoked'])) },
+  'verification.member_requested': { capability: (v) => typeof v === 'string' && /^[a-z_]{3,32}$/.test(v), [SUBJECT]: true },
+  'verification.member_decided': { capability: (v) => typeof v === 'string' && /^[a-z_]{3,32}$/.test(v), decision: inSet(new Set(['verified', 'rejected', 'revoked', 'suspended'])), [SUBJECT]: true },
+  'profile.updated': { published: (v) => typeof v === 'boolean' },
   'review.declared': { version: (v) => typeof v === 'string' && /^coi-\d{4}-\d{2}$/.test(v), to: inSet(STATUS_SET) },
   'review.blocked': { conflict_code: (v) => typeof v === 'string' && /^reviewer_[a-z_]{3,40}$/.test(v), to: inSet(STATUS_SET) },
   'evidence.blocked': { conflict_code: (v) => typeof v === 'string' && /^reviewer_[a-z_]{3,40}$/.test(v) },
@@ -123,6 +128,7 @@ function publicReasonCode(detail) {
 const DECLARED_DECISIONS = new Set(['approved', 'rejected', 'correction_requested']);
 const COI_DECLARATION = { version: 'coi-2026-10', text: 'I have no personal, family, financial or employment relationship with this organisation, its applicant or its representative, and I am not acting for anyone who does.' };
 
+const DOM = require('./org-domains.cjs');
 function createOrgAdminApiV1(deps) {
   const { pool, getAdminSession, adminRoles, resolveHandles } = deps;
   // withDevRoles: also accept the test identities from devAdminRoles (they resolve only in NODE_ENV=test|development).
@@ -372,6 +378,19 @@ function createOrgAdminApiV1(deps) {
         });
         return true;
       }
+
+      // Operational verification decisions (supervisor): branch licences, member capabilities, expiry sweep (steps L–P)
+      if ((m = sub.match(/^\/tenants\/([^/]+)\/licences\/(LIC-[A-Z2-7]{8})\/decide$/)) && req.method === 'POST') {
+        need(admin.roles, ['org_supervisor']); const body = await readJson(req);
+        ok(res, await DOM.adminDecideLicence(db, admin, { code: m[1], licence: m[2], decision: body.decision, reasonCode: body.reason_code })); return true;
+      }
+      if ((m = sub.match(/^\/tenants\/([^/]+)\/members\/verifications\/decide$/)) && req.method === 'POST') {
+        need(admin.roles, ['org_supervisor']); const body = await readJson(req);
+        const uid = body.handle && deps.resolveHandle ? await deps.resolveHandle(String(body.handle).replace(/^@/, '')) : null;
+        if (!uid) throw new OrgError(404, 'PERSON_NOT_FOUND', 'No HOWDI member has that @handle.');
+        ok(res, await DOM.adminDecideMember(db, admin, { code: m[1], userId: uid, capability: body.capability, decision: body.decision, validTo: body.valid_to })); return true;
+      }
+      if (sub === '/verification/expiry-sweep' && req.method === 'POST') { need(admin.roles, ['org_supervisor']); ok(res, await DOM.expirySweep(db, admin)); return true; }
 
       fail(res, 404, 'NOT_FOUND', 'Not found.');
       return true;

@@ -12,7 +12,8 @@
 //    capability held through org membership and its verification record.
 const { mayAct } = require('./account-status.cjs');
 
-const MOVABLE = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'CHANGES_REQUIRED'];
+// REJECTED may be promoted by a NEW staff approval of a fresh application (founder round 3). SUSPENDED never is.
+const MOVABLE = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'CHANGES_REQUIRED', 'REJECTED'];
 const langs = (v) => String(v || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
 
 async function ensureLegacyTeacherProfile(client, { userId, fields, adminName }) {

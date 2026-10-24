@@ -54,8 +54,7 @@ function createLearnV8(deps) {
   }
   const safeUrl = (u) => (/^\/api\/v8\/media\/[\w./-]+$/.test(String(u || '')) || /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(String(u || '')) ? String(u) : null);
   // A TEACHER role grant alone is not enough: a legacy teacher profile that staff suspended or rejected closes the workspace too (fail closed).
-  const isTeacher = async (uid) => Boolean((await pool.query(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER' AND ur.role_status='ACTIVE'
-    AND NOT EXISTS (SELECT 1 FROM learning_teacher_profiles p WHERE p.user_id=ur.user_id AND p.application_status IN ('SUSPENDED','REJECTED'))`, [uid])).rows[0]);
+  const isTeacher = async (uid) => Boolean((await pool.query(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER' AND ur.role_status='ACTIVE'`, [uid])).rows[0]) && !(await require('./teacher-gate.cjs').teacherProfileRefuses(pool, uid));
 
   async function lessonsOf(courseId) {
     return (await pool.query(`SELECT l.id, l.title, l.lesson_type, l.duration_minutes, l.is_preview, m.id module_id, m.title module_title, m.sort_order ms, l.sort_order ls
@@ -273,11 +272,13 @@ function createLearnV8(deps) {
       let a = (await pool.query(`SELECT * FROM howdi_v8_role_apps WHERE user_id=$1 AND role=$2 ORDER BY id DESC LIMIT 1`, [uid, role])).rows[0] || null;
       if (req.method === 'GET' && !m[2]) { ok(res, { application: a ? await appDto(a, false) : null, form: formMeta(role) }); return true; }
       if (req.method === 'PUT' && !m[2]) {
-        if (a && !['draft', 'info_requested', 'rejected'].includes(a.status)) { fail(res, 409, 'INVALID_STATE', a.status === 'approved' ? 'You’re already approved.' : 'Your application is with HOWDI now.'); return true; }
+        // A teacher whose legacy profile staff REJECTED may open a fresh application (founder round 3). The earlier approved application stays as history.
+        const reopen = Boolean(a && a.status === 'approved' && role === 'teacher' && (await pool.query(`SELECT 1 FROM learning_teacher_profiles WHERE user_id=$1 AND application_status='REJECTED'`, [uid])).rows[0]);
+        if (a && !['draft', 'info_requested', 'rejected'].includes(a.status) && !reopen) { fail(res, 409, 'INVALID_STATE', a.status === 'approved' ? 'You’re already approved.' : 'Your application is with HOWDI now.'); return true; }
         const b = await getBody(req).catch(() => ({})); const f = {};
         for (const [k, max] of Object.entries(F.fields)) if (b[k] !== undefined && b[k] !== null) f[k] = line(String(b[k]), max);
         const err = validate(role, f, false); if (err) { fail(res, 400, 'INVALID_FIELD', err); return true; }
-        if (!a || a.status === 'rejected') a = (await pool.query(`INSERT INTO howdi_v8_role_apps(user_id,role,fields,declaration) VALUES($1,$2,$3::jsonb,$4) RETURNING *`, [uid, role, JSON.stringify({ ...(a?.fields || {}), ...f }), b.declaration === true])).rows[0];
+        if (!a || a.status === 'rejected' || reopen) a = (await pool.query(`INSERT INTO howdi_v8_role_apps(user_id,role,fields,declaration) VALUES($1,$2,$3::jsonb,$4) RETURNING *`, [uid, role, JSON.stringify({ ...(a?.fields || {}), ...f }), b.declaration === true])).rows[0];
         else a = (await pool.query(`UPDATE howdi_v8_role_apps SET fields=fields||$2::jsonb, declaration=$3, updated_at=NOW() WHERE id=$1 RETURNING *`, [a.id, JSON.stringify(f), b.declaration === true])).rows[0];
         ok(res, { application: await appDto(a, false), form: formMeta(role) }); return true;
       }

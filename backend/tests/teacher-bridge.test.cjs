@@ -26,12 +26,16 @@ test('TB1-TB6 teacher bridge', async () => {
     assert.equal((await ensureLegacyTeacherProfile(c, { userId: fresh, fields: F })).unchanged, true);
     assert.equal((await c.query(`SELECT count(*)::int n FROM learning_teacher_profiles WHERE user_id=$1`, [fresh])).rows[0].n, 1);
     // TB3 a staff-SUSPENDED or REJECTED legacy profile is never reactivated by a V8 approval
-    for (const [uid, st] of [[susp, 'SUSPENDED'], [rej, 'REJECTED']]) {
+    for (const [uid, st] of [[susp, 'SUSPENDED']]) {
       await c.query(`INSERT INTO learning_teacher_profiles (user_id, application_status) VALUES ($1,$2)`, [uid, st]);
       const r = await ensureLegacyTeacherProfile(c, { userId: uid, fields: F });
       assert.equal(r.ok, false); assert.equal(r.reason, 'legacy_profile_' + st.toLowerCase());
       assert.equal(await runtimeSees(c, uid), false);
     }
+    // TB3b a REJECTED legacy profile is promoted only by a NEW staff approval of a fresh application (founder round 3)
+    await c.query(`INSERT INTO learning_teacher_profiles (user_id, application_status) VALUES ($1,'REJECTED')`, [rej]);
+    assert.equal((await ensureLegacyTeacherProfile(c, { userId: rej, fields: F })).promoted, true);
+    assert.equal(await runtimeSees(c, rej), true);
     // TB4 a pending legacy application is promoted by the same decision
     await c.query(`INSERT INTO learning_teacher_profiles (user_id, application_status) VALUES ($1,'SUBMITTED')`, [draft]);
     assert.equal((await ensureLegacyTeacherProfile(c, { userId: draft, fields: F })).promoted, true);

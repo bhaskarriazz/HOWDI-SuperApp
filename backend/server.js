@@ -21893,6 +21893,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
+          // Teaching access gate (founder round 3): every teaching route refuses a teacher whose profile is not APPROVED.
+          {const __tr=await require('./teacher-gate.cjs').teachingRefusal({pool,pathname,getUser:getSessionUserFromRequest,req}); if(__tr) return sendJSON(res,__tr.status,__tr.body);}
+
           // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)
           try {
             if (adminStaffInst && await adminStaffInst.handle(req, res, pathname, req.adminSession || null)) return;

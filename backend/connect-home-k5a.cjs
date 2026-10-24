@@ -1,4 +1,5 @@
 'use strict';
+const { mayAct: __mayAct } = require('./account-status.cjs');
 // =====================================================================================
 // HOWDI K5A — CONNECT HOME, PHASE 1 (Home shell + shared public contracts)
 // Source of truth: K5A Connect Home / Feed Implementation Blueprint + approved Phase 1 boundary.
@@ -169,7 +170,7 @@ function createConnectHomeK5A(deps) {
   const box = createCursorBox({ key: keyInfo.key });
 
   // ---------------- SQL fragments (static; $1 is always the viewer id, 0 for guests)
-  const ACTIVE_USER = (u) => `(COALESCE(${u}.is_active,TRUE)=TRUE AND UPPER(COALESCE(${u}.account_status,'ACTIVE'))='ACTIVE')`;
+  const ACTIVE_USER = (u) => `(${u}.is_active IS TRUE AND UPPER(TRIM(COALESCE(${u}.account_status,'')))='ACTIVE')`;
   const NOT_BLOCKED = (owner) => `NOT EXISTS(SELECT 1 FROM howdi_connect_profile_blocks kb WHERE (kb.blocker_user_id=$1::bigint AND kb.blocked_user_id=${owner}) OR (kb.blocker_user_id=${owner} AND kb.blocked_user_id=$1::bigint))`;
   // Author / person floor. A private profile is visible to a signed-in follower (existing K5E rule) but never to guests.
   const AUTHOR_FLOOR = (u, cp, owner) => `(${cp}.public_username IS NOT NULL AND ${cp}.public_username<>'' AND COALESCE(${cp}.discoverable,TRUE)=TRUE
@@ -293,7 +294,7 @@ function createConnectHomeK5A(deps) {
     .replace('SELECT s.id AS internal_key, s.media_type,', 'SELECT s.id AS internal_key, s.content, s.media_data, s.media_type,');
 
   // ---------------- JS re-checks (never trust the SQL alone)
-  const userOk = (r) => r.is_active !== false && String(r.account_status || 'ACTIVE').toUpperCase() === 'ACTIVE';
+  const userOk = (r) => __mayAct(r);
   const authorOk = (r) => isPublicUsername(r.public_username) && r.discoverable !== false && userOk(r);
   // Same rule as the Shop S1 catalogue's JS gate (shopS1RowVisible), mirrored because that helper is request-scoped.
   const shopRowVisible = (r) => {
@@ -495,7 +496,7 @@ function createConnectHomeK5A(deps) {
   }
   async function resolveViewer(req) {
     const u = await getSessionUserFromRequest(req);
-    if (!u || u.is_active === false || String(u.account_status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return 0;
+    if (!__mayAct(u)) return 0;
     const id = Number(u.id);
     return Number.isSafeInteger(id) && id > 0 ? id : 0;
   }

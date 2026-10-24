@@ -1,4 +1,5 @@
 'use strict';
+const { mayAct: __mayAct } = require('./account-status.cjs');
 // =====================================================================================================================
 // HOWDI WORKS V8 — local support module (Founder-approved W1 backend recovery, 2026-10-10).
 // works-v8.cjs and works-v8-onboarding.cjs are reused byte-for-byte from codex/shop-backend-reconciled @ c967dd1. In that
@@ -47,7 +48,7 @@ function authorCols(uid, p) {
     (COALESCE(${p}cp.identity_verified,FALSE) OR LOWER(COALESCE(${p}vp.verified_status,''))='verified') AS ${p}a_verified,
     (COALESCE(${p}cp.creator_mode,FALSE) AND (EXISTS(SELECT 1 FROM howdi_connect_creator_plans ${p}pl WHERE ${p}pl.creator_user_id=${p}u.id AND ${p}pl.is_active=TRUE AND COALESCE(${p}pl.price,0)>0)
       OR EXISTS(SELECT 1 FROM howdi_connect_subscription_plans ${p}sp WHERE ${p}sp.creator_user_id=${p}u.id AND ${p}sp.is_active=TRUE AND ${p}sp.price_monthly>0))) AS ${p}a_premium,
-    (COALESCE(${p}u.is_active,TRUE) AND UPPER(COALESCE(${p}u.account_status,'ACTIVE'))='ACTIVE' AND COALESCE(${p}cp.discoverable,TRUE)) AS ${p}a_ok`;
+    (${p}u.is_active IS TRUE AND UPPER(TRIM(COALESCE(${p}u.account_status,'')))='ACTIVE' AND COALESCE(${p}cp.discoverable,TRUE)) AS ${p}a_ok`;
 }
 function authorJoins(uid, p) {
   return `LEFT JOIN users ${p}u ON ${p}u.id=(${uid})
@@ -82,7 +83,7 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
     let u = null;
     try { u = await getSessionUserFromRequest(req); } catch { u = null; }
     const id = Number(u && u.id);
-    if (!u || u.is_active === false || String(u.account_status || 'ACTIVE').toUpperCase() !== 'ACTIVE' || !Number.isSafeInteger(id) || id <= 0) return null;
+    if (!__mayAct(u) || !Number.isSafeInteger(id) || id <= 0) return null;
     return { ...u, id };
   }
   function limited(res, key, n, ms) {

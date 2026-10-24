@@ -1,0 +1,7 @@
+area,control,scope,status,evidence
+Privacy,Public/private profile; visibility controls; blocked/muted; App Lock; Chat Lock; read receipts; link previews,F03 (see settings register),NOT BUILT,no privacy settings UI or enforcement found
+Privacy,Enforcement of any privacy setting on server,F03,NOT BUILT,no enforcement tests
+Notifications,"Per-category controls: Messages, Calls, Connect, Shop, Work/Move, Learn, Organisations, Spark, Security, General",F06,NOT BUILT,no notification preference store found
+Notifications,Security-critical notifications cannot be disabled by marketing preferences,F06 rule,NOT BUILT,rule must be enforced when preferences exist
+Notifications,Lock-screen privacy and previews,F06,NOT BUILT,no implementation
+Security notifications,New sign-in / new device / password change alerts,"F06, F10",NOT BUILT,security-activity routes exist; alerts not verified

@@ -1,0 +1,16 @@
+permission,howdi_use,purpose_explained,request_at_feature,allow_deny,limited_access,permanent_denial,fallback,revocation,privacy_disclosure,tests,status
+Camera,"Profile photo, posts, video calls, scanning",NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Microphone,"Voice messages, calls, Spark voice",NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Photos and videos,"Uploads, downloads, media selection",NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Music and audio,Approved media and audio features,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Contacts,Contact discovery and invitations (opt-in),NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Notifications,"Messages, calls, bookings, security alerts",NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Location,"Nearby discovery, Work, Move, local services",NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Precise location,Only where precise positioning is required,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Nearby devices / Bluetooth,Supported nearby-device features,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Phone / call state,Only where technically justified,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+SMS,Platform-approved verification only; avoid broad SMS access,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Call logs,Do not request unless an approved feature requires them,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Background location,"Only for an approved, necessary feature",NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Biometric authentication,Device-provided secure authentication,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT
+Files / documents,User-selected file access and uploads,NO,NO,NO,N/A,NO,NO,NO,NO,NONE,NOT BUILT

@@ -102,7 +102,7 @@ test('static SQL: bound parameters only; visibility, block and audience predicat
   assert.match(SQL.feedCandidates, /ORDER BY .* DESC, p\.created_at DESC, p\.id DESC/s, 'deterministic tie-break');
   for (const k of ['feedCandidates', 'postsByKeys', 'heroFallback', 'trendingArticles', 'stories', 'vibes', 'continueWatching', 'communities', 'shop', 'works', 'recentActivity']) assert.match(SQL[k], /howdi_connect_profile_blocks/, `${k} block filter`);
   assert.match(SQL.people(true), /howdi_connect_profile_blocks/);
-  for (const k of ['feedCandidates', 'stories', 'vibes']) { assert.match(SQL[k], /discoverable,TRUE\)=TRUE/); assert.match(SQL[k], /account_status,'ACTIVE'\)\)='ACTIVE'/); }
+  for (const k of ['feedCandidates', 'stories', 'vibes']) { assert.match(SQL[k], /discoverable,TRUE\)=TRUE/); assert.match(SQL[k], /is_active IS TRUE AND UPPER\(TRIM\(COALESCE\([a-z]+\.account_status,''\)\)\)='ACTIVE'/); assert.doesNotMatch(SQL[k], /account_status,'ACTIVE'/); }
   assert.match(SQL.people(false), /private_profile,FALSE\)=FALSE/);
   assert.match(SQL.shop, /p\.status='published' AND p\.archived_at IS NULL/); assert.match(SQL.shop, /'APPROVED'\)='APPROVED'/); assert.match(SQL.shop, /COALESCE\(v\.status,'active'\)='active'/);
   assert.match(SQL.works, /kyc_status\)\)='verified'/); assert.match(SQL.works, /skill_status\)\)='verified'/); assert.match(SQL.works, /customer_visible=TRUE/);

@@ -18,6 +18,7 @@
 //   financial or legal obligation is open — including an HPay balance, which is never forfeited or erased silently. If an
 //   obligation check cannot run, the result is "could not confirm" and final deletion stays blocked (fail closed).
 'use strict';
+const { mirrorStatus } = require('./account-status.cjs');
 
 const CLOSE = 'account_close';
 const REACTIVATE = 'account_reactivate';
@@ -171,6 +172,7 @@ async function handle(req, res, pathname, deps) {
       const from = String(user.account_status).toUpperCase();
       action = from === 'DEACTIVATED' ? 'REACTIVATED' : 'DELETION_CANCELLED';
       await client.query(`UPDATE users SET account_status = 'ACTIVE', updated_at = NOW() WHERE id = $1`, [user.id]);
+      await mirrorStatus(client, user.id, 'ACTIVE');
       await client.query(`INSERT INTO account_lifecycle_events (user_id, action, from_status, to_status) VALUES ($1, $2, $3, 'ACTIVE')`, [user.id, action, from]);
       await client.query('COMMIT');
     } catch (e) { try { await client.query('ROLLBACK'); } catch { } throw e; } finally { client.release(); }
@@ -218,6 +220,7 @@ async function handle(req, res, pathname, deps) {
     const locked = (await client.query(`SELECT account_status FROM users WHERE id = $1 FOR UPDATE`, [user.id])).rows[0];
     if (!locked || String(locked.account_status || '').toUpperCase() !== 'ACTIVE') { await client.query('ROLLBACK'); return send(409, { status: 'error', message: 'This account is not active.' }); }
     await client.query(`UPDATE users SET account_status = $2, updated_at = NOW() WHERE id = $1`, [user.id, to]);
+    await mirrorStatus(client, user.id, to);
     windowEnds = (await client.query(
       `INSERT INTO account_lifecycle_events (user_id, action, from_status, to_status, window_ends_at, obligations)
        VALUES ($1, $2, 'ACTIVE', $3, NOW() + make_interval(days => $4), $5) RETURNING window_ends_at`,

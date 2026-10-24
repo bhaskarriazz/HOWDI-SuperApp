@@ -2260,6 +2260,8 @@
           WHERE is_primary = TRUE;
         `);
 
+        await require("./account-status.cjs").ensureMirrorChecks(pool); // widen the mirror CHECKs to the one canonical vocabulary (additive)
+
         await pool.query(`
           CREATE TABLE IF NOT EXISTS user_roles (
             id BIGSERIAL PRIMARY KEY,
@@ -8400,14 +8402,7 @@
     // IDENTITY / LIFECYCLE HELPERS
     // =====================================================
 
-    const ACCOUNT_STATUS_CODES = new Set([
-      "PENDING",
-      "ACTIVE",
-      "SUSPENDED",
-      "BLOCKED",
-      "INACTIVE",
-      "DELETED",
-    ]);
+    const ACCOUNT_STATUS_CODES = new Set(require("./account-status.cjs").ADMIN_SETTABLE); // one vocabulary: see backend/account-status.cjs
 
     function normalizeAccountStatus(value) {
       return clean(value).toUpperCase();
@@ -19647,7 +19642,7 @@ async function customerReturnReadModelV152W(client,{orderId,userId}){
 /* HOWDI V15.2X — SECURE CUSTOMER IDENTITY + RETURN REQUEST */
 async function requireCustomerSessionV152X(req){
   const u=await getSessionUserFromRequest(req);if(!u)return null;
-  if(u.is_active===false||['SUSPENDED','BLOCKED','DELETED'].includes(String(u.account_status||'').toUpperCase()))return null;
+  if(!require('./account-status.cjs').mayAct(u))return null; // allow-list (was a deny-list)
   return u;
 }
 
@@ -29244,7 +29239,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         return sendJSON(res, 400, {
           status: "error",
           message:
-            "account_status must be one of PENDING, ACTIVE, SUSPENDED, BLOCKED, INACTIVE or DELETED",
+            "account_status must be one of PENDING, ACTIVE, SUSPENDED, BLOCKED, INACTIVE, DEACTIVATED or DELETED",
         });
       }
 

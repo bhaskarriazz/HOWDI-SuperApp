@@ -1,0 +1,16 @@
+screen_or_surface,approved_visual_reference,runtime_route_component,visual_status,observed_delta,founder_approval
+Launch splash (AUTH-01),Founder board step 01; crop board/crops/01-logo-splash.png,HowdiLaunchIntro.jsx,MISMATCH,dark navy + glow; board bright blue; sub-line 'many opportunities' vs 'possibilities',PENDING
+Onboarding 1 (INT002),Board step 02,HowdiOnboardingV2.jsx slide 2,PENDING COMPARE,not yet compared to crop; never captured before this pass,PENDING
+Onboarding 2 / 3 (INT003/004),"Board steps 03, 04",HowdiOnboardingV2.jsx,MISMATCH (background),runtime white; board blue,PENDING
+Sign In 'Welcome back' (GID-002/AUTH-05),Board step 05,HowdiAuthV2.jsx,PENDING COMPARE,copy matches; crop not compared,PENDING
+Create Account (AUTH-06),Board step 06,HowdiAuthV2.jsx create,MISMATCH,board includes password; runtime none,PENDING
+Enter Code (GID-003),Board step 07,HowdiAuthV2.jsx,BROADLY MATCHES,not pixel-compared,PENDING
+Set Password (08),Board step 08,HowdiAuthV2.jsx password,PENDING COMPARE,not compared to crop,PENDING
+Pick Handle (GID009),Board step 09,HowdiOnboardingV2.jsx handle,MISMATCH (copy),'Choose' vs 'Pick'; no 'Step 1 of 2',PENDING
+Location & Role (10),Board step 10,not reached in runtime,NOT CAPTURED,runtime goes to unmapped Explore All,PENDING
+Interest Selection (11),Board step 11,not reached in runtime,NOT CAPTURED,as above,PENDING
+Explore All (unmapped),none on board,HowdiOnboardingV2.jsx post-handle,NO REFERENCE,founder to decide if it belongs,PENDING
+Home (12 / G01),Board step 12; founder-approved G01 frame not in repo,HomeMain.jsx,MISMATCH,board stories row + banner + feed; runtime greeting + quote + empty state,PENDING
+Kisan role,No approved reference found,ZenKisan.jsx,REFERENCE MISSING,Preview data only,PENDING
+Passkey / biometric buttons,No approved reference,HowdiAuthScreen.jsx,NEW PROPOSAL REQUIRED,buttons without handlers,PENDING
+App Lock / Chat Lock screens,No approved reference,none,REFERENCE MISSING,not built,PENDING

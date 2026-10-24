@@ -1,0 +1,181 @@
+screen_id,module,title,proof_basis,file,file_exists_at_HEAD,visual_state,founder_acceptance
+ADR1,Account,Addresses,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/activity.jsx,yes,PROPOSAL (unapproved),PENDING
+G25,Account,Activity timeline,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/activity.jsx,yes,PROPOSAL (unapproved),PENDING
+RW01,Account,Rewards & cashback,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/activity.jsx,yes,PROPOSAL (unapproved),PENDING
+SUPACC1,Account,Support access,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/supportAccess.jsx,yes,PROPOSAL (unapproved),PENDING
+CNXKNOW1,Connect,Collections & feed settings,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectPrefs.jsx,yes,PROPOSAL (unapproved),PENDING
+CON011,Connect,Follow management,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectMore.jsx,yes,PROPOSAL (unapproved),PENDING
+SHP013,Shop,Wishlist,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/studio.jsx,yes,PROPOSAL (unapproved),PENDING
+SPK010,Spark,Business assistant,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sparkAssistants.jsx,yes,PROPOSAL (unapproved),PENDING
+SPK011,Spark,Agriculture assistant,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sparkAssistants.jsx,yes,PROPOSAL (unapproved),PENDING
+SPK012,Spark,Career assistant,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sparkAssistants.jsx,yes,PROPOSAL (unapproved),PENDING
+SPK013,Spark,Event planning assistant,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sparkAssistants.jsx,yes,PROPOSAL (unapproved),PENDING
+SPK014,Spark,Media and entertainment assistant,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sparkAssistants.jsx,yes,PROPOSAL (unapproved),PENDING
+RID008,Move,Ratings,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/moveRatings.jsx,yes,PROPOSAL (unapproved),PENDING
+TA01,Work,Apply,"Proposal (Zen V2 composition, no approved frame)",v8/zen/work/ZenWorkApply.jsx,yes,PROPOSAL (unapproved),PENDING
+CAHUB,Learn,Campus & school,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/CampusScreens.jsx,yes,PROPOSAL (unapproved),PENDING
+LNX01,Learn,Course practice,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/CourseTools.jsx,yes,PROPOSAL (unapproved),PENDING
+TCH004,Learn,Course builder,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/learnTeach.jsx,yes,PROPOSAL (unapproved),PENDING
+TCH005,Learn,Lesson editor,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/learnTeach.jsx,yes,PROPOSAL (unapproved),PENDING
+TCH006,Learn,Quiz builder,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/learnTeach.jsx,yes,PROPOSAL (unapproved),PENDING
+TCH007,Learn,Batch & schedule,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/learnTeach.jsx,yes,PROPOSAL (unapproved),PENDING
+TCH012,Learn,Doubts inbox,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/learnTeach.jsx,yes,PROPOSAL (unapproved),PENDING
+TCHWK1,Learn,Learner work,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/learnTeach.jsx,yes,PROPOSAL (unapproved),PENDING
+EDU004,School,Academic year setup,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+EDU005,School,Course catalog,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+EDU006,School,Class and section setup,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+EDU016,School,Homework and assignments,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+EDU018,School,Report cards,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+INS003,School,Timetable builder,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+INS007,School,Student records,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+INS008,School,Reports,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+SC01,School,Students,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolTools.jsx,yes,PROPOSAL (unapproved),PENDING
+SC02,School,Attendance,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolTools.jsx,yes,PROPOSAL (unapproved),PENDING
+SC03,School,Results,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolTools.jsx,yes,PROPOSAL (unapproved),PENDING
+SC04,School,Notices,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolTools.jsx,yes,PROPOSAL (unapproved),PENDING
+SC05,School,Join with a code,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolTools.jsx,yes,PROPOSAL (unapproved),PENDING
+STU002,School,Assignment submission,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+STU007,School,Study notes and exam prep,"Proposal (Zen V2 composition, no approved frame)",v8/zen/learn/SchoolMore.jsx,yes,PROPOSAL (unapproved),PENDING
+SPD001,Sports,Tournament desk,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPD002,Sports,Fixtures builder,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPD003,Sports,Registrations,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPD004,Sports,Venue bookings calendar,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT001,Sports,Sports home,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT003,Sports,Match centre,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT004,Sports,Player profile,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT005,Sports,Become a player / coach,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT006,Sports,Team create & manage,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT007,Sports,Find players & teams,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT008,Sports,Turf & venue discovery,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT009,Sports,Slot booking,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT010,Sports,Tournament discovery,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT011,Sports,Tournament registration,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT012,Sports,Fixtures & points table,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT014,Sports,Match result,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT015,Sports,Academy & coaching,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+SPT018,Sports,Venue owner dashboard,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/sports.jsx,yes,PROPOSAL (unapproved),PENDING
+ART006,Studio,Bookings and collaborations,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/studio.jsx,yes,PROPOSAL (unapproved),PENDING
+ART007,Studio,Media library,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/studio.jsx,yes,PROPOSAL (unapproved),PENDING
+ART010,Studio,Copyright and rights,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/studio.jsx,yes,PROPOSAL (unapproved),PENDING
+AGR002,Agriculture,Farm profile,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/studio.jsx,yes,PROPOSAL (unapproved),PENDING
+AGR003,Agriculture,Crop profile,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/studio.jsx,yes,PROPOSAL (unapproved),PENDING
+AGR011,Agriculture,Agriculture schemes,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/studio.jsx,yes,PROPOSAL (unapproved),PENDING
+EVT001,Events,Event discovery,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+EVT002,Events,Event creation,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+EVT003,Events,Event detail,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+EVT005,Events,Invitation management,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+EVT006,Events,Guest check-in,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+EVT007,Events,Event organizer dashboard,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+CIV006,Community,Community poll,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+CIV007,Community,Volunteer opportunity,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+CIV010,Community,Civic moderation,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/connectEvents.jsx,yes,PROPOSAL (unapproved),PENDING
+OAD001,Org-Admin,Org dashboard,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+OAD002,Org-Admin,Members & roles,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+OAD003,Org-Admin,Branch manager,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+OAD005,Org-Admin,Org reports,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+OAD006,Org-Admin,Organisation audit,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+OAD008,Org-Admin,Org settings,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG001,Org-Admin,Organization discovery,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch16.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG006,Org-Admin,Branch setup,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG007,Org-Admin,Department setup,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG008,Org-Admin,Team invitations,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG009,Org-Admin,Membership requests,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch16.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG010,Org-Admin,Role assignment,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch16.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG011,Org-Admin,Permission matrix,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG013,Org-Admin,Organization directory,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG014,Org-Admin,Service catalog,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG015,Org-Admin,Operating hours,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+ORG017,Org-Admin,Audit activity,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/org.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM001,Org-Sales,Sales workspace,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM002,Org-Sales,Lead capture,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM003,Org-Sales,Lead import,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM004,Org-Sales,Lead assignment,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM005,Org-Sales,Lead pipeline,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM006,Org-Sales,Customer profile,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM007,Org-Sales,Call activity,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM008,Org-Sales,Visit planning,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM009,Org-Sales,Product demonstration,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM010,Org-Sales,Quotation creation,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM011,Org-Sales,Sales order,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM012,Org-Sales,Follow-up scheduler,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM013,Org-Sales,Territory dashboard,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch16.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM014,Org-Sales,Sales targets,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch16.jsx,yes,PROPOSAL (unapproved),PENDING
+CRM016,Org-Sales,Sales reporting,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM001,Org-HR,HR dashboard,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM002,Org-HR,Job requisition,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM005,Org-HR,Applicant tracking,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM006,Org-HR,Interview scheduling,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM007,Org-HR,Offer management,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM008,Org-HR,Employee onboarding,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM009,Org-HR,Employee directory,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM010,Org-HR,Shift roster,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM011,Org-HR,Attendance and leave,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM013,Org-HR,Performance review,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+HRM014,Org-HR,Exit requests (no settlement),"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP001,Org-Employee,Employee workspace,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP002,Org-Employee,Punch in / out,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP003,Org-Employee,My attendance,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP004,Org-Employee,Apply leave,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP005,Org-Employee,Leave status,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgWork.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP006,Org-Employee,My shifts,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP007,Org-Employee,My tasks,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP008,Org-Employee,Expense claim,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP011,Org-Employee,Policies & acknowledgements,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+EMP012,Org-Employee,My documents,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+POS001,Org-POS,Counters & cashiers,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS003,Org-POS,Open shift,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS004,Org-POS,New sale,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS005,Org-POS,Item search,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS006,Org-POS,Discount approval,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS007,Org-POS,Payment method,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS008,Org-POS,Receipt,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS009,Org-POS,Returns,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS010,Org-POS,Void with approval,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS011,Org-POS,Held bills,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS013,Org-POS,Close shift & cash count,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+POS014,Org-POS,Daily summary,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR002,Org-Store,Stock by location,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR003,Org-Store,Stock inward,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR004,Org-Store,Suppliers,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR005,Org-Store,Stock transfer,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR006,Org-Store,Adjustment / damage,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR007,Org-Store,Low stock & reorder,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR008,Org-Store,Batch & expiry,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STR009,Org-Store,Barcode labels,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+STR010,Org-Store,Movement ledger,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgStore.jsx,yes,PROPOSAL (unapproved),PENDING
+STRPO1,Org-Store,Purchase orders,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO002,Org-Grocery,Local store selection,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO003,Org-Grocery,Grocery categories,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO004,Org-Grocery,Weight and unit selection,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO005,Org-Grocery,Fresh produce detail,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO006,Org-Grocery,Repeat basket,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO007,Org-Grocery,Delivery slot,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO008,Org-Grocery,Substitution preferences,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO009,Org-Grocery,Picking and packing,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRO010,Org-Grocery,Delivery or pickup confirmation,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgSales.jsx,yes,PROPOSAL (unapproved),PENDING
+GRORET1,Org-Grocery,Return requests,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+BOOKHOS1,Org-Hospitality,Book a room or table,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/guestBooking.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT002,Org-Hospitality,Hotel property detail,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT003,Org-Hospitality,Room availability,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT004,Org-Hospitality,Room reservation,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT005,Org-Hospitality,Guest check-in,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT006,Org-Hospitality,Guest check-out,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT007,Org-Hospitality,Hotel bill and invoice,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT009,Org-Hospitality,Menu and table booking,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT010,Org-Hospitality,Dine-in ordering,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT011,Org-Hospitality,Takeaway ordering,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT012,Org-Hospitality,Restaurant bill,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT013,Org-Hospitality,Kitchen order dashboard,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOT014,Org-Hospitality,Hospitality operator dashboard,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgHospitality.jsx,yes,PROPOSAL (unapproved),PENDING
+HOTHK1,Org-Hospitality,Housekeeping,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+HOTRS1,Org-Hospitality,Room service,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgOps.jsx,yes,PROPOSAL (unapproved),PENDING
+MED002,Org-Pharmacy,Medicine catalog,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+MED003,Org-Pharmacy,Medicine detail,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+MED011,Org-Pharmacy,Stock and expiry,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+WEB002,Org-Website,What kind of website?,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+WEB004,Org-Website,Free template preview,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+WEB009,Org-Website,Add section,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+WEB010,Org-Website,Pages & menu,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+WEB015,Org-Website,SEO & sharing,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+WEB016,Org-Website,Preview on devices,"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING
+WEB017,Org-Website,Versions (publishing is off),"Proposal (Zen V2 composition, no approved frame)",v8/zen/home/extra/orgBatch15.jsx,yes,PROPOSAL (unapproved),PENDING

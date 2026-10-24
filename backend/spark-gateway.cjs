@@ -1,4 +1,5 @@
 'use strict';
+const { mayAct: __mayAct } = require('./account-status.cjs');
 // Spark Gateway — Phase 1 (founder-approved 2026-10-21): authenticated, provider-neutral, MOCK PROVIDER ONLY.
 //   GET    /api/v8/spark/status
 //   GET    /api/v8/spark/conversations                       (own, newest first)
@@ -82,7 +83,7 @@ function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }); res.end(); return true; }
     let u = null; try { u = await getSessionUserFromRequest(req); } catch { u = null; }
     const uid = Number(u && u.id);
-    if (!u || u.is_active === false || String(u.account_status || 'ACTIVE').toUpperCase() !== 'ACTIVE' || !Number.isSafeInteger(uid) || uid <= 0) { err(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to use Spark.'); return true; }
+    if (!__mayAct(u) || !Number.isSafeInteger(uid) || uid <= 0) { err(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to use Spark.'); return true; }
     try {
       if (p === '/api/v8/spark/status' && req.method === 'GET') { okj(res, await status(uid)); return true; }
       if (p === '/api/v8/spark/assistants' && req.method === 'GET') {

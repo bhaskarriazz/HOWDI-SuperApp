@@ -1,4 +1,5 @@
 'use strict';
+const { mayAct: __mayAct } = require('./account-status.cjs');
 // Batch 6 — customer-to-Admin bridge. Authenticated customers submit Boost requests and SmartView reports into the
 // queues the Admin services already review, and read back their own genuine status. Read-only plan discovery.
 //   GET  /api/v8/boost/eligibility
@@ -142,7 +143,7 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }); res.end(); return true; }
     let u = null; try { u = await getSessionUserFromRequest(req); } catch { u = null; }
     const uid = Number(u && u.id);
-    if (!u || u.is_active === false || String(u.account_status || 'ACTIVE').toUpperCase() !== 'ACTIVE' || !Number.isSafeInteger(uid) || uid <= 0) { err(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to continue.'); return true; }
+    if (!__mayAct(u) || !Number.isSafeInteger(uid) || uid <= 0) { err(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to continue.'); return true; }
     const m = req.method;
     try {
       // ---------- plans (read-only)

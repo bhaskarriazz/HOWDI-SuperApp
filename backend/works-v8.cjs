@@ -76,7 +76,7 @@ function createWorksV8(deps) {
 
   // ------------------------------------------------------------ workers (public view)
   const WORKER_OK = `LOWER(TRIM(w.kyc_status))='verified' AND LOWER(TRIM(w.skill_status))='verified' AND LOWER(TRIM(w.account_status))='active' AND COALESCE(w.active,TRUE)=TRUE
-    AND w.user_id IS NOT NULL AND COALESCE(wu.is_active,TRUE)=TRUE AND UPPER(COALESCE(wu.account_status,'ACTIVE'))='ACTIVE'
+    AND w.user_id IS NOT NULL AND wu.is_active IS TRUE AND UPPER(TRIM(COALESCE(wu.account_status,'')))='ACTIVE'
     AND EXISTS(SELECT 1 FROM howdi_connect_profiles wp WHERE wp.user_id=w.user_id AND COALESCE(wp.public_username,'')<>'')`;
   const WORKER_COLS = `w.id wid, w.worker_code, w.city, w.rating, w.completed_jobs, w.starting_price, w.experience_years, w.service_radius_km, w.user_id wuid,
       COALESCE(w.availability_status, w.availability, 'offline') avail, w.availability_updated_at,

@@ -1,0 +1,239 @@
+{
+  "commit": "824764f",
+  "results": [
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-light/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-light/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-light/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-light/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-light/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-light/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-light/home-greeting.png",
+      "state": "home-greeting"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-dark/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-dark/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-dark/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-dark/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-dark/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-dark/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/390-dark/home-greeting.png",
+      "state": "home-greeting"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-light/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-light/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-light/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-light/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-light/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-light/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-light/home-greeting.png",
+      "state": "home-greeting"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-dark/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-dark/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-dark/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-dark/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-dark/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-dark/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/768-dark/home-greeting.png",
+      "state": "home-greeting"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-light/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-light/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-light/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-light/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-light/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-light/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-light/home-greeting.png",
+      "state": "home-greeting"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-dark/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-dark/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-dark/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-dark/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-dark/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-dark/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1280-dark/home-greeting.png",
+      "state": "home-greeting"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-light/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-light/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-light/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-light/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-light/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-light/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-light/home-greeting.png",
+      "state": "home-greeting"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-dark/intro-1-one-identity.png",
+      "state": "intro-1-one-identity"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-dark/intro-2.png",
+      "state": "intro-2"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-dark/intro-3.png",
+      "state": "intro-3"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-dark/login.png",
+      "state": "login"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-dark/phone-otp-code.png",
+      "state": "phone-otp-code"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-dark/username-handle.png",
+      "state": "username-handle"
+    },
+    {
+      "file": "/tmp/claude-0/-home-claude/79e790e5-65c3-5030-a001-d101a4c2a2bb/scratchpad/gallery8/shots/1440-dark/home-greeting.png",
+      "state": "home-greeting"
+    }
+  ],
+  "pageErrors": {
+    "390-light": 0,
+    "390-dark": 0,
+    "768-light": 0,
+    "768-dark": 0,
+    "1280-light": 0,
+    "1280-dark": 0,
+    "1440-light": 0,
+    "1440-dark": 0
+  }
+}

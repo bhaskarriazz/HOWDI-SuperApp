@@ -1,4 +1,5 @@
 'use strict';
+const { mayAct: __mayAct } = require('./account-status.cjs');
 // Proposed Phase 0 extension. Never enables production passenger transport.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -48,7 +49,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
   async function both(db, r, message) { await notice(db, r.customer_id, r.code, message); if (r.driver_id) await notice(db, r.driver_id, r.code, message); }
   async function driverOperational(db, userId) {
     const user = await one(db, "SELECT is_active,account_status FROM users WHERE id=$1", [userId]);
-    return !!user && user.is_active !== false && !['SUSPENDED', 'RESTRICTED', 'DISABLED', 'BANNED'].includes(String(user.account_status || '').toUpperCase());
+    return __mayAct(user); // allow-list: only an ACTIVE account drives (the old deny-list let DEACTIVATED / DELETION_PENDING / blank through)
   }
   async function blockedBetween(db, firstUserId, secondUserId) {
     if (!firstUserId || !secondUserId) return false;

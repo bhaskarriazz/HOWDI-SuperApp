@@ -1,0 +1,122 @@
+{
+  "phone": "9461714123",
+  "handle": "kskip77518",
+  "results": [
+    {
+      "name": "1 intro completes to the login screen",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "1b login offers \"Log in with a code instead\" (no password-reset wording)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "2 signup start shows the 4-digit code screen",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "3a Set password screen shows with a \"Skip for now\" action",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "3b Set password copy does not say a password is required",
+      "ok": true,
+      "note": "Set your password A password is another secure way to sign in to HOWDI. You can skip this and sign in with a code. New p"
+    },
+    {
+      "name": "3c offline Skip shows the shared lifecycle message (not a silent failure)",
+      "ok": true,
+      "note": "You're offline. Some things may be unavailable."
+    },
+    {
+      "name": "3d offline failure created no account state",
+      "ok": true,
+      "note": "no row"
+    },
+    {
+      "name": "3e after reconnecting, Skip for now continues to Handle",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "4 DB: password_enabled = false AND password_hash IS NULL (no generated credential)",
+      "ok": true,
+      "note": "{\"id\":\"183\",\"password_enabled\":false,\"hash_null\":true}"
+    },
+    {
+      "name": "5a Kisan leads to the language step",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "5b language saved, then the location step",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "5c onboarding ends on Kisan Home",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "5d Kisan profile saved: ta / Warangal / DONE",
+      "ok": true,
+      "note": "{\"language_code\":\"ta\",\"location_text\":\"Warangal\",\"onboarding_step\":\"DONE\"}"
+    },
+    {
+      "name": "6a logout accepted by the server (200)",
+      "ok": true,
+      "note": "status 200"
+    },
+    {
+      "name": "6b the old session is rejected (401)",
+      "ok": true,
+      "note": "status 401"
+    },
+    {
+      "name": "6c back at the login screen after logout",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "7a code screen after sending a login code",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "7b a new login code was issued to the phone (value not shown)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "7c OTP login restores Kisan Home (Namaskaram)",
+      "ok": true,
+      "note": "api after login: 200 /api/kisan/profile, 200 /api/kisan/profile, 401 /api/onboarding/state, 200 /api/auth/otp/verify, 200 /api/onboarding/state, 200 /api/kisan/profile"
+    },
+    {
+      "name": "8a restored Kisan profile equals the saved one",
+      "ok": true,
+      "note": "{\"language_code\":\"ta\",\"location_text\":\"Warangal\",\"onboarding_step\":\"DONE\"}"
+    },
+    {
+      "name": "8b password login fails safely (no password exists): 401, no token",
+      "ok": true,
+      "note": "status 401"
+    },
+    {
+      "name": "8c DB still has no password after the whole journey",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "8d no page errors during the journey",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "pageErrors": []
+}

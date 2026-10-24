@@ -2751,6 +2751,32 @@ function App() {
   // interrupted (app closed between 09 and 11) resumes for the same account on the next launch.
   const [showWelcome, setShowWelcome] = useState(() => { try { return !welcomeSeen() && !localStorage.getItem("howdiSessionToken"); } catch { return false; } });
   useEffect(() => { if (currentUser && savedOnboardingStep(onboardingWho(currentUser))) setHowdiOnboardingPending(true); }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kisan restore: a signed-in Kisan user whose Kisan onboarding is complete lands on Kisan Home (once per sign-in).
+  // The persona is read from the server; nothing here grants or checks a capability.
+  const kisanRestoredFor = useRef(null);
+  // Takes the token and user id explicitly, so it can run straight after a sign-in has stored the session.
+  const kisanKey = (u) => (u && (u.public_username || u.username || u.id)) || "";
+  const restoreKisanHome = async (token, user) => {
+    const key = kisanKey(user);
+    if (!token || !key || kisanRestoredFor.current === key) return;
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const st = await fetch(`${API_BASE}/api/onboarding/state`, { headers });
+      if (!st.ok) return;
+      const sd = (await st.json()).state;
+      if (sd?.primary_persona !== "KISAN") return;
+      const pr = await fetch(`${API_BASE}/api/kisan/profile`, { headers });
+      if (!pr.ok) return;
+      const pd = (await pr.json()).profile;
+      if (pd?.onboarding_step !== "DONE") return;
+      kisanRestoredFor.current = key;
+      if (ZEN_ON) openZen("roles", "K01");
+    } catch { /* offline or unavailable: stay on Home; the Kisan profile is still saved */ }
+  };
+  useEffect(() => {
+    if (!currentUser || howdiOnboardingPending) return;
+    restoreKisanHome(localStorage.getItem("howdiSessionToken") || "", currentUser);
+  }, [currentUser?.id, howdiOnboardingPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // FB-1: return to the intended destination after sign-in (password, code, or new account after onboarding).
   useEffect(() => {
@@ -9738,6 +9764,7 @@ return () => window.clearInterval(timer);
     localStorage.setItem("howdiUser", JSON.stringify(data.user));
     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
     setCurrentUser(data.user);
+    if (data.token) restoreKisanHome(data.token, data.user);
     if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // signed-in users land on Zen Home
     setNotificationPreferencesNotice("");
     setProfileNotice("");

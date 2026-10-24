@@ -9,6 +9,9 @@ import art2 from "../assets/onboarding/onb-v2-1.jpg";
 import art3 from "../assets/onboarding/onb-v2-2.jpg";
 import art4 from "../assets/onboarding/onb-v2-3.jpg";
 import onbIcon from "../assets/onboarding/onb-v2-icon.png";
+import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
+import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
+import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
 import "./HowdiAuthV2.css";
 import "./HowdiKisanOnboarding.css";
 
@@ -219,33 +222,23 @@ export const isKisanRoleSelected = () => { try { return JSON.parse(store.get(ROL
 export const KISAN_LANGUAGES = [["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["gu", "Gujarati"], ["kn", "Kannada"], ["ml", "Malayalam"], ["pa", "Punjabi"]];
 export function KisanLanguageStep({ apiBase, onNext, onBack }) {
   const [lang, setLang] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  // Shared lifecycle: one read (prefill) and one write (save). Writes are never replayed automatically; retry is a person's action.
+  const read = useLifecycle({ kind: "read", method: "GET" });
+  const save = useLifecycle({ kind: "write", method: "PUT" });
   useEffect(() => {
-    let live = true;
-    fetch(`${apiBase}/api/kisan/profile`, { headers: authHeaders() })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (live && d?.profile?.language_code) setLang(d.profile.language_code); })
-      .catch(() => { /* first visit: nothing saved yet */ });
-    return () => { live = false; };
+    read.run((signal) => jsonWrite(`${apiBase}/api/kisan/profile`, { method: "GET", headers: authHeaders() }, signal))
+      .then((res) => { if (res.ok && res.json?.profile?.language_code) setLang(res.json.profile.language_code); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiBase]);
+  const readView = lifecycleView(read);
+  const saveView = lifecycleView(save);
   const submit = async (e) => {
     e.preventDefault();
-    if (!lang || busy) return;
-    setBusy(true); setErr("");
-    try {
-      const r = await fetch(`${apiBase}/api/kisan/profile`, {
-        method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ language_code: lang }),
-      });
-      if (!r.ok) throw new Error(`save ${r.status}`);
-      setBusy(false);
-      onNext?.({ language: lang });
-    } catch {
-      setBusy(false);
-      setErr("Couldn't save your language. Your choice is kept — try again.");
-    }
+    if (!lang || save.phase === "loading") return;
+    const res = await save.run((signal) => jsonWrite(`${apiBase}/api/kisan/profile`, { method: "PUT", headers: authHeaders(), body: { language_code: lang } }, signal));
+    if (res.ok) onNext?.({ language: lang });
   };
+  const busy = save.phase === "loading";
   return (
     <form className="hv2-onb" role="dialog" aria-modal="true" aria-label="Choose your language" data-howdi-onboarding="kisan-language" onSubmit={submit} noValidate>
       <div className="wrap">
@@ -253,16 +246,17 @@ export function KisanLanguageStep({ apiBase, onNext, onBack }) {
         <div className="center">
           <h1>Choose your language</h1>
           <p>HOWDI will use this language for the Kisan screens. You can change it later.</p>
+          {readView.state && <LifecycleStatus state={readView.state} text={readView.text} method="GET" variant="inline" onRetry={() => read.retry()} />}
           <fieldset className="kl-set" disabled={busy}>
             <legend className="hv2-sr">Language</legend>
             {KISAN_LANGUAGES.map(([code, name]) => (
               <label key={code} className={`kl-opt${lang === code ? " on" : ""}`}>
-                <input type="radio" name="kisan-language" value={code} checked={lang === code} onChange={() => { setLang(code); setErr(""); }} />
+                <input type="radio" name="kisan-language" value={code} checked={lang === code} onChange={() => setLang(code)} />
                 <span>{name}</span>
               </label>
             ))}
           </fieldset>
-          {err && <p className="err" role="alert">{err}</p>}
+          {saveView.state && <LifecycleStatus state={saveView.state} text={saveView.text} method="PUT" variant="inline" onRetry={() => save.retry()} />}
         </div>
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!lang || busy}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>
@@ -270,7 +264,7 @@ export function KisanLanguageStep({ apiBase, onNext, onBack }) {
   );
 }
 
-export function AreaRoleStep({ onNext, onBack, onRequestLocation, error, busy }) {
+export function AreaRoleStep({ onNext, onBack, onRequestLocation, status, busy }) {
   const [area, setArea] = useState(() => store.get(AREA_KEY) || "");
   const [locMsg, setLocMsg] = useState("");
   const useMine = () => {
@@ -293,7 +287,7 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation, error, busy })
           <button type="button" className="use" onClick={useMine}><Svg d={P.target} size={16} />Use my current location</button>
           {locMsg && <p className="later" role="status">{locMsg}</p>}
         </div>
-        {error && <p className="err" role="alert">{error}</p>}
+        {status}
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!!busy}>{busy ? "Saving…" : "Finish and continue"}</button></div>
       </div>
     </form>

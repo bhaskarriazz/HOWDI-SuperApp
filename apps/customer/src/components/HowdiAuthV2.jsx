@@ -6,7 +6,11 @@
 // the App's existing handleRegister. Google, WhatsApp and Passkey are NOT connected and say so.
 import { useEffect, useRef, useState } from "react";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
+import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
+import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
+import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
 import "./HowdiAuthV2.css";
+import "./HowdiOptionalPassword.css";
 
 const DEFAULT_CODE_LENGTH = 4; // approved Zen V2 code length; the server confirms it in `code_length`
 const I = {
@@ -55,6 +59,9 @@ export default function HowdiAuthV2({
   const [signupToken, setSignupToken] = useState("");
   const [signupMode, setSignupMode] = useState(false);
   const boxes = useRef([]);
+  // Shared lifecycle for the account-creation write (Set password / Skip for now). Writes are never replayed automatically.
+  const flowLife = useLifecycle({ kind: "write", method: "POST" });
+  const flowView = lifecycleView(flowLife);
 
   useEffect(() => { const el = document.documentElement; el.classList.add("howdi-auth-open"); return () => el.classList.remove("howdi-auth-open"); }, []);
   useEffect(() => { setStage(authMode === "signup" ? "welcome" : "login"); setNotice(""); }, [authMode]);
@@ -68,7 +75,7 @@ export default function HowdiAuthV2({
     if (loginName === name && onlyDigits(loginPhone) === onlyDigits(phone) && loginPassword === np1) { setRegistering(false); onRegister?.(); }
   }, [registering, loginName, loginPhone, loginPassword]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (s) => { setNotice(""); if (s === "login" || s === "otp" || s === "welcome") setSignupMode(false); setStage(s); };
+  const go = (s) => { setNotice(""); flowLife.reset(); if (s === "login" || s === "otp" || s === "welcome") setSignupMode(false); setStage(s); };
   const fail = (err) => setNotice(err?.message === "Failed to fetch" ? "Can't reach HOWDI right now. Check your connection and try again." : err?.message || "Something went wrong. Please try again.");
   const post = async (path, body) => {
     const r = await fetch(`${apiBase}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -93,25 +100,25 @@ export default function HowdiAuthV2({
     if (signupMode) return resendSignup();
     const n = onlyDigits(raw).slice(-10);
     if (n.length !== 10) return setNotice("Enter your 10-digit mobile number.");
-    try {
-      setBusy(true); setNotice("");
-      const data = await post("/api/auth/otp/request", { phone: n, channel: "sms" });
-      const len = Number(data.code_length) || DEFAULT_CODE_LENGTH;
-      setOtpPhone(n); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(60); go("code");
-      setTimeout(() => boxes.current[0]?.focus(), 30);
-    } catch (err) { fail(err); } finally { setBusy(false); }
+    setNotice("");
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/otp/request`, { body: { phone: n, channel: "sms" } }, signal));
+    if (!res.ok) return;
+    const len = Number(res.json.code_length) || DEFAULT_CODE_LENGTH;
+    setOtpPhone(n); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(60); go("code");
+    setTimeout(() => boxes.current[0]?.focus(), 30);
   };
   const verify = async (e) => {
     e?.preventDefault();
     const c = digits.join("");
     if (c.length !== codeLength) return setNotice(`Enter the ${codeLength}-digit code.`);
+    setNotice("");
     if (signupMode) {
-      try { setBusy(true); setNotice(""); await post("/api/auth/signup/verify", { signup_token: signupToken, code: c }); go("newpass"); }
-      catch (err) { fail(err); } finally { setBusy(false); }
+      const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/verify`, { body: { signup_token: signupToken, code: c } }, signal));
+      if (res.ok) go("newpass");
       return;
     }
-    try { setBusy(true); setNotice(""); const data = await post("/api/auth/otp/verify", { phone: otpPhone, code: c }); onSession?.(data); }
-    catch (err) { fail(err); } finally { setBusy(false); }
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/otp/verify`, { body: { phone: otpPhone, code: c } }, signal));
+    if (res.ok) onSession?.(res.json);
   };
   const setDigit = (i, v) => {
     const clean = onlyDigits(v);
@@ -125,22 +132,20 @@ export default function HowdiAuthV2({
     if (!name.trim()) return setNotice("Enter your full name.");
     if (onlyDigits(phone).length !== 10) return setNotice("Enter a valid 10-digit mobile number.");
     if (!agree) return setNotice("Please agree to the Terms and Privacy Policy to continue.");
-    try {
-      setBusy(true); setNotice("");
-      const data = await post("/api/auth/signup/start", { phone: onlyDigits(phone) });
-      const len = Number(data.code_length) || DEFAULT_CODE_LENGTH;
-      try { sessionStorage.setItem("howdiSignupToken", data.signup_token); } catch { }
-      setSignupToken(data.signup_token); setSignupMode(true);
-      setOtpPhone(onlyDigits(phone)); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(Number(data.resend_after_seconds) || 60);
-      go("code"); setTimeout(() => boxes.current[0]?.focus(), 30);
-    } catch (err) { fail(err); } finally { setBusy(false); }
+    setNotice("");
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/start`, { body: { phone: onlyDigits(phone) } }, signal));
+    if (!res.ok) return;
+    const data = res.json;
+    const len = Number(data.code_length) || DEFAULT_CODE_LENGTH;
+    try { sessionStorage.setItem("howdiSignupToken", data.signup_token); } catch { }
+    setSignupToken(data.signup_token); setSignupMode(true);
+    setOtpPhone(onlyDigits(phone)); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(Number(data.resend_after_seconds) || 60);
+    go("code"); setTimeout(() => boxes.current[0]?.focus(), 30);
   };
   const resendSignup = async () => {
-    try {
-      setBusy(true); setNotice("");
-      const data = await post("/api/auth/signup/resend", { signup_token: signupToken });
-      setDigits(Array(codeLength).fill("")); setResendIn(Number(data.resend_after_seconds) || 60); boxes.current[0]?.focus();
-    } catch (err) { fail(err); } finally { setBusy(false); }
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/resend`, { body: { signup_token: signupToken } }, signal));
+    if (!res.ok) return;
+    setDigits(Array(codeLength).fill("")); setResendIn(Number(res.json.resend_after_seconds) || 60); boxes.current[0]?.focus();
   };
   // Resume after a refresh: the server reports where the pending signup stands.
   useEffect(() => {
@@ -158,15 +163,19 @@ export default function HowdiAuthV2({
       .catch(() => { });
   }, [authMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const rules = [[np1.length >= 8, "8 or more characters"], [/[a-z]/i.test(np1) && /\d/.test(np1), "A letter and a number"], [np1 && np1 === np2, "Both passwords match"]];
-  const completeSignup = async () => {
+  // passwordless = "Skip for now": the account is created with NO password (password_enabled = false, hash NULL).
+  // Nothing is generated. Authentication stays OTP/session; a password can be added later from Account > Security.
+  const completeSignup = async (passwordless = false) => {
     if (!name.trim()) { go("signup"); return setNotice("Enter your full name to finish creating your account."); }
-    try {
-      setBusy(true); setNotice("");
-      const data = await post("/api/auth/signup/complete", { signup_token: signupToken, name: name.trim(), password: np1 });
-      try { sessionStorage.removeItem("howdiSignupToken"); } catch { }
-      setSignupMode(false);
-      (onSignupComplete || onSession)?.(data);
-    } catch (err) { fail(err); } finally { setBusy(false); }
+    setNotice("");
+    const body = passwordless
+      ? { signup_token: signupToken, name: name.trim(), passwordless: true }
+      : { signup_token: signupToken, name: name.trim(), password: np1 };
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/complete`, { body }, signal));
+    if (!res.ok) return; // the shared status line shows why, with retry where it is safe
+    try { sessionStorage.removeItem("howdiSignupToken"); } catch { }
+    setSignupMode(false);
+    (onSignupComplete || onSession)?.(res.json);
   };
   const createAccount = (e) => {
     e.preventDefault();
@@ -178,7 +187,8 @@ export default function HowdiAuthV2({
 
   const shown = notice || (stage === "newpass" ? loginMessage : "");
   const Back = ({ to }) => <button type="button" className="hv2-back" aria-label="Back" onClick={() => (to ? go(to) : onClose?.())}><Svg d={I.back} /></button>;
-  const Note = () => shown ? <p className="hv2-note" role="alert">{shown}</p> : null;
+  // One message line for the whole auth journey: the shared lifecycle status when a write fails or is loading, else the local notice.
+  const Note = () => (flowView.state ? <LifecycleStatus state={flowView.state} text={flowView.text} method="POST" variant="inline" onRetry={() => flowLife.retry()} /> : shown ? <p className="hv2-note" role="alert">{shown}</p> : null);
   const Footer = ({ q, a, to }) => <div className="hv2-foot">{q} <button type="button" className="hv2-link" onClick={() => go(to)}>{a}</button></div>;
   const Legal = () => <p className="hv2-legal">By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
 
@@ -211,7 +221,7 @@ export default function HowdiAuthV2({
         <div><label htmlFor="hv2-pw">Password</label>
           <div className="hv2-pw"><input id="hv2-pw" type={showPw ? "text" : "password"} value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Your password" autoComplete="current-password" />
             <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw((v) => !v)}><Svg d={I.eye} /></button></div></div>
-        <div className="hv2-right"><button type="button" className="hv2-link" onClick={() => { setOtpFrom("forgot"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}>Forgot password?</button></div>
+        <div className="hv2-right"><button type="button" className="hv2-link" onClick={() => { setOtpFrom("forgot"); setOtpPhone(isPhone(id) ? onlyDigits(id) : ""); go("otp"); }}>Log in with a code instead</button></div>
         <Note />
         <button type="submit" className="hv2-btn" disabled={busy || loginLoading}>{busy ? "Logging in…" : "Log in"}</button>
       </div>
@@ -224,8 +234,8 @@ export default function HowdiAuthV2({
     <form className="hv2-screen" onSubmit={(e) => { e.preventDefault(); sendCode(); }} noValidate>
       <div className="hv2-row"><Back to="login" /></div>
       <div className="hv2-tile"><Svg d={I.phone} size={28} /></div>
-      <h1 className="hv2-h1">{otpFrom === "forgot" ? "Forgot your password?" : "Log in with a code"}</h1>
-      <p className="hv2-sub">{otpFrom === "forgot" ? "Enter the phone number you signed up with to get a one-time code." : "We'll issue a one-time code for the phone number on your account."}</p>
+      <h1 className="hv2-h1">Log in with a code</h1>
+      <p className="hv2-sub">We'll issue a one-time code for the phone number on your account.</p>
       <div className="hv2-card">
         <div><label htmlFor="hv2-op">Phone number</label>
           <div className="hv2-phone"><span className="cc">+91</span><input id="hv2-op" type="tel" inputMode="numeric" autoComplete="tel-national" value={otpPhone} onChange={(e) => setOtpPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="98765 43210" /></div></div>
@@ -272,13 +282,14 @@ export default function HowdiAuthV2({
     <form className="hv2-screen" onSubmit={createAccount} noValidate>
       <div className="hv2-row"><Back to="signup" /></div>
       <h1 className="hv2-h1">Set your password</h1>
-      <p className="hv2-sub">You'll use it with your phone number, email or @username to log in.</p>
+      <p className="hv2-sub">A password is another secure way to sign in to HOWDI. You can skip this and sign in with a code.</p>
       <div className="hv2-card">
         <div><label htmlFor="hv2-p1">New password</label><input id="hv2-p1" type="password" autoComplete="new-password" value={np1} onChange={(e) => setNp1(e.target.value)} placeholder="At least 8 characters" /></div>
         <ul className="hv2-rules">{rules.map(([ok, t]) => <li key={t} className={ok ? "ok" : ""}><Svg d={ok ? I.check : I.dot} size={18} />{t}</li>)}</ul>
         <div><label htmlFor="hv2-p2">Confirm password</label><input id="hv2-p2" type="password" autoComplete="new-password" value={np2} onChange={(e) => setNp2(e.target.value)} placeholder="Type it again" /></div>
         <Note />
-        <button type="submit" className="hv2-btn" disabled={registering || loginLoading}>{registering || loginLoading ? "Creating your account…" : "Create account"}</button>
+        <button type="submit" className="hv2-btn" disabled={registering || loginLoading || flowLife.phase === "loading"}>{registering || loginLoading || flowLife.phase === "loading" ? "Creating your account…" : "Create account"}</button>
+        <button type="button" className="hv2-link hv2-skip" disabled={flowLife.phase === "loading"} onClick={() => completeSignup(true)}>Skip for now</button>
       </div>
       <div className="hv2-end"><div className="hv2-info"><Svg d={I.shield} size={18} /><span>HOWDI also refuses common passwords and ones that contain your name or number.</span></div></div>
     </form>

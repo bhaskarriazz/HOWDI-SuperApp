@@ -1,6 +1,9 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import HowdiAuthV2 from "./HowdiAuthV2.jsx";
+import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
+import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
+import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
 import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, isKisanRoleSelected, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
@@ -94,36 +97,27 @@ function InterestPicker({ onDone }) {
 
 // Founder board 23 Oct 2026: 05–08 are HowdiAuthV2 (Zen V2); after a new account, 09 handle → 10 area & role → 11 interests
 // (InterestPicker above) → 12 Home. The step is saved per account so an interrupted onboarding resumes where it stopped.
+function kisanAuthHeaders() { try { const t = localStorage.getItem("howdiSessionToken") || ""; return t ? { Authorization: `Bearer ${t}` } : {}; } catch { return {}; } }
+
 function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
   const who = onboardingWho(user);
   const [step, setStep] = React.useState(() => savedOnboardingStep(who) || "handle");
   React.useEffect(() => { saveOnboardingStep(who, step); }, [who, step]);
   // opts.kisan: onboarding ended on the Kisan path, so the app opens Kisan Home instead of the interest step.
   const finish = (list, opts) => { saveOnboardingStep(who, null); onDone && onDone(list, opts); };
-  const [kisanErr, setKisanErr] = React.useState("");
-  const [kisanBusy, setKisanBusy] = React.useState(false);
+  // Kisan location save uses the SHARED lifecycle (one write; never replayed automatically).
+  const kisanLife = useLifecycle({ kind: "write", method: "PUT" });
+  const kisanView = lifecycleView(kisanLife);
+  const kisanStatus = kisanView.state ? <LifecycleStatus state={kisanView.state} text={kisanView.text} method="PUT" variant="inline" onRetry={() => kisanLife.retry()} /> : null;
   // Kisan path: language, then the existing location step. Location is saved as manual text only (no coordinates).
   const finishKisan = async (area) => {
-    if (kisanBusy) return;
-    setKisanBusy(true); setKisanErr("");
-    try {
-      const token = (() => { try { return localStorage.getItem("howdiSessionToken") || ""; } catch { return ""; } })();
-      const r = await fetch(`${apiBase}/api/kisan/profile`, {
-        method: "PUT", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ location_text: area || null }),
-      });
-      if (!r.ok) throw new Error(`save ${r.status}`);
-      setKisanBusy(false);
-      finish(null, { kisan: true });
-    } catch {
-      setKisanBusy(false);
-      setKisanErr("Couldn't save your location. Your choice is kept — try again.");
-    }
+    const res = await kisanLife.run((signal) => jsonWrite(`${apiBase}/api/kisan/profile`, { method: "PUT", headers: kisanAuthHeaders(), body: { location_text: area || null } }, signal));
+    if (res.ok) finish(null, { kisan: true });
   };
   if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("role")} />, document.body);
   if (step === "role") return createPortal(<RoleSelectStep apiBase={apiBase} onBack={() => setStep("handle")} onNext={() => setStep(isKisanRoleSelected() ? "kisan-language" : "area")} />, document.body);
   if (step === "kisan-language") return createPortal(<KisanLanguageStep apiBase={apiBase} onBack={() => setStep("role")} onNext={() => setStep("area")} />, document.body);
-  if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} error={kisanErr} busy={kisanBusy}
+  if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} status={kisanStatus} busy={kisanLife.phase === "loading"}
     onBack={() => setStep(isKisanRoleSelected() ? "kisan-language" : "role")}
     onNext={(v) => (isKisanRoleSelected() ? finishKisan(v?.area) : setStep("interests"))} />, document.body);
   return <InterestPicker onDone={(list) => finish(list)} />;

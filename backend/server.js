@@ -71,6 +71,7 @@
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const kisanProfile = require("./kisan-profile.cjs"); // Kisan persona domain profile (own row only; no authorisation)
+    const passwordAdd = require("./password-add.cjs"); // add a password to a passwordless account (session + code); shared by all accounts
     const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
     {
       const deliveryCheck = otpDelivery.startupCheck(process.env);
@@ -33026,6 +33027,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     if (pathname.startsWith("/api/onboarding/")) {
       if (await onboardingPersonas.handle(req, res, pathname, {
         pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
+      })) return;
+    }
+
+    // Optional password for passwordless accounts (Set password -> Skip for now; later via Account > Security)
+    if (pathname.startsWith("/api/auth/password/")) {
+      if (await passwordAdd.handle(req, res, pathname, {
+        pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
+        sr02, sr04, sr05, otpDelivery, accountStatusAllowsLogin,
       })) return;
     }
 

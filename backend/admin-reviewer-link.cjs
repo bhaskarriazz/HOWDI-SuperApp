@@ -8,11 +8,13 @@
 //     Every recording (and revocation) is kept in append-only history.
 //  2. The staff member proves control of the HOWDI customer account with that SAME phone (code, purpose staff_link). A link can only
 //     be made to the account whose phone equals the manager-verified phone.
-//  3. Independent approval. The proven link stays "pending approval" until another staff member holding staff.grant approves it.
-//     The approver must be neither the staff member nor the manager who verified their identity.
+//  3. Independent approval. The proven link stays "pending approval" until an independently authorised supervisor approves it:
+//     the approver must hold BOTH staff.grant and org.reviewer_identity.approve, and must be neither the staff member nor the manager
+//     who verified their identity. (Verifying an identity never grants approval or any review decision right.)
 //  4. One current link per staff member; one staff member per customer account; a customer account that was ever requested or linked
 //     by a different staff member can never be linked again. No self-unlink, no overwrite: only a different staff.grant holder releases
-//     a link, with a recorded reason. A relink after a release waits a cooling period (default 7 days; HOWDI_REVIEWER_RELINK_COOLING_HOURS).
+//     a link, with a recorded reason. A release also withdraws the current verified identity, so a relink needs a FRESH identity verification
+//     and a fresh independent approval, and only counts seven calendar days after that approval. There is no bypass or override.
 //  5. Conflict identities never forget: the current link, every account ever requested or linked, every account holding any phone ever
 //     manager-verified for this person, and the account holding the staff e-mail. (Kept permanently, subject to the approved
 //     retention policy for audit_trails / organisation_records once legal review sets one.)
@@ -32,14 +34,10 @@
 const PURPOSE = "staff_link";
 const RELEASE_REASONS = ["account_lost", "account_closed", "linked_in_error", "staff_offboarding", "security_concern"];
 const VERIFY_METHODS = ["in_person", "document_check", "hr_record"];
-const DEFAULT_COOLING_HOURS = 168; // 7 days (founder direction)
+const RELINK_COOLING_DAYS = 7; // seven calendar days after release-and-relink approval (founder decision); fixed, no override
 
-function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit, authz, env = process.env }) {
-  const coolingHours = () => {
-    const raw = env.HOWDI_REVIEWER_RELINK_COOLING_HOURS;
-    if (raw === undefined || raw === null || String(raw).trim() === "") return DEFAULT_COOLING_HOURS;
-    const n = Number(raw); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_COOLING_HOURS;
-  };
+function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit, authz }) {
+
   async function ensureSchema() {
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff_customer_links (
       staff_id BIGINT PRIMARY KEY REFERENCES howdi_staff(id), user_id BIGINT NOT NULL UNIQUE,
@@ -111,7 +109,8 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
     return { status, userIds };
   }
 
-  async function holdsGrant(session) { try { return authz ? (await authz.can(session, "staff.grant")).allowed === true : false; } catch { return false; } }
+  async function holds(session, action) { try { return authz ? (await authz.can(session, action)).allowed === true : false; } catch { return false; } }
+  const holdsGrant = (session) => holds(session, "staff.grant");
 
   async function handle(req, res, pathname, session) {
     if (!pathname.startsWith("/api/admin/reviewer/")) return false;
@@ -137,7 +136,7 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
         link: r.user_id ? { status: r.link_status, handle: await handleOf(r.user_id), requested_at: new Date(r.requested_at).toISOString(), approved_by: r.approved_by,
           approved_at: r.approved_at ? new Date(r.approved_at).toISOString() : null, effective_at: new Date(r.effective_at).toISOString() } : null,
         releases: r.releases });
-      return send(200, { status: "success", staff: out, cooling_hours: coolingHours(), methods: VERIFY_METHODS, reasons: RELEASE_REASONS });
+      return send(200, { status: "success", staff: out, cooling_days: RELINK_COOLING_DAYS, can_approve: await holds(session, "org.reviewer_identity.approve"), methods: VERIFY_METHODS, reasons: RELEASE_REASONS });
     }
     if (mgr) {
       if (req.method !== "POST") return send(405, { status: "error", message: "Not allowed." });
@@ -173,22 +172,25 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
       if (act === "approve" || act === "reject") {
         if (!link || link.status !== "pending_approval") return send(404, { status: "error", code: "NO_PENDING_LINK", message: "There is no link waiting for approval." });
         if (act === "approve") {
-          const idv = (await pool.query(`SELECT phone, verified_by FROM howdi_staff_verified_identities WHERE staff_id = $1`, [target.id])).rows[0];
+          if (!(await holds(session, "org.reviewer_identity.approve"))) { await audit(req, session, "REVIEWER_LINK_APPROVE_DENIED", { reason: "no_approval_permission" }); return send(403, { status: "error", code: "FORBIDDEN", message: "Approving reviewer identity links needs the reviewer-identity approval permission." }); }
+          const idv = (await pool.query(`SELECT phone, verified_by, verified_at FROM howdi_staff_verified_identities WHERE staff_id = $1`, [target.id])).rows[0];
           if (!idv) return send(409, { status: "error", code: "IDENTITY_NOT_VERIFIED", message: "This person's identity has not been verified by a manager." });
           if (Number(idv.verified_by) === sid) { await audit(req, session, "REVIEWER_LINK_APPROVE_DENIED", { reason: "verifier" }); return send(409, { status: "error", code: "NOT_INDEPENDENT", message: "You verified this person's identity; a different staff member must approve the link." }); }
           const u = (await pool.query(`SELECT phone, is_active FROM users WHERE id = $1`, [link.user_id])).rows[0];
           if (!u || !u.is_active || u.phone !== idv.phone) return send(409, { status: "error", code: "IDENTITY_MISMATCH", message: "The linked account's phone no longer matches the verified identity." });
-          const hadRelease = (await pool.query(`SELECT 1 FROM howdi_staff_customer_link_events WHERE staff_id = $1 AND event = 'released' LIMIT 1`, [target.id])).rows[0];
-          const cool = hadRelease ? coolingHours() : 0;
+          const lastRelease = (await pool.query(`SELECT max(at) AS at FROM howdi_staff_customer_link_events WHERE staff_id = $1 AND event = 'released'`, [target.id])).rows[0].at;
+          // A relink needs an identity verification made after the release (fresh), never the one from before it.
+          if (lastRelease && !(new Date(idv.verified_at) > new Date(lastRelease))) return send(409, { status: "error", code: "FRESH_VERIFICATION_REQUIRED", message: "After a release, a manager must verify this person's identity again before the link can be approved." });
+          const cool = lastRelease ? RELINK_COOLING_DAYS : 0;
           const c = await pool.connect();
           try {
             await c.query("BEGIN");
-            await c.query(`UPDATE howdi_staff_customer_links SET status = 'active', approved_by = $2, approved_at = NOW(), effective_at = NOW() + make_interval(hours => $3::int) WHERE staff_id = $1 AND status = 'pending_approval'`, [target.id, sid, cool]);
+            await c.query(`UPDATE howdi_staff_customer_links SET status = 'active', approved_by = $2, approved_at = NOW(), effective_at = NOW() + make_interval(days => $3::int) WHERE staff_id = $1 AND status = 'pending_approval'`, [target.id, sid, cool]);
             await c.query(`INSERT INTO howdi_staff_customer_link_events (staff_id, user_id, event, by_staff_id) VALUES ($1, $2, 'approved', $3)`, [target.id, link.user_id, sid]);
             await c.query("COMMIT");
           } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-          await audit(req, session, "REVIEWER_LINK_APPROVED", { target_staff: code, cooling_hours: cool });
-          return send(200, { status: "success", approved: true, cooling_hours: cool });
+          await audit(req, session, "REVIEWER_LINK_APPROVED", { target_staff: code, cooling_days: cool });
+          return send(200, { status: "success", approved: true, cooling_days: cool });
         }
         const reason = String(body.reason || "");
         if (!RELEASE_REASONS.includes(reason)) return send(400, { status: "error", code: "REASON_REQUIRED", message: `Choose a reason: ${RELEASE_REASONS.join(", ")}.` });
@@ -211,6 +213,8 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
         await c.query("BEGIN");
         await c.query(`DELETE FROM howdi_staff_customer_links WHERE staff_id = $1`, [target.id]);
         await c.query(`INSERT INTO howdi_staff_customer_link_events (staff_id, user_id, event, by_staff_id, reason) VALUES ($1, $2, 'released', $3, $4)`, [target.id, link.user_id, sid, reason]);
+        // The verified identity is withdrawn with the link (its history stays): a relink starts from a fresh verification.
+        await c.query(`DELETE FROM howdi_staff_verified_identities WHERE staff_id = $1`, [target.id]);
         await c.query("COMMIT");
       } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
       await audit(req, session, "REVIEWER_LINK_RELEASED", { target_staff: code, reason });
@@ -226,8 +230,8 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
       return send(200, { status: "success", identity_verified: !!idv, verified_phone: idv ? mask(idv.phone) : null,
         linked: !!link, link_status: link ? link.status : null, handle: link ? await handleOf(link.user_id) : null,
         verified_at: link ? new Date(link.verified_at).toISOString() : null, effective_at: link ? new Date(link.effective_at).toISOString() : null,
-        state: idn ? idn.status : "unavailable", effective: !!(idn && idn.status === "verified"), cooling_hours: coolingHours(),
-        change_policy: "Links are approved and released only by another staff member with staff.grant; every link stays on record." });
+        state: idn ? idn.status : "unavailable", effective: !!(idn && idn.status === "verified"), cooling_days: RELINK_COOLING_DAYS,
+        change_policy: "Links are approved only by an independently authorised supervisor and released only by another staff member with staff.grant; every link stays on record." });
     }
     if (req.method === "DELETE" && pathname === "/api/admin/reviewer/link") {
       await audit(req, session, "REVIEWER_LINK_RELEASE_DENIED", { reason: "self" });
@@ -288,6 +292,6 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
     }
     return send(404, { status: "error", message: "Not found." });
   }
-  return { ensureSchema, handle, reviewerIdentity, PURPOSE, RELEASE_REASONS, VERIFY_METHODS, DEFAULT_COOLING_HOURS };
+  return { ensureSchema, handle, reviewerIdentity, PURPOSE, RELEASE_REASONS, VERIFY_METHODS, RELINK_COOLING_DAYS };
 }
-module.exports = { createReviewerLink, PURPOSE, RELEASE_REASONS, VERIFY_METHODS, DEFAULT_COOLING_HOURS };
+module.exports = { createReviewerLink, PURPOSE, RELEASE_REASONS, VERIFY_METHODS, RELINK_COOLING_DAYS };

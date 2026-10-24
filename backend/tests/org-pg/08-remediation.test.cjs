@@ -63,7 +63,7 @@ test('K3 a non-store organisation cannot be moved into approval or any later sta
   await move('rejected', 'under_verification', 'k3-reject-0000000001');
   // Through the real Admin API route as well.
   const code2 = await insertDirect('college', 'Legacy College Row (example)', 'ORG-CKQAAA');
-  const post = (body, key) => h.call('POST', `/api/admin/v1/org/tenants/${code2}/transitions`, { headers: { ...L.asAdmin(['org_supervisor'], 'test.sup'), 'idempotency-key': key }, body: body && body.to === 'approved' && !('declaration' in body) ? { ...body, declaration: L.DECL } : body });
+  const post = (body, key) => h.call('POST', `/api/admin/v1/org/tenants/${code2}/transitions`, { headers: { ...L.asAdmin(['org_supervisor'], 'test.sup'), 'idempotency-key': key }, body: body && L.NEEDS_DECL(body.to) && !('declaration' in body) ? { ...body, declaration: L.DECL } : body });
   assert.equal((await post({ to: 'under_verification', reason_code: 'review_started', expected_status: 'applied' }, 'k3-http-start-000001')).status, 200);
   const r = await post({ to: 'approved', reason_code: 'documents_verified', expected_status: 'under_verification' }, 'k3-http-approve-00001');
   assert.equal(r.status, 422); assert.equal(r.json.code, 'KIND_NOT_AVAILABLE');

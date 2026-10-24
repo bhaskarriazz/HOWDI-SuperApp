@@ -110,6 +110,8 @@ function publicReasonCode(detail) {
 }
 
 // The declaration a reviewer confirms before every approval (versioned; the text is shown in the admin screen).
+// Required for every substantive review decision (founder decision 24 Oct 2026): approve, reject, request corrections.
+const DECLARED_DECISIONS = new Set(['approved', 'rejected', 'correction_requested']);
 const COI_DECLARATION = { version: 'coi-2026-10', text: 'I have no personal, family, financial or employment relationship with this organisation, its applicant or its representative, and I am not acting for anyone who does.' };
 
 function createOrgAdminApiV1(deps) {
@@ -243,7 +245,7 @@ function createOrgAdminApiV1(deps) {
         ok(res, {
           tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
             created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
-          declaration: COI_DECLARATION,
+          declaration: { ...COI_DECLARATION, required_for: [...DECLARED_DECISIONS] },
           viewer: { roles: admin.roles, independent: out.viewer.independent, conflict_code: out.viewer.reason || null, message: out.viewer.reason ? INDEPENDENCE_TEXT[out.viewer.reason] : null },
           // Only decisions this caller may actually make right now: role AND independence. Nothing is offered otherwise.
           actions: out.viewer.independent ? (TRANSITIONS[out.t.status] || []).filter((to) => canTransition(admin.roles, to)).map((to) => ({ to, reason_codes: REASON_CODES[to] || [] })) : [],
@@ -272,17 +274,17 @@ function createOrgAdminApiV1(deps) {
         if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
         const body = await readJson(req);
         let blocked = null;
-        // Every approval carries the reviewer's conflict-of-interest declaration, recorded in the same transaction as the decision.
+        // Every substantive decision carries the reviewer's conflict-of-interest declaration, recorded in the same transaction as the decision.
         const d = body.declaration;
         // (Callers whose role cannot approve at all get the role refusal from the transition itself.)
-        if (body.to === 'approved' && canTransition(admin.roles, 'approved') && !(d && typeof d === 'object' && d.no_conflict === true && d.version === COI_DECLARATION.version)) {
-          throw new OrgError(400, 'COI_DECLARATION_REQUIRED', `Confirm the conflict-of-interest declaration (${COI_DECLARATION.version}) to approve.`);
+        if (DECLARED_DECISIONS.has(body.to) && canTransition(admin.roles, body.to) && !(d && typeof d === 'object' && d.no_conflict === true && d.version === COI_DECLARATION.version)) {
+          throw new OrgError(400, 'COI_DECLARATION_REQUIRED', `Confirm the conflict-of-interest declaration (${COI_DECLARATION.version}) before this decision.`);
         }
         const guard = async (q, t) => {
           const ind = await independenceOf(q, admin, t.id);
           if (!ind.independent) { blocked = { tenantId: t.id, code: t.public_code, reason: ind.reason }; throw new OrgError(409, ind.reason, INDEPENDENCE_TEXT[ind.reason]); }
         };
-        const onApply = body.to === 'approved' ? (q, t) => appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'review.declared', subjectType: 'tenant', subjectRef: t.public_code, detail: { version: COI_DECLARATION.version, to: 'approved' } }) : null;
+        const onApply = DECLARED_DECISIONS.has(body.to) ? (q, t) => appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'review.declared', subjectType: 'tenant', subjectRef: t.public_code, detail: { version: COI_DECLARATION.version, to: body.to } }) : null;
         let result;
         try {
           result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks, guard, onApply });
@@ -370,4 +372,4 @@ function createOrgAdminApiV1(deps) {
   return { handle };
 }
 
-module.exports = { COI_DECLARATION, createOrgAdminApiV1, devAdminRoles, parseDevIdentities, auditDetailFor, publicReasonCode, AUDIT_DETAIL_ALLOWLIST, CONTRACT, ROLES };
+module.exports = { COI_DECLARATION, DECLARED_DECISIONS, createOrgAdminApiV1, devAdminRoles, parseDevIdentities, auditDetailFor, publicReasonCode, AUDIT_DETAIL_ALLOWLIST, CONTRACT, ROLES };

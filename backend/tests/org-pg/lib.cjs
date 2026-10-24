@@ -194,8 +194,9 @@ const RC = (to) => T.REASON_CODES[to][0]; // first listed reason code for a targ
 
 // The reviewer's conflict-of-interest declaration every approval must carry (org-admin-api-v1 COI_DECLARATION).
 const DECL = { no_conflict: true, version: 'coi-2026-10' };
+const NEEDS_DECL = (to) => ['approved', 'rejected', 'correction_requested'].includes(to); // org-admin-api-v1 DECLARED_DECISIONS
 module.exports = {
-  RC, DECL,
+  RC, DECL, NEEDS_DECL,
   APP_URL, MIGRATOR_URL, SUPER_URL, U, HANDLES, resolveHandles, migrateCmd, SLICE0_DIR, SLICE0_LAST, withMigrator, resetSchema, freshMigrated,
   appPool, seed, startHarness, asMember, asAdmin, findLeaks, T,
 };

@@ -17,7 +17,7 @@ const SUP = L.asAdmin(['org_supervisor'], 'test.supervisor');
 let k = 0;
 const move = (code, to, from) => h.call('POST', `/api/admin/v1/org/tenants/${code}/transitions`, {
   headers: { ...SUP, 'idempotency-key': `reg-key-${String(++k).padStart(4, '0')}-xxxxxxxxxxxx` },
-  body: { to, reason_code: L.RC(to), expected_status: from, ...(to === 'approved' ? { declaration: L.DECL } : {}) } });
+  body: { to, reason_code: L.RC(to), expected_status: from, ...(L.NEEDS_DECL(to) ? { declaration: L.DECL } : {}) } });
 const good = { kind: 'store', name: 'Meena Provisions (example)', position_title: 'Proprietor', authority_declared: true };
 
 test('R1 apply: sign-in required, declaration and position required, applicant comes from the session only', async () => {

@@ -10,7 +10,7 @@ const REASON = { account_lost: "Account lost", account_closed: "Account closed",
 const dt = (t) => (t ? new Date(t).toLocaleString() : "—");
 const LINK = { pending_approval: ["hold", "Waiting for approval"], active: ["ok", "Active"] };
 
-function Row({ s, methods, reasons, onDone }) {
+function Row({ s, methods, reasons, canApprove, onDone }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ phone: "", legal_name: "", method: methods[0] });
   const [reason, setReason] = useState(reasons[0]);
@@ -38,7 +38,8 @@ function Row({ s, methods, reasons, onDone }) {
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <button className="btn sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>{s.identity ? "Update verified identity" : "Verify identity"}</button>
           {s.link && s.link.status === "pending_approval" && <>
-            <button className="btn sm primary" disabled={busy} onClick={() => run(`/api/admin/reviewer/links/${s.staff_code}/approve`, {}, "Link approved.")}>Approve link</button>
+            {canApprove ? <button className="btn sm primary" disabled={busy} onClick={() => run(`/api/admin/reviewer/links/${s.staff_code}/approve`, {}, "Link approved.")}>Approve link</button>
+              : <span className="hint">Approval needs the reviewer-identity approval permission.</span>}
             <select className="input" aria-label={`Reason for ${s.name}`} style={{ width: "auto", height: 36 }} value={reason} onChange={(e) => setReason(e.target.value)}>{reasons.map((r) => <option key={r} value={r}>{REASON[r] || r}</option>)}</select>
             <button className="btn sm danger orgrev-danger" disabled={busy} onClick={() => run(`/api/admin/reviewer/links/${s.staff_code}/reject`, { reason }, "Link rejected.")}>Reject link</button>
           </>}
@@ -78,16 +79,16 @@ export default function ReviewerIdentities() {
   return (
     <>
       {head}
-      <div className="notebox" style={{ marginBottom: 14 }}><IconLock width="15" height="15" /><span>A reviewer can decide Organisation applications only after a manager verifies their identity, they prove their HOWDI account with that phone, and a different staff member approves the link. Relinks wait {Math.round((st.data.cooling_hours || 0) / 24)} days. Every step is kept on record.</span></div>
+      <div className="notebox" style={{ marginBottom: 14 }}><IconLock width="15" height="15" /><span>A reviewer can decide Organisation applications only after a manager verifies their identity, they prove their HOWDI account with that phone, and an independently authorised supervisor approves the link (never the person or their identity verifier). A relink after a release needs a fresh identity verification and a new approval, and counts only after {st.data.cooling_days} calendar days. Every step is kept on record.</span></div>
       <div className="sectionlbl" role="heading" aria-level="2">WAITING FOR APPROVAL ({pending.length})</div>
       <div className="stack" style={{ gap: 10, marginBottom: 18 }} data-testid="pending-links">
-        {pending.length ? pending.map((s) => <Row key={s.staff_code} s={s} methods={st.data.methods} reasons={st.data.reasons} onDone={st.reload} />) : <EmptyState what="links waiting for approval" hint="New links appear here after the reviewer proves their account." />}
+        {pending.length ? pending.map((s) => <Row key={s.staff_code} s={s} methods={st.data.methods} reasons={st.data.reasons} canApprove={!!st.data.can_approve} onDone={st.reload} />) : <EmptyState what="links waiting for approval" hint="New links appear here after the reviewer proves their account." />}
       </div>
       <div className="sectionlbl" role="heading" aria-level="2">ALL ACTIVE STAFF</div>
       <label className="sr-only" htmlFor="rid-search">Find a staff member by name or staff code</label>
       <input id="rid-search" className="input" style={{ marginBottom: 10, maxWidth: 420 }} placeholder="Find by name or staff code" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
       <p className="hint" role="status" style={{ margin: "0 0 10px" }}>{needle ? `${rest.length} match${rest.length === 1 ? "" : "es"}` : `Showing ${shown.length} of ${rest.length}`}</p>
-      <div className="stack" style={{ gap: 10 }}>{shown.map((s) => <Row key={s.staff_code} s={s} methods={st.data.methods} reasons={st.data.reasons} onDone={st.reload} />)}</div>
+      <div className="stack" style={{ gap: 10 }}>{shown.map((s) => <Row key={s.staff_code} s={s} methods={st.data.methods} reasons={st.data.reasons} canApprove={!!st.data.can_approve} onDone={st.reload} />)}</div>
       {!needle && !more && rest.length > shown.length && <button className="btn" style={{ marginTop: 12 }} onClick={() => setMore(true)}>Show all {rest.length}</button>}
     </>
   );

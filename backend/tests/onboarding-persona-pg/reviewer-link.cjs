@@ -32,9 +32,9 @@ async function signup(phone, name, email) {
 const audits = [];
 let body = {};
 const granted = new Set(); // staff ids holding staff.grant in this test
-const env = {}; // HOWDI_REVIEWER_RELINK_COOLING_HOURS unset -> the 7-day default
-const authz = { can: async (s, a) => ({ allowed: a === 'staff.grant' && granted.has(Number(s.staff_id)) }) };
-const mod = createReviewerLink({ pool, sendJSON: (res, code, b) => { res.code = code; res.body = b; }, getBody: async () => body, sr04, otpDelivery, authz, env, audit: async (_req, _s, action) => { audits.push(action); } });
+const approvers = new Set(); // staff ids holding org.reviewer_identity.approve
+const authz = { can: async (s, a) => ({ allowed: (a === 'staff.grant' && granted.has(Number(s.staff_id))) || (a === 'org.reviewer_identity.approve' && approvers.has(Number(s.staff_id))) }) };
+const mod = createReviewerLink({ pool, sendJSON: (res, code, b) => { res.code = code; res.body = b; }, getBody: async () => body, sr04, otpDelivery, authz, audit: async (_req, _s, action) => { audits.push(action); } });
 const hit = async (session, method, p, b = {}) => { body = b; const res = {}; await mod.handle({ method, headers: {} }, res, p, session); return res; };
 async function staff(email) {
   const code = 'HS-' + Math.random().toString(36).slice(2, 10).toUpperCase();
@@ -50,7 +50,9 @@ const state = async (s) => (await mod.reviewerIdentity(s)).status;
   const emailA = `reviewer.${tag}@example.test`;
   const A = await staff(emailA); const B = await staff(`b.${tag}@example.test`); const N = await staff(`n.${tag}@example.test`);
   const C = await staff(`mgr.c.${tag}@example.test`); const D = await staff(`mgr.d.${tag}@example.test`);
-  granted.add(C.staff_id); granted.add(D.staff_id); granted.add(A.staff_id);
+  const E = await staff(`mgr.e.${tag}@example.test`); // staff.grant only, no approval permission
+  granted.add(C.staff_id); granted.add(D.staff_id); granted.add(A.staff_id); granted.add(E.staff_id);
+  approvers.add(C.staff_id); approvers.add(D.staff_id); approvers.add(A.staff_id); // C and A also hold approval: proves the verifier and self rules, not the permission
   const pA = rnd('61'); const custA = await signup(pA, 'Reviewer Own Account', null);
   const mailId = await signup(rnd('62'), 'Same Email Person', emailA);
 
@@ -75,11 +77,13 @@ const state = async (s) => (await mod.reviewerIdentity(s)).status;
   const byVerifier = await hit(C, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`);
   ok('M10 the manager who verified the identity cannot also approve the link', byVerifier.code === 409 && byVerifier.body.code === 'NOT_INDEPENDENT');
   ok('M11 staff without staff.grant cannot approve (403)', (await hit(N, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`)).code === 403);
+  const noPerm = await hit(E, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`);
+  ok('M11b staff.grant alone is not enough: approval needs the reviewer-identity approval permission too (403)', noPerm.code === 403 && (await state(A)) === 'pending_approval');
   const ap = await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`);
-  ok('M12 an independent staff member approves; a first link is effective at once', ap.code === 200 && ap.body.cooling_hours === 0 && (await state(A)) === 'verified');
+  ok('M12 an independent staff member approves; a first link is effective at once', ap.code === 200 && ap.body.cooling_days === 0 && (await state(A)) === 'verified');
   const list = await hit(D, 'GET', '/api/admin/reviewer/links');
   const rowA = list.body.staff.find((x) => x.staff_code === A.staff_code);
-  ok('M13 managers see identity and link state; phone numbers are masked', list.code === 200 && rowA.identity && /^••••••\d{4}$/.test(rowA.identity.phone) && rowA.link.status === 'active' && rowA.link.approved_by === D.staff_code && list.body.cooling_hours === 168);
+  ok('M13 managers see identity and link state; phone numbers are masked', list.code === 200 && rowA.identity && /^••••••\d{4}$/.test(rowA.identity.phone) && rowA.link.status === 'active' && rowA.link.approved_by === D.staff_code && list.body.cooling_days === 7 && list.body.can_approve === true);
   ok('M14 the link list is for staff.grant holders only (403)', (await hit(N, 'GET', '/api/admin/reviewer/links')).code === 403);
   // --- 4. no self-change, fail closed on mismatch
   ok('M15 a reviewer cannot unlink themself, or start a second link', (await hit(A, 'DELETE', '/api/admin/reviewer/link')).code === 409 && (await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: pA })).code === 409);
@@ -92,6 +96,10 @@ const state = async (s) => (await mod.reviewerIdentity(s)).status;
   // --- 5. release, history, relink with cooling
   ok('M19 a release needs a recorded reason', (await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'x' })).code === 400);
   ok('M20 another authorised staff member releases the link', (await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/release`, { reason: 'account_lost' })).code === 200 && (await state(A)) === 'unverified');
+  const idGone = !(await pool.query(`SELECT 1 FROM howdi_staff_verified_identities WHERE staff_id = $1`, [A.staff_id])).rows[0];
+  const idHist = (await pool.query(`SELECT count(*)::int n FROM howdi_staff_identity_events WHERE staff_id = $1`, [A.staff_id])).rows[0].n;
+  const reReq = await hit(A, 'POST', '/api/admin/reviewer/link/request', { phone: pA });
+  ok('M20b a release withdraws the verified identity (history kept): relinking needs a fresh verification', idGone && idHist >= 3 && reReq.code === 409 && reReq.body.code === 'IDENTITY_NOT_VERIFIED');
   let imm = 0;
   for (const q of [`UPDATE howdi_staff_customer_link_events SET reason = 'x' WHERE staff_id = ${A.staff_id}`, `DELETE FROM howdi_staff_customer_link_events WHERE staff_id = ${A.staff_id}`,
     `UPDATE howdi_staff_identity_events SET legal_name = 'x' WHERE staff_id = ${A.staff_id}`, `DELETE FROM howdi_staff_identity_events WHERE staff_id = ${A.staff_id}`]) { try { await pool.query(q); } catch { imm++; } }
@@ -106,7 +114,7 @@ const state = async (s) => (await mod.reviewerIdentity(s)).status;
   await hit(A, 'POST', '/api/admin/reviewer/link/verify', { code: c2 });
   const ap2 = await hit(D, 'POST', `/api/admin/reviewer/links/${A.staff_code}/approve`);
   const eff = (await pool.query(`SELECT effective_at - approved_at AS d FROM howdi_staff_customer_links WHERE staff_id = $1`, [A.staff_id])).rows[0].d;
-  ok('M23 a relink after release waits the 7-day default cooling period', ap2.code === 200 && ap2.body.cooling_hours === 168 && (await state(A)) === 'cooling' && eff.days === 7, JSON.stringify(eff));
+  ok('M23 a relink (fresh verification + fresh independent approval) counts only after seven calendar days; no override exists', ap2.code === 200 && ap2.body.cooling_days === 7 && (await state(A)) === 'cooling' && eff.days === 7, JSON.stringify(eff));
   const idsNow = (await mod.reviewerIdentity(A)).userIds;
   ok('M24 identities = current, every past account, every verified phone, the staff e-mail account', [custA, cust2, custX, mailId].map(String).every((x) => idsNow.includes(x)));
   const rejTarget = await staff(`r.${tag}@example.test`); const pR = rnd('66'); await signup(pR, 'Rejected Link', null); await verifyId(C, rejTarget, pR);

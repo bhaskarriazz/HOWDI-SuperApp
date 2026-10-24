@@ -119,7 +119,9 @@ function serve(port) {
   const NOP = await staff('NoPermission', []);
   const UNL = await staff('Unlinked', ['verification.review']);
   const COI = await staff('Conflicted', ['verification.review', 'org.admin']);
-  MGR = await staff('Manager', ['staff.grant']); APR = await staff('LinkApprover', ['staff.grant']);
+  // MGR holds the approval permission too, so the verifier rule (not the permission) is what stops it approving its own verifications.
+  MGR = await staff('Manager', ['staff.grant', 'org.reviewer_identity.approve']); APR = await staff('LinkApprover', ['staff.grant', 'org.reviewer_identity.approve']);
+  const GRO = await staff('GrantOnly', ['staff.grant']);
   // identity verified by MGR, account proven by the staff member, link approved by APR (AUD's approval is done in the browser below)
   await link(REV, revOwn); await link(SUP, supOwn); await link(AUD, audOwn, { approve: false }); await link(COI, applicant); // COI's own HOWDI account IS the applicant
   ok('setup: eight staff with real password + TOTP sessions; identities verified, links proven and independently approved through the real API', true);
@@ -127,6 +129,10 @@ function serve(port) {
   ok('S0a nobody approves their own link (refused by the route policy or the module)', selfApprove.status === 403 || selfApprove.status === 409, String(selfApprove.status));
   const verifierApprove = await api('POST', `/api/admin/reviewer/links/${AUD.code}/approve`, { staff: MGR.tok, body: {} });
   ok('S0b the manager who verified the identity cannot approve the link (409 NOT_INDEPENDENT)', verifierApprove.status === 409 && verifierApprove.json.code === 'NOT_INDEPENDENT');
+  const grantOnly = await api('POST', `/api/admin/reviewer/links/${AUD.code}/approve`, { staff: GRO.tok, body: {} });
+  ok('S0c staff.grant alone cannot approve a link; the reviewer-identity approval permission is also required (403)', grantOnly.status === 403);
+  const corrNoDecl = await api('POST', `/api/admin/v1/org/tenants/${ORG2}/transitions`, { staff: SUP.tok, headers: { 'idempotency-key': 'e2e-' + crypto.randomBytes(12).toString('hex') }, body: { to: 'rejected', reason_code: 'documents_invalid', expected_status: 'applied' } });
+  ok('S0d a rejection without the declaration is refused (400)', corrNoDecl.status === 400 && corrNoDecl.json.code === 'COI_DECLARATION_REQUIRED');
 
   // ---------- server-side checks with the real staff sessions ----------
   const T = (who, p, init = {}) => api(init.method || 'GET', '/api/admin/v1/org' + p, { staff: who.tok, ...init });
@@ -236,6 +242,11 @@ function serve(port) {
     await pg.selectOption('select[aria-label="Reason for Request corrections"]', 'documents_unreadable');
     await capture(pg, '05-request-changes', 'Request changes with a controlled reason (reviewer)');
     await axe(pg, 'request changes with Reject visible (light)');
+    const blockedBtn = await pg.getAttribute('button:has-text("Request corrections")', 'aria-disabled');
+    await pg.click('button:has-text("Request corrections")', { force: true }); await sleep(500);
+    const still = (await api('GET', `/api/admin/v1/org/tenants/${ORG1}`, { staff: SUP.tok })).json.tenant.status;
+    ok('B6b request corrections stays blocked (aria-disabled, reason shown) until the declaration is confirmed; nothing is sent', blockedBtn === 'true' && still === 'under_verification' && /Confirm the conflict-of-interest declaration first/.test(await text(pg)), still);
+    await pg.check('[aria-label="I confirm the conflict-of-interest declaration"]');
     await pg.click('button:has-text("Request corrections")'); await acted(pg);
     ok('B7 correction request recorded and shown in decision history', /Changes requested/.test(await text(pg)) && /Documents unreadable/.test(await text(pg)));
     await pg.goto(`${APP}/#/orgs?status=correction_requested&code=${ORG1}`); await pg.waitForSelector('[data-testid=awaiting-applicant]');
@@ -328,6 +339,7 @@ function serve(port) {
     await pg.waitForSelector('[data-testid=org-detail]'); await sleep(500);
     await pg.click('button:has-text("Start review")'); await acted(pg);
     await pg.selectOption('select[aria-label="Reason for Reject"]', 'documents_invalid');
+    await pg.check('[aria-label="I confirm the conflict-of-interest declaration"]');
     await pg.click('button:has-text("Reject")'); await acted(pg);
     const t = await text(pg);
     ok('B16 reviewer rejects with a controlled reason; history and lifecycle fallback shown to a non-auditor reviewer', /Rejected/.test(t) && /Documents not acceptable/.test(t) && (await pg.$('[data-testid=history-fallback]')) !== null);

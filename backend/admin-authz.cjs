@@ -29,6 +29,9 @@ const CATALOG = {
   "vendors.review": { risk: "sensitive" }, "works.read": { risk: "standard" }, "works.manage": { risk: "sensitive" }, "learn.read": { risk: "standard" }, "learn.manage": { risk: "sensitive" },
   "rides.read": { risk: "standard" }, "rides.manage": { risk: "sensitive" }, "roles.review": { risk: "standard" }, "verification.review": { risk: "sensitive" },
   "platform.config.read": { risk: "standard" }, "platform.config.write": { risk: "sensitive" }, "org.admin": { risk: "sensitive" },
+  // Approving a reviewer's staff-to-HOWDI identity link (Organisation review independence). Held only by independently authorised
+  // supervisors; the module also requires staff.grant and that the approver is neither the person linked nor their identity verifier.
+  "org.reviewer_identity.approve": { risk: "sensitive", global_only: true },
   "boost.read": { risk: "standard" }, "boost.review": { risk: "sensitive" }, "boost.manage": { risk: "sensitive" },
   "subscriptions.read": { risk: "standard" }, "subscriptions.change.initiate": { risk: "sensitive", checker: "subscriptions.change.approve" }, "subscriptions.change.approve": { risk: "sensitive" },
   "safety.read": { risk: "standard" }, "safety.manage": { risk: "sensitive" },

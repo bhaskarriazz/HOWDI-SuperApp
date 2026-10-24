@@ -114,7 +114,7 @@ test('RP5 the contract endpoint advertises 1.1 (reason_code)', async () => {
 
 test('RP6 contract 1.1 (D1): a successful transition keeps status "success" and reports the lifecycle state as tenant_status, including on replay', async () => {
   const fresh = await L.T.createTenantApplication(db, { userId: L.U.applicant, kind: 'store', displayName: 'Envelope Store (example)' });
-  const post = (body, key) => h.call('POST', `/api/admin/v1/org/tenants/${fresh.code}/transitions`, { headers: { ...L.asAdmin(['org_supervisor'], 'test.sup'), 'idempotency-key': key }, body: body && body.to === 'approved' && !('declaration' in body) ? { ...body, declaration: L.DECL } : body });
+  const post = (body, key) => h.call('POST', `/api/admin/v1/org/tenants/${fresh.code}/transitions`, { headers: { ...L.asAdmin(['org_supervisor'], 'test.sup'), 'idempotency-key': key }, body: body && L.NEEDS_DECL(body.to) && !('declaration' in body) ? { ...body, declaration: L.DECL } : body });
   const first = await post({ to: 'under_verification', reason_code: 'review_started', expected_status: 'applied' }, 'rp6-envelope-0000001');
   assert.equal(first.status, 200);
   assert.deepEqual(Object.keys(first.json).sort(), ['audit_seq', 'code', 'replayed', 'status', 'tenant_status']);

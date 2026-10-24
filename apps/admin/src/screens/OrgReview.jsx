@@ -112,12 +112,15 @@ function Detail({ code, onDecided }) {
   const allChecked = CHECKS.every(([k]) => checks[k]);
   const doneCount = CHECKS.filter(([k]) => checks[k]).length;
   const decl = st.data.declaration;
-  const approveReady = allChecked && declared;
+  const needsDecl = (to) => !!(decl && (decl.required_for || ["approved"]).includes(to));
+  // Why a decision is blocked right now (null when it may be sent). The server enforces the same rules.
+  const blockedWhy = (to) => (to === "approved" && !allChecked ? (needsDecl(to) && !declared ? "Complete all four checks and confirm the declaration to approve." : "Complete all four checks to approve.")
+    : needsDecl(to) && !declared ? "Confirm the conflict-of-interest declaration first." : null);
   const decide = async (a) => {
     const reason = reasons[a.to] || a.reason_codes[0];
-    if (a.to === "approved" && !approveReady) { setMsg({ bad: true, t: "Complete all four checks and confirm the declaration before approving." }); return; }
+    if (blockedWhy(a.to)) { setMsg({ bad: true, t: blockedWhy(a.to) }); return; }
     setBusy(true); setMsg(null);
-    const r = await call(`/api/admin/v1/org/tenants/${code}/transitions`, { method: "POST", headers: { "idempotency-key": idemKey() }, body: { to: a.to, reason_code: reason, expected_status: tenant.status, ...(a.to === "approved" ? { checks, declaration: { no_conflict: true, version: decl && decl.version } } : {}) } });
+    const r = await call(`/api/admin/v1/org/tenants/${code}/transitions`, { method: "POST", headers: { "idempotency-key": idemKey() }, body: { to: a.to, reason_code: reason, expected_status: tenant.status, ...(a.to === "approved" ? { checks } : {}), ...(needsDecl(a.to) ? { declaration: { no_conflict: true, version: decl.version } } : {}) } });
     setBusy(false);
     if (r.ok) { setMsg({ t: `${ACTION_LABEL[a.to] || human(a.to)}: recorded.` }); setChecks({}); setDeclared(false); st.reload(); audit.reload && audit.reload(); onDecided && onDecided(a.to); }
     else setMsg({ bad: true, t: r.kind === "denied" ? "Your role can't make this decision. The attempt was logged." : r.kind === "expired" ? "Your session ended." : r.message || "The decision wasn't recorded." });
@@ -183,9 +186,9 @@ function Detail({ code, onDecided }) {
       <hr className="sep" />
       {actions.length === 0 ? <p className="hint" data-testid="no-actions">{!viewer.independent ? "No decision is offered to you for this application (see the notice above)." : viewer.roles && viewer.roles.length ? "No decision is available to your role at this stage." : "You have no organisation review role."}</p> : (
         <div className="stack" style={{ gap: 10 }} data-testid="org-actions">
-          {actions.some((a) => a.to === "approved") && decl && (
+          {actions.some((a) => needsDecl(a.to)) && (
             <label className="checkline" style={{ cursor: "pointer", alignItems: "flex-start" }} data-testid="coi-declaration">
-              <span><b style={{ fontWeight: 600 }}>Conflict-of-interest declaration</b><br /><span className="hint" id="coi-text">{decl.text}</span></span>
+              <span><b style={{ fontWeight: 600 }}>Conflict-of-interest declaration</b> <span className="hint">· required to approve, reject or request corrections</span><br /><span className="hint" id="coi-text">{decl.text}</span></span>
               <input type="checkbox" aria-label="I confirm the conflict-of-interest declaration" aria-describedby="coi-text" checked={declared} onChange={(e) => setDeclared(e.target.checked)} />
             </label>
           )}
@@ -194,10 +197,10 @@ function Detail({ code, onDecided }) {
               {a.reason_codes.length > 1 && <select className="input" aria-label={`Reason for ${ACTION_LABEL[a.to] || a.to}`} style={{ flex: "1 1 220px", width: "auto", height: 44 }} value={reasons[a.to] || a.reason_codes[0]} onChange={(e) => setReasons({ ...reasons, [a.to]: e.target.value })} disabled={!viewer.independent || busy}>
                 {a.reason_codes.map((c) => <option key={c} value={c}>{REASON_LABEL[c] || human(c)}</option>)}</select>}
               {/* aria-disabled keeps the button focusable so its reason is announced; the click is ignored while blocked. */}
-              <button className={"btn" + (a.to === "approved" ? " primary" : a.to === "rejected" ? " danger orgrev-danger" : "")} style={{ height: 44, minWidth: 160, ...(busy || (a.to === "approved" && !approveReady) ? { opacity: 0.55, cursor: "not-allowed" } : {}) }}
-                aria-disabled={busy || (a.to === "approved" && !approveReady) ? "true" : undefined} aria-describedby={a.to === "approved" && !approveReady ? "approve-why" : undefined}
-                onClick={() => { if (busy || (a.to === "approved" && !approveReady)) return; decide(a); }}>{ACTION_LABEL[a.to] || human(a.to)}</button>
-              {a.to === "approved" && !approveReady && <span className="hint" id="approve-why">{allChecked ? "Confirm the declaration to approve." : "Complete all four checks and confirm the declaration to approve."}</span>}
+              <button className={"btn" + (a.to === "approved" ? " primary" : a.to === "rejected" ? " danger orgrev-danger" : "")} style={{ height: 44, minWidth: 160, ...(busy || blockedWhy(a.to) ? { opacity: 0.55, cursor: "not-allowed" } : {}) }}
+                aria-disabled={busy || blockedWhy(a.to) ? "true" : undefined} aria-describedby={blockedWhy(a.to) ? `why-${a.to}` : undefined}
+                onClick={() => { if (busy || blockedWhy(a.to)) return; decide(a); }}>{ACTION_LABEL[a.to] || human(a.to)}</button>
+              {blockedWhy(a.to) && <span className="hint" id={`why-${a.to}`}>{blockedWhy(a.to)}</span>}
             </div>
           ))}
         </div>

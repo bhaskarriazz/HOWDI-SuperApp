@@ -14,7 +14,7 @@ const ADMIN = (roles, extra = {}) => ({ ...L.asAdmin(roles, 'test.supervisor.one
 let k = 0;
 const move = (code, to, from, extra, checks) => h.call('POST', `/api/admin/v1/org/tenants/${code}/transitions`, {
   headers: { ...ADMIN(['org_supervisor'], extra), 'idempotency-key': `ind-key-${String(++k).padStart(4, '0')}-xxxxxxxxxxxx` },
-  body: { to, reason_code: L.RC(to), expected_status: from, ...(checks ? { checks } : {}), ...(to === 'approved' ? { declaration: L.DECL } : {}) } });
+  body: { to, reason_code: L.RC(to), expected_status: from, ...(checks ? { checks } : {}), ...(L.NEEDS_DECL(to) ? { declaration: L.DECL } : {}) } });
 const DETAILS = { legal_name: 'Applicant Shop Private Limited', registration_type: 'gstin', registration_number: '36ABCDE1234F1Z5', address_line: '1 Main Road', city: 'Warangal', state: 'Telangana', pincode: '506002' };
 const ALL = { details_ok: true, identity_ok: true, contact_ok: true, authority_ok: true };
 const pdf = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n% x\n').toString('base64');
@@ -179,6 +179,28 @@ test('C2 identity not manager-verified, link awaiting approval, or account no lo
     assert.equal((await openDoc(code, ref, x)).status, 409, st);
   }
   assert.equal(await status(code), 'applied');
+});
+
+test('C3 reject and request corrections also need the declaration; recorded once with the decision; refusals and replays record nothing', async () => {
+  const mk = async (who, name) => { const c = (await post(O + '/applications', who, { kind: 'store', name, position_title: 'Owner', authority_declared: true, details: DETAILS, contact_code: '2468' })).json.application.code;
+    await move(c, 'under_verification', 'applied'); return c; };
+  const cr = await mk(L.U.ravi_catalog, 'Correction Declared (example)'); const rj = await mk(L.U.swathi_mgr, 'Reject Declared (example)');
+  const raw = (code, body, key, extra = {}) => h.call('POST', `/api/admin/v1/org/tenants/${code}/transitions`, { headers: { ...ADMIN(['org_supervisor'], extra), 'idempotency-key': key }, body });
+  for (const [code, to] of [[cr, 'correction_requested'], [rj, 'rejected']]) {
+    const base = { to, reason_code: L.RC(to), expected_status: 'under_verification' };
+    const no = await raw(code, base, `c3-none-${to}`.padEnd(24, 'x'));
+    assert.equal(no.status, 400, to); assert.equal(no.json.code, 'COI_DECLARATION_REQUIRED', to);
+    const conflicted = await raw(code, { ...base, declaration: L.DECL }, `c3-coi-${to}`.padEnd(24, 'x'), { 'x-test-admin-links': String(to === 'rejected' ? L.U.swathi_mgr : L.U.ravi_catalog) });
+    assert.equal(conflicted.status, 409, 'a conflicted reviewer is refused even with a declaration');
+    const key = `c3-ok-${to}`.padEnd(24, 'x');
+    assert.equal((await raw(code, { ...base, declaration: L.DECL }, key)).status, 200, to);
+    const again = await raw(code, { ...base, declaration: L.DECL }, key);
+    assert.equal(again.status, 200); assert.equal(again.json.replayed, true);
+    const ev = (await h.call('GET', `/api/admin/v1/org/tenants/${code}/audit`, { headers: ADMIN(['org_auditor']) })).json.events;
+    const d = ev.filter((e) => e.action === 'review.declared');
+    assert.equal(d.length, 1, `${to}: exactly one declaration (not for the refusal, not for the replay)`); assert.equal(d[0].detail.to, to);
+  }
+  const v = (await view({})).json; assert.deepEqual(v.declaration.required_for.sort(), ['approved', 'correction_requested', 'rejected']);
 });
 
 test('I8 no internal ids in any response', async () => { assert.deepEqual(L.findLeaks(h.responses), []); });

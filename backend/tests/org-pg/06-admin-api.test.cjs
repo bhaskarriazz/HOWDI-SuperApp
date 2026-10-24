@@ -73,7 +73,7 @@ test('X3 GET /tenants/{code}: all three roles; counts by role only; unknown code
 
 test('X4 POST /transitions: role matrix, idempotency, stale status, reason and legality', async () => {
   const path = `/api/admin/v1/org/tenants/${S.D}/transitions`;
-  const withDecl = (b) => (b && b.to === 'approved' && !('declaration' in b) ? { ...b, declaration: L.DECL } : b);
+  const withDecl = (b) => (b && L.NEEDS_DECL(b.to) && !('declaration' in b) ? { ...b, declaration: L.DECL } : b);
   const post = (roles, body, key) => h.call('POST', path, { headers: { ...L.asAdmin(roles, 'named.admin'), ...(key ? { 'idempotency-key': key } : {}) }, body: withDecl(body) });
 
   assert.equal((await post(R.reviewer, { to: 'under_verification', reason_code: 'review_started', expected_status: 'applied' })).json.code, 'IDEMPOTENCY_KEY_REQUIRED');

@@ -1,25 +1,31 @@
 # Reviewer identity binding and conflict-of-interest model
 
-Founder reviews, 24 Oct 2026 (second review at 22:25): implement manager-verified binding, independent link approval, a declaration
-before each approval, a 7-day relink cooling period, permanent historical checks, and fail closed. Final acceptance is on HOLD.
+Founder reviews, 24 Oct 2026 (22:25 and the 23:22 security direction): manager-verified binding; link approval by independently
+authorised supervisors only; a declaration for every substantive decision; seven calendar days after a relink with fresh verification
+and no bypass; permanent historical checks; fail closed. Independent COI security acceptance is on HOLD.
 
 ## 1. Steps before a reviewer can decide
 1. **Manager-verified identity.** A different staff member holding `staff.grant` records the person's legal name and the phone number
    they checked outside HOWDI (method: in person, identity document, or HR record). Nobody verifies themselves.
 2. **Account proof.** The reviewer requests a code; it goes only to the HOWDI customer account whose phone equals the verified phone
    (any other number is refused). Entering the code records the link as *pending approval*.
-3. **Independent approval.** Another `staff.grant` holder approves (or rejects with a reason). The approver must be neither the reviewer
-   nor the manager who verified their identity.
-4. **Cooling on relink.** A first link is effective at approval. A relink after a release is effective 7 days after approval
-   (default; `HOWDI_REVIEWER_RELINK_COOLING_HOURS` overrides).
-5. **Declaration on every approval.** The reviewer confirms the versioned conflict-of-interest declaration (`coi-2026-10`). It is
-   recorded in the Organisation audit trail in the same transaction as the decision; a refused or replayed request records nothing.
+3. **Independent approval.** Only an independently authorised supervisor approves: the approver needs BOTH `staff.grant` and the
+   dedicated `org.reviewer_identity.approve` permission, and must be neither the reviewer nor the manager who verified their identity.
+   All three rules are enforced on the server. Rejecting a pending link needs `staff.grant` and a reason. Verifying an identity grants
+   no approval or review-decision right (identity verification is kept separate from decision authorisation).
+4. **Relink.** A release withdraws the current verified identity (its history stays). A relink therefore needs a fresh identity
+   verification made after the release, a fresh independent approval, and counts only seven calendar days after that approval.
+   The period is fixed in code: no environment override, no privileged bypass.
+5. **Declaration on every substantive decision.** Approve, reject and request corrections each need the versioned conflict-of-interest
+   declaration (`coi-2026-10`). It is written to the Organisation audit trail in the same transaction as the decision, only when the
+   decision is applied: a refused, failed or replayed request records no declaration.
 
 ## 2. One staff member ↔ one canonical HOWDI identity
 - One current link per staff member; one staff member per customer account.
 - An account ever requested or linked by a different staff member can never be linked again.
 - No self-unlink, no overwrite. Release only by another `staff.grant` holder with a recorded reason.
 - Changing a verified phone makes the current link stop counting (`identity_mismatch`) until it matches again.
+- Release: another `staff.grant` holder, with a reason; it also withdraws the verified identity.
 
 ## 3. History (append-only, database triggers refuse UPDATE and DELETE)
 - `howdi_staff_customer_link_events`: requested, approved, rejected, released (who, when, why).
@@ -49,7 +55,10 @@ conflict, no action is offered and an independent authorised reviewer must decid
 - No biometric, device or fingerprint matching (per direction).
 - Customer e-mails are unique, so e-mail matching covers one account at most; it is one input among several.
 
-## 6. Decisions still open
-- Should the link approver also hold Organisation supervisor capability (`verification.review` + `org.admin`), not only `staff.grant`?
-- Should a declaration also be required for rejections and correction requests (today: approvals only, as directed)?
-- Is 7 days the final cooling period?
+## 6. Decisions taken (23:22)
+- Link approval: `staff.grant` + `org.reviewer_identity.approve`; independent of the person and their verifier. Built.
+- Declaration: approve, reject, request corrections; atomic; no duplicates. Built.
+- Seven calendar days after release; fresh verification and approval; no bypass. Built.
+
+## 7. Gate
+Independent conflict-of-interest security acceptance remains on HOLD. Passing automated tests does not close it.

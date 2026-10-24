@@ -16,7 +16,7 @@ const post = (p, who, body) => h.call('POST', p, { headers: L.asMember(who), bod
 const ADMIN = (roles) => L.asAdmin(roles, 'test.reviewer.one');
 let k = 0;
 const move = (code, to, from, checks, roles = ['org_supervisor']) => h.call('POST', `/api/admin/v1/org/tenants/${code}/transitions`, {
-  headers: { ...ADMIN(roles), 'idempotency-key': `ver-key-${String(++k).padStart(4, '0')}-xxxxxxxxxxxx` }, body: { to, reason_code: L.RC(to), expected_status: from, ...(checks ? { checks } : {}), ...(to === 'approved' ? { declaration: L.DECL } : {}) } });
+  headers: { ...ADMIN(roles), 'idempotency-key': `ver-key-${String(++k).padStart(4, '0')}-xxxxxxxxxxxx` }, body: { to, reason_code: L.RC(to), expected_status: from, ...(checks ? { checks } : {}), ...(L.NEEDS_DECL(to) ? { declaration: L.DECL } : {}) } });
 const DETAILS = { legal_name: 'Meena Provisions Private Limited', registration_type: 'gstin', registration_number: '36ABCDE1234F1Z5', address_line: '12 Market Road', city: 'Warangal', state: 'Telangana', pincode: '506002' };
 const APP = (name) => ({ kind: 'store', name, position_title: 'Director', authority_declared: true, details: DETAILS, contact_code: '2468' });
 const pdf = (s = 'test') => 'data:application/pdf;base64,' + Buffer.from(`%PDF-1.4\n% ${s}\n`).toString('base64');

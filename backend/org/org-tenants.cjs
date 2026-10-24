@@ -84,6 +84,65 @@ async function createTenantApplication(db, { userId, kind, displayName }) {
   });
 }
 
+// ---------- organisation registration (account acting for itself, with a representative declaration) ----------
+// The applicant declares that they represent the organisation (their position + an explicit authority declaration).
+// The declaration is "pending" until a named HOWDI admin approves or rejects the application (transitionTenant below).
+// Nothing here grants a role; the first Owner membership is created only at handover, for this same person.
+const OPEN_APPLICATION_STATUSES = ['applied', 'under_verification', 'correction_requested'];
+const MAX_OPEN_APPLICATIONS = 3;
+const availableKinds = () => [...activeKinds()].sort();
+async function applyForOrganisation(db, { userId, kind, displayName, positionTitle, authorityDeclared }) {
+  if (!isId(userId)) throw new OrgError(401, 'SIGN_IN_REQUIRED', 'Sign in first.');
+  if (!KINDS.has(kind)) throw new OrgError(400, 'INVALID_KIND', 'Choose a valid organisation type.');
+  if (!ACTIVE_KINDS.has(kind)) throw new OrgError(400, 'KIND_NOT_AVAILABLE', `Only ${availableKinds().join(' and ')} organisations can apply at the moment.`);
+  const name = String(displayName || '').trim();
+  if (name.length < 2 || name.length > 120) throw new OrgError(400, 'INVALID_NAME', 'Enter an organisation name of 2–120 characters.');
+  const position = String(positionTitle || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (position.length < 2 || position.length > 80) throw new OrgError(400, 'INVALID_POSITION', 'Enter your position in the organisation (2–80 characters).');
+  if (authorityDeclared !== true) throw new OrgError(400, 'AUTHORITY_DECLARATION_REQUIRED', 'Confirm that you are authorised to represent this organisation.');
+  return db.asUser(userId, async (q) => {
+    // One applicant at a time: the open-application limit cannot be raced.
+    await q.query(`SELECT pg_advisory_xact_lock(hashtext('howdi_org_apply:' || $1))`, [String(userId)]);
+    const open = (await q.query(
+      `SELECT count(*)::int AS n FROM howdi_org.howdi_org_tenants WHERE created_by_user_id = $1 AND status = ANY($2::text[])`,
+      [String(userId), OPEN_APPLICATION_STATUSES])).rows[0].n;
+    if (open >= MAX_OPEN_APPLICATIONS) throw new OrgError(409, 'TOO_MANY_OPEN_APPLICATIONS', `You already have ${MAX_OPEN_APPLICATIONS} applications waiting for review.`);
+    let row;
+    for (let attempt = 0; attempt < 5 && !row; attempt += 1) {
+      const r = await q.query(
+        `INSERT INTO howdi_org.howdi_org_tenants (public_code, kind, display_name, created_by_user_id)
+         VALUES ($1, $2, $3, $4) ON CONFLICT (public_code) DO NOTHING RETURNING id, public_code, status`,
+        [newPublicCode(), kind, name, String(userId)]);
+      row = r.rows[0];
+    }
+    if (!row) throw new OrgError(503, 'CODE_UNAVAILABLE', 'Please try again.');
+    await q.query(
+      `INSERT INTO howdi_org.howdi_org_tenant_representatives (tenant_id, user_id, position_title, authority_declared)
+       VALUES ($1, $2, $3, TRUE)`, [row.id, String(userId), position]);
+    await q.setScope('tenant', { tenantId: row.id, userId });
+    // Audit privacy: no free text (the position title stays out of the immutable trail).
+    await appendAudit(q, { tenantId: row.id, actorKind: 'member', actorUserId: userId, action: 'tenant.applied',
+      subjectType: 'tenant', subjectRef: row.public_code, detail: { kind, representative: 'declared' } });
+    return { code: row.public_code, kind, name, status: row.status, representative: { position_title: position, verification_status: 'pending' } };
+  });
+}
+
+async function myApplications(db, userId) {
+  if (!isId(userId)) throw new OrgError(401, 'SIGN_IN_REQUIRED', 'Sign in first.');
+  return db.asUser(userId, async (q) => (await q.query(
+    `SELECT t.public_code AS code, t.kind, t.display_name AS name, t.status, t.created_at, t.updated_at,
+            r.position_title, r.verification_status
+     FROM howdi_org.howdi_org_tenants t
+     LEFT JOIN howdi_org.howdi_org_tenant_representatives r ON r.tenant_id = t.id
+     WHERE t.created_by_user_id = $1
+     ORDER BY t.created_at DESC, t.id DESC`, [String(userId)])).rows.map((r) => ({
+    code: r.code, kind: r.kind, name: r.name, status: r.status,
+    created_at: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    updated_at: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+    representative: r.verification_status ? { position_title: r.position_title, verification_status: r.verification_status } : null,
+  })));
+}
+
 // ---------- spaces and membership context ----------
 async function listSpaces(db, userId) {
   return db.asUser(userId, async (q) => (await q.query(
@@ -130,6 +189,8 @@ const NT = require('./org-notify.cjs');
 async function addMembership(db, ctx, { userId, role }) {
   if (!ctx.can('members.manage')) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.');
   if (!isId(userId)) throw new OrgError(400, 'INVALID_PERSON', 'Choose a HOWDI account.');
+  // Only an Owner can invite another Owner.
+  if (String(role) === 'owner' && !ctx.bundles.includes('owner')) throw new OrgError(403, 'OWNER_ONLY', 'Only an owner can invite another owner.');
   const res = await db.asTenant(ctx, async (q) => {
     const b = (await q.query(`SELECT id FROM howdi_org.howdi_org_role_bundles WHERE tenant_kind = $1 AND code = $2`,
       [ctx.kind, String(role)])).rows[0];
@@ -155,6 +216,17 @@ async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }
        JOIN howdi_org.howdi_org_role_bundles b ON b.id = m.bundle_id
        WHERE m.tenant_id = $1 AND m.user_id = $2 AND b.code = $3 FOR UPDATE OF m`, [ctx.tenantId, String(userId), String(role)])).rows[0];
     if (!m) throw new OrgError(404, 'NOT_FOUND', 'Membership not found.');
+    // Owners: only an owner may change another owner's membership, and the last active owner can never be suspended or ended.
+    if (String(role) === 'owner') {
+      if (!ctx.bundles.includes('owner')) throw new OrgError(403, 'OWNER_ONLY', 'Only an owner can change an owner\u2019s membership.');
+      if (m.status === 'active' && (to === 'suspended' || to === 'ended')) {
+        const others = (await q.query(
+          `SELECT count(*)::int AS n FROM howdi_org.howdi_org_memberships m2
+           JOIN howdi_org.howdi_org_role_bundles b2 ON b2.id = m2.bundle_id
+           WHERE m2.tenant_id = $1 AND b2.code = 'owner' AND m2.status = 'active' AND m2.id <> $2`, [ctx.tenantId, m.id])).rows[0].n;
+        if (others < 1) throw new OrgError(409, 'LAST_OWNER', 'An organisation must keep at least one owner.');
+      }
+    }
     // A manager can never make an invitation "active" for someone: accepting is the invitee's own act (not built yet).
     if (noForcedAccept && m.status === 'invited' && to === 'active') throw new OrgError(422, 'ACCEPT_BY_INVITEE', 'Only the invited person can accept an invitation.');
     if (!(MEMBERSHIP_TRANSITIONS[m.status] || []).includes(to)) {
@@ -195,7 +267,21 @@ async function transitionTenant(db, { admin, code, to, reason, reasonCode, expec
     if (t.status !== expectedStatus) throw new OrgError(409, 'STALE_STATUS', `The organisation is now ${t.status}. Refresh and try again.`);
     if (!TRANSITIONS[t.status].includes(to)) throw new OrgError(422, 'ILLEGAL_TRANSITION', `An organisation cannot move from ${t.status} to ${to}.`);
     if (ACTIVATION_STATUSES.has(to) && !ACTIVE_KINDS.has(t.kind)) throw new OrgError(422, 'KIND_NOT_AVAILABLE', `Only ${[...activeKinds()].sort().join(' and ')} organisations can be activated at the moment.`);
+    // Deployments (and the core suite) without migration 0028 have no representative table: those keep the earlier behaviour.
+    const hasReps = (await q.query(`SELECT to_regclass('howdi_org.howdi_org_tenant_representatives') IS NOT NULL AS ok`)).rows[0].ok;
+    const rep = hasReps ? (await q.query(
+      `SELECT user_id, verification_status FROM howdi_org.howdi_org_tenant_representatives WHERE tenant_id = $1 FOR UPDATE`, [t.id])).rows[0] : null;
+    // Verified representative ownership: an organisation whose applicant declared themselves its representative is handed over
+    // only after that declaration was verified (by the approval), and only to that same person.
+    if (to === 'handed_over' && rep && (rep.verification_status !== 'verified' || String(rep.user_id) !== String(t.created_by_user_id))) {
+      throw new OrgError(409, 'REPRESENTATIVE_NOT_VERIFIED', 'The representative has not been verified for this organisation.');
+    }
     await q.query(`UPDATE howdi_org.howdi_org_tenants SET status = $2, updated_at = now() WHERE id = $1`, [t.id, to]);
+    if (rep && (to === 'approved' || to === 'rejected')) {
+      await q.query(
+        `UPDATE howdi_org.howdi_org_tenant_representatives SET verification_status = $2, decided_at = now(), decided_reason_code = $3
+         WHERE tenant_id = $1 AND verification_status = 'pending'`, [t.id, to === 'approved' ? 'verified' : 'rejected', reasonCode]);
+    }
     const ev = await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'tenant.transition',
       subjectType: 'tenant', subjectRef: t.public_code, detail: { from: t.status, to, reason_code: reasonCode, idempotency_key: idempotencyKey } });
     if (to === 'handed_over') {
@@ -255,6 +341,7 @@ async function listAudit(db, ctx, { before, limit } = {}) {
 }
 
 module.exports = {
+  applyForOrganisation, myApplications, availableKinds, MAX_OPEN_APPLICATIONS,
   KINDS, ACTIVE_KINDS, activeKinds, ACTIVATION_STATUSES, REASON_CODES, isReasonCodeFor, TRANSITIONS, REVIEWER_TARGETS, MEMBERSHIP_TRANSITIONS, CODE_RE, canTransition,
   createTenantApplication, listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembership, setMembershipStatus, transitionTenant,
 };

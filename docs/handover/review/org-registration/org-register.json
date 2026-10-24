@@ -1,0 +1,66 @@
+{
+  "results": [
+    {
+      "name": "setup: ORG001 shows \"Register an organisation\"",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "O1 submit confirms the application",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "O1 the application is listed as submitted",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "O1 the representative declaration is pending",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "O2 an unknown result is shown as \"could not confirm\"",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "O2 the submit was sent once (no automatic replay)",
+      "ok": true,
+      "note": "posts=1"
+    },
+    {
+      "name": "O3 offline: the shared offline/save-failed message is shown",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "O3 offline: nothing was created in the organisation database",
+      "ok": true,
+      "note": "rows=0"
+    },
+    {
+      "name": "O4 the application exists in the organisation database",
+      "ok": true,
+      "note": "ORG-FF5ZXK"
+    },
+    {
+      "name": "O4 after approval: \"You are the verified representative\"",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "O4 after activation: listed under \"Your organisations\" as Owner",
+      "ok": true,
+      "note": "Lakeside Provisions 25126 Store · Owner"
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "pageErrors": [],
+  "before": null
+}

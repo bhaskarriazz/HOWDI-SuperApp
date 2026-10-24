@@ -69,7 +69,8 @@ async function reachRoleStep(p, phone, handle) {
     const ring = await p.evaluate(() => { const e = document.activeElement; const s = getComputedStyle(e); return { style: s.outlineStyle, width: s.outlineWidth, focusVisible: e.matches(':focus-visible') }; });
     rec('A6 visible keyboard focus: focused option has a non-none outline', ring.style !== 'none' && parseFloat(ring.width) > 0, JSON.stringify(ring));
     const orgDisabled = await p.locator('[role="radio"]', { hasText: 'Organisation' }).first().evaluate((e) => e.getAttribute('aria-disabled') === 'true' || e.hasAttribute('disabled'));
-    rec('A7 Organisation is exposed as disabled to assistive tech', orgDisabled);
+    // Organisation registration is enabled: the option is selectable and leads to the registration screen.
+    rec('A7 Organisation is selectable (not aria-disabled)', !orgDisabled);
     const tick = await p.locator('[role="radio"][aria-checked="true"] .rsel-tick').count();
     rec('A8 selected option has a visible tick in addition to colour', tick === 1);
 

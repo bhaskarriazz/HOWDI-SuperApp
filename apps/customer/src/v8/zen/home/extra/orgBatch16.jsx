@@ -6,6 +6,7 @@ import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } 
 import { Page, Head, signedIn } from "../homeShared.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
+import { RegisterOrganisation } from "./orgRegister.jsx";
 
 export const LIVE = new Set(["ORG001", "ORG009", "ORG010", "CRM013", "CRM014"]);
 const O = "/api/v8/org", X = O + "/crm2";
@@ -34,7 +35,8 @@ function Discovery({ id, title, back, go, ctx }) {
         <ZBtn type="submit" disabled={!code.trim()}>Send request</ZBtn></form></ZCard></ZSection>
       {d.req.length > 0 && <ZSection title="Your requests"><ZList>{d.req.map((r) => <ZRow key={r.id} icon={ZI.doc} title={r.space || "Organisation"} sub={`${human(r.status)}${r.role_given ? " as " + human(r.role_given) : ""} · ${when(r.created_at)}`} right={r.status === "pending" ? <Link onClick={() => act(O + "/join/withdraw", { id: r.id }, "Request withdrawn.")}>Withdraw</Link> : null} />)}</ZList></ZSection>}
       {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}
-      <ZNote kind="info"><span>You can only join by an exact organisation code or an invitation. Nobody can add you without your accepting.</span></ZNote></>}
+      <ZNote kind="info"><span>You can only join by an exact organisation code or an invitation. Nobody can add you without your accepting.</span></ZNote>
+      <RegisterOrganisation ctx={ctx} onChanged={() => setTick((n) => n + 1)} /></>}
     <p className="zv-foot" style={{ textAlign: "center", fontSize: 12, opacity: 0.7 }}>New Zen V2 proposal — awaiting final visual acceptance.</p></Page>;
 }
 const ORG001 = (p) => <Discovery id="ORG001" title="Organization discovery" {...p} />;

@@ -150,7 +150,9 @@ const ROLE_OPTIONS = [
   { id: "worker", label: "Worker", icon: "worker", stores: "worker", status: "available" },
   { id: "teacher", label: "Teacher / Student", icon: "creator", stores: null, status: "available", secondary: true },
   { id: "kisan", label: "Kisan / Farmer", icon: "target", stores: "kisan", status: "available" },
-  { id: "organisation", label: "Organisation", icon: "business", stores: null, status: "unavailable", reason: "Organisation registration is not available yet." },
+  // Organisation: choosing it saves the ORGANISATION persona (a draft; it grants nothing) and opens organisation registration,
+  // where the person applies and declares that they represent it. A HOWDI admin verifies that before any Owner role exists.
+  { id: "organisation", label: "Organisation", icon: "business", stores: null, status: "available" },
 ];
 const TEACHER_SUB = [{ id: "TEACHER", label: "Teacher" }, { id: "LEARNER", label: "Student" }];
 export function RoleSelectStep({ onNext, onBack, apiBase }) {
@@ -242,6 +244,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
 // Kisan language — persists to the Kisan profile only (kisan_profiles.language_code). Language never changes identity or roles.
 // Language list matches the app's existing preference options (howdiNewPrefs.js). Native radios give keyboard and screen-reader behaviour.
 // Device-local onboarding choice only: the server stores the persona. Used to pick the Kisan path in this flow.
+export const isOrganisationRoleSelected = () => { try { return JSON.parse(store.get(ROLE_KEY2) || "null")?.persona === "ORGANISATION"; } catch { return false; } };
 export const isKisanRoleSelected = () => { try { return JSON.parse(store.get(ROLE_KEY2) || "null")?.persona === "KISAN"; } catch { return false; } };
 export const KISAN_LANGUAGES = [["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["gu", "Gujarati"], ["kn", "Kannada"], ["ml", "Malayalam"], ["pa", "Punjabi"]];
 export function KisanLanguageStep({ apiBase, onNext, onBack }) {

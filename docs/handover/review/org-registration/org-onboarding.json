@@ -1,0 +1,46 @@
+{
+  "phoneTail": "2014",
+  "results": [
+    {
+      "name": "E1 Organisation is selectable in onboarding",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "E2 onboarding ends on organisation registration",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "E3 persona ORGANISATION saved as DRAFT",
+      "ok": true,
+      "note": "[{\"persona\":\"ORGANISATION\",\"status\":\"DRAFT\"}]"
+    },
+    {
+      "name": "E3 no role was added by choosing Organisation (signup CUSTOMER only)",
+      "ok": true,
+      "note": "[\"CUSTOMER\"]"
+    },
+    {
+      "name": "E4 application submitted from onboarding",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "name": "E5 DB: application applied, representative pending, applicant = representative = this account",
+      "ok": true,
+      "note": "{\"status\":\"applied\",\"rep\":\"pending\"}"
+    },
+    {
+      "name": "E6 no organisation membership exists before approval and handover",
+      "ok": true,
+      "note": "memberships=0"
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "note": ""
+    }
+  ],
+  "pageErrors": []
+}

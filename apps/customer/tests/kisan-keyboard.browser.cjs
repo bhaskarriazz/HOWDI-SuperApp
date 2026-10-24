@@ -118,9 +118,9 @@ const short = (f) => `${f.tag}${f.role ? '[' + f.role + ']' : ''}:${f.name}${f.c
   rec('K5 every role option reached by arrows shows a focus ring', visited.every((f) => f.role !== 'radio' || f.ring));
   // The first stop is entered with Tab (focus only, no selection); every stop reached with an arrow is selected.
   rec('K5 selection follows the arrow keys (aria-checked=true on the focused option)', visited.slice(1).filter((f) => f.role === 'radio').every((f) => String(f.checked) === 'true'));
-  rec('K5 arrows skip the unavailable Organisation option', !names.some((n) => /Organisation/i.test(n)));
+  rec('K5 arrows reach the Organisation option (registration enabled)', names.some((n) => /Organisation/i.test(n)));
   const org = await p.evaluate(() => { const el = [...document.querySelectorAll('[role="radio"]')].find((x) => /Organisation/i.test(x.innerText)); return el ? { disabled: el.getAttribute('aria-disabled'), text: el.innerText.replace(/\s+/g, ' ').slice(0, 80) } : null; });
-  rec('K5 Organisation option is marked unavailable (aria-disabled)', !!org && org.disabled === 'true', org ? JSON.stringify(org) : 'not found');
+  rec('K5 Organisation option is available (no aria-disabled)', !!org && org.disabled !== 'true', org ? JSON.stringify(org) : 'not found');
   // Choose Kisan with the arrows (selection follows focus), then Space to confirm.
   for (let i = 0; i < 8; i++) { const f = await focusInfo(p); if (/Kisan/i.test(f.name)) break; await p.keyboard.press('ArrowDown'); await sleep(150); }
   await p.keyboard.press('Space'); await sleep(200);

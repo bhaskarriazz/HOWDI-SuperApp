@@ -38,7 +38,8 @@ test('X2 volunteers linked to an event are run by that event\'s organiser; atten
   assert.equal((await get(`${O}/community/volunteer/signups?code=${E.v}`, cat, S.A)).status, 403, 'volunteer cannot see the roster');
   assert.equal((await get(`${O}/community/volunteer/signups?code=${E.v}`, own, S.A)).json.item.people.length, 1);
   assert.equal((await get(`${O}/events/attendance?code=${E.a}`, cat, S.A)).status, 403);
-  await post(O + '/events/checkin', own, S.A, { code: E.a, userId: String(cat) });
+  // People are named by @handle; a raw id in the body is ignored by the server (26-registration R7).
+  await post(O + '/events/checkin', own, S.A, { code: E.a, handle: L.HANDLES.get(String(cat)) });
   const a = (await get(`${O}/events/attendance?code=${E.a}`, own, S.A)).json.item; assert.equal(a.counts.checked_in, 1); assert.equal(a.counts.registered, 0); assert.equal(a.volunteers.signed_up, 1); assert.equal(a.ended, false); assert.equal(a.counts.no_show, null);
   assert.equal((await get(`${O}/events/attendance?code=${E.a}`, L.U.outsider, S.B || S.A)).status >= 400, true, 'outsider refused');
 });

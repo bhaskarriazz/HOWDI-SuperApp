@@ -4,7 +4,7 @@ import HowdiAuthV2 from "./HowdiAuthV2.jsx";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
-import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, isKisanRoleSelected, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
+import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, isKisanRoleSelected, isOrganisationRoleSelected, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
 
@@ -115,7 +115,8 @@ function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
     if (res.ok) finish(null, { kisan: true });
   };
   if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("role")} />, document.body);
-  if (step === "role") return createPortal(<RoleSelectStep apiBase={apiBase} onBack={() => setStep("handle")} onNext={() => setStep(isKisanRoleSelected() ? "kisan-language" : "area")} />, document.body);
+  // Organisation: the persona is saved by the role step; onboarding ends on organisation registration (opts.organisation).
+  if (step === "role") return createPortal(<RoleSelectStep apiBase={apiBase} onBack={() => setStep("handle")} onNext={() => (isOrganisationRoleSelected() ? finish(null, { organisation: true }) : setStep(isKisanRoleSelected() ? "kisan-language" : "area"))} />, document.body);
   if (step === "kisan-language") return createPortal(<KisanLanguageStep apiBase={apiBase} onBack={() => setStep("role")} onNext={() => setStep("area")} />, document.body);
   if (step === "area") return createPortal(<AreaRoleStep onRequestLocation={onRequestLocation} status={kisanStatus} busy={kisanLife.phase === "loading"}
     onBack={() => setStep(isKisanRoleSelected() ? "kisan-language" : "role")}

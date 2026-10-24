@@ -2712,6 +2712,12 @@ function App() {
       openZen("roles", "K01");
       return;
     }
+    // Organisation path: onboarding ends on organisation registration (ORG001), where the person applies as its representative.
+    if (opts?.organisation && ZEN_ON) {
+      setHowdiOnboardingPending(false);
+      openZen("home", "ORG001");
+      return;
+    }
     // "One identity. Many opportunities." — interests are optional and device-local (no backend preference route yet).
     // Skip (null) or Continue with nothing stores nothing. Interests never gate navigation or change permissions.
     const saved = Array.isArray(interests) ? saveInterests(interests) : [];
@@ -2756,6 +2762,9 @@ function App() {
   // Kisan restore: a signed-in Kisan user whose Kisan onboarding is complete lands on Kisan Home (once per sign-in).
   // The persona is read from the server; nothing here grants or checks a capability.
   const kisanRestoredFor = useRef(null);
+  // Opened through a deep link (#zenmod=…&zen=…): the person asked for that screen, so the Kisan restore must not replace it.
+  // Read on the first render, before the hash is cleared by the deep-link handler.
+  const launchedWithDeepLink = useRef(typeof window !== "undefined" && /zenmod=|(^#|&)zen=/.test(window.location.hash || ""));
   // Restore is a SAFE read on the shared lifecycle: offline/timeout/server/401/403/empty each resolve to a catalog state,
   // and a failed read is repeated once when the network comes back (useLifecycle). Nothing here is a second lifecycle.
   const kisanRestore = useLifecycle({ kind: "read", method: "GET", signedIn: true });
@@ -2783,6 +2792,7 @@ function App() {
     if (kisanRestore.phase !== "done" || !res?.ok || !res.json?.done || !res.json.key) return;
     if (kisanRestoredFor.current === res.json.key) return;
     kisanRestoredFor.current = res.json.key;
+    if (launchedWithDeepLink.current) return;
     // Land on Kisan Home directly. openZen would run the Zen leave-guard, which belongs to user-initiated navigation, not to a restore.
     if (ZEN_ON) {
       zenSeqRef.current += 1;

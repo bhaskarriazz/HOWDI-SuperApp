@@ -18,6 +18,7 @@
 // string or body are never read. Responses carry public codes and @handles only — never internal ids.
 const { createOrgDb, createReadiness } = require('./org-db.cjs');
 const { listSpaces, resolveSpace, listMembers, listRoles, listAudit, addMembership, setMembershipStatus } = require('./org-tenants.cjs');
+const T = require('./org-tenants.cjs'); // organisation registration (applyForOrganisation, myApplications)
 const { ok, fail, handleError, readJson } = require('./org-http.cjs');
 const { OrgError } = require('./org-db.cjs');
 const H = require('./org-hr.cjs');
@@ -84,7 +85,7 @@ function createOrgV8(deps) {
       const guestFn = GUESTFN[req.method + ' ' + p];
       const EVTFN = { 'GET /api/v8/org/events/mine': 'mine', 'GET /api/v8/org/events/lookup': 'lookup', 'POST /api/v8/org/events/join': 'registerByCode', 'POST /api/v8/org/events/leave': 'cancelByCode', 'POST /api/v8/org/events/respond': 'respondInvite' };
       const evtFn = EVTFN[req.method + ' ' + p];
-      const USERFN = { 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
+      const USERFN = { 'GET /api/v8/org/applications': 'myApplications', 'POST /api/v8/org/applications': 'apply', 'GET /api/v8/org/invitations': 'myInvitations', 'GET /api/v8/org/join/mine': 'myJoinRequests', 'POST /api/v8/org/invitations/accept': 'accept', 'POST /api/v8/org/invitations/decline': 'decline', 'POST /api/v8/org/join': 'requestJoin', 'POST /api/v8/org/join/withdraw': 'withdrawJoin' };
       const userFn = USERFN[req.method + ' ' + p];
       const isWrite = req.method === 'POST' && (p === '/api/v8/org/members' || p === '/api/v8/org/members/status');
       if (req.method !== 'GET' && !isWrite && !isHr && !userFn && !shopFn && !guestFn && !evtFn) { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
@@ -111,6 +112,13 @@ function createOrgV8(deps) {
 
       if (userFn) {
         const input = req.method === 'GET' ? {} : await readJson(req);
+        // Organisation registration: the signed-in person applies for themselves; the body never names the applicant.
+        if (userFn === 'myApplications') return ok(res, { applications: await T.myApplications(db, userId), kinds: T.availableKinds(), max_open: T.MAX_OPEN_APPLICATIONS }), true;
+        if (userFn === 'apply') {
+          const out = await T.applyForOrganisation(db, { userId, kind: typeof input.kind === 'string' ? input.kind.trim().toLowerCase() : '',
+            displayName: input.name, positionTitle: input.position_title, authorityDeclared: input.authority_declared === true });
+          return ok(res, { application: out }, 201), true;
+        }
         if (userFn === 'myInvitations') return ok(res, { invitations: await MB.myInvitations(db, userId) }), true;
         if (userFn === 'myJoinRequests') return ok(res, { requests: await MB.myJoinRequests(db, userId) }), true;
         if (userFn === 'accept' || userFn === 'decline') return ok(res, { invitation: await MB.respondInvitation(db, userId, input, userFn === 'accept') }), true;
@@ -128,6 +136,8 @@ function createOrgV8(deps) {
         const dayRows = (rows) => rows.map((r) => ({ ...r, ...(r.starts_on ? { starts_on: iso(r.starts_on), ends_on: iso(r.ends_on) } : {}), ...(r.joined_on ? { joined_on: iso(r.joined_on) } : {}), ...(r.day ? { day: iso(r.day) } : {}) }));
         if (modHit) {
           let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+          // A person is named only by @handle (resolved here); an id sent by the client is never used.
+          { const { userId: _u, user_id: _uu, ...rest } = input || {}; input = rest; }
           if (typeof input.handle === 'string') {
             const hnd = input.handle.trim().replace(/^@/, '');
             const id = /^[A-Za-z0-9_.]{2,40}$/.test(hnd) && resolveHandle ? await resolveHandle(hnd) : null;
@@ -143,6 +153,7 @@ function createOrgV8(deps) {
         }
         if (psFn) {
           let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+          { const { userId: _u, user_id: _uu, ...rest } = input || {}; input = rest; }
           if (psFn === 'assignCashier') {
             const hnd = typeof input.handle === 'string' ? input.handle.trim().replace(/^@/, '') : '';
             const id = /^[A-Za-z0-9_.]{2,40}$/.test(hnd) && resolveHandle ? await resolveHandle(hnd) : null;

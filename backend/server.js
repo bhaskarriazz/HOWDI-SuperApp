@@ -48649,10 +48649,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-verification"){
-              const body=await getBody(req),uid=Number(body.userId),type=["PROFESSIONAL","CREATOR","INSTITUTION","EDUCATION"].includes(String(body.verificationType||"PROFESSIONAL").toUpperCase())?String(body.verificationType).toUpperCase():"PROFESSIONAL";
-              if(!uid)return sendJSON(res,400,{status:"error",message:"Valid user required"});
-              const row=(await pool.query(`INSERT INTO howdi_connect_profile_verification_requests(user_id,verification_type,evidence_text,evidence_url,status) VALUES($1,$2,$3,$4,'PENDING') RETURNING *`,[uid,type,clean(body.evidenceText||"").slice(0,1500),clean(body.evidenceUrl||"").slice(0,3000)])).rows[0];
-              return sendJSON(res,201,{status:"success",verification:row});
+              const sessionUser=await getSessionUserFromRequest(req);
+              if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),type=["PROFESSIONAL","CREATOR","INSTITUTION","EDUCATION"].includes(String(body.verificationType||"PROFESSIONAL").toUpperCase())?String(body.verificationType).toUpperCase():"PROFESSIONAL";
+              if(!Number.isSafeInteger(uid)||uid<=0)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const row=(await pool.query(`INSERT INTO howdi_connect_profile_verification_requests(user_id,verification_type,evidence_text,evidence_url,status) VALUES($1,$2,$3,$4,'PENDING') RETURNING verification_type,status,created_at`,[uid,type,clean(body.evidenceText||"").slice(0,1500),clean(body.evidenceUrl||"").slice(0,3000)])).rows[0];
+              return sendJSON(res,201,{status:"success",verification:{type:row.verification_type,status:row.status,created_at:row.created_at}});
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-projects"){

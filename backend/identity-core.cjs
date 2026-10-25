@@ -27,6 +27,7 @@ const PERSONA_CATALOGUE = {
   SELLER:       { label: 'Seller / Vendor',     flow: 'vendor_application',   capability: 'VENDOR after review',               next: '/api/vendors/applications' },
   RIDER:        { label: 'Rider',               flow: 'rider_application',    capability: 'approved ride application (preview)', next: '/api/v8/rides/application' },
   EMPLOYEE:     { label: 'Employee',            flow: 'organisation_invite',  capability: 'organisation membership (employee bundle)', next: 'accept an organisation invitation' },
+  PROFESSIONAL: { label: 'Professional',         flow: 'professional_profile', capability: 'professional profile only; regulated permissions require separate eligibility checks', next: '/api/connect/profile/me' },
   ORGANISATION: { label: 'Organisation owner',  flow: 'organisation_application', capability: 'owner membership after approval', next: '/api/v8/org/applications' },
 };
 const PERSONAS = Object.keys(PERSONA_CATALOGUE);

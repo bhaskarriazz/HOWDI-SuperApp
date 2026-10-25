@@ -79,6 +79,10 @@ async function decideJoin(db, ctx, input) {
     if (String(j.user_id) === String(ctx.userId)) throw new OrgError(403, 'SELF_APPROVAL', 'Someone else must decide your own request.');
     let role = null;
     if (approve) {
+      // A suspended membership is an organisation-wide access hold, not a role-local
+      // state that can be bypassed by approving a different join request.
+      const suspended = (await q.query(`SELECT id FROM ${M}memberships WHERE tenant_id = $1 AND user_id = $2 AND status = 'suspended' FOR UPDATE`, [ctx.tenantId, String(j.user_id)])).rows[0];
+      if (suspended) throw new OrgError(403, 'MEMBERSHIP_SUSPENDED', 'This person has suspended access to the organisation and cannot receive another role until the suspension is explicitly lifted.');
       const b = await roleBundle(q, ctx, input.role); role = b.code;
       await q.query(`INSERT INTO ${M}memberships (tenant_id, user_id, bundle_id, status, invited_by_user_id) VALUES ($1,$2,$3,'active',$4)
         ON CONFLICT (tenant_id, user_id, bundle_id) DO UPDATE SET status = 'active', ended_at = NULL WHERE ${M}memberships.status = 'ended'`, [ctx.tenantId, j.user_id, b.id, ctx.userId]);

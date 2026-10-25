@@ -48,8 +48,8 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
       const password = "Str0ng!Pass_" + crypto.randomBytes(4).toString("hex") + "9";
       const r = await api("POST", "/api/auth/register", { body: { full_name: `${label} ${tag}`, email, phone, password } });
       if (!r.json || r.json.status !== "success") throw new Error("register failed " + label + " " + r.text.slice(0, 200));
-      const row = (await db.query("SELECT id FROM users WHERE phone=$1", [phone])).rows[0];
-      return { id: Number(row.id), token: r.json.token, label };
+      const row = (await db.query("SELECT id,howdi_id FROM users WHERE phone=$1", [phone])).rows[0];
+      return { id: Number(row.id), howdiId: row.howdi_id, token: r.json.token, label };
     };
     const A = await mk("approved");     // APPROVED teacher
     const S = await mk("suspended");    // SUSPENDED teacher
@@ -68,7 +68,15 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
       prof[u.label] = row.id;
     }
     prof.roleless = (await db.query(`INSERT INTO learning_teacher_profiles(user_id,application_status,display_name) VALUES($1,'APPROVED','Roleless Teacher') RETURNING id`, [Q.id])).rows[0].id;
-    await db.query(`UPDATE learning_teacher_profiles SET teacher_code='TC-'||substr(md5(id::text),1,6) WHERE application_status='APPROVED'`);
+    await db.query(`UPDATE learning_teacher_profiles SET teacher_code='HOWDI-TCH-'||upper(substr(md5(id::text),1,8)) WHERE application_status IN ('APPROVED','SUSPENDED')`);
+
+    const privateIdentityKeys = /"(?:howdi_id|master_id|identity_uuid|howdi_uuid|master_uuid|user_id|teacher_profile_id|owner_teacher_profile_id|owner_reference|participant_reference)"\s*:/i;
+    const assertNoTeacherIdentity = (response, label, profileId) => {
+      ok(!privateIdentityKeys.test(response.text), `${label}: response keys omit internal identity references`);
+      for (const value of [A.howdiId, S.howdiId, R.howdiId, B.howdiId, String(prof.approved), String(prof.suspended), String(prof.rejected), String(prof.otherapproved), ...(profileId ? [String(profileId)] : [])]) {
+        if (value) ok(!response.text.includes(value), `${label}: response omits internal identity value ${value}`);
+      }
+    };
 
     const rolelessSchedule = await api("GET", "/api/teacher/schedule", { token: Q.token });
     ok(rolelessSchedule.status === 403 && rolelessSchedule.json?.code === "TEACHER_NOT_APPROVED", `approved profile without active TEACHER role cannot read schedule (got ${rolelessSchedule.status})`);
@@ -79,6 +87,7 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
     for (const [u, expectVisible] of [[A, true], [S, false], [R, false]]) {
       const r = await api("GET", "/api/teacher/connect", { token: u.token });
       ok(r.status === 200, `${u.label}: personal Connect teacher surface answers 200 (got ${r.status})`);
+      assertNoTeacherIdentity(r, `${u.label} Teacher Connect`, prof[u.label]);
       const visible = r.json && r.json.teacher !== null && r.json.teacher !== undefined;
       ok(visible === expectVisible, `${u.label}: teacher identity visible=${visible}, expected ${expectVisible}`);
       // The member sees their own profile headline (self-view). What must be absent is any approved-teacher indicator.
@@ -134,6 +143,8 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
 
     const sStmt = await api("GET", `/api/teacher/earnings/statement?month=${month}`, { token: S.token });
     ok(sStmt.status === 200, `suspended teacher reads own historical statement (got ${sStmt.status})`);
+    assertNoTeacherIdentity(sStmt, "suspended Teacher statement", prof.suspended);
+    ok(/^HOWDI-TEACH-HOWDI-TCH-[A-F0-9]{8}-\d{6}$/.test(sStmt.json?.statement_number || ""), "statement reference uses public teacher code, not an internal HOWDI identity value");
     const setts = (sStmt.json && sStmt.json.settlements) || [];
     ok(setts.length === 1 && String(setts[0].id) === String(sOwn), `suspended statement holds only its own settlement (got ${setts.length})`);
     ok(!sStmt.text.includes("SET-B-") && !sStmt.text.includes("900"), "suspended statement carries no other teacher's settlement or amount");
@@ -148,8 +159,10 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
     ok(sTrust.status === 403, `suspended teacher cannot read trust summary (got ${sTrust.status})`);
 
     const aStmt = await api("GET", `/api/teacher/earnings/statement?month=${month}`, { token: A.token });
+    assertNoTeacherIdentity(aStmt, "approved Teacher statement", prof.approved);
     ok(aStmt.status === 200 && (aStmt.json.settlements || []).length === 0, "approved teacher with no settlements of their own sees none of another teacher's");
     const bStmt = await api("GET", `/api/teacher/earnings/statement?month=${month}`, { token: B.token });
+    assertNoTeacherIdentity(bStmt, "second approved Teacher statement", prof.otherapproved);
     const bSetts = (bStmt.json && bStmt.json.settlements) || [];
     ok(bSetts.length === 1 && String(bSetts[0].id) === String(sOther) && !bStmt.text.includes("SET-S-"), "cross-teacher: approved teacher B sees only B's settlement, never S's");
 

@@ -6,7 +6,7 @@ export const GLOBAL_SEARCH_DEBOUNCE_MS=220;
 
 const FAMILY_LABELS=Object.freeze({
   people:"People",creators:"Creators",posts:"Posts",articles:"Articles",vibes:"Vibes",
-  groups:"Groups",channels:"Channels",products:"Products",workers:"Workers",courses:"Courses",teachers:"Teachers",
+  groups:"Groups",channels:"Channels",products:"Products",workers:"Workers",teachers:"Teachers",
 });
 
 export function globalSearchFamilyLabels(types){

@@ -24,9 +24,9 @@ const API_BASE=(import.meta.env.VITE_API_BASE_URL||"http://localhost:5000").repl
 // Approved V8 slide 4: underline tabs All · People · Posts · Shop · Works · Learn, sections named by pillar.
 // "Groups & Channels" is not a slide-4 tab; its scope stays valid for shared /search?scope= links.
 const TAB_LABELS=Object.freeze({all:"All",people:"People",content:"Posts",shop:"Shop",works:"Works",learn:"Learn"});
-const SECTION_LABELS=Object.freeze({people:"People",creators:"Creators",products:"Shop",workers:"Works",courses:"Learn",teachers:"Teachers"});
-const FAMILY_TAB=Object.freeze({people:"people",creators:"people",products:"shop",workers:"works",courses:"learn",teachers:"learn"});
-const FAMILY_ICON=Object.freeze({products:"shop",workers:"works",courses:"learn",teachers:"learn"});
+const SECTION_LABELS=Object.freeze({people:"People",creators:"Creators",products:"Shop",workers:"Works",teachers:"Teachers"});
+const FAMILY_TAB=Object.freeze({people:"people",creators:"people",products:"shop",workers:"works",teachers:"learn"});
+const FAMILY_ICON=Object.freeze({products:"shop",workers:"works",teachers:"learn"});
 const EMPTY=Object.freeze({query:"",scope:"all",limit:0,results:[],failed_types:[],requested_types:[],unsupported_types:[],has_more_types:[]});
 
 // K5B full results ("See all results"). Server-backed only: every row comes from fetchGlobalSearchK5B via the
@@ -144,7 +144,7 @@ export default function GlobalSearchResultsK5B({
             spellCheck={false}
             value={draft}
             onChange={(e)=>setDraft(e.target.value)}
-            placeholder="Search people, products, workers, courses…"
+            placeholder="Search people, products, workers, teachers…"
           />
           {!!draft&&<button type="button" className="k5b-results-clear" aria-label="Clear search text" onClick={()=>setDraft("")}><HowdiIcon name="x" size={18}/></button>}
           <button type="submit" className="k5b-sr">Search</button>
@@ -169,7 +169,7 @@ export default function GlobalSearchResultsK5B({
       <div className="k5b-results-layout">
         <aside className="k5b-results-aside" aria-label="Search notes">{notices}</aside>
         <div className="k5b-results-body" aria-live="polite" aria-busy={loading||!current}>
-          {(state==="idle"||state==="hint")&&stateCard(<HowdiIcon name="search" size={30}/>,"Type at least 2 characters","Search people, products, workers and courses.")}
+          {(state==="idle"||state==="hint")&&stateCard(<HowdiIcon name="search" size={30}/>,"Type at least 2 characters","Search people, products, workers and teachers.")}
           {state==="loading"&&stateCard(<span className="k5b-search-spinner"/>,"Searching HOWDI…")}
           {state==="empty"&&stateCard(<HowdiIcon name="search" size={30}/>,"No matches found",`No public HOWDI results for “${q}”. Try different keywords or another category.`,
             <button type="button" className="k5b-state-action" onClick={()=>{setDraft("");headingRef.current?.parentElement?.querySelector("input")?.focus();}}>Try a new search</button>)}

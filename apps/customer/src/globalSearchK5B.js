@@ -1,10 +1,8 @@
-const TYPES=Object.freeze(["people","creators","posts","articles","vibes","groups","channels","products","workers","courses","teachers"]);
-// Held backend contract (backend/search-k5b.cjs): GET /api/search?q=&types=<comma list>&limit=<per type>&pillar=
-// accepts only q, pillar, types, limit and the entity types person, product, worker, course. Each result is
-// {type, pillar, title, subtitle, image, badges, route}; has_more is keyed by backend type. Families without a
-// backend type are reported as unsupported ("can't be searched yet") instead of being requested and failing.
-const FAMILY_TO_BACKEND=Object.freeze({people:"person",products:"product",workers:"worker",courses:"course"});
-const BACKEND_TO_FAMILY=Object.freeze({person:"people",product:"products",worker:"workers",course:"courses"});
+const TYPES=Object.freeze(["people","creators","posts","articles","vibes","groups","channels","products","workers","teachers"]);
+// Current API contract (backend/global-search-k5b.cjs): GET /api/search?q=&type=<plural type>&limit=.
+// It returns type-specific public DTOs. The Courses UI discovers public Teachers through the teachers type.
+const FAMILY_TO_BACKEND=Object.freeze({people:"people",creators:"creators",posts:"posts",articles:"articles",vibes:"vibes",groups:"groups",channels:"channels",products:"products",workers:"workers",teachers:"teachers"});
+const BACKEND_TO_FAMILY=Object.freeze({person:"people",creator:"creators",post:"posts",article:"articles",vibe:"vibes",group:"groups",channel:"channels",product:"products",worker:"workers",teacher:"teachers"});
 export function unsupportedGlobalSearchTypes(types){return (Array.isArray(types)?types:[]).filter(t=>TYPES.includes(t)&&!FAMILY_TO_BACKEND[t]);}
 export const GLOBAL_SEARCH_TYPES=TYPES;
 export const GLOBAL_SEARCH_SCOPE_OPTIONS=Object.freeze([
@@ -14,7 +12,7 @@ export const GLOBAL_SEARCH_SCOPE_OPTIONS=Object.freeze([
   {value:"communities",label:"Groups & Channels",types:Object.freeze(["groups","channels"])},
   {value:"shop",label:"Shop",types:Object.freeze(["products"])},
   {value:"works",label:"Works",types:Object.freeze(["workers"])},
-  {value:"learn",label:"Learn",types:Object.freeze(["courses","teachers"])},
+  {value:"learn",label:"Learn",types:Object.freeze(["teachers"])},
 ]);
 const META=Object.freeze({
   person:{label:"Person",icon:"👤"},creator:{label:"Creator",icon:"✨"},post:{label:"Post",icon:"💬"},article:{label:"Article",icon:"▤"},vibe:{label:"Vibe",icon:"▶"},
@@ -121,20 +119,18 @@ export async function fetchGlobalSearchK5B({fetchImpl=globalThis.fetch,apiBase="
   const base=String(apiBase||"").replace(/\/+$/,"");
   const empty={query:q,limit:safeLimit,results:[],failed_types:[],requested_types:safeTypes,unsupported_types:unsupported,family_counts:{},has_more_types:[]};
   if(!supported.length)return empty;
-  const url=base+"/api/search?q="+encodeURIComponent(q)+"&types="+encodeURIComponent(supported.map(t=>FAMILY_TO_BACKEND[t]).join(","))+"&limit="+safeLimit;
-  let data;
-  try{
-    const response=await fetchImpl(url,{headers,cache:"no-store",signal});
-    data=await response.json().catch(()=>({}));
-    if(!response.ok||data?.status!=="success"||!Array.isArray(data?.results))throw new Error(data?.message||"Search unavailable");
-  }catch(error){if(error?.name==="AbortError")throw error;return {...empty,failed_types:supported};}
+  const fetchJson=async(url)=>{const response=await fetchImpl(url,{headers,cache:"no-store",signal});const data=await response.json().catch(()=>({}));if(!response.ok||data?.status!=="success"||!Array.isArray(data?.results))throw new Error(data?.message||"Search unavailable");return data;};
+  const responses=await Promise.all(supported.map(async family=>{
+    const url=base+"/api/search?q="+encodeURIComponent(q)+"&type="+encodeURIComponent(FAMILY_TO_BACKEND[family])+"&limit="+safeLimit;
+    try{return {family,data:await fetchJson(url)};}catch(error){if(error?.name==="AbortError")throw error;return {family,error};}
+  }));
+  const failed_types=responses.filter(x=>x.error).map(x=>x.family),responseByFamily=new Map(responses.filter(x=>x.data).map(x=>[x.family,x.data]));
   // Bucket by family, then round-robin so autocomplete cannot be monopolised by one entity family.
   const buckets=new Map(supported.map(t=>[t,[]])),seen=new Set();
-  for(const item of data.results){const n=normalizeBackendSearchResult(item,base);if(!n||!buckets.has(n.family)||seen.has(n.key))continue;seen.add(n.key);buckets.get(n.family).push(n);}
+  for(const family of supported){for(const item of responseByFamily.get(family)?.results||[]){const n=normalizeGlobalSearchResult(item,family);if(!n||seen.has(n.key))continue;seen.add(n.key);buckets.get(family).push({...n,family});}}
   const results=[];
   outer:for(let i=0;i<safeLimit;i++)for(const t of supported){const item=buckets.get(t)[i];if(!item)continue;results.push(item);if(results.length>=cap)break outer;}
-  const more=data.has_more&&typeof data.has_more==="object"?data.has_more:{};
   const family_counts=Object.fromEntries(supported.map(t=>[t,buckets.get(t).length]));
-  const has_more_types=supported.filter(t=>more[FAMILY_TO_BACKEND[t]]===true||buckets.get(t).length>=safeLimit);
-  return {query:q,limit:safeLimit,results,failed_types:[],requested_types:safeTypes,unsupported_types:unsupported,family_counts,has_more_types};
+  const has_more_types=supported.filter(t=>responseByFamily.get(t)?.has_more===true||buckets.get(t).length>=safeLimit);
+  return {query:q,limit:safeLimit,results,failed_types,requested_types:supported,unsupported_types:unsupported,family_counts,has_more_types};
 }

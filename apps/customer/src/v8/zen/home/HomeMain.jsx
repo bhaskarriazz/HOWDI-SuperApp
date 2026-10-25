@@ -74,7 +74,7 @@ export function G01({ go, ctx, say }) {
 
 // ---------------------------------------------------------------- G03 Search
 const CHIPS = [["all", "All"], ["people", "People"], ["products", "Products"], ["workers", "Workers"], ["courses", "Courses"], ["spaces", "Spaces"]];
-const CHIP_TYPES = { all: GLOBAL_SEARCH_TYPES, people: ["people", "creators"], products: ["products"], workers: ["workers"], courses: ["courses", "teachers"], spaces: ["groups", "channels"] };
+const CHIP_TYPES = { all: GLOBAL_SEARCH_TYPES, people: ["people", "creators"], products: ["products"], workers: ["workers"], courses: ["teachers"], spaces: ["groups", "channels"] };
 const GROUP = (t) => (t === "person" || t === "creator" ? "People" : t === "product" ? "Products" : t === "worker" ? "Workers" : t === "course" || t === "teacher" ? "Courses" : t === "group" || t === "channel" ? "Spaces" : "More");
 const GICON = { People: null, Products: ZI.bag, Workers: ZI.shield, Courses: ZI.book, Spaces: ZI.users, More: ZI.doc };
 const RECENT = "howdi.zen.recentSearch";

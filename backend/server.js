@@ -3,6 +3,7 @@
     const { Pool } = require("pg");
     const http = require("http");
     const https = require("https");
+    const { stripTeacherIdentity } = require("./teacher-privacy.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -37768,11 +37769,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!tp)return sendJSON(res,404,{status:'error',message:'Teacher profile not found'});
                 if(req.method==='GET'){
                   const warnings=[];
-                  let profile={teacher_profile_id:tp.id,headline:tp.headline||'',about:'',discoverable:true,allow_learner_messages:true,allow_teacher_messages:true};
+                  let profile={headline:tp.headline||'',about:'',discoverable:true,allow_learner_messages:true,allow_teacher_messages:true};
                   let posts=[],following=0,followers=0,suggested_teachers=[],groups=[],opportunities=[];
 
                   try{
-                    const row=(await pool.query(`SELECT * FROM learning_teacher_connect_profiles WHERE teacher_profile_id=$1`,[tp.id])).rows[0];
+                    const row=(await pool.query(`SELECT headline,about,discoverable,allow_learner_messages,allow_teacher_messages FROM learning_teacher_connect_profiles WHERE teacher_profile_id=$1`,[tp.id])).rows[0];
                     if(row)profile=row;
                   }catch(error){warnings.push(`profile: ${error.message}`);}
 
@@ -37794,10 +37795,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   catch(error){warnings.push(`followers: ${error.message}`);}
 
                   try{
-                    suggested_teachers=(await pool.query(`SELECT tp2.id AS teacher_profile_id,u2.full_name,u2.howdi_id,
+                    suggested_teachers=(await pool.query(`SELECT tp2.teacher_code,u2.full_name,cp2.public_username,
                       COALESCE(tp2.headline,tp2.display_name,'HOWDI Teacher') AS headline,
                       EXISTS(SELECT 1 FROM learning_teacher_connect_follows f WHERE f.follower_user_id=$1::text AND f.teacher_profile_id=tp2.id) AS following
                       FROM learning_teacher_profiles tp2 JOIN users u2 ON u2.id=tp2.user_id
+                      LEFT JOIN howdi_connect_profiles cp2 ON cp2.user_id=tp2.user_id
                       WHERE tp2.id<>$2 AND tp2.application_status='APPROVED'
                       ORDER BY COALESCE(tp2.updated_at,tp2.created_at) DESC LIMIT 24`,[user.id,tp.id])).rows;
                   }catch(error){warnings.push(`network: ${error.message}`);}
@@ -37818,13 +37820,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   return sendJSON(res,200,{
                     status:'success',
                     release:'V20.13',
-                    teacher:tp.application_status==='APPROVED'?tp:null,
-                    profile,
-                    posts,
+                    teacher:tp.application_status==='APPROVED'?{application_status:tp.application_status,display_name:tp.display_name||tp.full_name,headline:tp.headline||''}:null,
+                    profile:stripTeacherIdentity(profile),
+                    posts:stripTeacherIdentity(posts),
                     stats:{following,followers},
-                    suggested_teachers,
-                    groups,
-                    opportunities,
+                    suggested_teachers:stripTeacherIdentity(suggested_teachers),
+                    groups:stripTeacherIdentity(groups),
+                    opportunities:stripTeacherIdentity(opportunities),
                     warning:warnings.length?warnings.join(' | '):null
                   });
                 }
@@ -38109,7 +38111,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const nextMonth=new Date(Date.UTC(year,month,1)).toISOString();
 
                 const teacher=(await pool.query(`
-                  SELECT tp.id,tp.application_status,tp.kyc_status,tp.payout_status,tp.payout_method,tp.payout_reference,
+                   SELECT tp.id,tp.teacher_code,tp.application_status,tp.kyc_status,tp.payout_status,tp.payout_method,tp.payout_reference,
                          u.howdi_id,u.full_name,u.email,u.phone
                   FROM learning_teacher_profiles tp
                   JOIN users u ON u.id=tp.user_id
@@ -38205,9 +38207,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 };
                 summary.adjusted_net_view=summary.net+summary.posted_adjustment_total;
 
-                return sendJSON(res,200,{
+                const statementNumber=teacher.teacher_code?`HOWDI-TEACH-${teacher.teacher_code}-${monthRaw.replace('-','')}`:null;
+                return sendJSON(res,200,stripTeacherIdentity({
                   status:'success',release:'V19.21',month:monthRaw,
-                  statement_number:`HOWDI-TEACH-${teacher.howdi_id||String(teacher.id).slice(0,8)}-${monthRaw.replace('-','')}`,
+                  statement_number:statementNumber,
                   teacher:{
                     howdi_id:teacher.howdi_id,full_name:teacher.full_name,email:teacher.email,
                     kyc_status:teacher.kyc_status,payout_status:teacher.payout_status,
@@ -38218,7 +38221,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   adjustment_supplement_warning:adjustmentSupplementWarning,
                   generated_at:new Date().toISOString(),
                   disclaimer:'HOWDI earnings statement is a platform ledger summary. Historical earnings remain unchanged; posted finance adjustments are shown separately as statement supplements. This is not a tax invoice, Form 16/16A, bank statement, or proof of bank transfer.'
-                });
+                }));
               }catch(error){
                 console.error("Unable to generate teacher earnings statement:", error);
                 return sendJSON(res,500,{status:'error',message:'Unable to generate teacher earnings statement'});

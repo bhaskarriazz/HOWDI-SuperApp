@@ -15,7 +15,7 @@ The registration component is embedded in the discovery page (`RegisterOrganisat
 ## Implementation state
 
 - ORG-002 Create organisation, ORG-003 Organisation type, and ORG-004 Business identity verification have customer source and existing backend contracts. Their implementation is recorded `BUILT`; PostgreSQL acceptance and visual verification remain open.
-- ORG-005 Organisation profile has API support (`GET/POST /api/v8/org/profile` in `org-domains.cjs` and `org-routes-v8.cjs`) but no customer Zen V2 profile editor was found. This is the concrete remaining Batch C screen gap. Use the existing contract and permissions; do not add a parallel API.
+- ORG-005 Organisation profile has API support at `GET/POST /api/v8/org/domains/profile` in `org-domains.cjs` and `org-routes-v8.cjs` but no customer Zen V2 profile editor was found. This is the concrete remaining Batch C screen gap. Use the existing contract and permissions; do not add a parallel API. (Correction to the route path recorded in the first draft of this tracker.)
 - The Organisation profile API remains governed by the server's `structure.view` and `structure.manage` capabilities. Tenant resolution and audit behavior remain server-side.
 
 ## Coordination and verification

@@ -17,7 +17,7 @@ async function boot(dbName,env){const port=await freePort();const base='http://1
   const admin=new Pool({connectionString:withDb('postgres')});const db=`howdi_mar_${process.pid}_preview`,off=`howdi_mar_${process.pid}_plain`;
   await admin.query(`CREATE DATABASE "${db}"`);await admin.query(`CREATE DATABASE "${off}"`);const pool=new Pool({connectionString:withDb(db)});
   let offPool=null;const AU='mar-shared',AP='shared-pw-'+crypto.randomBytes(6).toString('hex');
-  const S=await boot(db,{HOWDI_RIDES_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP});t('server up (preview)',S.up,S.log().slice(-300));
+  const S=await boot(db,{HOWDI_RIDES_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP});t('server up (preview)',S.up,S.log().slice(-300));
   const O=await boot(off,{HOWDI_RIDES_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP});t('server up (non-preview db)',O.up,O.log().slice(-300));
   const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
   const api=async(base,m,p,tok,body)=>{const h={'content-type':'application/json'};if(tok)h['x-howdi-admin-token']=tok;const r=await fetch(base+p,{method:m,headers:h,body:m==='GET'?undefined:JSON.stringify(body||{})});const x=await r.text();let j=null;try{j=JSON.parse(x)}catch{}return {status:r.status,json:j,text:x};};

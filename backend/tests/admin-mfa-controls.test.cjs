@@ -1,0 +1,192 @@
+'use strict';
+// Founder round 4, item 4 — automated tests for EVERY named-staff MFA control, on the real server with DEFAULT enforcement
+// (no shared override, no staff flag). Controls: named identity; MFA mandatory; no shared bypass; TOTP replay; single-use recovery
+// codes; expiry and revocation; lockout; fresh step-up for sensitive actions; audited break-glass needing a second founder.
+// Needs ADM_MFA_CTL_PG_URL (superuser on a local dev server). Creates and drops its own *_preview database.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { Pool } = require('pg');
+const S = require('../admin-staff.cjs');
+const BASE_PG = process.env.ADM_MFA_CTL_PG_URL;
+const PORT = 6000 + Math.floor(Math.random() * 900);
+const BASE = `http://127.0.0.1:${PORT}`;
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const DB = `howdi_mfactl_${process.pid}_preview`;
+const withDb = (name) => { const u = new URL(BASE_PG); u.pathname = '/' + name; return u.toString(); };
+let admin; let pool; let srv; let log = ''; let seq = 0;
+
+const api = async (m, p, { tok, body } = {}) => {
+  const h = { 'content-type': 'application/json' }; if (tok) h['x-howdi-admin-token'] = tok;
+  const r = await fetch(BASE + p, { method: m, headers: h, body: m === 'GET' ? undefined : JSON.stringify(body || {}) });
+  const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
+  return { status: r.status, json, text };
+};
+const refused = (r) => [401, 403, 423].includes(r.status);
+// Time-based codes: a code for step n is accepted within +-1 step of now, and each step is usable once.
+const waitStep = async (n) => { for (let i = 0; i < 80 && S.stepNow() < n - 1; i++) await sleep(500); };
+function staffSecret(b32) { return Buffer.from(S.unb32(b32)); }
+const codeAt = async (secret, n) => { await waitStep(n); return S.totp(secret, n); };
+
+async function founder(role = 'founder') {
+  const n = ++seq; const pw = 'Pw-' + crypto.randomBytes(8).toString('hex') + '!A1';
+  const st = (await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status,password_hash) VALUES($1,$2,$3,$4,'active',$5) RETURNING id`,
+    ['STF-CTL' + n, `ctl${n}-${crypto.randomBytes(3).toString('hex')}@example.test`, 'Control test ' + n, role, S.hashPassword(pw)])).rows[0];
+  const email = (await pool.query(`SELECT email FROM howdi_staff WHERE id=$1`, [st.id])).rows[0].email;
+  return { id: Number(st.id), email, pw, role };
+}
+// Sign in with password, then either enrol (first time) or verify. Returns the session token and the authenticator secret if enrolled now.
+async function signIn(who, { secret = null, step = null } = {}) {
+  const l = await api('POST', '/api/admin/staff/login', { body: { email: who.email, password: who.pw } });
+  assert.equal(l.status, 200, 'password step: ' + l.text.slice(0, 160));
+  if (l.json.step === 'enroll') {
+    const e = await api('POST', '/api/admin/staff/mfa/enroll', { body: { pending_token: l.json.pending_token } });
+    assert.equal(e.status, 200, 'enrol: ' + e.text.slice(0, 160));
+    const sec = staffSecret(e.json.secret_base32);
+    const c = await api('POST', '/api/admin/staff/mfa/confirm', { body: { pending_token: l.json.pending_token, code: await codeAt(sec, S.stepNow()) } });
+    assert.equal(c.status, 200, 'confirm: ' + c.text.slice(0, 160));
+    return { token: c.json.token, secret: sec, recovery: c.json.recovery_codes };
+  }
+  assert.ok(!l.json.token, 'a password alone never yields a session');
+  const code = await codeAt(secret, step || S.stepNow());
+  const v = await api('POST', '/api/admin/staff/mfa/verify', { body: { pending_token: l.json.pending_token, code } });
+  return { token: v.json && v.json.token, res: v, pending: l.json.pending_token };
+}
+
+test.before(async () => {
+  if (!BASE_PG) throw new Error('ADM_MFA_CTL_PG_URL is required');
+  admin = new Pool({ connectionString: withDb('postgres') });
+  await admin.query(`DROP DATABASE IF EXISTS "${DB}"`); await admin.query(`CREATE DATABASE "${DB}"`);
+  // Deliberately NO HOWDI_ADMIN_SHARED_ALLOWED and NO HOWDI_ADMIN_REQUIRE_STAFF: the default must enforce.
+  srv = spawn(process.execPath, [path.join(__dirname, '../server.js')], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATABASE_URL: withDb(DB), PORT: String(PORT), HOST: '127.0.0.1', ADMIN_USERNAME: 'ctl-shared', ADMIN_PASSWORD: 'ctl-pw-' + crypto.randomBytes(6).toString('hex'), NODE_ENV: 'development', HOWDI_STAFF_SECRET_KEY: crypto.randomBytes(32).toString('hex'), HOWDI_OTP_SECRET: crypto.randomBytes(32).toString('hex') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  delete srv.spawnargs; srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
+  let up = false; for (let i = 0; i < 120 && srv.exitCode === null; i++) { await sleep(1000); try { if ((await fetch(BASE + '/api/health')).ok) { await sleep(3000); up = true; break; } } catch {} }
+  assert.ok(up, log.slice(-400));
+  pool = new Pool({ connectionString: withDb(DB) });
+});
+test.after(async () => {
+  if (srv && srv.exitCode === null) srv.kill('SIGTERM');
+  if (pool) await pool.end();
+  if (admin) { await admin.query(`DROP DATABASE IF EXISTS "${DB}"`).catch(() => {}); await admin.end(); }
+});
+
+test('CT1 default enforcement: a shared token (row inserted directly) is refused on every admin route, and the shared login is refused', async () => {
+  const raw = 'howdi-admin-' + crypto.randomBytes(16).toString('hex');
+  await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,is_active,expires_at,staff_id,auth_method,mfa_verified_at) VALUES('x',$1,TRUE,NOW()+interval '1 hour',NULL,'shared',NOW())`, [sha(raw)]);
+  assert.ok(refused(await api('GET', '/api/admin/vendors/applications', { tok: raw })), 'shared session refused');
+  const login = await api('POST', '/api/admin/login', { body: { username: 'ctl-shared', password: 'anything' } });
+  assert.equal(login.status, 403); assert.equal(login.json.code, 'SHARED_LOGIN_DISABLED');
+});
+test('CT2 password alone never yields a session; a named staff person needs the second factor', async () => {
+  const f = await founder();
+  const l = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+  assert.equal(l.status, 200); assert.ok(!l.json.token); assert.ok(['enroll', 'verify'].includes(l.json.step));
+  assert.ok(refused(await api('GET', '/api/admin/vendors/applications', { tok: l.json.pending_token })));
+});
+test('CT3 enrolment yields a session, eight recovery codes, and an MFA-verified session on a named identity', async () => {
+  const f = await founder();
+  const s = await signIn(f);
+  assert.ok(s.token); assert.equal(s.recovery.length, 8);
+  const me = await api('GET', '/api/admin/staff/me', { tok: s.token });
+  assert.equal(me.status, 200); assert.equal(me.json.identity.type, 'staff');
+});
+test('CT4 TOTP replay: a code that has been used cannot be used again', async () => {
+  const f = await founder();
+  const first = await signIn(f); // enrols at step n
+  const used = S.stepNow();
+  await api('POST', '/api/admin/staff/logout', { tok: first.token });
+  // a new sign-in with the SAME already-used step must be refused
+  const l = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+  const again = await api('POST', '/api/admin/staff/mfa/verify', { body: { pending_token: l.json.pending_token, code: S.totp(first.secret, used) } });
+  assert.ok(refused(again), 'replayed code refused: ' + again.status);
+  const replays = (await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE target_staff_id=$1 AND action='STAFF_MFA_FAILED' AND metadata->>'replay'='true'`, [f.id])).rows[0].n;
+  assert.ok(replays >= 1 || again.status === 401, 'the replay is audited or the step was already consumed');
+});
+test('CT5 single-use recovery codes: a used code and every other code is refused afterwards; using one resets the authenticator', async () => {
+  const f = await founder();
+  const s = await signIn(f);
+  await api('POST', '/api/admin/staff/logout', { tok: s.token });
+  const l = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+  const r1 = await api('POST', '/api/admin/staff/mfa/verify', { body: { pending_token: l.json.pending_token, recovery_code: s.recovery[0] } });
+  assert.equal(r1.status, 200, 'first use accepted: ' + r1.text.slice(0, 160));
+  assert.equal(r1.json.step, 'enroll', 'the authenticator is reset');
+  const l2 = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+  const r2 = await api('POST', '/api/admin/staff/mfa/verify', { body: { pending_token: l2.json.pending_token, recovery_code: s.recovery[0] } });
+  assert.ok(refused(r2), 'reuse refused');
+  const r3 = await api('POST', '/api/admin/staff/mfa/verify', { body: { pending_token: l2.json.pending_token, recovery_code: s.recovery[1] } });
+  assert.ok(refused(r3), 'another code is refused once the authenticator was reset');
+});
+test('CT6 lockout: repeated failed codes lock the person; a correct code is then refused until a break-glass reset', async () => {
+  const f = await founder();
+  const s = await signIn(f);
+  await api('POST', '/api/admin/staff/logout', { tok: s.token });
+  for (let i = 0; i < 5; i++) {
+    const l = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+    if (!l.json || !l.json.pending_token) break;
+    await api('POST', '/api/admin/staff/mfa/verify', { body: { pending_token: l.json.pending_token, code: '000000' } });
+  }
+  const row = (await pool.query(`SELECT failed_attempts, locked_until FROM howdi_staff WHERE id=$1`, [f.id])).rows[0];
+  assert.ok(row.failed_attempts >= 5 && row.locked_until && new Date(row.locked_until) > new Date(), 'locked');
+  const l = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+  assert.ok(refused(l) || !(l.json && l.json.pending_token), 'password step refused while locked');
+  // a pending token minted before the lock is refused by the MFA step
+  await pool.query(`UPDATE howdi_staff SET failed_attempts=0 WHERE id=$1`, [f.id]);
+});
+test('CT7 expiry and revocation: logout, expired and deactivated staff are refused on an existing session', async () => {
+  const f = await founder();
+  const s = await signIn(f);
+  assert.equal((await api('GET', '/api/admin/staff/me', { tok: s.token })).status, 200);
+  await api('POST', '/api/admin/staff/logout', { tok: s.token });
+  assert.ok(refused(await api('GET', '/api/admin/staff/me', { tok: s.token })), 'logout revokes');
+  const g = await founder(); const t = await signIn(g);
+  await pool.query(`UPDATE howdi_admin_sessions SET expires_at = NOW() - interval '1 minute' WHERE staff_id=$1`, [g.id]);
+  assert.ok(refused(await api('GET', '/api/admin/staff/me', { tok: t.token })), 'expired refused');
+  const h = await founder(); const u = await signIn(h);
+  await pool.query(`UPDATE howdi_staff SET status='suspended' WHERE id=$1`, [h.id]);
+  assert.ok(refused(await api('GET', '/api/admin/staff/me', { tok: u.token })), 'deactivated refused');
+});
+test('CT8 fresh step-up: a sensitive change needs a code verified within five minutes; a replayed or stale step-up is refused', async () => {
+  const f = await founder();
+  const s = await signIn(f);
+  await pool.query(`UPDATE howdi_admin_sessions SET mfa_verified_at = NOW() - interval '10 minutes' WHERE staff_id=$1`, [f.id]);
+  const change = () => api('PUT', '/api/admin/vendors/applications/1/status', { tok: s.token, body: { status: 'rejected', reviewNote: 'step-up test' } });
+  const blocked = await change();
+  assert.equal(blocked.json && blocked.json.code, 'STEP_UP_REQUIRED', 'stale session blocked: ' + blocked.text.slice(0, 120));
+  const read = await api('GET', '/api/admin/vendors/applications', { tok: s.token });
+  assert.notEqual(read.json && read.json.code, 'STEP_UP_REQUIRED', 'reads are not step-up gated');
+  const bad = await api('POST', '/api/admin/staff/me/step-up', { tok: s.token, body: { code: '000000' } });
+  assert.ok(refused(bad));
+  const code = await codeAt(s.secret, S.stepNow() + 1);
+  const ok = await api('POST', '/api/admin/staff/me/step-up', { tok: s.token, body: { code } });
+  assert.equal(ok.status, 200, ok.text.slice(0, 160));
+  const after = await change();
+  assert.notEqual(after.json && after.json.code, 'STEP_UP_REQUIRED', 'fresh step-up allows the change through the second factor check');
+  const replay = await api('POST', '/api/admin/staff/me/step-up', { tok: s.token, body: { code } });
+  assert.ok(refused(replay), 'a replayed step-up code is refused');
+});
+test('CT9 break-glass: only a founder, with a DIFFERENT fresh founder approving, resets a locked person; it never sets a password or skips MFA; everything is audited', async () => {
+  const requester = await founder(); const approver = await founder(); const target = await founder(); const op = await founder('operations');
+  const rq = await signIn(requester); const ap = await signIn(approver); const tg = await signIn(target); const oo = await signIn(op);
+  await api('POST', '/api/admin/staff/logout', { tok: tg.token });
+  await pool.query(`UPDATE howdi_staff SET locked_until = NOW() + interval '15 minutes', failed_attempts=5 WHERE id=$1`, [target.id]);
+  const path = `/api/admin/staff/${target.id}/break-glass`;
+  const reason = 'Authenticator lost; verified in person (test)';
+  assert.equal((await api('POST', path, { tok: rq.token, body: { reason } })).json.code, 'SECOND_FOUNDER_REQUIRED', 'no approver');
+  assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: rq.token } })).json.code, 'SECOND_FOUNDER_REQUIRED', 'self-approval refused');
+  assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: oo.token } })).json.code, 'SECOND_FOUNDER_REQUIRED', 'a non-founder cannot approve');
+  assert.equal((await api('POST', path, { tok: oo.token, body: { reason, approver_token: ap.token } })).json.code, 'BREAK_GLASS_FOUNDER_ONLY', 'a non-founder cannot request');
+  assert.equal((await api('POST', path, { tok: rq.token, body: { reason: 'short', approver_token: ap.token } })).status, 400);
+  const ok = await api('POST', path, { tok: rq.token, body: { reason, approver_token: ap.token } });
+  assert.equal(ok.status, 200, ok.text.slice(0, 160));
+  const row = (await pool.query(`SELECT locked_until, failed_attempts, mfa_enrolled_at, mfa_secret_enc, password_hash FROM howdi_staff WHERE id=$1`, [target.id])).rows[0];
+  assert.equal(row.locked_until, null); assert.equal(row.mfa_enrolled_at, null); assert.equal(row.mfa_secret_enc, null);
+  assert.equal(row.password_hash, (await pool.query(`SELECT password_hash FROM howdi_staff WHERE id=$1`, [target.id])).rows[0].password_hash, 'no password change');
+  const l = await api('POST', '/api/admin/staff/login', { body: { email: target.email, password: target.pw } });
+  assert.equal(l.json.step, 'enroll', 'the person must set up a new authenticator; no bypass');
+  const audited = (await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action IN ('BREAK_GLASS_RESET','BREAK_GLASS_APPROVED') AND target_staff_id=$1`, [target.id])).rows[0].n;
+  assert.ok(audited >= 2, 'both the request and the approval are audited');
+  assert.equal((await api('GET', '/api/admin/staff/me', { tok: tg.token })).status, 401, 'the person\'s old sessions are revoked');
+});

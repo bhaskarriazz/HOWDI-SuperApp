@@ -65,7 +65,11 @@ function openRing(ring, sealed) {
   throw new StaffKeyMismatch();
 }
 const sealedKeyId = (sealed) => { const p = String(sealed || "").split("."); return p[0] === "v2" && p.length === 5 ? p[1] : p[0] === "v1" ? "v1-unlabelled" : null; };
-const staffEnforced = (env = process.env) => String(env.HOWDI_ADMIN_REQUIRE_STAFF || "") === "1";
+// Founder round 4: named-staff enforcement is the DEFAULT. The shared credential is refused unless an explicit override is set AND the
+// server is not in production. A missing, empty or unknown value means enforced (fail closed). HOWDI_ADMIN_REQUIRE_STAFF is now inert.
+const staffEnforced = (env = process.env) => !(String(env.HOWDI_ADMIN_SHARED_ALLOWED || "") === "1" && String(env.NODE_ENV || "").toLowerCase() !== "production");
+const STEP_UP_MS = 5 * 60 * 1000;
+const LOCK_AFTER = 5;
 const staffActor = (session) => `staff:${session.staff_code || "STF-UNKNOWN"}#${String(session.id || "").replace(/-/g, "").slice(0, 8)}`;
 
 function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHash, newAdminSessionToken, getAdminSessionFromRequest, authz, env = process.env }) {
@@ -127,6 +131,9 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     return r || null;
   }
   const deny = (res, code = 401, msg = "Invalid credentials or code.", c = "STAFF_AUTH_FAILED") => sendJSON(res, code, { status: "error", code: c, message: msg });
+  // Founder round 4: failed TOTP, recovery or step-up attempts count toward the same lockout as passwords (5 failures, 15 minutes).
+  const mfaFail = (staffId) => pool.query(`UPDATE howdi_staff SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=$2 THEN NOW()+($3||' milliseconds')::interval ELSE locked_until END WHERE id=$1`, [staffId, LOCK_AFTER, String(LOCK_MS)]).catch(() => {});
+  const isLocked = (s) => Boolean(s && s.locked_until && new Date(s.locked_until) > new Date());
   const loadStaff = async (id) => (await pool.query(`SELECT * FROM howdi_staff WHERE id=$1`, [id])).rows[0] || null;
 
   // SR-05 N-3: open a sealed MFA secret with the key ring; re-seal under the current key when an older key was used.
@@ -167,7 +174,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         await audit(req, s ? { staff_id: s.id, staff_code: s.staff_code } : null, "STAFF_LOGIN_FAILED", s && s.id, { reason: !s ? "unknown" : locked ? "locked" : s.status !== "active" ? s.status : "password" });
         return deny(res);
       }
-      await pool.query(`UPDATE howdi_staff SET failed_attempts=0,locked_until=NULL WHERE id=$1`, [s.id]);
+      // The failure counter is NOT reset here: only a verified second factor resets it, so re-signing in cannot clear a lockout.
       const step = s.mfa_enrolled_at ? "verify" : "enroll";
       return sendJSON(res, 200, { status: "mfa_required", step, pending_token: await newPending(s.id, step), expires_in: PENDING_TTL_MS / 1000 });
     }
@@ -175,6 +182,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const pend = await takePending(clean(body.pending_token, 200), route === "mfa/enroll" || route === "mfa/confirm" ? "enroll" : "verify");
     if (!pend) return deny(res);
     const s = await loadStaff(pend.staff_id); if (!s || s.status !== "active") return deny(res);
+    if (isLocked(s)) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_LOCKED_REFUSED", s.id, { route }); return deny(res, 423, "This account is locked. Ask a second founder for a break-glass reset.", "STAFF_LOCKED"); }
     if (route === "mfa/enroll") {
       const secret = crypto.randomBytes(20);
       await pool.query(`UPDATE howdi_staff SET mfa_pending_enc=$2 WHERE id=$1`, [s.id, sealRing(ring, secret)]);
@@ -183,7 +191,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     if (route === "mfa/confirm") {
       if (!s.mfa_pending_enc) return deny(res);
       const secret = await openOrDeny(req, res, s, s.mfa_pending_enc); if (!secret) return; const st = totpMatch(secret, body.code);
-      if (!st) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "enroll" }); return deny(res); }
+      if (!st) { await mfaFail(s.id); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "enroll" }); return deny(res); }
       await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=mfa_pending_enc,mfa_pending_enc=NULL,mfa_enrolled_at=NOW(),mfa_last_step=$2 WHERE id=$1`, [s.id, st]);
       await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_ENROLLED", s.id);
       const recovery_codes = await issueRecoveryCodes(ring, s.id);
@@ -192,7 +200,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     // mfa/verify — with `recovery_code` instead of `code`: consume it, drop the old authenticator, revoke live sessions, require re-enrolment
     if (route === "mfa/verify" && body.recovery_code) {
       const used = (await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND code_hash = ANY($2::text[]) AND used_at IS NULL RETURNING id`, [s.id, ring.all.map((k) => rcHash(k.key, clean(body.recovery_code, 40)))])).rowCount; // SR-05 N-3: any configured key
-      if (!used) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "recovery" }); return deny(res); }
+      if (!used) { await mfaFail(s.id); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "recovery" }); return deny(res); }
       await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
       await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,updated_at=NOW() WHERE id=$1`, [s.id]);
       await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [s.id]);
@@ -204,7 +212,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const totpSecret = await openOrDeny(req, res, s, s.mfa_secret_enc, "mfa_secret_enc"); if (!totpSecret) return;
     const st = totpMatch(totpSecret, body.code);
     const advanced = st ? (await pool.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0; // a code (step) can be used once
-    if (!st || !advanced) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "verify", replay: Boolean(st) }); return deny(res); }
+    if (!st || !advanced) { await mfaFail(s.id); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "verify", replay: Boolean(st) }); return deny(res); }
+    await pool.query(`UPDATE howdi_staff SET failed_attempts=0, locked_until=NULL WHERE id=$1`, [s.id]);
     await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
     return sendJSON(res, 200, { status: "success", ...(await mintSession(req, s)) });
   }
@@ -234,6 +243,46 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       const recovery_codes = await issueRecoveryCodes(ring, s.id);
       await audit(req, session, "STAFF_RECOVERY_CODES_REGENERATED", s.id, { count: recovery_codes.length, key_id: ring.currentId });
       return sendJSON(res, 200, { status: "success", recovery_codes, recovery_note: "Shown once. Your previous recovery codes no longer work." });
+    }
+    // Founder round 4: step-up. A fresh authenticator code (replay-protected) re-verifies THIS session for five minutes.
+    if (m === "POST" && pathname === "/api/admin/staff/me/step-up") {
+      if (session.auth_method !== "staff" || !session.staff_id) return sendJSON(res, 403, { status: "error", code: "STAFF_ONLY", message: "Only an individual staff session can do this." });
+      const b = await getBody(req); const s = await loadStaff(session.staff_id);
+      if (!s || s.status !== "active" || !s.mfa_secret_enc || isLocked(s)) return deny(res, isLocked(s) ? 423 : 401, isLocked(s) ? "This account is locked." : "Invalid credentials or code.", isLocked(s) ? "STAFF_LOCKED" : "STAFF_AUTH_FAILED");
+      const secret = await openOrDeny(req, res, s, s.mfa_secret_enc, "mfa_secret_enc"); if (!secret) return true;
+      const st = totpMatch(secret, b.code);
+      const advanced = st ? (await pool.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0;
+      if (!st || !advanced) { await mfaFail(s.id); await audit(req, session, "STAFF_STEP_UP_FAILED", s.id, { replay: Boolean(st) }); return deny(res); }
+      await pool.query(`UPDATE howdi_admin_sessions SET mfa_verified_at=NOW() WHERE id=$1::uuid`, [session.id]);
+      await pool.query(`UPDATE howdi_staff SET failed_attempts=0, locked_until=NULL WHERE id=$1`, [s.id]);
+      await audit(req, session, "STAFF_STEP_UP_OK", s.id);
+      return sendJSON(res, 200, { status: "success", step_up_valid_seconds: STEP_UP_MS / 1000 });
+    }
+    // Founder round 4: audited break-glass. Only a founder can request it, and a DIFFERENT founder must approve with their own fresh
+    // session. It clears the lock and the authenticator, revokes the person's sessions, and forces re-enrolment. It never sets a password,
+    // never bypasses MFA, and never creates a shared credential. Both actors are audited.
+    {
+      const bg = pathname.match(/^\/api\/admin\/staff\/(\d+)\/break-glass\/?$/);
+      if (m === "POST" && bg) {
+        if (session.auth_method !== "staff" || session.staff_role !== "founder") return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Break-glass needs a founder session." });
+        const b = await getBody(req); const reason = clean(b.reason, 300);
+        if (reason.length < 10) return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "Give a reason of at least 10 characters." });
+        const approverRaw = String(b.approver_token || "").trim();
+        const ap = approverRaw ? (await pool.query(`SELECT s.id AS session_id, st.id AS staff_id, st.role, st.staff_code, s.mfa_verified_at FROM howdi_admin_sessions s JOIN howdi_staff st ON st.id=s.staff_id
+            WHERE s.token_hash=$1 AND s.is_active=TRUE AND s.expires_at>NOW() AND s.auth_method='staff' AND st.status='active' LIMIT 1`, [adminTokenHash(approverRaw)])).rows[0] : null;
+        const fresh = ap && ap.mfa_verified_at && Date.now() - new Date(ap.mfa_verified_at).getTime() <= STEP_UP_MS;
+        if (!ap || ap.role !== "founder" || !fresh || String(ap.staff_id) === String(session.staff_id)) {
+          await audit(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason: !ap ? "no_approver" : ap.role !== "founder" ? "approver_not_founder" : !fresh ? "approver_not_fresh" : "same_person" });
+          return sendJSON(res, 403, { status: "error", code: "SECOND_FOUNDER_REQUIRED", message: "A different founder must approve with a fresh session." });
+        }
+        const target = await loadStaff(Number(bg[1])); if (!target) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff not found." });
+        await pool.query(`UPDATE howdi_staff SET locked_until=NULL, failed_attempts=0, mfa_secret_enc=NULL, mfa_pending_enc=NULL, mfa_enrolled_at=NULL, mfa_last_step=0, updated_at=NOW() WHERE id=$1`, [target.id]);
+        await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE, revoked_at=NOW(), revoked_reason='break-glass reset' WHERE staff_id=$1 AND is_active=TRUE`, [target.id]);
+        await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [target.id]);
+        await audit(req, session, "BREAK_GLASS_RESET", target.id, { reason, approver_staff_id: String(ap.staff_id), approver_session: String(ap.session_id) });
+        await audit(req, { staff_id: ap.staff_id, staff_code: ap.staff_code, id: ap.session_id }, "BREAK_GLASS_APPROVED", target.id, { reason, requester_staff_id: String(session.staff_id) });
+        return sendJSON(res, 200, { status: "success", message: "Reset. The person must sign in with their password and set up a new authenticator." });
+      }
     }
     if (m === "POST" && pathname === "/api/admin/staff/logout") { await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='logout' WHERE id=$1::uuid`, [session.id]); await audit(req, session, "STAFF_LOGOUT", session.staff_id); return sendJSON(res, 200, { status: "success" }); }
     if (m === "GET" && pathname === "/api/admin/authz/whoami") {
@@ -383,6 +432,13 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   async function routeGate(req, res, pathname, session) {
     const method = String(req.method || "GET").toUpperCase();
     const c = policy.classify(method, pathname);
+    // Founder round 4: a privileged change needs a FRESH second factor (verified within 5 minutes on this session). Applies before the
+    // 'self' shortcut, because the staff routes are classified self. Exempt: logout and the step-up itself (which carries its own TOTP).
+    const STEP_EXEMPT = new Set(["/api/admin/staff/logout", "/api/admin/staff/me/step-up", "/api/admin/staff/me/recovery-codes"]);
+    if (!["GET", "HEAD", "OPTIONS"].includes(method) && session && session.auth_method === "staff" && !STEP_EXEMPT.has(String(pathname).replace(/\/$/, ""))) {
+      const at = session.mfa_verified_at ? new Date(session.mfa_verified_at).getTime() : 0;
+      if (!(Date.now() - at <= STEP_UP_MS)) { await audit(req, session, "STEP_UP_REQUIRED", null, { path: String(pathname).slice(0, 200), method }); sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code to continue." }); return false; }
+    }
     const q = (() => { try { return new URL(req.url, "http://x").searchParams; } catch { return new URLSearchParams(); } })();
     const deny = async (status, code, extra = {}) => {
       try { await audit(req, session, "ROUTE_POLICY_DENIED", null, { path: String(pathname).slice(0, 200), method, code, ...extra }); } catch {}

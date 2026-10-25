@@ -34,7 +34,7 @@ test.before(async () => {
   admin = new Pool({ connectionString: withDb('postgres') });
   await admin.query(`DROP DATABASE IF EXISTS "${DB}"`); await admin.query(`CREATE DATABASE "${DB}"`);
   AU = 'mfa-shared'; AP = 'mfa-pw-' + crypto.randomBytes(6).toString('hex');
-  srv = spawn(process.execPath, [path.join(__dirname, '../server.js')], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATABASE_URL: withDb(DB), PORT: String(PORT), HOST: '127.0.0.1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development', HOWDI_ADMIN_REQUIRE_STAFF: '1', HOWDI_STAFF_SECRET_KEY: crypto.randomBytes(32).toString('hex'), HOWDI_OTP_SECRET: crypto.randomBytes(32).toString('hex') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, [path.join(__dirname, '../server.js')], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATABASE_URL: withDb(DB), PORT: String(PORT), HOST: '127.0.0.1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development', HOWDI_STAFF_SECRET_KEY: crypto.randomBytes(32).toString('hex'), HOWDI_OTP_SECRET: crypto.randomBytes(32).toString('hex') }, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
   let up = false; for (let i = 0; i < 120 && srv.exitCode === null; i++) { await sleep(1000); try { if ((await fetch(BASE + '/api/health')).ok) { await sleep(3000); up = true; break; } } catch {} }
   assert.ok(up, log.slice(-400));
@@ -45,10 +45,11 @@ test.after(async () => {
   if (pool) await pool.end();
   if (admin) { await admin.query(`DROP DATABASE IF EXISTS "${DB}"`).catch(() => {}); await admin.end(); }
 });
-test('MF1 shared credential: the login may answer, but no admin route accepts the shared token once staff enforcement is on', async () => {
+test('MF1 default enforcement (no flag set at all): the shared credential cannot sign in, and no admin route accepts a shared token', async () => {
   const login = await api('POST', '/api/admin/login', { body: { username: AU, password: AP } });
-  if (login.status === 200 && login.json && login.json.token) SHARED = login.json.token;
-  if (SHARED) { const r = await api(PROBE.m, PROBE.p, { admTok: SHARED }); assert.ok([401, 403].includes(r.status), 'shared token refused: ' + r.status); }
+  assert.equal(login.status, 403, 'shared sign-in refused: ' + login.text.slice(0, 160));
+  assert.equal(login.json.code, 'SHARED_LOGIN_DISABLED');
+  assert.ok(!(login.json && login.json.token), 'no token is issued');
   // a raw shared-type session inserted directly is refused too
   const raw = await session({ staffId: null, mfa: new Date() });
   const r2 = await api(PROBE.m, PROBE.p, { admTok: raw }); assert.ok([401, 403].includes(r2.status), 'shared session refused: ' + r2.status);

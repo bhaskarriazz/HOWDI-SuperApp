@@ -24,7 +24,7 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 let srv = null, base = '', log = '';
 async function boot(extra = {}) {
   const port = await freePort(); base = 'http://127.0.0.1:' + port; log = '';
-  srv = spawn(process.execPath, [path.join(__dirname, '../../server.js')], { cwd: path.join(__dirname, '../..'), env: { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development', HOWDI_STAFF_KEY: STAFF_KEY, HOWDI_CONNECT_REF_SECRET: 'sr02-ref-secret', NODE_OPTIONS: `--require ${GUARD}`, SR01_EGRESS_LOG: EGRESS, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, [path.join(__dirname, '../../server.js')], { cwd: path.join(__dirname, '../..'), env: { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development', HOWDI_STAFF_KEY: STAFF_KEY, HOWDI_CONNECT_REF_SECRET: 'sr02-ref-secret', NODE_OPTIONS: `--require ${GUARD}`, SR01_EGRESS_LOG: EGRESS, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
   for (let i = 0; i < 150 && srv.exitCode === null; i++) { await sleep(1000); try { if ((await fetch(base + '/api/health')).ok) { await sleep(2000); return true; } } catch { } }
   return false;

@@ -44,7 +44,7 @@ async function bootServer() {
   if (!(await freePort(PORT))) throw new Error(`port ${PORT} is busy`);
   const env = { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", NODE_ENV: "development",
     JWT_SECRET: `jwt-${rand()}`, HOWDI_CONNECT_REF_SECRET: `ref-${rand()}`, HOWDI_HOME_CURSOR_KEY: `cur-${rand()}`,
-    HOWDI_ORG_ACTIVE_KINDS: "school", ADMIN_USERNAME: "test.e2e.admin", ADMIN_PASSWORD: `Adm-${rand()}-1a`,
+    HOWDI_ORG_ACTIVE_KINDS: "school", HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: "test.e2e.admin", ADMIN_PASSWORD: `Adm-${rand()}-1a`,
     HOWDI_ORG_ADMIN_DEV: "1", HOWDI_ORG_ADMIN_DEV_IDENTITIES: "test.e2e.admin=org_supervisor|org_auditor" };
   const child = spawn(process.execPath, [path.join(BACKEND, "server.js")], { env, stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; child.stdout.on("data", (d) => { log += d; }); child.stderr.on("data", (d) => { log += d; });

@@ -24,7 +24,7 @@ const servers = [];
 async function boot(extra = {}) {
   const port = await freePort(); const s = { base: 'http://127.0.0.1:' + port, log: '' };
   const env = { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'development', HOWDI_OTP_SECRET: SECRET,
-    ADMIN_USERNAME: 'otp4-admin', ADMIN_PASSWORD: 'Otp4!' + crypto.randomBytes(8).toString('hex'),
+    HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: 'otp4-admin', ADMIN_PASSWORD: 'Otp4!' + crypto.randomBytes(8).toString('hex'),
     HOWDI_CONNECT_REF_SECRET: 'otp4-ref', HOWDI_OTP_DELIVERY: 'test-file', HOWDI_TRUSTED_PROXIES: '127.0.0.1/32', ...extra, NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS };
   s.proc = spawn(process.execPath, [path.join(HERE, 'server.js')], { cwd: HERE, env, stdio: ['ignore', 'pipe', 'pipe'] });
   s.proc.stdout.on('data', (d) => { s.log += d; }); s.proc.stderr.on('data', (d) => { s.log += d; });

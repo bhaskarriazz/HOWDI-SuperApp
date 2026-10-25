@@ -25,7 +25,7 @@ const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 let srv = null, base = '', log = '', backDir = HERE;
 async function boot(extra = {}, dir = HERE) {
   backDir = dir; const port = await freePort(); base = 'http://127.0.0.1:' + port; log = '';
-  const env = { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development',
+  const env = { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development',
     HOWDI_CONNECT_REF_SECRET: 'sr04-ref', HOWDI_DEV_OTP_LOG: '1', NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS, ...extra };
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];
   srv = spawn(process.execPath, [path.join(dir, 'server.js')], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -89,7 +89,7 @@ test.before(async () => {
   // sessions persist in howdi_admin_sessions. Boot 1 also has no Organisation OS database configured.
   for (const [key, username] of [['lead', LEAD], ['reviewer', REVIEWER], ['unmapped', 'admin']]) {
     const password = `pw-${rand()}`;
-    const s = await boot({ ADMIN_USERNAME: username, ADMIN_PASSWORD: password });
+    const s = await boot({ HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: username, ADMIN_PASSWORD: password });
     try {
       T[key] = await adminLogin(s.base, username, password);
       if (key === 'lead') {

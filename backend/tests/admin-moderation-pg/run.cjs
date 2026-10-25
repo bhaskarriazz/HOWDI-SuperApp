@@ -25,16 +25,17 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   const check=async(who,action,org)=>{const r=await api('POST','/api/admin/authz/check',{tok:who.tok,body:{action,organization_id:org}});return r.json&&r.json.allowed===true;};
   const why=async(who,action,org)=>{const r=await api('POST','/api/admin/authz/check',{tok:who.tok,body:{action,organization_id:org}});return r.json&&r.json.reason;};
   try{
-    // --- bootstrap founder with the shared session (transition), then a real founder session
+    // Founder fixtures are seeded directly; the shared Admin session cannot bootstrap a Founder.
     const sh=(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.token;
-    let r=await api('POST','/api/admin/staff',{tok:sh,body:{email:'f@example.test',display_name:'Founder',role:'founder'}});t('shared bootstrap invites the first founder (201)',r.status===201,r.text.slice(0,150));
-    const Fid=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[Fid]);const F=await session(Fid);F.id_staff=Fid;
-    t('founder template grants issued (non-money only)',r.json.grants_issued.length>0&&r.json.grants_issued.every((a)=>!CATALOG[a].money)&&r.json.grants_withheld.some((x)=>x.why==='MONEY_DISABLED'),{n:r.json.grants_issued.length,w:r.json.grants_withheld.length});
+    let r=await api('POST','/api/admin/staff',{tok:sh,body:{email:'f@example.test',display_name:'Founder',role:'founder',grants:[{action:'staff.read',organization_id:null}]}});t('shared session cannot assign Founder role',r.status===403,r.text.slice(0,150));
+    const Fid=Number((await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status) VALUES('STF-F1A2B3C4','f@example.test','Founder','founder','active') RETURNING id`)).rows[0].id);
+    for(const action of TEMPLATES.founder.actions.filter((a)=>!CATALOG[a].money)) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,$2,NULL)`,[Fid,action]);
+    const F=await session(Fid);F.id_staff=Fid;
     // shared session is not an omnipotent admin
     r=await api('POST','/api/admin/staff/1/suspend',{tok:sh});t('shared session cannot suspend staff (default deny)',r.status===403,r.status);
     r=await api('GET','/api/admin/staff',{tok:sh});t('shared session may still list staff while bootstrapping',r.status===200,r.status);
     r=await api('POST','/api/admin/authz/check',{tok:sh,body:{action:'orders.read'}});t('shared session holds no business permission',r.json&&r.json.allowed===false&&r.json.reason==='SHARED_IDENTITY_NOT_AUTHORISED',r.text);
-    const invite=async(by,role,org,email)=>{const r=await api('POST','/api/admin/staff',{tok:by.tok,body:{email,display_name:role+org,role,organization_id:org}});if(r.status!==201)return {r};const id=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[id]);const s=await session(id);return {id,tok:s.tok,sid:s.id,r};};
+    const invite=async(by,role,org,email)=>{const r=await api('POST','/api/admin/staff',{tok:by.tok,body:{email,display_name:role+org,role,organization_id:org,grants:(TEMPLATES[role].actions||[]).filter((a)=>!CATALOG[a].money&&!(org!=null&&CATALOG[a].global_only)&&(role!=='super_admin'||a!=='safety.manage')).map((action)=>({action,organization_id:TEMPLATES[role].global?null:org}))}});if(r.status!==201)return {r};const id=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[id]);const s=await session(id);return {id,tok:s.tok,sid:s.id,r};};
 
 
     const mod=(who,m,p,b)=>api(m,'/api/admin/moderation'+p,{tok:who.tok,body:b});
@@ -47,6 +48,9 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     // staff
     const M1=await invite(F,'super_admin',null,'m1@example.test'),M2=await invite(F,'super_admin',null,'m2@example.test');
     const Ops=await invite(F,'operations',7,'ops@example.test'),Sup=await invite(F,'support',7,'sup@example.test');
+    t('moderator staff invitations succeed',[M1,M2].every((x)=>x.id),[M1,M2].map((x)=>x.id?x.r.status:{status:x.r&&x.r.status,text:x.r&&x.r.text}));
+    const m1Actions=(await pool.query(`SELECT action FROM howdi_staff_grants WHERE staff_id=$1 AND revoked_at IS NULL`,[M1.id])).rows.map((x)=>x.action);
+    t('moderation test identities receive only explicitly selected moderation permissions',['moderation.read','moderation.manage','moderation.assign'].every((a)=>m1Actions.includes(a)),{id:M1.id,issued:M1.r&&M1.r.json&&M1.r.json.grants_issued&&M1.r.json.grants_issued.map((g)=>g.action).filter((a)=>a.startsWith('moderation.')),stored:m1Actions.filter((a)=>a.startsWith('moderation.'))});
     // default deny
     r=await api('GET','/api/admin/moderation/summary',{tok:sh});t('shared session refused',r.status===403||r.status===401,r.status);
     r=await mod(Ops,'GET','/summary');t('org-bound operations role has no moderation',r.status===403,r.status);

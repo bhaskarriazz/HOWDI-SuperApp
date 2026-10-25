@@ -218,6 +218,97 @@ test('CT8 fresh step-up: a sensitive change needs a code verified within five mi
 const stepUp = async (who, sess) => { const c = await codeAt(sess.secret, S.stepNow() + 1); const r = await api('POST', '/api/admin/staff/me/step-up', { tok: sess.token, body: { code: c } }); assert.equal(r.status, 200, 'step-up: ' + r.text.slice(0, 120)); };
 const designate = async (designer, sess, who, days) => api('POST', '/api/admin/staff/break-glass/custodians', { tok: sess.token, body: { staff_id: who.id, expires_in_days: days || 90 } });
 
+test('CT14 a second Founder needs active Founder authority, fresh replay-protected MFA, explicit grants, recipient acceptance and atomic audits', async () => {
+  const owner = await founder('founder');
+  for (const action of ['staff.read', 'staff.invite', 'staff.grant', 'staff.grant.global', 'staff.suspend']) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,$2,NULL)`, [owner.id, action]);
+  const sess = await signIn(owner);
+  const tokenHash = sha(sess.token);
+  const attempt = (email, grants = [{ action: 'staff.read', organization_id: null }, { action: 'staff.invite', organization_id: null }, { action: 'staff.grant', organization_id: null }]) =>
+    api('POST', '/api/admin/staff', { tok: sess.token, body: { email, display_name: 'Second Founder', role: 'founder', grants } });
+  await pool.query(`UPDATE howdi_admin_sessions SET mfa_verified_at=NOW()-INTERVAL '10 minutes' WHERE token_hash=$1`, [tokenHash]);
+  const stale = await attempt(`stale-${owner.id}@example.test`);
+  assert.equal(stale.json?.code, 'STEP_UP_REQUIRED');
+  assert.equal((await pool.query(`SELECT count(*)::int n FROM howdi_staff WHERE email=$1`, [`stale-${owner.id}@example.test`])).rows[0].n, 0, 'stale MFA creates no Founder');
+  const invalid = await api('POST', '/api/admin/staff/me/step-up', { tok: sess.token, body: { code: '000000' } });
+  assert.ok(refused(invalid), 'invalid TOTP is refused');
+  const validCode = await codeAt(sess.secret, S.stepNow() + 1);
+  const step = await api('POST', '/api/admin/staff/me/step-up', { tok: sess.token, body: { code: validCode } });
+  assert.equal(step.status, 200, step.text);
+  const email = `second-${owner.id}@example.test`;
+  const invited = await attempt(email);
+  assert.equal(invited.status, 201, invited.text.slice(0, 200));
+  const secondId = Number(invited.json.staff.id);
+  const issued = (await pool.query(`SELECT action,organization_id FROM howdi_staff_grants WHERE staff_id=$1 AND revoked_at IS NULL ORDER BY action`, [secondId])).rows;
+  assert.deepEqual(issued.map((g) => [g.action, g.organization_id]), [['staff.grant', null], ['staff.invite', null], ['staff.read', null]], 'only the explicitly selected, held permissions are granted');
+  const audit = (await pool.query(`SELECT metadata::text FROM howdi_staff_audit WHERE action='SECOND_FOUNDER_INVITED' AND target_staff_id=$1`, [secondId])).rows[0];
+  assert.ok(audit && audit.metadata.includes('explicit_grants') && !audit.metadata.includes(invited.json.activation_token), 'invite audit records the explicit permissions but not the activation credential');
+  const replayStep = await api('POST', '/api/admin/staff/me/step-up', { tok: sess.token, body: { code: validCode } });
+  assert.ok(refused(replayStep), 'the TOTP step used for authorization cannot be replayed');
+
+  const noEscalation = await attempt(`escalation-${owner.id}@example.test`, [{ action: 'learn.manage', organization_id: null }]);
+  assert.equal(noEscalation.json?.code, 'GRANT_ESCALATION_DENIED');
+  assert.equal((await pool.query(`SELECT count(*)::int n FROM howdi_staff WHERE email=$1`, [`escalation-${owner.id}@example.test`])).rows[0].n, 0, 'an unheld permission cannot be conferred');
+
+  await pool.query(`CREATE FUNCTION review_second_founder_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='SECOND_FOUNDER_INVITED' THEN RAISE EXCEPTION 'synthetic required-audit failure'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER review_second_founder_audit_fail_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION review_second_founder_audit_fail();`);
+  const failedInviteEmail = `audit-failure-${owner.id}@example.test`;
+  const failedInvite = await attempt(failedInviteEmail);
+  await pool.query(`DROP TRIGGER review_second_founder_audit_fail_trg ON howdi_staff_audit; DROP FUNCTION review_second_founder_audit_fail();`);
+  assert.ok(failedInvite.status >= 500, 'mandatory invite audit failure fails closed');
+  assert.equal((await pool.query(`SELECT count(*)::int n FROM howdi_staff WHERE email=$1`, [failedInviteEmail])).rows[0].n, 0, 'audit failure rolls back the Founder and all grants');
+
+  await pool.query(`CREATE FUNCTION review_founder_accept_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='FOUNDER_ACCEPTED' THEN RAISE EXCEPTION 'synthetic required-audit failure'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER review_founder_accept_audit_fail_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION review_founder_accept_audit_fail();`);
+  const acceptBody = { token: invited.json.activation_token, password: 'Founder!Accept_' + crypto.randomBytes(4).toString('hex') + '9Aa' };
+  const failedAccept = await api('POST', '/api/admin/staff/activate', { body: acceptBody });
+  await pool.query(`DROP TRIGGER review_founder_accept_audit_fail_trg ON howdi_staff_audit; DROP FUNCTION review_founder_accept_audit_fail();`);
+  assert.ok(failedAccept.status >= 500, 'mandatory recipient-acceptance audit failure fails closed');
+  const pending = (await pool.query(`SELECT status,invite_token_hash FROM howdi_staff WHERE id=$1`, [secondId])).rows[0];
+  assert.equal(pending.status, 'invited'); assert.ok(pending.invite_token_hash, 'failed acceptance leaves the invite usable and account unactivated');
+  const accepted = await api('POST', '/api/admin/staff/activate', { body: acceptBody });
+  assert.equal(accepted.status, 200, accepted.text);
+  assert.equal((await pool.query(`SELECT status FROM howdi_staff WHERE id=$1`, [secondId])).rows[0].status, 'active');
+  await pool.query(`CREATE FUNCTION review_grant_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action IN ('GRANT_ADDED','GRANT_REVOKED') THEN RAISE EXCEPTION 'synthetic required-audit failure'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER review_grant_audit_fail_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION review_grant_audit_fail();`);
+  const failedGrant = await api('POST', `/api/admin/staff/${secondId}/grants`, { tok: sess.token, body: { action: 'staff.suspend', organization_id: null } });
+  assert.ok(failedGrant.status >= 500, 'mandatory grant audit failure is returned as an error');
+  assert.equal((await pool.query(`SELECT count(*)::int n FROM howdi_staff_grants WHERE staff_id=$1 AND action='staff.suspend' AND revoked_at IS NULL`, [secondId])).rows[0].n, 0, 'failed grant audit rolls the new permission back');
+  await pool.query(`DROP TRIGGER review_grant_audit_fail_trg ON howdi_staff_audit; DROP FUNCTION review_grant_audit_fail();`);
+  const readGrantId = (await pool.query(`SELECT id FROM howdi_staff_grants WHERE staff_id=$1 AND action='staff.read' AND revoked_at IS NULL`, [secondId])).rows[0].id;
+  await pool.query(`CREATE FUNCTION review_grant_revoke_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='GRANT_REVOKED' THEN RAISE EXCEPTION 'synthetic required-audit failure'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER review_grant_revoke_audit_fail_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION review_grant_revoke_audit_fail();`);
+  const failedRevoke = await api('POST', `/api/admin/staff/${secondId}/grants/${readGrantId}/revoke`, { tok: sess.token });
+  assert.ok(failedRevoke.status >= 500, 'mandatory revoke audit failure is returned as an error');
+  assert.equal((await pool.query(`SELECT revoked_at FROM howdi_staff_grants WHERE id=$1`, [readGrantId])).rows[0].revoked_at, null, 'failed revoke audit leaves the permission active');
+  await pool.query(`DROP TRIGGER review_grant_revoke_audit_fail_trg ON howdi_staff_audit; DROP FUNCTION review_grant_revoke_audit_fail();`);
+  const login = await api('POST', '/api/admin/staff/login', { body: { email, password: acceptBody.password } });
+  assert.equal(login.json?.step, 'enroll', 'accepted Founder must enroll MFA before a session is minted');
+  assert.ok(!login.json?.token);
+});
+
+test('CT15 Admin cannot self-promote or assign Founder role; last active Founder and role transfer remain blocked', async () => {
+  const adminUser = await founder('super_admin');
+  for (const action of ['staff.read', 'staff.invite', 'staff.grant']) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,$2,NULL)`, [adminUser.id, action]);
+  const adminSession = await signIn(adminUser);
+  await stepUp(adminUser, adminSession);
+  const grants = [{ action: 'staff.read', organization_id: null }, { action: 'staff.invite', organization_id: null }, { action: 'staff.grant', organization_id: null }];
+  const self = await api('POST', '/api/admin/staff', { tok: adminSession.token, body: { email: adminUser.email, display_name: 'Self promotion', role: 'founder', grants } });
+  assert.ok([403, 409].includes(self.status), 'Admin self-promotion is denied');
+  const assigned = await api('POST', '/api/admin/staff', { tok: adminSession.token, body: { email: `unauthorized-${adminUser.id}@example.test`, display_name: 'Unauthorized Founder', role: 'founder', grants } });
+  assert.equal(assigned.json?.code, 'FOUNDER_AUTHORITY_REQUIRED');
+  const transfer = await api('PUT', `/api/admin/staff/${adminUser.id}/role`, { tok: adminSession.token, body: { role: 'founder' } });
+  assert.equal(transfer.json?.code, 'FOUNDER_TRANSFER_BLOCKED');
+
+  const last = await founder('founder'), operator = await founder('operations');
+  await pool.query(`UPDATE howdi_staff SET status='suspended' WHERE role='founder' AND id<>$1`, [last.id]);
+  await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,'staff.suspend',NULL),($1,'staff.manage.founder',NULL)`, [operator.id]);
+  const operatorSession = await signIn(operator);
+  await stepUp(operator, operatorSession);
+  const held = await api('POST', `/api/admin/staff/${last.id}/suspend`, { tok: operatorSession.token });
+  assert.equal(held.json?.code, 'LAST_FOUNDER_CONTINUITY_BLOCKED');
+  assert.equal((await pool.query(`SELECT status FROM howdi_staff WHERE id=$1`, [last.id])).rows[0].status, 'active');
+});
+
 test('CT9 break-glass: only two DESIGNATED custodians (a requester and a different fresh approver) can reset a locked person; no password, no MFA skip; audited', async () => {
   const designer = await founder(); const requester = await founder(); const approver = await founder(); const target = await founder(); const op = await founder('operations');
   const dz = await signIn(designer); const rq = await signIn(requester); const ap = await signIn(approver); const tg = await signIn(target); const oo = await signIn(op);

@@ -43,7 +43,8 @@ const CATALOG = {
 };
 const NONMONEY = Object.keys(CATALOG).filter((a) => !CATALOG[a].money);
 const MONEY = Object.keys(CATALOG).filter((a) => CATALOG[a].money);
-// Provisional role templates. `global` roles carry platform-wide grants; the others are bound to ONE organisation at invite time.
+// Role metadata/reference matrix. `global` roles are platform-level; other roles are tied to ONE organisation at invite time.
+// The actions arrays are documentation/test fixtures only and are never applied by role assignment.
 const TEMPLATES = {
   founder: { global: true, actions: [...NONMONEY, ...MONEY] },
   super_admin: { global: true, actions: ["staff.read", "staff.invite", "staff.suspend", "staff.reactivate", "staff.revoke", "staff.mfa.reset", "staff.grant", "audit.read", "users.read.masked", "support.case.read", "support.case.update", "orders.read", "shop.moderate", "content.moderate", "learn.teacher.review", "ops.config.change.initiate", "catalog.read", "works.read", "learn.read", "rides.read", "roles.review", "platform.config.read", "vibes.admin.read", "orders.manage", "catalog.write", "works.manage", "learn.manage", "rides.manage", "vendors.review", "verification.review", "vibes.admin.manage", "boost.read", "boost.review", "boost.manage", "subscriptions.read", "subscriptions.change.initiate", "safety.read", "safety.manage", "moderation.read", "moderation.manage", "moderation.assign"] },
@@ -53,7 +54,7 @@ const TEMPLATES = {
   reviewer: { global: false, actions: ["audit.read", "staff.read", "users.read.masked", "orders.read", "support.case.read", "finance.read", "catalog.read", "works.read", "learn.read", "vibes.admin.read", "boost.read", "subscriptions.read", "safety.read"] },
 };
 const moneyEnabled = (env = process.env) => String(env.HOWDI_ADMIN_MONEY_ENABLED || "") === "1";
-const SHARED_BOOTSTRAP = new Set(["staff.read", "staff.invite", "staff.invite.founder"]);   // transition only; gone once HOWDI_ADMIN_REQUIRE_STAFF=1
+const SHARED_BOOTSTRAP = new Set(["staff.read", "staff.invite"]);   // founder assignment always requires an individual Founder session
 const APPROVAL_TTL_H = 24;
 const hashPayload = (p) => crypto.createHash("sha256").update(JSON.stringify(p, Object.keys(p || {}).sort())).digest("hex");
 
@@ -111,21 +112,6 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
     const r = await pool.query(`SELECT g.organization_id FROM howdi_staff_grants g JOIN howdi_staff s ON s.id=g.staff_id WHERE g.staff_id=$1 AND g.action=$2 AND g.revoked_at IS NULL AND s.status='active'`, [session.staff_id, action]);
     return { global: r.rows.some((x) => x.organization_id == null), orgs: r.rows.filter((x) => x.organization_id != null).map((x) => Number(x.organization_id)) };
   }
-  // Issue the template's grants to a newly invited person, limited to what the inviter themself holds (no escalation by inviting).
-  async function applyTemplate({ inviter, staffId, role, organizationId }) {
-    const tpl = TEMPLATES[role]; const given = [], skipped = [];
-    for (const action of tpl.actions) {
-      const def = CATALOG[action]; if (def.money && !moneyEnabled(env)) { skipped.push({ action, why: "MONEY_DISABLED" }); continue; }
-      const scope = tpl.global || def.global_only ? null : organizationId;
-      if (!tpl.global && def.global_only) { skipped.push({ action, why: "GLOBAL_ONLY" }); continue; }
-      const bootstrapOk = inviter.auth_method !== "staff" && role === "founder" && !enforced();   // the one-time shared bootstrap of the first founder
-      const holds = bootstrapOk || (await can(inviter, action, { organizationId: scope })).allowed;
-      if (!holds) { skipped.push({ action, why: "INVITER_LACKS" }); continue; }
-      await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [staffId, action, scope, inviter.staff_id || null, inviter.auth_method !== "staff"]);
-      given.push(action);
-    }
-    return { given, skipped };
-  }
   // ---- maker / checker
   async function propose(session, action, organizationId, payload) {
     const def = CATALOG[action];
@@ -150,6 +136,6 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
     const row = (await pool.query(`UPDATE howdi_admin_approvals SET status=$2,checker_staff_id=$3,checker_session_id=$4,decided_at=NOW(),decision_note=$5 WHERE id=$1 AND status='pending' AND maker_staff_id<>$3 RETURNING *`, [id, to, session.staff_id, session.id, String(note || "").slice(0, 300) || null])).rows[0];
     return row ? { row } : { error: "ALREADY_DECIDED", status: 409 };
   }
-  return { ensureSchema, can, scopeOf, applyTemplate, propose, decide, moneyEnabled: () => moneyEnabled(env), enforced };
+  return { ensureSchema, can, scopeOf, propose, decide, moneyEnabled: () => moneyEnabled(env), enforced };
 }
 module.exports = { createAdminAuthz, CATALOG, TEMPLATES, NONMONEY, MONEY, hashPayload };

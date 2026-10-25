@@ -167,9 +167,16 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     if (route === "activate") {
       const token = clean(body.token, 200), pw = String(body.password || "");
       if (!strongPassword(pw)) return sendJSON(res, 400, { status: "error", code: "WEAK_PASSWORD", message: "Use at least 12 characters with upper and lower case letters, a number and a symbol." });
-      const row = (await pool.query(`UPDATE howdi_staff SET password_hash=$2,status='active',invite_token_hash=NULL,invite_expires_at=NULL,updated_at=NOW() WHERE invite_token_hash=$1 AND invite_expires_at>NOW() AND status='invited' RETURNING id,staff_code`, [sha(token), hashPassword(pw)])).rows[0];
-      if (!row) return deny(res, 400, "This activation link is invalid or has expired.", "ACTIVATION_INVALID");
-      await audit(req, { staff_id: row.id, staff_code: row.staff_code }, "STAFF_ACTIVATED", row.id);
+      const client = await pool.connect(); let row;
+      try {
+        await client.query("BEGIN");
+        row = (await client.query(`UPDATE howdi_staff SET password_hash=$2,status='active',invite_token_hash=NULL,invite_expires_at=NULL,updated_at=NOW()
+          WHERE invite_token_hash=$1 AND invite_expires_at>NOW() AND status='invited' RETURNING id,staff_code,role`, [sha(token), hashPassword(pw)])).rows[0];
+        if (!row) { await client.query("ROLLBACK"); return deny(res, 400, "This activation link is invalid or has expired.", "ACTIVATION_INVALID"); }
+        await auditRequired(client, req, { staff_id: row.id, staff_code: row.staff_code }, row.role === "founder" ? "FOUNDER_ACCEPTED" : "STAFF_ACTIVATED", row.id, { role: row.role });
+        await client.query("COMMIT");
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+      finally { client.release(); }
       return sendJSON(res, 200, { status: "success", message: "Account activated. Sign in and set up your authenticator." });
     }
     if (route === "login") {
@@ -239,6 +246,14 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await audit(req, session, "AUTHZ_DENIED", extra.target || null, { action, organization_id: org, reason: d.reason });
     deny(res, 403, "Not allowed.", "FORBIDDEN"); return false;
   }
+  async function sessionHasFreshMfa(client, session) {
+    if (!session || session.auth_method !== "staff" || !session.staff_id) return false;
+    const row = (await client.query(`SELECT s.mfa_verified_at,st.role,st.status FROM howdi_admin_sessions s
+      JOIN howdi_staff st ON st.id=s.staff_id WHERE s.id=$1::uuid AND s.staff_id=$2 AND s.is_active=TRUE AND s.expires_at>NOW()`, [session.id, session.staff_id])).rows[0];
+    if (!row || row.role !== "founder" || row.status !== "active" || !row.mfa_verified_at) return false;
+    const age = Date.now() - new Date(row.mfa_verified_at).getTime();
+    return age >= 0 && age <= STEP_UP_MS;
+  }
   async function managed(req, res, pathname, session) {
     const m = req.method;
     if (m === "GET" && pathname === "/api/admin/staff/me") return sendJSON(res, 200, { status: "success", identity: session.auth_method === "staff" ? { type: "staff", staff_code: session.staff_code, role: session.staff_role, display_name: session.staff_name } : { type: "shared", warning: "Shared admin credential: not an individual identity." }, session_ref: String(session.id).slice(0, 8) });
@@ -295,27 +310,37 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       if ((m === "POST" && pathname === "/api/admin/staff/break-glass/custodians") || (m === "POST" && revoke)) {
         const sv = (await pool.query(`SELECT mfa_verified_at FROM howdi_admin_sessions WHERE id=$1::uuid`, [session.id])).rows[0];
         if (session.auth_method !== "staff" || session.staff_role !== "founder") return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Founder session required." });
-        if (!sv || !sv.mfa_verified_at || Date.now() - new Date(sv.mfa_verified_at).getTime() > STEP_UP_MS) return sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code first." });
+        const stepAge = sv && sv.mfa_verified_at ? Date.now() - new Date(sv.mfa_verified_at).getTime() : Infinity;
+        if (!(stepAge >= 0 && stepAge <= STEP_UP_MS)) return sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code first." });
         if (revoke) {
-          const r = (await pool.query(`UPDATE howdi_break_glass_custodians SET revoked_at=NOW(), revoked_by=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING staff_id`, [Number(revoke[1]), session.staff_id])).rows[0];
-          if (!r) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "No active custodian designation." });
-          await audit(req, session, "BREAK_GLASS_CUSTODIAN_REVOKED", r.staff_id, { designation: Number(revoke[1]) });
-          return sendJSON(res, 200, { status: "success", message: "Custodian designation revoked." });
+          const client = await pool.connect();
+          try {
+            await client.query("BEGIN");
+            const r = (await client.query(`UPDATE howdi_break_glass_custodians SET revoked_at=NOW(), revoked_by=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING staff_id`, [Number(revoke[1]), session.staff_id])).rows[0];
+            if (!r) { await client.query("ROLLBACK"); return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "No active custodian designation." }); }
+            await auditRequired(client, req, session, "BREAK_GLASS_CUSTODIAN_REVOKED", r.staff_id, { designation: Number(revoke[1]) });
+            await client.query("COMMIT");
+            return sendJSON(res, 200, { status: "success", message: "Custodian designation revoked." });
+          } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
         }
         const b = await getBody(req); const target = Number(b.staff_id); const days = Math.min(Math.max(Number(b.expires_in_days) || 90, 1), 180);
         const who = target ? (await pool.query(`SELECT id, status, mfa_enrolled_at FROM howdi_staff WHERE id=$1`, [target])).rows[0] : null;
         if (!who || who.status !== "active" || !who.mfa_enrolled_at || target === Number(session.staff_id)) return sendJSON(res, 400, { status: "error", code: "CUSTODIAN_INVALID", message: "The custodian must be a different active staff member with an enrolled authenticator." });
         // An expired designation is closed (audited) so the person can be renewed; an active one still blocks a duplicate.
-        const closed = (await pool.query(`UPDATE howdi_break_glass_custodians SET revoked_at=NOW(), revoked_by=$2 WHERE staff_id=$1 AND revoked_at IS NULL AND expires_at<=NOW() RETURNING id`, [target, session.staff_id])).rows;
-        for (const c of closed) await audit(req, session, 'BREAK_GLASS_CUSTODIAN_EXPIRED', target, { designation: Number(c.id) });
+        const client = await pool.connect();
         try {
-          const row = (await pool.query(`INSERT INTO howdi_break_glass_custodians (staff_id, designated_by, expires_at) VALUES ($1,$2, NOW() + ($3||' days')::interval) RETURNING id, expires_at`, [target, session.staff_id, String(days)])).rows[0];
-          await audit(req, session, "BREAK_GLASS_CUSTODIAN_DESIGNATED", target, { designation: Number(row.id), expires_in_days: days });
+          await client.query("BEGIN");
+          const closed = (await client.query(`UPDATE howdi_break_glass_custodians SET revoked_at=NOW(), revoked_by=$2 WHERE staff_id=$1 AND revoked_at IS NULL AND expires_at<=NOW() RETURNING id`, [target, session.staff_id])).rows;
+          for (const c of closed) await auditRequired(client, req, session, 'BREAK_GLASS_CUSTODIAN_EXPIRED', target, { designation: Number(c.id) });
+          const row = (await client.query(`INSERT INTO howdi_break_glass_custodians (staff_id, designated_by, expires_at) VALUES ($1,$2, NOW() + ($3||' days')::interval) RETURNING id, expires_at`, [target, session.staff_id, String(days)])).rows[0];
+          await auditRequired(client, req, session, "BREAK_GLASS_CUSTODIAN_DESIGNATED", target, { designation: Number(row.id), expires_in_days: days });
+          await client.query("COMMIT");
           return sendJSON(res, 201, { status: "success", designation: row.id, expires_at: row.expires_at });
         } catch (error) {
+          await client.query("ROLLBACK").catch(() => {});
           if (error && error.code === "23505") return sendJSON(res, 409, { status: "error", code: "ALREADY_CUSTODIAN", message: "This person is already a custodian." });
           throw error;
-        }
+        } finally { client.release(); }
       }
     }
     // Founder round 4: audited break-glass. Only a founder can request it, and a DIFFERENT founder must approve with their own fresh
@@ -330,7 +355,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         const approverRaw = String(b.approver_token || "").trim();
         const ap = approverRaw ? (await pool.query(`SELECT s.id AS session_id, st.id AS staff_id, st.role, st.staff_code, s.mfa_verified_at FROM howdi_admin_sessions s JOIN howdi_staff st ON st.id=s.staff_id
             WHERE s.token_hash=$1 AND s.is_active=TRUE AND s.expires_at>NOW() AND s.auth_method='staff' AND st.status='active' LIMIT 1`, [adminTokenHash(approverRaw)])).rows[0] : null;
-        const fresh = ap && ap.mfa_verified_at && Date.now() - new Date(ap.mfa_verified_at).getTime() <= STEP_UP_MS;
+        const approverAge = ap && ap.mfa_verified_at ? Date.now() - new Date(ap.mfa_verified_at).getTime() : Infinity;
+        const fresh = approverAge >= 0 && approverAge <= STEP_UP_MS;
         if (!ap || !(await custodianActive(ap.staff_id)) || !fresh || String(ap.staff_id) === String(session.staff_id)) {
           await audit(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason: !ap ? "no_approver" : !(await custodianActive(ap.staff_id)) ? "approver_not_custodian" : !fresh ? "approver_not_fresh" : "same_person" });
           return sendJSON(res, 403, { status: "error", code: "SECOND_CUSTODIAN_REQUIRED", message: "A different designated custodian must approve with a fresh session." });
@@ -394,7 +420,15 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
           const g = (await pool.query(`SELECT * FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL`, [Number(gm[2]), t.id])).rows[0]; if (!g) return deny(res, 404, "Not found.", "NOT_FOUND");
           if (!(await need(req, res, session, "staff.grant", g.organization_id, { target: t.id }))) return;
           if (g.organization_id == null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }))) return;
-          await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1`, [g.id, session.staff_id || null]); await audit(req, session, "GRANT_REVOKED", t.id, { action: g.action, organization_id: g.organization_id }); return sendJSON(res, 200, { status: "success" });
+          const client = await pool.connect();
+          try {
+            await client.query("BEGIN");
+            const revoked = await client.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1 AND staff_id=$3 AND revoked_at IS NULL RETURNING id`, [g.id, session.staff_id || null, t.id]);
+            if (!revoked.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
+            await auditRequired(client, req, session, "GRANT_REVOKED", t.id, { action: g.action, organization_id: g.organization_id });
+            await client.query("COMMIT");
+            return sendJSON(res, 200, { status: "success" });
+          } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
         }
         const b = await getBody(req); const action = clean(b.action, 80), org = num(b.organization_id); const def = CATALOG[action];
         if (!def) return sendJSON(res, 400, { status: "error", code: "UNKNOWN_ACTION", message: "Unknown action." });
@@ -405,8 +439,14 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         if (!(await need(req, res, session, action, org, { target: t.id }))) return;               // you cannot hand out what you do not hold, in that scope
         if (org === null && !TEMPLATES[t.role].global) return sendJSON(res, 409, { status: "error", code: "GLOBAL_NOT_FOR_ROLE", message: "This role is organisation-scoped; global permissions are not allowed." });
         if (org !== null && t.organization_id != null && Number(t.organization_id) !== org) return sendJSON(res, 409, { status: "error", code: "ORG_MISMATCH", message: "This person belongs to a different organisation." });
-        const ins = await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [t.id, action, org, session.staff_id || null, session.auth_method !== "staff"]);
-        await audit(req, session, "GRANT_ADDED", t.id, { action, organization_id: org }); return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const ins = await client.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [t.id, action, org, session.staff_id || null, session.auth_method !== "staff"]);
+          if (ins.rowCount) await auditRequired(client, req, session, "GRANT_ADDED", t.id, { action, organization_id: org });
+          await client.query("COMMIT");
+          return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
+        } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
       }
     }
     // ---- sole-founder recovery requests (created only by the infrastructure CLI; founders can see and cancel)
@@ -448,22 +488,67 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       const r = (await pool.query(`SELECT id,staff_code,email,display_name,role,status,mfa_enrolled_at,organization_id,created_at FROM howdi_staff WHERE ($1::boolean OR organization_id=ANY($2::bigint[])) ORDER BY id`, [sc.global, sc.orgs])).rows;
       return sendJSON(res, 200, { status: "success", staff: r.map(publicStaff) });
     }
+    const transferPath = /^\/api\/admin\/staff\/(?:\d+\/role|founder\/transfer)\/?$/;
+    if (["PUT", "PATCH", "POST"].includes(m) && transferPath.test(pathname)) {
+      await audit(req, session, "FOUNDER_TRANSFER_REFUSED", null, { reason: "SEPARATE_CONTINUITY_APPROVAL_REQUIRED" });
+      return sendJSON(res, 403, { status: "error", code: "FOUNDER_TRANSFER_BLOCKED", message: "Founder-role transfers require a separately approved continuity procedure." });
+    }
     if (m === "POST" && pathname === "/api/admin/staff") {
       const b = await getBody(req); const role = clean(b.role, 30).toLowerCase(), email = clean(b.email, 255).toLowerCase(), name = clean(b.display_name, 120);
       if (!ROLES.includes(role)) return sendJSON(res, 400, { status: "error", code: "INVALID_ROLE", message: "Unknown role." });
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !name) return sendJSON(res, 400, { status: "error", code: "INVALID_INPUT", message: "A valid email and display name are required." });
-      const tpl = TEMPLATES[role]; let org = num(b.organization_id);
+      const tpl = TEMPLATES[role], org = num(b.organization_id);
       if (tpl.global && org !== null) return sendJSON(res, 400, { status: "error", code: "ORG_NOT_ALLOWED", message: "This role is platform-level and cannot be tied to one organisation." });
       if (!tpl.global && (org === null || !Number.isSafeInteger(org) || org <= 0)) return sendJSON(res, 400, { status: "error", code: "ORG_REQUIRED", message: "This role must be tied to one organisation." });
+      const requested = b.grants === undefined ? [] : b.grants;
+      if (!Array.isArray(requested) || requested.length > 40) return sendJSON(res, 400, { status: "error", code: "INVALID_GRANTS", message: "Provide an explicit list of at most 40 scoped permissions." });
+      if (role === "founder" && requested.length === 0) return sendJSON(res, 400, { status: "error", code: "FOUNDER_GRANTS_REQUIRED", message: "Select explicit permissions for the new Founder." });
       if (!(await need(req, res, session, "staff.invite", org))) return;
-      if (role === "founder" && !(await need(req, res, session, "staff.invite.founder", null))) return;
-      const invite = "inv-" + crypto.randomBytes(24).toString("hex"); const code = "STF-" + crypto.randomBytes(4).toString("hex").toUpperCase();
+      const client = await pool.connect();
       try {
-        const row = (await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,organization_id,invite_token_hash,invite_expires_at,created_by_staff_id,created_by_shared) VALUES($1,$2,$3,$4,$5,$6,NOW()+($7||' hours')::interval,$8,$9) RETURNING *`, [code, email, name, role, org, sha(invite), String(INVITE_TTL_H), session.staff_id || null, session.auth_method !== "staff"])).rows[0];
-        const g = await authz.applyTemplate({ inviter: session, staffId: row.id, role, organizationId: org });
-        await audit(req, session, "STAFF_INVITED", row.id, { role, organization_id: org, granted: g.given.length, skipped: g.skipped.length });
-        return sendJSON(res, 201, { status: "success", staff: publicStaff(row), activation_token: invite, grants_issued: g.given, grants_withheld: g.skipped, note: "Shown once. Give it to the person over a trusted channel." });
-      } catch (e) { if (e.code === "23505") return sendJSON(res, 409, { status: "error", code: "STAFF_EXISTS", message: "That email already has a staff identity (identities are never reused)." }); throw e; }
+        await client.query("BEGIN");
+        let actor = null, actorGrants = [];
+        if (session.staff_id && session.auth_method === "staff") {
+          actor = (await client.query(`SELECT id,email,role,status FROM howdi_staff WHERE id=$1 FOR SHARE`, [session.staff_id])).rows[0];
+          if (!actor || actor.status !== "active") { await client.query("ROLLBACK"); return sendJSON(res, 403, { status: "error", code: "FORBIDDEN", message: "Active staff authority is required." }); }
+          if (String(actor.email).toLowerCase() === email) { await client.query("ROLLBACK"); return sendJSON(res, 409, { status: "error", code: "SELF_ACTION", message: "Staff cannot invite their own identity." }); }
+          actorGrants = (await client.query(`SELECT action,organization_id FROM howdi_staff_grants WHERE staff_id=$1 AND revoked_at IS NULL FOR SHARE`, [session.staff_id])).rows;
+          const mayInvite = actorGrants.some((g) => g.action === "staff.invite" && (g.organization_id == null || (org != null && Number(g.organization_id) === org)));
+          if (!mayInvite) { await client.query("ROLLBACK"); return sendJSON(res, 403, { status: "error", code: "FORBIDDEN", message: "The inviter must hold an active staff.invite permission in this scope." }); }
+        }
+        if (role === "founder") {
+          if (!actor || actor.role !== "founder" || !await sessionHasFreshMfa(client, session)) { await client.query("ROLLBACK"); return sendJSON(res, 403, { status: "error", code: "FOUNDER_AUTHORITY_REQUIRED", message: "An active Founder with fresh MFA must authorize a second Founder." }); }
+          const hasGlobal = (action) => actorGrants.some((g) => g.action === action && g.organization_id == null);
+          if (!hasGlobal("staff.invite") || !hasGlobal("staff.grant")) { await client.query("ROLLBACK"); return sendJSON(res, 403, { status: "error", code: "FOUNDER_AUTHORITY_REQUIRED", message: "The Founder must hold explicit global staff.invite and staff.grant permissions." }); }
+        }
+        const explicitGrants = [], grantKeys = new Set();
+        for (const item of requested) {
+          if (!item || typeof item !== "object" || Array.isArray(item) || typeof item.action !== "string" || !Object.prototype.hasOwnProperty.call(item, "organization_id")) { await client.query("ROLLBACK"); return sendJSON(res, 400, { status: "error", code: "INVALID_GRANTS", message: "Each permission must name an action and an explicit scope." }); }
+          const action = clean(item.action, 80), def = CATALOG[action], grantOrg = num(item.organization_id);
+          if (!def || (grantOrg !== null && (!Number.isSafeInteger(grantOrg) || grantOrg <= 0)) || (def.global_only && grantOrg !== null) || (def.money && !authz.moneyEnabled())) { await client.query("ROLLBACK"); return sendJSON(res, 400, { status: "error", code: "INVALID_GRANT_SCOPE", message: "Permission or scope is unavailable." }); }
+          if (!tpl.global && grantOrg !== org) { await client.query("ROLLBACK"); return sendJSON(res, 400, { status: "error", code: "GRANT_SCOPE_MISMATCH", message: "Permissions for this role must match its organisation." }); }
+          const grantKey = `${action}:${grantOrg == null ? "global" : grantOrg}`;
+          if (grantKeys.has(grantKey)) { await client.query("ROLLBACK"); return sendJSON(res, 400, { status: "error", code: "DUPLICATE_GRANT", message: "A permission scope can be selected only once." }); }
+          grantKeys.add(grantKey);
+          const has = (wanted, scope) => actorGrants.some((g) => g.action === wanted && (g.organization_id == null || (scope != null && Number(g.organization_id) === scope)));
+          const hasExactGlobal = (wanted) => actorGrants.some((g) => g.action === wanted && g.organization_id == null);
+          const founderPeerCopy = role === "founder" && actor.role === "founder" && hasExactGlobal(action) && hasExactGlobal("staff.grant");
+          if (!has(action, grantOrg) || !has("staff.grant", grantOrg) || (grantOrg === null && !hasExactGlobal("staff.grant.global") && !founderPeerCopy)) {
+            await client.query("ROLLBACK");
+            return sendJSON(res, 403, { status: "error", code: "GRANT_ESCALATION_DENIED", message: "Only explicitly held permissions may be assigned in an authorized scope." });
+          }
+          explicitGrants.push({ action, organization_id: grantOrg });
+        }
+        const invite = "inv-" + crypto.randomBytes(24).toString("hex"), code = "STF-" + crypto.randomBytes(4).toString("hex").toUpperCase();
+        const row = (await client.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,organization_id,invite_token_hash,invite_expires_at,created_by_staff_id,created_by_shared)
+          VALUES($1,$2,$3,$4,$5,$6,NOW()+($7||' hours')::interval,$8,$9) RETURNING *`, [code, email, name, role, org, sha(invite), String(INVITE_TTL_H), session.staff_id || null, session.auth_method !== "staff"])).rows[0];
+        for (const grant of explicitGrants) await client.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared)
+          VALUES($1,$2,$3,$4,$5)`, [row.id, grant.action, grant.organization_id, session.staff_id || null, session.auth_method !== "staff"]);
+        await auditRequired(client, req, session, role === "founder" ? "SECOND_FOUNDER_INVITED" : "STAFF_INVITED", row.id, { role, organization_id: org, explicit_grants: explicitGrants });
+        await client.query("COMMIT");
+        return sendJSON(res, 201, { status: "success", staff: publicStaff(row), activation_token: invite, grants_issued: explicitGrants, note: "Shown once. Give it to the person over a trusted channel." });
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); if (e.code === "23505") return sendJSON(res, 409, { status: "error", code: "STAFF_EXISTS", message: "That email already has a staff identity (identities are never reused)." }); throw e; }
+      finally { client.release(); }
     }
     const mm = pathname.match(/^\/api\/admin\/staff\/(\d+)\/(suspend|reactivate|revoke)\/?$/);
     if (m === "POST" && mm) {
@@ -476,11 +561,22 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       if (t.status === "revoked") return sendJSON(res, 409, { status: "error", code: "REVOKED_FINAL", message: "Revoked access cannot be restored; invite a new identity if needed." });
       if (act === "suspend" && t.status !== "active") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active staff can be suspended." });
       if (act === "reactivate" && t.status !== "suspended") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only suspended staff can be reactivated." });
-      await pool.query(`UPDATE howdi_staff SET status=$2,updated_at=NOW() WHERE id=$1`, [id, to]);
-      let killed = 0; if (act !== "reactivate") killed = (await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason=$2 WHERE staff_id=$1 AND is_active=TRUE`, [id, "staff " + to])).rowCount;
-      if (act === "revoke") await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE staff_id=$1 AND revoked_at IS NULL`, [id, session.staff_id || null]);
-      await audit(req, session, "STAFF_" + to.toUpperCase(), id, { sessions_revoked: killed });
-      return sendJSON(res, 200, { status: "success", staff: publicStaff({ ...t, status: to }), sessions_revoked: killed });
+      const client = await pool.connect(); let killed = 0;
+      try {
+        await client.query("BEGIN");
+        const locked = (await client.query(`SELECT id,role,status FROM howdi_staff WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+        if (!locked) { await client.query("ROLLBACK"); return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff member not found." }); }
+        if (locked.role === "founder" && locked.status === "active" && ["suspend", "revoke"].includes(act)) {
+          const active = (await client.query(`SELECT id FROM howdi_staff WHERE role='founder' AND status='active' ORDER BY id FOR UPDATE`)).rows;
+          if (active.length <= 1) { await client.query("ROLLBACK"); return sendJSON(res, 409, { status: "error", code: "LAST_FOUNDER_CONTINUITY_BLOCKED", message: "The last active Founder cannot be suspended or revoked before a separately approved continuity procedure." }); }
+        }
+        await client.query(`UPDATE howdi_staff SET status=$2,updated_at=NOW() WHERE id=$1`, [id, to]);
+        if (act !== "reactivate") killed = (await client.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason=$2 WHERE staff_id=$1 AND is_active=TRUE`, [id, "staff " + to])).rowCount;
+        if (act === "revoke") await client.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE staff_id=$1 AND revoked_at IS NULL`, [id, session.staff_id || null]);
+        await auditRequired(client, req, session, "STAFF_" + to.toUpperCase(), id, { sessions_revoked: killed, role: locked.role });
+        await client.query("COMMIT");
+        return sendJSON(res, 200, { status: "success", staff: publicStaff({ ...t, status: to }), sessions_revoked: killed });
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
     }
     return false;
   }
@@ -505,7 +601,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const STEP_EXEMPT = new Set(["/api/admin/staff/logout", "/api/admin/staff/me/step-up", "/api/admin/staff/me/recovery-codes"]);
     if (!["GET", "HEAD", "OPTIONS"].includes(method) && session && session.auth_method === "staff" && !STEP_EXEMPT.has(String(pathname).replace(/\/$/, ""))) {
       const at = session.mfa_verified_at ? new Date(session.mfa_verified_at).getTime() : 0;
-      if (!(Date.now() - at <= STEP_UP_MS)) { await audit(req, session, "STEP_UP_REQUIRED", null, { path: String(pathname).slice(0, 200), method }); sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code to continue." }); return false; }
+      const age = Date.now() - at;
+      if (!(age >= 0 && age <= STEP_UP_MS)) { await audit(req, session, "STEP_UP_REQUIRED", null, { path: String(pathname).slice(0, 200), method }); sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code to continue." }); return false; }
     }
     const q = (() => { try { return new URL(req.url, "http://x").searchParams; } catch { return new URLSearchParams(); } })();
     const deny = async (status, code, extra = {}) => {

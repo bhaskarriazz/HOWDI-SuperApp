@@ -16,20 +16,39 @@ const withDb = (name) => { const u = new URL(BASE_URL); u.pathname = "/" + name;
 const EMAIL = `founder.${DB_NAME}@example.test`;
 const NAME = "First Founder";
 const OPERATOR = "local-operator-r5";
+const ENVIRONMENT = "first-founder-test-" + DB_NAME;
 const PW = "Fb!Boot_" + crypto.randomBytes(5).toString("hex") + "9Aa";
 const KEY = crypto.randomBytes(32).toString("hex");
+const OPERATOR_AUTH_KEY = crypto.randomBytes(32).toString("hex");
 
 let pass = 0, fail = 0;
 function ok(c, m) { if (c) pass++; else { fail++; console.log("  FAIL", m); } }
 
 function cli(args, { env = {}, stdin = "", url = withDb(DB_NAME) } = {}) {
-  const base = { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: url, HOWDI_BOOTSTRAP_ENABLED: "1", NODE_ENV: "development", ...env };
+  const base = { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: url, HOWDI_BOOTSTRAP_ENABLED: "1", HOWDI_BOOTSTRAP_ENVIRONMENT: ENVIRONMENT, HOWDI_BOOTSTRAP_OPERATOR_AUTH_KEY: OPERATOR_AUTH_KEY, NODE_ENV: "development", ...env };
   const r = spawnSync(process.execPath, [CLI, ...args], { env: base, input: stdin, encoding: "utf8", timeout: 60000 });
   return { code: r.status, out: r.stdout || "", err: r.stderr || "" };
+}
+function spawnCli(args, { stdin = "", env = {} } = {}) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [CLI, ...args], { env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", HOWDI_BOOTSTRAP_ENVIRONMENT: ENVIRONMENT, HOWDI_BOOTSTRAP_OPERATOR_AUTH_KEY: OPERATOR_AUTH_KEY, NODE_ENV: "development", ...env }, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "", err = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d)); p.on("close", (code) => resolve({ code, out, err })); p.stdin.end(stdin);
+  });
 }
 const refusalCode = (r) => (r.err.match(/REFUSED \[([A-Z_]+)\]/) || [])[1] || null;
 const ticketFrom = (out) => (out.match(/^(fbt-[0-9a-f]{64})$/m) || [])[1] || null;
 const activationFrom = (out) => (out.match(/^(inv-[0-9a-f]{48})$/m) || [])[1] || null;
+const credentialFrom = (out) => (out.match(/^(hfb1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/m) || [])[1] || null;
+function operatorCredential(action, target = null) {
+  const args = ["authorize", "--action", action, "--operator", OPERATOR];
+  if (action === "issue") args.push("--email", target);
+  const r = cli(args, { stdin: action === "redeem" ? String(target || "") + "\n" : "" });
+  if (r.code !== 0) throw new Error("operator credential authorization failed: " + r.err.slice(0, 120));
+  const credential = credentialFrom(r.out);
+  if (!credential) throw new Error("operator credential was not returned");
+  return credential;
+}
+const redeemInput = (ticket) => `${operatorCredential("redeem", ticket)}\n${ticket}\n`;
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); s.on("error", rej); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,13 +85,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // ---- Stage C: issuance races and single outstanding ticket ----
     const confirm = `AUTHORISE FIRST FOUNDER ${EMAIL}`;
     const args = ["issue", "--email", EMAIL, "--name", NAME, "--operator", OPERATOR, "--confirm", confirm];
-    const [i1, i2] = await Promise.all([
-      new Promise((res) => { const p = spawn(process.execPath, [CLI, ...args], { env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", NODE_ENV: "development" } }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); p.on("close", (code) => res({ code, out: o, err: e })); }),
-      new Promise((res) => { const p = spawn(process.execPath, [CLI, ...args], { env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", NODE_ENV: "development" } }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); p.on("close", (code) => res({ code, out: o, err: e })); }),
-    ]);
+    const missingCredential = cli(args);
+    ok(missingCredential.code === 3 && refusalCode(missingCredential) === "OPERATOR_AUTH_INVALID", "an operator label without an authorization credential is refused");
+    const invalidCredential = operatorCredential("issue", EMAIL).slice(0, -1) + "A";
+    const invalidAuth = cli(args, { stdin: invalidCredential + "\n" });
+    ok(invalidAuth.code === 3 && refusalCode(invalidAuth) === "OPERATOR_AUTH_INVALID", "a tampered authorization credential is refused");
+    const mismatchCredential = operatorCredential("issue", EMAIL);
+    const mismatchAuth = cli(args, { stdin: mismatchCredential + "\n", env: { HOWDI_BOOTSTRAP_ENVIRONMENT: "other-local-environment" } });
+    ok(mismatchAuth.code === 3 && refusalCode(mismatchAuth) === "OPERATOR_AUTH_ENV_MISMATCH", "authorization credential is refused in another environment");
+    const expiredCredential = operatorCredential("issue", EMAIL);
+    await db.query(`UPDATE howdi_founder_bootstrap_operator_credentials SET expires_at=NOW()-INTERVAL '1 second' WHERE jti_hash=$1`, [crypto.createHash("sha256").update(JSON.parse(Buffer.from(expiredCredential.split(".")[1], "base64url").toString("utf8")).jti).digest("hex")]);
+    const expiredAuth = cli(args, { stdin: expiredCredential + "\n" });
+    ok(expiredAuth.code === 3 && refusalCode(expiredAuth) === "OPERATOR_AUTH_INVALID", "expired database authorization is refused");
+
+    const auditFailureCredential = operatorCredential("issue", EMAIL);
+    await db.query(`CREATE FUNCTION review_founder_issue_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='FIRST_FOUNDER_TICKET_ISSUED' THEN RAISE EXCEPTION 'synthetic audit failure'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER review_founder_issue_audit_fail_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION review_founder_issue_audit_fail();`);
+    const auditFailure = cli(args, { stdin: auditFailureCredential + "\n" });
+    await db.query(`DROP TRIGGER review_founder_issue_audit_fail_trg ON howdi_staff_audit; DROP FUNCTION review_founder_issue_audit_fail();`);
+    const consumedAfterFailure = (await db.query(`SELECT consumed_at FROM howdi_founder_bootstrap_operator_credentials WHERE jti_hash=$1`, [crypto.createHash("sha256").update(JSON.parse(Buffer.from(auditFailureCredential.split(".")[1], "base64url").toString("utf8")).jti).digest("hex")])).rows[0];
+    ok(auditFailure.code !== 0 && consumedAfterFailure && consumedAfterFailure.consumed_at && !(await db.query(`SELECT 1 FROM howdi_founder_bootstrap_tickets WHERE status='issued'`)).rowCount, "failed mandatory audit rolls back ticket issuance while burning its single-use authorization");
+    const issueCredential1 = operatorCredential("issue", EMAIL), issueCredential2 = operatorCredential("issue", EMAIL);
+    const [i1, i2] = await Promise.all([spawnCli(args, { stdin: issueCredential1 + "\n" }), spawnCli(args, { stdin: issueCredential2 + "\n" })]);
     const codes = [i1.code, i2.code].sort();
     ok(JSON.stringify(codes) === JSON.stringify([0, 3]), "two concurrent issues: exactly one succeeds (codes " + codes + ")");
     const winner = i1.code === 0 ? i1 : i2, loser = i1.code === 0 ? i2 : i1;
+    const winnerCredential = i1.code === 0 ? issueCredential1 : issueCredential2;
     ok(refusalCode(loser) === "TICKET_OUTSTANDING", "the losing issue is refused as outstanding: " + refusalCode(loser));
     const ticketX = ticketFrom(winner.out);
     ok(!!ticketX, "the winning issue prints a ticket once");
@@ -80,41 +118,45 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(stored.length === 1 && stored[0].status === "issued" && stored[0].token_hash.length === 64 && stored[0].token_hash !== ticketX, "only the SHA-256 of the ticket is stored");
     const plainInDb = await db.query(`SELECT 1 FROM howdi_founder_bootstrap_tickets WHERE token_hash=$1 OR email=$1`, [ticketX]);
     ok(plainInDb.rowCount === 0, "the plaintext ticket appears nowhere in the ticket table");
-    const rIssueAgain = cli(args);
+    const replay = await spawnCli(args, { stdin: winnerCredential + "\n" });
+    ok(replay.code === 3 && ["OPERATOR_AUTH_INVALID", "OPERATOR_AUTH_REPLAYED"].includes(refusalCode(replay)), "a consumed operator credential cannot be replayed: " + refusalCode(replay));
+    const rIssueAgain = cli(args, { stdin: operatorCredential("issue", EMAIL) + "\n" });
     ok(rIssueAgain.code === 3 && refusalCode(rIssueAgain) === "TICKET_OUTSTANDING", "a further issue is refused while a ticket is outstanding");
 
     // ---- Stage D: redeem refusals ----
-    const rWrong = cli(["redeem", "--operator", OPERATOR], { stdin: "fbt-" + "0".repeat(64) + "\n" });
+    const wrongTicket = "fbt-" + "0".repeat(64);
+    const rWrong = cli(["redeem", "--operator", OPERATOR], { stdin: redeemInput(wrongTicket) });
     ok(rWrong.code === 3 && refusalCode(rWrong) === "TICKET_INVALID", "a wrong ticket is refused");
-    const rMalformed = cli(["redeem", "--operator", OPERATOR], { stdin: "not-a-ticket\n" });
+    const rMalformed = cli(["redeem", "--operator", OPERATOR], { stdin: redeemInput("not-a-ticket") });
     ok(rMalformed.code === 3 && refusalCode(rMalformed) === "TICKET_INVALID", "a malformed ticket is refused");
 
     // Expiry: the outstanding ticket is aged out in the database, then must be refused.
     await db.query(`UPDATE howdi_founder_bootstrap_tickets SET expires_at=NOW()-INTERVAL '1 minute' WHERE status='issued'`);
-    const rExpired = cli(["redeem", "--operator", OPERATOR], { stdin: ticketX + "\n" });
+    const rExpired = cli(["redeem", "--operator", OPERATOR], { stdin: redeemInput(ticketX) });
     ok(rExpired.code === 3 && refusalCode(rExpired) === "TICKET_INVALID", "an expired ticket is refused");
     // Issuing again first expires it, then a new ticket is accepted: replay of the old one stays impossible.
-    const iNew = cli(args);
+    const iNew = cli(args, { stdin: operatorCredential("issue", EMAIL) + "\n" });
     ok(iNew.code === 0, "after expiry a fresh ticket can be issued: exit " + iNew.code);
     const ticketY = ticketFrom(iNew.out);
     const oldStatus = (await db.query(`SELECT status FROM howdi_founder_bootstrap_tickets WHERE token_hash=$1`, [require("node:crypto").createHash("sha256").update(ticketX).digest("hex")])).rows[0];
     ok(oldStatus && oldStatus.status === "expired", "the expired ticket is marked expired and cannot come back");
-    const rOldAfterNew = cli(["redeem", "--operator", OPERATOR], { stdin: ticketX + "\n" });
+    const rOldAfterNew = cli(["redeem", "--operator", OPERATOR], { stdin: redeemInput(ticketX) });
     ok(rOldAfterNew.code === 3 && refusalCode(rOldAfterNew) === "TICKET_INVALID", "the expired ticket stays refused after a new ticket exists");
 
     // A ticket that expires while redemption waits for the advisory lock must not be redeemed.
+    const waitingCredential = operatorCredential("redeem", ticketY);
     const lockClient = await db.connect();
     await lockClient.query("BEGIN");
     await lockClient.query("SELECT pg_advisory_xact_lock($1)", [728311]);
     const waitingRedeem = new Promise((resolve) => {
       const p = spawn(process.execPath, [CLI, "redeem", "--operator", OPERATOR], {
-        env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", NODE_ENV: "development" },
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", HOWDI_BOOTSTRAP_ENVIRONMENT: ENVIRONMENT, HOWDI_BOOTSTRAP_OPERATOR_AUTH_KEY: OPERATOR_AUTH_KEY, NODE_ENV: "development" },
         stdio: ["pipe", "pipe", "pipe"],
       });
       let out = "", err = "";
       p.stdout.on("data", (d) => { out += d; }); p.stderr.on("data", (d) => { err += d; });
       p.on("close", (code) => resolve({ code, out, err }));
-      p.stdin.end(ticketY + "\n");
+      p.stdin.end(waitingCredential + "\n" + ticketY + "\n");
     });
     let lockWaitObserved = false;
     // The spawned CLI must be waiting before the ticket is aged; otherwise this is not the lock-wait regression.
@@ -130,14 +172,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(waitedResult.code === 3 && refusalCode(waitedResult) === "TICKET_INVALID", "ticket expired during lock wait is refused: " + refusalCode(waitedResult));
     const founderAfterExpiry = (await db.query(`SELECT COUNT(*)::int n FROM howdi_staff WHERE role='founder'`)).rows[0].n;
     ok(founderAfterExpiry === 0, "expired lock-wait ticket creates no Founder");
-    const iFinal = cli(args);
+    const iFinal = cli(args, { stdin: operatorCredential("issue", EMAIL) + "\n" });
     ok(iFinal.code === 0, "a new ticket can be issued after lock-wait expiry: " + refusalCode(iFinal));
     const ticketZ = ticketFrom(iFinal.out);
 
     // ---- Stage E: concurrent redeems of the same valid ticket: exactly one founder ----
     const rArgs = ["redeem", "--operator", OPERATOR];
-    const runRedeem = (ticket) => new Promise((res) => { const p = spawn(process.execPath, [CLI, ...rArgs], { env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", NODE_ENV: "development" }, stdio: ["pipe", "pipe", "pipe"] }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); p.on("close", (code) => res({ code, out: o, err: e })); p.stdin.end(ticket + "\n"); });
-    const [d1, d2] = await Promise.all([runRedeem(ticketZ), runRedeem(ticketZ)]);
+    const redeemCredential1 = operatorCredential("redeem", ticketZ), redeemCredential2 = operatorCredential("redeem", ticketZ);
+    const [d1, d2] = await Promise.all([spawnCli(rArgs, { stdin: redeemCredential1 + "\n" + ticketZ + "\n" }), spawnCli(rArgs, { stdin: redeemCredential2 + "\n" + ticketZ + "\n" })]);
     const dcodes = [d1.code, d2.code].sort();
     ok(JSON.stringify(dcodes) === JSON.stringify([0, 3]), "two concurrent redeems of one ticket: exactly one succeeds (codes " + dcodes + ")");
     const loserR = d1.code === 0 ? d2 : d1;
@@ -146,9 +188,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(!!activation, "the winning redeem prints the activation token once");
 
     // Replay after success.
-    const rReplay = cli(["redeem", "--operator", OPERATOR], { stdin: ticketY + "\n" });
+    const rReplay = cli(["redeem", "--operator", OPERATOR], { stdin: redeemInput(ticketY) });
     ok(rReplay.code === 3 && refusalCode(rReplay) === "TICKET_INVALID", "replay of a redeemed ticket is refused");
-    const rIssueWithFounder = cli(args);
+    const consumedCredential = d1.code === 0 ? redeemCredential1 : redeemCredential2;
+    const credentialReplay = cli(rArgs, { stdin: consumedCredential + "\n" + ticketZ + "\n" });
+    ok(credentialReplay.code === 3 && ["OPERATOR_AUTH_INVALID", "OPERATOR_AUTH_REPLAYED"].includes(refusalCode(credentialReplay)), "consumed redemption credential cannot be replayed");
+    const rIssueWithFounder = cli(args, { stdin: operatorCredential("issue", EMAIL) + "\n" });
     ok(rIssueWithFounder.code === 3 && refusalCode(rIssueWithFounder) === "FOUNDER_EXISTS", "issuing again after a founder exists is refused: " + refusalCode(rIssueWithFounder));
 
     // ---- Stage F: founder identity, minimum grants, audit ----

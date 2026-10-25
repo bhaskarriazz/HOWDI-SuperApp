@@ -25,19 +25,20 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   const check=async(who,action,org)=>{const r=await api('POST','/api/admin/authz/check',{tok:who.tok,body:{action,organization_id:org}});return r.json&&r.json.allowed===true;};
   const why=async(who,action,org)=>{const r=await api('POST','/api/admin/authz/check',{tok:who.tok,body:{action,organization_id:org}});return r.json&&r.json.reason;};
   try{
-    // --- bootstrap founder with the shared session (transition), then a real founder session
+    // Founder fixtures are seeded directly; the shared Admin session cannot bootstrap a Founder.
     const sh=(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.token;
-    let r=await api('POST','/api/admin/staff',{tok:sh,body:{email:'f@example.test',display_name:'Founder',role:'founder'}});t('shared bootstrap invites the first founder (201)',r.status===201,r.text.slice(0,150));
-    const Fid=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[Fid]);const F=await session(Fid);F.id_staff=Fid;
-    t('founder template grants issued (non-money only)',r.json.grants_issued.length>0&&r.json.grants_issued.every((a)=>!CATALOG[a].money)&&r.json.grants_withheld.some((x)=>x.why==='MONEY_DISABLED'),{n:r.json.grants_issued.length,w:r.json.grants_withheld.length});
+    let r=await api('POST','/api/admin/staff',{tok:sh,body:{email:'f@example.test',display_name:'Founder',role:'founder',grants:[{action:'staff.read',organization_id:null}]}});t('shared session cannot assign Founder role',r.status===403,r.text.slice(0,150));
+    const Fid=Number((await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status) VALUES('STF-F1A2B3C4','f@example.test','Founder','founder','active') RETURNING id`)).rows[0].id);
+    for(const action of TEMPLATES.founder.actions.filter((a)=>!CATALOG[a].money)) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,$2,NULL)`,[Fid,action]);
+    const F=await session(Fid);F.id_staff=Fid;
     // shared session is not an omnipotent admin
     r=await api('POST','/api/admin/staff/1/suspend',{tok:sh});t('shared session cannot suspend staff (default deny)',r.status===403,r.status);
     r=await api('GET','/api/admin/staff',{tok:sh});t('shared session may still list staff while bootstrapping',r.status===200,r.status);
     r=await api('POST','/api/admin/authz/check',{tok:sh,body:{action:'orders.read'}});t('shared session holds no business permission',r.json&&r.json.allowed===false&&r.json.reason==='SHARED_IDENTITY_NOT_AUTHORISED',r.text);
-    const invite=async(by,role,org,email)=>{const r=await api('POST','/api/admin/staff',{tok:by.tok,body:{email,display_name:role+org,role,organization_id:org}});if(r.status!==201)return {r};const id=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[id]);const s=await session(id);return {id,tok:s.tok,sid:s.id,r};};
+    const invite=async(by,role,org,email)=>{const r=await api('POST','/api/admin/staff',{tok:by.tok,body:{email,display_name:role+org,role,organization_id:org,grants:(TEMPLATES[role].actions||[]).filter((a)=>!CATALOG[a].money&&!(org!=null&&CATALOG[a].global_only)).slice(0,40).map((action)=>({action,organization_id:TEMPLATES[role].global?null:org}))}});if(r.status!==201)return {r};const id=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[id]);const s=await session(id);return {id,tok:s.tok,sid:s.id,r};};
     const SA=await invite(F,'super_admin',undefined,'sa@example.test');
     const OPS7=await invite(F,'operations',7,'o7@example.test'),SUP7=await invite(F,'support',7,'s7@example.test'),SUP8=await invite(F,'support',8,'s8@example.test'),FIN7=await invite(F,'finance',7,'f7@example.test'),REV7=await invite(F,'reviewer',7,'r7@example.test'),OPS8=await invite(F,'operations',8,'o8@example.test');
-    t('all roles invited by the founder',[SA,OPS7,SUP7,SUP8,FIN7,REV7,OPS8].every((x)=>x.id),[SA.r&&SA.r.status]);
+    t('all roles invited by the founder',[SA,OPS7,SUP7,SUP8,FIN7,REV7,OPS8].every((x)=>x.id),[SA,OPS7,SUP7,SUP8,FIN7,REV7,OPS8].map((x)=>x.id?x.r.status:{status:x.r&&x.r.status,text:x.r&&x.r.text}));
     // --- default deny: a brand-new person with no grants can do nothing, whatever the label
     const BLANK=await invite(F,'support',7,'blank@example.test');await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW() WHERE staff_id=$1`,[BLANK.id]);
     let denied=0;for(const a of Object.keys(CATALOG))if(!(await check(BLANK,a,7)))denied++;t('role label alone grants nothing: all '+Object.keys(CATALOG).length+' actions denied once grants are gone',denied===Object.keys(CATALOG).length,denied);
@@ -63,12 +64,12 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST',`/api/admin/staff/${SUP8.id}/suspend`,{tok:SUP7.tok});t('support@7 cannot suspend anyone',r.status===403,r.status);
     r=await api('POST',`/api/admin/staff/${SUP8.id}/suspend`,{tok:OPS7.tok});t('operations@7 cannot suspend org-8 staff (and lacks the action)',r.status===403,r.status);
     // --- privilege escalation
-    r=await api('POST','/api/admin/staff',{tok:SA.tok,body:{email:'x@example.test',display_name:'X',role:'founder'}});t('super_admin cannot invite a founder',r.status===403,r.status);
+    r=await api('POST','/api/admin/staff',{tok:SA.tok,body:{email:'x@example.test',display_name:'X',role:'founder',grants:[{action:'staff.read',organization_id:null}]}});t('super_admin cannot invite a founder',r.status===403&&r.json.code==='FOUNDER_AUTHORITY_REQUIRED',r.status);
     r=await api('POST','/api/admin/staff',{tok:SUP7.tok,body:{email:'y@example.test',display_name:'Y',role:'support',organization_id:7}});t('support cannot invite',r.status===403,r.status);
-    r=await api('POST','/api/admin/staff',{tok:SA.tok,body:{email:'fin2@example.test',display_name:'Fin',role:'finance',organization_id:7,grants:['finance.read'],role_override:'founder'}});
-    const FIN2=r.json&&r.json.staff?Number(r.json.staff.id):0;const g2=FIN2?await grantsOf(FIN2):[];
-    t('super_admin invites finance@7 but cannot confer finance powers it lacks (withheld INVITER_LACKS)',r.status===201&&r.json.grants_withheld.some((x)=>x.action==='finance.read'&&x.why==='INVITER_LACKS')&&!g2.some((g)=>g.action==='finance.read'),r.text.slice(0,200));
-    t('client-supplied grants/role fields are ignored',g2.every((g)=>TEMPLATES.finance.actions.includes(g.action)));
+    r=await api('POST','/api/admin/staff',{tok:SA.tok,body:{email:'fin2@example.test',display_name:'Fin',role:'finance',organization_id:7,grants:[{action:'finance.read',organization_id:7}],role_override:'founder'}});
+    const FIN2=r.json&&r.json.staff?Number(r.json.staff.id):0;
+    t('super_admin cannot explicitly confer a permission it does not hold',r.status===403&&r.json.code==='GRANT_ESCALATION_DENIED'&&!FIN2,r.text.slice(0,200));
+    t('unauthorized explicit grants do not create a staff identity',!(await pool.query(`SELECT 1 FROM howdi_staff WHERE email='fin2@example.test'`)).rowCount);
     r=await api('POST','/api/admin/staff',{tok:SA.tok,body:{email:'sa2@example.test',display_name:'SA2',role:'super_admin',organization_id:7}});t('platform-level role cannot be tied to an org / org role needs one',r.status===400&&r.json.code==='ORG_NOT_ALLOWED',r.text);
     r=await api('POST','/api/admin/staff',{tok:SA.tok,body:{email:'o@example.test',display_name:'O',role:'operations'}});t('org-scoped role requires an organisation',r.status===400&&r.json.code==='ORG_REQUIRED',r.text);
     r=await api('POST',`/api/admin/staff/${SUP7.id}/grants`,{tok:SA.tok,body:{action:'finance.read',organization_id:7}});t('super_admin cannot grant an action it does not hold',r.status===403,r.status);

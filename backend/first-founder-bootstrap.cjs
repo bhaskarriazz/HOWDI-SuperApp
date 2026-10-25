@@ -6,8 +6,9 @@
 //    stored as SHA-256 only, valid 30 minutes). Redeeming the ticket creates ONE founder identity in
 //    the invited state; the founder sets a password through the existing activation route, and the
 //    existing sign-in flow then forces MFA enrolment before any admin session is minted.
-//  * Explicit local authorisation: HOWDI_BOOTSTRAP_ENABLED=1, the exact confirmation phrase naming the
-//    email, and an operator label. Refused under NODE_ENV=production or any non-loopback database.
+//  * Explicit local authorisation: HOWDI_BOOTSTRAP_ENABLED=1, a short-lived single-use operator
+//    credential bound to the environment and action/target, the exact confirmation phrase naming the
+//    email, and an operator label for audit attribution. Refused under NODE_ENV=production or a non-loopback database.
 //  * Zero-Founder check, made inside a transaction holding a fixed advisory lock, so two concurrent
 //    issues or redeems cannot both succeed. A partial unique index keeps at most one outstanding ticket.
 //  * Minimum initial permissions: staff.read, staff.invite, staff.grant, all platform-level (no
@@ -19,6 +20,7 @@
 //    expired or wrong ticket is refused; the activation token is single-use by the existing route.
 
 const crypto = require("crypto");
+const { createCredential, verifyCredential, environmentHash, authKey } = require("./founder-bootstrap-operator-auth.cjs");
 
 const ADVISORY_LOCK_KEY = 728311;          // reserved for the first-founder bootstrap; never used elsewhere
 const TICKET_TTL_MINUTES = 30;
@@ -48,6 +50,8 @@ function assertLocalOperatorContext(env, databaseUrl) {
   if (!host || !LOOPBACK_HOSTS.has(host)) {
     throw refuse("BOOTSTRAP_DB_NOT_LOCAL", "The bootstrap runs only against a loopback database.");
   }
+  environmentHash(env, databaseUrl);
+  authKey(env);
 }
 
 function validInput(email, displayName) {
@@ -61,6 +65,11 @@ async function ensureTicketSchema(pool) {
     expires_at TIMESTAMPTZ NOT NULL, redeemed_at TIMESTAMPTZ, redeemed_staff_id BIGINT,
     CONSTRAINT howdi_fb_status_chk CHECK (status IN ('issued','redeemed','expired')))`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_fb_one_outstanding_uidx ON howdi_founder_bootstrap_tickets((status)) WHERE status='issued'`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS howdi_founder_bootstrap_operator_credentials (
+    jti_hash VARCHAR(64) PRIMARY KEY, action VARCHAR(8) NOT NULL, operator_label VARCHAR(70) NOT NULL,
+    environment_hash VARCHAR(64) NOT NULL, target_hash VARCHAR(64), issued_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL, consumed_at TIMESTAMPTZ,
+    CONSTRAINT howdi_fb_operator_action_chk CHECK (action IN ('issue','redeem')))`);
 }
 
 async function audit(client, action, { actor, target = null, metadata = {} }) {
@@ -95,13 +104,47 @@ async function founderCount(client) {
   return (await client.query(`SELECT COUNT(*)::int n FROM howdi_staff WHERE role='founder'`)).rows[0].n;
 }
 
-async function issueTicket(pool, { env = process.env, databaseUrl, email, displayName, operator, confirm }) {
+async function issueOperatorCredential(pool, { env = process.env, databaseUrl, operator, action, target = null, now = Date.now() }) {
+  assertLocalOperatorContext(env, databaseUrl);
+  const auth = createCredential({ env, databaseUrl, operator, action, target, now });
+  const op = auth.payload.operator;
+  return underLock(pool, op, "FIRST_FOUNDER_OPERATOR_AUTH_REFUSED", async (client) => {
+    await ensureTicketSchema(client);
+    await client.query(`INSERT INTO howdi_founder_bootstrap_operator_credentials(jti_hash,action,operator_label,environment_hash,target_hash,issued_at,expires_at)
+      VALUES($1,$2,$3,$4,$5,to_timestamp($6::double precision/1000),to_timestamp($7::double precision/1000))`,
+    [auth.jti_hash, action, op, auth.payload.environment_hash, auth.payload.target_hash, auth.payload.issued_at, auth.payload.expires_at]);
+    await audit(client, "FIRST_FOUNDER_OPERATOR_CREDENTIAL_ISSUED", { actor: op, metadata: { authorized_action: action } });
+    return { credential: auth.token, expires_at: new Date(auth.payload.expires_at).toISOString() };
+  });
+}
+
+async function consumeOperatorCredential(pool, { env, databaseUrl, operator, action, target, credential, now = Date.now() }) {
+  const verified = verifyCredential(credential, { env, databaseUrl, operator, action, target, now });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const row = (await client.query(`SELECT action,operator_label,environment_hash,target_hash,expires_at,consumed_at
+      FROM howdi_founder_bootstrap_operator_credentials WHERE jti_hash=$1 FOR UPDATE`, [verified.jti_hash])).rows[0];
+    if (!row || row.consumed_at || row.action !== action || row.operator_label !== verified.payload.operator ||
+        row.environment_hash !== verified.payload.environment_hash || row.target_hash !== verified.payload.target_hash ||
+        new Date(row.expires_at).getTime() <= now) throw refuse("OPERATOR_AUTH_INVALID");
+    const used = await client.query(`UPDATE howdi_founder_bootstrap_operator_credentials SET consumed_at=clock_timestamp()
+      WHERE jti_hash=$1 AND consumed_at IS NULL AND expires_at>clock_timestamp() RETURNING jti_hash`, [verified.jti_hash]);
+    if (used.rowCount !== 1) throw refuse("OPERATOR_AUTH_REPLAYED");
+    await audit(client, "FIRST_FOUNDER_OPERATOR_CREDENTIAL_CONSUMED", { actor: operator, metadata: { authorized_action: action } });
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
+  finally { client.release(); }
+}
+
+async function issueTicket(pool, { env = process.env, databaseUrl, email, displayName, operator, confirm, credential }) {
   assertLocalOperatorContext(env, databaseUrl);
   const e = String(email || "").trim().toLowerCase(), name = String(displayName || "").trim();
   const op = String(operator || "").trim().slice(0, 70);
   if (!op) throw refuse("OPERATOR_REQUIRED", "Give the operator label.");
   if (!validInput(e, name)) throw refuse("INVALID_INPUT", "A valid founder email and display name are required.");
   if (String(confirm || "") !== CONFIRM_PHRASE(e)) throw refuse("CONFIRMATION_MISMATCH", "The confirmation phrase does not match this email.");
+  await consumeOperatorCredential(pool, { env, databaseUrl, operator: op, action: "issue", target: e, credential });
   return underLock(pool, op, "FIRST_FOUNDER_ISSUE_REFUSED", async (client) => {
     await ensureTicketSchema(client); // DDL runs under the advisory lock, so concurrent first runs cannot race on CREATE
     if (await founderCount(client)) throw refuse("FOUNDER_EXISTS", "A Founder already exists. The first-Founder bootstrap is closed.");
@@ -118,12 +161,13 @@ async function issueTicket(pool, { env = process.env, databaseUrl, email, displa
   });
 }
 
-async function redeemTicket(pool, { env = process.env, databaseUrl, ticket, operator }) {
+async function redeemTicket(pool, { env = process.env, databaseUrl, ticket, operator, credential }) {
   assertLocalOperatorContext(env, databaseUrl);
   const op = String(operator || "").trim().slice(0, 70);
   if (!op) throw refuse("OPERATOR_REQUIRED", "Give the operator label.");
   const raw = String(ticket || "").trim();
   if (!/^fbt-[0-9a-f]{64}$/.test(raw)) throw refuse("TICKET_INVALID", "The bootstrap ticket is invalid, expired or already used.");
+  await consumeOperatorCredential(pool, { env, databaseUrl, operator: op, action: "redeem", target: raw, credential });
   return underLock(pool, op, "FIRST_FOUNDER_REDEEM_REFUSED", async (client) => {
     await ensureTicketSchema(client);
     const t = (await client.query(
@@ -152,4 +196,4 @@ async function redeemTicket(pool, { env = process.env, databaseUrl, ticket, oper
   });
 }
 
-module.exports = { issueTicket, redeemTicket, assertLocalOperatorContext, CONFIRM_PHRASE, FOUNDER_MINIMUM_GRANTS, ADVISORY_LOCK_KEY, TICKET_TTL_MINUTES };
+module.exports = { issueTicket, redeemTicket, issueOperatorCredential, assertLocalOperatorContext, CONFIRM_PHRASE, FOUNDER_MINIMUM_GRANTS, ADVISORY_LOCK_KEY, TICKET_TTL_MINUTES };

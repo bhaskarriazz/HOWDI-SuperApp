@@ -6,7 +6,7 @@
 //    all refuse teaching. A rejected teacher who resubmits is back in SUBMITTED and gets nothing until a new staff approval;
 //  - onboarding, profile and portal routes stay open to applicants (that is how they resubmit); the rejection and suspension history
 //    stays in learning_teacher_verification_events and the application rows;
-//  - connect (the public teacher presence) is NOT gated here; that is an open founder decision (see the evidence index).
+//  - personal Connect reads remain available to applicants; Teacher Connect publishing and group creation require this full gate.
 const TEACHING_PREFIX = /^\/api\/teacher\/(?!onboarding(\/|$)|profile(\/|$)|portal(\/|$)|connect(\/|$))/;
 
 // Founder round 4: a SUSPENDED teacher may read historical earnings statements only, through these two GET routes. Every other
@@ -19,15 +19,23 @@ async function profileStatus(pool, userId) {
 }
 
 async function teacherProfileRefuses(pool, userId) {
-  // Fail closed: a TEACHER role with NO profile row refuses teaching, exactly like a non-approved profile.
-  const r = (await pool.query(`SELECT application_status FROM learning_teacher_profiles WHERE user_id = $1 LIMIT 1`, [userId])).rows[0];
-  return !r || r.application_status !== 'APPROVED';
+  // Every teaching action needs both staff-approved profile state and an active TEACHER role.
+  const r = (await pool.query(`SELECT 1 FROM learning_teacher_profiles p
+    JOIN user_roles ur ON ur.user_id=p.user_id
+    JOIN roles r ON r.id=ur.role_id
+    WHERE p.user_id=$1 AND p.application_status='APPROVED'
+      AND r.code='TEACHER' AND ur.role_status='ACTIVE'
+    LIMIT 1`, [userId])).rows[0];
+  return !r;
 }
 
 // Returns null when the request may continue, or {status, body} to refuse it. Unauthenticated requests pass through to the
 // handler, which already answers 401; this gate only ever refuses, never grants.
 async function teachingRefusal({ pool, pathname, getUser, req }) {
-  if (!TEACHING_PREFIX.test(pathname)) return null;
+  // Personal Connect remains available to applicants and suspended/rejected teachers, but
+  // Teacher publishing/group creation are teaching actions and require the same full gate.
+  const connectWrite = req && req.method === 'POST' && /^\/api\/teacher\/connect\/(?:posts|groups)\/?$/.test(pathname);
+  if (!TEACHING_PREFIX.test(pathname) && !connectWrite) return null;
   const user = await getUser(req);
   if (!user) return null;
   if (req && req.method === 'GET' && HISTORICAL_STATEMENT_READ.test(pathname) && (await profileStatus(pool, user.id)) === 'SUSPENDED') return null;

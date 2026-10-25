@@ -102,10 +102,42 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const rOldAfterNew = cli(["redeem", "--operator", OPERATOR], { stdin: ticketX + "\n" });
     ok(rOldAfterNew.code === 3 && refusalCode(rOldAfterNew) === "TICKET_INVALID", "the expired ticket stays refused after a new ticket exists");
 
+    // A ticket that expires while redemption waits for the advisory lock must not be redeemed.
+    const lockClient = await db.connect();
+    await lockClient.query("BEGIN");
+    await lockClient.query("SELECT pg_advisory_xact_lock($1)", [728311]);
+    const waitingRedeem = new Promise((resolve) => {
+      const p = spawn(process.execPath, [CLI, "redeem", "--operator", OPERATOR], {
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", NODE_ENV: "development" },
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let out = "", err = "";
+      p.stdout.on("data", (d) => { out += d; }); p.stderr.on("data", (d) => { err += d; });
+      p.on("close", (code) => resolve({ code, out, err }));
+      p.stdin.end(ticketY + "\n");
+    });
+    let lockWaitObserved = false;
+    // The spawned CLI must be waiting before the ticket is aged; otherwise this is not the lock-wait regression.
+    for (let i = 0; i < 100; i++) {
+      const waiting = await db.query(`SELECT 1 FROM pg_locks WHERE locktype='advisory' AND granted=FALSE LIMIT 1`);
+      if (waiting.rowCount) { lockWaitObserved = true; break; }
+      await sleep(25);
+    }
+    if (lockWaitObserved) await db.query(`UPDATE howdi_founder_bootstrap_tickets SET expires_at=clock_timestamp()-INTERVAL '1 second' WHERE token_hash=$1`, [require("node:crypto").createHash("sha256").update(ticketY).digest("hex")]);
+    await lockClient.query("ROLLBACK"); lockClient.release();
+    const waitedResult = await waitingRedeem;
+    ok(lockWaitObserved, "redemption was observed waiting on the bootstrap advisory lock");
+    ok(waitedResult.code === 3 && refusalCode(waitedResult) === "TICKET_INVALID", "ticket expired during lock wait is refused: " + refusalCode(waitedResult));
+    const founderAfterExpiry = (await db.query(`SELECT COUNT(*)::int n FROM howdi_staff WHERE role='founder'`)).rows[0].n;
+    ok(founderAfterExpiry === 0, "expired lock-wait ticket creates no Founder");
+    const iFinal = cli(args);
+    ok(iFinal.code === 0, "a new ticket can be issued after lock-wait expiry: " + refusalCode(iFinal));
+    const ticketZ = ticketFrom(iFinal.out);
+
     // ---- Stage E: concurrent redeems of the same valid ticket: exactly one founder ----
     const rArgs = ["redeem", "--operator", OPERATOR];
     const runRedeem = (ticket) => new Promise((res) => { const p = spawn(process.execPath, [CLI, ...rArgs], { env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: withDb(DB_NAME), HOWDI_BOOTSTRAP_ENABLED: "1", NODE_ENV: "development" }, stdio: ["pipe", "pipe", "pipe"] }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); p.on("close", (code) => res({ code, out: o, err: e })); p.stdin.end(ticket + "\n"); });
-    const [d1, d2] = await Promise.all([runRedeem(ticketY), runRedeem(ticketY)]);
+    const [d1, d2] = await Promise.all([runRedeem(ticketZ), runRedeem(ticketZ)]);
     const dcodes = [d1.code, d2.code].sort();
     ok(JSON.stringify(dcodes) === JSON.stringify([0, 3]), "two concurrent redeems of one ticket: exactly one succeeds (codes " + dcodes + ")");
     const loserR = d1.code === 0 ? d2 : d1;

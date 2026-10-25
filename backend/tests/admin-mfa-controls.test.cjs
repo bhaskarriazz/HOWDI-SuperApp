@@ -93,6 +93,53 @@ test('CT3 enrolment yields a session, eight recovery codes, and an MFA-verified 
   const me = await api('GET', '/api/admin/staff/me', { tok: s.token });
   assert.equal(me.status, 200); assert.equal(me.json.identity.type, 'staff');
 });
+test('CT11 stale pre-enrolment pending tokens cannot replace an enrolled authenticator', async () => {
+  const f = await founder();
+  const first = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+  const stale = await api('POST', '/api/admin/staff/login', { body: { email: f.email, password: f.pw } });
+  assert.ok(first.json.pending_token && stale.json.pending_token);
+  const e = await api('POST', '/api/admin/staff/mfa/enroll', { body: { pending_token: first.json.pending_token } });
+  assert.equal(e.status, 200);
+  const secret = staffSecret(e.json.secret_base32);
+  const code = await codeAt(secret, S.stepNow());
+  const enrolled = await api('POST', '/api/admin/staff/mfa/confirm', { body: { pending_token: first.json.pending_token, code } });
+  assert.equal(enrolled.status, 200);
+  const before = (await pool.query(`SELECT mfa_secret_enc,mfa_enrolled_at FROM howdi_staff WHERE id=$1`, [f.id])).rows[0];
+  const staleConfirm = await api('POST', '/api/admin/staff/mfa/confirm', { body: { pending_token: stale.json.pending_token, code } });
+  const staleEnroll = await api('POST', '/api/admin/staff/mfa/enroll', { body: { pending_token: stale.json.pending_token } });
+  const after = (await pool.query(`SELECT mfa_secret_enc,mfa_enrolled_at FROM howdi_staff WHERE id=$1`, [f.id])).rows[0];
+  assert.ok(refused(staleConfirm) && !staleConfirm.json?.token, 'stale confirmation is refused without a session');
+  assert.ok(refused(staleEnroll), 'stale enrollment cannot begin a replacement');
+  assert.equal(after.mfa_secret_enc, before.mfa_secret_enc, 'the original secret remains unchanged');
+  assert.ok(after.mfa_enrolled_at, 'the authenticator remains enrolled');
+});
+test('CT12 recovery-code regeneration increments lockout failures and refuses locked accounts', async () => {
+  const f = await founder();
+  const s = await signIn(f);
+  let wrong = '000000';
+  while ([-1, 0, 1].some((d) => S.totp(s.secret, S.stepNow() + d) === wrong)) wrong = String(+wrong + 1).padStart(6, '0');
+  for (let i = 0; i < 5; i++) {
+    const r = await api('POST', '/api/admin/staff/me/recovery-codes', { tok: s.token, body: { code: wrong } });
+    assert.equal(r.status, 401, `wrong recovery-regeneration code ${i + 1} refused`);
+  }
+  const locked = (await pool.query(`SELECT failed_attempts,locked_until FROM howdi_staff WHERE id=$1`, [f.id])).rows[0];
+  assert.ok(locked.failed_attempts >= 5 && locked.locked_until && new Date(locked.locked_until) > new Date(), 'wrong codes trigger persistent lockout');
+  const correctWhileLocked = await api('POST', '/api/admin/staff/me/recovery-codes', { tok: s.token, body: { code: S.totp(s.secret, S.stepNow() + 1) } });
+  assert.equal(correctWhileLocked.status, 423, 'correct TOTP cannot bypass lockout');
+  assert.equal(correctWhileLocked.json?.recovery_codes, undefined, 'no codes are regenerated while locked');
+});
+test('CT13 recovery-code regeneration rotates codes and consumes the accepted TOTP step once', async () => {
+  const f = await founder();
+  const s = await signIn(f);
+  const code = await codeAt(s.secret, S.stepNow() + 1);
+  const rotated = await api('POST', '/api/admin/staff/me/recovery-codes', { tok: s.token, body: { code } });
+  assert.equal(rotated.status, 200);
+  assert.equal(rotated.json.recovery_codes.length, 8);
+  const replay = await api('POST', '/api/admin/staff/me/recovery-codes', { tok: s.token, body: { code } });
+  assert.ok(refused(replay), 'the same TOTP step cannot regenerate codes twice');
+  const active = (await pool.query(`SELECT count(*)::int n FROM howdi_staff_recovery_codes WHERE staff_id=$1 AND used_at IS NULL`, [f.id])).rows[0].n;
+  assert.equal(active, 8, 'exactly one set of eight codes remains active');
+});
 test('CT4 TOTP replay: a code that has been used cannot be used again', async () => {
   const f = await founder();
   const first = await signIn(f); // enrols at step n
@@ -192,6 +239,25 @@ test('CT9 break-glass: only two DESIGNATED custodians (a requester and a differe
   assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: oo.token } })).json.code, 'SECOND_CUSTODIAN_REQUIRED', 'a non-custodian cannot approve');
   assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: rq.token } })).json.code, 'SECOND_CUSTODIAN_REQUIRED', 'self-approval refused');
   assert.equal((await api('POST', path, { tok: rq.token, body: { reason: 'short', approver_token: ap.token } })).status, 400);
+  await pool.query(`CREATE TABLE review_bg_audit_fail(action TEXT PRIMARY KEY);
+    CREATE FUNCTION review_bg_audit_fail_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF EXISTS(SELECT 1 FROM review_bg_audit_fail WHERE action=NEW.action) THEN RAISE EXCEPTION 'synthetic required-audit failure'; END IF;
+      RETURN NEW; END $$;
+    CREATE TRIGGER review_bg_audit_fail_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION review_bg_audit_fail_fn();`);
+  try {
+    await pool.query(`INSERT INTO review_bg_audit_fail(action) VALUES('BREAK_GLASS_RESET')`);
+    const resetAuditFailure = await api('POST', path, { tok: rq.token, body: { reason, approver_token: ap.token } });
+    assert.ok(resetAuditFailure.status >= 500, 'reset audit failure aborts break-glass');
+    await pool.query(`UPDATE review_bg_audit_fail SET action='BREAK_GLASS_APPROVED'`);
+    const approvalAuditFailure = await api('POST', path, { tok: rq.token, body: { reason, approver_token: ap.token } });
+    assert.ok(approvalAuditFailure.status >= 500, 'approval audit failure aborts break-glass');
+    const unchanged = (await pool.query(`SELECT locked_until,mfa_secret_enc,mfa_enrolled_at FROM howdi_staff WHERE id=$1`, [target.id])).rows[0];
+    assert.ok(unchanged.locked_until && new Date(unchanged.locked_until) > new Date(), 'the target remains locked on audit failure');
+    assert.ok(unchanged.mfa_secret_enc && unchanged.mfa_enrolled_at, 'the authenticator remains intact on audit failure');
+    assert.equal((await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action IN ('BREAK_GLASS_RESET','BREAK_GLASS_APPROVED') AND target_staff_id=$1`, [target.id])).rows[0].n, 0, 'partial audit rows are rolled back');
+  } finally {
+    await pool.query(`DROP TRIGGER review_bg_audit_fail_trg ON howdi_staff_audit; DROP FUNCTION review_bg_audit_fail_fn(); DROP TABLE review_bg_audit_fail;`);
+  }
   const ok = await api('POST', path, { tok: rq.token, body: { reason, approver_token: ap.token } });
   assert.equal(ok.status, 200, ok.text.slice(0, 160));
   const row = (await pool.query(`SELECT locked_until, failed_attempts, mfa_enrolled_at, mfa_secret_enc, password_hash FROM howdi_staff WHERE id=$1`, [target.id])).rows[0];

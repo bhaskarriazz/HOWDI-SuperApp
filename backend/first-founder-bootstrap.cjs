@@ -105,12 +105,12 @@ async function issueTicket(pool, { env = process.env, databaseUrl, email, displa
   return underLock(pool, op, "FIRST_FOUNDER_ISSUE_REFUSED", async (client) => {
     await ensureTicketSchema(client); // DDL runs under the advisory lock, so concurrent first runs cannot race on CREATE
     if (await founderCount(client)) throw refuse("FOUNDER_EXISTS", "A Founder already exists. The first-Founder bootstrap is closed.");
-    await client.query(`UPDATE howdi_founder_bootstrap_tickets SET status='expired' WHERE status='issued' AND expires_at<=NOW()`);
-    const outstanding = (await client.query(`SELECT 1 FROM howdi_founder_bootstrap_tickets WHERE status='issued' AND expires_at>NOW()`)).rowCount;
+    await client.query(`UPDATE howdi_founder_bootstrap_tickets SET status='expired' WHERE status='issued' AND expires_at<=clock_timestamp()`);
+    const outstanding = (await client.query(`SELECT 1 FROM howdi_founder_bootstrap_tickets WHERE status='issued' AND expires_at>clock_timestamp()`)).rowCount;
     if (outstanding) throw refuse("TICKET_OUTSTANDING", "A bootstrap ticket is already outstanding. Redeem it or wait for it to expire.");
     const ticket = "fbt-" + crypto.randomBytes(32).toString("hex");
     const row = (await client.query(
-      `INSERT INTO howdi_founder_bootstrap_tickets(token_hash,email,display_name,operator_label,expires_at) VALUES($1,$2,$3,$4,NOW()+($5||' minutes')::interval) RETURNING id,expires_at`,
+      `INSERT INTO howdi_founder_bootstrap_tickets(token_hash,email,display_name,operator_label,expires_at) VALUES($1,$2,$3,$4,clock_timestamp()+($5||' minutes')::interval) RETURNING id,expires_at`,
       [sha(ticket), e, name, op, String(TICKET_TTL_MINUTES)]
     )).rows[0];
     await audit(client, "FIRST_FOUNDER_TICKET_ISSUED", { actor: op, metadata: { ticket_id: String(row.id), email_domain: e.split("@")[1] } });
@@ -127,7 +127,7 @@ async function redeemTicket(pool, { env = process.env, databaseUrl, ticket, oper
   return underLock(pool, op, "FIRST_FOUNDER_REDEEM_REFUSED", async (client) => {
     await ensureTicketSchema(client);
     const t = (await client.query(
-      `SELECT * FROM howdi_founder_bootstrap_tickets WHERE token_hash=$1 AND status='issued' AND expires_at>NOW() FOR UPDATE`, [sha(raw)]
+      `SELECT * FROM howdi_founder_bootstrap_tickets WHERE token_hash=$1 AND status='issued' AND expires_at>clock_timestamp() FOR UPDATE`, [sha(raw)]
     )).rows[0];
     if (!t) throw refuse("TICKET_INVALID", "The bootstrap ticket is invalid, expired or already used.");
     if (await founderCount(client)) throw refuse("FOUNDER_EXISTS", "A Founder already exists. The first-Founder bootstrap is closed.");
@@ -144,7 +144,7 @@ async function redeemTicket(pool, { env = process.env, databaseUrl, ticket, oper
       );
     }
     const used = await client.query(
-      `UPDATE howdi_founder_bootstrap_tickets SET status='redeemed',redeemed_at=NOW(),redeemed_staff_id=$2 WHERE id=$1 AND status='issued' RETURNING id`, [t.id, staff.id]
+      `UPDATE howdi_founder_bootstrap_tickets SET status='redeemed',redeemed_at=clock_timestamp(),redeemed_staff_id=$2 WHERE id=$1 AND status='issued' AND expires_at>clock_timestamp() RETURNING id`, [t.id, staff.id]
     );
     if (used.rowCount !== 1) throw refuse("TICKET_INVALID", "The bootstrap ticket is invalid, expired or already used.");
     await audit(client, "FIRST_FOUNDER_REDEEMED", { actor: op, target: staff.id, metadata: { staff_code: staff.staff_code, grants: [...FOUNDER_MINIMUM_GRANTS] } });

@@ -56,6 +56,7 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
     const R = await mk("rejected");     // REJECTED teacher
     const B = await mk("otherapproved");// second APPROVED teacher (cross-teacher isolation)
     const L = await mk("learner");      // ordinary member, no teacher profile
+    const Q = await mk("roleless");     // approved profile but no active TEACHER role
 
     // ---- teacher roles and profiles (direct seed; the gate is what is under test) ----
     let role = (await db.query("SELECT id FROM roles WHERE code='TEACHER' LIMIT 1")).rows[0];
@@ -66,7 +67,13 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
       const row = (await db.query(`INSERT INTO learning_teacher_profiles(user_id,application_status,display_name,headline) VALUES($1,$2,$3,'Profile text for ${name.split(' ')[0].toLowerCase()}') RETURNING id`, [u.id, status, name])).rows[0];
       prof[u.label] = row.id;
     }
+    prof.roleless = (await db.query(`INSERT INTO learning_teacher_profiles(user_id,application_status,display_name) VALUES($1,'APPROVED','Roleless Teacher') RETURNING id`, [Q.id])).rows[0].id;
     await db.query(`UPDATE learning_teacher_profiles SET teacher_code='TC-'||substr(md5(id::text),1,6) WHERE application_status='APPROVED'`);
+
+    const rolelessSchedule = await api("GET", "/api/teacher/schedule", { token: Q.token });
+    ok(rolelessSchedule.status === 403 && rolelessSchedule.json?.code === "TEACHER_NOT_APPROVED", `approved profile without active TEACHER role cannot read schedule (got ${rolelessSchedule.status})`);
+    const rolelessPublish = await api("POST", "/api/teacher/connect/posts", { token: Q.token, body: { content: "Roleless teacher must not publish" } });
+    ok(rolelessPublish.status === 403 && rolelessPublish.json?.code === "TEACHER_NOT_APPROVED", `approved profile without active TEACHER role cannot publish (got ${rolelessPublish.status})`);
 
     // ---- Connect visibility by profile state ----
     for (const [u, expectVisible] of [[A, true], [S, false], [R, false]]) {

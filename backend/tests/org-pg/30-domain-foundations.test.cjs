@@ -7,6 +7,7 @@ process.env.HOWDI_ORG_ACTIVE_KINDS = 'school,coaching_institute,pharmacy,ambulan
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('./lib.cjs');
+const { createOrgDb } = require('../../org/org-db.cjs');
 let pool; let h; let S;
 const O = '/api/v8/org';
 const get = (p, who, space) => h.call('GET', p, { headers: { ...L.asMember(who), ...(space ? { 'x-howdi-space': space } : {}) } });
@@ -147,8 +148,23 @@ test('M1 vehicle showroom: shared business kernel, showroom branches, dealer aut
   await h.call('POST', `/api/admin/v1/org/tenants/${SHOW}/licences/${l.json.item.licence}/decide`, { headers: SUP(), body: { decision: 'verified' } });
   const inv = await post(O + '/people/invitations', L.U.arjun, { kind: 'member', role: 'sales', handle: '@naresh', branch: 'HNK' }, SHOW);
   assert.equal(inv.status, 201); assert.equal((await post(O + '/invites/respond', L.U.naresh_mgr, { invitation: inv.json.item.invitation, accept: true })).json.status, 'accepted');
-  assert.equal((await post(O + '/domains/profile', L.U.arjun, { headline: 'Two-wheelers and cars', about: 'Local vehicle showroom', category_label: 'Showroom', city: 'Warangal', show_branches: true, published: true }, SHOW)).status, 201);
+  const managerInvite = await post(O + '/people/invitations', L.U.arjun, { kind: 'member', role: 'manager', handle: '@swathi' }, SHOW);
+  assert.equal(managerInvite.status, 201);
+  const managerAccepted = await post(O + '/invites/respond', L.U.swathi_mgr, { invitation: managerInvite.json.item.invitation, accept: true });
+  assert.equal(managerAccepted.json.status, 'accepted', JSON.stringify(managerAccepted.json));
+  const savedProfile = await post(O + '/domains/profile', L.U.arjun, { headline: 'Two-wheelers and cars', about: 'Local vehicle showroom', category_label: 'Showroom', city: 'Warangal', show_branches: true, published: true }, SHOW);
+  assert.equal(savedProfile.status, 201);
+  assert.equal(savedProfile.json.item.headline, 'Two-wheelers and cars', 'write response reflects the row saved in its transaction');
+  assert.equal(savedProfile.json.item.published, true);
   const prof = item(await get(O + '/domains/profile', L.U.arjun, SHOW)); assert.equal(prof.published, true); assert.ok(!('licence_number_hash' in prof));
+  assert.equal((await get(O + '/domains/profile', L.U.swathi_mgr, SHOW)).status, 200, 'manager can read with structure.view');
+  assert.equal((await post(O + '/domains/profile', L.U.swathi_mgr, { headline: 'unauthorised edit' }, SHOW)).status, 403, 'manager cannot edit without structure.manage');
+  assert.equal((await get(O + '/domains/profile', L.U.naresh_mgr, SHOW)).status, 403, 'sales role has no structure.view');
+  assert.equal((await get(O + '/domains/profile', L.U.lakshmi, SHOW)).status, 403, 'another tenant owner cannot read this profile, even when published');
+  const profileDb = createOrgDb(pool);
+  const tenantId = await profileDb.asAdmin('test.profile', async (q) => (await q.query(`SELECT id FROM howdi_org.howdi_org_tenants WHERE public_code=$1`, [SHOW])).rows[0].id);
+  const anonymousPublished = await profileDb.asUser(L.U.outsider, (q) => q.query(`SELECT headline FROM howdi_org.howdi_org_public_profiles WHERE tenant_id=$1`, [tenantId]));
+  assert.equal(anonymousPublished.rowCount, 1, 'public RLS exposes the published profile');
   const cleared = await post(O + '/domains/profile', L.U.arjun, { clear_fields: ['headline', 'city'] }, SHOW);
   assert.equal(cleared.status, 201);
   assert.equal(cleared.json.item.headline, null); assert.equal(cleared.json.item.city, null);
@@ -158,6 +174,23 @@ test('M1 vehicle showroom: shared business kernel, showroom branches, dealer aut
   assert.equal(legacy.status, 201);
   assert.equal(legacy.json.item.about, 'Local vehicle showroom'); assert.equal(legacy.json.item.category_label, 'Showroom');
   assert.equal(legacy.json.item.show_branches, false); assert.equal(legacy.json.item.published, false, 'legacy POST keeps omitted booleans false');
+  const anonymousUnpublished = await profileDb.asUser(L.U.outsider, (q) => q.query(`SELECT headline FROM howdi_org.howdi_org_public_profiles WHERE tenant_id=$1`, [tenantId]));
+  assert.equal(anonymousUnpublished.rowCount, 0, 'public RLS hides the unpublished profile');
+  const beforeAuditFailure = item(await get(O + '/domains/profile', L.U.arjun, SHOW));
+  await L.withMigrator(async (c) => {
+    await c.query(`CREATE FUNCTION howdi_org.test_fail_profile_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='profile.updated' THEN RAISE EXCEPTION 'deliberate profile audit failure'; END IF; RETURN NEW; END $$`);
+    await c.query(`CREATE TRIGGER test_fail_profile_audit BEFORE INSERT ON howdi_org.howdi_org_audit_events FOR EACH ROW EXECUTE FUNCTION howdi_org.test_fail_profile_audit()`);
+  });
+  try {
+    const failedSave = await post(O + '/domains/profile', L.U.arjun, { headline: 'must roll back' }, SHOW);
+    assert.equal(failedSave.status, 500);
+    assert.deepEqual(item(await get(O + '/domains/profile', L.U.arjun, SHOW)), beforeAuditFailure, 'required audit failure rolls back profile state');
+  } finally {
+    await L.withMigrator(async (c) => {
+      await c.query(`DROP TRIGGER IF EXISTS test_fail_profile_audit ON howdi_org.howdi_org_audit_events`);
+      await c.query(`DROP FUNCTION IF EXISTS howdi_org.test_fail_profile_audit()`);
+    });
+  }
   // sales staff cannot see licences (structure.view) but can work
   assert.equal((await get(O + '/domains/licences', L.U.naresh_mgr, SHOW)).status, 403);
 });

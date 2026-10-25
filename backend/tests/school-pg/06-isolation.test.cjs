@@ -4,7 +4,7 @@
 //   does anything leak an internal database id? and does the audit trail still verify afterwards?
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Client } = require('/home/claude/howdi-superapp/backend/node_modules/pg');
+const { Client } = require('pg');
 const L = require('./lib.cjs');
 const { createOrgAdminApiV1, devAdminRoles } = require('../../org/org-admin-api-v1.cjs');
 const { createOrgDb, createReadiness } = require('../../org/org-db.cjs');

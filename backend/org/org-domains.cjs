@@ -179,7 +179,10 @@ async function setPublicProfile(db, ctx, input) {
       [ctx.tenantId, headline.value, about.value, category.value, city.value, showBranches.value, published.value,
         headline.update, about.update, category.update, city.update, showBranches.update, published.update]);
     await audit(q, ctx, 'profile.updated', 'tenant', ctx.code, { published: saved.rows[0].published });
-    return getPublicProfile(db, ctx);
+    // Read the saved row on this transaction. Calling getPublicProfile here would open a second transaction
+    // and could return the previous committed values before this write commits.
+    return (await q.query(`SELECT headline, about, category_label, city, show_branches, published, updated_at
+      FROM howdi_org.howdi_org_public_profiles WHERE tenant_id = $1`, [ctx.tenantId])).rows[0] || { published: false };
   });
 }
 // Operational state of the organisation as the kernel sees it (what the customer app shows before any domain module runs).

@@ -90,10 +90,14 @@ test('I8 1,000 interleaved requests on a 5-connection pool never leak context be
   const jobs = [];
   for (let i = 0; i < 1000; i += 1) {
     const inA = i % 2 === 0;
-    jobs.push(h.call('GET', '/api/v8/org/members', { headers: L.asMember(L.U.shared, { 'x-howdi-space': inA ? S.A : S.B }) })
-      .then((r) => ({ inA, r })));
+    jobs.push({ inA, run: () => h.call('GET', '/api/v8/org/members', { headers: L.asMember(L.U.shared, { 'x-howdi-space': inA ? S.A : S.B }) }) });
   }
-  const results = await Promise.all(jobs);
+  // Keep simultaneous socket creation bounded so this remains a DB-pool isolation test, not an OS listen-backlog test.
+  const results = [];
+  for (let i = 0; i < jobs.length; i += 40) {
+    const chunk = await Promise.all(jobs.slice(i, i + 40).map(async ({ inA, run }) => ({ inA, r: await run() })));
+    results.push(...chunk);
+  }
   for (const { inA, r } of results) {
     assert.equal(r.status, 200);
     const hs = handles(r);

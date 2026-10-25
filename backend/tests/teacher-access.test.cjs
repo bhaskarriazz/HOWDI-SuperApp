@@ -70,3 +70,19 @@ test('TA7 public teacher discovery requires APPROVED: the search predicate and i
     assert.deepEqual(rows.map((r) => r.teacher_code), ['TA7-A']);
   } finally { await c.query('ROLLBACK'); await c.end(); }
 });
+
+// Round 4 (decisions 2-3). WIRING checks: they assert the server source carries the rules. Runtime behaviour over HTTP for these
+// paths is not yet exercised by a test; see CORRECTIONS-EVIDENCE round 4 limits.
+test('TA8 wiring: teacher Connect shows no teacher identity or posts for non-approved teachers; publishing needs APPROVED', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  assert.match(src, /teacher:tp\.application_status==='APPROVED'\?tp:null/);
+  assert.match(src, /WHERE tpp\.application_status='APPROVED' AND COALESCE\(p\.status,'PUBLISHED'\)='PUBLISHED'/);
+  const postsIdx = src.indexOf('pathname==="/api/teacher/connect/posts" || pathname==="/api/teacher/connect/posts/"');
+  const groupsIdx = src.indexOf('pathname==="/api/teacher/connect/groups" || pathname==="/api/teacher/connect/groups/"');
+  assert.ok(postsIdx > 0 && groupsIdx > 0);
+  for (const i of [postsIdx, groupsIdx]) assert.match(src.slice(i, i + 900), /TEACHER_NOT_APPROVED/);
+});
+test('TA9 wiring: suspended statement strips batch-level settlement fields; other statuses keep the existing shape', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  assert.match(src, /settlements:teacher\.application_status==='SUSPENDED'\?settlements\.map\(\(\{batch_number,batch_status,payment_reference,batch_paid_at,\.\.\.own\}\)=>own\):settlements/);
+});

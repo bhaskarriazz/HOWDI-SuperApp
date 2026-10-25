@@ -24,7 +24,12 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   const codeNow=(sec)=>lib.totp(lib.unb32(sec),lib.stepNow());
 
   const PW2='Str0ng!Passphrase#2';const lastStep={};const code=(sec)=>{const st=Math.max(lib.stepNow(),(lastStep[sec]||0)+1);lastStep[sec]=st;return String(lib.totp(lib.unb32(sec),st));};
-  const sh=(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.token;
+  // Founder round 4: no shared bootstrap. The first founder is created directly in the database (as the operator would), then signs in as a named person.
+  const sh=null;
+  await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status,password_hash) VALUES('STF-F0001','f@example.test','First founder','founder','active',$1)`,[lib.hashPassword(PW2)]);
+  // Operator bootstrap: the founder's non-money grants come from the same catalogue the invitation path uses (money stays off), recorded as shared-bootstrap grants.
+  { const fid=(await pool.query(`SELECT id FROM howdi_staff WHERE staff_code='STF-F0001'`)).rows[0].id; for (const a of require('../../admin-authz.cjs').NONMONEY) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE) ON CONFLICT DO NOTHING`,[fid,a]); }
+  t('shared login refused by default (no shared bootstrap)',(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.code==='SHARED_LOGIN_DISABLED');
   const onboard=async(by,email,role,org)=>{let r=await api('POST','/api/admin/staff',{tok:by,body:{email,display_name:role+(org||''),role,organization_id:org}});if(r.status!==201)return {fail:r};
     const id=r.json.staff.id,codeS=r.json.staff.staff_code;r=await api('POST','/api/admin/staff/activate',{body:{token:r.json.activation_token,password:PW2}});
     const o={id:Number(id),code:codeS,email};return o;};
@@ -32,7 +37,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     if(r.json.step==='enroll'){r=await api('POST','/api/admin/staff/mfa/enroll',{body:{pending_token:pt}});o.sec=r.json.secret_base32;r=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:pt,code:code(o.sec)}});o.tok=r.json.token;o.recovery=r.json.recovery_codes;return r;}
     r=await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:pt,code:code(o.sec)}});o.tok=r.json.token;return r;};
   try{
-    const F=await onboard(sh,'f@example.test','founder');await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[F.id]);let r=await signIn(F);
+    const F={id:Number((await pool.query(`SELECT id FROM howdi_staff WHERE staff_code='STF-F0001'`)).rows[0].id),code:'STF-F0001',email:'f@example.test'};let r=await signIn(F);
     t('founder enrolled; 8 recovery codes shown once',r.status===200&&Array.isArray(F.recovery)&&F.recovery.length===8&&F.recovery.every((c)=>/^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$/.test(c)),r.text.slice(0,120));
     const stored=(await pool.query(`SELECT code_hash FROM howdi_staff_recovery_codes WHERE staff_id=$1`,[F.id])).rows;
     t('recovery codes stored only as keyed hashes',stored.length===8&&stored.every((x)=>/^[0-9a-f]{64}$/.test(x.code_hash))&&!stored.some((x)=>F.recovery.some((c)=>x.code_hash.includes(c.replace(/-/g,'')))));
@@ -48,7 +53,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     c=await chk(F,'orders.read',null);t('platform scope needs no org record',c.allowed===true,c);
     r=await api('POST','/api/admin/staff',{tok:F.tok,body:{email:'x9@example.test',display_name:'X',role:'support',organization_id:9}});t('cannot invite into a suspended org',r.status===403,r.status);
     r=await api('POST','/api/admin/staff',{tok:F.tok,body:{email:'x99@example.test',display_name:'X',role:'support',organization_id:99}});t('cannot invite into a non-existent org',r.status===403,r.status);
-    r=await api('POST','/api/admin/staff',{tok:sh,body:{email:'x98@example.test',display_name:'X',role:'support',organization_id:98}});t('shared bootstrap session is validated too',r.status===403,r.status);
+    r=await api('POST','/api/admin/staff',{tok:'shared-token-not-issued',body:{email:'x98@example.test',display_name:'X',role:'support',organization_id:98}});t('no shared session accepted for staff invitation',r.status===401||r.status===403,r.status);
     await pool.query(`SELECT 1`);
     // org DB unavailable → fail closed (second server, no org database configured)
     const B=await boot({HOWDI_STAFF_SECRET_KEY:KEY,HOWDI_ORG_DATABASE_URL:''});const apiB=mk(B.base);
@@ -70,7 +75,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('GET','/api/v1/vibes/admin/dashboard');t('vibe admin dashboard: no session 401',r.status===401,r.status);
     r=await api('GET','/api/v1/vibes/admin/dashboard',{tok:SUP7.tok});t('vibe admin dashboard: support@7 denied',r.status===403,r.status);
     r=await api('GET','/api/v1/vibes/admin/dashboard',{tok:F.tok});t('vibe admin dashboard: founder passes',r.status!==403&&r.status!==401,r.status);
-    r=await api('GET','/api/v1/vibes/admin/dashboard',{tok:sh});t('vibe admin dashboard: shared session still passes (transition)',r.status!==403&&r.status!==401,r.status);
+    r=await api('GET','/api/v1/vibes/admin/dashboard',{tok:'shared-token-not-issued'});t('vibe admin dashboard: no shared session accepted',r.status===401||r.status===403,r.status);
     for(const [m,p] of [['POST','/api/v1/vibes/admin/commerce/payout-batch'],['POST','/api/v1/vibes/admin/commerce/settlement-adjustment'],['POST','/api/v1/vibes/admin/commerce/credit-note'],['POST','/api/v1/vibes/admin/maintenance/cleanup']]){}
     for(const p of ['/api/v1/vibes/admin/commerce/payout-batch','/api/v1/vibes/admin/commerce/settlement-adjustment','/api/v1/vibes/admin/commerce/credit-note','/api/v1/vibes/admin/commerce/issue-invoices','/api/v1/vibes/admin/commerce/commission-rule']){r=await api('POST',p,{tok:F.tok,body:{}});t('vibe money route blocked even for founder: '+p.split('/').pop(),r.status===403&&r.json.code==='MONEY_DISABLED',[r.status,r.json&&r.json.code]);}
     r=await api('POST','/api/v1/vibes/admin/feed-controls',{tok:REV7.tok,body:{}});t('vibe admin write denied for reviewer',r.status===403,r.status);

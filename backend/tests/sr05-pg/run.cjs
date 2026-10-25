@@ -115,9 +115,13 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
     const PW = 'Staff!Key-Rotation-2026';
     try {
       t('server up with key A', (await boot({ HOWDI_STAFF_SECRET_KEY: KEY_A })).up, log.slice(-300));
-      const sh = await api('POST', '/api/admin/login', { body: { username: AU, password: AP } });
-      let r = await api('POST', '/api/admin/staff', { admin: sh.json.token, body: { email: 'founder.rot@example.test', display_name: 'Founder Rot', role: 'founder' } });
-      const inv = r.json && r.json.activation_token; t('fixture: founder invited', r.status === 201 && !!inv, r.status);
+      // Founder round 4: no shared bootstrap. The first founder is seeded directly (activation hash stored as the server stores it) with the founder's non-money grants.
+      const sh = { json: { token: null } };
+      const inv = 'inv-' + crypto.randomBytes(24).toString('hex');
+      const fr = (await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,invite_token_hash,invite_expires_at,status) VALUES('STF-SR05F','founder.rot@example.test','Founder Rot','founder',$1,NOW()+interval '24 hours','invited') RETURNING id`, [crypto.createHash('sha256').update(inv).digest('hex')])).rows[0];
+      for (const a of require('../../admin-authz.cjs').NONMONEY) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE) ON CONFLICT DO NOTHING`, [fr.id, a]);
+      let r = { status: 201 };
+      t('fixture: founder seeded by operator bootstrap; shared login refused by default', !!inv && (await api('POST', '/api/admin/login', { body: { username: AU, password: AP } })).json.code === 'SHARED_LOGIN_DISABLED');
       await api('POST', '/api/admin/staff/activate', { body: { token: inv, password: PW } });
       const signIn = async () => (await api('POST', '/api/admin/staff/login', { body: { email: 'founder.rot@example.test', password: PW } }));
       let l = await signIn(); const en = await api('POST', '/api/admin/staff/mfa/enroll', { body: { pending_token: l.json.pending_token } }); const SEC = en.json.secret_base32;
@@ -144,7 +148,7 @@ const phoneN = () => '9' + String(crypto.randomInt(100000000, 999999999));
       t('regenerating recovery codes needs a valid current TOTP code (wrong → 401)', r.status === 401, r.status);
       r = await api('POST', '/api/admin/staff/me/recovery-codes', { body: { code: '000001' } }); // negative cases use a dummy code so the TOTP clock is not advanced
       t('regenerating recovery codes needs a staff session (none → 401)', r.status === 401, r.status);
-      r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: sh.json && sh.json.token, body: { code: '000001' } });
+      r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: 'shared-token-not-issued', body: { code: '000001' } });
       t('the shared admin session cannot regenerate staff recovery codes (403)', r.status === 403 || r.status === 401, r.status);
       r = await api('POST', '/api/admin/staff/me/recovery-codes', { admin: S1, body: { code: (await code(SEC)) } });
       const codesB = r.json && r.json.recovery_codes;

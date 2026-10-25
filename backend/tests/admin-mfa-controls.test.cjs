@@ -167,26 +167,60 @@ test('CT8 fresh step-up: a sensitive change needs a code verified within five mi
   const replay = await api('POST', '/api/admin/staff/me/step-up', { tok: s.token, body: { code } });
   assert.ok(refused(replay), 'a replayed step-up code is refused');
 });
-test('CT9 break-glass: only a founder, with a DIFFERENT fresh founder approving, resets a locked person; it never sets a password or skips MFA; everything is audited', async () => {
-  const requester = await founder(); const approver = await founder(); const target = await founder(); const op = await founder('operations');
-  const rq = await signIn(requester); const ap = await signIn(approver); const tg = await signIn(target); const oo = await signIn(op);
+// Designation needs a fresh step-up by a founder. Helper: fresh code for the founder's authenticator, then the step-up route.
+const stepUp = async (who, sess) => { const c = await codeAt(sess.secret, S.stepNow() + 1); const r = await api('POST', '/api/admin/staff/me/step-up', { tok: sess.token, body: { code: c } }); assert.equal(r.status, 200, 'step-up: ' + r.text.slice(0, 120)); };
+const designate = async (designer, sess, who, days) => api('POST', '/api/admin/staff/break-glass/custodians', { tok: sess.token, body: { staff_id: who.id, expires_in_days: days || 90 } });
+
+test('CT9 break-glass: only two DESIGNATED custodians (a requester and a different fresh approver) can reset a locked person; no password, no MFA skip; audited', async () => {
+  const designer = await founder(); const requester = await founder(); const approver = await founder(); const target = await founder(); const op = await founder('operations');
+  const dz = await signIn(designer); const rq = await signIn(requester); const ap = await signIn(approver); const tg = await signIn(target); const oo = await signIn(op);
   await api('POST', '/api/admin/staff/logout', { tok: tg.token });
+  // a non-founder cannot designate; a founder designates with a fresh step-up
+  assert.equal((await designate(op, oo, requester)).json.code, 'BREAK_GLASS_FOUNDER_ONLY');
+  await pool.query(`UPDATE howdi_admin_sessions SET mfa_verified_at = NOW() - interval '10 minutes' WHERE id=$1::uuid`, [dz.session_id || (await pool.query(`SELECT id FROM howdi_admin_sessions WHERE staff_id=$1 AND is_active ORDER BY created_at DESC LIMIT 1`, [designer.id])).rows[0].id]);
+  assert.equal((await designate(designer, dz, requester)).json.code, 'STEP_UP_REQUIRED', 'a stale session cannot designate');
+  await stepUp(designer, dz);
+  assert.equal((await designate(designer, dz, designer)).json.code, 'CUSTODIAN_INVALID', 'a founder cannot designate themselves');
+  assert.equal((await designate(designer, dz, requester)).status, 201);
+  assert.equal((await designate(designer, dz, approver)).status, 201);
+  assert.equal((await designate(designer, dz, requester)).json.code, 'ALREADY_CUSTODIAN');
+  // a designated custodian is still not enough on its own; a non-custodian cannot request or approve
   await pool.query(`UPDATE howdi_staff SET locked_until = NOW() + interval '15 minutes', failed_attempts=5 WHERE id=$1`, [target.id]);
   const path = `/api/admin/staff/${target.id}/break-glass`;
   const reason = 'Authenticator lost; verified in person (test)';
-  assert.equal((await api('POST', path, { tok: rq.token, body: { reason } })).json.code, 'SECOND_FOUNDER_REQUIRED', 'no approver');
-  assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: rq.token } })).json.code, 'SECOND_FOUNDER_REQUIRED', 'self-approval refused');
-  assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: oo.token } })).json.code, 'SECOND_FOUNDER_REQUIRED', 'a non-founder cannot approve');
-  assert.equal((await api('POST', path, { tok: oo.token, body: { reason, approver_token: ap.token } })).json.code, 'BREAK_GLASS_FOUNDER_ONLY', 'a non-founder cannot request');
+  assert.equal((await api('POST', path, { tok: oo.token, body: { reason, approver_token: ap.token } })).json.code, 'BREAK_GLASS_CUSTODIAN_ONLY', 'a non-custodian cannot request');
+  assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: oo.token } })).json.code, 'SECOND_CUSTODIAN_REQUIRED', 'a non-custodian cannot approve');
+  assert.equal((await api('POST', path, { tok: rq.token, body: { reason, approver_token: rq.token } })).json.code, 'SECOND_CUSTODIAN_REQUIRED', 'self-approval refused');
   assert.equal((await api('POST', path, { tok: rq.token, body: { reason: 'short', approver_token: ap.token } })).status, 400);
   const ok = await api('POST', path, { tok: rq.token, body: { reason, approver_token: ap.token } });
   assert.equal(ok.status, 200, ok.text.slice(0, 160));
   const row = (await pool.query(`SELECT locked_until, failed_attempts, mfa_enrolled_at, mfa_secret_enc, password_hash FROM howdi_staff WHERE id=$1`, [target.id])).rows[0];
   assert.equal(row.locked_until, null); assert.equal(row.mfa_enrolled_at, null); assert.equal(row.mfa_secret_enc, null);
-  assert.equal(row.password_hash, (await pool.query(`SELECT password_hash FROM howdi_staff WHERE id=$1`, [target.id])).rows[0].password_hash, 'no password change');
+  const pw0 = row.password_hash; assert.equal((await pool.query(`SELECT password_hash FROM howdi_staff WHERE id=$1`, [target.id])).rows[0].password_hash, pw0, 'no password change');
   const l = await api('POST', '/api/admin/staff/login', { body: { email: target.email, password: target.pw } });
   assert.equal(l.json.step, 'enroll', 'the person must set up a new authenticator; no bypass');
   const audited = (await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action IN ('BREAK_GLASS_RESET','BREAK_GLASS_APPROVED') AND target_staff_id=$1`, [target.id])).rows[0].n;
   assert.ok(audited >= 2, 'both the request and the approval are audited');
   assert.equal((await api('GET', '/api/admin/staff/me', { tok: tg.token })).status, 401, 'the person\'s old sessions are revoked');
+});
+test('CT10 custodians expire and can be revoked; an expired or revoked custodian cannot authorise break-glass', async () => {
+  const designer = await founder(); const a = await founder(); const b = await founder(); const target = await founder();
+  const dz = await signIn(designer); const sa = await signIn(a); const sb = await signIn(b); const st = await signIn(target);
+  await stepUp(designer, dz);
+  const d1 = await designate(designer, dz, a); const d2 = await designate(designer, dz, b);
+  assert.equal(d1.status, 201); assert.equal(d2.status, 201);
+  await pool.query(`UPDATE howdi_staff SET locked_until = NOW() + interval '15 minutes', failed_attempts=5 WHERE id=$1`, [target.id]);
+  const path = `/api/admin/staff/${target.id}/break-glass`; const reason = 'Expiry and revocation test (test)';
+  // B's designation expires: B can no longer approve
+  await pool.query(`UPDATE howdi_break_glass_custodians SET expires_at = NOW() - interval '1 minute' WHERE staff_id=$1`, [b.id]);
+  assert.equal((await api('POST', path, { tok: sa.token, body: { reason, approver_token: sb.token } })).json.code, 'SECOND_CUSTODIAN_REQUIRED', 'expired custodian refused');
+  // a fresh designation (session refreshed for the test) is then revoked through the audited route
+  await pool.query(`UPDATE howdi_admin_sessions SET mfa_verified_at = NOW() WHERE staff_id=$1 AND is_active`, [designer.id]);
+  const d3 = await designate(designer, dz, b);
+  assert.equal(d3.status, 201);
+  const rv2 = await api('POST', `/api/admin/staff/break-glass/custodians/${d3.json.designation}/revoke`, { tok: dz.token, body: {} });
+  assert.equal(rv2.status, 200);
+  assert.equal((await api('POST', path, { tok: sa.token, body: { reason, approver_token: sb.token } })).json.code, 'SECOND_CUSTODIAN_REQUIRED', 'revoked custodian refused');
+  const aud = (await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action IN ('BREAK_GLASS_CUSTODIAN_DESIGNATED','BREAK_GLASS_CUSTODIAN_REVOKED') AND target_staff_id=$1`, [b.id])).rows[0].n;
+  assert.ok(aud >= 2, 'designation and revocation are audited');
 });

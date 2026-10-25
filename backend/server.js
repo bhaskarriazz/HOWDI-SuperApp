@@ -37783,7 +37783,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                       FROM learning_teacher_connect_posts p
                       JOIN learning_teacher_profiles tpp ON tpp.id=p.teacher_profile_id
                       JOIN users u ON u.id=tpp.user_id
-                      WHERE COALESCE(p.status,'PUBLISHED')='PUBLISHED'
+                      WHERE tpp.application_status='APPROVED' AND COALESCE(p.status,'PUBLISHED')='PUBLISHED'
                         AND COALESCE(p.visibility,'PUBLIC') IN('PUBLIC','TEACHERS')
                       ORDER BY p.created_at DESC LIMIT 100`)).rows;
                   }catch(error){warnings.push(`posts: ${error.message}`);}
@@ -37807,7 +37807,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                       EXISTS(SELECT 1 FROM learning_teacher_connect_group_members gm WHERE gm.group_id=g.id AND gm.user_id=$1::text) AS joined,
                       (SELECT COUNT(*)::int FROM learning_teacher_connect_group_members gm2 WHERE gm2.group_id=g.id) AS member_count
                       FROM learning_teacher_connect_groups g
-                      WHERE COALESCE(g.status,'ACTIVE')='ACTIVE'
+                      WHERE COALESCE(g.status,'ACTIVE')='ACTIVE' AND (g.owner_teacher_profile_id IS NULL OR EXISTS(SELECT 1 FROM learning_teacher_profiles o WHERE o.id=g.owner_teacher_profile_id AND o.application_status='APPROVED'))
                       ORDER BY g.created_at DESC LIMIT 40`,[user.id])).rows;
                   }catch(error){warnings.push(`groups: ${error.message}`);}
 
@@ -37818,7 +37818,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   return sendJSON(res,200,{
                     status:'success',
                     release:'V20.13',
-                    teacher:tp,
+                    teacher:tp.application_status==='APPROVED'?tp:null,
                     profile,
                     posts,
                     stats:{following,followers},
@@ -37852,7 +37852,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==='POST' && (pathname==="/api/teacher/connect/posts" || pathname==="/api/teacher/connect/posts/")){
               try{
                 const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:'error',message:'Teacher sign in required'});
-                const tp=(await pool.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[user.id])).rows[0];if(!tp)return sendJSON(res,404,{status:'error',message:'Teacher profile not found'});
+                const tp=(await pool.query(`SELECT id,application_status FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[user.id])).rows[0];if(!tp)return sendJSON(res,404,{status:'error',message:'Teacher profile not found'});if(tp.application_status!=='APPROVED')return sendJSON(res,403,{status:'error',code:'TEACHER_NOT_APPROVED',message:'Teacher publishing is available only to approved HOWDI teachers.'});
                 const body=await getBody(req),content=clean(body.content).slice(0,12000);if(!content)return sendJSON(res,400,{status:'error',message:'Post content required'});
                 const type=clean(body.post_type||'EDUCATIONAL').toUpperCase(),visibility=clean(body.visibility||'PUBLIC').toUpperCase();
                 if(!['EDUCATIONAL','QNA','COURSE','CLASS','OPPORTUNITY','ACHIEVEMENT'].includes(type))return sendJSON(res,400,{status:'error',message:'Invalid post type'});
@@ -37914,7 +37914,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==='POST' && (pathname==="/api/teacher/connect/groups" || pathname==="/api/teacher/connect/groups/")){
               try{
                 const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:'error',message:'Teacher sign in required'});
-                const tp=(await pool.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[user.id])).rows[0];if(!tp)return sendJSON(res,404,{status:'error',message:'Teacher profile not found'});
+                const tp=(await pool.query(`SELECT id,application_status FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[user.id])).rows[0];if(!tp)return sendJSON(res,404,{status:'error',message:'Teacher profile not found'});if(tp.application_status!=='APPROVED')return sendJSON(res,403,{status:'error',code:'TEACHER_NOT_APPROVED',message:'Teacher publishing is available only to approved HOWDI teachers.'});
                 const body=await getBody(req),name=clean(body.name).slice(0,180);if(!name)return sendJSON(res,400,{status:'error',message:'Group name required'});
                 const row=(await pool.query(`INSERT INTO learning_teacher_connect_groups(owner_teacher_profile_id,name,description,group_type,visibility) VALUES($1,$2,NULLIF($3,''),$4,$5) RETURNING *`,
                   [tp.id,name,clean(body.description).slice(0,4000),clean(body.group_type||'LEARNING').toUpperCase(),clean(body.visibility||'PUBLIC').toUpperCase()])).rows[0];
@@ -38213,7 +38213,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     kyc_status:teacher.kyc_status,payout_status:teacher.payout_status,
                     payout_method:teacher.payout_method,payout_reference:teacher.payout_reference
                   },
-                  hpay_account:hpayAccount,summary,entries,settlements,
+                  hpay_account:hpayAccount,summary,entries,settlements:teacher.application_status==='SUSPENDED'?settlements.map(({batch_number,batch_status,payment_reference,batch_paid_at,...own})=>own):settlements,
                   adjustment_supplements:adjustmentSupplements,
                   adjustment_supplement_warning:adjustmentSupplementWarning,
                   generated_at:new Date().toISOString(),

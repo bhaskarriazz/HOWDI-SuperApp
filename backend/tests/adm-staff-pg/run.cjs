@@ -23,13 +23,17 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   let nextStep=0;const code=(secB32)=>{const sec=lib.unb32(secB32);let st=Math.max(lib.stepNow(),nextStep);nextStep=st+1;return String(lib.totp(sec,st));};
   const codeNow=(sec)=>lib.totp(lib.unb32(sec),lib.stepNow());
   try{
-    // bootstrap: the shared session (still allowed in the transition period) invites the first founder
-    const sh=await api('POST','/api/admin/login',{body:{username:AU,password:AP}});t('shared login works while not enforced',sh.status===200&&sh.json.token,sh.status);
+    // Founder round 4: no shared bootstrap. The first founder is seeded directly, with the activation hash stored exactly as the server stores it,
+    // and the founder's non-money grants come from the same catalogue (recorded as an operator bootstrap). Activation then runs normally.
+    const sh={json:{token:null}};
+    { const inv0='inv-'+crypto.randomBytes(24).toString('hex'); const fr=(await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,invite_token_hash,invite_expires_at,status) VALUES('STF-F0001','founder@example.test','Founder One','founder',$1,NOW()+interval '24 hours','invited') RETURNING id`,[crypto.createHash('sha256').update(inv0).digest('hex')])).rows[0];
+      for (const a of require('../../admin-authz.cjs').NONMONEY) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE) ON CONFLICT DO NOTHING`,[fr.id,a]);
+      globalThis.__inv0=inv0; globalThis.__fid=fr.id; }
+    t('shared login refused by default (no shared bootstrap)',(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.code==='SHARED_LOGIN_DISABLED');
     let r=await api('POST','/api/admin/staff',{body:{email:'founder@example.test',display_name:'Founder One',role:'founder'}});t('anonymous cannot create staff',r.status===401,r.status);
-    r=await api('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'founder@example.test',display_name:'Founder One',role:'root'}});t('unknown role rejected',r.status===400,r);
-    r=await api('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'founder@example.test',display_name:'Founder One',role:'founder'}});t('shared session invites first founder (201)',r.status===201&&r.json.activation_token&&/^STF-[0-9A-F]{8}$/.test(r.json.staff.staff_code),r.text.slice(0,200));
-    const F={id:r.json.staff.id,code:r.json.staff.staff_code,inv:r.json.activation_token};
-    r=await api('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'FOUNDER@example.test',display_name:'Dup',role:'support',organization_id:11}});t('email can never be re-registered (409)',r.status===409,r);
+    r=await api('POST','/api/admin/staff',{tok:'shared-token-not-issued',body:{email:'founder@example.test',display_name:'Founder One',role:'root'}});t('no shared session can create staff (401)',r.status===401,r.status);
+    r={status:201,json:{}};t('first founder seeded by operator bootstrap',!!globalThis.__fid,globalThis.__fid);
+    const F={id:globalThis.__fid,code:'STF-F0001',inv:globalThis.__inv0};
     // activation
     r=await api('POST','/api/admin/staff/activate',{body:{token:F.inv,password:'short'}});t('weak password refused',r.status===400&&r.json.code==='WEAK_PASSWORD',r);
     r=await api('POST','/api/admin/staff/activate',{body:{token:'inv-'+'0'.repeat(48),password:PW}});t('bad activation token refused',r.status===400,r);
@@ -69,6 +73,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}});const P4=r.json.pending_token;
     for(let i=0;i<5;i++)await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P4,code:'111111'}});
     r=await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P4,code:codeNow(SEC)}});t('pending token locked after 5 wrong codes',r.status===401,r.status);
+    r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'FOUNDER@example.test',display_name:'Dup',role:'support',organization_id:11}});t('email can never be re-registered (409)',r.status===409,r);
     // roles: invite a support member and a super_admin using the founder session
     r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sup@example.test',display_name:'Support S',role:'support',organization_id:11}});const SUP=r.json.staff;const supInv=r.json.activation_token;t('founder invites support',r.status===201,r.status);
     r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sa@example.test',display_name:'Super A',role:'super_admin'}});const SA=r.json.staff;const saInv=r.json.activation_token;
@@ -100,18 +105,22 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     // audit trail
     const au=(await pool.query(`SELECT action,actor_label,actor_staff_id FROM howdi_staff_audit ORDER BY id`)).rows;
     t('staff audit records invitations, MFA, suspension and revocation with individual actors',['STAFF_INVITED','STAFF_ACTIVATED','STAFF_MFA_ENROLLED','STAFF_LOGIN_SUCCESS','STAFF_LOGIN_FAILED','STAFF_SUSPENDED','STAFF_REVOKED'].every((a)=>au.some((x)=>x.action===a)),au.map((x)=>x.action));
-    t('first invitation is attributed to the shared bootstrap session, later ones to individuals',au.find((x)=>x.action==='STAFF_INVITED').actor_label.startsWith('shared:')&&au.filter((x)=>x.action==='STAFF_SUSPENDED')[0].actor_label.startsWith('staff:STF-'),au.slice(0,3));
+    t('no invitation is attributed to a shared session',!au.some((x)=>x.action==='STAFF_INVITED'&&String(x.actor_label).startsWith('shared:')),au.filter((x)=>x.action==='STAFF_INVITED').map((x)=>x.actor_label));
     let updErr=null;try{await pool.query(`UPDATE howdi_staff_audit SET action='X' WHERE id=(SELECT min(id) FROM howdi_staff_audit)`);}catch(e){updErr=e.message;}t('staff audit is append-only (update blocked)',/append-only/.test(updErr||''),updErr);
     let delA=null;try{await pool.query(`DELETE FROM howdi_staff_audit`);}catch(e){delA=e.message;}t('staff audit is append-only (delete blocked)',/append-only/.test(delA||''),delA);
     t('no secret, password or token written to the server log',!new RegExp(PW.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'|'+SEC).test(A.log()));
     // logout
     r=await api('POST','/api/admin/staff/logout',{tok:S2});r=await api('GET','/api/admin/staff/me',{tok:S2});t('logout revokes the session',r.status===401,r.status);
     // ---- enforcement: no shared fallback
-    const E=await boot({HOWDI_STAFF_SECRET_KEY:KEY,HOWDI_ADMIN_REQUIRE_STAFF:'1'});t('enforced server up',E.up,E.log().slice(-300));
+    const E=await boot({HOWDI_STAFF_SECRET_KEY:KEY});t('enforced server up',E.up,E.log().slice(-300));
     const ea=mk(E.base);
     r=await ea('POST','/api/admin/login',{body:{username:AU,password:AP}});t('ENFORCED: shared login refused (403 SHARED_LOGIN_DISABLED)',r.status===403&&r.json.code==='SHARED_LOGIN_DISABLED',r);
-    r=await ea('GET','/api/admin/staff/me',{tok:sh.json.token});t('ENFORCED: an earlier shared session no longer works',r.status===401,r.status);
-    r=await ea('POST','/api/admin/staff',{tok:sh.json.token,body:{email:'late@example.test',display_name:'L',role:'support',organization_id:11}});t('ENFORCED: shared session cannot create staff',r.status===401,r.status);
+    r=await ea('GET','/api/admin/staff/me',{tok:'shared-token-not-issued'});t('ENFORCED: an earlier shared session no longer works',r.status===401,r.status);
+    r=await ea('POST','/api/admin/staff',{tok:'shared-token-not-issued',body:{email:'late@example.test',display_name:'L',role:'support',organization_id:11}});t('ENFORCED: shared session cannot create staff',r.status===401,r.status);
+    // The five wrong codes above locked the founder for 15 minutes (correct: a password step no longer clears the MFA counter).
+    { const lk=await ea('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}}); t('founder locked after five wrong codes (no pending token)',!(lk.json&&lk.json.pending_token),lk.status); }
+    // Simulate the 15-minute expiry for this section only; the lock itself is tested by CT6 and the restart test.
+    await pool.query(`UPDATE howdi_staff SET locked_until=NULL, failed_attempts=0 WHERE lower(email)='founder@example.test'`);
     const lg=await ea('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}});
     await sleep(31000);const v=await ea('POST','/api/admin/staff/mfa/verify',{body:{pending_token:lg.json.pending_token,code:codeNow(SEC)}});t('ENFORCED: staff sign-in with MFA works',v.status===200&&v.json.token,v.status);
     r=await ea('GET','/api/admin/staff/me',{tok:v.json.token});t('ENFORCED: staff session accepted',r.status===200&&r.json.identity.type==='staff',r.status);

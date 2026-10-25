@@ -97,6 +97,11 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await pool.query(`ALTER TABLE howdi_admin_sessions ADD COLUMN IF NOT EXISTS auth_method VARCHAR(10) NOT NULL DEFAULT 'shared'`);
     await pool.query(`ALTER TABLE howdi_admin_sessions ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ`);
     await pool.query(`ALTER TABLE howdi_admin_security_audit ADD COLUMN IF NOT EXISTS staff_id BIGINT`).catch(() => {});
+    // Founder round 4 (decision 5): two separately designated break-glass custodians, with expiry and revocation. No custodian, no break-glass.
+    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_break_glass_custodians (id BIGSERIAL PRIMARY KEY, staff_id BIGINT NOT NULL REFERENCES howdi_staff(id),
+      designated_by BIGINT NOT NULL REFERENCES howdi_staff(id), designated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL,
+      revoked_at TIMESTAMPTZ, revoked_by BIGINT REFERENCES howdi_staff(id))`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_bg_custodian_active ON howdi_break_glass_custodians(staff_id) WHERE revoked_at IS NULL`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff_recovery_codes (id BIGSERIAL PRIMARY KEY, staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), code_hash VARCHAR(64) NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), used_at TIMESTAMPTZ)`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_staff_recovery_hash_uidx ON howdi_staff_recovery_codes(code_hash)`);
@@ -258,22 +263,57 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       await audit(req, session, "STAFF_STEP_UP_OK", s.id);
       return sendJSON(res, 200, { status: "success", step_up_valid_seconds: STEP_UP_MS / 1000 });
     }
+    // Founder decision round 4 (5): custodian designation, expiry and revocation. Founder-only, with a fresh step-up for each change.
+    const custodianActive = async (staffId) => Boolean((await pool.query(`SELECT 1 FROM howdi_break_glass_custodians WHERE staff_id=$1 AND revoked_at IS NULL AND expires_at>NOW()`, [staffId])).rows[0]);
+    {
+      const revoke = pathname.match(/^\/api\/admin\/staff\/break-glass\/custodians\/(\d+)\/revoke\/?$/);
+      if (pathname === "/api/admin/staff/break-glass/custodians" && m === "GET") {
+        if (session.auth_method !== "staff" || session.staff_role !== "founder") return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Founder session required." });
+        const rows = (await pool.query(`SELECT c.id, c.staff_id, st.staff_code, c.designated_at, c.expires_at, c.revoked_at FROM howdi_break_glass_custodians c JOIN howdi_staff st ON st.id=c.staff_id ORDER BY c.id DESC LIMIT 200`)).rows;
+        return sendJSON(res, 200, { status: "success", custodians: rows });
+      }
+      if ((m === "POST" && pathname === "/api/admin/staff/break-glass/custodians") || (m === "POST" && revoke)) {
+        const sv = (await pool.query(`SELECT mfa_verified_at FROM howdi_admin_sessions WHERE id=$1::uuid`, [session.id])).rows[0];
+        if (session.auth_method !== "staff" || session.staff_role !== "founder") return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Founder session required." });
+        if (!sv || !sv.mfa_verified_at || Date.now() - new Date(sv.mfa_verified_at).getTime() > STEP_UP_MS) return sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code first." });
+        if (revoke) {
+          const r = (await pool.query(`UPDATE howdi_break_glass_custodians SET revoked_at=NOW(), revoked_by=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING staff_id`, [Number(revoke[1]), session.staff_id])).rows[0];
+          if (!r) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "No active custodian designation." });
+          await audit(req, session, "BREAK_GLASS_CUSTODIAN_REVOKED", r.staff_id, { designation: Number(revoke[1]) });
+          return sendJSON(res, 200, { status: "success", message: "Custodian designation revoked." });
+        }
+        const b = await getBody(req); const target = Number(b.staff_id); const days = Math.min(Math.max(Number(b.expires_in_days) || 90, 1), 180);
+        const who = target ? (await pool.query(`SELECT id, status, mfa_enrolled_at FROM howdi_staff WHERE id=$1`, [target])).rows[0] : null;
+        if (!who || who.status !== "active" || !who.mfa_enrolled_at || target === Number(session.staff_id)) return sendJSON(res, 400, { status: "error", code: "CUSTODIAN_INVALID", message: "The custodian must be a different active staff member with an enrolled authenticator." });
+        // An expired designation is closed (audited) so the person can be renewed; an active one still blocks a duplicate.
+        const closed = (await pool.query(`UPDATE howdi_break_glass_custodians SET revoked_at=NOW(), revoked_by=$2 WHERE staff_id=$1 AND revoked_at IS NULL AND expires_at<=NOW() RETURNING id`, [target, session.staff_id])).rows;
+        for (const c of closed) await audit(req, session, 'BREAK_GLASS_CUSTODIAN_EXPIRED', target, { designation: Number(c.id) });
+        try {
+          const row = (await pool.query(`INSERT INTO howdi_break_glass_custodians (staff_id, designated_by, expires_at) VALUES ($1,$2, NOW() + ($3||' days')::interval) RETURNING id, expires_at`, [target, session.staff_id, String(days)])).rows[0];
+          await audit(req, session, "BREAK_GLASS_CUSTODIAN_DESIGNATED", target, { designation: Number(row.id), expires_in_days: days });
+          return sendJSON(res, 201, { status: "success", designation: row.id, expires_at: row.expires_at });
+        } catch (error) {
+          if (error && error.code === "23505") return sendJSON(res, 409, { status: "error", code: "ALREADY_CUSTODIAN", message: "This person is already a custodian." });
+          throw error;
+        }
+      }
+    }
     // Founder round 4: audited break-glass. Only a founder can request it, and a DIFFERENT founder must approve with their own fresh
     // session. It clears the lock and the authenticator, revokes the person's sessions, and forces re-enrolment. It never sets a password,
     // never bypasses MFA, and never creates a shared credential. Both actors are audited.
     {
       const bg = pathname.match(/^\/api\/admin\/staff\/(\d+)\/break-glass\/?$/);
       if (m === "POST" && bg) {
-        if (session.auth_method !== "staff" || session.staff_role !== "founder") return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Break-glass needs a founder session." });
+        if (session.auth_method !== "staff" || !(await custodianActive(session.staff_id))) return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_CUSTODIAN_ONLY", message: "Break-glass needs a designated custodian session." });
         const b = await getBody(req); const reason = clean(b.reason, 300);
         if (reason.length < 10) return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "Give a reason of at least 10 characters." });
         const approverRaw = String(b.approver_token || "").trim();
         const ap = approverRaw ? (await pool.query(`SELECT s.id AS session_id, st.id AS staff_id, st.role, st.staff_code, s.mfa_verified_at FROM howdi_admin_sessions s JOIN howdi_staff st ON st.id=s.staff_id
             WHERE s.token_hash=$1 AND s.is_active=TRUE AND s.expires_at>NOW() AND s.auth_method='staff' AND st.status='active' LIMIT 1`, [adminTokenHash(approverRaw)])).rows[0] : null;
         const fresh = ap && ap.mfa_verified_at && Date.now() - new Date(ap.mfa_verified_at).getTime() <= STEP_UP_MS;
-        if (!ap || ap.role !== "founder" || !fresh || String(ap.staff_id) === String(session.staff_id)) {
-          await audit(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason: !ap ? "no_approver" : ap.role !== "founder" ? "approver_not_founder" : !fresh ? "approver_not_fresh" : "same_person" });
-          return sendJSON(res, 403, { status: "error", code: "SECOND_FOUNDER_REQUIRED", message: "A different founder must approve with a fresh session." });
+        if (!ap || !(await custodianActive(ap.staff_id)) || !fresh || String(ap.staff_id) === String(session.staff_id)) {
+          await audit(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason: !ap ? "no_approver" : !(await custodianActive(ap.staff_id)) ? "approver_not_custodian" : !fresh ? "approver_not_fresh" : "same_person" });
+          return sendJSON(res, 403, { status: "error", code: "SECOND_CUSTODIAN_REQUIRED", message: "A different designated custodian must approve with a fresh session." });
         }
         const target = await loadStaff(Number(bg[1])); if (!target) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff not found." });
         await pool.query(`UPDATE howdi_staff SET locked_until=NULL, failed_attempts=0, mfa_secret_enc=NULL, mfa_pending_enc=NULL, mfa_enrolled_at=NULL, mfa_last_step=0, updated_at=NOW() WHERE id=$1`, [target.id]);

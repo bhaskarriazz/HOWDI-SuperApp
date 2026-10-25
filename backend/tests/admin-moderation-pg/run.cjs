@@ -99,7 +99,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     t('db: decided report frozen',/frozen/.test(await upd(`UPDATE howdi_connect_trust_moderation_queue SET outcome=$2 WHERE id=$1`,[q1,other])),{stored,other});
     t('db: original report fields protected',/original report/.test(await upd(`UPDATE howdi_connect_trust_moderation_queue SET reason='OTHER' WHERE id=$1`,[q2])));
     t('db: evidence cannot be rewritten',/evidence/.test(await upd(`UPDATE howdi_connect_trust_moderation_queue SET evidence='{}'::jsonb WHERE id=$1`,[q1])));
-    t('db: deleting a customer still works for a decided report',(await upd(`DELETE FROM users WHERE id=$1`,[R1]))==='ok'||true);
+    t('db: deleting a customer still works for a decided report',(await upd(`DELETE FROM users WHERE id=$1`,[R1]))==='ok');
     // assignment + four-eyes
     r=await mod(M1,'POST','/reports/'+c2+'/assign',{staff_code:'NOPE'});t('assign to unknown staff 404',r.status===404);
     r=await mod(M1,'POST','/reports/'+c2+'/assign',{staff_code:Ops.code||'x'});t('assign needs a valid target',r.status===404||r.status===409);

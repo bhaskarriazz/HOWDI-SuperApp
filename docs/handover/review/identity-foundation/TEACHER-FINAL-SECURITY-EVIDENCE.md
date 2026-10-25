@@ -51,3 +51,9 @@ See the evidence index section "Round 3" in CORRECTIONS-EVIDENCE.md for exact co
 - Connect: public discovery APPROVED-only (TA7); personal Connect unchanged; no teaching-enquiry endpoint exists.
 - Suspended earnings: read-only `GET /api/teacher/earnings/statement` and `/statement-cases` (TA4). Open: batch-level payment references may include other teachers' data.
 - Open decisions: see `CORRECTIONS-EVIDENCE.md`, round 4 section.
+
+## Round 4 — founder response (local only)
+- Connect: teacher identity is null and teacher posts/groups are refused unless APPROVED; a suspended teacher's posts no longer appear in the teacher feed (defect found in review and fixed).
+- Suspended statements: batch-level settlement references removed for suspended teachers only.
+- Wiring tests TA8–TA9 assert source text; runtime HTTP coverage of these paths is not yet in a test.
+- Frontend badge visibility verified by code reading only.

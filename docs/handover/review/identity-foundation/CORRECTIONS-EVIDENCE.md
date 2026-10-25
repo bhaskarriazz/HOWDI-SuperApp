@@ -283,3 +283,63 @@ Test-environment limits: local PostgreSQL 16 on 127.0.0.1:54330, dropped and rec
 
 ### Commits (local, not pushed)
 Recorded after commit; see the final report.
+
+## Round 4 — founder conditional-acceptance response (local only; not pushed)
+
+This section supersedes the round 4 index above where they differ. Founder decisions: provisional acceptance of the fail-closed Teacher rule; personal Connect preserved; suspended earnings limited to teacher-owned data; staff-policy harnesses corrected with named-staff sessions; break-glass limited to two designated custodians; F19 and F22 remain on HOLD.
+
+### What changed in this response
+- **Teacher Connect (decision 2).** `/api/teacher/connect` now returns `teacher: null` unless the profile is APPROVED. The feed shows posts only from APPROVED teachers (previously a suspended teacher's posts stayed publicly visible in the teacher feed; this was a defect found in review). Teacher post and group creation return `403 TEACHER_NOT_APPROVED` unless APPROVED. Personal Connect (profile, follows, messages) is unchanged. No frontend calls `/api/teacher/connect`, so the `null` shape cannot break a screen that exists in this repository.
+- **Suspended earnings (decision 3).** For SUSPENDED teachers only, the statement's `settlements` array drops `batch_number`, `batch_status`, `payment_reference` and `batch_paid_at`. Settlement-level fields that belong to the teacher's own HPay account remain. APPROVED teachers' statements are unchanged; this decision is scoped to suspended teachers, as directed.
+- **Break-glass custodians (decision 5).** New table `howdi_break_glass_custodians` (designation, expiry up to 180 days, revocation, audit). Break-glass needs a requester who is an active custodian, and a different active custodian approving with a fresh MFA session. Founders designate and revoke custodians with a fresh step-up. An expired designation is closed and audited before renewal. No custodian exists until a founder designates one: **the custodian assignments are not made and are submitted for founder approval below.**
+- **Staff-policy harnesses (decision 4).** `sr05-pg`, `adm-staff-pg` and `adm-recovery-pg` no longer use the shared credential and are not overridden. The first founder is seeded directly in the test database, with activation hashes stored as the server stores them and the founder's non-money grants from the authorisation catalogue. Everything after that uses named-staff sign-in and MFA. Default enforcement is in force. The `adm-staff` lockout section asserts the five-failure lock and then simulates the 15-minute expiry for that section only.
+- **Verification (decision 1 prerequisite).** `tests/admin-override-and-restart.test.cjs` boots the real server with `NODE_ENV=production` plus the shared override: the shared login is refused (OV1). It also locks a person, restarts the server, and confirms the lock is still in force (OV2).
+
+### Exact results (current tree)
+| Suite | Result |
+|---|---|
+| MFA controls + enforcement (CT1–CT10, MF1–MF3) | 13/13 |
+| Production override and restart persistence (OV1–OV2) | 2/2 |
+| Teacher access (5 test cases: TA1–TA7 gate and discovery; TA8–TA9 source wiring) + teacher bridge (TB1–TB7) | pass |
+| Vendor activation, vendor phone binding, approval E2E | pass; the combined node set (above, plus the two override tests) is 35/35 |
+| sr05 (corrected to named-staff bootstrap) | 60/60 |
+| adm-staff (corrected) | 63/63 |
+| adm-recovery (corrected) | 56/56 |
+| sr04-remediation | 62/62 |
+| Organisation `tests/org-pg` | 218 tests: 213 pass, 0 fail, 5 skipped |
+| School `tests/school-pg` | 53/53 |
+| V8 customer suites 01–16 | 16/16 suites, same counts as before (765 assertions) |
+| Migration 0033 up/down/up | applied; policy hash unchanged (previous run) |
+| `stage2b-pg` 04-connect-ownership-flags | **3 of 12 FAIL; the same failure occurs at base commit 7c7873b, so it predates this round.** Not fixed in this round. |
+
+### Previously failing tests
+- `sr05` 3 failing → now 60 passing.
+- `adm-staff` 4 failing → now 63 passing.
+- `adm-recovery` 30 failing → now 56 passing.
+- `stage2b` 04 (3 checks) → pre-existing at 7c7873b; not resolved here.
+
+### Requested verifications — status
+1. **Production rejection of the shared-admin override:** verified on the real server (OV1).
+2. **MFA lockout persistence across restart:** verified on the real server (OV2). The lock is in the database.
+3. **Frontend Teacher badge visibility:** **code reading only, not rendered.** The Connect home (`ConnectHomeV2.jsx`) draws no Teacher badges (comment roles are explicitly omitted). Teacher search results come from the server APPROVED filter (`global-search-k5b.cjs`). The account screen's "Teacher / Mentor" entry is a persona choice, not an approved indicator. A browser check has not been run.
+4. **All previously failing tests:** see above. `stage2b` 04 remains failing and is pre-existing.
+
+### Limits and risks
+- Break-glass custodian assignments are not made. The mechanism exists; the people must be named by the founder.
+- No custodian can be designated through the API until a founder session exists. The first founder is created by an operator database step: **there is no sanctioned operator path to create the first founder under default enforcement.** `scripts/founder-recovery.cjs` only acts on an existing founder. This needs a decision.
+- The 60/63/56 counts are not the old counts. Those harnesses were restructured, and the new assertions are the same intent with named-staff sessions.
+- Staff-policy tests use a simulated lock expiry for one section. The lock itself is tested by CT6 and OV2.
+- Statement settlement rows: batch fields are removed only for suspended teachers. Approved teachers' statements still include batch references. Founder to confirm that scope.
+- Teacher Connect `null` teacher shape has no in-repository caller; a future screen must handle `null`.
+- Wiring tests TA8–TA9 assert source text. The runtime behaviour of the Connect and statement changes is not exercised over HTTP.
+- No teaching-enquiry endpoint exists.
+- Migration 0033 policy hash was measured in the previous round and is not repeated here.
+
+### Founder approval requested
+- Custodian assignments: two named staff members, each with an enrolled authenticator, plus a designating founder. The founder names them; the mechanism then issues the designations with expiry (default 90 days).
+- Decide the first-founder operator path.
+- Decide whether approved teachers' statements should also drop batch-level payment references.
+- Decide the stage2b 04 failure: investigate now, or accept as pre-existing and out of scope.
+
+### Commits
+See the final report and the Drive tracker rows (commit SHAs are recorded there, not in this file, to avoid a self-referencing commit).

@@ -66,3 +66,13 @@ No production configuration, no environment variable, no login route, no admin r
 | Break-glass: founder, second founder, audited, no bypass | CT9 | passing |
 | Test override ignored in production | not yet tested directly | open |
 | Staff-policy harnesses converted to staff sessions | sr05, adm-staff, adm-recovery | open (failing under default enforcement) |
+
+## Round 4 — final status
+| Control | Test | Status |
+|---|---|---|
+| Lock survives restart | OV2 | passing |
+| Shared override rejected in production | OV1 | passing |
+| Custodian-only break-glass, expiry, revocation, audit | CT9, CT10 | passing |
+| Staff-policy harnesses under named-staff sessions | sr05, adm-staff, adm-recovery | passing |
+| Custodian assignments | not made | founder approval pending |
+| First-founder operator path | not defined | founder decision pending |

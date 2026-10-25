@@ -419,7 +419,7 @@ async function myChildren(db, ctx) {
 async function consentOf(q, ctx, linkId) {
   const rows = (await q.query(
     `SELECT DISTINCT ON (scope) scope, granted FROM howdi_org.howdi_school_consents
-     WHERE tenant_id = $1 AND link_id = $2 ORDER BY scope, decided_at DESC`, [ctx.tenantId, linkId])).rows;
+     WHERE tenant_id = $1 AND link_id = $2 ORDER BY scope, decided_at DESC, id DESC`, [ctx.tenantId, linkId])).rows;
   const out = {};
   for (const s of CONSENT_SCOPES) out[s] = false;
   for (const r of rows) out[r.scope] = r.granted;

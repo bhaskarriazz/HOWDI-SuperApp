@@ -143,6 +143,19 @@ test('S2.5 consent is per scope, append-only and can be withdrawn; the school se
   assert.equal(c2.consent.marks, true);
   assert.equal(c2.consent.attendance, false);
 
+  // If two append-only consent rows share a timestamp, the later inserted answer still wins deterministically.
+  await L.inTenant(S.A, async (c, tenantId) => {
+    const link = (await c.query(`SELECT id FROM howdi_org.howdi_school_guardian_links WHERE public_code = $1`, [child.link])).rows[0];
+    const sameTime = '2026-10-25T00:00:00Z';
+    await c.query(`INSERT INTO howdi_org.howdi_school_consents
+      (tenant_id, link_id, scope, granted, text_version, method, decided_by_user_id, decided_at)
+      VALUES ($1, $2, 'messaging', true, '2026-10-20', 'in_app', $3, $4),
+             ($1, $2, 'messaging', false, '2026-10-20', 'in_app', $3, $4)`, [tenantId, link.id, L.U.guardianA, sameTime]);
+  });
+  const tied = await h.call('GET', '/api/v8/school/me/children', { headers: L.as(L.U.guardianA, S.A) });
+  assert.equal(tied.json.children.find((c) => c.admission_no === 'S-31').consent.messaging, false,
+    'the later inserted answer wins when decision timestamps are equal');
+
   // history is kept: four scopes at claim time + two decisions
   await L.inTenant(S.A, async (c) => {
     const n = (await c.query(`SELECT count(*)::int n FROM howdi_org.howdi_school_consents`)).rows[0].n;

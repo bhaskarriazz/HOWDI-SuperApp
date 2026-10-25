@@ -98,11 +98,23 @@ async function identityView(pool, userId, { orgPool } = {}) {
 async function addPersona(pool, userId, persona, actor) {
   if (!PERSONAS.includes(persona)) return { error: [400, 'UNKNOWN_PERSONA', 'Choose one of the listed personas.'] };
   const rule = RULES[persona];
-  const r = await pool.query(`INSERT INTO user_personas (user_id, persona, status) VALUES ($1, $2, $3) ON CONFLICT (user_id, persona) DO NOTHING RETURNING id`, [userId, persona, rule.status]);
-  if (persona === 'KISAN') await pool.query(`INSERT INTO kisan_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
-  await pool.query(`INSERT INTO user_onboarding (user_id, primary_persona, state) VALUES ($1, NULL, 'IN_PROGRESS') ON CONFLICT (user_id) DO NOTHING`, [userId]);
-  await audit(pool, userId, r.rowCount ? 'PERSONA_ADDED' : 'PERSONA_ALREADY_PRESENT', actor, { persona });
-  return { added: r.rowCount > 0, persona, persona_status: rule.status, next: PERSONA_CATALOGUE[persona].next };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const r = await client.query(`INSERT INTO user_personas (user_id, persona, status) VALUES ($1, $2, $3) ON CONFLICT (user_id, persona) DO NOTHING RETURNING id`, [userId, persona, rule.status]);
+    if (persona === 'KISAN') await client.query(`INSERT INTO kisan_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
+    await client.query(`INSERT INTO user_onboarding (user_id, primary_persona, state) VALUES ($1, NULL, 'IN_PROGRESS') ON CONFLICT (user_id) DO NOTHING`, [userId]);
+    await client.query(
+      `INSERT INTO identity_audit (user_id, action, actor, detail) VALUES ($1, $2, $3, $4::jsonb)`,
+      [userId, r.rowCount ? 'PERSONA_ADDED' : 'PERSONA_ALREADY_PRESENT', String(actor).slice(0, 80), JSON.stringify({ persona, persona_status: rule.status })]);
+    await client.query('COMMIT');
+    return { added: r.rowCount > 0, persona, persona_status: rule.status, next: PERSONA_CATALOGUE[persona].next };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 // Duplicate detection: is the given phone / e-mail held by a DIFFERENT identity? Only the signed-in person's own values are

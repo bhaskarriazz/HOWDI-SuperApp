@@ -84,6 +84,23 @@ const capsOf = async (token) => (await call('GET', '/api/onboarding/state', null
   const org = await call('PUT', '/api/onboarding/persona', { persona: 'ORGANISATION' }, token2);
   ok('T12 Organisation persona is a draft only (no membership, no role)', org.status === 200 && org.data.state.personas.find((p) => p.persona === 'ORGANISATION')?.status === 'DRAFT');
 
+  // ---- Persona changes require an audit record in the same transaction ----
+  const identityUser = (await pool.query(`SELECT id FROM users WHERE phone = $1`, [phone])).rows[0];
+  const beforeAuditFailure = await pool.query(`SELECT primary_persona FROM user_onboarding WHERE user_id = $1`, [identityUser.id]);
+  await pool.query(`CREATE FUNCTION onboarding_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF NEW.action IN ('PRIMARY_PERSONA_SET','PERSONA_SELECTED','PERSONA_ADDED') THEN RAISE EXCEPTION 'synthetic mandatory onboarding audit failure'; END IF;
+    RETURN NEW; END $$;
+    CREATE TRIGGER onboarding_audit_fail_trg BEFORE INSERT ON identity_audit FOR EACH ROW EXECUTE FUNCTION onboarding_audit_fail();`);
+  const failedPrimary = await call('PUT', '/api/onboarding/persona', { persona: 'CREATOR', primary: true }, token2);
+  const failedAdditional = await call('POST', '/api/me/identity/personas', { persona: 'GUARDIAN' }, token2);
+  await pool.query(`DROP TRIGGER onboarding_audit_fail_trg ON identity_audit; DROP FUNCTION onboarding_audit_fail();`);
+  const afterAuditFailure = await pool.query(`SELECT primary_persona FROM user_onboarding WHERE user_id = $1`, [identityUser.id]);
+  const rolledBackPersonas = (await pool.query(`SELECT persona FROM user_personas WHERE user_id = $1 AND persona IN ('CREATOR','GUARDIAN')`, [identityUser.id])).rows;
+  ok('T12a mandatory audit failure refuses both primary and additional persona changes', failedPrimary.status >= 500 && failedAdditional.status >= 500, `statuses ${failedPrimary.status}/${failedAdditional.status}`);
+  ok('T12b mandatory audit failure rolls back persona, primary context and capability changes', rolledBackPersonas.length === 0 && afterAuditFailure.rows[0].primary_persona === beforeAuditFailure.rows[0].primary_persona);
+  const creatorAfterAuditRestored = await call('PUT', '/api/onboarding/persona', { persona: 'CREATOR' }, token2);
+  ok('T12c persona selection succeeds after mandatory audit persistence is restored', creatorAfterAuditRestored.status === 200 && creatorAfterAuditRestored.data.state.personas.some((p) => p.persona === 'CREATOR'));
+
   // ---- Cross-device and logout/login restoration ----
   const s1 = (await call('GET', '/api/onboarding/state', null, token2)).data.state;
   const s2 = (await call('GET', '/api/onboarding/state', null, token1)).data.state;

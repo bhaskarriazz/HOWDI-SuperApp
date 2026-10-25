@@ -84,6 +84,12 @@ async function readState(pool, userId) {
   };
 }
 
+async function auditRequired(client, userId, action, actor, detail = {}) {
+  await client.query(
+    `INSERT INTO identity_audit (user_id, action, actor, detail) VALUES ($1, $2, $3, $4::jsonb)`,
+    [userId, action, String(actor).slice(0, 80), JSON.stringify(detail)]);
+}
+
 // Returns true when the request was handled.
 async function handle(req, res, pathname, deps) {
   const { pool, sendJSON, getBody, requireSelf } = deps;
@@ -101,6 +107,7 @@ async function handle(req, res, pathname, deps) {
     const persona = String(body.persona || '').toUpperCase();
     if (!PERSONAS.includes(persona)) return send(400, { status: 'error', code: 'UNKNOWN_PERSONA', message: 'Choose one of the listed options.' });
     const rule = RULES[persona];
+    const actor = `user:${String(userId).slice(-4).padStart(4, '*')}`;
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -111,6 +118,7 @@ async function handle(req, res, pathname, deps) {
       // Grants follow the PRIMARY persona only. Selecting a non-primary persona records it and grants nothing.
       const cur = (await client.query(`SELECT primary_persona FROM user_onboarding WHERE user_id = $1 FOR UPDATE`, [userId])).rows[0];
       const becomesPrimary = body.primary === true || !cur || !cur.primary_persona;
+      const previousPrimary = cur?.primary_persona || null;
       if (becomesPrimary) {
         // Revoke only the capabilities that a DIFFERENT persona added. Base grants (CUSTOMER from signup) are not recorded.
         await client.query(
@@ -143,6 +151,13 @@ async function handle(req, res, pathname, deps) {
            primary_persona = CASE WHEN $3::boolean THEN EXCLUDED.primary_persona ELSE user_onboarding.primary_persona END,
            updated_at = NOW()`,
         [userId, persona, becomesPrimary]);
+      await auditRequired(client, userId, becomesPrimary ? 'PRIMARY_PERSONA_SET' : 'PERSONA_SELECTED', actor, {
+        persona,
+        persona_status: rule.status,
+        previous_primary: previousPrimary,
+        primary: becomesPrimary,
+        granted_capability: becomesPrimary ? rule.grants : null,
+      });
       await client.query('COMMIT');
     } catch (e) {
       try { await client.query('ROLLBACK'); } catch { }

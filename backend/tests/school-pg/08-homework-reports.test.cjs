@@ -63,7 +63,17 @@ test('S8.2 report cards: published marks and attendance only, consent-scoped for
   assert.equal((await call('GET', '/report-card?student=A-101', L.U.accountant)).status, 403);
   assert.equal((await call('GET', '/report-card?student=A-102', L.U.principal)).json.marks.subjects[0].absent, 1, 'absent is listed, not counted');
   assert.equal((await call('GET', '/me/report-card', L.U.kavitha)).status, 403);
-  const au = await call('GET', '/audit?limit=50', L.U.principal); assert.ok(au.status === 200 || au.status === 404);
+  const au = await h.call('GET', '/api/v8/org/audit?limit=50', { headers: L.as(L.U.principal, S.A) });
+  assert.equal(au.status, 200, 'school principals read the existing organisation audit API');
+  assert.equal(au.json.space, S.A);
+  assert.equal(typeof au.json.chain.ok, 'boolean');
+  assert.ok(Array.isArray(au.json.events));
+  for (const event of au.json.events) {
+    assert.deepEqual(Object.keys(event).sort(), ['action', 'at', 'by', 'role', 'seq', 'subject_type']);
+    assert.doesNotMatch(JSON.stringify(event), /A-10[12]|900000720[12]/, 'audit response must not expose a pupil admission number or contact');
+  }
+  const noAuditCapability = await h.call('GET', '/api/v8/org/audit?limit=50', { headers: L.as(L.U.accountant, S.A) });
+  assert.equal(noAuditCapability.status, 403, 'school staff without audit.view cannot read the audit trail');
 });
 test('S8.3 reports: attendance, marks, fees by role; fees stay records only', async () => {
   const at = await call('GET', '/reports/attendance', L.U.principal); assert.equal(at.status, 200); const sec = at.json.sections.find((s) => s.section === 'A' && s.class === 'Class 8'); assert.equal(sec.marked, 2); assert.equal(sec.absent, 1); assert.equal(sec.percent, 50);

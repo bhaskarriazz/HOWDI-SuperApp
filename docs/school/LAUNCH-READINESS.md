@@ -32,7 +32,7 @@ Everything here is **Claude-reported, not independently verified**. Status as of
 | SMS delivery of codes | **Blocked** (live SMS) — in-app or printed codes | — | — |
 | Live classes / recording | **Blocked** (API-LIVE-MEDIA-001; minors' consent) | — | — |
 | Custom school domain | **Blocked** (ORG-003 / NG51) | — | — |
-| School's own view of its audit trail | **Not built** (trail exists; only the HOWDI Admin API reads it) | — | — |
+| School staff view of its audit trail | **Backend BUILT; PostgreSQL integration verification pending; UI not built/verified** | Existing `/api/v8/org/audit`, gated by `audit.view`; principal has the capability, ordinary staff do not | `backend/tests/school-pg/08-homework-reports.test.cjs` (PostgreSQL rerun pending) |
 | Public "apply as a school" route | **Not built** — provisioning script until then (DS-18) | `backend/scripts/school-provision.cjs` | E2E P0 |
 
 ## 2. API register

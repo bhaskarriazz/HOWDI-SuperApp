@@ -10,25 +10,31 @@ function ok(c,m){if(c)pass++;else{fail++;failures.push(m);console.log('  FAIL',m
   const mentor=await mkAccount('Mentor');
   const learner=await mkAccount('Learner');
   const future=new Date(Date.now()+24*60*60*1000).toISOString();
+  // Test-only isolation: a per-run unique domain and title, so rows left by earlier runs in a reused database
+  // can never be listed by this run. Selection below is by the returned slot id, never by title.
+  const runTag=require("node:crypto").randomBytes(4).toString("hex").toUpperCase();
+  const domain="S2B04"+runTag;
+  const title="Stage2B slot "+runTag;
 
   // --- Office hours: the mentor's own listing is is_mine=true with the raw id; everyone else's
   // is is_mine=false with an opaque reference, never the mentor's real numeric id.
-  const rCreate=await api('POST','/api/connect/office-hours',{token:mentor.token,body:{knowledgeDomain:'EDUCATION',title:'Stage2B regression slot',startsAt:future,capacity:2,durationMinutes:30,locationType:'ONLINE'}});
+  const rCreate=await api('POST','/api/connect/office-hours',{token:mentor.token,body:{knowledgeDomain:domain,title,startsAt:future,capacity:2,durationMinutes:30,locationType:'ONLINE'}});
   ok(rCreate.status===201&&rCreate.json.status==='success','mentor can publish office hours (201)');
 
-  const rOwn=await api('GET','/api/connect/office-hours?domain=EDUCATION',{token:mentor.token});
-  const ownSlot=(rOwn.json.officeHours||[]).find(o=>o.title==='Stage2B regression slot');
+  const createdId=rCreate.json&&rCreate.json.officeHour?String(rCreate.json.officeHour.id):"none";
+  const rOwn=await api('GET','/api/connect/office-hours?domain='+domain,{token:mentor.token});
+  const ownSlot=(rOwn.json.officeHours||[]).find(o=>String(o.id)===createdId);
   ok(!!ownSlot&&ownSlot.is_mine===true,'mentor sees is_mine:true on her own office hours');
   ok(!!ownSlot&&Number(ownSlot.mentor_user_id)===mentor.id,"mentor's own listing carries her real id (self-view is allowed to)");
 
-  const rOther=await api('GET','/api/connect/office-hours?domain=EDUCATION',{token:learner.token});
-  const otherSlot=(rOther.json.officeHours||[]).find(o=>o.title==='Stage2B regression slot');
+  const rOther=await api('GET','/api/connect/office-hours?domain='+domain,{token:learner.token});
+  const otherSlot=(rOther.json.officeHours||[]).find(o=>String(o.id)===createdId);
   ok(!!otherSlot&&otherSlot.is_mine===false,'a different member sees is_mine:false on someone else\'s office hours');
   ok(!!otherSlot&&Number(otherSlot.mentor_user_id)!==mentor.id,"a different member never sees the mentor's raw numeric id");
   ok(!!otherSlot&&Number(otherSlot.mentor_user_id)>2**50,"the obscured mentor_user_id is an opaque reference, not a small guessable integer");
 
   // --- Unauthenticated: office hours is a private-for-signed-in surface.
-  const rAnon=await api('GET','/api/connect/office-hours?domain=EDUCATION');
+  const rAnon=await api('GET','/api/connect/office-hours?domain='+domain);
   ok(rAnon.status===401,'GET /api/connect/office-hours without a session is 401 (got '+rAnon.status+')');
 
   // --- Learner books the slot using the opaque reference, never a raw id.

@@ -11,6 +11,8 @@ K.run(LABEL, async () => {
   for (const t of ['learning_v8_quizzes', 'learning_v8_quiz_questions', 'learning_v8_batches', 'learning_v8_batch_members', 'learning_v8_doubts', 'learning_v8_doubt_replies', 'learning_v8_teach_events']) check(`schema: ${t}`, await K.tableExists(t));
   const tea = await K.member('Tara Teacher', 'tara_teaches'), rival = await K.member('Rita Rival', 'rita_rival'), l1 = await K.member('Lina Learner', 'lina_learns'), l2 = await K.member('Omar Other', 'omar_other'), l3 = await K.member('Zed Third', 'zed_third');
   for (const t of [tea, rival]) await pool.query(`INSERT INTO user_roles(user_id,role_id,role_status) SELECT $1,id,'ACTIVE' FROM roles WHERE code='TEACHER'`, [t.id]);
+  // Fail closed (round 4): a TEACHER role alone never teaches, so these teachers also need an APPROVED legacy profile.
+  await pool.query(`INSERT INTO learning_teacher_profiles(user_id,teacher_code,display_name,application_status) VALUES($1,'T-TEST1','Tara','APPROVED'),($2,'T-TEST2','Rita','APPROVED')`, [tea.id, rival.id]);
   const all = []; const call = async (m, p, o) => { const r = await K.api(m, p, o); all.push([`${m} ${p}`, r]); return r; };
   const T = '/api/v8/learn/teach';
 

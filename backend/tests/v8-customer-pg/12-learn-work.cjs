@@ -11,6 +11,8 @@ K.run(LABEL, async () => {
   check('server starts', started, K.serverLog().slice(-600)); if (!started) return;
   const tea = await K.member('Tara Teacher', 'tara_teaches'), rival = await K.member('Rita Rival', 'rita_rival'), l1 = await K.member('Lina Learner', 'lina_learns'), l2 = await K.member('Omar Other', 'omar_other');
   for (const t of [tea, rival]) await pool.query(`INSERT INTO user_roles(user_id,role_id,role_status) SELECT $1,id,'ACTIVE' FROM roles WHERE code='TEACHER'`, [t.id]);
+  // Fail closed (round 4): a TEACHER role alone never teaches, so these teachers also need an APPROVED legacy profile.
+  await pool.query(`INSERT INTO learning_teacher_profiles(user_id,teacher_code,display_name,application_status) VALUES($1,'T-TEST1','Tara','APPROVED'),($2,'T-TEST2','Rita','APPROVED')`, [tea.id, rival.id]);
   const all = []; const call = async (m, p, o) => { const r = await K.api(m, p, o); all.push([`${m} ${p}`, r]); return r; };
   const T = '/api/v8/learn/teach';
   const mk = await call('POST', `${T}/courses`, { token: tea.token, body: { title: 'Pottery work', category: 'Cooking', level: 'beginner', price: 0, lessons: [{ title: 'Clay', body: 'Wedge the clay.', minutes: 5 }, { title: 'Glaze', body: 'Dip.', minutes: 5 }] } });
@@ -45,12 +47,13 @@ K.run(LABEL, async () => {
   const f = await K.api('GET', `${T}/work/file?ref=${ref}`, { token: tea.token }); check('teacher opens the file', f.status === 200, String(f.status));
   check('rival cannot open the file', (await K.api('GET', `${T}/work/file?ref=${ref}`, { token: rival.token })).status === 404);
   check('changes need a reason', (await call('POST', `${T}/work/review`, { token: tea.token, body: { ref, decision: 'CHANGES_REQUIRED' } })).status === 400);
-  check('approval needs an approved teacher profile', (await call('POST', `${T}/work/review`, { token: tea.token, body: { ref, decision: 'APPROVED', score: 90 } })).json.code === 'TEACHER_PROFILE_REQUIRED');
+  await pool.query(`UPDATE learning_teacher_profiles SET application_status='SUBMITTED' WHERE user_id=$1`, [tea.id]);
+  { const r = await call('POST', `${T}/work/review`, { token: tea.token, body: { ref, decision: 'APPROVED', score: 90 } }); check('approval needs an approved teacher profile (fail closed; the workspace gate or the profile check refuses)', r.status === 403 && ['TEACHER_ROLE_REQUIRED', 'TEACHER_PROFILE_REQUIRED'].includes(r.json.code), r.text.slice(0, 160)); }
+  await pool.query(`UPDATE learning_teacher_profiles SET application_status='APPROVED' WHERE user_id=$1`, [tea.id]);
   check('still nothing verified', (await pool.query(`SELECT COUNT(*)::int n FROM learning_skill_passport_evidence`)).rows[0].n === 0);
   check('request changes', (await call('POST', `${T}/work/review`, { token: tea.token, body: { ref, decision: 'CHANGES_REQUIRED', feedback: 'Show the base too.' } })).status === 200);
   r = await call('GET', W, { token: l1.token }); check('learner sees feedback', r.json.tasks[0].submission.status === 'CHANGES_REQUIRED' && r.json.tasks[0].submission.feedback === 'Show the base too.');
   r = await call('POST', W, { token: l1.token, body: { lesson: A, note: 'now with the base' } }); check('resubmission allowed after changes', r.status === 201 && r.json.submission.status === 'SUBMITTED');
-  await pool.query(`INSERT INTO learning_teacher_profiles(user_id,teacher_code,display_name,application_status) VALUES($1,'T-TEST1','Tara','APPROVED')`, [tea.id]);
   check('approve', (await call('POST', `${T}/work/review`, { token: tea.token, body: { ref, decision: 'APPROVED', score: 90, feedback: 'Lovely.' } })).status === 200);
   const ev = (await pool.query(`SELECT verification_status, verified_by FROM learning_skill_passport_evidence WHERE user_id=$1`, [l1.id])).rows;
   check('VERIFIED evidence written only now, with the teacher profile', ev.length === 1 && ev[0].verification_status === 'VERIFIED' && ev[0].verified_by);

@@ -1,0 +1,72 @@
+'use strict';
+// Founder round 4, items 2-4: one teaching-access rule (ACTIVE account + APPROVED profile + TEACHER role), fail closed without a profile,
+// suspended teachers read historical statements only, and public teacher discovery shows APPROVED teachers only.
+// Runs in a rolled-back transaction (TEACHER_PG_URL). Calls the real gate functions; no HTTP server needed.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { Client } = require('pg');
+const G = require('../teacher-gate.cjs');
+const URL = process.env.TEACHER_PG_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1';
+
+async function harness(c, uid) {
+  const pool = { query: (...a) => c.query(...a) };
+  const getUser = async () => ({ id: uid });
+  const probe = (pathname, method = 'GET') => G.teachingRefusal({ pool, pathname, getUser, req: { method } });
+  return { pool, probe };
+}
+const ids = async (c, n) => (await c.query(`SELECT id FROM users WHERE id NOT IN (SELECT user_id FROM learning_teacher_profiles) ORDER BY id LIMIT $1`, [n])).rows.map((r) => r.id);
+
+test('TA1 pure rules: the prefix covers teaching routes and excludes the applicant and public surfaces', () => {
+  assert.ok(G.TEACHING_PREFIX.test('/api/teacher/schedule'));
+  assert.ok(G.TEACHING_PREFIX.test('/api/teacher/earnings'));
+  assert.ok(!G.TEACHING_PREFIX.test('/api/teacher/onboarding/kyc'));
+  assert.ok(!G.TEACHING_PREFIX.test('/api/teacher/profile/submit'));
+  assert.ok(!G.TEACHING_PREFIX.test('/api/teacher/connect'));
+  assert.ok(G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings/statement'));
+  assert.ok(G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings/statement-cases/'));
+  assert.ok(!G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings'));
+  assert.ok(!G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings/statement/extra'));
+});
+test('TA2-TA6 teaching access, per profile state (role row present in every case)', async () => {
+  const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
+  try {
+    const [noProfile, approved, suspended, rejected, submitted] = await ids(c, 5);
+    const role = (await c.query(`SELECT id FROM roles WHERE code='TEACHER' LIMIT 1`)).rows[0];
+    if (role) for (const u of [noProfile, approved, suspended, rejected, submitted]) await c.query(`INSERT INTO user_roles(user_id,role_id,role_status) VALUES($1,$2,'ACTIVE') ON CONFLICT DO NOTHING`, [u, role.id]);
+    await c.query(`INSERT INTO learning_teacher_profiles(user_id,application_status) VALUES($1,'APPROVED'),($2,'SUSPENDED'),($3,'REJECTED'),($4,'SUBMITTED')`, [approved, suspended, rejected, submitted]);
+    // TA2 fail closed: a TEACHER role without any profile never grants teaching (the round-4 rule)
+    assert.equal(await G.teacherProfileRefuses(c, noProfile), true);
+    assert.equal((await (await harness(c, noProfile)).probe('/api/teacher/schedule')).body.code, 'TEACHER_NOT_APPROVED');
+    // TA3 only APPROVED passes the gate
+    assert.equal(await (await harness(c, approved)).probe('/api/teacher/schedule'), null);
+    // TA4 SUSPENDED: no teaching, no earnings summary, no writes; historical statement GET only
+    const s = await harness(c, suspended);
+    assert.equal((await s.probe('/api/teacher/schedule')).status, 403);
+    assert.equal((await s.probe('/api/teacher/earnings')).status, 403);
+    assert.equal((await s.probe('/api/teacher/earnings/statement', 'POST')).status, 403);
+    assert.equal((await s.probe('/api/teacher/earnings/statement-cases', 'POST')).status, 403);
+    assert.equal(await s.probe('/api/teacher/earnings/statement'), null);
+    assert.equal(await s.probe('/api/teacher/earnings/statement-cases', 'GET'), null);
+    // TA5 REJECTED and SUBMITTED never teach, even though the role row exists
+    assert.equal((await (await harness(c, rejected)).probe('/api/teacher/courses')).status, 403);
+    assert.equal((await (await harness(c, submitted)).probe('/api/teacher/courses')).status, 403);
+    assert.equal((await (await harness(c, rejected)).probe('/api/teacher/earnings/statement')).status, 403, 'only SUSPENDED gets the statement exemption');
+    // TA6 applicant and personal routes stay open to every authenticated user (resubmission, profile, personal Connect)
+    assert.equal(await (await harness(c, rejected)).probe('/api/teacher/profile/submit', 'POST'), null);
+    assert.equal(await (await harness(c, rejected)).probe('/api/teacher/connect', 'GET'), null);
+  } finally { await c.query('ROLLBACK'); await c.end(); }
+});
+test('TA7 public teacher discovery requires APPROVED: the search predicate and its result filter exclude suspended and rejected profiles', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '../global-search-k5b.cjs'), 'utf8');
+  assert.match(src, /tp\.application_status='APPROVED'/);
+  assert.match(src, /teacherOk=\(r\)=>[^;]*application_status[^;]*APPROVED/);
+  const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
+  try {
+    const [a, b, d] = await ids(c, 3);
+    await c.query(`INSERT INTO learning_teacher_profiles(user_id,teacher_code,application_status) VALUES($1,'TA7-S','SUSPENDED'),($2,'TA7-R','REJECTED'),($3,'TA7-A','APPROVED')`, [a, b, d]);
+    const { rows } = await c.query(`SELECT teacher_code FROM learning_teacher_profiles WHERE teacher_code LIKE 'TA7-%' AND application_status='APPROVED'`);
+    assert.deepEqual(rows.map((r) => r.teacher_code), ['TA7-A']);
+  } finally { await c.query('ROLLBACK'); await c.end(); }
+});

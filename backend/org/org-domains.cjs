@@ -129,7 +129,36 @@ async function emergencyEligibility(db, ctx) {
 async function getPublicProfile(db, ctx) { need(ctx, 'structure.view'); return db.asTenant(ctx, async (q) => (await q.query(`SELECT headline, about, category_label, city, show_branches, published, updated_at FROM howdi_org.howdi_org_public_profiles WHERE tenant_id = $1`, [ctx.tenantId])).rows[0] || { published: false }); }
 async function setPublicProfile(db, ctx, input) {
   need(ctx, 'structure.manage');
-  const headline = input.headline ? text(input.headline, 'the headline', 1, 120) : null; const about = input.about ? text(input.about, 'the description', 1, 600) : null;
+  const clearMode = Object.prototype.hasOwnProperty.call(input, 'clear_fields');
+  const textFields = ['headline', 'about', 'category_label', 'city'];
+  const clearFields = clearMode ? input.clear_fields : [];
+  if (clearMode && (!Array.isArray(clearFields) || clearFields.some((f) => !textFields.includes(f)) || new Set(clearFields).size !== clearFields.length)) {
+    throw new OrgError(400, 'INVALID_INPUT', 'clear_fields must contain unique profile text field names.');
+  }
+  if (clearMode && clearFields.some((f) => Object.prototype.hasOwnProperty.call(input, f))) {
+    throw new OrgError(400, 'INVALID_INPUT', 'A profile field cannot be set and cleared in the same request.');
+  }
+  if (clearMode) for (const field of ['show_branches', 'published']) {
+    if (Object.prototype.hasOwnProperty.call(input, field) && typeof input[field] !== 'boolean') {
+      throw new OrgError(400, 'INVALID_INPUT', `${field} must be a boolean.`);
+    }
+  }
+  const explicitClear = new Set(clearFields);
+  const has = (field) => Object.prototype.hasOwnProperty.call(input, field);
+  const textValue = (field, max, label) => {
+    if (explicitClear.has(field)) return { update: true, value: null };
+    const raw = input[field];
+    // Legacy clients use omitted, null, or empty text to mean "leave as is". Keep that behavior.
+    if (!raw) return { update: false, value: null };
+    if (field === 'headline' || field === 'about') return { update: true, value: text(raw, label, 1, max) };
+    return { update: true, value: String(raw).slice(0, max) };
+  };
+  const headline = textValue('headline', 120, 'the headline');
+  const about = textValue('about', 600, 'the description');
+  const category = textValue('category_label', 60, 'the category');
+  const city = textValue('city', 80, 'the city');
+  const showBranches = clearMode && !has('show_branches') ? { update: false, value: false } : { update: true, value: input.show_branches === true };
+  const published = clearMode && !has('published') ? { update: false, value: false } : { update: true, value: input.published === true };
   return db.asTenant(ctx, async (q) => {
     // publishing a regulated organisation's profile needs at least one operational branch (no "pharmacy" claim before verification)
     const t = (await q.query(`SELECT t.kind, k.regulated FROM howdi_org.howdi_org_tenants t LEFT JOIN howdi_org.howdi_org_kinds k ON k.kind = t.kind WHERE t.id = $1`, [ctx.tenantId])).rows[0];
@@ -137,10 +166,19 @@ async function setPublicProfile(db, ctx, input) {
       const op = (await q.query(`SELECT 1 FROM howdi_org.howdi_org_branches WHERE tenant_id = $1 AND status = 'active' AND verification_status = 'verified' LIMIT 1`, [ctx.tenantId])).rows[0];
       if (!op) throw new OrgError(409, 'NOT_OPERATIONAL', 'A regulated organisation can publish its profile only after HOWDI has verified at least one branch.');
     }
-    await q.query(`INSERT INTO howdi_org.howdi_org_public_profiles (tenant_id, headline, about, category_label, city, show_branches, published) VALUES ($1, $2, $3, $4, $5, $6, $7)
-      ON CONFLICT (tenant_id) DO UPDATE SET headline = COALESCE(EXCLUDED.headline, howdi_org.howdi_org_public_profiles.headline), about = COALESCE(EXCLUDED.about, howdi_org.howdi_org_public_profiles.about), category_label = COALESCE(EXCLUDED.category_label, howdi_org.howdi_org_public_profiles.category_label), city = COALESCE(EXCLUDED.city, howdi_org.howdi_org_public_profiles.city), show_branches = EXCLUDED.show_branches, published = EXCLUDED.published, updated_at = now()`,
-      [ctx.tenantId, headline, about, input.category_label ? String(input.category_label).slice(0, 60) : null, input.city ? String(input.city).slice(0, 80) : null, input.show_branches === true, input.published === true]);
-    await audit(q, ctx, 'profile.updated', 'tenant', ctx.code, { published: input.published === true });
+    const saved = await q.query(`INSERT INTO howdi_org.howdi_org_public_profiles (tenant_id, headline, about, category_label, city, show_branches, published) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      ON CONFLICT (tenant_id) DO UPDATE SET
+        headline = CASE WHEN $8 THEN $2 ELSE howdi_org.howdi_org_public_profiles.headline END,
+        about = CASE WHEN $9 THEN $3 ELSE howdi_org.howdi_org_public_profiles.about END,
+        category_label = CASE WHEN $10 THEN $4 ELSE howdi_org.howdi_org_public_profiles.category_label END,
+        city = CASE WHEN $11 THEN $5 ELSE howdi_org.howdi_org_public_profiles.city END,
+        show_branches = CASE WHEN $12 THEN $6 ELSE howdi_org.howdi_org_public_profiles.show_branches END,
+        published = CASE WHEN $13 THEN $7 ELSE howdi_org.howdi_org_public_profiles.published END,
+        updated_at = now()
+      RETURNING published`,
+      [ctx.tenantId, headline.value, about.value, category.value, city.value, showBranches.value, published.value,
+        headline.update, about.update, category.update, city.update, showBranches.update, published.update]);
+    await audit(q, ctx, 'profile.updated', 'tenant', ctx.code, { published: saved.rows[0].published });
     return getPublicProfile(db, ctx);
   });
 }

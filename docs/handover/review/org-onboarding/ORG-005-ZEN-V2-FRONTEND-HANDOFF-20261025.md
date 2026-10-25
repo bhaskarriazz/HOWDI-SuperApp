@@ -62,7 +62,9 @@ X-HOWDI-Space: ORG-ABC234
 
 Success is HTTP 201 with `{ "space": "ORG-ABC234", "item": <saved-profile> }`. Fields are optional at the service layer. `headline` is limited to 120 characters, `about` to 600; when supplied as non-empty text they must be 1 character or longer. `category_label` is truncated to 60 characters and `city` to 80. Boolean switches are enabled only by literal `true`; omitted/false values save as false for `show_branches` and `published`.
 
-**Edit limitation to preserve in the UI:** text fields are upserted with `COALESCE`; omitted, null, and empty/falsy values preserve the current value. The current contract has no clear-field operation. Do not show a successful clear unless a separate backend change adds and verifies one.
+**Explicit clearing:** include a `clear_fields` array naming one or more of `headline`, `about`, `category_label`, and `city`, for example `{ "clear_fields": ["headline", "city"] }`. This clears only those text fields to `null`. A field cannot appear both in `clear_fields` and as a value in the same request; unknown or duplicate names are rejected with HTTP 400 `INVALID_INPUT`.
+
+The semantics are backward-compatible: requests without `clear_fields` keep the old behavior (omitted/null/empty text values leave existing text unchanged, while omitted booleans are saved as false). Requests that include `clear_fields` use patch semantics: only supplied booleans change, omitted booleans and text fields stay unchanged, and omitted/null/empty text values remain no-ops unless named in `clear_fields`.
 
 ## Business and privacy rules
 
@@ -88,7 +90,7 @@ Frontend/component tests should cover:
 
 - exact route path, `X-HOWDI-Space` selection, GET hydration, and the no-row default;
 - read-only versus editable rendering based on server capability/refusal, not role-name assumptions;
-- field limits, boolean defaults, and the current inability to clear text fields;
+- field limits, legacy boolean defaults, explicit text clearing, and clear-only patch requests preserving omitted fields;
 - POST success renders returned server data; timeout/unknown result does not auto-resend or show false success;
 - 403 permission refusal and 409 `NOT_OPERATIONAL` preserve the draft and give an actionable message;
 - no internal ID or compliance evidence is rendered.
@@ -104,4 +106,4 @@ Backend acceptance remains separately required against an isolated PostgreSQL da
 
 Existing backend references: `backend/org/org-domains.cjs` (`getPublicProfile`, `setPublicProfile`); `backend/org/org-routes-v8.cjs` (`/domains/` module dispatch); migration `0032_org_relationships_verification.up.sql` (profile table/RLS); `backend/tests/org-pg/30-domain-foundations.test.cjs` (regulated publishing guard and successful profile save).
 
-**Current evidence:** source contract inspected; PostgreSQL suite `org-pg/30-domain-foundations` remains pending. No browser evidence was generated. No source implementation was changed in this handoff.
+**Current evidence:** source contract inspected; clear semantics implemented and covered by focused service tests. PostgreSQL suite `org-pg/30-domain-foundations` remains pending. No browser evidence was generated. Frontend implementation remains with Claude Main.

@@ -147,8 +147,17 @@ test('M1 vehicle showroom: shared business kernel, showroom branches, dealer aut
   await h.call('POST', `/api/admin/v1/org/tenants/${SHOW}/licences/${l.json.item.licence}/decide`, { headers: SUP(), body: { decision: 'verified' } });
   const inv = await post(O + '/people/invitations', L.U.arjun, { kind: 'member', role: 'sales', handle: '@naresh', branch: 'HNK' }, SHOW);
   assert.equal(inv.status, 201); assert.equal((await post(O + '/invites/respond', L.U.naresh_mgr, { invitation: inv.json.item.invitation, accept: true })).json.status, 'accepted');
-  assert.equal((await post(O + '/domains/profile', L.U.arjun, { headline: 'Two-wheelers and cars', city: 'Warangal', published: true }, SHOW)).status, 201);
+  assert.equal((await post(O + '/domains/profile', L.U.arjun, { headline: 'Two-wheelers and cars', about: 'Local vehicle showroom', category_label: 'Showroom', city: 'Warangal', show_branches: true, published: true }, SHOW)).status, 201);
   const prof = item(await get(O + '/domains/profile', L.U.arjun, SHOW)); assert.equal(prof.published, true); assert.ok(!('licence_number_hash' in prof));
+  const cleared = await post(O + '/domains/profile', L.U.arjun, { clear_fields: ['headline', 'city'] }, SHOW);
+  assert.equal(cleared.status, 201);
+  assert.equal(cleared.json.item.headline, null); assert.equal(cleared.json.item.city, null);
+  assert.equal(cleared.json.item.about, 'Local vehicle showroom'); assert.equal(cleared.json.item.category_label, 'Showroom');
+  assert.equal(cleared.json.item.show_branches, true); assert.equal(cleared.json.item.published, true, 'clear-only patch leaves omitted switches unchanged');
+  const legacy = await post(O + '/domains/profile', L.U.arjun, { headline: '', about: null, category_label: '', city: null }, SHOW);
+  assert.equal(legacy.status, 201);
+  assert.equal(legacy.json.item.about, 'Local vehicle showroom'); assert.equal(legacy.json.item.category_label, 'Showroom');
+  assert.equal(legacy.json.item.show_branches, false); assert.equal(legacy.json.item.published, false, 'legacy POST keeps omitted booleans false');
   // sales staff cannot see licences (structure.view) but can work
   assert.equal((await get(O + '/domains/licences', L.U.naresh_mgr, SHOW)).status, 403);
 });

@@ -85,11 +85,11 @@ test('TA7 public teacher discovery requires APPROVED: the search predicate and i
   } finally { await c.query('ROLLBACK'); await c.end(); }
 });
 
-// Round 4 (decisions 2-3). WIRING checks: they assert the server source carries the rules. Runtime behaviour over HTTP for these
-// paths is not yet exercised by a test; see CORRECTIONS-EVIDENCE round 4 limits.
-test('TA8 wiring: teacher Connect shows no teacher identity or posts for non-approved teachers; publishing needs APPROVED', () => {
+// WIRING checks: assert the server source carries the rules. Runtime behaviour over HTTP is covered by
+// teacher-runtime-http/run.cjs when its isolated PostgreSQL environment is available.
+test('TA8 wiring: Teacher Connect exposes an approved-only identity DTO and publishing needs APPROVED', () => {
   const src = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
-  assert.match(src, /teacher:tp\.application_status==='APPROVED'\?tp:null/);
+  assert.match(src, /teacher:tp\.application_status==='APPROVED'\?\{application_status:tp\.application_status,display_name:tp\.display_name\|\|tp\.full_name,headline:tp\.headline\|\|''\}:null/);
   assert.match(src, /WHERE tpp\.application_status='APPROVED' AND COALESCE\(p\.status,'PUBLISHED'\)='PUBLISHED'/);
   const postsIdx = src.indexOf('pathname==="/api/teacher/connect/posts" || pathname==="/api/teacher/connect/posts/"');
   const groupsIdx = src.indexOf('pathname==="/api/teacher/connect/groups" || pathname==="/api/teacher/connect/groups/"');

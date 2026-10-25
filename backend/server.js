@@ -113,6 +113,7 @@
     let adminReviewerLinkInst = null; // reviewer independence: staff -> HOWDI customer account link (Organisation review)
     let adminModerationInst = null;
     let adminSupportAccessInst = null;
+    let professionalVerificationInst = null;
     let customerBridgeInst = null;
     let customerSafetyInst = null;
     let activeDaysInst = null;
@@ -7168,15 +7169,25 @@
 
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_profile_verification_requests(
           id BIGSERIAL PRIMARY KEY,
+          public_code VARCHAR(20) UNIQUE,
           user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           verification_type VARCHAR(40) NOT NULL DEFAULT 'PROFESSIONAL',
           evidence_text VARCHAR(1500) NOT NULL DEFAULT '',
           evidence_url TEXT NOT NULL DEFAULT '',
+          credential_expires_at DATE,
           status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
           reviewer_note VARCHAR(1000) NOT NULL DEFAULT '',
+          reviewed_by_staff_id BIGINT,
+          reviewed_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );`);
+        await pool.query(`ALTER TABLE howdi_connect_profile_verification_requests ADD COLUMN IF NOT EXISTS public_code VARCHAR(20);`);
+        await pool.query(`ALTER TABLE howdi_connect_profile_verification_requests ADD COLUMN IF NOT EXISTS credential_expires_at DATE;`);
+        await pool.query(`ALTER TABLE howdi_connect_profile_verification_requests ADD COLUMN IF NOT EXISTS reviewed_by_staff_id BIGINT;`);
+        await pool.query(`ALTER TABLE howdi_connect_profile_verification_requests ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;`);
+        await pool.query(`UPDATE howdi_connect_profile_verification_requests SET public_code='PV-'||UPPER(SUBSTRING(MD5(id::text||created_at::text) FROM 1 FOR 16)) WHERE public_code IS NULL;`);
+        await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_connect_profile_verification_public_code_uq ON howdi_connect_profile_verification_requests(public_code);`);
 
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_profile_projects(
           id BIGSERIAL PRIMARY KEY,
@@ -9846,6 +9857,7 @@
       return row;
     }
     const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
+    professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,authz:adminAuthzInst,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
@@ -21906,6 +21918,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (adminReviewerLinkInst && req.adminSession && await adminReviewerLinkInst.handle(req, res, pathname, req.adminSession)) return;
           } catch (e) {
             console.error("[Admin staff]", e && e.message);
+            if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
+            return;
+          }
+          try {
+            if (professionalVerificationInst && await professionalVerificationInst.handle(req, res, url.pathname)) return;
+          } catch (e) {
+            console.error("[Professional verification]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
             return;
           }
@@ -48540,7 +48559,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const education=noUser((await pool.query(`SELECT * FROM howdi_connect_profile_education WHERE user_id=$1 ORDER BY is_current DESC,end_year DESC NULLS LAST,id DESC LIMIT 30`,[target])).rows);
               const skills=noUser((await pool.query(`SELECT s.*,COUNT(e.endorser_user_id)::int endorsement_count,EXISTS(SELECT 1 FROM howdi_connect_skill_endorsements ee WHERE ee.skill_id=s.id AND ee.endorser_user_id=$2) viewer_endorsed FROM howdi_connect_profile_skills s LEFT JOIN howdi_connect_skill_endorsements e ON e.skill_id=s.id WHERE s.user_id=$1 GROUP BY s.id ORDER BY endorsement_count DESC,s.skill_name`,[target,viewer])).rows);
               const badges=noUser((await pool.query(`SELECT * FROM howdi_connect_profile_badges WHERE user_id=$1 ORDER BY created_at DESC`,[target])).rows);
-              const verificationRow=(await pool.query(`SELECT verification_type,status,reviewer_note,created_at,updated_at FROM howdi_connect_profile_verification_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 1`,[target])).rows[0]||null;
+              const verificationRow=(await pool.query(`SELECT verification_type,CASE WHEN status='VERIFIED' AND credential_expires_at IS NOT NULL AND credential_expires_at<CURRENT_DATE THEN 'EXPIRED' ELSE status END status,reviewer_note,created_at,updated_at FROM howdi_connect_profile_verification_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 1`,[target])).rows[0]||null;
               /* K5E: the reviewer's internal note is for the profile owner only. */
               const verification=verificationRow&&target!==viewer?{verification_type:verificationRow.verification_type,status:verificationRow.status,created_at:verificationRow.created_at,updated_at:verificationRow.updated_at}:verificationRow;
               const viewerFollowing=Boolean(profile.viewer_following);
@@ -48607,7 +48626,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const education=k5eOmit((await pool.query(`SELECT * FROM howdi_connect_profile_education WHERE user_id=$1 ORDER BY is_current DESC,end_year DESC NULLS LAST,id DESC`,[uid])).rows,"user_id");
               const skills=k5eOmit((await pool.query(`SELECT s.*,COUNT(e.endorser_user_id)::int endorsement_count FROM howdi_connect_profile_skills s LEFT JOIN howdi_connect_skill_endorsements e ON e.skill_id=s.id WHERE s.user_id=$1 GROUP BY s.id ORDER BY endorsement_count DESC,s.skill_name`,[uid])).rows,"user_id");
               const featured=k5eOmit((await pool.query(`SELECT * FROM howdi_connect_profile_featured WHERE user_id=$1 ORDER BY sort_order,id`,[uid])).rows,"user_id");
-              const verification=k5eOmit([(await pool.query(`SELECT * FROM howdi_connect_profile_verification_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 1`,[uid])).rows[0]].filter(Boolean),"user_id","reviewed_by_user_id")[0]||null;
+              const verification=(await pool.query(`SELECT verification_type,CASE WHEN status='VERIFIED' AND credential_expires_at IS NOT NULL AND credential_expires_at<CURRENT_DATE THEN 'EXPIRED' ELSE status END status,reviewer_note,credential_expires_at,created_at,updated_at FROM howdi_connect_profile_verification_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 1`,[uid])).rows[0]||null;
               const badges=k5eOmit((await pool.query(`SELECT * FROM howdi_connect_profile_badges WHERE user_id=$1 ORDER BY created_at DESC`,[uid])).rows,"user_id");
               const analytics={
                 visits:Number((await pool.query(`SELECT COALESCE(SUM(visit_count),0)::int n FROM howdi_connect_profile_visits WHERE profile_user_id=$1`,[uid])).rows[0]?.n||0),

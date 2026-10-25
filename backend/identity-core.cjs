@@ -31,8 +31,8 @@ const PERSONA_CATALOGUE = {
   ORGANISATION: { label: 'Organisation owner',  flow: 'organisation_application', capability: 'owner membership after approval', next: '/api/v8/org/applications' },
 };
 const PERSONAS = Object.keys(PERSONA_CATALOGUE);
-// Personas that are NOT in onboarding-personas RULES: recorded as PROFILE_CREATED (domain flow decides), grants nothing.
-const RULES = BASE_RULES;
+// Add Role personas extend the initial selector's rules here; Professional is PROFILE_CREATED and grants nothing.
+const RULES = { ...BASE_RULES, PROFESSIONAL: { status: 'PROFILE_CREATED', grants: null } };
 for (const p of PERSONAS) if (!RULES[p]) throw new Error(`persona ${p} has no onboarding rule`);
 for (const p of BASE_PERSONAS) if (!PERSONA_CATALOGUE[p]) throw new Error(`persona ${p} missing from the catalogue`);
 // Staff-type personas (Manager, Finance staff, Support staff) are NOT customer personas: they are organisation memberships (role bundles)
@@ -71,6 +71,11 @@ async function identityView(pool, userId, { orgPool } = {}) {
   const roles = (await pool.query(`SELECT r.code, COALESCE(ur.role_status, 'ACTIVE') AS status FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY r.code`, [userId])).rows;
   const profiles = {};
   const probe = async (key, t, sql, params) => { if (await exists(pool, t)) { const r = (await pool.query(sql, params).catch(() => ({ rows: [] }))).rows[0]; if (r) profiles[key] = r; } };
+  await probe('professional', 'howdi_connect_profiles', `SELECT public_username, profile_type, professional_category, profession_title, organization_name, education_focus, expertise, interests, portfolio_url, professional_mode,
+    (SELECT COUNT(*)::int FROM howdi_community_posts p WHERE p.user_id = $1 AND p.post_type = 'ARTICLE' AND p.post_status = 'PUBLISHED') AS published_articles,
+    (SELECT CASE WHEN v.status = 'VERIFIED' AND v.credential_expires_at IS NOT NULL AND v.credential_expires_at < CURRENT_DATE THEN 'EXPIRED' ELSE v.status END
+      FROM howdi_connect_profile_verification_requests v WHERE v.user_id = $1 ORDER BY v.id DESC LIMIT 1) AS latest_credential_status
+    FROM howdi_connect_profiles WHERE user_id = $1 AND profile_type = 'PROFESSIONAL'`, [userId]);
   await probe('kisan', 'kisan_profiles', `SELECT 'present' AS state FROM kisan_profiles WHERE user_id = $1`, [userId]);
   await probe('teacher', 'learning_teacher_profiles', `SELECT application_status AS state FROM learning_teacher_profiles WHERE user_id = $1`, [userId]);
   await probe('vendor', 'howdi_vendor_applications', `SELECT status AS state FROM howdi_vendor_applications WHERE user_id = $1 ORDER BY id DESC LIMIT 1`, [userId]);
@@ -103,6 +108,8 @@ async function addPersona(pool, userId, persona, actor) {
   try {
     await client.query('BEGIN');
     const r = await client.query(`INSERT INTO user_personas (user_id, persona, status) VALUES ($1, $2, $3) ON CONFLICT (user_id, persona) DO NOTHING RETURNING id`, [userId, persona, rule.status]);
+    if (persona === 'PROFESSIONAL') await client.query(`INSERT INTO howdi_connect_profiles (user_id, profile_type, professional_mode) VALUES ($1, 'PROFESSIONAL', TRUE)
+      ON CONFLICT (user_id) DO UPDATE SET profile_type = 'PROFESSIONAL', professional_mode = TRUE, updated_at = NOW()`, [userId]);
     if (persona === 'KISAN') await client.query(`INSERT INTO kisan_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
     await client.query(`INSERT INTO user_onboarding (user_id, primary_persona, state) VALUES ($1, NULL, 'IN_PROGRESS') ON CONFLICT (user_id) DO NOTHING`, [userId]);
     await client.query(

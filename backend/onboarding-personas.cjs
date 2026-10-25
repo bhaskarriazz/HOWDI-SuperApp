@@ -6,8 +6,8 @@
 // and only capabilities that need no verification (CUSTOMER at account creation, LEARNER for students).
 'use strict';
 
-// Base list; identity-core.cjs widens it (GUARDIAN, CREATOR, RIDER, EMPLOYEE) on the same table and the same rules shape.
-const PERSONAS = ['PERSONAL', 'SELLER', 'WORKER', 'TEACHER', 'STUDENT', 'KISAN', 'ORGANISATION', 'GUARDIAN', 'CREATOR', 'RIDER', 'EMPLOYEE', 'PROFESSIONAL'];
+// Initial role-selection list; identity-core.cjs widens the same identity table for Add Role personas, including PROFESSIONAL.
+const PERSONAS = ['PERSONAL', 'SELLER', 'WORKER', 'TEACHER', 'STUDENT', 'KISAN', 'ORGANISATION', 'GUARDIAN', 'CREATOR', 'RIDER', 'EMPLOYEE'];
 
 // status: ACTIVE (no verification needed) | PENDING_VERIFICATION (application awaiting checks) |
 //         PROFILE_CREATED (domain profile, no protected capability) | DRAFT (organisation registration not built yet)
@@ -23,7 +23,6 @@ const RULES = {
   CREATOR:      { status: 'PROFILE_CREATED',       grants: null }, // CREATOR is activated through Role Center (instant, no verification)
   RIDER:        { status: 'PENDING_VERIFICATION', grants: null }, // driver + vehicle verification (rides application)
   EMPLOYEE:     { status: 'PROFILE_CREATED',       grants: null }, // an organisation membership, never a global role
-  PROFESSIONAL: { status: 'PROFILE_CREATED',       grants: null }, // a profile only; never a regulated capability or verified credential
 };
 
 async function ensureSchema(pool) {

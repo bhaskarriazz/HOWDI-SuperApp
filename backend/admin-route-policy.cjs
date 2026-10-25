@@ -49,6 +49,7 @@ const RULES = [
   R(/^\/api\/admin\/v8\/rides(\/|$)/, { kind: "action", action: "rides.manage", readAction: "rides.read" }),
   R(/^\/api\/admin\/v8\/roles(\/|$)/, { kind: "action", action: "roles.review", readAction: "roles.review" }),
   R(/^\/api\/admin\/v8\/reviews(\/|$)/, { kind: "action", action: "content.moderate", readAction: "content.moderate" }),
+  R(/^\/api\/admin\/connect\/profile-verifications(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", staffOnly: true }),
   R(/^\/api\/admin\/connect(\/|$)/, { kind: "action", action: "content.moderate", readAction: "content.moderate" }),
   R(/^\/api\/admin\/v165c\/moderation(\/|$)/, { kind: "action", action: "content.moderate", readAction: "content.moderate" }),
   R(/^\/api\/admin\/support-access(\/|$)/, { kind: "action", action: "support.access.request", readAction: "support.access.read", staffOnly: true }),

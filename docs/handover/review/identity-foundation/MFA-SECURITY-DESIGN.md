@@ -51,3 +51,18 @@ Gap: with the flag unset, a shared credential is a full administrator with no se
 
 ## 5. What is NOT changed by this document
 No production configuration, no environment variable, no login route, no admin role, and no existing test has been changed in this round. The existing tests MF1–MF3 run with the flag set explicitly, which is why they pass; the default-inversion test is the one that must fail before the change and pass after it.
+
+## Round 4 status — negative-test matrix (local, not pushed)
+| Control | Test | Status |
+|---|---|---|
+| Shared sign-in and token refused by default | CT1, MF1 | passing |
+| Password alone yields no session | CT2 | passing |
+| Enrolment, recovery codes issued | CT3 | passing |
+| TOTP replay refused | CT4 | passing |
+| Recovery code single use | CT5 | passing |
+| Lockout after 5 MFA failures; password re-entry cannot reset the counter | CT6 | passing (defect fixed this round) |
+| Expiry, revocation, deactivation | CT7, MF3 | passing |
+| Fresh step-up for sensitive actions | CT8 | passing |
+| Break-glass: founder, second founder, audited, no bypass | CT9 | passing |
+| Test override ignored in production | not yet tested directly | open |
+| Staff-policy harnesses converted to staff sessions | sr05, adm-staff, adm-recovery | open (failing under default enforcement) |

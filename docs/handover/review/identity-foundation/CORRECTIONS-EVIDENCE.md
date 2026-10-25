@@ -225,3 +225,61 @@ Organisation-role / platform-admin separation approved in principle. Capability 
 3. Store finance, payout and support capabilities are not implemented; the risk stays until F19 is decided.
 4. The 14 mirror mismatches exist in the test database; production state unknown; no production check performed.
 5. Org and school suites not re-run after the last teacher-only change.
+
+## Founder decision round 4 — evidence index (local only; not pushed; stop for founder review)
+
+Base commit: `7c7873b`. Round-4 changes are local and uncommitted at the time of writing (see the commit list below once made). Nothing was pushed, merged, deployed, migrated in production, or run against production data.
+
+### Item 1 — MFA (named staff)
+- Corrected in this round: `admin-staff.cjs` login cleared `failed_attempts` and `locked_until` on every successful **password** step, before the second factor. A holder of the password could therefore reset the MFA failure counter by signing in again and never reach the lockout. Fixed: only a verified second factor resets the counter. Test CT6 covers it.
+- Default enforcement: with no flag set, shared sign-in is refused (`SHARED_LOGIN_DISABLED`) and shared tokens are refused. `HOWDI_ADMIN_SHARED_ALLOWED=1` works only when `NODE_ENV` is not `production`.
+- New test file `tests/admin-mfa-controls.test.cjs` (CT1–CT9) and updated `tests/admin-mfa-enforcement.test.cjs` (MF1–MF3, no staff flag set, default enforcement). **12 of 12 pass.**
+- Lockout survives session renewal: the lock lives in `howdi_staff`, and login no longer clears it. Survival across a process restart follows from the same storage; it was not separately tested by restarting the server.
+- Break-glass: founder requester, second active founder approver with fresh MFA, different person, reason ≥10 characters, all actions audited, sessions revoked, no password change, no MFA skip (CT9).
+- Step-up: sensitive administrative actions refused with `STEP_UP_REQUIRED` unless MFA verified within five minutes; reads are not step-up gated (CT8).
+- **Open:** the staff-policy harnesses fail under default enforcement, as expected, because their fixtures sign in through the shared credential: `sr05-pg` 31 passed / 3 failed; `adm-staff-pg` 2 passed / 4 failed; `adm-recovery-pg` 5 passed / 30 failed. They have not been converted to staff sessions. Their failures are not masked. `sr04-pg` passes 62/62.
+- **Open:** the 21 shared-admin harnesses carry `HOWDI_ADMIN_SHARED_ALLOWED: '1'`. They are syntax-checked; most were run only through the suites listed below, not individually.
+
+### Item 2 — Teacher authorisation (fail closed)
+- `teacher-gate.cjs`: a TEACHER role with **no** legacy profile now refuses teaching (`TEACHER_NOT_APPROVED` at the dispatcher; `isTeacher` in the V8 workspace). Only APPROVED passes. Role rows are not deleted.
+- Fixtures updated: `v8-customer-pg/11` and `12` now create APPROVED profiles; test 12's profile-required assertion now expects `TEACHER_ROLE_REQUIRED` or `TEACHER_PROFILE_REQUIRED` (fail-closed refusal), with the profile temporarily SUBMITTED for that check.
+- `tests/teacher-access.test.cjs` (TA1–TA7): **5 of 5 pass** with `teacher-bridge` (incl. TB1–TB7).
+
+### Item 3 — Teacher Connect
+- Audit findings: public teacher discovery in `global-search-k5b.cjs` requires `application_status='APPROVED'` in SQL and in the result filter (`teacherOk`). SUSPENDED and REJECTED profiles do not appear (TA7).
+- The "suggested teachers" list in `/api/teacher/connect` filters APPROVED.
+- `/api/teacher/connect*` is the teacher's own personal Connect, reachable by any authenticated user, including SUSPENDED and REJECTED. It is not a Teacher badge and not teaching access. This preserves ordinary personal Connect, as directed.
+- No teaching-enquiry endpoint exists in the codebase. Learner messaging is governed by Connect preferences. Enquiries from suspended teachers therefore cannot arrive through a teacher route, but the generic messaging path was not separately audited.
+- Not audited: front-end Connect badge rendering. There is no separate backend badge derivation.
+
+### Item 4 — Historical earnings for suspended teachers
+- `GET /api/teacher/earnings/statement` and `GET /api/teacher/earnings/statement-cases` are open to a **SUSPENDED** teacher only (`HISTORICAL_STATEMENT_READ`). Verified read-only (no INSERT/UPDATE in the handler). All other teaching and earnings routes, all POST routes and the earnings summary stay refused (TA4).
+- Residual risk: the statement's batch-level fields (`payout_batches.batch_number`, `payment_reference`) belong to a batch that may contain other teachers' settlements. They are not stripped for suspended teachers. **Founder decision needed.**
+
+### Regression (exact counts, this round)
+| Suite | Result |
+|---|---|
+| Organisation `tests/org-pg/run.cjs` (fresh `org_r4_preview`) | 218 tests: 213 pass, 0 fail, 5 skipped |
+| School `tests/school-pg/run.cjs` (fresh `school_r4_preview`) | 53 / 53 pass |
+| V8 Learn + customer `tests/v8-customer-pg/run.cjs` (01–16, all) | 16 suites pass; 765 assertions, 0 fail |
+| Vendor/Store `tests/stage2b-pg/run.cjs` (01–08) | all pass (exit 0); Store is covered by `org-pg/12-store` in the Organisation run |
+| Teacher + Vendor + Approval + MFA node tests | 30 / 30 pass |
+| MFA controls and enforcement | 12 / 12 pass |
+| Migration 0033 up / down / up (fresh `mig0033_r4_preview`) | applies, reverts, reapplies; `howdi_org` policy hash `e812df74ccb1f66159b6e9cc1e81d8eb` identical after up, down and up again |
+| Staff-policy harnesses under default enforcement | sr05 31/34; adm-staff 2/6; adm-recovery 5/35; sr04 62/62 (see Item 1) |
+| `apps/` | 0 changed files |
+
+Test-environment limits: local PostgreSQL 16 on 127.0.0.1:54330, dropped and recreated per suite; Postgres stopped several times and was restarted (no data impact). A local, non-superuser `howdi_migrator` role was created on this disposable cluster for the migration run. Not production. The `org-pg` run skipped 5 tests, which the suite gates on environment variables that were not set.
+
+### Items 5 and 6 — F19 and F22 (unchanged)
+- F19: design review only. Nothing implemented. See `F19-CAPABILITY-PROPOSAL.md`.
+- F22: HOLD. No production query, remediation or conversion. See `F22-PRODUCTION-READONLY-PROCEDURE.md`.
+
+### Founder decisions still open
+1. Whether suspended teachers' statements should show batch-level payment references (Item 4 residual risk).
+2. Whether to convert the staff-policy harnesses to staff sessions now, or accept them as a known open item before a candidate branch is cut.
+3. The 21-harness shared-admin override: accept as test-only (current), or move to staff sessions.
+4. Confirm break-glass holders and the two-founder rule (`MFA-SECURITY-DESIGN.md`).
+
+### Commits (local, not pushed)
+Recorded after commit; see the final report.

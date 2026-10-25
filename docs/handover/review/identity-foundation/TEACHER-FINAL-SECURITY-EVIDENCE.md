@@ -45,3 +45,9 @@ Commits: 863f135 (approval refuses suspended/rejected legacy profile), 24ff719 (
 
 ## Regression on HEAD cd211f2
 See the evidence index section "Round 3" in CORRECTIONS-EVIDENCE.md for exact counts.
+
+## Round 4 status (local, not pushed)
+- Fail closed: a TEACHER role with no legacy profile no longer grants teaching (`teacher-gate.cjs`). Covered by `tests/teacher-access.test.cjs` TA2 and V8 suites 11, 12.
+- Connect: public discovery APPROVED-only (TA7); personal Connect unchanged; no teaching-enquiry endpoint exists.
+- Suspended earnings: read-only `GET /api/teacher/earnings/statement` and `/statement-cases` (TA4). Open: batch-level payment references may include other teachers' data.
+- Open decisions: see `CORRECTIONS-EVIDENCE.md`, round 4 section.

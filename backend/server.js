@@ -72,6 +72,7 @@
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const identityCore = require("./identity-core.cjs"); // one identity view, persona catalogue, duplicate-identity link requests (no merge)
+    const { resolveActiveAffiliation } = require("./professional-affiliation.cjs");
     const kisanProfile = require("./kisan-profile.cjs"); // Kisan persona domain profile (own row only; no authorisation)
     const passwordAdd = require("./password-add.cjs"); // add a password to a passwordless account (session + code); shared by all accounts
     const passwordReset = require("./password-reset.cjs"); // forgot password (reset an existing password with a code)
@@ -9857,7 +9858,7 @@
       return row;
     }
     const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
-    professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
+    professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a),getReviewerIdentity:(session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE"))});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,authz:adminAuthzInst,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
@@ -47288,6 +47289,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(pathProfileId!==userId)
                 return sendJSON(res,403,{status:"error",message:"You can only edit your own profile"});
               const body=await getBody(req);
+              const affiliation=await resolveActiveAffiliation(orgPool,userId,body.organizationName??body.organization_name??"");
+              if(!affiliation.ok)return sendJSON(res,affiliation.status,{status:"error",code:affiliation.code,message:affiliation.status===503?"Organisation membership could not be verified.":"An active organisation membership is required to claim this affiliation."});
               const story=["Everyone","Friends","Close friends","Only me"].includes(String(body.storyAudience??body.story_audience))?String(body.storyAudience??body.story_audience):"Everyone";
               const mode=["Keep","After viewing","24 hours"].includes(String(body.messageMode??body.message_mode))?String(body.messageMode??body.message_mode):"Keep";
               const profileType=["PERSONAL","PROFESSIONAL","CREATOR","INSTITUTION","STUDENT","ORGANIZATION"].includes(String(body.profileType||body.profile_type||"PERSONAL").toUpperCase())?String(body.profileType||body.profile_type).toUpperCase():"PERSONAL";
@@ -47314,7 +47317,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   social_links=EXCLUDED.social_links,updated_at=NOW() RETURNING avatar_data,cover_data`,
                 [userId,clean(body.headline||"").slice(0,240),clean(body.about||"").slice(0,2000),Boolean(body.privateProfile??body.private_profile),
                  body.activityVisible===undefined&&body.activity_visible===undefined?true:Boolean(body.activityVisible??body.activity_visible),story,mode,
-                 profileType,professionalCategory,clean(body.professionTitle||"").slice(0,160),clean(body.organizationName||"").slice(0,200),
+                 profileType,professionalCategory,clean(body.professionTitle||"").slice(0,160),affiliation.organizationName,
                  clean(body.educationFocus||"").slice(0,200),clean(body.expertise||"").slice(0,1200),clean(body.interests||"").slice(0,1200),
                  clean(body.statusMessage||"").slice(0,160),availability,
                  body.discoverable===undefined?true:Boolean(body.discoverable),contactPermission,Boolean(body.creatorMode),Boolean(body.professionalMode),

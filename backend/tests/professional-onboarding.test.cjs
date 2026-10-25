@@ -58,6 +58,7 @@ function responseHarness() {
     sendJSON: (target, status, body) => { target.status = status; target.body = body; },
     getBody: async (req) => req.body,
     getSessionUserFromRequest: async (req) => req.sessionUser || null,
+    getReviewerIdentity: async () => ({ userIds: [] }),
   });
   return { res, service };
 }
@@ -74,7 +75,7 @@ test('Professional credential submission is session-bound, masked and atomically
   const pool = { connect: async () => client };
   const res = {};
   const svc = createProfessionalVerification({ pool, sendJSON: (r, status, body) => { r.status = status; r.body = body; },
-    getBody: async (req) => req.body, getSessionUserFromRequest: async (req) => req.sessionUser || null });
+    getBody: async (req) => req.body, getSessionUserFromRequest: async (req) => req.sessionUser || null, getReviewerIdentity: async () => ({ userIds: [] }) });
   await svc.handle({ method: 'POST', body: { userId: 999, evidenceText: 'PhD in Science', credentialExpiresAt: '2030-12-31' }, sessionUser: { id: 42 } }, res, '/api/connect/profile-verification');
   assert.equal(res.status, 201);
   assert.equal(res.body.request.status, 'PENDING', 'self-declared evidence is never marked verified');
@@ -119,7 +120,7 @@ test('verification review is staff-only, permissioned, transition-checked and au
   const prior = { id: 5, public_code: 'PV-0123456789ABCDEF', user_id: 42, verification_type: 'PROFESSIONAL', status: 'PENDING', credential_expires_at: null };
   const { client, calls } = adminClient({ prior });
   const res = {};
-  const svc = createProfessionalVerification({ pool: { connect: async () => client }, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null });
+  const svc = createProfessionalVerification({ pool: { connect: async () => client }, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null, getReviewerIdentity: async () => ({ userIds: [] }) });
   await svc.handle({ method: 'PATCH', url: '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF', adminSession: { auth_method: 'staff', staff_id: 8, id: 'session', username: 'staff#8', mfa_verified_at: new Date() }, body: { status: 'VERIFIED', userId: 999 } }, res, '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF');
   assert.equal(res.status, 200);
   assert.equal(res.body.request.status, 'VERIFIED');
@@ -132,7 +133,7 @@ test('verification review is staff-only, permissioned, transition-checked and au
   const badPrior = { ...prior, status: 'PENDING' };
   const bad = adminClient({ prior: badPrior });
   const badRes = {};
-  const badSvc = createProfessionalVerification({ pool: { connect: async () => bad.client }, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null });
+  const badSvc = createProfessionalVerification({ pool: { connect: async () => bad.client }, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null, getReviewerIdentity: async () => ({ userIds: [] }) });
   await badSvc.handle({ method: 'PATCH', url: '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF', adminSession: { auth_method: 'staff', staff_id: 8, id: 'session', mfa_verified_at: new Date() }, body: { status: 'REVOKED' } }, badRes, '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF');
   assert.equal(badRes.status, 409, 'a pending request cannot jump directly to revoked');
   assert.equal(bad.calls.some((c) => /UPDATE howdi_connect_profile_verification_requests/.test(c.sql)), false);
@@ -141,10 +142,46 @@ test('verification review is staff-only, permissioned, transition-checked and au
   const expiredPrior = { ...prior, credential_expires_at: '2020-01-01' };
   const expired = adminClient({ prior: expiredPrior });
   const expiredRes = {};
-  const expiredSvc = createProfessionalVerification({ pool: { connect: async () => expired.client }, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null });
+  const expiredSvc = createProfessionalVerification({ pool: { connect: async () => expired.client }, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null, getReviewerIdentity: async () => ({ userIds: [] }) });
   await expiredSvc.handle({ method: 'PATCH', url: '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF', adminSession: { auth_method: 'staff', staff_id: 8, id: 'session', mfa_verified_at: new Date() }, body: { status: 'VERIFIED' } }, expiredRes, '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF');
   assert.equal(expiredRes.status, 409, 'expired credentials cannot transition to verified');
   assert.equal(expired.calls.some((c) => /UPDATE howdi_connect_profile_verification_requests/.test(c.sql)), false);
+});
+
+test('reviewers cannot inspect or decide qualification requests tied to their own HOWDI identities', async () => {
+  const prior = { id: 5, public_code: 'PV-0123456789ABCDEF', user_id: 42, verification_type: 'PROFESSIONAL', status: 'PENDING', credential_expires_at: null };
+  const { client, calls } = adminClient({ prior });
+  const res = {};
+  const svc = createProfessionalVerification({ pool: { connect: async () => client }, sendJSON: (r, s, b) => { r.status = s; r.body = b; },
+    getBody: async (req) => req.body, getSessionUserFromRequest: async () => null, getReviewerIdentity: async () => ({ status: 'unverified', userIds: ['42'] }) });
+  await svc.handle({ method: 'PATCH', url: '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF', adminSession: { auth_method: 'staff', staff_id: 8, id: 'session', username: 'staff#8', mfa_verified_at: new Date() }, body: { status: 'VERIFIED' } }, res, '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF');
+  assert.equal(res.status, 403);
+  assert.equal(res.body.code, 'SELF_REVIEW_FORBIDDEN');
+  assert.equal(calls.some((c) => /UPDATE howdi_connect_profile_verification_requests/.test(c.sql)), false);
+  assert.equal(JSON.parse(calls.find((c) => /CONNECT_PROFILE_VERIFICATION_SELF_REVIEW_DENIED/.test(c.sql)).params[5]).request, prior.public_code);
+  assert.equal(calls.at(-1).sql, 'COMMIT', 'the denied attempt audit is preserved');
+
+  let queueCalls = 0;
+  const queueRes = {};
+  const queueSvc = createProfessionalVerification({ pool: { query: async () => { queueCalls++; return { rows: [{ id: 6, user_id: 42, public_code: prior.public_code,
+    verification_type: 'PROFESSIONAL', evidence_text: 'claim', evidence_url: '', credential_expires_at: null, status: 'PENDING', reviewer_note: '', created_at: 'now', full_name: 'Researcher', public_username: 'researcher' }] }; } },
+  sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async () => ({}), getSessionUserFromRequest: async () => null, getReviewerIdentity: async () => ({ status: 'unverified', userIds: ['42'] }) });
+  await queueSvc.handle({ method: 'GET', adminSession: { auth_method: 'staff', staff_id: 8, mfa_verified_at: new Date() } }, queueRes, '/api/admin/connect/profile-verifications');
+  assert.equal(queueRes.status, 200);
+  assert.equal(queueRes.body.requests.length, 0, 'the reviewer cannot inspect evidence tied to their own identity');
+  assert.equal(queueCalls, 1);
+});
+
+test('verification review fails closed when reviewer identity independence cannot be checked', async () => {
+  let writes = 0;
+  const res = {};
+  const svc = createProfessionalVerification({ pool: { query: async () => ({ rows: [] }), connect: async () => ({ query: async () => { writes++; return { rows: [] }; }, release() {} }) },
+    sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async () => ({}), getSessionUserFromRequest: async () => null,
+    getReviewerIdentity: async () => { throw new Error('synthetic identity service unavailable'); } });
+  await svc.handle({ method: 'GET', adminSession: { auth_method: 'staff', staff_id: 8, mfa_verified_at: new Date() } }, res, '/api/admin/connect/profile-verifications');
+  assert.equal(res.status, 503);
+  assert.equal(res.body.code, 'REVIEWER_INDEPENDENCE_UNAVAILABLE');
+  assert.equal(writes, 0);
 });
 
 test('review evidence requires a fresh staff MFA step-up and queue DTO omits internal IDs', async () => {
@@ -152,7 +189,7 @@ test('review evidence requires a fresh staff MFA step-up and queue DTO omits int
   const pool = { query: async () => { queried = true; return { rows: [{ id: 6, user_id: 42, public_code: 'PV-0123456789ABCDEF', verification_type: 'PROFESSIONAL',
     evidence_text: 'Qualification claim', evidence_url: 'https://example.test/evidence', credential_expires_at: null, status: 'PENDING',
     reviewer_note: '', created_at: 'created', full_name: 'Researcher', public_username: 'researcher' }] }; } };
-  const svc = createProfessionalVerification({ pool, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async () => ({}), getSessionUserFromRequest: async () => null });
+  const svc = createProfessionalVerification({ pool, sendJSON: (r, s, b) => { r.status = s; r.body = b; }, getBody: async () => ({}), getSessionUserFromRequest: async () => null, getReviewerIdentity: async () => ({ userIds: [] }) });
   const stale = {};
   await svc.handle({ method: 'GET', adminSession: { auth_method: 'staff', staff_id: 8, mfa_verified_at: new Date(Date.now() - 6 * 60 * 1000) } }, stale, '/api/admin/connect/profile-verifications');
   assert.equal(stale.status, 403);
@@ -167,7 +204,7 @@ test('review evidence requires a fresh staff MFA step-up and queue DTO omits int
 test('verification decision rolls back when mandatory admin audit persistence fails', async () => {
   const prior = { id: 5, public_code: 'PV-0123456789ABCDEF', user_id: 42, verification_type: 'PROFESSIONAL', status: 'PENDING', credential_expires_at: null };
   const { client, calls } = adminClient({ prior, failAudit: true });
-  const svc = createProfessionalVerification({ pool: { connect: async () => client }, sendJSON: () => {}, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null });
+  const svc = createProfessionalVerification({ pool: { connect: async () => client }, sendJSON: () => {}, getBody: async (req) => req.body, getSessionUserFromRequest: async () => null, getReviewerIdentity: async () => ({ userIds: [] }) });
   await assert.rejects(svc.handle({ method: 'PATCH', url: '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF', adminSession: { auth_method: 'staff', staff_id: 8, id: 'session', mfa_verified_at: new Date() }, body: { status: 'VERIFIED' } }, {}, '/api/admin/connect/profile-verifications/PV-0123456789ABCDEF'), /synthetic mandatory audit failure/);
   assert.equal(calls.at(-1).sql, 'ROLLBACK');
 });

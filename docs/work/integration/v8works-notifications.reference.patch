@@ -1,0 +1,95 @@
+commit 67ceceab84e32b3f1204337aeeb034b9082336f8
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Oct 22 00:55:42 2026 +0000
+
+    Works v8 notices reach the app: list/mark-read API and G04 opens the exact W11/W04 booking
+    
+    howdi_v8_notifications was written but never read. Adds session-only GET /api/v8/works/notifications and POST .../read (own rows only, booking-code based, no ids), merges them into the existing G04 centre, and tapping a notice opens the existing W11 job card (worker) or W04 (customer) with the pending reschedule card. No new screen.
+    
+    Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_017vFyPNmWCmV37bt8h3AhKo
+
+diff --git a/apps/customer/src/components/howdiNotifications.js b/apps/customer/src/components/howdiNotifications.js
+index b193dd0..05150b5 100644
+--- a/apps/customer/src/components/howdiNotifications.js
++++ b/apps/customer/src/components/howdiNotifications.js
+@@ -47,8 +47,15 @@ export function targetFor(category, hint = "") {
+ 
+ const ts = (v) => { const t = Date.parse(v || ""); return Number.isFinite(t) ? t : 0; };
+ 
+-export function normalizeAll({ general = [], orders = [], works = [], connect = [] } = {}) {
++export function normalizeAll({ general = [], orders = [], works = [], connect = [], v8works = [] } = {}) {
+   const out = [];
++  // Works v8 notices (GET /api/v8/works/notifications): opened on the exact booking screen for the user's side; mark: POST …/read {booking}.
++  for (const n of v8works) {
++    if (!n || !n.booking || !/^BKG-[0-9A-F]{12}$/.test(n.booking) || !n.title) continue;
++    const screen = n.as === "worker" ? "W11" : "W04";
++    out.push({ key: `v8w:${n.kind}:${n.booking}`, source: "v8works", sourceId: n.booking, category: "works", title: safeText(n.title, 90), message: safeText(n.message),
++      unread: Boolean(n.unread), at: n.at || null, target: { area: "works", view: "bookings", zen: { area: "work", screen, params: { code: n.booking } } }, canMarkOne: true });
++  }
+   for (const n of general) {
+     if (n?.id == null) continue;
+     const category = categorize(n.notification_type, n.reference_type, n.action_path);
+diff --git a/apps/customer/src/v8/zen/home/HomeMain.jsx b/apps/customer/src/v8/zen/home/HomeMain.jsx
+index 94eb00d..4ec74c7 100644
+--- a/apps/customer/src/v8/zen/home/HomeMain.jsx
++++ b/apps/customer/src/v8/zen/home/HomeMain.jsx
+@@ -137,10 +137,10 @@ export function G04({ ctx, back, say }) {
+     if (!signedIn(ctx)) { setSt({ status: "guest", items: [] }); return undefined; }
+     let live = true; setSt((s) => ({ ...s, status: "loading" }));
+     const pick = (d) => (Array.isArray(d?.notifications) ? d.notifications : []);
+-    Promise.allSettled([ctx.api("/api/notifications/me"), ctx.api("/api/communications/user/me"), ctx.api("/api/works/customer/notifications"), ctx.api("/api/connect/notifications?limit=50")]).then((r) => {
++    Promise.allSettled([ctx.api("/api/notifications/me"), ctx.api("/api/communications/user/me"), ctx.api("/api/works/customer/notifications"), ctx.api("/api/connect/notifications?limit=50"), ctx.api("/api/v8/works/notifications")]).then((r) => {
+       if (!live) return; if (r.every((x) => x.status === "rejected")) return setSt({ status: "error", items: [] });
+-      const [general, orders, works, connect] = r.map((x) => (x.status === "fulfilled" ? pick(x.value) : []));
+-      setSt({ status: "ready", items: normalizeAll({ general, orders, works, connect }), partial: r.some((x) => x.status === "rejected") });
++      const [general, orders, works, connect, v8works] = r.map((x) => (x.status === "fulfilled" ? pick(x.value) : []));
++      setSt({ status: "ready", items: normalizeAll({ general, orders, works, connect, v8works }), partial: r.slice(0, 4).some((x) => x.status === "rejected") });
+     });
+     return () => { live = false; };
+   }, [ctx, tick]);
+@@ -149,7 +149,7 @@ export function G04({ ctx, back, say }) {
+   const today = list.filter((i) => isToday(i.at)); const earlier = list.filter((i) => !isToday(i.at));
+   const markAll = async () => {
+     setSt((s) => ({ ...s, items: markLocal(s.items, s.items.map((i) => i.key)) }));
+-    await Promise.allSettled([ctx.api("/api/notifications/read-all", { method: "POST", body: {} }), ctx.api("/api/works/customer/notifications/read-all", { method: "PATCH" }), ctx.api("/api/connect/notifications/read-all", { method: "PATCH" })]);
++    await Promise.allSettled([ctx.api("/api/notifications/read-all", { method: "POST", body: {} }), ctx.api("/api/works/customer/notifications/read-all", { method: "PATCH" }), ctx.api("/api/connect/notifications/read-all", { method: "PATCH" }), ctx.api("/api/v8/works/notifications/read", { method: "POST", body: { all: true } })]);
+   };
+   const openItem = (it) => {
+     if (it.unread) {
+@@ -158,7 +158,9 @@ export function G04({ ctx, back, say }) {
+       if (it.source === "general") ctx.api(`/api/notifications/${id}/read`, { method: "POST", body: {} }).catch(() => {});
+       if (it.source === "works") ctx.api(`/api/works/customer/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
+       if (it.source === "connect") ctx.api(`/api/connect/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
++      if (it.source === "v8works") ctx.api("/api/v8/works/notifications/read", { method: "POST", body: { booking: it.sourceId } }).catch(() => {});
+     }
++    const z = it.target?.zen; if (z && ctx.openZen) { ctx.openZen(z.area, z.screen, z.params); return; } // Works v8 notice → the exact booking / job card
+     const area = AREA[it.target?.area]; if (area) ctx.openArea(area, it.target.view); else if (!it.unread) say("Nothing more to open for this one.");
+   };
+   const row = (it) => (
+diff --git a/apps/customer/tests/zen-works-notices.test.mjs b/apps/customer/tests/zen-works-notices.test.mjs
+new file mode 100644
+index 0000000..d5c6a34
+--- /dev/null
++++ b/apps/customer/tests/zen-works-notices.test.mjs
+@@ -0,0 +1,20 @@
++// node --test apps/customer/tests/zen-works-notices.test.mjs
++import test from "node:test";
++import assert from "node:assert/strict";
++import { normalizeAll } from "../src/components/howdiNotifications.js";
++const BK = "BKG-0123456789AB";
++const n = (o) => ({ kind: "works_reschedule", title: "Reschedule request", message: "The customer asked to move this booking.", at: "2026-10-22T05:00:00Z", unread: true, booking: BK, as: "worker", ...o });
++test("worker notice opens W11 with the booking code; customer notice opens W04", () => {
++  const [w] = normalizeAll({ v8works: [n()] }); assert.deepEqual(w.target.zen, { area: "work", screen: "W11", params: { code: BK } });
++  assert.equal(w.category, "works"); assert.equal(w.source, "v8works"); assert.equal(w.sourceId, BK); assert.equal(w.unread, true);
++  const [c] = normalizeAll({ v8works: [n({ as: "customer", kind: "works_accepted" })] }); assert.equal(c.target.zen.screen, "W04");
++});
++test("notices without a valid booking code or title are dropped; nothing renders the code", () => {
++  const out = normalizeAll({ v8works: [n({ booking: null }), n({ booking: "123" }), n({ title: "" }), null, n({ kind: "works_x" })] });
++  assert.equal(out.length, 1);
++  assert.ok(!JSON.stringify([out[0].title, out[0].message]).includes("BKG-"));
++});
++test("existing sources unaffected and sorted together", () => {
++  const out = normalizeAll({ works: [{ id: 5, title: "Legacy", message: "m", isRead: false, createdAt: "2026-10-22T04:00:00Z" }], v8works: [n()] });
++  assert.deepEqual(out.map((i) => i.source), ["v8works", "works"]);
++});

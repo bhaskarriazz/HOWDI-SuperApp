@@ -1,15 +1,19 @@
 // Zen V2 Work — worker side: W09 Become a worker (skills step) · W10 Worker desk · W11 Job card · W12 Earnings & payouts.
 // Real data: /application (GET/PUT), /worker/me, /worker/status, /worker/jobs, /bookings/{code} actions (accept/decline/stage/pin/complete), /worker/earnings.
+// Real reschedule requests on W11 (accept/decline via /bookings/{code}/reschedule/*).
 // Preview-only: sending a quote (no API), SOS (no API — shows 112 guidance), payout request & statements (HPay HOLD), ID/training/go-live steps (continue in full application).
 import { useMemo, useState } from "react";
-import { ZSteps, ZChips, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZToggle, ZKeyVal, ZPreview, ZPreviewBanner, ZPill, ZSection, useDirtyGuard } from "../ZenKit.jsx";
+import { ZSteps, ZChips, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZToggle, ZKeyVal, ZPreview, ZPreviewBanner, ZPill, ZSection, ZCheck, useDirtyGuard } from "../ZenKit.jsx";
+import * as B from "./bookLogic.mjs";
 import { API, Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, STATE_TEXT } from "./work-shared.jsx";
 import { ZAvatar } from "../ZenKit.jsx";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const toMin = (s) => { const [h, m] = String(s).split(":").map(Number); return h * 60 + (m || 0); };
-const h12 = (m) => { const h = Math.floor(m / 60), mi = m % 60; return `${h % 12 || 12}${mi ? `:${String(mi).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`; };
+const h12 = (m) => { const h = Math.floor(m / 60), mi = m % 60; return `${h % 12 || 12}${mi ? `:${String(mi).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`; };
+// The server reports what is still missing with machine keys; show them as people would say them.
+const MISSING_LABEL = { age: "age confirmation", id_details: "ID type and last 4 digits", id_photo: "ID photo", selfie: "selfie", services: "skills", price: "starting price", hours: "working hours", declaration: "declaration" };
 function hoursSummary(hours) {
   const on = hours.filter((h) => h.on); if (!on.length) return "No working days set";
   const days = on.map((h) => h.weekday); const mon = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d));
@@ -21,12 +25,12 @@ function hoursSummary(hours) {
 export function W09({ go, back, ctx, say, setDirty }) {
   const L = useLoad(() => ctx.api(`${API}/application`), [ctx.user?.id], { enabled: Boolean(ctx.user) });
   const [f, setF] = useState(null);
-  const [sheet, setSheet] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [sheet, setSheet] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [step, setStep] = useState(1); const [docs, setDocs] = useState({});
   useDirtyGuard(f !== null); // R3-B R8: edits since the last save
   const d = L.data; const a = d?.application;
   const form = useMemo(() => (d ? { name: a?.name || d.prefill?.name || "", age_confirmed: a?.age_confirmed || false, city: a?.city || "", pincode: a?.pin_code || "", radius_km: a?.radius_km || 5, languages: a?.languages || [], id_type: a?.id_type || "", id_last4: a?.id_last4 || "", services: a?.services || [],
     experience_years: a?.experience_years ?? "", price: a?.price ?? "", bio: a?.bio || "", hours: DAYS.map((_, i) => { const h = (a?.hours || []).find((x) => x.weekday === i); return { weekday: i, on: Boolean(h) || (!a?.hours?.length && i >= 1 && i <= 6), start: hm(h ? h.start_min : 540), end: hm(h ? h.end_min : 1080) }; }), declaration: a?.consent || false } : null), [d]); // eslint-disable-line
-  const cur = f || form; const set = (k, v) => setF({ ...(f || form), [k]: v });
+  const cur = f || form; const set = (k, v) => { setErr(""); setF({ ...(f || form), [k]: v }); };
   if (!ctx.user) return <Scr id="W09" title="Become a worker" onBack={back}><SignIn ctx={ctx} what="Sign in to apply as a worker." /></Scr>;
   if (L.status === "loading") return <Scr id="W09" title="Become a worker" onBack={back}><Skeleton h={50} /><Skeleton h={160} /></Scr>;
   if (L.status === "error") return <Scr id="W09" title="Become a worker" onBack={back}><ErrorCard title="Couldn't load your application" message={L.error} onRetry={L.reload} /></Scr>;
@@ -38,22 +42,60 @@ export function W09({ go, back, ctx, say, setDirty }) {
   const cont = async () => {
     if (!cur.services.length) { setErr("Pick at least one skill."); return; }
     setBusy(true); setErr("");
-    try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); say("Skills saved — continue with ID and review"); setDirty?.(false); ctx.openArea?.("work", "become"); } catch (e) { setErr(errMsg(e)); }
+    try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); say("Skills saved"); setDirty?.(false); setF(null); setStep(2); L.reload(true); } catch (e) { setErr(errMsg(e)); }
     setBusy(false);
   };
+  // NO APPROVED FRAME for the steps after Skills (ID, Review & submit): Zen-consistent proposal, founder visual approval pending.
+  const upload = (kind) => (e) => { const file = e.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { setErr("Photo must be under 5 MB."); return; }
+    const rd = new FileReader(); rd.onload = async () => { setBusy(true); setErr(""); try { await ctx.api(`${API}/application/document`, { method: "POST", body: { kind, imageData: rd.result } }); setDocs((x) => ({ ...x, [kind]: true })); say(kind === "id" ? "ID photo uploaded" : "Selfie uploaded"); L.reload(true); } catch (x) { setErr(errMsg(x)); } setBusy(false); }; rd.readAsDataURL(file); };
+  const saveId = async () => { if (!cur.id_type || !/^\d{4}$/.test(cur.id_last4)) { setErr("Choose the ID type and enter its last 4 digits."); return; } if (!cur.age_confirmed) { setErr("Confirm that you are 18 or older."); return; }
+    setBusy(true); setErr(""); try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); setDirty?.(false); setF(null); setStep(3); L.reload(true); } catch (e) { setErr(errMsg(e)); } setBusy(false); };
+  const submit = async () => { if (!cur.declaration) { setErr("Tick the declaration to submit."); return; } if (cur.price === "" || Number(cur.price) < 50) { setErr("Set your starting price (₹50 or more)."); return; }
+    setBusy(true); setErr(""); try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); await ctx.api(`${API}/application/submit`, { method: "POST" }); setDirty?.(false); setF(null); say("Sent to HOWDI for review"); L.reload(true); } catch (e) { setErr(errMsg(e)); } setBusy(false); };
+  // What the server said was missing, minus what the person has already filled in on this screen (price, declaration) but not yet saved.
+  const stillNeeded = (a?.missing || []).filter((m) => !(m === "price" && Number(cur.price) >= 50) && !(m === "declaration" && cur.declaration) && !(m === "age" && cur.age_confirmed));
+  const hasDoc = (k) => docs[k] || Boolean(k === "id" ? a?.has_id_photo : a?.has_selfie);
   const toggleSvc = (code) => set("services", cur.services.includes(code) ? cur.services.filter((x) => x !== code) : cur.services.length < 5 ? [...cur.services, code] : cur.services);
   return (
     <Scr id="W09" title="Become a worker" onBack={back}>
-      <ZSteps steps={["ID", "Skills", "Area & hours", "Training", "Go live"]} current={1} />
-      {locked && <ZNote kind="info">Your application is with HOWDI. We'll notify you — usually within 2 working days.</ZNote>}
+      <ZSteps steps={["Skills", "ID", "Review", "Training", "Go live"]} current={locked ? 3 : step} />
+      {locked && <ZNote kind="info">Your application is with HOWDI. We'll notify you — usually within 2 working days. Training and going live follow approval.</ZNote>}
       {a?.note && !locked && <ZNote kind="info"><b>HOWDI said:</b> {a.note}</ZNote>}
+      {!locked && step === 2 && <>
+        <h2 className="zw-h">Identity</h2>
+        <ZCard><div className="zw" style={{ gap: 12 }}>
+          <label className="zk-field"><span className="zk-fl">Your name (as on your ID)</span><ZInput value={cur.name} maxLength={80} onChange={(e) => set("name", e.target.value)} /></label>
+          <ZChips items={(d.options?.id_types || []).map((t) => [t.key, t.label])} value={cur.id_type} onChange={(v) => set("id_type", v)} />
+          <label className="zk-field"><span className="zk-fl">Last 4 digits of the ID</span><ZInput inputMode="numeric" maxLength={4} value={cur.id_last4} onChange={(e) => set("id_last4", e.target.value.replace(/\D/g, "").slice(0, 4))} /><small className="zk-fh">Only the last 4 digits are stored.</small></label>
+          <div className="zw-two">{[["id", "ID photo"], ["selfie", "Selfie"]].map(([k, l]) => <label key={k} className={`zw-up${hasDoc(k) ? " on" : ""}`}>{hasDoc(k) ? ZI.check : ZI.camera}<span>{hasDoc(k) ? `${l} added` : `Add ${l.toLowerCase()}`}</span><input type="file" accept="image/*" capture={k === "selfie" ? "user" : "environment"} aria-label={l} onChange={upload(k)} /></label>)}</div>
+          <ZCheck checked={cur.age_confirmed} onChange={(v) => set("age_confirmed", v)}>I am 18 or older.</ZCheck>
+        </div></ZCard>
+        <ZNote kind="lock">Your ID is seen only by HOWDI verification. Customers see your @username and rating, never your documents or number.</ZNote>
+        {err && <ZNote kind="err">{err}</ZNote>}
+        <ZBtn disabled={busy} onClick={saveId}>{busy ? "Saving…" : "Continue"}</ZBtn>
+        <ZBtn kind="ghost" disabled={busy} onClick={() => setStep(1)}>Back to skills</ZBtn>
+      </>}
+      {!locked && step === 3 && <>
+        <h2 className="zw-h">Review &amp; submit</h2>
+        <ZCard><div className="zw" style={{ gap: 12 }}>
+          <label className="zk-field"><span className="zk-fl">Starting price per visit (₹)</span><ZInput inputMode="numeric" value={cur.price} onChange={(e) => set("price", e.target.value.replace(/\D/g, "").slice(0, 5))} placeholder="e.g. 149" /><small className="zk-fh">Customers see this as “from ₹…”. You can change it later.</small></label>
+          <label className="zk-field"><span className="zk-fl">About you (optional)</span><ZInput value={cur.bio} maxLength={300} onChange={(e) => set("bio", e.target.value)} placeholder="e.g. 6 years of plumbing work in Hanamkonda" /></label>
+          <ZKeyVal rows={[["Skills", (d.options?.services || []).filter((x) => cur.services.includes(x.code)).map((x) => x.name).join(", ") || "—"], ["Area", cur.city ? `${cur.city} · ${cur.radius_km} km` : "—"], ["Hours", hoursSummary(cur.hours)], ["ID", cur.id_type ? `${cur.id_type} ····${cur.id_last4}` : "—"], ["Photos", `${hasDoc("id") ? "ID" : "no ID"} · ${hasDoc("selfie") ? "selfie" : "no selfie"}`]]} />
+          <ZCheck checked={cur.declaration} onChange={(v) => set("declaration", v)}>I confirm these details are true and I may be asked for proof.</ZCheck>
+        </div></ZCard>
+        {stillNeeded.length > 0 && <ZNote kind="info">Still needed: {stillNeeded.map((m) => MISSING_LABEL[m] || String(m).replace(/_/g, " ")).join(", ")}.</ZNote>}
+        {err && <ZNote kind="err">{err}</ZNote>}
+        <ZBtn disabled={busy} onClick={submit}>{busy ? "Sending…" : "Submit for verification"}</ZBtn>
+        <ZBtn kind="ghost" disabled={busy} onClick={() => setStep(2)}>Back</ZBtn>
+      </>}
+      {(locked || step === 1) && <>
       <h2 className="zw-h">Your skills</h2>
       <ZChips multi value={cur.services} onChange={toggleSvc} items={(d.options?.services || []).map((s) => [s.code, s.name])} />
-      <ZList><ZRow icon={ZI.pin} title="Service area" sub={cur.city ? `${cur.city}${cur.pincode ? ` ${cur.pincode}` : ""} · ${cur.radius_km} km` : "Add your city"} right={<ZLink onClick={() => setSheet("area")}>Edit</ZLink>} /><ZRow icon={ZI.clock} title="Hours" sub={hoursSummary(cur.hours)} right={<ZLink onClick={() => setSheet("hours")}>Edit</ZLink>} /></ZList>
+      <ZList><ZRow icon={ZI.pin} title="Service area" sub={cur.city ? `${cur.city}${cur.pincode ? ` ${cur.pincode}` : ""}` : "Add your city"} right={<button type="button" className="zw-mini sm" onClick={() => setSheet("area")}>Edit</button>} /><ZRow icon={ZI.clock} title="Hours" sub={hoursSummary(cur.hours)} right={<button type="button" className="zw-mini sm" onClick={() => setSheet("hours")}>Edit</button>} /></ZList>
       <ZNote kind="info" icon={ZI.cap}>Students and job-seekers can work part-time.</ZNote>
       {err && <ZNote kind="err">{err}</ZNote>}
       <ZBtn disabled={busy || locked} onClick={cont}>{busy ? "Saving…" : "Continue"}</ZBtn>
-      <small style={{ color: "var(--z-muted)", fontSize: 12.5, textAlign: "center" }}>ID photos, training and going live continue in the full application.</small>
+      </>}
       {sheet === "area" && <ZSheet title="Service area" onClose={() => setSheet("")}>
         <label className="zk-field"><span className="zk-fl">City</span><ZInput value={cur.city} maxLength={60} onChange={(e) => set("city", e.target.value)} placeholder="e.g. Hanamkonda" /></label>
         <label className="zk-field"><span className="zk-fl">PIN code</span><ZInput inputMode="numeric" value={cur.pincode} onChange={(e) => set("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))} /></label>
@@ -96,9 +138,9 @@ export function W10({ go, back, ctx, say }) {
       {offers.status === "error" && <ErrorCard title="Offers didn't load" message={offers.error} onRetry={offers.reload} />}
       {offers.status === "ready" && !o.length && <EmptyCard title="No job offers right now">{online ? "New requests appear here. You have 30 minutes to reply to each." : "Go online so customers can book your open slots."}</EmptyCard>}
       {o.length > 0 && <ZCard pad={false}>{o.map((b) => <div className="zw-offer" key={b.public_key}>
-        <button type="button" className="top" onClick={() => go("W11", { code: b.public_key })}><span className="zk-ric tile">{ZI.tool}</span><span className="zk-rt"><b>{b.summary || b.service} · {b.area}</b><small>{when(b.starts_at)}{b.distance_km != null ? ` · ${b.distance_km} km` : ""}</small></span><span className="zk-money" style={{ fontSize: 16 }}>{rupee(b.worker_net ?? b.amount)}</span></button>
+        <button type="button" className="top" onClick={() => go("W11", { code: b.public_key })}><span className="zk-ric tile">{ZI.tool}</span><span className="zk-rt"><b>{b.summary || b.service} · {b.area}</b><small>{when(b.starts_at)}{b.distance_km != null ? ` · ${b.distance_km} km` : ""}</small></span><span className="zk-money" style={{ fontSize: 16 }}>{rupee(b.payment?.method === "hpay" ? b.worker_net ?? b.amount : b.amount)}</span></button>
         <div className="zw-two"><ZBtn kind="sec" className="zw-decl" disabled={busy === b.public_key} onClick={() => act(b, "decline", { reason: "Not available" }, "Declined")}>Decline</ZBtn><ZBtn disabled={busy === b.public_key} onClick={() => act(b, "accept", {}, "Accepted — waiting for the customer to confirm")}>Accept</ZBtn></div></div>)}</ZCard>}
-      <button type="button" className="zk-teal" onClick={() => go("W12")}><span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 14, flex: "none" }}>Today's earnings</b><span>{e.jobs_done != null ? `${e.jobs_done} jobs done` : `Pending ${rupee(e.pending)} · tap for payouts`}</span></span><b style={{ fontSize: 26, flex: "none" }}>{rupee(e.today)}</b>{ZI.chev}</button>
+      <button type="button" className="zk-teal" onClick={() => go("W12")}><span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 14, flex: "none" }}>Today's earnings</b><span>{e.jobs_done != null ? `${e.jobs_done} jobs done` : "Tap for payouts"}</span></span><b style={{ fontSize: 26, flex: "none" }}>{rupee(e.today)}</b>{ZI.chev}</button>
       {ac.length > 0 && <><h2 className="zw-h zw-h-sm" style={{ marginTop: 0 }}>Active jobs ({ac.length})</h2><ZList>{ac.map((b) => <ZRow key={b.public_key} icon={ZI.tool} title={`${b.service} · ${b.area}`} sub={`${when(b.starts_at)} · ${STATE_TEXT[b.state] || b.state}`} right={rupee(b.worker_net ?? b.amount)} onClick={() => go("W11", { code: b.public_key })} chev />)}</ZList></>}
     </Scr>
   );
@@ -113,7 +155,7 @@ export function W11({ go, back, ctx, say, params }) {
   if (L.status === "loading") return <Scr id="W11" title="Job card" onBack={back}><Skeleton h={150} /><Skeleton h={90} /></Scr>;
   if (L.status === "error") return <Scr id="W11" title="Job card" onBack={back}><ErrorCard title="Couldn't load this job" message={L.error} onRetry={L.reload} /></Scr>;
   const b = L.data; const cn = b.customer?.name || (b.customer?.handle ? `@${b.customer.handle}` : "HOWDI customer"); const hidden = b.private?.hidden;
-  const run = async (sub, body, msg) => { setBusy(true); setPinErr(""); try { await postBooking(ctx, code, sub, body); say(msg); await L.reload(true); setPin(["", "", "", ""]); } catch (e) { if (sub === "pin") { setPinErr(errMsg(e)); setPin(["", "", "", ""]); } else say(errMsg(e)); } setBusy(false); };
+  const run = async (sub, body, msg) => { setBusy(true); setPinErr(""); try { await postBooking(ctx, code, sub, body); say(msg); await L.reload(true); setPin(["", "", "", ""]); } catch (e) { if (sub === "pin") { setPinErr(errMsg(e)); setPin(["", "", "", ""]); } else { say(errMsg(e)); if (String(sub).startsWith("reschedule")) await L.reload(true); } } setBusy(false); };
   const pinStr = pin.join(""); const arrived = b.state === "arrived";
   const primary = { requested: ["Accept job", () => run("accept", {}, "Accepted — waiting for the customer to confirm")], confirmed: ["I'm on the way", () => run("stage", { stage: "en_route" }, "Customer told you're on the way")], en_route: ["I've arrived", () => run("stage", { stage: "arrived" }, "Customer told you've arrived")],
     arrived: ["Start job", () => run("pin", { pin: pinStr }, "PIN verified — job started"), pinStr.length !== 4], in_progress: ["Mark job done", () => run("complete", {}, "Marked as done")] }[b.state];
@@ -128,6 +170,15 @@ export function W11({ go, back, ctx, say, params }) {
       <h2 className="zw-h">Enter customer's Job PIN</h2>
       <div className="zw-pinbox">{pin.map((c, i) => <input key={i} id={`zw-pin-${i}`} inputMode="numeric" autoComplete="one-time-code" aria-label={`PIN digit ${i + 1}`} disabled={!arrived || Boolean(b.pin_entry?.locked_until)} value={c} onChange={(e) => setDigit(i, e.target.value)} />)}</div>
       {pinErr ? <ZNote kind="err">{pinErr}</ZNote> : <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>{arrived ? `Ask ${first(cn)} for the PIN at the door. The job starts once it matches.${b.pin_entry?.tries_left != null ? ` ${b.pin_entry.tries_left} tries left.` : ""}` : `Ask ${first(cn)} for the PIN at the door once you arrive. The job starts once it matches.`}</small>}
+      {(() => { const rc = B.workerRescheduleCard(b.reschedule, Date.now()); if (!rc) return null; const can = (b.actions || []).includes("accept_reschedule");
+        return <ZCard><div className="zw" style={{ gap: 10 }} data-testid="W11-resched">
+          <b className="zw-b15">{first(cn)} asked to move this job</b>
+          <ZKeyVal rows={[["Now", rc.original], ["Asked for", rc.proposed]]} />
+          {rc.reason && <small style={{ color: "var(--z-muted)" }}>“{rc.reason}”</small>}
+          <small style={{ color: "var(--z-muted)" }}>{rc.expiry} The booking stays at the current time until you accept.</small>
+          {can && !rc.expired && <><ZBtn disabled={busy} onClick={() => run("reschedule/accept", {}, "Accepted — the booking time was changed")}>Accept new time</ZBtn>
+            <ZBtn kind="sec" disabled={busy} onClick={() => run("reschedule/decline", { reason: "" }, "Declined — the booking stays as it is")}>Decline</ZBtn></>}
+        </div></ZCard>; })()}
       {primary ? <ZBtn disabled={busy || primary[2]} onClick={primary[1]}>{primary[0]}</ZBtn> : waitMsg ? <ZNote kind="info">{waitMsg}</ZNote> : <ZBtn kind="sec" onClick={back}>Back to desk</ZBtn>}
       {b.state === "requested" && <ZLink onClick={() => run("decline", { reason: "Not available" }, "Declined")}>Decline this request</ZLink>}
       {["arrived", "in_progress"].includes(b.state) && <ZBtn kind="sec" onClick={() => say("Preview — sending quotes isn't connected yet")}>Send quote</ZBtn>}
@@ -138,24 +189,34 @@ export function W11({ go, back, ctx, say, params }) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ W12
+// This week = the last 7 days (today-6 … today, IST). Earned = closed jobs in that window: HPay jobs credit `worker_net` (ledger), direct-pay jobs are
+// paid by the customer in cash (full amount). Recent jobs come from GET /worker/jobs?tab=history (closed bookings, newest first).
+const istDate = (iso) => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+const earnedOf = (b) => Number((b.payment?.method === "hpay" ? b.worker_net ?? b.amount : b.amount) || 0);
 export function W12({ go, back, ctx, say }) {
   const L = useLoad(() => ctx.api(`${API}/worker/earnings`), [ctx.user?.id], { enabled: Boolean(ctx.user) });
+  const H = useLoad(() => ctx.api(`${API}/worker/jobs?tab=history`).then((j) => (j.items || []).filter((b) => b.state === "closed")), [ctx.user?.id], { enabled: Boolean(ctx.user) && L.status === "ready" });
   if (!ctx.user) return <Scr id="W12" title="Earnings & payouts" onBack={back}><SignIn ctx={ctx} /></Scr>;
   if (L.status === "loading") return <Scr id="W12" title="Earnings & payouts" onBack={back}><Skeleton h={120} /><Skeleton h={160} /></Scr>;
   if (L.status === "error") return <Scr id="W12" title="Earnings & payouts" onBack={back}><ErrorCard title="Earnings didn't load" message={L.error} onRetry={L.reload} />{L.code === 403 || /worker/i.test(L.error) ? <ZBtn kind="sec" onClick={() => go("W09")}>Become a worker</ZBtn> : null}</Scr>;
-  const s = L.data.summary || {}; const entries = L.data.entries || []; const weekAgo = Date.now() - 7 * 864e5;
-  const wk = entries.filter((x) => x.kind === "earning" && x.direction === "in" && Date.parse(x.at) >= weekAgo); const total = wk.reduce((t, x) => t + Number(x.amount || 0), 0);
-  const fmt = (t) => new Date(t).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
-  const recent = entries.filter((x) => x.kind === "earning").slice(0, 5);
+  const s = L.data.summary || {}; const now = Date.now(); const from = now - 6 * 864e5;
+  const hist = H.data || []; const wk = hist.filter((b) => Date.parse(b.starts_at) >= from - 864e5 && Date.parse(b.starts_at) <= now + 864e5 && new Date(b.starts_at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) >= new Date(from).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+  const total = wk.reduce((t, b) => t + earnedOf(b), 0); const me = first(ctx.user?.name || ctx.user?.full_name || ctx.user?.display_name || "");
+  const recent = hist.slice(0, 5);
+  const dayOf = (iso) => { const d = new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); return d === new Date(now).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) ? "Today" : new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short" }); };
+  const cust = (b) => first(b.customer?.name || "") || "customer";
   return (
     <Scr id="W12" title="Earnings & payouts" onBack={back}>
-      <div className="zk-teal" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4, padding: 18, borderRadius: 20 }}><small>THIS WEEK · {fmt(weekAgo).toUpperCase()} – {fmt(Date.now()).toUpperCase()}</small><b style={{ fontSize: 34, flex: "none" }}>{rupee(total)}</b><span>{wk.length} job{wk.length === 1 ? "" : "s"}</span></div>
+      <div className="zk-teal" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4, padding: 18, borderRadius: 20 }}><small>THIS WEEK · {istDate(from).toUpperCase().replace(/ \w+$/, "")}–{istDate(now).toUpperCase()}</small><b style={{ fontSize: 34, flex: "none" }}>{H.status === "ready" ? rupee(total) : "…"}</b><span>{H.status === "ready" ? `${wk.length} job${wk.length === 1 ? "" : "s"}${me ? ` · ${me}` : ""}` : H.status === "error" ? "Jobs didn't load" : "Counting your jobs…"}</span></div>
       <ZSection title="Recent jobs" action="Statements" onAction={() => say("Preview — statements aren't connected yet")}>
-        {recent.length ? <ZList>{recent.map((x) => <ZRow key={x.reference + x.kind} title={`Job ${x.booking || x.reference}`} sub={`${when(x.at)}${x.status && x.status !== "completed" ? ` · ${x.status}` : ""}`} right={<b style={{ fontSize: 16 }}>{rupee(x.amount)}</b>} onClick={x.booking ? () => go("W11", { code: x.booking }) : undefined} />)}</ZList> : <EmptyCard title="No earnings yet">Your finished jobs will show here.</EmptyCard>}
+        {H.status === "loading" && <Skeleton h={120} />}
+        {H.status === "error" && <ErrorCard title="Jobs didn't load" message={H.error} onRetry={H.reload} />}
+        {H.status === "ready" && (recent.length ? <ZList>{recent.map((b) => <ZRow key={b.public_key} title={`${b.service} · ${cust(b)}`} sub={`${dayOf(b.starts_at)} · ${b.area || ""}`} right={<b style={{ fontSize: 16 }}>{rupee(earnedOf(b))}</b>} onClick={() => go("W11", { code: b.public_key })} />)}</ZList> : <EmptyCard title="No finished jobs yet">Your completed jobs will show here.</EmptyCard>)}
       </ZSection>
-      <ZCard><div className="zw" style={{ gap: 12 }}><ZKeyVal rows={[["Available", rupee(s.available)], ["Pending settlement", rupee(s.pending)], ["Paid to you directly", rupee(s.paid_directly)]]} />
-        <ZRow icon={ZI.wallet} title="Payout to your bank" sub="Via HPay" className="" />
-        <ZBtn onClick={() => say("Preview — payouts aren't live yet. Nothing was transferred.")}>Request payout</ZBtn><ZPreview>Preview — payments not live</ZPreview></div></ZCard>
+      <ZCard><div className="zw" style={{ gap: 12 }}>
+        <ZRow icon={ZI.wallet} title="Payout account" sub={L.data.sandbox ? "No bank linked yet · test wallet, not payable" : "No bank linked yet"} right={L.data.sandbox ? <ZPreview>Test {rupee(s.available)}</ZPreview> : <b style={{ fontSize: 15 }}>{rupee(s.available)}</b>} />{/* the server's preview wallet is a sandbox balance, not earnings — never show it as available money */}
+        <ZKeyVal rows={[["Pending settlement", rupee(s.pending)], ["Paid to you directly", rupee(s.paid_directly)]]} />
+        <ZBtn disabled aria-disabled="true">Request payout</ZBtn><small className="zw-fine">Payouts are off: the payment gateway is not connected yet. Nothing can be transferred.</small></div></ZCard>
     </Scr>
   );
 }

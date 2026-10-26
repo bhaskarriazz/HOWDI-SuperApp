@@ -8,9 +8,9 @@ import { Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ZI, rupee, first 
 const TEACH = "/api/v8/learn/teach";
 const teachLoad = (ctx) => ctx.api(TEACH).then((j) => j.items || []);
 const NOT_TEACHER = (L) => L.status === "error" && (L.code === 403 || /teacher/i.test(L.error));
-const teacherGate = (ctx, L, id, title, back) => {
+const teacherGate = (ctx, L, id, title, back, go) => {
   if (!ctx.user) return <Scr id={id} title={title} onBack={back}><SignIn ctx={ctx} what="Sign in to open your teacher workspace." /></Scr>;
-  if (NOT_TEACHER(L)) return <Scr id={id} title={title} onBack={back}><EmptyCard title="Teach on HOWDI" action="Apply as a teacher" onAction={() => ctx.openArea?.("learn", "apply/teacher")}>Apply as a Teacher. HOWDI checks your skill and experience, then you can teach and get paid in HPay.</EmptyCard></Scr>;
+  if (NOT_TEACHER(L)) return <Scr id={id} title={title} onBack={back}><EmptyCard title="Teach on HOWDI" action="Apply as a teacher" onAction={() => go("TA01", { kind: "teacher" })}>Apply as a Teacher. HOWDI checks your skill and experience first. Then you can teach here.</EmptyCard></Scr>;
   if (L.status === "loading") return <Scr id={id} title={title} onBack={back}><Skeleton h={120} /><Skeleton h={100} /></Scr>;
   if (L.status === "error") return <Scr id={id} title={title} onBack={back}><ErrorCard message={L.error} onRetry={L.reload} /></Scr>;
   return null;
@@ -45,7 +45,7 @@ export function T01({ go, ctx, say, params, back, depth }) {
   // My roles G07/G09); it returns to that exact screen. Entered directly (no return target) T01 keeps its approved root head.
   const fromL07 = depth === 1 && ctx.hasExit;
   const L = useLoad(() => teachLoad(ctx), [ctx.user?.id], { enabled: Boolean(ctx.user) });
-  const gate = teacherGate(ctx, L, "T01", "Teacher workspace", fromL07 ? back : undefined); if (gate) return gate;
+  const gate = teacherGate(ctx, L, "T01", "Teacher workspace", fromL07 ? back : undefined, go); if (gate) return gate;
   const items = L.data; const earned = items.reduce((t, c) => t + Number(c.earned || 0), 0); const nameStr = first(ctx.user?.name || ctx.user?.display_name || ctx.user?.full_name);
   const today = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
   const P = (t) => () => say(`Preview — ${t} isn't connected yet`);
@@ -57,7 +57,7 @@ export function T01({ go, ctx, say, params, back, depth }) {
       {items.length ? <ZList>{items.map((c, i) => <ZRow key={c.public_key} icon={<span style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}><b style={{ fontSize: 14 }}>{["11:00", "5:30", "7:00"][i % 3]}</b><small style={{ fontSize: 10.5, color: "var(--z-muted)" }}>{i % 3 ? "PM" : "AM"}</small></span>} title={c.title} sub={i % 2 ? "Live doubts class" : "Lesson 4 · The magic ring"} chev onClick={() => go("T02", { course: c.public_key })} />)}</ZList> : <EmptyCard title="No classes today" action="New lesson" onAction={P("creating lessons here")}>Class timings aren't tracked yet. Create a course to start teaching.</EmptyCard>}
       <div className="zw-dark"><div><small className="k">GRADING QUEUE <span style={darkPrev}>Preview</span></small><b>5 submissions to review</b><span className="s">Sample — grading isn't connected yet</span></div><button type="button" onClick={() => go("T03")}>Review</button></div>
       <div className="zw-acts3">{[["New lesson", ZI.plus, "creating lessons here"], ["Go live", ZI.camera, "going live"], ["Message class", ZI.msg, "class messages"]].map(([l, ic, w]) => <button key={l} type="button" onClick={P(w)}><i>{ic}</i>{l}</button>)}</div>
-      <button type="button" className="zk-teal" onClick={() => go("T04")}><span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 14, flex: "none" }}>Earned this month</b><span>{new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", month: "long" })} · teaching</span></span><b style={{ fontSize: 26, flex: "none" }}>{rupee(earned)}</b>{ZI.chev}</button>
+      <button type="button" className="zk-teal" onClick={() => go("T04")}><span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 14, flex: "none" }}>Earned from courses</b><span>All time · teaching</span></span><b style={{ fontSize: 26, flex: "none" }}>{rupee(earned)}</b>{ZI.chev}</button>
     </Scr>
   );
 }
@@ -67,7 +67,7 @@ export function T02({ go, back, ctx, say, params }) {
   const code = params.course; const [all, setAll] = useState(false);
   const L = useLoad(() => ctx.api(`${TEACH}/courses/${code}`), [code], { enabled: Boolean(code && ctx.user) });
   if (!code) return <Scr id="T02" title="Class" onBack={back}><EmptyCard title="No class selected" action="Back to Today" onAction={back}>Open a course from your teacher workspace.</EmptyCard></Scr>;
-  const gate = teacherGate(ctx, L, "T02", "Class", back); if (gate) return gate;
+  const gate = teacherGate(ctx, L, "T02", "Class", back, go); if (gate) return gate;
   const { course: c, learners } = L.data; const shown = all ? learners : learners.slice(0, 4);
   return (
     <Scr id="T02" title={c.title} sub={`${learners.length} learner${learners.length === 1 ? "" : "s"} · ${c.lessons ?? 0} lessons · ${c.status === "published" ? "Published" : "Draft"}`} onBack={back}>
@@ -98,18 +98,14 @@ export function T03({ back, say }) {
 // ------------------------------------------------------------------------------------------------------------------------------------ T04
 export function T04({ go, back, ctx, say }) {
   const L = useLoad(() => teachLoad(ctx), [ctx.user?.id], { enabled: Boolean(ctx.user) });
-  const gate = teacherGate(ctx, L, "T04", "Teaching earnings", back); if (gate) return gate;
+  const gate = teacherGate(ctx, L, "T04", "Teaching earnings", back, go); if (gate) return gate;
   const items = L.data; const total = items.reduce((t, c) => t + Number(c.earned || 0), 0);
   return (
     <Scr id="T04" title="Teaching earnings" onBack={back}>
-      <div className="zk-teal" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6, padding: 18, borderRadius: 20 }}><small style={{ fontSize: 14, letterSpacing: 0 }}>Earned in {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", month: "long" })}</small><b style={{ fontSize: 36, flex: "none" }}>{rupee(total)}</b><span>Classes stay free for learners — this is optional support and extras.</span></div>
-      {/* A1 T04: breakdown shows the proof's earnings streams, not a per-course list. There is no per-stream API, so the real
-          total is split across the streams for display and the section is labelled Preview. */}
-      <ZSection title="Breakdown" action={undefined}>
-        <div className="rowf" style={{ marginTop: -6 }}><ZPreview /><small style={{ color: "var(--z-muted)" }}>Stream split isn't connected yet</small></div>
-        <ZList>{(() => { const a = Math.round(total * 0.53), b2 = Math.round(total * 0.29), c = total - a - b2;
-          return [["Class Circle members", "Optional supporters", a, ZI.users], ["Live classes", "Tips during live doubts", b2, ZI.camera], ["Custom workshops", "1 school workshop, Kazipet", c, ZI.doc]]
-            .map(([t, s, amt, ic]) => <ZRow key={t} icon={ic} title={t} sub={s} right={<b style={{ fontSize: 16 }}>{rupee(amt)}</b>} />); })()}</ZList>
+      <div className="zk-teal" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6, padding: 18, borderRadius: 20 }}><small style={{ fontSize: 14, letterSpacing: 0 }}>Earned from your courses</small><b style={{ fontSize: 36, flex: "none" }}>{rupee(total)}</b><span>{total ? "Paid by learners through HPay course payments, across all your courses." : "Nothing paid yet — this grows as learners pay for your courses."}</span></div>
+      {/* A6: honest breakdown — one row per real course with its lifetime HPay course payments (no stream split exists in the API). */}
+      <ZSection title="Breakdown">
+        {items.length ? <ZList>{items.map((c) => <ZRow key={c.public_key} icon={ZI.book} title={c.title} sub={`${c.learners ?? 0} learner${c.learners === 1 ? "" : "s"}${c.status === "published" ? "" : " · draft"}`} right={<b style={{ fontSize: 16 }}>{rupee(c.earned)}</b>} onClick={() => go("T02", { course: c.public_key })} />)}</ZList> : <EmptyCard title="No courses yet">Earnings appear here once learners pay for your courses.</EmptyCard>}
       </ZSection>
       <ZBtn onClick={() => say("Preview — payout statements aren't connected yet")}>View payout statement</ZBtn>
       <div className="rowf"><ZPill>Preview</ZPill><small style={{ color: "var(--z-muted)" }}>Subscriptions &amp; payout statement — preview</small></div>

@@ -10,7 +10,7 @@ const path = require('node:path');
 const V = require('../nfc-profile-destination.cjs');
 
 const SRC = path.join(__dirname, '..', 'nfc-profile-destination.cjs');
-const O = { allowedOrigin: 'https://howdi.example' };
+const O = 'https://howdi.example'; // primitive string configuration (an options object is rejected)
 const ok = (input, handle, opts = O) => { const r = V.validateProfileDestination(input, opts); assert.deepEqual({ ...r }, { ok: true, handle, path: `/@${handle}`, url: `https://howdi.example/@${handle}` }, String(input)); };
 const bad = (input, code, opts = O) => { const r = V.validateProfileDestination(input, opts); assert.equal(r.ok, false, `accepted: ${JSON.stringify(input)}`); if (code) assert.equal(r.code, code, JSON.stringify(input)); };
 
@@ -31,8 +31,8 @@ for (const [name, i] of Object.entries({
   'unicode dot after port': 'https://howdi.example:443．/@alice', 'fullwidth at': 'https://howdi.example＠evil.com/@alice' })) add(i, 'AUTHORITY_NON_ASCII');
 // 4 punycode / IDNA (ASCII only: byte-equal to the configured host, never decoded)
 add('https://xn--howdi-example.test/@alice', 'ORIGIN_MISMATCH'); add('https://xn--n3h.example/@alice', 'ORIGIN_MISMATCH'); add('https://XN--HOWDI.EXAMPLE/@alice', 'ORIGIN_MISMATCH'); add('https://howdi.xn--example/@alice', 'ORIGIN_MISMATCH');
-add('https://xn--mnchen-3ya.example/@alice', 'alice', { allowedOrigin: 'https://xn--mnchen-3ya.example' }); // punycode configured -> only that exact ASCII form
-add('https://münchen.example/@alice', 'AUTHORITY_NON_ASCII', { allowedOrigin: 'https://xn--mnchen-3ya.example' }); // the Unicode form of the same name is not equal and is rejected raw
+add('https://xn--mnchen-3ya.example/@alice', 'alice', 'https://xn--mnchen-3ya.example'); // punycode configured -> only that exact ASCII form
+add('https://münchen.example/@alice', 'AUTHORITY_NON_ASCII', 'https://xn--mnchen-3ya.example'); // the Unicode form of the same name is not equal and is rejected raw
 add('https://xn--mnchen-3ya.example/@alice', 'ORIGIN_MISMATCH', O);
 // 5 lookalikes, suffix, prefix, subdomain
 for (const i of ['https://howdi.example.evil.com/@alice', 'https://evil-howdi.example/@alice', 'https://howdi.example-evil.com/@alice', 'https://howdi-example.com/@alice', 'https://how-di.example/@alice', 'https://howdii.example/@alice', 'https://howdl.example/@alice',
@@ -69,10 +69,11 @@ add('/@' + 'a'.repeat(2100), 'INPUT'); add('https://howdi.example/@' + 'a'.repea
 for (const o of [undefined, null, '', 'howdi.example', 'http://howdi.example', 'http://localhost:5173', 'https://localhost', 'https://localhost:5173', 'https://howdi.example:8443', 'https://howdi.example:80', 'https://user@howdi.example', 'https://user:pw@howdi.example', 'https://howdi.example/path',
   'https://howdi.example//', 'https://howdi.example/?x=1', 'https://howdi.example#x', 'https://howdi．example', 'https://ｈowdi.example', 'https://howdi.example\\', 'https://howdi.example ', ' https://howdi.example', 'https://howdi.example\n', 'https://*.howdi.example', 'https://.howdi.example', 'https://howdi.example.',
   'https://127.0.0.1', 'https://[::1]', '//howdi.example', 'https://', 'https://howdi', 'https://howdi.example/@alice', 'HTTP://howdi.example', 'https://howdi.example,https://evil.com', 'https://howdi.example https://evil.com', 'https://howdi.example%2e', 42, {}, [], ['https://howdi.example'], true])
-  add('/@alice', 'ORIGIN_CONFIG', { allowedOrigin: o });
-T.push(['/@alice', undefined, 'ORIGIN_CONFIG']); T.push(['/@alice', { get allowedOrigin() { throw new Error('boom'); } }, 'INPUT']); T.push(['/@alice', new Proxy({}, { getOwnPropertyDescriptor() { throw new Error('trap'); }, has() { throw new Error('trap'); } }), 'INPUT']); add('/@alice', 'ORIGIN_CONFIG', null); add('/@alice', 'ORIGIN_CONFIG', {}); add('/@alice', 'ORIGIN_CONFIG', 'https://howdi.example'); add('/@alice', 'ORIGIN_CONFIG', Object.create({ allowedOrigin: 'https://howdi.example' }));
-add('https://howdi.example/@alice', 'ORIGIN_CONFIG', { allowedOrigin: 'https://howdi.example/@alice' });
-for (const o of ['https://howdi.example', 'https://howdi.example/', 'https://howdi.example:443', 'https://howdi.example:443/', 'HTTPS://HOWDI.EXAMPLE', 'https://Howdi.Example']) { add('/@alice', 'alice', { allowedOrigin: o }); add('https://howdi.example:443/@alice', 'alice', { allowedOrigin: o }); add('https://howdi.example/@alice', 'alice', { allowedOrigin: o }); }
+  T.push(['/@alice', o, 'ORIGIN_CONFIG']);
+// the former options-object form and every object-shaped configuration are rejected without being inspected
+for (const o of [undefined, null, {}, { allowedOrigin: 'https://howdi.example' }, Object.create({ allowedOrigin: 'https://howdi.example' }), { get allowedOrigin() { throw new Error('boom'); } }, new Proxy({}, { getOwnPropertyDescriptor() { throw new Error('trap'); }, has() { throw new Error('trap'); }, get() { throw new Error('trap'); } }), new String('https://howdi.example'), ['https://howdi.example'], { toString: () => 'https://howdi.example' }, Object.create(null)]) T.push(['/@alice', o, 'ORIGIN_CONFIG']);
+add('https://howdi.example/@alice', 'ORIGIN_CONFIG', 'https://howdi.example/@alice');
+for (const o of ['https://howdi.example', 'https://howdi.example/', 'https://howdi.example:443', 'https://howdi.example:443/', 'HTTPS://HOWDI.EXAMPLE', 'https://Howdi.Example']) { add('/@alice', 'alice', o); add('https://howdi.example:443/@alice', 'alice', o); add('https://howdi.example/@alice', 'alice', o); }
 
 function expectRow(m, [input, opts, expected]) {
   let r; try { r = m.validateProfileDestination(input, opts); } catch (e) { return `threw ${e && e.message}`; }
@@ -81,7 +82,7 @@ function expectRow(m, [input, opts, expected]) {
   return r.ok === false && r.code === expected ? null : `expected ${expected}, got ${JSON.stringify(r)}`;
 }
 // the one place the xn-- test above needs a different canonical host in its URL
-const originOf = (o) => { try { const d = o && typeof o === 'object' ? Object.getOwnPropertyDescriptor(o, 'allowedOrigin') : undefined; return d && typeof d.value === 'string' ? d.value : undefined; } catch { return undefined; } };
+const originOf = (o) => (typeof o === 'string' ? o : undefined);
 const rowOk = (m, row) => { const [input, opts, expected] = row; const orig = originOf(opts); if (orig !== undefined && orig.includes('xn--') && expected === 'alice') { const r = m.validateProfileDestination(input, opts); return r.ok === true && r.handle === 'alice' && r.url === 'https://xn--mnchen-3ya.example/@alice' ? null : `punycode mismatch ${JSON.stringify(r)}`; } if (orig !== undefined && expected === 'alice' && orig.toLowerCase().includes('howdi.example')) { const r = m.validateProfileDestination(input, opts); return r.ok === true && r.handle === 'alice' && r.path === '/@alice' && r.url === 'https://howdi.example/@alice' ? null : `mismatch ${JSON.stringify(r)}`; } return expectRow(m, row); };
 const failures = (m) => T.map((row, i) => [i, rowOk(m, row)]).filter(([, r]) => r !== null).map(([i, r]) => `#${i} ${JSON.stringify(String(T[i][0])).slice(0, 80)}: ${r}`);
 
@@ -108,19 +109,19 @@ test('2 any non-ASCII byte in the authority is rejected before parsing, wherever
 });
 
 test('3/4 configured origin must itself be strict ASCII https (non-ASCII, punycode forms, port, path, credentials)', () => {
-  for (const o of ['https://howdi．example', 'https://howdi.exämple', 'https://hоwdi.example']) { assert.equal(V.validateAllowedOrigin(o).ok, false, o); bad('/@alice', 'ORIGIN_CONFIG', { allowedOrigin: o }); bad(`${o}/@alice`, 'ORIGIN_CONFIG', { allowedOrigin: o }); }
+  for (const o of ['https://howdi．example', 'https://howdi.exämple', 'https://hоwdi.example']) { assert.equal(V.validateAllowedOrigin(o).ok, false, o); bad('/@alice', 'ORIGIN_CONFIG', o); bad(`${o}/@alice`, 'ORIGIN_CONFIG', o); }
   assert.deepEqual({ ...V.validateAllowedOrigin('HTTPS://Howdi.Example:443/') }, { ok: true, host: 'howdi.example', origin: 'https://howdi.example' });
   assert.equal(V.validateAllowedOrigin('https://xn--mnchen-3ya.example').ok, true);
   assert.equal(Object.isFrozen(V.validateAllowedOrigin('https://howdi.example')), true);
   // no implicit origin: no options, wrong shape, inherited option, getter that throws
-  for (const o of [undefined, null, {}, 'https://howdi.example', Object.create({ allowedOrigin: 'https://howdi.example' }), { get allowedOrigin() { throw new Error('boom'); } }]) { const r = V.validateProfileDestination('/@alice', o); assert.equal(r.ok, false); }
+  for (const o of [undefined, null, {}, Object.create({ allowedOrigin: 'https://howdi.example' }), { get allowedOrigin() { throw new Error('boom'); } }, { allowedOrigin: 'https://howdi.example' }]) { const r = V.validateProfileDestination('/@alice', o); assert.equal(r.ok, false); }
 });
 
 test('canonical output is a frozen { handle, path, url } built from the validated origin, never from the input', () => {
   const r = V.validateProfileDestination('HTTPS://HOWDI.EXAMPLE:443/@Alice.Maker_1', O);
   assert.deepEqual({ ...r }, { ok: true, handle: 'alice.maker_1', path: '/@alice.maker_1', url: 'https://howdi.example/@alice.maker_1' });
   assert.equal(Object.isFrozen(r), true); assert.equal(Object.isFrozen(V.validateProfileDestination('x', O)), true); assert.equal(Object.isFrozen(V.COMMON_RESERVED_HANDLES), true);
-  assert.equal(V.validateProfileDestination('/@alice', { allowedOrigin: 'https://Howdi.Example:443/' }).url, 'https://howdi.example/@alice');
+  assert.equal(V.validateProfileDestination('/@alice', 'https://Howdi.Example:443/').url, 'https://howdi.example/@alice');
 });
 
 test('D3: only handles every registration path already refuses are reserved; Vibe-only names stay valid', () => {
@@ -149,7 +150,7 @@ test('security boundary: results carry no identity, session, token, follow or co
 });
 
 test('purity: never throws, no mutation, no I/O in source, no cross-call state, linear time', () => {
-  const opts = { allowedOrigin: 'https://howdi.example' }; const snap = JSON.stringify(opts);
+  const opts = 'https://howdi.example'; const snap = JSON.stringify(opts);
   const weird = [Symbol('s'), 1n, () => 1, new Proxy({}, { get() { throw new Error('trap'); } }), { toString() { throw new Error('x'); } }, Object.create(null), NaN, -0, new Date(0), /x/, new Uint8Array(3)];
   for (const w of weird) { assert.doesNotThrow(() => V.validateProfileDestination(w, opts)); assert.doesNotThrow(() => V.validateProfileDestination('/@alice', w)); assert.doesNotThrow(() => V.validateAllowedOrigin(w)); }
   const a = V.validateProfileDestination('/@alice', opts), b = V.validateProfileDestination('/@alice', opts);
@@ -160,6 +161,49 @@ test('purity: never throws, no mutation, no I/O in source, no cross-call state, 
   const t0 = process.hrtime.bigint();
   for (const s of ['/@' + 'a.'.repeat(1000), 'https://' + 'a'.repeat(2000), 'https://' + 'a.'.repeat(1000) + 'b/@x', '/@' + '%'.repeat(2000), 'https://howdi.example/' + '@'.repeat(2000)]) V.validateProfileDestination(s, opts);
   assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 1000, 'no pathological backtracking');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// Phase 2C medium correction: caller-controlled code must never run during configuration or input evaluation.
+function sideEffectLog(m) {
+  const log = [];
+  const trap = (name) => () => { log.push(name); return undefined; };
+  const handler = new Proxy({}, { get: (_, name) => (...a) => { log.push(`trap:${String(name)}`); return Reflect[name] ? Reflect[name](...a) : undefined; } });
+  const shapes = {
+    getter: { get allowedOrigin() { log.push('getter'); return 'https://howdi.example'; } },
+    throwingGetter: { get allowedOrigin() { log.push('throwing-getter'); throw new Error('boom'); } },
+    proxy: new Proxy({ allowedOrigin: 'https://howdi.example' }, handler),
+    emptyProxy: new Proxy({}, handler),
+    toStringObj: { toString() { log.push('toString'); return 'https://howdi.example'; }, valueOf() { log.push('valueOf'); return 'https://howdi.example'; } },
+    toPrimitive: { [Symbol.toPrimitive]() { log.push('toPrimitive'); return 'https://howdi.example'; } },
+    boxed: Object.assign(new String('https://howdi.example'), { toString() { log.push('boxed-toString'); return 'https://howdi.example'; } }),
+    array: new Proxy(['https://howdi.example'], handler),
+  };
+  const out = {};
+  for (const [name, shape] of Object.entries(shapes)) {
+    log.length = 0; let r;
+    try { r = m.validateProfileDestination('/@alice', shape); } catch (e) { r = { threw: e.message }; }
+    try { m.validateAllowedOrigin(shape); } catch (e) { r = { threw: e.message }; }
+    // the same objects as the first argument
+    try { m.validateProfileDestination(shape, 'https://howdi.example'); } catch (e) { r = { threw: e.message }; }
+    out[name] = { ran: [...log], result: r };
+  }
+  return out;
+}
+const sideEffects = (m) => Object.entries(sideEffectLog(m)).filter(([, v]) => v.ran.length > 0 || v.result === undefined || v.result.ok !== false).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+test('medium correction: no getter, Proxy trap, toString/valueOf/toPrimitive runs, and no object-shaped configuration authorises anything', () => {
+  assert.deepEqual(sideEffects(V), []);
+  for (const [k, v] of Object.entries(sideEffectLog(V))) { assert.deepEqual(v.ran, [], k); assert.equal(v.result.ok, false, k); assert.equal(v.result.code, 'ORIGIN_CONFIG', k); }
+  // the former API shape is a deliberate, documented contract change: an options object is not a configuration
+  assert.deepEqual({ ...V.validateProfileDestination('/@alice', { allowedOrigin: 'https://howdi.example' }) }, { ok: false, code: 'ORIGIN_CONFIG' });
+  assert.equal(V.validateProfileDestination('/@alice', 'https://howdi.example').ok, true);
+  // object input is rejected without being touched
+  const log = []; const evil = { toString() { log.push('x'); return '/@alice'; } };
+  assert.equal(V.validateProfileDestination(evil, 'https://howdi.example').code, 'INPUT'); assert.deepEqual(log, []);
+});
+test('medium correction: the module source never reads a property of, or coerces, a caller-supplied configuration', () => {
+  const code = fs.readFileSync(SRC, 'utf8').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  assert.doesNotMatch(code, /Object\.hasOwn|getOwnPropertyDescriptor|hasOwnProperty|\bown\(|options\b|Reflect\.|new Proxy/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -176,13 +220,16 @@ const REPL = {
 const LAYER = {
   'authority-ascii': ['authority-ascii', 'authority-shape'], 'authority-shape': ['authority-shape', 'host-labels', 'host-numeric'], 'host-numeric': ['host-numeric'], credentials: ['credentials', 'authority-shape'],
   'path-chars': ['path-chars', 'path-shape'], query: ['query', 'path-shape'], fragment: ['fragment', 'path-shape'], encoding: ['encoding', 'path-shape'], 'handle-alnum': ['handle-alnum', 'handle-digits'], 'handle-digits': ['handle-digits'],
-  'origin-chars': ['origin-chars', 'authority-shape'], 'origin-tail': ['origin-tail'], 'authority-parse': ['authority-parse'],
+  'origin-chars': ['origin-chars', 'authority-shape'], 'origin-primitive': ['origin-primitive', 'origin-chars'], 'origin-tail': ['origin-tail'], 'authority-parse': ['authority-parse'],
 };
 test('mutation: every marked guard is present exactly once', () => { for (const n of new Set(markers)) assert.equal(markers.filter((x) => x === n).length, 1, n); assert.ok(markers.length >= 22, `${markers.length} guards`); assert.deepEqual(failures(V), []); });
 for (const name of [...new Set(markers)]) {
   test(`mutation: removing guard '${name}' is detected`, () => {
     const m = loadMutant(mutate(LAYER[name] || [name], REPL), `m-${name}`);
-    const bad2 = failures(m);
+    const bad2 = [...failures(m), ...sideEffects(m)];
+    if (name === 'backstop') { // defence in depth: every input is typeof-gated and no operation can throw, so this catch is unreachable. Prove equivalence rather than pretend it is covered.
+      assert.deepEqual(bad2, [], 'backstop became reachable: add a vector that exercises it'); return;
+    }
     assert.ok(bad2.length > 0, `removing ${name}${LAYER[name] ? ' (with its layer)' : ''} went undetected`);
   });
 }

@@ -7,6 +7,9 @@
 //
 // Design rule (the Unicode-normalisation finding): every decision is taken on the RAW string, before any URL parser. The WHATWG URL parser
 // folds fullwidth/ideographic dots, fullwidth letters and IDNA forms into ASCII, so it is never used as an authorisation source.
+// Configuration boundary (Phase 2C medium correction): validateProfileDestination(input, allowedOrigin) takes the origin as a PRIMITIVE STRING.
+// Any non-string second argument (object, Proxy, getter bag, array, boxed String) is rejected by `typeof` alone: no property is read, no trap or getter
+// runs, nothing is coerced. A caller that holds an options object must read the string itself in trusted code (see the README adapter).
 // Guard lines carry a `// G:<name>` marker so the test suite can remove each one and prove it matters.
 
 const MAX_INPUT = 2048;
@@ -17,7 +20,6 @@ const HANDLE_RE = /^[a-z0-9._]{3,30}$/; // existing public-username grammar (con
 const COMMON_RESERVED_HANDLES = Object.freeze(['admin', 'help', 'hpay', 'howdi', 'official', 'payments', 'root', 'security', 'support', 'system']);
 
 const fail = (code) => Object.freeze({ ok: false, code });
-const own = (o, k) => (o !== null && typeof o === 'object' && Object.hasOwn(o, k) ? o[k] : undefined);
 const LABEL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 
 // Splits "https://authority/rest" on the raw text. No parser, no decoding. Returns null when the scheme is not https.
@@ -47,7 +49,7 @@ function parseAuthority(authority) {
 // allowedOrigin must be exactly https://<ascii-host>[:443][/]. Mandatory: there is no default and no localhost fallback.
 function validateAllowedOrigin(origin) {
   try {
-    if (typeof origin !== 'string' || origin.length === 0 || origin.length > 300) return fail('ORIGIN_CONFIG');
+    if (typeof origin !== 'string' || origin.length === 0 || origin.length > 300) return fail('ORIGIN_CONFIG'); // G:origin-primitive
     if (/[^\x21-\x7e]/.test(origin)) return fail('ORIGIN_CONFIG'); // G:origin-chars
     const parts = splitAbsolute(origin);
     if (parts === null) return fail('ORIGIN_CONFIG');
@@ -58,9 +60,9 @@ function validateAllowedOrigin(origin) {
   } catch { return fail('ORIGIN_CONFIG'); }
 }
 
-function validateProfileDestination(input, options) {
+function validateProfileDestination(input, allowedOrigin) {
   try {
-    const cfg = validateAllowedOrigin(own(options, 'allowedOrigin'));
+    const cfg = validateAllowedOrigin(allowedOrigin); // primitive string only: no property access, no coercion
     if (cfg.ok !== true) return fail('ORIGIN_CONFIG'); // G:origin-required
     if (typeof input !== 'string' || input.length === 0) return fail('INPUT');
     if (input.length > MAX_INPUT) return fail('INPUT'); // G:length

@@ -34,7 +34,7 @@ const PROBES = {
   owner: (m) => !m.evaluate(facts(), { action: "delete", layer: "personal", memory: personal({ ownerRef: "USR-OTHER" }) }).allowed,
   persona: (m) => !m.evaluate(facts({ persona: "vendor" }), { action: "use", layer: "personal", memory: personal() }).allowed,
   "scope-tenant-present": (m) => !m.evaluate(facts({ tenantRef: undefined, membership: { active: true, permissions: ["spark.memory.use", "spark.memory.manage"] } }), raw({ action: "list", layer: "organisation", scope: {} })).allowed,
-  tenant: (m) => !m.evaluate(facts({ tenantRef: "ORG-BBBBBB", membership: { tenantRef: "ORG-BBBBBB", active: true, permissions: ["spark.memory.use"] } }), { action: "use", layer: "organisation", memory: orgMem() }).allowed,
+  tenant: (m) => !m.evaluate(facts({ tenantRef: "ORG-BBBBBB", consent: { organisation: GR("organisation", "ORG-BBBBBB") }, membership: { tenantRef: "ORG-BBBBBB", active: true, permissions: ["spark.memory.use"] } }), { action: "use", layer: "organisation", memory: orgMem() }).allowed,
   membership: (m) => !m.evaluate(facts({ membership: { tenantRef: TENANT, active: false, permissions: ["spark.memory.use", "spark.memory.manage"] } }), { action: "use", layer: "organisation", memory: orgMem() }).allowed,
   permission: (m) => !m.evaluate(facts({ membership: { tenantRef: TENANT, active: true, permissions: [] } }), { action: "use", layer: "organisation", memory: orgMem() }).allowed,
   "org-policy": (m) => !m.evaluate(facts({ orgPolicy: { enabled: false } }), { action: "use", layer: "organisation", memory: orgMem() }).allowed,
@@ -294,7 +294,55 @@ test("2B-5 every memory write needs versioned, scope-specific consent issued by 
   assert.equal(r.ok, false); assert.equal(r.error, "CONSENT_OUTDATED");
   const a = REAL.step(REAL.createModel(), { type: "USER_PROPOSED", id: "M1", eventId: "e1", layer: "personal", scope: { persona: "customer" }, explicit: true, source: "user_typed" }, facts());
   assert.deepEqual([...REAL.reconcile(a.model, facts({ consentVersion: { personal: "v4" } })).cancelled], ["M1"], "a consent version bump cancels a pending proposal");
-  assert.equal(REAL.evaluate(facts({ consent: { personal: "granted" } }), { action: "use", layer: "personal", memory: personal() }).allowed, true, "use keeps working with plain granted consent; only writes need the versioned record");
+});
+
+test("2C reads, use, retrieval and prompt rendering need the same current, versioned, scope-specific consent", () => {
+  const use = (layer = "personal") => ({ action: "use", layer, memory: layer === "organisation" ? orgMem() : layer === "learning" ? learnMem() : personal() });
+  assert.equal(REAL.evaluate(facts(), use()).allowed, true, "baseline");
+  const bad = {
+    "legacy plain granted": { consent: { personal: "granted" } }, "granted: true": { consent: { personal: true } }, "no version": { consent: { personal: { status: "granted", scope: "customer" } } },
+    "stale version": { consent: { personal: GR("personal", "customer", "v2") } }, "newer than server": { consent: { personal: GR("personal", "customer", "v4") } },
+    "scope = other persona": { consent: { personal: GR("personal", "vendor") } }, "scope missing": { consent: { personal: { status: "granted", version: "v3" } } },
+    "scope wildcard": { consent: { personal: GR("personal", "*") } }, "server version unknown": { consentVersion: undefined }, "server version for another layer": { consentVersion: { learning: "v3" } },
+    "status pending": { consent: { personal: { status: "pending", version: "v3", scope: "customer" } } }, "withdrawn": { consent: { personal: { status: "withdrawn", version: "v3", scope: "customer" } } },
+    "withdrawn plain": { consent: { personal: "withdrawn" } },
+  };
+  for (const [name, o] of Object.entries(bad)) {
+    const f = facts(o);
+    assert.equal(REAL.evaluate(f, use()).allowed, false, `use: ${name}`);
+    assert.equal(REAL.renderMemoryBlock(f, [{ memory: personal(), text: "x" }]).text, "", `prompt: ${name}`);
+    assert.equal(REAL.renderMemoryBlock(f, [{ memory: personal(), text: "x" }]).used, 0, name);
+  }
+  assert.equal(code(REAL, facts(bad["stale version"]), use()), "CONSENT_OUTDATED"); assert.equal(code(REAL, facts(bad["legacy plain granted"]), use()), "CONSENT_OUTDATED"); assert.equal(code(REAL, facts(bad.withdrawn), use()), "CONSENT_WITHDRAWN");
+  // learning and organisation layers
+  assert.equal(REAL.evaluate(facts({ consent: { learning: "granted" } }), use("learning")).allowed, false);
+  assert.equal(REAL.evaluate(facts({ consent: { organisation: "granted" } }), use("organisation")).allowed, false);
+  assert.equal(REAL.evaluate(facts({ consent: { organisation: GR("organisation", "ORG-BBBBBB") } }), use("organisation")).allowed, false, "consent for another tenant");
+  assert.equal(REAL.evaluate(facts({ consent: { organisation: GR("organisation", TENANT, "v1") } }), use("organisation")).allowed, false);
+  // a consent record for one layer never satisfies another layer
+  assert.equal(REAL.evaluate(facts({ consent: { personal: GR("personal", "customer") } }), use("learning")).allowed, false);
+  // sharing grants do not replace consent: the current persona needs its own current consent
+  const g = { memoryRef: "MEM-1", persona: "vendor", ownerRef: "USR-OWNER", active: true, serverAuthorized: true };
+  const sh = { action: "use", layer: "personal", memory: personal({ id: "MEM-1" }) };
+  assert.equal(REAL.evaluate(facts({ persona: "vendor", sharingGrants: [g] }), sh).allowed, false, "consent still scoped to the customer persona");
+  assert.equal(REAL.evaluate(facts({ persona: "vendor", sharingGrants: [g], consent: { personal: "granted" } }), sh).allowed, false, "legacy consent");
+  assert.equal(REAL.evaluate(facts({ persona: "vendor", sharingGrants: [g], consent: { personal: GR("personal", "vendor", "v2") } }), sh).allowed, false, "stale");
+  assert.equal(REAL.evaluate(facts({ persona: "vendor", sharingGrants: [g], consent: { personal: GR("personal", "vendor") } }), sh).allowed, true);
+  // minors and organisation policy still apply with perfect consent
+  assert.equal(REAL.evaluate(facts({ age: { status: "minor" } }), use()).allowed, false);
+  assert.equal(REAL.evaluate(facts({ orgPolicy: { enabled: false } }), use("organisation")).allowed, false);
+  // a version bump or withdrawal stops retrieval of everything at once; the owner can still inspect and remove
+  const bumped = facts({ consentVersion: { personal: "v4", learning: "v3", organisation: "v3" } });
+  assert.equal(REAL.renderMemoryBlock(bumped, [{ memory: personal(), text: "a" }, { memory: personal(), text: "b" }]).used, 0);
+  assert.equal(REAL.renderMemoryBlock(facts(), [{ memory: personal(), text: "a" }, { memory: learnMem(), text: "l" }]).used, 2);
+  for (const f of [bumped, facts(bad.withdrawn), facts(bad["scope = other persona"]), facts(bad["legacy plain granted"]), facts({ memoryEnabled: false })]) {
+    assert.equal(REAL.evaluate(f, { action: "list", layer: "personal", scope: { persona: "customer" } }).allowed, true);
+    assert.equal(REAL.evaluate(f, { action: "delete", layer: "personal", memory: personal() }).allowed, true);
+    assert.equal(REAL.evaluate(f, { action: "clear", layer: "personal", scope: { persona: "customer" } }).allowed, true);
+    assert.equal(REAL.evaluate(f, { action: "delete", layer: "personal", memory: personal({ ownerRef: "USR-OTHER" }) }).allowed, false, "only the owner");
+    assert.equal(REAL.evaluate({ ...f, authenticated: false }, { action: "list", layer: "personal", scope: { persona: "customer" } }).allowed, false);
+  }
+  assert.equal(REAL.evaluate(facts({ consent: { organisation: "withdrawn" } }), { action: "clear", layer: "organisation", scope: { tenantRef: TENANT } }).allowed, true);
 });
 
 test("2B-4 withdrawing consent stops use and writes but inspect and delete keep working", () => {
@@ -399,9 +447,10 @@ const vf = (o = {}) => facts({ persona: "vendor", consent: { personal: GR("perso
 const MORE_PROBES = {
   "share-grant": (m) => !m.evaluate(vf(), { ...vendorUse, memory: personal({ id: "MEM-1", sharedWithPersonas: ["vendor"] }) }).allowed && !m.evaluate(vf({ sharingGrants: [{ ...grantRow, active: false }] }), vendorUse).allowed && !m.evaluate(vf({ sharingGrants: [{ ...grantRow, serverAuthorized: false }] }), vendorUse).allowed && !m.evaluate(vf({ sharingGrants: [{ ...grantRow, memoryRef: "MEM-2" }] }), vendorUse).allowed && m.evaluate(vf({ sharingGrants: [grantRow] }), vendorUse).allowed,
   "scope-keys": (m) => !m.evaluate(facts(), raw({ scope: { persona: "customer", all: true } })).allowed && !m.evaluate(facts({ persona: "*" }), raw({ scope: { persona: "*" } })).allowed,
-  "consent-object": (m) => !m.evaluate(facts({ consent: { personal: "granted" } }), raw()).allowed,
-  "consent-version": (m) => !m.evaluate(facts({ consent: { personal: GR("personal", "customer", "v2") } }), raw()).allowed && !m.evaluate(facts({ consentVersion: undefined }), raw()).allowed,
-  "consent-scope": (m) => !m.evaluate(facts({ consent: { personal: GR("personal", "vendor") } }), raw()).allowed && !m.evaluate(facts({ consent: { organisation: GR("organisation", "ORG-BBBBBB") } }), raw({ layer: "organisation", scope: { tenantRef: TENANT } })).allowed,
+  "consent-object": (m) => !m.evaluate(facts({ consent: { personal: "granted" } }), raw()).allowed && !m.evaluate(facts({ consent: { personal: "granted" } }), { action: "use", layer: "personal", memory: personal() }).allowed,
+  "consent-version": (m) => !m.evaluate(facts({ consent: { personal: GR("personal", "customer", "v2") } }), { action: "use", layer: "personal", memory: personal() }).allowed && !m.evaluate(facts({ consent: { personal: GR("personal", "customer", "v2") } }), raw()).allowed && !m.evaluate(facts({ consentVersion: undefined }), raw()).allowed,
+  "consent-scope": (m) => !m.evaluate(facts({ consent: { personal: GR("personal", "vendor") } }), { action: "use", layer: "personal", memory: personal() }).allowed && !m.evaluate(facts({ consent: { personal: GR("personal", "vendor") } }), raw()).allowed && !m.evaluate(facts({ consent: { organisation: GR("organisation", "ORG-BBBBBB") } }), raw({ layer: "organisation", scope: { tenantRef: TENANT } })).allowed,
+  "read-consent": (m) => !m.evaluate(facts({ consent: { personal: "granted" } }), { action: "use", layer: "personal", memory: personal() }).allowed && m.renderMemoryBlock(facts({ consentVersion: { personal: "v9" } }), [{ memory: personal(), text: "x" }]).used === 0,
 };
 Object.assign(PROBES, MORE_PROBES);
 test("2B probes pass on the real module", () => { for (const [n, fn] of Object.entries(MORE_PROBES)) assert.equal(fn(REAL), true, n); });
@@ -422,7 +471,7 @@ test("mutation: the unmodified source has all guards marked and no probe fails",
 });
 for (const name of Object.keys(PROBES)) {
   test(`mutation: removing guard '${name}' is detected`, async () => {
-    const m = await load(mutate(MASKED_BY[name] || [name], name === "block-filter" ? { "block-filter": "    const ok = true;" } : {}), `m-${name}`);
+    const m = await load(mutate(MASKED_BY[name] || [name], name === "block-filter" ? { "block-filter": "    const ok = true;" } : name === "read-consent" ? { "read-consent": 'const WRITES = ["propose", "confirm", "edit"]; // Phase 2B behaviour' } : {}), `m-${name}`);
     const bad = failing(m); assert.ok(bad.length > 0, `removing ${name} went undetected`);
   });
 }

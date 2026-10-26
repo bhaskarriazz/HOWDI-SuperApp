@@ -14,7 +14,7 @@ export const PROVIDER_MEMORY_ENABLED = false;           // permanently off in th
 export const USER_SOURCES = Object.freeze(["user_typed", "user_tapped_remember"]); // the only explicit user actions that may propose a memory
 export const PERMISSION = Object.freeze({ USE: "spark.memory.use", MANAGE: "spark.memory.manage" });
 const SCOPE_KEYS = ["persona", "tenantRef"];             // the only scope fields this policy understands
-const WRITES = ["propose", "confirm", "edit"];          // actions that create or change memory content: need versioned, scope-specific consent
+const WRITES = WRITE_USE;                                 // Phase 2C: use, retrieval and prompt rendering need the same current, versioned, scope-specific consent as writes // G:read-consent
 const cstatus = (c) => (typeof c === "string" ? c : isObj(c) ? c.status : undefined);
 export const LIMITS = Object.freeze({ MEMORY_CHARS: 500, BLOCK_ITEMS: 50 });
 

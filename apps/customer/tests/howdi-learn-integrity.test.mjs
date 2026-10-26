@@ -21,7 +21,8 @@ const LEARN_DIR = path.resolve(__dirname, "../src/v8/learn");
 const EXPECTED_FILES = [
   "V8Learn.jsx", "LearnDiscovery.jsx", "CourseDetail.jsx", "LessonPlayer.jsx",
   "StudentDashboard.jsx", "TeacherWorkspace.jsx", "SchoolPortal.jsx",
-  "RoleApply.jsx", "eduAssign.js", "learnApi.js", "learn.css",
+  "RoleApply.jsx", "LessonDownload.jsx", "CourseComplete.jsx", "LiveClassRoom.jsx",
+  "eduAssign.js", "learnApi.js", "learn.css",
 ];
 
 // ---------------------------------------------------------------------------
@@ -221,4 +222,57 @@ test("accessibility: interactive elements include ARIA roles", () => {
 
   const v8Learn = fs.readFileSync(path.join(LEARN_DIR, "V8Learn.jsx"), "utf8");
   assert.match(v8Learn, /aria-label=/, "V8Learn must have aria-label");
+});
+
+// ---------------------------------------------------------------------------
+// 9. Batch G1 — Learn Completion: R11, R12, L09
+// ---------------------------------------------------------------------------
+test("Batch G1: R11, R12, and L09 screens exist with required Zen V2 frames", () => {
+  const lessonDownload = fs.readFileSync(path.join(LEARN_DIR, "LessonDownload.jsx"), "utf8");
+  assert.match(lessonDownload, /R11/, "Must reference R11 frame");
+  assert.match(lessonDownload, /Offline Companion|Printable Guide|Printable worksheet/i, "Must provide printable worksheet");
+  assert.match(lessonDownload, /materials checklist/i, "Must provide materials checklist");
+  assert.match(lessonDownload, /Grandma's Offline Wisdom|stitch chart/i, "Must include Grandma offline tips");
+
+  const courseComplete = fs.readFileSync(path.join(LEARN_DIR, "CourseComplete.jsx"), "utf8");
+  assert.match(courseComplete, /R12/, "Must reference R12 frame");
+  assert.match(courseComplete, /Living Skill Certificate Issued|Living Proof Verified/i, "Must show verified certificate proof");
+  assert.match(courseComplete, /I Can Do This|milestone/i, "Must include milestone checklist");
+  assert.match(courseComplete, /Opportunity Bridge|Sell on HOWDI Shop|Pick up Client Work on Works/i, "Must bridge to Shop and Works");
+
+  const liveClassRoom = fs.readFileSync(path.join(LEARN_DIR, "LiveClassRoom.jsx"), "utf8");
+  assert.match(liveClassRoom, /L09/, "Must reference L09 frame");
+  assert.match(liveClassRoom, /Pre-Class Readiness Check/i, "Must feature 3-step readiness check");
+  assert.match(liveClassRoom, /Materials on Hand|Microphone & Audio|Camera Angle/i, "Must check mic, cam, materials");
+  assert.match(liveClassRoom, /Live Doubts &(?:amp;)? Chat|Ask the teacher a question/i, "Must feature live doubts chat");
+});
+
+// ---------------------------------------------------------------------------
+// 10. Batch G2 — School OS Approved Frames: CA01-CA08 & CAD1
+// ---------------------------------------------------------------------------
+test("Batch G2: SchoolPortal includes approved CA01-CA08 and CAD1 views", () => {
+  const schoolPortal = fs.readFileSync(path.join(LEARN_DIR, "SchoolPortal.jsx"), "utf8");
+  assert.match(schoolPortal, /Campus Today.*CA01|CA01.*Campus Today/i, "CA01 Campus Today view present");
+  assert.match(schoolPortal, /Exam Notes.*CA02|CA02.*Exam Notes/i, "CA02 Exam Notes view present");
+  assert.match(schoolPortal, /Teaching Tools.*CA03|CA03.*Teaching Tools/i, "CA03 Teaching Tools view present");
+  assert.match(schoolPortal, /School Console.*CA04|CA04.*School Console/i, "CA04 Console view present");
+  assert.match(schoolPortal, /Admissions.*CA05|CA05.*Admissions/i, "CA05 Admissions view present");
+  assert.match(schoolPortal, /Fee Records.*CA06|CA06.*Fee Records/i, "CA06 Fee Records view present");
+  assert.match(schoolPortal, /Guardian.*CA07|CA07.*Guardian/i, "CA07 Guardian Portal view present");
+  assert.match(schoolPortal, /Student.*CA08|CA08.*Student/i, "CA08 Student View present");
+  assert.match(schoolPortal, /Desktop Console.*CAD1|CAD1.*Desktop Console/i, "CAD1 Desktop Console view present");
+  // Safety rule: Safe money notice in fee records
+  assert.match(schoolPortal, /Safe Money Notice|Records Only/i, "Safe money records-only notice must be prominent in fee views");
+});
+
+// ---------------------------------------------------------------------------
+// 11. Batch G3 — Organisation Onboarding Preparation: Pharmacy Spec
+// ---------------------------------------------------------------------------
+test("Batch G3: RoleApply includes Pharmacy onboarding specification with regulatory fields", () => {
+  const roleApply = fs.readFileSync(path.join(LEARN_DIR, "RoleApply.jsx"), "utf8");
+  assert.match(roleApply, /pharmacy:/, "Pharmacy role schema defined");
+  assert.match(roleApply, /Drug License number \(Form 20\/21\)/i, "Drug License Form 20/21 field present");
+  assert.match(roleApply, /Pharmacy Council registration number/i, "Pharmacist Council Reg field present");
+  assert.match(roleApply, /Cold-chain storage/i, "Cold chain storage compliance field present");
+  assert.match(roleApply, /Planned Specification|technical specification/i, "Explicit planned specification callout present");
 });

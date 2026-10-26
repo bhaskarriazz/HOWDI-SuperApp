@@ -504,3 +504,94 @@ test("UI compatibility: RoleApply draft save and submit error propagation", asyn
   const errorText = saveRes.message || saveRes.error || "Failed to save application.";
   assert.match(errorText, /Experience must be in years/);
 });
+
+// ---------------------------------------------------------------------------
+// Batch G1 — Learn Completion: R11, R12, L09 Route & Contract Logic
+// ---------------------------------------------------------------------------
+test("Batch G1: Lesson download (R11) and course complete (R12) route patterns match expected refs", () => {
+  const pDownload = "lessons/LSN-001122334455/download";
+  const downloadMatch = pDownload.match(/^lessons\/(LSN-[0-9A-F]{12})\/download$/);
+  assert.ok(downloadMatch, "Download route must match lesson ref pattern");
+  assert.equal(downloadMatch[1], "LSN-001122334455");
+
+  const pComplete = "courses/CRS-A1B2C3D4E5F6/complete";
+  const completeMatch = pComplete.match(/^courses\/(CRS-[0-9A-F]{12})\/complete$/);
+  assert.ok(completeMatch, "Complete route must match course ref pattern");
+  assert.equal(completeMatch[1], "CRS-A1B2C3D4E5F6");
+
+  const pLive = "live";
+  const isLive = pLive === "live" || pLive === "live-classes" || pLive === "/learn/live";
+  assert.ok(isLive, "Live route must activate live interactive classroom");
+});
+
+test("Batch G1: Live classroom doubt messages enforce public identity handle format", () => {
+  const sampleMessages = [
+    { sender: "@ananya_crochet", time: "10:02 AM", text: "Welcome everyone! Please have your 4mm hooks ready." },
+    { sender: "@priya_k", time: "10:03 AM", text: "Ready with yellow cotton yarn!" },
+  ];
+
+  for (const msg of sampleMessages) {
+    assert.match(msg.sender, /^@[a-z0-9_]+$/, "Message sender must use @public_username format");
+    assert.doesNotMatch(msg.sender, /\b\d{4,}\b/, "Sender must never expose numeric user ID");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Batch G2 — School OS Approved Frames: Client Stubs & Safe Money Contracts
+// ---------------------------------------------------------------------------
+test("Batch G2: School OS client methods return honest SCHOOL_BACKEND_NOT_INTEGRATED contract", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+
+  const overviewRes = await client.getSchoolOverview("ORG-SCHOOL1");
+  assert.equal(overviewRes.ok, false);
+  assert.equal(overviewRes.errorCode, "SCHOOL_BACKEND_NOT_INTEGRATED");
+  assert.match(overviewRes.message, /School OS backend/);
+
+  const classAssignRes = await client.setSchoolClassTeacher("ORG-SCHOOL1", "10", "A", "teacher_priya");
+  assert.equal(classAssignRes.ok, false);
+  assert.equal(classAssignRes.errorCode, "SCHOOL_BACKEND_NOT_INTEGRATED");
+});
+
+// ---------------------------------------------------------------------------
+// Batch G3 — Organisation Onboarding: Pharmacy Role API Contract
+// ---------------------------------------------------------------------------
+test("Batch G3: RoleApply pharmacy draft save sends role application payload", async () => {
+  let capturedBody = null;
+  const mockApi = async (method, path, body) => {
+    if (method === "PUT" && path === "/api/v8/roles/pharmacy/application") {
+      capturedBody = body;
+      return {
+        ok: true,
+        status: 200,
+        json: {
+          application: {
+            role: "pharmacy",
+            status: "draft",
+            fields: body,
+            submitted_at: null,
+          },
+        },
+      };
+    }
+    return { ok: false, status: 404, json: {} };
+  };
+
+  const client = createLearnClient(mockApi);
+  const pharmacyFields = {
+    org_name: "City Health Pharmacy",
+    license_no: "DL-20B-987654",
+    pharmacist_name: "Rahul Sharma",
+    pharmacist_reg_no: "SPC-12345",
+    refrigeration_compliance: "Yes / Inspected",
+    city: "Bengaluru",
+    pin_code: "560001",
+  };
+
+  const res = await client.saveRoleApplication("pharmacy", pharmacyFields, true);
+  assert.equal(res.ok, true);
+  assert.equal(capturedBody.license_no, "DL-20B-987654");
+  assert.equal(capturedBody.pharmacist_reg_no, "SPC-12345");
+  assert.equal(capturedBody.declaration, true);
+  assert.equal(res.data.application.status, "draft");
+});

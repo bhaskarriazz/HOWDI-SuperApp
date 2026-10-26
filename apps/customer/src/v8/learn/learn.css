@@ -1290,10 +1290,417 @@
   .v8l-passport-stats {
     grid-template-columns: 1fr;
   }
+  .v8l-stage-viewport {
+    height: 240px;
+  }
+}
+
+@media (max-width: 768px) {
+  .v8l-stage-grid {
+    grid-template-columns: 1fr;
+  }
+  .v8l-doubts-panel {
+    height: 380px;
+  }
 }
 
 @media (min-width: 1280px) {
   .v8l-school-portal.wide-console {
     max-width: 1360px;
   }
+}
+
+/* ---------------- Zen V2 R11 Lesson Download & Offline Companion ---------------- */
+.v8l-download-page {
+  display: grid;
+  gap: 20px;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.v8l-download-hero {
+  padding: 24px;
+}
+
+.v8l-offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 10px;
+  color: #065f46;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.v8l-lowdata-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  background: var(--v8-bg-sub, #f8fafc);
+  border-radius: 12px;
+  border: 1px solid var(--v8l-border);
+  margin-top: 16px;
+}
+
+.v8l-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+
+.v8l-pack-item {
+  padding: 16px;
+  border: 1px solid var(--v8l-border);
+  border-radius: 12px;
+  background: var(--v8-card-bg, #ffffff);
+}
+
+.v8l-worksheet-preview {
+  padding: 24px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 14px;
+}
+
+.v8l-worksheet-content {
+  padding: 16px;
+  background: #ffffff;
+  border: 1px dashed #d97706;
+  border-radius: 10px;
+  margin: 14px 0;
+}
+
+.v8l-chart-diagram {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
+
+.v8l-crochet-chart {
+  font-family: monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #78350f;
+  background: #fffbeb;
+  padding: 12px 18px;
+  border-radius: 8px;
+  border: 1px solid #fde68a;
+  white-space: pre;
+}
+
+/* ---------------- Zen V2 R12 Course Complete Celebration ---------------- */
+.v8l-complete-page {
+  display: grid;
+  gap: 20px;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.v8l-complete-hero {
+  text-align: center;
+  padding: 32px 24px;
+  position: relative;
+}
+
+.v8l-confetti-badge {
+  font-size: 54px;
+  line-height: 1;
+  margin-bottom: 12px;
+}
+
+.v8l-complete-sub {
+  font-size: 16px;
+  color: var(--v8-sub, #475569);
+  margin: 8px 0 24px;
+}
+
+.v8l-cert-unlocked-card {
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.08), rgba(245, 158, 11, 0.08));
+  border: 1.5px solid #059669;
+  border-radius: 16px;
+  padding: 24px;
+  text-align: left;
+  margin: 20px 0;
+}
+
+.v8l-cert-badge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.v8l-cert-code {
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #059669;
+}
+
+.v8l-cert-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.v8l-milestones-card {
+  padding: 24px;
+}
+
+.v8l-milestone-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.v8l-milestone-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.v8l-opportunity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.v8l-opp-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--v8l-border);
+  background: var(--v8-card-bg, #ffffff);
+}
+
+.v8l-opp-card h3 {
+  margin: 10px 0 6px;
+  font-size: 17px;
+}
+
+.v8l-opp-badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  display: inline-block;
+  width: fit-content;
+}
+
+.v8l-opp-badge.shop {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.v8l-opp-badge.works {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.v8l-opp-badge.teach {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* ---------------- Zen V2 L09 Live Class & Readiness Room ---------------- */
+.v8l-live-page {
+  display: grid;
+  gap: 20px;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.v8l-readiness-card {
+  padding: 24px;
+}
+
+.v8l-readiness-checklist {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0;
+}
+
+.v8l-readiness-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border: 1px solid var(--v8l-border);
+  border-radius: 12px;
+  background: var(--v8-bg-sub, #f8fafc);
+  cursor: pointer;
+}
+
+.v8l-stage-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.v8l-video-stage {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.v8l-stage-viewport {
+  height: 380px;
+  background: #0f172a;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.v8l-stream-mock {
+  text-align: center;
+  color: #94a3b8;
+}
+
+.v8l-stage-controls {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.v8l-doubts-panel {
+  display: flex;
+  flex-direction: column;
+  height: 500px;
+  padding: 16px;
+}
+
+.v8l-doubts-chat {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.v8l-doubt-bubble {
+  padding: 10px 14px;
+  background: var(--v8-bg-sub, #f1f5f9);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.v8l-doubt-bubble.self {
+  background: #e0e7ff;
+  align-self: flex-end;
+}
+
+.v8l-doubts-form {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------------- School OS CA01-CA09 / CAD1 UI Tokens ---------------- */
+.v8l-school-stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.v8l-stat-box {
+  padding: 14px;
+  background: var(--v8-bg-sub, #f8fafc);
+  border-radius: 10px;
+  text-align: center;
+  border: 1px solid var(--v8l-border);
+}
+
+.v8l-school-hero-card {
+  padding: 24px;
+}
+
+.v8l-desktop-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+
+.v8l-desktop-table th,
+.v8l-desktop-table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--v8-line, #e2e8f0);
+  font-size: 14px;
+}
+
+.v8l-decision-sheet {
+  background: var(--v8-card-bg, #ffffff);
+  border: 1.5px solid var(--v8l);
+  border-radius: 14px;
+  padding: 20px;
+  margin-top: 16px;
+}
+
+.v8l-safe-notice {
+  background: #fefce8;
+  border: 1px solid #fef08a;
+  color: #854d0e;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin: 12px 0;
+}
+
+.v8l-tag-paid {
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.v8l-tag-due {
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.v8l-tag-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.v8l-tag-pending {
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
 }

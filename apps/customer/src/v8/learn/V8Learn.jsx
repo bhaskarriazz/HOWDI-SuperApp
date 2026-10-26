@@ -23,6 +23,9 @@ import { StudentDashboard, CertificateView } from "./StudentDashboard";
 import { TeacherWorkspace, TeacherCourseDetail } from "./TeacherWorkspace";
 import { SchoolPortal } from "./SchoolPortal";
 import { RoleApply } from "./RoleApply";
+import { LessonDownload } from "./LessonDownload";
+import { CourseComplete } from "./CourseComplete";
+import { LiveClassRoom } from "./LiveClassRoom";
 import "../works/works.css";
 import "../shop/shop.css";
 import "./learn.css";
@@ -43,6 +46,8 @@ export default function V8Learn({
   const p = String(path || "");
   let m;
 
+  const isLive = p === "live" || p === "live-classes" || p === "/learn/live";
+
   // Active sub-tab state for the top navigation bar
   const activeTopTab = p.startsWith("teach")
     ? "teach"
@@ -52,6 +57,8 @@ export default function V8Learn({
     ? "passport"
     : p === "school"
     ? "school"
+    : isLive
+    ? "live"
     : p.startsWith("apply")
     ? "apply"
     : "courses";
@@ -92,7 +99,8 @@ export default function V8Learn({
 
   // ---------------- Course Detail State ----------------
   const courseCodeMatch = p.match(/^courses\/(CRS-[0-9A-F]{12})$/);
-  const currentCourseCode = courseCodeMatch ? courseCodeMatch[1] : null;
+  const courseCompleteMatch = p.match(/^courses\/(CRS-[0-9A-F]{12})\/complete$/);
+  const currentCourseCode = courseCodeMatch ? courseCodeMatch[1] : courseCompleteMatch ? courseCompleteMatch[1] : null;
   const [courseDetail, setCourseDetail] = useState(null);
   const [courseLoading, setCourseLoading] = useState(false);
   const [courseError, setCourseError] = useState("");
@@ -112,7 +120,8 @@ export default function V8Learn({
 
   // ---------------- Lesson Player State ----------------
   const lessonCodeMatch = p.match(/^lessons\/(LSN-[0-9A-F]{12})$/);
-  const currentLessonCode = lessonCodeMatch ? lessonCodeMatch[1] : null;
+  const lessonDownloadMatch = p.match(/^lessons\/(LSN-[0-9A-F]{12})\/download$/);
+  const currentLessonCode = lessonCodeMatch ? lessonCodeMatch[1] : lessonDownloadMatch ? lessonDownloadMatch[1] : null;
   const [lessonDetail, setLessonDetail] = useState(null);
   const [lessonLoading, setLessonLoading] = useState(false);
   const [lessonError, setLessonError] = useState("");
@@ -207,7 +216,7 @@ export default function V8Learn({
   }, [user, currentTeachCourseCode, client]);
 
   // ---------------- Role Application State ----------------
-  const applyMatch = p.match(/^apply\/(teacher|institute|startup)$/);
+  const applyMatch = p.match(/^apply\/(teacher|institute|startup|pharmacy)$/);
   const currentApplyRole = applyMatch ? applyMatch[1] : null;
   const [roleAppData, setRoleAppData] = useState(null);
   const [roleAppLoading, setRoleAppLoading] = useState(false);
@@ -331,17 +340,24 @@ export default function V8Learn({
 
           <button
             type="button"
-            className="v8-link"
-            onClick={() => onNavigate("/learn/live")}
+            className={`v8-btn ${activeTopTab === "live" ? "v8-btn-active" : ""}`}
+            onClick={() => onNavigate("live")}
           >
-            Live classes &amp; Batches
+            <V8Icon name="play" size={16} /> Live classes &amp; Batches
           </button>
         </nav>
       )}
 
       {/* Main Content Router */}
       <main className="v8l-content-container">
-        {courseCodeMatch ? (
+        {courseCompleteMatch ? (
+          <CourseComplete
+            course={courseDetail}
+            loading={courseLoading}
+            error={courseError}
+            onNavigate={onNavigate}
+          />
+        ) : courseCodeMatch ? (
           <CourseDetail
             course={courseDetail}
             loading={courseLoading}
@@ -350,6 +366,14 @@ export default function V8Learn({
             onEnroll={handleEnrollCourse}
             onNavigate={onNavigate}
             onRequireLogin={onRequireLogin}
+          />
+        ) : lessonDownloadMatch ? (
+          <LessonDownload
+            lesson={lessonDetail}
+            course={courseDetail}
+            loading={lessonLoading}
+            error={lessonError}
+            onNavigate={onNavigate}
           />
         ) : lessonCodeMatch ? (
           <LessonPlayer
@@ -361,6 +385,8 @@ export default function V8Learn({
             onNavigate={onNavigate}
             onRequireLogin={onRequireLogin}
           />
+        ) : isLive ? (
+          <LiveClassRoom onNavigate={onNavigate} />
         ) : certCodeMatch ? (
           <CertificateView
             certificate={certDetail}

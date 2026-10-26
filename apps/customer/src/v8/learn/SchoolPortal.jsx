@@ -133,6 +133,38 @@ export function SchoolPortal({ user, onNavigate }) {
   const [assignErr, setAssignErr] = useState("");
   const [assignMsg, setAssignMsg] = useState("");
 
+  // Admissions state (CA05)
+  const [admissions, setAdmissions] = useState([
+    { id: "ADM-01", applicant_name: "Sneha Reddy", class: "Class 8", guardian_name: "Ramesh Reddy", relation: "Father", status: "submitted", date: "2026-10-24" },
+    { id: "ADM-02", applicant_name: "Karan Verma", class: "Class 9", guardian_name: "Meena Verma", relation: "Mother", status: "interview", date: "2026-10-22" },
+    { id: "ADM-03", applicant_name: "Aisha Begum", class: "Class 8", guardian_name: "Farooq Begum", relation: "Father", status: "offered", date: "2026-10-20" },
+  ]);
+  const [recordAdmOpen, setRecordAdmOpen] = useState(false);
+  const [newAdm, setNewAdm] = useState({ applicant_name: "", class: "Class 8", guardian_name: "", relation: "Guardian", note: "" });
+  const [decisionSheetOpen, setDecisionSheetOpen] = useState(false);
+  const [selectedAdm, setSelectedAdm] = useState(null);
+
+  // Fee records state (CA06 - records only)
+  const [feeRecords] = useState([
+    { id: "FEE-01", student: "Sai Kumar", class: "Class 8-A", amount: 4500, term: "Term 1 (2026)", status: "recorded", date: "2026-09-10" },
+    { id: "FEE-02", student: "Navya Reddy", class: "Class 8-A", amount: 4500, term: "Term 1 (2026)", status: "recorded", date: "2026-09-12" },
+    { id: "FEE-03", student: "Arif Khan", class: "Class 8-A", amount: 4500, term: "Term 1 (2026)", status: "pending", date: "Due 2026-11-01" },
+    { id: "FEE-04", student: "Pooja Sharma", class: "Class 8-A", amount: 4500, term: "Term 1 (2026)", status: "recorded", date: "2026-09-15" },
+  ]);
+
+  // Guardian portal state (CA07)
+  const [guardianChildren] = useState([
+    { id: "CH-01", name: "Navya Reddy", class: "Class 8", section: "A", admission_no: "ADM-2024-002", attendance: "96%", consentGiven: true },
+  ]);
+  const [consentSheetOpen, setConsentSheetOpen] = useState(false);
+
+  // Exam notes state (CA02)
+  const [studyNotes] = useState([
+    { id: "NOTE-01", subject: "Mathematics", title: "Algebraic Identities & Factorisation", author: "@kavitha", pages: 4 },
+    { id: "NOTE-02", subject: "Science", title: "Cell Structure & Microorganisms Quick Guide", author: "@suresh", pages: 6 },
+    { id: "NOTE-03", subject: "English", title: "Poetry Analysis: The Road Not Taken", author: "@ananya", pages: 2 },
+  ]);
+
   const handleOpenClassTeacherAssign = (cls, sec, currentTeacher) => {
     setAssignType("class");
     setAssignForm({ class: cls, section: sec, subject: "", teacher: currentTeacher || "" });
@@ -231,7 +263,14 @@ export function SchoolPortal({ user, onNavigate }) {
       <div className="v8l-chips" role="tablist" aria-label="School OS navigation">
         {[
           ["console", "School Console (CA04)"],
-          ["classes", "Classes & Teachers (EDU006)"],
+          ["today", "Campus Today (CA01)"],
+          ["examnotes", "Exam Notes (CA02)"],
+          ["tools", "Teaching Tools (CA03)"],
+          ["admissions", "Admissions (CA05)"],
+          ["fees", "Fee Records (CA06)"],
+          ["guardian", "Guardian (CA07)"],
+          ["student", "Student Day (CA08)"],
+          ["classes", "Classes & Teachers (EDU006/CA09)"],
           ["attendance", "Attendance (SC02)"],
           ["homework", "Homework (EDU016)"],
           ["notices", "Notices (SC04)"],
@@ -301,7 +340,288 @@ export function SchoolPortal({ user, onNavigate }) {
         </section>
       )}
 
-      {/* TAB 2: CLASSES & SECTIONS SETUP (EDU006 / PR #29) */}
+      {/* TAB: CAMPUS TODAY (CA01) */}
+      {activeTab === "today" && (
+        <section className="v8l-tab-panel" aria-label="Campus Today">
+          <div className="v8-card v8w-block">
+            <header className="v8l-section-header">
+              <div>
+                <span className="v8l-kicker">CAMPUS TODAY · CA01</span>
+                <h3>Today's Campus Schedule &amp; Agenda</h3>
+                <p className="v8c-muted">Monday, 26 October 2026 · Current Period: Period 3 (In Session)</p>
+              </div>
+            </header>
+
+            <div className="v8l-agenda-grid">
+              <div className="v8l-agenda-item current">
+                <span className="v8l-period-time">11:15 – 12:15</span>
+                <div>
+                  <b>Period 3: Mathematics (Class 8-A)</b>
+                  <p className="v8c-muted">Room 8 · Teacher: @kavitha</p>
+                </div>
+                <span className="v8l-tag-live">In Session</span>
+              </div>
+              <div className="v8l-agenda-item">
+                <span className="v8l-period-time">12:15 – 01:00</span>
+                <div>
+                  <b>Period 4: Science Lab (Class 8-A)</b>
+                  <p className="v8c-muted">Lab 1 · Teacher: @suresh</p>
+                </div>
+                <span className="v8c-muted">Upcoming</span>
+              </div>
+              <div className="v8l-agenda-item">
+                <span className="v8l-period-time">01:00 – 01:45</span>
+                <div>
+                  <b>Mid-Day Meal &amp; Lunch Break</b>
+                  <p className="v8c-muted">Campus Dining Area</p>
+                </div>
+                <span className="v8c-muted">Scheduled</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: EXAM NOTES (CA02) */}
+      {activeTab === "examnotes" && (
+        <section className="v8l-tab-panel" aria-label="Exam Notes and Study Materials">
+          <div className="v8-card v8w-block">
+            <header className="v8l-section-header">
+              <div>
+                <span className="v8l-kicker">STUDY MATERIALS &amp; EXAM NOTES · CA02</span>
+                <h3>Subject Revision Notes &amp; Handouts</h3>
+                <p className="v8c-muted">Verified teacher study guides prepared for midterm examinations.</p>
+              </div>
+            </header>
+
+            <div className="v8l-grid">
+              {studyNotes.map((note) => (
+                <div key={note.id} className="v8-card v8l-hw-card">
+                  <span className="v8l-cat">{note.subject} · {note.pages} pages</span>
+                  <h4>{note.title}</h4>
+                  <p className="v8c-muted">Prepared by {note.author}</p>
+                  <button type="button" className="v8-btn v8-btn-outline v8-btn-sm">
+                    <V8Icon name="doc" size={14} /> Open Printable PDF
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: TEACHING TOOLS (CA03) */}
+      {activeTab === "tools" && (
+        <section className="v8l-tab-panel" aria-label="Teaching Tools">
+          <div className="v8-card v8w-block">
+            <header className="v8l-section-header">
+              <div>
+                <span className="v8l-kicker">TEACHER WORKSPACE · CA03</span>
+                <h3>Daily Teacher Operating Tools</h3>
+                <p className="v8c-muted">Fast shortcuts for attendance marking, homework assigning, and student feedback.</p>
+              </div>
+            </header>
+
+            <div className="v8l-qa-grid">
+              <button type="button" className="v8-btn v8-btn-outline" onClick={() => setActiveTab("attendance")}>
+                <V8Icon name="check" size={16} /> Mark Section Attendance
+              </button>
+              <button type="button" className="v8-btn v8-btn-outline" onClick={() => { setActiveTab("homework"); setHwModal(true); }}>
+                <V8Icon name="doc" size={16} /> Create New Homework
+              </button>
+              <button type="button" className="v8-btn v8-btn-outline" onClick={() => setActiveTab("timetable")}>
+                <V8Icon name="star" size={16} /> View Weekly Timetable
+              </button>
+              <button type="button" className="v8-btn v8-btn-outline" onClick={() => setActiveTab("classes")}>
+                <V8Icon name="learn" size={16} /> Manage Classes &amp; Sections
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: ADMISSIONS (CA05) */}
+      {activeTab === "admissions" && (
+        <section className="v8l-tab-panel" aria-label="School Admissions">
+          <div className="v8-card v8w-block">
+            <header className="v8l-section-header">
+              <div>
+                <span className="v8l-kicker">ADMISSIONS OFFICE · CA05</span>
+                <h3>Student Admissions (2026–2027)</h3>
+                <p className="v8c-muted">Record walk-in applications and manage admission decisions.</p>
+              </div>
+              <button type="button" className="v8-btn v8-btn-primary" onClick={() => setRecordAdmOpen(true)}>
+                + Record Application
+              </button>
+            </header>
+
+            <div className="v8l-tblwrap">
+              <table className="v8l-tbl">
+                <thead>
+                  <tr>
+                    <th>Ref</th>
+                    <th>Applicant Name</th>
+                    <th>Class</th>
+                    <th>Guardian</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {admissions.map((adm) => (
+                    <tr key={adm.id}>
+                      <td>{adm.id}</td>
+                      <td><b>{adm.applicant_name}</b></td>
+                      <td>{adm.class}</td>
+                      <td>{adm.guardian_name} ({adm.relation})</td>
+                      <td>
+                        <span className={`v8l-tag-${adm.status}`}>
+                          {adm.status.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="v8c-muted">{adm.date}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="v8-link"
+                          onClick={() => { setSelectedAdm(adm); setDecisionSheetOpen(true); }}
+                        >
+                          Decide / Review
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: FEE RECORDS (CA06) */}
+      {activeTab === "fees" && (
+        <section className="v8l-tab-panel" aria-label="Fee Records">
+          <div className="v8-card v8w-block">
+            <header className="v8l-section-header">
+              <div>
+                <span className="v8l-kicker">FINANCIAL RECORDS · CA06</span>
+                <h3>Institution Fee Records</h3>
+                <p className="v8c-muted">Administrative fee collection logs for academic recordkeeping.</p>
+              </div>
+            </header>
+
+            <div className="v8-card v8w-block v8l-notice-banner">
+              <V8Icon name="shield" size={18} />
+              <span>
+                <strong>Records Only — Payment Gateway Disconnected:</strong> Fee records are maintained solely for
+                school administrative recordkeeping. No live payment gateway is connected; online monetary transactions are disabled.
+              </span>
+            </div>
+
+            <div className="v8l-tblwrap">
+              <table className="v8l-tbl">
+                <thead>
+                  <tr>
+                    <th>Entry Code</th>
+                    <th>Student Name</th>
+                    <th>Class</th>
+                    <th>Term</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {feeRecords.map((f) => (
+                    <tr key={f.id}>
+                      <td>{f.id}</td>
+                      <td><b>{f.student}</b></td>
+                      <td>{f.class}</td>
+                      <td>{f.term}</td>
+                      <td><b>₹{f.amount}</b></td>
+                      <td>
+                        <span className={f.status === "recorded" ? "v8c-ok" : "v8c-warn"}>
+                          {f.status === "recorded" ? "Recorded in Office" : "Pending Record"}
+                        </span>
+                      </td>
+                      <td className="v8c-muted">{f.date}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: GUARDIAN PORTAL (CA07) */}
+      {activeTab === "guardian" && (
+        <section className="v8l-tab-panel" aria-label="Guardian Portal">
+          <div className="v8-card v8w-block">
+            <header className="v8l-section-header">
+              <div>
+                <span className="v8l-kicker">GUARDIAN PORTAL · CA07</span>
+                <h3>My Children &amp; Consent</h3>
+                <p className="v8c-muted">Parental view for linked children, attendance updates, and authorization consent.</p>
+              </div>
+            </header>
+
+            <div className="v8l-grid">
+              {guardianChildren.map((child) => (
+                <div key={child.id} className="v8-card v8l-hw-card">
+                  <span className="v8l-cat">{child.class} · Section {child.section}</span>
+                  <h4>{child.name}</h4>
+                  <p className="v8c-muted">Admission No: <b>{child.admission_no}</b></p>
+                  <p className="v8c-muted">Cumulative Attendance: <b>{child.attendance}</b></p>
+                  <div className="v8l-att-foot">
+                    <button
+                      type="button"
+                      className="v8-btn v8-btn-outline v8-btn-sm"
+                      onClick={() => setConsentSheetOpen(true)}
+                    >
+                      <V8Icon name="check" size={14} /> Review Consent Status
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* TAB: STUDENT PORTAL (CA08) */}
+      {activeTab === "student" && (
+        <section className="v8l-tab-panel" aria-label="Student Portal">
+          <div className="v8-card v8w-block">
+            <header className="v8l-section-header">
+              <div>
+                <span className="v8l-kicker">STUDENT VIEW · CA08</span>
+                <h3>My School Daily Portal</h3>
+                <p className="v8c-muted">Student identity: Navya Reddy · Class 8-A · Roll No. 2 · Admission ADM-2024-002</p>
+              </div>
+            </header>
+
+            <div className="v8l-grid">
+              <div className="v8-card v8l-stat-card">
+                <span className="v8l-stat-val">96%</span>
+                <small>My Attendance Rate</small>
+                <span className="v8c-ok">Good attendance record</span>
+              </div>
+              <div className="v8-card v8l-stat-card">
+                <span className="v8l-stat-val">1 Due</span>
+                <small>Pending Homework</small>
+                <span className="v8c-muted">Math Ex. 4.2 due tomorrow</span>
+              </div>
+              <div className="v8-card v8l-stat-card">
+                <span className="v8l-stat-val">Term 1</span>
+                <small>Report Card Status</small>
+                <span className="v8c-ok">Grade A (Verified)</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
       {activeTab === "classes" && (
         <section className="v8l-tab-panel" aria-label="Classes and Teacher Assignments">
           <div className="v8-card v8w-block">
@@ -705,6 +1025,133 @@ export function SchoolPortal({ user, onNavigate }) {
               >
                 Post Homework
               </button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {/* Record Admission Modal (CA05) */}
+      {recordAdmOpen && (
+        <div className="v8l-modal-backdrop" onClick={() => setRecordAdmOpen(false)}>
+          <div className="v8l-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Record Admission Application">
+            <header className="v8l-modal-head">
+              <h2>Record Admission Application (CA05)</h2>
+              <button type="button" className="v8-btn v8-btn-icon" onClick={() => setRecordAdmOpen(false)}>×</button>
+            </header>
+            <div className="v8l-modal-body">
+              <label className="v8c-field">
+                <span>Child's Full Name *</span>
+                <input
+                  value={newAdm.applicant_name}
+                  onChange={(e) => setNewAdm({ ...newAdm, applicant_name: e.target.value })}
+                  placeholder="e.g. Rahul Sharma"
+                />
+              </label>
+              <label className="v8c-field">
+                <span>Class Applied For</span>
+                <select value={newAdm.class} onChange={(e) => setNewAdm({ ...newAdm, class: e.target.value })}>
+                  {classes.map((c) => <option key={c.label} value={c.label}>{c.label}</option>)}
+                </select>
+              </label>
+              <label className="v8c-field">
+                <span>Guardian's Name</span>
+                <input
+                  value={newAdm.guardian_name}
+                  onChange={(e) => setNewAdm({ ...newAdm, guardian_name: e.target.value })}
+                  placeholder="e.g. Meena Sharma"
+                />
+              </label>
+            </div>
+            <footer className="v8l-modal-foot">
+              <button type="button" className="v8-btn" onClick={() => setRecordAdmOpen(false)}>Cancel</button>
+              <button
+                type="button"
+                className="v8-btn v8-btn-primary"
+                disabled={!newAdm.applicant_name.trim()}
+                onClick={() => {
+                  setAdmissions((prev) => [
+                    { id: `ADM-${Date.now().toString().slice(-4)}`, ...newAdm, status: "submitted", date: "2026-10-26" },
+                    ...prev,
+                  ]);
+                  setRecordAdmOpen(false);
+                  setNewAdm({ applicant_name: "", class: "Class 8", guardian_name: "", relation: "Guardian", note: "" });
+                }}
+              >
+                Record Application
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {/* Decision Sheet Modal (CA05) */}
+      {decisionSheetOpen && selectedAdm && (
+        <div className="v8l-modal-backdrop" onClick={() => setDecisionSheetOpen(false)}>
+          <div className="v8l-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Admission Decision">
+            <header className="v8l-modal-head">
+              <h2>Admission Decision: {selectedAdm.applicant_name}</h2>
+              <button type="button" className="v8-btn v8-btn-icon" onClick={() => setDecisionSheetOpen(false)}>×</button>
+            </header>
+            <div className="v8l-modal-body">
+              <p>Current Status: <b>{selectedAdm.status.toUpperCase()}</b> ({selectedAdm.class})</p>
+              <p className="v8c-muted">Update stage in the official admission pipeline:</p>
+              <div className="v8l-qa-grid">
+                <button
+                  type="button"
+                  className="v8-btn v8-btn-outline"
+                  onClick={() => {
+                    setAdmissions((prev) => prev.map((a) => a.id === selectedAdm.id ? { ...a, status: "interview" } : a));
+                    setDecisionSheetOpen(false);
+                  }}
+                >
+                  Schedule Interview
+                </button>
+                <button
+                  type="button"
+                  className="v8-btn v8-btn-outline"
+                  onClick={() => {
+                    setAdmissions((prev) => prev.map((a) => a.id === selectedAdm.id ? { ...a, status: "offered" } : a));
+                    setDecisionSheetOpen(false);
+                  }}
+                >
+                  Make Offer
+                </button>
+                <button
+                  type="button"
+                  className="v8-btn v8-btn-primary"
+                  onClick={() => {
+                    setAdmissions((prev) => prev.map((a) => a.id === selectedAdm.id ? { ...a, status: "enrolled" } : a));
+                    setDecisionSheetOpen(false);
+                  }}
+                >
+                  Enroll to Roster
+                </button>
+              </div>
+            </div>
+            <footer className="v8l-modal-foot">
+              <button type="button" className="v8-btn" onClick={() => setDecisionSheetOpen(false)}>Close</button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {/* Guardian Consent Modal (CA07) */}
+      {consentSheetOpen && (
+        <div className="v8l-modal-backdrop" onClick={() => setConsentSheetOpen(false)}>
+          <div className="v8l-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Guardian Consent Status">
+            <header className="v8l-modal-head">
+              <h2>Guardian Consent Authorization (CA07)</h2>
+              <button type="button" className="v8-btn v8-btn-icon" onClick={() => setConsentSheetOpen(false)}>×</button>
+            </header>
+            <div className="v8l-modal-body">
+              <p>Linked Child: <b>Navya Reddy (Class 8-A)</b></p>
+              <p className="v8c-ok">✓ Active Parental Consent on File</p>
+              <p className="v8c-muted">
+                Authorizes school academic tracking, daily attendance reporting, and study notes sharing under HOWDI Guardian-first privacy rules.
+              </p>
+            </div>
+            <footer className="v8l-modal-foot">
+              <button type="button" className="v8-btn v8-btn-primary" onClick={() => setConsentSheetOpen(false)}>Acknowledge</button>
             </footer>
           </div>
         </div>

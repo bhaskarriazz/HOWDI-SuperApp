@@ -43,6 +43,21 @@ const FORMS = {
       ["about", "About your startup (optional)", "", "area"],
     ],
   },
+  pharmacy: {
+    title: "Register your Pharmacy / Medical Establishment",
+    intro: "Planned organisation onboarding for licensed retail pharmacies, clinics, and medical dispensaries.",
+    isPlanned: true,
+    fields: [
+      ["org_name", "Pharmacy / Establishment name *", "e.g. HealthCare Chemist & Druggist"],
+      ["license_no", "Drug License number (Form 20/21) *", "e.g. DL-20B-123456"],
+      ["pharmacist_name", "Registered Pharmacist in Charge *", "Full legal name"],
+      ["pharmacist_reg_no", "Pharmacy Council registration number *", "e.g. SPC-98765"],
+      ["refrigeration_compliance", "Cold-chain storage (2°C – 8°C) verified?", "Yes / Inspected"],
+      ["city", "City / District *", ""],
+      ["pin_code", "Postal PIN code *", "6 digits"],
+      ["about", "Brief description of establishment", "", "area"],
+    ],
+  },
 };
 
 const STATUS_MAP = {
@@ -122,6 +137,17 @@ export function RoleApply({ role, application, formMeta, loading, error, onSave,
             </span>
           )}
         </header>
+
+        {F.isPlanned && (
+          <div className="v8l-school-integration-notice" role="note" aria-label="Planned organisation notice">
+            <strong>Medical / Pharmacy Onboarding — Planned Specification</strong>
+            <span>
+              Pharmacy organisation onboarding is currently in technical specification. The backend schema contract,
+              Form 20/21 drug license verification, and pharmacist registration workflows are documented in the
+              Claude Main handoff. Form submissions operate in specification preview mode.
+            </span>
+          </div>
+        )}
 
         {application?.note && (
           <div className="v8l-notice-banner warning">

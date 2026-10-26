@@ -40,8 +40,9 @@ test("direct-load parser recognises every K5B result route and nothing else",()=
     assert.deepEqual(parseGlobalSearchDirectRoute(route),{...want,route},route);
     assert.deepEqual(parseGlobalSearchDirectRoute(route+"/"),{...want,route},route+"/ (reload with trailing slash)");
   }
-  for(const route of ["/","/search","/shop","/works/find","/connect","/stories/STY-AAAAAAAAAAAA","/learn/courses/CRS-AAAAAAAAAAAA","/services/x","/storefronts/x","",null,undefined,"//@asha","/@asha/extra"])
+  for(const route of ["/","/search","/shop","/works/find","/connect","/stories/STY-AAAAAAAAAAAA","/services/x","/storefronts/x","",null,undefined,"//@asha","/@asha/extra"])
     assert.equal(parseGlobalSearchDirectRoute(route),null,String(route));
+  assert.deepEqual(parseGlobalSearchDirectRoute("/learn/courses/CRS-AAAAAAAAAAAA"),{kind:"course",key:"CRS-AAAAAAAAAAAA",route:"/learn/courses/CRS-AAAAAAAAAAAA",area:"learn"},"course destination remains routable without a course search family");
 });
 
 // 2. username routes
@@ -93,33 +94,41 @@ test("worker routes open the existing Works profile for the matching public work
 // 7. full-results scope mapping
 test("full results page scopes map to the implemented K5B families and exclude blocked ones",async()=>{
   const calls=[];
-  const fetchImpl=async(url)=>{const u=new URL(url,"http://x");calls.push(u.searchParams.get("type")+":"+u.searchParams.get("limit"));return {ok:true,json:async()=>({status:"success",type:u.searchParams.get("type"),results:[]})};};
+  const fetchImpl=async(url)=>{const u=new URL(url,"http://x");calls.push({type:u.searchParams.get("type"),types:u.searchParams.get("types"),limit:u.searchParams.get("limit")});return {ok:true,json:async()=>({status:"success",type:u.searchParams.get("type"),results:[],has_more:false})};};
   const timers={setTimer:(fn)=>{fn();return 1;},clearTimer(){}};
   for(const option of GLOBAL_SEARCH_SCOPE_OPTIONS){
     calls.length=0;
     const done=new Promise(resolve=>createGlobalSearchRunner({fetchImpl,limit:GLOBAL_SEARCH_PAGE_LIMIT,onResult:resolve,...timers}).schedule({query:"asha",scope:option.value,immediate:true}));
     const out=await done;
     assert.deepEqual(out.requested_types,typesForGlobalSearchScope(option.value),option.value);
-    assert.deepEqual(calls,typesForGlobalSearchScope(option.value).map(t=>t+":"+GLOBAL_SEARCH_PAGE_LIMIT),option.value);
-    for(const blocked of ["services","courses","storefronts"])assert.ok(!calls.some(c=>c.startsWith(blocked)),blocked);
+    assert.deepEqual(calls.map(c=>c.type+":"+c.limit),typesForGlobalSearchScope(option.value).map(t=>t+":"+GLOBAL_SEARCH_PAGE_LIMIT),option.value);
+    assert.ok(calls.every(c=>c.types===null),"never sends aggregate types=");
+    for(const blocked of ["services","courses","storefronts"])assert.ok(!calls.some(c=>c.type===blocked),blocked);
   }
-  assert.doesNotMatch(page,/services|courses|storefronts/i);
+  assert.doesNotMatch(page,/\b(?:type|types)=courses\b/i,"course destinations may exist in UI copy, but Courses is not a search request type");
 });
 
-test("load more re-queries at the API per-type maximum once, only when a family may have more",()=>{
+test("load more re-queries only on explicit backend has_more and never from a full page alone",()=>{
   assert.equal(nextGlobalSearchPageLimit({limit:10,has_more_types:["people"]}),GLOBAL_SEARCH_PAGE_MAX_LIMIT);
   assert.equal(nextGlobalSearchPageLimit({limit:10,has_more_types:[]}),null);
+  assert.equal(nextGlobalSearchPageLimit({limit:10,family_counts:{people:10},has_more_types:[]}),null);
   assert.equal(nextGlobalSearchPageLimit({limit:20,has_more_types:["people"]}),null);
   assert.equal(nextGlobalSearchPageLimit(null),null);
 });
 
-test("adapter reports per-family counts so the page knows when more can exist",async()=>{
-  const fetchImpl=async(url)=>{const type=new URL(url,"http://x").searchParams.get("type");const n=type==="people"?2:1;return {ok:true,json:async()=>({status:"success",type,results:Array.from({length:n},(_,i)=>({type:"person",public_username:"user"+type.slice(0,3)+i,display_name:"U"+i,route:"/@user"+type.slice(0,3)+i}))})};};
+test("adapter reports per-family counts and only explicit has_more values",async()=>{
+  const fetchImpl=async(url)=>{const family=new URL(url,"http://x").searchParams.get("type"),resultType=family==="people"?"person":"creator",n=family==="people"?2:1;return {ok:true,json:async()=>({status:"success",type:family,has_more:family==="people",results:Array.from({length:n},(_,i)=>({type:resultType,public_username:"user"+family.slice(0,3)+i,display_name:"U"+i,route:"/@user"+family.slice(0,3)+i}))})};};
   const out=await fetchGlobalSearchK5B({fetchImpl,query:"asha",types:["people","creators"],limit:2});
   assert.deepEqual(out.family_counts,{people:2,creators:1});
   assert.deepEqual(out.has_more_types,["people"]);
   assert.equal(out.limit,2);
   assert.ok(out.results.every(r=>["people","creators"].includes(r.family)));
+  const fullPage=await fetchGlobalSearchK5B({fetchImpl:async url=>{const family=new URL(url,"http://x").searchParams.get("type"),resultType=family==="people"?"person":"creator";return {ok:true,json:async()=>({status:"success",type:family,has_more:false,results:Array.from({length:2},(_,i)=>({type:resultType,public_username:"full"+family.slice(0,3)+i,display_name:"Full"+i,route:"/@full"+family.slice(0,3)+i}))})};},query:"asha",types:["people"],limit:2});
+  assert.deepEqual(fullPage.has_more_types,[]);
+  assert.equal(nextGlobalSearchPageLimit(fullPage),null,"reaching the requested limit does not imply another page");
+  const wrongFamily=await fetchGlobalSearchK5B({fetchImpl:async()=>({ok:true,json:async()=>({status:"success",type:"creators",results:[{type:"person",public_username:"wrong_family",display_name:"Wrong",route:"/@wrong_family"}]})}),query:"asha",types:["people"]});
+  assert.deepEqual(wrongFamily.failed_types,["people"],"a response labeled for another family fails closed");
+  assert.deepEqual(wrongFamily.results,[]);
 });
 
 // 8. query URL state
@@ -159,7 +168,7 @@ test("partial family failures keep successful families rendered and name the fai
 
 // 10. navigation passes through safeGlobalSearchRoute()
 test("every result navigation path goes through safeGlobalSearchRoute()",()=>{
-  assert.match(app,/const navigateGlobalSearchResult = \(route\) => \{\n\s+const target = parseGlobalSearchDirectRoute\(safeGlobalSearchRoute\(route\)\);/);
+  assert.match(app,/const navigateGlobalSearchResult = \(route, item\) => \{\n\s+const target = parseGlobalSearchDirectRoute\(safeGlobalSearchRoute\(route\)\);/);
   assert.match(header,/const route=safeGlobalSearchRoute\(item\?\.route\);\n\s+if\(!route\)return;/);
   assert.match(page,/const route=safeGlobalSearchRoute\(item\?\.route\);\n\s+if\(route\)onNavigate\?\.\(route,item\);/);
   assert.match(app,/onNavigate=\{navigateGlobalSearchResult\}[\s\S]*<GlobalSearchResultsK5B[\s\S]*onNavigate=\{navigateGlobalSearchResult\}/);

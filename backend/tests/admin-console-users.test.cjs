@@ -17,6 +17,7 @@ test('masked account list is paginated and omits internal identity join keys', a
   assert.equal(await h.api.handle({ method: 'GET', adminSession: { auth_method: 'staff' } }, {}, new URL('http://local/api/admin/users?limit=25')) , true);
   const { status, body } = h.response(); assert.equal(status, 200); assert.equal(body.count, 1);
   assert.equal(body.users[0].email, 'a***@example.test'); assert.equal(body.users[0].phone, '••••3210');
+  assert.equal('user_id' in body.users[0], false, 'masked list does not return the internal database identifier');
   for (const key of ['identity_uuid','master_id','identity_master_row_id','identity_account_row_id','account_reference']) assert.equal(key in body.users[0], false);
   assert.equal('howdi_id' in body.users[0], false);
   assert.match(h.calls[1].sql, /LIMIT \$1 OFFSET \$2/);
@@ -26,6 +27,7 @@ test('PII requires the separate explicit grant', async () => {
   const h = harness({ pii: true });
   await h.api.handle({ method: 'GET', adminSession: { auth_method: 'staff' } }, {}, new URL('http://local/api/admin/users/17'));
   assert.equal(h.response().body.user.email, sample.email); assert.equal(h.response().body.user.phone, sample.phone);
+  assert.equal('user_id' in h.response().body.user, false, 'explicit PII access does not grant internal identifier access');
   assert.equal('identity_uuid' in h.response().body.user, false);
   assert.equal('howdi_id' in h.response().body.user, false);
 });

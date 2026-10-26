@@ -338,6 +338,10 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .optrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; opacity: .6; }
 .hint { color: var(--ink-2); font-size: 12.5px; }
 .codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; font-family: ui-monospace, monospace; font-size: 14px; margin: 10px 0 14px; }
+.opslist { display: grid; gap: 12px; }
+.opstitle { font-size: 18px; margin: 10px 0 0; }
+.opsection { font-size: 18px; margin: 24px 0 12px; }
+.opsquote { border-left: 3px solid var(--line); margin: 12px 0; padding: 8px 12px; color: var(--ink-2); }
 
 .stepwrap { margin: -20px -24px 22px; overflow: hidden; }
 @media (max-width: 768px) { .stepwrap { margin: -18px -16px 20px; } }

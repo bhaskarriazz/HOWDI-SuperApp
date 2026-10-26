@@ -1,0 +1,14 @@
+
+> howdi-admin@0.2.0 build
+> vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 23 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.46 kB │ gzip:  0.29 kB
+dist/assets/index-CTiHXW9M.css   17.80 kB │ gzip:  4.47 kB
+dist/assets/index-HgU63dCn.js   283.23 kB │ gzip: 85.74 kB
+
+✓ built in 527ms

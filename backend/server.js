@@ -21336,6 +21336,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         try{session=await getAdminSessionFromRequest(req);}catch(e){session=null;}
         if(!session)return {status:401,body:{ok:false,error:"Admin sign-in required"}};
         req.adminSession=session;
+        if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,session))) return {responded:true};
         return null;
       }
       return {status:403,body:{ok:false,error:"This endpoint is retired. Use the authenticated HOWDI Shop APIs."}};
@@ -21381,6 +21382,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
       const denied=await shopV162GuardR2(req,pathname);
       if(denied){
+        if(denied.responded)return true;
         howdiEnhanceResponseR2(res);
         res.status(denied.status).json(denied.body);
         return true;
@@ -21514,11 +21516,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet,
     });
     // My HOWDI (./me-v8.cjs, reused byte-for-byte from c967dd1). Only profile, family and size are routed (see the gate);
-    // deletion, export and rewards answer 404 ME_FEATURE_DISABLED and /api/admin/v8/reviews/* is not routed.
+    // deletion, export and rewards answer 404 ME_FEATURE_DISABLED. Connect Admin review reports reuse the same module below.
     const meV8 = require("./me-v8.cjs").createMeV8({
       pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: v8CustomerSupport.notify,
       auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet,
     });
+    const adminBatchB = require("./admin-batch-b.cjs").createAdminBatchB({ pool, sendJSON, getBody });
     async function ensureV8CustomerPreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
       v8CustomerPreviewOn = v8CustomerGate.previewEnabled(process.env, dbName);
@@ -21631,6 +21634,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // handlers below remain unreachable because this module handles the routes.
           try { if (adminUsersInst && await adminUsersInst.handle(req,res,url)) return; }
           catch (e) { console.error("[Admin users]", e && e.message); if (!res.headersSent) return sendJSON(res,500,{status:"error",code:"SERVER_ERROR",message:"Something went wrong. Please try again."}); return; }
+
+          // Connect review reports and Learn role applications reuse their existing
+          // domain handlers. They are available only with the isolated V8 preview schema.
+          if (pathname.startsWith("/api/admin/v8/reviews/") || pathname.startsWith("/api/admin/v8/roles/")) {
+            if (req.adminSession?.auth_method !== "staff") return sendJSON(res,403,{status:"error",code:"STAFF_IDENTITY_REQUIRED",message:"An individual staff session is required."});
+            if (!v8CustomerPreviewOn) { res.setHeader("Cache-Control", "no-store"); return sendJSON(res,404,{status:"error",code:"V8_CUSTOMER_PREVIEW_DISABLED",message:"This review service is unavailable."}); }
+            try {
+              const module = pathname.startsWith("/api/admin/v8/reviews/") ? meV8 : learnV8;
+              if (await module.handle(req,res,url)) return;
+              return sendJSON(res,404,{status:"error",code:"NOT_FOUND",message:"Not found."});
+            } catch (e) {
+              console.error("[Admin Batch B domain]", e && e.message);
+              if (!res.headersSent) return sendJSON(res,500,{status:"error",code:"SERVER_ERROR",message:"Something went wrong. Please try again."});
+              return;
+            }
+          }
+
+          if (await adminBatchB.handle(req,res,url)) return;
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
@@ -27813,6 +27834,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             // Dedicated admin Works bookings feed. Commerce Orders must remain separate.
             if(req.method==="GET" && pathname==="/api/admin/works/bookings"){
+              const adminWorksPrivacy=require("./admin-works-privacy.cjs");
               const statusFilter=clean(url.searchParams.get("status")||"").toLowerCase();
               const search=clean(url.searchParams.get("q")||"");
               const values=[]; const where=[];
@@ -27824,65 +27846,25 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 values.push(`%${search.toLowerCase()}%`);
                 where.push(`(
                   LOWER(wo.work_code) LIKE $${values.length}
-                  OR LOWER(COALESCE(wo.customer_name,'')) LIKE $${values.length}
                   OR LOWER(COALESCE(wo.service_name,'')) LIKE $${values.length}
-                  OR LOWER(COALESCE(w.full_name,'')) LIKE $${values.length}
                 )`);
               }
-              const q=await pool.query(`
-                SELECT wo.id,wo.work_code,wo.title,wo.service_name,wo.city,wo.pincode,wo.budget,
-                       wo.schedule_date,wo.schedule_time,wo.status AS work_status,
-                       wo.customer_user_id,wo.customer_name,wo.customer_phone,
-                       wo.preferred_worker_id,wo.preferred_worker_name,
-                       wo.created_at,wo.updated_at,
-                       j.stage AS journey_stage,j.pin_verified,j.accepted_at,j.journey_started_at,
-                       j.arrived_at,j.work_started_at,j.completed_at,j.customer_confirmed_at,
-                       w.worker_code,w.full_name AS worker_name,w.rating AS worker_rating,
-                       cc.status AS completion_status,cc.note AS completion_note,
-                       sp.status AS payment_status,sp.amount AS payment_amount,
-                       rv.rating AS customer_rating,rv.review AS customer_review,
-                       (SELECT COUNT(*)::int FROM works_cases c WHERE c.work_order_id=wo.id AND c.status NOT IN ('resolved','closed')) AS open_case_count
-                FROM works_work_orders wo
-                LEFT JOIN works_job_journeys j ON j.work_order_id=wo.id
-                LEFT JOIN works_workers w ON w.id=COALESCE(j.worker_id,wo.preferred_worker_id)
-                LEFT JOIN works_completion_confirmations cc ON cc.work_order_id=wo.id
-                LEFT JOIN LATERAL (
-                  SELECT status,amount FROM works_payments p
-                  WHERE p.work_order_id=wo.id AND p.payment_kind='service'
-                  ORDER BY p.created_at DESC LIMIT 1
-                ) sp ON TRUE
-                LEFT JOIN works_reviews rv ON rv.work_order_id=wo.id
-                ${where.length?"WHERE "+where.join(" AND "):""}
-                ORDER BY wo.updated_at DESC,wo.id DESC
-                LIMIT 300
-              `,values);
-
-              return sendJSON(res,200,{status:"success",bookings:q.rows.map(r=>({
-                id:String(r.id),workCode:r.work_code,title:r.title||"",serviceName:r.service_name||"",
-                city:r.city||"",pincode:r.pincode||"",budget:Number(r.budget||0),
-                scheduleDate:r.schedule_date?String(r.schedule_date).slice(0,10):"",
-                scheduleTime:r.schedule_time?String(r.schedule_time).slice(0,5):"",
-                status:r.journey_stage||r.work_status||"open",
-                workStatus:r.work_status||"open",
-                customer:{id:r.customer_user_id?String(r.customer_user_id):"",name:r.customer_name||"",phone:r.customer_phone||""},
-                worker:{id:r.preferred_worker_id?String(r.preferred_worker_id):"",workerCode:r.worker_code||"",name:r.worker_name||r.preferred_worker_name||"",rating:Number(r.worker_rating||0)},
-                pinVerified:r.pin_verified===true,
-                timestamps:{acceptedAt:r.accepted_at||null,enRouteAt:r.journey_started_at||null,arrivedAt:r.arrived_at||null,workStartedAt:r.work_started_at||null,completedAt:r.completed_at||null,customerConfirmedAt:r.customer_confirmed_at||null},
-                completion:{status:r.completion_status||"",note:r.completion_note||""},
-                payment:{status:r.payment_status||"",amount:Number(r.payment_amount||0)},
-                review:r.customer_rating?{rating:Number(r.customer_rating),review:r.customer_review||""}:null,
-                openCaseCount:Number(r.open_case_count||0),
-                createdAt:r.created_at,updatedAt:r.updated_at
-              }))});
+              const q=await pool.query(adminWorksPrivacy.legacyBookingListSql(where.length?"WHERE "+where.join(" AND "):""),values);
+              return sendJSON(res,200,{status:"success",bookings:q.rows.map(adminWorksPrivacy.legacyWorksBooking)});
             }
 
             if(req.method==="GET" && /^\/api\/admin\/works\/bookings\/HOWDI-WORK-\d+\/?$/.test(pathname)){
+              const adminWorksPrivacy=require("./admin-works-privacy.cjs");
               const workCode=pathname.split("/").filter(Boolean).pop();
-              const q=await pool.query(`SELECT * FROM works_work_orders WHERE work_code=$1 LIMIT 1`,[workCode]);
+              const q=await pool.query(`SELECT id,work_code,title,service_name,city,schedule_date,schedule_time,status AS work_status,created_at,updated_at FROM works_work_orders WHERE work_code=$1 LIMIT 1`,[workCode]);
               if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Works booking not found"});
-              const lifecycle=await getWorksCustomerLifecycle(q.rows[0].id);
-              const journey=await getJourneyByWorkId(q.rows[0].id);
-              return sendJSON(res,200,{status:"success",booking:worksOrderRow(q.rows[0]),journey:journey?worksJourneyRow(journey):null,lifecycle});
+              const [lifeQ,journeyQ]=await Promise.all([
+                pool.query(adminWorksPrivacy.legacyLifecycleSql,[q.rows[0].id]),
+                pool.query(adminWorksPrivacy.legacyJourneySql,[q.rows[0].id])
+              ]);
+              const lifecycle=lifeQ.rows[0]||{};
+              const journey=journeyQ.rows[0]||null;
+              return sendJSON(res,200,{status:"success",booking:adminWorksPrivacy.legacyWorksBooking(q.rows[0]),journey:adminWorksPrivacy.legacyWorksJourney(journey),lifecycle:adminWorksPrivacy.legacyWorksLifecycle(lifecycle)});
             }
 
             // =====================================================
@@ -35417,7 +35399,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const client=await pool.connect();
               try{
                 const body=await getBody(req);
-                const actor=clean(body.actor)||'HOWDI Admin';
+                // Review attribution must come from the authenticated Admin session.
+                // A caller-supplied `actor` can otherwise forge the verifier recorded
+                // in both the teacher profile and its transactional history.
+                const actor=req.adminSession?.auth_method==='staff'
+                  ? `staff:${req.adminSession.staff_code||'STF-UNKNOWN'}#${String(req.adminSession.id||'').replace(/-/g,'').slice(0,8)}`
+                  : `shared:${req.adminSession?.username||'admin'}#${String(req.adminSession?.id||'').replace(/-/g,'').slice(0,8)}`;
                 const note=clean(body.note)||null;
 
                 await client.query('BEGIN');
@@ -56177,6 +56164,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,201,{status:"success",lead:whatsappAssistAckRow(q.rows[0])});
             }
 
+            if((req.method==="GET"&&pathname==="/api/admin/works/applications")||(req.method==="PUT"&&/^\/api\/admin\/works\/applications\/\d+\/status\/?$/.test(pathname))){if(req.adminSession?.auth_method!=="staff")return sendJSON(res,403,{status:"error",code:"STAFF_IDENTITY_REQUIRED",message:"An individual staff session is required."});}
             if(req.method==="GET"&&pathname==="/api/admin/works/applications"){const q=await pool.query(`SELECT * FROM works_worker_applications ORDER BY created_at DESC`);return sendJSON(res,200,{status:"success",applications:q.rows.map(workerApplicationRow)});}
             if(req.method==="PUT"&&/^\/api\/admin\/works\/applications\/\d+\/status\/?$/.test(pathname)){
               const parts=pathname.split("/").filter(Boolean),id=parts[parts.length-2],b=await getBody(req),status=clean(b.status).toLowerCase();if(!['new','in_review','approved','rejected'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid status"});
@@ -56186,6 +56174,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(status==='approved'&&workerId&&f.rows[0].user_id)await client.query(`UPDATE works_workers SET user_id=COALESCE(user_id,$2),updated_at=NOW() WHERE id=$1`,[workerId,f.rows[0].user_id]);
                 const q=await client.query(`UPDATE works_worker_applications SET status=$2,converted_worker_id=$3,updated_at=NOW() WHERE id=$1 RETURNING *`,[id,status,workerId||null]);
                 if(f.rows[0].user_id){await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,$2,COALESCE($3,NOW()),NOW(),$4,$5 FROM roles WHERE code='WORKER' ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=EXCLUDED.role_status,decided_at=NOW(),onboarding_state=EXCLUDED.onboarding_state,rejection_reason=EXCLUDED.rejection_reason,updated_at=NOW()`,[f.rows[0].user_id,status==='rejected'?'REJECTED':'PENDING',f.rows[0].created_at,status==='approved'?'VERIFICATION':'SUBMITTED',status==='rejected'?(clean(b.reviewNote)||'Worker application rejected'):null]);}
+                await client.query(`INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
+                  VALUES($1,$2,'WORKER_APPLICATION_STATUS',$3,$4,$5,$6::jsonb)`,
+                  [req.adminSession?.id||null,req.adminSession?.username||null,req.method,req.url,getRequestIp(req),JSON.stringify({applicationId:String(id),status})]);
                 await client.query("COMMIT");return sendJSON(res,200,{status:"success",application:workerApplicationRow(q.rows[0])});
               }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
             }
@@ -56217,6 +56208,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 throw error;
               }finally{if(ownsDbClient)db.release();}
             }
+            if((req.method==="GET"&&pathname==="/api/admin/vendors/applications")||(req.method==="PUT"&&/^\/api\/admin\/vendors\/applications\/\d+\/status\/?$/.test(pathname))){if(req.adminSession?.auth_method!=="staff")return sendJSON(res,403,{status:"error",code:"STAFF_IDENTITY_REQUIRED",message:"An individual staff session is required."});}
             if(req.method==="GET"&&pathname==="/api/admin/vendors/applications"){const q=await pool.query(`SELECT * FROM howdi_vendor_applications ORDER BY created_at DESC`);return sendJSON(res,200,{status:"success",applications:q.rows.map(vendorApplicationRow)});}
             if(req.method==="PUT"&&/^\/api\/admin\/vendors\/applications\/\d+\/status\/?$/.test(pathname)){
               const parts=pathname.split("/").filter(Boolean),id=parts[parts.length-2],b=await getBody(req),status=clean(b.status).toLowerCase();if(!['new','in_review','approved','rejected'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid status"});
@@ -56225,6 +56217,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 [`HOWDI-VND-${Date.now().toString().slice(-8)}`,f.rows[0].business_name,f.rows[0].owner_name,f.rows[0].phone,f.rows[0].email,f.rows[0].business_type,f.rows[0].city,f.rows[0].state,f.rows[0].pincode,f.rows[0].gstin,f.rows[0].category]);vendorId=v.rows[0].id;}
                 const q=await client.query(`UPDATE howdi_vendor_applications SET status=$2,converted_vendor_id=$3,updated_at=NOW() WHERE id=$1 RETURNING *`,[id,status,vendorId||null]);
                 if(f.rows[0].user_id){await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,$2,COALESCE($3,NOW()),NOW(),$4,$5 FROM roles WHERE code='VENDOR' ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=EXCLUDED.role_status,decided_at=NOW(),onboarding_state=EXCLUDED.onboarding_state,rejection_reason=EXCLUDED.rejection_reason,updated_at=NOW()`,[f.rows[0].user_id,status==='rejected'?'REJECTED':'PENDING',f.rows[0].created_at,status==='approved'?'VERIFICATION':'SUBMITTED',status==='rejected'?(clean(b.reviewNote)||'Vendor application rejected'):null]);}
+                await client.query(`INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
+                  VALUES($1,$2,'VENDOR_APPLICATION_STATUS',$3,$4,$5,$6::jsonb)`,
+                  [req.adminSession?.id||null,req.adminSession?.username||null,req.method,req.url,getRequestIp(req),JSON.stringify({applicationId:String(id),status})]);
                 await client.query("COMMIT");return sendJSON(res,200,{status:"success",application:vendorApplicationRow(q.rows[0])});
               }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
             }
@@ -58763,21 +58758,30 @@ app.get("/api/shop/v162c/seller/settlements",async(req,res)=>{
 app.post("/api/shop/v162c/products/:productId/moderation",async(req,res)=>{
  // Admin-only (guarded in shopV162GuardR2). The seller is derived from the product, never taken from the client.
  try{
+  if(req.adminSession?.auth_method!=="staff")return res.status(403).json({ok:false,error:"Individual staff identity required",code:"STAFF_IDENTITY_REQUIRED"});
   const productId=String(req.params.productId||"");
   if(!/^\d{1,18}$/.test(productId))return res.status(400).json({ok:false,error:"Valid product id required"});
   const b=req.body||{}; const status=String(b.status||"").toUpperCase();
   if(!["PENDING","APPROVED","REJECTED","SUSPENDED"].includes(status))
    return res.status(400).json({ok:false,error:"Status must be PENDING, APPROVED, REJECTED or SUSPENDED"});
   const reason=b.reason===undefined||b.reason===null?null:String(b.reason).slice(0,500);
-  const owner=await pool.query(`SELECT u.identity_uuid FROM vendor_products p
-   JOIN vendor_profiles v ON v.id=p.vendor_profile_id JOIN users u ON u.id=v.user_id WHERE p.id=$1::bigint`,[productId]);
-  if(!owner.rows[0]||!owner.rows[0].identity_uuid)return res.status(404).json({ok:false,error:"Product not found"});
-  const r=await pool.query(`INSERT INTO howdi_shop_product_moderation_v162c
-   (product_id,seller_user_id,status,reason,reviewed_by,reviewed_at) VALUES($1::bigint,$2::uuid,$3,$4,$5::uuid,NOW())
-   RETURNING id,product_id,status,reason,created_at`,
-   [productId,owner.rows[0].identity_uuid,status,reason,req.adminSession?.id||null]);
-  await auditAdminSecurity(req,req.adminSession,"SHOP_PRODUCT_MODERATION",{productId,status});
-  res.json({ok:true,moderation:r.rows[0]});
+  if(["REJECTED","SUSPENDED"].includes(status)&&String(reason||"").trim().length<5)return res.status(400).json({ok:false,error:"A review reason is required"});
+  const client=await pool.connect();
+  try{
+   await client.query("BEGIN");
+   const owner=await client.query(`SELECT u.identity_uuid FROM vendor_products p
+    JOIN vendor_profiles v ON v.id=p.vendor_profile_id JOIN users u ON u.id=v.user_id WHERE p.id=$1::bigint FOR UPDATE OF p`,[productId]);
+   if(!owner.rows[0]||!owner.rows[0].identity_uuid){await client.query("ROLLBACK");return res.status(404).json({ok:false,error:"Product not found"});}
+   const r=await client.query(`INSERT INTO howdi_shop_product_moderation_v162c
+    (product_id,seller_user_id,status,reason,reviewed_by,reviewed_at) VALUES($1::bigint,$2::uuid,$3,$4,$5::uuid,NOW())
+    RETURNING id,product_id,status,reason,created_at`,
+    [productId,owner.rows[0].identity_uuid,status,reason,req.adminSession.id]);
+   await client.query(`INSERT INTO howdi_admin_security_audit
+    (session_id,username,action,method,path,ip_address,metadata) VALUES($1,$2,'SHOP_PRODUCT_MODERATION',$3,$4,$5,$6::jsonb)`,
+    [req.adminSession.id,req.adminSession.username,req.method,req.url,getRequestIp(req),JSON.stringify({productId,status})]);
+   await client.query("COMMIT");
+   res.json({ok:true,moderation:r.rows[0]});
+  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
  }catch(e){console.error("[V16.2C] moderation",e.message);res.status(500).json({ok:false,error:"Unable to record moderation"});}
 });
 

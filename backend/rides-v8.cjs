@@ -108,7 +108,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
     if (!(p === '/api/v8/rides' || p.startsWith('/api/v8/rides/') || admin)) return false;
     if (!enabled()) { fail(res, 404, 'PREVIEW_DISABLED', 'Rides preview is unavailable.'); return true; }
     try {
-      const v = await viewer(req), staff = req.howdiAdminSession;
+      const v = await viewer(req), staff = req.howdiAdminSession || (req.adminSession?.auth_method === 'staff' ? { username: req.adminSession.staff_code } : null);
       if (admin) requireThat(staff?.username, 401, 'STAFF_SESSION_REQUIRED', 'Sign in with a staff session. Shared admin tokens are not accepted for Rides.');
       else requireThat(v, 401, 'SIGN_IN_REQUIRED', 'Sign in to use Rides.');
       const b = ['POST', 'PUT'].includes(req.method) ? await getBody(req) || {} : {};
@@ -118,7 +118,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
         await db.query('SELECT pg_advisory_xact_lock(6845991)');
         if (!admin) requireThat(await handleOf(db, uid), 409, 'NEED_HANDLE', 'Choose your public @handle first.');
         const now = Date.now();
-        await reconcile(db);
+        if (!(admin && p === '/api/admin/v8/rides/oversight' && req.method === 'GET')) await reconcile(db);
         if (p === '/api/v8/rides/config' && req.method === 'GET') {
           const gates = (await db.query('SELECT vehicle_class,paused,preview_checks FROM howdi_ride_zones WHERE zone=$1',[zone])).rows;
           return { zone, classes: CLASSES, preview: true, production_gate: 'CLOSED', fields: FIELDS, modes: ['Bike','Auto','Cab','Women Special'].map(name=>{const gate=gates.find(g=>g.vehicle_class===name);const open=CLASSES.includes(name)&&gate&&!gate.paused&&PILOT_CHECKS.every(k=>gate.preview_checks[k]);return {name,enabled:!!open,reason:open?'Preview pilot enabled; no production permission':name==='Women Special'?'Eligibility, privacy and operating gates closed. No fallback.':name==='Bike'?'Bike operating and safety gates closed.':'Pilot checks incomplete or class paused.'};}) };
@@ -268,6 +268,20 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
             await db.query('UPDATE howdi_rides SET offered_to=$2 WHERE code=$1', [r.code, a.user_id]);
             await event(db, r.code, actor, 'offer_assigned', { from: r.offered_to ? 'assigned' : 'unassigned', to: 'assigned', reason: clean(b.reason) }); await notice(db, a.user_id, r.code, 'Staff offered you a preview trip. Accept or decline from Rider desk.'); await notice(db, r.customer_id, r.code, 'Staff assisted with an offer. Awaiting driver acceptance.'); return { saved: true };
           }
+        if (p === '/api/admin/v8/rides/oversight' && req.method === 'GET') {
+          const applications = (await db.query(`SELECT a.code, p.public_username AS handle, a.vehicle_class, a.zone,
+              a.state, a.available, a.reason, a.created_at
+            FROM howdi_ride_applications a LEFT JOIN howdi_connect_profiles p ON p.user_id=a.user_id
+            ORDER BY a.created_at DESC LIMIT 100`)).rows;
+          const requests = (await db.query(`SELECT r.code, r.state, r.quote->>'vehicle_class' AS vehicle_class,
+              r.quote->>'scheduled_at' AS scheduled_at, r.created_at,
+              cp.public_username AS customer_handle, dp.public_username AS driver_handle
+            FROM howdi_rides r
+            LEFT JOIN howdi_connect_profiles cp ON cp.user_id=r.customer_id
+            LEFT JOIN howdi_connect_profiles dp ON dp.user_id=r.driver_id
+            ORDER BY r.created_at DESC LIMIT 100`)).rows;
+          return { applications, requests, decisions: 'STAFF_IDENTITY_LINK_REQUIRED' };
+        }
           if (p === '/api/admin/v8/rides' && req.method === 'GET') {
             // Expired approval never remains available; offer/start checks also enforce expiry independently.
             const expired = (await db.query("UPDATE howdi_ride_applications SET state='expired',available=FALSE WHERE state='approved' AND LEAST((details->>'licence_until')::timestamptz,(details->>'permit_until')::timestamptz,(details->>'insurance_until')::timestamptz)<=NOW() RETURNING *")).rows;

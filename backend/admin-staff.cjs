@@ -306,6 +306,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     if (c.kind === "self") return true;
     if (c.kind === "unclassified") return deny(403, "UNCLASSIFIED_ROUTE");
     if (c.kind === "money" && !c.read) return deny(403, "MONEY_DISABLED");
+    if (c.staffOnly && (!session || session.auth_method !== "staff")) return deny(403, "STAFF_IDENTITY_REQUIRED");
     const action = c.kind === "money" ? "finance.read" : c.action;
     // Effective organisations = query values + every organisation id found anywhere in a JSON body (nested objects/arrays, depth<=6).
     const ORG_KEYS = new Set(["organization_id", "organizationid", "tenant_id", "tenantid", "org_id", "orgid", "organisation_id"]);

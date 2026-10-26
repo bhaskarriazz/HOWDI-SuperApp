@@ -23,7 +23,8 @@
 //                                      → always 404 ME_FEATURE_DISABLED (account deletion, data export and rewards stay
 //                                        closed: they read Shop orders/addresses/reviews and the HPay wallet).
 //   * everything else                  → null: not handled here (falls through to the existing server unchanged).
-// Privileged decisions live under /api/admin/v8/roles/* and /api/admin/v8/reviews/* and are deliberately NOT routed.
+// Privileged Learn role and Connect review decisions are routed by the Admin server only when
+// the isolated preview schema is enabled, after the staff session and Admin RBAC gates run.
 
 const SHOP_PATH = /^\/api\/v8\/(shop|vendor)(\/|$)/;
 const HPAY_PATH = /^\/api\/v8\/hpay(\/|$)/;

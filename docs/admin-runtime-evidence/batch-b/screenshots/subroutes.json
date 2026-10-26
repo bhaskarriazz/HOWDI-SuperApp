@@ -1,0 +1,56 @@
+[
+  {
+    "name": "work-jobs",
+    "tab": "Job oversight",
+    "verified": true,
+    "expected": "WORK-PREVIEW-001",
+    "present": true,
+    "file": "admin-work-jobs-390.png",
+    "preview": " Job oversight Work Title Service City Status Priority Schedule WORK-PREVIEW-001 Preview repair request Carpentry Pune open normal 2026-10-28T18:30:00.000Z Approval creates a worker record with pending verification; it does not grant an active privileged role."
+  },
+  {
+    "name": "shop-products",
+    "tab": "Products",
+    "verified": true,
+    "expected": "Preview Ceramic Bowl",
+    "present": true,
+    "file": "admin-shop-products-390.png",
+    "preview": " oversight Vendors Products Orders Support Reason for rejecting or suspending a product Product Store Category Catalogue Review Actions Preview Ceramic Bowl 1 Preview Clay Studio Home submitted APPROVED — Financial actions, refunds and payouts remain disabled."
+  },
+  {
+    "name": "shop-orders",
+    "tab": "Orders",
+    "verified": true,
+    "expected": "Order oversight",
+    "present": true,
+    "file": "admin-shop-orders-390.png",
+    "preview": "sight Vendors Products Orders Support Empty No Order oversight right now The queue is clear. New items will appear here. Read-only order oversight; customer contact and financial details are not returned. Financial actions, refunds and payouts remain disabled."
+  },
+  {
+    "name": "shop-support",
+    "tab": "Support",
+    "verified": true,
+    "expected": "Shop support cases",
+    "present": true,
+    "file": "admin-shop-support-390.png",
+    "preview": "t Vendors Products Orders Support Empty No Shop support cases right now The queue is clear. New items will appear here. Read-only case oversight. Requester identity and financial details are not returned. Financial actions, refunds and payouts remain disabled."
+  },
+  {
+    "name": "learn-teachers",
+    "tab": "Teachers",
+    "verified": true,
+    "expected": "Education and professional applications",
+    "present": true,
+    "file": "admin-learn-teachers-390.png",
+    "preview": "ear. New items will appear here. Decision reason (required for reject or request info) Approval activates only the requested role in the existing role-application workflow. Organisation approval remains blocked until independent reviewer identity is available."
+  },
+  {
+    "name": "learn-institutes",
+    "tab": "Institutes & Schools",
+    "verified": true,
+    "expected": "Education and professional applications",
+    "present": true,
+    "file": "admin-learn-institutes-390.png",
+    "preview": "ear. New items will appear here. Decision reason (required for reject or request info) Approval activates only the requested role in the existing role-application workflow. Organisation approval remains blocked until independent reviewer identity is available."
+  }
+]

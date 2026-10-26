@@ -14,7 +14,7 @@ export default function UsersAccounts() {
     </div></div>
     {st.kind === "loading" ? <Loading what="accounts" /> : st.kind !== "ok" ? <ErrorState what="accounts" /> : !st.data.users.length ? <EmptyState what="accounts" hint="No matching accounts." /> :
       <div className="card" style={{ overflowX: "auto", marginTop: 12 }}><table className="tbl" aria-label="Users and accounts"><thead><tr><th>User</th><th>Account type</th><th>Status</th><th>Email</th><th>Phone</th></tr></thead><tbody>
-        {st.data.users.map((u) => <tr key={u.user_id}><td>{u.display_name || "—"}</td><td>{u.account_type?.name || "—"}</td><td><span className="chip neutral">{u.account_status || "unknown"}</span></td><td>{u.email || "—"}</td><td>{u.phone || "—"}</td></tr>)}
+        {st.data.users.map((u, index) => <tr key={`${u.created_at || "account"}-${index}`}><td>{u.display_name || "—"}</td><td>{u.account_type?.name || "—"}</td><td><span className="chip neutral">{u.account_status || "unknown"}</span></td><td>{u.email || "—"}</td><td>{u.phone || "—"}</td></tr>)}
       </tbody></table></div>}
     <p className="hint" style={{ marginTop: 10 }}>Contact details are masked unless your account has the separate users.read.pii permission. Internal identity and account-link identifiers are never shown.</p>
   </>;

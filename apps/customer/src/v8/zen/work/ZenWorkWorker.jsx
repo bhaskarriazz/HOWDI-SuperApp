@@ -210,7 +210,7 @@ export function W12({ go, back, ctx, say }) {
         {H.status === "ready" && (recent.length ? <ZList>{recent.map((b) => <ZRow key={b.public_key} title={`${b.service} · ${cust(b)}`} sub={`${dayOf(b.starts_at)} · ${b.area || ""}`} right={<b style={{ fontSize: 16 }}>{rupee(earnedOf(b))}</b>} onClick={() => go("W11", { code: b.public_key })} />)}</ZList> : <EmptyCard title="No finished jobs yet">Your completed jobs will show here.</EmptyCard>)}
       </ZSection>
       <ZCard><div className="zw" style={{ gap: 12 }}>
-        <ZRow icon={ZI.wallet} title="Payout account" sub="No bank linked yet" right={<b style={{ fontSize: 15 }}>{rupee(s.available)}</b>} />
+        <ZRow icon={ZI.wallet} title="Payout account" sub={L.data.sandbox ? "No bank linked yet · test wallet, not payable" : "No bank linked yet"} right={L.data.sandbox ? <ZPreview>Test {rupee(s.available)}</ZPreview> : <b style={{ fontSize: 15 }}>{rupee(s.available)}</b>} />{/* the server's preview wallet is a sandbox balance, not earnings — never show it as available money */}
         <ZKeyVal rows={[["Pending settlement", rupee(s.pending)], ["Paid to you directly", rupee(s.paid_directly)]]} />
         <ZBtn disabled aria-disabled="true">Request payout</ZBtn><small className="zw-fine">Payouts are off: the payment gateway is not connected yet. Nothing can be transferred.</small></div></ZCard>
     </Scr>

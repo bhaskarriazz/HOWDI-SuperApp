@@ -1,0 +1,21 @@
+[Admin Batch B Shop] audit unavailable
+✔ Shop moderation requires an individual staff identity (3.7658ms)
+✔ Shop product and support reads use privacy-limited projections (9.3138ms)
+✔ Work application list requires staff identity and returns a limited projection (0.6516ms)
+✔ Work job oversight hides customer, location-detail and money fields (3.1109ms)
+✔ moderation rejects unsupported state before opening a database transaction (0.6481ms)
+✔ moderation history and audit commit atomically (1.7295ms)
+✔ failed mandatory audit rolls back the moderation write (2.5798ms)
+✔ masked account list is paginated and omits internal identity join keys (5.9896ms)
+✔ PII requires the separate explicit grant (0.8302ms)
+✔ missing masked grant is denied before querying users (0.4816ms)
+✔ mutation methods are not exposed by the read-only Users API (0.4634ms)
+✔ organisation decisions fail closed when reviewer identity is missing or unavailable (46.3799ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 858.9605

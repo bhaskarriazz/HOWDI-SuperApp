@@ -35438,7 +35438,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const client=await pool.connect();
               try{
                 const body=await getBody(req);
-                const actor=clean(body.actor)||'HOWDI Admin';
+                // Review attribution must come from the authenticated Admin session.
+                // A caller-supplied `actor` can otherwise forge the verifier recorded
+                // in both the teacher profile and its transactional history.
+                const actor=req.adminSession?.auth_method==='staff'
+                  ? `staff:${req.adminSession.staff_code||'STF-UNKNOWN'}#${String(req.adminSession.id||'').replace(/-/g,'').slice(0,8)}`
+                  : `shared:${req.adminSession?.username||'admin'}#${String(req.adminSession?.id||'').replace(/-/g,'').slice(0,8)}`;
                 const note=clean(body.note)||null;
 
                 await client.query('BEGIN');

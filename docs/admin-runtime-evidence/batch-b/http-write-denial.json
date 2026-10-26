@@ -1,0 +1,8 @@
+{
+  "limitedWriteStatus": 403,
+  "denialCode": "FORBIDDEN",
+  "beforeStatus": "new",
+  "afterStatus": "new",
+  "unchanged": true,
+  "passed": true
+}

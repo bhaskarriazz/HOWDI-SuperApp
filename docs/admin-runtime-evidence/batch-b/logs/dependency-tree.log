@@ -1,0 +1,7 @@
+howdi@1.0.0 C:\Users\Temp\Documents\Codex\2026-10-25\new-chat\work\admin-console-batch-a
+└─┬ howdi-admin@0.2.0 -> .\apps\admin
+  ├─┬ @vitejs/plugin-react@6.1.2
+  │ └── vite@8.3.5 deduped
+  └─┬ vite@8.3.5
+    └─┬ postcss@8.5.31
+      └── source-map-js@1.2.2

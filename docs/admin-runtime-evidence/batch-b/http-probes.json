@@ -1,0 +1,76 @@
+{
+  "database": "howdi_admin_ui_20261026_preview",
+  "base": "http://127.0.0.1:5127",
+  "reads": [
+    {
+      "name": "work-applications",
+      "status": 200,
+      "bodyKeys": [
+        "status",
+        "applications"
+      ],
+      "items": 1
+    },
+    {
+      "name": "work-jobs",
+      "status": 200,
+      "bodyKeys": [
+        "status",
+        "jobs"
+      ],
+      "items": 1
+    },
+    {
+      "name": "shop-products",
+      "status": 200,
+      "bodyKeys": [
+        "status",
+        "products"
+      ],
+      "items": 1
+    },
+    {
+      "name": "learn-roles",
+      "status": 200,
+      "bodyKeys": [
+        "status",
+        "role",
+        "counts",
+        "items"
+      ],
+      "items": 0
+    },
+    {
+      "name": "move-oversight",
+      "status": 200,
+      "bodyKeys": [
+        "status",
+        "applications",
+        "requests",
+        "decisions"
+      ],
+      "items": 1
+    },
+    {
+      "name": "connect-reports",
+      "status": 500,
+      "bodyKeys": [
+        "status",
+        "code",
+        "message"
+      ],
+      "items": null,
+      "blocked": "Something went wrong. Please try again."
+    }
+  ],
+  "limitedStaff": {
+    "whoamiStatus": 200,
+    "worksRead": true,
+    "worksManage": false,
+    "unauthorizedWorkWrite": {
+      "status": 403,
+      "denied": true,
+      "code": "FORBIDDEN"
+    }
+  }
+}

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { ZI, ZSection, ZList, ZRow, ZCard, ZBtn, ZNote, ZCheck, ZAvatar, ZBar, ZPreview, ZPreviewBanner, ZLink } from "../ZenKit.jsx";
 import { driverTripTitle } from "../../move/driverMove.mjs";
+import { summarise, completedDriverRides } from "../../move/driverEarnings.mjs";
 import { Screen, RouteMap, useMove, usePoll, rup, shortPlace, PREVIEW_MSG, SAFETY_MSG } from "./moveCore.jsx";
 
 export function M11({ go, back, say, params }) {
@@ -41,15 +42,17 @@ export function M11({ go, back, say, params }) {
 
 export function M12({ go, back, say }) {
   const { data } = useMove();
-  const trips = (data?.rides || []).filter((r) => r.side === "driver" && r.state === "completed");
+  const trips = completedDriverRides(data?.rides);
+  const sm = summarise(data?.rides);
+  const sNote = [sm.settle.held && `${sm.settle.held} on hold`, sm.settle.released && `${sm.settle.released} released for review`, sm.settle.other && `${sm.settle.other} pending`].filter(Boolean).join(" · ");
   return <Screen id="M12" title="Earnings" onBack={back}>{() => <>
-    <ZPreviewBanner>Preview — earnings and payouts aren’t connected yet. The figures in the two sample cards are placeholders, not your money.</ZPreviewBanner>
-    <ZCard><div className="zmv-wk"><span style={{ color: "var(--z-muted)", fontSize: 13.5 }}>Sample week<br />sample trips</span><span className="tot">₹4,380</span></div>
-      <div style={{ marginTop: 14 }}><ZBar values={[5, 4, 6, 4.5, 7, 5.5, 3]} labels={["M", "T", "W", "T", "F", "S", "S"]} /></div><div style={{ marginTop: 8 }}><ZPreview>Preview — sample data</ZPreview></div></ZCard>
-    <ZSection title="Payouts"><ZList><ZRow icon={ZI.store} title="Sample payout" sub="To bank ••••0000 · Preview" right={<ZPreview>Sample</ZPreview>} /></ZList></ZSection>
+    <ZPreviewBanner>Preview — payouts aren’t connected. These are fares of rides you completed, not money received.</ZPreviewBanner>
+    <ZCard data-testid="M12-summary"><div className="zmv-wk"><span style={{ color: "var(--z-muted)", fontSize: 13.5 }}>Last 7 days<br />{sm.weekCount} completed {sm.weekCount === 1 ? "ride" : "rides"}</span><span className="tot">{rup(sm.week)}</span></div>
+      {sm.hasDated ? <div style={{ marginTop: 14 }}><ZBar values={sm.days.map((d) => d.total / 100)} labels={sm.days.map((d) => d.label)} /></div> : <p className="zmv-fine" style={{ marginTop: 10 }}>{sm.count ? "Daily bars appear once the server reports completion dates." : "No completed rides yet."}</p>}
+      <p className="zmv-fine" style={{ marginTop: 8 }}>All time: {rup(sm.total)} across {sm.count} {sm.count === 1 ? "ride" : "rides"}{sNote ? ` · ${sNote}` : ""}</p></ZCard>
+    <ZSection title="Payouts"><ZNote>Payouts to your bank aren’t available yet. Each ride below shows its settlement status exactly as the server reports it.</ZNote></ZSection>
     <ZSection title="Your completed rides">{trips.length ? <ZList>{trips.map((r) => <ZRow key={r.code} icon={ZI.car} title={`${r.quote?.vehicle_class} · ${r.code}`} sub={`Settlement ${String(r.payout_state || "pending").replaceAll("_", " ")} · ${String(r.payment_state || "").replaceAll("_", " ")}`} right={rup(r.quote?.fare?.total)} chev onClick={() => go("M11", { code: r.code })} />)}</ZList>
       : <ZNote>No completed rides yet. Settlement status shows here once you finish one.</ZNote>}</ZSection>
-    <div className="zmv-ws2"><span><b>Incentives</b><small>[BENEFIT TBD]</small></span><span className="zk-ric">{ZI.spark}</span></div>
-    <ZLink onClick={() => say("Preview — support chat isn’t connected yet")}>Payout question? Talk to support {ZI.chev}</ZLink>
+        <ZLink onClick={() => say("Preview — support chat isn’t connected yet")}>Payout question? Talk to support {ZI.chev}</ZLink>
   </>}</Screen>;
 }

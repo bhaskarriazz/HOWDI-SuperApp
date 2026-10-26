@@ -39,6 +39,8 @@ export function school(ctx, space) {
     subjects: (year) => call(`/subjects${q({ year })}`),
     createSubject: (body) => call("/subjects", { method: "POST", body }),
     assignSubject: (body) => call("/subjects/teacher", { method: "POST", body }),
+    subjectTeachers: (year) => call(`/subjects/teachers${q({ year })}`),
+    setClassTeacher: (body) => call("/sections/class-teacher", { method: "POST", body }),
 
     createImport: (body) => call("/imports", { method: "POST", body }),
     getImport: (code, cursor) => call(`/imports/${code}${q({ cursor })}`),

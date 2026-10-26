@@ -34,3 +34,28 @@ test("Spark layouts use fluid sizing and an explicit narrow-screen adaptation", 
   assert.match(css, /@media\(max-width:600px\)/);
   assert.match(css, /grid-template-columns:minmax\(0,1fr\) auto auto/);
 });
+
+test("chat distinguishes pending, completed, failed, Shop and cancelled requests", () => {
+  assert.match(chat, /status: "pending"/);
+  assert.match(chat, /status: "complete"/);
+  assert.match(chat, /status: "failed"/);
+  assert.match(chat, /status: "shop_results"/);
+  assert.match(chat, /Cancel request/);
+  assert.match(chat, /SparkFallbackCard/);
+  assert.match(chat, /ShopSearchFailure/);
+});
+
+test("student and teacher doubt entries preserve the chosen mode and require explicit submit", () => {
+  assert.match(screens, /mode: "student_doubt"/);
+  assert.match(screens, /mode: "teacher_doubt"/);
+  assert.match(chat, /initialMode === "student_doubt"/);
+  assert.match(chat, /initialMode === "teacher_doubt"/);
+  assert.match(chat, /onSubmit=\{submit\}/);
+  assert.match(chat, /No learner data is sent until you submit it/);
+});
+
+test("retry is a new prompt submission and is limited by backend-classified eligibility", () => {
+  assert.match(chat, /retry: true/);
+  assert.match(chat, /message\.prompt/);
+  assert.match(chat, /Boolean\(gateway && message\.failure\?\.retryEligible\)/);
+});

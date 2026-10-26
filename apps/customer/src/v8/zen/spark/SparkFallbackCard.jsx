@@ -3,7 +3,7 @@ import { ZBtn, ZCard, ZI } from "../ZenKit.jsx";
 import { createRetryHandler, failureCopy } from "./sparkFallbackState.mjs";
 
 /** Presentation-only Spark failure card. Retry is an explicit new request. */
-export function SparkFallbackCard({ prompt, kind = "provider_unavailable", retryEligible = false, onRetry, partialResponse = "" }) {
+export function SparkFallbackCard({ prompt, kind = "provider_unavailable", retryEligible = false, onRetry, onAuthRequired, partialResponse = "" }) {
   const [pending, setPending] = useState(false);
   const lock = useRef({ busy: false });
   const retry = useMemo(() => createRetryHandler({
@@ -18,6 +18,7 @@ export function SparkFallbackCard({ prompt, kind = "provider_unavailable", retry
     <p>{copy.message}</p>
     {partialResponse ? <div className="zsp-partial" aria-label="Partial response">{partialResponse}</div> : null}
     <div className="zsp-original"><b>Your prompt</b><p>{prompt}</p></div>
+    {kind === "auth_required" && onAuthRequired ? <ZBtn kind="sec" full={false} onClick={onAuthRequired}>Sign in</ZBtn> : null}
     {retryEligible && onRetry ? <ZBtn kind="sec" full={false} disabled={pending} onClick={retry} aria-label={`Retry: ${prompt}`}>
       {pending ? "Retrying…" : "Retry"}
     </ZBtn> : null}

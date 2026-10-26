@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const chat = await readFile(new URL("../src/v8/zen/spark/SparkChat.jsx", import.meta.url), "utf8");
 const screens = await readFile(new URL("../src/v8/zen/spark/SparkScreens.jsx", import.meta.url), "utf8");
 const css = await readFile(new URL("../src/v8/zen/spark/spark.css", import.meta.url), "utf8");
+const fallback = await readFile(new URL("../src/v8/zen/spark/SparkFallbackCard.jsx", import.meta.url), "utf8");
 
 test("chat exposes a named composer, live conversation log, and keyboard send behavior", () => {
   assert.match(chat, /aria-label="Spark conversation"/);
@@ -58,4 +59,12 @@ test("retry is a new prompt submission and is limited by backend-classified elig
   assert.match(chat, /retry: true/);
   assert.match(chat, /message\.prompt/);
   assert.match(chat, /Boolean\(gateway && message\.failure\?\.retryEligible\)/);
+});
+
+test("failure card announces its heading and retry pending state accessibly", () => {
+  assert.match(fallback, /role="alert"/);
+  assert.match(fallback, /aria-labelledby="zsp-fallback-title"/);
+  assert.match(fallback, /role="status" aria-live="polite"/);
+  assert.match(fallback, /disabled=\{pending\}/);
+  assert.match(fallback, /Your prompt/);
 });

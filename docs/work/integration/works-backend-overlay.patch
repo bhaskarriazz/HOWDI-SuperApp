@@ -1,0 +1,383 @@
+diff --git a/backend/account-status.cjs b/backend/account-status.cjs
+new file mode 100644
+index 0000000..653d6bc
+--- /dev/null
++++ b/backend/account-status.cjs
+@@ -0,0 +1,74 @@
++'use strict';
++// The one account-status vocabulary (founder security direction, 25 Oct 2026, item 3).
++//
++//   users.account_status (+ users.is_active) is the authority every authorisation path reads. The identity_master / identity_accounts
++//   copies are mirrors kept in step (they were never read by authorisation). Organisation MEMBERSHIP status is a separate thing
++//   (invited / active / suspended / ended) and is never folded into this one: suspending a person in one organisation does not
++//   suspend their HOWDI account, and suspending the account does not rewrite any membership.
++//
++//   Fail closed: an account may act only when is_active === true AND the status is ACTIVE after normalisation. A blank, NULL,
++//   unknown or legacy-alias status never acts. There are no deny-lists in authorisation: nothing is allowed because it was not listed.
++const CANONICAL = Object.freeze(['ACTIVE', 'PENDING', 'INACTIVE', 'SUSPENDED', 'BLOCKED', 'DEACTIVATED', 'DELETION_PENDING', 'DELETED']);
++
++// What each canonical state means, and who may put an account into it.
++const MEANING = Object.freeze({
++  ACTIVE: { acts: true, set_by: ['staff', 'self (reactivation / cancel deletion)'] },
++  PENDING: { acts: false, set_by: ['staff'] },
++  INACTIVE: { acts: false, set_by: ['staff'] },
++  SUSPENDED: { acts: false, set_by: ['staff'] },
++  BLOCKED: { acts: false, set_by: ['staff'] },
++  DEACTIVATED: { acts: false, set_by: ['self', 'staff'] },
++  DELETION_PENDING: { acts: false, set_by: ['self (cancellable inside the window)'] },
++  DELETED: { acts: false, set_by: ['staff / retention job only'] },
++});
++
++// Compatibility mapping for values found in existing stores and older code. A mapped value is TRANSLATED for comparison only; nothing
++// is rewritten in the database by this module. Unknown values map to null, which never acts.
++const LEGACY_ALIASES = Object.freeze({ RESTRICTED: 'SUSPENDED', DISABLED: 'INACTIVE', BANNED: 'BLOCKED', CLOSED: 'DELETED', DELETE_PENDING: 'DELETION_PENDING', PENDING_DELETION: 'DELETION_PENDING' });
++
++// What staff may set through PUT /api/admin/users/:id/status (the existing six, plus DEACTIVATED which the self-service route writes).
++// DELETION_PENDING is only ever entered by the person's own deletion request and left by cancel / the retention job.
++const ADMIN_SETTABLE = Object.freeze(['PENDING', 'ACTIVE', 'SUSPENDED', 'BLOCKED', 'INACTIVE', 'DEACTIVATED', 'DELETED']);
++
++function canonicalStatus(value) {
++  if (typeof value !== 'string') return null;
++  const v = value.trim().toUpperCase();
++  if (!v) return null;
++  if (CANONICAL.includes(v)) return v;
++  return LEGACY_ALIASES[v] || null;
++}
++
++// The single authorisation question. `user` is a users row (or anything with is_active / account_status).
++function mayAct(user) {
++  if (!user || typeof user !== 'object') return false;
++  return user.is_active === true && canonicalStatus(user.account_status) === 'ACTIVE';
++}
++const statusMayAct = (status) => canonicalStatus(status) === 'ACTIVE';
++
++// SQL fragment for "this account may act", for modules that filter in the query. Strict: a NULL or blank status is NOT active.
++const sqlMayAct = (alias) => `(${alias}.is_active IS TRUE AND UPPER(TRIM(COALESCE(${alias}.account_status, ''))) = 'ACTIVE')`;
++
++// Keeps the identity_master / identity_accounts mirrors in step with users.account_status (inside the caller's transaction).
++// Tolerates a database where the mirror tables do not exist. Never changes users.
++async function mirrorStatus(client, userId, status) {
++  const s = canonicalStatus(status);
++  if (!s) return false;
++  const has = (await client.query(`SELECT to_regclass('public.identity_master') IS NOT NULL AS m, to_regclass('public.identity_accounts') IS NOT NULL AS a`)).rows[0];
++  if (has.m) await client.query(`UPDATE identity_master SET account_status = $2, updated_at = NOW() WHERE master_id = (SELECT master_id FROM users WHERE id = $1)`, [userId, s]);
++  if (has.a) await client.query(`UPDATE identity_accounts SET account_status = $2, updated_at = NOW() WHERE user_id = $1`, [userId, s]);
++  return true;
++}
++
++// Widens the mirror CHECKs to the canonical set (additive: every previously valid value stays valid). Safe to run on every start.
++async function ensureMirrorChecks(pool) {
++  for (const [table, name] of [['identity_master', 'identity_master_account_status_check'], ['identity_accounts', 'identity_accounts_account_status_check']]) {
++    const has = (await pool.query(`SELECT to_regclass($1) IS NOT NULL AS ok`, [`public.${table}`])).rows[0].ok;
++    if (!has) continue;
++    const cur = (await pool.query(`SELECT pg_get_constraintdef(c.oid) AS def FROM pg_constraint c WHERE c.conrelid = $1::regclass AND c.conname = $2`, [`public.${table}`, name])).rows[0];
++    if (cur && cur.def.includes('DELETION_PENDING') && cur.def.includes('DEACTIVATED')) continue;
++    await pool.query(`ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${name}`);
++    await pool.query(`ALTER TABLE ${table} ADD CONSTRAINT ${name} CHECK (account_status IN (${CANONICAL.map((c) => `'${c}'`).join(',')}))`);
++  }
++}
++
++module.exports = { CANONICAL, MEANING, LEGACY_ALIASES, ADMIN_SETTABLE, canonicalStatus, mayAct, statusMayAct, sqlMayAct, mirrorStatus, ensureMirrorChecks };
+diff --git a/backend/ledger-v8-schema.cjs b/backend/ledger-v8-schema.cjs
+new file mode 100644
+index 0000000..2cebeeb
+--- /dev/null
++++ b/backend/ledger-v8-schema.cjs
+@@ -0,0 +1,40 @@
++'use strict';
++// howdi_v8_ledger — shared sandbox ledger written by Learn, Me and Works (Preview/Test money only; no live provider).
++// Migration contract (safe for EXISTING databases, idempotent, additive, never destructive):
++//   1. CREATE TABLE IF NOT EXISTS with the full column set (fresh databases).
++//   2. For a table that already exists (any older shape): ADD COLUMN IF NOT EXISTS for every column the code reads or
++//      writes. New NOT NULL columns get safe defaults, so existing rows stay valid. No column is dropped or retyped,
++//      no row is rewritten beyond those defaults.
++//   3. The UNIQUE(txn_code) index is created only when the existing data has no duplicate txn_code values; otherwise it is
++//      skipped (reported, never fatal) and a plain index is used, so a dirty legacy table can never block startup.
++//   4. A per-user lookup index.
++// Returns { created, addedColumns:[], uniqueIndex: 'created'|'exists'|'skipped-duplicates' } for logging/tests.
++const COLUMNS = [
++  ['txn_code', 'VARCHAR(40)'],
++  ['user_id', 'BIGINT'],
++  ['direction', "VARCHAR(8) NOT NULL DEFAULT 'CREDIT'"],
++  ['amount', 'NUMERIC(14,2) NOT NULL DEFAULT 0'],
++  ['kind', "VARCHAR(32) NOT NULL DEFAULT 'UNKNOWN'"],
++  ['counterparty_user_id', 'BIGINT'],
++  ['reference', 'VARCHAR(80)'],
++  ['note', 'VARCHAR(300)'],
++  ['status', "VARCHAR(12) NOT NULL DEFAULT 'COMPLETED'"],
++  ['created_at', 'TIMESTAMPTZ NOT NULL DEFAULT NOW()'],
++];
++async function ensureLedgerSchema(pool) {
++  const existed = (await pool.query(`SELECT to_regclass('public.howdi_v8_ledger') AS t`)).rows[0].t !== null;
++  await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_ledger(id BIGSERIAL PRIMARY KEY, txn_code VARCHAR(40) NOT NULL, user_id BIGINT NOT NULL, direction VARCHAR(8) NOT NULL, amount NUMERIC(14,2) NOT NULL, kind VARCHAR(32) NOT NULL, counterparty_user_id BIGINT, reference VARCHAR(80), note VARCHAR(300), status VARCHAR(12) NOT NULL DEFAULT 'COMPLETED', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
++  const have = new Set((await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='howdi_v8_ledger'`)).rows.map((r) => r.column_name));
++  const addedColumns = [];
++  for (const [name, ddl] of COLUMNS) if (!have.has(name)) { await pool.query(`ALTER TABLE howdi_v8_ledger ADD COLUMN IF NOT EXISTS ${name} ${ddl}`); addedColumns.push(name); }
++  let uniqueIndex = 'exists';
++  const idx = (await pool.query(`SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='howdi_v8_ledger_txn_code_uq'`)).rows.length;
++  if (!idx) {
++    const dup = (await pool.query(`SELECT 1 FROM howdi_v8_ledger WHERE txn_code IS NOT NULL GROUP BY txn_code HAVING COUNT(*)>1 LIMIT 1`)).rows.length;
++    if (dup) { uniqueIndex = 'skipped-duplicates'; await pool.query(`CREATE INDEX IF NOT EXISTS howdi_v8_ledger_txn_code_idx ON howdi_v8_ledger(txn_code)`); }
++    else { await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_v8_ledger_txn_code_uq ON howdi_v8_ledger(txn_code)`); uniqueIndex = 'created'; }
++  }
++  await pool.query(`CREATE INDEX IF NOT EXISTS howdi_v8_ledger_user_idx ON howdi_v8_ledger(user_id, created_at DESC)`);
++  return { created: !existed, addedColumns, uniqueIndex };
++}
++module.exports = { ensureLedgerSchema, COLUMNS };
+diff --git a/backend/works-v8-policy.cjs b/backend/works-v8-policy.cjs
+new file mode 100644
+index 0000000..a3dc094
+--- /dev/null
++++ b/backend/works-v8-policy.cjs
+@@ -0,0 +1,26 @@
++'use strict';
++// Reschedule policy resolver (provisional sandbox defaults; final values need founder approval before normal-mode activation).
++// Rule: missing, empty, non-numeric, non-finite or negative-where-forbidden input -> the default (and a warning is returned);
++// a valid number outside the allowed range is clamped to the nearest bound (and a warning is returned).
++const DEFAULTS = { maxRequests: 3, cutoffHours: 2, expiryHours: 24 };
++const SPEC = [
++  ['maxRequests', 'HOWDI_WORKS_RESCHEDULE_MAX_REQUESTS', 1, 10, true],
++  ['cutoffHours', 'HOWDI_WORKS_RESCHEDULE_CUTOFF_HOURS', 0, 72, false],
++  ['expiryHours', 'HOWDI_WORKS_RESCHEDULE_EXPIRY_HOURS', 1, 168, false],
++];
++function resolvePolicy(env = process.env) {
++  const out = { ...DEFAULTS }; const warnings = [];
++  for (const [key, name, lo, hi, integer] of SPEC) {
++    const raw = env[name];
++    if (raw === undefined) continue;
++    const str = String(raw).trim();
++    const n = str === '' ? NaN : Number(str);
++    if (!Number.isFinite(n)) { warnings.push(`${name}: invalid value, using default ${DEFAULTS[key]}`); continue; }
++    let v = integer ? Math.round(n) : n;
++    if (v < lo) { warnings.push(`${name}: below ${lo}, using ${lo}`); v = lo; }
++    else if (v > hi) { warnings.push(`${name}: above ${hi}, using ${hi}`); v = hi; }
++    out[key] = v;
++  }
++  return { ...out, warnings };
++}
++module.exports = { resolvePolicy, DEFAULTS };
+diff --git a/backend/works-v8-support.cjs b/backend/works-v8-support.cjs
+index 4157492..0214de7 100644
+--- a/backend/works-v8-support.cjs
++++ b/backend/works-v8-support.cjs
+@@ -1,4 +1,5 @@
+ 'use strict';
++const { mayAct: __mayAct } = require('./account-status.cjs');
+ // =====================================================================================================================
+ // HOWDI WORKS V8 — local support module (Founder-approved W1 backend recovery, 2026-10-10).
+ // works-v8.cjs and works-v8-onboarding.cjs are reused byte-for-byte from codex/shop-backend-reconciled @ c967dd1. In that
+@@ -47,7 +48,7 @@ function authorCols(uid, p) {
+     (COALESCE(${p}cp.identity_verified,FALSE) OR LOWER(COALESCE(${p}vp.verified_status,''))='verified') AS ${p}a_verified,
+     (COALESCE(${p}cp.creator_mode,FALSE) AND (EXISTS(SELECT 1 FROM howdi_connect_creator_plans ${p}pl WHERE ${p}pl.creator_user_id=${p}u.id AND ${p}pl.is_active=TRUE AND COALESCE(${p}pl.price,0)>0)
+       OR EXISTS(SELECT 1 FROM howdi_connect_subscription_plans ${p}sp WHERE ${p}sp.creator_user_id=${p}u.id AND ${p}sp.is_active=TRUE AND ${p}sp.price_monthly>0))) AS ${p}a_premium,
+-    (COALESCE(${p}u.is_active,TRUE) AND UPPER(COALESCE(${p}u.account_status,'ACTIVE'))='ACTIVE' AND COALESCE(${p}cp.discoverable,TRUE)) AS ${p}a_ok`;
++    (${p}u.is_active IS TRUE AND UPPER(TRIM(COALESCE(${p}u.account_status,'')))='ACTIVE' AND COALESCE(${p}cp.discoverable,TRUE)) AS ${p}a_ok`;
+ }
+ function authorJoins(uid, p) {
+   return `LEFT JOIN users ${p}u ON ${p}u.id=(${uid})
+@@ -82,7 +83,7 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
+     let u = null;
+     try { u = await getSessionUserFromRequest(req); } catch { u = null; }
+     const id = Number(u && u.id);
+-    if (!u || u.is_active === false || String(u.account_status || 'ACTIVE').toUpperCase() !== 'ACTIVE' || !Number.isSafeInteger(id) || id <= 0) return null;
++    if (!__mayAct(u) || !Number.isSafeInteger(id) || id <= 0) return null;
+     return { ...u, id };
+   }
+   function limited(res, key, n, ms) {
+@@ -136,8 +137,8 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
+   const line = (v, max) => text(v, max * 2).replace(/\s+/g, ' ').slice(0, max);
+   const iso = (v) => { if (!v) return null; const d = new Date(v); return Number.isFinite(d.getTime()) ? d.toISOString() : null; };
+   const money = (n) => Math.round(Number(n || 0) * 100) / 100;
+-  const PFX = { CONV: 'CNV', CMSG: 'CMS', PAY: 'PAY', UTL: 'UTL', WBKG: 'BKG', WAPP: 'WAP', VAPP: 'VAP', SORD: 'ORD', SRET: 'RTN', LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP', RRPT: 'RPT' };
+-  const CODE = /^(CNV|CMS|PAY|UTL|BKG|WAP|VAP|ORD|RTN|CRS|LSN|RAP|RPT)-[0-9A-F]{12}$/;
++  const PFX = { CONV: 'CNV', CMSG: 'CMS', PAY: 'PAY', UTL: 'UTL', WBKG: 'BKG', WAPP: 'WAP', VAPP: 'VAP', SORD: 'ORD', SRET: 'RTN', LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP', RRPT: 'RPT', LWRK: 'WRK' };
++  const CODE = /^(CNV|CMS|PAY|UTL|BKG|WAP|VAP|ORD|RTN|CRS|LSN|RAP|RPT|WRK)-[0-9A-F]{12}$/;
+   async function issue(type, keys) {
+     const uniq = [...new Set(keys.map(String))]; const out = new Map(); if (!uniq.length) return out;
+     for (let a = 0; a < 4; a++) {
+@@ -192,6 +193,9 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
+     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_refs2(entity_type VARCHAR(16) NOT NULL, entity_key VARCHAR(64) NOT NULL, public_code VARCHAR(24) NOT NULL UNIQUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(entity_type, entity_key))`);
+     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_hpay_pins(user_id BIGINT PRIMARY KEY, pin_hash VARCHAR(128) NOT NULL, salt VARCHAR(32) NOT NULL, failed INT NOT NULL DEFAULT 0, locked_until TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_wallets(user_id BIGINT PRIMARY KEY, balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (balance>=0), currency CHAR(3) NOT NULL DEFAULT 'INR', sandbox BOOLEAN NOT NULL DEFAULT TRUE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
++    // Shared sandbox ledger (Learn/Me/Works): additive, idempotent migration safe for existing databases — see ledger-v8-schema.cjs.
++    // Only where the sandbox money switch is ON (Works preview). The V8 customer preview (Learn/My HOWDI) passes sandboxEnabled=false: no money tables there.
++    if (sandboxEnabled()) await require('./ledger-v8-schema.cjs').ensureLedgerSchema(pool);
+     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_notifications(id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, kind VARCHAR(32) NOT NULL, title VARCHAR(160) NOT NULL, body VARCHAR(300), route VARCHAR(200), actor_user_id BIGINT, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+     await pool.query(`CREATE INDEX IF NOT EXISTS howdi_v8_notifications_user_idx ON howdi_v8_notifications(user_id, created_at DESC)`);
+   }
+diff --git a/backend/works-v8.cjs b/backend/works-v8.cjs
+index d3050b2..2275d06 100644
+--- a/backend/works-v8.cjs
++++ b/backend/works-v8.cjs
+@@ -20,7 +20,8 @@
+ // Worker     GET  /api/v8/works/worker/me · /worker/jobs?tab=offers|active|history · /worker/earnings · GET|PUT /worker/hours
+ //            POST /api/v8/works/worker/status {online|busy|offline} · POST /worker/payouts
+ //            POST /api/v8/works/bookings/{BKG}/accept | decline | stage {en_route|arrived} | pin {pin} | complete | worker-cancel | review/respond
+-// Both       GET|POST /api/v8/works/bookings/{BKG}/messages   (after the customer consents, until 7 days after closing)
++// Both       GET /api/v8/works/notifications · POST /notifications/read {booking|all}
++//            GET|POST /api/v8/works/bookings/{BKG}/messages   (after the customer consents, until 7 days after closing)
+ // Rules: session-only actor; public codes (BKG-…), worker codes and @handles only; no numeric ids, phone numbers or emails
+ // in any payload unless that field was consented; blocks both ways hide workers and stop bookings.
+ // =====================================================================================
+@@ -47,6 +48,16 @@ function createWorksV8(deps) {
+       started_at TIMESTAMPTZ, completed_at TIMESTAMPTZ, closed_at TIMESTAMPTZ, cancelled_at TIMESTAMPTZ, cancelled_by VARCHAR(8), cancel_reason VARCHAR(300), decline_reason VARCHAR(300))`);
+     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_v8_works_bookings_idem ON howdi_v8_works_bookings(customer_user_id, idem_key) WHERE idem_key IS NOT NULL`);
+     await pool.query(`CREATE INDEX IF NOT EXISTS howdi_v8_works_bookings_worker ON howdi_v8_works_bookings(worker_id, starts_at)`);
++    // Reschedule REQUESTS: the booking's own starts_at changes only when the worker accepts. Rows are never deleted and their
++    // original/requested times and reason can never be rewritten; only the status/response fields move forward from PENDING.
++    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_reschedules(id BIGSERIAL PRIMARY KEY, work_order_id BIGINT NOT NULL, original_starts_at TIMESTAMPTZ NOT NULL, requested_starts_at TIMESTAMPTZ NOT NULL,
++      reason VARCHAR(300), status VARCHAR(10) NOT NULL DEFAULT 'PENDING', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), responded_at TIMESTAMPTZ, response_note VARCHAR(300))`);
++    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_v8_works_resched_pending ON howdi_v8_works_reschedules(work_order_id) WHERE status='PENDING'`);
++    await pool.query(`CREATE OR REPLACE FUNCTION howdi_v8_works_resched_guard() RETURNS trigger AS $$ BEGIN
++      IF TG_OP='DELETE' THEN RAISE EXCEPTION 'reschedule history is permanent'; END IF;
++      IF OLD.status<>'PENDING' OR NEW.work_order_id<>OLD.work_order_id OR NEW.original_starts_at<>OLD.original_starts_at OR NEW.requested_starts_at<>OLD.requested_starts_at OR NEW.reason IS DISTINCT FROM OLD.reason OR NEW.created_at<>OLD.created_at THEN RAISE EXCEPTION 'reschedule history is permanent'; END IF;
++      RETURN NEW; END $$ LANGUAGE plpgsql`);
++    await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='howdi_v8_works_resched_guard_trg') THEN CREATE TRIGGER howdi_v8_works_resched_guard_trg BEFORE UPDATE OR DELETE ON howdi_v8_works_reschedules FOR EACH ROW EXECUTE FUNCTION howdi_v8_works_resched_guard(); END IF; END $$`);
+     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_private(work_order_id BIGINT PRIMARY KEY, name VARCHAR(80), address TEXT, landmark VARCHAR(120), pincode VARCHAR(10), phone VARCHAR(16), notes VARCHAR(600))`);
+     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_consents(work_order_id BIGINT PRIMARY KEY, fields JSONB NOT NULL DEFAULT '[]'::jsonb, status VARCHAR(10) NOT NULL, decided_at TIMESTAMPTZ, withdrawn_at TIMESTAMPTZ)`);
+     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_works_release_log(id BIGSERIAL PRIMARY KEY, work_order_id BIGINT NOT NULL, worker_user_id BIGINT NOT NULL, fields JSONB NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+@@ -65,7 +76,7 @@ function createWorksV8(deps) {
+ 
+   // ------------------------------------------------------------ workers (public view)
+   const WORKER_OK = `LOWER(TRIM(w.kyc_status))='verified' AND LOWER(TRIM(w.skill_status))='verified' AND LOWER(TRIM(w.account_status))='active' AND COALESCE(w.active,TRUE)=TRUE
+-    AND w.user_id IS NOT NULL AND COALESCE(wu.is_active,TRUE)=TRUE AND UPPER(COALESCE(wu.account_status,'ACTIVE'))='ACTIVE'
++    AND w.user_id IS NOT NULL AND wu.is_active IS TRUE AND UPPER(TRIM(COALESCE(wu.account_status,'')))='ACTIVE'
+     AND EXISTS(SELECT 1 FROM howdi_connect_profiles wp WHERE wp.user_id=w.user_id AND COALESCE(wp.public_username,'')<>'')`;
+   const WORKER_COLS = `w.id wid, w.worker_code, w.city, w.rating, w.completed_jobs, w.starting_price, w.experience_years, w.service_radius_km, w.user_id wuid,
+       COALESCE(w.availability_status, w.availability, 'offline') avail, w.availability_updated_at,
+@@ -127,6 +138,8 @@ function createWorksV8(deps) {
+   async function setState(client, woid, state, extra = '', params = []) {
+     await client.query(`UPDATE howdi_v8_works_bookings SET state=$2 ${extra} WHERE work_order_id=$1`, [woid, state, ...params]);
+     await client.query(`UPDATE works_work_orders SET status=$2, updated_at=NOW() WHERE id=$1`, [woid, LEGACY_STATUS[state]]);
++    // any state other than CONFIRMED ends a waiting reschedule request in the same transaction (not on the next screen refresh)
++    if (state !== 'CONFIRMED') await client.query(`UPDATE howdi_v8_works_reschedules SET status='CANCELLED', responded_at=NOW(), response_note='Booking changed' WHERE work_order_id=$1 AND status='PENDING'`, [woid]);
+   }
+   async function refund(client, b, why) {
+     if (b.method !== 'HPAY' || b.pay_state !== 'HELD') return null;
+@@ -179,8 +192,27 @@ function createWorksV8(deps) {
+     const role = Number(b.customer_user_id) === vid ? 'customer' : Number(b.worker_uid) === vid ? 'worker' : null;
+     if (!role) return null;
+     const wu = b.worker_uid; b = await advance(b); b.worker_uid = wu;
++    await settleReschedule(b);
+     return { b, role, code };
+   }
++  // A pending reschedule request lapses when the booking has moved on, the original time is close, or it sat unanswered for 24h.
++  async function settleReschedule(b) {
++    await pool.query(`UPDATE howdi_v8_works_reschedules SET status=CASE WHEN $2<>'CONFIRMED' THEN 'CANCELLED' ELSE 'EXPIRED' END, responded_at=NOW(), response_note=CASE WHEN $2<>'CONFIRMED' THEN 'Booking changed' ELSE 'No reply in time' END
++      WHERE work_order_id=$1 AND status='PENDING' AND ($2<>'CONFIRMED' OR created_at<NOW()-($3::float8 * interval '1 hour') OR original_starts_at<NOW()+($4::float8 * interval '1 hour'))`, [b.work_order_id, b.state, RESCHED_EXPIRY_H, RESCHED_CUTOFF_H]);
++  }
++  // Reschedule policy (provisional sandbox defaults, pending final founder approval before normal-mode activation).
++  // Configurable per environment; values are clamped numbers, never interpolated raw.
++  const POLICY = require('./works-v8-policy.cjs').resolvePolicy(process.env);
++  for (const w of POLICY.warnings) console.warn('[works-v8] ' + w);
++  const RESCHED_MAX = POLICY.maxRequests, RESCHED_CUTOFF_H = POLICY.cutoffHours, RESCHED_EXPIRY_H = POLICY.expiryHours;
++  async function reschedDto(b, role) {
++    await settleReschedule(b);
++    const rows = (await pool.query(`SELECT status, original_starts_at, requested_starts_at, reason, created_at, responded_at, response_note FROM howdi_v8_works_reschedules WHERE work_order_id=$1 ORDER BY id DESC LIMIT 5`, [b.work_order_id])).rows;
++    const count = Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_reschedules WHERE work_order_id=$1`, [b.work_order_id])).rows[0].c);
++    const d = (r) => ({ status: r.status.toLowerCase(), expires_at: r.status === 'PENDING' ? iso(new Date(new Date(r.created_at).getTime() + RESCHED_EXPIRY_H * 3600e3)) : null, original_starts_at: iso(r.original_starts_at), requested_starts_at: iso(r.requested_starts_at), reason: r.reason || null, requested_at: iso(r.created_at), responded_at: r.responded_at ? iso(r.responded_at) : null, response_note: r.response_note || null });
++    const pending = rows.find((r) => r.status === 'PENDING');
++    return { pending: pending ? d(pending) : null, last: rows.find((r) => r.status !== 'PENDING') ? d(rows.find((r) => r.status !== 'PENDING')) : null, can_request: role === 'customer' && b.state === 'CONFIRMED' && !pending && count < RESCHED_MAX };
++  }
+   const LIVE = ['REQUESTED', 'ACCEPTED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED'];
+   const STEPS = ['REQUESTED', 'ACCEPTED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
+   async function bookingDto(b, role, code, vid, full = true) {
+@@ -223,6 +255,9 @@ function createWorksV8(deps) {
+       if (b.state === 'ARRIVED') { const p = (await pool.query(`SELECT attempts, locked_until FROM howdi_v8_works_pins WHERE work_order_id=$1`, [b.work_order_id])).rows[0]; out.pin_entry = p ? { tries_left: Math.max(0, 5 - Number(p.attempts)), locked_until: p.locked_until && new Date(p.locked_until) > new Date() ? iso(p.locked_until) : null } : null; }
+       out.actions = b.state === 'REQUESTED' ? ['accept', 'decline'] : b.state === 'ACCEPTED' ? ['worker_cancel'] : b.state === 'CONFIRMED' ? ['en_route', 'worker_cancel'] : b.state === 'EN_ROUTE' ? ['arrived', 'worker_cancel'] : b.state === 'ARRIVED' ? ['pin', 'worker_cancel'] : b.state === 'IN_PROGRESS' ? ['complete'] : [];
+     }
++    out.reschedule = await reschedDto(b, role);
++    if (out.reschedule.pending) out.actions = [...(out.actions || []), ...(role === 'customer' ? ['cancel_reschedule'] : ['accept_reschedule', 'decline_reschedule'])];
++    else if (out.reschedule.can_request) out.actions = [...(out.actions || []), 'reschedule'];
+     if (full) {
+       out.timeline = (await pool.query(`SELECT actor, event, note, at FROM howdi_v8_works_events WHERE work_order_id=$1 ORDER BY id`, [b.work_order_id])).rows.map((e) => ({ actor: e.actor, event: e.event, note: e.note, at: iso(e.at) }));
+       const rv = (await pool.query(`SELECT rating, review, created_at, worker_response, responded_at FROM works_reviews WHERE work_order_id=$1`, [b.work_order_id])).rows[0];
+@@ -369,6 +404,21 @@ function createWorksV8(deps) {
+       ok(res, { booking: await bookingDto(bb.b, 'customer', code, vid) }, 201); return true;
+     }
+ 
++    // The signed-in user's own Works notices (job offers, accepted, confirmed, reschedule asks …), newest first. Each carries the public
++    // booking code and which side the user is on, so the app can open the right booking screen. No numeric ids; own rows only.
++    if (p === '/api/v8/works/notifications' && req.method === 'GET') {
++      const rows = (await pool.query(`SELECT kind, title, body, route, created_at, read_at FROM howdi_v8_notifications WHERE user_id=$1 AND kind LIKE 'WORKS\\_%' ORDER BY created_at DESC, id DESC LIMIT 50`, [vid])).rows;
++      res.setHeader('Cache-Control', 'no-store');
++      ok(res, { notifications: rows.map((r) => { const m = /^\/works\/(worker\/jobs|bookings)\/(BKG-[0-9A-F]{12})$/.exec(String(r.route || '')); return { kind: String(r.kind).toLowerCase(), title: line(r.title, 160), message: line(r.body, 300) || null, at: iso(r.created_at), unread: !r.read_at, booking: m ? m[2] : null, as: m ? (m[1] === 'bookings' ? 'customer' : 'worker') : null }; }) }); return true;
++    }
++    if (p === '/api/v8/works/notifications/read' && req.method === 'POST') {
++      const b = (await getBody(req)) || {}; const code = String(b.booking || '');
++      if (!b.all && !/^BKG-[0-9A-F]{12}$/.test(code)) { fail(res, 400, 'VALIDATION', 'Say which notice to mark.'); return true; }
++      const r = b.all ? await pool.query(`UPDATE howdi_v8_notifications SET read_at=NOW() WHERE user_id=$1 AND kind LIKE 'WORKS\\_%' AND read_at IS NULL`, [vid])
++        : await pool.query(`UPDATE howdi_v8_notifications SET read_at=NOW() WHERE user_id=$1 AND kind LIKE 'WORKS\\_%' AND read_at IS NULL AND (route=$2 OR route=$3)`, [vid, `/works/worker/jobs/${code}`, `/works/bookings/${code}`]);
++      ok(res, { marked: r.rowCount }); return true;
++    }
++
+     if (p === '/api/v8/works/bookings' && req.method === 'GET') {
+       const tab = ['upcoming', 'completed', 'cancelled'].includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'upcoming';
+       const rows = (await pool.query(`SELECT * FROM howdi_v8_works_bookings WHERE customer_user_id=$1 ORDER BY starts_at DESC LIMIT 100`, [vid])).rows;
+@@ -498,6 +548,66 @@ function createWorksV8(deps) {
+       await notify(custU, 'WORKS_CANCELLED', `@${await handleOf(vid)} cancelled your booking`, `${reason}.${b.method === 'HPAY' ? ' Your HPay payment was refunded.' : ''}`, custRoute, vid);
+       await done(); return true;
+     }
++    if (sub === 'reschedule' && req.method === 'POST') {
++      if (!need('customer', ['CONFIRMED'])) return true;
++      if (limited(res, `v8-works-resched:${vid}`, 40, 60 * 60000)) return true;
++      const body = (await getBody(req)) || {}; const reason = text(body.reason, 300);
++      if (/\b[6-9]\d{9}\b/.test(reason)) { fail(res, 400, 'PRIVATE_IN_PUBLIC', 'Don’t put a phone number in the reason.'); return true; }
++      const at = new Date(String(body.starts_at || '')); const atIso = Number.isFinite(at.getTime()) ? at.toISOString() : '';
++      if (!atIso) { fail(res, 400, 'VALIDATION', 'Choose a new time.'); return true; }
++      if (atIso === new Date(b.starts_at).toISOString()) { fail(res, 400, 'SAME_TIME', 'That is already your booking time.'); return true; }
++      if (new Date(b.starts_at).getTime() < Date.now() + RESCHED_CUTOFF_H * 3600e3) { fail(res, 409, 'TOO_LATE', 'This booking is too close to move. Contact the worker in chat or cancel it.'); return true; }
++      const sl = await slotsFor(Number(b.worker_id), 14); const slot = sl.days.flatMap((d) => d.slots).find((x) => x.starts_at === atIso);
++      if (!slot || slot.state === 'past') { fail(res, 409, 'SLOT_TAKEN', 'That time isn’t available. Choose another slot.'); return true; }
++      const counts = Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_v8_works_reschedules WHERE work_order_id=$1`, [woid])).rows[0].c);
++      if (counts >= RESCHED_MAX) { fail(res, 409, 'LIMIT', 'This booking has used its reschedule requests. Cancel and book again if you need a different time.'); return true; }
++      const client = await pool.connect(); let created = false, busy = false;
++      try {
++        await client.query('BEGIN');
++        await client.query(`SELECT id FROM works_workers WHERE id=$1 FOR UPDATE`, [b.worker_id]);
++        const row = (await client.query(`SELECT * FROM howdi_v8_works_bookings WHERE work_order_id=$1 FOR UPDATE`, [woid])).rows[0];
++        if (row.state !== 'CONFIRMED') { await client.query('ROLLBACK'); raced(); return true; }
++        busy = (await client.query(`SELECT 1 FROM howdi_v8_works_bookings WHERE worker_id=$1 AND work_order_id<>$3 AND state IN ('REQUESTED','ACCEPTED','CONFIRMED','EN_ROUTE','ARRIVED','IN_PROGRESS') AND ABS(EXTRACT(EPOCH FROM (starts_at-$2::timestamptz)))<3600`, [b.worker_id, atIso, woid])).rowCount > 0;
++        if (!busy) { const ins = await client.query(`INSERT INTO howdi_v8_works_reschedules(work_order_id,original_starts_at,requested_starts_at,reason) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [woid, row.starts_at, atIso, reason || null]); created = ins.rowCount > 0; }
++        await client.query('COMMIT');
++      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
++      if (busy) { fail(res, 409, 'SLOT_TAKEN', 'That time isn’t available. Choose another slot.'); return true; }
++      if (!created) { fail(res, 409, 'ALREADY_PENDING', 'You already have a reschedule request waiting for the worker.'); return true; }
++      await event(woid, 'customer', 'reschedule_requested', `New time asked: ${atIso}${reason ? ` — ${reason}` : ''}`);
++      await notify(workerU, 'WORKS_RESCHEDULE', 'Reschedule request', 'The customer asked to move this booking. Your booking time stays as it is until you accept.', workRoute, vid);
++      await done({ message: 'Request sent. Your booking time stays the same until the worker accepts.' }); return true;
++    }
++    if (sub === 'reschedule/cancel' && req.method === 'POST') {
++      if (role !== 'customer') { fail(res, 403, 'NOT_ALLOWED', 'Only the customer can do this.'); return true; }
++      const r = await pool.query(`UPDATE howdi_v8_works_reschedules SET status='CANCELLED', responded_at=NOW(), response_note='Withdrawn by customer' WHERE work_order_id=$1 AND status='PENDING'`, [woid]);
++      if (!r.rowCount) { fail(res, 409, 'INVALID_STATE', 'There is no reschedule request waiting.'); return true; }
++      await event(woid, 'customer', 'reschedule_withdrawn'); await done(); return true;
++    }
++    if ((sub === 'reschedule/accept' || sub === 'reschedule/decline') && req.method === 'POST') {
++      if (role !== 'worker') { fail(res, 403, 'NOT_ALLOWED', 'Only the worker can do this.'); return true; }
++      const accept = sub === 'reschedule/accept'; const note = line((await getBody(req) || {}).reason, 300);
++      const client = await pool.connect(); let outcome = 'none', newAt = null;
++      try {
++        await client.query('BEGIN');
++        await client.query(`SELECT id FROM works_workers WHERE id=$1 FOR UPDATE`, [b.worker_id]);
++        const row = (await client.query(`SELECT * FROM howdi_v8_works_bookings WHERE work_order_id=$1 FOR UPDATE`, [woid])).rows[0];
++        const rq = (await client.query(`SELECT * FROM howdi_v8_works_reschedules WHERE work_order_id=$1 AND status='PENDING' FOR UPDATE`, [woid])).rows[0];
++        if (rq && (row.state !== 'CONFIRMED' || new Date(rq.created_at).getTime() < Date.now() - RESCHED_EXPIRY_H * 3600e3 || new Date(rq.original_starts_at).getTime() < Date.now() + RESCHED_CUTOFF_H * 3600e3)) { await client.query(`UPDATE howdi_v8_works_reschedules SET status=$2, responded_at=NOW(), response_note=$3 WHERE id=$1`, [rq.id, row.state === 'CONFIRMED' ? 'EXPIRED' : 'CANCELLED', row.state === 'CONFIRMED' ? 'No reply in time' : 'Booking changed']); outcome = 'none'; }
++        else if (!rq || row.state !== 'CONFIRMED') outcome = 'none';
++        else if (!accept) { await client.query(`UPDATE howdi_v8_works_reschedules SET status='DECLINED', responded_at=NOW(), response_note=$2 WHERE id=$1`, [rq.id, note || null]); outcome = 'declined'; }
++        else {
++          const clash = (await client.query(`SELECT 1 FROM howdi_v8_works_bookings WHERE worker_id=$1 AND work_order_id<>$3 AND state IN ('REQUESTED','ACCEPTED','CONFIRMED','EN_ROUTE','ARRIVED','IN_PROGRESS') AND ABS(EXTRACT(EPOCH FROM (starts_at-$2::timestamptz)))<3600`, [b.worker_id, rq.requested_starts_at, woid])).rowCount;
++          if (clash || new Date(rq.requested_starts_at).getTime() < Date.now() + 3600e3) outcome = 'conflict';
++          else { await client.query(`UPDATE howdi_v8_works_bookings SET starts_at=$2 WHERE work_order_id=$1`, [woid, rq.requested_starts_at]); await client.query(`UPDATE howdi_v8_works_reschedules SET status='ACCEPTED', responded_at=NOW() WHERE id=$1`, [rq.id]); outcome = 'accepted'; newAt = rq.requested_starts_at; }
++        }
++        await client.query('COMMIT');
++      } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
++      if (outcome === 'none') { fail(res, 409, 'INVALID_STATE', 'There is no reschedule request waiting.'); return true; }
++      if (outcome === 'conflict') { fail(res, 409, 'SLOT_TAKEN', 'That time is no longer free for you. Decline the request or ask the customer to pick another time.'); return true; }
++      await event(woid, 'worker', outcome === 'accepted' ? 'reschedule_accepted' : 'reschedule_declined', outcome === 'declined' ? note : null);
++      await notify(custU, outcome === 'accepted' ? 'WORKS_RESCHEDULED' : 'WORKS_RESCHEDULE_DECLINED', outcome === 'accepted' ? 'Your booking time changed' : 'Reschedule declined', outcome === 'accepted' ? 'The worker accepted your new time.' : 'Your booking stays at the original time.', custRoute, vid);
++      await done(); return true;
++    }
+     if (sub === 'stage' && req.method === 'POST') {
+       const body = (await getBody(req)) || {}; const to = body.stage === 'en_route' ? 'EN_ROUTE' : body.stage === 'arrived' ? 'ARRIVED' : null;
+       if (!to) { fail(res, 400, 'VALIDATION', 'Unknown stage.'); return true; }

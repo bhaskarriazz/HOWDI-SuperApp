@@ -1,0 +1,102 @@
+commit d19885d7ae0da1f3a44c2b6b4d2a94e9e29e9efc
+Author: Claude <noreply@anthropic.com>
+Date:   Wed Oct 21 10:33:01 2026 +0000
+
+    Works: require owner/assigned-worker for single booking and tracking reads (WORKS-PRIV-001)
+    
+    GET /api/works/bookings/HOWDI-WORK-<n> and GET /api/works/track/<code> were
+    unauthenticated; the first returned the full work order (customer name, phone,
+    address) for sequential, enumerable codes. Both now require a session and
+    return a uniform 404 unless the caller is the booking's customer or the worker
+    with an accepted offer/journey. Adds works-privacy-pg (91 checks).
+    
+    Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_017vFyPNmWCmV37bt8h3AhKo
+
+diff --git a/backend/server.js b/backend/server.js
+index e324f67..12c6857 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -55810,10 +55810,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+               return sendJSON(res,201,{status:"success",message:"HOWDI work request created and sent to worker",booking:worksOrderRow(refreshed.rows[0]),offer:worksOfferRow(oq.rows[0])});
+             }
+ 
++            // WORKS-PRIV-001: single-booking reads are limited to the booking's own customer or the worker it is assigned to (accepted).
++            // Anything else (anonymous, other customers, unrelated workers) gets a uniform 404 so codes cannot be probed.
++            async function worksBookingViewerAllowed(req,workOrderId,customerUserId){
++              const su=await getSessionUserFromRequest(req);const uid=Number(su&&su.id||0);if(!uid)return {ok:false,status:401};
++              if(customerUserId&&Number(customerUserId)===uid)return {ok:true,role:'customer'};
++              const w=await pool.query(`SELECT 1 FROM works_workers w JOIN works_work_offers o ON o.worker_id=w.id WHERE w.user_id=$1 AND o.work_order_id=$2 AND o.status='accepted' UNION SELECT 1 FROM works_workers w JOIN works_job_journeys j ON j.worker_id=w.id WHERE w.user_id=$1 AND j.work_order_id=$2 LIMIT 1`,[uid,workOrderId]);
++              return w.rows[0]?{ok:true,role:'worker'}:{ok:false,status:404};
++            }
+             if(req.method==="GET"&&/^\/api\/works\/bookings\/HOWDI-WORK-\d+\/?$/.test(pathname)){
+               const workCode=pathname.split("/").filter(Boolean).pop();
+               const q=await pool.query(`SELECT * FROM works_work_orders WHERE work_code=$1 LIMIT 1`,[workCode]);
+-              if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Booking not found"});
++              const gate=await worksBookingViewerAllowed(req,q.rows[0]&&q.rows[0].id,q.rows[0]&&q.rows[0].customer_user_id);
++              if(gate.status===401)return sendJSON(res,401,{status:"error",message:"Please sign in."});
++              if(!q.rows[0]||!gate.ok)return sendJSON(res,404,{status:"error",message:"Booking not found"});
+               return sendJSON(res,200,{status:"success",booking:worksOrderRow(q.rows[0])});
+             }
+ 
+@@ -56042,7 +56052,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+                 w.worker_code,w.full_name worker_name,w.rating worker_rating
+                 FROM works_job_journeys j JOIN works_work_orders wo ON wo.id=j.work_order_id
+                 JOIN works_workers w ON w.id=j.worker_id WHERE wo.work_code=$1 LIMIT 1`,[workCode]);
+-              if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Tracking is available after a worker accepts the job"});
++              const owner=q.rows[0]?(await pool.query(`SELECT id,customer_user_id FROM works_work_orders WHERE work_code=$1`,[workCode])).rows[0]:null;
++              const gate=await worksBookingViewerAllowed(req,owner&&owner.id,owner&&owner.customer_user_id);
++              if(gate.status===401)return sendJSON(res,401,{status:"error",message:"Please sign in."});
++              if(!q.rows[0]||!gate.ok)return sendJSON(res,404,{status:"error",message:"Tracking is available after a worker accepts the job"});
+               const j=worksJourneyRow(q.rows[0]);
+               return sendJSON(res,200,{status:"success",tracking:{
+                 workCode:j.workCode,title:j.title,serviceName:j.serviceName,stage:j.stage,pinVerified:j.pinVerified,
+
+commit 851eb357c4ea540f354f8edc93f9bf56d5e5678b
+Author: Claude <noreply@anthropic.com>
+Date:   Wed Oct 21 10:36:58 2026 +0000
+
+    Works: require sign-in to submit a booking; restrict db-health to admin sessions (WORKS-PRIV-002)
+    
+    POST /api/works/bookings now returns 401 SIGN_IN_REQUIRED before reading the
+    body when there is no customer session; the booking is always linked to the
+    session user. GET /api/works/db-health requires a persisted admin session.
+    Guest browsing is unchanged. Adds works-booking-auth-pg (24 checks) covering
+    negative/positive auth, the booking->offer->accept->job worker flow and
+    db-health admin/revoked/presence-only cases.
+    
+    Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_017vFyPNmWCmV37bt8h3AhKo
+
+diff --git a/backend/server.js b/backend/server.js
+index 12c6857..471b814 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -27156,6 +27156,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+             }
+ 
+             if (req.method === "GET" && pathname === "/api/works/db-health") {
++              // WORKS-PRIV-002: diagnostics expose trigger/rule definitions; administrative session only.
++              if (!(await getAdminSessionFromRequest(req))) return sendJSON(res, 401, { status: "error", code: "ADMIN_SESSION_REQUIRED", message: "Administrative sign-in required" });
+               const triggerQ = await pool.query(`
+                 SELECT c.relname AS table_name,t.tgname,pg_get_triggerdef(t.oid) AS trigger_def
+                 FROM pg_trigger t
+@@ -27184,6 +27186,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+             // =====================================================
+             if (req.method === "POST" && pathname === "/api/works/bookings") {
+               let bookingDbStage = "validate";
++              // WORKS-PRIV-002: guests may browse and prepare a draft, but submitting a booking needs a signed-in customer.
++              // Checked before the body is read so an anonymous caller causes no parsing, lookups or writes.
++              if (!(await getSessionUserFromRequest(req))) return sendJSON(res, 401, { status: "error", code: "SIGN_IN_REQUIRED", message: "Please sign in to send your work request. Your details are kept on this screen." });
+               const body = await getBody(req);
+ 
+               const workerId = clean(body.workerId);
+@@ -27303,7 +27308,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+               // account required), but when the caller IS signed in, the link is the session's own
+               // id — never a client-supplied one.
+               const worksBookingSession = await getSessionUserFromRequest(req);
+-              const customerUserId = worksBookingSession ? String(Number(worksBookingSession.id)) : null;
++              const customerUserId = String(Number(worksBookingSession.id));
+ 
+               bookingDbStage = "insert work order";
+               const result = await pool.query(

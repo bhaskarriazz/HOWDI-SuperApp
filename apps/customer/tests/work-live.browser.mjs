@@ -96,6 +96,7 @@ try {
   await cust.getByRole("button", { name: "View booking" }).click(); await cust.waitForSelector('[data-testid="W06"]'); await waitText(cust, /Review finished job/);
   t("W06 timeline reflects the finished job and enables review", !(await cust.getByRole("button", { name: "Review finished job" }).isDisabled()), (await body(cust)).slice(0, 300)); await shot(cust, "live-customer-W06-390");
   await cust.getByRole("button", { name: "Review finished job" }).click(); await cust.waitForSelector('[data-testid="W07"]');
+  await waitText(cust, /Pay .* directly after the job/);
   t("W07 shows the real agreed price and pay-after-job, never a fake balance", /₹400/.test(await body(cust)) && /Pay .* directly after the job/.test(await body(cust)), (await body(cust)).slice(0, 300)); await shot(cust, "live-customer-W07-390");
   await cust.getByRole("radio", { name: "4 stars" }).click(); await cust.getByRole("button", { name: "Confirm job done" }).click(); await cust.waitForTimeout(2000);
   t("customer confirms: booking closed on the server", /CLOSED/i.test((await bk())[0].state), await bk());

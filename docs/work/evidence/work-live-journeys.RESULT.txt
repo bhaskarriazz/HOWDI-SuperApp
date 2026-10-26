@@ -1,0 +1,16 @@
+Work live-journeys suite — real Works backend, disposable PostgreSQL 16 (database name ends _preview), fictional data.
+Run date: 2026-10-26   Command: see docs/work/integration/WORK-VERIFICATION-GUIDE.md
+
+A. Lineage backend (c98e318 backend dir)
+   work-live            : 50 passed, 0 failed   (3 consecutive runs after a wait fix in the W07 assertion)
+   work-live-journeys   : 94 passed, 0 failed
+B. PR #3 line backend (5e14cbb) + the 5-file Works overlay in docs/work/integration/works-backend-overlay.patch (NO server.js change)
+   work-live            : 50 passed, 0 failed
+   work-live-journeys   : 94 passed, 0 failed
+   lineage backend tests run on that overlay: works-v8-policy.test 7/7, works-reschedule-pg 70/70, works-worker-me-pg 19/19
+C. PR #3 line backend (5e14cbb) UNMODIFIED
+   work-live            : 11 passed, 2 failed  (GET /api/v8/works/worker/me answers 500 - missing howdi_v8_ledger table; worker desk cannot load)
+   work-live-journeys   : 1 passed, 2 failed   (same cause)
+D. Legacy Works routes in server.js (NOT the v8 path used by this frontend), lineage test works-privacy-pg
+   on 5e14cbb + overlay : 80 passed, 11 failed  (anonymous / unrelated users can read GET /api/works/bookings/:code and /api/works/track/:code)
+   on lineage c98e318   : 91 passed, 0 failed   -> needs server.js commits d19885d + 851eb35 (reference patch in this folder)

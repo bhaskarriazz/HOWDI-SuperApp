@@ -79,8 +79,8 @@ export default function V8Learn({
     setCoursesError("");
     const res = await client.getCourses(searchQuery);
     setCoursesLoading(false);
-    if (res.error) setCoursesError(res.error);
-    else setCoursesData(res);
+    if (!res.ok) setCoursesError(res.message || res.error || "Failed to load courses");
+    else setCoursesData(res.data || { categories: [], items: [] });
   }, [client, searchQuery]);
 
   useEffect(() => {
@@ -102,8 +102,8 @@ export default function V8Learn({
     setCourseError("");
     const res = await client.getCourse(code);
     setCourseLoading(false);
-    if (res.error) setCourseError(res.error);
-    else setCourseDetail(res.course);
+    if (!res.ok) setCourseError(res.message || res.error || "Course not available");
+    else setCourseDetail(res.data);
   }, [client]);
 
   useEffect(() => {
@@ -122,8 +122,8 @@ export default function V8Learn({
     setLessonError("");
     const res = await client.getLesson(code);
     setLessonLoading(false);
-    if (res.error) setLessonError(res.error);
-    else setLessonDetail(res.lesson);
+    if (!res.ok) setLessonError(res.message || res.error || "Lesson not available");
+    else setLessonDetail(res.data);
   }, [client]);
 
   useEffect(() => {
@@ -142,8 +142,8 @@ export default function V8Learn({
       setCertLoading(true);
       client.getCertificate(currentCertCode).then((res) => {
         setCertLoading(false);
-        if (res.error) setCertError(res.error);
-        else setCertDetail(res.certificate);
+        if (!res.ok) setCertError(res.message || res.error || "Certificate not found");
+        else setCertDetail(res.data);
       });
     }
   }, [currentCertCode, client]);
@@ -158,8 +158,8 @@ export default function V8Learn({
     setMyLearningError("");
     const res = await client.getMyLearning();
     setMyLearningLoading(false);
-    if (res.error) setMyLearningError(res.error);
-    else setMyLearningData(res);
+    if (!res.ok) setMyLearningError(res.message || res.error || "Failed to load your learning dashboard");
+    else setMyLearningData(res.data || { active: [], completed: [] });
   }, [client]);
 
   useEffect(() => {
@@ -178,8 +178,8 @@ export default function V8Learn({
     setTeacherError("");
     const res = await client.getTeacherCourses();
     setTeacherLoading(false);
-    if (res.error) setTeacherError(res.error);
-    else setTeacherData(res);
+    if (!res.ok) setTeacherError(res.message || res.error || "Failed to load teacher workspace");
+    else setTeacherData(res.data || { items: [], categories: [], levels: [] });
   }, [client]);
 
   useEffect(() => {
@@ -200,8 +200,8 @@ export default function V8Learn({
       setTeachCourseLoading(true);
       client.getTeacherCourseDetails(currentTeachCourseCode).then((res) => {
         setTeachCourseLoading(false);
-        if (res.error) setTeachCourseError(res.error);
-        else setTeachCourseData(res);
+        if (!res.ok) setTeachCourseError(res.message || res.error || "Failed to load course details");
+        else setTeachCourseData(res.data);
       });
     }
   }, [user, currentTeachCourseCode, client]);
@@ -218,8 +218,8 @@ export default function V8Learn({
     setRoleAppError("");
     const res = await client.getRoleApplication(role);
     setRoleAppLoading(false);
-    if (res.error) setRoleAppError(res.error);
-    else setRoleAppData(res);
+    if (!res.ok) setRoleAppError(res.message || res.error || "Failed to load application");
+    else setRoleAppData(res.data);
   }, [client]);
 
   useEffect(() => {
@@ -233,7 +233,7 @@ export default function V8Learn({
     if (!currentCourseCode) return { ok: false, error: "Course code missing" };
     const res = await client.enroll(currentCourseCode, { pin, idemKey });
     if (res.ok) {
-      ui?.toast({ title: res.data.paid ? `Joined — ₹${res.data.paid} paid with HPay` : "You have joined this course" });
+      ui?.toast({ title: res.data?.paid ? `Joined — ₹${res.data.paid} paid with HPay` : "You have joined this course" });
       loadCourseDetail(currentCourseCode);
     }
     return res;
@@ -243,7 +243,7 @@ export default function V8Learn({
     if (!currentLessonCode) return { ok: false, error: "Lesson code missing" };
     const res = await client.completeLesson(currentLessonCode);
     if (res.ok) {
-      ui?.toast({ title: res.data.completed ? "Course complete! Certificate earned 🎓" : "Lesson marked complete" });
+      ui?.toast({ title: res.data?.completed ? "Course complete! Certificate earned 🎓" : "Lesson marked complete" });
       loadLessonDetail(currentLessonCode);
     }
     return res;
@@ -273,7 +273,9 @@ export default function V8Learn({
     if (res.ok) {
       ui?.toast({ title: publish ? "Course published" : "Course unpublished (draft)" });
       if (currentTeachCourseCode) {
-        client.getTeacherCourseDetails(currentTeachCourseCode).then((r) => setTeachCourseData(r));
+        client.getTeacherCourseDetails(currentTeachCourseCode).then((r) => {
+          if (r.ok) setTeachCourseData(r.data);
+        });
       } else {
         loadTeacherWorkspace();
       }

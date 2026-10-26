@@ -77,7 +77,7 @@ export function RoleApply({ role, application, formMeta, loading, error, onSave,
     const res = await onSave(fields, declaration);
     setBusy(false);
     if (!res.ok) {
-      setSaveErr(res.error || "Failed to save application.");
+      setSaveErr(res.message || res.error || "Failed to save application.");
     } else {
       setSaveSuccess("Application draft saved successfully.");
       setTimeout(() => setSaveSuccess(""), 2500);
@@ -92,13 +92,13 @@ export function RoleApply({ role, application, formMeta, loading, error, onSave,
     const saveRes = await onSave(fields, declaration);
     if (!saveRes.ok) {
       setBusy(false);
-      setSaveErr(saveRes.error || "Please fill in all required fields.");
+      setSaveErr(saveRes.message || saveRes.error || "Please fill in all required fields.");
       return;
     }
     const res = await onSubmit();
     setBusy(false);
     if (!res.ok) {
-      setSaveErr(res.error || "Submission failed. Please check required fields.");
+      setSaveErr(res.message || res.error || "Submission failed. Please check required fields.");
     } else {
       setSaveSuccess("Application submitted for HOWDI review!");
     }

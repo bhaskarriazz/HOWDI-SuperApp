@@ -71,7 +71,7 @@ export function LessonPlayer({ lesson, loading, error, onComplete, onSubmitWork,
         setWorkNote("");
         setWorkFile(null);
       } else {
-        setWorkErr(res.error || "Failed to submit work.");
+        setWorkErr(res.message || res.error || "Failed to submit work.");
       }
     } catch (e) {
       setWorkBusy(false);

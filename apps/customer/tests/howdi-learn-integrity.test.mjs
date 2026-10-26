@@ -172,14 +172,18 @@ test("School OS stubs: SCHOOL_BACKEND_NOT_INTEGRATED on all school methods", asy
   }
 });
 
-test("SchoolPortal.jsx: integration banner rendered", () => {
+test("SchoolPortal.jsx: customer-friendly status notice and developer documentation", () => {
   const schoolPortal = fs.readFileSync(path.join(LEARN_DIR, "SchoolPortal.jsx"), "utf8");
-  // Must have an honest integration notice
-  assert.match(schoolPortal, /SchoolIntegrationBanner/, "Must render integration banner");
-  assert.match(schoolPortal, /SCHOOL_BACKEND_NOT_INTEGRATED|claude\/school-os|backend.*not.*integrated/i, "Banner must name the integration status");
+  // Developer documentation comments must document integration status
+  assert.match(schoolPortal, /claude\/school-os|backend.*not.*integrated/i, "Comments must document backend branch");
+  // Customer-facing banner must be user-friendly without exposing internal branch names
+  assert.match(schoolPortal, /SchoolIntegrationBanner/, "Must render SchoolIntegrationBanner");
+  assert.match(schoolPortal, /Preview Console|offline preview mode/i, "Banner must provide user-friendly preview notice");
+  const bannerFn = schoolPortal.match(/function SchoolIntegrationBanner\(\) \{[\s\S]*?\}/)?.[0] || "";
+  assert.doesNotMatch(bannerFn, /claude\/school-os/, "User-facing banner must not expose internal git branch names");
   // Safe money disclaimers remain
-  assert.match(schoolPortal, /payment gateway is not connected/i, "Safe money rule preserved");
-  assert.match(schoolPortal, /Records Only/i, "Records-only label preserved");
+  assert.match(schoolPortal, /payment gateway is not connected|fee collection is disabled/i, "Safe money rule preserved");
+  assert.match(schoolPortal, /preview purposes only|Records Only/i, "Records-only label preserved");
   // EDU006 components remain
   assert.match(schoolPortal, /classTeacherBody/, "EDU006 class teacher assignment present");
   assert.match(schoolPortal, /groupAssignments/, "EDU006 subject grouping present");

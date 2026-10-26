@@ -47,10 +47,12 @@ export function CourseDetail({ course, loading, error, user, onEnroll, onNavigat
     const res = await onEnroll({ pin, idemKey });
     setBusy(false);
     if (!res.ok) {
-      if (["PIN_WRONG", "PIN_LOCKED"].includes(res.code)) {
-        return { code: res.code, message: res.error };
+      const code = res.code || res.errorCode;
+      const msg = res.message || res.error || "Enrollment failed. Please try again.";
+      if (["PIN_WRONG", "PIN_LOCKED"].includes(code)) {
+        return { code, message: msg };
       }
-      setEnrollErr(res.error || "Enrollment failed. Please try again.");
+      setEnrollErr(msg);
       setPayOpen(false);
       return null;
     }

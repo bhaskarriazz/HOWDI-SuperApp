@@ -28,17 +28,14 @@ import {
   assignErrorText,
 } from "./eduAssign";
 
-// Honest integration-status banner — visible at the top of every School OS screen.
+// User-friendly status notice for customer-facing interface
 function SchoolIntegrationBanner() {
   return (
-    <div className="v8l-school-integration-notice" role="note" aria-label="School OS integration status">
-      <strong>⚠ School OS — Backend Integration Pending</strong>
+    <div className="v8l-school-integration-notice" role="note" aria-label="School OS status">
+      <strong>School OS — Preview Console</strong>
       <span>
-        {" "}The School OS API (<code>/api/v8/school</code>) is implemented on branch{" "}
-        <code>claude/school-os</code> (42 backend tests passing) but has not been merged into
-        this baseline yet. All screens below operate on local UI state only — no data is
-        persisted or read from the server until the backend is integrated.
-        {" "}Records Only — payment gateway is not connected. Fees shown are illustrative.
+        School OS is currently operating in offline preview mode. Live server synchronization will be enabled in an upcoming release.
+        All records and fee figures shown are for preview purposes only; fee collection is disabled.
       </span>
     </div>
   );

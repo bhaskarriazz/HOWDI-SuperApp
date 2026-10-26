@@ -386,3 +386,121 @@ test("error classification helpers correctly identify HTTP status categories", (
   assert.ok(!isAuthError({ httpStatus: 403 }));
   assert.ok(!isPermissionError({ httpStatus: 401 }));
 });
+
+// ---------------------------------------------------------------------------
+// 13. UI COMPATIBILITY & ERROR RECOVERY REGRESSION TESTS
+// ---------------------------------------------------------------------------
+test("UI compatibility: loadCourses handles structured success and populates data", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+
+  let coursesLoading = true;
+  let coursesError = "";
+  let coursesData = { categories: [], items: [] };
+
+  const res = await client.getCourses("");
+  coursesLoading = false;
+  if (!res.ok) coursesError = res.message || "Failed to load courses";
+  else coursesData = res.data || { categories: [], items: [] };
+
+  assert.equal(coursesLoading, false);
+  assert.equal(coursesError, "");
+  assert.equal(coursesData.items.length, 1);
+  assert.equal(coursesData.categories.length, 3);
+  assert.equal(coursesData.items[0].public_key, "CRS-A1B2C3D4E5F6");
+});
+
+test("UI compatibility: loadCourses on 500 sets explicit error message and preserves empty data", async () => {
+  const { mockApi } = makeHarness({ "GET": () => ({ ok: false, status: 500, json: { message: "Server overloaded" } }) });
+  const client = createLearnClient(mockApi);
+
+  let coursesLoading = true;
+  let coursesError = "";
+  let coursesData = { categories: [], items: [] };
+
+  const res = await client.getCourses("");
+  coursesLoading = false;
+  if (!res.ok) coursesError = res.message || "Failed to load courses";
+  else coursesData = res.data || { categories: [], items: [] };
+
+  assert.equal(coursesLoading, false);
+  assert.equal(coursesError, "Server overloaded");
+  assert.equal(coursesData.items.length, 0, "coursesData must not be corrupted with error object");
+});
+
+test("UI compatibility: loadCourseDetail unmarshals course data directly to view state", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+
+  let courseDetail = null;
+  let courseError = "";
+
+  const res = await client.getCourse("CRS-A1B2C3D4E5F6");
+  if (!res.ok) courseError = res.message || "Course not available";
+  else courseDetail = res.data;
+
+  assert.equal(courseError, "");
+  assert.ok(courseDetail);
+  assert.equal(courseDetail.public_key, "CRS-A1B2C3D4E5F6");
+  assert.equal(courseDetail.title, "Modern Crochet Handbags");
+  assert.equal(courseDetail.outcomes[0], "Crochet a pouch");
+});
+
+test("UI compatibility: loadCourseDetail on 404 sets error allowing CourseDetail empty state", async () => {
+  const { mockApi } = makeHarness({ "GET /api/v8/learn/courses/CRS-NOTFOUND000": { ok: false, status: 404, json: { code: "NOT_FOUND", message: "This course isn't available." } } });
+  const client = createLearnClient(mockApi);
+
+  let courseDetail = null;
+  let courseError = "";
+
+  const res = await client.getCourse("CRS-NOTFOUND000");
+  if (!res.ok) courseError = res.message || "Course not available";
+  else courseDetail = res.data;
+
+  assert.equal(courseDetail, null);
+  assert.equal(courseError, "This course isn't available.");
+});
+
+test("UI compatibility: CourseDetail enrollment handles PIN errors and conflict errors correctly", async () => {
+  // Test PIN_WRONG branch
+  const pinFailClient = createLearnClient(async () => ({ ok: false, status: 400, json: { code: "PIN_WRONG", message: "Incorrect PIN (2 attempts left)." } }));
+  const pinRes = await pinFailClient.enroll("CRS-A1B2C3D4E5F6", { pin: "0000" });
+  assert.equal(pinRes.ok, false);
+  const code = pinRes.code || pinRes.errorCode;
+  const msg = pinRes.message || pinRes.error;
+  assert.equal(code, "PIN_WRONG");
+  assert.match(msg, /Incorrect PIN/);
+
+  // Test OWN_COURSE conflict branch
+  const ownCourseClient = createLearnClient(async () => ({ ok: false, status: 409, json: { code: "OWN_COURSE", message: "This is your own course." } }));
+  const ownRes = await ownCourseClient.enroll("CRS-A1B2C3D4E5F6");
+  assert.equal(ownRes.ok, false);
+  assert.equal(ownRes.errorCode, "OWN_COURSE");
+  assert.match(ownRes.message, /own course/);
+});
+
+test("UI compatibility: TeacherWorkspace 403 sets role error rendering 'Apply as Teacher' state", async () => {
+  const { mockApi } = makeHarness({ "GET /api/v8/learn/teach": { ok: false, status: 403, json: { code: "TEACHER_ROLE_REQUIRED", message: "Apply as a Teacher first. HOWDI approves each teacher." } } });
+  const client = createLearnClient(mockApi);
+
+  let teacherError = "";
+  const res = await client.getTeacherCourses();
+  if (!res.ok) teacherError = res.message || "Failed to load teacher workspace";
+
+  assert.match(teacherError, /Apply as a Teacher/);
+  // Verify error string triggers TeacherWorkspace role gate check
+  const isTeacherRequired = teacherError.includes("Apply as a Teacher") || teacherError.includes("TEACHER_ROLE_REQUIRED") || teacherError.includes("teacher");
+  assert.ok(isTeacherRequired, "Must match TeacherWorkspace role gate check");
+});
+
+test("UI compatibility: RoleApply draft save and submit error propagation", async () => {
+  const { mockApi } = makeHarness({
+    "PUT /api/v8/roles/teacher/application": { ok: false, status: 400, json: { code: "INVALID_FIELD", message: "Experience must be in years (0–99)." } }
+  });
+  const client = createLearnClient(mockApi);
+
+  const saveRes = await client.saveRoleApplication("teacher", { experience_years: "abc" }, false);
+  assert.equal(saveRes.ok, false);
+  const errorText = saveRes.message || saveRes.error || "Failed to save application.";
+  assert.match(errorText, /Experience must be in years/);
+});

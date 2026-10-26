@@ -67,7 +67,7 @@ export function TeacherWorkspace({
   if (loading) return <Skel h={340} r={16} />;
 
   // Role Gate: if user is not teacher
-  if (error && error.includes("Apply as a Teacher")) {
+  if (error && (error.includes("Apply as a Teacher") || error.includes("TEACHER_ROLE_REQUIRED") || error.includes("teacher") || error.includes("Teacher"))) {
     return (
       <V8State
         icon="star"
@@ -122,7 +122,7 @@ export function TeacherWorkspace({
     });
     setFormBusy(false);
     if (!res.ok) {
-      setFormErr(res.error || "Failed to create course.");
+      setFormErr(res.message || res.error || "Failed to create course.");
       return;
     }
     setCreateOpen(false);

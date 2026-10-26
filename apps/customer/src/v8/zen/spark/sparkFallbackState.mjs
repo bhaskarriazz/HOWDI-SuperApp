@@ -5,6 +5,9 @@ const COPY = Object.freeze({
   interrupted: { title: "Response interrupted", message: "The response was interrupted. Your prompt is still here." },
   cancelled: { title: "Response cancelled", message: "The response was cancelled. Your prompt is still here." },
   partial: { title: "Response incomplete", message: "Only part of the response arrived. Your prompt remains available while you review it." },
+  auth_required: { title: "Sign in to continue", message: "Spark needs your authenticated session before it can answer. Your prompt is still here." },
+  permission_denied: { title: "Spark is not available for this session", message: "This session does not have permission to use this Spark service. Your prompt is still here." },
+  quota_exhausted: { title: "Spark limit reached", message: "No more requests are available right now. Your prompt is still here." },
 });
 
 export function failureCopy(kind) {

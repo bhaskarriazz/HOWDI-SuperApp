@@ -1,0 +1,300 @@
+'use strict';
+// Organisation OS — central HOWDI Admin API, contract v1.0 (consumed by Codex Main's separate Admin application).
+//
+// Base path /api/admin/v1/org. Named admin sessions only: the shared HOWDI_ADMIN_TOKEN and organisation-member sessions
+// are refused. Roles: org_reviewer, org_supervisor, org_auditor.
+//
+//   GET  /health/contract                    any org admin role       { contract: "1.0" }
+//   GET  /applications?status=&cursor=       reviewer, supervisor     application queue
+//   GET  /tenants/{code}                     reviewer, supervisor, auditor   record, history, member counts by role
+//   POST /tenants/{code}/transitions         reviewer (correction/reject/start review), supervisor (all legal)
+//        headers: Idempotency-Key   body: { to, reason_code, expected_status }   (free-text `reason` → 400)
+//        200: { status: "success", code, tenant_status, audit_seq, replayed }
+//   GET  /tenants/{code}/audit?cursor=       supervisor, auditor      events + chain verification; the read is audited
+//
+// Never returned: internal ids, phone numbers, e-mail, wallet, personal messages, other roles, Spark memory.
+// No endpoint moves money. Admins can never edit an organisation's members or settings through this API.
+const { createOrgDb, createReadiness, OrgError } = require('./org-db.cjs');
+const { appendAudit, verifyChain } = require('./org-audit.cjs');
+const { transitionTenant, CODE_RE, isReasonCodeFor } = require('./org-tenants.cjs');
+const V = require('./org-verification.cjs'); // organisation verification (0029)
+const { ok, fail, readJson, handleError } = require('./org-http.cjs');
+
+const CONTRACT = '1.1'; // 1.1: transitions take reason_code (controlled codes); free-text reason is refused and never returned
+const BASE = '/api/admin/v1/org';
+const ROLES = ['org_reviewer', 'org_supervisor', 'org_auditor'];
+const QUEUE_STATUSES = ['applied', 'under_verification', 'correction_requested'];
+const IDEMPOTENCY_RE = /^[A-Za-z0-9_-]{16,80}$/;
+const PAGE = 50;
+
+const encodeCursor = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+function decodeCursor(s) {
+  if (!s) return null;
+  try { const o = JSON.parse(Buffer.from(String(s), 'base64url').toString('utf8')); return o && typeof o === 'object' ? o : null; } catch { return null; }
+}
+
+// Roles for named admin sessions. Per-person admin roles belong to the separate Admin application (Codex Main) and are
+// not built yet. Until then roles are mapped ONLY for explicitly configured test identities, and only when
+// NODE_ENV=development|test AND HOWDI_ORG_ADMIN_DEV=1:
+//   HOWDI_ORG_ADMIN_DEV_IDENTITIES="test.reviewer=org_reviewer;test.lead=org_supervisor|org_auditor"
+// Identity names must start with "test." so a real admin account (for example the non-production default "admin")
+// can never be mapped. Any other session, any other environment, or a malformed entry gets no roles (403 everywhere).
+const DEV_IDENTITY_RE = /^test\.[a-z0-9][a-z0-9._-]{0,62}$/;
+function parseDevIdentities(raw) {
+  const map = new Map();
+  for (const entry of String(raw || '').split(';')) {
+    const [name, roles, extra] = entry.split('=').map((s) => (s || '').trim());
+    if (!name && !roles) continue;
+    if (extra !== undefined || !DEV_IDENTITY_RE.test(name)) continue;
+    const list = String(roles || '').split('|').map((r) => r.trim()).filter((r) => ROLES.includes(r));
+    if (list.length) map.set(name, [...new Set(list)]);
+  }
+  return map;
+}
+function devAdminRoles(env = process.env) {
+  // Fail closed: production, staging or any unset/unknown NODE_ENV maps nothing, whatever else is configured.
+  const enabled = ['development', 'test'].includes(String(env.NODE_ENV || '').toLowerCase()) && String(env.HOWDI_ORG_ADMIN_DEV || '') === '1';
+  const identities = enabled ? parseDevIdentities(env.HOWDI_ORG_ADMIN_DEV_IDENTITIES) : new Map();
+  return function rolesFor(session) {
+    if (!enabled || !session || typeof session.username !== 'string') return [];
+    return [...(identities.get(session.username) || [])];
+  };
+}
+
+// Audit API response allowlists. Each event type returns only the detail fields listed here, and each value must pass
+// its check (scalar, expected format). Anything else in the stored detail — unexpected keys, nested objects or arrays,
+// idempotency keys, internal ids — is never returned. Unknown event types return an empty detail.
+const STATUS_SET = new Set(['applied', 'under_verification', 'correction_requested', 'approved', 'rejected', 'provisioned',
+  'handed_over', 'active', 'suspended', 'closing', 'closed']);
+const MEMBERSHIP_STATUS_SET = new Set(['invited', 'active', 'suspended', 'ended']);
+const KIND_SET = new Set(['store', 'school', 'college', 'startup', 'other']);
+const isRoleCode = (v) => typeof v === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(v);
+const inSet = (set) => (v) => typeof v === 'string' && set.has(v);
+const SUBJECT = Symbol('subject'); // resolved from subject_user_id into a public handle; the id itself is never returned
+const AUDIT_DETAIL_ALLOWLIST = {
+  'tenant.applied': { kind: inSet(KIND_SET) },
+  'tenant.transition': { from: inSet(STATUS_SET), to: inSet(STATUS_SET), reason_code: (v) => typeof v === 'string' },
+  'tenant.read': {},
+  'audit.read': { from_seq: (v) => typeof v === 'string' && /^\d{1,18}$/.test(v) },
+  'membership.invited': { role: isRoleCode, [SUBJECT]: true },
+  'membership.status_changed': { from: inSet(MEMBERSHIP_STATUS_SET), to: inSet(MEMBERSHIP_STATUS_SET), [SUBJECT]: true },
+  'membership.created': { role: isRoleCode, via: inSet(new Set(['handover'])), [SUBJECT]: true },
+};
+const subjectIdOf = (action, detail) => {
+  const rule = AUDIT_DETAIL_ALLOWLIST[action];
+  const v = detail && detail.subject_user_id;
+  return rule && rule[SUBJECT] && typeof v === 'string' && /^\d{1,18}$/.test(v) ? v : null;
+};
+function auditDetailFor(action, detail, handles) {
+  const rule = Object.prototype.hasOwnProperty.call(AUDIT_DETAIL_ALLOWLIST, action) ? AUDIT_DETAIL_ALLOWLIST[action] : null;
+  const out = {};
+  if (!rule || !detail || typeof detail !== 'object' || Array.isArray(detail)) return out;
+  for (const [k, check] of Object.entries(rule)) {
+    if (Object.prototype.hasOwnProperty.call(detail, k) && check(detail[k])) out[k] = detail[k];
+  }
+  if (rule[SUBJECT]) { const id = subjectIdOf(action, detail); out.subject = (id && handles.get(id)) || 'member'; }
+  if ('reason_code' in out) { const rc = publicReasonCode(detail); if (rc) out.reason_code = rc; else delete out.reason_code; }
+  return out;
+}
+
+// Audit reason privacy policy, shared by the audit trail and the organisation history: only a controlled reason code
+// that is valid for the transition's target status is ever returned. Stored free text (legacy `reason`, or anything
+// planted in detail) is never returned.
+function publicReasonCode(detail) {
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return null;
+  return isReasonCodeFor(detail.to, detail.reason_code) ? detail.reason_code : null;
+}
+
+function createOrgAdminApiV1(deps) {
+  const { pool, getAdminSession, adminRoles, resolveHandles } = deps;
+  const db = deps.db || createOrgDb(pool);
+  const ready = deps.ready || createReadiness(pool);
+
+  function need(roles, allowed) {
+    if (!roles.some((r) => allowed.includes(r))) throw new OrgError(403, 'ADMIN_ROLE_REQUIRED', 'Your admin role cannot do this.');
+  }
+
+  async function handle(req, res, url) {
+    const p = url.pathname.replace(/\/+$/, '') || '/';
+    if (p !== BASE && !p.startsWith(`${BASE}/`)) return false;
+    try {
+      const r = await ready();
+      if (!r.ok) { fail(res, 503, 'ORG_NOT_READY', 'Organisation administration is not available yet.'); return true; }
+      const session = await getAdminSession(req);
+      if (!session || !session.username || session.viaSharedToken) {
+        fail(res, 401, 'ADMIN_SESSION_REQUIRED', 'Sign in with your own HOWDI admin account.'); return true;
+      }
+      const admin = { username: String(session.username), staffId: session.staffId || null, roles: (await adminRoles(session) || []).filter((x) => ROLES.includes(x)) };
+      if (!admin.roles.length) throw new OrgError(403, 'ADMIN_ROLE_REQUIRED', 'Your admin account has no organisation role.');
+      const sub = p.slice(BASE.length) || '/';
+      let m;
+
+      if (req.method === 'GET' && sub === '/health/contract') { ok(res, { contract: CONTRACT }); return true; }
+
+      if (req.method === 'GET' && sub === '/applications') {
+        need(admin.roles, ['org_reviewer', 'org_supervisor']);
+        const status = url.searchParams.get('status') || 'applied';
+        if (!QUEUE_STATUSES.includes(status)) throw new OrgError(400, 'INVALID_STATUS', `status must be one of ${QUEUE_STATUSES.join(', ')}`);
+        const cur = decodeCursor(url.searchParams.get('cursor'));
+        if (url.searchParams.get('cursor') && (!cur || typeof cur.t !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(cur.t) || !CODE_RE.test(cur.c || ''))) throw new OrgError(400, 'INVALID_CURSOR', 'The cursor is not valid.');
+        const rows = await db.asAdmin(admin.username, async (q) => (await q.query(
+          `SELECT public_code, kind, display_name, status, created_at,
+                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts
+           FROM howdi_org.howdi_org_tenants
+           WHERE status = $1 AND ($2::timestamptz IS NULL OR (created_at, public_code) > ($2::timestamptz, $3::text))
+           ORDER BY created_at, public_code LIMIT ${PAGE + 1}`,
+          [status, cur ? cur.t : null, cur ? cur.c : null])).rows);
+        const page = rows.slice(0, PAGE);
+        const totalRow = await db.asAdmin(admin.username, async (q) => (await q.query(
+          `SELECT count(*)::int AS total FROM howdi_org.howdi_org_tenants WHERE status=$1`, [status])).rows[0]);
+        const total = Number(totalRow?.total || 0);
+        const now = Date.now();
+        ok(res, {
+          total,
+          applications: page.map((t) => ({ code: t.public_code, kind: t.kind, name: t.display_name, status: t.status,
+            submitted_at: new Date(t.created_at).toISOString(), waiting_hours: Math.floor((now - new Date(t.created_at).getTime()) / 3600e3) })),
+          next_cursor: rows.length > PAGE ? encodeCursor({ t: page[page.length - 1].cursor_ts, c: page[page.length - 1].public_code }) : null,
+        });
+        return true;
+      }
+
+      if ((m = sub.match(/^\/tenants\/([^/]+)$/)) && req.method === 'GET') {
+        need(admin.roles, ['org_reviewer', 'org_supervisor', 'org_auditor']);
+        const code = m[1];
+        if (!CODE_RE.test(code)) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
+        const out = await db.asAdmin(admin.username, async (q) => {
+          const t = (await q.query(`SELECT id, public_code, kind, display_name, status, created_at, updated_at
+                                    FROM howdi_org.howdi_org_tenants WHERE public_code = $1`, [code])).rows[0];
+          if (!t) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
+          const counts = (await q.query(
+            `SELECT b.code AS role, count(*)::int AS n FROM howdi_org.howdi_org_memberships mm
+             JOIN howdi_org.howdi_org_role_bundles b ON b.id = mm.bundle_id
+             WHERE mm.tenant_id = $1 AND mm.status = 'active' GROUP BY b.code ORDER BY b.code`, [t.id])).rows;
+          const history = (await q.query(
+            `SELECT seq, actor_kind, actor_admin, detail, created_at FROM howdi_org.howdi_org_audit_events
+             WHERE tenant_id = $1 AND action IN ('tenant.applied', 'tenant.transition') ORDER BY seq`, [t.id])).rows;
+          let application = null;
+          if (await V.hasVerificationTables(q)) {
+            const rep = (await q.query(`SELECT user_id, position_title, verification_status, contact_verified_at, contact_channel, declared_at FROM howdi_org.howdi_org_tenant_representatives WHERE tenant_id = $1`, [t.id])).rows[0];
+            const x = (await V.applicationExtras(q, [t.id])).get(String(t.id));
+            const reviews = (await q.query(`SELECT revision, decision, reason_code, checks, reviewer_admin, decided_at FROM howdi_org.howdi_org_reviews WHERE tenant_id = $1 ORDER BY decided_at, id`, [t.id])).rows;
+            const files = (await q.query(`SELECT public_ref, file_mime, file_size, file_sha256 FROM howdi_org.howdi_org_authority_evidence WHERE tenant_id = $1`, [t.id])).rows;
+            const fmeta = new Map(files.map((f) => [f.public_ref, f]));
+            application = { rep, details: x.details, evidence: x.evidence.map((e) => ({ ...e, file_mime: fmeta.get(e.ref).file_mime, file_size: fmeta.get(e.ref).file_size, sha256: fmeta.get(e.ref).file_sha256 })), reviews };
+          }
+          // Reading an organisation's record (including its lifecycle reasons) is itself audited.
+          await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'tenant.read',
+            subjectType: 'tenant', subjectRef: t.public_code, detail: {} });
+          return { t, counts, history, application };
+        });
+        ok(res, {
+          tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
+            created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
+          member_counts: Object.fromEntries(out.counts.map((c) => [c.role, c.n])),
+          viewer: { roles: admin.roles, independent: false, message: 'Reviewer identity verification is not connected; approval and rejection decisions are disabled.' },
+          actions: out.t.status === 'applied' && admin.roles.some((r) => ['org_reviewer', 'org_supervisor'].includes(r))
+            ? [{ to: 'under_verification', reason_codes: ['review_started'] }] : [], declaration: null,
+          application: out.application ? await (async () => {
+            const a = out.application; const hs = a.rep ? await resolveHandles([String(a.rep.user_id)]) : new Map();
+            return {
+              details: a.details,
+              representative: a.rep ? { handle: hs.get(String(a.rep.user_id)) || null, position_title: a.rep.position_title, verification_status: a.rep.verification_status,
+                contact_verified_at: a.rep.contact_verified_at ? new Date(a.rep.contact_verified_at).toISOString() : null, contact_channel: a.rep.contact_channel || null,
+                declared_at: new Date(a.rep.declared_at).toISOString() } : null,
+              evidence: a.evidence,
+              reviews: a.reviews.map((r) => ({ revision: r.revision, decision: r.decision, reason_code: r.reason_code, checks: r.checks, reviewer: r.reviewer_admin, decided_at: new Date(r.decided_at).toISOString() })),
+              approval_requires: V.REQUIRED_CHECKS,
+            };
+          })() : null,
+          history: out.history.map((h) => ({ seq: String(h.seq), by: h.actor_kind === 'howdi_admin' ? h.actor_admin : h.actor_kind === 'member' ? 'applicant' : 'system',
+            from: STATUS_SET.has(h.detail && h.detail.from) ? h.detail.from : null, to: STATUS_SET.has(h.detail && h.detail.to) ? h.detail.to : 'applied',
+            reason_code: publicReasonCode(h.detail), at: new Date(h.created_at).toISOString() })),
+        });
+        return true;
+      }
+
+      if ((m = sub.match(/^\/tenants\/([^/]+)\/transitions$/)) && req.method === 'POST') {
+        const key = String(req.headers['idempotency-key'] || '');
+        if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
+        const body = await readJson(req);
+        // Starting review is a reversible, non-decision workflow step. Every other
+        // transition requires independently verified reviewer identity at the server.
+        if (body.to !== 'under_verification' && typeof deps.reviewerIdentity === 'function') {
+          let identity = null;
+          try { identity = await deps.reviewerIdentity(req, session); } catch { identity = null; }
+          if (!identity || identity.status !== 'verified') throw new OrgError(403, 'REVIEWER_IDENTITY_UNAVAILABLE', 'Reviewer identity could not be independently verified. No decision was recorded.');
+        }
+        const result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks });
+        ok(res, result);
+        return true;
+      }
+
+      // Evidence of authority: only a named reviewer or supervisor may open a file; every opening is audited.
+      if ((m = sub.match(/^\/tenants\/([^/]+)\/evidence\/([^/]+)$/)) && req.method === 'GET') {
+        need(admin.roles, ['org_reviewer', 'org_supervisor']);
+        const code = m[1]; const ref = m[2];
+        if (!CODE_RE.test(code) || !V.REF_RE.test(ref)) throw new OrgError(404, 'NOT_FOUND', 'Document not found.');
+        const f = await db.asAdmin(admin.username, async (q) => {
+          const row = (await q.query(`SELECT e.storage_key, e.file_mime, e.file_sha256, t.id AS tenant_id FROM howdi_org.howdi_org_authority_evidence e
+            JOIN howdi_org.howdi_org_tenants t ON t.id = e.tenant_id WHERE t.public_code = $1 AND e.public_ref = $2`, [code, ref])).rows[0];
+          if (!row) throw new OrgError(404, 'NOT_FOUND', 'Document not found.');
+          await appendAudit(q, { tenantId: row.tenant_id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'evidence.read', subjectType: 'evidence', subjectRef: ref, detail: {} });
+          return row;
+        });
+        const fp = require('path').join(V.evidenceDir(), require('path').basename(f.storage_key));
+        let buf; try { buf = require('fs').readFileSync(fp); } catch { throw new OrgError(404, 'NOT_FOUND', 'Document not found.'); }
+        if (require('crypto').createHash('sha256').update(buf).digest('hex') !== f.file_sha256) throw new OrgError(409, 'FILE_INTEGRITY', 'The stored document does not match its record.');
+        res.writeHead(200, { 'Content-Type': f.file_mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment', 'Content-Security-Policy': "default-src 'none'" });
+        res.end(buf);
+        return true;
+      }
+
+      if ((m = sub.match(/^\/tenants\/([^/]+)\/audit$/)) && req.method === 'GET') {
+        need(admin.roles, ['org_supervisor', 'org_auditor']);
+        const code = m[1];
+        if (!CODE_RE.test(code)) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
+        const cur = decodeCursor(url.searchParams.get('cursor'));
+        const after = cur && /^\d{1,18}$/.test(String(cur.s || '')) ? String(cur.s) : '0';
+        const out = await db.asAdmin(admin.username, async (q) => {
+          const t = (await q.query(`SELECT id, public_code FROM howdi_org.howdi_org_tenants WHERE public_code = $1`, [code])).rows[0];
+          if (!t) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
+          const verification = await verifyChain(q, t.id);
+          const events = (await q.query(
+            `SELECT seq, actor_kind, actor_user_id, actor_admin, action, subject_type, subject_ref, detail, created_at, hash
+             FROM howdi_org.howdi_org_audit_events WHERE tenant_id = $1 AND seq > $2 ORDER BY seq LIMIT ${PAGE + 1}`,
+            [t.id, after])).rows;
+          // Reading an organisation's audit trail is itself audited.
+          await appendAudit(q, { tenantId: t.id, actorKind: 'howdi_admin', actorAdmin: admin.username, action: 'audit.read',
+            subjectType: 'tenant', subjectRef: t.public_code, detail: { from_seq: after } });
+          return { verification, events };
+        });
+        const page = out.events.slice(0, PAGE);
+        const ids = [];
+        for (const e of page) { if (e.actor_user_id) ids.push(String(e.actor_user_id)); const sid = subjectIdOf(e.action, e.detail); if (sid) ids.push(sid); }
+        const handles = await resolveHandles(ids);
+        ok(res, {
+          verification: { ok: out.verification.ok, count: out.verification.count, head: out.verification.head || null,
+            broken_at: out.verification.brokenAt || null, problem: out.verification.problem || null },
+          events: page.map((e) => {
+            const detail = auditDetailFor(e.action, e.detail, handles);
+            return {
+              seq: String(e.seq), action: e.action, subject_type: e.subject_type, subject: e.subject_ref, detail,
+              actor: e.actor_kind === 'howdi_admin' ? { kind: 'howdi_admin', name: e.actor_admin }
+                : e.actor_kind === 'member' ? { kind: 'member', handle: handles.get(String(e.actor_user_id)) || null } : { kind: 'system' },
+              at: new Date(e.created_at).toISOString(), hash: Buffer.from(e.hash).toString('hex'),
+            };
+          }),
+          next_cursor: out.events.length > PAGE ? encodeCursor({ s: String(page[page.length - 1].seq) }) : null,
+        });
+        return true;
+      }
+
+      fail(res, 404, 'NOT_FOUND', 'Not found.');
+      return true;
+    } catch (e) { handleError(res, e); return true; }
+  }
+
+  return { handle };
+}
+
+module.exports = { createOrgAdminApiV1, devAdminRoles, parseDevIdentities, auditDetailFor, publicReasonCode, AUDIT_DETAIL_ALLOWLIST, CONTRACT, ROLES };

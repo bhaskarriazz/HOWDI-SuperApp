@@ -63,6 +63,10 @@
     const path = require("path");
     const crypto = require("crypto");
     const securityBatch1 = require("./security-batch1.cjs");
+    const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
+    let adminStaffInst = null;
+    let adminAuthzInst = null;
+    let adminUsersInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -2383,6 +2387,7 @@
         `);
         await pool.query(`CREATE INDEX IF NOT EXISTS howdi_admin_security_audit_created_idx ON howdi_admin_security_audit(created_at DESC)`);
 
+        if (adminStaffInst) await adminStaffInst.ensureSchema(); // ADM-SEC-002 staff identity tables + session columns
         console.log("✅ HOWDI Security Foundation ready");
 
         // =====================================================
@@ -8394,7 +8399,7 @@
             "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
           "Access-Control-Allow-Headers":
-            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id",
+            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
         }
       );
 
@@ -8411,6 +8416,11 @@
     // =====================================================
 
     function getBody(req) {
+      // ADM-SEC-002 B3: parse once per request so the admin route gate can inspect the body (tenant ids) and the handler still reads it.
+      if(req.__howdiBodyP) return req.__howdiBodyP;
+      return (req.__howdiBodyP=getBodyRaw(req));
+    }
+    function getBodyRaw(req) {
       return new Promise(
         (
           resolve,
@@ -9357,6 +9367,24 @@
       const n = Number(value);
       return sessionId && Number.isSafeInteger(n) && n === sessionId ? n : 0;
     }
+    // ADM-ACTOR-001: the audit actor of an Admin action is derived from the verified admin session, never from the request.
+    // Every Admin route reads its body through getBody(); when the request carries a verified admin session (req.adminSession, set by the
+    // central /api/admin guard, the R2 app-route guard and requireVibeAdminSessionS0) client-supplied actor fields are removed and
+    // body.actor is replaced by the server-derived value, so the ~90 existing `clean(body.actor)||'HOWDI Admin'` sites record the real
+    // session. LIMITATION: admin identity today is ONE shared env account, so the actor identifies that account + the session, not a person.
+    const ADM_CLIENT_ACTOR_KEYS = ["actor", "actorId", "actor_id", "actorName", "actor_name", "adminId", "admin_id", "adminName", "admin_name", "adminUser", "admin_user", "adminUsername", "admin_username", "performedBy", "performed_by", "actedBy", "acted_by"];
+    function admServerActor(session) {
+      if (session && session.auth_method === "staff" && session.staff_code) return adminStaffLib.staffActor(session);
+      const u = String((session && session.username) || "admin").replace(/[^\w.@-]/g, "").slice(0, 60) || "admin";
+      return `admin:${u}#${String((session && session.id) || "").replace(/-/g, "").slice(0, 8)}`;
+    }
+    function admNormaliseBody(req, body) {
+      if (!req.adminSession || body === null || typeof body !== "object" || Array.isArray(body)) return body;
+      const out = { ...body };
+      for (const k of Object.keys(out)) if (ADM_CLIENT_ACTOR_KEYS.some((a) => a.toLowerCase() === k.toLowerCase())) delete out[k];
+      out.actor = admServerActor(req.adminSession);
+      return out;
+    }
     function k5eNormaliseBody(req, body) {
       if (!req.__k5eConnect) return body;
       // A JSON `null` / number / string body is not an object of fields: treat it as an empty one (400/validation, never a 500).
@@ -9658,24 +9686,50 @@
       const raw=String(req.headers["x-howdi-admin-token"]||"").trim();
       if(!raw)return null;
       const row=(await pool.query(`
-        SELECT id,username,ip_address,user_agent,is_active,created_at,last_seen_at,expires_at
-        FROM howdi_admin_sessions
-        WHERE token_hash=$1 AND is_active=TRUE AND expires_at>NOW()
+        SELECT s.id,s.username,s.ip_address,s.user_agent,s.is_active,s.created_at,s.last_seen_at,s.expires_at,
+               s.staff_id,s.auth_method,s.mfa_verified_at,st.staff_code,st.role AS staff_role,st.display_name AS staff_name,st.status AS staff_status
+        FROM howdi_admin_sessions s LEFT JOIN howdi_staff st ON st.id=s.staff_id
+        WHERE s.token_hash=$1 AND s.is_active=TRUE AND s.expires_at>NOW()
         LIMIT 1
       `,[adminTokenHash(raw)])).rows[0];
       if(!row)return null;
+      // ADM-SEC-002: a staff session is valid only while that person is active AND the second factor was verified for it;
+      // once individual identity is enforced, the shared-credential sessions stop working (no shared fallback).
+      if(row.auth_method==="staff"&&(row.staff_status!=="active"||!row.mfa_verified_at))return null;
+      if(row.auth_method!=="staff"&&adminStaffLib.staffEnforced())return null;
       await pool.query(`UPDATE howdi_admin_sessions SET last_seen_at=NOW() WHERE id=$1::uuid`,[row.id]).catch(()=>{});
       return row;
     }
+    adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
+    adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
+    adminUsersInst=require("./admin-console-users.cjs").createAdminConsoleUsers({pool,authz:adminAuthzInst,sendJSON:(...a)=>sendJSON(...a),audit:(req,action,metadata)=>auditAdminSecurity(req,req.adminSession,action,metadata)});
     async function auditAdminSecurity(req,session,action,metadata={}){
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
       `,[session?.id||null,session?.username||null,action,req.method,req.url,getRequestIp(req),JSON.stringify(metadata||{})]).catch(()=>{});
     }
+    // ADM-S0 (founder-approved local P0 correction): the six Vibe Admin commerce routes used to accept ANY non-empty x-howdi-admin-token.
+    // This is their single enforcement point. It reuses the persisted admin-session authority (howdi_admin_sessions, the same
+    // getAdminSessionFromRequest as /api/admin/*): missing, unknown, expired and revoked tokens are rejected BEFORE any query or body read.
+    // Any error resolving the session denies (fail-closed); with no admin credentials configured no session can exist, so every call is denied.
+    // The presented token is never logged. Authorization remains "valid admin session" until the platform RBAC batch.
+    async function requireVibeAdminSessionS0(req,res){
+      let session=null;
+      try{session=await getAdminSessionFromRequest(req);}catch{session=null;}
+      if(!session){
+        try{await auditAdminSecurity(req,null,"ADMIN_ROUTE_DENIED",{path:String(req.url||"").split("?")[0].slice(0,200),scope:"vibe-admin-commerce"});}catch{}
+        sendJSON(res,401,{status:"error",message:"Valid HOWDI admin session required.",code:"ADMIN_SESSION_REQUIRED"});
+        return null;
+      }
+      req.adminSession=session;
+      if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,String(req.url||"").split("?")[0],session))) return null;
+      return session;
+    }
     function requiresAdminSessionForAppRouteR2(method,pathname){
       if(securityBatch1.isAdminApiPath(pathname)) return !securityBatch1.isAdminLoginRequest(method,pathname);
       if(method==="GET" && pathname==="/api/hpay/v164a/admin/review-queue") return true;
+      if(pathname==="/api/shop/v162d/admin/queues") return true;
       if(method==="PATCH" && /^\/api\/hpay\/v164a\/escrow\/[^/]+\/status\/?$/.test(pathname)) return true;
       if(method==="POST" && ["/api/hpay/v164b/payouts","/api/hpay/v164b/chargebacks"].includes(pathname)) return true;
       if(method==="GET" && pathname==="/api/howdi/v165a/integration-health") return true;
@@ -21188,7 +21242,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     async function vibeAdminV140K(req){
-      return await getAdminSessionFromRequest(req);
+      const sess=await getAdminSessionFromRequest(req);
+      if(sess)req.adminSession=sess;   // ADM-SEC-002 B3: same session object + server-derived actor as /api/admin/*
+      return sess;
     }
     async function logVibeAdminActionV140K(session,action,targetType,targetId,reason='',metadata={}){
       await pool.query(`INSERT INTO vibe_admin_actions(admin_username,action,target_type,target_id,reason,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[
@@ -21237,7 +21293,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if(!res.headersSent){
         res.setHeader("Access-Control-Allow-Origin","*");
         res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,PATCH,DELETE,OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id");
+        res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key");
       }
       res.status=function(code){res.statusCode=Number(code)||500;return res;};
       res.json=function(payload){
@@ -21320,6 +21376,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return true;
         }
         req.adminSession=session;
+        if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,session))) return true;
       }
 
       const denied=await shopV162GuardR2(req,pathname);
@@ -21473,6 +21530,27 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     // =====================================================
+    // ORGANISATION OS (tenants, memberships, tamper-evident audit) — imported unchanged from the Slice 0 branch (org/slice-0 @ 2af6428).
+    // Tables come ONLY from versioned migrations (backend/migrations, applied by scripts/migrate.cjs on a *_preview database).
+    // Every route answers 503 ORG_NOT_READY until HOWDI_ORG_DATABASE_URL is set, the database is migrated and its login role is the
+    // restricted runtime role (not the owner, not SUPERUSER, not BYPASSRLS). The legacy `pool` is never used for organisation tables.
+    // =====================================================
+    const orgPool = process.env.HOWDI_ORG_DATABASE_URL ? new Pool({ connectionString: process.env.HOWDI_ORG_DATABASE_URL, max: 10 }) : null; // dedicated restricted login (howdi_app); unset => org routes 503
+    const orgViewer = async (req) => { const u = await getSessionUserFromRequest(req); return u ? { id: u.id } : null; }; // identity comes only from the customer session
+    const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
+    const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, getAdminSession: (req) => (req.adminSession && req.adminSession.auth_method === "staff" ? { username: req.adminSession.staff_code, staffId: req.adminSession.staff_id, sessionId: req.adminSession.id, viaSharedToken: false } : null), adminRoles: async (session) => {
+      const roles=[];
+      if ((await adminAuthzInst.can({auth_method:"staff",staff_id:session.staffId},"verification.review")).allowed) roles.push("org_reviewer");
+      if ((await adminAuthzInst.can({auth_method:"staff",staff_id:session.staffId},"org.admin")).allowed) roles.push("org_supervisor");
+      if ((await adminAuthzInst.can({auth_method:"staff",staff_id:session.staffId},"audit.read")).allowed) roles.push("org_auditor");
+      return roles;
+    }, reviewerIdentity: async () => { throw new Error("REVIEWER_IDENTITY_UNAVAILABLE"); }, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
+    const orgSafeHandle = async (mod, req, res, url) => {
+      try { return await mod.handle(req, res, url); }
+      catch (e) { console.error("[Organisation OS]", e && e.message); if (!res.headersSent) sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." }); return true; }
+    };
+
+    // =====================================================
     // SERVER
     // =====================================================
 
@@ -21501,7 +21579,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
                 "Access-Control-Allow-Headers":
-                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id",
+                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
               }
             );
 
@@ -21529,7 +21607,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // Every /api/admin route is a human product operation and requires the
           // persistent admin session. A customer Bearer token is never an admin credential.
-          if(securityBatch1.isAdminApiPath(pathname) && !securityBatch1.isAdminLoginRequest(req.method,pathname)){
+          if((securityBatch1.isAdminApiPath(pathname) || /^\/api\/v1\/vibes\/admin(\/|$)/.test(pathname)) && !securityBatch1.isAdminLoginRequest(req.method,pathname) && !(adminStaffInst&&adminStaffInst.isPublic(req.method,pathname))){
             let adminSession=null;
             try{adminSession=await getAdminSessionFromRequest(req);}catch{}
             if(!adminSession){
@@ -21537,7 +21615,22 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});
             }
             req.adminSession=adminSession;
+            if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
+
+          // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)
+          try {
+            if (adminStaffInst && await adminStaffInst.handle(req, res, pathname, req.adminSession || null)) return;
+          } catch (e) {
+            console.error("[Admin staff]", e && e.message);
+            if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
+            return;
+          }
+
+          // Users & Accounts uses a minimized, permission-checked API DTO; the legacy
+          // handlers below remain unreachable because this module handles the routes.
+          try { if (adminUsersInst && await adminUsersInst.handle(req,res,url)) return; }
+          catch (e) { console.error("[Admin users]", e && e.message); if (!res.headersSent) return sendJSON(res,500,{status:"error",code:"SERVER_ERROR",message:"Something went wrong. Please try again."}); return; }
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
@@ -21548,6 +21641,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
             return;
           }
+
+          // ORGANISATION OS — member routes (/api/v8/org/*) and Admin API v1 (/api/admin/v1/org/*; the persistent admin-session guard above already ran).
+          if (await orgSafeHandle(orgV8, req, res, url)) return;
+          if (await orgSafeHandle(orgAdminV1, req, res, url)) return;
 
           // WORKS V8 — preview-gated dispatch (/api/v8/works/* and /api/admin/v8/works/*), after the Security Batch 1
           // admin guard above so admin Works paths still require the persistent admin session first.
@@ -23707,6 +23804,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(pathname.startsWith('/api/v1/vibes/admin/')){
               const admin=await vibeAdminV140K(req);
               if(!admin)return sendJSON(res,401,{status:'error',message:'Valid HOWDI admin session required.'});
+              if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,admin)))return;
 
               if(req.method==='GET' && pathname==='/api/v1/vibes/admin/dashboard'){
                 const [summary,topFlags,recentActions,feedControl]=await Promise.all([
@@ -28535,6 +28633,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               req.method === "POST" &&
               pathname === "/api/admin/login"
             ) {
+              if (adminStaffLib.staffEnforced()) {
+                await auditAdminSecurity(req, null, "ADMIN_SHARED_LOGIN_DISABLED");
+                return sendJSON(res, 403, { status: "error", code: "SHARED_LOGIN_DISABLED", message: "Shared admin sign-in is disabled. Use your individual staff sign-in." });
+              }
               const body =
                 await getBody(req);
 

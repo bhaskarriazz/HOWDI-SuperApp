@@ -38,6 +38,8 @@ $env:RECOV_PG_URL = $u; node backend/tests/adm-recovery-pg/run.cjs
 
 The HTTP smoke evidence (`http-probes.json`) records 200 for Work applications/jobs, Shop products, Learn role queue and Move oversight; the limited reviewer lacked `works.manage`, received 403 for a write, and the application stayed `new` (`http-write-denial.json`). Move oversight is read-only and returns a privacy-limited response. The current screen variants are recorded in `screenshots/subroutes.json`.
 
+The live Users HTTP probe (`users-pii-probe.json`) confirms masked email/phone, omits `user_id` and identity/link fields, and returns 403 to a staff account without `users.read.masked`. The separate `users.read.pii` grant path remains covered by the focused regression test.
+
 ## Responsive evidence
 
 The authenticated staff account was loaded separately for each route and viewport. Captures include Connect, Work, Shop, Learn and Move at 390×844, 768×900, 1280×900 and 1440×900, plus Work jobs, Shop Products/Orders/Support, Learn Teachers/Institutes & Schools, and a limited-account Work view at 390×844. `screenshots/manifest.json` contains each viewport and `scrollWidth` check. No session token is stored in the package.

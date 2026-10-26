@@ -32,7 +32,7 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit = async () => {}
     const rows = (await pool.query(`SELECT u.id,u.full_name,u.email,u.phone,u.howdi_id,u.account_type_id,at.code AS account_type_code,at.name AS account_type_name,u.account_status,u.role,u.is_active,u.created_at,u.updated_at
       FROM users u LEFT JOIN account_types at ON at.id=u.account_type_id ${clause}
       ORDER BY u.created_at DESC NULLS LAST,u.id DESC LIMIT ${lim} OFFSET ${off}`, vals)).rows;
-    const users = rows.map((u) => ({ user_id: String(u.id), display_name: u.full_name || null,
+    const users = rows.map((u) => ({ display_name: u.full_name || null,
       email: pii ? u.email : maskEmail(u.email), phone: pii ? u.phone : maskPhone(u.phone),
       account_type: u.account_type_code ? { code: u.account_type_code, name: u.account_type_name } : null,
       account_status: u.account_status || (u.is_active ? 'active' : 'inactive'), role: u.role || null,

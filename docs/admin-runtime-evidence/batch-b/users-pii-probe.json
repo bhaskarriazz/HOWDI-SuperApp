@@ -1,0 +1,13 @@
+{
+  "maskedStaff": {
+    "status": 200,
+    "records": 1,
+    "maskedEmailPhone": true,
+    "internalIdentityFieldsAbsent": true
+  },
+  "unprivilegedStaff": {
+    "status": 403,
+    "forbidden": true
+  },
+  "passed": true
+}

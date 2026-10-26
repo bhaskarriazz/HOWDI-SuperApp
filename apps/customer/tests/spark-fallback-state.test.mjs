@@ -11,6 +11,15 @@ test("failure copy covers provider, limit, interrupted, cancelled, and partial s
   assert.equal(failureCopy("unknown"), failureCopy("provider_failure"));
 });
 
+test("authentication, permission and quota failures are clearly blocked without success language", () => {
+  for (const kind of ["auth_required", "permission_denied", "quota_exhausted"]) {
+    const copy = failureCopy(kind);
+    assert.ok(copy.title);
+    assert.match(copy.message, /prompt/i);
+    assert.doesNotMatch(`${copy.title} ${copy.message}`, /completed|successful|answered/i);
+  }
+});
+
 test("only explicit product-search prompts use the authenticated Shop search API", () => {
   assert.deepEqual(classifySparkPrompt("Find products crochet yarn"), { kind: "product_search", query: "crochet yarn" });
   assert.deepEqual(classifySparkPrompt("shop for a birthday gift"), { kind: "product_search", query: "a birthday gift" });

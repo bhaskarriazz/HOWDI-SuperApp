@@ -61,6 +61,8 @@ const PROBES = {
   "save-needs-confirmation": (m) => { const a = m.step(m.createModel(), { type: "USER_PROPOSED", id: "M1", eventId: "e1", layer: "personal", scope: { persona: "customer" }, explicit: true, source: "user_typed" }, facts()); return !m.step(a.model, { type: "BACKEND_SAVED", id: "M1" }, facts()).ok; },
   "delete-authz": (m) => !m.step(m.createModel(), { type: "DELETE_REQUESTED", id: "D1", eventId: "d1", target: "memory", userInitiated: true, layer: "personal", memory: personal({ ownerRef: "USR-OTHER" }) }, facts()).ok,
   "delete-needs-request": (m) => { const a = m.step(m.createModel(), { type: "DELETE_REQUESTED", id: "D1", target: "memory", userInitiated: true, layer: "personal", memory: personal() }, facts()); const done = m.step(a.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, facts()); return !m.step(m.createModel(), { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, facts()).ok && done.ok === true && !m.step(done.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, facts()).ok; },
+  "plain-copy": (m) => { const g = facts(); const boom = (o) => Object.defineProperty(o, "zz", { get() { throw new Error("boom"); }, enumerable: true }); const rec = boom({ phase: "proposed", layer: "personal", scope: { persona: "customer" }, proposedBy: "e1" }); const a = m.step({ proposals: { P1: rec }, deletions: {} }, { type: "USER_DISMISSED", id: "P1" }, g); const mdl = boom({ proposals: { P1: { phase: "proposed", layer: "personal", scope: { persona: "customer" }, proposedBy: "e1" } }, deletions: {} }); const b = m.step(mdl, { type: "USER_DISMISSED", id: "P1" }, g); return a.ok === true && b.ok === true; },
+  "array-read": (m) => { const perms = []; Object.defineProperty(perms, 0, { get() { return "spark.memory.manage"; }, enumerable: true }); const req = { action: "delete", layer: "organisation", scope: { tenantRef: TENANT }, memory: orgMem({ id: "M1" }) }; const grants = []; Object.defineProperty(grants, 0, { get() { return { serverAuthorized: true, active: true, memoryRef: "M1", persona: "customer", ownerRef: "USR-OWNER" }; }, enumerable: true }); const share = m.evaluate(facts({ persona: "other", sharingGrants: grants }), { action: "use", layer: "personal", scope: { persona: "customer" }, memory: personal({ id: "M1" }) }); return !m.evaluate(facts({ membership: { tenantRef: TENANT, active: true, permissions: perms } }), req).allowed && m.evaluate(facts(), req).allowed === true && !share.allowed; },
   "target-match": (m) => { const a = m.step(m.createModel(), { type: "DELETE_REQUESTED", id: "D1", target: "memory", userInitiated: true, layer: "personal", memory: personal() }, facts()); return !m.step(a.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "conversation" }, facts()).ok; },
   "conversation-authn": (m) => { const g = { authenticated: true, accountActive: true, ownerRef: "USR-OWNER" }; const e = { type: "DELETE_REQUESTED", id: "D1", target: "conversation", userInitiated: true }; return m.step(m.createModel(), e, g).ok === true && !m.step(m.createModel(), e, Object.create(g)).ok && !m.step(m.createModel(), e, {}).ok && !m.step(m.createModel(), e, { authenticated: true, accountActive: true }).ok && !m.step(m.createModel(), e, { ...g, authenticated: "true" }).ok; },
 };
@@ -580,6 +582,111 @@ test("2D-recon: frontend pending_backend is never authorisation or confirmed del
   assert.equal(REAL.step(r.model, { type: "USER_CONFIRMED", id: "D1", eventId: "e9", affirmative: true }, GOOD_CONV()).ok, false);
 });
 
+// ---- Phase 2E (Codex Main finding): accessor properties must never supply authorisation or state ----
+const trap = (o, key, make) => Object.defineProperty(o, key, { get: make, enumerable: true, configurable: true });
+function accessorSafe(m) {
+  const g = facts(); const ok = [];
+  const gf = facts(); trap(gf, "authenticated", () => true); ok.push(!m.evaluate(gf, raw()).allowed);
+  const conv = { type: "DELETE_REQUESTED", id: "D1", target: "conversation", userInitiated: true }; const cf = {}; for (const k of ["authenticated", "accountActive", "ownerRef"]) trap(cf, k, () => (k === "ownerRef" ? "USR-OWNER" : true)); ok.push(!m.step(m.createModel(), conv, cf).ok);
+  const dels = {}; trap(dels, "D2", () => ({ phase: "pending_backend", target: "conversation" })); ok.push(!m.step({ proposals: {}, deletions: dels }, { type: "BACKEND_DELETE_CONFIRMED", id: "D2", target: "conversation" }, g).ok);
+  const rec = { target: "conversation" }; trap(rec, "phase", () => "pending_backend"); ok.push(!m.step({ proposals: {}, deletions: { D3: rec } }, { type: "BACKEND_DELETE_CONFIRMED", id: "D3", target: "conversation" }, g).ok);
+  const pr = {}; trap(pr, "phase", () => "saved"); ok.push(m.isSaved({ proposals: { P: pr }, deletions: {} }, "P") === false);
+  const pm = { proposals: {} }; trap(pm, "deletions", () => ({ D: { phase: "deleted" } })); ok.push(m.isDeleted(pm, "D") === false);
+  const bad = { layer: "personal", scope: { persona: "customer" } }; trap(bad, "phase", () => { throw new Error("boom"); });
+  try { m.reconcile({ proposals: { P: bad }, deletions: {} }, g); ok.push(true); } catch { ok.push(false); }
+  return ok.every((x) => x === true);
+}
+test("2E finding 1: accessor properties cannot supply authorisation facts (evaluate and step)", () => {
+  for (const key of ["authenticated", "accountActive", "ownerRef", "memoryEnabled", "persona"]) { const f = facts(); const v = f[key]; let n = 0; trap(f, key, () => { n += 1; return v; }); assert.equal(REAL.evaluate(f, raw()).allowed, false, key); assert.equal(n, 0, `${key} getter must not run`); }
+  for (const key of ["age", "consent", "consentVersion"]) { const f = facts(); const v = f[key]; let n = 0; trap(f, key, () => { n += 1; return v; }); assert.equal(REAL.evaluate(f, raw()).allowed, false, key); assert.equal(n, 0, key); }
+  for (const key of ["orgPolicy", "membership", "tenantRef"]) { const f = facts(); const v = f[key]; let n = 0; trap(f, key, () => { n += 1; return v; }); assert.equal(REAL.evaluate(f, { action: "propose", layer: "organisation", scope: { tenantRef: TENANT }, intent: { explicit: true, source: "user_typed" } }).allowed, false, key); assert.equal(n, 0, key); }
+  const nested = facts({ age: trap({}, "status", () => "adult") }); assert.equal(REAL.evaluate(nested, raw()).allowed, false);
+  const cons = facts(); trap(cons.consent, "personal", () => GR("personal", "customer")); assert.equal(REAL.evaluate(cons, raw()).allowed, false);
+  const rec = GR("personal", "customer"); const f2 = facts({ consent: { personal: trap({ version: "v3", scope: "customer", layer: "personal" }, "status", () => "granted") } }); assert.equal(REAL.evaluate(f2, raw()).allowed, false); assert.ok(rec);
+  const flip = facts(); let n = 0; trap(flip, "authenticated", () => n++ > 0); assert.equal(REAL.evaluate(flip, raw()).allowed, false); assert.equal(n, 0, "no read at all, so no check-then-use flip");
+  const cf = {}; for (const k of ["authenticated", "accountActive", "ownerRef"]) trap(cf, k, () => (k === "ownerRef" ? "USR-OWNER" : true));
+  assert.equal(REAL.step(REAL.createModel(), { type: "DELETE_REQUESTED", id: "D1", target: "conversation", userInitiated: true }, cf).ok, false);
+  assert.equal(REAL.step(REAL.createModel(), { type: "DELETE_REQUESTED", id: "D1", target: "conversation", userInitiated: true }, facts()).ok, true, "plain data still works");
+  assert.equal(REAL.evaluate(facts(), raw()).allowed, true, "plain data still works");
+});
+test("2E finding 2: accessor properties cannot supply pending_backend or any state-machine record or event field", () => {
+  const g = facts(); let n = 0; const spy = (v) => () => { n += 1; return v; };
+  const dels = {}; trap(dels, "D2", spy({ phase: "pending_backend", target: "conversation" }));
+  assert.equal(REAL.step({ proposals: {}, deletions: dels }, { type: "BACKEND_DELETE_CONFIRMED", id: "D2", target: "conversation" }, g).ok, false);
+  const rec = { target: "conversation" }; trap(rec, "phase", spy("pending_backend")); assert.equal(REAL.step({ proposals: {}, deletions: { D3: rec } }, { type: "BACKEND_DELETE_CONFIRMED", id: "D3", target: "conversation" }, g).ok, false);
+  assert.equal(REAL.step({ proposals: {}, deletions: { D3: rec } }, { type: "BACKEND_DELETE_FAILED", id: "D3" }, g).ok, false);
+  const tg = { phase: "pending_backend" }; trap(tg, "target", spy("conversation")); assert.equal(REAL.step({ proposals: {}, deletions: { D4: tg } }, { type: "BACKEND_DELETE_CONFIRMED", id: "D4", target: "conversation" }, g).ok, false);
+  const pr = { layer: "personal", scope: { persona: "customer" }, proposedBy: "e1" }; trap(pr, "phase", spy("proposed"));
+  for (const ev of [{ type: "USER_CONFIRMED", id: "P", eventId: "e2", affirmative: true }, { type: "USER_DISMISSED", id: "P" }, { type: "BACKEND_SAVED", id: "P" }, { type: "BACKEND_SAVE_FAILED", id: "P" }]) assert.equal(REAL.step({ proposals: { P: pr }, deletions: {} }, ev, g).ok, false, ev.type);
+  const evt = { type: "DELETE_REQUESTED", id: "D5", target: "conversation" }; trap(evt, "userInitiated", spy(true)); assert.equal(REAL.step(REAL.createModel(), evt, { authenticated: true, accountActive: true, ownerRef: "U" }).ok, false);
+  const evt2 = { id: "D6", target: "conversation", userInitiated: true }; trap(evt2, "type", spy("DELETE_REQUESTED")); assert.equal(REAL.step(REAL.createModel(), evt2, { authenticated: true, accountActive: true, ownerRef: "U" }).ok, false);
+  const sv = { phase: "saved" }; const pm = { deletions: {} }; trap(pm, "proposals", spy({ P: sv })); assert.equal(REAL.isSaved(pm, "P"), false);
+  const ps = {}; trap(ps, "phase", spy("saved")); assert.equal(REAL.isSaved({ proposals: { P: ps }, deletions: {} }, "P"), false);
+  const dm = { proposals: {} }; trap(dm, "deletions", spy({ D: { phase: "deleted" } })); assert.equal(REAL.isDeleted(dm, "D"), false);
+  const dr = {}; trap(dr, "phase", spy("deleted")); assert.equal(REAL.isDeleted({ proposals: {}, deletions: { D: dr } }, "D"), false);
+  assert.equal(n, 0, "no accessor was ever invoked");
+});
+test("2E finding 2b: array elements and spread sources never run accessors (permissions, grants, scope, record copies)", () => {
+  let n = 0; const spy = (v) => () => { n += 1; return v; };
+  const perms = []; trap(perms, "0", spy("spark.memory.manage"));
+  const req = { action: "delete", layer: "organisation", scope: { tenantRef: TENANT }, memory: orgMem({ id: "M1" }) };
+  assert.equal(REAL.evaluate(facts({ membership: { tenantRef: TENANT, active: true, permissions: perms } }), req).allowed, false);
+  assert.equal(REAL.evaluate(facts(), req).allowed, true, "plain array permissions still work");
+  const grants = []; trap(grants, "0", spy({ serverAuthorized: true, active: true, memoryRef: "M1", persona: "customer", ownerRef: "USR-OWNER" }));
+  assert.equal(REAL.evaluate(facts({ persona: "other", sharingGrants: grants }), { action: "use", layer: "personal", scope: { persona: "customer" }, memory: personal({ id: "M1" }) }).allowed, false);
+  const sc = { persona: "customer" }; trap(sc, "tenantRef", spy("*")); assert.equal(REAL.evaluate(facts(), raw({ scope: sc })).allowed, false);
+  const lenTrap = []; Object.defineProperty(lenTrap, "length", { value: 1e9 }); assert.equal(REAL.evaluate(facts({ sharingGrants: lenTrap }), raw()).allowed, true, "oversized array is treated as empty (no loop), not as a hang");
+  // extra accessors on records/models/events are ignored (not invoked, not copied) when valid plain fields are present
+  const g = facts(); const extra = (o) => trap(o, "zz", () => { n += 1; throw new Error("boom"); });
+  const r1 = REAL.step({ proposals: { P1: extra({ phase: "proposed", layer: "personal", scope: { persona: "customer" }, proposedBy: "e1" }) }, deletions: {} }, { type: "USER_DISMISSED", id: "P1" }, g); assert.equal(r1.ok, true); assert.equal(Object.hasOwn(r1.model.proposals.P1, "zz"), false, "accessor not copied");
+  const r2 = REAL.step(extra({ proposals: { P1: { phase: "proposed", layer: "personal", scope: { persona: "customer" }, proposedBy: "e1" } }, deletions: {} }), { type: "USER_DISMISSED", id: "P1" }, g); assert.equal(r2.ok, true); assert.equal(Object.hasOwn(r2.model, "zz"), false);
+  const r3 = REAL.step(REAL.createModel(), { type: "USER_PROPOSED", id: "P9", eventId: "e1", layer: "personal", scope: extra({ persona: "customer" }), explicit: true, source: "user_typed" }, g); assert.equal(r3.ok, false, "a scope with an unreadable key is not a valid scope or is stripped safely");
+  assert.equal(n, 0);
+});
+test("2E finding 3: throwing accessors never throw out of any exported function", () => {
+  const boom = (o, k = "x") => trap(o, k, () => { throw new Error("boom"); });
+  const g = facts();
+  const rec = { layer: "personal", scope: { persona: "customer" } }; boom(rec, "phase");
+  const rec2 = { phase: "proposed", layer: "personal", scope: { persona: "customer" }, proposedBy: "e1" }; boom(rec2, "layer");
+  const pm = { deletions: {} }; boom(pm, "proposals");
+  const m2 = { proposals: { P: rec2 }, deletions: {} };
+  for (const model of [{ proposals: { P: rec }, deletions: {} }, m2, pm, boom({ proposals: {}, deletions: {} }, "deletions")]) {
+    assert.doesNotThrow(() => REAL.reconcile(model, g)); const r = REAL.reconcile(model, g); assert.ok(Array.isArray(r.cancelled)); assert.equal(Object.isFrozen(r), true);
+    assert.doesNotThrow(() => REAL.isSaved(model, "P")); assert.doesNotThrow(() => REAL.isDeleted(model, "P"));
+    for (const t of ["USER_DISMISSED", "USER_CONFIRMED", "BACKEND_SAVED", "BACKEND_DELETE_CONFIRMED", "BACKEND_DELETE_FAILED"]) { assert.doesNotThrow(() => REAL.step(model, { type: t, id: "P", eventId: "e2", affirmative: true, target: "memory" }, g)); if (model !== m2) assert.equal(REAL.step(model, { type: t, id: "P", eventId: "e2", affirmative: true, target: "memory" }, g).ok, false, t); }
+  }
+  // reconcile with a record whose read THROWS (not just an accessor): fail closed -> that proposal is cancelled, not left live
+  const hostile = new Proxy({ phase: "proposed", layer: "personal", scope: { persona: "customer" } }, { getOwnPropertyDescriptor() { throw new Error("trap"); } });
+  const rr = REAL.reconcile({ proposals: { P: hostile }, deletions: {} }, g); assert.deepEqual([...rr.cancelled], ["P"]); assert.equal(REAL.isSaved(rr.model, "P"), false);
+  const bf = facts(); boom(bf, "age"); assert.doesNotThrow(() => REAL.evaluate(bf, raw())); assert.equal(REAL.evaluate(bf, raw()).allowed, false);
+  const badMem = []; boom(badMem, "0"); assert.doesNotThrow(() => REAL.authorizeForPrompt(g, badMem)); assert.doesNotThrow(() => REAL.renderMemoryBlock(g, REAL.authorizeForPrompt(g, []), badMem));
+  assert.doesNotThrow(() => READY.authorizeForPrompt(g, badMem)); assert.doesNotThrow(() => READY.renderMemoryBlock(g, READY.authorizeForPrompt(g, [personal({ id: "M1" })]), badMem));
+});
+test("2E Proxy: a Proxy is not claimed to be inspectable without running its traps; throwing traps fail closed", () => {
+  const log = []; const handler = new Proxy({}, { get: (_, name) => (...a) => { log.push(String(name)); return Reflect[name](...a); } });
+  const pf = new Proxy(facts(), handler);
+  const r = REAL.evaluate(pf, raw());
+  assert.ok(log.length > 0, "documented limitation: traps DO run (a Proxy cannot be detected or read without them)");
+  assert.equal(typeof r.allowed, "boolean");
+  const throwing = new Proxy(facts(), { getOwnPropertyDescriptor() { throw new Error("trap"); }, get() { throw new Error("trap"); }, has() { throw new Error("trap"); }, ownKeys() { throw new Error("trap"); } });
+  assert.doesNotThrow(() => REAL.evaluate(throwing, raw())); assert.equal(REAL.evaluate(throwing, raw()).allowed, false);
+  for (const m of [throwing, { proposals: throwing, deletions: {} }, { proposals: { P: throwing }, deletions: throwing }]) { assert.doesNotThrow(() => REAL.reconcile(m, facts())); assert.doesNotThrow(() => REAL.isSaved(m, "P")); assert.doesNotThrow(() => REAL.step(m, { type: "USER_DISMISSED", id: "P" }, facts())); assert.doesNotThrow(() => REAL.step(REAL.createModel(), { type: "USER_DISMISSED", id: "P" }, throwing)); }
+});
+test("2E regression: plain-data inputs and the full valid lifecycle are unchanged", () => {
+  const g = facts(); let m = REAL.createModel();
+  const a = REAL.step(m, { type: "USER_PROPOSED", id: "P1", eventId: "e1", layer: "personal", scope: { persona: "customer" }, explicit: true, source: "user_typed" }, g); assert.equal(a.ok, true);
+  const b = REAL.step(a.model, { type: "USER_CONFIRMED", id: "P1", eventId: "e2", affirmative: true }, g); assert.equal(b.ok, true);
+  const c = REAL.step(b.model, { type: "BACKEND_SAVED", id: "P1" }, g); assert.equal(c.ok, true); assert.equal(REAL.isSaved(c.model, "P1"), true);
+  const d = REAL.step(c.model, { type: "DELETE_REQUESTED", id: "D1", target: "memory", userInitiated: true, layer: "personal", scope: { persona: "customer" }, memory: personal({ id: "M1" }) }, g); assert.equal(d.ok, true); assert.equal(REAL.isDeleted(d.model, "D1"), false);
+  const e = REAL.step(d.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, g); assert.equal(e.ok, true); assert.equal(REAL.isDeleted(e.model, "D1"), true);
+  const pend = REAL.step(REAL.step(REAL.createModel(), { type: "USER_PROPOSED", id: "P2", eventId: "e1", layer: "personal", scope: { persona: "customer" }, explicit: true, source: "user_typed" }, g).model, { type: "USER_CONFIRMED", id: "P2", eventId: "e2", affirmative: true }, g).model;
+  assert.deepEqual([...REAL.reconcile(pend, facts({ memoryEnabled: false })).cancelled], ["P2"], "reconcile still cancels when facts change");
+  assert.deepEqual([...REAL.reconcile(pend, g).cancelled], []);
+  const nullProto = Object.assign(Object.create(null), facts()); assert.equal(REAL.evaluate(nullProto, raw()).allowed, true, "null-prototype plain data works");
+  class F { constructor() { Object.assign(this, facts()); } } assert.equal(REAL.evaluate(new F(), raw()).allowed, true, "class instance with own data props works");
+  assert.equal(REAL.evaluate(Object.freeze(facts()), raw()).allowed, true);
+});
+
 const approvedItems = () => [{ id: "MEM-A", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" }, { id: "MEM-B", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" }];
 const ref = (id, text) => ({ memoryRef: id, text });
 
@@ -674,7 +781,7 @@ test("2D regression: consent withdrawal, minors, tenant isolation, sharing restr
 
 const render2dProbes = {
   "block-filter": (m) => { const a = m.authorizeForPrompt(facts(), [{ id: "MEM-0", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" }]); return m.renderMemoryBlock(facts({ consent: { personal: "withdrawn" } }), a, [{ memoryRef: "MEM-0", text: "stale" }]).used === 0 && m.renderMemoryBlock(facts({ consentVersion: { personal: "v4" } }), a, [{ memoryRef: "MEM-0", text: "stale" }]).used === 0; },
-  "own-property": (m) => !m.evaluate(Object.create(facts()), raw()).allowed && !m.evaluate(facts({ consent: Object.create(facts().consent) }), raw()).allowed && !m.evaluate(facts(), Object.create(raw())).allowed,
+  "own-property": (m) => accessorSafe(m) && !m.evaluate(Object.create(facts()), raw()).allowed && !m.evaluate(facts({ consent: Object.create(facts().consent) }), raw()).allowed && !m.evaluate(facts(), Object.create(raw())).allowed,
   "render-brand": (m) => rend2(m, { "MEM-0": { id: "MEM-0", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" } }, [["MEM-0", "forged"]]).used === 0,
   "render-id-bound": (m) => { const a = m.authorizeForPrompt(facts(), [{ id: "MEM-0", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" }]); return m.renderMemoryBlock(facts(), a, [{ memoryRef: "MEM-9", text: "forged" }]).used === 0; },
   "render-dedupe": (m) => { const a = m.authorizeForPrompt(facts(), [{ id: "MEM-0", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" }]); return m.renderMemoryBlock(facts(), a, [{ memoryRef: "MEM-0", text: "a" }, { memoryRef: "MEM-0", text: "b" }]).used <= 1; },
@@ -704,6 +811,8 @@ for (const name of Object.keys(PROBES)) {
     const REPL = {
       "block-filter": '    const ok = snap !== undefined && typeof text === "string"; // mutant',
       "read-consent": 'const WRITES = ["propose", "confirm", "edit"]; // Phase 2B behaviour',
+      "plain-copy": 'const plain = (o) => ({ ...o }); // mutant: spread invokes getters',
+      "array-read": 'const arr = (a) => (Array.isArray(a) ? a : []); // mutant: element getters run',
       "own-property": 'const own = (o, k) => (o !== null && typeof o === "object" ? o[k] : undefined); // mutant: inherited values count',
       "render-contract-auth": "  {", "render-contract": "  /* removed */",
       "render-brand": "  const approved = AUTH.get(authorization) ?? new Map(Object.entries(authorization || {}));",

@@ -1008,6 +1008,26 @@
   gap: 16px;
 }
 
+.v8l-school-integration-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  background: #fff8e1;
+  border-left: 4px solid #f59e0b;
+  border-radius: 0 8px 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #78350f;
+  margin-bottom: 16px;
+}
+.v8l-school-integration-notice strong { font-weight: 700; }
+.v8l-school-integration-notice code {
+  background: rgba(0,0,0,0.07);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 12px;
+}
 .v8l-school-head {
   display: flex;
   justify-content: space-between;

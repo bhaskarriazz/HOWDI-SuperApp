@@ -1,259 +1,388 @@
-// HOWDI Learn & Earn Frontend Integration and Architecture Tests
+// HOWDI Learn & Earn Frontend — API contract and error-handling tests (v2)
+// Founder correction 2026-10-26: response-level tests; explicit HTTP status preservation;
+// silent-swallowing prevention; backend contract verification from learn-v8.cjs.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLearnClient, dayFormat, inrFormat } from "../src/v8/learn/learnApi.js";
+import { createLearnClient, dayFormat, inrFormat, isAuthError, isPermissionError, isNotFoundError, isConflictError, isGatewayClosedError, isServerError, isNetworkError, isNotImplemented, isSchoolNotIntegrated } from "../src/v8/learn/learnApi.js";
 
-// Mock API harness tracking calls and headers
-function createMockHarness() {
+// ---------------------------------------------------------------------------
+// Mock harness — returns { ok, status, json } matching the real useApi() contract
+// ---------------------------------------------------------------------------
+function makeHarness(overrides = {}) {
   const calls = [];
   const mockApi = async (method, path, body) => {
     calls.push({ method, path, body });
+    const key = `${method} ${path}`;
 
-    // Mock routes
-    if (path.startsWith("/api/v8/learn/courses?") || path === "/api/v8/learn/courses") {
-      return {
-        ok: true,
-        json: {
-          categories: ["Crochet & Handmade", "Tailoring & Textiles", "Cooking"],
-          items: [
-            {
-              public_key: "CRS-A1B2C3D4E5F6",
-              title: "Modern Crochet Handbags",
-              category: "Crochet & Handmade",
-              level: "beginner",
-              lessons: 8,
-              minutes: 90,
-              free: true,
-              teacher: { public_username: "ananya_crochet", verified: true },
-            },
-          ],
-        },
-      };
+    // Custom override first
+    if (overrides[key]) return overrides[key];
+    if (overrides[method]) return overrides[method](path, body);
+
+    // Default mock routes matching backend/learn-v8.cjs exactly
+    if (method === "GET" && (path.startsWith("/api/v8/learn/courses?") || path === "/api/v8/learn/courses")) {
+      return { ok: true, status: 200, json: {
+        categories: ["Crochet & Handmade", "Cooking", "Digital skills"],
+        items: [{ public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags", category: "Crochet & Handmade", level: "beginner", lessons: 8, minutes: 90, free: true, teacher: { public_username: "ananya_crochet", verified: true }, enrolled: false, progress: 0 }],
+      }};
+    }
+    if (method === "GET" && path === "/api/v8/learn/courses/CRS-A1B2C3D4E5F6") {
+      return { ok: true, status: 200, json: { course: { public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags", free: true, teacher: { public_username: "ananya_crochet" }, modules: [], outcomes: ["Crochet a pouch"], enrolled: false } } };
+    }
+    if (method === "POST" && path === "/api/v8/learn/courses/CRS-A1B2C3D4E5F6/enroll") {
+      return { ok: true, status: 200, json: { enrolled: true, paid: 0, next_lesson: "LSN-001122334455" } };
+    }
+    if (method === "GET" && path === "/api/v8/learn/lessons/LSN-001122334456") {
+      return { ok: true, status: 200, json: { lesson: { public_key: "LSN-001122334456", title: "Single Crochet", type: "text", minutes: 15, done: false, can_complete: true, course: { public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags" }, number: 2, of: 8, progress: 12 } } };
+    }
+    if (method === "POST" && path === "/api/v8/learn/lessons/LSN-001122334456/complete") {
+      return { ok: true, status: 200, json: { done: true, progress: 100, completed: true, certificate: { code: "HOWDI-AB12C", status: "valid" } } };
+    }
+    if (method === "GET" && path === "/api/v8/learn/me") {
+      return { ok: true, status: 200, json: { active: [{ public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags", progress: 50 }], completed: [], teacher: false } };
+    }
+    if (method === "GET" && path === "/api/v8/learn/certificates/HOWDI-AB12C") {
+      return { ok: true, status: 200, json: { certificate: { number: "HOWDI-AB12C", course: "Modern Crochet Handbags", learner: { public_username: "lakshmi_d", display_name: "Lakshmi Devi" }, issued_at: "2026-10-24T10:00:00Z", status: "valid" } } };
+    }
+    if (method === "GET" && path === "/api/v8/learn/teach") {
+      return { ok: true, status: 200, json: { items: [{ public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags", status: "published", learners: 14 }], categories: ["Crochet & Handmade"], levels: ["beginner"] } };
+    }
+    if (method === "POST" && path === "/api/v8/learn/teach/courses") {
+      return { ok: true, status: 201, json: { course: { public_key: "CRS-998877665544", title: body?.title }, status: "draft" } };
+    }
+    if (method === "GET" && path === "/api/v8/learn/teach/courses/CRS-A1B2C3D4E5F6") {
+      return { ok: true, status: 200, json: { course: { public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags" }, learners: [{ learner: { public_username: "lakshmi_d", display_name: "Lakshmi Devi" }, joined_at: "2026-10-01T09:00:00Z", progress: 50, completed: false }] } };
+    }
+    if (method === "GET" && path === "/api/v8/roles/teacher/application") {
+      return { ok: true, status: 200, json: { application: { public_key: "RAP-AABBCCDDEEFF", role: "teacher", status: "draft", fields: { skill: "Crochet", experience_years: "5" }, declaration: false, missing: ["bio"] }, form: { role: "teacher", label: "Teacher", required: ["skill", "experience_years", "languages", "bio"] } } };
+    }
+    if (method === "PUT" && path === "/api/v8/roles/teacher/application") {
+      return { ok: true, status: 200, json: { application: { public_key: "RAP-AABBCCDDEEFF", role: "teacher", status: "draft" } } };
+    }
+    if (method === "POST" && path === "/api/v8/roles/teacher/application/submit") {
+      return { ok: true, status: 200, json: { application: { public_key: "RAP-AABBCCDDEEFF", role: "teacher", status: "submitted" } } };
     }
 
-    if (path === "/api/v8/learn/courses/CRS-A1B2C3D4E5F6") {
-      return {
-        ok: true,
-        json: {
-          course: {
-            public_key: "CRS-A1B2C3D4E5F6",
-            title: "Modern Crochet Handbags",
-            category: "Crochet & Handmade",
-            level: "beginner",
-            lessons: 8,
-            minutes: 90,
-            free: true,
-            teacher: { public_username: "ananya_crochet", verified: true },
-            modules: [
-              {
-                title: "Basics",
-                lessons: [
-                  { public_key: "LSN-001122334455", title: "Slip Knot & Chain", minutes: 10, done: true },
-                  { public_key: "LSN-001122334456", title: "Single Crochet", minutes: 15, done: false },
-                ],
-              },
-            ],
-            outcomes: ["Work single crochet", "Finish a pouch"],
-          },
-        },
-      };
-    }
-
-    if (path === "/api/v8/learn/courses/CRS-A1B2C3D4E5F6/enroll") {
-      return {
-        ok: true,
-        json: { enrolled: true, paid: 0, next_lesson: "LSN-001122334455" },
-      };
-    }
-
-    if (path === "/api/v8/learn/lessons/LSN-001122334456") {
-      return {
-        ok: true,
-        json: {
-          lesson: {
-            public_key: "LSN-001122334456",
-            title: "Single Crochet",
-            type: "text",
-            minutes: 15,
-            body: "Step 1: Insert hook.\nStep 2: Yarn over.\nStep 3: Pull through.",
-            tip: "Keep tension relaxed.",
-            practice: "Crochet a 10x10 swatch.",
-            number: 2,
-            of: 8,
-            done: false,
-            can_complete: true,
-            course: { public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags" },
-          },
-        },
-      };
-    }
-
-    if (path === "/api/v8/learn/lessons/LSN-001122334456/complete") {
-      return {
-        ok: true,
-        json: {
-          done: true,
-          progress: 100,
-          completed: true,
-          certificate: { code: "HOWDI-CR-9921", status: "valid" },
-        },
-      };
-    }
-
-    if (path === "/api/v8/learn/me") {
-      return {
-        ok: true,
-        json: {
-          active: [
-            { public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags", progress: 50 },
-          ],
-          completed: [],
-          teacher: true,
-        },
-      };
-    }
-
-    if (path === "/api/v8/learn/certificates/HOWDI-CR-9921") {
-      return {
-        ok: true,
-        json: {
-          certificate: {
-            number: "HOWDI-CR-9921",
-            course: "Modern Crochet Handbags",
-            learner: { public_username: "lakshmi_d", display_name: "Lakshmi Devi" },
-            issued_at: "2026-10-24T10:00:00Z",
-            status: "valid",
-          },
-        },
-      };
-    }
-
-    if (path === "/api/v8/learn/teach") {
-      return {
-        ok: true,
-        json: {
-          items: [
-            {
-              public_key: "CRS-A1B2C3D4E5F6",
-              title: "Modern Crochet Handbags",
-              status: "published",
-              learners: 14,
-              completed: 6,
-              earned: 0,
-            },
-          ],
-          categories: ["Crochet & Handmade", "Tailoring & Textiles"],
-          levels: ["beginner", "intermediate", "advanced"],
-        },
-      };
-    }
-
-    if (path === "/api/v8/learn/teach/courses") {
-      return {
-        ok: true,
-        json: {
-          course: {
-            public_key: "CRS-998877665544",
-            title: body.title,
-            status: body.publish ? "published" : "draft",
-          },
-        },
-      };
-    }
-
-    if (path === "/api/v8/roles/teacher/application") {
-      return {
-        ok: true,
-        json: {
-          application: {
-            id: 1,
-            role: "teacher",
-            status: "draft",
-            fields: { skill: "Crochet", experience_years: "5" },
-            declaration: true,
-          },
-        },
-      };
-    }
-
-    return { ok: false, json: { message: "Not found", code: "NOT_FOUND" } };
+    return { ok: false, status: 404, json: { message: "Not found", code: "NOT_FOUND" } };
   };
-
   return { mockApi, calls };
 }
 
-test("learnApi: getCourses queries catalogue and parses categories and items", async () => {
-  const { mockApi, calls } = createMockHarness();
+// ---------------------------------------------------------------------------
+// 1. COURSE CATALOGUE — happy path
+// ---------------------------------------------------------------------------
+test("getCourses: returns categories and items; teacher uses @public_username only", async () => {
+  const { mockApi } = makeHarness();
   const client = createLearnClient(mockApi);
-  const res = await client.getCourses("crochet", "Crochet & Handmade");
-
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].path, /\/api\/v8\/learn\/courses\?q=crochet&category=Crochet/);
-  assert.equal(res.items.length, 1);
-  assert.equal(res.items[0].title, "Modern Crochet Handbags");
-  assert.equal(res.items[0].teacher.public_username, "ananya_crochet");
+  const res = await client.getCourses("crochet");
+  assert.ok(res.ok, "getCourses must succeed");
+  assert.ok(Array.isArray(res.data.items), "items must be an array");
+  const item = res.data.items[0];
+  assert.equal(item.teacher.public_username, "ananya_crochet");
+  // Must never contain internal IDs in the item
+  assert.equal(item.teacher.user_id, undefined, "user_id must not appear in catalogue item");
+  assert.equal(item.teacher.id, undefined, "id must not appear in catalogue item");
 });
 
-test("learnApi: privacy shielding - payload exposes @public_username only and never numeric user_id", async () => {
-  const { mockApi, calls } = createMockHarness();
+// ---------------------------------------------------------------------------
+// 2. ERROR HANDLING — 401 must NOT become empty data
+// ---------------------------------------------------------------------------
+test("getCourses 401: returns ok=false with errorCode SIGN_IN_REQUIRED, not empty data", async () => {
+  const { mockApi } = makeHarness({ "GET": () => ({ ok: false, status: 401, json: { code: "SIGN_IN_REQUIRED", message: "Sign in first." } }) });
   const client = createLearnClient(mockApi);
-  const cert = await client.getCertificate("HOWDI-CR-9921");
-
-  assert.equal(cert.certificate.number, "HOWDI-CR-9921");
-  assert.equal(cert.certificate.learner.public_username, "lakshmi_d");
-  assert.equal(cert.certificate.learner.user_id, undefined, "user_id must never appear in customer payloads");
-  assert.equal(cert.certificate.learner.master_id, undefined, "master_id must never appear in customer payloads");
+  const res = await client.getCourses();
+  assert.ok(!res.ok, "Must not be ok on 401");
+  assert.equal(res.httpStatus, 401);
+  assert.equal(res.errorCode, "SIGN_IN_REQUIRED");
+  assert.ok(isAuthError(res), "isAuthError helper must recognise 401");
+  // Must NOT silently return { categories: [], items: [] }
+  assert.equal(res.data, undefined, "data must be absent on auth error");
 });
 
-test("learnApi: enrollment and lesson completion lifecycle triggers certificate", async () => {
-  const { mockApi, calls } = createMockHarness();
+test("getCourses 403: returns ok=false with PERMISSION_DENIED, not empty data", async () => {
+  const { mockApi } = makeHarness({ "GET": () => ({ ok: false, status: 403, json: { code: "PERMISSION_DENIED", message: "Not allowed." } }) });
   const client = createLearnClient(mockApi);
-
-  const enrollRes = await client.enroll("CRS-A1B2C3D4E5F6");
-  assert.ok(enrollRes.ok);
-  assert.equal(enrollRes.data.enrolled, true);
-
-  const completeRes = await client.completeLesson("LSN-001122334456");
-  assert.ok(completeRes.ok);
-  assert.equal(completeRes.data.completed, true);
-  assert.equal(completeRes.data.certificate.code, "HOWDI-CR-9921");
+  const res = await client.getCourses();
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 403);
+  assert.ok(isPermissionError(res));
 });
 
-test("learnApi: teacher course creation sends structured lessons and outcomes", async () => {
-  const { mockApi, calls } = createMockHarness();
+test("getCourses 500: returns ok=false with SERVER_ERROR", async () => {
+  const { mockApi } = makeHarness({ "GET": () => ({ ok: false, status: 500, json: { message: "Internal error" } }) });
   const client = createLearnClient(mockApi);
+  const res = await client.getCourses();
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 500);
+  assert.ok(isServerError(res));
+});
 
-  const courseData = {
-    title: "Granny Squares Masterclass",
-    category: "Crochet & Handmade",
-    level: "intermediate",
-    price: 0,
-    outcomes: ["Color changes", "Joining methods"],
-    lessons: [
-      { title: "Introduction", body: "Lesson content", minutes: 10, tip: "Relax", practice: "Swatch" },
-    ],
-    publish: true,
-  };
+test("getCourses: network failure returns NETWORK_ERROR, not empty data", async () => {
+  const throwingApi = async () => { throw new Error("ECONNREFUSED"); };
+  const client = createLearnClient(throwingApi);
+  const res = await client.getCourses();
+  assert.ok(!res.ok);
+  assert.equal(res.errorCode, "NETWORK_ERROR");
+  assert.ok(isNetworkError(res));
+  assert.equal(res.data, undefined);
+});
 
-  const res = await client.createCourse(courseData);
+// ---------------------------------------------------------------------------
+// 3. COURSE DETAIL — identity safety at response level
+// ---------------------------------------------------------------------------
+test("getCourse: teacher.user_id and teacher.id are stripped from the course detail payload", async () => {
+  // Simulate a backend response that accidentally includes internal IDs
+  const { mockApi } = makeHarness({
+    "GET /api/v8/learn/courses/CRS-A1B2C3D4E5F6": {
+      ok: true, status: 200, json: {
+        course: { public_key: "CRS-A1B2C3D4E5F6", title: "Crochet", free: true,
+          teacher: { public_username: "ananya_crochet", user_id: 99999, id: 99999, master_id: "M-000" } }
+      }
+    }
+  });
+  const client = createLearnClient(mockApi);
+  const res = await client.getCourse("CRS-A1B2C3D4E5F6");
   assert.ok(res.ok);
-  assert.equal(calls[calls.length - 1].body.title, "Granny Squares Masterclass");
-  assert.equal(calls[calls.length - 1].body.publish, true);
+  const t = res.data.teacher;
+  assert.equal(t.public_username, "ananya_crochet");
+  assert.equal(t.user_id, undefined, "getCourse must strip user_id from teacher");
+  assert.equal(t.id, undefined, "getCourse must strip id from teacher");
+  assert.equal(t.master_id, undefined, "getCourse must strip master_id from teacher");
 });
 
-test("learnApi: role application draft save and fetch works securely", async () => {
-  const { mockApi, calls } = createMockHarness();
+test("getCourse 404: returns ok=false with NOT_FOUND, not null data", async () => {
+  const { mockApi } = makeHarness({ "GET /api/v8/learn/courses/CRS-DEADBEEF1234": { ok: false, status: 404, json: { code: "NOT_FOUND", message: "This course isn't available." } } });
   const client = createLearnClient(mockApi);
-
-  const app = await client.getRoleApplication("teacher");
-  assert.equal(app.application.role, "teacher");
-  assert.equal(app.application.status, "draft");
-  assert.equal(app.application.fields.skill, "Crochet");
+  const res = await client.getCourse("CRS-DEADBEEF1234");
+  assert.ok(!res.ok);
+  assert.ok(isNotFoundError(res));
 });
 
-test("learnApi: format helpers format currency and dates cleanly", () => {
+// ---------------------------------------------------------------------------
+// 4. ENROLL — 409/OWN_COURSE, 503/HPAY_UNAVAILABLE must be preserved
+// ---------------------------------------------------------------------------
+test("enroll 409 OWN_COURSE: conflict preserved, not swallowed", async () => {
+  const { mockApi } = makeHarness({ "POST /api/v8/learn/courses/CRS-A1B2C3D4E5F6/enroll": { ok: false, status: 409, json: { code: "OWN_COURSE", message: "This is your own course." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.enroll("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 409);
+  assert.ok(isConflictError(res));
+  assert.match(res.message, /own course/i);
+});
+
+test("enroll 503 HPAY_UNAVAILABLE: gateway closed, not swallowed", async () => {
+  const { mockApi } = makeHarness({ "POST /api/v8/learn/courses/CRS-A1B2C3D4E5F6/enroll": { ok: false, status: 503, json: { code: "PAYMENT_PROVIDER_REQUIRED", message: "HPay isn't connected here." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.enroll("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 503);
+  assert.ok(isGatewayClosedError(res));
+});
+
+test("enroll 401: unauthenticated user gets SIGN_IN_REQUIRED", async () => {
+  const { mockApi } = makeHarness({ "POST /api/v8/learn/courses/CRS-A1B2C3D4E5F6/enroll": { ok: false, status: 401, json: { code: "SIGN_IN_REQUIRED", message: "Sign in to join this course." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.enroll("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.ok(isAuthError(res));
+});
+
+// ---------------------------------------------------------------------------
+// 5. LESSON — 403/ENROLL_REQUIRED vs 401/SIGN_IN_REQUIRED must stay distinct
+// ---------------------------------------------------------------------------
+test("getLesson 401: unauthenticated → SIGN_IN_REQUIRED", async () => {
+  const { mockApi } = makeHarness({ "GET /api/v8/learn/lessons/LSN-001122334456": { ok: false, status: 401, json: { code: "SIGN_IN_REQUIRED", message: "Sign in and join the course." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.getLesson("LSN-001122334456");
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 401);
+  assert.ok(isAuthError(res));
+});
+
+test("getLesson 403: authenticated but not enrolled → ENROLL_REQUIRED, not swallowed", async () => {
+  const { mockApi } = makeHarness({ "GET /api/v8/learn/lessons/LSN-001122334456": { ok: false, status: 403, json: { code: "ENROLL_REQUIRED", message: "Join the course to open this lesson." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.getLesson("LSN-001122334456");
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 403);
+  assert.ok(isPermissionError(res));
+  assert.equal(res.errorCode, "ENROLL_REQUIRED");
+  // 401 and 403 must be distinct
+  assert.ok(!isAuthError(res), "403 must NOT be classified as auth error");
+});
+
+test("getLesson: lesson.course strips internal IDs", async () => {
+  const { mockApi } = makeHarness({
+    "GET /api/v8/learn/lessons/LSN-001122334456": { ok: true, status: 200, json: { lesson: {
+      public_key: "LSN-001122334456", title: "Single Crochet", type: "text", minutes: 15, done: false, can_complete: true,
+      course: { public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags", id: 5555, user_id: 99999 },
+      number: 2, of: 8, progress: 12 } } }
+  });
+  const client = createLearnClient(mockApi);
+  const res = await client.getLesson("LSN-001122334456");
+  assert.ok(res.ok);
+  assert.equal(res.data.course.id, undefined, "lesson.course.id must be stripped");
+  assert.equal(res.data.course.user_id, undefined, "lesson.course.user_id must be stripped");
+});
+
+// ---------------------------------------------------------------------------
+// 6. TEACHER — 403/TEACHER_ROLE_REQUIRED preserved, not empty list
+// ---------------------------------------------------------------------------
+test("getTeacherCourses 403: TEACHER_ROLE_REQUIRED is not swallowed as empty list", async () => {
+  const { mockApi } = makeHarness({ "GET /api/v8/learn/teach": { ok: false, status: 403, json: { code: "TEACHER_ROLE_REQUIRED", message: "Apply as a Teacher first." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.getTeacherCourses();
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 403);
+  assert.equal(res.errorCode, "TEACHER_ROLE_REQUIRED");
+  // Must NOT silently return { items: [] }
+  assert.equal(res.data, undefined, "data must be absent on 403");
+});
+
+test("getTeacherCourseDetails: learner rows strip internal user IDs", async () => {
+  const { mockApi } = makeHarness({
+    "GET /api/v8/learn/teach/courses/CRS-A1B2C3D4E5F6": { ok: true, status: 200, json: {
+      course: { public_key: "CRS-A1B2C3D4E5F6", title: "Modern Crochet Handbags" },
+      learners: [
+        { learner: { public_username: "lakshmi_d", display_name: "Lakshmi Devi", user_id: 99999, id: 99999 }, joined_at: "2026-10-01T09:00:00Z", progress: 50, completed: false }
+      ]
+    }}
+  });
+  const client = createLearnClient(mockApi);
+  const res = await client.getTeacherCourseDetails("CRS-A1B2C3D4E5F6");
+  assert.ok(res.ok);
+  const learner = res.data.learners[0].learner;
+  assert.equal(learner.public_username, "lakshmi_d");
+  assert.equal(learner.user_id, undefined, "learner.user_id must be stripped");
+  assert.equal(learner.id, undefined, "learner.id must be stripped");
+});
+
+// ---------------------------------------------------------------------------
+// 7. CERTIFICATE — public endpoint; internal IDs stripped at response level
+// ---------------------------------------------------------------------------
+test("getCertificate: learner.user_id and learner.id stripped at response level", async () => {
+  const { mockApi } = makeHarness({
+    "GET /api/v8/learn/certificates/HOWDI-AB12C": { ok: true, status: 200, json: { certificate: {
+      number: "HOWDI-AB12C", course: "Modern Crochet Handbags",
+      learner: { public_username: "lakshmi_d", display_name: "Lakshmi Devi", user_id: 12345, master_id: "M-999", id: 12345 },
+      issued_at: "2026-10-24T10:00:00Z", status: "valid" } } }
+  });
+  const client = createLearnClient(mockApi);
+  const res = await client.getCertificate("HOWDI-AB12C");
+  assert.ok(res.ok);
+  const learner = res.data.learner;
+  assert.equal(learner.public_username, "lakshmi_d");
+  assert.equal(learner.user_id, undefined, "user_id stripped");
+  assert.equal(learner.master_id, undefined, "master_id stripped");
+  assert.equal(learner.id, undefined, "id stripped");
+});
+
+// ---------------------------------------------------------------------------
+// 8. ROLE APPLICATION — 409 preserved; draft save contract
+// ---------------------------------------------------------------------------
+test("saveRoleApplication 409 ALREADY_APPROVED: conflict not swallowed", async () => {
+  const { mockApi } = makeHarness({ "PUT /api/v8/roles/teacher/application": { ok: false, status: 409, json: { code: "INVALID_STATE", message: "You're already approved." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.saveRoleApplication("teacher", { skill: "Crochet" }, true);
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 409);
+  assert.ok(isConflictError(res));
+});
+
+test("submitRoleApplication: happy path returns submitted status", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+  const res = await client.submitRoleApplication("teacher");
+  assert.ok(res.ok);
+  assert.equal(res.data.application.status, "submitted");
+});
+
+test("submitRoleApplication 400 INCOMPLETE: missing fields not swallowed", async () => {
+  const { mockApi } = makeHarness({ "POST /api/v8/roles/teacher/application/submit": { ok: false, status: 400, json: { code: "INCOMPLETE", message: "Add bio." } } });
+  const client = createLearnClient(mockApi);
+  const res = await client.submitRoleApplication("teacher");
+  assert.ok(!res.ok);
+  assert.equal(res.httpStatus, 400);
+  assert.match(res.message, /Add bio/i);
+});
+
+// ---------------------------------------------------------------------------
+// 9. UNIMPLEMENTED STUBS — honest ENDPOINT_NOT_IMPLEMENTED, not empty data
+// ---------------------------------------------------------------------------
+test("getCourseWork: returns ENDPOINT_NOT_IMPLEMENTED (backend-pending stub)", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+  const res = await client.getCourseWork("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.ok(isNotImplemented(res));
+  assert.equal(res.data, undefined, "Must not return empty { tasks:[], work:[] }");
+});
+
+test("getTeacherDoubts: returns ENDPOINT_NOT_IMPLEMENTED", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+  const res = await client.getTeacherDoubts();
+  assert.ok(!res.ok);
+  assert.ok(isNotImplemented(res));
+});
+
+// ---------------------------------------------------------------------------
+// 10. SCHOOL OS — backend not integrated; must say so explicitly
+// ---------------------------------------------------------------------------
+test("getSchoolOverview: returns SCHOOL_BACKEND_NOT_INTEGRATED, not null", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+  const res = await client.getSchoolOverview("ORG-SCHOOL1");
+  assert.ok(!res.ok);
+  assert.ok(isSchoolNotIntegrated(res), "Must report integration-pending, not null or empty");
+  assert.equal(res.data, undefined, "data must be absent when backend not integrated");
+});
+
+test("setSchoolClassTeacher: returns SCHOOL_BACKEND_NOT_INTEGRATED", async () => {
+  const { mockApi } = makeHarness();
+  const client = createLearnClient(mockApi);
+  const res = await client.setSchoolClassTeacher("ORG-SCHOOL1", { class: "Class 8", section: "A", teacher: "@kavitha" });
+  assert.ok(!res.ok);
+  assert.ok(isSchoolNotIntegrated(res));
+});
+
+// ---------------------------------------------------------------------------
+// 11. FORMAT HELPERS — correct INR and date output
+// ---------------------------------------------------------------------------
+test("inrFormat: formats INR amounts without leaking IDs", () => {
   assert.equal(inrFormat(0), "₹0");
   assert.equal(inrFormat(499), "₹499");
   assert.equal(inrFormat(1500), "₹1,500");
-  assert.match(dayFormat("2026-10-24T10:00:00Z"), /24/);
+  assert.equal(inrFormat(100000), "₹1,00,000");
+  assert.equal(inrFormat(null), "₹0");
+  assert.equal(inrFormat(undefined), "₹0");
+});
+
+test("dayFormat: formats ISO dates to en-IN locale", () => {
+  const d = dayFormat("2026-10-24T10:00:00Z");
+  assert.match(d, /24/, "day must appear");
+  assert.match(d, /Oct|2026/, "month or year must appear");
+  assert.equal(dayFormat(""), "", "empty string returns empty string");
+  assert.equal(dayFormat(null), "", "null returns empty string");
+});
+
+// ---------------------------------------------------------------------------
+// 12. ERROR CLASSIFICATION HELPERS
+// ---------------------------------------------------------------------------
+test("error classification helpers correctly identify HTTP status categories", () => {
+  assert.ok(isAuthError({ errorCode: "SIGN_IN_REQUIRED" }));
+  assert.ok(isAuthError({ httpStatus: 401 }));
+  assert.ok(isPermissionError({ httpStatus: 403 }));
+  assert.ok(isNotFoundError({ httpStatus: 404 }));
+  assert.ok(isConflictError({ httpStatus: 409 }));
+  assert.ok(isGatewayClosedError({ httpStatus: 503 }));
+  assert.ok(isServerError({ httpStatus: 500 }));
+  assert.ok(isServerError({ httpStatus: 503 }));
+  assert.ok(isNetworkError({ errorCode: "NETWORK_ERROR" }));
+  assert.ok(isNotImplemented({ errorCode: "ENDPOINT_NOT_IMPLEMENTED" }));
+  assert.ok(isSchoolNotIntegrated({ errorCode: "SCHOOL_BACKEND_NOT_INTEGRATED" }));
+
+  // Boundary: 403 ≠ 401
+  assert.ok(!isAuthError({ httpStatus: 403 }));
+  assert.ok(!isPermissionError({ httpStatus: 401 }));
 });

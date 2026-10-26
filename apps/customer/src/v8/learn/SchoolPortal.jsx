@@ -1,4 +1,21 @@
 // Institute and School OS Portal (Zen V2 CA04 / CA06 / CA07 / CA08 / CA09 / CAD1 / SC01-05 / EDU006 / INS003 / STU007)
+//
+// INTEGRATION STATUS (founder correction 2026-10-26):
+//   The School OS BACKEND (/api/v8/school) exists on branch claude/school-os (backend/school/*,
+//   42 integration tests passing). It is NOT merged into the current baseline (gemini/learn-frontend-build).
+//
+//   This component:
+//   • Displays a visible, honest integration-pending banner at all times.
+//   • Implements all approved Zen V2 School OS UI screens with full local state logic.
+//   • All EDU006 assignment operations use validated pure logic from eduAssign.js (unit-tested 5/5).
+//   • NO silent empty-state when school backend is absent — SchoolPortal tells the user clearly.
+//
+//   When claude/school-os is merged into this baseline:
+//     1. Add the schoolApi.js pattern (from that branch) to learnApi.js SCHOOL_NOT_INTEGRATED stubs.
+//     2. Wire getSchoolClasses, setSchoolClassTeacher, assignSchoolSubjectTeacher, markSchoolAttendance,
+//        setSchoolHomework, createSchoolNotice to real API calls with X-HOWDI-Space header.
+//     3. Remove the SCHOOL_BACKEND_NOT_INTEGRATED banner below.
+//     4. Run school-os integration suite (42 checks) to verify.
 import React, { useState } from "react";
 import { V8Icon, V8State } from "../V8Shell";
 import {
@@ -10,6 +27,22 @@ import {
   subjectTeacherBody,
   assignErrorText,
 } from "./eduAssign";
+
+// Honest integration-status banner — visible at the top of every School OS screen.
+function SchoolIntegrationBanner() {
+  return (
+    <div className="v8l-school-integration-notice" role="note" aria-label="School OS integration status">
+      <strong>⚠ School OS — Backend Integration Pending</strong>
+      <span>
+        {" "}The School OS API (<code>/api/v8/school</code>) is implemented on branch{" "}
+        <code>claude/school-os</code> (42 backend tests passing) but has not been merged into
+        this baseline yet. All screens below operate on local UI state only — no data is
+        persisted or read from the server until the backend is integrated.
+        {" "}Records Only — payment gateway is not connected. Fees shown are illustrative.
+      </span>
+    </div>
+  );
+}
 
 export function SchoolPortal({ user, onNavigate }) {
   const [activeTab, setActiveTab] = useState("console");
@@ -176,6 +209,8 @@ export function SchoolPortal({ user, onNavigate }) {
 
   return (
     <div className={`v8l-school-portal ${wideView ? "wide-console" : ""}`}>
+      {/* Integration status banner — always visible until backend is merged */}
+      <SchoolIntegrationBanner />
       {/* Header */}
       <header className="v8l-school-head">
         <div>

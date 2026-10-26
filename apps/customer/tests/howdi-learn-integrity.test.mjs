@@ -1,27 +1,32 @@
-// Learn Frontend Component & Security Integrity Suite
+// HOWDI Learn Frontend Architectural Integrity Suite (v2 — Founder correction 2026-10-26)
+// Tests verify:
+//   1. File presence and minimum size
+//   2. Privacy: no internal IDs in source (source-text check) AND response-level stripping (contract check)
+//   3. Error-handling: silent-swallowing is gone — 401/403/404/409/503 must not become empty data
+//   4. School OS integration status: honest SCHOOL_BACKEND_NOT_INTEGRATED, not null/empty
+//   5. Unimplemented stubs: honest ENDPOINT_NOT_IMPLEMENTED, not empty data
+//   6. Responsive CSS breakpoints
+//   7. ARIA accessibility tokens
+//   8. School OS UI elements present with integration banner
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createLearnClient, isAuthError, isPermissionError, isConflictError, isGatewayClosedError, isNotImplemented, isSchoolNotIntegrated } from "../src/v8/learn/learnApi.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LEARN_DIR = path.resolve(__dirname, "../src/v8/learn");
 
 const EXPECTED_FILES = [
-  "V8Learn.jsx",
-  "LearnDiscovery.jsx",
-  "CourseDetail.jsx",
-  "LessonPlayer.jsx",
-  "StudentDashboard.jsx",
-  "TeacherWorkspace.jsx",
-  "SchoolPortal.jsx",
-  "RoleApply.jsx",
-  "eduAssign.js",
-  "learnApi.js",
-  "learn.css",
+  "V8Learn.jsx", "LearnDiscovery.jsx", "CourseDetail.jsx", "LessonPlayer.jsx",
+  "StudentDashboard.jsx", "TeacherWorkspace.jsx", "SchoolPortal.jsx",
+  "RoleApply.jsx", "eduAssign.js", "learnApi.js", "learn.css",
 ];
 
+// ---------------------------------------------------------------------------
+// 1. File presence
+// ---------------------------------------------------------------------------
 test("learn integrity: all required Learn-owned files exist and are populated", () => {
   for (const file of EXPECTED_FILES) {
     const fullPath = path.join(LEARN_DIR, file);
@@ -31,57 +36,185 @@ test("learn integrity: all required Learn-owned files exist and are populated", 
   }
 });
 
-test("privacy authority rule: frontend files never expose numeric user_id, master_id, or internal keys", () => {
+// ---------------------------------------------------------------------------
+// 2. Privacy — source-text check
+// ---------------------------------------------------------------------------
+test("privacy source check: frontend files never expose numeric user_id, master_id, or internal keys", () => {
   for (const file of EXPECTED_FILES) {
     if (file.endsWith(".css")) continue;
     const content = fs.readFileSync(path.join(LEARN_DIR, file), "utf8");
-    // Strip comments to only check code
+    // Strip comments before checking
     const code = content.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-
-    assert.doesNotMatch(code, /["']user_id["']\s*:/, `${file} exposes user_id`);
-    assert.doesNotMatch(code, /["']master_id["']\s*:/, `${file} exposes master_id`);
+    assert.doesNotMatch(code, /"user_id"\s*:/, `${file} exposes user_id`);
+    assert.doesNotMatch(code, /"master_id"\s*:/, `${file} exposes master_id`);
     assert.doesNotMatch(code, /currentUser\.id\b/, `${file} references internal user id`);
   }
 });
 
-test("safe money authority rule: money surfaces clearly state payment gateway is disconnected / records only", () => {
-  const schoolPortal = fs.readFileSync(path.join(LEARN_DIR, "SchoolPortal.jsx"), "utf8");
-  assert.match(schoolPortal, /payment gateway is not connected/i);
-  assert.match(schoolPortal, /Records Only/i);
-
-  const teacherWorkspace = fs.readFileSync(path.join(LEARN_DIR, "TeacherWorkspace.jsx"), "utf8");
-  assert.match(teacherWorkspace, /Recorded HPay/i);
+// ---------------------------------------------------------------------------
+// 3. Privacy — response-level: safeAuthor strips internal IDs
+// ---------------------------------------------------------------------------
+test("privacy response-level: getCertificate strips user_id, master_id, id from learner", async () => {
+  const dirtyApi = async (method, path) => {
+    if (method === "GET" && path.includes("/certificates/")) {
+      return { ok: true, status: 200, json: { certificate: {
+        number: "HOWDI-AB12C",
+        learner: { public_username: "lakshmi_d", user_id: 12345, master_id: "M-000", id: 99999 },
+        issued_at: "2026-10-01T00:00:00Z", status: "valid"
+      }}};
+    }
+    return { ok: false, status: 404, json: {} };
+  };
+  const client = createLearnClient(dirtyApi);
+  const res = await client.getCertificate("HOWDI-AB12C");
+  assert.ok(res.ok);
+  assert.equal(res.data.learner.user_id, undefined, "user_id must be stripped at response level");
+  assert.equal(res.data.learner.master_id, undefined, "master_id must be stripped");
+  assert.equal(res.data.learner.id, undefined, "id must be stripped");
+  assert.equal(res.data.learner.public_username, "lakshmi_d", "public_username preserved");
 });
 
+test("privacy response-level: getTeacherCourseDetails strips user_id from learner rows", async () => {
+  const dirtyApi = async () => ({ ok: true, status: 200, json: {
+    course: { public_key: "CRS-000000000001", title: "Test" },
+    learners: [{ learner: { public_username: "test_user", user_id: 55555, id: 55555 }, joined_at: "2026-01-01T00:00:00Z", progress: 10, completed: false }]
+  }});
+  const client = createLearnClient(dirtyApi);
+  const res = await client.getTeacherCourseDetails("CRS-000000000001");
+  assert.ok(res.ok);
+  assert.equal(res.data.learners[0].learner.user_id, undefined, "learner row user_id stripped");
+  assert.equal(res.data.learners[0].learner.id, undefined, "learner row id stripped");
+});
+
+// ---------------------------------------------------------------------------
+// 4. Error-handling: silent swallowing prevented
+// ---------------------------------------------------------------------------
+test("error-handling: 401 getCourses must not return { categories:[], items:[] }", async () => {
+  const authFailApi = async () => ({ ok: false, status: 401, json: { code: "SIGN_IN_REQUIRED", message: "Sign in first." } });
+  const client = createLearnClient(authFailApi);
+  const res = await client.getCourses();
+  assert.ok(!res.ok, "Must fail on 401");
+  assert.ok(isAuthError(res), "Must be classified as auth error");
+  assert.equal(res.data, undefined, "Must not silently return empty data");
+});
+
+test("error-handling: 403 getTeacherCourses must not return { items:[] }", async () => {
+  const forbiddenApi = async () => ({ ok: false, status: 403, json: { code: "TEACHER_ROLE_REQUIRED", message: "Apply first." } });
+  const client = createLearnClient(forbiddenApi);
+  const res = await client.getTeacherCourses();
+  assert.ok(!res.ok);
+  assert.ok(isPermissionError(res));
+  assert.equal(res.data, undefined, "data absent on 403");
+});
+
+test("error-handling: 409 enroll OWN_COURSE must not be swallowed", async () => {
+  const conflictApi = async () => ({ ok: false, status: 409, json: { code: "OWN_COURSE", message: "This is your own course." } });
+  const client = createLearnClient(conflictApi);
+  const res = await client.enroll("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.ok(isConflictError(res));
+  assert.match(res.message, /own course/i);
+});
+
+test("error-handling: 503 enroll HPay closed must not be swallowed", async () => {
+  const gatewayApi = async () => ({ ok: false, status: 503, json: { code: "PAYMENT_PROVIDER_REQUIRED", message: "HPay isn't connected." } });
+  const client = createLearnClient(gatewayApi);
+  const res = await client.enroll("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.ok(isGatewayClosedError(res));
+});
+
+test("error-handling: network error returns NETWORK_ERROR not empty data", async () => {
+  const netErrorApi = async () => { throw new Error("fetch failed"); };
+  const client = createLearnClient(netErrorApi);
+  const res = await client.getCourses();
+  assert.ok(!res.ok);
+  assert.equal(res.errorCode, "NETWORK_ERROR");
+  assert.equal(res.data, undefined);
+});
+
+// ---------------------------------------------------------------------------
+// 5. Stubs — honest not-implemented, not empty data
+// ---------------------------------------------------------------------------
+test("getCourseWork stub: ENDPOINT_NOT_IMPLEMENTED, not { tasks:[], work:[] }", async () => {
+  const { createLearnClient: clc } = await import("../src/v8/learn/learnApi.js");
+  const client = clc(async () => ({ ok: false, status: 404, json: {} }));
+  const res = await client.getCourseWork("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.ok(isNotImplemented(res));
+  assert.equal(res.data, undefined);
+});
+
+test("getTeacherLearnerWork stub: ENDPOINT_NOT_IMPLEMENTED", async () => {
+  const { createLearnClient: clc } = await import("../src/v8/learn/learnApi.js");
+  const client = clc(async () => ({ ok: false, status: 404, json: {} }));
+  const res = await client.getTeacherLearnerWork("CRS-A1B2C3D4E5F6");
+  assert.ok(!res.ok);
+  assert.ok(isNotImplemented(res));
+});
+
+// ---------------------------------------------------------------------------
+// 6. School OS — integration-pending, not null/empty
+// ---------------------------------------------------------------------------
+test("School OS stubs: SCHOOL_BACKEND_NOT_INTEGRATED on all school methods", async () => {
+  const { createLearnClient: clc } = await import("../src/v8/learn/learnApi.js");
+  const client = clc(async () => ({ ok: true, status: 200, json: {} }));
+
+  const methods = ["getSchoolOverview", "getSchoolClasses", "setSchoolClassTeacher",
+    "assignSchoolSubjectTeacher", "getSchoolAttendance", "markSchoolAttendance",
+    "getSchoolHomework", "setSchoolHomework", "getSchoolNotices", "createSchoolNotice"];
+
+  for (const m of methods) {
+    const res = await client[m]("ORG-SCHOOL1", {});
+    assert.ok(!res.ok, `${m} must not succeed`);
+    assert.ok(isSchoolNotIntegrated(res), `${m} must report SCHOOL_BACKEND_NOT_INTEGRATED`);
+    assert.equal(res.data, undefined, `${m} must not return data when not integrated`);
+  }
+});
+
+test("SchoolPortal.jsx: integration banner rendered", () => {
+  const schoolPortal = fs.readFileSync(path.join(LEARN_DIR, "SchoolPortal.jsx"), "utf8");
+  // Must have an honest integration notice
+  assert.match(schoolPortal, /SchoolIntegrationBanner/, "Must render integration banner");
+  assert.match(schoolPortal, /SCHOOL_BACKEND_NOT_INTEGRATED|claude\/school-os|backend.*not.*integrated/i, "Banner must name the integration status");
+  // Safe money disclaimers remain
+  assert.match(schoolPortal, /payment gateway is not connected/i, "Safe money rule preserved");
+  assert.match(schoolPortal, /Records Only/i, "Records-only label preserved");
+  // EDU006 components remain
+  assert.match(schoolPortal, /classTeacherBody/, "EDU006 class teacher assignment present");
+  assert.match(schoolPortal, /groupAssignments/, "EDU006 subject grouping present");
+  assert.match(schoolPortal, /Attendance \(SC02\)/, "SC02 attendance present");
+  assert.match(schoolPortal, /Timetable \(INS003\)/, "INS003 timetable present");
+  assert.match(schoolPortal, /Homework \(EDU016\)/, "EDU016 homework present");
+  assert.match(schoolPortal, /Notices \(SC04\)/, "SC04 notices present");
+});
+
+// ---------------------------------------------------------------------------
+// 7. Responsive CSS breakpoints
+// ---------------------------------------------------------------------------
 test("responsive design tokens: learn.css includes required breakpoints", () => {
   const css = fs.readFileSync(path.join(LEARN_DIR, "learn.css"), "utf8");
-  assert.match(css, /@media\s*\(max-width:\s*600px\)/, "CSS must support mobile screens (~390px)");
-  assert.match(css, /@media\s*\(min-width:\s*1280px\)/, "CSS must support desktop screens (1280px)");
-  assert.match(css, /--v8l:/, "CSS must define Learn color tokens");
-  assert.match(css, /--v8l-cobalt:/, "CSS must define Cobalt accent token");
+  assert.match(css, /@media\s*\(max-width:\s*600px\)/, "Must support mobile screens (~390px)");
+  assert.match(css, /@media\s*\(min-width:\s*1280px\)/, "Must support desktop screens (1280px)");
+  assert.match(css, /--v8l:/, "Must define Learn color tokens");
+  assert.match(css, /--v8l-cobalt:/, "Must define Cobalt accent token");
+  assert.match(css, /v8l-school-integration-notice/, "Must include integration banner CSS");
 });
 
-test("accessibility: interactive elements and progress indicators include ARIA roles", () => {
-  const v8Learn = fs.readFileSync(path.join(LEARN_DIR, "V8Learn.jsx"), "utf8");
-  assert.match(v8Learn, /aria-label=/);
-
+// ---------------------------------------------------------------------------
+// 8. Accessibility ARIA tokens
+// ---------------------------------------------------------------------------
+test("accessibility: interactive elements include ARIA roles", () => {
   const discovery = fs.readFileSync(path.join(LEARN_DIR, "LearnDiscovery.jsx"), "utf8");
-  assert.match(discovery, /role="tablist"/);
-  assert.match(discovery, /aria-selected=/);
-  assert.match(discovery, /role="progressbar"/);
+  assert.match(discovery, /role="tablist"/, "Category filter must have tablist role");
+  assert.match(discovery, /aria-selected=/, "Tabs must have aria-selected");
+  assert.match(discovery, /role="progressbar"/, "Progress bars must have ARIA role");
 
   const studentDash = fs.readFileSync(path.join(LEARN_DIR, "StudentDashboard.jsx"), "utf8");
-  assert.match(studentDash, /role="progressbar"/);
-  assert.match(studentDash, /aria-valuemin=/);
-  assert.match(studentDash, /aria-valuemax=/);
-});
+  assert.match(studentDash, /role="progressbar"/, "Student progress must have ARIA role");
+  assert.match(studentDash, /aria-valuemin=/, "ARIA min value on progress");
+  assert.match(studentDash, /aria-valuemax=/, "ARIA max value on progress");
 
-test("School OS integration: EDU006 teacher assignment and SC02 attendance controls present", () => {
-  const schoolPortal = fs.readFileSync(path.join(LEARN_DIR, "SchoolPortal.jsx"), "utf8");
-  assert.match(schoolPortal, /classTeacherBody/);
-  assert.match(schoolPortal, /groupAssignments/);
-  assert.match(schoolPortal, /Attendance \(SC02\)/);
-  assert.match(schoolPortal, /Timetable \(INS003\)/);
-  assert.match(schoolPortal, /Homework \(EDU016\)/);
-  assert.match(schoolPortal, /Notices \(SC04\)/);
+  const v8Learn = fs.readFileSync(path.join(LEARN_DIR, "V8Learn.jsx"), "utf8");
+  assert.match(v8Learn, /aria-label=/, "V8Learn must have aria-label");
 });

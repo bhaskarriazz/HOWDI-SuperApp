@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
 import "./messages-v2.css";
 import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText } from "./message-list-state.mjs";
+import { groupListView, groupListErrorKind, groupListErrorText, conversationThreadView } from "./message-chat-state.mjs";
 
 const Ico = {
   back: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6"/></svg>,
@@ -133,7 +134,13 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [peopleErrorMessage, setPeopleErrorMessage] = useState("");
   const [peopleRetry, setPeopleRetry] = useState(0);
   const [active, setActive] = useState(null);
+  const activeRef = useRef(null);
   const [msgs, setMsgs] = useState([]);
+  const [threadStatus, setThreadStatus] = useState("idle");
+  const [threadErrorStatus, setThreadErrorStatus] = useState(0);
+  const [threadError, setThreadError] = useState("");
+  const threadStatusRef = useRef("idle");
+  const threadHasContentRef = useRef(false);
   const [pending, setPending] = useState([]); // optimistic sends: {key,text,state:'sending'|'failed'}
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState("Keep");
@@ -158,9 +165,17 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   }, [apiBase]); // stable: the parent passes a new header function every render
 
   const [groups, setGroups] = useState([]);
+  const [groupsStatus, setGroupsStatus] = useState("loading");
+  const [groupsErrorStatus, setGroupsErrorStatus] = useState(0);
+  const [groupsError, setGroupsError] = useState("");
+  const [groupsRetrying, setGroupsRetrying] = useState(false);
   const [me, setMe] = useState(user?.public_username || "");
   useEffect(() => { if (!user || me) return; api("/api/v8/me/profile").then((d) => setMe(d.profile?.me?.public_username || "")).catch(() => {}); }, [user, me, api]);
-  const loadGroups = useCallback(async () => {
+  const loadGroups = useCallback(async (retry = false) => {
+    if (retry) {
+      setGroupsRetrying(true);
+      setGroupsStatus("loading");
+    }
     try {
       const d = await api("/api/connect/groups-channels?type=GROUP"); const joined = (d.spaces || []).filter((g) => g.joined);
       const rows = await Promise.all(joined.slice(0, 30).map(async (g) => { let last = null;
@@ -169,7 +184,18 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           last_message: last ? `${String(last.full_name || last.public_username || "").split(" ")[0]}: ${last.body || (last.message_type === "IMAGE" ? "Photo" : last.message_type === "LINK" ? "Link" : last.message_type === "DOCUMENT" ? "Document" : "")}` : "No messages yet",
           last_message_at: last?.created_at || g.created_at, unread_count: 0 }; }));
       setGroups(rows);
-    } catch { setGroups([]); }
+      setGroupsError("");
+      setGroupsErrorStatus(0);
+      setGroupsStatus("ready");
+    } catch (e) {
+      const status = Number(e.status) || 0;
+      if (status === 401 || status === 403) setGroups([]);
+      setGroupsError(e.message || "Group chats couldn’t load.");
+      setGroupsErrorStatus(status);
+      setGroupsStatus("error");
+    } finally {
+      if (retry) setGroupsRetrying(false);
+    }
   }, [api]);
   const loadList = useCallback(async (retry = false) => {
     if (!user) {
@@ -199,19 +225,51 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     }
   }, [api, user, loadGroups]);
 
-  const loadThread = useCallback(async (c) => {
+  const markThreadStatus = useCallback((status) => {
+    threadStatusRef.current = status;
+    setThreadStatus(status);
+  }, []);
+  const loadThread = useCallback(async (c, retry = false) => {
     if (!c) return;
+    if (retry || threadStatusRef.current === "idle") markThreadStatus("loading");
     try {
       if (c.kind === "group") {
         const d = await api(`/api/connect/groups-channels/${c.gid}/messages`);
+        if (activeRef.current !== c) return;
         setMsgs((d.messages || []).map((m) => ({ id: m.id, group: true, message_text: m.body, created_at: m.created_at, edited_at: m.edited_at, full_name: m.full_name, public_username: m.public_username,
           is_mine: Boolean(me) && m.public_username === me, attachment_type: ["IMAGE", "VIDEO", "DOCUMENT", "LINK"].includes(m.message_type) ? m.message_type : null, attachment_data: m.media_data, attachment_meta: m.attachment_meta || {} })));
+        setThreadError("");
+        setThreadErrorStatus(0);
+        markThreadStatus("ready");
         return;
       }
-      const d = await api(`/api/connect/conversations/${c.id}/messages`); setMsgs(d.messages || []);
-      if ("peer_activity" in d) { activityApi.current = true; const a = d.peer_activity; setActivity(a && (!a.until || new Date(a.until).getTime() > Date.now()) ? a : null); } }
-    catch (e) { setNotice(e.status === 404 || e.status === 403 ? "This conversation is no longer available." : e.message); }
-  }, [api, me]);
+      const d = await api(`/api/connect/conversations/${c.id}/messages`);
+      if (activeRef.current !== c) return;
+      setMsgs(d.messages || []);
+      setThreadError("");
+      setThreadErrorStatus(0);
+      markThreadStatus("ready");
+      if ("peer_activity" in d) { activityApi.current = true; const a = d.peer_activity; setActivity(a && (!a.until || new Date(a.until).getTime() > Date.now()) ? a : null); }
+    } catch (e) {
+      if (activeRef.current !== c) return;
+      const status = Number(e.status) || 0;
+      const denied = status === 403 || status === 404;
+      const message = status === 401 ? "Sign in to view this conversation."
+        : denied ? "This conversation is no longer available."
+          : e.message || "Messages couldn’t load. Try again.";
+      setThreadError(message);
+      setThreadErrorStatus(status);
+      if (status === 401 || denied) {
+        setMsgs([]);
+        setPending([]);
+        setNotice("");
+        markThreadStatus(status === 401 ? "sign-in-required" : "unavailable");
+      } else {
+        if (threadHasContentRef.current) setNotice(message);
+        markThreadStatus("error");
+      }
+    }
+  }, [api, me, markThreadStatus]);
 
   useEffect(() => { loadList(); const t = setInterval(loadList, 10000); return () => clearInterval(t); }, [loadList]);
   useEffect(() => {
@@ -219,6 +277,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     loadThread(active); const t = setInterval(() => loadThread(active), 4000); return () => clearInterval(t);
   }, [active, loadThread]);
   const threadRef = useRef(null);
+  threadHasContentRef.current = msgs.length > 0 || pending.length > 0;
   useEffect(() => { const el = threadRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, pending.length, active]);
 
 
@@ -296,7 +355,20 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [pickOpen, setPickOpen] = useState(false); const [pq, setPq] = useState(""); const [picks, setPicks] = useState([]);
   useEffect(() => { if (!pickOpen) return undefined; const t = setTimeout(() => api(`/api/shop/catalogue/products?limit=6${pq.trim() ? `&q=${encodeURIComponent(pq.trim())}` : ""}`).then((d) => setPicks(d.products || [])).catch(() => setPicks([])), 250); return () => clearTimeout(t); }, [pickOpen, pq, api]);
   const shareProduct = (p) => { setPickOpen(false); setPq(""); sendAttachment({ attachmentType: "LINK", linkUrl: `${window.location.origin}/shop/product/${p.id}`, messageText: draft.trim() || undefined }, p.name); setDraft(""); };
-  const openChat = (c) => { setActive(c); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setNotice(""); setShowSettings(false); setConvs((cs) => cs.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x))); };
+  const openChat = (c) => {
+    activeRef.current = c;
+    setActive(c);
+    setMsgs([]);
+    setPending([]);
+    setDraft("");
+    setEditing(null);
+    setNotice("");
+    setThreadError("");
+    setThreadErrorStatus(0);
+    markThreadStatus("loading");
+    setShowSettings(false);
+    setConvs((cs) => cs.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x)));
+  };
   const startWith = async (handle) => {
     if (!user) { onRequireLogin?.(); return; }
     try {
@@ -363,11 +435,12 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   if (active) {
     const name = active.full_name || (active.public_username ? `@${active.public_username}` : "HOWDI member");
     const items = [...msgs.map((m) => ({ kind: "m", m, at: m.created_at })), ...pending.map((p) => ({ kind: "p", p, at: new Date().toISOString() }))];
+    const threadView = conversationThreadView({ status: threadStatus, messageCount: msgs.length, pendingCount: pending.length });
     let lastDay = "";
     return (
       <div className="mv2 page chat" ref={rootRef} style={{ top }}><div className="mv2-in">
         <div className="mv2-chathead">
-          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={() => { setActive(null); loadList(); }}>{Ico.back}</button>
+          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={() => { activeRef.current = null; setActive(null); loadList(); }}>{Ico.back}</button>
           {active.kind === "group" ? <span className="mv2-ava sq" aria-hidden="true">{Ico.group}</span> : <button className="mv2-ava" aria-label={`Open ${name}'s profile`} onClick={() => active.public_username && onOpenProfile?.(active.public_username)}>{initials(active.full_name, active.public_username)[0]}{presence.online && <i className="mv2-online" aria-label="Online" />}</button>}
           <button className="g mv2-peer" onClick={() => active.public_username && onOpenProfile?.(active.public_username)}><b>{name}</b><small className={presence.live ? "live" : presence.online ? "on" : ""} aria-live="polite">{active.kind === "group" ? `Group · ${active.member_count || 0} member${Number(active.member_count) === 1 ? "" : "s"}`
               : presence.live ? presence.text : [presence.text, String(peer?.status_message || "").trim()].filter(Boolean).join(" · ") || [peer?.profession_title || peer?.headline, peer?.service_area].filter(Boolean).join(" · ") || (active.public_username ? `@${active.public_username}` : "HOWDI Connect")}</small></button>
@@ -387,7 +460,11 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           </div>
         )}
         <div className="mv2-threadcard" ref={threadRef} aria-live="polite">
-          {!items.length && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
+          {threadView === "loading" && <div className="mv2-state" role="status" aria-live="polite"><span className="ic">{Ico.chat}</span><b>Loading messages…</b></div>}
+          {threadView === "sign-in-required" && <div className="mv2-state" role="alert"><b>{threadError}</b>{onRequireLogin && <button className="mv2-btn sm pri" type="button" onClick={onRequireLogin}>Sign in</button>}</div>}
+          {threadView === "unavailable" && <div className="mv2-state" role="alert"><b>{threadError}</b></div>}
+          {threadView === "error" && <div className="mv2-state" role="alert"><b>Messages couldn’t load</b><span>{threadError}</span><button className="mv2-btn sm pri" type="button" onClick={() => { setNotice(""); loadThread(active, true); }}>Try again</button></div>}
+          {threadView === "empty" && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
           <div className="mv2-thread">
             {items.map((it) => {
               const first = !lastDay; const sep = dayKey(it.at) !== lastDay ? (lastDay = dayKey(it.at), first ? null : <div key={`d${it.at}`} className="mv2-day">{dayLabel(it.at)}</div>) : null;
@@ -471,6 +548,9 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const searching = term.length >= 2;
   const peopleView = peopleSearchView({ query: q, status: peopleStatus, results: people, errorStatus: peopleErrorStatus });
   const listView = conversationListView({ loaded, hasResults: shown.length > 0, hasError: Boolean(listErr) });
+  const groupsView = groupListView({ status: groupsStatus, count: groups.length });
+  const groupsErrorKind = groupListErrorKind(groupsErrorStatus);
+  const groupsErrorText = groupListErrorText(groupsErrorStatus, groupsError);
   const searchErrorText = peopleSearchErrorText(peopleErrorStatus, peopleErrorMessage);
   const conversationErrorText = listErrorText(listErrorStatus, listErr);
   return (
@@ -492,6 +572,13 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
       )}
 
       {notice && <div className="mv2-note err" role="alert">{notice}</div>}
+      {!searching && filter === "groups" && groupsError && groups.length > 0 && <div className="mv2-note err" role="alert">
+        {groupsErrorText}{" "}
+        {groupsErrorKind === "sign-in-required"
+          ? (onRequireLogin && <button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button>)
+          : groupsErrorKind === "permission-denied" ? null
+            : <button type="button" className="mv2-btn sm" onClick={() => loadGroups(true)} disabled={groupsRetrying}>{groupsRetrying ? "Retrying…" : "Try again"}</button>}
+      </div>}
       {!searching && listErr && shown.length > 0 && <div className="mv2-note err" role="alert">
         {conversationErrorText}{" "}
         {listErrorStatus === 401
@@ -533,6 +620,15 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           </div>
           {peopleView === "empty" && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
         </>
+      ) : filter === "groups" && groupsView === "loading" ? (
+        <div className="mv2-card"><div className="mv2-xs" role="status" aria-live="polite" style={{ padding: 10 }}>Loading group chats…</div></div>
+      ) : filter === "groups" && groupsView === "error" ? (
+        <div className="mv2-card"><div className="mv2-state" role="alert">
+          <span className="ic">{Ico.group}</span>
+          <b>{groupsErrorKind === "sign-in-required" ? "Sign in to view group chats." : groupsErrorKind === "permission-denied" ? "Group chats aren’t available for this account." : "Group chats couldn’t load."}</b>
+          {groupsErrorKind === "error" && <><span>{groupsErrorText}</span><button className="mv2-btn sm pri" type="button" onClick={() => loadGroups(true)} disabled={groupsRetrying}>{groupsRetrying ? "Retrying…" : "Try again"}</button></>}
+          {groupsErrorKind === "sign-in-required" && onRequireLogin && <button className="mv2-btn sm pri" type="button" onClick={onRequireLogin}>Sign in</button>}
+        </div></div>
       ) : listView === "loading" ? (
         <div className="mv2-card"><div className="mv2-xs" role="status" aria-live="polite" style={{ padding: 10 }}>Loading chats…</div></div>
       ) : listView === "error" ? (

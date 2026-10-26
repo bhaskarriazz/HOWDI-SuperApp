@@ -13,6 +13,9 @@ const WRITE_USE = ["propose", "confirm", "use", "edit"]; // need memory ON + con
 export const PROVIDER_MEMORY_ENABLED = false;           // permanently off in this module
 export const USER_SOURCES = Object.freeze(["user_typed", "user_tapped_remember"]); // the only explicit user actions that may propose a memory
 export const PERMISSION = Object.freeze({ USE: "spark.memory.use", MANAGE: "spark.memory.manage" });
+const SCOPE_KEYS = ["persona", "tenantRef"];             // the only scope fields this policy understands
+const WRITES = ["propose", "confirm", "edit"];          // actions that create or change memory content: need versioned, scope-specific consent
+const cstatus = (c) => (typeof c === "string" ? c : isObj(c) ? c.status : undefined);
 export const LIMITS = Object.freeze({ MEMORY_CHARS: 500, BLOCK_ITEMS: 50 });
 
 export const defaultSettings = () => Object.freeze({ memoryEnabled: false }); // persistent memory defaults to OFF
@@ -23,6 +26,7 @@ const fz = (o) => Object.freeze(o);
 
 const MESSAGE = {
   MEMORY_OFF: "Spark memory is off. You can turn it on in Spark settings.",
+  CONSENT_OUTDATED: "Spark memory needs your permission again.",
   CONSENT_MISSING: "Spark memory needs your permission first.", CONSENT_WITHDRAWN: "You turned off permission for this memory. Spark won't use or save it.",
   NOT_AVAILABLE: "Memory isn't available for this account.", NOT_ALLOWED: "You can't do that with this memory.", UNAVAILABLE: "Memory isn't available right now.",
   NEEDS_USER_ACTION: "A memory is saved only when you choose to remember something.", NEEDS_CONFIRMATION: "Confirm to save this memory.",
@@ -43,13 +47,17 @@ export function evaluate(facts, req) {
     if (!ACTIONS.includes(req.action) || !LAYERS.includes(req.layer)) return deny("NOT_ALLOWED"); // G:scope-known
     const mem = req.memory; if (mem !== undefined && (!isObj(mem) || mem.layer !== req.layer)) return deny("NOT_ALLOWED"); // G:layer-match
     if (["use", "edit", "delete"].includes(req.action) && mem === undefined) return deny("NOT_ALLOWED");
+    if (req.scope !== undefined && (!isObj(req.scope) || Object.keys(req.scope).some((k) => !SCOPE_KEYS.includes(k)) || Object.values(req.scope).some((v) => v === "*"))) return deny("NOT_ALLOWED"); // G:scope-keys
     const scope = mem !== undefined ? mem : req.scope;
     if (!isObj(scope)) return deny("NOT_ALLOWED"); // G:scope-explicit
     const org = req.layer === "organisation";
     if (!org) {
       if (!nonEmpty(scope.persona) || !nonEmpty(facts.persona)) return deny("NOT_ALLOWED"); // G:scope-persona-present
       if (mem !== undefined && mem.ownerRef !== facts.ownerRef) return deny("NOT_ALLOWED"); // G:owner
-      const shared = mem !== undefined && Array.isArray(mem.sharedWithPersonas) && mem.sharedWithPersonas.includes(facts.persona); // explicit per-memory opt-in only
+      // A memory's own `sharedWithPersonas` is only a hint and never authorises anything. Reading across personas needs a server-issued grant
+      // for this exact memory and the current persona (facts.sharingGrants). Cross-persona edit/delete is never granted.
+      const grants = Array.isArray(facts.sharingGrants) ? facts.sharingGrants : [];
+      const shared = req.action === "use" && mem !== undefined && nonEmpty(mem.id) && grants.some((g) => isObj(g) && g.serverAuthorized === true && g.active === true && g.memoryRef === mem.id && g.persona === facts.persona && g.ownerRef === facts.ownerRef); // G:share-grant
       if (scope.persona !== facts.persona && !shared) return deny("NOT_ALLOWED"); // G:persona
       if (mem === undefined && scope.persona !== facts.persona) return deny("NOT_ALLOWED");
     } else {
@@ -66,15 +74,19 @@ export function evaluate(facts, req) {
     const age = isObj(facts.age) ? facts.age.status : undefined;
     if (req.layer === "learning" && age !== "adult") return deny("NOT_AVAILABLE"); // G:learning-minor
     if (age !== "adult") return deny("NOT_AVAILABLE"); // G:age-unknown
-    if (org) {
-      if (!isObj(facts.orgPolicy) || facts.orgPolicy.enabled !== true) return deny("NOT_ALLOWED"); // G:org-policy
-    } else {
-      const c = isObj(facts.consent) ? facts.consent[req.layer] : undefined;
-      if (c === "withdrawn") return deny("CONSENT_WITHDRAWN"); // G:consent-withdrawn
-      if (c !== "granted") return deny("CONSENT_MISSING"); // G:consent
-      if (facts.memoryEnabled !== true) return deny("MEMORY_OFF"); // G:default-off
+    if (org && (!isObj(facts.orgPolicy) || facts.orgPolicy.enabled !== true)) return deny("NOT_ALLOWED"); // G:org-policy
+    // The person must also have enabled this layer themselves (organisation memory needs BOTH the organisation's authorisation and the user's).
+    const c = isObj(facts.consent) ? facts.consent[req.layer] : undefined;
+    if (cstatus(c) === "withdrawn") return deny("CONSENT_WITHDRAWN"); // G:consent-withdrawn
+    if (cstatus(c) !== "granted") return deny("CONSENT_MISSING"); // G:consent
+    if (facts.memoryEnabled !== true) return deny("MEMORY_OFF"); // G:default-off
+    if (WRITES.includes(req.action)) {
+      const wantVersion = isObj(facts.consentVersion) ? facts.consentVersion[req.layer] : undefined;
+      const wantScope = org ? facts.tenantRef : facts.persona;
+      if (!isObj(c)) return deny("CONSENT_OUTDATED"); // G:consent-object
+      if (!nonEmpty(wantVersion) || c.version !== wantVersion) return deny("CONSENT_OUTDATED"); // G:consent-version
+      if (!nonEmpty(wantScope) || c.scope !== wantScope) return deny("CONSENT_OUTDATED"); // G:consent-scope
     }
-    if (org && facts.memoryEnabled !== true) return deny("MEMORY_OFF");
     if (req.action === "propose") {
       const i = req.intent;
       if (!isObj(i) || i.explicit !== true || !USER_SOURCES.includes(i.source)) return deny("NEEDS_USER_ACTION"); // G:explicit-proposal

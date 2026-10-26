@@ -81,6 +81,7 @@ function snapshotEvent(event) {
   }
   for (const k of BOOLEAN_FIELDS) if (k in ev && typeof ev[k] !== "boolean") return { ok: false, error: ERROR.PROTOCOL_VIOLATION }; // G:boolean-types
   for (const k of ["factors_offered", "remaining"]) if (k in ev) { const l = list(ev[k]); if (l === null) return { ok: false, error: ERROR.PROTOCOL_VIOLATION }; ev[k] = l; } // G:list-shape
+  for (const k of ["factors_offered", "remaining"]) if (k in ev && !(ev[k].every((f) => familyOf(f) !== null) && new Set(ev[k]).size === ev[k].length)) return { ok: false, error: ERROR.PROTOCOL_VIOLATION }; // G:factor-kinds
   if ("code" in ev && !(typeof ev.code === "string" && CODE_RE.test(ev.code))) return { ok: false, error: ERROR.PROTOCOL_VIOLATION }; // G:code-shape
   return { ok: true, ev: freeze(ev) };
 }
@@ -104,7 +105,8 @@ const ok = (state) => freeze({ state: freeze(state), ok: true, error: null });
 const to = (s, patch) => freeze({ ...s, ...patch, factorsOffered: freeze([...(patch.factorsOffered || s.factorsOffered)]), verified: freeze([...(patch.verified || s.verified)]), remaining: freeze([...(patch.remaining || s.remaining)]) });
 const unavailable = (s) => to(s, { phase: PHASE.UNAVAILABLE, holdUntil: null, holdKind: null, notice: null });
 
-const kinds = (list) => (Array.isArray(list) ? list.filter((k) => familyOf(k) !== null) : []);
+// Lists reaching here were already validated by snapshotEvent (known kinds, no duplicates). Nothing is filtered or defaulted.
+const kinds = (list) => [...list];
 const fams = (verified) => new Set(verified.map(familyOf));
 
 // transition(state, event, now?) -> { state, ok, error }. Never throws; never mutates; on any refusal returns the SAME state object (safe to retry).
@@ -120,6 +122,13 @@ export function transition(state, event, now) {
       if (type === EVENT.COMPLETE_CONFIRMED && (s.phase === PHASE.COMPLETED || s.phase === PHASE.RESTRICTED)) return fail(s, ERROR.ALREADY_COMPLETED);
       return fail(s, ERROR.TERMINAL);
     }
+    // From here every event except START_ACCEPTED/ASSISTED_OPENED must belong to the current attempt. This check comes BEFORE any event can end the attempt
+    // (REJECTED, EXPIRED, UNAVAILABLE, or a non-ACTIVE account_status): an absent, stale or foreign ref changes nothing.
+    const isStart = type === EVENT.START_ACCEPTED || type === EVENT.ASSISTED_OPENED;
+    if (!isStart) {
+      if (s.phase === PHASE.IDLE) return fail(s, ERROR.NOT_ALLOWED);
+      if (str(ev.ref) === null || ev.ref !== s.ref) return fail(s, ERROR.REF_MISMATCH); // G:attempt-ref
+    }
     // Account status: only the exact canonical "ACTIVE" lets an attempt continue. Any other value collapses to the one generic phase, so recovery never
     // overrides a suspended/blocked/other non-active account. A COMPLETE event must carry a status from the known vocabulary (checked again below).
     if ("account_status" in ev) {
@@ -133,17 +142,11 @@ export function transition(state, event, now) {
       return ok(to(s, { phase: PHASE.REJECTED, holdUntil: null, holdKind: null, notice: null }));
     }
     if (type === EVENT.EXPIRED) return ok(to(s, { phase: PHASE.EXPIRED, holdUntil: null, holdKind: null, notice: null }));
-
-    // From here every event except START_ACCEPTED/ASSISTED_OPENED must belong to the current attempt.
-    const isStart = type === EVENT.START_ACCEPTED || type === EVENT.ASSISTED_OPENED;
-    if (!isStart) {
-      if (s.phase === PHASE.IDLE) return fail(s, ERROR.NOT_ALLOWED);
-      if (str(ev.ref) === null || ev.ref !== s.ref) return fail(s, ERROR.REF_MISMATCH);
-    }
     switch (type) {
       case EVENT.START_ACCEPTED: {
         if (s.phase !== PHASE.IDLE) return fail(s, ERROR.NOT_ALLOWED);
         const ref = str(ev.ref); if (!ref) return fail(s, ERROR.BAD_EVENT);
+        if (!("factors_offered" in ev)) return fail(s, ERROR.PROTOCOL_VIOLATION); // G:offered-required
         const exp = ev.expires_at === undefined ? null : ms(ev.expires_at); if (ev.expires_at !== undefined && exp === null) return fail(s, ERROR.BAD_EVENT);
         return ok(to(s, { phase: PHASE.REQUESTED, ref, privileged: ev.privileged === true, factorsOffered: kinds(ev.factors_offered), attemptExpiresAt: exp }));
       }
@@ -162,7 +165,9 @@ export function transition(state, event, now) {
         const privileged = s.privileged || ev.privileged === true;
         const base = { verified, privileged, notice: null };
         switch (ev.outcome) {
-          case "more_required": return ok(to(s, { ...base, phase: PHASE.MORE_FACTORS, remaining: kinds(ev.remaining) }));
+          case "more_required":
+            if (!("remaining" in ev) || ev.remaining.length === 0) return fail(s, ERROR.PROTOCOL_VIOLATION); // G:remaining-required
+            return ok(to(s, { ...base, phase: PHASE.MORE_FACTORS, remaining: kinds(ev.remaining) }));
           case "ready": if (nf < 2) return fail(s, ERROR.PROTOCOL_VIOLATION); return ok(to(s, { ...base, phase: PHASE.READY, remaining: [] }));
           case "hold": {
             if (nf !== 1 || privileged) return fail(s, ERROR.PROTOCOL_VIOLATION);

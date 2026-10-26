@@ -11,7 +11,7 @@ const NOW = T0; // the trusted time the caller supplies (Phase 2B)
 const step = (s, ev, now = NOW) => transition(s, ev, now);
 const run = (events, s0 = initial()) => events.reduce((s, ev) => { const r = transition(s, ev, NOW); assert.equal(r.ok, true, `${ev.type}: ${r.error}`); return r.state; }, s0);
 const start = (o = {}) => ({ type: V.START_ACCEPTED, ref: REF, expires_at: T0 + 3600e3, factors_offered: ["phone_otp", "email_otp", "google"], ...o });
-const verified = (factor, outcome, o = {}) => ({ type: V.FACTOR_VERIFIED, ref: REF, factor, outcome, ...o });
+const verified = (factor, outcome, o = {}) => ({ type: V.FACTOR_VERIFIED, ref: REF, factor, outcome, ...(outcome === "more_required" && !("remaining" in o) ? { remaining: ["google", "passkey"] } : {}), ...o });
 const complete = (o = {}) => ({ type: V.COMPLETE_CONFIRMED, ref: REF, account_status: "ACTIVE", ...o });
 const ready = () => run([start(), verified("phone_otp", "more_required", { remaining: ["email_otp", "google"] }), verified("email_otp", "ready")]);
 
@@ -36,7 +36,7 @@ test("missing / unknown factor kinds are refused", () => {
   const s = run([start()]);
   for (const f of [undefined, null, "", "carrier_pigeon", 5, {}]) { const r = step(s, verified(f, "more_required")); assert.equal(r.ok, false); assert.equal(r.error, E.MISSING_FACTOR); }
   const none = run([start({ factors_offered: [] })]); assert.equal(none.phase, P.REQUESTED); assert.equal(nextAction(none), "request_assistance", "no factors offered => assistance path");
-  assert.deepEqual([...run([start({ factors_offered: ["phone_otp", "bogus"] })]).factorsOffered], ["phone_otp"]);
+  assert.equal(step(initial(), start({ factors_offered: ["phone_otp", "bogus"] })).error, E.PROTOCOL_VIOLATION, "unknown kinds are refused, not filtered");
 });
 
 test("delayed hold: single factor, backend-supplied duration, display-only countdown, release -> ready", () => {
@@ -65,7 +65,7 @@ test("cancelled hold: cancel confirmed, then nothing else is accepted", () => {
 
 test("cancel is available from every live phase and not from terminal ones", () => {
   for (const s of [run([start()]), run([start(), verified("phone_otp", "more_required")]), ready(), run([start(), verified("phone_otp", "review")])]) assert.equal(canCancel(s), true);
-  for (const s of [initial(), run([start(), { type: V.EXPIRED }]), run([start(), { type: V.REJECTED, ref: REF }])]) assert.equal(canCancel(s), false);
+  for (const s of [initial(), run([start(), { type: V.EXPIRED, ref: REF }]), run([start(), { type: V.REJECTED, ref: REF }])]) assert.equal(canCancel(s), false);
 });
 
 test("expired challenge keeps the attempt open; expired attempt is terminal", () => {
@@ -266,7 +266,6 @@ test("2B finding A: types of every field are strict (no truthy coercion, no sile
   assert.equal(step(initial(), start({ factors_offered: Array(17).fill("phone_otp") })).error, E.PROTOCOL_VIOLATION);
   const sparse = []; sparse.length = 2; assert.equal(step(initial(), start({ factors_offered: sparse })).error, E.PROTOCOL_VIOLATION);
   const ga = ["phone_otp"]; accessor(ga, "0", () => "phone_otp"); assert.equal(step(initial(), start({ factors_offered: ga })).error, E.PROTOCOL_VIOLATION);
-  assert.deepEqual([...step(initial(), start({ factors_offered: ["phone_otp", "future_kind"] })).state.factorsOffered], ["phone_otp"], "unknown factor KINDS are filtered (forward compatibility), never stored");
   for (const code of ["lower", "HAS SPACE", "", "A".repeat(65), 7, null, {}]) assert.equal(step(run([start()]), { type: V.REJECTED, ref: REF, code }).error, E.PROTOCOL_VIOLATION, JSON.stringify(code));
   for (const bad of [{ ref: "" }, { ref: 5 }, { ref: "x".repeat(201) }, { ref: null }, {}]) assert.equal(step(initial(), { ...start(), ...bad, ...(("ref" in bad) ? {} : { ref: undefined }) }).ok, false);
 });
@@ -378,7 +377,44 @@ test("2B cancellation, expiry, backend error and unavailable states", () => {
   const fe = step(run([start()]), { type: V.FACTOR_FAILED, ref: REF }); assert.equal(fe.state.phase, P.REQUESTED); assert.equal(fe.state.notice, "try_again");
   assert.equal(step(run([start()]), { type: V.CHALLENGE_EXPIRED, ref: REF }).state.notice, "code_expired");
   // backend errors for a different attempt do not terminate this one
-  assert.equal(step(run([start()]), { type: V.UNAVAILABLE, ref: "RCV-OTHER0" }).state.phase, P.UNAVAILABLE, "documented: terminal error events are accepted for any attempt reference (they only ever fail closed)");
+  const live = run([start()]);
+  for (const t of [V.UNAVAILABLE, V.REJECTED, V.EXPIRED]) assert.equal(step(live, { type: t, ref: "RCV-OTHER0" }).error, E.REF_MISMATCH, `${t} with a foreign ref no longer ends the attempt`);
+});
+
+test("2B-r1 correction 1: REJECTED / EXPIRED / UNAVAILABLE need the CURRENT attempt reference", () => {
+  const states = { requested: run([start()]), more: run([start(), verified("phone_otp", "more_required")]), hold: holdState(), review: reviewState(), ready: ready() };
+  for (const [name, s] of Object.entries(states)) for (const t of [V.REJECTED, V.EXPIRED, V.UNAVAILABLE]) {
+    for (const ref of [undefined, null, "", 5, "RCV-OTHER0", "rcv-aaaaaa", REF + " ", {}]) { const ev = ref === undefined ? { type: t } : { type: t, ref }; const r = step(s, ev); assert.equal(r.ok, false, `${name}/${t}/${String(ref)}`); assert.equal(r.error, E.REF_MISMATCH); assert.equal(r.state, s, "refusal returns the SAME state object"); }
+    assert.equal(step(s, { type: t, ref: REF }).ok, true, `${name}/${t} with the current ref still works`);
+  }
+  // a non-ACTIVE account_status on a stale/foreign event cannot end the attempt either
+  for (const ref of [undefined, "RCV-OTHER0"]) for (const t of [V.FACTOR_FAILED, V.HOLD_RELEASED, V.UNAVAILABLE]) { const r = step(states.hold, { type: t, ...(ref ? { ref } : {}), account_status: "BLOCKED" }); assert.equal(r.error, E.REF_MISMATCH); assert.equal(r.state, states.hold); }
+  assert.equal(step(states.hold, { type: V.HOLD_RELEASED, ref: REF, account_status: "BLOCKED" }).state.phase, P.UNAVAILABLE, "a current-attempt non-active status still collapses");
+  // idle: nothing to terminate; terminal: nothing accepted
+  for (const t of [V.REJECTED, V.EXPIRED, V.UNAVAILABLE]) { assert.equal(step(initial(), { type: t, ref: REF }).error, E.NOT_ALLOWED); assert.equal(step(step(run([start()]), { type: t, ref: REF }).state, { type: t, ref: REF }).error, E.TERMINAL); }
+  // a stale event cannot terminate attempt B after attempt A ended and B began
+  const a = step(run([start()]), { type: V.EXPIRED, ref: REF }).state; assert.equal(a.phase, P.EXPIRED);
+  const b = run([start({ ref: "RCV-BBBBBB" })]); const stale = step(b, { type: V.EXPIRED, ref: REF }); assert.equal(stale.error, E.REF_MISMATCH); assert.equal(stale.state.phase, P.REQUESTED);
+});
+
+test("2B-r1 correction 2: unknown / malformed factor lists fail closed (never filtered, emptied or turned into assistance)", () => {
+  const bad = [["phone_otp", "future_kind"], ["bogus"], [""], ["phone_otp", "phone_otp"], ["phone_otp", 5], ["phone_otp", null], ["__proto__"], ["constructor"], ["toString"], ["PHONE_OTP"], [" phone_otp"]];
+  for (const l of bad) {
+    const r = step(initial(), start({ factors_offered: l })); assert.equal(r.ok, false, JSON.stringify(l)); assert.equal(r.error, E.PROTOCOL_VIOLATION); assert.equal(r.state.phase, P.IDLE); assert.equal(nextAction(r.state), "start", "no assistance recommendation from malformed input");
+    const live = run([start()]); const q = step(live, verified("phone_otp", "more_required", { remaining: l })); assert.equal(q.ok, false, JSON.stringify(l)); assert.equal(q.error, E.PROTOCOL_VIOLATION); assert.equal(q.state, live);
+  }
+  // absent / non-array: not defaulted to []
+  const noOffer = { type: V.START_ACCEPTED, ref: REF, expires_at: T0 + 3600e3 }; assert.equal(step(initial(), noOffer).error, E.PROTOCOL_VIOLATION);
+  for (const v of [null, undefined, "phone_otp", {}, 0]) assert.equal(step(initial(), start({ factors_offered: v })).ok, false, String(v));
+  const live = run([start()]);
+  assert.equal(step(live, { type: V.FACTOR_VERIFIED, ref: REF, factor: "phone_otp", outcome: "more_required" }).error, E.PROTOCOL_VIOLATION, "more_required with no remaining list");
+  assert.equal(step(live, verified("phone_otp", "more_required", { remaining: [] })).error, E.PROTOCOL_VIOLATION, "more_required with nothing remaining");
+  for (const v of [null, "email_otp", {}]) assert.equal(step(live, verified("phone_otp", "more_required", { remaining: v })).ok, false);
+  // the explicit, well-formed empty offer is still the only route to the assistance path
+  assert.equal(nextAction(run([start({ factors_offered: [] })])), "request_assistance");
+  // valid lists are stored exactly as sent
+  assert.deepEqual([...run([start({ factors_offered: ["sms_otp", "google"] })]).factorsOffered], ["sms_otp", "google"]);
+  assert.deepEqual([...run([start(), verified("phone_otp", "more_required", { remaining: ["email_otp", "passkey"] })]).remaining], ["email_otp", "passkey"]);
 });
 
 test("2B purity: results frozen, inputs unmutated, still no clock, network or storage", () => {
@@ -405,11 +441,15 @@ const PROBES = {
   "status-active": (m) => m.transition(ready(), A({ account_status: "BLOCKED" }), T0).state.phase === P.UNAVAILABLE && m.transition(holdState(), { type: V.HOLD_RELEASED, ref: REF, account_status: "SUSPENDED" }, T0).state.phase === P.UNAVAILABLE,
   "outcome-fields": (m) => !m.transition(run([start(), verified("email_otp", "more_required")]), verified("phone_otp", "ready", { hold_until: T0 + 1e6 }), T0).ok,
   "independent-review": (m) => !m.transition(reviewState(), { type: V.REVIEW_DECIDED, ref: REF, decision: "approved", executes_after: T0 + 1e6 }, T0).ok,
+  "attempt-ref": (m) => ["REJECTED", "EXPIRED", "UNAVAILABLE"].every((t) => !m.transition(run([start()]), { type: t, ref: "RCV-OTHER0" }, T0).ok) && !m.transition(m.initial(), { type: "UNAVAILABLE", ref: REF }, T0).ok && !m.transition(run([start()]), { type: "FACTOR_FAILED", ref: "RCV-OTHER0", account_status: "BLOCKED" }, T0).ok,
+  "factor-kinds": (m) => !m.transition(m.initial(), start({ factors_offered: ["phone_otp", "future_kind"] }), T0).ok && !m.transition(run([start()]), verified("phone_otp", "more_required", { remaining: ["bogus"] }), T0).ok && !m.transition(m.initial(), start({ factors_offered: ["phone_otp", "phone_otp"] }), T0).ok,
+  "offered-required": (m) => m.transition(m.initial(), { type: "START_ACCEPTED", ref: REF }, T0).error === "PROTOCOL_VIOLATION",
+  "remaining-required": (m) => !m.transition(run([start()]), verified("phone_otp", "more_required", { remaining: [] }), T0).ok,
   "status-required": (m) => !m.transition(ready(), { type: V.COMPLETE_CONFIRMED, ref: REF }, T0).ok,
   "privileged-restricted": (m) => !m.transition(privState(), A(), T0).ok,
 };
 // Guards that are deliberately layered are removed together with the layer that masks them (as in the B09 suite).
-const GROUP = { "hold-required": ["hold-required", "hold-valid", "hold-future"], "hold-valid": ["hold-valid", "hold-future"] };
+const GROUP = { "list-shape": ["list-shape", "factor-kinds"], "hold-required": ["hold-required", "hold-valid", "hold-future"], "hold-valid": ["hold-valid", "hold-future"] };
 const REPL = {
   "trusted-now": "  const n = ms(now);",
   "hold-valid": "  const t = ms(value);",

@@ -24,7 +24,8 @@ const RULES = [
   // any other admin path that names a money verb is treated as money too (refunds, escrow, wallet, ledger …)
   R(/^\/api\/admin\/.*\/(refunds?|payouts?|settlements?|escrow|chargebacks?|wallet|ledger|reconcile-payments?)(\/|$)/, { kind: "money" }),
   // ---- non-money families -----------------------------------------------------------------------------------------------
-  R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "org.admin", readAction: "org.admin" }),
+  R(/^\/api\/admin\/v1\/org\/tenants\/[^/]+\/audit$/, { kind: "action", action: "org.admin", readAction: "audit.read" }),
+  R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "org.admin", readAction: "verification.review" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review" }),
   R(/^\/api\/admin\/learn-earn(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read" }),

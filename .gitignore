@@ -1,4 +1,5 @@
 node_modules/
+apps/admin/dist/
 .env
 backend/.dev-otp-log.jsonl
 backend/data/

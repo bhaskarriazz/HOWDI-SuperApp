@@ -65,6 +65,8 @@
     const securityBatch1 = require("./security-batch1.cjs");
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
+    let adminAuthzInst = null;
+    let adminUsersInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -9698,7 +9700,9 @@
       await pool.query(`UPDATE howdi_admin_sessions SET last_seen_at=NOW() WHERE id=$1::uuid`,[row.id]).catch(()=>{});
       return row;
     }
-    adminStaffInst=adminStaffLib.createAdminStaff({authz:require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool}),pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
+    adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
+    adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
+    adminUsersInst=require("./admin-console-users.cjs").createAdminConsoleUsers({pool,authz:adminAuthzInst,sendJSON:(...a)=>sendJSON(...a),audit:(req,action,metadata)=>auditAdminSecurity(req,req.adminSession,action,metadata)});
     async function auditAdminSecurity(req,session,action,metadata={}){
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
@@ -21534,7 +21538,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const orgPool = process.env.HOWDI_ORG_DATABASE_URL ? new Pool({ connectionString: process.env.HOWDI_ORG_DATABASE_URL, max: 10 }) : null; // dedicated restricted login (howdi_app); unset => org routes 503
     const orgViewer = async (req) => { const u = await getSessionUserFromRequest(req); return u ? { id: u.id } : null; }; // identity comes only from the customer session
     const orgV8 = require("./org/org-routes-v8.cjs").createOrgV8({ pool: orgPool, viewer: orgViewer, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
-    const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, getAdminSession: (req) => (req.adminSession && req.adminSession.username ? { username: req.adminSession.username, viaSharedToken: false } : null), adminRoles: require("./org/org-admin-api-v1.cjs").devAdminRoles(), resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
+    const orgAdminV1 = require("./org/org-admin-api-v1.cjs").createOrgAdminApiV1({ pool: orgPool, getAdminSession: (req) => (req.adminSession && req.adminSession.auth_method === "staff" ? { username: req.adminSession.staff_code, staffId: req.adminSession.staff_id, sessionId: req.adminSession.id, viaSharedToken: false } : null), adminRoles: async (session) => {
+      const roles=[];
+      if ((await adminAuthzInst.can({auth_method:"staff",staff_id:session.staffId},"verification.review")).allowed) roles.push("org_reviewer");
+      if ((await adminAuthzInst.can({auth_method:"staff",staff_id:session.staffId},"org.admin")).allowed) roles.push("org_supervisor");
+      if ((await adminAuthzInst.can({auth_method:"staff",staff_id:session.staffId},"audit.read")).allowed) roles.push("org_auditor");
+      return roles;
+    }, reviewerIdentity: async () => { throw new Error("REVIEWER_IDENTITY_UNAVAILABLE"); }, resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool) });
     const orgSafeHandle = async (mod, req, res, url) => {
       try { return await mod.handle(req, res, url); }
       catch (e) { console.error("[Organisation OS]", e && e.message); if (!res.headersSent) sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." }); return true; }
@@ -21616,6 +21626,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
             return;
           }
+
+          // Users & Accounts uses a minimized, permission-checked API DTO; the legacy
+          // handlers below remain unreachable because this module handles the routes.
+          try { if (adminUsersInst && await adminUsersInst.handle(req,res,url)) return; }
+          catch (e) { console.error("[Admin users]", e && e.message); if (!res.headersSent) return sendJSON(res,500,{status:"error",code:"SERVER_ERROR",message:"Something went wrong. Please try again."}); return; }
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.

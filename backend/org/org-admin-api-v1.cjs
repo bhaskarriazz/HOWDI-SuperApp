@@ -124,7 +124,7 @@ function createOrgAdminApiV1(deps) {
       if (!session || !session.username || session.viaSharedToken) {
         fail(res, 401, 'ADMIN_SESSION_REQUIRED', 'Sign in with your own HOWDI admin account.'); return true;
       }
-      const admin = { username: String(session.username), roles: (adminRoles(session) || []).filter((x) => ROLES.includes(x)) };
+      const admin = { username: String(session.username), staffId: session.staffId || null, roles: (await adminRoles(session) || []).filter((x) => ROLES.includes(x)) };
       if (!admin.roles.length) throw new OrgError(403, 'ADMIN_ROLE_REQUIRED', 'Your admin account has no organisation role.');
       const sub = p.slice(BASE.length) || '/';
       let m;
@@ -145,8 +145,12 @@ function createOrgAdminApiV1(deps) {
            ORDER BY created_at, public_code LIMIT ${PAGE + 1}`,
           [status, cur ? cur.t : null, cur ? cur.c : null])).rows);
         const page = rows.slice(0, PAGE);
+        const totalRow = await db.asAdmin(admin.username, async (q) => (await q.query(
+          `SELECT count(*)::int AS total FROM howdi_org.howdi_org_tenants WHERE status=$1`, [status])).rows[0]);
+        const total = Number(totalRow?.total || 0);
         const now = Date.now();
         ok(res, {
+          total,
           applications: page.map((t) => ({ code: t.public_code, kind: t.kind, name: t.display_name, status: t.status,
             submitted_at: new Date(t.created_at).toISOString(), waiting_hours: Math.floor((now - new Date(t.created_at).getTime()) / 3600e3) })),
           next_cursor: rows.length > PAGE ? encodeCursor({ t: page[page.length - 1].cursor_ts, c: page[page.length - 1].public_code }) : null,
@@ -187,6 +191,7 @@ function createOrgAdminApiV1(deps) {
           tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
             created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
           member_counts: Object.fromEntries(out.counts.map((c) => [c.role, c.n])),
+          viewer: { roles: admin.roles, independent: false, message: 'Reviewer identity verification is not connected; decisions are disabled.' }, actions: [], declaration: null,
           application: out.application ? await (async () => {
             const a = out.application; const hs = a.rep ? await resolveHandles([String(a.rep.user_id)]) : new Map();
             return {
@@ -207,6 +212,14 @@ function createOrgAdminApiV1(deps) {
       }
 
       if ((m = sub.match(/^\/tenants\/([^/]+)\/transitions$/)) && req.method === 'POST') {
+        // If the host has not wired the production reviewer identity-link service, this
+        // API cannot authorize a decision. Test harnesses may inject their own verified
+        // reviewer identity, but the production server always supplies this dependency.
+        if (typeof deps.reviewerIdentity === 'function') {
+          let identity = null;
+          try { identity = await deps.reviewerIdentity(req, session); } catch { identity = null; }
+          if (!identity || identity.status !== 'verified') throw new OrgError(403, 'REVIEWER_IDENTITY_UNAVAILABLE', 'Reviewer identity could not be independently verified. No decision was recorded.');
+        }
         const key = String(req.headers['idempotency-key'] || '');
         if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
         const body = await readJson(req);

@@ -1,9 +1,11 @@
 // SP01–SP06 (Zen V2): Spark home, Ask, Voice, Snap, Review plan ("Moments"), What Spark uses.
 // Real: first name (ctx.user), product lookups in Ask (GET /api/search, same endpoint as Ask HOWDI/global search), "Download my data" (GET /api/v8/me/export).
 // Preview only (no Spark assistant / voice / vision / life-moments / privacy-preference APIs exist): sample plan, voice, snap, review, toggles.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
+import { SparkFallbackCard } from "./SparkFallbackCard.jsx";
+import { classifySparkPrompt } from "./sparkFallbackState.mjs";
 
 const SAMPLE_PLAN = [
   { id: "k", t: "Crochet keychain by Lakshmi", s: "Shop · Hanamkonda", p: 249 },
@@ -58,36 +60,50 @@ function PlanCard({ go }) {
 }
 
 function Lookup({ q, ctx }) {
-  const [st, setSt] = useState({ loading: true, error: "", items: [] }); const [n, setN] = useState(0);
+  const [st, setSt] = useState({ loading: true, error: null, items: [] }); const [n, setN] = useState(0);
+  const requestRef = useRef(null);
   useEffect(() => {
-    let live = true; setSt({ loading: true, error: "", items: [] });
-    if (q.length < 2) { setSt({ loading: false, error: "", items: [] }); return undefined; }
-    ctx.api(`/api/search?q=${encodeURIComponent(q.slice(0, 80))}&type=products&limit=4`).then((d) => live && setSt({ loading: false, error: "", items: d?.results || [] })).catch((e) => live && setSt({ loading: false, error: e.message || "Search failed", items: [] }));
-    return () => { live = false; };
+    const controller = new AbortController(); let live = true;
+    requestRef.current = controller;
+    setSt({ loading: true, error: null, items: [] });
+    if (q.length < 2) { setSt({ loading: false, error: null, items: [] }); return () => { live = false; controller.abort(); }; }
+    ctx.api(`/api/search?q=${encodeURIComponent(q.slice(0, 80))}&type=products&limit=4`, { signal: controller.signal })
+      .then((d) => live && setSt({ loading: false, error: null, items: Array.isArray(d?.results) ? d.results : [] }))
+      .catch((e) => {
+        if (!live) return;
+        if (e?.name === "AbortError") setSt({ loading: false, error: { kind: "cancelled" }, items: [] });
+        else setSt({ loading: false, error: { kind: e?.status === 401 ? "auth" : e?.status === 403 ? "denied" : "request", message: e?.message || "Search failed" }, items: [] });
+      });
+    return () => { live = false; controller.abort(); if (requestRef.current === controller) requestRef.current = null; };
   }, [q, ctx, n]);
   return <ZCard>
-    <div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.spark}Spark</b><ZPreview /></div>
-    <p style={{ margin: "10px 0 6px", fontSize: 14.5, lineHeight: 1.45 }}>Spark's assistant isn't connected yet. Here is what HOWDI Shop has for this:</p>
-    {st.loading ? <Loading /> : st.error ? <ErrorBox message={st.error} onRetry={() => setN((x) => x + 1)} />
-      : !st.items.length ? <Empty icon="search" title="Nothing found in Shop" sub="Try different words." />
+    <div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.bag}Shop results</b></div>
+    <p style={{ margin: "10px 0 6px", fontSize: 14.5, lineHeight: 1.45 }}>Live product results from HOWDI Shop. This is not an AI-generated answer.</p>
+    {st.loading ? <><Loading label="Searching HOWDI Shop…" /><ZBtn kind="sec" full={false} onClick={() => requestRef.current?.abort()}>Cancel search</ZBtn></>
+      : st.error?.kind === "auth" ? <Empty icon="lock" title="Sign in to search" sub="Your product search needs an authenticated session."><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></Empty>
+      : st.error?.kind === "denied" ? <Empty icon="lock" title="Search unavailable" sub="This session doesn't have permission to search products." />
+      : st.error?.kind === "cancelled" ? <Empty icon="info" title="Search cancelled" sub="No search results were loaded."><ZBtn full={false} kind="sec" onClick={() => setN((x) => x + 1)}>Search again</ZBtn></Empty>
+      : st.error ? <ErrorBox message={st.error.message} onRetry={() => setN((x) => x + 1)} />
+      : !st.items.length ? <Empty icon="search" title="No products found" sub="Try a different search in HOWDI Shop." />
       : <div className="zk-list">{st.items.map((p, i) => <ZRow key={p.id || p.route || i} icon={ZI.bag} title={p.title || "Product"} sub={p.store?.name || p.category || "Shop"} right={p.price != null ? inr(p.price) : null} chev onClick={() => ctx.openArea?.("shop")} />)}</div>}
   </ZCard>;
 }
 
 export function SP02({ back, go, params, ctx }) {
   const [turns, setTurns] = useState(() => (params.q ? [params.q] : [])); const [t, setT] = useState("");
-  const send = (e) => { e.preventDefault(); const v = t.trim(); if (v.length < 1) return; setTurns((x) => [...x, v]); setT(""); };
+  const submitLock = useRef(false);
+  const send = (e) => { e.preventDefault(); const v = t.trim(); if (submitLock.current || v.length < 1 || v.length > 2000) return; submitLock.current = true; setTurns((x) => [...x, v]); setT(""); queueMicrotask(() => { submitLock.current = false; }); };
   return (
     <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
-      {!turns.length && <Empty icon="spark" title="Ask Spark anything" sub="Plan, explain, find or learn — Spark shows you a plan first." />}
-      {turns.map((q, i) => <div key={i} style={{ display: "contents" }}>
+      {!turns.length && <Empty icon="spark" title="Ask Spark anything" sub="Text replies are not connected in this environment. You can search live HOWDI Shop listings." />}
+      {turns.map((q, i) => <div key={`${i}-${q}`} style={{ display: "contents" }}>
         <div className="zsp-bubble">{q}</div>
-        {/birthday/i.test(q) ? <PlanCard go={go} /> : <Lookup q={q} ctx={ctx} />}
+        {classifySparkPrompt(q).kind === "product_search" ? <Lookup q={classifySparkPrompt(q).query} ctx={ctx} /> : <SparkFallbackCard prompt={q} kind="provider_unavailable" retryEligible={false} />}
       </div>)}
       <form className="zsp-follow" onSubmit={send}>
         <button type="button" aria-label="Voice" onClick={() => go("SP03")}>{ZI.mic}</button>
-        <input value={t} onChange={(e) => setT(e.target.value)} placeholder="Ask a follow-up…" aria-label="Ask a follow-up" />
-        <button className="go" type="submit" aria-label="Send">{ZI.send}</button>
+        <input value={t} maxLength={2000} onChange={(e) => setT(e.target.value)} placeholder="Ask a follow-up…" aria-label="Ask a follow-up" />
+        <button className="go" type="submit" aria-label="Send" disabled={!t.trim()}>{ZI.send}</button>
       </form>
     </Scr>
   );

@@ -37,13 +37,12 @@ const RULES = [
   R(/^\/api\/admin\/batch-b\/shop\/orders(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read" }),
   R(/^\/api\/admin\/batch-b\/shop\/support(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read" }),
   R(/^\/api\/admin\/batch-b\/work\/(applications|jobs)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
-  // Legacy booking reads include operational contact and booking details. Keep them off
-  // shared/support/reviewer sessions; the Batch B jobs feed is the privacy-limited UI API.
-  R(/^\/api\/admin\/works\/bookings(?:\/HOWDI-WORK-\d+)?$/, { kind: "action", action: "works.manage", readAction: "works.manage", staffOnly: true }),
+  // The legacy Works Admin family can serialize full operational rows. Keep it on
+  // individually authenticated Works operators; Batch B is the privacy-limited UI API.
+  R(/^\/api\/admin\/works(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.manage", staffOnly: true }),
   R(/^\/api\/shop\/v162c\/products\/[^/]+\/moderation$/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
   R(/^\/api\/admin\/(categories|subcategories|products|offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
-  R(/^\/api\/admin\/works\/applications$/, { kind: "action", action: "works.manage", readAction: "works.manage" }),
-  R(/^\/api\/admin\/(works|v8\/works)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
+  R(/^\/api\/admin\/v8\/works(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
   R(/^\/api\/admin\/v8\/rides(\/|$)/, { kind: "action", action: "rides.manage", readAction: "rides.read" }),
   R(/^\/api\/admin\/v8\/roles(\/|$)/, { kind: "action", action: "roles.review", readAction: "roles.review" }),
   R(/^\/api\/admin\/v8\/reviews(\/|$)/, { kind: "action", action: "content.moderate", readAction: "content.moderate" }),

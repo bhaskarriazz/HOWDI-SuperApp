@@ -27,13 +27,15 @@ test('legacy Works booking reads require individual staff identity and works.man
     newAdminSessionToken: () => '', getAdminSessionFromRequest: async () => null,
     authz: { ensureSchema: async () => {}, can: async (_session, action) => { authzCalls.push(action); return { allowed: false }; } },
   });
-  const sharedRes = {};
-  await staffApi.routeGate({ method: 'GET', url: '/api/admin/works/bookings', headers: {} }, sharedRes, '/api/admin/works/bookings', { auth_method: 'shared', username: 'legacy' });
-  assert.equal(sharedRes.status, 403); assert.equal(sharedRes.body.code, 'STAFF_IDENTITY_REQUIRED');
+  for (const path of ['/api/admin/works/bookings', '/api/admin/works/work-orders', '/api/admin/works/live-operations']) {
+    const sharedRes = {};
+    await staffApi.routeGate({ method: 'GET', url: path, headers: {} }, sharedRes, path, { auth_method: 'shared', username: 'legacy' });
+    assert.equal(sharedRes.status, 403, path); assert.equal(sharedRes.body.code, 'STAFF_IDENTITY_REQUIRED', path);
+  }
   assert.deepEqual(authzCalls, []);
 
   const noGrantRes = {};
-  await staffApi.routeGate({ method: 'GET', url: '/api/admin/works/bookings', headers: {} }, noGrantRes, '/api/admin/works/bookings', { auth_method: 'staff', id: 'staff-1' });
+  await staffApi.routeGate({ method: 'GET', url: '/api/admin/works/work-orders', headers: {} }, noGrantRes, '/api/admin/works/work-orders', { auth_method: 'staff', id: 'staff-1' });
   assert.equal(noGrantRes.status, 403); assert.equal(noGrantRes.body.code, 'FORBIDDEN');
   assert.deepEqual(authzCalls, ['works.manage']);
 });
@@ -46,10 +48,18 @@ test('Batch B Shop endpoints use separate read and write grants', () => {
   assert.equal(classify('POST', '/api/admin/v8/rides/cases/RC-12345678').kind, 'money');
   assert.equal(classify('GET', '/api/admin/batch-b/work/applications').action, 'works.read');
   assert.equal(classify('GET', '/api/admin/batch-b/work/jobs').action, 'works.read');
-  assert.deepEqual(
-    (({ action, staffOnly }) => ({ action, staffOnly }))(classify('GET', '/api/admin/works/bookings')),
-    { action: 'works.manage', staffOnly: true },
-  );
-  assert.equal(classify('GET', '/api/admin/works/bookings/HOWDI-WORK-123').staffOnly, true);
+  for (const path of [
+    '/api/admin/works/bookings',
+    '/api/admin/works/bookings/HOWDI-WORK-123',
+    '/api/admin/works/work-orders',
+    '/api/admin/works/offers',
+    '/api/admin/works/live-operations',
+  ]) {
+    assert.deepEqual(
+      (({ action, staffOnly }) => ({ action, staffOnly }))(classify('GET', path)),
+      { action: 'works.manage', staffOnly: true },
+      path,
+    );
+  }
   assert.equal(classify('GET', '/api/admin/works/applications').action, 'works.manage');
 });

@@ -1,6 +1,7 @@
 // Shared helpers for the Zen V2 Work / Teach / Workplace screens (W01–W12, WP01, T01–T04).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ZPage, ZNote, ZBtn, ZSheet, ZCard, ZI, ZAvatar } from "../ZenKit.jsx";
+import { ZPage, ZNote, ZBtn, ZSheet, ZCard, ZI, ZAvatar, ZRow, ZList } from "../ZenKit.jsx";
+import { isNoShow, lateMinutes, lateText } from "./bookLogic.mjs";
 import "./zen-work.css";
 
 export const API = "/api/v8/works";
@@ -11,6 +12,8 @@ export const rupee = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 export const first = (s) => String(s || "").trim().split(/\s+/)[0] || "";
 export const wname = (w) => w?.person?.display_name || (w?.person?.public_username ? `@${w.person.public_username}` : "Worker");
 export const errMsg = (e) => (e && e.message) || "Something went wrong. Please try again.";
+// Ticking clock so time-based notices (running late) appear without a reload.
+export function useNow(ms = 30000) { const [n, setN] = useState(() => Date.now()); useEffect(() => { const id = setInterval(() => setN(Date.now()), ms); return () => clearInterval(id); }, [ms]); return n; }
 
 // Screen root: the testid div carries the module scope class and the kit's column gap.
 export function Scr({ id, children, ...page }) {
@@ -45,8 +48,28 @@ export function SignIn({ ctx, what = "Sign in to use Work." }) {
 // Booking helpers ----------------------------------------------------------------------------------------------------------------------------
 export const fetchBooking = (ctx, code) => ctx.api(`${API}/bookings/${code}`).then((j) => j.booking);
 export const postBooking = (ctx, code, sub, body = {}) => ctx.api(`${API}/bookings/${code}/${sub}`, { method: "POST", body });
+
+// Booking page scaffold: signed-out / no code / loading / error / ready for every screen that shows one booking.
+export function useBook(ctx, code, poll) { return useLoad(() => fetchBooking(ctx, code), [code], { enabled: Boolean(code && ctx.user), poll }); }
+export function NeedBooking({ id, title, back, ctx, code, L, children }) {
+  if (!ctx.user) return <Scr id={id} title={title} onBack={back}><SignIn ctx={ctx} /></Scr>;
+  if (!code) return <Scr id={id} title={title} onBack={back}><EmptyCard title="No booking selected" action="Back to Work" onAction={back}>Open a booking from your Work home to see this screen.</EmptyCard></Scr>;
+  if (L.status === "loading") return <Scr id={id} title={title} onBack={back}><Skeleton h={110} /><Skeleton h={160} /></Scr>;
+  if (L.status === "error") return <Scr id={id} title={title} onBack={back}><ErrorCard title="Couldn't load this booking" message={L.error} onRetry={L.reload} /></Scr>;
+  return children(L.data);
+}
 // Which Zen screen shows a booking in its current state.
 export const screenForBooking = (b) => (["in_progress", "disputed", "completed_issue"].includes(b.state) ? "W06" : b.state === "completed" ? "W07" : b.state === "closed" ? "W07" : "W04");
+// Same, but a booking opened from the worker's side (role "worker") belongs on the job card.
+export const bookingScreen = (b) => (b?.role === "worker" ? "W11" : screenForBooking(b));
+
+// "{name} hasn't arrived (N min late)" — a way into R10, shown only while a confirmed / on-the-way booking is 15+ minutes past its start (real booking data).
+// NO APPROVED FRAME for this entry row (R10 itself is an approved frame): Zen-consistent proposal, founder visual approval pending.
+export function LateNote({ b, go, code }) {
+  const now = useNow(30000); if (!isNoShow(b, now)) return null;
+  const nm = first(wname(b.worker));
+  return <ZList><ZRow tile icon={ZI.clock} title={`${nm} hasn't arrived (${lateText(lateMinutes(b, now))})`} sub="See your options" chev onClick={() => go("R10", { code })} /></ZList>;
+}
 export const STATE_TEXT = { requested: "Waiting for the worker", accepted: "Accepted — share your details", confirmed: "Booking confirmed", en_route: "On the way", arrived: "Arrived", in_progress: "Job in progress", completed: "Done — please confirm", closed: "Completed", declined: "Declined", expired: "Expired", cancelled: "Cancelled", disputed: "Problem reported" };
 
 // Booking chat sheet (works for customer and worker) — GET/POST /bookings/{code}/messages

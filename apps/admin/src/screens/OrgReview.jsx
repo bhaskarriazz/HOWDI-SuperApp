@@ -39,7 +39,7 @@ function ReviewerLink() {
   const st = useLive("/api/admin/reviewer/link");
   const [phone, setPhone] = useState(""); const [code, setCode] = useState(""); const [sent, setSent] = useState(false); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
   if (st.kind === "loading") return null;
-  if (st.kind !== "ok") return <div className="notebox" role="status" data-testid="link-unavailable"><IconLock width="15" height="15" /><span>Your reviewer independence couldn't be checked. Decisions stay blocked until it can.</span></div>;
+  if (st.kind !== "ok") return <div className="notebox" role="status" data-testid="link-unavailable"><IconLock width="15" height="15" /><span>Reviewer identity linking is unavailable. Starting a review may be offered to authorized staff; approval and rejection remain blocked.</span></div>;
   const run = async (path, opts, ok) => { setBusy(true); setMsg(null); const r = await call(path, opts); setBusy(false); if (r.ok) { ok && ok(r); st.reload(); } else setMsg({ bad: true, t: r.message || "That didn't go through." }); return r; };
   const who = st.data.handle ? ` @${st.data.handle}` : "";
   const note = (id, text) => <div className="notebox" role="status" data-testid={id}><IconLock width="15" height="15" /><span>{text}</span></div>;

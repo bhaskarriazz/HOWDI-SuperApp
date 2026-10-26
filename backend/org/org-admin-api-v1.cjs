@@ -191,7 +191,9 @@ function createOrgAdminApiV1(deps) {
           tenant: { code: out.t.public_code, kind: out.t.kind, name: out.t.display_name, status: out.t.status,
             created_at: new Date(out.t.created_at).toISOString(), updated_at: new Date(out.t.updated_at).toISOString() },
           member_counts: Object.fromEntries(out.counts.map((c) => [c.role, c.n])),
-          viewer: { roles: admin.roles, independent: false, message: 'Reviewer identity verification is not connected; decisions are disabled.' }, actions: [], declaration: null,
+          viewer: { roles: admin.roles, independent: false, message: 'Reviewer identity verification is not connected; approval and rejection decisions are disabled.' },
+          actions: out.t.status === 'applied' && admin.roles.some((r) => ['org_reviewer', 'org_supervisor'].includes(r))
+            ? [{ to: 'under_verification', reason_codes: ['review_started'] }] : [], declaration: null,
           application: out.application ? await (async () => {
             const a = out.application; const hs = a.rep ? await resolveHandles([String(a.rep.user_id)]) : new Map();
             return {
@@ -212,17 +214,16 @@ function createOrgAdminApiV1(deps) {
       }
 
       if ((m = sub.match(/^\/tenants\/([^/]+)\/transitions$/)) && req.method === 'POST') {
-        // If the host has not wired the production reviewer identity-link service, this
-        // API cannot authorize a decision. Test harnesses may inject their own verified
-        // reviewer identity, but the production server always supplies this dependency.
-        if (typeof deps.reviewerIdentity === 'function') {
+        const key = String(req.headers['idempotency-key'] || '');
+        if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
+        const body = await readJson(req);
+        // Starting review is a reversible, non-decision workflow step. Every other
+        // transition requires independently verified reviewer identity at the server.
+        if (body.to !== 'under_verification' && typeof deps.reviewerIdentity === 'function') {
           let identity = null;
           try { identity = await deps.reviewerIdentity(req, session); } catch { identity = null; }
           if (!identity || identity.status !== 'verified') throw new OrgError(403, 'REVIEWER_IDENTITY_UNAVAILABLE', 'Reviewer identity could not be independently verified. No decision was recorded.');
         }
-        const key = String(req.headers['idempotency-key'] || '');
-        if (!IDEMPOTENCY_RE.test(key)) throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header (16–80 letters, digits, - or _).');
-        const body = await readJson(req);
         const result = await transitionTenant(db, { admin, code: m[1], to: body.to, reason: body.reason, reasonCode: body.reason_code, expectedStatus: body.expected_status, idempotencyKey: key, checks: body.checks });
         ok(res, result);
         return true;

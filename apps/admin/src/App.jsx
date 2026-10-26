@@ -9,12 +9,11 @@ import OrgReview from "./screens/OrgReview.jsx";
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
-  users: { label: "Users & Accounts", need: "users.read.masked", C: UsersAccounts, search: "Search name or HOWDI ID" },
+  users: { label: "Users & Accounts", need: "users.read.masked", C: UsersAccounts, search: "Search name" },
   orgs: { label: "Organisation review", need: ["verification.review", "audit.read"], C: OrgReview, search: "Search organisation or application code" },
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });
 const NAV_MAIN = [nav("", "Overview"), nav("users", "Users & Accounts"), nav("orgs", "Organisation review"), nav("x/hpay", "HPay/Finance", { hold: true })];
-const NAV_NEW = [];
 const NOT_RELEASE = Object.fromEntries([nav("x/hpay", "HPay/Finance", { hold: true })].map((n) => [n.route, n]));
 
 export default function App() {
@@ -43,7 +42,6 @@ export default function App() {
     return <SignIn expired={expired} onSignedIn={(t) => { setToken(t); setExpired(false); setAuthed(true); window.location.hash = "#/"; }} route={route} />;
   }
 
-  const entry = SCREENS[route.path];
   const stub = NOT_RELEASE[route.path];
   const isJourney = route.path.startsWith("disputes/");
   const base = isJourney ? "disputes" : route.path;
@@ -66,8 +64,6 @@ export default function App() {
       <nav className={"sidebar" + (menuOpen ? " open" : "")} aria-label="Admin navigation">
         <div className="wordmark"><b>HOWDI</b><span>Admin</span></div>
         {NAV_MAIN.map(link)}
-        <div className="navgroup">NEW</div>
-        {NAV_NEW.map(link)}
       </nav>
       {menuOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
       <div className="main">

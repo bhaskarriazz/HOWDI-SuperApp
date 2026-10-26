@@ -6,6 +6,13 @@
 //
 // Layers: personal (the person, per persona) · organisation (tenant, server-authorised membership) · learning (adults only).
 // Guard lines carry a `// G:<name>` marker so the test suite can remove each one and prove it matters.
+//
+// Phase 2F (trusted-data boundary). Every public function that takes data accepts ONLY values this module itself produced: the five parse functions
+// (parseFacts/parseRequest/parseEvent/parseMemoryRefs/parseResolved) turn JSON TEXT into frozen, null-prototype, accessor-free trees registered in a
+// private WeakMap; createModel/step/reconcile register models. A plain object, a Proxy, a string or a value of the wrong kind is refused as
+// UNTRUSTED_INPUT without a single property read, so no Proxy trap, getter, toString or valueOf can run. Nothing here detects Proxies (that is
+// impossible in general); the WeakMap lookup runs no trap and is the whole boundary. JSON text does NOT prove backend origin: the server stays
+// authoritative (see the Phase 2F contract, Rev 2, section 2).
 
 export const LAYERS = Object.freeze(["personal", "organisation", "learning"]);
 export const ACTIONS = Object.freeze(["propose", "confirm", "use", "edit", "list", "delete", "clear"]);
@@ -23,6 +30,10 @@ export const defaultSettings = () => Object.freeze({ memoryEnabled: false }); //
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const nonEmpty = (v) => typeof v === "string" && v.trim().length > 0 && v.length <= 200;
 const fz = (o) => Object.freeze(o);
+// ---- trusted-data registry (Phase 2F) ------------------------------------------------------------------------------------------------------
+const TRUST = new WeakMap();                       // value -> kind ("facts" | "request" | "event" | "refs" | "resolved" | "model")
+const trusted = (x, kind) => TRUST.get(x) === kind; // G:brand
+const brand = (value, kind) => { TRUST.set(value, kind); return value; };
 // Phase 2D (F1): security facts are read only as OWN properties. An inherited value (Object.prototype pollution, Object.create(trusted)) is treated as absent.
 // Phase 2E: and only as plain DATA properties. An accessor (getter/setter) is never invoked and counts as absent, so a caller cannot supply a
 // value that changes between check and use, run code during evaluation, or throw. (Proxy: see the note below; not claimed to be side-effect free.)
@@ -44,6 +55,7 @@ const MESSAGE = {
   PROVIDER_MEMORY_DISABLED: "Memory kept by an AI provider isn't used by HOWDI.",
 };
 const SAFE = { OK: "ok", BLOCKED: "blocked" };
+MESSAGE.UNTRUSTED_INPUT = MESSAGE.UNAVAILABLE;
 const deny = (code) => fz({ allowed: false, code, display: fz({ state: SAFE.BLOCKED, message: MESSAGE[code] || MESSAGE.NOT_ALLOWED }) });
 const allow = () => fz({ allowed: true, code: "OK", display: fz({ state: SAFE.OK, message: "" }) });
 
@@ -52,6 +64,11 @@ const allow = () => fz({ allowed: true, code: "OK", display: fz({ state: SAFE.OK
 //   consent:{personal,learning:'granted'|'withdrawn'|…}, orgPolicy:{enabled}, membership:{tenantRef,active,permissions[]} }.
 // req: { action, layer, scope:{persona,tenantRef}, memory?:{layer,ownerRef,persona,tenantRef,sharedWithPersonas[]}, intent?:{explicit,source,affirmative} }.
 export function evaluate(facts, req) {
+  if (!trusted(facts, "facts") || !trusted(req, "request")) return deny("UNTRUSTED_INPUT");
+  return evalCore(facts, req);
+}
+// Internal: both arguments are already known to be module-made (public callers pass the brand check; internal callers build requests from trusted trees).
+function evalCore(facts, req) {
   try {
     const F = (k) => own(facts, k); const R = (k) => own(req, k);
     if (!isObj(req) || R("layer") === "provider" || R("provider") === true) return deny("PROVIDER_MEMORY_DISABLED"); // G:provider
@@ -133,18 +150,19 @@ const AUTH = new WeakMap();
 export function authorizeForPrompt(facts, memories) { try { return authorizeInner(facts, memories); } catch { const t = fz({ kind: "prompt_authorization" }); AUTH.set(t, new Map()); return t; } }
 function authorizeInner(facts, memories) {
   const approved = new Map();
-  if (RENDER_CONTRACT_READY === true && Array.isArray(memories)) { // G:render-contract-auth
-    for (const mem of arr(memories)) {
+  if (RENDER_CONTRACT_READY === true && trusted(facts, "facts") && trusted(memories, "refs")) { // G:render-contract-auth
+    for (const mem of arr(own(memories, "items"))) {
       const id = isObj(mem) ? own(mem, "id") : undefined; if (!nonEmpty(id) || approved.has(id)) continue;
       const snap = fz({ id, layer: own(mem, "layer"), ownerRef: own(mem, "ownerRef"), persona: own(mem, "persona"), tenantRef: own(mem, "tenantRef") });
-      if (evaluate(facts, { action: "use", layer: snap.layer, memory: snap }).allowed) approved.set(id, snap);
+      if (evalCore(facts, { action: "use", layer: snap.layer, memory: snap }).allowed) approved.set(id, snap);
     }
   }
   const token = fz({ kind: "prompt_authorization" }); AUTH.set(token, approved); return token;
 }
 export function renderMemoryBlock(facts, authorization, resolved) { try { return renderInner(facts, authorization, resolved); } catch { return fz({ text: "", used: 0, dropped: 0, code: "NOT_AUTHORIZED" }); } }
 function renderInner(facts, authorization, resolved) {
-  const list = arr(resolved);
+  if (!trusted(facts, "facts") || !trusted(resolved, "resolved")) return fz({ text: "", used: 0, dropped: 0, code: "UNTRUSTED_INPUT" });
+  const list = arr(own(resolved, "items"));
   if (RENDER_CONTRACT_READY !== true) return fz({ text: "", used: 0, dropped: list.length, code: "RENDER_CONTRACT_PENDING" }); // G:render-contract
   const approved = AUTH.get(authorization); // G:render-brand
   if (approved === undefined) return fz({ text: "", used: 0, dropped: list.length, code: "NOT_AUTHORIZED" });
@@ -154,7 +172,7 @@ function renderInner(facts, authorization, resolved) {
     const snap = nonEmpty(id) ? approved.get(id) : undefined; // G:render-id-bound
     if (nonEmpty(id) && seen.has(id)) { dropped += 1; continue; } // G:render-dedupe
     if (nonEmpty(id)) seen.add(id);
-    const ok = snap !== undefined && typeof text === "string" && evaluate(facts, { action: "use", layer: snap.layer, memory: snap }).allowed; // G:block-filter
+    const ok = snap !== undefined && typeof text === "string" && evalCore(facts, { action: "use", layer: snap.layer, memory: snap }).allowed; // G:block-filter
     if (!ok || kept.length >= LIMITS.BLOCK_ITEMS) { dropped += 1; continue; }
     kept.push(asUntrusted(text).text);
   }
@@ -175,20 +193,21 @@ export function screenText(text) {
 export const SAVE = Object.freeze({ PROPOSED: "proposed", CONFIRMING: "confirming", SAVED: "saved", DISMISSED: "dismissed", CANCELLED: "cancelled", FAILED: "failed" });
 export const DEL = Object.freeze({ PENDING: "pending_backend", DELETED: "deleted", FAILED: "failed" });
 export const TARGET = Object.freeze({ MEMORY: "memory", ALL_MEMORY: "all_memory", CONVERSATION: "conversation" });
-export const createModel = () => fz({ proposals: fz({}), deletions: fz({}) });
+export const createModel = () => brand(fz({ proposals: fz({}), deletions: fz({}) }), "model");
 const res = (model, ok, error, display) => fz({ model, ok, error: error || null, display: fz(display || { state: SAFE.OK, message: "" }) });
-const put = (model, key, id, value) => fz({ ...plain(model), [key]: fz({ ...plain(own(model, key)), [id]: fz(value) }) });
+const put = (model, key, id, value) => brand(fz({ ...plain(model), [key]: fz({ ...plain(own(model, key)), [id]: fz(value) }) }), "model");
 
 // step(model, event, facts) -> { model, ok, error, display }. Never throws; a refusal returns the same model.
 export function step(model, event, facts) {
   try {
+    if (!trusted(model, "model") || !trusted(event, "event") || !trusted(facts, "facts")) return res(model, false, "UNTRUSTED_INPUT", { state: SAFE.BLOCKED, message: MESSAGE.UNAVAILABLE });
     const ev = (k) => own(event, k);
     if (!isObj(model) || !isObj(event) || !nonEmpty(ev("id"))) return res(model, false, "BAD_EVENT");
     const id = ev("id"); const p = ownRec(model, "proposals", id); const d = ownRec(model, "deletions", id);
     switch (ev("type")) {
       case "USER_PROPOSED": {
         if (p !== undefined) return res(model, false, "DUPLICATE");
-        const dec = evaluate(facts, { action: "propose", layer: ev("layer"), scope: ev("scope"), intent: { explicit: ev("explicit") === true, source: ev("source") } });
+        const dec = evalCore(facts, { action: "propose", layer: ev("layer"), scope: ev("scope"), intent: { explicit: ev("explicit") === true, source: ev("source") } });
         if (!dec.allowed) return res(model, false, dec.code, dec.display);
         if (!nonEmpty(ev("eventId"))) return res(model, false, "BAD_EVENT");
         return res(put(model, "proposals", id, { phase: SAVE.PROPOSED, layer: ev("layer"), scope: fz(plain(ev("scope"))), proposedBy: ev("eventId") }), true, null, { state: "pending", message: MESSAGE.NEEDS_CONFIRMATION });
@@ -196,7 +215,7 @@ export function step(model, event, facts) {
       case "USER_CONFIRMED": {
         if (p === undefined || own(p, "phase") !== SAVE.PROPOSED) return res(model, false, p === undefined ? "NOT_FOUND" : "DUPLICATE_CONFIRMATION"); // G:duplicate-confirm
         if (!nonEmpty(ev("eventId")) || ev("eventId") === own(p, "proposedBy")) return res(model, false, "NEEDS_CONFIRMATION", { state: SAFE.BLOCKED, message: MESSAGE.NEEDS_CONFIRMATION }); // G:separate-confirm
-        const dec = evaluate(facts, { action: "confirm", layer: own(p, "layer"), scope: own(p, "scope"), intent: { affirmative: ev("affirmative") === true } });
+        const dec = evalCore(facts, { action: "confirm", layer: own(p, "layer"), scope: own(p, "scope"), intent: { affirmative: ev("affirmative") === true } });
         if (!dec.allowed) return res(model, false, dec.code, dec.display);
         return res(put(model, "proposals", id, { ...plain(p), phase: SAVE.CONFIRMING }), true, null, { state: "pending", message: "Saving…" }); // not "saved": only the backend can say so
       }
@@ -215,7 +234,7 @@ export function step(model, event, facts) {
         if (ev("userInitiated") !== true) return res(model, false, "NEEDS_USER_ACTION", { state: SAFE.BLOCKED, message: MESSAGE.NEEDS_USER_ACTION });
         // Deleting a chat is a conversation operation, not a memory operation. Memory deletes are checked against the layer rules.
         if (target !== TARGET.CONVERSATION) {
-          const dec = evaluate(facts, { action: target === TARGET.ALL_MEMORY ? "clear" : "delete", layer: ev("layer"), scope: ev("scope"), memory: ev("memory") });
+          const dec = evalCore(facts, { action: target === TARGET.ALL_MEMORY ? "clear" : "delete", layer: ev("layer"), scope: ev("scope"), memory: ev("memory") });
           if (!dec.allowed) return res(model, false, dec.code, dec.display); // G:delete-authz
         } else if (!isObj(facts) || own(facts, "authenticated") !== true || own(facts, "accountActive") !== true || !nonEmpty(own(facts, "ownerRef"))) return res(model, false, "UNAVAILABLE", { state: SAFE.BLOCKED, message: MESSAGE.UNAVAILABLE }); // G:conversation-authn
         return res(put(model, "deletions", id, { phase: DEL.PENDING, target }), true, null, { state: "pending", message: deleteCopy(target, DEL.PENDING) });
@@ -243,6 +262,7 @@ export function deleteCopy(target, phase) {
 
 // Re-checks pending proposals against fresh server facts (consent withdrawn, memory turned off, membership ended, age changed...).
 export function reconcile(model, facts) {
+  if (!trusted(model, "model") || !trusted(facts, "facts")) return fz({ model, cancelled: fz([]), error: "UNTRUSTED_INPUT" });
   let m = model; const cancelled = [];
   try {
     const props = own(model, "proposals");
@@ -251,12 +271,208 @@ export function reconcile(model, facts) {
       let live = false, allowed = false;
       try {
         const phase = own(p, "phase"); live = phase === SAVE.PROPOSED || phase === SAVE.CONFIRMING;
-        if (live) allowed = evaluate(facts, { action: "confirm", layer: own(p, "layer"), scope: own(p, "scope"), intent: { affirmative: true } }).allowed;
+        if (live) allowed = evalCore(facts, { action: "confirm", layer: own(p, "layer"), scope: own(p, "scope"), intent: { affirmative: true } }).allowed;
       } catch { live = true; allowed = false; } // unreadable record: fail closed, cancel it
       if (live && !allowed) { m = put(m, "proposals", id, { ...safePlain(p), phase: SAVE.CANCELLED }); cancelled.push(id); }
     }
   } catch { return fz({ model, cancelled: fz([]), error: "BAD_MODEL" }); }
   return fz({ model: m, cancelled: fz(cancelled) });
 }
-export const isSaved = (model, id) => { try { return own(ownRec(model, "proposals", id), "phase") === SAVE.SAVED; } catch { return false; } };
-export const isDeleted = (model, id) => { try { return own(ownRec(model, "deletions", id), "phase") === DEL.DELETED; } catch { return false; } };
+export const isSaved = (model, id) => { try { return typeof id === "string" && trusted(model, "model") && own(ownRec(model, "proposals", id), "phase") === SAVE.SAVED; } catch { return false; } };
+export const isDeleted = (model, id) => { try { return typeof id === "string" && trusted(model, "model") && own(ownRec(model, "deletions", id), "phase") === DEL.DELETED; } catch { return false; } };
+
+// =====================================================================================================================================
+// Phase 2F: JSON text -> trusted trees (Rev 2 contract, sections 3-5).
+// A hand-written, single-pass, iterative scanner (no recursion, so nesting cannot exhaust the stack). It never calls JSON.parse, eval or Function and
+// never reads a property of the caller's argument: the only thing it does with a non-string is report JSON_TYPE. Syntax errors win over restrictions:
+// the scanner keeps validating RFC 8259 syntax after it records the first restriction, so a text JSON.parse rejects is always JSON_SYNTAX.
+// =====================================================================================================================================
+export const SCHEMAS = Object.freeze({ facts: "howdi.b09.facts.v1", request: "howdi.b09.request.v1", event: "howdi.b09.event.v1", refs: "howdi.b09.refs.v1", resolved: "howdi.b09.resolved.v1" });
+// Provisional caps (D4): every one has boundary tests at limit-1, limit and limit+1.
+const CAPS = {
+  facts:    { text: 8192,   depth: 5, keys: 32, items: 200, str: 200 },
+  request:  { text: 2048,   depth: 4, keys: 16, items: 64,  str: 200 },
+  event:    { text: 4096,   depth: 4, keys: 16, items: 64,  str: 200 },
+  refs:     { text: 32768,  depth: 3, keys: 16, items: 200, str: 200 },
+  resolved: { text: 262144, depth: 3, keys: 8,  items: 200, str: 4000 },
+};
+const KEY_RE = /^[A-Za-z0-9_]{1,64}$/;
+const FORBIDDEN_KEYS = ["__proto__", "constructor", "prototype"];
+const badChar = (u) => u <= 0x1f || u === 0x7f || u === 0x2028 || u === 0x2029 || (u >= 0x202a && u <= 0x202e) || (u >= 0x2066 && u <= 0x2069);
+const isHex = (c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+const isDigit = (c) => c >= 48 && c <= 57;
+const SYNTAX = fz({ code: "JSON_SYNTAX" });
+
+function scanJson(text, cap, textWhitespace) {
+  const n = text.length; let i = 0; let restrict = null;
+  const R = (c) => { if (restrict === null) restrict = c; };
+  const ws = () => { while (i < n) { const c = text.charCodeAt(i); if (c === 32 || c === 9 || c === 10 || c === 13) i += 1; else break; } };
+  const str = (isKey) => { // text.charCodeAt(i) is the opening quote. Returns the decoded string, or null on a syntax error.
+    i += 1; let out = ""; let high = false; let len = 0;
+    for (;;) {
+      if (i >= n) return null;
+      let u = text.charCodeAt(i);
+      if (u === 34) { i += 1; break; }
+      if (u < 0x20) return null;                               // raw control character inside a string
+      if (u === 92) {
+        i += 1; if (i >= n) return null;
+        const e = text.charCodeAt(i);
+        if (e === 34 || e === 92 || e === 47) u = e;
+        else if (e === 98) u = 8; else if (e === 102) u = 12; else if (e === 110) u = 10; else if (e === 114) u = 13; else if (e === 116) u = 9;
+        else if (e === 117) {
+          if (i + 4 >= n) return null;
+          for (let k = 1; k <= 4; k += 1) if (!isHex(text.charCodeAt(i + k))) return null;
+          u = parseInt(text.slice(i + 1, i + 5), 16); i += 4;
+        } else return null;                                    // invalid escape
+        i += 1;
+      } else i += 1;
+      if (high) { if (u >= 0xdc00 && u <= 0xdfff) high = false; else R("STRING_SURROGATE"); } // G:scan-surrogate
+      else if (u >= 0xdc00 && u <= 0xdfff) R("STRING_SURROGATE");
+      if (u >= 0xd800 && u <= 0xdbff) high = true;
+      if (badChar(u) && !(textWhitespace && !isKey && (u === 9 || u === 10 || u === 13))) R("STRING_CHARACTER"); // G:scan-control
+      len += 1; if (len > cap.str) R("JSON_TOO_LARGE");
+      if (restrict === null) out += String.fromCharCode(u);
+    }
+    if (high) R("STRING_SURROGATE");
+    return out;
+  };
+  const frame = (isObject) => ({ o: isObject, v: restrict === null ? (isObject ? Object.create(null) : []) : null, seen: restrict === null && isObject ? new Set() : null, count: 0, key: null });
+  const stack = []; let root; let state = 0; // 0: expect a value, 1: after a value, 2: expect an object key
+  const complete = (v) => {
+    if (stack.length === 0) { root = v; return; }
+    const f = stack[stack.length - 1]; f.count += 1;
+    if (f.o) {
+      if (f.count > cap.keys) R("JSON_TOO_LARGE");
+      if (restrict === null) { if (f.seen.has(f.key)) R("JSON_DUPLICATE_KEY"); else { f.seen.add(f.key); f.v[f.key] = v; } } // G:scan-duplicate
+    } else {
+      if (f.count > cap.items) R("JSON_TOO_LARGE");
+      if (restrict === null) f.v.push(v);
+    }
+  };
+  for (;;) {
+    ws();
+    if (state === 0) {
+      if (i >= n) return SYNTAX;
+      const c = text.charCodeAt(i);
+      if (c === 123 || c === 91) { // { or [
+        if (stack.length + 1 > cap.depth) R("JSON_DEPTH"); // G:scan-depth
+        const isObject = c === 123; i += 1; ws();
+        const f = frame(isObject);
+        if (i < n && text.charCodeAt(i) === (isObject ? 125 : 93)) { i += 1; complete(f.v); state = 1; } else { stack.push(f); state = isObject ? 2 : 0; }
+      } else if (c === 34) { const s = str(false); if (s === null) return SYNTAX; complete(s); state = 1; }
+      else if (c === 116 && text.startsWith("true", i)) { i += 4; complete(true); state = 1; }
+      else if (c === 102 && text.startsWith("false", i)) { i += 5; complete(false); state = 1; }
+      else if (c === 110 && text.startsWith("null", i)) { i += 4; complete(null); state = 1; }
+      else if (c === 45 || isDigit(c)) { // a number token: RFC 8259 shape is checked so malformed numbers stay JSON_SYNTAX; a well-formed number is a restriction
+        let j = i; if (text.charCodeAt(j) === 45) j += 1;
+        if (text.charCodeAt(j) === 48) j += 1; else if (isDigit(text.charCodeAt(j))) { while (isDigit(text.charCodeAt(j))) j += 1; } else return SYNTAX;
+        if (text.charCodeAt(j) === 46) { j += 1; if (!isDigit(text.charCodeAt(j))) return SYNTAX; while (isDigit(text.charCodeAt(j))) j += 1; }
+        if (text.charCodeAt(j) === 101 || text.charCodeAt(j) === 69) { j += 1; if (text.charCodeAt(j) === 43 || text.charCodeAt(j) === 45) j += 1; if (!isDigit(text.charCodeAt(j))) return SYNTAX; while (isDigit(text.charCodeAt(j))) j += 1; }
+        i = j; R("NUMBER_NOT_ALLOWED"); complete(null); state = 1; // G:scan-number
+      } else return SYNTAX;
+    } else if (state === 2) {
+      if (i >= n || text.charCodeAt(i) !== 34) return SYNTAX;
+      const k = str(true); if (k === null) return SYNTAX;
+      if (restrict === null) { if (FORBIDDEN_KEYS.includes(k)) R("JSON_FORBIDDEN_KEY"); else if (!KEY_RE.test(k)) R("KEY_CHARACTER"); } // G:scan-key
+      ws(); if (i >= n || text.charCodeAt(i) !== 58) return SYNTAX;
+      i += 1; stack[stack.length - 1].key = k; state = 0;
+    } else {
+      if (stack.length === 0) { if (i < n) return SYNTAX; break; } // trailing data
+      const f = stack[stack.length - 1]; const c = i < n ? text.charCodeAt(i) : -1;
+      if (c === 44) { i += 1; state = f.o ? 2 : 0; }
+      else if (c === (f.o ? 125 : 93)) { i += 1; stack.pop(); complete(f.v); }
+      else return SYNTAX;
+    }
+  }
+  return restrict !== null ? fz({ code: restrict }) : fz({ value: root });
+}
+
+// ---- schemas (strict: unknown keys are refused, nothing is defaulted; null only where a descriptor says nullable) ----------------------------
+class Bad { constructor(code) { this.code = code; } }
+const bad = (code) => { throw new Bad(code); };
+const hasCtl = (s) => { for (let k = 0; k < s.length; k += 1) if (s.charCodeAt(k) <= 0x1f) return true; return false; };
+const D = {
+  bool: { k: "bool" }, id: { k: "id" },
+  lit: (v) => ({ k: "enum", v: [v] }), en: (v) => ({ k: "enum", v }), text: (max) => ({ k: "text", max }),
+  ob: (req, opt = {}) => ({ k: "obj", req, opt }), ar: (of, max) => ({ k: "arr", of, max }), nul: (d) => ({ ...d, nullable: true }),
+};
+function check(d, v) {
+  if (v === null) bad("NULL_NOT_ALLOWED");
+  switch (d.k) {
+    case "bool": return typeof v === "boolean" ? v : bad("SCHEMA_INVALID");
+    case "id": return typeof v === "string" && nonEmpty(v) && !hasCtl(v) ? v : bad("SCHEMA_INVALID"); // G:id-rule
+    case "text": return typeof v === "string" && v.length <= d.max ? v : bad(typeof v === "string" ? "JSON_TOO_LARGE" : "SCHEMA_INVALID");
+    case "enum": return typeof v === "string" && d.v.includes(v) ? v : bad("SCHEMA_INVALID"); // G:schema-enum
+    case "arr": {
+      if (!Array.isArray(v)) bad("SCHEMA_INVALID");
+      if (v.length > d.max) bad("JSON_TOO_LARGE");
+      return fz(v.map((e) => check(d.of, e)));
+    }
+    case "obj": {
+      if (v === null || typeof v !== "object" || Array.isArray(v)) bad("SCHEMA_INVALID");
+      const keys = Object.keys(v); const out = Object.create(null);
+      for (const k of keys) if (!Object.hasOwn(d.req, k) && !Object.hasOwn(d.opt, k)) bad("SCHEMA_UNKNOWN_KEY"); // G:schema-unknown-key
+      for (const k of Object.keys(d.req)) if (!Object.hasOwn(v, k)) bad("SCHEMA_MISSING"); // G:schema-missing
+      for (const k of keys) {
+        const sub = Object.hasOwn(d.req, k) ? d.req[k] : d.opt[k];
+        // null is accepted only where a descriptor says nullable (the three documented fields) and is then treated as absent
+        if (v[k] === null && sub.nullable === true) continue; // G:schema-null
+        out[k] = check(sub, v[k]);
+      }
+      return fz(out);
+    }
+    default: return bad("SCHEMA_INVALID");
+  }
+}
+const consentRec = (layer) => D.ob({ status: D.en(["granted", "withdrawn"]), version: D.id, scope: D.id }, { layer: D.lit(layer) });
+const scopeD = D.ob({}, { persona: D.id, tenantRef: D.id });
+const memoryD = D.ob({ layer: D.en(LAYERS), ownerRef: D.id }, { id: D.id, persona: D.id, tenantRef: D.id, sharedWithPersonas: D.ar(D.id, 64) });
+const envelope = (kind) => ({ schema: D.lit(SCHEMAS[kind]) });
+const TARGETS = Object.values(TARGET);
+const EVENT_FIELDS = {
+  USER_PROPOSED: { eventId: D.id, layer: D.en(LAYERS), scope: scopeD, explicit: D.bool, source: D.en(USER_SOURCES) },
+  USER_CONFIRMED: { eventId: D.id, affirmative: D.bool },
+  USER_DISMISSED: {}, BACKEND_SAVED: {}, BACKEND_SAVE_FAILED: {}, BACKEND_DELETE_FAILED: {},
+  DELETE_REQUESTED: { target: D.en(TARGETS), userInitiated: D.bool, layer: D.en(LAYERS), scope: scopeD, memory: memoryD },
+  BACKEND_DELETE_CONFIRMED: { target: D.en(TARGETS) },
+};
+const DESC = {
+  facts: () => D.ob({ ...envelope("facts"), authenticated: D.bool, ownerRef: D.id, accountActive: D.bool }, {
+    memoryEnabled: D.bool, persona: D.id, tenantRef: D.nul(D.id),
+    age: D.ob({ status: D.en(["adult", "minor", "unknown"]) }),
+    consent: D.ob({}, { personal: consentRec("personal"), learning: consentRec("learning"), organisation: consentRec("organisation") }),
+    consentVersion: D.ob({}, { personal: D.id, learning: D.id, organisation: D.id }),
+    orgPolicy: D.nul(D.ob({ enabled: D.bool })),
+    membership: D.nul(D.ob({ tenantRef: D.id, active: D.bool, permissions: D.ar(D.id, 64) })),
+    sharingGrants: D.ar(D.ob({ serverAuthorized: D.bool, active: D.bool, memoryRef: D.id, persona: D.id, ownerRef: D.id }), 200),
+  }),
+  request: () => D.ob({ ...envelope("request"), action: D.en(ACTIONS), layer: D.en([...LAYERS, "provider"]) }, {
+    provider: D.bool, scope: scopeD, memory: memoryD, intent: D.ob({}, { explicit: D.bool, source: D.en(USER_SOURCES), affirmative: D.bool }),
+  }),
+  event: (root) => {
+    const t = Object.hasOwn(root, "type") ? root.type : undefined;
+    if (typeof t !== "string" || !Object.hasOwn(EVENT_FIELDS, t)) bad("SCHEMA_INVALID");
+    return D.ob({ ...envelope("event"), type: D.lit(t), id: D.id }, EVENT_FIELDS[t]);
+  },
+  refs: () => D.ob({ ...envelope("refs"), items: D.ar(D.ob({ id: D.id, layer: D.en(LAYERS), ownerRef: D.id }, { persona: D.id, tenantRef: D.id }), 200) }),
+  resolved: () => D.ob({ ...envelope("resolved"), items: D.ar(D.ob({ memoryRef: D.id, text: D.text(4000) }), 200) }),
+};
+const failure = (code) => fz({ ok: false, code });
+function parseKind(kind, text) {
+  try {
+    if (typeof text !== "string") return failure("JSON_TYPE");
+    const cap = CAPS[kind];
+    if (text.length > cap.text) return failure("JSON_TOO_LARGE"); // G:scan-size
+    const r = scanJson(text, cap, kind === "resolved");
+    if (r.code !== undefined) return failure(r.code);
+    const root = r.value;
+    if (root === null || typeof root !== "object" || Array.isArray(root)) return failure("SCHEMA_INVALID");
+    if (!Object.hasOwn(root, "schema") || root.schema !== SCHEMAS[kind]) return failure("SCHEMA_VERSION"); // G:schema-version
+    return fz({ ok: true, value: brand(check(DESC[kind](root), root), kind) });
+  } catch (e) { return failure(e instanceof Bad ? e.code : "PARSE_FAILED"); }
+}
+export function parseFacts(text) { return parseKind("facts", text); }
+export function parseRequest(text) { return parseKind("request", text); }
+export function parseEvent(text) { return parseKind("event", text); }
+export function parseMemoryRefs(text) { return parseKind("refs", text); }
+export function parseResolved(text) { return parseKind("resolved", text); }

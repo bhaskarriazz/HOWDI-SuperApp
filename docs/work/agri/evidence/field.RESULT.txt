@@ -1,0 +1,109 @@
+PASS  K03: approved layout — title, sample banner, three tabs, three sample listings
+PASS  K03: every listing is tagged SAMPLE and the estimate is called a sample
+PASS  K03: choosing another listing and adding an hour updates the sample estimate (850 × 4)
+PASS  K03: Labour tab uses days; Transport tab trips, and says Move handles it
+PASS  K03: Tractor says Work will handle it
+PASS  K03: Book does not book — it says nothing was sent, and no request was made
+PASS  K03: a past time is refused with a plain note and Book is disabled
+PASS  K03: no live claims in copy
+PASS  AG00: index lists K03 as approved and nine NEW PROPOSALS
+PASS  AG01: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG01: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG01: makes no network request
+PASS  AG01: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG02: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG02: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG02: makes no network request
+PASS  AG02: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG03: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG03: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG03: makes no network request
+PASS  AG03: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG04: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG04: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG04: makes no network request
+PASS  AG04: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG05: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG05: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG05: makes no network request
+PASS  AG05: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG06: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG06: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG06: makes no network request
+PASS  AG06: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG07: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG07: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG07: makes no network request
+PASS  AG07: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG08: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG08: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG08: makes no network request
+PASS  AG08: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG09: carries the NEW PROPOSAL ribbon and says it is not approved
+PASS  AG09: no false claims (confirmed / booked / ETA / available now / guarantee / nearby verified)
+PASS  AG09: makes no network request
+PASS  AG09: contains no ambulance or medical wording (separate, blocked scope)
+PASS  AG01: Continue is disabled until a service is chosen
+PASS  AG02: empty village is refused with a plain message
+PASS  AG03: drone offers only hourly and per-job bases (no day/season)
+PASS  AG03: skipping the choice is refused
+PASS  AG03: a past start is refused
+PASS  AG04: review shows what was typed (service, village, plot, crop) and NO price
+PASS  AG04: Send request is disabled and nothing was requested
+PASS  AG05: states are honest — declined says not charged; none of them shows a price or arrival
+PASS  AG03: season explains it is no promise of supply
+PASS  AG03: season needs a last day
+PASS  AG03: last day must be after the start
+PASS  AG06: Submit for verification is disabled (no backend) and clicking sends nothing
+PASS  AG07: Request workers is disabled (no backend) and clicking sends nothing
+PASS  AG08: Request pickup is disabled (no backend) and clicking sends nothing
+PASS  AG09: Request transport is disabled (no backend) and clicking sends nothing
+PASS  AG06: documents show 'Not connected' (never Verified/On file)
+PASS  AG08: cold chain is shown unavailable and the vehicle capacities are labelled sample
+PASS  AG07: attendance preview caps at 5 days and says check-ins appear during the job
+PASS  AG09: separates machine transport from hiring
+PASS  AG00 @390: no horizontal overflow, no page error
+PASS  AG00 @768: no horizontal overflow, no page error
+PASS  AG00 @1280: no horizontal overflow, no page error
+PASS  AG00 @1440: no horizontal overflow, no page error
+PASS  K03 @390: no horizontal overflow, no page error
+PASS  K03 @768: no horizontal overflow, no page error
+PASS  K03 @1280: no horizontal overflow, no page error
+PASS  K03 @1440: no horizontal overflow, no page error
+PASS  AG01 @390: no horizontal overflow, no page error
+PASS  AG01 @768: no horizontal overflow, no page error
+PASS  AG01 @1280: no horizontal overflow, no page error
+PASS  AG01 @1440: no horizontal overflow, no page error
+PASS  AG02 @390: no horizontal overflow, no page error
+PASS  AG02 @768: no horizontal overflow, no page error
+PASS  AG02 @1280: no horizontal overflow, no page error
+PASS  AG02 @1440: no horizontal overflow, no page error
+PASS  AG03 @390: no horizontal overflow, no page error
+PASS  AG03 @768: no horizontal overflow, no page error
+PASS  AG03 @1280: no horizontal overflow, no page error
+PASS  AG03 @1440: no horizontal overflow, no page error
+PASS  AG04 @390: no horizontal overflow, no page error
+PASS  AG04 @768: no horizontal overflow, no page error
+PASS  AG04 @1280: no horizontal overflow, no page error
+PASS  AG04 @1440: no horizontal overflow, no page error
+PASS  AG05 @390: no horizontal overflow, no page error
+PASS  AG05 @768: no horizontal overflow, no page error
+PASS  AG05 @1280: no horizontal overflow, no page error
+PASS  AG05 @1440: no horizontal overflow, no page error
+PASS  AG06 @390: no horizontal overflow, no page error
+PASS  AG06 @768: no horizontal overflow, no page error
+PASS  AG06 @1280: no horizontal overflow, no page error
+PASS  AG06 @1440: no horizontal overflow, no page error
+PASS  AG07 @390: no horizontal overflow, no page error
+PASS  AG07 @768: no horizontal overflow, no page error
+PASS  AG07 @1280: no horizontal overflow, no page error
+PASS  AG07 @1440: no horizontal overflow, no page error
+PASS  AG08 @390: no horizontal overflow, no page error
+PASS  AG08 @768: no horizontal overflow, no page error
+PASS  AG08 @1280: no horizontal overflow, no page error
+PASS  AG08 @1440: no horizontal overflow, no page error
+PASS  AG09 @390: no horizontal overflow, no page error
+PASS  AG09 @768: no horizontal overflow, no page error
+PASS  AG09 @1280: no horizontal overflow, no page error
+PASS  AG09 @1440: no horizontal overflow, no page error
+field: 108 passed, 0 failed

@@ -1,0 +1,22 @@
+/* Agricultural field services — scoped to .zf (used only by ZenField.jsx). */
+.zf{display:flex;flex-direction:column;gap:14px}
+.zf-prop{display:flex;flex-direction:column;gap:2px;border:1.5px dashed var(--z-cobalt,#2c4fd8);background:var(--z-soft,#eef2ff);color:var(--z-ink,#111);border-radius:14px;padding:10px 12px;font-size:12.5px;line-height:1.35}
+.zf-prop b{font-size:12px;letter-spacing:.08em}
+.zf-sample{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid var(--z-line2,#cbd2e0);color:var(--z-muted,#5b6577);font-size:10.5px;font-weight:800;letter-spacing:.06em;vertical-align:middle}
+.zf-listing{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border-width:1px}
+.zf-listing[aria-pressed="true"]{border-color:var(--z-cobalt,#2c4fd8);border-width:2px}
+.zf-rate{text-align:right;display:grid}.zf-rate small{color:var(--z-muted,#5b6577)}
+.zf-ic{color:var(--z-muted,#5b6577);display:grid}.zf-h{display:block;color:var(--z-ink,#111);font-size:14px}
+.zf-err{color:var(--z-danger,#b3261e);font-size:12.5px;margin-top:-8px}
+.zf-steps{display:flex;gap:6px}.zf-steps i{flex:1;font-style:normal;text-align:center;font-size:11.5px;padding:6px 2px;border-radius:999px;border:1px solid var(--z-line2,#cbd2e0);color:var(--z-muted,#5b6577)}
+.zf-steps i.cur{border-color:var(--z-cobalt,#2c4fd8);color:var(--z-ink,#111);font-weight:800}.zf-steps i.done{color:var(--z-ink,#111)}
+.zf-when{align-self:flex-start}
+.zf-state{display:grid;gap:6px}.zf-state p{margin:0}.zf-state small{color:var(--z-muted,#5b6577)}
+.zf-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.zf-days span{display:grid;border:1px solid var(--z-line2,#cbd2e0);border-radius:12px;padding:8px 10px}.zf-days small{color:var(--z-muted,#5b6577)}
+.zf-two{display:grid;gap:8px}
+@media (min-width:768px){.zf{max-width:640px;margin:0 auto}}
+.zf .stepper{display:flex;align-items:center;gap:12px}.zf .stepper button{width:44px;height:44px;border-radius:14px;border:1px solid var(--z-line2);background:var(--z-card);color:var(--z-ink);display:grid;place-items:center}
+.zf .stepper b{min-width:18px;text-align:center;font-size:18px}
+.zf .k3-chip{position:relative;display:inline-flex;align-items:center;border:1px solid var(--z-line2);background:var(--z-card);color:var(--z-ink);border-radius:999px;padding:8px 14px;font-size:13.5px;font-weight:800;white-space:nowrap;cursor:pointer}
+.zf .k3-chip input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;color-scheme:light dark}
+.zf .k3-chip:focus-within{border-color:var(--z-cobalt);box-shadow:0 0 0 3px var(--z-soft)}

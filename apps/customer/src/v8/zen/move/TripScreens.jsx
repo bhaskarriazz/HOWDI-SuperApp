@@ -1,6 +1,6 @@
 // MOVE rider trip screens: M03 Assigned · M04 On trip · M05 Pay/rate · M06 Cancel / re-search
-import { useState } from "react";
-import { ZI, ZCard, ZBtn, ZLink, ZNote, ZKeyVal, ZChips, ZPill, ZPreview, ZCheck, ZAvatar, ZProgress, useZen } from "../ZenKit.jsx";
+import { useEffect, useState } from "react";
+import { ZI, ZCard, ZBtn, ZLink, ZNote, ZKeyVal, ZChips, ZPill, ZPreview, ZCheck, ZAvatar, ZProgress, ZSheet, ZField, ZArea, useZen } from "../ZenKit.jsx";
 import { Screen, RouteMap, PinBoxes, useMove, useRide, usePoll, useTick, rup, shortPlace, PREVIEW_MSG, SAFETY_MSG, payLabel } from "./moveCore.jsx";
 
 const when = (v) => new Date(v).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" });
@@ -13,6 +13,7 @@ export function M03({ go, back, replace, say, params }) {
   const { act, refresh } = useMove(); usePoll(8000);
   const r = useRide(params, "customer", (x) => ["requested", "accepted"].includes(x.state), ["requested", "accepted"], "M03", replace);
   const [agree, setAgree] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  useEffect(() => { if (r?.state === "requested" && r.quote?.mode === "instant" && r.matching === "no_eligible_driver") replace("R07", { code: r.code }); }, [r?.code, r?.state, r?.matching]); // eslint-disable-line react-hooks/exhaustive-deps — nobody to offer the ride to: the approved "No autos nearby" screen
   if (!r) return <NoRide id="M03" title="Driver on the way" go={go} back={back} text="You have no ride waiting for a driver." />;
   const consent = async () => { setBusy(true); setErr(""); const x = await act(`/${r.code}/consent`, { fields: r.consent_fields }); setBusy(false); if (!x.ok) setErr(x.error); else refresh(true); };
   const finding = r.state === "requested";
@@ -69,6 +70,7 @@ export function M05({ go, back, home, replace, say, params }) {
     <ZChips multi value={tags} onChange={(k) => setTags((t) => (t.includes(k) ? t.filter((x) => x !== k) : [...t, k]))} items={["Safe driving", "On time", `Clean ${String(r.quote?.vehicle_class || "ride").toLowerCase()}`, "Polite"]} />
     {err && <ZNote kind="err">{err}</ZNote>}
     <ZBtn disabled={busy} onClick={done}>{busy ? "Saving…" : "Done"}</ZBtn>
+    <ZLink onClick={() => go("R08", { code: r.code })}>Trip receipt</ZLink>
   </>}</Screen>;
 }
 
@@ -76,6 +78,10 @@ export function M06({ go, back, replace, home, say, params }) {
   const { act, refresh } = useMove(); usePoll(8000);
   const r = useRide(params, "customer", (x) => ["requested", "accepted", "cancelled", "expired"].includes(x.state), ["requested", "accepted", "cancelled", "expired"], "M06", replace);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [help, setHelp] = useState(false); const [kind, setKind] = useState("support"); const [why, setWhy] = useState(""); const [sent, setSent] = useState(""); const [herr, setHerr] = useState("");
+  // Opens a real support case for staff review (POST /api/v8/rides/{code}/support). No chat, call, SOS or live sharing is involved.
+  const sendHelp = async () => { if (why.trim().length < 3) { setHerr("Tell us what happened, in a few words."); return; } setBusy(true); setHerr(""); const x = await act(`/${r.code}/support`, { kind, reason: why.trim() }); setBusy(false); if (x.ok) setSent(x.json?.case || "opened"); else setHerr(x.error); };
+  useEffect(() => { if (r?.state === "expired" && r.quote?.mode === "instant") replace("R07", { code: r.code }); }, [r?.code, r?.state]); // eslint-disable-line react-hooks/exhaustive-deps — no driver took an instant request: the approved "No autos nearby" screen
   if (!r) return <NoRide id="M06" title="Ride update" go={go} back={back} text="You have no ride to update." />;
   const live = ["requested", "accepted"].includes(r.state);
   const cancel = async () => { setBusy(true); setErr(""); const x = await act(`/${r.code}/cancel`, { reason: "Cancelled by rider", confirm: true }); setBusy(false); if (!x.ok) setErr(x.error); else refresh(true); };
@@ -89,6 +95,13 @@ export function M06({ go, back, replace, home, say, params }) {
     {err && <ZNote kind="err">{err}</ZNote>}
     {live ? <><ZBtn onClick={() => { refresh(true); back(); }}>Keep searching</ZBtn><ZBtn kind="sec" disabled={busy} onClick={cancel}>{busy ? "Cancelling…" : "Cancel without fee"}</ZBtn></>
       : <><ZBtn onClick={home}>Book another ride</ZBtn><ZBtn kind="sec" onClick={home}>Done</ZBtn></>}
-    <ZNote kind="shield">You’re never charged when a ride is cancelled before pickup. Your PIN is new for every driver. <button type="button" className="zk-link" onClick={() => say("Preview — support chat isn’t connected yet")}>Get help</button></ZNote>
+    <ZNote kind="shield">You’re never charged when a ride is cancelled before pickup. Your PIN is new for every driver. <button type="button" className="zk-link" onClick={() => { setHelp(true); setSent(""); setHerr(""); }}>Get help</button></ZNote>
+    {help && <ZSheet title="Get help with this ride" sub="Staff review every report. No fee is charged automatically." onClose={() => setHelp(false)}>
+      {sent ? <><ZNote kind="info">{sent === "opened" ? "Your report was sent for staff review." : `Report ${sent} was sent for staff review.`} If you are in danger, call 112.</ZNote><ZBtn onClick={() => setHelp(false)}>Done</ZBtn></> : <>
+        <ZChips items={[["support", "Something else"], ["incident", "Safety issue"], ["fee_review", "Fare question"]]} value={kind} onChange={setKind} />
+        <ZField label="What happened?"><ZArea value={why} maxLength={280} onChange={(e) => setWhy(e.target.value)} placeholder="A few words are enough" /></ZField>
+        {herr && <ZNote kind="err">{herr}</ZNote>}
+        <ZBtn disabled={busy} onClick={sendHelp}>{busy ? "Sending…" : "Send report"}</ZBtn></>}
+    </ZSheet>}
   </>}</Screen>;
 }

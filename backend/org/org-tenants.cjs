@@ -233,6 +233,10 @@ async function addMembership(db, ctx, { userId, role }) {
 async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }) {
   if (!ctx.can('members.manage')) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.');
   return db.asTenant(ctx, async (q) => {
+    // Serialize membership changes within this tenant before checking the last-owner
+    // invariant. Locking only the target membership lets concurrent owners remove each other.
+    const tenant = (await q.query(`SELECT id FROM howdi_org.howdi_org_tenants WHERE id = $1 FOR UPDATE`, [ctx.tenantId])).rows[0];
+    if (!tenant) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
     const m = (await q.query(
       `SELECT m.id, m.status FROM howdi_org.howdi_org_memberships m
        JOIN howdi_org.howdi_org_role_bundles b ON b.id = m.bundle_id

@@ -94,6 +94,10 @@ async function decideJoin(db, ctx, input) {
 async function changeRole(db, ctx, input) {
   need(ctx, 'members.manage'); if (!isId(input.userId)) throw new OrgError(400, 'INVALID_PERSON', 'Give a person\u2019s @handle.'); if (String(input.userId) === String(ctx.userId)) throw new OrgError(422, 'SELF_CHANGE', 'You can’t change your own role here.');
   return db.asTenant(ctx, async (q) => {
+    // Share the tenant lock used by membership status changes so concurrent
+    // owner demotions cannot each pass the last-owner count check.
+    const tenant = (await q.query(`SELECT id FROM ${M}tenants WHERE id = $1 FOR UPDATE`, [ctx.tenantId])).rows[0];
+    if (!tenant) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
     const from = (await q.query(`SELECT m.id, m.status, b.code FROM ${M}memberships m JOIN ${M}role_bundles b ON b.id = m.bundle_id WHERE m.tenant_id = $1 AND m.user_id = $2 AND b.code = $3 AND m.status IN ('active','suspended') FOR UPDATE OF m`, [ctx.tenantId, String(input.userId), String(input.from || '')])).rows[0];
     if (!from) throw new OrgError(404, 'NOT_FOUND', 'That person does not hold that role here.');
     if (from.code === 'owner' && !isOwner(ctx)) throw new OrgError(403, 'NOT_ALLOWED', 'Only an owner can change an owner’s role.');

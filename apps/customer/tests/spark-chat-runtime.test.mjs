@@ -73,6 +73,36 @@ test("aborting an in-flight mocked stream rejects the request and suppresses lat
   assert.deepEqual(chunks, ["partial"]);
 });
 
+test("adapter preserves ordered stream deltas and resolves the completed turn", async () => {
+  const adapter = createSparkGatewayAdapter({
+    async sendTurn(_request, { onDelta }) {
+      onDelta("First ");
+      onDelta("second");
+      onDelta(" chunk.");
+      return { text: "First second chunk." };
+    },
+  });
+  const deltas = [];
+  const result = await adapter.sendTurn({ prompt: "Explain a rainbow" }, { onDelta: (chunk) => deltas.push(chunk) });
+  assert.deepEqual(deltas, ["First ", "second", " chunk."]);
+  assert.deepEqual(result, { text: "First second chunk." });
+});
+
+test("already-cancelled requests do not reach the injected transport", async () => {
+  let calls = 0;
+  const adapter = createSparkGatewayAdapter({ sendTurn: async () => { calls++; return "should not run"; } });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(adapter.sendTurn({ prompt: "Explain a rainbow" }, { signal: controller.signal }), { name: "AbortError" });
+  assert.equal(calls, 0);
+});
+
+test("unrecognized gateway failures stay explicit and retryable without claiming success", () => {
+  assert.deepEqual(normalizeSparkFailure(new Error("offline")), { kind: "provider_failure", retryEligible: true });
+  assert.deepEqual(normalizeSparkFailure({ status: 504 }), { kind: "provider_failure", retryEligible: true });
+  assert.deepEqual(normalizeSparkFailure({ code: "RATE_LIMIT_EXCEEDED" }), { kind: "rate_limited", retryEligible: false });
+});
+
 test("session conversation metadata does not require or include HOWDI identity fields", () => {
   const conversation = createSparkConversation("local-1", "Science question", "student_doubt");
   assert.deepEqual(Object.keys(conversation).sort(), ["id", "messages", "mode", "title", "updatedAt"].sort());

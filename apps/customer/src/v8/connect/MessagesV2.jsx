@@ -173,6 +173,8 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   }, [api]);
   const loadList = useCallback(async (retry = false) => {
     if (!user) {
+      setConvs([]);
+      setGroups([]);
       setListErr("Sign in to view your conversations.");
       setListErrorStatus(401);
       setLoaded(true);

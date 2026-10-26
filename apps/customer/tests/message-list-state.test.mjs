@@ -91,3 +91,7 @@ test("HTTP authorization failures clear cached conversation results", () => {
   assert.match(messagesSource, /if \(status === 401 \|\| status === 403\) setConvs\(\[\]\)/);
   assert.match(messagesSource, /if \(status === 401\) setGroups\(\[\]\)/);
 });
+
+test("sign-out clears cached private conversation and group rows", () => {
+  assert.match(messagesSource, /if \(!user\) \{\s*setConvs\(\[\]\);\s*setGroups\(\[\]\);/);
+});

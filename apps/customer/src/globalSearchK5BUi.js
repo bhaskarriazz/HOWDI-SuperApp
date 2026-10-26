@@ -6,7 +6,7 @@ export const GLOBAL_SEARCH_DEBOUNCE_MS=220;
 
 const FAMILY_LABELS=Object.freeze({
   people:"People",creators:"Creators",posts:"Posts",articles:"Articles",vibes:"Vibes",
-  groups:"Groups",channels:"Channels",products:"Products",workers:"Workers",courses:"Courses",teachers:"Teachers",
+  groups:"Groups",channels:"Channels",products:"Products",workers:"Workers",teachers:"Teachers",
 });
 
 export function globalSearchFamilyLabels(types){
@@ -83,8 +83,8 @@ export function createGlobalSearchRunner({fetchImpl,apiBase="",delay=GLOBAL_SEAR
   return {schedule,cancel};
 }
 
-// Full-results page: the K5B API has no cursor (has_more is always false today), but it accepts up to 20
-// results per type. The page starts at 10 per type and "Load more" re-queries at the API maximum once.
+// Full-results page: the K5B API has no cursor and currently returns has_more=false. The page offers a
+// single re-query at the 20-per-type maximum only when an endpoint explicitly reports has_more=true.
 export const GLOBAL_SEARCH_PAGE_LIMIT=10;
 export const GLOBAL_SEARCH_PAGE_MAX_LIMIT=20;
 export function nextGlobalSearchPageLimit(response){

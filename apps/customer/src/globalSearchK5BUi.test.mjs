@@ -82,7 +82,7 @@ test("runner ignores invalid queries and cancel() prevents any request",async()=
 
 test("runner reports partial failures as data and total failures via onError",async()=>{
   const t=manualTimers();
-  const partial=async url=>{const type=new URL(url,"http://x").searchParams.get("type");if(type==="channels")return {ok:false,json:async()=>({status:"error"})};return {ok:true,json:async()=>({status:"success",type,results:[{type:"group",name:"Asha Guild",member_count:3,route:"/groups/asha-guild"}]})};};
+  const partial=async url=>{const type=new URL(url,"http://x").searchParams.get("type");if(type==="channels")return {ok:false,json:async()=>({status:"error"})};return {ok:true,json:async()=>({status:"success",type,results:[{type:type==="groups"?"group":"channel",name:"Asha Guild",member_count:3,route:"/groups/asha-guild"}]})};};
   const seen=[];
   createGlobalSearchRunner({fetchImpl:partial,onResult:d=>seen.push(d),...t}).schedule({query:"asha",scope:"communities"});
   await t.flush();

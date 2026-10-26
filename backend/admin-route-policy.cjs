@@ -23,6 +23,7 @@ const RULES = [
   R(/^\/api\/shop\/v162d\/admin(\/|$)/, { kind: "money" }),   // disputes + risk queues
   // any other admin path that names a money verb is treated as money too (refunds, escrow, wallet, ledger …)
   R(/^\/api\/admin\/.*\/(refunds?|payouts?|settlements?|escrow|chargebacks?|wallet|ledger|reconcile-payments?)(\/|$)/, { kind: "money" }),
+  R(/^\/api\/admin\/v8\/rides\/cases(\/|$)/, { kind: "money" }),
   // ---- non-money families -----------------------------------------------------------------------------------------------
   R(/^\/api\/admin\/v1\/org\/tenants\/[^/]+\/audit$/, { kind: "action", action: "org.admin", readAction: "audit.read" }),
   R(/^\/api\/admin\/v1\/org(\/|$)/, { kind: "action", action: "org.admin", readAction: "verification.review" }),
@@ -32,7 +33,13 @@ const RULES = [
   R(/^\/api\/admin\/users(\/|$)/, { kind: "action", action: "users.manage", readAction: "users.read.masked" }),
   R(/^\/api\/admin\/(orders|returns|shipments|logistics|warehouses|delivery-rates)(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read" }),
   R(/^\/api\/admin\/vendors\/applications(\/|$)/, { kind: "action", action: "vendors.review", readAction: "vendors.review" }),
+  R(/^\/api\/admin\/batch-b\/shop\/products(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
+  R(/^\/api\/admin\/batch-b\/shop\/orders(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read" }),
+  R(/^\/api\/admin\/batch-b\/shop\/support(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read" }),
+  R(/^\/api\/admin\/batch-b\/work\/(applications|jobs)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
+  R(/^\/api\/shop\/v162c\/products\/[^/]+\/moderation$/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
   R(/^\/api\/admin\/(categories|subcategories|products|offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
+  R(/^\/api\/admin\/works\/applications$/, { kind: "action", action: "works.manage", readAction: "works.manage" }),
   R(/^\/api\/admin\/(works|v8\/works)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
   R(/^\/api\/admin\/v8\/rides(\/|$)/, { kind: "action", action: "rides.manage", readAction: "rides.read" }),
   R(/^\/api\/admin\/v8\/roles(\/|$)/, { kind: "action", action: "roles.review", readAction: "roles.review" }),

@@ -16,3 +16,14 @@ test('Organisation API reads and actions have distinct explicit permissions', ()
 test('financial API remains classified as money-disabled', () => {
   assert.equal(classify('POST', '/api/shop/v162d/admin/refunds').kind, 'money');
 });
+test('Batch B Shop endpoints use separate read and write grants', () => {
+  assert.equal(classify('GET', '/api/admin/batch-b/shop/products').action, 'catalog.read');
+  assert.equal(classify('POST', '/api/admin/batch-b/shop/products/42/moderation').action, 'catalog.write');
+  assert.equal(classify('GET', '/api/admin/batch-b/shop/orders').action, 'orders.read');
+  assert.equal(classify('POST', '/api/admin/batch-b/shop/orders/42/refund').kind, 'money');
+  assert.equal(classify('POST', '/api/shop/v162c/products/42/moderation').action, 'catalog.write');
+  assert.equal(classify('POST', '/api/admin/v8/rides/cases/RC-12345678').kind, 'money');
+  assert.equal(classify('GET', '/api/admin/batch-b/work/applications').action, 'works.read');
+  assert.equal(classify('GET', '/api/admin/batch-b/work/jobs').action, 'works.read');
+  assert.equal(classify('GET', '/api/admin/works/applications').action, 'works.manage');
+});

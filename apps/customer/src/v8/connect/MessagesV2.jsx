@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
 import "./messages-v2.css";
+import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText } from "./message-list-state.mjs";
 
 const Ico = {
   back: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6"/></svg>,
@@ -122,9 +123,15 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [convs, setConvs] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [listErr, setListErr] = useState("");
+  const [listErrorStatus, setListErrorStatus] = useState(0);
+  const [listRetrying, setListRetrying] = useState(false);
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [people, setPeople] = useState([]);
+  const [peopleStatus, setPeopleStatus] = useState("idle");
+  const [peopleErrorStatus, setPeopleErrorStatus] = useState(0);
+  const [peopleErrorMessage, setPeopleErrorMessage] = useState("");
+  const [peopleRetry, setPeopleRetry] = useState(0);
   const [active, setActive] = useState(null);
   const [msgs, setMsgs] = useState([]);
   const [pending, setPending] = useState([]); // optimistic sends: {key,text,state:'sending'|'failed'}
@@ -164,13 +171,31 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
       setGroups(rows);
     } catch { setGroups([]); }
   }, [api]);
-  const loadList = useCallback(async () => {
-    if (!user) return;
+  const loadList = useCallback(async (retry = false) => {
+    if (!user) {
+      setListErr("Sign in to view your conversations.");
+      setListErrorStatus(401);
+      setLoaded(true);
+      return;
+    }
+    if (retry) setListRetrying(true);
     loadGroups();
-    try { const d = await api("/api/connect/conversations"); setConvs(d.conversations || []); setListErr(""); }
-    catch (e) { setListErr(e.message); }
-    finally { setLoaded(true); }
-  }, [api, user]);
+    try {
+      const d = await api("/api/connect/conversations");
+      setConvs(d.conversations || []);
+      setListErr("");
+      setListErrorStatus(0);
+    } catch (e) {
+      const status = Number(e.status) || 0;
+      if (status === 401 || status === 403) setConvs([]);
+      if (status === 401) setGroups([]);
+      setListErr(e.message || "Chats couldn't load.");
+      setListErrorStatus(status);
+    } finally {
+      setLoaded(true);
+      if (retry) setListRetrying(false);
+    }
+  }, [api, user, loadGroups]);
 
   const loadThread = useCallback(async (c) => {
     if (!c) return;
@@ -195,16 +220,37 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   useEffect(() => { const el = threadRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, pending.length, active]);
 
 
-  // people search for the search field (A03); message hits are matched on the chat list's last message
+  // People search for MSG-A03. Each query owns its response so an older request cannot
+  // overwrite a newer result after the user keeps typing.
   useEffect(() => {
     const term = q.trim().replace(/^@/, "");
-    if (term.length < 2) { setPeople([]); return undefined; }
+    if (term.length < 2) {
+      setPeople([]);
+      setPeopleStatus("idle");
+      setPeopleErrorStatus(0);
+      setPeopleErrorMessage("");
+      return undefined;
+    }
+    let live = true;
+    setPeople([]);
+    setPeopleStatus("loading");
+    setPeopleErrorStatus(0);
+    setPeopleErrorMessage("");
     const t = setTimeout(async () => {
-      try { const d = await api(`/api/search?q=${encodeURIComponent(term)}&type=people&limit=5`); setPeople(d.results || []); }
-      catch { setPeople([]); }
+      try {
+        const d = await api(`/api/search?q=${encodeURIComponent(term)}&type=people&limit=5`);
+        if (live) { setPeople(d.results || []); setPeopleStatus("success"); }
+      } catch (e) {
+        if (live) {
+          setPeople([]);
+          setPeopleErrorStatus(Number(e.status) || 0);
+          setPeopleErrorMessage(e.message || "");
+          setPeopleStatus("error");
+        }
+      }
     }, 250);
-    return () => clearTimeout(t);
-  }, [q, api]);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, api, peopleRetry]);
 
   const [peer, setPeer] = useState(null);
   useEffect(() => { setPeer(null); const h = active?.public_username; if (!h) return undefined; let live = true;
@@ -421,6 +467,10 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
 
   // ------------------------------------------------------------------ list (MSG-A01…A04)
   const searching = term.length >= 2;
+  const peopleView = peopleSearchView({ query: q, status: peopleStatus, results: people, errorStatus: peopleErrorStatus });
+  const listView = conversationListView({ loaded, hasResults: shown.length > 0, hasError: Boolean(listErr) });
+  const searchErrorText = peopleSearchErrorText(peopleErrorStatus, peopleErrorMessage);
+  const conversationErrorText = listErrorText(listErrorStatus, listErr);
   return (
     <div className="mv2 page" ref={rootRef} style={{ top }}><div className="mv2-in">
       <div className="mv2-head">
@@ -440,13 +490,29 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
       )}
 
       {notice && <div className="mv2-note err" role="alert">{notice}</div>}
-      {listErr && <div className="mv2-note err" role="alert">{listErr}</div>}
+      {!searching && listErr && shown.length > 0 && <div className="mv2-note err" role="alert">
+        {conversationErrorText}{" "}
+        {listErrorStatus === 401
+          ? (onRequireLogin && <button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button>)
+          : listErrorStatus === 403 ? null
+            : <button type="button" className="mv2-btn sm" onClick={() => loadList(true)} disabled={listRetrying}>{listRetrying ? "Retrying…" : "Try again"}</button>}
+      </div>}
 
       {searching ? (
         <>
           <div className="mv2-card"><div className="mv2-h2">People</div>
-            {!people.length && <div className="mv2-xs" style={{ padding: "8px 2px" }}>No people match “{q.trim()}”.</div>}
-            {people.map((p) => (
+            {peopleView === "loading" && <div className="mv2-xs" role="status" aria-live="polite" style={{ padding: "8px 2px" }}>Searching people…</div>}
+            {peopleView === "sign-in-required" && <div className="mv2-state" role="alert">
+              <b>Sign in to search people.</b>
+              {onRequireLogin && <button type="button" className="mv2-btn sm pri" onClick={onRequireLogin}>Sign in</button>}
+            </div>}
+            {peopleView === "permission-denied" && <div className="mv2-xs" role="alert" style={{ padding: "8px 2px" }}>People search isn’t available for this account.</div>}
+            {peopleView === "error" && <div className="mv2-xs" role="alert" style={{ padding: "8px 2px" }}>
+              <span>{searchErrorText}</span>{" "}
+              <button type="button" className="mv2-btn sm" onClick={() => setPeopleRetry((n) => n + 1)} disabled={peopleStatus === "loading"}>Try again</button>
+            </div>}
+            {peopleView === "empty" && <div className="mv2-xs" style={{ padding: "8px 2px" }}>No people match “{q.trim()}”.</div>}
+            {peopleView === "results" && people.map((p) => (
               <button key={p.public_username} className="mv2-item" onClick={() => startWith(p.public_username)}>
                 <span className="mv2-ava">{initials(p.display_name, p.public_username)[0]}</span>
                 <div className="g"><b>{highlight(p.display_name || p.public_username, term)}</b><small>@{highlight(p.public_username, term)}{p.headline ? ` · ${p.headline}` : ""}</small></div>
@@ -463,11 +529,19 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
               </button>
             ))}
           </div>
-          {!people.length && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
+          {peopleView === "empty" && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
         </>
-      ) : !loaded ? (
-        <div className="mv2-card"><div className="mv2-xs" style={{ padding: 10 }}>Loading chats…</div></div>
-      ) : !shown.length ? (
+      ) : listView === "loading" ? (
+        <div className="mv2-card"><div className="mv2-xs" role="status" aria-live="polite" style={{ padding: 10 }}>Loading chats…</div></div>
+      ) : listView === "error" ? (
+        <div className="mv2-card"><div className="mv2-state" role="alert">
+          <span className="ic">{Ico.chat}</span><b>Chats couldn’t load</b><span>{conversationErrorText}</span>
+          {listErrorStatus === 401
+            ? (onRequireLogin && <button type="button" className="mv2-btn sm pri" onClick={onRequireLogin}>Sign in</button>)
+            : listErrorStatus === 403 ? null
+              : <button className="mv2-btn sm pri" type="button" onClick={() => loadList(true)} disabled={listRetrying}>{listRetrying ? "Retrying…" : "Try again"}</button>}
+        </div></div>
+      ) : listView === "empty" ? (
         <div className="mv2-card"><div className="mv2-state">
           {filter === "requests" ? <><span className="ic">{Ico.user}</span><b>No requests</b><span>Messages from people you do not know will wait here.</span></>
             : filter === "groups" ? <><span className="ic">{Ico.chat}</span><b>No group chats yet</b><span>Group chats you join will appear here.</span></>

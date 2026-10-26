@@ -184,40 +184,40 @@ export function step(model, event, facts) {
         return res(put(model, "proposals", id, { phase: SAVE.PROPOSED, layer: ev("layer"), scope: fz({ ...ev("scope") }), proposedBy: ev("eventId") }), true, null, { state: "pending", message: MESSAGE.NEEDS_CONFIRMATION });
       }
       case "USER_CONFIRMED": {
-        if (p === undefined || p.phase !== SAVE.PROPOSED) return res(model, false, p === undefined ? "NOT_FOUND" : "DUPLICATE_CONFIRMATION"); // G:duplicate-confirm
-        if (!nonEmpty(ev("eventId")) || ev("eventId") === p.proposedBy) return res(model, false, "NEEDS_CONFIRMATION", { state: SAFE.BLOCKED, message: MESSAGE.NEEDS_CONFIRMATION }); // G:separate-confirm
-        const dec = evaluate(facts, { action: "confirm", layer: p.layer, scope: p.scope, intent: { affirmative: ev("affirmative") === true } });
+        if (p === undefined || own(p, "phase") !== SAVE.PROPOSED) return res(model, false, p === undefined ? "NOT_FOUND" : "DUPLICATE_CONFIRMATION"); // G:duplicate-confirm
+        if (!nonEmpty(ev("eventId")) || ev("eventId") === own(p, "proposedBy")) return res(model, false, "NEEDS_CONFIRMATION", { state: SAFE.BLOCKED, message: MESSAGE.NEEDS_CONFIRMATION }); // G:separate-confirm
+        const dec = evaluate(facts, { action: "confirm", layer: own(p, "layer"), scope: own(p, "scope"), intent: { affirmative: ev("affirmative") === true } });
         if (!dec.allowed) return res(model, false, dec.code, dec.display);
         return res(put(model, "proposals", id, { ...p, phase: SAVE.CONFIRMING }), true, null, { state: "pending", message: "Saving…" }); // not "saved": only the backend can say so
       }
       case "USER_DISMISSED":
-        if (p === undefined || ![SAVE.PROPOSED, SAVE.CONFIRMING].includes(p.phase)) return res(model, false, "NOT_ALLOWED");
+        if (p === undefined || ![SAVE.PROPOSED, SAVE.CONFIRMING].includes(own(p, "phase"))) return res(model, false, "NOT_ALLOWED");
         return res(put(model, "proposals", id, { ...p, phase: SAVE.DISMISSED }), true);
       case "BACKEND_SAVED":
-        if (p === undefined || p.phase !== SAVE.CONFIRMING) return res(model, false, "NOT_ALLOWED"); // G:save-needs-confirmation
+        if (p === undefined || own(p, "phase") !== SAVE.CONFIRMING) return res(model, false, "NOT_ALLOWED"); // G:save-needs-confirmation
         return res(put(model, "proposals", id, { ...p, phase: SAVE.SAVED }), true, null, { state: "done", message: "Saved to Spark memory." });
       case "BACKEND_SAVE_FAILED":
-        if (p === undefined || p.phase !== SAVE.CONFIRMING) return res(model, false, "NOT_ALLOWED");
+        if (p === undefined || own(p, "phase") !== SAVE.CONFIRMING) return res(model, false, "NOT_ALLOWED");
         return res(put(model, "proposals", id, { ...p, phase: SAVE.FAILED }), true, null, { state: SAFE.BLOCKED, message: "We couldn't save this. Nothing was saved." });
       case "DELETE_REQUESTED": {
-        if (d !== undefined && d.phase === DEL.PENDING) return res(model, false, "DUPLICATE");
+        if (d !== undefined && own(d, "phase") === DEL.PENDING) return res(model, false, "DUPLICATE");
         const target = ev("target"); if (!Object.values(TARGET).includes(target)) return res(model, false, "BAD_EVENT");
         if (ev("userInitiated") !== true) return res(model, false, "NEEDS_USER_ACTION", { state: SAFE.BLOCKED, message: MESSAGE.NEEDS_USER_ACTION });
         // Deleting a chat is a conversation operation, not a memory operation. Memory deletes are checked against the layer rules.
         if (target !== TARGET.CONVERSATION) {
           const dec = evaluate(facts, { action: target === TARGET.ALL_MEMORY ? "clear" : "delete", layer: ev("layer"), scope: ev("scope"), memory: ev("memory") });
           if (!dec.allowed) return res(model, false, dec.code, dec.display); // G:delete-authz
-        } else if (!isObj(facts) || facts.authenticated !== true || facts.accountActive !== true || !nonEmpty(facts.ownerRef)) return res(model, false, "UNAVAILABLE", { state: SAFE.BLOCKED, message: MESSAGE.UNAVAILABLE });
+        } else if (!isObj(facts) || own(facts, "authenticated") !== true || own(facts, "accountActive") !== true || !nonEmpty(own(facts, "ownerRef"))) return res(model, false, "UNAVAILABLE", { state: SAFE.BLOCKED, message: MESSAGE.UNAVAILABLE }); // G:conversation-authn
         return res(put(model, "deletions", id, { phase: DEL.PENDING, target }), true, null, { state: "pending", message: deleteCopy(target, DEL.PENDING) });
       }
       case "BACKEND_DELETE_CONFIRMED": {
-        if (d === undefined || d.phase !== DEL.PENDING) return res(model, false, "NOT_ALLOWED"); // G:delete-needs-request
-        if (ev("target") !== d.target) return res(model, false, "TARGET_MISMATCH"); // G:target-match
-        return res(put(model, "deletions", id, { ...d, phase: DEL.DELETED }), true, null, { state: "done", message: deleteCopy(d.target, DEL.DELETED) });
+        if (d === undefined || own(d, "phase") !== DEL.PENDING) return res(model, false, "NOT_ALLOWED"); // G:delete-needs-request
+        if (ev("target") !== own(d, "target")) return res(model, false, "TARGET_MISMATCH"); // G:target-match
+        return res(put(model, "deletions", id, { ...d, phase: DEL.DELETED }), true, null, { state: "done", message: deleteCopy(own(d, "target"), DEL.DELETED) });
       }
       case "BACKEND_DELETE_FAILED":
-        if (d === undefined || d.phase !== DEL.PENDING) return res(model, false, "NOT_ALLOWED");
-        return res(put(model, "deletions", id, { ...d, phase: DEL.FAILED }), true, null, { state: SAFE.BLOCKED, message: deleteCopy(d.target, DEL.FAILED) });
+        if (d === undefined || own(d, "phase") !== DEL.PENDING) return res(model, false, "NOT_ALLOWED");
+        return res(put(model, "deletions", id, { ...d, phase: DEL.FAILED }), true, null, { state: SAFE.BLOCKED, message: deleteCopy(own(d, "target"), DEL.FAILED) });
       default: return res(model, false, "BAD_EVENT");
     }
   } catch { return res(model, false, "BAD_EVENT"); } // G:backstop-step
@@ -235,10 +235,10 @@ export function deleteCopy(target, phase) {
 export function reconcile(model, facts) {
   let m = model; const cancelled = [];
   for (const [id, p] of Object.entries(own(model, "proposals") || {})) {
-    if (p.phase !== SAVE.PROPOSED && p.phase !== SAVE.CONFIRMING) continue;
-    if (!evaluate(facts, { action: "confirm", layer: p.layer, scope: p.scope, intent: { affirmative: true } }).allowed) { m = put(m, "proposals", id, { ...p, phase: SAVE.CANCELLED }); cancelled.push(id); }
+    if (own(p, "phase") !== SAVE.PROPOSED && own(p, "phase") !== SAVE.CONFIRMING) continue;
+    if (!evaluate(facts, { action: "confirm", layer: own(p, "layer"), scope: own(p, "scope"), intent: { affirmative: true } }).allowed) { m = put(m, "proposals", id, { ...p, phase: SAVE.CANCELLED }); cancelled.push(id); }
   }
   return fz({ model: m, cancelled: fz(cancelled) });
 }
-export const isSaved = (model, id) => ownRec(model, "proposals", id)?.phase === SAVE.SAVED;
-export const isDeleted = (model, id) => ownRec(model, "deletions", id)?.phase === DEL.DELETED;
+export const isSaved = (model, id) => own(ownRec(model, "proposals", id), "phase") === SAVE.SAVED;
+export const isDeleted = (model, id) => own(ownRec(model, "deletions", id), "phase") === DEL.DELETED;

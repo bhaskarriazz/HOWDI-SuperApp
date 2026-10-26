@@ -60,8 +60,9 @@ const PROBES = {
   "separate-confirm": (m) => { const a = m.step(m.createModel(), { type: "USER_PROPOSED", id: "M1", eventId: "e1", layer: "personal", scope: { persona: "customer" }, explicit: true, source: "user_typed" }, facts()); return !m.step(a.model, { type: "USER_CONFIRMED", id: "M1", eventId: "e1", affirmative: true }, facts()).ok; },
   "save-needs-confirmation": (m) => { const a = m.step(m.createModel(), { type: "USER_PROPOSED", id: "M1", eventId: "e1", layer: "personal", scope: { persona: "customer" }, explicit: true, source: "user_typed" }, facts()); return !m.step(a.model, { type: "BACKEND_SAVED", id: "M1" }, facts()).ok; },
   "delete-authz": (m) => !m.step(m.createModel(), { type: "DELETE_REQUESTED", id: "D1", eventId: "d1", target: "memory", userInitiated: true, layer: "personal", memory: personal({ ownerRef: "USR-OTHER" }) }, facts()).ok,
-  "delete-needs-request": (m) => !m.step(m.createModel(), { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, facts()).ok,
+  "delete-needs-request": (m) => { const a = m.step(m.createModel(), { type: "DELETE_REQUESTED", id: "D1", target: "memory", userInitiated: true, layer: "personal", memory: personal() }, facts()); const done = m.step(a.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, facts()); return !m.step(m.createModel(), { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, facts()).ok && done.ok === true && !m.step(done.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "memory" }, facts()).ok; },
   "target-match": (m) => { const a = m.step(m.createModel(), { type: "DELETE_REQUESTED", id: "D1", target: "memory", userInitiated: true, layer: "personal", memory: personal() }, facts()); return !m.step(a.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "conversation" }, facts()).ok; },
+  "conversation-authn": (m) => { const g = { authenticated: true, accountActive: true, ownerRef: "USR-OWNER" }; const e = { type: "DELETE_REQUESTED", id: "D1", target: "conversation", userInitiated: true }; return m.step(m.createModel(), e, g).ok === true && !m.step(m.createModel(), e, Object.create(g)).ok && !m.step(m.createModel(), e, {}).ok && !m.step(m.createModel(), e, { authenticated: true, accountActive: true }).ok && !m.step(m.createModel(), e, { ...g, authenticated: "true" }).ok; },
 };
 // Some guards are deliberately layered (defence in depth), so removing one alone is masked by its twin or by the fail-closed catch.
 // Those are removed together with the layer that masks them; the test still proves the pair/backstop matters.
@@ -546,6 +547,39 @@ test("2D-F1 state machine ids cannot reach inherited members", () => {
   assert.equal(({}).phase, undefined);
 });
 
+// ---- Phase 2D reconciliation (Codex Main finding): inherited authorisation facts reached pending_backend for a conversation delete ----
+const CONV = { type: "DELETE_REQUESTED", id: "D1", target: "conversation", userInitiated: true };
+const GOOD_CONV = () => ({ authenticated: true, accountActive: true, ownerRef: "USR-OWNER" });
+test("2D-recon F1: conversation delete requires OWN authentication facts (inherited, polluted, missing, malformed all fail closed)", () => {
+  assert.equal(REAL.step(REAL.createModel(), CONV, GOOD_CONV()).ok, true, "control: own facts accepted");
+  assert.equal(REAL.step(REAL.createModel(), CONV, Object.create(GOOD_CONV())).error, "UNAVAILABLE");
+  for (const k of ["authenticated", "accountActive", "ownerRef"]) { const f = GOOD_CONV(); delete f[k]; assert.equal(REAL.step(REAL.createModel(), CONV, f).ok, false, `missing ${k}`); }
+  for (const bad of [null, undefined, "x", 0, [], [GOOD_CONV()], () => GOOD_CONV(), { ...GOOD_CONV(), authenticated: "true" }, { ...GOOD_CONV(), accountActive: 1 }, { ...GOOD_CONV(), ownerRef: "" }, { ...GOOD_CONV(), ownerRef: 7 }]) assert.equal(REAL.step(REAL.createModel(), CONV, bad).ok, false, String(JSON.stringify(bad)));
+  Object.assign(Object.prototype, GOOD_CONV());
+  try { assert.equal(REAL.step(REAL.createModel(), CONV, {}).ok, false, "polluted Object.prototype must not authorise"); assert.equal(REAL.step(REAL.createModel(), { ...CONV, target: "memory", layer: "personal", memory: personal(), scope: { persona: "customer" } }, {}).ok, false); }
+  finally { for (const k of Object.keys(GOOD_CONV())) delete Object.prototype[k]; }
+  assert.equal(({}).authenticated, undefined);
+});
+test("2D-recon F1: model records are read as own properties (inherited phase/target/layer cannot complete a save or delete)", () => {
+  const g = facts();
+  const delModel = { proposals: {}, deletions: { D2: Object.create({ phase: "pending_backend", target: "conversation" }) } };
+  assert.equal(REAL.step(delModel, { type: "BACKEND_DELETE_CONFIRMED", id: "D2", target: "conversation" }, g).ok, false);
+  assert.equal(REAL.step(delModel, { type: "BACKEND_DELETE_FAILED", id: "D2" }, g).ok, false);
+  assert.equal(REAL.step(delModel, { ...CONV, id: "D2" }, GOOD_CONV()).ok, true, "an inherited pending record does not count as a pending deletion");
+  const proto = { phase: "proposed", layer: "personal", scope: { persona: "customer" }, proposedBy: "e1" };
+  const propModel = { proposals: { P1: Object.create(proto) }, deletions: {} };
+  for (const ev of [{ type: "USER_CONFIRMED", id: "P1", eventId: "e2", affirmative: true }, { type: "USER_DISMISSED", id: "P1" }, { type: "BACKEND_SAVED", id: "P1" }, { type: "BACKEND_SAVE_FAILED", id: "P1" }]) assert.equal(REAL.step(propModel, ev, g).ok, false, ev.type);
+  assert.equal(REAL.isSaved({ proposals: { P1: Object.create({ phase: "saved" }) } }, "P1"), false);
+  assert.equal(REAL.isDeleted({ deletions: { D1: Object.create({ phase: "deleted" }) } }, "D1"), false);
+  assert.deepEqual([...REAL.reconcile(propModel, facts({ memoryEnabled: false })).cancelled], [], "reconcile ignores records it does not own");
+});
+test("2D-recon: frontend pending_backend is never authorisation or confirmed deletion", () => {
+  const r = REAL.step(REAL.createModel(), CONV, GOOD_CONV());
+  assert.equal(r.ok, true); assert.equal(REAL.isDeleted(r.model, "D1"), false); assert.match(r.display.message, /^Deleting/);
+  assert.equal(REAL.step(r.model, { type: "BACKEND_DELETE_CONFIRMED", id: "D1", target: "conversation" }, GOOD_CONV()).ok, true, "only an explicit backend event completes it");
+  assert.equal(REAL.step(r.model, { type: "USER_CONFIRMED", id: "D1", eventId: "e9", affirmative: true }, GOOD_CONV()).ok, false);
+});
+
 const approvedItems = () => [{ id: "MEM-A", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" }, { id: "MEM-B", layer: "personal", ownerRef: "USR-OWNER", persona: "customer" }];
 const ref = (id, text) => ({ memoryRef: id, text });
 
@@ -673,6 +707,7 @@ for (const name of Object.keys(PROBES)) {
       "own-property": 'const own = (o, k) => (o !== null && typeof o === "object" ? o[k] : undefined); // mutant: inherited values count',
       "render-contract-auth": "  {", "render-contract": "  /* removed */",
       "render-brand": "  const approved = AUTH.get(authorization) ?? new Map(Object.entries(authorization || {}));",
+      "conversation-authn": '        } else if (false) return res(model, false, "UNAVAILABLE"); // mutant',
       "render-id-bound": '    const snap = nonEmpty(id) ? { id, layer: "personal", ownerRef: "USR-OWNER", persona: "customer" } : undefined;',
     };
     const text = mutate(MASKED_BY[name] || [name], REPL);

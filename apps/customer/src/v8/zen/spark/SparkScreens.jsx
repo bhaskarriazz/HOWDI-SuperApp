@@ -2,16 +2,9 @@
 // Real: first name (ctx.user), product lookups in Ask (GET /api/search, same endpoint as Ask HOWDI/global search), "Download my data" (GET /api/v8/me/export).
 // Preview only (no Spark assistant / voice / vision / life-moments / privacy-preference APIs exist): sample plan, voice, snap, review, toggles.
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
-import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
-import { SparkFallbackCard } from "./SparkFallbackCard.jsx";
-import { classifySparkPrompt } from "./sparkFallbackState.mjs";
-
-const SAMPLE_PLAN = [
-  { id: "k", t: "Crochet keychain by Lakshmi", s: "Shop · Hanamkonda", p: 249 },
-  { id: "c", t: "Cake + decor", s: "Work · set up tomorrow, 6 pm", p: 600 },
-  { id: "m", t: "Midnight wish", s: "Connect · you approve the text", p: 0 },
-];
+import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZPage } from "../ZenKit.jsx";
+import { Scr, firstName, inr, PREVIEW_MSG } from "./common.jsx";
+import { SparkChat } from "./SparkChat.jsx";
 
 export function SP01({ go, ctx, say, back, depth }) {
   const [q, setQ] = useState(""); const name = firstName(ctx.user);
@@ -24,6 +17,11 @@ export function SP01({ go, ctx, say, back, depth }) {
         <button type="button" className="zsp-sq" aria-label="Snap a photo" onClick={() => go("SP04")}>{ZI.camera}</button>
       </form>
       <ZChips items={["Plan a birthday", "Explain this bill", "Find a plumber", "Learn a stitch"]} onChange={ask} />
+      <section className="zsp-education-entry" aria-label="Education questions">
+        <div><b>Learning with Spark</b><small>Choose a study or teaching question.</small></div>
+        <button type="button" onClick={() => go("SP02", { mode: "student_doubt" })}><span aria-hidden="true">{ZI.book}</span><b>Ask a study doubt</b></button>
+        <button type="button" onClick={() => go("SP02", { mode: "teacher_doubt" })}><span aria-hidden="true">{ZI.users}</span><b>Help a learner</b></button>
+      </section>
       <section className="zk-sec">
         <div className="zk-sec-h"><h2>Coming up</h2><span className="rowf"><ZPreview /><button className="zk-link" onClick={() => go("SP05")}>Life moments</button></span></div>
         <ZList>
@@ -38,90 +36,47 @@ export function SP01({ go, ctx, say, back, depth }) {
   );
 }
 
-function PlanCard({ go }) {
-  const [on, setOn] = useState({ k: true, c: true, m: true });
-  const total = SAMPLE_PLAN.filter((x) => on[x.id]).reduce((a, x) => a + x.p, 0);
-  return <>
-    <ZCard className="zsp-plan">
-      <div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.spark}Spark</b><ZPreview /></div>
-      <p style={{ margin: "10px 0", fontSize: 15, lineHeight: 1.4 }}>Ravi loves handmade things — here is a warm plan that fits your budget.</p>
-      <div className="zk-chips"><span className="zsp-src"><i>1</i>Ravi's shared interests</span><span className="zsp-src"><i>2</i>Local bakery listing</span></div>
-      <p className="zsp-muted" style={{ marginTop: 10 }}>Sample plan — Spark's planning isn't connected yet, so nothing here is real.</p>
-    </ZCard>
-    <ZCard className="zsp-plan">
-      <span className="zsp-kick">DO IT ON HOWDI</span>
-      {SAMPLE_PLAN.map((x) => <div className="zsp-line" key={x.id}>
-        <ZCheck checked={on[x.id]} onChange={(v) => setOn((o) => ({ ...o, [x.id]: v }))}><span className="t"><b>{x.t}</b><small>{x.s}</small></span></ZCheck>
-        <em>{x.p ? inr(x.p) : "Free"}</em></div>)}
-      <div className="zsp-line" style={{ color: "var(--z-muted)" }}><span className="t">Total · under your ₹1,000</span><em style={{ color: "var(--z-ink)", fontSize: 19 }}>{inr(total)}</em></div>
-    </ZCard>
-    <ZBtn onClick={() => go("SP05")} disabled={!Object.values(on).some(Boolean)}>Review plan</ZBtn>
-  </>;
-}
-
-function Lookup({ q, ctx }) {
-  const [st, setSt] = useState({ loading: true, error: null, items: [] }); const [n, setN] = useState(0);
-  const requestRef = useRef(null);
-  useEffect(() => {
-    const controller = new AbortController(); let live = true;
-    requestRef.current = controller;
-    setSt({ loading: true, error: null, items: [] });
-    if (q.length < 2) { setSt({ loading: false, error: null, items: [] }); return () => { live = false; controller.abort(); }; }
-    ctx.api(`/api/search?q=${encodeURIComponent(q.slice(0, 80))}&type=products&limit=4`, { signal: controller.signal })
-      .then((d) => live && setSt({ loading: false, error: null, items: Array.isArray(d?.results) ? d.results : [] }))
-      .catch((e) => {
-        if (!live) return;
-        if (e?.name === "AbortError") setSt({ loading: false, error: { kind: "cancelled" }, items: [] });
-        else setSt({ loading: false, error: { kind: e?.status === 401 ? "auth" : e?.status === 403 ? "denied" : "request", message: e?.message || "Search failed" }, items: [] });
-      });
-    return () => { live = false; controller.abort(); if (requestRef.current === controller) requestRef.current = null; };
-  }, [q, ctx, n]);
-  return <ZCard>
-    <div className="zsp-head2"><b style={{ color: "var(--z-cobalt)", display: "inline-flex", gap: 6, alignItems: "center" }}>{ZI.bag}Shop results</b></div>
-    <p style={{ margin: "10px 0 6px", fontSize: 14.5, lineHeight: 1.45 }}>Live product results from HOWDI Shop. This is not an AI-generated answer.</p>
-    {st.loading ? <><Loading label="Searching HOWDI Shop…" /><ZBtn kind="sec" full={false} onClick={() => requestRef.current?.abort()}>Cancel search</ZBtn></>
-      : st.error?.kind === "auth" ? <Empty icon="lock" title="Sign in to search" sub="Your product search needs an authenticated session."><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></Empty>
-      : st.error?.kind === "denied" ? <Empty icon="lock" title="Search unavailable" sub="This session doesn't have permission to search products." />
-      : st.error?.kind === "cancelled" ? <Empty icon="info" title="Search cancelled" sub="No search results were loaded."><ZBtn full={false} kind="sec" onClick={() => setN((x) => x + 1)}>Search again</ZBtn></Empty>
-      : st.error ? <ErrorBox message={st.error.message} onRetry={() => setN((x) => x + 1)} />
-      : !st.items.length ? <Empty icon="search" title="No products found" sub="Try a different search in HOWDI Shop." />
-      : <div className="zk-list">{st.items.map((p, i) => <ZRow key={p.id || p.route || i} icon={ZI.bag} title={p.title || "Product"} sub={p.store?.name || p.category || "Shop"} right={p.price != null ? inr(p.price) : null} chev onClick={() => ctx.openArea?.("shop")} />)}</div>}
-  </ZCard>;
-}
-
-export function SP02({ back, go, params, ctx }) {
-  const [turns, setTurns] = useState(() => (params.q ? [params.q] : [])); const [t, setT] = useState("");
-  const submitLock = useRef(false);
-  const send = (e) => { e.preventDefault(); const v = t.trim(); if (submitLock.current || v.length < 1 || v.length > 2000) return; submitLock.current = true; setTurns((x) => [...x, v]); setT(""); queueMicrotask(() => { submitLock.current = false; }); };
+export function SP02({ back, go, params, ctx, gatewayAdapter = null }) {
   return (
     <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
-      {!turns.length && <Empty icon="spark" title="Ask Spark anything" sub="Text replies are not connected in this environment. You can search live HOWDI Shop listings." />}
-      {turns.map((q, i) => <div key={`${i}-${q}`} style={{ display: "contents" }}>
-        <div className="zsp-bubble">{q}</div>
-        {classifySparkPrompt(q).kind === "product_search" ? <Lookup q={classifySparkPrompt(q).query} ctx={ctx} /> : <SparkFallbackCard prompt={q} kind="provider_unavailable" retryEligible={false} />}
-      </div>)}
-      <form className="zsp-follow" onSubmit={send}>
-        <button type="button" aria-label="Voice" onClick={() => go("SP03")}>{ZI.mic}</button>
-        <input value={t} maxLength={2000} onChange={(e) => setT(e.target.value)} placeholder="Ask a follow-up…" aria-label="Ask a follow-up" />
-        <button className="go" type="submit" aria-label="Send" disabled={!t.trim()}>{ZI.send}</button>
-      </form>
+      <SparkChat ctx={ctx} params={params} go={go} gatewayAdapter={gatewayAdapter} />
     </Scr>
   );
 }
 
 export function SP03({ back, replace, prevId }) {
-  const [te, setTe] = useState(false);
+  const [permission, setPermission] = useState("idle");
+  const [permissionMessage, setPermissionMessage] = useState("");
+  const streamRef = useRef(null);
+  useEffect(() => () => { streamRef.current?.getTracks?.().forEach((track) => track.stop()); }, []);
+  const checkMicrophone = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || (window.isSecureContext === false && location.hostname !== "localhost")) {
+      setPermission("unavailable"); setPermissionMessage("This browser or page cannot request microphone access."); return;
+    }
+    setPermission("checking"); setPermissionMessage("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      stream.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      setPermission("granted"); setPermissionMessage("Permission is available. Spark voice recognition is not connected; audio was stopped immediately and was not recorded or sent.");
+    } catch (error) {
+      const denied = ["NotAllowedError", "SecurityError"].includes(error?.name);
+      setPermission(denied ? "denied" : "unavailable");
+      setPermissionMessage(denied ? "Microphone permission was denied. Change the browser permission to try again." : "No usable microphone was available. No audio was recorded or sent.");
+    }
+  };
   return (
     <div data-testid="SP03" className="zsp">
       <ZPage bare title="Spark voice">
         <div className="zsp-voice">
-          <div className="zsp-vhead"><button className="zk-ib" aria-label="Close" onClick={back}>{ZI.x}</button>
-            <button className="zsp-lang" onClick={() => setTe((v) => !v)} aria-label="Switch language">{te ? "తెలుగు" : "English"} <span style={{ color: "var(--z-cobalt)" }}>⇄</span> {te ? "English" : "తెలుగు"}</button></div>
-          <div className="zk-chips" style={{ alignItems: "center" }}><span className="zsp-kick">SPARK VOICE</span><span className="zk-pill">Phase 2 — voice conversation</span><ZPreview /></div>
+          <div className="zsp-vhead"><button className="zk-ib" aria-label="Close" onClick={back}>{ZI.x}</button><span className="zsp-kick">SPARK VOICE</span><ZPreview /></div>
           <div className="zsp-rings" aria-hidden="true"><i /><i /><i /><i /><b>{ZI.mic}</b></div>
-          <ZPreviewBanner>Voice isn't live yet — no microphone is used and nothing is recorded. This is how it will look.</ZPreviewBanner>
-          <p className="zsp-trans">Plan something small for a birthday — maybe a cake <span>from the bakery near…</span></p>
-          <p className="zsp-muted" style={{ fontSize: 13.5 }}>Spark shows you the plan first. Nothing is ordered or sent until you confirm.</p>
+          <h2 className="zsp-voice-title">Voice conversation isn’t connected</h2>
+          <p className="zsp-muted">A microphone permission check happens only after you tap. Spark will not record or send audio from this screen.</p>
+          <ZBtn onClick={checkMicrophone} disabled={permission === "checking"}>{permission === "checking" ? "Checking permission…" : permission === "granted" ? "Check permission again" : "Check microphone permission"}</ZBtn>
+          {permissionMessage ? <p className={permission === "denied" || permission === "unavailable" ? "zsp-permission-error" : "zsp-permission-status"} role={permission === "denied" || permission === "unavailable" ? "alert" : "status"}>{permissionMessage}</p> : null}
+          <ZPreviewBanner>Speech recognition and spoken replies are unavailable. No recording is active.</ZPreviewBanner>
           <div className="zsp-vfoot"><ZBtn kind="sec" onClick={back}>End</ZBtn><ZBtn icon={ZI.edit} onClick={() => (prevId === "SP02" ? back() : replace("SP02", {}))}>Keyboard</ZBtn></div>
         </div>
       </ZPage>

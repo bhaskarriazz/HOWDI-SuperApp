@@ -25,6 +25,7 @@
 // in any payload unless that field was consented; blocks both ways hide workers and stop bookings.
 // =====================================================================================
 const crypto = require('node:crypto');
+const chatPrivacy = require('./works-chat-privacy.cjs');
 
 const PRIVATE_FIELDS = ['name', 'address', 'phone', 'notes'];
 const FIELD_LABEL = { name: 'Your name', address: 'Exact address', phone: 'Phone number', notes: 'Private notes' };
@@ -572,11 +573,12 @@ function createWorksV8(deps) {
       if (!(await chatOpen(b))) { fail(res, 403, 'CHAT_CLOSED', 'Booking chat opens once the customer confirms and shares details.'); return true; }
       if (req.method === 'GET') {
         const rows = (await pool.query(`SELECT sender_user_id, body, at FROM howdi_v8_works_messages WHERE work_order_id=$1 ORDER BY id DESC LIMIT 100`, [woid])).rows.reverse();
-        ok(res, { items: rows.map((x) => ({ mine: Number(x.sender_user_id) === vid, from: Number(x.sender_user_id) === workerU ? 'worker' : 'customer', text: x.body, at: iso(x.at) })) }); return true;
+        ok(res, { items: rows.map((x) => ({ mine: Number(x.sender_user_id) === vid, from: Number(x.sender_user_id) === workerU ? 'worker' : 'customer', text: chatPrivacy.messageForViewer(x.body), at: iso(x.at) })) }); return true;
       }
       if (req.method === 'POST') {
         if (limited(res, `v8-works-msg:${vid}`, 40, 60000)) return true;
         const body = (await getBody(req)) || {}; const t = text(body.text, 1000); if (!t) { fail(res, 400, 'VALIDATION', 'Write a message.'); return true; }
+        if (chatPrivacy.containsContactDetails(t)) { fail(res, 400, 'CONTACT_DETAILS_NOT_ALLOWED', 'Phone numbers, email addresses and external links cannot be sent in Works chat.'); return true; }
         await pool.query(`INSERT INTO howdi_v8_works_messages(work_order_id,sender_user_id,body) VALUES($1,$2,$3)`, [woid, vid, t]);
         await notify(role === 'customer' ? workerU : custU, 'WORKS_MESSAGE', `Message about your ${role === 'customer' ? 'job' : 'booking'}`, line(t, 100), role === 'customer' ? workRoute : custRoute, vid);
         ok(res, { sent: true }, 201); return true;

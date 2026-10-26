@@ -37,6 +37,9 @@ const RULES = [
   R(/^\/api\/admin\/batch-b\/shop\/orders(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read" }),
   R(/^\/api\/admin\/batch-b\/shop\/support(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read" }),
   R(/^\/api\/admin\/batch-b\/work\/(applications|jobs)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
+  // Legacy booking reads include operational contact and booking details. Keep them off
+  // shared/support/reviewer sessions; the Batch B jobs feed is the privacy-limited UI API.
+  R(/^\/api\/admin\/works\/bookings(?:\/HOWDI-WORK-\d+)?$/, { kind: "action", action: "works.manage", readAction: "works.manage", staffOnly: true }),
   R(/^\/api\/shop\/v162c\/products\/[^/]+\/moderation$/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
   R(/^\/api\/admin\/(categories|subcategories|products|offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
   R(/^\/api\/admin\/works\/applications$/, { kind: "action", action: "works.manage", readAction: "works.manage" }),
@@ -62,7 +65,7 @@ const RULES = [
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
   for (const r of RULES) if (r.re.test(p)) {
-    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, family: String(r.re) };
+    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, staffOnly: r.staffOnly === true, family: String(r.re) };
     return { kind: r.kind, read };
   }
   return { kind: "unclassified" };

@@ -27834,6 +27834,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             // Dedicated admin Works bookings feed. Commerce Orders must remain separate.
             if(req.method==="GET" && pathname==="/api/admin/works/bookings"){
+              const adminWorksPrivacy=require("./admin-works-privacy.cjs");
               const statusFilter=clean(url.searchParams.get("status")||"").toLowerCase();
               const search=clean(url.searchParams.get("q")||"");
               const values=[]; const where=[];
@@ -27845,65 +27846,25 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 values.push(`%${search.toLowerCase()}%`);
                 where.push(`(
                   LOWER(wo.work_code) LIKE $${values.length}
-                  OR LOWER(COALESCE(wo.customer_name,'')) LIKE $${values.length}
                   OR LOWER(COALESCE(wo.service_name,'')) LIKE $${values.length}
-                  OR LOWER(COALESCE(w.full_name,'')) LIKE $${values.length}
                 )`);
               }
-              const q=await pool.query(`
-                SELECT wo.id,wo.work_code,wo.title,wo.service_name,wo.city,wo.pincode,wo.budget,
-                       wo.schedule_date,wo.schedule_time,wo.status AS work_status,
-                       wo.customer_user_id,wo.customer_name,wo.customer_phone,
-                       wo.preferred_worker_id,wo.preferred_worker_name,
-                       wo.created_at,wo.updated_at,
-                       j.stage AS journey_stage,j.pin_verified,j.accepted_at,j.journey_started_at,
-                       j.arrived_at,j.work_started_at,j.completed_at,j.customer_confirmed_at,
-                       w.worker_code,w.full_name AS worker_name,w.rating AS worker_rating,
-                       cc.status AS completion_status,cc.note AS completion_note,
-                       sp.status AS payment_status,sp.amount AS payment_amount,
-                       rv.rating AS customer_rating,rv.review AS customer_review,
-                       (SELECT COUNT(*)::int FROM works_cases c WHERE c.work_order_id=wo.id AND c.status NOT IN ('resolved','closed')) AS open_case_count
-                FROM works_work_orders wo
-                LEFT JOIN works_job_journeys j ON j.work_order_id=wo.id
-                LEFT JOIN works_workers w ON w.id=COALESCE(j.worker_id,wo.preferred_worker_id)
-                LEFT JOIN works_completion_confirmations cc ON cc.work_order_id=wo.id
-                LEFT JOIN LATERAL (
-                  SELECT status,amount FROM works_payments p
-                  WHERE p.work_order_id=wo.id AND p.payment_kind='service'
-                  ORDER BY p.created_at DESC LIMIT 1
-                ) sp ON TRUE
-                LEFT JOIN works_reviews rv ON rv.work_order_id=wo.id
-                ${where.length?"WHERE "+where.join(" AND "):""}
-                ORDER BY wo.updated_at DESC,wo.id DESC
-                LIMIT 300
-              `,values);
-
-              return sendJSON(res,200,{status:"success",bookings:q.rows.map(r=>({
-                id:String(r.id),workCode:r.work_code,title:r.title||"",serviceName:r.service_name||"",
-                city:r.city||"",pincode:r.pincode||"",budget:Number(r.budget||0),
-                scheduleDate:r.schedule_date?String(r.schedule_date).slice(0,10):"",
-                scheduleTime:r.schedule_time?String(r.schedule_time).slice(0,5):"",
-                status:r.journey_stage||r.work_status||"open",
-                workStatus:r.work_status||"open",
-                customer:{id:r.customer_user_id?String(r.customer_user_id):"",name:r.customer_name||"",phone:r.customer_phone||""},
-                worker:{id:r.preferred_worker_id?String(r.preferred_worker_id):"",workerCode:r.worker_code||"",name:r.worker_name||r.preferred_worker_name||"",rating:Number(r.worker_rating||0)},
-                pinVerified:r.pin_verified===true,
-                timestamps:{acceptedAt:r.accepted_at||null,enRouteAt:r.journey_started_at||null,arrivedAt:r.arrived_at||null,workStartedAt:r.work_started_at||null,completedAt:r.completed_at||null,customerConfirmedAt:r.customer_confirmed_at||null},
-                completion:{status:r.completion_status||"",note:r.completion_note||""},
-                payment:{status:r.payment_status||"",amount:Number(r.payment_amount||0)},
-                review:r.customer_rating?{rating:Number(r.customer_rating),review:r.customer_review||""}:null,
-                openCaseCount:Number(r.open_case_count||0),
-                createdAt:r.created_at,updatedAt:r.updated_at
-              }))});
+              const q=await pool.query(adminWorksPrivacy.legacyBookingListSql(where.length?"WHERE "+where.join(" AND "):""),values);
+              return sendJSON(res,200,{status:"success",bookings:q.rows.map(adminWorksPrivacy.legacyWorksBooking)});
             }
 
             if(req.method==="GET" && /^\/api\/admin\/works\/bookings\/HOWDI-WORK-\d+\/?$/.test(pathname)){
+              const adminWorksPrivacy=require("./admin-works-privacy.cjs");
               const workCode=pathname.split("/").filter(Boolean).pop();
-              const q=await pool.query(`SELECT * FROM works_work_orders WHERE work_code=$1 LIMIT 1`,[workCode]);
+              const q=await pool.query(`SELECT id,work_code,title,service_name,city,schedule_date,schedule_time,status AS work_status,created_at,updated_at FROM works_work_orders WHERE work_code=$1 LIMIT 1`,[workCode]);
               if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Works booking not found"});
-              const lifecycle=await getWorksCustomerLifecycle(q.rows[0].id);
-              const journey=await getJourneyByWorkId(q.rows[0].id);
-              return sendJSON(res,200,{status:"success",booking:worksOrderRow(q.rows[0]),journey:journey?worksJourneyRow(journey):null,lifecycle});
+              const [lifeQ,journeyQ]=await Promise.all([
+                pool.query(adminWorksPrivacy.legacyLifecycleSql,[q.rows[0].id]),
+                pool.query(adminWorksPrivacy.legacyJourneySql,[q.rows[0].id])
+              ]);
+              const lifecycle=lifeQ.rows[0]||{};
+              const journey=journeyQ.rows[0]||null;
+              return sendJSON(res,200,{status:"success",booking:adminWorksPrivacy.legacyWorksBooking(q.rows[0]),journey:adminWorksPrivacy.legacyWorksJourney(journey),lifecycle:adminWorksPrivacy.legacyWorksLifecycle(lifecycle)});
             }
 
             // =====================================================

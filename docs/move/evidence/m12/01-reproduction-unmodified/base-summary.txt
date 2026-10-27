@@ -1,0 +1,13 @@
+base run 1: move-live: 44 passed, 1 failed | FAIL M12 shows no fabricated amount (settlement status only) "Earnings";
+base run 2: move-live: 45 passed, 0 failed | 
+base run 3: move-live: 45 passed, 0 failed | 
+base run 4: move-live: 45 passed, 0 failed | 
+base run 5: move-live: 44 passed, 1 failed | FAIL M12 shows no fabricated amount (settlement status only) "Earnings";
+base run 6: move-live: 45 passed, 0 failed | 
+base run 7: move-live: 45 passed, 0 failed | 
+base run 8: move-live: 45 passed, 0 failed | 
+base run 9: move-live: 45 passed, 0 failed | 
+base run 10: move-live: 45 passed, 0 failed | 
+base run 11: move-live: 45 passed, 0 failed | 
+base run 12: move-live: 45 passed, 0 failed | 
+DONE

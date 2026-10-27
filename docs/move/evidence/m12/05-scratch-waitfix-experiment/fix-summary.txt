@@ -1,0 +1,20 @@
+fix run 1: move-live: 44 passed, 1 failed | FAIL driver desk loads from the real backend: online, no offers "DRIVER DESK · AUTO\nHi DrvOne\nOnline\n\nAut;
+fix run 2: move-live: 45 passed, 0 failed | 
+fix run 3: move-live: 45 passed, 0 failed | 
+fix run 4: move-live: 45 passed, 0 failed | 
+fix run 5: move-live: 45 passed, 0 failed | 
+fix run 6: move-live: 44 passed, 1 failed | FAIL driver desk loads from the real backend: online, no offers "DRIVER DESK · AUTO\nHi DrvOne\nOnline\n\nAut;
+fix run 7: move-live: 45 passed, 0 failed | 
+fix run 8: move-live: 45 passed, 0 failed | 
+fix run 9: move-live: 45 passed, 0 failed | 
+fix run 10: move-live: 45 passed, 0 failed | 
+fix run 11: move-live: 45 passed, 0 failed | 
+fix run 12: move-live: 45 passed, 0 failed | 
+fix run 13: move-live: 45 passed, 0 failed | 
+fix run 14: move-live: 45 passed, 0 failed | 
+fix run 15: move-live: 45 passed, 0 failed | 
+fix run 16: move-live: 45 passed, 0 failed | 
+fix run 17: move-live: 45 passed, 0 failed | 
+fix run 18: move-live: 45 passed, 0 failed | 
+fix run 19: move-live: 45 passed, 0 failed | 
+fix run 20: move-live: 45 passed, 0 failed | 

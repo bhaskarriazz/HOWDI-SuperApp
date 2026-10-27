@@ -1,0 +1,31 @@
+PASS loading | testid present while skeleton shown (root cause of race) | aria-busy=1 body="Earnings"
+PASS loading | no fabricated amount while loading 
+FAIL loading | loading announced to AT (role=status/aria-live) | live regions in body: 0 (skeleton has aria-busy only, no name/live region)
+PASS loading | axe WCAG2 A/AA 
+PASS loading→empty | resolves to empty copy | "Earnings\n\nPreview — payouts aren’t connected. These are fares of rides you completed, not money received.\n\nLast 7 days\n0 completed rides\n₹0\n\nNo completed rides "
+PASS empty | no fabricated amount, payouts-not-connected copy present 
+PASS empty | axe WCAG2 A/AA 
+PASS all | no page errors 
+PASS error@390 | error note (role=alert) + Retry button | "Earnings\n\nRequest failed (500)\n\nRetry"
+PASS error@390 | no fabricated amount / no stale data shown 
+PASS error@390 | axe WCAG2 A/AA 
+PASS retry@390 | Retry recovers to content 
+PASS retry@390 | error note cleared after recovery 
+PASS retry@390 | axe WCAG2 A/AA after recovery 
+PASS error@1280 | error note (role=alert) + Retry button | "Earnings\n\nRequest failed (500)\n\nRetry"
+PASS error@1280 | no fabricated amount / no stale data shown 
+PASS error@1280 | axe WCAG2 A/AA 
+PASS retry@1280 | Retry recovers to content 
+PASS retry@1280 | error note cleared after recovery 
+PASS retry@1280 | axe WCAG2 A/AA after recovery 
+PASS stale(M10) | poll failure shows stale note and keeps last data 
+PASS stale(M10) | last confirmed content still visible 
+PASS stale(M10) | stale note is role=alert 
+PASS stale(M10) | axe WCAG2 A/AA 
+PASS stale(M10) | Retry clears stale note 
+PASS offline | no false error while offline (poll skipped, last data kept) 
+PASS empty@390 | axe + no horizontal overflow 
+PASS empty@768 | axe + no horizontal overflow 
+PASS empty@1280 | axe + no horizontal overflow 
+PASS empty@1440 | axe + no horizontal overflow 
+probe: 29 PASS, 1 FAIL

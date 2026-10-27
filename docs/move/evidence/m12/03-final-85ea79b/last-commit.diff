@@ -1,0 +1,15 @@
+diff --git a/apps/customer/tests/move-live.browser.mjs b/apps/customer/tests/move-live.browser.mjs
+index bd9ac36..3557ec6 100644
+--- a/apps/customer/tests/move-live.browser.mjs
++++ b/apps/customer/tests/move-live.browser.mjs
+@@ -42,8 +42,8 @@ try {
+   await seedApp(D, "approved", true); await seedApp(X, "approved", false); await seedApp(N, "submitted", false);
+   browser = await chromium.launch();
+   // Screen mounts its [data-testid] wrapper with a loading skeleton (aria-busy) inside it; wait until the skeleton is gone so reads see real content (M12-RELIABILITY-001).
+-  const ready = (page, screen) => page.waitForFunction((id) => { const el = document.querySelector(`[data-testid="${id}"]`); return !!el && !el.querySelector('[aria-busy="true"]'); }, screen, { timeout: 15000 }).catch(() => {});
+-  const open = async (u, screen, { w = 390, h = 844 } = {}) => { const c = await browser.newContext({ viewport: { width: w, height: h } }); const page = await c.newPage(); page.pe = []; page.on("pageerror", (e) => page.pe.push(String(e))); await page.goto(`${base}/?as=${u.name.replace(/ /g, "")}&token=${u.tok}#zen=${screen}`); await page.waitForSelector(`[data-testid="${screen}"]`, { timeout: 15000 }).catch(() => {}); await ready(page, screen); return page; };
++  const ready = (page, screen) => page.waitForFunction((id) => { const el = document.querySelector(`[data-testid="${id}"]`); return !!el && !el.querySelector('[aria-busy="true"]'); }, screen, { timeout: 15000 });
++  const open = async (u, screen, { w = 390, h = 844 } = {}) => { const c = await browser.newContext({ viewport: { width: w, height: h } }); const page = await c.newPage(); page.pe = []; page.on("pageerror", (e) => page.pe.push(String(e))); await page.goto(`${base}/?as=${u.name.replace(/ /g, "")}&token=${u.tok}#zen=${screen}`); await page.waitForSelector(`[data-testid="${screen}"]`, { timeout: 15000 }); await ready(page, screen); return page; };
+   const goScreen = async (p, u, scr) => { await p.goto(`${base}/?as=${u.name.replace(/ /g, "")}&token=${u.tok}#zen=${scr}`); await p.reload(); await p.waitForSelector(`[data-testid="${scr}"]`, { timeout: 15000 }); await ready(p, scr); };
+   const body = (p) => p.locator("body").innerText(); const shot = async (p, nm) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${nm}.png`), fullPage: true }); };
+   const waitText = (p, re, ms = 15000) => p.waitForFunction((s) => new RegExp(s).test(document.body.innerText), re.source, { timeout: ms }).then(() => true).catch(() => false);

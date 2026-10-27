@@ -1,0 +1,2 @@
+cd /home/claude/howdi-move/apps/customer
+for i in $(seq 1 20); do MOVE_PG_URL=postgresql://postgres@127.0.0.1:54330/postgres PLAYWRIGHT=/opt/npm-tools/node_modules/playwright/index.mjs timeout 300 node tests/move-live.browser.mjs > $1/run-$i.log 2>&1; echo "run $i: exit=$? $(grep -E 'move-live:' $1/run-$i.log) | $(grep -E '^FAIL' $1/run-$i.log | cut -c1-120 | tr '\n' ';')" >> $1/summary.txt; done; echo DONE >> $1/summary.txt

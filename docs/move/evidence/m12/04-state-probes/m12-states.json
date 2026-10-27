@@ -1,0 +1,182 @@
+[
+ {
+  "state": "loading",
+  "check": "testid present while skeleton shown (root cause of race)",
+  "ok": true,
+  "detail": "aria-busy=1 body=\"Earnings\""
+ },
+ {
+  "state": "loading",
+  "check": "no fabricated amount while loading",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "loading",
+  "check": "loading announced to AT (role=status/aria-live)",
+  "ok": false,
+  "detail": "live regions in body: 0 (skeleton has aria-busy only, no name/live region)"
+ },
+ {
+  "state": "loading",
+  "check": "axe WCAG2 A/AA",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "loading→empty",
+  "check": "resolves to empty copy",
+  "ok": true,
+  "detail": "\"Earnings\\n\\nPreview — payouts aren’t connected. These are fares of rides you completed, not money received.\\n\\nLast 7 days\\n0 completed rides\\n₹0\\n\\nNo completed rides \""
+ },
+ {
+  "state": "empty",
+  "check": "no fabricated amount, payouts-not-connected copy present",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "empty",
+  "check": "axe WCAG2 A/AA",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "all",
+  "check": "no page errors",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "error@390",
+  "check": "error note (role=alert) + Retry button",
+  "ok": true,
+  "detail": "\"Earnings\\n\\nRequest failed (500)\\n\\nRetry\""
+ },
+ {
+  "state": "error@390",
+  "check": "no fabricated amount / no stale data shown",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "error@390",
+  "check": "axe WCAG2 A/AA",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "retry@390",
+  "check": "Retry recovers to content",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "retry@390",
+  "check": "error note cleared after recovery",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "retry@390",
+  "check": "axe WCAG2 A/AA after recovery",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "error@1280",
+  "check": "error note (role=alert) + Retry button",
+  "ok": true,
+  "detail": "\"Earnings\\n\\nRequest failed (500)\\n\\nRetry\""
+ },
+ {
+  "state": "error@1280",
+  "check": "no fabricated amount / no stale data shown",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "error@1280",
+  "check": "axe WCAG2 A/AA",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "retry@1280",
+  "check": "Retry recovers to content",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "retry@1280",
+  "check": "error note cleared after recovery",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "retry@1280",
+  "check": "axe WCAG2 A/AA after recovery",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "stale(M10)",
+  "check": "poll failure shows stale note and keeps last data",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "stale(M10)",
+  "check": "last confirmed content still visible",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "stale(M10)",
+  "check": "stale note is role=alert",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "stale(M10)",
+  "check": "axe WCAG2 A/AA",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "stale(M10)",
+  "check": "Retry clears stale note",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "offline",
+  "check": "no false error while offline (poll skipped, last data kept)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "empty@390",
+  "check": "axe + no horizontal overflow",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "empty@768",
+  "check": "axe + no horizontal overflow",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "empty@1280",
+  "check": "axe + no horizontal overflow",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "state": "empty@1440",
+  "check": "axe + no horizontal overflow",
+  "ok": true,
+  "detail": ""
+ }
+]

@@ -1,0 +1,2 @@
+FAIL driver desk loads from the real backend: online, no offers "DRIVER DESK · AUTO\nHi DrvOne\nOnline\n\nAuto · Bengaluru preview. The server checks eligibility again for every offer and pickup.\n\nDriver rides\n0\nEarned today\n—\nSettlement status only\nNo active offers\n\nY"
+move-live: 44 passed, 1 failed

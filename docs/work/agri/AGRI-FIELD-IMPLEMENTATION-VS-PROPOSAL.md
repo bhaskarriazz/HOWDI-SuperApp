@@ -44,3 +44,8 @@ Machine/implement registry and owner verification; field-service catalogue with 
 2. Register `ZenField` in the shell only after the founder approves AG01–AG09 visuals and backend contracts exist.
 3. Move-owned proposals AG08/AG09 should be re-homed into the Move module when approved.
 4. Founder decisions still open: FD-A3…A12, FD-B*, FD-X1 (see the scope spec).
+
+## Update 27 Oct — accessibility, index, contracts
+- Axe-core (WCAG 2 A/AA) scans: field screens K03 + AG00–AG09 at 390 and 1280: **0 violations** (`tests/field-a11y.browser.mjs`, 22 scans). Work customer screens W01–W04 (booking flow and four W04 states) at 390 and 1280: **0 violations** (`tests/work-a11y.browser.mjs`, 16 scans). Author-run.
+- Screenshot index: `SCREENSHOT-INDEX.md`. Contract mismatches and proposed endpoint requirements: `CONTRACT-MISMATCHES-AND-REQUIREMENTS.md`.
+- No product code changed in this update.

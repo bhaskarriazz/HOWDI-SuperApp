@@ -12,6 +12,7 @@
 // Only public codes (CRS/LSN/RAP) and @handles leave the server. The session decides who is acting.
 // =====================================================================================
 const crypto = require('node:crypto');
+const { createTeach } = require('./learn-teach-v8.cjs');
 const CATEGORIES = ['Crochet & Handmade', 'Tailoring & Textiles', 'Cooking', 'Digital skills', 'Business & Selling', 'Languages', 'Wellness'];
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
 const ROLE_FORMS = {
@@ -40,12 +41,13 @@ function createLearnV8(deps) {
     await pool.query(`CREATE INDEX IF NOT EXISTS howdi_v8_role_apps_user ON howdi_v8_role_apps(user_id, role, id DESC)`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_role_app_events(id BIGSERIAL PRIMARY KEY, app_id BIGINT NOT NULL, actor VARCHAR(10) NOT NULL, admin_username VARCHAR(80), action VARCHAR(20) NOT NULL, reason VARCHAR(600), at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_learn_payments(user_id BIGINT NOT NULL, course_id UUID NOT NULL, amount NUMERIC(12,2) NOT NULL, txn VARCHAR(32), idem_key VARCHAR(64), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(user_id, course_id))`);
+    if (teach) await teach.ensureSchema();
   }
 
   // ---------------------------------------------------------------- codes (UUID keys → string resolve)
   const code = async (type, key) => (await issue(type, [String(key)])).get(String(key));
   const codes = async (type, keys) => issue(type, keys.map(String));
-  const PREFIX = { LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP' };
+  const PREFIX = { LCRS: 'CRS', LLSN: 'LSN', RAPP: 'RAP', LWRK: 'WRK' };
   async function key(c, type) {
     if (!new RegExp(`^${PREFIX[type]}-[0-9A-F]{12}$`).test(String(c || ''))) return null;
     const r = (await pool.query(`SELECT entity_key FROM howdi_v8_refs2 WHERE public_code=$1 AND entity_type=$2`, [c, type])).rows[0]; return r ? String(r.entity_key) : null;
@@ -67,6 +69,8 @@ function createLearnV8(deps) {
     const c = (await pool.query(`SELECT certificate_code, issued_at, status FROM user_learning_certificates WHERE user_id=$1 AND course_id=$2`, [uid, courseId])).rows[0];
     return c ? { code: c.certificate_code, issued_at: iso(c.issued_at), status: String(c.status || 'ACTIVE').toLowerCase(), verify_route: `/learn/certificates/${c.certificate_code}` } : null;
   }
+  const enrolledIn = async (uid, courseId) => Boolean((await pool.query(`SELECT 1 FROM learning_course_entitlements WHERE user_id=$1 AND course_id=$2 AND entitlement_status='ACTIVE'`, [uid, courseId])).rows[0]);
+  const teach = createTeach({ pool, getBody, notify, ok, fail, line, text, iso, key, code, isTeacher, lessonsOf, enrolled: enrolledIn, authorCols, authorJoins, authorDto });
   async function teacherDto(uid) {
     if (!uid) return null;
     const r = (await pool.query(`SELECT ${authorCols('bu.id', 't_')} FROM users bu ${authorJoins('bu.id', 't_')} WHERE bu.id=$1`, [uid])).rows[0];
@@ -192,6 +196,7 @@ function createLearnV8(deps) {
       const items = await Promise.all(rows.map(async (c) => ({ ...(await courseCard(c, uid)), certificate: await certOf(uid, c.id) })));
       ok(res, { active: items.filter((x) => !x.certificate), completed: items.filter((x) => x.certificate), teacher: await isTeacher(uid) }); return true;
     }
+    if (await teach.handle(req, res, p, uid)) return true;
     // ------------------------------------------------ teacher workspace
     if (p.startsWith('/api/v8/learn/teach')) {
       if (!(await isTeacher(uid))) { fail(res, 403, 'TEACHER_ROLE_REQUIRED', 'Apply as a Teacher first. HOWDI approves each teacher.'); return true; }

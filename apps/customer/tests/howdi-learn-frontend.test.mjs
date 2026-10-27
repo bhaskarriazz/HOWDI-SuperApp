@@ -307,23 +307,77 @@ test("submitRoleApplication 400 INCOMPLETE: missing fields not swallowed", async
 });
 
 // ---------------------------------------------------------------------------
-// 9. UNIMPLEMENTED STUBS — honest ENDPOINT_NOT_IMPLEMENTED, not empty data
+// 9. BATCH G3 — LEARNER WORK & REVIEW CONTRACTS (L05 / TCHWK1)
 // ---------------------------------------------------------------------------
-test("getCourseWork: returns ENDPOINT_NOT_IMPLEMENTED (backend-pending stub)", async () => {
-  const { mockApi } = makeHarness();
+test("getCourseWork: calls live route and returns tasks with submission status", async () => {
+  const { mockApi } = makeHarness({
+    "GET /api/v8/learn/courses/CRS-A1B2C3D4E5F6/work": {
+      ok: true,
+      status: 200,
+      json: { tasks: [{ lesson: { public_key: "LSN-001" }, lesson_done: true, submission: null }] },
+    },
+  });
   const client = createLearnClient(mockApi);
   const res = await client.getCourseWork("CRS-A1B2C3D4E5F6");
-  assert.ok(!res.ok);
-  assert.ok(isNotImplemented(res));
-  assert.equal(res.data, undefined, "Must not return empty { tasks:[], work:[] }");
+  assert.ok(res.ok);
+  assert.equal(res.data.tasks.length, 1);
+  assert.equal(res.data.tasks[0].lesson.public_key, "LSN-001");
 });
 
-test("getTeacherDoubts: returns ENDPOINT_NOT_IMPLEMENTED", async () => {
-  const { mockApi } = makeHarness();
+test("submitWork (L05): sends lesson evidence payload to live route", async () => {
+  let submittedPayload = null;
+  const mockApi = async (method, path, body) => {
+    if (method === "POST" && path === "/api/v8/learn/courses/CRS-A1B2C3D4E5F6/work") {
+      submittedPayload = body;
+      return { ok: true, status: 201, json: { submission: { status: "SUBMITTED", lesson: body.lesson } } };
+    }
+    return { ok: false, status: 404, json: {} };
+  };
   const client = createLearnClient(mockApi);
-  const res = await client.getTeacherDoubts();
-  assert.ok(!res.ok);
-  assert.ok(isNotImplemented(res));
+  const res = await client.submitWork("CRS-A1B2C3D4E5F6", {
+    lesson: "LSN-001122334455",
+    note: "Completed crochet sample",
+    file: { name: "sample.png", dataUrl: "data:image/png;base64,AAAA" },
+  });
+  assert.ok(res.ok);
+  assert.equal(submittedPayload.lesson, "LSN-001122334455");
+  assert.equal(res.data.submission.status, "SUBMITTED");
+});
+
+test("getTeacherLearnerWork (TCHWK1): calls live teacher work queue", async () => {
+  const { mockApi } = makeHarness({
+    "GET /api/v8/learn/teach/courses/CRS-A1B2C3D4E5F6/work": {
+      ok: true,
+      status: 200,
+      json: { work: [{ ref: "WRK-A1B2C3D4E5F6", status: "SUBMITTED", has_file: true }] },
+    },
+  });
+  const client = createLearnClient(mockApi);
+  const res = await client.getTeacherLearnerWork("CRS-A1B2C3D4E5F6");
+  assert.ok(res.ok);
+  assert.equal(res.data.work[0].ref, "WRK-A1B2C3D4E5F6");
+  assert.equal(res.data.work[0].status, "SUBMITTED");
+});
+
+test("reviewLearnerWork (TCHWK1): sends decision and score to review route", async () => {
+  let reviewPayload = null;
+  const mockApi = async (method, path, body) => {
+    if (method === "POST" && path === "/api/v8/learn/teach/work/review") {
+      reviewPayload = body;
+      return { ok: true, status: 200, json: { reviewed: true, status: body.decision } };
+    }
+    return { ok: false, status: 404, json: {} };
+  };
+  const client = createLearnClient(mockApi);
+  const res = await client.reviewLearnerWork({
+    ref: "WRK-A1B2C3D4E5F6",
+    decision: "APPROVED",
+    score: 95,
+    feedback: "Excellent tension and neat edges.",
+  });
+  assert.ok(res.ok);
+  assert.equal(reviewPayload.decision, "APPROVED");
+  assert.equal(reviewPayload.score, 95);
 });
 
 // ---------------------------------------------------------------------------

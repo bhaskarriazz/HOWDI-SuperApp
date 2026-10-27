@@ -68,9 +68,11 @@ K.run(LABEL, async () => {
   const cert = c2.json && c2.json.certificate;
   check('complete lesson 2 → 100% + certificate', c2.status === 200 && c2.json.completed === true && cert && /^HOWDI-[0-9A-F]{10}$/.test(cert.code || ''), c2.text.slice(0, 300));
   if (cert) {
-    const verify = await call('GET', `/api/v8/learn/certificates/${cert.code}`);
-    // Upstream contract: the public certificate shows the learner's public profile (@handle + display name), never contact data.
-    check('public certificate check: valid, @handle shown, no email/phone', verify.status === 200 && verify.json.certificate.status === 'valid' && /lina_learns/.test(verify.text)
+    // Public verification is OFF (founder decision 2026-10-22): signed out → 401 and nothing about the learner; the signed-in owner still sees it.
+    const anon = await call('GET', `/api/v8/learn/certificates/${cert.code}`);
+    check('certificate detail signed out → 401, no learner data', anon.status === 401 && !/lina_learns/.test(anon.text), anon.text.slice(0, 200));
+    const verify = await call('GET', `/api/v8/learn/certificates/${cert.code}`, { token: lina.token });
+    check('owner sees their certificate: valid, @handle shown, no email/phone', verify.status === 200 && verify.json.certificate.status === 'valid' && /lina_learns/.test(verify.text)
       && !verify.text.includes(lina.email) && !verify.text.includes(lina.phone), verify.text.slice(0, 200));
   }
   const me = await call('GET', '/api/v8/learn/me', { token: lina.token });

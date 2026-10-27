@@ -135,23 +135,32 @@ test("error-handling: network error returns NETWORK_ERROR not empty data", async
 });
 
 // ---------------------------------------------------------------------------
-// 5. Stubs — honest not-implemented, not empty data
+// 5. Batch G3 — Learner Work & Teacher Review API Contracts (L05 / TCHWK1)
 // ---------------------------------------------------------------------------
-test("getCourseWork stub: ENDPOINT_NOT_IMPLEMENTED, not { tasks:[], work:[] }", async () => {
+test("getCourseWork: calls canonical /api/v8/learn/courses/{CRS}/work and preserves errors", async () => {
   const { createLearnClient: clc } = await import("../src/v8/learn/learnApi.js");
-  const client = clc(async () => ({ ok: false, status: 404, json: {} }));
+  let calledUrl = "";
+  const client = clc(async (method, path) => {
+    calledUrl = `${method} ${path}`;
+    return { ok: true, status: 200, json: { tasks: [{ lesson: { public_key: "LSN-001" }, lesson_done: true, submission: null }] } };
+  });
   const res = await client.getCourseWork("CRS-A1B2C3D4E5F6");
-  assert.ok(!res.ok);
-  assert.ok(isNotImplemented(res));
-  assert.equal(res.data, undefined);
+  assert.equal(calledUrl, "GET /api/v8/learn/courses/CRS-A1B2C3D4E5F6/work");
+  assert.ok(res.ok);
+  assert.equal(res.data.tasks.length, 1);
 });
 
-test("getTeacherLearnerWork stub: ENDPOINT_NOT_IMPLEMENTED", async () => {
+test("getTeacherLearnerWork: calls canonical /api/v8/learn/teach/courses/{CRS}/work", async () => {
   const { createLearnClient: clc } = await import("../src/v8/learn/learnApi.js");
-  const client = clc(async () => ({ ok: false, status: 404, json: {} }));
+  let calledUrl = "";
+  const client = clc(async (method, path) => {
+    calledUrl = `${method} ${path}`;
+    return { ok: true, status: 200, json: { work: [{ ref: "WRK-A1B2C3D4E5F6", has_file: true }] } };
+  });
   const res = await client.getTeacherLearnerWork("CRS-A1B2C3D4E5F6");
-  assert.ok(!res.ok);
-  assert.ok(isNotImplemented(res));
+  assert.equal(calledUrl, "GET /api/v8/learn/teach/courses/CRS-A1B2C3D4E5F6/work");
+  assert.ok(res.ok);
+  assert.equal(res.data.work[0].ref, "WRK-A1B2C3D4E5F6");
 });
 
 // ---------------------------------------------------------------------------

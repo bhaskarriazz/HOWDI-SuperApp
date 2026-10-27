@@ -152,17 +152,21 @@ export function createLearnClient(api) {
     },
 
     // ==============================================================
-    // LEARNER WORK — NOT in the current backend; stubs.
+    // LEARNER WORK — L05 Practice Evidence (backend/learn-teach-v8.cjs)
     // ==============================================================
 
-    /** Stub — /api/v8/learn/courses/{CRS}/work is backend-pending. */
-    async getCourseWork(_courseCode) {
-      return NOT_IMPL;
+    /** GET /api/v8/learn/courses/{CRS}/work — list practice tasks and submission state. */
+    async getCourseWork(courseCode) {
+      const r = await c("GET", `/api/v8/learn/courses/${courseCode}/work`);
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    /** Stub — /api/v8/learn/courses/{CRS}/work POST is backend-pending. */
-    async submitWork(_courseCode, _body) {
-      return NOT_IMPL;
+    /** POST /api/v8/learn/courses/{CRS}/work — submit practice task evidence (L05). */
+    async submitWork(courseCode, body) {
+      const r = await c("POST", `/api/v8/learn/courses/${courseCode}/work`, body);
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
     // ==============================================================
@@ -204,24 +208,33 @@ export function createLearnClient(api) {
       return { ok: true, data: r.json };
     },
 
-    // Stub — teacher learner work review endpoint not in current backend
-    async getTeacherLearnerWork(_courseCode) {
-      return NOT_IMPL;
+    /** GET /api/v8/learn/teach/courses/{CRS}/work — teacher work queue (TCHWK1). */
+    async getTeacherLearnerWork(courseCode) {
+      const r = await c("GET", `/api/v8/learn/teach/courses/${courseCode}/work`);
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    // Stub — work review POST not in current backend
-    async reviewLearnerWork(_body) {
-      return NOT_IMPL;
+    /** POST /api/v8/learn/teach/work/review — score and decide learner work. */
+    async reviewLearnerWork(body) {
+      const r = await c("POST", "/api/v8/learn/teach/work/review", body);
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    // Stub — doubts inbox not in current backend
-    async getTeacherDoubts(_status) {
-      return NOT_IMPL;
+    /** GET /api/v8/learn/teach/doubts?status= — doubts inbox. */
+    async getTeacherDoubts(status) {
+      const q = status ? `?status=${encodeURIComponent(status)}` : "";
+      const r = await c("GET", `/api/v8/learn/teach/doubts${q}`);
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    // Stub — doubt reply not in current backend
-    async replyTeacherDoubt(_code, _text) {
-      return NOT_IMPL;
+    /** POST /api/v8/learn/teach/doubts/{code}/reply — answer learner doubt. */
+    async replyTeacherDoubt(doubtCode, text) {
+      const r = await c("POST", `/api/v8/learn/teach/doubts/${doubtCode}/reply`, { reply: text });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
     // ==============================================================

@@ -73,6 +73,12 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   }
   const audit = (req, actor, action, target, meta = {}) => pool.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
     [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]).catch(() => {});
+  // Grant changes are privileged writes: their audit insert must share the grant transaction and
+  // propagate failures so the caller rolls back. Keep the legacy best-effort helper above for
+  // unrelated flows in this scoped correction.
+  const auditGrantChange = (client, req, actor, action, target, meta = {}) => client.query(
+    `INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+    [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]);
 
   async function mintSession(req, staff) {
     const raw = newAdminSessionToken(); const hours = Math.max(1, Math.min(8, Number(env.ADMIN_SESSION_HOURS || 8)));
@@ -205,7 +211,23 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
           const g = (await pool.query(`SELECT * FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL`, [Number(gm[2]), t.id])).rows[0]; if (!g) return deny(res, 404, "Not found.", "NOT_FOUND");
           if (!(await need(req, res, session, "staff.grant", g.organization_id, { target: t.id }))) return;
           if (g.organization_id == null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }))) return;
-          await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1`, [g.id, session.staff_id || null]); await audit(req, session, "GRANT_REVOKED", t.id, { action: g.action, organization_id: g.organization_id }); return sendJSON(res, 200, { status: "success" });
+          const client = await pool.connect();
+          try {
+            await client.query("BEGIN");
+            const current = (await client.query(`SELECT id,action,organization_id FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL FOR UPDATE`, [Number(gm[2]), t.id])).rows[0];
+            if (!current) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
+            const recipient = (await client.query(`SELECT status,organization_id FROM howdi_staff WHERE id=$1 FOR UPDATE`, [t.id])).rows[0];
+            if (!recipient || (recipient.status !== "active" && recipient.status !== "invited")) {
+              await client.query("ROLLBACK");
+              return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
+            }
+            const revoked = await client.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING id`, [current.id, session.staff_id || null]);
+            if (!revoked.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
+            await auditGrantChange(client, req, session, "GRANT_REVOKED", t.id, { action: current.action, organization_id: current.organization_id });
+            await client.query("COMMIT");
+            return sendJSON(res, 200, { status: "success" });
+          } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+          finally { client.release(); }
         }
         const b = await getBody(req); const action = clean(b.action, 80), org = num(b.organization_id); const def = CATALOG[action];
         if (!def) return sendJSON(res, 400, { status: "error", code: "UNKNOWN_ACTION", message: "Unknown action." });
@@ -216,8 +238,24 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         if (!(await need(req, res, session, action, org, { target: t.id }))) return;               // you cannot hand out what you do not hold, in that scope
         if (org === null && !TEMPLATES[t.role].global) return sendJSON(res, 409, { status: "error", code: "GLOBAL_NOT_FOR_ROLE", message: "This role is organisation-scoped; global permissions are not allowed." });
         if (org !== null && t.organization_id != null && Number(t.organization_id) !== org) return sendJSON(res, 409, { status: "error", code: "ORG_MISMATCH", message: "This person belongs to a different organisation." });
-        const ins = await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [t.id, action, org, session.staff_id || null, session.auth_method !== "staff"]);
-        await audit(req, session, "GRANT_ADDED", t.id, { action, organization_id: org }); return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const recipient = (await client.query(`SELECT status,organization_id FROM howdi_staff WHERE id=$1 FOR UPDATE`, [t.id])).rows[0];
+          if (!recipient || (recipient.status !== "active" && recipient.status !== "invited")) {
+            await client.query("ROLLBACK");
+            return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
+          }
+          if (org !== null && recipient.organization_id != null && Number(recipient.organization_id) !== org) {
+            await client.query("ROLLBACK");
+            return sendJSON(res, 409, { status: "error", code: "ORG_MISMATCH", message: "This person belongs to a different organisation." });
+          }
+          const ins = await client.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [t.id, action, org, session.staff_id || null, session.auth_method !== "staff"]);
+          if (ins.rowCount) await auditGrantChange(client, req, session, "GRANT_ADDED", t.id, { action, organization_id: org });
+          await client.query("COMMIT");
+          return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
+        } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+        finally { client.release(); }
       }
     }
     // ---- manager-assisted MFA reset (identity verified out of band by the manager; audited; sessions revoked; re-enrolment forced)

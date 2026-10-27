@@ -74,6 +74,37 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST','/api/admin/staff',{tok:S2,body:{email:'sa@example.test',display_name:'Super A',role:'super_admin'}});const SA=r.json.staff;const saInv=r.json.activation_token;
     const enrol=async(email,inv)=>{await api('POST','/api/admin/staff/activate',{body:{token:inv,password:PW}});let l=await api('POST','/api/admin/staff/login',{body:{email,password:PW}});const e=await api('POST','/api/admin/staff/mfa/enroll',{body:{pending_token:l.json.pending_token}});const c=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:l.json.pending_token,code:codeNow(e.json.secret_base32)}});return {tok:c.json.token,sec:e.json.secret_base32,status:c.status};};
     const supS=await enrol('sup@example.test',supInv),saS=await enrol('sa@example.test',saInv);t('support and super_admin enrolled with MFA',supS.status===200&&saS.status===200);
+    const grant=(target,action,organization_id)=>api('POST',`/api/admin/staff/${target}/grants`,{tok:S2,body:{action,organization_id}});
+    const grantAuditCount=async(action,target)=>Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action=$1 AND target_staff_id=$2`,[action,target])).rows[0].n);
+    const grantRow=(target,action,org)=>pool.query(`SELECT id,revoked_at FROM howdi_staff_grants WHERE staff_id=$1 AND action=$2 AND organization_id=$3`,[target,action,org]);
+    // Successful grant + concurrent duplicate: one mutation and one corresponding audit event.
+    const raceAdd=await Promise.all([grant(SUP.id,'safety.manage',11),grant(SUP.id,'safety.manage',11)]);
+    t('concurrent duplicate grant requests are idempotent',raceAdd.every(x=>x.status===200||x.status===201)&&raceAdd.filter(x=>x.status===201).length===1&&raceAdd.filter(x=>x.status===200).length===1,raceAdd.map(x=>x.status));
+    const addedGrant=(await grantRow(SUP.id,'safety.manage',11)).rows[0];
+    t('one grant and one audit record after concurrent add',Boolean(addedGrant)&&await grantAuditCount('GRANT_ADDED',SUP.id)===1,{grant:addedGrant,audits:await grantAuditCount('GRANT_ADDED',SUP.id)});
+    // A verified staff member with only org-11 grants cannot grant into org 8.
+    const supId=Number((await pool.query(`SELECT id FROM howdi_staff WHERE staff_code=$1`,[SUP.staff_code])).rows[0].id);
+    await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,'staff.grant',11),($1,'safety.manage',11) ON CONFLICT DO NOTHING`,[supId]);
+    const cross=await api('POST',`/api/admin/staff/${SA.id}/grants`,{tok:supS.tok,body:{action:'safety.manage',organization_id:8}});
+    t('org-scoped grant cannot cross into another organisation',cross.status===403,cross);
+    const self=await grant(F.id,'staff.read',null);t('self-grant remains denied',self.status===409&&self.json.code==='SELF_ACTION',self);
+    // Audit failure during grant addition must roll back the grant and use a generic response.
+    await pool.query(`CREATE OR REPLACE FUNCTION adm_test_reject_grant_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action IN ('GRANT_ADDED','GRANT_REVOKED') THEN RAISE EXCEPTION 'forced audit failure'; END IF; RETURN NEW; END $$`);
+    await pool.query(`CREATE TRIGGER adm_test_reject_grant_audit_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION adm_test_reject_grant_audit()`);
+    const failedAdd=await grant(SUP.id,'content.moderate',11);
+    const failedAddRow=await grantRow(SUP.id,'content.moderate',11);
+    t('audit insert failure rolls back grant addition with generic error',failedAdd.status===500&&!/forced audit failure|postgres|sql/i.test(failedAdd.text)&&failedAddRow.rowCount===0,{status:failedAdd.status,text:failedAdd.text,rowCount:failedAddRow.rowCount});
+    await pool.query(`DROP TRIGGER adm_test_reject_grant_audit_trg ON howdi_staff_audit`);
+    const contentGrant=await grant(SUP.id,'content.moderate',11);t('grant can be added after audit failure trigger is removed',contentGrant.status===201,contentGrant);
+    const contentRow=(await grantRow(SUP.id,'content.moderate',11)).rows[0];
+    await pool.query(`CREATE TRIGGER adm_test_reject_grant_audit_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION adm_test_reject_grant_audit()`);
+    const failedRevoke=await api('POST',`/api/admin/staff/${SUP.id}/grants/${contentRow.id}/revoke`,{tok:S2});
+    const unchangedGrant=(await grantRow(SUP.id,'content.moderate',11)).rows[0];
+    t('audit insert failure rolls back grant revocation with generic error',failedRevoke.status===500&&!/forced audit failure|postgres|sql/i.test(failedRevoke.text)&&unchangedGrant&&unchangedGrant.revoked_at===null,{status:failedRevoke.status,text:failedRevoke.text,grant:unchangedGrant});
+    await pool.query(`DROP TRIGGER adm_test_reject_grant_audit_trg ON howdi_staff_audit`);
+    const revokeRace=await Promise.all([api('POST',`/api/admin/staff/${SUP.id}/grants/${contentRow.id}/revoke`,{tok:S2}),api('POST',`/api/admin/staff/${SUP.id}/grants/${contentRow.id}/revoke`,{tok:S2})]);
+    t('concurrent revocation emits one success and one not-found, not duplicate audit',revokeRace.filter(x=>x.status===200).length===1&&revokeRace.filter(x=>x.status===404).length===1&&await grantAuditCount('GRANT_REVOKED',SUP.id)===1,{statuses:revokeRace.map(x=>x.status),audits:await grantAuditCount('GRANT_REVOKED',SUP.id)});
+    t('successful grant and revoke audit the verified staff actor and session',Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE target_staff_id=$1 AND action IN ('GRANT_ADDED','GRANT_REVOKED') AND actor_staff_id=$2 AND session_id IS NOT NULL`,[SUP.id,F.id])).rows[0].n)===2);
     r=await api('POST','/api/admin/staff',{tok:supS.tok,body:{email:'x1@example.test',display_name:'X',role:'support',organization_id:11}});t('support cannot create staff (403)',r.status===403,r.status);
     r=await api('GET','/api/admin/staff',{tok:supS.tok});t('support cannot list staff (403)',r.status===403,r.status);
     r=await api('POST','/api/admin/staff',{tok:saS.tok,body:{email:'x2@example.test',display_name:'X',role:'founder'}});t('super_admin cannot mint a founder (no escalation)',r.status===403,r.status);

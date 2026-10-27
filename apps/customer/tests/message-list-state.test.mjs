@@ -114,20 +114,45 @@ test("account-scoped cached rows are not reusable across auth sessions", () => {
   assert.equal(sameAuthScope({}, {}), false);
 });
 
-test("session boundary distinguishes sign-out and re-authentication with the same username", () => {
-  let authorization = `Bearer ${"a".repeat(48)}`;
-  const boundary = createSessionBoundary(() => ({ Authorization: authorization }));
-  const firstSession = boundary();
-  assert.ok(firstSession);
-  assert.equal(firstSession.includes(authorization), false);
-  authorization = "";
-  assert.equal(boundary(), null);
-  authorization = `Bearer ${"a".repeat(48)}`;
-  const secondSession = boundary();
-  assert.ok(secondSession);
-  assert.notEqual(secondSession, firstSession);
-  authorization = `Bearer ${"b".repeat(48)}`;
-  assert.notEqual(boundary(), secondSession);
+test("session boundary is stable within one auth session and rotates across account and session changes", () => {
+  let nextId = 0;
+  const boundary = createSessionBoundary(() => `session-${String(++nextId).padStart(32, "0")}`);
+  const accountA = { public_username: "maya", id: "private-a" };
+  const accountB = { public_username: "lee", id: "private-b" };
+  const sameUsernameFreshSignIn = { public_username: "maya", id: "private-c" };
+
+  const firstSession = boundary(accountA);
+  assert.match(firstSession, /^session-[a-f0-9-]{32,36}$/);
+  assert.equal(boundary(accountA), firstSession, "ordinary rerenders retain the same boundary");
+  assert.notEqual(boundary(accountB), firstSession, "switching accounts rotates the boundary");
+  assert.equal(boundary(null), null, "logout clears the current boundary");
+  const nextSession = boundary(sameUsernameFreshSignIn);
+  assert.notEqual(nextSession, firstSession, "same public username after fresh sign-in gets a new boundary");
+  assert.equal(boundary(sameUsernameFreshSignIn), nextSession);
+  assert.equal(nextId, 3);
+});
+
+test("session boundary uses no bearer token, private identifier, storage, or weak randomness", () => {
+  const user = { public_username: "maya", id: "private-do-not-use" };
+  let generated = 0;
+  const boundary = createSessionBoundary(() => {
+    generated += 1;
+    return `session-${"a".repeat(32)}`;
+  });
+  const scope = boundary(user);
+  assert.equal(scope, `session-${"a".repeat(32)}`);
+  assert.equal(scope.includes(user.id), false);
+  assert.equal(scope.includes("Bearer"), false);
+  assert.equal(generated, 1);
+  assert.equal(boundary(user), scope);
+  assert.equal(generated, 1);
+});
+
+test("invalid or unavailable random identifiers fail closed", () => {
+  for (const createId of [() => null, () => "private-user-id", () => { throw new Error("unavailable"); }]) {
+    const boundary = createSessionBoundary(createId);
+    assert.equal(boundary({ public_username: "maya" }), null);
+  }
 });
 
 test("previous-session conversation, group, thread, pending and search data fail closed", () => {
@@ -144,6 +169,20 @@ test("late thread and search replies from a prior session or older request are r
   assert.equal(isCurrentRequest(4, 5, "session-new", "session-new"), false);
   assert.equal(isCurrentRequest(5, 5, "session-old", "session-new"), false);
   assert.equal(isCurrentRequest(5, 5, "session-new", "session-new"), true);
+});
+
+test("delayed response from an earlier same-username session cannot update current state", () => {
+  let nextId = 0;
+  const boundary = createSessionBoundary(() => `session-${String(++nextId).padStart(32, "0")}`);
+  const firstSignIn = { public_username: "maya" };
+  const firstScope = boundary(firstSignIn);
+  const requestId = 12;
+
+  boundary(null);
+  const sameUsernameReauth = { public_username: "maya" };
+  const currentScope = boundary(sameUsernameReauth);
+  assert.notEqual(currentScope, firstScope);
+  assert.equal(isCurrentRequest(requestId, requestId, firstScope, currentScope), false);
 });
 
 test("people search requires an authenticated user and at least two normalized characters", () => {
@@ -163,7 +202,8 @@ test("list and people data are gated by current account scope and unauthenticate
   assert.match(messagesSource, /if \(visibleActive\)/);
   assert.match(messagesSource, /activeRef\.current = null; threadRequestId\.current \+= 1/);
   assert.match(messagesSource, /lastSessionScope\.current = authScope/);
-  assert.match(messagesSource, /createSessionBoundary\(\(\) =>/);
+  assert.match(messagesSource, /createSessionBoundary\(\)/);
+  assert.match(messagesSource, /const authScope = sessionBoundary\(user\)/);
   assert.match(messagesSource, /peopleRequestId\.current/);
 });
 

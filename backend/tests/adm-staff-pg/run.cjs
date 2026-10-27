@@ -78,15 +78,17 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const grantAuditCount=async(action,target)=>Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action=$1 AND target_staff_id=$2`,[action,target])).rows[0].n);
     const grantRow=(target,action,org)=>pool.query(`SELECT id,revoked_at FROM howdi_staff_grants WHERE staff_id=$1 AND action=$2 AND organization_id=$3`,[target,action,org]);
     // Successful grant + concurrent duplicate: one mutation and one corresponding audit event.
-    const raceAdd=await Promise.all([grant(SUP.id,'safety.manage',11),grant(SUP.id,'safety.manage',11)]);
+    const raceAdd=await Promise.all([grant(SUP.id,'learn.teacher.review',11),grant(SUP.id,'learn.teacher.review',11)]);
     t('concurrent duplicate grant requests are idempotent',raceAdd.every(x=>x.status===200||x.status===201)&&raceAdd.filter(x=>x.status===201).length===1&&raceAdd.filter(x=>x.status===200).length===1,raceAdd.map(x=>x.status));
-    const addedGrant=(await grantRow(SUP.id,'safety.manage',11)).rows[0];
+    const addedGrant=(await grantRow(SUP.id,'learn.teacher.review',11)).rows[0];
     t('one grant and one audit record after concurrent add',Boolean(addedGrant)&&await grantAuditCount('GRANT_ADDED',SUP.id)===1,{grant:addedGrant,audits:await grantAuditCount('GRANT_ADDED',SUP.id)});
     // A verified staff member with only org-11 grants cannot grant into org 8.
     const supId=Number((await pool.query(`SELECT id FROM howdi_staff WHERE staff_code=$1`,[SUP.staff_code])).rows[0].id);
-    await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,'staff.grant',11),($1,'safety.manage',11) ON CONFLICT DO NOTHING`,[supId]);
-    const cross=await api('POST',`/api/admin/staff/${SA.id}/grants`,{tok:supS.tok,body:{action:'safety.manage',organization_id:8}});
+    await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,'staff.grant',11),($1,'learn.teacher.review',11) ON CONFLICT DO NOTHING`,[supId]);
+    const cross=await api('POST',`/api/admin/staff/${SA.id}/grants`,{tok:supS.tok,body:{action:'learn.teacher.review',organization_id:8}});
     t('org-scoped grant cannot cross into another organisation',cross.status===403,cross);
+    const badScope=await grant(SUP.id,'learn.teacher.review',0);
+    t('invalid organisation scope is denied before mutation',badScope.status===403&&(await grantRow(SUP.id,'learn.teacher.review',0)).rowCount===0,badScope);
     const self=await grant(F.id,'staff.read',null);t('self-grant remains denied',self.status===409&&self.json.code==='SELF_ACTION',self);
     // Audit failure during grant addition must roll back the grant and use a generic response.
     await pool.query(`CREATE OR REPLACE FUNCTION adm_test_reject_grant_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action IN ('GRANT_ADDED','GRANT_REVOKED') THEN RAISE EXCEPTION 'forced audit failure'; END IF; RETURN NEW; END $$`);
@@ -104,7 +106,8 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     await pool.query(`DROP TRIGGER adm_test_reject_grant_audit_trg ON howdi_staff_audit`);
     const revokeRace=await Promise.all([api('POST',`/api/admin/staff/${SUP.id}/grants/${contentRow.id}/revoke`,{tok:S2}),api('POST',`/api/admin/staff/${SUP.id}/grants/${contentRow.id}/revoke`,{tok:S2})]);
     t('concurrent revocation emits one success and one not-found, not duplicate audit',revokeRace.filter(x=>x.status===200).length===1&&revokeRace.filter(x=>x.status===404).length===1&&await grantAuditCount('GRANT_REVOKED',SUP.id)===1,{statuses:revokeRace.map(x=>x.status),audits:await grantAuditCount('GRANT_REVOKED',SUP.id)});
-    t('successful grant and revoke audit the verified staff actor and session',Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE target_staff_id=$1 AND action IN ('GRANT_ADDED','GRANT_REVOKED') AND actor_staff_id=$2 AND session_id IS NOT NULL`,[SUP.id,F.id])).rows[0].n)===2);
+    const grantActorRows=(await pool.query(`SELECT action,actor_staff_id,actor_label,session_id FROM howdi_staff_audit WHERE target_staff_id=$1 AND action IN ('GRANT_ADDED','GRANT_REVOKED') ORDER BY id`,[SUP.id])).rows;
+    t('successful grant and revoke audit the verified staff actor and session',grantActorRows.filter(x=>x.action==='GRANT_ADDED').length===2&&grantActorRows.filter(x=>x.action==='GRANT_REVOKED').length===1&&grantActorRows.every(x=>Number(x.actor_staff_id)===Number(F.id)&&x.session_id!==null),grantActorRows);
     r=await api('POST','/api/admin/staff',{tok:supS.tok,body:{email:'x1@example.test',display_name:'X',role:'support',organization_id:11}});t('support cannot create staff (403)',r.status===403,r.status);
     r=await api('GET','/api/admin/staff',{tok:supS.tok});t('support cannot list staff (403)',r.status===403,r.status);
     r=await api('POST','/api/admin/staff',{tok:saS.tok,body:{email:'x2@example.test',display_name:'X',role:'founder'}});t('super_admin cannot mint a founder (no escalation)',r.status===403,r.status);
@@ -116,6 +119,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('GET','/api/admin/staff/me',{tok:supS.tok});t('support session valid before suspension',r.status===200);
     r=await api('POST',`/api/admin/staff/${SUP.id}/suspend`,{tok:saS.tok});t('super_admin suspends support',r.status===200&&r.json.sessions_revoked>=1,r.text.slice(0,120));
     r=await api('GET','/api/admin/staff/me',{tok:supS.tok});t('suspended person\'s existing session stops working at once',r.status===401,r.status);
+    r=await api('POST',`/api/admin/staff/${SA.id}/grants`,{tok:supS.tok,body:{action:'learn.teacher.review',organization_id:11}});t('inactive staff session cannot grant permissions',r.status===401,r.status);
     r=await api('POST','/api/admin/staff/login',{body:{email:'sup@example.test',password:PW}});t('suspended person cannot sign in',r.status===401,r.status);
     r=await api('POST',`/api/admin/staff/${SUP.id}/reactivate`,{tok:saS.tok});t('reactivation works',r.status===200,r.status);
     r=await api('POST','/api/admin/staff/login',{body:{email:'sup@example.test',password:PW}});t('reactivated person signs in again (MFA still required)',r.json&&r.json.status==='mfa_required'&&!r.json.token,r.text.slice(0,100));

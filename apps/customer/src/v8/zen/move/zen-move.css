@@ -81,3 +81,8 @@
 .zmv .zmv-wk .tot{background:var(--z-tealsoft);color:var(--z-teal);border-radius:14px;padding:6px 14px;font-weight:800;font-size:22px}
 .zmv .zmv-pad{padding:2px 0}
 .zmv .zmv-ttl{display:flex;align-items:center;gap:8px}
+
+/* A11Y (axe color-contrast): "Earned today" small text was 4.34:1 on the soft teal card; darken the text only in light themes to reach >= 4.5:1. */
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .zmv .zmv-teal small{color:color-mix(in srgb,var(--z-teal) 82%,#000)}}
+:root[data-theme="light"] .zmv .zmv-teal small{color:color-mix(in srgb,var(--z-teal) 82%,#000)}
+.zmv .zmv-mapimg{position:absolute;inset:0}

@@ -1,0 +1,10 @@
+// Accessibility scan of every screenshot point in the Move journey (same mock rides contract, same flow as move-journeys.browser.mjs).
+// It runs a copy of that test with an axe-core WCAG 2 A/AA scan injected at each shot(). AXE=<axe.min.js> PLAYWRIGHT=<playwright index.mjs>
+import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url"; import { spawnSync } from "node:child_process";
+const here = path.dirname(fileURLToPath(import.meta.url)); let src = fs.readFileSync(path.join(here, "move-journeys.browser.mjs"), "utf8");
+const hook = `const __axe = fs.readFileSync(process.env.AXE, "utf8"); globalThis.__viol = globalThis.__viol || []; globalThis.__scanned = 0;
+const shot = async (p, name) => { try { await p.addScriptTag({ content: __axe }); const r = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, ex: v.nodes[0].html.slice(0, 140), why: (v.nodes[0].failureSummary || "").split("\\n").slice(1, 3).join(" ").slice(0, 180) }))); globalThis.__scanned++; for (const v of r) globalThis.__viol.push({ screen: name, ...v }); } catch (e) { globalThis.__viol.push({ screen: name, id: "scan-error", why: String(e.message).slice(0, 120) }); } if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: true }); };`;
+const re = /const shot = async \(p, name\) => \{[^\n]*\};/; if (!re.test(src)) throw new Error("shot() not found");
+src = src.replace(re, hook).replace(/\nawait browser\.close\(\)/, `\nconsole.log("A11Y scanned", globalThis.__scanned, "points; violations:", JSON.stringify(globalThis.__viol, null, 1));\nif (globalThis.__viol.length) process.exitCode = 1;\nawait browser.close()`);
+const tmp = path.join(here, ".move-a11y.tmp.mjs"); fs.writeFileSync(tmp, src);
+const r = spawnSync("node", [tmp], { stdio: "inherit", env: { ...process.env, SHOTS: process.env.SHOTS || "" } }); fs.rmSync(tmp, { force: true }); process.exit(r.status || 0);

@@ -123,7 +123,8 @@ test("session boundary is stable within one auth session and rotates across acco
 
   const firstSession = boundary(accountA);
   assert.match(firstSession, /^session-[a-f0-9-]{32,36}$/);
-  assert.equal(boundary(accountA), firstSession, "ordinary rerenders retain the same boundary");
+  assert.equal(boundary({ public_username: "maya", id: "refreshed-profile" }), firstSession,
+    "profile object refreshes retain the same authenticated-session boundary");
   assert.notEqual(boundary(accountB), firstSession, "switching accounts rotates the boundary");
   assert.equal(boundary(null), null, "logout clears the current boundary");
   const nextSession = boundary(sameUsernameFreshSignIn);

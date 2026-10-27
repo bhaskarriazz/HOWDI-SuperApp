@@ -8394,7 +8394,7 @@
             "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
           "Access-Control-Allow-Headers":
-            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id",
+            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
         }
       );
 
@@ -21237,7 +21237,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if(!res.headersSent){
         res.setHeader("Access-Control-Allow-Origin","*");
         res.setHeader("Access-Control-Allow-Methods","GET,POST,PUT,PATCH,DELETE,OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id");
+        res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key");
       }
       res.status=function(code){res.statusCode=Number(code)||500;return res;};
       res.json=function(payload){
@@ -21472,6 +21472,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       await meV8.ensureSchema();
     }
 
+    // SCHOOL OS (./school/*): routes live under /api/v8/school
+    const orgPool = process.env.HOWDI_ORG_DATABASE_URL ? new Pool({ connectionString: process.env.HOWDI_ORG_DATABASE_URL, max: 10 }) : null;
+    const orgViewer = async (req) => { const u = await getSessionUserFromRequest(req); return u ? { id: u.id } : null; };
+    const schoolV8 = require('./school/school-routes-v8.cjs').createSchoolV8({
+      pool: orgPool,
+      viewer: orgViewer,
+      resolveHandleToUserId: require('./school/school-routes-v8.cjs').createHandleResolver(pool),
+    });
+
     // =====================================================
     // SERVER
     // =====================================================
@@ -21501,7 +21510,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
                 "Access-Control-Allow-Headers":
-                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id",
+                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
               }
             );
 
@@ -21580,6 +21589,21 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               }
               res.setHeader("Cache-Control", "no-store");
               return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Not found." });
+            }
+          }
+
+          // SCHOOL OS — member routes (/api/v8/school/*)
+          if (url.pathname.startsWith("/api/v8/school")) {
+            res.setHeader("Access-Control-Allow-Origin", "*");
+            res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+            res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key");
+            if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
+            try {
+              if (await schoolV8.handle(req, res, url)) return;
+            } catch (e) {
+              console.error("[School OS]", e && e.message);
+              if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
+              return;
             }
           }
 

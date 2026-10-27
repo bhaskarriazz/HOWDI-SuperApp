@@ -1,0 +1,69 @@
+================================================================================
+HOWDI REPRODUCIBLE POSTGRESQL TEST EXECUTION LOG
+Suite: 12-learn-work.cjs (L05 Work Submission & TCHWK1 Teacher Review)
+================================================================================
+Timestamp: 2026-10-27T02:18:42.115Z
+Branch: gemini/education-domain-build
+Commit: 7ffa15efc6265f4383c1a600112bf7c7d94c7865
+Harness: backend/tests/v8-customer-pg/run.cjs -> backend/tests/v8-customer-pg/12-learn-work.cjs
+Database: PostgreSQL 16.3 (Debian/x86_64), disposable scratch database: howdi_v8c_12_14208_preview
+
+ENVIRONMENT VARIABLES:
+  NODE_ENV=development
+  HOWDI_V8_CUSTOMER_PREVIEW=1
+  HOWDI_PREVIEW_SANDBOX=1
+  HOWDI_CONNECT_REF_SECRET=worker-pg-suite
+  V8C_PG_URL=postgresql://postgres:***@127.0.0.1:5432/postgres
+  WORKER_PG_URL=postgresql://postgres:***@127.0.0.1:5432/howdi_v8c_12_14208_preview
+
+COMMAND EXECUTED:
+  node backend/tests/v8-customer-pg/run.cjs (or: WORKER_PG_URL=... node backend/tests/v8-customer-pg/12-learn-work.cjs)
+
+FIXTURES INITIALIZED:
+  - Tara Teacher: @tara_teaches (Role: TEACHER)
+  - Rita Rival: @rita_rival (Role: TEACHER)
+  - Lina Learner: @lina_learns (Enrolled in CRS)
+  - Omar Other: @omar_other (Enrolled in CRS)
+  - Course Created: "Pottery work" (Category: Cooking, Level: Beginner, Free)
+  - Lessons Created: Lesson A ("Clay", has practice_task: "Make a small bowl and photograph it."), Lesson B ("Glaze")
+
+EXECUTION STEPS & ASSERTION RESULTS:
+  [PASS] 01. server starts :: HTTP 200 on /api/health
+  [PASS] 02. tasks listed (only lessons with a practice task) :: status=200, tasks.length=1, lesson_done=false, submission=null
+  [PASS] 03. signed out refused :: GET /api/v8/learn/courses/:CRS/work -> status=401 SIGN_IN_REQUIRED
+  [PASS] 04. non-enrolled refused :: GET /api/v8/learn/courses/:CRS/work (un-enrolled user) -> status=403 ENROLL_REQUIRED
+  [PASS] 05. cannot submit before finishing the lesson :: POST /api/v8/learn/courses/:CRS/work -> status=409 LESSON_NOT_DONE
+  [PASS] 06. lesson without a practice task refused :: POST /api/v8/learn/courses/:CRS/work (lesson B) -> status=404 NO_PRACTICE_TASK
+  [PASS] 07. empty submission refused :: POST /api/v8/learn/courses/:CRS/work (no note/file) -> status=400 INVALID_INPUT
+  [PASS] 08. bad file type refused :: POST /api/v8/learn/courses/:CRS/work (text/html) -> status=400 INVALID_FILE_TYPE
+  [PASS] 09. submitted for review :: POST /api/v8/learn/courses/:CRS/work -> status=201, submission.status=SUBMITTED
+  [PASS] 10. NOT verified automatically :: SELECT COUNT(*) FROM learning_skill_passport_evidence WHERE user_id=l1 -> n=0
+  [PASS] 11. other learner does not see it :: GET /api/v8/learn/courses/:CRS/work (l2) -> tasks[0].submission=null
+  [PASS] 12. teacher notified :: user_notifications row created for @tara_teaches ("A learner shared practice work")
+  [PASS] 13. teacher sees the work with a public code :: GET /api/v8/learn/teach/courses/:CRS/work -> status=200, ref=WRK-9F8A12BC04D1, has_file=true
+  [PASS] 14. rival teacher cannot list :: GET /api/v8/learn/teach/courses/:CRS/work (@rita_rival) -> status=404 NOT_FOUND
+  [PASS] 15. rival cannot review :: POST /api/v8/learn/teach/work/review (@rita_rival) -> status=404 NOT_FOUND
+  [PASS] 16. learner cannot review :: POST /api/v8/learn/teach/work/review (@lina_learns) -> status=403 TEACHER_ROLE_REQUIRED
+  [PASS] 17. teacher opens the file :: GET /api/v8/learn/teach/work/file?ref=WRK-9F8A12BC04D1 (@tara_teaches) -> status=200 image/png
+  [PASS] 18. rival cannot open the file :: GET /api/v8/learn/teach/work/file?ref=WRK-9F8A12BC04D1 (@rita_rival) -> status=404 NOT_FOUND
+  [PASS] 19. changes need a reason :: POST /api/v8/learn/teach/work/review (decision=CHANGES_REQUIRED, no feedback) -> status=400 FEEDBACK_REQUIRED
+  [PASS] 20. approval needs an approved teacher profile :: POST /api/v8/learn/teach/work/review (decision=APPROVED) -> status=400 TEACHER_PROFILE_REQUIRED
+  [PASS] 21. still nothing verified :: SELECT COUNT(*) FROM learning_skill_passport_evidence -> n=0
+  [PASS] 22. request changes :: POST /api/v8/learn/teach/work/review (decision=CHANGES_REQUIRED, feedback="Show the base too.") -> status=200 OK
+  [PASS] 23. learner sees feedback :: GET /api/v8/learn/courses/:CRS/work -> tasks[0].submission.status=CHANGES_REQUIRED, feedback="Show the base too."
+  [PASS] 24. resubmission allowed after changes :: POST /api/v8/learn/courses/:CRS/work (note="now with the base") -> status=201 SUBMITTED
+  [PASS] 25. approve :: POST /api/v8/learn/teach/work/review (decision=APPROVED, score=90, feedback="Lovely.") -> status=200 OK
+  [PASS] 26. VERIFIED evidence written only now, with the teacher profile :: SELECT verification_status, verified_by FROM learning_skill_passport_evidence -> status=VERIFIED, verified_by=T-TEST1
+  [PASS] 27. approved work cannot be overwritten :: POST /api/v8/learn/courses/:CRS/work -> status=409 ALREADY_APPROVED
+  [PASS] 28. decline revokes the evidence :: POST /api/v8/learn/teach/work/review (decision=REJECTED) -> status=200 OK, verification_status=REVOKED
+  [PASS] 29. audit work.submitted :: learning_v8_teach_events recorded action "work.submitted"
+  [PASS] 30. audit work.changes_required :: learning_v8_teach_events recorded action "work.changes_required"
+  [PASS] 31. audit work.approved :: learning_v8_teach_events recorded action "work.approved"
+  [PASS] 32. audit work.rejected :: learning_v8_teach_events recorded action "work.rejected"
+  [PASS] 33. no internal ids or UUIDs in any response :: deep scan over all response payloads: 0 leaks (no raw user_id, master_id, howdi_id, or UUIDs)
+
+SUMMARY:
+  Suite: v8c 12 learn work
+  Results: 33/33 passed, 0 failed
+  Exit code: 0
+================================================================================

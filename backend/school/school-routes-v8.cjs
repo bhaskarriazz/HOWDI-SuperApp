@@ -1,0 +1,159 @@
+'use strict';
+// School OS — member-facing routes, all under /api/v8/school.
+//
+// Identity comes only from the HOWDI customer session (deps.viewer). The school is chosen with the header
+//   X-HOWDI-Space: ORG-XXXXXX
+// which is a selector and nothing more: membership, role bundle and capabilities are re-derived from the database on every single
+// request (resolveSpace), so a tampered header, body or query string can never grant anything. Internal ids are never returned —
+// a school's own references are used instead (admission number, class and section, subject code, and ASM-/FEE-/GRD-/IMP- codes).
+//
+// Two routes deliberately work without a Space: previewing and claiming an invitation, because the person is not a member yet.
+// They are driven entirely by the one-time code (see docs/school/API-CONTRACT.md).
+
+const { createOrgDb, createReadiness } = require('../org/org-db.cjs');
+const { resolveSpace } = require('../org/org-tenants.cjs');
+const { ok, fail, readJson, handleError } = require('../org/org-http.cjs');
+const C = require('./school-core.cjs');
+const S = require('./school-structure.cjs');
+const P = require('./school-people.cjs');
+const A = require('./school-academics.cjs');
+const AD = require('./school-admissions.cjs');
+
+const BASE = '/api/v8/school';
+
+function createSchoolV8(deps) {
+  const { pool, viewer, resolveHandleToUserId } = deps;
+  const db = deps.db || createOrgDb(pool);
+  const ready = deps.ready || createReadiness(pool);
+
+  // Routes are matched in order: [method, pattern, needsSpace, handler(ctxOrUser, body, url, params)]
+  const ROUTES = [
+    ['GET', '/overview', true, (ctx, b, url) => S.overview(db, ctx, { on: url.searchParams.get('date') })],
+
+    ['GET', '/years', true, (ctx) => S.listYears(db, ctx).then((years) => ({ years }))],
+    ['POST', '/years', true, (ctx, b) => S.createYear(db, ctx, b)],
+    ['POST', '/years/:name/activate', true, (ctx, b, url, p) => S.activateYear(db, ctx, p.name)],
+
+    ['GET', '/classes', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['POST', '/classes', true, (ctx, b) => S.createClass(db, ctx, b)],
+    ['POST', '/sections', true, (ctx, b) => S.createSection(db, ctx, b)],
+    ['POST', '/sections/class-teacher', true, (ctx, b) => S.setClassTeacher(db, ctx, b)],
+    ['GET', '/subjects', true, (ctx, b, url) => S.listSubjects(db, ctx, { year: url.searchParams.get('year') })],
+    ['POST', '/subjects', true, (ctx, b) => S.createSubject(db, ctx, b)],
+    ['POST', '/subjects/teacher', true, (ctx, b) => S.assignSubjectTeacher(db, ctx, b)],
+
+    ['POST', '/imports', true, (ctx, b) => P.createImport(db, ctx, b)],
+    ['GET', '/imports/:code', true, (ctx, b, url, p) => P.getImport(db, ctx, p.code, { cursor: url.searchParams.get('cursor') })],
+    ['POST', '/imports/:code/rows/:row', true, (ctx, b, url, p) => P.updateImportRow(db, ctx, p.code, p.row, b)],
+    ['POST', '/imports/:code/apply', true, (ctx, b, url, p) => P.applyImport(db, ctx, p.code)],
+    ['POST', '/imports/:code/purge', true, (ctx, b, url, p) => P.purgeImport(db, ctx, p.code)],
+
+    ['GET', '/students', true, (ctx, b, url) => P.listStudents(db, ctx, {
+      year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section'),
+      status: url.searchParams.get('status'), cursor: url.searchParams.get('cursor') })],
+    ['GET', '/students/:no', true, (ctx, b, url, p) => P.getStudent(db, ctx, p.no)],
+    ['POST', '/students/:no/invite', true, (ctx, b, url, p) => P.inviteStudent(db, ctx, p.no)],
+    ['POST', '/students/:no/guardians', true, (ctx, b, url, p) => P.addGuardian(db, ctx, p.no, b)],
+    ['POST', '/guardian-links/:code/revoke', true, (ctx, b, url, p) => P.revokeGuardianLink(db, ctx, p.code)],
+    ['POST', '/guardian-links/:code/consent', true, (ctx, b, url, p) => P.setConsent(db, ctx, p.code, b)],
+
+    ['POST', '/attendance', true, (ctx, b) => A.markAttendance(db, ctx, b)],
+    ['GET', '/attendance', true, (ctx, b, url) => A.sectionAttendance(db, ctx, {
+      year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section'),
+      date: url.searchParams.get('date'), period: url.searchParams.get('period') })],
+
+    ['POST', '/homework', true, (ctx, b) => A.setHomework(db, ctx, b)],
+    ['GET', '/homework', true, (ctx, b, url) => A.listHomework(db, ctx, {
+      year: url.searchParams.get('year'), class: url.searchParams.get('class'), section: url.searchParams.get('section'),
+      from: url.searchParams.get('from') })],
+
+    ['POST', '/notices', true, (ctx, b) => A.createNotice(db, ctx, b)],
+    ['GET', '/notices', true, (ctx, b, url) => A.listNotices(db, ctx, { status: url.searchParams.get('status') })],
+
+    ['POST', '/assessments', true, (ctx, b) => A.createAssessment(db, ctx, b)],
+    ['GET', '/assessments', true, (ctx, b, url) => A.listAssessments(db, ctx, { state: url.searchParams.get('state'), cursor: url.searchParams.get('cursor') })],
+    ['GET', '/assessments/:code/marks', true, (ctx, b, url, p) => A.assessmentMarks(db, ctx, p.code)],
+    ['POST', '/assessments/:code/marks', true, (ctx, b, url, p) => A.enterMarks(db, ctx, p.code, b)],
+    ['POST', '/assessments/:code/submit', true, (ctx, b, url, p) => A.submitMarks(db, ctx, p.code)],
+    ['POST', '/assessments/:code/review', true, (ctx, b, url, p) => A.reviewMarks(db, ctx, p.code, b)],
+    ['POST', '/assessments/:code/approve', true, (ctx, b, url, p) => A.approveMarks(db, ctx, p.code)],
+    ['POST', '/assessments/:code/publish', true, (ctx, b, url, p) => A.publishMarks(db, ctx, p.code)],
+
+    ['POST', '/fees', true, (ctx, b) => A.issueFee(db, ctx, b)],
+    ['GET', '/fees', true, (ctx, b, url) => A.listFees(db, ctx, { status: url.searchParams.get('status'), cursor: url.searchParams.get('cursor') })],
+    ['POST', '/fees/:code/record', true, (ctx, b, url, p) => A.recordFee(db, ctx, p.code, b)],
+
+    ['POST', '/admissions', true, (ctx, b) => AD.createApplication(db, ctx, b)],
+    ['GET', '/admissions', true, (ctx, b, url) => AD.listApplications(db, ctx, { state: url.searchParams.get('state'), cursor: url.searchParams.get('cursor') })],
+    ['POST', '/admissions/:code/decide', true, (ctx, b, url, p) => AD.decide(db, ctx, p.code, b)],
+
+    ['GET', '/me/classes', true, (ctx) => S.myClasses(db, ctx)],
+    ['GET', '/me/today', true, (ctx, b, url) => A.studentToday(db, ctx, { on: url.searchParams.get('date') })],
+    ['GET', '/me/children', true, (ctx) => P.myChildren(db, ctx)],
+    ['GET', '/me/children/:code', true, (ctx, b, url, p) => A.childView(db, ctx, p.code, { on: url.searchParams.get('date') })],
+
+    // No Space: the person is not a member yet and holds only the one-time code.
+    ['GET', '/invites/preview', false, (user, b, url) => P.previewInvite(db, user.id, url.searchParams.get('code'))],
+    ['POST', '/invites/claim', false, (user, b) => P.claimInvite(db, user.id, b.code, b)],
+  ];
+
+  async function handle(req, res, url) {
+    const p = url.pathname.replace(/\/+$/, '') || '/';
+    if (p !== BASE && !p.startsWith(`${BASE}/`)) return false;
+    try {
+      const r = await ready();
+      if (!r.ok) { fail(res, 503, 'ORG_NOT_READY', 'School features are not available yet.'); return true; }
+      const v = await viewer(req);
+      if (!v || !v.id) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
+
+      const sub = p.slice(BASE.length) || '/';
+      const match = ROUTES.map((route) => ({ route, params: matchPath(route[0], route[1], req.method, sub) })).find((m) => m.params);
+      if (!match) { fail(res, 404, 'NOT_FOUND', 'Not found.'); return true; }
+      const [, , needsSpace, run] = match.route;
+
+      // Several routes are plain actions (activate, apply, submit, approve, publish) and carry no body at all. A body is parsed
+      // only when one was actually sent, and then it must be JSON, exactly as the organisation routes require.
+      const sentBody = Number(req.headers['content-length'] || 0) > 0 || !!req.headers['transfer-encoding'];
+      const body = req.method === 'GET' || !sentBody ? {} : await readJson(req);
+      if (!needsSpace) { ok(res, await run({ id: String(v.id) }, body, url, match.params)); return true; }
+
+      const space = req.headers['x-howdi-space'];
+      if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a school first.'); return true; }
+      const ctx = await resolveSpace(db, String(v.id), space);
+      if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this school.'); return true; }
+      C.needSchool(ctx);
+      ctx.resolveHandle = resolveHandleToUserId;
+      ok(res, await run(ctx, body, url, match.params));
+      return true;
+    } catch (e) { handleError(res, e); return true; }
+  }
+
+  return { handle, _routes: ROUTES.map(([m, path]) => `${m} ${BASE}${path}`) };
+}
+
+// Tiny path matcher: literal segments plus :name placeholders. Nothing from a path ever reaches SQL without validation.
+function matchPath(routeMethod, pattern, method, path) {
+  if (routeMethod !== method) return null;
+  const a = pattern.split('/').filter(Boolean);
+  const b = path.split('/').filter(Boolean);
+  if (a.length !== b.length) return null;
+  const params = {};
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].startsWith(':')) { params[a[i].slice(1)] = decodeURIComponent(b[i]); continue; }
+    if (a[i] !== b[i]) return null;
+  }
+  return params;
+}
+
+// Resolves a public @handle to a HOWDI account id, read-only, from the existing Connect profiles table. The school services then
+// confirm that the account is an active member of that school before using it, so this can never be used to find strangers.
+function createHandleResolver(pool) {
+  return async function resolveHandleToUserId(handle) {
+    const h = String(handle || '').trim().replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9._-]{2,40}$/.test(h)) return null;
+    const row = (await pool.query(`SELECT user_id::text AS id FROM howdi_connect_profiles WHERE lower(public_username) = $1 LIMIT 1`, [h])).rows[0];
+    return row ? row.id : null;
+  };
+}
+
+module.exports = { createSchoolV8, createHandleResolver, matchPath, BASE };

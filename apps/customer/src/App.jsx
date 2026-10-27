@@ -9646,7 +9646,6 @@ return () => window.clearInterval(timer);
 
       setCurrentUser(data.user);
       if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // a signed-in user lands on Zen Home, not the screen they left
-      dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "register" });
       dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "sign_in" });
       setNotificationPreferencesNotice("");
       setProfileNotice("");
@@ -9765,6 +9764,7 @@ return () => window.clearInterval(timer);
       }
 
       setCurrentUser(data.user);
+      dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "register" });
 
       setLoginMessage(
         "Account created successfully! 🎉"

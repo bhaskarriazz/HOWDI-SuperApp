@@ -137,3 +137,44 @@ test("the reducer is pure: identical inputs give identical outputs", () => {
   const action = { type: "SESSION_REVALIDATED", user: alice, sessionId: UUID(1) };
   assert.deepEqual(authReducer(a, action), authReducer(a, action));
 });
+
+// Regression: one logical establishment per credential exchange. A duplicate dispatch would bump the epoch twice
+// and rotate the boundary twice for a single sign-in or registration.
+test("one sign-in is exactly one establishment: epoch +1 and reason sign_in", () => {
+  const s0 = initialAuthState();
+  const s1 = authReducer(s0, { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(10), reason: AUTH_REASONS.SIGN_IN });
+  assert.equal(s1.epoch, s0.epoch + 1);
+  assert.equal(s1.reason, AUTH_REASONS.SIGN_IN);
+  assert.equal(selectBoundary(s1), UUID(10));
+});
+
+test("one registration is exactly one establishment: epoch +1 and reason register", () => {
+  const s0 = initialAuthState();
+  const s1 = authReducer(s0, { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(11), reason: AUTH_REASONS.REGISTER });
+  assert.equal(s1.epoch, s0.epoch + 1);
+  assert.equal(s1.reason, AUTH_REASONS.REGISTER);
+  assert.notEqual(selectBoundary(s1), selectBoundary(s0));
+});
+
+test("App.jsx: login dispatches one sign_in transition and registration dispatches one register transition", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname, join } = await import("node:path");
+  const here = dirname(fileURLToPath(import.meta.url));
+  const src = readFileSync(join(here, "..", "src", "App.jsx"), "utf8");
+  const block = (start, end) => {
+    const a = src.indexOf(start);
+    const b = src.indexOf(end, a + start.length);
+    assert.ok(a >= 0 && b > a, `block not found: ${start}`);
+    return src.slice(a, b);
+  };
+  const count = (text, re) => (text.match(re) || []).length;
+  const login = block("const handleLogin = async", "const handleRegister = async");
+  const register = block("const handleRegister = async", "const handleOtpSuccess = ");
+  const est = /type: "SESSION_ESTABLISHED"/g;
+  assert.equal(count(login, est), 1, "login must establish exactly once");
+  assert.equal(count(login, /reason: "sign_in"/g), 1);
+  assert.equal(count(login, /reason: "register"/g), 0, "login must not carry the register reason");
+  assert.equal(count(register, est), 1, "registration must establish exactly once");
+  assert.equal(count(register, /reason: "register"/g), 1);
+});

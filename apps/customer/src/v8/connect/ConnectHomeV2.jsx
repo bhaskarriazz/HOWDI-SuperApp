@@ -192,14 +192,14 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
       setStoryLoadStatus(e.status === 401 ? "login" : (e.status === 403 ? "denied" : "error"));
     }
   }, [api]);
+  useEffect(() => { loadStories(storyScope); }, [loadStories, storyScope]);
   const loadSide = useCallback(() => {
-    loadStories(storyScope);
     if (user) api("/api/connect/groups-channels?type=GROUP").then((d) => { const all = d.spaces || []; setGroups(all.filter((g) => g.joined)); setSuggest(all.filter((g) => !g.joined && g.privacy === "PUBLIC").slice(0, 3)); }).catch(() => { setGroups([]); setSuggest([]); });
     if (user) api("/api/connect/conversations").then((d) => setConvs((d.conversations || []).slice(0, 2))).catch(() => setConvs([]));
     api("/api/connect/live-discovery").then((d) => setLive((d.rooms || []).filter((r) => String(r.session_status || "").toUpperCase() === "LIVE").slice(0, 1))).catch(() => setLive([]));
-  }, [api, user, loadStories, storyScope]);
+  }, [api, user]);
   // first load once; every 30 s: side panels refresh as before, the feed is only CHECKED (no replacement under the reader)
-  useEffect(() => { load(); const t = setInterval(() => { loadSide(); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, checkNew]);
+  useEffect(() => { load(); const t = setInterval(() => { loadSide(); loadStories(storyScope); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, loadStories, storyScope, checkNew]);
   // offline: keep the feed, say so, and refresh once the connection is back
   const refreshRef = useRef(null); refreshRef.current = refreshFeed;
   useEffect(() => { const off = () => setOffline(true); const on = () => { setOffline(false); refreshRef.current?.("online"); };

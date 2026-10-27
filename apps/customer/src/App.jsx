@@ -20485,7 +20485,7 @@ const removeNotification = async (notificationId) => {
                 {connectView==="spaces-v2" && <SpacesV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
-                {connectView==="dashboard" && <ConnectHomeV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                {connectView==="dashboard" && <ConnectHomeV2 sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})} onRequireLogin={openLogin}
                   onCreateStory={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
                   onCreatePost={()=>setConnectView("create-v2")} openStoryKey={connectOpenStoryKey}
@@ -20630,7 +20630,7 @@ const removeNotification = async (notificationId) => {
                   />
                 </section>}
 
-                {connectView==="messages" && <MessagesV2 onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+                {connectView==="messages" && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
                   onRequireLogin={openLogin} onBack={()=>setConnectView("home")}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
                   onCall={(handle,type,label)=>startConnectCallTo(handle,type,label)} initialHandle={connectMessageHandle} />}

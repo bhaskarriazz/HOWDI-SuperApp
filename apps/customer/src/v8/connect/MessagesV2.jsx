@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
 import { previewOf } from "./messagePreview.js";
 import "./messages-v2.css";
+import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText, isCurrentRequest, sameAuthScope, visibleForSession, canSearchPeople, createSessionBoundary } from "./message-list-state.mjs";
 
 const Ico = {
   back: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6"/></svg>,
@@ -119,14 +120,30 @@ function ProductCard({ id, api, onOpen }) {
   );
 }
 
-export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId }) {
+export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId, sessionBoundary: hostSessionBoundary }) {
   const [convs, setConvs] = useState([]);
+  const [convsScope, setConvsScope] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [listStateScope, setListStateScope] = useState(null);
+  const listRequestId = useRef(0);
   const [listErr, setListErr] = useState("");
+  const [listErrorStatus, setListErrorStatus] = useState(0);
+  const [listRetrying, setListRetrying] = useState(false);
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [people, setPeople] = useState([]);
+  const [peopleStatus, setPeopleStatus] = useState("idle");
+  const [peopleErrorStatus, setPeopleErrorStatus] = useState(0);
+  const [peopleErrorMessage, setPeopleErrorMessage] = useState("");
+  const [peopleRetry, setPeopleRetry] = useState(0);
+  const [peopleScope, setPeopleScope] = useState(null);
   const [active, setActive] = useState(null);
+  const [activeScope, setActiveScope] = useState(null);
+  const activeRef = useRef(null);
+  const threadRequestId = useRef(0);
+  const peopleRequestId = useRef(0);
+  const [threadUnavailable, setThreadUnavailable] = useState(false);
+  const [threadAccessStatus, setThreadAccessStatus] = useState(0);
   const [msgs, setMsgs] = useState([]);
   const [pending, setPending] = useState([]); // optimistic sends: {key,text,state:'sending'|'failed'}
   const [draft, setDraft] = useState("");
@@ -134,7 +151,10 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [editing, setEditing] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNoticeState] = useState("");
+  const [noticeScope, setNoticeScope] = useState(null);
+  const [peerScope, setPeerScope] = useState(null);
+  const [activityScope, setActivityScope] = useState(null);
   const endRef = useRef(null);
   const rootRef = useRef(null);
   // keep the chat header clear of the sticky HOWDI header / Connect tabs when a chat opens or closes
@@ -143,7 +163,17 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     el.style.scrollMarginTop = `${Math.round(hdr + 8)}px`; el.scrollIntoView({ block: "start" }); });
 
   const top = useZenPageTop();
+  // Public usernames and bearer credentials are not UI scope keys. Create an
+  // opaque random boundary when the authenticated public account changes.
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
+  // Host-owned boundary when supplied (App.jsx) — the same value ConnectHomeV2 receives; the local generator is the standalone fallback.
+  const localSessionBoundary = useMemo(() => createSessionBoundary(), []);
+  const sessionBoundary = hostSessionBoundary !== undefined ? () => hostSessionBoundary : localSessionBoundary;
+  const authScope = sessionBoundary(user);
+  const authScopeRef = useRef(authScope);
+  authScopeRef.current = authScope;
+  const lastSessionScope = useRef(authScope);
+  const setNotice = (message) => { if (!sameAuthScope(authScope, authScopeRef.current)) return; setNoticeState(message); setNoticeScope(authScope); };
   const api = useCallback(async (path, opts = {}) => {
     const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
     const d = await r.json().catch(() => ({}));
@@ -152,9 +182,12 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   }, [apiBase]); // stable: the parent passes a new header function every render
 
   const [groups, setGroups] = useState([]);
+  const [groupsScope, setGroupsScope] = useState(null);
+  const groupsRequestId = useRef(0);
   const [me, setMe] = useState(user?.public_username || "");
   useEffect(() => { if (!user || me) return; api("/api/v8/me/profile").then((d) => setMe(d.profile?.me?.public_username || "")).catch(() => {}); }, [user, me, api]);
-  const loadGroups = useCallback(async () => {
+  const loadGroups = useCallback(async (requestScope = authScope) => {
+    const requestId = ++groupsRequestId.current;
     try {
       const d = await api("/api/connect/groups-channels?type=GROUP"); const joined = (d.spaces || []).filter((g) => g.joined);
       const rows = await Promise.all(joined.slice(0, 30).map(async (g) => { let last = null;
@@ -162,56 +195,148 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
         return { id: `g${g.id}`, gid: g.id, kind: "group", full_name: g.name, member_count: g.member_count,
           last_message: last ? `${String(last.full_name || last.public_username || "").split(" ")[0]}: ${last.body || (last.message_type === "IMAGE" ? "Photo" : last.message_type === "LINK" ? "Link" : last.message_type === "DOCUMENT" ? "Document" : "")}` : "No messages yet",
           last_message_at: last?.created_at || g.created_at, unread_count: 0 }; }));
+      if (!isCurrentRequest(requestId, groupsRequestId.current, requestScope, authScopeRef.current)) return;
       setGroups(rows);
-    } catch { setGroups([]); }
-  }, [api]);
-  const loadList = useCallback(async () => {
-    if (!user) return;
-    loadGroups();
-    try { const d = await api("/api/connect/conversations"); setConvs(d.conversations || []); setListErr(""); }
-    catch (e) { setListErr(e.message); }
-    finally { setLoaded(true); }
-  }, [api, user]);
+      setGroupsScope(requestScope);
+    } catch {
+      if (!isCurrentRequest(requestId, groupsRequestId.current, requestScope, authScopeRef.current)) return;
+      setGroups([]);
+      setGroupsScope(requestScope);
+    }
+  }, [api, authScope]);
+  const loadList = useCallback(async (retry = false) => {
+    const requestId = ++listRequestId.current;
+    const requestScope = authScope;
+    if (!user || !requestScope) {
+      setConvs([]);
+      setConvsScope(null);
+      setGroups([]);
+      setGroupsScope(null);
+      groupsRequestId.current += 1;
+      setListErr("Sign in to view your conversations.");
+      setListErrorStatus(401);
+      setLoaded(true);
+      setListStateScope(null);
+      return;
+    }
+    setListRetrying(Boolean(retry));
+    loadGroups(requestScope);
+    try {
+      const d = await api("/api/connect/conversations");
+      if (!isCurrentRequest(requestId, listRequestId.current, requestScope, authScopeRef.current)) return;
+      setConvs(d.conversations || []);
+      setConvsScope(requestScope);
+      setListErr("");
+      setListErrorStatus(0);
+    } catch (e) {
+      if (!isCurrentRequest(requestId, listRequestId.current, requestScope, authScopeRef.current)) return;
+      const status = Number(e.status) || 0;
+      if (status === 401 || status === 403) { setConvs([]); setConvsScope(null); }
+      if (status === 401) setGroups([]);
+      setListErr(e.message || "Chats couldn't load.");
+      setListErrorStatus(status);
+    } finally {
+      if (isCurrentRequest(requestId, listRequestId.current, requestScope, authScopeRef.current)) {
+        setLoaded(true);
+        setListStateScope(requestScope);
+        if (retry) setListRetrying(false);
+      }
+    }
+  }, [api, user, authScope, loadGroups]);
 
   const loadThread = useCallback(async (c) => {
-    if (!c) return;
+    if (!c || !authScope || activeScope !== authScope) return;
+    const requestId = ++threadRequestId.current;
+    const requestScope = authScope;
     try {
       if (c.kind === "group") {
         const d = await api(`/api/connect/groups-channels/${c.gid}/messages`);
+        if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
         setMsgs((d.messages || []).map((m) => ({ id: m.id, group: true, message_text: m.body, created_at: m.created_at, edited_at: m.edited_at, full_name: m.full_name, public_username: m.public_username,
           is_mine: Boolean(me) && m.public_username === me, attachment_type: ["IMAGE", "VIDEO", "DOCUMENT", "LINK"].includes(m.message_type) ? m.message_type : null, attachment_data: m.media_data, attachment_meta: m.attachment_meta || {} })));
+        setThreadUnavailable(false); setThreadAccessStatus(0);
         return;
       }
-      const d = await api(`/api/connect/conversations/${c.id}/messages`); setMsgs(d.messages || []);
-      if ("peer_activity" in d) { activityApi.current = true; const a = d.peer_activity; setActivity(a && (!a.until || new Date(a.until).getTime() > Date.now()) ? a : null); } }
-    catch (e) { setNotice(e.status === 404 || e.status === 403 ? "This conversation is no longer available." : e.message); }
-  }, [api, me]);
+      const d = await api(`/api/connect/conversations/${c.id}/messages`);
+      if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
+      setMsgs(d.messages || []);
+      setThreadUnavailable(false); setThreadAccessStatus(0);
+      if ("peer_activity" in d) { activityApi.current = true; const a = d.peer_activity; setActivity(a && (!a.until || new Date(a.until).getTime() > Date.now()) ? a : null); setActivityScope(requestScope); } }
+    catch (e) {
+      if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
+      const status = Number(e.status) || 0;
+      if ([401, 403, 404].includes(status)) {
+        setMsgs([]); setPending([]); setDraft(""); setEditing(null); setMenuFor(null);
+        setPeer(null); setPeerScope(null); setActivity(null); setActivityScope(null); setShowSettings(false); setThreadUnavailable(true); setThreadAccessStatus(status);
+        setNotice(status === 401 ? "Sign in to view this conversation." : "This conversation is no longer available.");
+      } else setNotice(e.message);
+    }
+  }, [api, me, authScope, activeScope]);
 
-  useEffect(() => { loadList(); const t = setInterval(loadList, 10000); return () => clearInterval(t); }, [loadList]);
+  useEffect(() => { loadList(); const t = setInterval(loadList, 10000); return () => { clearInterval(t); listRequestId.current += 1; groupsRequestId.current += 1; }; }, [loadList]);
   useEffect(() => {
-    if (!active) return undefined;
-    loadThread(active); const t = setInterval(() => loadThread(active), 4000); return () => clearInterval(t);
-  }, [active, loadThread]);
+    if (!active || activeScope !== authScope) return undefined;
+    loadThread(active); const t = setInterval(() => loadThread(active), 4000); return () => { clearInterval(t); threadRequestId.current += 1; };
+  }, [active, activeScope, authScope, loadThread]);
+  useEffect(() => {
+    if (lastSessionScope.current === authScope) return;
+    lastSessionScope.current = authScope;
+    activeRef.current = null;
+    threadRequestId.current += 1;
+    setActive(null); setActiveScope(null); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setThreadUnavailable(false); setThreadAccessStatus(0);
+    setMenuFor(null); setNotice(""); setPeer(null); setPeerScope(null); setActivity(null); setActivityScope(null); setShowSettings(false);
+    setAttachOpen(false); setPickOpen(false); setInfo("");
+    activityApi.current = false;
+  }, [authScope]);
   const threadRef = useRef(null);
   useEffect(() => { const el = threadRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, pending.length, active]);
 
 
-  // people search for the search field (A03); message hits are matched on the chat list's last message
+  // People search for MSG-A03. Each query owns its response so an older request cannot
+  // overwrite a newer result after the user keeps typing.
   useEffect(() => {
     const term = q.trim().replace(/^@/, "");
-    if (term.length < 2) { setPeople([]); return undefined; }
+    if (!canSearchPeople(authScope, term)) {
+      peopleRequestId.current += 1;
+      setPeople([]);
+      setPeopleScope(null);
+      setPeopleStatus("idle");
+      setPeopleErrorStatus(0);
+      setPeopleErrorMessage("");
+      return undefined;
+    }
+    let live = true;
+    const requestId = ++peopleRequestId.current;
+    setPeople([]);
+    setPeopleScope(authScope);
+    setPeopleStatus("loading");
+    setPeopleErrorStatus(0);
+    setPeopleErrorMessage("");
     const t = setTimeout(async () => {
-      try { const d = await api(`/api/search?q=${encodeURIComponent(term)}&type=people&limit=5`); setPeople(d.results || []); }
-      catch { setPeople([]); }
+      try {
+        const d = await api(`/api/search?q=${encodeURIComponent(term)}&type=people&limit=5`);
+        if (live && isCurrentRequest(requestId, peopleRequestId.current, authScope, authScopeRef.current)) { setPeople(d.results || []); setPeopleScope(authScope); setPeopleStatus("success"); }
+      } catch (e) {
+        if (live && isCurrentRequest(requestId, peopleRequestId.current, authScope, authScopeRef.current)) {
+          setPeople([]);
+          setPeopleScope(authScope);
+          setPeopleErrorStatus(Number(e.status) || 0);
+          setPeopleErrorMessage(e.message || "");
+          setPeopleStatus("error");
+        }
+      }
     }, 250);
-    return () => clearTimeout(t);
-  }, [q, api]);
+    return () => { live = false; clearTimeout(t); if (peopleRequestId.current === requestId) peopleRequestId.current += 1; };
+  }, [q, api, peopleRetry, authScope]);
 
   const [peer, setPeer] = useState(null);
-  useEffect(() => { setPeer(null); const h = active?.public_username; if (!h) return undefined; let live = true;
-    const load = () => api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((d) => live && setPeer(d.profile || null)).catch(() => {});
+  useEffect(() => { setPeer(null); setPeerScope(null); const h = active?.public_username; const conversation = active; const requestScope = authScope;
+    if (!h || !requestScope || activeScope !== requestScope) return undefined; let live = true;
+    const load = () => api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((d) => {
+      if (live && sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) { setPeer(d.profile || null); setPeerScope(requestScope); }
+    }).catch(() => {});
     load(); const t = setInterval(load, 30000); // presence / status refresh while the chat is open
-    return () => { live = false; clearInterval(t); }; }, [active?.public_username, api]);
+    return () => { live = false; clearInterval(t); }; }, [active?.public_username, active, activeScope, authScope, api]);
   // Typing / Recording: rendered from `peer_activity` on the thread payload and sent with POST …/activity — both only once the
   // server advertises them (the thread response carries a `peer_activity` key). Until Codex ships M-TY1 nothing is sent or shown.
   const [activity, setActivity] = useState(null);
@@ -220,17 +345,28 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     api(`/api/connect/conversations/${active.id}/activity`, { method: "POST", body: JSON.stringify({ state }) }).catch(() => {}); };
   const onTyping = () => { const now = Date.now(); if (now - lastTyping.current > 3000) { lastTyping.current = now; signal("TYPING"); } };
   useEffect(() => { if (!draft) return undefined; const t = setTimeout(() => { lastTyping.current = 0; signal("IDLE"); }, 2500); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [draft]);
-  const presence = presenceOf(peer, activity);
+  const visiblePeer = visibleForSession(peer, peerScope, authScope, null);
+  const visibleActivity = visibleForSession(activity, activityScope, authScope, null);
+  const visibleNotice = visibleForSession(notice, noticeScope, authScope, "");
+  const presence = presenceOf(visiblePeer, visibleActivity);
   // C12 composer: "+" attachments (IMAGE / VIDEO / DOCUMENT / LINK — the server's validateHowdiAttachment rules) and quick actions
   const [attachOpen, setAttachOpen] = useState(false);
   const fileRef = useRef(null); const [fileKind, setFileKind] = useState("IMAGE");
   const sendAttachment = async (payload, label) => {
-    if (!active) return; const key = `a${Date.now()}`;
+    if (!active || threadUnavailable || activeScope !== authScope || !authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;
+    const requestScope = authScope; const conversation = active; const key = `a${Date.now()}`;
     setPending((p) => [...p, { key, text: label, state: "sending" }]); setAttachOpen(false);
     try {
-      if (active.kind === "group") await api(`/api/connect/groups-channels/${active.gid}/messages`, { method: "POST", body: JSON.stringify({ body: payload.messageText || "", attachmentType: payload.attachmentType, attachmentMime: payload.attachmentMime, mediaData: payload.attachmentData, attachmentName: payload.attachmentName, linkUrl: payload.linkUrl }) });
-      else await api(`/api/connect/conversations/${active.id}/messages`, { method: "POST", body: JSON.stringify({ expireMode: mode, ...payload }) }); await loadThread(active); setPending((p) => p.filter((x) => x.key !== key)); loadList(); }
-    catch (e) { setPending((p) => p.filter((x) => x.key !== key)); setNotice(e.message); }
+      if (conversation.kind === "group") await api(`/api/connect/groups-channels/${conversation.gid}/messages`, { method: "POST", body: JSON.stringify({ body: payload.messageText || "", attachmentType: payload.attachmentType, attachmentMime: payload.attachmentMime, mediaData: payload.attachmentData, attachmentName: payload.attachmentName, linkUrl: payload.linkUrl }) });
+      else await api(`/api/connect/conversations/${conversation.id}/messages`, { method: "POST", body: JSON.stringify({ expireMode: mode, ...payload }) });
+      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
+      await loadThread(conversation);
+      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
+      setPending((p) => p.filter((x) => x.key !== key)); loadList(); }
+    catch (e) {
+      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
+      setPending((p) => p.filter((x) => x.key !== key)); setNotice(e.message);
+    }
   };
   const pickFile = (kind) => { setFileKind(kind); setTimeout(() => fileRef.current?.click(), 0); };
   const onFile = (f) => { if (!f) return; const r = new FileReader();
@@ -249,59 +385,75 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [pickOpen, setPickOpen] = useState(false); const [pq, setPq] = useState(""); const [picks, setPicks] = useState([]);
   useEffect(() => { if (!pickOpen) return undefined; const t = setTimeout(() => api(`/api/shop/catalogue/products?limit=6${pq.trim() ? `&q=${encodeURIComponent(pq.trim())}` : ""}`).then((d) => setPicks(d.products || [])).catch(() => setPicks([])), 250); return () => clearTimeout(t); }, [pickOpen, pq, api]);
   const shareProduct = (p) => { setPickOpen(false); setPq(""); sendAttachment({ attachmentType: "LINK", linkUrl: `${window.location.origin}/shop/product/${p.id}`, messageText: draft.trim() || undefined }, p.name); setDraft(""); };
-  const openChat = (c) => { setActive(c); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setNotice(""); setShowSettings(false); setConvs((cs) => cs.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x))); };
+  const openChat = (c) => { if (!authScope || !sameAuthScope(authScope, authScopeRef.current)) return; activeRef.current = c; setActive(c); setActiveScope(authScope); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setNotice(""); setThreadUnavailable(false); setThreadAccessStatus(0); setShowSettings(false); setConvs((cs) => (convsScope === authScope ? cs.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x)) : cs)); };
   const startWith = async (handle) => {
-    if (!user) { onRequireLogin?.(); return; }
+    const requestScope = authScope;
+    if (!user || !requestScope || !sameAuthScope(requestScope, authScopeRef.current)) { onRequireLogin?.(); return; }
     try {
       const d = await api(`/api/connect/conversations/username/${encodeURIComponent(handle)}/start`, { method: "POST", body: "{}" });
+      if (!sameAuthScope(requestScope, authScopeRef.current)) return;
       await loadList();
+      if (!sameAuthScope(requestScope, authScopeRef.current)) return;
       const id = d.conversation_id ?? d.conversation?.id;
       const fresh = (await api("/api/connect/conversations")).conversations || [];
+      if (!sameAuthScope(requestScope, authScopeRef.current)) return;
       setConvs(fresh);
+      setConvsScope(requestScope);
       const c = fresh.find((x) => String(x.id) === String(id)) || fresh.find((x) => x.public_username === handle);
       if (c) openChat(c);
       setQ("");
-    } catch (e) { setNotice(e.message); }
+    } catch (e) { if (sameAuthScope(requestScope, authScopeRef.current)) setNotice(e.message); }
   };
   useEffect(() => { if (initialHandle && user) startWith(initialHandle); /* eslint-disable-next-line */ }, [initialHandle, user]);
   const openedGroup = useRef(null);
   useEffect(() => { if (!initialGroupId || openedGroup.current === initialGroupId) return; const g = groups.find((x) => x.gid === initialGroupId); if (g) { openedGroup.current = initialGroupId; openChat(g); } /* eslint-disable-next-line */ }, [initialGroupId, groups]);
 
   const send = async (text, retryKey) => {
-    const body = String(text || "").trim(); if (!body || !active) return;
+    const body = String(text || "").trim(); if (!body || threadUnavailable || !active || !authScope || activeScope !== authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;
+    const requestScope = authScope; const conversation = active;
     const key = retryKey || `p${Date.now()}`;
     setPending((p) => [...p.filter((x) => x.key !== key), { key, text: body, state: "sending" }]);
     if (!retryKey) setDraft("");
     try {
-      if (active.kind === "group") await api(`/api/connect/groups-channels/${active.gid}/messages`, { method: "POST", body: JSON.stringify({ body }) });
-      else await api(`/api/connect/conversations/${active.id}/messages`, { method: "POST", body: JSON.stringify({ messageText: body, expireMode: mode }) });
-      await loadThread(active);
+      if (conversation.kind === "group") await api(`/api/connect/groups-channels/${conversation.gid}/messages`, { method: "POST", body: JSON.stringify({ body }) });
+      else await api(`/api/connect/conversations/${conversation.id}/messages`, { method: "POST", body: JSON.stringify({ messageText: body, expireMode: mode }) });
+      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
+      await loadThread(conversation);
+      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
       setPending((p) => p.filter((x) => x.key !== key));
       loadList();
     } catch (e) {
+      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
       setPending((p) => p.map((x) => (x.key === key ? { ...x, state: "failed", why: e.message } : x)));
     }
   };
   const saveEdit = async () => {
-    const body = editing?.text?.trim(); if (!body) return;
-    try { await api(`/api/connect/messages/${editing.id}`, { method: "PATCH", body: JSON.stringify({ messageText: body }) }); setEditing(null); setDraft(""); loadThread(active); }
-    catch (e) { setNotice(e.message); }
+    const body = editing?.text?.trim(); if (!body || threadUnavailable || !authScope || activeScope !== authScope || !sameAuthScope(authScope, authScopeRef.current)) return;
+    const requestScope = authScope; const conversation = active;
+    try { await api(`/api/connect/messages/${editing.id}`, { method: "PATCH", body: JSON.stringify({ messageText: body }) }); if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return; setEditing(null); setDraft(""); loadThread(conversation); }
+    catch (e) { if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) setNotice(e.message); }
   };
-  const del = async (m) => { setMenuFor(null); try { await api(`/api/connect/messages/${m.id}`, { method: "DELETE" }); loadThread(active); } catch (e) { setNotice(e.message); } };
-  const react = async (m, emoji) => { setMenuFor(null); try { await api(`/api/connect/messages/${m.id}/reaction`, { method: "POST", body: JSON.stringify({ emoji }) }); loadThread(active); } catch (e) { setNotice(e.message); } };
+  const del = async (m) => { const requestScope = authScope; const conversation = active; if (threadUnavailable || !requestScope || activeScope !== requestScope || !sameAuthScope(requestScope, authScopeRef.current)) return; setMenuFor(null); try { await api(`/api/connect/messages/${m.id}`, { method: "DELETE" }); if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) loadThread(conversation); } catch (e) { if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) setNotice(e.message); } };
+  const react = async (m, emoji) => { const requestScope = authScope; const conversation = active; if (threadUnavailable || !requestScope || activeScope !== requestScope || !sameAuthScope(requestScope, authScopeRef.current)) return; setMenuFor(null); try { await api(`/api/connect/messages/${m.id}/reaction`, { method: "POST", body: JSON.stringify({ emoji }) }); if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) loadThread(conversation); } catch (e) { if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) setNotice(e.message); } };
 
-  const unreadN = convs.filter((c) => Number(c.unread_count) > 0).length;
+  const visibleConvs = visibleForSession(convs, convsScope, authScope, []);
+  const visibleGroups = visibleForSession(groups, groupsScope, authScope, []);
+  const visiblePeople = visibleForSession(people, peopleScope, authScope, []);
+  const visibleMsgs = visibleForSession(msgs, activeScope, authScope, []);
+  const visiblePending = visibleForSession(pending, activeScope, authScope, []);
+  const listLoadedForScope = loaded && listStateScope === authScope;
+  const unreadN = visibleConvs.filter((c) => Number(c.unread_count) > 0).length;
   const term = q.trim().replace(/^@/, "").toLowerCase();
-  const msgHits = term.length >= 2 ? convs.filter((c) => String(c.last_message || "").toLowerCase().includes(term)) : [];
+  const msgHits = term.length >= 2 ? visibleConvs.filter((c) => String(c.last_message || "").toLowerCase().includes(term)) : [];
   const shown = useMemo(() => {
     const t = (c) => new Date(c.last_message_at || c.updated_at || 0).getTime();
-    let list = [...convs, ...groups].sort((a, b) => t(b) - t(a));
+    let list = [...visibleConvs, ...visibleGroups].sort((a, b) => t(b) - t(a));
     if (filter === "unread") list = list.filter((c) => Number(c.unread_count) > 0);
-    if (filter === "groups") list = groups;
+    if (filter === "groups") list = visibleGroups;
     if (filter === "payments" || filter === "requests") list = [];
     if (term.length >= 1 && term.length < 2) list = list.filter((c) => `${c.full_name} ${c.public_username}`.toLowerCase().includes(term));
     return list;
-  }, [convs, groups, filter, term]);
+  }, [visibleConvs, visibleGroups, filter, term]);
 
   if (!user) {
     return (
@@ -313,14 +465,15 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   }
 
   // ------------------------------------------------------------------ chat (MSG-A05…A10)
-  if (active) {
+  const visibleActive = visibleForSession(active, activeScope, authScope, null);
+  if (visibleActive) {
     const name = active.full_name || (active.public_username ? `@${active.public_username}` : "HOWDI member");
-    const items = [...msgs.map((m) => ({ kind: "m", m, at: m.created_at })), ...pending.map((p) => ({ kind: "p", p, at: new Date().toISOString() }))];
+    const items = [...visibleMsgs.map((m) => ({ kind: "m", m, at: m.created_at })), ...visiblePending.map((p) => ({ kind: "p", p, at: new Date().toISOString() }))];
     let lastDay = "";
     return (
       <div className="mv2 page chat" ref={rootRef} style={{ top }}><div className="mv2-in">
         <div className="mv2-chathead">
-          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={() => { setActive(null); loadList(); }}>{Ico.back}</button>
+          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={() => { activeRef.current = null; threadRequestId.current += 1; setActive(null); setActiveScope(null); loadList(); }}>{Ico.back}</button>
           {active.kind === "group" ? <span className="mv2-ava sq" aria-hidden="true">{Ico.group}</span> : <button className="mv2-ava" aria-label={`Open ${name}'s profile`} onClick={() => active.public_username && onOpenProfile?.(active.public_username)}>{initials(active.full_name, active.public_username)[0]}{presence.online && <i className="mv2-online" aria-label="Online" />}</button>}
           <button className="g mv2-peer" onClick={() => active.public_username && onOpenProfile?.(active.public_username)}><b>{name}</b><small className={presence.live ? "live" : presence.online ? "on" : ""} aria-live="polite">{active.kind === "group" ? `Group · ${active.member_count || 0} member${Number(active.member_count) === 1 ? "" : "s"}`
               : presence.live ? presence.text : [presence.text, String(peer?.status_message || "").trim()].filter(Boolean).join(" · ") || [peer?.profession_title || peer?.headline, peer?.service_area].filter(Boolean).join(" · ") || (active.public_username ? `@${active.public_username}` : "HOWDI Connect")}</small></button>
@@ -328,9 +481,9 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           <button className="mv2-iconbtn soft" aria-label="Video call" onClick={() => onCall?.(active.public_username, "VIDEO", name)} disabled={!active.public_username}>{Ico.video}</button></>}
         </div>
         <div className="mv2-dayrow"><span>{items.length ? dayLabel(items[0].at) : "Today"}</span>
-          {active.kind !== "group" && <button className="mv2-pill" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>{Ico.clock} Disappearing: {mode === "24 hours" ? "24 hours" : "off"}</button>}</div>
+          {active.kind !== "group" && !threadUnavailable && <button className="mv2-pill" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>{Ico.clock} Disappearing: {mode === "24 hours" ? "24 hours" : "off"}</button>}</div>
 
-        {showSettings && (
+        {showSettings && !threadUnavailable && (
           <div className="mv2-card" role="region" aria-label="Disappearing messages">
             <div className="mv2-h2">Disappearing messages</div>
             <div className="mv2-m">New messages you send in this chat disappear after the time you choose.</div>
@@ -340,7 +493,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           </div>
         )}
         <div className="mv2-threadcard" ref={threadRef} aria-live="polite">
-          {!items.length && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
+          {!items.length && !threadUnavailable && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
           <div className="mv2-thread">
             {items.map((it) => {
               const first = !lastDay; const sep = dayKey(it.at) !== lastDay ? (lastDay = dayKey(it.at), first ? null : <div key={`d${it.at}`} className="mv2-day">{dayLabel(it.at)}</div>) : null;
@@ -383,22 +536,22 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           </div>
         </div>
 
-        {notice && <div className="mv2-note err" role="alert">{notice}</div>}
-        {info && <div className="mv2-note info" role="status">{info}</div>}
-        {editing && <div className="mv2-card mv2-replybar"><div className="mv2-row nw"><div className="g mv2-quote"><small className="mv2-xs">Editing message</small><b>{msgs.find((x) => x.id === editing.id)?.message_text}</b></div><button className="mv2-iconbtn plain" aria-label="Cancel edit" onClick={() => setEditing(null)}>{Ico.close}</button></div></div>}
-        <div className="mv2-actions" role="group" aria-label="Quick actions">
+        {visibleNotice && <div className="mv2-note err" role="alert">{visibleNotice}{threadAccessStatus === 401 && onRequireLogin && <> {" "}<button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button></>}</div>}
+        {info && !threadUnavailable && <div className="mv2-note info" role="status">{info}</div>}
+        {editing && !threadUnavailable && <div className="mv2-card mv2-replybar"><div className="mv2-row nw"><div className="g mv2-quote"><small className="mv2-xs">Editing message</small><b>{msgs.find((x) => x.id === editing.id)?.message_text}</b></div><button className="mv2-iconbtn plain" aria-label="Cancel edit" onClick={() => setEditing(null)}>{Ico.close}</button></div></div>}
+        {!threadUnavailable && <div className="mv2-actions" role="group" aria-label="Quick actions">
           <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("HPay payments in chat are on hold for now.")}>Pay</button>
           <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("HPay requests in chat are on hold for now.")}>Request</button>
           <button type="button" aria-expanded={pickOpen} onClick={() => { setPickOpen((v) => !v); setAttachOpen(false); }}>Share product</button>
           <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("Booking from chat isn't available yet.")}>Book</button>
           <button type="button" onClick={shareLocation}>Location</button>
-        </div>
-        {pickOpen && <div className="mv2-card mv2-pick" role="dialog" aria-label="Share a product">
+        </div>}
+        {pickOpen && !threadUnavailable && <div className="mv2-card mv2-pick" role="dialog" aria-label="Share a product">
           <input className="mv2-input" aria-label="Search products" placeholder="Search Shop products" value={pq} onChange={(e) => setPq(e.target.value)} autoFocus />
           <div className="list">{picks.map((p) => <button key={p.id} onClick={() => shareProduct(p)}><b>{p.name}</b><em>{inr(p.price?.current)}</em></button>)}
             {!picks.length && <small>No products match.</small>}</div>
         </div>}
-        {attachOpen && <div className="mv2-card mv2-drawer" role="menu" aria-label="Share in chat">
+        {attachOpen && !threadUnavailable && <div className="mv2-card mv2-drawer" role="menu" aria-label="Share in chat">
           {/* MSG-B01 action grid: tiles without a backend are dimmed and say so (never shown as working) */}
           {[["Photos", "IMAGE", Ico.tPhoto], ["Camera", "CAMERA", Ico.tCam], ["Video", "VIDEO", Ico.tVideo], ["Audio", null, Ico.mic], ["Location", "LOC", Ico.tPin], ["Contact", null, Ico.user], ["File", "DOCUMENT", Ico.file], ["Poll", null, Ico.tPoll]].map(([l, k, ic]) =>
             <button key={l} role="menuitem" className={k ? "" : "dim"} aria-disabled={!k}
@@ -407,7 +560,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
               <i>{ic}</i><span>{l}</span></button>)}
         </div>}
         <input ref={fileRef} type="file" hidden data-testid="chat-file" capture={capture ? "environment" : undefined} accept={fileKind === "IMAGE" ? "image/*" : fileKind === "VIDEO" ? "video/*" : ".pdf,.doc,.docx,.xls,.xlsx,.txt"} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
-        <form className="mv2-compose" onSubmit={(e) => { e.preventDefault(); if (editing) saveEdit(); else send(draft); }}>
+        {!threadUnavailable && <form className="mv2-compose" onSubmit={(e) => { e.preventDefault(); if (editing) saveEdit(); else send(draft); }}>
           <button type="button" className="mv2-cbtn pri" aria-label="Actions" aria-expanded={attachOpen} onClick={() => { setAttachOpen((v) => !v); setPickOpen(false); }} disabled={Boolean(editing)}>{Ico.add}</button>
           <label className="mv2-cin"><input aria-label="Message" placeholder={`Message ${firstName(active.full_name, active.public_username)}`}
             value={editing ? editing.text : draft} maxLength={4000}
@@ -415,13 +568,19 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           {(editing ? editing.text : draft).trim()
             ? <button className="mv2-cbtn pri" aria-label={editing ? "Save edit" : "Send"} type="submit">{Ico.send}</button>
             : <button type="button" className="mv2-cbtn soft" aria-label="Voice note" aria-disabled="true" onClick={() => unavailable("Voice notes aren't available yet.")}>{Ico.mic}</button>}
-        </form>
+        </form>}
       </div></div>
     );
   }
 
   // ------------------------------------------------------------------ list (MSG-A01…A04)
   const searching = term.length >= 2;
+  const peopleView = peopleSearchView({ query: q, status: peopleScope === authScope ? peopleStatus : "loading", results: visiblePeople, errorStatus: peopleErrorStatus });
+  const visibleListErr = listStateScope === authScope ? listErr : "";
+  const visibleListErrorStatus = listStateScope === authScope ? listErrorStatus : 0;
+  const listView = conversationListView({ loaded: listLoadedForScope, hasResults: shown.length > 0, hasError: Boolean(visibleListErr) });
+  const searchErrorText = peopleSearchErrorText(peopleErrorStatus, peopleErrorMessage);
+  const conversationErrorText = listErrorText(visibleListErrorStatus, visibleListErr);
   return (
     <div className="mv2 page" ref={rootRef} style={{ top }}><div className="mv2-in">
       <div className="mv2-head">
@@ -440,14 +599,30 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
         </div>
       )}
 
-      {notice && <div className="mv2-note err" role="alert">{notice}</div>}
-      {listErr && <div className="mv2-note err" role="alert">{listErr}</div>}
+      {visibleNotice && <div className="mv2-note err" role="alert">{visibleNotice}</div>}
+      {!searching && visibleListErr && shown.length > 0 && <div className="mv2-note err" role="alert">
+        {conversationErrorText}{" "}
+        {visibleListErrorStatus === 401
+          ? (onRequireLogin && <button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button>)
+          : visibleListErrorStatus === 403 ? null
+            : <button type="button" className="mv2-btn sm" onClick={() => loadList(true)} disabled={listRetrying}>{listRetrying ? "Retrying…" : "Try again"}</button>}
+      </div>}
 
       {searching ? (
         <>
           <div className="mv2-card"><div className="mv2-h2">People</div>
-            {!people.length && <div className="mv2-xs" style={{ padding: "8px 2px" }}>No people match “{q.trim()}”.</div>}
-            {people.map((p) => (
+            {peopleView === "loading" && <div className="mv2-xs" role="status" aria-live="polite" style={{ padding: "8px 2px" }}>Searching people…</div>}
+            {peopleView === "sign-in-required" && <div className="mv2-state" role="alert">
+              <b>Sign in to search people.</b>
+              {onRequireLogin && <button type="button" className="mv2-btn sm pri" onClick={onRequireLogin}>Sign in</button>}
+            </div>}
+            {peopleView === "permission-denied" && <div className="mv2-xs" role="alert" style={{ padding: "8px 2px" }}>People search isn’t available for this account.</div>}
+            {peopleView === "error" && <div className="mv2-xs" role="alert" style={{ padding: "8px 2px" }}>
+              <span>{searchErrorText}</span>{" "}
+              <button type="button" className="mv2-btn sm" onClick={() => setPeopleRetry((n) => n + 1)} disabled={peopleStatus === "loading"}>Try again</button>
+            </div>}
+            {peopleView === "empty" && <div className="mv2-xs" style={{ padding: "8px 2px" }}>No people match “{q.trim()}”.</div>}
+            {peopleView === "results" && visiblePeople.map((p) => (
               <button key={p.public_username} className="mv2-item" onClick={() => startWith(p.public_username)}>
                 <span className="mv2-ava">{initials(p.display_name, p.public_username)[0]}</span>
                 <div className="g"><b>{highlight(p.display_name || p.public_username, term)}</b><small>@{highlight(p.public_username, term)}{p.headline ? ` · ${p.headline}` : ""}</small></div>
@@ -464,11 +639,19 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
               </button>
             ))}
           </div>
-          {!people.length && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
+          {peopleView === "empty" && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
         </>
-      ) : !loaded ? (
-        <div className="mv2-card"><div className="mv2-xs" style={{ padding: 10 }}>Loading chats…</div></div>
-      ) : !shown.length ? (
+      ) : listView === "loading" ? (
+        <div className="mv2-card"><div className="mv2-xs" role="status" aria-live="polite" style={{ padding: 10 }}>Loading chats…</div></div>
+      ) : listView === "error" ? (
+        <div className="mv2-card"><div className="mv2-state" role="alert">
+          <span className="ic">{Ico.chat}</span><b>Chats couldn’t load</b><span>{conversationErrorText}</span>
+          {visibleListErrorStatus === 401
+            ? (onRequireLogin && <button type="button" className="mv2-btn sm pri" onClick={onRequireLogin}>Sign in</button>)
+            : visibleListErrorStatus === 403 ? null
+              : <button className="mv2-btn sm pri" type="button" onClick={() => loadList(true)} disabled={listRetrying}>{listRetrying ? "Retrying…" : "Try again"}</button>}
+        </div></div>
+      ) : listView === "empty" ? (
         <div className="mv2-card"><div className="mv2-state">
           {filter === "requests" ? <><span className="ic">{Ico.user}</span><b>No requests</b><span>Messages from people you do not know will wait here.</span></>
             : filter === "groups" ? <><span className="ic">{Ico.chat}</span><b>No group chats yet</b><span>Group chats you join will appear here.</span></>
@@ -490,3 +673,4 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     </div></div>
   );
 }
+

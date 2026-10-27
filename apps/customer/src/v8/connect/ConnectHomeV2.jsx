@@ -111,10 +111,12 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   const [convs, setConvs] = useState([]); const [suggest, setSuggest] = useState([]); const [live, setLive] = useState([]); // X02 desktop rail
   const [err, setErr] = useState(""); const [toast, setToast] = useState("");
   const [view, setView] = useState(null); // {kind:"journey", items, name, area} | {kind:"post", post}
-  const [seen, setSeen] = useState(() => readSeen(me?.public_username));
+  // Account-scoped device caches (seen, muted) are keyed by the authoritative session boundary, never by a username that can lag it.
+  const [seen, setSeen] = useState(() => (boundary ? readSeen(boundary) : new Set()));
   const [hub, setHub] = useState(null); const [creating, setCreating] = useState(false); const [mutedOpen, setMutedOpen] = useState(false);
-  const [muted, setMutedList] = useState(() => loadMuted(me?.public_username));
-  useEffect(() => { if (user) pullMuted(api, me?.public_username).then((l) => { if (l) setMutedList(loadMuted(me?.public_username)); }); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [muted, setMutedList] = useState(() => (boundary ? loadMuted(boundary) : []));
+  // The server's muted list for THIS session is authoritative; the device cache is read back under the same boundary key only.
+  useEffect(() => { if (!boundary) return; pullMuted(api, boundary).then((l) => { if (l) setMutedList(loadMuted(boundary)); }); }, [boundary]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (openStoryKey && user) setView({ kind: "story-create" }); }, [openStoryKey, user]); // C14 "Story" chip → C04
   // C01 sits under the approved shell header AND the Connect section strip (home keeps the strip; sub-pages hide it)
   // the page starts at the header box (so its background sits behind the strip's transparent padding) and pads down past the strip
@@ -195,7 +197,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     // A request abandoned by the boundary change is held (never settles), so refresh must not stay busy.
     setRefresh({ state: "idle", msg: "" }); setLive2("");
     // Per-account local state follows the new account (keyed by username; never reused across accounts).
-    setSeen(readSeen(me?.public_username)); setMutedList(loadMuted(me?.public_username));
+    setSeen(boundary ? readSeen(boundary) : new Set()); setMutedList(boundary ? loadMuted(boundary) : []);
   }, [boundary]);
   // Following reloads when the authoritative boundary changes while the user stays on the Following tab.
   const followBoundary = useRef(boundary);
@@ -218,7 +220,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     const list = [...m.values()].map((r) => ({ ...r, unseen: r.items.some((s) => !seen.has(String(s.id))) }));
     return [...list.filter((r) => r.mine), ...list.filter((r) => !r.mine).sort((a, b) => Number(b.unseen) - Number(a.unseen))]; }, [stories, seen, muted]);
   const openRing = (r) => { setView({ kind: "journey", items: r.items, name: r.name, area: r.items[0]?.service_area || "" });
-    const next = new Set(seen); r.items.forEach((s) => next.add(String(s.id))); setSeen(next); writeSeen(me?.public_username, next); };
+    const next = new Set(seen); r.items.forEach((s) => next.add(String(s.id))); setSeen(next); if (boundary) writeSeen(boundary, next); };
 
   // scroll container = this page (.ch). Per-tab scroll memory; ↑ after about one screen; pull-to-refresh at the very top.
   const rootRef = useRef(null); const scrollMem = useRef({}); const [showUp, setShowUp] = useState(false); const [fab, setFab] = useState(null); const [pull, setPull] = useState(0);
@@ -353,7 +355,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
       {toast && <div className="ch-toast" role="status">{toast}</div>}
       {view?.kind === "journey" && createPortal(<div className="pv2 pv2-dark" style={{ top: 0 }}><Journey items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} meHandle={me?.public_username || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoinPrompt={(pr) => setView({ kind: "story-create", prompt: pr })} onOpenPrompt={(pr) => { setView(null); setHub({ n: Date.now(), startId: pr.id }); }}
-        onMuted={() => setMutedList(loadMuted(me?.public_username))} onBlocked={() => load()}
+        onMuted={() => setMutedList(boundary ? loadMuted(boundary) : [])} onBlocked={() => load()}
         onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}
       {view?.kind === "story-create" && createPortal(<StoryCreateV2 api={api} who={me?.public_username || ""} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
         onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={() => setToast("Saved to drafts on this device.")}
@@ -363,7 +365,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
         onOpenStories={({ items, index, prompt }) => setView({ kind: "journey", items: items.map((x) => ({ ...x, prompt: x.prompt || prompt })), name: items[index]?.full_name || "", area: items[index]?.service_area || "", start: index })}
         onBlocked={() => load()} />, document.body)}
       {creating && createPortal(<PromptCreate communities={groups} onClose={() => setCreating(false)} onNext={(d) => { setCreating(false); setView({ kind: "story-create", prompt: d }); }} />, document.body)}
-      {mutedOpen && <MutedSheet muted={muted} onUnmute={(m) => { setMutedList(setMuted(me?.public_username, m.handle, m.name, false)); if (user) syncMute(api, m.handle, false, me?.public_username); }} onClose={() => setMutedOpen(false)} />}
+      {mutedOpen && <MutedSheet muted={muted} onUnmute={(m) => { if (boundary) setMutedList(setMuted(boundary, m.handle, m.name, false)); if (user && boundary) syncMute(api, m.handle, false, boundary); }} onClose={() => setMutedOpen(false)} />}
       {view?.kind === "post" && <PostV2 post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
     </div>
   );

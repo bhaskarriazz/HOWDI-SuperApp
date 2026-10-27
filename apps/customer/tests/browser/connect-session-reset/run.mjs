@@ -42,6 +42,8 @@ const has = (page, text) => page.locator(`text=${text}`).first().isVisible().cat
 const waitFor = async (page, text, ms = 4000) => page.locator(`text=${text}`).first().waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
 const waitGone = async (page, text, ms = 4000) => page.locator(`text=${text}`).first().waitFor({ state: "hidden", timeout: ms }).then(() => true, () => false);
 
+const journeyOpen = (page, ms = 4000) => page.locator(".pv2-dark", { hasText: "Alice" }).first().waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
+const journeyGone = (page, ms = 2000) => page.locator(".pv2-dark", { hasText: "Alice" }).first().waitFor({ state: "detached", timeout: ms }).then(() => true, () => false);
 // Scenario 1: account A's open post disappears immediately on sign-out, and on switch to B.
 {
   const { browser, page } = await fresh();
@@ -104,6 +106,44 @@ const waitGone = async (page, text, ms = 4000) => page.locator(`text=${text}`).f
   await page.waitForTimeout(600);
   const after = await page.evaluate(() => window.__feedCalls["tok-b"] || 0);
   check("B's refresh after abandoned A refresh issues a new feed request", after > before, `feed calls for B: ${before} -> ${after}`);
+  await browser.close();
+}
+
+// Gate A: account A's open Story/journey overlay is removed by sign-out and by switch; B never sees A's story.
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  await page.locator("button.ch-story:has(span.l:text-is('You'))").first().click();
+  check("A's Story overlay is open before the transition (precondition)", await journeyOpen(page, 4000));
+  await page.evaluate(() => window.__setSession(null));
+  check("sign-out removes A's Story overlay", await journeyGone(page, 2000));
+  await browser.close();
+}
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  await page.locator("button.ch-story:has(span.l:text-is('You'))").first().click();
+  check("A's Story overlay is open before switch (precondition)", await journeyOpen(page, 4000));
+  await page.evaluate(() => window.__setSession("tok-b"));
+  check("switch to B removes A's Story overlay", await journeyGone(page, 2000));
+  check("B cannot see A's story ring", (await page.locator("button.ch-story:has(span.l:text-is('You'))").count()) === 0);
+  await browser.close();
+}
+// Gate B: a session boundary change that lands before the host user object updates must not show A's account-scoped state to B.
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  const mutedA = page.locator("button.ch-story:has(.in.soft)");
+  check("A's muted list is shown in A's session (precondition)", await mutedA.first().waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false));
+  await page.evaluate(() => window.__setSession("tok-b", "tok-a")); // boundary -> B, host user still A (lag)
+  await page.waitForTimeout(800);
+  check("lagging host user: B does not show A's muted list", (await mutedA.count()) === 0, `muted rings=${await mutedA.count()}`);
+  await page.evaluate(() => window.__setSession("tok-b", "tok-b")); // host user catches up
+  await page.waitForTimeout(800);
+  check("after host user catches up, B still does not show A's muted list", (await mutedA.count()) === 0);
   await browser.close();
 }
 

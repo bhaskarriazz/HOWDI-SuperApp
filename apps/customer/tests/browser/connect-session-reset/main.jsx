@@ -14,7 +14,9 @@ const POSTS = {
   "tok-a": { for_you: [post(101, "alice", "ACCOUNT-A-POST")], following: [post(201, "alice", "FOLLOW-A-POST")] },
   "tok-b": { for_you: [post(102, "bob", "ACCOUNT-B-POST")], following: [post(202, "bob", "FOLLOW-B-POST")] },
 };
-const STORIES = { "tok-a": [{ id: 7, public_username: "alice", full_name: "Alice A", created_at: new Date().toISOString(), mine: true }], "tok-b": [] };
+const STORIES = { "tok-a": [{ id: 7, public_username: "alice", full_name: "Alice A", highlight: "STORY-A-JOURNEY", media_type: "text", created_at: new Date().toISOString(), mine: true }], "tok-b": [] };
+// Server-owned muted list per session: account A has muted "mallory"; B and signed-out sessions have none.
+const MUTED = { "tok-a": [{ handle: "mallory", name: "Mallory" }], "tok-b": [] };
 
 // A test may hold a token's feed response open to simulate an abandoned request.
 window.__holdFeed = { tok: null };
@@ -35,21 +37,24 @@ window.fetch = async (input, init = {}) => {
     const list = acct ? POSTS[tok][tab] : [];
     return json({ status: "success", posts: list, next_cursor: null, has_more: false });
   }
+  if (url.startsWith("/api/connect/stories/muted")) return json({ status: "success", muted: acct ? MUTED[tok] : [] });
   if (url.startsWith("/api/connect/stories")) return json({ status: "success", stories: acct ? STORIES[tok] : [] });
   return json({ status: "success", spaces: [], conversations: [], rooms: [], notifications: [], muted: [] });
 };
 
 function Host() {
-  const [session, setSession] = useState({ tok: null });
-  window.__setSession = (tok) => setSession({ tok });
+  // tok: the authoritative session (boundary). userTok: the host user object, which may lag behind the boundary in a test.
+  const [session, setSession] = useState({ tok: null, userTok: null });
+  window.__setSession = (tok, userTok = tok) => setSession({ tok, userTok });
   const acct = session.tok ? ACCOUNTS[session.tok] : null;
+  const userAcct = session.userTok ? ACCOUNTS[session.userTok] : null;
   return (
     <ConnectHomeV2
       sessionBoundary={acct ? acct.boundary : null}
       apiBase=""
       getAuthHeaders={() => (session.tok ? { Authorization: `Bearer ${session.tok}` } : {})}
-      user={acct ? acct.user : null}
-      me={acct ? acct.user : null}
+      user={userAcct ? userAcct.user : null}
+      me={userAcct ? userAcct.user : null}
       openStoryKey={0}
       onRequireLogin={() => {}}
     />

@@ -20,6 +20,8 @@ import { PromptsHub, PromptCreate, MutedSheet, PI } from "./PromptsV2.jsx";
 import { loadMuted, setMuted, syncMute, pullMuted } from "./prompts.js";
 import "./prompts-v2.css";
 import StoryCreateV2 from "./StoryCreateV2.jsx";
+import { HowdiStoryMusicPrompt } from "../../components/HowdiStoryMusic.jsx";
+import { getStoryMusicEntryState, isCurrentStoryRequest, storiesForScope } from "./story-music-entry-state.mjs";
 import { PostBar } from "./PostActions.jsx";
 import "./connect-home-v2.css";
 
@@ -97,13 +99,22 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
   }, [apiBase]);
   const [tab, setTab] = useState("foryou");
-  const [posts, setPosts] = useState(null); const [stories, setStories] = useState([]); const [groups, setGroups] = useState([]);
+  const [posts, setPosts] = useState(null); const [stories, setStories] = useState([]); const [storyLoadStatus, setStoryLoadStatus] = useState("loading"); const [storyDataScope, setStoryDataScope] = useState(""); const [groups, setGroups] = useState([]);
   const [convs, setConvs] = useState([]); const [suggest, setSuggest] = useState([]); const [live, setLive] = useState([]); // X02 desktop rail
   const [err, setErr] = useState(""); const [toast, setToast] = useState("");
   const [view, setView] = useState(null); // {kind:"journey", items, name, area} | {kind:"post", post}
   const [seen, setSeen] = useState(() => readSeen(me?.public_username));
   const [hub, setHub] = useState(null); const [creating, setCreating] = useState(false); const [mutedOpen, setMutedOpen] = useState(false);
   const [muted, setMutedList] = useState(() => loadMuted(me?.public_username));
+  const storyScope = user ? (me?.public_username ? `member:${me.public_username}` : "member:pending") : "guest";
+  const storyScopeRef = useRef(storyScope); storyScopeRef.current = storyScope;
+  const storyRequestRef = useRef(0);
+  useEffect(() => {
+    storyRequestRef.current += 1;
+    setStories([]);
+    setStoryDataScope("");
+    setStoryLoadStatus(user ? "loading" : "anonymous");
+  }, [Boolean(user), me?.public_username]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (user) pullMuted(api, me?.public_username).then((l) => { if (l) setMutedList(loadMuted(me?.public_username)); }); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (openStoryKey && user) setView({ kind: "story-create" }); }, [openStoryKey, user]); // C14 "Story" chip → C04
   // C01 sits under the approved shell header AND the Connect section strip (home keeps the strip; sub-pages hide it)
@@ -167,12 +178,26 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   const load = useCallback(async () => {
     try { const d = await fetchFeed({ tab: "for_you" }); setPosts((cur) => (cur === null ? d.posts : merge(cur, d.posts))); setFy((x) => ({ ...x, next: d.next, more: d.more })); setErr(""); } catch (e) { setErr(e.message); setPosts((p) => p || []); }
     loadSide(); }, [fetchFeed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadStories = useCallback(async (requestedScope = storyScopeRef.current) => {
+    const requestId = ++storyRequestRef.current;
+    if (requestedScope === "member:pending") { setStories([]); setStoryDataScope(""); setStoryLoadStatus("loading"); return; }
+    try {
+      const d = await api("/api/connect/stories");
+      if (!isCurrentStoryRequest({ requestId, currentRequestId: storyRequestRef.current, requestedScope, currentScope: storyScopeRef.current })) return;
+      if (!Array.isArray(d.stories)) throw new Error("Invalid Stories response");
+      setStories(d.stories); setStoryDataScope(requestedScope); setStoryLoadStatus("ready");
+    } catch (e) {
+      if (!isCurrentStoryRequest({ requestId, currentRequestId: storyRequestRef.current, requestedScope, currentScope: storyScopeRef.current })) return;
+      setStories([]); setStoryDataScope(requestedScope);
+      setStoryLoadStatus(e.status === 401 ? "login" : (e.status === 403 ? "denied" : "error"));
+    }
+  }, [api]);
   const loadSide = useCallback(() => {
-    api("/api/connect/stories").then((d) => setStories(d.stories || [])).catch(() => setStories([]));
+    loadStories(storyScope);
     if (user) api("/api/connect/groups-channels?type=GROUP").then((d) => { const all = d.spaces || []; setGroups(all.filter((g) => g.joined)); setSuggest(all.filter((g) => !g.joined && g.privacy === "PUBLIC").slice(0, 3)); }).catch(() => { setGroups([]); setSuggest([]); });
     if (user) api("/api/connect/conversations").then((d) => setConvs((d.conversations || []).slice(0, 2))).catch(() => setConvs([]));
     api("/api/connect/live-discovery").then((d) => setLive((d.rooms || []).filter((r) => String(r.session_status || "").toUpperCase() === "LIVE").slice(0, 1))).catch(() => setLive([]));
-  }, [api, user]);
+  }, [api, user, loadStories, storyScope]);
   // first load once; every 30 s: side panels refresh as before, the feed is only CHECKED (no replacement under the reader)
   useEffect(() => { load(); const t = setInterval(() => { loadSide(); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, checkNew]);
   // offline: keep the feed, say so, and refresh once the connection is back
@@ -182,14 +207,18 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   useEffect(() => { if (!refresh.msg) return undefined; const t = setTimeout(() => setRefresh((r) => (r.state === "idle" ? { ...r, msg: "" } : r)), 2600); return () => clearTimeout(t); }, [refresh.msg]);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2600); return () => clearTimeout(t); }, [toast]);
 
+  // Stories are audience-filtered by the backend and scoped to this authenticated public account.
+  const storiesForCurrentScope = storiesForScope({ currentScope: storyScope, dataScope: storyDataScope, stories });
   // stories grouped by author (oldest first inside a ring); your own first
   const rings = useMemo(() => { const m = new Map();
-    for (const s of [...stories].filter((x) => !muted.some((m) => m.handle === x.public_username)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) { const k = s.public_username || `u${s.full_name}`; if (!m.has(k)) m.set(k, { key: k, name: s.full_name, handle: s.public_username, mine: Boolean(s.mine), items: [] }); m.get(k).items.push(s); }
+    for (const s of [...storiesForCurrentScope].filter((x) => !muted.some((m) => m.handle === x.public_username)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) { const k = s.public_username || `u${s.full_name}`; if (!m.has(k)) m.set(k, { key: k, name: s.full_name, handle: s.public_username, mine: Boolean(s.mine), items: [] }); m.get(k).items.push(s); }
     const list = [...m.values()].map((r) => ({ ...r, unseen: r.items.some((s) => !seen.has(String(s.id))) }));
-    return [...list.filter((r) => r.mine), ...list.filter((r) => !r.mine).sort((a, b) => Number(b.unseen) - Number(a.unseen))]; }, [stories, seen, muted]);
+    return [...list.filter((r) => r.mine), ...list.filter((r) => !r.mine).sort((a, b) => Number(b.unseen) - Number(a.unseen))]; }, [storiesForCurrentScope, seen, muted]);
   const openRing = (r) => { setView({ kind: "journey", items: r.items, name: r.name, area: r.items[0]?.service_area || "" });
     const next = new Set(seen); r.items.forEach((s) => next.add(String(s.id))); setSeen(next); writeSeen(me?.public_username, next); };
 
+  const storyMusicStatus = storyDataScope === storyScope ? storyLoadStatus : "loading";
+  const storyMusicState = getStoryMusicEntryState({ authenticated: Boolean(user), status: storyMusicStatus, stories: storiesForCurrentScope });
   // scroll container = this page (.ch). Per-tab scroll memory; ↑ after about one screen; pull-to-refresh at the very top.
   const rootRef = useRef(null); const scrollMem = useRef({}); const [showUp, setShowUp] = useState(false); const [fab, setFab] = useState(null); const [pull, setPull] = useState(0);
   const switchTab = (k) => { if (k === tab) return; scrollMem.current[tab] = rootRef.current?.scrollTop || 0; setTab(k); };
@@ -282,6 +311,16 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
         {groups.slice(0, 6).map((g) => <button type="button" key={`g${g.id}`} className="ch-story" onClick={() => onOpenGroup?.(g)}>
           <span className="ring new"><span className="in soft">{I.group}</span></span><span className="l ell">{g.name}</span></button>)}
       </nav>
+      {storyMusicState === "loading" && user && <div className="ch-card ch-state" role="status">Loading your Stories…</div>}
+      {storyMusicState === "error" && <div className="ch-retry" role="alert"><span>Couldn’t load Stories.</span><button type="button" onClick={() => loadStories(storyScope)}>Retry</button></div>}
+      {storyMusicState === "login" && <div className="ch-retry" role="alert"><span>Please sign in to check your Stories.</span>{onRequireLogin && <button type="button" onClick={onRequireLogin}>Sign in</button>}</div>}
+      {storyMusicState === "denied" && <div className="ch-retry" role="alert">You don’t have permission to view Stories for this account.</div>}
+      {storyMusicState === "prompt" && <HowdiStoryMusicPrompt
+        variant="empty"
+        onUse={(track) => setView({ kind: "story-create", track })}
+        onFindMore={() => setView({ kind: "story-create", picker: true })}
+        onCreatePlain={() => setView({ kind: "story-create" })}
+      />}
 
       <div className="ch-seg" role="tablist" aria-label="Feed">
         {[["foryou", "For you"], ["following", "Following"], ["nearby", "Nearby"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => switchTab(k)}>{l}</button>)}

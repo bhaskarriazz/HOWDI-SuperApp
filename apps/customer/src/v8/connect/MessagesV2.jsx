@@ -162,14 +162,11 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     el.style.scrollMarginTop = `${Math.round(hdr + 8)}px`; el.scrollIntoView({ block: "start" }); });
 
   const top = useZenPageTop();
-  // Public usernames survive re-authentication and are not session boundaries.
-  // Scope private UI state to a local digest of the current bearer session instead.
+  // Public usernames and bearer credentials are not UI scope keys. Create an
+  // opaque random boundary when the authenticated user object changes.
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
-  const userRef = useRef(user); userRef.current = user;
-  const sessionBoundary = useMemo(() => createSessionBoundary(() => (
-    userRef.current && authRef.current ? authRef.current() : {}
-  )), []);
-  const authScope = sessionBoundary();
+  const sessionBoundary = useMemo(() => createSessionBoundary(), []);
+  const authScope = sessionBoundary(user);
   const authScopeRef = useRef(authScope);
   authScopeRef.current = authScope;
   const lastSessionScope = useRef(authScope);

@@ -2,8 +2,14 @@
  * Derive the approved first-Story music entry from a successful, viewer-scoped
  * story response. A failed or incomplete response must never look like empty.
  */
-export function getStoryMusicEntryState({ authenticated, status, stories }) {
+export function isOpaqueSessionBoundary(value) {
+  return typeof value === "string" && /^session-[a-f0-9-]{32,36}$/.test(value);
+}
+
+export function getStoryMusicEntryState({ authenticated, sessionBoundary, dataScope, currentAccount, dataAccount, status, stories }) {
   if (!authenticated) return "hidden";
+  if (!isOpaqueSessionBoundary(sessionBoundary)) return "boundary-unavailable";
+  if (sessionBoundary !== dataScope || currentAccount !== dataAccount) return "loading";
   if (status === "loading") return "loading";
   if (status === "login") return "login";
   if (status === "denied") return "denied";
@@ -16,10 +22,10 @@ export function getStoryMusicEntryState({ authenticated, status, stories }) {
   return stories.some((story) => story.mine) ? "hidden" : "prompt";
 }
 
-export function isCurrentStoryRequest({ requestId, currentRequestId, requestedScope, currentScope }) {
-  return requestId === currentRequestId && requestedScope === currentScope;
+export function isCurrentStoryRequest({ requestId, currentRequestId, requestedScope, currentScope, requestedAccount, currentAccount }) {
+  return requestId === currentRequestId && requestedScope === currentScope && requestedAccount === currentAccount;
 }
 
-export function storiesForScope({ currentScope, dataScope, stories }) {
-  return currentScope === dataScope && Array.isArray(stories) ? stories : [];
+export function storiesForScope({ currentScope, dataScope, currentAccount, dataAccount, stories }) {
+  return currentScope === dataScope && currentAccount === dataAccount && Array.isArray(stories) ? stories : [];
 }

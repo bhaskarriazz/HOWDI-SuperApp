@@ -1,9 +1,9 @@
 // MOVE rider screens: M01 Home · M02 Choose · M07 Send items · M08 Unavailable
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRadio, ZInput, ZField, ZChips, ZPreviewBanner, ZMap, ZPill, useZen } from "../ZenKit.jsx";
+import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRadio, ZInput, ZField, ZChips, ZPreviewBanner, ZPill, useZen } from "../ZenKit.jsx";
 import { groupCustomerRides, recentDestinations, savedAddressText } from "../../move/rideHome.mjs";
 import { mapAddressesToPlaces } from "../../move/movePlaces.mjs";
-import { Screen, RouteMap, useMove, BASE, rup, shortPlace, PREVIEW_MSG, VEH_ICON, VEH_SUB, payLabel } from "./moveCore.jsx";
+import { Screen, RouteMap, MoveMap, useMove, BASE, rup, shortPlace, PREVIEW_MSG, VEH_ICON, VEH_SUB, payLabel } from "./moveCore.jsx";
 
 const approvedApp = (data) => (data?.applications || []).find((a) => a.state === "approved");
 
@@ -30,7 +30,7 @@ export function M01({ go, say, ctx }) {
   return <Screen id="M01" kicker={`MOVE · ${zone.toUpperCase()}`} title={first ? `Hi ${first}` : "Hi there"} right={<ZSeg className="zmv-seg" value="ride" items={[["ride", "Ride"], ["send", "Send items"]]} onChange={(k) => k === "send" && go("M07")} />}>{() => <>
     {noService && <ZCard className="zmv-empty"><h2>Rides aren’t open for booking right now</h2><p>No vehicle class is enabled in {zone} at the moment.</p><ZBtn kind="sec" full={false} onClick={() => go("M08")}>See availability</ZBtn></ZCard>}
     {cur && <ZCard onClick={() => go(cur.state === "in_trip" ? "M04" : "M03", { code: cur.code })}><div className="zmv-ttl"><span className="zk-ric tile">{ZI.car}</span><span className="zk-rt"><b>{groups.current.length > 1 ? `${groups.current.length} current rides` : "Current ride"}</b><small>{cur.quote?.vehicle_class} · {String(cur.state).replace("_", " ")} · View</small></span><span className="zk-rch">{ZI.chev}</span></div></ZCard>}
-    <ZMap label="Map preview"><i className="zmv-dot" style={{ left: "50%", top: "50%" }} /><button type="button" className="zmv-mappill" style={{ left: 12, bottom: 12 }} onClick={() => { setPk(draft.pickup); setSheet(true); }} aria-label="Change pickup"><i />{pickup}</button></ZMap>
+    <MoveMap label="Map preview"><i className="zmv-dot" style={{ left: "50%", top: "50%" }} /><button type="button" className="zmv-mappill" style={{ left: 12, bottom: 12 }} onClick={() => { setPk(draft.pickup); setSheet(true); }} aria-label="Change pickup"><i />{pickup}</button></MoveMap>
     <ZSearch value={dest} onChange={setDest} onSubmit={choose} placeholder="Where to?" />
     <div className="zmv-quick">{quick.map(([label, ic, p]) => <button key={label} type="button" onClick={() => (p ? choose(savedAddressText(p)) : ctx.openAccount?.("addresses"))}>{ic}{label}</button>)}</div>
     {places.error && <ZNote kind="err">{places.error}</ZNote>}
@@ -108,7 +108,7 @@ export function M08({ back, say, ctx }) {
   const zone = config?.zone || "your area";
   return <Screen id="M08" kicker="MOVE" title="Rides & Send items" needsData={false}>{() => <>
     <ZPill className="zmv-zonepill">{ZI.pin} {zone}</ZPill>
-    <ZCard><ZMap label="Map preview"><span className="zmv-mappill" style={{ left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 64, height: 64, borderRadius: "50%", justifyContent: "center", color: "var(--z-cobalt)" }}>{ZI.clock}</span></ZMap>
+    <ZCard><MoveMap label="Map preview"><span className="zmv-mappill" style={{ left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 64, height: 64, borderRadius: "50%", justifyContent: "center", color: "var(--z-cobalt)" }}>{ZI.clock}</span></MoveMap>
       <div style={{ textAlign: "center", padding: "14px 4px 4px" }}><h2 className="zmv-h3" style={{ fontSize: 21 }}>Move is coming to {zone} soon</h2><p className="zmv-fine" style={{ fontSize: 14, marginTop: 8 }}>Rides and Send items are not open in your area yet. We’ll tell you the day they start.</p></div></ZCard>
     <ZBtn icon={ZI.bell} onClick={() => say(PREVIEW_MSG + " — alerts can’t be saved yet")}>Notify me</ZBtn>
     <ZLink style={{ textAlign: "center" }} onClick={() => ctx.openArea?.("work")}>Use Work for local transport help {ZI.chev}</ZLink>

@@ -85,6 +85,11 @@ export function Screen({ id, title, kicker, sub, onBack, rootBack, right, bare, 
 }
 
 // Stylised route map. from/to are the real place texts; no tiles, no geocoding, no live position.
+// A11Y (axe nested-interactive): ZMap puts role="img" on the container, so a button inside it is a focusable child of an image. MoveMap
+// keeps the picture (role="img") separate from the controls drawn over it. Same look: the SVG sits in .zmv-mapimg, children are siblings.
+export const MoveMap = ({ children, className, label = "Map preview" }) => <div className={`zk-map${className ? " " + className : ""}`}><div className="zmv-mapimg" role="img" aria-label={label}><svg viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60h400M0 130h400M80 0v220M200 0v220M310 0v220" /></svg></div>{children}</div>;
+// A11Y (axe aria-progressbar-name): ZProgress has no name and cannot take one; this keeps its markup and adds label + range.
+export const MoveProgress = ({ pct = 0, label }) => <div className="zk-prog" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>;
 export function RouteMap({ from, to, dotted, tall, pill, pillPos = "tr", children }) {
   return <ZMap className={`zmv-route${tall ? " tall" : ""}`} label={`Route from ${from || "pickup"} to ${to || "drop"}`}>
     <svg className="zmv-line" viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true"><polyline className={dotted ? "dot" : ""} points="80,150 80,108 312,108 312,66" /></svg>

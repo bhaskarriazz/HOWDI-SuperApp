@@ -81,3 +81,5 @@
 .zmv .zmv-wk .tot{background:var(--z-tealsoft);color:var(--z-teal);border-radius:14px;padding:6px 14px;font-weight:800;font-size:22px}
 .zmv .zmv-pad{padding:2px 0}
 .zmv .zmv-ttl{display:flex;align-items:center;gap:8px}
+
+.zmv .zmv-mapimg{position:absolute;inset:0}

@@ -6,6 +6,9 @@ import {
   listErrorText,
   peopleSearchErrorText,
   peopleSearchView,
+  isCurrentRequest,
+  sameAuthScope,
+  canSearchPeople,
 } from "../src/v8/connect/message-list-state.mjs";
 
 test("people search stays pending until a successful response", () => {
@@ -83,15 +86,42 @@ test("loading and failures announce accessibly and expose retry only after failu
   assert.match(messagesSource, /role="status" aria-live="polite"[^>]*>Searching people/);
   assert.match(messagesSource, /role="alert"/);
   assert.match(messagesSource, /onClick=\{\(\) => setPeopleRetry/);
-  assert.match(messagesSource, /listErrorStatus === 401/);
-  assert.match(messagesSource, /listErrorStatus === 403/);
+  assert.match(messagesSource, /visibleListErrorStatus === 401/);
+  assert.match(messagesSource, /visibleListErrorStatus === 403/);
 });
 
 test("HTTP authorization failures clear cached conversation results", () => {
-  assert.match(messagesSource, /if \(status === 401 \|\| status === 403\) setConvs\(\[\]\)/);
+  assert.match(messagesSource, /if \(status === 401 \|\| status === 403\) \{ setConvs\(\[\]\); setConvsScope\(null\); \}/);
   assert.match(messagesSource, /if \(status === 401\) setGroups\(\[\]\)/);
 });
 
 test("sign-out clears cached private conversation and group rows", () => {
-  assert.match(messagesSource, /if \(!user\) \{\s*setConvs\(\[\]\);\s*setGroups\(\[\]\);/);
+  assert.match(messagesSource, /if \(!user\) \{[\s\S]*?setConvs\(\[\]\);[\s\S]*?setGroups\(\[\]\);/);
+});
+
+test("only the latest request for the active signed-in account may update list state", () => {
+  assert.equal(isCurrentRequest(8, 8, "@maya", "@maya"), true);
+  assert.equal(isCurrentRequest(7, 8, "@maya", "@maya"), false);
+  assert.equal(isCurrentRequest(8, 8, "@maya", "@lee"), false);
+  assert.equal(isCurrentRequest(8, 8, "@maya", null), false);
+});
+
+test("account-scoped cached rows are not reusable across auth sessions", () => {
+  assert.equal(sameAuthScope("@maya", "@maya"), true);
+  assert.equal(sameAuthScope("@maya", "@lee"), false);
+  assert.equal(sameAuthScope({}, {}), false);
+});
+
+test("people search requires an authenticated user and at least two normalized characters", () => {
+  assert.equal(canSearchPeople(null, "maya"), false);
+  assert.equal(canSearchPeople({ public_username: "maya" }, "m"), false);
+  assert.equal(canSearchPeople({ public_username: "maya" }, "maya"), true);
+});
+
+test("list and people data are gated by current account scope and unauthenticated search is skipped", () => {
+  assert.match(messagesSource, /const visibleConvs = convsScope === authScope \? convs : \[\]/);
+  assert.match(messagesSource, /const visiblePeople = peopleScope === authScope \? people : \[\]/);
+  assert.match(messagesSource, /if \(!canSearchPeople\(user, term\)\)/);
+  assert.match(messagesSource, /isCurrentRequest\(requestId, listRequestId\.current, requestScope, authScopeRef\.current\)/);
+  assert.match(messagesSource, /sameAuthScope\(authScope, authScopeRef\.current\)/);
 });

@@ -1,0 +1,59 @@
+// Rendered harness for the Connect session-reset correction. Mounts the real ConnectHomeV2 under a host that owns the
+// authoritative session boundary. The API is stubbed per bearer token so two accounts can be exercised in one page.
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import ConnectHomeV2 from "../../../src/v8/connect/ConnectHomeV2.jsx";
+
+const ACCOUNTS = {
+  "tok-a": { boundary: "session-aaaaaaaa-0000-4000-8000-000000000001", user: { public_username: "alice", full_name: "Alice A", username: "alice" } },
+  "tok-b": { boundary: "session-bbbbbbbb-0000-4000-8000-000000000002", user: { public_username: "bob", full_name: "Bob B", username: "bob" } },
+};
+
+const post = (id, who, text) => ({ id, public_username: who, full_name: who, content: text, created_at: new Date().toISOString(), scheduled_for: new Date().toISOString(), profile_image: "" });
+const POSTS = {
+  "tok-a": { for_you: [post(101, "alice", "ACCOUNT-A-POST")], following: [post(201, "alice", "FOLLOW-A-POST")] },
+  "tok-b": { for_you: [post(102, "bob", "ACCOUNT-B-POST")], following: [post(202, "bob", "FOLLOW-B-POST")] },
+};
+const STORIES = { "tok-a": [{ id: 7, public_username: "alice", full_name: "Alice A", created_at: new Date().toISOString(), mine: true }], "tok-b": [] };
+
+// A test may hold a token's feed response open to simulate an abandoned request.
+window.__holdFeed = { tok: null };
+window.__feedCalls = {};
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+const realFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const url = typeof input === "string" ? input : input.url;
+  if (!url.startsWith("/api/")) return realFetch(input, init);
+  const auth = (init.headers && (init.headers.Authorization || init.headers.authorization)) || "";
+  const tok = auth.replace(/^Bearer\s+/, "");
+  const acct = ACCOUNTS[tok];
+  if (url.startsWith("/api/connect/feed")) {
+    window.__feedCalls[tok] = (window.__feedCalls[tok] || 0) + 1;
+    const tab = new URL(url, location.origin).searchParams.get("tab") === "following" ? "following" : "for_you";
+    if (window.__holdFeed.tok === tok && tab === "for_you") await new Promise(() => {}); // abandoned: never settles
+    const list = acct ? POSTS[tok][tab] : [];
+    return json({ status: "success", posts: list, next_cursor: null, has_more: false });
+  }
+  if (url.startsWith("/api/connect/stories")) return json({ status: "success", stories: acct ? STORIES[tok] : [] });
+  return json({ status: "success", spaces: [], conversations: [], rooms: [], notifications: [], muted: [] });
+};
+
+function Host() {
+  const [session, setSession] = useState({ tok: null });
+  window.__setSession = (tok) => setSession({ tok });
+  const acct = session.tok ? ACCOUNTS[session.tok] : null;
+  return (
+    <ConnectHomeV2
+      sessionBoundary={acct ? acct.boundary : null}
+      apiBase=""
+      getAuthHeaders={() => (session.tok ? { Authorization: `Bearer ${session.tok}` } : {})}
+      user={acct ? acct.user : null}
+      me={acct ? acct.user : null}
+      openStoryKey={0}
+      onRequireLogin={() => {}}
+    />
+  );
+}
+
+createRoot(document.getElementById("root")).render(<Host />);

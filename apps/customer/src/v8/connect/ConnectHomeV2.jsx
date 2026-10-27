@@ -190,7 +190,20 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     flight.current.clear(); wmRef.current = { for_you: null, following: null };
     setPosts(null); setFy({ next: null, more: false, busy: false }); setFol({ posts: null, next: null, more: false, busy: false, err: "" });
     setStories([]); setGroups([]); setSuggest([]); setConvs([]); setLive([]); setPending([]); setErr("");
+    // Account-scoped overlays and transient UI from the previous boundary must not survive the transition.
+    setView(null); setHub(null); setCreating(false); setMutedOpen(false); setToast("");
+    // A request abandoned by the boundary change is held (never settles), so refresh must not stay busy.
+    setRefresh({ state: "idle", msg: "" }); setLive2("");
+    // Per-account local state follows the new account (keyed by username; never reused across accounts).
+    setSeen(readSeen(me?.public_username)); setMutedList(loadMuted(me?.public_username));
   }, [boundary]);
+  // Following reloads when the authoritative boundary changes while the user stays on the Following tab.
+  const followBoundary = useRef(boundary);
+  useEffect(() => {
+    if (followBoundary.current === boundary) return;
+    followBoundary.current = boundary;
+    if (tab === "following") loadFollowing();
+  }, [boundary]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); const t = setInterval(() => { loadSide(); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, checkNew, boundary]);
   // offline: keep the feed, say so, and refresh once the connection is back
   const refreshRef = useRef(null); refreshRef.current = refreshFeed;

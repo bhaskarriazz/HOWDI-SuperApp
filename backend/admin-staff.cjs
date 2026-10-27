@@ -214,13 +214,15 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
           const client = await pool.connect();
           try {
             await client.query("BEGIN");
-            const current = (await client.query(`SELECT id,action,organization_id FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL FOR UPDATE`, [Number(gm[2]), t.id])).rows[0];
-            if (!current) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
+            // Use the same recipient -> grants lock order as staff suspension/revocation,
+            // which updates the staff row before revoking that staff member's grants.
             const recipient = (await client.query(`SELECT status,organization_id FROM howdi_staff WHERE id=$1 FOR UPDATE`, [t.id])).rows[0];
             if (!recipient || (recipient.status !== "active" && recipient.status !== "invited")) {
               await client.query("ROLLBACK");
               return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
             }
+            const current = (await client.query(`SELECT id,action,organization_id FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL FOR UPDATE`, [Number(gm[2]), t.id])).rows[0];
+            if (!current) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
             const revoked = await client.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING id`, [current.id, session.staff_id || null]);
             if (!revoked.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
             await auditGrantChange(client, req, session, "GRANT_REVOKED", t.id, { action: current.action, organization_id: current.organization_id });

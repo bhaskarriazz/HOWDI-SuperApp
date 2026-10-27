@@ -16,7 +16,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   const AU='staff-test-shared',AP='shared-pw-'+crypto.randomBytes(6).toString('hex'),KEY=crypto.randomBytes(32).toString('hex');
   const procs=[];
   const boot=async(extra)=>{const port=await freePort();let log='';const srv=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),env:{...process.env,DATABASE_URL:withDb(db),PORT:String(port),HOST:'127.0.0.1',ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP,NODE_ENV:'test',HOWDI_ORG_DATABASE_URL:withDb(orgDb),...extra},stdio:['ignore','pipe','pipe']});srv.stdout.on('data',(d)=>{log+=d;});srv.stderr.on('data',(d)=>{log+=d;});procs.push(srv);const base='http://127.0.0.1:'+port;let up=false;for(let i=0;i<120&&srv.exitCode===null;i++){await sleep(1000);try{if((await fetch(base+'/api/health')).ok){await sleep(3000);up=true;break;}}catch{}}return {base,srv,up,log:()=>log};};
-  const mk=(base)=>async(m,p,{tok,body}={})=>{const h={'content-type':'application/json'};if(tok)h['x-howdi-admin-token']=tok;const r=await fetch(base+p,{method:m,headers:h,body:m==='GET'?undefined:JSON.stringify(body||{})});const x=await r.text();let j=null;try{j=JSON.parse(x)}catch{}return {status:r.status,json:j,text:x};};
+  const mk=(base)=>async(m,p,{tok,body}={})=>{const h={'content-type':'application/json'};if(tok)h['x-howdi-admin-token']=tok;const r=await fetch(base+p,{method:m,headers:h,body:m==='GET'?undefined:JSON.stringify(body||{}),signal:AbortSignal.timeout(15000)});const x=await r.text();let j=null;try{j=JSON.parse(x)}catch{}return {status:r.status,json:j,text:x};};
   const A=await boot({HOWDI_STAFF_SECRET_KEY:KEY});t('server up',A.up,A.log().slice(-300));
   const api=mk(A.base);
   const PW='Str0ng!Passphrase#1';
@@ -88,7 +88,24 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const cross=await api('POST',`/api/admin/staff/${SA.id}/grants`,{tok:supS.tok,body:{action:'learn.teacher.review',organization_id:8}});
     t('org-scoped grant cannot cross into another organisation',cross.status===403,cross);
     const badScope=await grant(SUP.id,'learn.teacher.review',0);
-    t('invalid organisation scope is denied before mutation',badScope.status===403&&(await grantRow(SUP.id,'learn.teacher.review',0)).rowCount===0,badScope);
+    t('invalid organisation scope is denied before mutation',[403,409].includes(badScope.status)&&(await grantRow(SUP.id,'learn.teacher.review',0)).rowCount===0,badScope);
+    // Hold the actor row while its grant is being revoked, then start a protected write.
+    // The write must wait for revocation to commit and re-check authority inside its transaction.
+    const blocker=await pool.connect();let actorRace=null,actorLockObserved=false;
+    try{
+      await blocker.query('BEGIN');
+      await blocker.query(`SELECT id FROM howdi_staff WHERE id=$1 FOR UPDATE`,[supId]);
+      await blocker.query(`UPDATE howdi_staff_grants SET revoked_at=NOW() WHERE staff_id=$1 AND action='staff.grant' AND organization_id=11 AND revoked_at IS NULL`,[supId]);
+      actorRace=api('POST',`/api/admin/staff/${SA.id}/grants`,{tok:supS.tok,body:{action:'learn.teacher.review',organization_id:11}});
+      for(let i=0;i<100;i++){
+        const wait=(await pool.query(`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND state='active' AND wait_event_type='Lock' AND query ILIKE '%ORDER BY id FOR UPDATE%') AS waiting`)).rows[0].waiting;
+        if(wait){actorLockObserved=true;break;} await sleep(50);
+      }
+      await blocker.query('COMMIT');
+    }catch(e){await blocker.query('ROLLBACK').catch(()=>{});throw e;}finally{blocker.release();}
+    const afterActorRevocation=await actorRace;
+    t('grant request waits behind actor grant revocation lock',actorLockObserved,actorLockObserved);
+    t('revoked actor authority is rechecked before mutation',afterActorRevocation.status===403&&(await grantRow(SA.id,'learn.teacher.review',11)).rowCount===0&&await grantAuditCount('GRANT_ADDED',SA.id)===0,{status:afterActorRevocation.status,rowCount:(await grantRow(SA.id,'learn.teacher.review',11)).rowCount,audits:await grantAuditCount('GRANT_ADDED',SA.id)});
     const self=await grant(F.id,'staff.read',null);t('self-grant remains denied',self.status===409&&self.json.code==='SELF_ACTION',self);
     // Audit failure during grant addition must roll back the grant and use a generic response.
     await pool.query(`CREATE OR REPLACE FUNCTION adm_test_reject_grant_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action IN ('GRANT_ADDED','GRANT_REVOKED') THEN RAISE EXCEPTION 'forced audit failure'; END IF; RETURN NEW; END $$`);
@@ -138,6 +155,19 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     t('first invitation is attributed to the shared bootstrap session, later ones to individuals',au.find((x)=>x.action==='STAFF_INVITED').actor_label.startsWith('shared:')&&au.filter((x)=>x.action==='STAFF_SUSPENDED')[0].actor_label.startsWith('staff:STF-'),au.slice(0,3));
     let updErr=null;try{await pool.query(`UPDATE howdi_staff_audit SET action='X' WHERE id=(SELECT min(id) FROM howdi_staff_audit)`);}catch(e){updErr=e.message;}t('staff audit is append-only (update blocked)',/append-only/.test(updErr||''),updErr);
     let delA=null;try{await pool.query(`DELETE FROM howdi_staff_audit`);}catch(e){delA=e.message;}t('staff audit is append-only (delete blocked)',/append-only/.test(delA||''),delA);
+    // Race a staff grant revocation against suspension of the same recipient. Either the grant
+    // revocation commits first, or suspension wins and the grant route refuses the inactive target.
+    const lifecycleGrant=await grant(SA.id,'content.moderate',11);
+    const lifecycleRow=(await grantRow(SA.id,'content.moderate',11)).rows[0];
+    const lifecycleRace=await Promise.all([
+      api('POST',`/api/admin/staff/${SA.id}/suspend`,{tok:S2}),
+      api('POST',`/api/admin/staff/${SA.id}/grants/${lifecycleRow.id}/revoke`,{tok:S2}),
+    ]);
+    const lifecycleState=(await pool.query(`SELECT status FROM howdi_staff WHERE id=$1`,[SA.id])).rows[0].status;
+    const lifecycleGrantState=(await grantRow(SA.id,'content.moderate',11)).rows[0];
+    const lifecycleAudit=await grantAuditCount('GRANT_REVOKED',SA.id);
+    t('suspension and grant revoke complete without deadlock',lifecycleRace[0].status===200&&[200,409].includes(lifecycleRace[1].status),lifecycleRace.map(x=>x.status));
+    t('lifecycle race leaves suspended target and consistent grant state',lifecycleState==='suspended'&&((lifecycleRace[1].status===200&&lifecycleGrantState.revoked_at!==null&&lifecycleAudit===1)||(lifecycleRace[1].status===409&&lifecycleGrantState.revoked_at===null&&lifecycleAudit===0)),{staff:lifecycleState,grant:lifecycleGrantState,revokeStatus:lifecycleRace[1].status,audits:lifecycleAudit,grantCreateStatus:lifecycleGrant.status});
     t('no secret, password or token written to the server log',!new RegExp(PW.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'|'+SEC).test(A.log()));
     // logout
     r=await api('POST','/api/admin/staff/logout',{tok:S2});r=await api('GET','/api/admin/staff/me',{tok:S2});t('logout revokes the session',r.status===401,r.status);

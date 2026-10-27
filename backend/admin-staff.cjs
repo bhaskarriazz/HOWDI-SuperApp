@@ -33,6 +33,7 @@ const staffActor = (session) => `staff:${session.staff_code || "STF-UNKNOWN"}#${
 
 function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHash, newAdminSessionToken, getAdminSessionFromRequest, authz, env = process.env }) {
   const clean = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
+  const auditActivity = require("./admin-audit-activity.cjs").createAdminAuditActivity({ pool, authz, sendJSON, getRequestIp });
   async function ensureSchema() {
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff (
       id BIGSERIAL PRIMARY KEY, staff_code VARCHAR(20) UNIQUE NOT NULL, email VARCHAR(255) NOT NULL, display_name VARCHAR(120) NOT NULL,
@@ -284,6 +285,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   const pubApproval = (a) => ({ id: String(a.id), action: a.action, organization_id: a.organization_id == null ? null : String(a.organization_id), status: a.status, maker_staff_id: String(a.maker_staff_id), checker_staff_id: a.checker_staff_id == null ? null : String(a.checker_staff_id), expires_at: a.expires_at, decided_at: a.decided_at, payload: a.payload });
   // returns true when the request was handled
   async function handle(req, res, pathname, session /* verified admin session or null */) {
+    const normalizedPath = String(pathname || "").replace(/\/+$/, "") || "/";
+    if (normalizedPath === "/api/admin/security/activity") return auditActivity.handle(req, res, pathname, session);
     if (!pathname.startsWith("/api/admin/staff") && !pathname.startsWith("/api/admin/authz/")) return false;
     const k = `${req.method} ${pathname.replace(/\/$/, "")}`;
     if (PUBLIC.has(k)) { await pub(req, res, pathname.replace(/^\/api\/admin\/staff\//, "").replace(/\/$/, "")); return true; }

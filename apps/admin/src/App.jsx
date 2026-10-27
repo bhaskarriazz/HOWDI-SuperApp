@@ -6,6 +6,7 @@ import Dashboard from "./screens/Dashboard.jsx";
 import UsersAccounts from "./screens/UsersAccounts.jsx";
 import OrgReview from "./screens/OrgReview.jsx";
 import Cases from "./screens/Cases.jsx";
+import AuditActivity from "./screens/AuditActivity.jsx";
 import { ConnectOps, LearnOps, MoveOps, ShopOps, WorkOps } from "./screens/Operations.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
@@ -14,6 +15,7 @@ const SCREENS = {
   users: { label: "Users & Accounts", need: "users.read.masked", C: UsersAccounts, search: "Search name" },
   orgs: { label: "Organisation review", need: ["verification.review", "audit.read"], C: OrgReview, search: "Search organisation or application code" },
   cases: { label: "Cases & Support", need: "support.case.read", C: Cases, search: "Search case" },
+  audit: { label: "Audit & Security", need: "audit.read", C: AuditActivity, search: "Search security activity" },
   connect: { label: "Connect moderation", need: "content.moderate", C: ConnectOps, search: "Search report code" },
   work: { label: "Work operations", need: ["works.read", "works.manage"], C: WorkOps, search: "Search worker application" },
   shop: { label: "Shop operations", need: ["vendors.review", "catalog.read", "catalog.write", "orders.read", "support.case.read"], C: ShopOps, search: "Search vendor, product or order" },
@@ -21,7 +23,7 @@ const SCREENS = {
   move: { label: "Move oversight", need: "rides.read", C: MoveOps, search: "Search driver or request" },
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });
-const NAV_MAIN = [nav("", "Overview"), nav("users", "Users & Accounts"), nav("orgs", "Organisation review"), nav("cases", "Cases & Support"), nav("connect", "Connect"), nav("work", "Work"), nav("shop", "Shop"), nav("learn", "Learn"), nav("move", "Move"), nav("x/hpay", "HPay/Finance", { hold: true })];
+const NAV_MAIN = [nav("", "Overview"), nav("users", "Users & Accounts"), nav("orgs", "Organisation review"), nav("cases", "Cases & Support"), nav("audit", "Audit & Security"), nav("connect", "Connect"), nav("work", "Work"), nav("shop", "Shop"), nav("learn", "Learn"), nav("move", "Move"), nav("x/hpay", "HPay/Finance", { hold: true })];
 const NOT_RELEASE = Object.fromEntries([nav("x/hpay", "HPay/Finance", { hold: true })].map((n) => [n.route, n]));
 
 export default function App() {

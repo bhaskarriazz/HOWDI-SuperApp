@@ -10,6 +10,7 @@ const strip = (p) => String(p || "").split("?")[0].replace(/\/+$/, "") || "/";
 const R = (re, o) => ({ re, ...o });
 const RULES = [
   R(/^\/api\/admin\/login$/, { kind: "self" }),
+  R(/^\/api\/admin\/security\/activity$/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true }),
   R(/^\/api\/admin\/(staff|authz)(\/|$)/, { kind: "self" }),
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),

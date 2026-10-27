@@ -163,7 +163,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
 
   const top = useZenPageTop();
   // Public usernames and bearer credentials are not UI scope keys. Create an
-  // opaque random boundary when the authenticated user object changes.
+  // opaque random boundary when the authenticated public account changes.
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
   const sessionBoundary = useMemo(() => createSessionBoundary(), []);
   const authScope = sessionBoundary(user);

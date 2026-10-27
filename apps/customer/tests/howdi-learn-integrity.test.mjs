@@ -166,19 +166,35 @@ test("getTeacherLearnerWork: calls canonical /api/v8/learn/teach/courses/{CRS}/w
 // ---------------------------------------------------------------------------
 // 6. School OS — integration-pending, not null/empty
 // ---------------------------------------------------------------------------
-test("School OS stubs: SCHOOL_BACKEND_NOT_INTEGRATED on all school methods", async () => {
+test("School OS routes: active integration with X-HOWDI-Space header on all methods", async () => {
   const { createLearnClient: clc } = await import("../src/v8/learn/learnApi.js");
-  const client = clc(async () => ({ ok: true, status: 200, json: {} }));
+  const calledMethods = [];
+  const client = clc(async (method, path, body, opts) => {
+    calledMethods.push({ method, path, space: opts?.headers?.["X-HOWDI-Space"] });
+    return { ok: true, status: 200, json: { ok: true } };
+  });
 
-  const methods = ["getSchoolOverview", "getSchoolClasses", "setSchoolClassTeacher",
-    "assignSchoolSubjectTeacher", "getSchoolAttendance", "markSchoolAttendance",
-    "getSchoolHomework", "setSchoolHomework", "getSchoolNotices", "createSchoolNotice"];
+  const methods = [
+    ["getSchoolOverview", ["ORG-SCHOOL1"]],
+    ["getSchoolClasses", ["ORG-SCHOOL1", "2026-27"]],
+    ["setSchoolClassTeacher", ["ORG-SCHOOL1", { class: "8", section: "A", teacher: "@kavitha" }]],
+    ["assignSchoolSubjectTeacher", ["ORG-SCHOOL1", { class: "8", section: "A", subject: "MATH", teacher: "@kavitha" }]],
+    ["getSchoolAttendance", ["ORG-SCHOOL1", { date: "2026-10-27" }]],
+    ["markSchoolAttendance", ["ORG-SCHOOL1", { records: [] }]],
+    ["getSchoolHomework", ["ORG-SCHOOL1", {}]],
+    ["setSchoolHomework", ["ORG-SCHOOL1", { title: "HW" }]],
+    ["getSchoolNotices", ["ORG-SCHOOL1", "active"]],
+    ["createSchoolNotice", ["ORG-SCHOOL1", { title: "Notice" }]],
+  ];
 
-  for (const m of methods) {
-    const res = await client[m]("ORG-SCHOOL1", {});
-    assert.ok(!res.ok, `${m} must not succeed`);
-    assert.ok(isSchoolNotIntegrated(res), `${m} must report SCHOOL_BACKEND_NOT_INTEGRATED`);
-    assert.equal(res.data, undefined, `${m} must not return data when not integrated`);
+  for (const [m, args] of methods) {
+    const res = await client[m](...args);
+    assert.ok(res.ok, `${m} must succeed on 200`);
+  }
+  assert.equal(calledMethods.length, 10);
+  for (const call of calledMethods) {
+    assert.equal(call.space, "ORG-SCHOOL1", "All School calls must carry X-HOWDI-Space header");
+    assert.ok(call.path.startsWith("/api/v8/school/"), "Must call canonical /api/v8/school/* routes");
   }
 });
 

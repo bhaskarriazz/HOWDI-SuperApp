@@ -40,10 +40,10 @@ function classifyStatus(status) {
 
 // Wrap a raw api() call, preserving HTTP status and backend error code.
 // Returns { ok, httpStatus, errorCode, message, json }.
-async function call(api, method, path, body) {
+async function call(api, method, path, body, extraHeaders) {
   let r;
   try {
-    r = await api(method, path, body);
+    r = await api(method, path, body, { headers: extraHeaders });
   } catch (e) {
     // Network-level failure: no HTTP status
     return { ok: false, httpStatus: 0, errorCode: "NETWORK_ERROR", message: e?.message || "Network error", json: null };
@@ -75,7 +75,7 @@ const SCHOOL_NOT_INTEGRATED = { ok: false, httpStatus: 503, errorCode: "SCHOOL_B
 
 // ---------------------------------------------------------------------------
 export function createLearnClient(api) {
-  const c = (method, path, body) => call(api, method, path, body);
+  const c = (method, path, body, extraHeaders) => call(api, method, path, body, extraHeaders);
 
   return {
     // ==============================================================
@@ -265,60 +265,132 @@ export function createLearnClient(api) {
     },
 
     // ==============================================================
-    // SCHOOL OS — backend is on claude/school-os (not integrated in baseline).
-    // These stubs return SCHOOL_BACKEND_NOT_INTEGRATED so the UI renders an
-    // honest "School OS integration pending" message instead of empty data.
-    //
-    // The actual contract is documented in docs/school/API-CONTRACT.md on that branch:
-    //   Base: /api/v8/school
-    //   Auth: Authorization: Bearer + X-HOWDI-Space: ORG-XXXXXX
-    //   Identity: no internal IDs; school-own references (admission no, class, section, subject code)
-    //   403/NOT_A_MEMBER:  not in that school (also returned for unknown school)
-    //   403/NOT_ALLOWED:   a member but without the required capability
-    //   403/NOT_YOUR_CLASS: teacher acting on a class they don't own
-    //
-    // When claude/school-os is merged into this baseline, replace these stubs with
-    // real calls matching the schoolApi.js pattern from that branch.
+    // SCHOOL OS (Batch E1) — wired to live /api/v8/school/* routes
+    // Authoritative context is selected via X-HOWDI-Space: ORG-XXXXXX header.
     // ==============================================================
 
-    async getSchoolOverview(_spaceCode) {
-      return SCHOOL_NOT_INTEGRATED;
+    async getSchoolOverview(spaceCode) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("GET", "/api/v8/school/overview", undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async getSchoolClasses(_spaceCode, _year) {
-      return SCHOOL_NOT_INTEGRATED;
+    async getSchoolClasses(spaceCode, year) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const q = year ? `?year=${encodeURIComponent(year)}` : "";
+      const r = await c("GET", `/api/v8/school/classes${q}`, undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async setSchoolClassTeacher(_spaceCode, _body) {
-      return SCHOOL_NOT_INTEGRATED;
+    async setSchoolClassTeacher(spaceCode, body) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("POST", "/api/v8/school/sections/class-teacher", body, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async assignSchoolSubjectTeacher(_spaceCode, _body) {
-      return SCHOOL_NOT_INTEGRATED;
+    async assignSchoolSubjectTeacher(spaceCode, body) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("POST", "/api/v8/school/subjects/teacher", body, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async getSchoolAttendance(_spaceCode, _opts) {
-      return SCHOOL_NOT_INTEGRATED;
+    async getSchoolAttendance(spaceCode, opts) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const sp = new URLSearchParams(opts || {}).toString();
+      const q = sp ? `?${sp}` : "";
+      const r = await c("GET", `/api/v8/school/attendance${q}`, undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async markSchoolAttendance(_spaceCode, _body) {
-      return SCHOOL_NOT_INTEGRATED;
+    async markSchoolAttendance(spaceCode, body) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("POST", "/api/v8/school/attendance", body, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async getSchoolHomework(_spaceCode, _opts) {
-      return SCHOOL_NOT_INTEGRATED;
+    async getSchoolHomework(spaceCode, opts) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const sp = new URLSearchParams(opts || {}).toString();
+      const q = sp ? `?${sp}` : "";
+      const r = await c("GET", `/api/v8/school/homework${q}`, undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async setSchoolHomework(_spaceCode, _body) {
-      return SCHOOL_NOT_INTEGRATED;
+    async setSchoolHomework(spaceCode, body) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("POST", "/api/v8/school/homework", body, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async getSchoolNotices(_spaceCode, _status) {
-      return SCHOOL_NOT_INTEGRATED;
+    async getSchoolNotices(spaceCode, status) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const q = status ? `?status=${encodeURIComponent(status)}` : "";
+      const r = await c("GET", `/api/v8/school/notices${q}`, undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
 
-    async createSchoolNotice(_spaceCode, _body) {
-      return SCHOOL_NOT_INTEGRATED;
+    async createSchoolNotice(spaceCode, body) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("POST", "/api/v8/school/notices", body, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
+    },
+
+    async getSchoolYears(spaceCode) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("GET", "/api/v8/school/years", undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
+    },
+
+    async getSchoolStudents(spaceCode, opts) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const sp = new URLSearchParams(opts || {}).toString();
+      const q = sp ? `?${sp}` : "";
+      const r = await c("GET", `/api/v8/school/students${q}`, undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
+    },
+
+    async getSchoolAdmissions(spaceCode, opts) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const sp = new URLSearchParams(opts || {}).toString();
+      const q = sp ? `?${sp}` : "";
+      const r = await c("GET", `/api/v8/school/admissions${q}`, undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
+    },
+
+    async submitSchoolAdmission(spaceCode, body) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("POST", "/api/v8/school/admissions", body, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
+    },
+
+    async getSchoolFees(spaceCode, opts) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const sp = new URLSearchParams(opts || {}).toString();
+      const q = sp ? `?${sp}` : "";
+      const r = await c("GET", `/api/v8/school/fees${q}`, undefined, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
+    },
+
+    async recordSchoolFee(spaceCode, feeCode, body) {
+      if (!spaceCode) return { ok: false, errorCode: "SPACE_REQUIRED", message: "Choose a school first." };
+      const r = await c("POST", `/api/v8/school/fees/${encodeURIComponent(feeCode)}/record`, body, { "X-HOWDI-Space": spaceCode });
+      if (!r.ok) return { ok: false, httpStatus: r.httpStatus, errorCode: r.errorCode, message: r.message };
+      return { ok: true, data: r.json };
     },
   };
 }

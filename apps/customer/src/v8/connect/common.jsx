@@ -27,8 +27,8 @@ export function useApi(apiBase, getAuthHeaders) {
   const base = String(apiBase || "").replace(/\/+$/, "");
   // getAuthHeaders is re-created on every App render: keep it in a ref so `api` is stable and effects don't loop.
   const hdr = useRef(getAuthHeaders); hdr.current = getAuthHeaders;
-  return useCallback(async (method, path, body, { signal } = {}) => {
-    let headers = { Accept: "application/json" };
+  return useCallback(async (method, path, body, { signal, headers: extraHeaders } = {}) => {
+    let headers = { Accept: "application/json", ...(extraHeaders || {}) };
     try { headers = { ...headers, ...(hdr.current ? hdr.current() : {}) }; } catch { /* guest */ }
     if (body !== undefined) headers["Content-Type"] = "application/json";
     try {

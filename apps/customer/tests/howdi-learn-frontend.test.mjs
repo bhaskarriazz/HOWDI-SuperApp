@@ -381,23 +381,40 @@ test("reviewLearnerWork (TCHWK1): sends decision and score to review route", asy
 });
 
 // ---------------------------------------------------------------------------
-// 10. SCHOOL OS — backend not integrated; must say so explicitly
+// 10. SCHOOL OS (Batch E1) — live route contracts with X-HOWDI-Space header
 // ---------------------------------------------------------------------------
-test("getSchoolOverview: returns SCHOOL_BACKEND_NOT_INTEGRATED, not null", async () => {
-  const { mockApi } = makeHarness();
+test("getSchoolOverview: calls live route passing X-HOWDI-Space header", async () => {
+  let capturedHeaders = null;
+  const mockApi = async (method, path, body, opts) => {
+    capturedHeaders = opts?.headers;
+    if (method === "GET" && path === "/api/v8/school/overview") {
+      return { ok: true, status: 200, json: { space: "ORG-SCHOOL1", name: "Sri Vidya Model School" } };
+    }
+    return { ok: false, status: 404, json: { code: "NOT_FOUND" } };
+  };
   const client = createLearnClient(mockApi);
   const res = await client.getSchoolOverview("ORG-SCHOOL1");
-  assert.ok(!res.ok);
-  assert.ok(isSchoolNotIntegrated(res), "Must report integration-pending, not null or empty");
-  assert.equal(res.data, undefined, "data must be absent when backend not integrated");
+  assert.ok(res.ok);
+  assert.equal(capturedHeaders?.["X-HOWDI-Space"], "ORG-SCHOOL1");
+  assert.equal(res.data.space, "ORG-SCHOOL1");
 });
 
-test("setSchoolClassTeacher: returns SCHOOL_BACKEND_NOT_INTEGRATED", async () => {
-  const { mockApi } = makeHarness();
+test("setSchoolClassTeacher: sends class teacher payload with X-HOWDI-Space header", async () => {
+  let capturedHeaders = null;
+  let capturedBody = null;
+  const mockApi = async (method, path, body, opts) => {
+    capturedHeaders = opts?.headers;
+    capturedBody = body;
+    if (method === "POST" && path === "/api/v8/school/sections/class-teacher") {
+      return { ok: true, status: 200, json: { assigned: true, class: body.class, section: body.section, teacher: body.teacher } };
+    }
+    return { ok: false, status: 404, json: { code: "NOT_FOUND" } };
+  };
   const client = createLearnClient(mockApi);
   const res = await client.setSchoolClassTeacher("ORG-SCHOOL1", { class: "Class 8", section: "A", teacher: "@kavitha" });
-  assert.ok(!res.ok);
-  assert.ok(isSchoolNotIntegrated(res));
+  assert.ok(res.ok);
+  assert.equal(capturedHeaders?.["X-HOWDI-Space"], "ORG-SCHOOL1");
+  assert.equal(capturedBody.teacher, "@kavitha");
 });
 
 // ---------------------------------------------------------------------------
@@ -591,20 +608,25 @@ test("Batch G1: Live classroom doubt messages enforce public identity handle for
 });
 
 // ---------------------------------------------------------------------------
-// Batch G2 — School OS Approved Frames: Client Stubs & Safe Money Contracts
+// Batch E1 — School OS Integration: Authoritative Space & Tenant Error Preservation
 // ---------------------------------------------------------------------------
-test("Batch G2: School OS client methods return honest SCHOOL_BACKEND_NOT_INTEGRATED contract", async () => {
-  const { mockApi } = makeHarness();
+test("Batch E1: School OS client methods pass authoritative X-HOWDI-Space and preserve server error", async () => {
+  const mockApi = async (method, path, body, opts) => {
+    if (opts?.headers?.["X-HOWDI-Space"] === "ORG-UNKNOWN") {
+      return { ok: false, status: 403, json: { code: "NOT_A_MEMBER", message: "You are not a member of this school." } };
+    }
+    return { ok: true, status: 200, json: { ok: true } };
+  };
   const client = createLearnClient(mockApi);
 
-  const overviewRes = await client.getSchoolOverview("ORG-SCHOOL1");
-  assert.equal(overviewRes.ok, false);
-  assert.equal(overviewRes.errorCode, "SCHOOL_BACKEND_NOT_INTEGRATED");
-  assert.match(overviewRes.message, /School OS backend/);
+  const unknownSpaceRes = await client.getSchoolOverview("ORG-UNKNOWN");
+  assert.equal(unknownSpaceRes.ok, false);
+  assert.equal(unknownSpaceRes.errorCode, "NOT_A_MEMBER");
+  assert.match(unknownSpaceRes.message, /not a member/i);
 
-  const classAssignRes = await client.setSchoolClassTeacher("ORG-SCHOOL1", "10", "A", "teacher_priya");
-  assert.equal(classAssignRes.ok, false);
-  assert.equal(classAssignRes.errorCode, "SCHOOL_BACKEND_NOT_INTEGRATED");
+  const missingSpaceRes = await client.getSchoolOverview("");
+  assert.equal(missingSpaceRes.ok, false);
+  assert.equal(missingSpaceRes.errorCode, "SPACE_REQUIRED");
 });
 
 // ---------------------------------------------------------------------------

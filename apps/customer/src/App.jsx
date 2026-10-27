@@ -1,5 +1,5 @@
 import { desiredLines, serverLinesToMap, planCartOps, applyCartOp, cartLineKey } from "./shopCartSync.js";
-import { Component, Fragment, useEffect, useRef, useState } from "react";
+import { Component, Fragment, useEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./App.css";
 import HowdiAuthPortal from "./components/HowdiAuthPortal";
@@ -56,6 +56,7 @@ import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
+import { authReducer, createOpaqueSessionId, initialAuthState, selectBoundary } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
 import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
 import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
@@ -2805,6 +2806,18 @@ function App() {
     if (!currentUser || howdiOnboardingPending) return;
     restoreKisanHome(localStorage.getItem("howdiSessionToken") || "", currentUser);
   }, [kisanKey(currentUser), howdiOnboardingPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Host-owned Connect auth lifecycle (shared by ConnectHomeV2 and MessagesV2). A pure reducer owns the epoch and
+  // boundary; every auth transition below dispatches exactly one action. The boundary is read from state, never
+  // minted or mutated during render. A restored session has no usable boundary until the server validates it.
+  const [connectAuth, dispatchConnectAuth] = useReducer(authReducer, null, () => {
+    try {
+      const savedUser = JSON.parse(localStorage.getItem("howdiUser")) || null;
+      return initialAuthState({ user: savedUser, token: localStorage.getItem("howdiSessionToken") || "" });
+    } catch {
+      return initialAuthState();
+    }
+  });
+  const connectSessionBoundary = selectBoundary(connectAuth);
 
   // FB-1: return to the intended destination after sign-in (password, code, or new account after onboarding).
   useEffect(() => {
@@ -9510,6 +9523,7 @@ return () => window.clearInterval(timer);
         releaseAccountCaches();
         resetAccountMemory();
         setCurrentUser(null);
+        dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "missing_token" });
         setLoginMessage("Your HOWDI session needs to be refreshed. Please sign in again.");
         return;
       }
@@ -9529,6 +9543,7 @@ return () => window.clearInterval(timer);
         // value the app already holds (from login/register/OTP), which never carried a raw id either.
         const hydrated = { ...currentUser, ...data.user };
         setCurrentUser(hydrated);
+        dispatchConnectAuth({ type: "SESSION_REVALIDATED", user: hydrated, sessionId: createOpaqueSessionId() });
         localStorage.setItem("howdiUser", JSON.stringify(hydrated));
         setNotificationPreferencesNotice("");
         setProfileNotice("");
@@ -9542,6 +9557,7 @@ return () => window.clearInterval(timer);
         releaseAccountCaches();
         resetAccountMemory();
         setCurrentUser(null);
+        dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "expired" });
         setLoginMessage("Your previous HOWDI session expired. Please sign in again.");
       }
     })();
@@ -9630,6 +9646,8 @@ return () => window.clearInterval(timer);
 
       setCurrentUser(data.user);
       if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // a signed-in user lands on Zen Home, not the screen they left
+      dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "register" });
+      dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "sign_in" });
       setNotificationPreferencesNotice("");
       setProfileNotice("");
       setLearningNotice("");
@@ -9793,6 +9811,7 @@ return () => window.clearInterval(timer);
     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
     setCurrentUser(data.user);
     if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // signed-in users land on Zen Home
+    dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "otp" });
     setNotificationPreferencesNotice("");
     setProfileNotice("");
     setLearningNotice("");
@@ -11279,6 +11298,7 @@ return () => window.clearInterval(timer);
       releaseAccountCaches();
       try { sessionStorage.removeItem("howdi.work.bookdraft.v1"); } catch {} // WRK-DRAFT-001: a prepared booking (incl. private address) must not outlive the session
       setCurrentUser(null);
+      dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "logout" });
       setMyHowdiDrawer(null);
       setAccountMenuOpen(false);
       setLogoutConfirmOpen(false);
@@ -11595,6 +11615,7 @@ const saveProfileDetails = async (event) => {
     };
 
     setCurrentUser(updatedUser);
+    dispatchConnectAuth({ type: "PROFILE_UPDATED", user: updatedUser });
     if (savedPublicUsername) {
       setProfileForm(v => ({...v, public_username:savedPublicUsername}));
       setConnectSocialSettings(v => ({...v, publicUsername: savedPublicUsername}));

@@ -27,38 +27,39 @@ export function canSearchPeople(user, normalizedTerm) {
   return Boolean(user) && String(normalizedTerm || "").trim().length >= 2;
 }
 
-const BEARER = /^Bearer\s+(\S+)\s*$/i;
-function tokenDigest(token) {
-  let a = 0x811c9dc5;
-  let b = 0x1b873593;
-  for (let i = 0; i < token.length; i += 1) {
-    const code = token.charCodeAt(i);
-    a = Math.imul(a ^ code, 0x01000193) >>> 0;
-    b = Math.imul(b ^ code, 0x01000193) >>> 0;
+function createOpaqueSessionId() {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === "function") return `session-${cryptoApi.randomUUID()}`;
+  if (typeof cryptoApi?.getRandomValues === "function") {
+    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+    return `session-${Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("")}`;
   }
-  return `${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+  return null;
 }
 
-// Produces a local-only session boundary. The bearer credential is neither
-// returned nor stored in UI state; a generation change also separates repeated
-// credentials observed across sign-out/sign-in.
-export function createSessionBoundary(getAuthHeaders) {
-  let previousDigest;
-  let generation = 0;
+// The user object is compared by reference only to detect auth lifecycle
+// transitions. It is never serialized or used as the UI scope key. The scope
+// value itself is generated from cryptographically secure randomness and is
+// local to this component instance.
+export function createSessionBoundary(createId = createOpaqueSessionId) {
+  let previousUser = null;
   let current = null;
-  return function sessionBoundary() {
-    let headers;
-    try { headers = typeof getAuthHeaders === "function" ? getAuthHeaders() : getAuthHeaders; }
-    catch { headers = null; }
-    const authorization = headers && typeof headers === "object"
-      ? (headers.Authorization ?? headers.authorization)
-      : null;
-    const match = typeof authorization === "string" ? authorization.match(BEARER) : null;
-    const digest = match && match[1].length >= 16 ? tokenDigest(match[1]) : null;
-    if (digest !== previousDigest) {
-      generation += 1;
-      previousDigest = digest;
-      current = digest ? `session-${generation}-${digest}` : null;
+  return function sessionBoundary(user) {
+    if (!user || typeof user !== "object") {
+      previousUser = null;
+      current = null;
+      return null;
+    }
+    if (user !== previousUser || !current) {
+      previousUser = user;
+      try {
+        const candidate = createId();
+        current = typeof candidate === "string" && /^session-[a-f0-9-]{32,36}$/.test(candidate)
+          ? candidate
+          : null;
+      } catch {
+        current = null;
+      }
     }
     return current;
   };

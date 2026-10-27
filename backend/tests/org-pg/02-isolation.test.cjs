@@ -87,13 +87,19 @@ test('I7 members of a suspended organisation are refused; HOWDI Admin can still 
 });
 
 test('I8 1,000 interleaved requests on a 5-connection pool never leak context between organisations', async () => {
-  const jobs = [];
-  for (let i = 0; i < 1000; i += 1) {
-    const inA = i % 2 === 0;
-    jobs.push(h.call('GET', '/api/v8/org/members', { headers: L.asMember(L.U.shared, { 'x-howdi-space': inA ? S.A : S.B }) })
-      .then((r) => ({ inA, r })));
+  const results = [];
+  // Keep enough HTTP concurrency to contend for the five-connection DB pool,
+  // without overflowing the local server's listen backlog with 1,000 sockets.
+  const batchSize = 50;
+  for (let start = 0; start < 1000; start += batchSize) {
+    const batch = [];
+    for (let i = start; i < Math.min(start + batchSize, 1000); i += 1) {
+      const inA = i % 2 === 0;
+      batch.push(h.call('GET', '/api/v8/org/members', { headers: L.asMember(L.U.shared, { 'x-howdi-space': inA ? S.A : S.B }) })
+        .then((r) => ({ inA, r })));
+    }
+    results.push(...await Promise.all(batch));
   }
-  const results = await Promise.all(jobs);
   for (const { inA, r } of results) {
     assert.equal(r.status, 200);
     const hs = handles(r);

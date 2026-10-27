@@ -12,7 +12,7 @@ const path=require('path');
 let passed=0;
 async function test(name,fn){try{await fn();passed++;}catch(e){console.error('FAIL: '+name);throw e;}}
 
-const source=fs.readFileSync(path.join(__dirname,'../server.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../server.js'),'utf8').replace(/\r\n/g,'\n');
 const lines=source.split('\n');
 const stripComments=(s)=>s.replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,'').replace(/\s\/\/ .*$/gm,'');
 // remove console.*(...) statements: diagnostics that go to the SERVER log are allowed to mention error.message
@@ -194,11 +194,11 @@ const pinnedLeaks=(v)=>PINNED.filter((p)=>JSON.stringify(v).includes(p));
   await test('Worker application upload errors: fixed message, detail only in the server log',async()=>{
     const {code}=blockOf('"/api/worker/applications"');
     const body=code.slice(code.indexOf('{')+1,code.lastIndexOf('}'));
-    const run=new AsyncFunction('req','res','pool','sendJSON','getBody','getSessionUserFromRequest','clean','number','savePrivateDataFile','workerApplicationRow','console',body);
+    const run=new AsyncFunction('req','res','pool','sendJSON','getBody','getSessionUserFromRequest','clean','number','savePrivateDataFile','workerApplicationRow','console','onboardingSubmissionError','removePrivateApplicationFiles','pathname',body);
     const sent=[],logged=[];
     const tiny={dataUrl:'data:image/png;base64,AA=='};
     await run({},{},{query:async()=>({rows:[]})},(res,s,p)=>sent.push([s,p]),async()=>({fullName:'A',phone:'1',city:'C',claimedSkill:'S',gender:'m',age:30,consent:true,declaration:true,kycDocumentType:'x',kycIdLast4:'1234',profilePhoto:tiny,liveSelfie:tiny,kycDocument:tiny}),async()=>null,(v)=>String(v??'').trim(),(v,d)=>Number(v??d),
-      ()=>{throw new Error("EACCES: permission denied, open '/srv/howdi/backend/private_uploads/worker_applications/HOWDI-WA-1-profile.png'");},(x)=>x,{error:()=>{},warn:(...a)=>logged.push(a),log:()=>{}});
+      ()=>{throw new Error("EACCES: permission denied, open '/srv/howdi/backend/private_uploads/worker_applications/HOWDI-WA-1-profile.png'");},(x)=>x,{error:()=>{},warn:(...a)=>logged.push(a),log:()=>{}},()=>'', ()=>{}, '/api/worker/applications');
     assert.strictEqual(sent[0][0],400);assert.strictEqual(sent[0][1].code,'APPLICATION_FILE_REJECTED');
     assert.ok(!/EACCES|srv|private_uploads|howdi/i.test(sent[0][1].message));
     assert.ok(/EACCES/.test(String(logged[0][1])),'the raw error is logged server-side');

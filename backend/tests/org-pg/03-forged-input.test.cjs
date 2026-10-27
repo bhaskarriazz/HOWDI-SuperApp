@@ -19,8 +19,8 @@ test('F1 a forged role in the query string, headers or body is ignored', async (
   const forged = { 'x-howdi-space': S.A, 'x-howdi-role': 'owner', 'x-role': 'owner', 'x-org-capabilities': 'members.view' };
   const r = await h.call('GET', '/api/v8/org/members?role=owner&capability=members.view', { headers: L.asMember(L.U.ravi_catalog, forged) });
   assert.equal(r.status, 403); assert.equal(r.json.code, 'NOT_ALLOWED', 'catalog staff still lacks members.view');
-  const p = await h.call('POST', '/api/v8/org/members', { headers: L.asMember(L.U.ravi_catalog, forged), body: { role: 'owner' } });
-  assert.equal(p.status, 405);
+  const p = await h.call('POST', '/api/v8/org/members', { headers: L.asMember(L.U.ravi_catalog, forged), body: { handle: '@outsider', role: 'owner' } });
+  assert.equal(p.status, 403); assert.equal(p.json.code, 'NOT_ALLOWED', 'forged role headers cannot grant members.manage');
 });
 
 test('F2 a forged organisation id or code outside the checked Space is ignored', async () => {

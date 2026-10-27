@@ -19,9 +19,10 @@ test('G3 backend syntax check passes for server.js, the migration runner and eve
   const files = ['server.js', 'scripts/migrate.cjs', ...fs.readdirSync(path.join(BACKEND, 'org')).map((f) => `org/${f}`)];
   for (const f of files) execFileSync(process.execPath, ['--check', path.join(BACKEND, f)]);
   const wiring = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8').split('\n').filter((l) => /org\/org-(routes-v8|admin-api-v1)\.cjs|orgV8|orgAdminV1/.test(l));
-  assert.equal(wiring.length, 4, 'server.js gains exactly the agreed wiring lines');
+  assert.equal(wiring.length, 5, 'server.js retains the agreed wiring and reviewer-identity gate');
   const src = fs.readFileSync(path.join(BACKEND, 'server.js'), 'utf8');
   assert.match(src, /const orgPool = process\.env\.HOWDI_ORG_DATABASE_URL \? new Pool/, 'organisation routes use their own restricted connection');
+  assert.match(src, /reviewerIdentity: async \(\) => \{ throw new Error\("REVIEWER_IDENTITY_UNAVAILABLE"\); \}/, 'organisation approval fails closed until independent reviewer identity is available');
   assert.doesNotMatch(src, /createOrgV8\(\{ pool,/, 'organisation routes never use the legacy pool');
 });
 

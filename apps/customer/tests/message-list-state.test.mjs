@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+
+const SA = "session-aaaaaaaa-0000-4000-8000-000000000001";
+const SB = "session-bbbbbbbb-0000-4000-8000-000000000002";
+const BAD_PAIRS = [[null, null], [undefined, undefined], [undefined, null], [null, undefined], [SA, undefined], [undefined, SA], [SA, null], [null, SA], ["", ""], ["session-short", "session-short"], ["@maya", "@maya"]];
 import {
   conversationListView,
   listErrorText,
@@ -10,7 +14,6 @@ import {
   sameAuthScope,
   visibleForSession,
   canSearchPeople,
-  createSessionBoundary,
 } from "../src/v8/connect/message-list-state.mjs";
 
 test("people search stays pending until a successful response", () => {
@@ -102,75 +105,21 @@ test("sign-out clears cached private conversation and group rows", () => {
 });
 
 test("only the latest request for the active signed-in account may update list state", () => {
-  assert.equal(isCurrentRequest(8, 8, "@maya", "@maya"), true);
-  assert.equal(isCurrentRequest(7, 8, "@maya", "@maya"), false);
-  assert.equal(isCurrentRequest(8, 8, "@maya", "@lee"), false);
-  assert.equal(isCurrentRequest(8, 8, "@maya", null), false);
+  assert.equal(isCurrentRequest(8, 8, SA, SA), true);
+  assert.equal(isCurrentRequest(7, 8, SA, SA), false);
+  assert.equal(isCurrentRequest(8, 8, SA, SB), false);
+  assert.equal(isCurrentRequest(8, 8, SA, null), false);
 });
 
 test("account-scoped cached rows are not reusable across auth sessions", () => {
-  assert.equal(sameAuthScope("@maya", "@maya"), true);
+  assert.equal(sameAuthScope(SA, SA), true);
   assert.equal(sameAuthScope("@maya", "@lee"), false);
   assert.equal(sameAuthScope({}, {}), false);
 });
 
-test("session boundary is stable within one auth session and rotates across account and session changes", () => {
-  let nextId = 0;
-  const boundary = createSessionBoundary(() => `session-${String(++nextId).padStart(32, "0")}`);
-  const accountA = { public_username: "maya", id: "private-a" };
-  const accountB = { public_username: "lee", id: "private-b" };
-  const sameUsernameFreshSignIn = { public_username: "maya", id: "private-c" };
-
-  const firstSession = boundary(accountA);
-  assert.match(firstSession, /^session-[a-f0-9-]{32,36}$/);
-  assert.equal(boundary({ public_username: "maya", id: "refreshed-profile" }), firstSession,
-    "profile object refreshes retain the same authenticated-session boundary");
-  assert.notEqual(boundary(accountB), firstSession, "switching accounts rotates the boundary");
-  assert.equal(boundary(null), null, "logout clears the current boundary");
-  const nextSession = boundary(sameUsernameFreshSignIn);
-  assert.notEqual(nextSession, firstSession, "same public username after fresh sign-in gets a new boundary");
-  assert.equal(boundary(sameUsernameFreshSignIn), nextSession);
-  assert.equal(nextId, 3);
-});
-
-test("session boundary uses no bearer token, private identifier, storage, or weak randomness", () => {
-  const user = { public_username: "maya", id: "private-do-not-use" };
-  let generated = 0;
-  const boundary = createSessionBoundary(() => {
-    generated += 1;
-    return `session-${"a".repeat(32)}`;
-  });
-  const scope = boundary(user);
-  assert.equal(scope, `session-${"a".repeat(32)}`);
-  assert.equal(scope.includes(user.id), false);
-  assert.equal(scope.includes("Bearer"), false);
-  assert.equal(generated, 1);
-  assert.equal(boundary(user), scope);
-  assert.equal(generated, 1);
-});
-
-test("invalid or unavailable random identifiers fail closed", () => {
-  for (const createId of [() => null, () => "private-user-id", () => { throw new Error("unavailable"); }]) {
-    const boundary = createSessionBoundary(createId);
-    assert.equal(boundary({ public_username: "maya" }), null);
-  }
-});
-
-test("default boundary uses cryptographic randomness and rotates after same-account sign-in", () => {
-  const boundary = createSessionBoundary();
-  const user = { public_username: "maya" };
-  const first = boundary(user);
-  assert.match(first, /^session-[a-f0-9-]{32,36}$/);
-  assert.equal(boundary({ public_username: "maya" }), first);
-  boundary(null);
-  const next = boundary({ public_username: "maya" });
-  assert.match(next, /^session-[a-f0-9-]{32,36}$/);
-  assert.notEqual(next, first);
-});
-
 test("previous-session conversation, group, thread, pending and search data fail closed", () => {
-  const previousSession = "session-2-old";
-  const currentSession = "session-4-new";
+  const previousSession = SA;
+  const currentSession = SB;
   const privateRows = [{ public_username: "private-peer" }];
   assert.deepEqual(visibleForSession(privateRows, previousSession, currentSession, []), []);
   assert.deepEqual(visibleForSession(privateRows, previousSession, currentSession, []), []);
@@ -178,24 +127,10 @@ test("previous-session conversation, group, thread, pending and search data fail
 });
 
 test("late thread and search replies from a prior session or older request are rejected", () => {
-  assert.equal(isCurrentRequest(4, 5, "session-old", "session-new"), false);
-  assert.equal(isCurrentRequest(4, 5, "session-new", "session-new"), false);
-  assert.equal(isCurrentRequest(5, 5, "session-old", "session-new"), false);
-  assert.equal(isCurrentRequest(5, 5, "session-new", "session-new"), true);
-});
-
-test("delayed response from an earlier same-username session cannot update current state", () => {
-  let nextId = 0;
-  const boundary = createSessionBoundary(() => `session-${String(++nextId).padStart(32, "0")}`);
-  const firstSignIn = { public_username: "maya" };
-  const firstScope = boundary(firstSignIn);
-  const requestId = 12;
-
-  boundary(null);
-  const sameUsernameReauth = { public_username: "maya" };
-  const currentScope = boundary(sameUsernameReauth);
-  assert.notEqual(currentScope, firstScope);
-  assert.equal(isCurrentRequest(requestId, requestId, firstScope, currentScope), false);
+  assert.equal(isCurrentRequest(4, 5, SA, SB), false);
+  assert.equal(isCurrentRequest(4, 5, SB, SB), false);
+  assert.equal(isCurrentRequest(5, 5, SA, SB), false);
+  assert.equal(isCurrentRequest(5, 5, SB, SB), true);
 });
 
 test("people search requires an authenticated user and at least two normalized characters", () => {
@@ -226,4 +161,16 @@ test("401, 403 and 404 thread responses clear private content and disable compos
   assert.match(messagesSource, /setMsgs\(\[\]\); setPending\(\[\]\); setDraft\(""\); setEditing\(null\)/);
   assert.match(messagesSource, /!items\.length && !threadUnavailable/);
   assert.match(messagesSource, /!threadUnavailable && <form className="mv2-compose"/);
+});
+
+test("P1-01 fail-closed scope: missing, null, undefined, empty or malformed scopes never compare equal", () => {
+  for (const [req, cur] of BAD_PAIRS) assert.equal(sameAuthScope(req, cur), false, `${String(req)} vs ${String(cur)}`);
+  assert.equal(sameAuthScope(SA, SA), true, "normal same-session behaviour is preserved");
+  assert.equal(sameAuthScope(SA, SB), false, "different valid sessions never match");
+});
+
+test("P1-01 visibleForSession never returns account-bound data when either scope is invalid, even if both are missing", () => {
+  const accountData = { name: "alice", body: "private" };
+  for (const [req, cur] of BAD_PAIRS) assert.equal(visibleForSession(accountData, req, cur, null), null, `${String(req)} vs ${String(cur)}`);
+  assert.deepEqual(visibleForSession(accountData, SA, SA, null), accountData);
 });

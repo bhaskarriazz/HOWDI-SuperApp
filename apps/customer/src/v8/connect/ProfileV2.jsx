@@ -270,7 +270,7 @@ function Storefront({ shop, p, name, followLabel, busy, isSelf, canMsg, onBack, 
 // Report (POST /api/connect/trust-moderation/report {entityType:"STORY"}), Report this prompt (entityType "STORY_PROMPT", only when the story carries a prompt),
 // Block <name> (POST /api/connect/profile/username/:handle/block). A story with a prompt shows the prompt sticker with Join.
 // Video stories play (muted by default, sound toggle); progress follows the video. Shared by Connect Home, prompts and the profile highlight viewer.
-export function Journey({ items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, meHandle = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories }) {
+export function Journey({ items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, muteScope = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories }) {
   const [i, setI] = useState(Math.min(Math.max(0, start), Math.max(0, items.length - 1))); const [pct, setPct] = useState(0); const [text, setText] = useState(""); const [liked, setLiked] = useState({});
   const s = items[i] || items[0];
   const who = clean(s.full_name || name); const handle = clean(s.public_username || "").replace(/^@/, "");
@@ -291,7 +291,7 @@ export function Journey({ items, name, area, api, user, isSelf, onClose, onRequi
   const pr = s.prompt && s.prompt.id !== undefined ? s.prompt : null;
   const report = async (reason, prompt) => { setMenu(""); if (!user) { onRequireLogin?.(); return; }
     try { await api(`/api/connect/trust-moderation/report`, { method: "POST", body: JSON.stringify({ entityType: prompt ? "STORY_PROMPT" : "STORY", entityId: String(prompt ? pr.id : s.id), reason }) }); setToast(prompt ? "Thanks — HOWDI will review this prompt" : "Thanks — HOWDI will review this story"); } catch (er) { setToast(er.message); } };
-  const mute = async () => { setMenu(""); if (!handle) return; setMuted(meHandle, handle, who, true); onMuted?.(handle, who); const r = user ? await syncMute(api, handle, true, meHandle) : "device";
+  const mute = async () => { setMenu(""); if (!handle) return; setMuted(muteScope, handle, who, true); onMuted?.(handle, who); const r = user ? await syncMute(api, handle, true, muteScope) : "device";
     setToast(`Muted ${who.split(" ")[0]}'s stories${r === "account" ? ". Saved to your account." : " on this device"}`); onClose(); };
   const block = async () => { setMenu(""); if (!user) { onRequireLogin?.(); return; }
     try { const d = await api(`/api/connect/profile/username/${encodeURIComponent(handle)}/block`, { method: "POST" }); onBlocked?.(handle);

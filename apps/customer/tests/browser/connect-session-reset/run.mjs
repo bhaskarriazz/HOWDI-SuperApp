@@ -147,6 +147,99 @@ const journeyGone = (page, ms = 2000) => page.locator(".pv2-dark", { hasText: "A
   await browser.close();
 }
 
+// P1-02 first-commit isolation. A MutationObserver records the overlay state of every committed DOM mutation batch.
+// Frames are tagged with the phase set by the test just before a transition, so a stale overlay in the first commit of
+// the new session is detected even if a later effect removes it. A zero-frame run is reported as FAIL, not a vacuous pass.
+const FRAME_PROBE = `(() => {
+  window.__frames = []; window.__phase = "pre";
+  const snap = () => {
+    const journey = [...document.querySelectorAll(".pv2-dark")].some((el) => /Alice|STORY-A/.test(el.textContent || ""));
+    const post = [...document.querySelectorAll(".ch-in.post")].some((el) => /A-POST/.test(el.textContent || ""));
+    const hub = !!document.querySelector('[aria-label="Prompts"]');
+    const mutedRing = !!document.querySelector("button.ch-story .in.soft");
+    window.__frames.push({ phase: window.__phase, journey, post, hub, mutedRing, frames: window.__frames.length });
+  };
+  new MutationObserver(snap).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+})()`;
+const phaseSwitch = async (page, phase, js) => page.evaluate(([ph, code]) => { window.__frames = []; window.__phase = ph; (0, eval)(code); }, [phase, js]);
+const framesOf = (page, phase) => page.evaluate((ph) => window.__frames.filter((f) => f.phase === ph), phase);
+
+// Scenario F1: A's open post overlay must not appear in any committed frame after a switch to B.
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(FRAME_PROBE);
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  await page.locator("text=ACCOUNT-A-POST").first().click();
+  await page.waitForTimeout(300);
+  check("F1 precondition: A's post overlay open", (await page.locator(".ch-in.post", { hasText: "ACCOUNT-A-POST" }).count()) > 0);
+  await phaseSwitch(page, "switch", 'window.__setSession("tok-b")');
+  await page.waitForTimeout(1000);
+  const fr = await framesOf(page, "switch");
+  check("F1 first-commit: A's post overlay absent from every committed frame after switch to B", fr.length > 0 && fr.every((f) => !f.post), `frames=${fr.length}, frames showing A's post=${fr.filter((f) => f.post).length}`);
+  await browser.close();
+}
+// Scenario F2: A's Story (journey) overlay must not appear in any committed frame after a switch to B.
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(FRAME_PROBE);
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  await page.locator("button.ch-story:has(span.l:text-is('You'))").first().click();
+  await page.waitForTimeout(300);
+  check("F2 precondition: A's Story overlay open", await journeyOpen(page, 4000));
+  await phaseSwitch(page, "switch", 'window.__setSession("tok-b")');
+  await page.waitForTimeout(1000);
+  const fr = await framesOf(page, "switch");
+  check("F2 first-commit: A's Story overlay absent from every committed frame after switch to B", fr.length > 0 && fr.every((f) => !f.journey), `frames=${fr.length}, frames showing A's story=${fr.filter((f) => f.journey).length}`);
+  await browser.close();
+}
+// Scenario F3: A's Join-the-Vibe hub must not appear in any committed frame after a switch to B.
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(FRAME_PROBE);
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  await page.locator("button.ch-story", { hasText: "Join the Vibe" }).first().click();
+  await page.waitForTimeout(300);
+  await phaseSwitch(page, "switch", 'window.__setSession("tok-b")');
+  await page.waitForTimeout(1000);
+  const fr = await framesOf(page, "switch");
+  check("F3 first-commit: A's hub absent from every committed frame after switch to B", fr.length > 0 && fr.every((f) => !f.hub), `frames=${fr.length}, frames showing hub=${fr.filter((f) => f.hub).length}`);
+  await browser.close();
+}
+// Scenario F4: logout then login. A's overlay must not reappear in any frame of the login, and no frame of the logout shows it.
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(FRAME_PROBE);
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  await page.locator("text=ACCOUNT-A-POST").first().click();
+  await page.waitForTimeout(300);
+  await phaseSwitch(page, "logout", 'window.__setSession(null)');
+  await page.waitForTimeout(800);
+  const out = await framesOf(page, "logout"); // read before the next phase resets the frame log
+  await phaseSwitch(page, "login", 'window.__setSession("tok-a")');
+  await page.waitForTimeout(1000);
+  const inn = await framesOf(page, "login");
+  check("F4 logout: A's post overlay absent from every committed frame", out.length > 0 && out.every((f) => !f.post), `frames=${out.length}`);
+  check("F4 login: previous A overlay never reappears in the new session's frames", inn.length > 0 && inn.every((f) => !f.post), `frames=${inn.length}`);
+  await browser.close();
+}
+// Scenario M1 (P2-01 first-frame): A's muted ring must not appear in any committed frame after a switch to B.
+{
+  const { browser, page } = await fresh();
+  await page.evaluate(FRAME_PROBE);
+  await page.evaluate(() => window.__setSession("tok-a"));
+  await waitFor(page, "ACCOUNT-A-POST");
+  await page.locator("button.ch-story:has(.in.soft)").first().waitFor({ state: "visible", timeout: 4000 }).catch(() => {});
+  await phaseSwitch(page, "switch", 'window.__setSession("tok-b")');
+  await page.waitForTimeout(1000);
+  const fr = await framesOf(page, "switch");
+  check("M1 first-commit: A's muted ring absent from every committed frame after switch to B", fr.length > 0 && fr.every((f) => !f.mutedRing), `frames=${fr.length}, frames showing A's muted ring=${fr.filter((f) => f.mutedRing).length}`);
+  await browser.close();
+}
+
 server.close();
 const failed = results.filter((r) => !r.ok).length;
 console.log(`SUMMARY ${results.length - failed}/${results.length} passed`);

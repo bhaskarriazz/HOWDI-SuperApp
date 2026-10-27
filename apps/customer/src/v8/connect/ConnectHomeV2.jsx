@@ -49,6 +49,10 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const seenKey = (u) => `howdi.stories.seen.${u || "guest"}`;
 const readSeen = (u) => { try { return new Set(JSON.parse(localStorage.getItem(seenKey(u)) || "[]")); } catch { return new Set(); } };
 const writeSeen = (u, set) => { try { localStorage.setItem(seenKey(u), JSON.stringify([...set].slice(-300))); } catch { /* per-device convenience only */ } };
+// Overlay ownership (P1-02): an overlay is shown only while the boundary that created it is still the current boundary.
+// The check runs during render, so a previous session's overlay is absent from the first committed frame of a new session.
+const ownedBy = (x, b) => (x && b && x.__scope === b ? x : null);
+const stamp = (v, ref) => (v ? { ...(typeof v === "object" ? v : {}), __scope: ref.current } : null);
 
 function Media({ post, compact }) { // image or video from the post's own media (data URL / URL); video shows the C01 play + duration badge
   const [dur, setDur] = useState(0);
@@ -110,13 +114,18 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   const [posts, setPosts] = useState(null); const [stories, setStories] = useState([]); const [groups, setGroups] = useState([]);
   const [convs, setConvs] = useState([]); const [suggest, setSuggest] = useState([]); const [live, setLive] = useState([]); // X02 desktop rail
   const [err, setErr] = useState(""); const [toast, setToast] = useState("");
-  const [view, setView] = useState(null); // {kind:"journey", items, name, area} | {kind:"post", post}
+  const [viewRaw, setViewRaw] = useState(null); const view = ownedBy(viewRaw, boundary); const setView = (v) => setViewRaw(stamp(v, boundaryRef)); // {kind:"journey", items, name, area} | {kind:"post", post}
   // Account-scoped device caches (seen, muted) are keyed by the authoritative session boundary, never by a username that can lag it.
   const [seen, setSeen] = useState(() => (boundary ? readSeen(boundary) : new Set()));
-  const [hub, setHub] = useState(null); const [creating, setCreating] = useState(false); const [mutedOpen, setMutedOpen] = useState(false);
-  const [muted, setMutedList] = useState(() => (boundary ? loadMuted(boundary) : []));
+  const [hubRaw, setHubRaw] = useState(null); const hub = ownedBy(hubRaw, boundary); const setHub = (v) => setHubRaw(stamp(v, boundaryRef));
+  const [creatingRaw, setCreatingRaw] = useState(null); const creating = Boolean(ownedBy(creatingRaw, boundary)); const setCreating = (on) => setCreatingRaw(on ? stamp({}, boundaryRef) : null);
+  const [mutedRaw, setMutedRaw] = useState(null); const mutedOpen = Boolean(ownedBy(mutedRaw, boundary)); const setMutedOpen = (on) => setMutedRaw(on ? stamp({}, boundaryRef) : null);
+  // The muted list is valid only for the boundary that loaded it; a list loaded for another session is never rendered.
+  const [mutedState, setMutedState] = useState(() => ({ scope: boundary, list: boundary ? loadMuted(boundary) : [] }));
+  const muted = boundary && mutedState.scope === boundary ? mutedState.list : [];
+  const setMutedList = (list, scope = boundaryRef.current) => setMutedState({ scope, list });
   // The server's muted list for THIS session is authoritative; the device cache is read back under the same boundary key only.
-  useEffect(() => { if (!boundary) return; pullMuted(api, boundary).then((l) => { if (l) setMutedList(loadMuted(boundary)); }); }, [boundary]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!boundary) return; pullMuted(api, boundary).then((l) => { if (l) setMutedList(loadMuted(boundary), boundary); }); }, [boundary]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (openStoryKey && user) setView({ kind: "story-create" }); }, [openStoryKey, user]); // C14 "Story" chip → C04
   // C01 sits under the approved shell header AND the Connect section strip (home keeps the strip; sub-pages hide it)
   // the page starts at the header box (so its background sits behind the strip's transparent padding) and pads down past the strip
@@ -197,7 +206,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     // A request abandoned by the boundary change is held (never settles), so refresh must not stay busy.
     setRefresh({ state: "idle", msg: "" }); setLive2("");
     // Per-account local state follows the new account (keyed by username; never reused across accounts).
-    setSeen(boundary ? readSeen(boundary) : new Set()); setMutedList(boundary ? loadMuted(boundary) : []);
+    setSeen(boundary ? readSeen(boundary) : new Set()); setMutedList(boundary ? loadMuted(boundary) : [], boundary);
   }, [boundary]);
   // Following reloads when the authoritative boundary changes while the user stays on the Following tab.
   const followBoundary = useRef(boundary);
@@ -353,7 +362,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
       {showUp && fab && <button type="button" className={`ch-up${fabOff ? " off" : ""}`} style={{ bottom: fab.bottom, right: fab.right }} onClick={toTop} aria-label="Back to top" aria-hidden={fabOff || undefined} tabIndex={fabOff ? -1 : undefined}>{I.up}</button>}
       <div className="ch-wrap" style={{ paddingTop: pad }}>{body}{rail}</div>
       {toast && <div className="ch-toast" role="status">{toast}</div>}
-      {view?.kind === "journey" && createPortal(<div className="pv2 pv2-dark" style={{ top: 0 }}><Journey items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} meHandle={me?.public_username || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} setToast={setToast}
+      {view?.kind === "journey" && createPortal(<div className="pv2 pv2-dark" style={{ top: 0 }}><Journey items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} muteScope={boundary || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoinPrompt={(pr) => setView({ kind: "story-create", prompt: pr })} onOpenPrompt={(pr) => { setView(null); setHub({ n: Date.now(), startId: pr.id }); }}
         onMuted={() => setMutedList(boundary ? loadMuted(boundary) : [])} onBlocked={() => load()}
         onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}

@@ -77,18 +77,20 @@ export async function syncMute(api, handle, on, who) { // → "account" | "devic
   try { await api(`/api/connect/stories/mute/${encodeURIComponent(handle)}`, { method: on ? "POST" : "DELETE" }); setPending(who, handle, null); return "account"; } catch { setPending(who, handle, on ? "on" : "off"); return "device"; }
 }
 export async function pullMuted(api, who) { // the account's muted list is authoritative (GET after sign-in / account switch); only changes that FAILED to reach the account stay on top. null when the server could not be reached.
-  if (!api) return null;
+  if (!api || !who) return null;
   try { const d = await api("/api/connect/stories/muted"); const old = new Map(loadMuted(who).map((m) => [m.handle, m])); const pend = loadPending(who);
     const next = []; const seen = new Set();
     for (const m of d.muted || []) if (m && m.handle && pend[m.handle] !== "off") { seen.add(m.handle); next.push({ handle: m.handle, name: m.name || (old.get(m.handle) || {}).name || m.handle }); }
     for (const [h, v] of Object.entries(pend)) if (v === "on" && !seen.has(h)) next.push(old.get(h) || { handle: h, name: h });
     try { localStorage.setItem(muteKey(who), JSON.stringify(next)); } catch { /* storage blocked */ } return next; } catch { return null; }
 }
-const pendKey = (who) => `howdiStoryMutePending:v1:${who || "me"}`;
-function loadPending(who) { try { const v = JSON.parse(localStorage.getItem(pendKey(who)) || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
-function setPending(who, handle, v) { try { const p = loadPending(who); if (v) p[handle] = v; else delete p[handle]; localStorage.setItem(pendKey(who), JSON.stringify(p)); } catch { /* storage blocked */ } }
-const muteKey = (who) => `howdiStoryMuted:v1:${who || "me"}`;
-export function loadMuted(who) { try { const v = JSON.parse(localStorage.getItem(muteKey(who)) || "[]"); return Array.isArray(v) ? v.filter((x) => x && x.handle) : []; } catch { return []; } }
+// Device mute caches are keyed ONLY by the authoritative session boundary. No boundary means no key: nothing is read or written.
+const pendKey = (who) => (who ? `howdiStoryMutePending:v1:${who}` : null);
+function loadPending(who) { const k = pendKey(who); if (!k) return {}; try { const v = JSON.parse(localStorage.getItem(k) || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+function setPending(who, handle, v) { const k = pendKey(who); if (!k) return; try { const p = loadPending(who); if (v) p[handle] = v; else delete p[handle]; localStorage.setItem(k, JSON.stringify(p)); } catch { /* storage blocked */ } }
+const muteKey = (who) => (who ? `howdiStoryMuted:v1:${who}` : null);
+export function loadMuted(who) { const k = muteKey(who); if (!k) return []; try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => x && x.handle) : []; } catch { return []; } }
 export function setMuted(who, handle, name, on) {
-  try { const cur = loadMuted(who).filter((m) => m.handle !== handle); if (on) cur.push({ handle, name: name || handle }); localStorage.setItem(muteKey(who), JSON.stringify(cur)); return cur; } catch { return loadMuted(who); }
+  const k = muteKey(who); if (!k) return [];
+  try { const cur = loadMuted(who).filter((m) => m.handle !== handle); if (on) cur.push({ handle, name: name || handle }); localStorage.setItem(k, JSON.stringify(cur)); return cur; } catch { return loadMuted(who); }
 }

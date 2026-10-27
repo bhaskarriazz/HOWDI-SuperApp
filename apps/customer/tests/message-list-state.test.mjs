@@ -8,7 +8,9 @@ import {
   peopleSearchView,
   isCurrentRequest,
   sameAuthScope,
+  visibleForSession,
   canSearchPeople,
+  createSessionBoundary,
 } from "../src/v8/connect/message-list-state.mjs";
 
 test("people search stays pending until a successful response", () => {
@@ -96,7 +98,7 @@ test("HTTP authorization failures clear cached conversation results", () => {
 });
 
 test("sign-out clears cached private conversation and group rows", () => {
-  assert.match(messagesSource, /if \(!user\) \{[\s\S]*?setConvs\(\[\]\);[\s\S]*?setGroups\(\[\]\);/);
+  assert.match(messagesSource, /if \(!user \|\| !requestScope\) \{[\s\S]*?setConvs\(\[\]\);[\s\S]*?setGroups\(\[\]\);/);
 });
 
 test("only the latest request for the active signed-in account may update list state", () => {
@@ -112,16 +114,62 @@ test("account-scoped cached rows are not reusable across auth sessions", () => {
   assert.equal(sameAuthScope({}, {}), false);
 });
 
+test("session boundary distinguishes sign-out and re-authentication with the same username", () => {
+  let authorization = `Bearer ${"a".repeat(48)}`;
+  const boundary = createSessionBoundary(() => ({ Authorization: authorization }));
+  const firstSession = boundary();
+  assert.ok(firstSession);
+  assert.equal(firstSession.includes(authorization), false);
+  authorization = "";
+  assert.equal(boundary(), null);
+  authorization = `Bearer ${"a".repeat(48)}`;
+  const secondSession = boundary();
+  assert.ok(secondSession);
+  assert.notEqual(secondSession, firstSession);
+  authorization = `Bearer ${"b".repeat(48)}`;
+  assert.notEqual(boundary(), secondSession);
+});
+
+test("previous-session conversation, group, thread, pending and search data fail closed", () => {
+  const previousSession = "session-2-old";
+  const currentSession = "session-4-new";
+  const privateRows = [{ public_username: "private-peer" }];
+  assert.deepEqual(visibleForSession(privateRows, previousSession, currentSession, []), []);
+  assert.deepEqual(visibleForSession(privateRows, previousSession, currentSession, []), []);
+  assert.equal(visibleForSession({ body: "private message" }, previousSession, currentSession, null), null);
+});
+
+test("late thread and search replies from a prior session or older request are rejected", () => {
+  assert.equal(isCurrentRequest(4, 5, "session-old", "session-new"), false);
+  assert.equal(isCurrentRequest(4, 5, "session-new", "session-new"), false);
+  assert.equal(isCurrentRequest(5, 5, "session-old", "session-new"), false);
+  assert.equal(isCurrentRequest(5, 5, "session-new", "session-new"), true);
+});
+
 test("people search requires an authenticated user and at least two normalized characters", () => {
   assert.equal(canSearchPeople(null, "maya"), false);
-  assert.equal(canSearchPeople({ public_username: "maya" }, "m"), false);
-  assert.equal(canSearchPeople({ public_username: "maya" }, "maya"), true);
+  assert.equal(canSearchPeople("session-1", "m"), false);
+  assert.equal(canSearchPeople("session-1", "maya"), true);
 });
 
 test("list and people data are gated by current account scope and unauthenticated search is skipped", () => {
-  assert.match(messagesSource, /const visibleConvs = convsScope === authScope \? convs : \[\]/);
-  assert.match(messagesSource, /const visiblePeople = peopleScope === authScope \? people : \[\]/);
-  assert.match(messagesSource, /if \(!canSearchPeople\(user, term\)\)/);
+  assert.match(messagesSource, /const visibleConvs = visibleForSession\(convs, convsScope, authScope, \[\]\)/);
+  assert.match(messagesSource, /const visiblePeople = visibleForSession\(people, peopleScope, authScope, \[\]\)/);
+  assert.match(messagesSource, /const visibleMsgs = visibleForSession\(msgs, activeScope, authScope, \[\]\)/);
+  assert.match(messagesSource, /const visiblePending = visibleForSession\(pending, activeScope, authScope, \[\]\)/);
+  assert.match(messagesSource, /if \(!canSearchPeople\(authScope, term\)\)/);
   assert.match(messagesSource, /isCurrentRequest\(requestId, listRequestId\.current, requestScope, authScopeRef\.current\)/);
   assert.match(messagesSource, /sameAuthScope\(authScope, authScopeRef\.current\)/);
+  assert.match(messagesSource, /if \(visibleActive\)/);
+  assert.match(messagesSource, /activeRef\.current = null; threadRequestId\.current \+= 1/);
+  assert.match(messagesSource, /lastSessionScope\.current = authScope/);
+  assert.match(messagesSource, /createSessionBoundary\(\(\) =>/);
+  assert.match(messagesSource, /peopleRequestId\.current/);
+});
+
+test("401, 403 and 404 thread responses clear private content and disable composition", () => {
+  assert.match(messagesSource, /if \(\[401, 403, 404\]\.includes\(status\)\)/);
+  assert.match(messagesSource, /setMsgs\(\[\]\); setPending\(\[\]\); setDraft\(""\); setEditing\(null\)/);
+  assert.match(messagesSource, /!items\.length && !threadUnavailable/);
+  assert.match(messagesSource, /!threadUnavailable && <form className="mv2-compose"/);
 });

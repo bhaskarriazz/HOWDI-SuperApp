@@ -52,6 +52,7 @@ import HowdiHome from "./components/HowdiHome.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
+import { createSessionBoundary } from "./v8/connect/message-list-state.mjs"; // host-owned Connect session boundary
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
 import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
 import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
@@ -2736,6 +2737,17 @@ function App() {
       return null;
     }
   });
+  // Host-owned Connect session boundary (shared by ConnectHomeV2 and MessagesV2). The epoch changes on every
+  // sign-in and sign-out, so the same public username still rotates the boundary on fresh authentication.
+  const connectBoundaryRef = useRef(null);
+  if (!connectBoundaryRef.current) connectBoundaryRef.current = createSessionBoundary();
+  const authPresentRef = useRef(Boolean(currentUser));
+  const authEpochRef = useRef(0);
+  useEffect(() => {
+    const present = Boolean(currentUser);
+    if (present !== authPresentRef.current) { authPresentRef.current = present; authEpochRef.current += 1; }
+  }, [currentUser]);
+  const connectSessionBoundary = connectBoundaryRef.current(currentUser, authEpochRef.current);
 
   // FB-1: return to the intended destination after sign-in (password, code, or new account after onboarding).
   useEffect(() => {
@@ -20356,7 +20368,7 @@ const removeNotification = async (notificationId) => {
                 {connectView==="spaces-v2" && <SpacesV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
-                {connectView==="dashboard" && <ConnectHomeV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                {connectView==="dashboard" && <ConnectHomeV2 sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})} onRequireLogin={openLogin}
                   onCreateStory={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
                   onCreatePost={()=>setConnectView("create-v2")} openStoryKey={connectOpenStoryKey}
@@ -20501,7 +20513,7 @@ const removeNotification = async (notificationId) => {
                   />
                 </section>}
 
-                {connectView==="messages" && <MessagesV2 onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+                {connectView==="messages" && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
                   onRequireLogin={openLogin} onBack={()=>setConnectView("home")}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
                   onCall={(handle,type,label)=>startConnectCallTo(handle,type,label)} initialHandle={connectMessageHandle} />}

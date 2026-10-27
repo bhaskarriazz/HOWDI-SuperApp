@@ -119,7 +119,7 @@ function ProductCard({ id, api, onOpen }) {
   );
 }
 
-export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId }) {
+export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId, sessionBoundary: hostSessionBoundary }) {
   const [convs, setConvs] = useState([]);
   const [convsScope, setConvsScope] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -165,7 +165,9 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   // Public usernames and bearer credentials are not UI scope keys. Create an
   // opaque random boundary when the authenticated public account changes.
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
-  const sessionBoundary = useMemo(() => createSessionBoundary(), []);
+  // Host-owned boundary when supplied (App.jsx) — the same value ConnectHomeV2 receives; the local generator is the standalone fallback.
+  const localSessionBoundary = useMemo(() => createSessionBoundary(), []);
+  const sessionBoundary = hostSessionBoundary !== undefined ? () => hostSessionBoundary : localSessionBoundary;
   const authScope = sessionBoundary(user);
   const authScopeRef = useRef(authScope);
   authScopeRef.current = authScope;

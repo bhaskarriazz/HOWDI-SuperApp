@@ -67,6 +67,7 @@
     let adminStaffInst = null;
     let adminAuthzInst = null;
     let adminUsersInst = null;
+    let adminCasesInst = null;
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -9703,6 +9704,7 @@
     adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     adminUsersInst=require("./admin-console-users.cjs").createAdminConsoleUsers({pool,authz:adminAuthzInst,sendJSON:(...a)=>sendJSON(...a),audit:(req,action,metadata)=>auditAdminSecurity(req,req.adminSession,action,metadata)});
+    adminCasesInst=require("./admin-cases.cjs").createAdminCases({pool,authz:adminAuthzInst,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a)});
     async function auditAdminSecurity(req,session,action,metadata={}){
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
@@ -21634,6 +21636,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // handlers below remain unreachable because this module handles the routes.
           try { if (adminUsersInst && await adminUsersInst.handle(req,res,url)) return; }
           catch (e) { console.error("[Admin users]", e && e.message); if (!res.headersSent) return sendJSON(res,500,{status:"error",code:"SERVER_ERROR",message:"Something went wrong. Please try again."}); return; }
+
+          // Admin support case queue: global permission checks, staff ownership,
+          // and case history are enforced by the domain module before legacy handlers.
+          try { if (adminCasesInst && await adminCasesInst.handle(req,res,url)) return; }
+          catch (e) { console.error("[Admin cases]", e && e.message); if (!res.headersSent) return sendJSON(res,500,{status:"error",code:"SERVER_ERROR",message:"Something went wrong. Please try again."}); return; }
 
           // Connect review reports and Learn role applications reuse their existing
           // domain handlers. They are available only with the isolated V8 preview schema.

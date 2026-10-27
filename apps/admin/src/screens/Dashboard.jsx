@@ -25,12 +25,13 @@ export default function Dashboard({ grants = [] }) {
   const connect = useScopedLive(grants, "content.moderate", "/api/admin/v8/reviews/reports?status=open");
   const work = useScopedLive(grants, "works.read", "/api/admin/batch-b/work/applications");
   const shop = useScopedLive(grants, "support.case.read", "/api/admin/batch-b/shop/support");
+  const cases = useScopedLive(grants, "support.case.read", "/api/admin/v165c/support?status=OPEN");
   const learn = useScopedLive(grants, "roles.review", "/api/admin/v8/roles/applications?status=submitted");
   const move = useScopedLive(grants, "rides.read", "/api/admin/v8/rides/oversight");
 
   const services = [
     ["Users & Accounts", users], ["Organisation", orgs], ["Connect", connect],
-    ["Work", work], ["Shop support", shop], ["Learn", learn], ["Move", move],
+    ["Work", work], ["Shop support", shop], ["Cases & Support", cases], ["Learn", learn], ["Move", move],
   ];
   const unavailable = services.filter(([, state]) => state.kind === "unavailable" || state.kind === "error");
 
@@ -43,6 +44,7 @@ export default function Dashboard({ grants = [] }) {
         <Tile label="Open Connect reports" state={connect} metric={(s) => countMetric(s, (d) => d.counts?.open)} route="connect" />
         <Tile label="Worker applications" state={work} metric={(s) => listMetric(s, (d) => d.applications, (a) => ["new", "in_review"].includes(String(a.status).toLowerCase()), "latest 100")} route="work" />
         <Tile label="Open Shop support cases" state={shop} metric={(s) => listMetric(s, (d) => d.cases, null, "open cases")} route="shop" />
+        <Tile label="Open Admin support cases" state={cases} metric={(s) => countMetric(s, (d) => d.count)} route="cases" />
         <Tile label="Submitted role applications" state={learn} metric={(s) => countMetric(s, (d) => d.counts?.submitted)} route="learn" />
         <Tile label="Driver applications awaiting review" state={move} metric={(s) => listMetric(s, (d) => d.applications, (a) => String(a.state).toLowerCase() === "submitted", "latest 100")} route="move" />
         <div className="card stat" data-testid="module-money-status"><div className="v">Off</div><div className="l">Money operations</div><div className="hint">Financial actions are disabled</div></div>

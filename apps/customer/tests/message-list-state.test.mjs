@@ -156,6 +156,18 @@ test("invalid or unavailable random identifiers fail closed", () => {
   }
 });
 
+test("default boundary uses cryptographic randomness and rotates after same-account sign-in", () => {
+  const boundary = createSessionBoundary();
+  const user = { public_username: "maya" };
+  const first = boundary(user);
+  assert.match(first, /^session-[a-f0-9-]{32,36}$/);
+  assert.equal(boundary({ public_username: "maya" }), first);
+  boundary(null);
+  const next = boundary({ public_username: "maya" });
+  assert.match(next, /^session-[a-f0-9-]{32,36}$/);
+  assert.notEqual(next, first);
+});
+
 test("previous-session conversation, group, thread, pending and search data fail closed", () => {
   const previousSession = "session-2-old";
   const currentSession = "session-4-new";

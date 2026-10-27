@@ -24,11 +24,11 @@ All four states × four widths: `M09-optionB-{new,four,six,submitted}-{390,768,1
 Tests: `tests/move-proposal-m09.browser.mjs` 36/36 (ribbon present, 7 rows, x-of-6 counter, no "Verified" claim, no network call, no overflow or page errors at 4 widths, not registered in ZenMove.jsx).
 
 ---
-## 2. M10 "Earned today" contrast — compliant alternatives (issue stays OPEN)
+## 2. M10 "Earned today" contrast — **RESOLVED 27 Oct: founder approved Option A only (FD-MOVE-M10-A11Y-001); applied on this branch.** Alternatives kept below for the record
 
 **Problem (unchanged).** `#0E7C86` on `#E0F4F5`, 12px bold = **4.34:1**, needs 4.5:1. Two elements: "Earned today" and "Settlement status only". The big number "—" is large text and passes.
 
-**Alternatives.** Each uses only existing tokens or typography. All were verified with axe-core color-contrast at 390 and 1280: 0 violations. **None is applied to the product**; the screenshots inject the CSS in a test page only. Script: `tests/move-m10-contrast-options.browser.mjs`.
+**Alternatives.** Each uses only existing tokens or typography. All were verified with axe-core color-contrast at 390 and 1280: 0 violations. **Only Option A is now applied (founder-approved); B, C and D are not implemented** — their screenshots inject CSS in a test page only. Script: `tests/move-m10-contrast-options.browser.mjs`.
 
 | Option | Change (existing tokens only) | Contrast | Visual impact |
 |---|---|---|---|
@@ -37,7 +37,7 @@ Tests: `tests/move-proposal-m09.browser.mjs` 36/36 (ribbon present, 7 rows, x-of
 | **C** | Card surface `--z-card` (white) with a `--z-line` border; teal text unchanged | 4.95:1 (teal on white) | Changes the card's tinted surface — most visible change |
 | **D** | Typography only: labels at 18.7px bold (WCAG "large text", 3:1 required) | 4.34 ≥ 3 | Large, heavy labels; wraps and changes the layout at 390 — **not recommended** |
 
-**Recommendation:** Option A (closest to the approved look, existing token). A–C each change the approved appearance slightly, so each still needs your explicit approval; I will not apply any without it.
+**Decision:** Option A approved and implemented. B, C and D are not implemented. Before/after at four widths: `../evidence/m10/`.
 
 Comparison sheets (current, A, B, C, D): mobile 390 and desktop 1280.
 

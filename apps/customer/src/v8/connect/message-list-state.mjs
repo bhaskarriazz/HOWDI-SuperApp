@@ -15,12 +15,53 @@ export function sameAuthScope(requestScope, currentScope) {
   return requestScope === currentScope;
 }
 
+export function visibleForSession(value, valueScope, currentScope, emptyValue) {
+  return sameAuthScope(valueScope, currentScope) ? value : emptyValue;
+}
+
 export function isCurrentRequest(requestId, latestRequestId, requestScope, currentScope) {
   return requestId === latestRequestId && sameAuthScope(requestScope, currentScope);
 }
 
 export function canSearchPeople(user, normalizedTerm) {
   return Boolean(user) && String(normalizedTerm || "").trim().length >= 2;
+}
+
+const BEARER = /^Bearer\s+(\S+)\s*$/i;
+function tokenDigest(token) {
+  let a = 0x811c9dc5;
+  let b = 0x1b873593;
+  for (let i = 0; i < token.length; i += 1) {
+    const code = token.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = Math.imul(b ^ code, 0x01000193) >>> 0;
+  }
+  return `${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+}
+
+// Produces a local-only session boundary. The bearer credential is neither
+// returned nor stored in UI state; a generation change also separates repeated
+// credentials observed across sign-out/sign-in.
+export function createSessionBoundary(getAuthHeaders) {
+  let previousDigest;
+  let generation = 0;
+  let current = null;
+  return function sessionBoundary() {
+    let headers;
+    try { headers = typeof getAuthHeaders === "function" ? getAuthHeaders() : getAuthHeaders; }
+    catch { headers = null; }
+    const authorization = headers && typeof headers === "object"
+      ? (headers.Authorization ?? headers.authorization)
+      : null;
+    const match = typeof authorization === "string" ? authorization.match(BEARER) : null;
+    const digest = match && match[1].length >= 16 ? tokenDigest(match[1]) : null;
+    if (digest !== previousDigest) {
+      generation += 1;
+      previousDigest = digest;
+      current = digest ? `session-${generation}-${digest}` : null;
+    }
+    return current;
+  };
 }
 
 export function conversationListView({ loaded = false, hasResults = false, hasError = false } = {}) {

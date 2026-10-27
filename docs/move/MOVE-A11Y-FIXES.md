@@ -6,7 +6,7 @@ Method: `apps/customer/tests/move-a11y.browser.mjs` runs the existing move-journ
 
 | Finding (before) | Where | Fix (Move-owned) |
 |---|---|---|
-| `color-contrast` 4.34:1 on both small labels of the M10 teal card (#0E7C86 on #E0F4F5, 12px bold) | M10 driver desk | **FIXED — FD-MOVE-M10-A11Y-001, founder-approved Option A (27 Oct):** both labels ("Earned today", "Settlement status only") now use the existing `--z-muted` token (≈4.97:1). No new colour or token; teal card, number, spacing, type and layout unchanged (`zen-move.css`). Evidence: `docs/move/evidence/m10/` |
+| `color-contrast` 4.34:1 on both small labels of the M10 teal card (#0E7C86 on #E0F4F5, 12px bold) | M10 driver desk | **FIXED — INTEGRATION VERIFICATION PENDING (FD-MOVE-M10-A11Y-001, founder-approved Option A, 27 Oct; commit `21bd42c`):** both labels ("Earned today", "Settlement status only") now use the existing `--z-muted` token (≈4.97:1). No new colour or token; teal card, number, spacing, type and layout unchanged (`zen-move.css`). Evidence: `docs/move/evidence/m10/` |
 | `nested-interactive`: "Change pickup" button inside the `role="img"` map | M01, M05 | New `MoveMap` in `moveCore.jsx`: the picture is its own `role="img"` element; controls are siblings. Same look (compared M01 screenshot) |
 | `aria-progressbar-name`: progress bar had no name | M06 matching | New `MoveProgress` with `aria-label="Looking for a driver"` and range attributes |
 

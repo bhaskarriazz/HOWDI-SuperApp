@@ -24,7 +24,7 @@ All four states × four widths: `M09-optionB-{new,four,six,submitted}-{390,768,1
 Tests: `tests/move-proposal-m09.browser.mjs` 36/36 (ribbon present, 7 rows, x-of-6 counter, no "Verified" claim, no network call, no overflow or page errors at 4 widths, not registered in ZenMove.jsx).
 
 ---
-## 2. M10 "Earned today" contrast — **RESOLVED 27 Oct: founder approved Option A only (FD-MOVE-M10-A11Y-001); applied on this branch.** Alternatives kept below for the record
+## 2. M10 "Earned today" contrast — **FIXED — INTEGRATION VERIFICATION PENDING (27 Oct): founder approved Option A only (FD-MOVE-M10-A11Y-001); applied at `21bd42c`.** Alternatives kept below for the record
 
 **Problem (unchanged).** `#0E7C86` on `#E0F4F5`, 12px bold = **4.34:1**, needs 4.5:1. Two elements: "Earned today" and "Settlement status only". The big number "—" is large text and passes.
 

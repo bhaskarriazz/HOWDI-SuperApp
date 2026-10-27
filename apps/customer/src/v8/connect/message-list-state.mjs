@@ -11,6 +11,18 @@ export function peopleSearchView({ query = "", status = "idle", results = [], er
   return "loading";
 }
 
+export function sameAuthScope(requestScope, currentScope) {
+  return requestScope === currentScope;
+}
+
+export function isCurrentRequest(requestId, latestRequestId, requestScope, currentScope) {
+  return requestId === latestRequestId && sameAuthScope(requestScope, currentScope);
+}
+
+export function canSearchPeople(user, normalizedTerm) {
+  return Boolean(user) && String(normalizedTerm || "").trim().length >= 2;
+}
+
 export function conversationListView({ loaded = false, hasResults = false, hasError = false } = {}) {
   if (!loaded) return "loading";
   if (hasError && !hasResults) return "error";

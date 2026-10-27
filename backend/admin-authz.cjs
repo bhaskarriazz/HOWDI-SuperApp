@@ -77,8 +77,9 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
       CONSTRAINT howdi_admin_approvals_status_chk CHECK (status IN ('pending','approved','rejected','cancelled','expired')),
       CONSTRAINT howdi_admin_approvals_distinct_chk CHECK (checker_staff_id IS NULL OR checker_staff_id<>maker_staff_id))`);
   }
-  // can(session, action, {organizationId}) -> {allowed, reason}
-  async function can(session, action, { organizationId = null } = {}) {
+  // can(session, action, {organizationId}) -> {allowed, reason}. `canInTransaction` uses the
+  // caller's transaction client so authorization can be serialized with a protected mutation.
+  async function canUsing(queryable, session, action, { organizationId = null } = {}) {
     const def = CATALOG[action];
     if (!def) return { allowed: false, reason: "UNKNOWN_ACTION" };
     if (def.money && !moneyEnabled(env)) return { allowed: false, reason: "MONEY_DISABLED" };
@@ -92,10 +93,12 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
       return { allowed: true, reason: "SHARED_BOOTSTRAP" };
     }
     if (org !== null) { const v = await validateOrg(org); if (!v.ok) return { allowed: false, reason: v.reason }; }
-    const r = await pool.query(`SELECT g.organization_id FROM howdi_staff_grants g JOIN howdi_staff s ON s.id=g.staff_id
+    const r = await queryable.query(`SELECT g.organization_id FROM howdi_staff_grants g JOIN howdi_staff s ON s.id=g.staff_id
       WHERE g.staff_id=$1 AND g.action=$2 AND g.revoked_at IS NULL AND s.status='active' AND (g.organization_id IS NULL OR ($3::bigint IS NOT NULL AND g.organization_id=$3::bigint)) LIMIT 1`, [session.staff_id, action, org]);
     return r.rows[0] ? { allowed: true, reason: r.rows[0].organization_id == null ? "GLOBAL_GRANT" : "ORG_GRANT" } : { allowed: false, reason: "NO_GRANT" };
   }
+  async function can(session, action, options = {}) { return canUsing(pool, session, action, options); }
+  async function canInTransaction(client, session, action, options = {}) { return canUsing(client, session, action, options); }
   // organisations (and whether global) where the caller holds `action`; used to filter lists
   async function scopeOf(session, action) {
     if (!session || session.auth_method !== "staff") return { global: false, orgs: [] };
@@ -142,6 +145,6 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
     const row = (await pool.query(`UPDATE howdi_admin_approvals SET status=$2,checker_staff_id=$3,checker_session_id=$4,decided_at=NOW(),decision_note=$5 WHERE id=$1 AND status='pending' AND maker_staff_id<>$3 RETURNING *`, [id, to, session.staff_id, session.id, String(note || "").slice(0, 300) || null])).rows[0];
     return row ? { row } : { error: "ALREADY_DECIDED", status: 409 };
   }
-  return { ensureSchema, can, scopeOf, applyTemplate, propose, decide, moneyEnabled: () => moneyEnabled(env), enforced };
+  return { ensureSchema, can, canInTransaction, scopeOf, applyTemplate, propose, decide, moneyEnabled: () => moneyEnabled(env), enforced };
 }
 module.exports = { createAdminAuthz, CATALOG, TEMPLATES, NONMONEY, MONEY, hashPayload };

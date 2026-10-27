@@ -73,6 +73,12 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   }
   const audit = (req, actor, action, target, meta = {}) => pool.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
     [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]).catch(() => {});
+  // Grant changes are privileged writes: their audit insert must share the grant transaction and
+  // propagate failures so the caller rolls back. Keep the legacy best-effort helper above for
+  // unrelated flows in this scoped correction.
+  const auditGrantChange = (client, req, actor, action, target, meta = {}) => client.query(
+    `INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+    [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]);
 
   async function mintSession(req, staff) {
     const raw = newAdminSessionToken(); const hours = Math.max(1, Math.min(8, Number(env.ADMIN_SESSION_HOURS || 8)));
@@ -154,11 +160,24 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   // ---- authorisation (ADM-SEC-002 Batch 2): every protected action goes through authz.can(); the role label itself grants nothing.
   const { CATALOG, TEMPLATES } = require("./admin-authz.cjs");
   const num = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
-  async function need(req, res, session, action, org, extra = {}) {
-    const d = await authz.can(session, action, { organizationId: org });
+  async function need(req, res, session, action, org, extra = {}, client = null) {
+    const d = client
+      ? await authz.canInTransaction(client, session, action, { organizationId: org })
+      : await authz.can(session, action, { organizationId: org });
     if (d.allowed) return true;
+    // Do not retain authorization/recipient locks while writing a separate denial event.
+    if (client) await client.query("ROLLBACK").catch(() => {});
     await audit(req, session, "AUTHZ_DENIED", extra.target || null, { action, organization_id: org, reason: d.reason });
     deny(res, 403, "Not allowed.", "FORBIDDEN"); return false;
+  }
+  async function lockGrantParticipants(client, session, recipientId) {
+    const ids = [Number(recipientId)];
+    if (session && session.auth_method === "staff" && Number.isSafeInteger(Number(session.staff_id))) ids.push(Number(session.staff_id));
+    const ordered = [...new Set(ids)].sort((a, b) => a - b);
+    // Lock actor and recipient rows in a stable global order. Permission revocation and staff
+    // lifecycle paths lock the affected staff row before grant rows, so they serialize here.
+    const rows = (await client.query(`SELECT id,status,organization_id FROM howdi_staff WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE`, [ordered])).rows;
+    return new Map(rows.map((row) => [Number(row.id), row]));
   }
   async function managed(req, res, pathname, session) {
     const m = req.method;
@@ -202,22 +221,57 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         if (session.staff_id && Number(session.staff_id) === Number(t.id)) { await audit(req, session, "AUTHZ_DENIED", t.id, { reason: "SELF_GRANT" }); return sendJSON(res, 409, { status: "error", code: "SELF_ACTION", message: "You cannot change your own permissions." }); }
         if (t.status !== "active" && t.status !== "invited") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
         if (gm[2]) { // revoke one grant
-          const g = (await pool.query(`SELECT * FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL`, [Number(gm[2]), t.id])).rows[0]; if (!g) return deny(res, 404, "Not found.", "NOT_FOUND");
-          if (!(await need(req, res, session, "staff.grant", g.organization_id, { target: t.id }))) return;
-          if (g.organization_id == null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }))) return;
-          await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1`, [g.id, session.staff_id || null]); await audit(req, session, "GRANT_REVOKED", t.id, { action: g.action, organization_id: g.organization_id }); return sendJSON(res, 200, { status: "success" });
+          const client = await pool.connect();
+          try {
+            await client.query("BEGIN");
+            const participants = await lockGrantParticipants(client, session, t.id);
+            const recipient = participants.get(Number(t.id));
+            if (!recipient || (recipient.status !== "active" && recipient.status !== "invited")) {
+              await client.query("ROLLBACK");
+              return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
+            }
+            const current = (await client.query(`SELECT id,action,organization_id FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL FOR UPDATE`, [Number(gm[2]), t.id])).rows[0];
+            if (!current) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
+            if (!(await need(req, res, session, "staff.grant", current.organization_id, { target: t.id }, client))) return;
+            if (current.organization_id == null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }, client))) return;
+            const revoked = await client.query(`UPDATE howdi_staff_grants SET revoked_at=NOW(),revoked_by_staff_id=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING id`, [current.id, session.staff_id || null]);
+            if (!revoked.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "Not found.", "NOT_FOUND"); }
+            await auditGrantChange(client, req, session, "GRANT_REVOKED", t.id, { action: current.action, organization_id: current.organization_id });
+            await client.query("COMMIT");
+            return sendJSON(res, 200, { status: "success" });
+          } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+          finally { client.release(); }
         }
         const b = await getBody(req); const action = clean(b.action, 80), org = num(b.organization_id); const def = CATALOG[action];
         if (!def) return sendJSON(res, 400, { status: "error", code: "UNKNOWN_ACTION", message: "Unknown action." });
         if (def.money && !authz.moneyEnabled()) return sendJSON(res, 409, { status: "error", code: "MONEY_DISABLED", message: "Money-affecting permissions cannot be granted while money actions are disabled." });
         if (def.global_only && org !== null) return sendJSON(res, 400, { status: "error", code: "GLOBAL_ONLY", message: "This permission is platform-level only." });
-        if (!(await need(req, res, session, "staff.grant", org, { target: t.id }))) return;
-        if (org === null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }))) return;
-        if (!(await need(req, res, session, action, org, { target: t.id }))) return;               // you cannot hand out what you do not hold, in that scope
         if (org === null && !TEMPLATES[t.role].global) return sendJSON(res, 409, { status: "error", code: "GLOBAL_NOT_FOR_ROLE", message: "This role is organisation-scoped; global permissions are not allowed." });
         if (org !== null && t.organization_id != null && Number(t.organization_id) !== org) return sendJSON(res, 409, { status: "error", code: "ORG_MISMATCH", message: "This person belongs to a different organisation." });
-        const ins = await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [t.id, action, org, session.staff_id || null, session.auth_method !== "staff"]);
-        await audit(req, session, "GRANT_ADDED", t.id, { action, organization_id: org }); return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const participants = await lockGrantParticipants(client, session, t.id);
+          const recipient = participants.get(Number(t.id));
+          if (!recipient || (recipient.status !== "active" && recipient.status !== "invited")) {
+            await client.query("ROLLBACK");
+            return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
+          }
+          if (org !== null && recipient.organization_id != null && Number(recipient.organization_id) !== org) {
+            await client.query("ROLLBACK");
+            return sendJSON(res, 409, { status: "error", code: "ORG_MISMATCH", message: "This person belongs to a different organisation." });
+          }
+          // Check the actor's current grants on this transaction after both staff rows are locked.
+          // Concurrent revocation commits first and is observed here, or waits until this write+audit commits.
+          if (!(await need(req, res, session, "staff.grant", org, { target: t.id }, client))) return;
+          if (org === null && !(await need(req, res, session, "staff.grant.global", null, { target: t.id }, client))) return;
+          if (!(await need(req, res, session, action, org, { target: t.id }, client))) return;
+          const ins = await client.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_staff_id,granted_by_shared) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`, [t.id, action, org, session.staff_id || null, session.auth_method !== "staff"]);
+          if (ins.rowCount) await auditGrantChange(client, req, session, "GRANT_ADDED", t.id, { action, organization_id: org });
+          await client.query("COMMIT");
+          return sendJSON(res, ins.rowCount ? 201 : 200, { status: "success", granted: Boolean(ins.rowCount) });
+        } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+        finally { client.release(); }
       }
     }
     // ---- manager-assisted MFA reset (identity verified out of band by the manager; audited; sessions revoked; re-enrolment forced)

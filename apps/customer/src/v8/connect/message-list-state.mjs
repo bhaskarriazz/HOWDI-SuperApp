@@ -41,18 +41,25 @@ function createOpaqueSessionId() {
 // used as the UI scope key. The scope value is a component-local, random ID.
 export function createSessionBoundary(createId = createOpaqueSessionId) {
   let previousAccount = null;
+  let previousEpoch = null;
   let current = null;
-  return function sessionBoundary(user) {
+  // Returns the opaque boundary for the signed-in account, or null when signed out or unknown.
+  // The boundary rotates when the account changes, when the host reports an authentication
+  // transition (authEpoch changes on every sign-in, sign-out or fresh authentication, even for
+  // the same public username), and whenever no valid boundary exists.
+  return function sessionBoundary(user, authEpoch = null) {
     const account = typeof user?.public_username === "string"
       ? user.public_username.trim().toLowerCase()
       : "";
     if (!account) {
       previousAccount = null;
+      previousEpoch = null;
       current = null;
       return null;
     }
-    if (account !== previousAccount || !current) {
+    if (account !== previousAccount || authEpoch !== previousEpoch || !current) {
       previousAccount = account;
+      previousEpoch = authEpoch;
       try {
         const candidate = createId();
         current = typeof candidate === "string" && /^session-[a-f0-9-]{32,36}$/.test(candidate)

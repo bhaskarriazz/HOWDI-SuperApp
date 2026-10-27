@@ -37,21 +37,22 @@ function createOpaqueSessionId() {
   return null;
 }
 
-// The user object is compared by reference only to detect auth lifecycle
-// transitions. It is never serialized or used as the UI scope key. The scope
-// value itself is generated from cryptographically secure randomness and is
-// local to this component instance.
+// The public username is used only to notice account transitions. It is never
+// used as the UI scope key. The scope value is a component-local, random ID.
 export function createSessionBoundary(createId = createOpaqueSessionId) {
-  let previousUser = null;
+  let previousAccount = null;
   let current = null;
   return function sessionBoundary(user) {
-    if (!user || typeof user !== "object") {
-      previousUser = null;
+    const account = typeof user?.public_username === "string"
+      ? user.public_username.trim().toLowerCase()
+      : "";
+    if (!account) {
+      previousAccount = null;
       current = null;
       return null;
     }
-    if (user !== previousUser || !current) {
-      previousUser = user;
+    if (account !== previousAccount || !current) {
+      previousAccount = account;
       try {
         const candidate = createId();
         current = typeof candidate === "string" && /^session-[a-f0-9-]{32,36}$/.test(candidate)

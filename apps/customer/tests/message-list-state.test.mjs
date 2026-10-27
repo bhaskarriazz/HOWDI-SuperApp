@@ -215,8 +215,9 @@ test("list and people data are gated by current account scope and unauthenticate
   assert.match(messagesSource, /if \(visibleActive\)/);
   assert.match(messagesSource, /activeRef\.current = null; threadRequestId\.current \+= 1/);
   assert.match(messagesSource, /lastSessionScope\.current = authScope/);
-  assert.match(messagesSource, /createSessionBoundary\(\)/);
-  assert.match(messagesSource, /const authScope = sessionBoundary\(user\)/);
+  // Fail-closed contract (correction): the host boundary is the only scope; no local generator fallback.
+  assert.doesNotMatch(messagesSource, /localSessionBoundary|createSessionBoundary\(\)/);
+  assert.match(messagesSource, /const authScope = boundaryOf\(hostSessionBoundary\)/);
   assert.match(messagesSource, /peopleRequestId\.current/);
 });
 

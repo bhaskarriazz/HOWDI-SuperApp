@@ -20,7 +20,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
 import { previewOf } from "./messagePreview.js";
 import "./messages-v2.css";
-import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText, isCurrentRequest, sameAuthScope, visibleForSession, canSearchPeople, createSessionBoundary } from "./message-list-state.mjs";
+import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText, isCurrentRequest, sameAuthScope, visibleForSession, canSearchPeople } from "./message-list-state.mjs";
+import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 
 const Ico = {
   back: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6"/></svg>,
@@ -166,19 +167,24 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   // Public usernames and bearer credentials are not UI scope keys. Create an
   // opaque random boundary when the authenticated public account changes.
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
-  // Host-owned boundary when supplied (App.jsx) — the same value ConnectHomeV2 receives; the local generator is the standalone fallback.
-  const localSessionBoundary = useMemo(() => createSessionBoundary(), []);
-  const sessionBoundary = hostSessionBoundary !== undefined ? () => hostSessionBoundary : localSessionBoundary;
-  const authScope = sessionBoundary(user);
+  // The host boundary (App.jsx) is the only scope. No local fallback: a missing, malformed or null host boundary is
+  // no scope, so every account-bound request below is refused (fail closed).
+  const authScope = boundaryOf(hostSessionBoundary);
   const authScopeRef = useRef(authScope);
   authScopeRef.current = authScope;
   const lastSessionScope = useRef(authScope);
   const setNotice = (message) => { if (!sameAuthScope(authScope, authScopeRef.current)) return; setNoticeState(message); setNoticeScope(authScope); };
-  const api = useCallback(async (path, opts = {}) => {
-    const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; throw e; }
-    return d;
+  // Signed-in requests need the current host boundary; a response for a boundary that has since changed is dropped.
+  const userRef = useRef(user); userRef.current = user;
+  const api = useCallback((path, opts = {}) => {
+    const scope = authScopeRef.current;
+    if (!mayStartRequest({ signedIn: Boolean(userRef.current), boundary: scope })) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
+    return settleIfCurrent(scope, () => authScopeRef.current, (async () => {
+      const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; throw e; }
+      return d;
+    })());
   }, [apiBase]); // stable: the parent passes a new header function every render
 
   const [groups, setGroups] = useState([]);

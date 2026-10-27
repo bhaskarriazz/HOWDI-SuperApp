@@ -22,6 +22,7 @@ import "./prompts-v2.css";
 import StoryCreateV2 from "./StoryCreateV2.jsx";
 import { PostBar } from "./PostActions.jsx";
 import "./connect-home-v2.css";
+import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 
 const PRODUCT_RE = /\/shop\/product\/(\d+)\/?$/;
 const I = {
@@ -90,11 +91,20 @@ function Author({ p, onOpen, api }) {
     </button>);
 }
 
-export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}), user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
+export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
-  const api = useCallback(async (path, opts = {}) => {
-    const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
-    const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
+  // The host boundary is the only scope (no local fallback). A signed-in account without a valid boundary may not start
+  // a request; a response for a boundary that has since changed (sign-out, sign-in, account switch) is dropped.
+  const boundary = boundaryOf(sessionBoundary);
+  const boundaryRef = useRef(boundary); boundaryRef.current = boundary;
+  const userRef = useRef(user); userRef.current = user;
+  const api = useCallback((path, opts = {}) => {
+    const scope = boundaryRef.current;
+    if (!mayStartRequest({ signedIn: Boolean(userRef.current), boundary: scope })) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
+    return settleIfCurrent(scope, () => boundaryRef.current, (async () => {
+      const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
+      const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
+    })());
   }, [apiBase]);
   const [tab, setTab] = useState("foryou");
   const [posts, setPosts] = useState(null); const [stories, setStories] = useState([]); const [groups, setGroups] = useState([]);
@@ -174,7 +184,14 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     api("/api/connect/live-discovery").then((d) => setLive((d.rooms || []).filter((r) => String(r.session_status || "").toUpperCase() === "LIVE").slice(0, 1))).catch(() => setLive([]));
   }, [api, user]);
   // first load once; every 30 s: side panels refresh as before, the feed is only CHECKED (no replacement under the reader)
-  useEffect(() => { load(); const t = setInterval(() => { loadSide(); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, checkNew]);
+  // Session boundary changed (sign-in, sign-out, account switch): drop everything the previous boundary loaded and any
+  // in-flight single-flight entries, so nothing from the previous account can merge into the new session.
+  useEffect(() => {
+    flight.current.clear(); wmRef.current = { for_you: null, following: null };
+    setPosts(null); setFy({ next: null, more: false, busy: false }); setFol({ posts: null, next: null, more: false, busy: false, err: "" });
+    setStories([]); setGroups([]); setSuggest([]); setConvs([]); setLive([]); setPending([]); setErr("");
+  }, [boundary]);
+  useEffect(() => { load(); const t = setInterval(() => { loadSide(); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, checkNew, boundary]);
   // offline: keep the feed, say so, and refresh once the connection is back
   const refreshRef = useRef(null); refreshRef.current = refreshFeed;
   useEffect(() => { const off = () => setOffline(true); const on = () => { setOffline(false); refreshRef.current?.("online"); };

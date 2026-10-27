@@ -11,6 +11,61 @@ export function peopleSearchView({ query = "", status = "idle", results = [], er
   return "loading";
 }
 
+export function sameAuthScope(requestScope, currentScope) {
+  return requestScope === currentScope;
+}
+
+export function visibleForSession(value, valueScope, currentScope, emptyValue) {
+  return sameAuthScope(valueScope, currentScope) ? value : emptyValue;
+}
+
+export function isCurrentRequest(requestId, latestRequestId, requestScope, currentScope) {
+  return requestId === latestRequestId && sameAuthScope(requestScope, currentScope);
+}
+
+export function canSearchPeople(user, normalizedTerm) {
+  return Boolean(user) && String(normalizedTerm || "").trim().length >= 2;
+}
+
+function createOpaqueSessionId() {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === "function") return `session-${cryptoApi.randomUUID()}`;
+  if (typeof cryptoApi?.getRandomValues === "function") {
+    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+    return `session-${Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("")}`;
+  }
+  return null;
+}
+
+// The public username is used only to notice account transitions. It is never
+// used as the UI scope key. The scope value is a component-local, random ID.
+export function createSessionBoundary(createId = createOpaqueSessionId) {
+  let previousAccount = null;
+  let current = null;
+  return function sessionBoundary(user) {
+    const account = typeof user?.public_username === "string"
+      ? user.public_username.trim().toLowerCase()
+      : "";
+    if (!account) {
+      previousAccount = null;
+      current = null;
+      return null;
+    }
+    if (account !== previousAccount || !current) {
+      previousAccount = account;
+      try {
+        const candidate = createId();
+        current = typeof candidate === "string" && /^session-[a-f0-9-]{32,36}$/.test(candidate)
+          ? candidate
+          : null;
+      } catch {
+        current = null;
+      }
+    }
+    return current;
+  };
+}
+
 export function conversationListView({ loaded = false, hasResults = false, hasError = false } = {}) {
   if (!loaded) return "loading";
   if (hasError && !hasResults) return "error";

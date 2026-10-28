@@ -42,7 +42,9 @@ const RULES = [
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review" }),
   R(/^\/api\/admin\/learn-earn(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read" }),
   R(/^\/api\/admin\/users(\/|$)/, { kind: "action", action: "users.manage", readAction: "users.read.masked" }),
-  R(/^\/api\/admin\/(orders|returns|shipments|logistics|warehouses|delivery-rates)(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read" }),
+  // Q001-04B Step A (emergency tenant-isolation containment): these handlers have no per-organisation data filter and the marketplace order tables carry no organisation link,
+  // so only a PLATFORM-scope grant may reach them. An organisation-scoped grant never satisfies this family, whatever organisation id the caller supplies.
+  R(/^\/api\/admin\/(orders|returns|shipments|logistics|warehouses|delivery-rates)(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read", platformOnly: true }),
   R(/^\/api\/admin\/vendors\/applications(\/|$)/, { kind: "action", action: "vendors.review", readAction: "vendors.review" }),
   R(/^\/api\/admin\/(categories|subcategories|products|offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
   R(/^\/api\/admin\/(works|v8\/works)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
@@ -71,7 +73,7 @@ const RULES = [
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
   for (const r of RULES) if (r.re.test(p)) {
-    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), family: String(r.re) };
+    if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), platformOnly: Boolean(r.platformOnly), family: String(r.re) };
     return { kind: r.kind, read };
   }
   return { kind: "unclassified" };

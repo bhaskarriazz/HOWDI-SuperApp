@@ -62,18 +62,56 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     // --- domain actions
     r=await api('GET','/api/admin/orders',{tok:F.tok});t('founder passes the gate on orders (global grant)',r.status!==403&&r.status!==401,[r.status,code(r)]);
     r=await api('GET','/api/admin/orders',{tok:SUP7.tok});t('support@7 denied at platform level',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
-    r=await api('GET','/api/admin/orders?organization_id=7',{tok:SUP7.tok});t('support@7 passes for own org',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('GET','/api/admin/orders?organization_id=7',{tok:SUP7.tok});t('support@7 NO LONGER passes for own org (Q001-04B Step A: order family is platform-only)',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
     r=await api('GET','/api/admin/orders?organization_id=8',{tok:SUP7.tok});t('support@7 denied for org 8 (cross-tenant)',r.status===403,r.status);
     r=await api('GET','/api/admin/orders?tenant_id=8',{tok:SUP7.tok});t('tenant_id alias is scoped too',r.status===403,r.status);
     r=await api('GET','/api/admin/orders?organization_id=abc',{tok:SUP7.tok});t('malformed organisation id rejected',r.status===400&&code(r)==='BAD_SCOPE',[r.status,code(r)]);
     r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:SUP7.tok,body:{status:'x'}});t('support@7 holds orders.read but not orders.manage → write denied',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
-    r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:OPS7.tok,body:{status:'x'}});t('operations@7 passes the write gate for org 7',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:OPS7.tok,body:{status:'x'}});t('operations@7 NO LONGER passes the write gate for org 7 (Q001-04B Step A)',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
     r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:REV7.tok,body:{status:'x'}});t('reviewer@7 (read-only) denied the write',r.status===403,r.status);
     r=await api('GET','/api/admin/v165c/audit',{tok:REV7.tok});t('reviewer@7 platform audit read denied without scope',r.status===403,r.status);
     r=await api('GET','/api/admin/v165c/audit?organization_id=7',{tok:REV7.tok});t('reviewer@7 org-scoped audit read passes the gate',r.status!==403&&r.status!==401,[r.status,code(r)]);
     r=await api('POST','/api/admin/v165c/feature-flags',{tok:OPS7.tok,body:{}});t('operations cannot change platform config',r.status===403,r.status);
     r=await api('POST','/api/admin/vendors/applications/1/approve',{tok:SUP7.tok,body:{}});t('support cannot review vendor applications',r.status===403,r.status);
     r=await api('GET','/api/admin/orders',{tok:sh});t('shared session keeps compatibility on classified non-money reads',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    // ===== Q001-04B Step A: the order family is PLATFORM-ONLY. An organisation-scoped grant must never reach it, whatever organisation id the caller names. =====
+    {
+      const FAM=[['GET','/api/admin/orders'],['GET','/api/admin/orders/'],['GET','/api/admin/orders/1'],['PUT','/api/admin/orders/1/status'],['PATCH','/api/admin/orders/1/status'],
+        ['GET','/api/admin/returns'],['PUT','/api/admin/returns/00000000-0000-0000-0000-000000000001/status'],['GET','/api/admin/shipments'],['POST','/api/admin/shipments/00000000-0000-0000-0000-000000000001/shiprocket/create'],
+        ['GET','/api/admin/logistics/shipments'],['GET','/api/admin/logistics/exceptions'],['POST','/api/admin/logistics/backfill'],['GET','/api/admin/warehouses'],['POST','/api/admin/warehouses'],['GET','/api/admin/delivery-rates'],['POST','/api/admin/delivery-rates']];
+      const SUP8=await invite(F,'support',8,'s8@example.test'),OPS8=await invite(F,'operations',8,'o8@example.test');
+      t('StepA: org-8 fixtures invited',Boolean(SUP8.id&&OPS8.id));
+      const NAMES=['','?organization_id=7','?organization_id=8','?tenant_id=7','?org_id=7','?organisation_id=7','?organization_id=7&tenant_id=7'];
+      const before=Number((await pool.query(`SELECT count(*) n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED'`)).rows[0].n);
+      const leaks=[];let calls=0;
+      for(const [who,w] of [['support@7',SUP7],['operations@7',OPS7],['finance@7',FIN7],['reviewer@7',REV7],['support@8',SUP8],['operations@8',OPS8]])
+        for(const [m,pth] of FAM)for(const qs of NAMES){const x=await api(m,pth+qs,{tok:w.tok,body:{status:'x'}});calls++;if(!(x.status===403&&code(x)==='FORBIDDEN'))leaks.push([who,m,pth+qs,x.status,code(x)]);}
+      t('StepA: org-scoped grants denied (403 FORBIDDEN) on every order-family route with every org-naming variant ('+calls+' calls)',leaks.length===0,leaks.slice(0,5));
+      // organisation id in the body (top level, nested, array) cannot rescue an org-scoped grant either
+      const bleaks=[];for(const body of [{status:'x',organization_id:7},{status:'x',tenant_id:7},{status:'x',data:{items:[{deep:{org_id:7}}]}},{status:'x',organization_id:8}])
+        for(const [m,pth] of [['PUT','/api/admin/orders/1/status'],['PUT','/api/admin/returns/00000000-0000-0000-0000-000000000001/status'],['POST','/api/admin/warehouses']]){const x=await api(m,pth,{tok:OPS7.tok,body});if(!(x.status===403&&code(x)==='FORBIDDEN'))bleaks.push([m,pth,JSON.stringify(body).slice(0,40),x.status,code(x)]);}
+      t('StepA: org id in the body cannot rescue an org-scoped grant',bleaks.length===0,bleaks.slice(0,5));
+      // malformed scope keeps failing closed (400 BAD_SCOPE) and never reaches a handler
+      r=await api('GET','/api/admin/orders?organization_id=abc',{tok:SUP7.tok});t('StepA: malformed org id still 400 BAD_SCOPE',r.status===400&&code(r)==='BAD_SCOPE',[r.status,code(r)]);
+      // platform scope preserved
+      const pleaks=[];for(const [m,pth] of FAM.filter(([m])=>m==='GET'))for(const qs of ['','?organization_id=7','?organization_id=8']){const x=await api(m,pth+qs,{tok:F.tok});if(x.status===403||x.status===401)pleaks.push([m,pth+qs,x.status,code(x)]);}
+      t('StepA: founder (platform grant) still passes the gate on every order-family GET, with or without a named org',pleaks.length===0,pleaks.slice(0,5));
+      r=await api('PUT','/api/admin/orders/00000000-0000-0000-0000-000000000000/status',{tok:F.tok,body:{status:'PLACED'}});t('StepA: founder write reaches the handler (not a gate denial)',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      // a staff member who holds BOTH an org-scoped and a platform grant keeps platform access
+      const DUAL=await invite(F,'support',7,'dual7@example.test');await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,'orders.read',NULL) ON CONFLICT DO NOTHING`,[DUAL.id]);
+      r=await api('GET','/api/admin/orders?organization_id=7',{tok:DUAL.tok});t('StepA: platform grant + named org passes the gate',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      // existing session restrictions unchanged
+      r=await api('GET','/api/admin/orders');t('StepA: no session still 401',r.status===401,r.status);
+      r=await api('GET','/api/admin/orders?organization_id=7',{tok:sh});t('StepA: shared (legacy) session behaviour unchanged',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      r=await api('POST','/api/admin/hpay/adjustments',{tok:F.tok,body:{}});t('StepA: money writes still MONEY_DISABLED for founder',r.status===403&&code(r)==='MONEY_DISABLED',[r.status,code(r)]);
+      // org scoping on every OTHER family is untouched
+      r=await api('GET','/api/admin/v165c/audit?organization_id=7',{tok:REV7.tok});t('StepA: non-order families keep org-scoped access (audit read @7)',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      r=await api('GET','/api/admin/hpay/overview?organization_id=7',{tok:FIN7.tok});t('StepA: finance@7 org-scoped finance read gate unchanged',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      // every denial is audited, and the gate denial occurred before any handler ran (no order rows touched)
+      const after=Number((await pool.query(`SELECT count(*) n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED'`)).rows[0].n);
+      t('StepA: denials audited (ROUTE_POLICY_DENIED +'+(after-before)+')',after-before>=calls,[before,after,calls]);
+      t('StepA: orders/returns/shipments tables untouched by denied calls',Number((await pool.query(`SELECT (SELECT count(*) FROM orders)+(SELECT count(*) FROM order_returns)+(SELECT count(*) FROM order_shipments) n`)).rows[0].n)===0);
+    }
     // client-supplied role/actor/scope cannot widen access
     r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:SUP7.tok,body:{status:'x',role:'founder',organization_id:8,permissions:['orders.manage']}});t('client role/permission fields ignored',r.status===403,r.status);
     // --- suspended staff lose access at once

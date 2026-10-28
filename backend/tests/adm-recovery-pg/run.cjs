@@ -59,10 +59,10 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const B=await boot({HOWDI_STAFF_SECRET_KEY:KEY,HOWDI_ORG_DATABASE_URL:''});const apiB=mk(B.base);
     r=await apiB('POST','/api/admin/authz/check',{tok:OPS7.tok,body:{action:'orders.read',organization_id:7}});t('org validation unavailable → denied (fail closed)',r.json&&r.json.allowed===false&&r.json.reason==='ORG_VALIDATION_UNAVAILABLE',r.text);
     r=await apiB('POST','/api/admin/authz/check',{tok:F.tok,body:{action:'orders.read'}});t('…while platform-scope checks still work',r.json&&r.json.allowed===true,r.text);
-    r=await apiB('GET','/api/admin/orders?organization_id=7',{tok:OPS7.tok});t('route gate reports 503 ORG_VALIDATION_UNAVAILABLE',r.status===503&&r.json.code==='ORG_VALIDATION_UNAVAILABLE',[r.status,r.text.slice(0,100)]);
+    r=await apiB('GET','/api/admin/orders?organization_id=7',{tok:OPS7.tok});t('order family is platform-only: org-scoped grant denied 403 even when org validation is unavailable (Q001-04B Step A)',r.status===403&&r.json.code==='FORBIDDEN',[r.status,r.text.slice(0,100)]);
     // ---- body-level tenant isolation
     const post=(w,body,qs='')=>api('POST','/api/admin/orders/1/status'+qs,{tok:w.tok,body});
-    r=await post(OPS7,{status:'x',organization_id:7});t('own org in body passes the gate',r.status!==403&&r.status!==400,[r.status,r.text.slice(0,80)]);
+    r=await post(OPS7,{status:'x',organization_id:7});t('own org in body no longer passes the order-family gate (Q001-04B Step A)',r.status===403,[r.status,r.text.slice(0,80)]);
     r=await post(OPS7,{status:'x',organization_id:8});t('other org in body denied',r.status===403,r.status);
     r=await post(OPS7,{status:'x',data:{items:[{ok:1},{deep:{tenant_id:8}}]}});t('org id nested deep in body denied',r.status===403,r.status);
     r=await post(OPS7,{status:'x',organization_id:7},'?organization_id=8');t('query 8 + body 7: every named org must be authorised',r.status===403,r.status);

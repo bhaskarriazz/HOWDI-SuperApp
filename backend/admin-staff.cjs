@@ -630,7 +630,9 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     // Shared (legacy) sessions keep working on classified non-money routes until HOWDI_ADMIN_REQUIRE_STAFF=1 (the guard already rejects them then).
     if (session && session.auth_method !== "staff") return c.staffOnly ? deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action }) : true;
     // Every distinct organisation named anywhere must be authorised (a request cannot smuggle a second tenant in the body).
-    for (const org of orgs.length ? orgs : [null]) {
+    // Q001-04B Step A: a platformOnly family is authorised at PLATFORM scope only. Caller-supplied organisation ids (query or body) are ignored for
+    // authorisation, so an organisation-scoped grant can never pass by naming its own organisation; only a platform (organization_id NULL) grant does.
+    for (const org of c.platformOnly ? [null] : (orgs.length ? orgs : [null])) {
       // anyOf: the caller needs any one of the listed actions; otherwise the first refusal is reported.
       let d = null;
       for (const a of c.anyOf || [action]) { const x = await authz.can(session, a, { organizationId: org }); if (x.allowed) { d = x; break; } if (!d) d = x; }

@@ -57,18 +57,22 @@ export const count = (n) => { const v = Number(n || 0); if (v >= 1e6) return `${
 
 // ---------- story draft (device-local; survives a failed publish and a reload) ----------
 // Media is kept only when it fits (localStorage is ~5 MB); otherwise the draft keeps the text/music/audience/prompt and says the media must be chosen again.
-const draftKey = (who) => `howdiStoryDraft:v1:${who || "me"}`;
+// Drafts belong to the verified account id of the signed-in user (host user object). No id means no draft: every read, write and
+// delete fails closed, and a stored record must carry the same owner to be returned. Legacy v1 (username or "me") records are never read.
+export function draftOwnerOf(user) { const id = user ? user.id : null; if (typeof id === "string" && id.trim()) return id.trim(); if (typeof id === "number" && Number.isFinite(id)) return String(id); return null; }
+const draftKey = (owner) => (owner ? `howdiStoryDraft:v2:${owner}` : null);
 const MAX_DRAFT_MEDIA = 1500000;
-export function saveDraft(who, d) {
+export function saveDraft(owner, d) {
+  const key = draftKey(owner); if (!key) return { ok: false, mediaDropped: false };
   try {
     const keepMedia = d.media && d.media.data && d.media.data.length <= MAX_DRAFT_MEDIA;
     const rec = { text: d.text || "", track: d.track || null, audience: d.audience || "Everyone", prompt: d.prompt ? { id: d.prompt.id, text: d.prompt.text, creator: d.prompt.creator || null, participant_count: d.prompt.participant_count, ends_at: d.prompt.ends_at, status: d.prompt.status } : null,
-      media: keepMedia ? d.media : null, mediaDropped: Boolean(d.media && !keepMedia), savedAt: Date.now() };
-    localStorage.setItem(draftKey(who), JSON.stringify(rec)); return { ok: true, mediaDropped: rec.mediaDropped };
+      media: keepMedia ? d.media : null, mediaDropped: Boolean(d.media && !keepMedia), savedAt: Date.now(), owner };
+    localStorage.setItem(key, JSON.stringify(rec)); return { ok: true, mediaDropped: rec.mediaDropped };
   } catch { return { ok: false, mediaDropped: false }; }
 }
-export function loadDraft(who) { try { const v = JSON.parse(localStorage.getItem(draftKey(who)) || "null"); return v && typeof v === "object" ? v : null; } catch { return null; } }
-export function clearDraft(who) { try { localStorage.removeItem(draftKey(who)); } catch { /* ignore */ } }
+export function loadDraft(owner) { const key = draftKey(owner); if (!key) return null; try { const v = JSON.parse(localStorage.getItem(key) || "null"); return v && typeof v === "object" && v.owner === owner ? v : null; } catch { return null; } }
+export function clearDraft(owner) { const key = draftKey(owner); if (!key) return; try { localStorage.removeItem(key); } catch { /* ignore */ } }
 
 // ---------- Mute <name>'s stories (C03-M1). Saved on this device first; ALSO sent to the account when the server accepts it (Codex 16 Oct 2026:
 // GET /api/connect/stories/muted · POST|DELETE /api/connect/stories/mute/:handle, session-owned). The UI only says "saved to your account" when the server answered. ----------
@@ -90,6 +94,15 @@ function loadPending(who) { const k = pendKey(who); if (!k) return {}; try { con
 function setPending(who, handle, v) { const k = pendKey(who); if (!k) return; try { const p = loadPending(who); if (v) p[handle] = v; else delete p[handle]; localStorage.setItem(k, JSON.stringify(p)); } catch { /* storage blocked */ } }
 const muteKey = (who) => (who ? `howdiStoryMuted:v1:${who}` : null);
 export function loadMuted(who) { const k = muteKey(who); if (!k) return []; try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => x && x.handle) : []; } catch { return []; } }
+// Device persistence is verified, never assumed: it counts only when the stored list for this scope now contains the handle.
+export function muteDeviceSaved(who, handle) { return loadMuted(who).some((m) => m.handle === handle); }
+// The message mirrors what actually persisted. r is syncMute's result ("account" | "device").
+export function muteResultMessage(name, r, deviceSaved) {
+  const first = String(name || "").split(" ")[0];
+  if (r === "account") return `Muted ${first}'s stories. Saved to your account.`;
+  if (deviceSaved) return `Muted ${first}'s stories on this device.`;
+  return "Couldn't save this mute. Try again.";
+}
 export function setMuted(who, handle, name, on) {
   const k = muteKey(who); if (!k) return [];
   try { const cur = loadMuted(who).filter((m) => m.handle !== handle); if (on) cur.push({ handle, name: name || handle }); localStorage.setItem(k, JSON.stringify(cur)); return cur; } catch { return loadMuted(who); }

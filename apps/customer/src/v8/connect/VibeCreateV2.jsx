@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useZenPageTop } from "./zenPage.js";
 import "./vibe-create-v2.css";
+import { draftOwnerOf } from "./prompts.js";
 
 const I = {
   close: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>,
@@ -34,7 +35,8 @@ const AUD_NOTE = { public: "Everyone on HOWDI can see it.", followers: "Only you
 // ---- draft store (IndexedDB; every access guarded — private windows can refuse it)
 const DB = "howdi-vibe-drafts", ST = "drafts";
 const idb = () => new Promise((res, rej) => { try { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
-const draftKey = (u) => `draft:${u?.public_username || u?.id || "me"}`;
+// Drafts are owned by the verified account id; with no id there is no draft key and every read, write and delete is skipped (fail closed).
+const draftKeyOf = (owner) => (owner ? `draft:v2:${owner}` : null);
 async function draftGet(k) { try { const db = await idb(); return await new Promise((res) => { const q = db.transaction(ST).objectStore(ST).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
 async function draftPut(k, v) { try { const db = await idb(); await new Promise((res) => { const t = db.transaction(ST, "readwrite"); t.objectStore(ST).put(v, k); t.oncomplete = res; t.onerror = res; }); return true; } catch { return false; } }
 async function draftDel(k) { try { const db = await idb(); await new Promise((res) => { const t = db.transaction(ST, "readwrite"); t.objectStore(ST).delete(k); t.oncomplete = res; t.onerror = res; }); } catch { /* nothing kept */ } }
@@ -57,9 +59,9 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
   const [posted, setPosted] = useState(null);
   const [kept, setKept] = useState(false);
   const fileRef = useRef(null);
-  const key = draftKey(user);
+  const owner = draftOwnerOf(user); const key = draftKeyOf(owner);
 
-  useEffect(() => { let live = true; draftGet(key).then((d) => { if (!live || !d) return;
+  useEffect(() => { let live = true; if (!key) return undefined; draftGet(key).then((d) => { if (!live || !d || d.owner !== owner) return;
     setMedia(d.media || null); setTopic(d.topic || ""); setPlace(d.place || ""); setCaption(d.caption || ""); setRemix(d.remix !== false); setDownload(Boolean(d.download)); setSource(d.source || "upload"); });
     return () => { live = false; }; }, [key]);
   useEffect(() => { setToast(""); }, [stage]);
@@ -123,10 +125,10 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
       const v = (await api("/api/v1/vibes", { vibeType, caption: caption.trim(), visibility: "public", tags, allowRemix: remix, allowDownload: download, ...(remixOf?.id ? { remixSourceVibeId: remixOf.id } : {}),
         media: [{ type: up.type || (vibeType === "photo" ? "image" : "video"), url: up.url, mimeType: up.mimeType, fileSizeBytes: up.fileSizeBytes }] })).vibe;
       const pub = (await api(`/api/v1/vibes/${v.id}/publish`)).vibe;
-      await draftDel(key); setPosted({ ...v, ...pub }); setStage("posted"); onPublished?.(pub);
+      if (key) await draftDel(key); setPosted({ ...v, ...pub }); setStage("posted"); onPublished?.(pub);
     } catch (e) {
       if (e.status === 401) { onRequireLogin?.(); setBusy(false); return; }
-      if (e.network || !e.status || e.status >= 500) { setKept(await draftPut(key, { media, topic, place, caption, remix, download, source, at: Date.now() })); setStage("failed"); }
+      if (e.network || !e.status || e.status >= 500) { setKept(key ? await draftPut(key, { media, topic, place, caption, remix, download, source, owner, at: Date.now() }) : false); setStage("failed"); }
       else setErr(e.message);
     } finally { setBusy(false); }
   };

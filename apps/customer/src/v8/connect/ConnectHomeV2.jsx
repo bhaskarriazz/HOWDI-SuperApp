@@ -17,12 +17,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { Journey } from "./ProfileV2.jsx";
 import { PromptsHub, PromptCreate, MutedSheet, PI } from "./PromptsV2.jsx";
-import { loadMuted, setMuted, syncMute, pullMuted } from "./prompts.js";
+import { loadMuted, setMuted, syncMute, pullMuted, draftOwnerOf } from "./prompts.js";
 import "./prompts-v2.css";
 import StoryCreateV2 from "./StoryCreateV2.jsx";
 import { PostBar } from "./PostActions.jsx";
 import "./connect-home-v2.css";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
+import { scopeOf, useScopedState } from "./connect-scoped-state.mjs";
 
 const PRODUCT_RE = /\/shop\/product\/(\d+)\/?$/;
 const I = {
@@ -51,6 +52,8 @@ const readSeen = (u) => { try { return new Set(JSON.parse(localStorage.getItem(s
 const writeSeen = (u, set) => { try { localStorage.setItem(seenKey(u), JSON.stringify([...set].slice(-300))); } catch { /* per-device convenience only */ } };
 // Overlay ownership (P1-02): an overlay is shown only while the boundary that created it is still the current boundary.
 // The check runs during render, so a previous session's overlay is absent from the first committed frame of a new session.
+// Stable empty values for scoped state (the hook requires a stable initial).
+const NO_ROWS = []; const FY0 = { next: null, more: false, busy: false }; const FOL0 = { posts: null, next: null, more: false, busy: false, err: "" }; const REFRESH0 = { state: "idle", msg: "" };
 const ownedBy = (x, b) => (x && b && x.__scope === b ? x : null);
 const stamp = (v, ref) => (v ? { ...(typeof v === "object" ? v : {}), __scope: ref.current } : null);
 
@@ -102,6 +105,8 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   const boundary = boundaryOf(sessionBoundary);
   const boundaryRef = useRef(boundary); boundaryRef.current = boundary;
   const userRef = useRef(user); userRef.current = user;
+  // Scope of THIS render. Feed, Story, group and related account state is stamped with it and shown only under it (render-time gate).
+  const scopeNow = scopeOf(boundary, user); const scopeLive = useRef(scopeNow); scopeLive.current = scopeNow;
   const api = useCallback((path, opts = {}) => {
     const scope = boundaryRef.current;
     if (!mayStartRequest({ signedIn: Boolean(userRef.current), boundary: scope })) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
@@ -111,9 +116,9 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     })());
   }, [apiBase]);
   const [tab, setTab] = useState("foryou");
-  const [posts, setPosts] = useState(null); const [stories, setStories] = useState([]); const [groups, setGroups] = useState([]);
-  const [convs, setConvs] = useState([]); const [suggest, setSuggest] = useState([]); const [live, setLive] = useState([]); // X02 desktop rail
-  const [err, setErr] = useState(""); const [toast, setToast] = useState("");
+  const [posts, setPosts] = useScopedState(scopeNow, null); const [stories, setStories] = useScopedState(scopeNow, NO_ROWS); const [groups, setGroups] = useScopedState(scopeNow, NO_ROWS);
+  const [convs, setConvs] = useScopedState(scopeNow, NO_ROWS); const [suggest, setSuggest] = useScopedState(scopeNow, NO_ROWS); const [live, setLive] = useScopedState(scopeNow, NO_ROWS); // X02 desktop rail
+  const [err, setErr] = useScopedState(scopeNow, ""); const [toast, setToast] = useScopedState(scopeNow, "");
   const [viewRaw, setViewRaw] = useState(null); const view = ownedBy(viewRaw, boundary); const setView = (v) => setViewRaw(stamp(v, boundaryRef)); // {kind:"journey", items, name, area} | {kind:"post", post}
   // Account-scoped device caches (seen, muted) are keyed by the authoritative session boundary, never by a username that can lag it.
   const [seen, setSeen] = useState(() => (boundary ? readSeen(boundary) : new Set()));
@@ -141,14 +146,17 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   // of genuinely new ids. Pull / Refresh re-read the first page and merge (so counts of posts already on screen update). Nearby is still a device filter
   // of For you (no server contract). Not yet exercised against a live server (Codex: PostgreSQL/HTTP verification pending).
   const postsRef = useRef(null); postsRef.current = posts;
-  const flight = useRef(new Map()); const [pending, setPending] = useState([]); const [refresh, setRefresh] = useState({ state: "idle", msg: "" }); // idle | busy | failed
+  const flight = useRef(new Map()); const [pending, setPending] = useScopedState(scopeNow, NO_ROWS); const [refresh, setRefresh] = useScopedState(scopeNow, REFRESH0); // idle | busy | failed
   const [live2, setLive2] = useState(""); // aria-live text
-  const [fy, setFy] = useState({ next: null, more: false, busy: false }); // For you paging
-  const [fol, setFol] = useState({ posts: null, next: null, more: false, busy: false, err: "" }); // Following list (server-filtered)
+  const [fy, setFy] = useScopedState(scopeNow, FY0); // For you paging
+  const [fol, setFol] = useScopedState(scopeNow, FOL0); // Following list (server-filtered)
   const folRef = useRef(null); folRef.current = fol.posts;
   // Feed cursor v2 (16 Oct 2026): a first-page response carries an exact refresh watermark (refresh_since + refresh_since_id, microsecond-precise). When the server sends it the
   // 30 s check uses it (no repeats, nothing missed); an older server without it falls back to the millisecond time of the newest row (repeats possible, de-duplicated by id).
-  const wmRef = useRef({ for_you: null, following: null });
+  // Refresh watermarks belong to the scope that produced them; another scope never reads them.
+  const wmRef = useRef({ scope: null, for_you: null, following: null });
+  const getWm = (t) => (wmRef.current.scope === scopeLive.current ? wmRef.current[t] : null);
+  const setWm = (t, v) => { if (wmRef.current.scope !== scopeLive.current) wmRef.current = { scope: scopeLive.current, for_you: null, following: null }; wmRef.current[t] = v; };
   const newest = (list) => { let m = 0; for (const p of list || []) { const t = Date.parse(p.scheduled_for || p.created_at || ""); if (Number.isFinite(t) && t > m) m = t; } return m ? new Date(m).toISOString() : ""; };
   const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const merge = (cur, incoming) => { const byId = new Map((cur || []).map((p) => [p.id, p])); const out = []; const seenIds = new Set();
@@ -156,8 +164,8 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     for (const p of cur || []) if (!seenIds.has(p.id)) out.push(p); // keep what the reader already has (dedupe by id)
     return out; };
   const fetchFeed = useCallback((o = {}) => { const q = new URLSearchParams({ tab: o.tab === "following" ? "following" : "for_you", limit: "50" }); if (o.cursor) q.set("cursor", o.cursor); if (o.since) q.set("since", o.since); if (o.since && o.sinceId) q.set("since_id", String(o.sinceId));
-    const key = q.toString(); const m = flight.current; if (m.has(key)) return m.get(key); // single-flight per query: concurrent pulls/polls share one request
-    const f = api(`/api/connect/feed?${key}`).then((d) => { if (!o.cursor && !o.since && d.refresh_since && d.refresh_since_id) wmRef.current[o.tab === "following" ? "following" : "for_you"] = { t: d.refresh_since, id: d.refresh_since_id }; return { posts: d.posts || [], next: d.next_cursor || null, more: Boolean(d.has_more) }; }).finally(() => { m.delete(key); }); m.set(key, f); return f; }, [api]);
+    const key = `${String(scopeLive.current)}|${q.toString()}`; const m = flight.current; if (m.has(key)) return m.get(key); // single-flight per query: concurrent pulls/polls share one request
+    const f = api(`/api/connect/feed?${q.toString()}`).then((d) => { if (!o.cursor && !o.since && d.refresh_since && d.refresh_since_id) setWm(o.tab === "following" ? "following" : "for_you", { t: d.refresh_since, id: d.refresh_since_id }); return { posts: d.posts || [], next: d.next_cursor || null, more: Boolean(d.has_more) }; }).finally(() => { m.delete(key); }); m.set(key, f); return f; }, [api]);
   const loadFollowing = useCallback(async () => { if (!user) { setFol({ posts: [], next: null, more: false, busy: false, err: "login" }); return; }
     setFol((f) => ({ ...f, busy: true, err: "" }));
     try { const d = await fetchFeed({ tab: "following" }); setFol({ posts: d.posts, next: d.next, more: d.more, busy: false, err: "" }); }
@@ -182,7 +190,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     } catch (e) { setRefresh({ state: "failed", msg: "" }); setLive2("Couldn't refresh. Showing what you already had."); }
     void why; }, [fetchFeed, refresh.state, tab]);
   const checkNew = useCallback(async () => { if (typeof document !== "undefined" && document.hidden) return; if (flight.current.size) return; // single-flight: a refresh or page load already in flight covers this poll
-    try { const f = tab === "following"; const cur = f ? folRef.current : postsRef.current; if (cur === null) return; const wm = wmRef.current[f ? "following" : "for_you"]; const since = wm ? wm.t : newest(cur);
+    try { const f = tab === "following"; const cur = f ? folRef.current : postsRef.current; if (cur === null) return; const wm = getWm(f ? "following" : "for_you"); const since = wm ? wm.t : newest(cur);
       const incoming = (await fetchFeed({ tab: f ? "following" : "for_you", ...(since ? { since } : {}), ...(wm ? { sinceId: wm.id } : {}) })).posts; const have = new Set(cur.map((p) => p.id)); const fresh = incoming.filter((p) => !have.has(p.id));
       setPending(fresh); if (fresh.length) setLive2(`${fresh.length} new post${fresh.length === 1 ? "" : "s"} available`); } catch { /* the check is silent; Retry lives on explicit refresh */ } }, [fetchFeed, tab]);
   const load = useCallback(async () => {
@@ -198,7 +206,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
   // Session boundary changed (sign-in, sign-out, account switch): drop everything the previous boundary loaded and any
   // in-flight single-flight entries, so nothing from the previous account can merge into the new session.
   useEffect(() => {
-    flight.current.clear(); wmRef.current = { for_you: null, following: null };
+    flight.current.clear(); wmRef.current = { scope: null, for_you: null, following: null };
     setPosts(null); setFy({ next: null, more: false, busy: false }); setFol({ posts: null, next: null, more: false, busy: false, err: "" });
     setStories([]); setGroups([]); setSuggest([]); setConvs([]); setLive([]); setPending([]); setErr("");
     // Account-scoped overlays and transient UI from the previous boundary must not survive the transition.
@@ -366,8 +374,8 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
         onJoinPrompt={(pr) => setView({ kind: "story-create", prompt: pr })} onOpenPrompt={(pr) => { setView(null); setHub({ n: Date.now(), startId: pr.id }); }}
         onMuted={() => setMutedList(boundary ? loadMuted(boundary) : [])} onBlocked={() => load()}
         onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}
-      {view?.kind === "story-create" && createPortal(<StoryCreateV2 api={api} who={me?.public_username || ""} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
-        onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={() => setToast("Saved to drafts on this device.")}
+      {view?.kind === "story-create" && createPortal(<StoryCreateV2 api={api} owner={draftOwnerOf(user)} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
+        onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={(r) => setToast(r && r.ok ? "Saved to drafts on this device." : "Couldn't save this draft on this device.")}
         onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />, document.body)}
       {hub && createPortal(<PromptsHub api={api} user={user} me={me} top={top} startId={hub.startId || null} onClose={() => setHub(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoin={(p) => { setHub(null); setView({ kind: "story-create", prompt: p }); }} onStart={() => { setHub(null); setCreating(true); }}

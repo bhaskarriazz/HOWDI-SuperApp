@@ -63,3 +63,46 @@ test("pullMuted with an unreachable server returns null and leaves the cache as 
   assert.equal(await pullMuted(failing, A), null);
   assert.equal(loadMuted(A).length, 1);
 });
+
+// ---- R4 P2-01: accurate messaging, storage failure, logout and account switch ----
+const { muteDeviceSaved, muteResultMessage } = await import("../src/v8/connect/prompts.js");
+const withFailingStorage = (fn) => { const real = globalThis.localStorage; globalThis.localStorage = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } }; try { return fn(); } finally { globalThis.localStorage = real; } };
+
+test("mute messages mirror what persisted: account, device-only, or failure", () => {
+  assert.match(muteResultMessage("Mallory Q", "account", false), /Saved to your account/);
+  assert.match(muteResultMessage("Mallory Q", "account", true), /Saved to your account/);
+  assert.match(muteResultMessage("Mallory Q", "device", true), /on this device/);
+  assert.match(muteResultMessage("Mallory Q", "device", false), /Couldn't save this mute/);
+  assert.doesNotMatch(muteResultMessage("Mallory Q", "device", false), /on this device|Saved/);
+});
+
+test("server failure with no scope: nothing is saved on the device and the message says so", async () => {
+  reset(); setMuted("", "mallory", "Mallory", true);
+  const saved = muteDeviceSaved("", "mallory"); const r = await syncMute(failing, "mallory", true, "");
+  assert.equal(saved, false); assert.equal(r, "device");
+  assert.match(muteResultMessage("Mallory", r, saved), /Couldn't save this mute/);
+});
+
+test("server failure with a scope: device fallback is saved under that scope and the message says so", async () => {
+  reset(); setMuted(A, "mallory", "Mallory", true);
+  const saved = muteDeviceSaved(A, "mallory"); const r = await syncMute(failing, "mallory", true, A);
+  assert.equal(saved, true); assert.match(muteResultMessage("Mallory", r, saved), /on this device/);
+});
+
+test("unavailable device storage never yields a device-saved claim", async () => {
+  reset();
+  withFailingStorage(() => { setMuted(A, "mallory", "Mallory", true); assert.equal(muteDeviceSaved(A, "mallory"), false); });
+  const r = await syncMute(failing, "mallory", true, A);
+  assert.match(muteResultMessage("Mallory", r, false), /Couldn't save this mute/);
+});
+
+test("server success with storage unavailable still reports the account save only", async () => {
+  reset(); const r = await syncMute(accepted, "mallory", true, A);
+  assert.equal(r, "account"); assert.match(muteResultMessage("Mallory", r, false), /Saved to your account/);
+});
+
+test("logout and account switch: B never sees A's device mute or pending write", async () => {
+  reset(); setMuted(A, "mallory", "Mallory", true); await syncMute(failing, "mallory", true, A);
+  assert.equal(muteDeviceSaved(B, "mallory"), false); assert.equal(muteDeviceSaved(null, "mallory"), false); assert.equal(muteDeviceSaved("", "mallory"), false);
+  assert.deepEqual(loadMuted(B), []);
+});

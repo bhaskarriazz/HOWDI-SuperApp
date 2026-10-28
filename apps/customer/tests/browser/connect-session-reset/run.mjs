@@ -30,9 +30,10 @@ const { chromium } = await import(pathToFileURL(pwPath).href);
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"} | ${name}${detail ? " | " + detail : ""}`); };
 
-async function fresh() {
+async function fresh(initialTok = null) {
   const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  if (initialTok) await page.addInitScript((t) => { window.__initialSession = t; }, initialTok);
   page.on("pageerror", (e) => check("no page errors", false, String(e.message).slice(0, 160)));
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.__setSession === "function");
@@ -157,7 +158,10 @@ const FRAME_PROBE = `(() => {
     const post = [...document.querySelectorAll(".ch-in.post")].some((el) => /A-POST/.test(el.textContent || ""));
     const hub = !!document.querySelector('[aria-label="Prompts"]');
     const mutedRing = !!document.querySelector("button.ch-story .in.soft");
-    window.__frames.push({ phase: window.__phase, journey, post, hub, mutedRing, frames: window.__frames.length });
+    const feedRow = [...document.querySelectorAll(".ch-card.ch-post")].some((el) => /A-POST/.test(el.textContent || ""));
+    const ring = [...document.querySelectorAll("button.ch-story span.l")].some((el) => (el.textContent || "").trim() === "You");
+    const txt = document.body.textContent || "";
+    window.__frames.push({ phase: window.__phase, journey, post, hub, mutedRing, feedRow, ring, group: /GROUP-A/.test(txt), suggest: /SUGGEST-A/.test(txt), conv: /CONV-A/.test(txt), anyA: /ACCOUNT-A-POST|FOLLOW-A-POST/.test(txt), frames: window.__frames.length });
   };
   new MutationObserver(snap).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
 })()`;
@@ -237,6 +241,54 @@ const framesOf = (page, phase) => page.evaluate((ph) => window.__frames.filter((
   await page.waitForTimeout(1000);
   const fr = await framesOf(page, "switch");
   check("M1 first-commit: A's muted ring absent from every committed frame after switch to B", fr.length > 0 && fr.every((f) => !f.mutedRing), `frames=${fr.length}, frames showing A's muted ring=${fr.filter((f) => f.mutedRing).length}`);
+  await browser.close();
+}
+
+// ---- R4 P1-01: feed rows, Story rings, groups, suggestions and conversations in the FIRST committed frame ----
+const privateKinds = (fr) => ({ feed: fr.filter((f) => f.feedRow).length, ring: fr.filter((f) => f.ring).length, group: fr.filter((f) => f.group).length, suggest: fr.filter((f) => f.suggest).length, conv: fr.filter((f) => f.conv).length, anyA: fr.filter((f) => f.anyA).length });
+const none = (k) => Object.values(k).every((n) => n === 0);
+// Mounted already signed in as A (as in the real app), so side data (groups, conversations) loads on mount.
+const loadedA = async (page) => { await page.evaluate(FRAME_PROBE); await waitFor(page, "ACCOUNT-A-POST"); await page.waitForTimeout(700); };
+// R4-1: A's private data is present before the switch (precondition), then absent from every committed frame after A -> B.
+{
+  const { browser, page } = await fresh("tok-a"); await loadedA(page);
+  const pre = await page.evaluate(() => ({ feed: [...document.querySelectorAll(".ch-card.ch-post")].some((el) => /A-POST/.test(el.textContent)), group: /GROUP-A/.test(document.body.textContent), conv: /CONV-A/.test(document.body.textContent), ring: [...document.querySelectorAll("button.ch-story span.l")].some((e) => e.textContent.trim() === "You") }));
+  check("R4-1 precondition: A's feed row, group, conversation and Story ring are rendered", pre.feed && pre.group && pre.conv && pre.ring, JSON.stringify(pre));
+  await phaseSwitch(page, "switch", 'window.__setSession("tok-b")'); await page.waitForTimeout(1200);
+  const fr = await framesOf(page, "switch"); const k = privateKinds(fr);
+  check("R4-1 first-commit: no previous-account feed rows, Story rings, groups, suggestions or conversations after A -> B", fr.length > 0 && none(k), `frames=${fr.length} leaks=${JSON.stringify(k)}`);
+  check("R4-1 B's own feed, group and conversation appear after the switch", (await waitFor(page, "ACCOUNT-B-POST")) && (await page.waitForFunction(() => /GROUP-B/.test(document.body.textContent) && /CONV-B/.test(document.body.textContent), null, { timeout: 4000 }).then(() => true, () => false)));
+  check("R4-3 stale posts cannot be opened: no A post row exists to click after the switch", (await page.locator(".ch-card.ch-post", { hasText: "A-POST" }).count()) === 0);
+  await browser.close();
+}
+// R4-2: logout, then login as ANOTHER account.
+{
+  const { browser, page } = await fresh("tok-a"); await loadedA(page);
+  await phaseSwitch(page, "logout", 'window.__setSession(null)'); await page.waitForTimeout(800);
+  const out = await framesOf(page, "logout"); const ko = privateKinds(out);
+  await phaseSwitch(page, "login-b", 'window.__setSession("tok-b")'); await page.waitForTimeout(1200);
+  const inn = await framesOf(page, "login-b"); const ki = privateKinds(inn);
+  check("R4-2 logout: no previous-account private data in any committed frame", out.length > 0 && none(ko), `frames=${out.length} leaks=${JSON.stringify(ko)}`);
+  check("R4-2 login as another account: no previous-account private data in any committed frame", inn.length > 0 && none(ki), `frames=${inn.length} leaks=${JSON.stringify(ki)}`);
+  await browser.close();
+}
+// R4-4: rapid switching A -> B -> A (fresh boundary) -> B. After the final switch to B no A row of ANY A session may appear.
+{
+  const { browser, page } = await fresh("tok-a"); await loadedA(page);
+  await page.evaluate(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); window.__setSession("tok-b"); await w(40); window.__setSession("tok-a2"); await w(40); window.__frames = []; window.__phase = "final"; window.__setSession("tok-b"); });
+  await page.waitForTimeout(1200);
+  const fr = await framesOf(page, "final"); const k = privateKinds(fr);
+  check("R4-4 rapid switching: no A data (either A boundary) in any committed frame after the final switch to B", fr.length > 0 && none(k), `frames=${fr.length} leaks=${JSON.stringify(k)}`);
+  await browser.close();
+}
+// R4-5: B's feed is still loading (held) after A -> B: the loading state must show nothing from A.
+{
+  const { browser, page } = await fresh("tok-a"); await loadedA(page);
+  await page.evaluate(() => { window.__holdFeed.tok = "tok-b"; });
+  await phaseSwitch(page, "loading", 'window.__setSession("tok-b")'); await page.waitForTimeout(1200);
+  const fr = await framesOf(page, "loading"); const k = privateKinds(fr);
+  const stillLoadingNoA = await page.evaluate(() => !/ACCOUNT-A-POST|FOLLOW-A-POST|GROUP-A|CONV-A/.test(document.body.textContent) && !/ACCOUNT-B-POST/.test(document.body.textContent));
+  check("R4-5 loading state: no previous-account data while B's feed is pending", fr.length > 0 && none(k) && stillLoadingNoA, `frames=${fr.length} leaks=${JSON.stringify(k)}`);
   await browser.close();
 }
 

@@ -15,7 +15,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useZenPageTop } from "./zenPage.js";
 import { PromptSticker, PI, useOverlayBack } from "./PromptsV2.jsx";
-import { setMuted, syncMute } from "./prompts.js";
+import { setMuted, syncMute, muteDeviceSaved, muteResultMessage } from "./prompts.js";
+import { boundaryOf } from "./connect-request-gate.mjs";
 import { safeVideo } from "./common.jsx";
 import { HowdiStoryMusicPrompt } from "../../components/HowdiStoryMusic.jsx";
 import { profileToBody } from "./profileBody.js";
@@ -45,7 +46,7 @@ const initials = (s) => clean(s).replace(/^@/, "").split(/[\s']+/).filter(Boolea
 const andList = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1].toLowerCase()}`);
 const isImg = (s) => /^(data:image\/|https?:\/\/)/i.test(String(s || ""));
 
-export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () => ({}), user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe }) {
+export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe }) {
   const [data, setData] = useState(initial || null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("posts");
@@ -150,7 +151,7 @@ export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () 
   );
 
   // C03 is full-screen over the header and dock: portal to <body> so no ancestor stacking context can sit under the dock
-  if (view === "journey" && journey.length) return createPortal(shell(<Journey items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, " pv2-dark"), document.body);
+  if (view === "journey" && journey.length) return createPortal(shell(<Journey items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} muteScope={boundaryOf(sessionBoundary) || ""} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, " pv2-dark"), document.body);
   if (view === "store" && shop) return shell(
     <Storefront shop={shop} p={p} name={name} premium={premium} followLabel={followLabel} busy={busy} isSelf={isSelf} canMsg={canMsg} onBack={() => setView("profile")} onFollow={follow} onMessage={message} onOpenProduct={onOpenProduct} />);
 
@@ -291,8 +292,8 @@ export function Journey({ items, name, area, api, user, isSelf, onClose, onRequi
   const pr = s.prompt && s.prompt.id !== undefined ? s.prompt : null;
   const report = async (reason, prompt) => { setMenu(""); if (!user) { onRequireLogin?.(); return; }
     try { await api(`/api/connect/trust-moderation/report`, { method: "POST", body: JSON.stringify({ entityType: prompt ? "STORY_PROMPT" : "STORY", entityId: String(prompt ? pr.id : s.id), reason }) }); setToast(prompt ? "Thanks — HOWDI will review this prompt" : "Thanks — HOWDI will review this story"); } catch (er) { setToast(er.message); } };
-  const mute = async () => { setMenu(""); if (!handle) return; setMuted(muteScope, handle, who, true); onMuted?.(handle, who); const r = user ? await syncMute(api, handle, true, muteScope) : "device";
-    setToast(`Muted ${who.split(" ")[0]}'s stories${r === "account" ? ". Saved to your account." : " on this device"}`); onClose(); };
+  const mute = async () => { setMenu(""); if (!handle) return; setMuted(muteScope, handle, who, true); const deviceSaved = muteDeviceSaved(muteScope, handle); onMuted?.(handle, who); const r = user ? await syncMute(api, handle, true, muteScope) : "device";
+    setToast(muteResultMessage(who, r, deviceSaved)); onClose(); };
   const block = async () => { setMenu(""); if (!user) { onRequireLogin?.(); return; }
     try { const d = await api(`/api/connect/profile/username/${encodeURIComponent(handle)}/block`, { method: "POST" }); onBlocked?.(handle);
       // the block route TOGGLES (no idempotent set-state yet): report what the server says it is now, and never retry on a lost answer

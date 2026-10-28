@@ -31,7 +31,7 @@ const MAX_IMG = 8000000, MAX_VID = 30000000;
 // CONNECT-STORY-ADDYOURS-001 (founder-approved 15 Oct 2026): additive only — a prompt sticker on the canvas (pre-attached on Join, or chosen under Sticker),
 // a draft that survives a failed publish / reload, and Try again / Save draft above the dock. Text / Music / Sticker / Mention / Link, the Story Music card,
 // "Find more songs" and "Share with" are unchanged. A NEW prompt ({draft:true}) is created only when its first story is shared (no empty prompts).
-export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStartPrompt, prompt: promptProp = null, who = "", initialTrack = null, openPicker = false }) {
+export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStartPrompt, prompt: promptProp = null, owner = null, initialTrack = null, openPicker = false }) {
   const [media, setMedia] = useState(null); // {data, type}
   const [text, setText] = useState(""); const [tool, setTool] = useState("music");
   const [track, setTrack] = useState(initialTrack); const [audience, setAudience] = useState("Everyone");
@@ -40,14 +40,14 @@ export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStart
   const [picker, setPicker] = useState(Boolean(openPicker)); const [stk, setStk] = useState({ status: "idle", items: [] });
   const fileRef = useRef(null); const textRef = useRef(null); const createdRef = useRef(null); const doneRef = useRef(false); const restoredRef = useRef(false);
   // restore this person's saved draft (own plain story, a new prompt, or the same prompt they were joining)
-  useEffect(() => { const d = loadDraft(who); if (!d) return;
+  useEffect(() => { const d = loadDraft(owner); if (!d) return;
     if (promptProp && !promptProp.draft && String(d.prompt?.id) !== String(promptProp.id)) return;
     restoredRef.current = true; if (d.text) setText(d.text); if (d.media) setMedia(d.media); if (d.track) setTrack(d.track); if (d.audience) setAudience(d.audience);
     if (!promptProp && d.prompt) setPrompt(d.prompt); if (d.text || d.media || d.track) setTool(d.text ? "text" : "music");
     setRestored({ mediaDropped: d.mediaDropped }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const hasContent = Boolean(text.trim() || media || track || prompt);
-  const persist = () => saveDraft(who, { text, media, track, audience, prompt });
+  const persist = () => saveDraft(owner, { text, media, track, audience, prompt });
   const close = () => { if (!doneRef.current && hasContent && !busy) { const r = persist(); onSaved?.(r); } onClose?.(); };
   useOverlayBack(() => { if (picker) setPicker(false); else close(); });
   useEffect(() => { if (tool === "text") textRef.current?.focus(); }, [tool]);
@@ -70,7 +70,7 @@ export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStart
       const body = { content: text.trim(), media_data: media?.data || "", media_type: media?.type || "", music_track: trackLabel(track), filter_name: "None", audience };
       if (pr?.id !== undefined && pr?.id !== null) body.prompt_id = pr.id;
       const d = await api("/api/connect/stories", { method: "POST", body: JSON.stringify(body) });
-      doneRef.current = true; if (restoredRef.current || loadDraft(who)) clearDraft(who);
+      doneRef.current = true; if (restoredRef.current || loadDraft(owner)) clearDraft(owner);
       onShared?.(d.story, pr || null);
     } catch (e) {
       const kind = promptErrorKind(e); const keep = "Your photo, text, music and prompt are kept on this phone.";
@@ -91,7 +91,7 @@ export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStart
     <div className="sc2 full" role="dialog" aria-label="New story">
       <main className="sc2-in">
         <div className="sc2-head"><button className="sc2-ib" aria-label="Close" onClick={close}>{I.x}</button><h1>New story</h1></div>
-        {restored && <div className="sc2-draftbar" role="status"><span>Draft restored{restored.mediaDropped ? " — choose your photo or video again" : ""}.</span><button type="button" onClick={() => { clearDraft(who); setText(""); setMedia(null); setTrack(null); setRestored(null); if (!promptProp) setPrompt(null); restoredRef.current = false; }}>Discard</button></div>}
+        {restored && <div className="sc2-draftbar" role="status"><span>Draft restored{restored.mediaDropped ? " — choose your photo or video again" : ""}.</span><button type="button" onClick={() => { clearDraft(owner); setText(""); setMedia(null); setTrack(null); setRestored(null); if (!promptProp) setPrompt(null); restoredRef.current = false; }}>Discard</button></div>}
         <div className="sc2-prev">
           {media ? (media.type.startsWith("video/") ? <video src={media.data} muted playsInline loop autoPlay aria-label="Story video preview" /> : <img src={media.data} alt="Story preview" />)
             : <button className="sc2-add" onClick={() => fileRef.current?.click()}>{I.image}<span>Add a photo or video</span></button>}

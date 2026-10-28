@@ -73,7 +73,8 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('GET','/api/admin/v165c/audit?organization_id=7',{tok:REV7.tok});t('reviewer@7 org-scoped audit read passes the gate',r.status!==403&&r.status!==401,[r.status,code(r)]);
     r=await api('POST','/api/admin/v165c/feature-flags',{tok:OPS7.tok,body:{}});t('operations cannot change platform config',r.status===403,r.status);
     r=await api('POST','/api/admin/vendors/applications/1/approve',{tok:SUP7.tok,body:{}});t('support cannot review vendor applications',r.status===403,r.status);
-    r=await api('GET','/api/admin/orders',{tok:sh});t('shared session keeps compatibility on classified non-money reads',r.status!==403&&r.status!==401,[r.status,code(r)]);
+    r=await api('GET','/api/admin/orders',{tok:sh});t('shared session is DENIED on the order family (Q001-04B-R1: no compatibility exception)',r.status===403&&code(r)==='SHARED_IDENTITY_NOT_AUTHORISED',[r.status,code(r)]);
+    r=await api('GET','/api/admin/categories',{tok:sh});t('shared session keeps compatibility on non-order classified reads (catalog family)',r.status!==403&&r.status!==401,[r.status,code(r)]);
     // ===== Q001-04B Step A: the order family is PLATFORM-ONLY. An organisation-scoped grant must never reach it, whatever organisation id the caller names. =====
     {
       const FAM=[['GET','/api/admin/orders'],['GET','/api/admin/orders/'],['GET','/api/admin/orders/1'],['PUT','/api/admin/orders/1/status'],['PATCH','/api/admin/orders/1/status'],
@@ -102,7 +103,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       r=await api('GET','/api/admin/orders?organization_id=7',{tok:DUAL.tok});t('StepA: platform grant + named org passes the gate',r.status!==403&&r.status!==401,[r.status,code(r)]);
       // existing session restrictions unchanged
       r=await api('GET','/api/admin/orders');t('StepA: no session still 401',r.status===401,r.status);
-      r=await api('GET','/api/admin/orders?organization_id=7',{tok:sh});t('StepA: shared (legacy) session behaviour unchanged',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      r=await api('GET','/api/admin/orders?organization_id=7',{tok:sh});t('StepA: shared (legacy) session now denied on the order family',r.status===403&&code(r)==='SHARED_IDENTITY_NOT_AUTHORISED',[r.status,code(r)]);
       r=await api('POST','/api/admin/hpay/adjustments',{tok:F.tok,body:{}});t('StepA: money writes still MONEY_DISABLED for founder',r.status===403&&code(r)==='MONEY_DISABLED',[r.status,code(r)]);
       // org scoping on every OTHER family is untouched
       r=await api('GET','/api/admin/v165c/audit?organization_id=7',{tok:REV7.tok});t('StepA: non-order families keep org-scoped access (audit read @7)',r.status!==403&&r.status!==401,[r.status,code(r)]);
@@ -111,6 +112,36 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       const after=Number((await pool.query(`SELECT count(*) n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED'`)).rows[0].n);
       t('StepA: denials audited (ROUTE_POLICY_DENIED +'+(after-before)+')',after-before>=calls,[before,after,calls]);
       t('StepA: orders/returns/shipments tables untouched by denied calls',Number((await pool.query(`SELECT (SELECT count(*) FROM orders)+(SELECT count(*) FROM order_returns)+(SELECT count(*) FROM order_shipments) n`)).rows[0].n)===0);
+    }
+    // ===== Q001-04B-R1: the LEGACY SHARED session is denied on the whole order family before any handler runs =====
+    {
+      const UU='00000000-0000-0000-0000-000000000001';
+      const FAM=[['GET','/api/admin/orders'],['GET','/api/admin/orders/'],['GET','/api/admin/orders/1'],['PUT','/api/admin/orders/'+UU+'/status'],['PATCH','/api/admin/orders/'+UU+'/status'],['POST','/api/admin/orders/'+UU+'/status'],['DELETE','/api/admin/orders/1'],
+        ['GET','/api/admin/returns'],['PUT','/api/admin/returns/'+UU+'/status'],['GET','/api/admin/shipments'],['POST','/api/admin/shipments/'+UU+'/shiprocket/create'],
+        ['GET','/api/admin/logistics/shipments'],['GET','/api/admin/logistics/exceptions'],['GET','/api/admin/logistics/health'],['POST','/api/admin/logistics/backfill'],['POST','/api/admin/logistics/reconcile-tracking'],['POST','/api/admin/logistics/fleet-zones'],
+        ['GET','/api/admin/warehouses'],['POST','/api/admin/warehouses'],['GET','/api/admin/delivery-rates'],['POST','/api/admin/delivery-rates']];
+      const SQL=`SELECT (SELECT count(*) FROM orders) o,(SELECT count(*) FROM order_returns) r,(SELECT count(*) FROM order_shipments) s,(SELECT count(*) FROM howdi_warehouses) w,
+        (SELECT coalesce(md5(string_agg(t::text,'|' ORDER BY t::text)),'') FROM orders t) oh,(SELECT coalesce(md5(string_agg(t::text,'|' ORDER BY t::text)),'') FROM order_returns t) rh,(SELECT coalesce(md5(string_agg(t::text,'|' ORDER BY t::text)),'') FROM order_shipments t) sh`;
+      const snap=async()=>JSON.stringify((await pool.query(SQL)).rows[0]);
+      const s0=await snap();const logLen=log.length;
+      const leaks=[];let calls=0;
+      for(const [m,pth] of FAM)for(const qs of ['','?organization_id=7','?tenant_id=8']){const x=await api(m,pth+qs,{tok:sh,body:{status:'REFUNDED',organization_id:7}});calls++;
+        if(!(x.status===403&&code(x)==='SHARED_IDENTITY_NOT_AUTHORISED'))leaks.push([m,pth+qs,x.status,code(x)]);}
+      {const x=await fetch(base+'/api/admin/orders',{method:'HEAD',headers:{'x-howdi-admin-token':sh}});t('R1: shared session HEAD on orders denied',x.status===403,x.status);}
+      t('R1: legacy shared session denied (403 SHARED_IDENTITY_NOT_AUTHORISED) on every order-family route, read and write ('+calls+' calls)',leaks.length===0,leaks.slice(0,6));
+      t('R1: denied shared-session calls changed no order/return/shipment/warehouse data (row counts + content hashes)',await snap()===s0,[s0,await snap()]);
+      t('R1: no handler or outbound (Shiprocket) activity in the server log during denied calls',!/shiprocket|Shipment not found|Invalid order status|syncHowdiDelivery/i.test(log.slice(logLen)),log.slice(logLen).split('\n').filter((l)=>/shiprocket|Shipment not found/i.test(l)).slice(0,2));
+      // a shared session also cannot satisfy the gate by claiming a staff identity or role
+      r=await api('PUT','/api/admin/orders/'+UU+'/status',{tok:sh,body:{status:'REFUNDED',role:'founder',staff_id:Fid,permissions:['orders.manage']}});t('R1: shared session cannot claim a staff identity/role in the body',r.status===403&&code(r)==='SHARED_IDENTITY_NOT_AUTHORISED',[r.status,code(r)]);
+      r=await api('GET','/api/admin/orders',{tok:'shared-token-not-issued'});t('R1: an invalid token is still 401',r.status===401,r.status);
+      // preserved: platform staff, org-scoped denial, other families, money, step-up
+      r=await api('GET','/api/admin/orders',{tok:F.tok});t('R1: platform staff (founder) still passes the order gate',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      r=await api('GET','/api/admin/orders?organization_id=7',{tok:SUP7.tok});t('R1: org-scoped staff still denied FORBIDDEN',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
+      r=await api('GET','/api/admin/categories',{tok:sh});t('R1: shared session unchanged on a non-order family',r.status!==403&&r.status!==401,[r.status,code(r)]);
+      r=await api('POST','/api/admin/hpay/adjustments',{tok:sh,body:{}});t('R1: shared session money write still refused',r.status===403,[r.status,code(r)]);
+      r=await api('POST','/api/admin/hpay/adjustments',{tok:F.tok,body:{}});t('R1: founder money write still MONEY_DISABLED',r.status===403&&code(r)==='MONEY_DISABLED',[r.status,code(r)]);
+      const denied=Number((await pool.query(`SELECT count(*) n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED' AND metadata->>'code'='SHARED_IDENTITY_NOT_AUTHORISED'`)).rows[0].n);
+      t('R1: shared-session denials are audited ('+denied+')',denied>=calls,[denied,calls]);
     }
     // client-supplied role/actor/scope cannot widen access
     r=await api('POST','/api/admin/orders/1/status?organization_id=7',{tok:SUP7.tok,body:{status:'x',role:'founder',organization_id:8,permissions:['orders.manage']}});t('client role/permission fields ignored',r.status===403,r.status);

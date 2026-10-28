@@ -628,7 +628,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     for (const v of found) { const n = Number(v); if (typeof v === "object" || !Number.isSafeInteger(n) || n <= 0) return deny(400, "BAD_SCOPE"); if (!orgs.includes(n)) orgs.push(n); }
     if (c.kind === "money" && session && session.auth_method !== "staff") return deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action });
     // Shared (legacy) sessions keep working on classified non-money routes until HOWDI_ADMIN_REQUIRE_STAFF=1 (the guard already rejects them then).
-    if (session && session.auth_method !== "staff") return c.staffOnly ? deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action }) : true;
+    // Q001-04B-R1: a platformOnly family (the admin order family) is never reachable by the legacy shared session, read or write; no compatibility exception.
+    if (session && session.auth_method !== "staff") return (c.staffOnly || c.platformOnly) ? deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action }) : true;
     // Every distinct organisation named anywhere must be authorised (a request cannot smuggle a second tenant in the body).
     // Q001-04B Step A: a platformOnly family is authorised at PLATFORM scope only. Caller-supplied organisation ids (query or body) are ignored for
     // authorisation, so an organisation-scoped grant can never pass by naming its own organisation; only a platform (organization_id NULL) grant does.

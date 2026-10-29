@@ -45,6 +45,27 @@ t('all DELIVERED → DELIVERED',H.orderStatusFromItemStates(['DELIVERED','DELIVE
 t('all CANCELLED → CANCELLED',H.orderStatusFromItemStates(['CANCELLED'])==='CANCELLED');
 t('empty → PROCESSING',H.orderStatusFromItemStates([])==='PROCESSING');
 
+// SHOP-FULFILL-SEC-01-R1 — RETURNED aggregation (item-level truth preserved)
+t('all RETURNED → RETURNED',H.orderStatusFromItemStates(['RETURNED','RETURNED'])==='RETURNED');
+t('delivered + returned → DELIVERED (delivered part complete, returned visible per item)',H.orderStatusFromItemStates(['DELIVERED','RETURNED'])==='DELIVERED');
+t('shipped + returned → SHIPPED (a live item remains in transit)',H.orderStatusFromItemStates(['SHIPPED','RETURNED'])==='SHIPPED');
+t('cancelled + returned → CANCELLED',H.orderStatusFromItemStates(['CANCELLED','RETURNED'])==='CANCELLED');
+t('no RETURNED: result equals R3 rule (PACKED/ACCEPTED mix)',H.orderStatusFromItemStates(['PACKED','ACCEPTED'])==='PACKED');
+
+// SHOP-FULFILL-SEC-01-R1 — ordinary provider classifier
+const C=(a,b)=>{const d=H.classifyProviderTransition(a,b);return d.action+(d.code?':'+d.code:'');};
+t('stale In Transit after DELIVERED → review (no regression; DELIVERED is terminal)',C('DELIVERED','SHIPPED')==='review:TERMINAL_STATE_CONFLICT',C('DELIVERED','SHIPPED'));
+t('stale provider state on a live shipment → review STALE_PROVIDER_STATUS',C('OUT_FOR_DELIVERY','SHIPPED')==='review:STALE_PROVIDER_STATUS',C('OUT_FOR_DELIVERY','SHIPPED'));
+t('RTO after DELIVERED → review (terminal conflict)',C('DELIVERED','RETURNED')==='review:TERMINAL_STATE_CONFLICT',C('DELIVERED','RETURNED'));
+t('Delivered replayed after RETURNED → review',C('RETURNED','DELIVERED')==='review:TERMINAL_STATE_CONFLICT',C('RETURNED','DELIVERED'));
+t('Canceled after DELIVERED → review',C('DELIVERED','CANCELLED')==='review:TERMINAL_STATE_CONFLICT',C('DELIVERED','CANCELLED'));
+t('same state → noop',C('SHIPPED','SHIPPED')==='noop');
+t('forward SHIPPED → DELIVERED applies',C('SHIPPED','DELIVERED')==='apply');
+t('ACCEPTED → DELIVERED applies (no intermediates on ordinary path)',H.classifyProviderTransition('ACCEPTED','DELIVERED').intermediates.length===0);
+t('RTO from SHIPPED applies',C('SHIPPED','RETURNED')==='apply');
+t('pre-chain lateral (PICKUP_SCHEDULED → PACKED) applies as before',C('PICKUP_SCHEDULED','PACKED')==='apply');
+t('unknown current state applies as before',C('NEW','SHIPPED')==='apply');
+
 if(process.argv.includes('--matrix')){
   const lines=['| Current \\ Target | '+TARGETS.join(' | ')+' |','|---|'+TARGETS.map(()=>'---').join('|')+'|'];
   for(const c of CURRENT)lines.push(`| ${c} | `+TARGETS.map((g)=>cell(c,g)).join(' | ')+' |');

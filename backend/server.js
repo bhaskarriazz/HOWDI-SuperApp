@@ -9532,6 +9532,7 @@
     const refundStatePolicy=require("./refund-state-policy.cjs");
     // SHOP-SEC-02-R3: explicit order→delivery mapping and forward-only transition planning (pure; no I/O).
     const howdiTransitions=require("./howdi-delivery-transitions.cjs");
+const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL-SEC-01-R1: provider-record evidence for SHIPPED/DELIVERED
     function adminAuditActorSEC02(req){
       const s=(req&&req.adminSession)||null;
       return {staffId:s&&s.staff_id!=null?Number(s.staff_id):null,label:admServerActor(s),sessionId:(s&&s.id)||null};
@@ -19677,10 +19678,11 @@ async function requireCustomerSessionV152X(req){
 /* HOWDI V15.2Y — SECURE CANCELLATION + SHIPMENT GUARD + ORDER ACTION POLICY */
 async function orderActionPolicyV152Y(client,order){
   const shipments=(await client.query(`SELECT id,status,accepted_at,packed_at,shipped_at,delivered_at FROM order_shipments WHERE order_id=$1 ORDER BY created_at,id FOR UPDATE`,[order.id])).rows;
-  const blockedShipmentStates=new Set(['SHIPPED','OUT_FOR_DELIVERY','DELIVERED','RTO_INITIATED','RTO_IN_TRANSIT']);
+  // SHOP-FULFILL-SEC-01-R1: a returned shipment is past the point of cancellation (RTO after delivery or on the way back).
+  const blockedShipmentStates=new Set(['SHIPPED','OUT_FOR_DELIVERY','DELIVERED','RETURNED','RTO_INITIATED','RTO_IN_TRANSIT']);
   const shipmentBlocked=shipments.some(x=>blockedShipmentStates.has(String(x.status||'').toUpperCase())||x.shipped_at||x.delivered_at);
   const orderState=String(order.status||'').toUpperCase(),payment=String(order.payment_status||'').toUpperCase();
-  const terminal=['DELIVERED','COMPLETED','CANCELLED','CANCELED'].includes(orderState);
+  const terminal=['DELIVERED','COMPLETED','CANCELLED','CANCELED','RETURNED'].includes(orderState);
   const cancellationAllowed=!terminal&&!shipmentBlocked;
   return {cancellation_allowed:cancellationAllowed,cancellation_mode:payment==='PAID'?'REFUND_BACKED':'DIRECT',
     reasons:[...(terminal?['ORDER_TERMINAL_STATE']:[]),...(shipmentBlocked?['SHIPMENT_ALREADY_DISPATCHED']:[])],
@@ -19696,7 +19698,8 @@ async function secureCancelOrderV152Y(client,{orderId,userId,reason}){
     return {...result,mode:'REFUND_BACKED',policy};
   }
   const result=await cancelPostgresOrderV152Q(client,{orderId:order.id,userId,reason});
-  if(result.ok)await client.query(`UPDATE order_shipments SET status='CANCELLED',updated_at=NOW() WHERE order_id=$1 AND status NOT IN ('SHIPPED','OUT_FOR_DELIVERY','DELIVERED')`,[order.id]);
+  // SHOP-FULFILL-SEC-01-R1: a RETURNED shipment is never overwritten to CANCELLED.
+  if(result.ok)await client.query(`UPDATE order_shipments SET status='CANCELLED',updated_at=NOW() WHERE order_id=$1 AND status NOT IN ('SHIPPED','OUT_FOR_DELIVERY','DELIVERED','RETURNED')`,[order.id]);
   return {...result,mode:'DIRECT',policy};
 }
 
@@ -20865,6 +20868,13 @@ async function transitionShipmentV153T(client,{shipmentId,vendorId,toStatus,acto
     return {ok:false,statusCode:400,message:'Courier name and tracking number are required for Own Delivery'};
   if(to==='SHIPPED'&&String(shipment.delivery_method)==='howdi_delivery'&&(!shipment.awb_code||!shipment.pickup_token_number))
     return {ok:false,statusCode:409,message:'HOWDI Delivery requires AWB and pickup readiness before shipment handover'};
+  // SHOP-FULFILL-SEC-01-R1: a vendor cannot attest DELIVERED; SHIPPED needs provider evidence and is refused for other methods.
+  if(to==='DELIVERED')return {ok:false,statusCode:409,message:'A vendor cannot mark a shipment DELIVERED: delivery is confirmed only by verifiable provider evidence. Nothing was changed.'};
+  if(to==='SHIPPED'){
+    if(String(shipment.delivery_method)!=='howdi_delivery')return {ok:false,statusCode:409,message:'Shipments using this method have no verifiable SHIPPED evidence. Nothing was changed.'};
+    const ev=await howdiEvidence.providerEvidenceFor(client,shipment,'SHIPPED');
+    if(!ev.ok)return {ok:false,statusCode:ev.status,message:ev.message};
+  }
   const stamp={ACCEPTED:'accepted_at',PACKED:'packed_at',READY_FOR_HANDOVER:'handover_at',SHIPPED:'shipped_at',DELIVERED:'delivered_at',REJECTED:'rejected_at',CANCELLED:'cancelled_at'}[to];
   const updated=(await client.query(`UPDATE order_shipments SET status=$2,${stamp?`${stamp}=COALESCE(${stamp},NOW()),`:''}
     rejection_reason=CASE WHEN $2='REJECTED' THEN $3 ELSE rejection_reason END,
@@ -30844,10 +30854,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       return null;
     }
 
-    async function upsertShipmentException(shipmentId,rawStatus,{source="shiprocket",details=""}={}){
+    async function upsertShipmentException(shipmentId,rawStatus,{source="shiprocket",details="",client=null}={}){
+      // SHOP-FULFILL-SEC-01-R1: an optional transaction client makes the exception and its notifications commit with the state change.
+      const db=client||pool;
       const classification=classifyDeliveryException(rawStatus);
       if(!classification)return null;
-      const shipment=(await pool.query(`
+      const shipment=(await db.query(`
         SELECT s.id,s.order_id,o.order_number,o.user_id AS customer_user_id,
                vp.user_id AS vendor_user_id
         FROM order_shipments s
@@ -30856,25 +30868,25 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         WHERE s.id=$1 LIMIT 1
       `,[shipmentId])).rows[0];
       if(!shipment)return null;
-      const existing=(await pool.query(`
+      const existing=(await db.query(`
         SELECT * FROM shipment_exceptions
         WHERE shipment_id=$1 AND exception_type=$2 AND status IN ('OPEN','ACKNOWLEDGED')
         ORDER BY opened_at DESC LIMIT 1
       `,[shipmentId,classification.type])).rows[0];
       if(existing){
-        return (await pool.query(`
+        return (await db.query(`
           UPDATE shipment_exceptions
           SET raw_status=$1,severity=$2,title=$3,details=COALESCE(NULLIF($4,''),details),updated_at=NOW()
           WHERE id=$5 RETURNING *
         `,[rawStatus,classification.severity,classification.title,details,existing.id])).rows[0];
       }
-      const exception=(await pool.query(`
+      const exception=(await db.query(`
         INSERT INTO shipment_exceptions(shipment_id,order_id,exception_type,raw_status,severity,status,source,title,details)
         VALUES($1,$2,$3,$4,$5,'OPEN',$6,$7,$8) RETURNING *
       `,[shipmentId,String(shipment.order_id),classification.type,rawStatus,classification.severity,source,classification.title,details||null])).rows[0];
       const orderLabel=shipment.order_number||shipment.order_id;
-      await pushHowdiOrderNotification(pool,shipment.vendor_user_id,'Delivery exception',`${classification.title} for order ${orderLabel}. HOWDI logistics is reviewing it.`,shipment.order_id,'⚠️').catch(()=>{});
-      await pushHowdiOrderNotification(pool,shipment.customer_user_id,'Delivery update',`There is a delivery issue with order ${orderLabel}. HOWDI is working with the courier to resolve it.`,shipment.order_id,'⚠️').catch(()=>{});
+      await pushHowdiOrderNotification(db,shipment.vendor_user_id,'Delivery exception',`${classification.title} for order ${orderLabel}. HOWDI logistics is reviewing it.`,shipment.order_id,'⚠️').catch(()=>{});
+      await pushHowdiOrderNotification(db,shipment.customer_user_id,'Delivery update',`There is a delivery issue with order ${orderLabel}. HOWDI is working with the courier to resolve it.`,shipment.order_id,'⚠️').catch(()=>{});
       return exception;
     }
 
@@ -31881,15 +31893,37 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             activities?.[0]?.status||
             shipment.tracking_status||""
           );
-          const q=await pool.query(`UPDATE order_shipments SET
-            tracking_status=$1,tracking_payload=$2::jsonb,last_tracked_at=NOW(),
-            logistics_error=NULL,logistics_error_at=NULL,last_admin_action_at=NOW(),updated_at=NOW()
-            WHERE id=$3 RETURNING *`,
-            [current,JSON.stringify(tracking||{}),shipment.id]);
-          await syncHowdiDeliveryStatus(shipment.id,current,{
-            actorType:"shiprocket",
-            note:"Shiprocket tracking synchronized by HOWDI Admin"
-          });
+          // SHOP-FULFILL-SEC-01-R1: the provider response is stored as a provider record (the evidence source). The record,
+          // the state decision and the shipment update commit together; a stale status is held for review, not applied.
+          const pollStatus=current;
+          const client=await pool.connect();
+          try{
+            await client.query("BEGIN");
+            const rec=(await client.query(`
+              INSERT INTO shiprocket_webhook_events(event_key,awb_code,shipment_id,order_ref,raw_status,mapped_status,payload,processed,processing_note)
+              VALUES($1,$2,$3,NULL,$4,$5,$6::jsonb,FALSE,'Tracking poll')
+              RETURNING id
+            `,[`poll:${shipment.awb_code}:${shipment.id}:${Date.now()}:${pollStatus}`.slice(0,180),shipment.awb_code,String(shipment.id),pollStatus||null,canonicalHowdiDeliveryStatus(pollStatus)||null,JSON.stringify(tracking||{})])).rows[0];
+            await client.query(`UPDATE order_shipments SET logistics_error=NULL,logistics_error_at=NULL,last_admin_action_at=NOW(),updated_at=NOW() WHERE id=$1`,[shipment.id]);
+            const r=await applyShiprocketProviderStatus(client,{
+              shipmentId:shipment.id,rawStatus:pollStatus,payload:tracking||{},
+              note:"Shiprocket tracking synchronized by HOWDI Admin",actorType:"shiprocket"
+            });
+            if(r.decision==="review"){
+              await client.query(`UPDATE shiprocket_webhook_events SET processed=FALSE,processing_note=$2,processed_at=NOW() WHERE id=$1`,[rec.id,`HELD FOR REVIEW: ${r.code}`]);
+              await client.query("COMMIT");
+              return sendJSON(res,202,{status:"review_required",message:"Tracking held for review; the shipment and order were not changed",code:r.code});
+            }
+            await client.query(`UPDATE shiprocket_webhook_events SET processed=TRUE,mapped_status=$2,processing_note=$3,processed_at=NOW() WHERE id=$1`,
+              [rec.id,(r.sync&&r.sync.status)||canonicalHowdiDeliveryStatus(pollStatus)||null,"Synchronized from tracking poll"]);
+            await client.query("COMMIT");
+          }catch(txError){
+            try{await client.query("ROLLBACK");}catch{}
+            throw txError;
+          }finally{
+            client.release();
+          }
+          const q=await pool.query(`SELECT * FROM order_shipments WHERE id=$1`,[shipment.id]);
           return sendJSON(res,200,{status:"success",message:"Tracking refreshed and synchronized",shipment:q.rows[0]});
         }catch(providerError){
           await pool.query(`UPDATE order_shipments SET logistics_error=$1,logistics_error_at=NOW(),
@@ -31904,6 +31938,52 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
 
 
+
+    // SHOP-FULFILL-SEC-01-R1: ONE provider-status path for the webhook, the stored-event replay and the tracking poll.
+    // It runs inside the caller's transaction. A stale or contradictory provider state is recorded for review and changes
+    // no shipment, item or order state. Legitimate forward movement is applied exactly as before.
+    async function recordProviderStateReview(client,shipment,rawStatus,canonical,code){
+      const raw=String(rawStatus||"").slice(0,180);
+      const details=`Provider reported ${canonical} while HOWDI holds ${shipment.status} (${code}). Held for review: no shipment, item or order state was changed.`;
+      const existing=(await client.query(`
+        SELECT id FROM shipment_exceptions
+        WHERE shipment_id=$1 AND exception_type='PROVIDER_STATE_REVIEW' AND status='OPEN' AND raw_status=$2
+        ORDER BY opened_at DESC LIMIT 1
+      `,[shipment.id,raw])).rows[0];
+      if(existing){
+        await client.query(`UPDATE shipment_exceptions SET details=$1,updated_at=NOW() WHERE id=$2`,[details,existing.id]);
+        return existing.id;
+      }
+      const ins=(await client.query(`
+        INSERT INTO shipment_exceptions(shipment_id,order_id,exception_type,raw_status,severity,status,source,title,details)
+        VALUES($1,$2,'PROVIDER_STATE_REVIEW',$3,'high','OPEN','shiprocket_webhook','Provider status held for review',$4)
+        RETURNING id
+      `,[shipment.id,String(shipment.order_id),raw,details])).rows[0];
+      return ins.id;
+    }
+
+    async function applyShiprocketProviderStatus(client,{shipmentId,rawStatus,payload,note,actorType}){
+      const shipment=(await client.query(`
+        SELECT id,order_id,status,delivery_method FROM order_shipments WHERE id=$1 FOR UPDATE
+      `,[shipmentId])).rows[0];
+      if(!shipment)return {decision:"shipment_not_found"};
+      const canonical=canonicalHowdiDeliveryStatus(rawStatus);
+      if(!canonical)return {decision:"unmapped",shipmentId:shipment.id};
+      if(String(shipment.delivery_method||"").toLowerCase()==="howdi_delivery"){
+        const d=howdiTransitions.classifyProviderTransition(shipment.status,canonical);
+        if(d.action==="review"){
+          const exceptionId=await recordProviderStateReview(client,shipment,rawStatus,canonical,d.code);
+          return {decision:"review",code:d.code,canonical,shipmentId:shipment.id,shipmentStatus:String(shipment.status||""),exceptionId};
+        }
+      }
+      await client.query(`
+        UPDATE order_shipments
+        SET tracking_status=$1,tracking_payload=$2::jsonb,last_tracked_at=NOW(),updated_at=NOW()
+        WHERE id=$3
+      `,[String(rawStatus||""),JSON.stringify(payload||{}),shipment.id]);
+      const sync=await syncHowdiDeliveryStatus(shipment.id,rawStatus,{actorType,note,client});
+      return {decision:"apply",canonical,shipmentId:shipment.id,sync};
+    }
 
     async function processStoredShiprocketWebhookEvent(eventId,{force=false}={}){
       const event=(await pool.query(`
@@ -31938,11 +32018,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         return {ok:false,reason:"shipment_not_found",mappedStatus:mapped||null};
       }
 
-      await upsertShipmentException(shipment.id,fields.rawStatus,{
-        source:"shiprocket_webhook",
-        details:"Detected from Shiprocket webhook/reconciliation"
-      });
-
       if(!mapped){
         await pool.query(`
           UPDATE shiprocket_webhook_events
@@ -31954,43 +32029,61 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         return {ok:false,reason:"status_not_mapped",rawStatus:fields.rawStatus||null,shipmentId:shipment.id};
       }
 
-      await pool.query(`
-        UPDATE order_shipments
-        SET tracking_status=$1,tracking_payload=$2::jsonb,last_tracked_at=NOW(),updated_at=NOW()
-        WHERE id=$3
-      `,[fields.rawStatus,JSON.stringify(payload||{}),shipment.id]);
-
-      const sync=await syncHowdiDeliveryStatus(shipment.id,fields.rawStatus,{
-        actorType:"shiprocket_webhook",
-        note:`Shiprocket webhook reconciled: ${fields.rawStatus}`,
-        force:true
-      });
-
-      await pool.query(`
-        UPDATE shiprocket_webhook_events
-        SET processed=TRUE,
-            mapped_status=$1,
-            processing_note=$2,
-            processed_at=NOW()
-        WHERE id=$3
-      `,[
-        sync.status||mapped,
-        `Synchronized HOWDI delivery to ${sync.status||mapped}`,
-        event.id
-      ]);
-
-      return {
-        ok:true,
-        eventId:event.id,
-        shipmentId:shipment.id,
-        rawStatus:fields.rawStatus,
-        howdiStatus:sync.status||mapped,
-        sync
-      };
+      // SHOP-FULFILL-SEC-01-R1: exception, state decision and event status commit together. A failure rolls the whole
+      // replay back, so the event stays unprocessed and can be replayed from scratch.
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await upsertShipmentException(shipment.id,fields.rawStatus,{
+          source:"shiprocket_webhook",
+          details:"Detected from Shiprocket webhook/reconciliation",
+          client
+        });
+        const r=await applyShiprocketProviderStatus(client,{
+          shipmentId:shipment.id,
+          rawStatus:fields.rawStatus,
+          payload,
+          note:`Shiprocket webhook reconciled: ${fields.rawStatus}`,
+          actorType:"shiprocket_webhook"
+        });
+        if(r.decision==="review"){
+          await client.query(`
+            UPDATE shiprocket_webhook_events
+            SET processed=FALSE,mapped_status=$1,processing_note=$2,processed_at=NOW()
+            WHERE id=$3
+          `,[mapped,`HELD FOR REVIEW: ${r.code}`,event.id]);
+          await client.query("COMMIT");
+          return {ok:false,reason:"held_for_review",code:r.code,eventId:event.id,shipmentId:shipment.id,rawStatus:fields.rawStatus};
+        }
+        const finalStatus=(r.sync&&r.sync.status)||mapped;
+        await client.query(`
+          UPDATE shiprocket_webhook_events
+          SET processed=TRUE,
+              mapped_status=$1,
+              processing_note=$2,
+              processed_at=NOW()
+          WHERE id=$3
+        `,[finalStatus,`Synchronized HOWDI delivery to ${finalStatus}`,event.id]);
+        await client.query("COMMIT");
+        return {
+          ok:true,
+          eventId:event.id,
+          shipmentId:shipment.id,
+          rawStatus:fields.rawStatus,
+          howdiStatus:finalStatus,
+          sync:r.sync
+        };
+      }catch(error){
+        try{await client.query("ROLLBACK");}catch{}
+        throw error;
+      }finally{
+        client.release();
+      }
     }
 
     const shiprocketWebhookMatch=pathname.match(/^\/api\/webhooks\/shiprocket\/?$/i);
     if(req.method==="POST" && shiprocketWebhookMatch){
+      let client=null;
       try{
         if(!shiprocketWebhookTokenOk(req,parsedUrl)){
           return sendJSON(res,401,{status:"error",message:"Invalid Shiprocket webhook token"});
@@ -32001,7 +32094,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const eventKey=makeShiprocketWebhookEventKey(fields,payload||{});
         const mapped=canonicalHowdiDeliveryStatus(fields.rawStatus);
 
-        const inserted=(await pool.query(`
+        // SHOP-FULFILL-SEC-01-R1: intake, shipment lock, state decision, exception and event status are ONE transaction.
+        // A failure rolls back the stored event as well, so the provider's retry is processed from scratch.
+        client=await pool.connect();
+        await client.query("BEGIN");
+        const inserted=(await client.query(`
           INSERT INTO shiprocket_webhook_events(
             event_key,awb_code,shipment_id,order_ref,raw_status,mapped_status,payload
           )
@@ -32015,16 +32112,18 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         // Duplicate webhook retry: acknowledge without producing duplicate events/notifications.
         if(!inserted){
+          await client.query("COMMIT");
           return sendJSON(res,200,{status:"success",message:"Webhook already processed",duplicate:true});
         }
 
         const shipment=await findHowdiShipmentFromShiprocketEvent(fields);
         if(!shipment){
-          await pool.query(`
+          await client.query(`
             UPDATE shiprocket_webhook_events
             SET processing_note='No matching HOWDI shipment',processed_at=NOW()
             WHERE id=$1
           `,[inserted.id]);
+          await client.query("COMMIT");
           return sendJSON(res,202,{
             status:"accepted",
             message:"Webhook stored; matching HOWDI shipment not found yet",
@@ -32033,11 +32132,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         }
 
         if(!mapped){
-          await pool.query(`
+          await client.query(`
             UPDATE shiprocket_webhook_events
             SET processing_note='Status stored but not mapped to HOWDI lifecycle',processed_at=NOW()
             WHERE id=$1
           `,[inserted.id]);
+          await client.query("COMMIT");
           return sendJSON(res,202,{
             status:"accepted",
             message:"Webhook stored; Shiprocket status is not mapped yet",
@@ -32047,37 +32147,56 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         await upsertShipmentException(shipment.id,fields.rawStatus,{
           source:"shiprocket_webhook",
-          details:"Detected from live Shiprocket callback"
+          details:"Detected from live Shiprocket callback",
+          client
         });
 
-        // Store latest provider status first.
-        await pool.query(`
-          UPDATE order_shipments
-          SET tracking_status=$1,tracking_payload=$2::jsonb,last_tracked_at=NOW(),updated_at=NOW()
-          WHERE id=$3
-        `,[fields.rawStatus,JSON.stringify(payload||{}),shipment.id]);
-
-        const sync=await syncHowdiDeliveryStatus(shipment.id,fields.rawStatus,{
-          actorType:"shiprocket_webhook",
-          note:`Shiprocket webhook: ${fields.rawStatus}`
+        const r=await applyShiprocketProviderStatus(client,{
+          shipmentId:shipment.id,
+          rawStatus:fields.rawStatus,
+          payload,
+          note:`Shiprocket webhook: ${fields.rawStatus}`,
+          actorType:"shiprocket_webhook"
         });
 
-        await pool.query(`
+        if(r.decision==="review"){
+          // Stale or contradictory: stored for review, shipment/item/order untouched.
+          await client.query(`
+            UPDATE shiprocket_webhook_events
+            SET processed=FALSE,mapped_status=$1,processing_note=$2,processed_at=NOW()
+            WHERE id=$3
+          `,[mapped,`HELD FOR REVIEW: ${r.code}`,inserted.id]);
+          await client.query("COMMIT");
+          return sendJSON(res,202,{
+            status:"review_required",
+            message:"Webhook held for review; the shipment and order were not changed",
+            code:r.code,
+            shipmentId:shipment.id,
+            rawStatus:fields.rawStatus
+          });
+        }
+
+        const finalStatus=(r.sync&&r.sync.status)||mapped;
+        await client.query(`
           UPDATE shiprocket_webhook_events
           SET processed=TRUE,processing_note=$1,processed_at=NOW()
           WHERE id=$2
-        `,[`Synchronized HOWDI delivery to ${sync.status||mapped}`,inserted.id]);
+        `,[`Synchronized HOWDI delivery to ${finalStatus}`,inserted.id]);
+        await client.query("COMMIT");
 
         return sendJSON(res,200,{
           status:"success",
           message:"Shiprocket webhook synchronized",
           shipmentId:shipment.id,
           rawStatus:fields.rawStatus,
-          howdiStatus:sync.status||mapped
+          howdiStatus:finalStatus
         });
       }catch(error){
+        if(client){try{await client.query("ROLLBACK");}catch{}}
         console.error("❌ Shiprocket webhook error:",error);
         return sendJSON(res,500,{status:"error",message:"Unable to process Shiprocket webhook",detail:error.message||null});
+      }finally{
+        if(client)client.release();
       }
     }
 
@@ -32149,20 +32268,60 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     const adminLogisticsStatusMatch=pathname.match(/^\/api\/admin\/logistics\/shipments\/([0-9a-f-]+)\/status\/?$/i);
     if((req.method==="PUT"||req.method==="PATCH") && adminLogisticsStatusMatch){
+      // SHOP-FULFILL-SEC-01-R1: the logistics route uses the same planner, the same evidence rule and the same audit as the
+      // order override. Lock, plan, verify evidence, apply, audit and commit are one transaction.
+      let client=null;
       try{
         const body=await getBody(req);
         const requested=clean(body.status).toUpperCase();
         const allowed=["ACCEPTED","PACKED","SHIPPED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED","RETURNED"];
         if(!allowed.includes(requested))return sendJSON(res,400,{status:"error",message:"Invalid HOWDI Delivery status"});
-        const sync=await syncHowdiDeliveryStatus(adminLogisticsStatusMatch[1],requested,{
-          actorType:"admin",
-          note:clean(body.note)||`HOWDI Admin updated delivery to ${requested.toLowerCase().replace(/_/g," ")}`,
-          force:true
+        const actor=adminAuditActorSEC02(req);
+        client=await pool.connect();
+        await client.query("BEGIN");
+        const shipment=(await client.query(`
+          SELECT s.id,s.order_id,s.status,s.delivery_method,s.awb_code,o.order_number
+          FROM order_shipments s JOIN orders o ON o.id=s.order_id
+          WHERE s.id=$1 FOR UPDATE OF s
+        `,[adminLogisticsStatusMatch[1]])).rows[0];
+        if(!shipment){
+          await client.query("ROLLBACK");
+          return sendJSON(res,404,{status:"error",message:"Shipment not found"});
+        }
+        const plan=howdiTransitions.planTransition(shipment.status,requested);
+        if(plan.action==="reject"){
+          await client.query("ROLLBACK");
+          return sendJSON(res,plan.status,{status:"error",code:plan.code,message:plan.message});
+        }
+        if(plan.action==="noop"){
+          await client.query("COMMIT");
+          return sendJSON(res,200,{status:"success",message:"HOWDI Delivery status already "+requested.toLowerCase().replace(/_/g," "),changed:false,sync:{changed:false,reason:"noop"}});
+        }
+        const ev=await howdiEvidence.providerEvidenceFor(client,shipment,requested);
+        if(!ev.ok){
+          await client.query("ROLLBACK");
+          return sendJSON(res,ev.status,{status:"error",code:ev.code,message:ev.message});
+        }
+        const note=clean(body.note)||`HOWDI Admin updated delivery to ${requested.toLowerCase().replace(/_/g," ")}`;
+        const sync=await syncHowdiDeliveryStatus(shipment.id,requested,{
+          actorType:"admin",note,force:true,client,canonicalTarget:requested,intermediates:plan.intermediates
         });
-        if(sync.reason==="shipment_not_found")return sendJSON(res,404,{status:"error",message:"Shipment not found"});
+        if(!sync||sync.changed!==true||sync.status!==requested)
+          throw new Error(`HOWDI transition not applied for shipment ${shipment.id}: ${sync&&sync.reason?sync.reason:"no result"}`);
+        const after=(await client.query(`SELECT status FROM order_shipments WHERE id=$1`,[shipment.id])).rows[0];
+        if(String(after.status||"").toUpperCase()!==requested)throw new Error("HOWDI verification failed: shipment state mismatch");
+        await insertStaffAuditSEC02(client,req,actor,"LOGISTICS_STATUS_OVERRIDE_APPLIED",{
+          shipment_id:shipment.id,order_id:shipment.order_id,order_number:shipment.order_number,
+          delivery_method:shipment.delivery_method,from:String(shipment.status||"").toUpperCase(),to:requested,
+          intermediates:plan.intermediates,evidence:ev.evidence||null,method:req.method,path:pathname
+        });
+        await client.query("COMMIT");
         return sendJSON(res,200,{status:"success",message:"HOWDI Delivery status synchronized",sync});
       }catch(error){
+        if(client){try{await client.query("ROLLBACK");}catch{}}
         return sendJSON(res,500,{status:"error",message:"Unable to synchronize HOWDI Delivery status",detail:error.message||null});
+      }finally{
+        if(client)client.release();
       }
     }
 
@@ -32401,15 +32560,42 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const body=await getBody(req);
         requested=clean(body.status).toUpperCase();
         await client.query("BEGIN");
-        const howdiShipments=(await client.query(`
-          SELECT id,status FROM order_shipments
-          WHERE order_id=$1 AND delivery_method='howdi_delivery'
-          ORDER BY id FOR UPDATE
+        // SHOP-FULFILL-SEC-01-R1: every shipment of the order is locked and read, not only HOWDI shipments.
+        const allShipments=(await client.query(`
+          SELECT id,status,delivery_method,awb_code FROM order_shipments
+          WHERE order_id=$1 ORDER BY id FOR UPDATE
         `,[orderId])).rows;
+        const howdiShipments=allShipments.filter((x)=>String(x.delivery_method||"").toLowerCase()==="howdi_delivery");
         const order=(await client.query(`SELECT id,order_number,status,payment_status FROM orders WHERE id=$1 FOR UPDATE`,[orderId])).rows[0];
         if(!order){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Order not found"});}
         const decision=refundStatePolicy.orderStatusDecision({current:order.status,paymentStatus:order.payment_status,requested});
         if(!decision.ok){await client.query("ROLLBACK");return sendJSON(res,decision.status,{status:"error",code:decision.code,message:decision.message});}
+
+        // SHOP-FULFILL-SEC-01-R1: SHIPPED and DELIVERED need method-specific, verifiable evidence for every shipment that moves.
+        // An order with no shipment, or with a shipment method that has no verifiable evidence, is refused: the general
+        // path below never writes SHIPPED or DELIVERED.
+        if(requested==="SHIPPED"||requested==="DELIVERED"){
+          const proofTarget=howdiTransitions.ORDER_TO_DELIVERY[requested];
+          const proofRefuse=async(status,code,message,extra={})=>{
+            await client.query("ROLLBACK");
+            return sendJSON(res,status,{status:"error",code,message,target:proofTarget,...extra});
+          };
+          if(!allShipments.length)return proofRefuse(409,"EVIDENCE_REQUIRED","This order has no shipment, so there is no delivery evidence to support "+requested+". The order was not changed.");
+          if(!howdiShipments.length)return proofRefuse(409,"EVIDENCE_METHOD_UNSUPPORTED","The order's shipments have no verifiable "+requested+" evidence mechanism. The order was not changed.");
+          const moving=allShipments.filter((x)=>String(x.status||"").toUpperCase()!==proofTarget);
+          const nonHowdiMoving=moving.filter((x)=>String(x.delivery_method||"").toLowerCase()!=="howdi_delivery");
+          if(nonHowdiMoving.length)return proofRefuse(409,"EVIDENCE_METHOD_UNSUPPORTED",`Shipments using a method with no verifiable ${requested} evidence cannot be marked ${requested}. The order was not changed.`,{shipments:nonHowdiMoving.map((x)=>({shipment_id:x.id,delivery_method:x.delivery_method}))});
+          const proofFailures=[];
+          for(const s of moving){
+            // The planner's state rule is checked first, so a shipment that cannot reach the target (e.g. RETURNED) is
+            // reported as a state conflict rather than as missing evidence.
+            const plan=howdiTransitions.planTransition(s.status,proofTarget);
+            if(plan.action==="reject"){proofFailures.push({shipment_id:s.id,code:plan.code,message:plan.message});continue;}
+            const ev=await howdiEvidence.providerEvidenceFor(client,s,proofTarget);
+            if(!ev.ok)proofFailures.push({shipment_id:s.id,code:ev.code,message:ev.message});
+          }
+          if(proofFailures.length)return proofRefuse(409,proofFailures[0].code,proofFailures[0].message,{shipments:proofFailures});
+        }
 
         if(howdiShipments.length){
           // SHOP-SEC-02-R3: explicit mapping. Labels with no HOWDI equivalent fail closed on orders that have HOWDI shipments.
@@ -32968,6 +33154,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const action=clean(b.action).toLowerCase();
         const allowed=["accept","packed","ship","delivered"];
         if(!allowed.includes(action))return sendJSON(res,400,{status:"error",message:"Invalid fulfillment action"});
+        // SHOP-FULFILL-SEC-01-R1: a vendor cannot mark DELIVERED; SHIPPED needs provider evidence (HOWDI) and is refused for other methods.
+        if(action==="delivered")return sendJSON(res,409,{status:"error",code:"EVIDENCE_REQUIRED",message:"A vendor cannot mark a shipment DELIVERED. Nothing was changed."});
+        if(action==="ship"&&shipment.delivery_method!=="howdi_delivery")return sendJSON(res,409,{status:"error",code:"EVIDENCE_METHOD_UNSUPPORTED",message:"Shipments using this method have no verifiable SHIPPED evidence. Nothing was changed."});
         const map={
           accept:{status:"ACCEPTED",col:"accepted_at"},
           packed:{status:"PACKED",col:"packed_at"},
@@ -32977,6 +33166,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const next=map[action];
         if(action==="ship" && shipment.delivery_method==="howdi_delivery" && (!shipment.shiprocket_shipment_id||!shipment.awb_code||!shipment.pickup_token_number))
           return sendJSON(res,409,{status:"error",message:"HOWDI Delivery cannot be manually marked SHIPPED. Complete Shiprocket shipment, AWB and pickup first."});
+        if(action==="ship"){const ev=await howdiEvidence.providerEvidenceFor(pool,shipment,"SHIPPED");if(!ev.ok)return sendJSON(res,ev.status,{status:"error",code:ev.code,message:ev.message});}
         if(action==="ship" && shipment.delivery_method==="ask_each_order")
           return sendJSON(res,400,{status:"error",message:"Choose HOWDI Delivery or Own Delivery before dispatch"});
         if(action==="ship" && shipment.delivery_method==="own_delivery"){
@@ -33108,6 +33298,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     const vendorOrderStatusMatch=pathname.match(/^\/api\/vendor\/orders\/([^/]+)\/status\/?$/);
     if((req.method==="PUT"||req.method==="PATCH")&&vendorOrderStatusMatch){
+      // SHOP-FULFILL-SEC-01-R1 (containment, route stays closed by the Shop S3 gate): a vendor cannot mark DELIVERED; SHIPPED
+      // needs provider evidence on every HOWDI shipment that moves and is refused for other methods; item, shipment and order
+      // writes are one transaction and shipment moves go through the shared planner.
+      let client=null;
       try{
         const user=await getSessionUserFromRequest(req);
         if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});
@@ -33118,57 +33312,71 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const requested=clean(body.status).toUpperCase();
         const allowed=["NEW","ACCEPTED","PACKED","SHIPPED","DELIVERED","CANCELLED"];
         if(!allowed.includes(requested))return sendJSON(res,400,{status:"error",message:"Invalid fulfilment status"});
+        if(requested==="DELIVERED")return sendJSON(res,409,{status:"error",code:"EVIDENCE_REQUIRED",message:"A vendor cannot mark an order DELIVERED: delivery is confirmed only by verifiable provider evidence. Nothing was changed."});
+        const shipTarget={ACCEPTED:"ACCEPTED",PACKED:"PACKED",SHIPPED:"SHIPPED",CANCELLED:"CANCELLED"}[requested]||null;
+
+        client=await pool.connect();
+        await client.query("BEGIN");
+        const vendorShipments=(await client.query(`
+          SELECT s.id,s.order_id,s.status,s.delivery_method,s.awb_code
+          FROM order_shipments s
+          WHERE s.order_id=$1 AND EXISTS (
+            SELECT 1 FROM order_shipment_items osi JOIN order_items oi ON oi.id=osi.order_item_id
+            WHERE osi.shipment_id=s.id AND oi.vendor_profile_id=$2
+          )
+          ORDER BY s.id FOR UPDATE OF s
+        `,[orderId,vendor.id])).rows;
+
         if(requested==="SHIPPED"){
-          const howdiShipment=(await pool.query(`
-            SELECT s.id,s.delivery_method,s.shiprocket_shipment_id,s.awb_code,s.pickup_token_number
-            FROM order_shipments s
-            WHERE s.order_id=$1 AND s.vendor_profile_id=$2
-              AND s.delivery_method='howdi_delivery'
-            ORDER BY s.created_at DESC LIMIT 1
-          `,[orderId,vendor.id])).rows[0];
-          if(howdiShipment && (!howdiShipment.shiprocket_shipment_id||!howdiShipment.awb_code||!howdiShipment.pickup_token_number)){
-            return sendJSON(res,409,{status:"error",message:"HOWDI Delivery cannot be manually marked SHIPPED. Complete Shiprocket shipment, AWB and pickup first."});
+          const refusals=[];
+          for(const s of vendorShipments){
+            if(["SHIPPED","OUT_FOR_DELIVERY","DELIVERED","RETURNED"].includes(String(s.status||"").toUpperCase()))continue;
+            const ev=await howdiEvidence.providerEvidenceFor(client,s,"SHIPPED");
+            if(!ev.ok)refusals.push({shipment_id:s.id,code:ev.code,message:ev.message});
           }
-        }
-        const stamp={ACCEPTED:"accepted_at",PACKED:"packed_at",SHIPPED:"shipped_at",DELIVERED:"delivered_at",CANCELLED:"cancelled_at"}[requested];
-        const params=[requested,orderId,vendor.id];
-        const sql=`UPDATE order_items SET fulfillment_status=$1,updated_at=NOW() ${stamp?`,${stamp}=NOW()`:""}
-                    WHERE order_id=$2 AND vendor_profile_id=$3 RETURNING id`;
-        const updated=await pool.query(sql,params);
-        if(!updated.rows.length)return sendJSON(res,404,{status:"error",message:"Vendor order not found"});
-        // Overall order status follows the most advanced safe marketplace state.
-        const states=await pool.query(`SELECT fulfillment_status FROM order_items WHERE order_id=$1`,[orderId]);
-        const all=states.rows.map(x=>x.fulfillment_status);
-        let orderStatus="PROCESSING";
-        if(all.length&&all.every(x=>x==="DELIVERED"))orderStatus="DELIVERED";
-        else if(all.length&&all.every(x=>x==="CANCELLED"))orderStatus="CANCELLED";
-        else if(all.some(x=>x==="SHIPPED"||x==="DELIVERED"))orderStatus="SHIPPED";
-        else if(all.some(x=>x==="PACKED"))orderStatus="PACKED";
-        else if(all.some(x=>x==="ACCEPTED"))orderStatus="CONFIRMED";
-        await pool.query(`UPDATE orders SET status=$1::varchar,updated_at=NOW(),delivered_at=CASE WHEN $1::varchar='DELIVERED' THEN NOW() ELSE delivered_at END WHERE id=$2`,[orderStatus,orderId]);
-
-        // Keep shipment-level status in sync with vendor fulfilment so both Vendor and Customer portals see one truth.
-        const shipmentStatusMap={NEW:"NEW",ACCEPTED:"ACCEPTED",PACKED:"PACKED",SHIPPED:"SHIPPED",DELIVERED:"DELIVERED",CANCELLED:"CANCELLED"};
-        const shipmentStatus=shipmentStatusMap[requested];
-        if(shipmentStatus){
-          const shipmentStamp={ACCEPTED:"accepted_at",PACKED:"packed_at",SHIPPED:"shipped_at",DELIVERED:"delivered_at"}[requested];
-          const shipmentSql=`UPDATE order_shipments s SET status=$1::varchar,updated_at=NOW() ${shipmentStamp?`,${shipmentStamp}=COALESCE(${shipmentStamp},NOW())`:""}
-            WHERE s.order_id=$2 AND EXISTS (
-              SELECT 1 FROM order_shipment_items osi
-              JOIN order_items oi ON oi.id=osi.order_item_id
-              WHERE osi.shipment_id=s.id AND oi.vendor_profile_id=$3
-            ) RETURNING s.id`;
-          const shipmentUpdated=await pool.query(shipmentSql,[shipmentStatus,orderId,vendor.id]);
-          for(const row of shipmentUpdated.rows){
-            await pool.query(`INSERT INTO shipment_events(shipment_id,status,note,actor_type) VALUES($1,$2,$3,'vendor')`,
-              [row.id,shipmentStatus,`Vendor marked order ${requested.toLowerCase().replace(/_/g," ")}`]);
+          if(refusals.length){
+            await client.query("ROLLBACK");
+            return sendJSON(res,409,{status:"error",code:refusals[0].code,message:refusals[0].message,shipments:refusals});
           }
         }
 
+        const stamp={ACCEPTED:"accepted_at",PACKED:"packed_at",SHIPPED:"shipped_at",CANCELLED:"cancelled_at"}[requested];
+        const updated=await client.query(`UPDATE order_items SET fulfillment_status=$1,updated_at=NOW() ${stamp?`,${stamp}=NOW()`:""}
+                    WHERE order_id=$2 AND vendor_profile_id=$3 RETURNING id`,[requested,orderId,vendor.id]);
+        if(!updated.rows.length){
+          await client.query("ROLLBACK");
+          return sendJSON(res,404,{status:"error",message:"Vendor order not found"});
+        }
+
+        if(shipTarget){
+          for(const s of vendorShipments){
+            const plan=howdiTransitions.planTransition(s.status,shipTarget);
+            if(plan.action==="reject"){
+              await client.query("ROLLBACK");
+              return sendJSON(res,plan.status,{status:"error",code:plan.code,message:plan.message});
+            }
+            if(plan.action==="apply"){
+              const r=await syncHowdiDeliveryStatus(s.id,shipTarget,{
+                actorType:"vendor",note:`Vendor marked order ${requested.toLowerCase().replace(/_/g," ")}`,
+                force:true,client,canonicalTarget:shipTarget,intermediates:plan.intermediates
+              });
+              if(!r||r.changed!==true)throw new Error(`Shipment ${s.id} not applied: ${r&&r.reason?r.reason:"no result"}`);
+            }
+          }
+        }
+
+        // Overall order status: same derivation as the delivery helper (includes RETURNED handling).
+        const allStates=(await client.query(`SELECT UPPER(COALESCE(fulfillment_status,'NEW')) AS s FROM order_items WHERE order_id=$1`,[orderId])).rows.map((r)=>r.s);
+        const orderStatus=howdiTransitions.orderStatusFromItemStates(allStates);
+        await client.query(`UPDATE orders SET status=$1::varchar,updated_at=NOW(),delivered_at=CASE WHEN $1::varchar='DELIVERED' THEN COALESCE(delivered_at,NOW()) ELSE delivered_at END WHERE id=$2`,[orderStatus,orderId]);
+        await client.query("COMMIT");
         return sendJSON(res,200,{status:"success",message:`Order marked ${requested.toLowerCase().replace(/_/g," ")}`,status:requested,orderStatus});
       }catch(error){
+        if(client){try{await client.query("ROLLBACK");}catch{}}
         console.error("❌ Vendor order status error:",error);
         return sendJSON(res,500,{status:"error",message:`Unable to update vendor order: ${error.message||"Unknown database error"}`,detail:error.message||null});
+      }finally{
+        if(client)client.release();
       }
     }
 

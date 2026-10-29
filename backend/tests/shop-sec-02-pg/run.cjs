@@ -88,7 +88,10 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
     t('12 concurrent identical writes → 1 changed, 11 idempotent, 0 errors',changed===1&&noop===11&&other===0,[changed,noop,other,cres.filter((x)=>x.status!==200).map((x)=>[x.status,code(x)]).slice(0,3)]);
     t('…exactly one audit row for that order',(await pool.query(`SELECT count(*) FROM howdi_staff_audit WHERE action='ORDER_STATUS_CHANGED' AND metadata->>'order_number'='SEC02-CONC'`)).rows[0].count==='1');
     const mixed=await Promise.all([['PACKED'],['SHIPPED'],['PACKED'],['SHIPPED']].map(([s])=>api('PUT',`/api/admin/orders/${conc.id}/status`,{tok:F.tok,body:{status:s}})));
-    t('concurrent different labels all resolve (200 or 409 conflict), none 500',mixed.every((x)=>x.status===200||(x.status===409&&code(x)==='ORDER_STATUS_CONFLICT')),mixed.map((x)=>[x.status,code(x)]));
+    // SHOP-FULFILL-SEC-01-R1: this order has no shipment, so SHIPPED has no delivery evidence and is refused (never applied);
+    // PACKED is unaffected. The assertion now states that explicitly instead of accepting any SHIPPED outcome.
+    t('concurrent different labels all resolve (200, 409 ORDER_STATUS_CONFLICT, or 409 EVIDENCE_REQUIRED for SHIPPED), none 500',mixed.every((x)=>x.status===200||(x.status===409&&['ORDER_STATUS_CONFLICT','EVIDENCE_REQUIRED'].includes(code(x)))),mixed.map((x)=>[x.status,code(x)]));
+    t('SHIPPED on a shipment-less order is never applied (every SHIPPED request → 409 EVIDENCE_REQUIRED)',[1,3].every((i)=>mixed[i].status===409&&code(mixed[i])==='EVIDENCE_REQUIRED'),mixed.map((x)=>[x.status,code(x)]));
     t('audit rows for SEC02-CONC equal its accepted changes',Number((await pool.query(`SELECT count(*) FROM howdi_staff_audit WHERE action='ORDER_STATUS_CHANGED' AND metadata->>'order_number'='SEC02-CONC'`)).rows[0].count)===1+mixed.filter((x)=>x.status===200&&x.json.changed===true).length);
 
     // ===== 6. returns: QC allowlist, no refund_status write, atomic audit, idempotent

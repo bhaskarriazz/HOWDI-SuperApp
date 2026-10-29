@@ -89,15 +89,42 @@ function planTransition(current, target) {
 }
 
 // Order status derived from all item states of the order (same rule the delivery helper applies).
+// SHOP-FULFILL-SEC-01-R1: RETURNED items are removed before the rest of the rule runs.
+//   * every item RETURNED                      → RETURNED (order-level terminal; see server cancellation/eligibility checks)
+//   * delivered items, some RETURNED           → DELIVERED (the delivered part of the order is complete; the returned
+//                                                 items are visible at item level, and return eligibility is unchanged)
+//   * otherwise the R3 rule applies to the non-returned items, so the result matches R3 whenever no item is RETURNED.
 function orderStatusFromItemStates(states) {
-  const s = (states || []).map((x) => norm(x || "NEW"));
-  if (s.length && s.every((x) => x === "DELIVERED")) return "DELIVERED";
-  if (s.length && s.every((x) => x === "CANCELLED")) return "CANCELLED";
+  const all = (states || []).map((x) => norm(x || "NEW"));
+  if (!all.length) return "PROCESSING";
+  const s = all.filter((x) => x !== "RETURNED");
+  if (!s.length) return "RETURNED";
+  if (s.every((x) => x === "DELIVERED")) return "DELIVERED";
+  if (s.every((x) => x === "CANCELLED")) return "CANCELLED";
   if (s.some((x) => x === "OUT_FOR_DELIVERY")) return "OUT_FOR_DELIVERY";
   if (s.some((x) => ["SHIPPED", "DELIVERED"].includes(x))) return "SHIPPED";
   if (s.some((x) => x === "PACKED")) return "PACKED";
   if (s.some((x) => x === "ACCEPTED")) return "CONFIRMED";
   return "PROCESSING";
+}
+
+// SHOP-FULFILL-SEC-01-R1: decision for an ORDINARY provider (Shiprocket webhook / poll) status against the current shipment.
+// The provider is the source of truth for forward movement, so this never rejects a legitimate step. It refuses only what
+// would silently overwrite an accepted fact:
+//   * the shipment is already terminal (DELIVERED, CANCELLED, RETURNED) and the provider now says something different → review
+//   * the provider says an EARLIER forward state than the shipment already holds (stale event)              → review
+// Everything else applies exactly as before (no intermediates are written on the ordinary path, so the R3 ordinary-sync
+// differential proof remains valid). Unknown current states are applied as before (no basis to judge a regression).
+function classifyProviderTransition(current, target) {
+  const cur = norm(current);
+  const tgt = norm(target);
+  if (!DELIVERY_TARGETS.has(tgt)) return { action: "reject", code: "UNMAPPED_DELIVERY_TARGET" };
+  if (cur === tgt) return { action: "noop" };
+  if (!isKnownShipmentState(cur)) return { action: "apply", intermediates: [] };
+  if (TERMINAL_STATES.includes(cur)) return { action: "review", code: "TERMINAL_STATE_CONFLICT" };
+  if (BRANCH_STATES.includes(tgt)) return { action: "apply", intermediates: [] };
+  if (rankOf(tgt) < rankOf(cur)) return { action: "review", code: "STALE_PROVIDER_STATUS" };
+  return { action: "apply", intermediates: [] };
 }
 
 module.exports = {
@@ -111,4 +138,5 @@ module.exports = {
   isKnownShipmentState,
   planTransition,
   orderStatusFromItemStates,
+  classifyProviderTransition,
 };

@@ -39,6 +39,14 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
         const it=(await pool.query(`INSERT INTO order_items(order_id,product_name,quantity,unit_price,line_total,fulfillment_status) VALUES($1,'Synthetic item',1,10,10,$2) RETURNING id`,[o.id,st==='ACCEPTED'?'ACCEPTED':st])).rows[0];
         const sh=(await pool.query(`INSERT INTO order_shipments(order_id,dispatch_owner_type,status,delivery_method) VALUES($1,'HOWDI',$2,'howdi_delivery') RETURNING *`,[o.id,st])).rows[0];
         await pool.query(`INSERT INTO order_shipment_items(shipment_id,order_item_id) VALUES($1,$2)`,[sh.id,it.id]);
+        // SHOP-FULFILL-SEC-01-R1 fixture: SHIPPED/DELIVERED need provider evidence (a processed provider record for the AWB plus a
+        // linked provider shipment_events row). Evidence-negative cases live in the R1 suite.
+        const awb=`R2AWB-${seq}-${ships.length}`;
+        await pool.query(`UPDATE order_shipments SET awb_code=$1 WHERE id=$2`,[awb,sh.id]);
+        for(const ps of ["SHIPPED","DELIVERED"]){
+          await pool.query(`INSERT INTO shiprocket_webhook_events(event_key,awb_code,raw_status,mapped_status,payload,processed,processing_note) VALUES($1,$2,'R2 fixture',$3,'{}'::jsonb,TRUE,'R2 fixture provider evidence')`,[`R2-FIX-${awb}-${ps}`,awb,ps]);
+          await pool.query(`INSERT INTO shipment_events(shipment_id,status,note,actor_type) VALUES($1,$2,'R2 fixture provider evidence','shiprocket_webhook')`,[sh.id,ps]);
+        }
         ships.push({id:sh.id,item:it.id,initial:st});
       }
       return {order:o,ships};
@@ -68,7 +76,7 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
     let a=await audits(w.order);t('exactly one APPLIED row (no REQUESTED row)',a.length===1&&a[0].action==='ORDER_STATUS_OVERRIDE_APPLIED',a.map((x)=>x.action));
     t('APPLIED row: session actor, shipment before/after, item before/after, order before/after',a[0]&&Number(a[0].actor_staff_id)===Fid&&a[0].session_id===F.id&&a[0].metadata.changed_shipments.length===1&&a[0].metadata.changed_shipments[0].from==='PACKED'&&a[0].metadata.changed_shipments[0].to==='SHIPPED'&&a[0].metadata.changed_shipments[0].items[0].from==='PACKED'&&a[0].metadata.changed_shipments[0].items[0].to==='SHIPPED'&&a[0].metadata.order_before.status==='CONFIRMED'&&a[0].metadata.order_after.status==='SHIPPED',a[0]&&a[0].metadata);
     t('order derived status SHIPPED, payment untouched',(await orderSt(w.order.id)).status==='SHIPPED'&&(await orderSt(w.order.id)).payment_status==='PENDING');
-    t('shipment_events row written in the same transaction',Number((await pool.query(`SELECT count(*) FROM shipment_events WHERE shipment_id=$1 AND status='SHIPPED'`,[w.ships[0].id])).rows[0].count)===1);
+    t('shipment_events row written in the same transaction',Number((await pool.query(`SELECT count(*) FROM shipment_events WHERE shipment_id=$1 AND COALESCE(note,'') NOT LIKE 'R2 fixture provider%' AND status='SHIPPED'`,[w.ships[0].id])).rows[0].count)===1);
 
     // ===== 2. single shipment failure (shipment event fails): zero committed mutations, FAILED evidence only
     w=await build('SINGLE-FAIL',['PACKED']);let before=await snap();
@@ -76,7 +84,7 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
     r=await put(w.order,'SHIPPED');t('single-shipment event failure → 500',r.status===500,[r.status,r.text.slice(0,140)]);
     await dropFail('r2_fail_event','shipment_events');
     t('single-shipment failure: shipment and order unchanged',(await shipStatus([w.ships[0].id]))[0].status==='PACKED'&&(await orderSt(w.order.id)).status==='CONFIRMED');
-    t('single-shipment failure: no shipment_events row, no item change',(await itemStatus([w.ships[0].item]))[0].fs==='PACKED'&&Number((await pool.query(`SELECT count(*) FROM shipment_events WHERE shipment_id=$1`,[w.ships[0].id])).rows[0].count)===0);
+    t('single-shipment failure: no shipment_events row, no item change',(await itemStatus([w.ships[0].item]))[0].fs==='PACKED'&&Number((await pool.query(`SELECT count(*) FROM shipment_events WHERE shipment_id=$1 AND COALESCE(note,'') NOT LIKE 'R2 fixture provider%'`,[w.ships[0].id])).rows[0].count)===0);
     a=await audits(w.order);t('single-shipment failure: only an ORDER_STATUS_OVERRIDE_FAILED record',a.length===1&&a[0].action==='ORDER_STATUS_OVERRIDE_FAILED',a.map((x)=>x.action));
 
     // ===== 3. forced OUTCOME-audit failure: APPLIED insert fails → zero committed mutations
@@ -95,7 +103,7 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
     r=await put(w.order,'SHIPPED');t('two shipments, second event fails → 500',r.status===500,[r.status,r.text.slice(0,140)]);
     await dropFail('r2_fail_second','shipment_events');
     t('two shipments, second fails: NO shipment changed (first rolled back)',(await shipStatus(w.ships.map((x)=>x.id))).map((x)=>x.status).join()==='ACCEPTED,ACCEPTED');
-    t('two shipments, second fails: no item, order or event committed',(await itemStatus(w.ships.map((x)=>x.item))).map((x)=>x.fs).join()==='ACCEPTED,ACCEPTED'&&(await orderSt(w.order.id)).status==='CONFIRMED'&&Number((await pool.query(`SELECT count(*) FROM shipment_events WHERE shipment_id=ANY($1::uuid[])`,[w.ships.map((x)=>x.id)])).rows[0].count)===0);
+    t('two shipments, second fails: no item, order or event committed',(await itemStatus(w.ships.map((x)=>x.item))).map((x)=>x.fs).join()==='ACCEPTED,ACCEPTED'&&(await orderSt(w.order.id)).status==='CONFIRMED'&&Number((await pool.query(`SELECT count(*) FROM shipment_events WHERE shipment_id=ANY($1::uuid[]) AND COALESCE(note,'') NOT LIKE 'R2 fixture provider%'`,[w.ships.map((x)=>x.id)])).rows[0].count)===0);
     t('two shipments, second fails: database content identical',(await snap())===before||JSON.parse(await snap()).o===JSON.parse(before).o&&JSON.parse(await snap()).s===JSON.parse(before).s);
 
     // ===== 5. mixed initial states: ACCEPTED, PACKED, SHIPPED, plus a DELIVERED-free set; target SHIPPED

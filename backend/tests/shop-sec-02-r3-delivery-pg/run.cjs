@@ -41,6 +41,15 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
         const it=(await pool.query(`INSERT INTO order_items(order_id,product_name,quantity,unit_price,line_total,fulfillment_status) VALUES($1,'Synthetic item',1,10,10,$2) RETURNING id`,[o.id,st])).rows[0];
         const sh=(await pool.query(`INSERT INTO order_shipments(order_id,dispatch_owner_type,status,delivery_method) VALUES($1,'HOWDI',$2,'howdi_delivery') RETURNING *`,[o.id,st])).rows[0];
         await pool.query(`INSERT INTO order_shipment_items(shipment_id,order_item_id) VALUES($1,$2)`,[sh.id,it.id]);
+        // SHOP-FULFILL-SEC-01-R1 fixture: SHIPPED/DELIVERED now need provider evidence (a processed provider record for the
+        // AWB plus a linked provider shipment_events row). Fixtures supply that evidence so these R3 tests keep exercising
+        // the planner, atomicity and audit. Evidence-negative cases are covered by the R1 suite.
+        const awb=`R3AWB-${seq}-${ships.length}`;
+        await pool.query(`UPDATE order_shipments SET awb_code=$1 WHERE id=$2`,[awb,sh.id]);
+        for(const ps of ['SHIPPED','DELIVERED']){
+          await pool.query(`INSERT INTO shiprocket_webhook_events(event_key,awb_code,raw_status,mapped_status,payload,processed,processing_note) VALUES($1,$2,'R3 fixture',$3,'{}'::jsonb,TRUE,'R3 fixture provider evidence')`,[`R3-FIX-${awb}-${ps}`,awb,ps]);
+          await pool.query(`INSERT INTO shipment_events(shipment_id,status,note,actor_type) VALUES($1,$2,'R3 fixture provider evidence','shiprocket_webhook')`,[sh.id,ps]);
+        }
         ships.push({id:sh.id,item:it.id,initial:st});
       }
       return {order:o,ships};
@@ -58,7 +67,8 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
     const shipStatus=async(ids)=>(await pool.query(`SELECT id,status FROM order_shipments WHERE id=ANY($1::uuid[]) ORDER BY id`,[ids])).rows;
     const itemStatus=async(ids)=>(await pool.query(`SELECT id,UPPER(fulfillment_status) fs FROM order_items WHERE id=ANY($1::uuid[]) ORDER BY id`,[ids])).rows;
     const orderSt=async(id)=>(await pool.query(`SELECT status,payment_status FROM orders WHERE id=$1`,[id])).rows[0];
-    const events=async(shipId)=>(await pool.query(`SELECT status FROM shipment_events WHERE shipment_id=$1 ORDER BY created_at,id`,[shipId])).rows.map((x)=>x.status);
+    // Fixture provider-evidence rows (note 'R3 fixture provider evidence') are not transitions and are excluded here.
+    const events=async(shipId)=>(await pool.query(`SELECT status FROM shipment_events WHERE shipment_id=$1 AND COALESCE(note,'') NOT LIKE 'R3 fixture provider%' ORDER BY created_at,id`,[shipId])).rows.map((x)=>x.status);
     const put=(o,status,tok=F.tok)=>api('PUT',`/api/admin/orders/${o.id}/status`,{tok,body:{status}});
     const failOn=async(name,table,sqlWhen)=>{await pool.query(`CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger AS $$ BEGIN IF ${sqlWhen} THEN RAISE EXCEPTION '${name} forced'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);await pool.query(`CREATE TRIGGER ${name}_trg BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION ${name}()`);};
     const dropFail=async(name,table)=>{await pool.query(`DROP TRIGGER IF EXISTS ${name}_trg ON ${table}`);};

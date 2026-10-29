@@ -9528,6 +9528,17 @@
     // body.actor is replaced by the server-derived value, so the ~90 existing `clean(body.actor)||'HOWDI Admin'` sites record the real
     // session. LIMITATION: admin identity today is ONE shared env account, so the actor identifies that account + the session, not a person.
     const ADM_CLIENT_ACTOR_KEYS = ["actor", "actorId", "actor_id", "actorName", "actor_name", "adminId", "admin_id", "adminName", "admin_name", "adminUser", "admin_user", "adminUsername", "admin_username", "performedBy", "performed_by", "actedBy", "acted_by"];
+    // SHOP-SEC-02: session-derived audit actor and same-transaction staff audit insert for the Admin order/return status handlers.
+    const refundStatePolicy=require("./refund-state-policy.cjs");
+    function adminAuditActorSEC02(req){
+      const s=(req&&req.adminSession)||null;
+      return {staffId:s&&s.staff_id!=null?Number(s.staff_id):null,label:admServerActor(s),sessionId:(s&&s.id)||null};
+    }
+    // `db` is the transaction client for atomic writes (or `pool` for the post-commit outcome row). Throws on failure so the caller rolls back.
+    async function insertStaffAuditSEC02(db,req,actor,action,metadata){
+      await db.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)`,
+        [actor.staffId,String(actor.label||"admin").slice(0,80),actor.sessionId,String(action).slice(0,60),String(getRequestIp(req)||"").slice(0,100),JSON.stringify(metadata||{})]);
+    }
     function admServerActor(session) {
       if (session && session.auth_method === "staff" && session.staff_code) return adminStaffLib.staffActor(session);
       const u = String((session && session.username) || "admin").replace(/[^\w.@-]/g, "").slice(0, 60) || "admin";
@@ -10329,9 +10340,9 @@
     }
 
     async function updateAdminPaymentTransactionStatus(transactionId,nextStatus,actor='ADMIN'){
-      const allowed=new Set(['PENDING','INITIATED','PROCESSING','PAID','FAILED','REFUND_PENDING','REFUNDED']);
+      // SHOP-SEC-02 (R3): REFUND_PENDING/REFUNDED removed — a refund is recorded only through payment_refunds (createPaymentRefund / transitionPaymentRefund).
       const status=String(nextStatus||'').toUpperCase();
-      if(!allowed.has(status))throw new Error("Unsupported payment status");
+      if(!refundStatePolicy.paymentStatusAllowedViaAdmin(status))throw new Error(refundStatePolicy.isRefundState(status)?"Refund states are set only by the refund workflow":"Unsupported payment status");
 
       const client=await pool.connect();
       try{
@@ -24947,7 +24958,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const payment=await updateAdminPaymentTransactionStatus(
                   Number(adminPaymentStatusMatch[1]),
                   body.status,
-                  body.actor||'ADMIN'
+                  admServerActor(req.adminSession||null) // SHOP-SEC-02: actor from the verified session, never from the body
                 );
                 return sendJSON(res,200,{
                   status:"success",
@@ -32236,17 +32247,28 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     const adminReturnStatusMatch=pathname.match(/^\/api\/admin\/returns\/([0-9a-f-]+)\/status\/?$/i);
     if(req.method==="PUT" && adminReturnStatusMatch){
+      // SHOP-SEC-02: refund states (REFUND_PENDING/REFUNDED) and the body-controlled refund_status write are removed —
+      // order_returns.refund_status is derived from the refund ledger only. QC status is validated against an allowlist.
+      // Row lock + same-transaction audit; duplicates are idempotent no-ops. Actor from the admin session.
+      const client=await pool.connect();
       try{
         const b=await getBody(req);
-        const allowed=["REQUESTED","APPROVED","REJECTED","PICKUP_SCHEDULED","IN_TRANSIT","RECEIVED","QC_PASSED","QC_FAILED","REFUND_PENDING","REFUNDED","CLOSED"];
+        const actor=adminAuditActorSEC02(req);
+        await client.query("BEGIN");
+        const ret=(await client.query(`SELECT id,order_id,status,qc_status,refund_status FROM order_returns WHERE id=$1 FOR UPDATE`,[adminReturnStatusMatch[1]])).rows[0];
+        if(!ret){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Return not found"});}
+        const decision=refundStatePolicy.returnStatusDecision({current:ret.status,currentQc:ret.qc_status,requested:clean(b.status),qcStatus:clean(b.qcStatus),refundStatus:b.refundStatus??b.refund_status});
+        if(!decision.ok){await client.query("ROLLBACK");return sendJSON(res,decision.status,{status:"error",code:decision.code,message:decision.message});}
         const status=clean(b.status).toUpperCase();
-        if(!allowed.includes(status))return sendJSON(res,400,{status:"error",message:"Invalid return status"});
-        const q=await pool.query(`UPDATE order_returns SET status=$1,qc_status=COALESCE(NULLIF($2,''),qc_status),
-          refund_status=COALESCE(NULLIF($3,''),refund_status),updated_at=NOW() WHERE id=$4 RETURNING *`,
-          [status,clean(b.qcStatus),clean(b.refundStatus),adminReturnStatusMatch[1]]);
-        if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Return not found"});
-        return sendJSON(res,200,{status:"success",return:q.rows[0]});
-      }catch(error){return sendJSON(res,400,{status:"error",message:error.message||"Unable to update return"});}
+        if(decision.noop){await client.query("ROLLBACK");return sendJSON(res,200,{status:"success",changed:false,idempotent:true,return:ret});}
+        const q=await client.query(`UPDATE order_returns SET status=$1,qc_status=COALESCE($2::varchar,qc_status),updated_at=NOW()
+          WHERE id=$3 AND UPPER(COALESCE(status,''))=$4 RETURNING *`,[status,decision.qc,ret.id,String(ret.status||"").toUpperCase()]);
+        if(!q.rows[0]){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:"RETURN_STATUS_CONFLICT",message:"Return status changed concurrently; reload and retry"});}
+        await insertStaffAuditSEC02(client,req,actor,"RETURN_STATUS_CHANGED",{return_id:ret.id,order_id:ret.order_id,from:ret.status,to:status,qc_from:ret.qc_status,qc_to:decision.qc||ret.qc_status,path:String(pathname).slice(0,200),method:req.method});
+        await client.query("COMMIT");
+        return sendJSON(res,200,{status:"success",changed:true,return:q.rows[0]});
+      }catch(error){try{await client.query("ROLLBACK");}catch{}return sendJSON(res,500,{status:"error",message:"Unable to update return",detail:error.message||null});}
+      finally{client.release();}
     }
 
     if(req.method==="GET" && pathname==="/api/admin/shipments"){
@@ -32349,17 +32371,26 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     const adminOrderStatusMatch=pathname.match(/^\/api\/admin\/orders\/([^/]+)\/status\/?$/);
     if((req.method==="PUT"||req.method==="PATCH")&&adminOrderStatusMatch){
+      // SHOP-SEC-02 (P0 financial integrity): this endpoint changes the order LABEL only. It can no longer assert a refund,
+      // cannot cancel/return a financially settled order (that is the refund workflow's job), locks the order row, refuses
+      // duplicate/concurrent writes as idempotent no-ops, and records every accepted change in howdi_staff_audit in the SAME
+      // transaction as the mutation (audit failure rolls the mutation back). Actor identity comes from the admin session only.
+      const client=await pool.connect();
       try{
         const orderId=decodeURIComponent(adminOrderStatusMatch[1]);
         const body=await getBody(req);
         const requested=clean(body.status).toUpperCase();
-        const allowed=["PLACED","CONFIRMED","PROCESSING","PACKED","SHIPPED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED","RETURNED","REFUNDED"];
-        if(!allowed.includes(requested))return sendJSON(res,400,{status:"error",message:"Invalid order status"});
+        const actor=adminAuditActorSEC02(req);
+        await client.query("BEGIN");
+        const order=(await client.query(`SELECT id,order_number,status,payment_status FROM orders WHERE id=$1 FOR UPDATE`,[orderId])).rows[0];
+        if(!order){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Order not found"});}
+        const decision=refundStatePolicy.orderStatusDecision({current:order.status,paymentStatus:order.payment_status,requested});
+        if(!decision.ok){await client.query("ROLLBACK");return sendJSON(res,decision.status,{status:"error",code:decision.code,message:decision.message});}
+        if(decision.noop){await client.query("ROLLBACK");return sendJSON(res,200,{status:"success",changed:false,idempotent:true,message:`Order already ${requested.toLowerCase().replace(/_/g," ")}`,order});}
+        const fromStatus=String(order.status||"").toUpperCase();
+        const auditMeta={order_id:order.id,order_number:order.order_number,from:fromStatus,to:requested,payment_status:order.payment_status,path:String(pathname).slice(0,200),method:req.method};
 
-        const order=(await pool.query(`SELECT id,order_number FROM orders WHERE id=$1`,[orderId])).rows[0];
-        if(!order)return sendJSON(res,404,{status:"error",message:"Order not found"});
-
-        const howdiShipments=(await pool.query(`
+        const howdiShipments=(await client.query(`
           SELECT id FROM order_shipments
           WHERE order_id=$1 AND delivery_method='howdi_delivery'
         `,[orderId])).rows;
@@ -32367,13 +32398,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         // Admin override is authoritative for HOWDI Delivery and must synchronize every portal.
         if(howdiShipments.length && ["CONFIRMED","PACKED","SHIPPED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED","RETURNED"].includes(requested)){
           const canonical=requested==="CONFIRMED"?"ACCEPTED":requested;
-          for(const row of howdiShipments){
-            await syncHowdiDeliveryStatus(row.id,canonical,{
-              actorType:"admin",
-              note:`HOWDI Admin override: ${canonical.toLowerCase().replace(/_/g," ")}`,
-              force:true
-            });
-          }
+          // syncHowdiDeliveryStatus manages its own transactions, so the audit row (intent + authorisation) is committed FIRST:
+          // no shipment/order mutation can happen without an audit row. The outcome is recorded in a second row.
+          await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_OVERRIDE_REQUESTED",{...auditMeta,shipments:howdiShipments.length,canonical});
+          await client.query("COMMIT");
+          let synced=0,failure=null;
+          try{
+            for(const row of howdiShipments){
+              await syncHowdiDeliveryStatus(row.id,canonical,{actorType:"admin",note:`HOWDI Admin override: ${canonical.toLowerCase().replace(/_/g," ")}`,force:true});
+              synced++;
+            }
+          }catch(error){failure=error;}
+          await insertStaffAuditSEC02(pool,req,actor,failure?"ORDER_STATUS_OVERRIDE_FAILED":"ORDER_STATUS_OVERRIDE_APPLIED",{...auditMeta,synced,error:failure?String(failure.message||failure).slice(0,200):undefined}).catch(()=>{});
+          if(failure)throw failure;
           const refreshed=(await pool.query(`SELECT * FROM orders WHERE id=$1`,[orderId])).rows[0];
           return sendJSON(res,200,{
             status:"success",
@@ -32383,19 +32420,23 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           });
         }
 
-        // Compatibility path for non-HOWDI Delivery/general commerce states.
-        const q=await pool.query(
+        // General commerce states: mutation + audit in one transaction.
+        const q=await client.query(
           `UPDATE orders SET status=$1::varchar,updated_at=NOW(),
                   delivered_at=CASE WHEN $1::varchar='DELIVERED' THEN NOW() ELSE delivered_at END,
                   cancelled_at=CASE WHEN $1::varchar='CANCELLED' THEN NOW() ELSE cancelled_at END
-           WHERE id=$2 RETURNING *`,
-          [requested,orderId]
+           WHERE id=$2 AND UPPER(COALESCE(status,''))=$3 RETURNING *`,
+          [requested,orderId,fromStatus]
         );
-        return sendJSON(res,200,{status:"success",message:`Order updated to ${requested.toLowerCase().replace(/_/g," ")}`,order:q.rows[0]});
+        if(!q.rows[0]){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:"ORDER_STATUS_CONFLICT",message:"Order status changed concurrently; reload and retry"});}
+        await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_CHANGED",auditMeta);
+        await client.query("COMMIT");
+        return sendJSON(res,200,{status:"success",changed:true,message:`Order updated to ${requested.toLowerCase().replace(/_/g," ")}`,order:q.rows[0]});
       }catch(error){
+        try{await client.query("ROLLBACK");}catch{}
         console.error("❌ Admin order status error:",error);
         return sendJSON(res,500,{status:"error",message:"Unable to update order status",detail:error.message||null});
-      }
+      }finally{client.release();}
     }
 
     // Compatibility health endpoint for Vendor V13.

@@ -1,4 +1,5 @@
 "use strict";
+const refundStatePolicy = require("./refund-state-policy.cjs"); // SHOP-SEC-02
 // ADM-SEC-002 Batch 1 — individual HOWDI staff identity for Admin.
 //   * one non-reusable staff record per person (BIGSERIAL id + unique STF- code + unique email that is never released, rows are never deleted)
 //   * individual password (scrypt) + MANDATORY TOTP MFA: a session exists only after the second factor is verified
@@ -620,9 +621,9 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     for (const k of ["organization_id", "tenant_id", "org_id", "organisation_id"]) { const v = q.get(k); if (v != null && v !== "") found.push(v); }
     const walk = (o, depth) => { if (depth > 6 || o === null || typeof o !== "object") return; if (Array.isArray(o)) { for (const x of o.slice(0, 500)) walk(x, depth + 1); return; }
       for (const [k, v] of Object.entries(o)) { if (ORG_KEYS.has(String(k).toLowerCase())) { if (v !== null && v !== undefined && v !== "") found.push(typeof v === "object" ? "x" : v); } else walk(v, depth + 1); } };
-    const hasBody = !["GET", "HEAD", "OPTIONS"].includes(method);
+    const hasBody = !["GET", "HEAD", "OPTIONS"].includes(method); let parsedBody = null;
     if (hasBody && c.kind === "action" && !/multipart/i.test(String(req.headers["content-type"] || "")) && session && session.auth_method === "staff") {
-      try { walk(await getBody(req), 0); } catch { return deny(400, "BAD_BODY"); }
+      try { parsedBody = await getBody(req); walk(parsedBody, 0); } catch { return deny(400, "BAD_BODY"); }
     }
     const orgs = [];
     for (const v of found) { const n = Number(v); if (typeof v === "object" || !Number.isSafeInteger(n) || n <= 0) return deny(400, "BAD_SCOPE"); if (!orgs.includes(n)) orgs.push(n); }
@@ -639,6 +640,10 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       for (const a of c.anyOf || [action]) { const x = await authz.can(session, a, { organizationId: org }); if (x.allowed) { d = x; break; } if (!d) d = x; }
       if (!d.allowed) return deny(d.reason === "ORG_VALIDATION_UNAVAILABLE" ? 503 : 403, d.reason === "ORG_VALIDATION_UNAVAILABLE" ? "ORG_VALIDATION_UNAVAILABLE" : "FORBIDDEN", { action, reason: d.reason, organization_id: org });
     }
+    // SHOP-SEC-02 (Option 3): on the admin order family a body that names a refund state is a money operation in disguise and is
+    // refused like every other money write, whatever the caller holds — unconditional, like the MONEY_DISABLED rule above.
+    // Evaluated after the Step A / R1 checks so their denial codes are unchanged for callers they already refuse.
+    if (c.platformOnly && refundStatePolicy.bodyNamesRefundState(parsedBody)) return deny(403, "MONEY_DISABLED", { action, reason: "REFUND_STATE_VIA_STATUS_ROUTE" });
     return true;
   }
 

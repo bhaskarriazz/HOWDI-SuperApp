@@ -60,9 +60,13 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
 
     // ---- staff founder session (individual identity) and a shared transition session, as in the SR-01 closeout suite
     const sh = (await api('POST', '/api/admin/login', { body: { username: AU, password: AP } })).json.token;
-    const fr = await api('POST', '/api/admin/staff', { admin: sh, body: { email: 'sr02.founder@example.test', display_name: 'SR02 Founder', role: 'founder' } });
-    t('founder staff invited', fr.status === 201, fr.text.slice(0, 160));
-    const Fid = Number(fr.json.staff.id); await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`, [Fid]);
+    // S2.2 (ad569ec): the shared transition session can never assign the Founder role (only an active Founder with fresh MFA can).
+    // The founder fixture is therefore seeded directly (operator bootstrap) with the same non-money catalogue grants the removed template path issued.
+    const fr = await api('POST', '/api/admin/staff', { admin: sh, body: { email: 'sr02.founder@example.test', display_name: 'SR02 Founder', role: 'founder', grants: [{ action: 'staff.read', organization_id: null }] } });
+    t('shared session cannot assign the Founder role (S2.2)', fr.status === 403 && code(fr) === 'FOUNDER_AUTHORITY_REQUIRED', fr.text.slice(0, 160));
+    const Fid = Number((await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status) VALUES('STF-0502F001','sr02.founder@example.test','SR02 Founder','founder','active') RETURNING id`)).rows[0].id);
+    for (const a of require('../../admin-authz.cjs').NONMONEY) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE) ON CONFLICT DO NOTHING`, [Fid, a]);
+    t('founder staff seeded (operator bootstrap)', Fid > 0, Fid);
     const F = 'howdi-admin-' + crypto.randomBytes(32).toString('hex');
     await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,staff_id,auth_method,mfa_verified_at) VALUES('sr02-founder',$1,NOW()+INTERVAL '2 hours',$2,'staff',NOW())`, [sha(F), Fid]);
 

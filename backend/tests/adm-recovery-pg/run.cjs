@@ -30,7 +30,11 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   // Operator bootstrap: the founder's non-money grants come from the same catalogue the invitation path uses (money stays off), recorded as shared-bootstrap grants.
   { const fid=(await pool.query(`SELECT id FROM howdi_staff WHERE staff_code='STF-F0001'`)).rows[0].id; for (const a of require('../../admin-authz.cjs').NONMONEY) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE) ON CONFLICT DO NOTHING`,[fid,a]); }
   t('shared login refused by default (no shared bootstrap)',(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.code==='SHARED_LOGIN_DISABLED');
-  const onboard=async(by,email,role,org)=>{let r=await api('POST','/api/admin/staff',{tok:by,body:{email,display_name:role+(org||''),role,organization_id:org}});if(r.status!==201)return {fail:r};
+  // S2.2 (ad569ec): role templates are reference data only; every permission is conferred explicitly on invite (at most 40, each with an explicit scope),
+  // and a second Founder needs an inviting Founder with fresh MFA and global staff.invite + staff.grant. The fixture requests the role's reference set.
+  const {TEMPLATES,CATALOG}=require('../../admin-authz.cjs');
+  const roleGrants=(role,org)=>TEMPLATES[role].actions.filter((a)=>!CATALOG[a].money&&!(org!=null&&CATALOG[a].global_only)).slice(0,40).map((action)=>({action,organization_id:TEMPLATES[role].global?null:org}));
+  const onboard=async(by,email,role,org)=>{let r=await api('POST','/api/admin/staff',{tok:by,body:{email,display_name:role+(org||''),role,organization_id:org,grants:roleGrants(role,org==null?null:org)}});if(r.status!==201)return {fail:r};
     const id=r.json.staff.id,codeS=r.json.staff.staff_code;r=await api('POST','/api/admin/staff/activate',{body:{token:r.json.activation_token,password:PW2}});
     const o={id:Number(id),code:codeS,email};return o;};
   const signIn=async(o)=>{let r=await api('POST','/api/admin/staff/login',{body:{email:o.email,password:PW2}});const pt=r.json.pending_token;

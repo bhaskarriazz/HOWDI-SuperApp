@@ -385,6 +385,15 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       const g = (await pool.query(`SELECT action,organization_id FROM howdi_staff_grants WHERE staff_id=$1 AND revoked_at IS NULL ORDER BY action`, [session.staff_id])).rows;
       return sendJSON(res, 200, { status: "success", staff_code: session.staff_code, role_label: session.staff_role, note: "The role label grants nothing; only these grants do.", grants: g.map((x) => ({ action: x.action, scope: x.organization_id == null ? "global" : `org:${x.organization_id}` })), money_enabled: authz.moneyEnabled() });
     }
+    // ADM-UI-S22-01: read-only catalogue for the explicit-permission picker. Describes actions and the roles' REFERENCE sets only;
+    // it grants nothing. What a person may confer is still decided per request by the invite and grant routes (held in scope, not money).
+    if (m === "GET" && pathname === "/api/admin/authz/catalogue") {
+      if (session.auth_method !== "staff") return sendJSON(res, 401, { status: "error", code: "STAFF_SESSION_REQUIRED", message: "Staff session required." });
+      if (!(await need(req, res, session, "staff.read", null))) return;
+      const actions = Object.keys(CATALOG).sort().map((a) => ({ action: a, risk: CATALOG[a].risk || "standard", money: Boolean(CATALOG[a].money), global_only: Boolean(CATALOG[a].global_only), checker: Boolean(CATALOG[a].checker) }));
+      const roles = {}; for (const r of ROLES) roles[r] = { global: Boolean(TEMPLATES[r].global), reference_actions: TEMPLATES[r].actions.slice() };
+      return sendJSON(res, 200, { status: "success", actions, roles, money_enabled: authz.moneyEnabled(), max_grants_per_invite: 40, note: "Reference sets are documentation only; every permission must be selected explicitly and must be held by the person conferring it." });
+    }
     if (m === "POST" && pathname === "/api/admin/authz/check") { const b = await getBody(req); const d = await authz.can(session, clean(b.action, 80), { organizationId: num(b.organization_id) }); return sendJSON(res, 200, { status: "success", allowed: d.allowed, reason: d.reason }); }
     // ---- maker / checker primitives (non-money test action: ops.config.change; money actions are refused while money is disabled)
     if (pathname === "/api/admin/authz/approvals" && m === "POST") {

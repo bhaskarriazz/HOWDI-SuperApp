@@ -31,7 +31,8 @@ test('UI 2b: nothing is pre-ticked; the reference set is applied only when the p
   const uses = ui.split('setPicked(referenceSelection(').length - 1;
   assert.equal(uses, 1, 'the reference set is applied in exactly one place');
   const i = ui.indexOf('setPicked(referenceSelection(');
-  assert.match(ui.slice(Math.max(0, i - 200), i), /data-testid="st-tick-reference" onClick=\{\(\) => $/, 'and that place is the button the person presses');
+  const before = ui.slice(Math.max(0, i - 400), i);
+  assert.ok(before.includes('data-testid="st-tick-reference"') && /onClick=\{\(\) => $/.test(before), 'and that place is the button the person presses');
   assert.match(ui, /A role is a label and a reference set only; nothing is granted by it\./, 'the screen says so in plain words');
 });
 

@@ -78,7 +78,7 @@ export default function StaffRoles() {
       {catalogue && !catalogue.unavailable && orgMissing && <p className="dim">Enter the organisation id to see which permissions you can confer for it.</p>}
       {catalogue && !catalogue.unavailable && !orgMissing && !candidates.length && <p className="dim">You hold no permission that this role can receive in this scope, so you cannot invite for it.</p>}
       {candidates.length > 0 && <>
-        <div className="btnrow"><button type="button" className="btn" data-testid="st-tick-reference" onClick={() => setPicked(referenceSelection({ catalogue, candidates, role: f.role }))}>Tick the {referenceSelection({ catalogue, candidates, role: f.role }).length} {f.role} reference permissions you hold</button>
+        <div className="btnrow"><button type="button" className="btn" data-testid="st-tick-reference" style={{ whiteSpace: "normal" }} title={`The ${f.role} reference set, limited to the permissions you hold yourself`} onClick={() => setPicked(referenceSelection({ catalogue, candidates, role: f.role }))}>Tick the {referenceSelection({ catalogue, candidates, role: f.role }).length} reference permissions</button>
           <button type="button" className="btn" onClick={() => setPicked([])}>Clear</button></div>
         <ul className="audit plain mx" data-testid="st-picker" aria-label="Permissions to confer">{candidates.map((c) => <li key={c.action}><label><input type="checkbox" checked={picked.includes(c.action)} disabled={!picked.includes(c.action) && picked.length >= MAX_GRANTS} onChange={() => toggle(c.action)} /> {c.action} <span className="dim">· {c.organization_id == null ? "platform" : `org ${c.organization_id}`}</span></label></li>)}</ul>
       </>}

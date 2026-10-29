@@ -154,7 +154,8 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health',{tok:F.tok});t('vibe admin: founder allowed',r.status===200,[r.status,r.text.slice(0,100)]);
     r=await api('POST','/api/v1/vibes/admin/commerce-integrity/scan',{tok:REV7.tok,body:{}});t('vibe admin: reviewer cannot run scan',r.status===403,r.status);
     r=await api('POST','/api/v1/vibes/admin/commerce/cart-abandonment-scan',{tok:SUP7.tok,body:{}});t('vibe admin: support cannot run abandonment scan',r.status===403,r.status);
-    r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health',{tok:sh});t('vibe admin: shared session still works (transition)',r.status===200,r.status);
+    r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health',{tok:sh});// SHOP-SEC-01 P1: commerce-integrity health is platform-only global order-linked data; a shared session is refused (was a transitional allowance)
+    t('vibe admin: shared session refused on platform-only commerce-integrity health',r.status===403,r.status);
     // --- audit trail of denials
     const au=(await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED'`)).rows[0].n;t('route denials are audited',au>10,au);
     t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));

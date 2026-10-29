@@ -65,8 +65,13 @@ const RULES = [
   // SR-02 F3: payout-request status (could mark creator payouts PAID), settlement-dispute resolution, campaign budget ledger
   // entries and return-item refunds are financial operations too, so they are held by MONEY_DISABLED like the rest.
   R(/^\/api\/v1\/vibes\/admin\/(commerce\/(payout-batch|payout-request|settlement-adjustment|settlement-dispute|settlements|credit-note|commission-rule|issue-invoices|document-reconcile|payment-conversion\/reconcile|campaign\/[^/]+\/budget-entry)|campaign-refunds(\/|$)|returns\/(finance-exceptions|items\/[^/]+\/refund))/, { kind: "money" }),
-  R(/^\/api\/v1\/vibes\/admin\/commerce-integrity\/(dashboard|health)$/, { kind: "action", action: "vibes.admin.read", readAction: "vibes.admin.read" }),
-  R(/^\/api\/v1\/vibes\/admin\/(commerce\/(cart-abandonment-scan|reconcile-orders)|commerce-integrity\/(scan|cases(\/[^/]+)?))$/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read" }),
+  // SHOP-SEC-01 P1 (Vibes Admin commerce scope): the integrity cases, case counts, reconciliation and creator earnings are GLOBAL order-linked data
+  // (vibe_commerce_integrity_cases.order_id / creator / viewer, vibe_order_attribution, vibe_creator_earnings_ledger). No organisation ownership exists for them,
+  // so only a PLATFORM-scope grant may reach them; an organisation id in the query, header or body never elevates, and shared sessions are refused.
+  R(/^\/api\/v1\/vibes\/admin\/commerce-integrity\/(dashboard|health)$/, { kind: "action", action: "vibes.admin.read", readAction: "vibes.admin.read", platformOnly: true }),
+  R(/^\/api\/v1\/vibes\/admin\/commerce\/cart-abandonment-scan$/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read" }),
+  R(/^\/api\/v1\/vibes\/admin\/(commerce\/reconcile-orders|commerce-integrity\/(scan|cases(\/[^/]+)?))$/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read", platformOnly: true }),
+  R(/^\/api\/v1\/vibes\/admin\/commerce\/(creator-earnings|creator-leaderboard|payment-conversion\/dashboard)$/, { kind: "action", action: "vibes.admin.read", readAction: "vibes.admin.read", platformOnly: true }),
   // every other Vibe admin route: moderation / dashboards / diagnostics (read vs manage by method)
   R(/^\/api\/v1\/vibes\/admin(\/|$)/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read" }),
 ];

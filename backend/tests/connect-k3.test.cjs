@@ -3,7 +3,9 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+// Test-harness only: server.js route slices may call require(...) inline; give the sandbox a require bound to backend/server.js.
+const __vmRaw=require('node:vm');const __req=require('node:module').createRequire(require('node:path').join(__dirname,'../server.js'));
+const vm={runInNewContext:(c,ctx,...r)=>{if(ctx&&typeof ctx==='object')ctx.require=__req;return __vmRaw.runInNewContext(c,ctx,...r);},runInContext:(c,ctx,...r)=>__vmRaw.runInContext(c,ctx,...r),createContext:(o={},...r)=>{if(o&&typeof o==='object')o.require=__req;return __vmRaw.createContext(o,...r);}};
 const {Readable}=require('node:stream');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../server.js'),'utf8').replace(/\r\n/g,'\n');
 function between(a,b){const start=source.indexOf(a);assert.notEqual(start,-1,a);const end=source.indexOf(b,start+a.length);assert.notEqual(end,-1,b);return source.slice(start,end);}

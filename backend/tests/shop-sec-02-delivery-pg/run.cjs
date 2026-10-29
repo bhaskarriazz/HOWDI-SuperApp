@@ -44,8 +44,8 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
         const awb=`R2AWB-${seq}-${ships.length}`;
         await pool.query(`UPDATE order_shipments SET awb_code=$1 WHERE id=$2`,[awb,sh.id]);
         for(const ps of ["SHIPPED","DELIVERED"]){
-          await pool.query(`INSERT INTO shiprocket_webhook_events(event_key,awb_code,raw_status,mapped_status,payload,processed,processing_note) VALUES($1,$2,'R2 fixture',$3,'{}'::jsonb,TRUE,'R2 fixture provider evidence')`,[`R2-FIX-${awb}-${ps}`,awb,ps]);
-          await pool.query(`INSERT INTO shipment_events(shipment_id,status,note,actor_type) VALUES($1,$2,'R2 fixture provider evidence','shiprocket_webhook')`,[sh.id,ps]);
+          const fixRec=(await pool.query(`INSERT INTO shiprocket_webhook_events(event_key,awb_code,shipment_id,raw_status,mapped_status,payload,processed,processing_note) VALUES($1,$2,$3,'R2 fixture',$4,'{}'::jsonb,TRUE,'R2 fixture provider evidence') RETURNING id`,[`R2-FIX-${awb}-${ps}`,awb,String(sh.id),ps])).rows[0];
+          await pool.query(`INSERT INTO shipment_events(shipment_id,status,note,actor_type) VALUES($1,$2,'R2 fixture provider evidence [provider_record:${fixRec.id}]','shiprocket_webhook')`,[sh.id,ps]);
         }
         ships.push({id:sh.id,item:it.id,initial:st});
       }

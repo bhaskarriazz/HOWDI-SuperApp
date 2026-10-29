@@ -20,6 +20,11 @@ const PROVIDER_PROOF = Object.freeze({
   DELIVERED: Object.freeze(["DELIVERED"]),
 });
 
+// Marker written into the shipment event by the single provider-apply path. Evidence is valid only with this exact marker.
+function providerRecordMarker(recordId) {
+  return `[provider_record:${String(recordId)}]`;
+}
+
 function requiresEvidence(target) {
   return EVIDENCE_TARGETS.includes(String(target || "").toUpperCase());
 }
@@ -40,24 +45,37 @@ async function providerEvidenceFor(db, shipment, target) {
   if (!awb) {
     return { ok: false, status: 409, code: "EVIDENCE_REQUIRED", message: `${t} needs a provider AWB for this shipment; nothing was changed.` };
   }
+  // SHOP-FULFILL-SEC-01-R2 (Correction 3): the AWB must identify exactly one shipment. Duplicate ownership is ambiguous and
+  // is refused, because a provider record for that AWB could belong to another shipment.
+  const owners = (await db.query(`SELECT COUNT(*)::int AS n FROM order_shipments WHERE awb_code=$1`, [awb])).rows[0];
+  if (!owners || owners.n !== 1) {
+    return {
+      ok: false, status: 409, code: "EVIDENCE_AMBIGUOUS_OWNERSHIP",
+      message: `AWB ${awb} does not identify exactly one shipment; ${t} was refused and nothing was changed.`,
+    };
+  }
   const proof = PROVIDER_PROOF[t];
+  // The record must belong to THIS shipment (shipment_id is the resolved HOWDI shipment id, written at apply time), carry THIS
+  // AWB, be processed, and prove the target.
   const record = (await db.query(
     `SELECT id FROM shiprocket_webhook_events
-     WHERE awb_code=$1 AND processed=TRUE AND mapped_status = ANY($2::text[])
+     WHERE awb_code=$1 AND shipment_id=$2 AND processed=TRUE AND mapped_status = ANY($3::text[])
      ORDER BY id DESC LIMIT 1`,
-    [awb, proof]
+    [awb, String(shipment.id), proof]
   )).rows[0];
   if (!record) {
     return {
       ok: false, status: 409, code: "EVIDENCE_REQUIRED",
-      message: `No provider record proves ${t} for AWB ${awb}; nothing was changed.`,
+      message: `No provider record proves ${t} for AWB ${awb} on this shipment; nothing was changed.`,
     };
   }
+  // The shipment event must come from THAT record: the apply path writes "[provider_record:<id>]" into the event note.
   const linked = (await db.query(
     `SELECT id FROM shipment_events
-     WHERE shipment_id=$1 AND actor_type IN ('shiprocket_webhook','shiprocket') AND status = ANY($2::text[])
+     WHERE shipment_id=$1 AND actor_type IN ('shiprocket_webhook','shiprocket','shiprocket_poll')
+       AND status = ANY($2::text[]) AND strpos(COALESCE(note,''), $3) > 0
      LIMIT 1`,
-    [shipment.id, proof]
+    [shipment.id, proof, providerRecordMarker(record.id)]
   )).rows[0];
   if (!linked) {
     return {
@@ -68,4 +86,4 @@ async function providerEvidenceFor(db, shipment, target) {
   return { ok: true, evidence: { source: "shiprocket_provider_record", provider_record_id: String(record.id), awb } };
 }
 
-module.exports = { EVIDENCE_TARGETS, PROVIDER_PROOF, requiresEvidence, providerEvidenceFor };
+module.exports = { EVIDENCE_TARGETS, PROVIDER_PROOF, requiresEvidence, providerEvidenceFor, providerRecordMarker };

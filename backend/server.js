@@ -30927,23 +30927,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if(!normalized)
         return {ok:false,reason:"missing_tracking_status",shipmentId,payload:response};
 
-      await pool.query(`
-        UPDATE order_shipments
-        SET tracking_status=$1,
-            tracking_payload=$2::jsonb,
-            last_tracked_at=NOW(),
-            updated_at=NOW()
-        WHERE id=$3
-      `,[normalized,JSON.stringify(response||{}),shipmentId]);
-
-      await upsertShipmentException(shipmentId,normalized,{
-        source:"shiprocket_poll",
+      // SHOP-FULFILL-SEC-01-R2 (Correction 1): no direct write. The poll goes through the single transactional path.
+      const result=await applyHowdiTrackingPoll(shipmentId,{
+        tracking:response,rawStatus:normalized,
+        note:`Automatic Shiprocket reconciliation: ${normalized}`,
+        actorType:"shiprocket_poll",source:"shiprocket_poll",
         details:"Detected by HOWDI automatic tracking reconciliation"
-      });
-
-      const sync=await syncHowdiDeliveryStatus(shipmentId,normalized,{
-        actorType:"shiprocket_poll",
-        note:`Automatic Shiprocket reconciliation: ${normalized}`
       });
 
       return {
@@ -30951,7 +30940,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         shipmentId,
         awbCode:shipment.awb_code,
         rawStatus:normalized,
-        howdiStatus:sync?.status||canonicalHowdiDeliveryStatus(normalized)||shipment.status
+        decision:result.decision,
+        code:result.code||null,
+        howdiStatus:result.status||shipment.status
       };
     }
 
@@ -31066,35 +31057,70 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       return crypto.createHash("sha256").update(seed+JSON.stringify(payload||{})).digest("hex");
     }
 
-    async function findHowdiShipmentFromShiprocketEvent(fields){
-      if(fields.awb){
-        const byAwb=(await pool.query(`
-          SELECT id FROM order_shipments
-          WHERE awb_code=$1
-          ORDER BY updated_at DESC NULLS LAST LIMIT 1
-        `,[fields.awb])).rows[0];
-        if(byAwb)return byAwb;
+    // SHOP-FULFILL-SEC-01-R2 (Correction 2): every identifier the provider supplied must resolve to ONE HOWDI shipment.
+    // Outcomes: {ok:true,shipment} | {ok:false,code:"NOT_FOUND"} | {ok:false,code,owner}. A conflict or ambiguity is never
+    // resolved by priority (AWB first, order second): it fails closed. "owner" is the AWB-owning shipment, used only to record
+    // an internal exception; it is never returned to the provider.
+    async function resolveShiprocketIdentity(client,fields){
+      const db=client||pool;
+      const want={awb:!!fields.awb,sr:!!fields.shipmentId,order:!!fields.orderRef};
+      const awbRows=want.awb?(await db.query(`SELECT id,order_id,status,delivery_method FROM order_shipments WHERE awb_code=$1 ORDER BY id LIMIT 3`,[fields.awb])).rows:[];
+      const srRows=want.sr?(await db.query(`SELECT id,order_id,status,delivery_method FROM order_shipments WHERE shiprocket_shipment_id::text=$1 ORDER BY id LIMIT 3`,[fields.shipmentId])).rows:[];
+      const orderRows=want.order?(await db.query(`SELECT id FROM orders WHERE id::text=$1 OR order_number=$1 ORDER BY id LIMIT 3`,[fields.orderRef])).rows:[];
+      const owner=awbRows.length===1?awbRows[0]:null;
+      // Duplicate ownership is ambiguous: an AWB or provider shipment id that names more than one row is never applied.
+      if(awbRows.length>1)return {ok:false,code:"AMBIGUOUS_AWB_OWNERSHIP",owner:null};
+      if(srRows.length>1)return {ok:false,code:"AMBIGUOUS_PROVIDER_SHIPMENT",owner};
+      if(orderRows.length>1)return {ok:false,code:"AMBIGUOUS_ORDER_REFERENCE",owner};
+      const found={awb:awbRows.length===1,sr:srRows.length===1,order:orderRows.length===1};
+      if(!found.awb && !found.sr && !found.order)return {ok:false,code:"NOT_FOUND",owner:null};
+      // A supplied identifier that resolves to nothing, while another resolves, is a contradiction.
+      if(want.awb&&!found.awb)return {ok:false,code:"IDENTIFIER_CONFLICT",owner};
+      if(want.sr&&!found.sr)return {ok:false,code:"IDENTIFIER_CONFLICT",owner};
+      if(want.order&&!found.order)return {ok:false,code:"IDENTIFIER_CONFLICT",owner};
+      let primary=found.awb?awbRows[0]:null;
+      if(found.sr){
+        if(primary && String(primary.id)!==String(srRows[0].id))return {ok:false,code:"IDENTIFIER_CONFLICT",owner};
+        primary=primary||srRows[0];
       }
-      if(fields.shipmentId){
-        const bySrShipment=(await pool.query(`
-          SELECT id FROM order_shipments
-          WHERE shiprocket_shipment_id::text=$1
-          ORDER BY updated_at DESC NULLS LAST LIMIT 1
-        `,[fields.shipmentId])).rows[0];
-        if(bySrShipment)return bySrShipment;
+      if(!primary){
+        // Only the order reference resolved: it must name exactly one HOWDI shipment to be used at all.
+        const howdi=(await db.query(`SELECT id,order_id,status,delivery_method FROM order_shipments WHERE order_id=$1 AND LOWER(COALESCE(delivery_method,''))='howdi_delivery' ORDER BY id LIMIT 3`,[orderRows[0].id])).rows;
+        if(howdi.length===0)return {ok:false,code:"NOT_FOUND",owner:null};
+        if(howdi.length>1)return {ok:false,code:"AMBIGUOUS_ORDER_REFERENCE",owner:null};
+        primary=howdi[0];
       }
-      if(fields.orderRef){
-        const byOrder=(await pool.query(`
-          SELECT s.id
-          FROM order_shipments s
-          JOIN orders o ON o.id=s.order_id
-          WHERE (o.id::text=$1 OR o.order_number=$1)
-            AND s.delivery_method='howdi_delivery'
-          ORDER BY s.created_at DESC LIMIT 1
-        `,[fields.orderRef])).rows[0];
-        if(byOrder)return byOrder;
+      if(String(primary.delivery_method||"").toLowerCase()!=="howdi_delivery")return {ok:false,code:"NOT_FOUND",owner:null};
+      if(want.order && String(primary.order_id)!==String(orderRows[0].id))return {ok:false,code:"IDENTIFIER_CONFLICT",owner};
+      return {ok:true,shipment:primary,owner};
+    }
+
+    // Records an internal exception for a conflicting provider identifier. The exception is deduplicated while OPEN.
+    async function recordIdentityConflict(client,owner,raw,code){
+      const details=`Provider identifiers did not resolve to one HOWDI shipment (${code}). Held for review: no shipment, item or order state was changed.`;
+      const existing=(await client.query(`
+        SELECT id FROM shipment_exceptions
+        WHERE shipment_id=$1 AND exception_type='PROVIDER_IDENTIFIER_CONFLICT' AND status='OPEN'
+        ORDER BY opened_at DESC LIMIT 1
+      `,[owner.id])).rows[0];
+      if(existing){
+        await client.query(`UPDATE shipment_exceptions SET details=$1,updated_at=NOW() WHERE id=$2`,[details,existing.id]);
+        return;
       }
-      return null;
+      await client.query(`
+        INSERT INTO shipment_exceptions(shipment_id,order_id,exception_type,raw_status,severity,status,source,title,details)
+        VALUES($1,$2,'PROVIDER_IDENTIFIER_CONFLICT',$3,'high','OPEN','shiprocket_webhook','Provider identifiers conflict',$4)
+      `,[owner.id,String(owner.order_id),String(raw||"").slice(0,180),details]);
+    }
+
+    // Holds a stored provider event for review. Shipment, item and order state are not touched.
+    async function holdShiprocketEvent(client,eventId,mapped,code,{owner=null,raw=""}={}){
+      await client.query(`
+        UPDATE shiprocket_webhook_events
+        SET processed=FALSE,mapped_status=$1,processing_note=$2,processed_at=NOW()
+        WHERE id=$3
+      `,[mapped||null,`HELD FOR REVIEW: ${code}`,eventId]);
+      if(owner)await recordIdentityConflict(client,owner,raw,code);
     }
 
     // =====================================================
@@ -31893,36 +31919,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             activities?.[0]?.status||
             shipment.tracking_status||""
           );
-          // SHOP-FULFILL-SEC-01-R1: the provider response is stored as a provider record (the evidence source). The record,
-          // the state decision and the shipment update commit together; a stale status is held for review, not applied.
+          // SHOP-FULFILL-SEC-01-R2: the same single transactional path as the reconciler, webhook and customer/vendor GET.
           const pollStatus=current;
-          const client=await pool.connect();
-          try{
-            await client.query("BEGIN");
-            const rec=(await client.query(`
-              INSERT INTO shiprocket_webhook_events(event_key,awb_code,shipment_id,order_ref,raw_status,mapped_status,payload,processed,processing_note)
-              VALUES($1,$2,$3,NULL,$4,$5,$6::jsonb,FALSE,'Tracking poll')
-              RETURNING id
-            `,[`poll:${shipment.awb_code}:${shipment.id}:${Date.now()}:${pollStatus}`.slice(0,180),shipment.awb_code,String(shipment.id),pollStatus||null,canonicalHowdiDeliveryStatus(pollStatus)||null,JSON.stringify(tracking||{})])).rows[0];
-            await client.query(`UPDATE order_shipments SET logistics_error=NULL,logistics_error_at=NULL,last_admin_action_at=NOW(),updated_at=NOW() WHERE id=$1`,[shipment.id]);
-            const r=await applyShiprocketProviderStatus(client,{
-              shipmentId:shipment.id,rawStatus:pollStatus,payload:tracking||{},
-              note:"Shiprocket tracking synchronized by HOWDI Admin",actorType:"shiprocket"
-            });
-            if(r.decision==="review"){
-              await client.query(`UPDATE shiprocket_webhook_events SET processed=FALSE,processing_note=$2,processed_at=NOW() WHERE id=$1`,[rec.id,`HELD FOR REVIEW: ${r.code}`]);
-              await client.query("COMMIT");
-              return sendJSON(res,202,{status:"review_required",message:"Tracking held for review; the shipment and order were not changed",code:r.code});
-            }
-            await client.query(`UPDATE shiprocket_webhook_events SET processed=TRUE,mapped_status=$2,processing_note=$3,processed_at=NOW() WHERE id=$1`,
-              [rec.id,(r.sync&&r.sync.status)||canonicalHowdiDeliveryStatus(pollStatus)||null,"Synchronized from tracking poll"]);
-            await client.query("COMMIT");
-          }catch(txError){
-            try{await client.query("ROLLBACK");}catch{}
-            throw txError;
-          }finally{
-            client.release();
-          }
+          const result=await applyHowdiTrackingPoll(shipment.id,{
+            tracking:tracking||{},rawStatus:pollStatus,
+            note:"Shiprocket tracking synchronized by HOWDI Admin",
+            actorType:"shiprocket",source:"shiprocket_poll",
+            details:"Detected from HOWDI Admin tracking refresh",adminAction:true
+          });
+          if(result.decision==="ambiguous_awb_ownership")
+            return sendJSON(res,409,{status:"error",code:"AMBIGUOUS_AWB_OWNERSHIP",message:"This AWB does not identify exactly one shipment. Nothing was changed."});
+          if(result.decision==="review")
+            return sendJSON(res,202,{status:"review_required",message:"Tracking held for review; the shipment and order were not changed",code:result.code});
+          if(result.decision!=="apply")
+            return sendJSON(res,202,{status:"accepted",message:"Tracking stored; no HOWDI state change",decision:result.decision});
           const q=await pool.query(`SELECT * FROM order_shipments WHERE id=$1`,[shipment.id]);
           return sendJSON(res,200,{status:"success",message:"Tracking refreshed and synchronized",shipment:q.rows[0]});
         }catch(providerError){
@@ -31962,7 +31972,59 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       return ins.id;
     }
 
-    async function applyShiprocketProviderStatus(client,{shipmentId,rawStatus,payload,note,actorType}){
+    // SHOP-FULFILL-SEC-01-R2 (Correction 1): the ONLY way a provider tracking poll (reconciler, admin poll, customer and vendor
+    // tracking GET) can change HOWDI state. The provider response is stored as a provider record, then applied through
+    // applyShiprocketProviderStatus in ONE transaction: same shipment lock, classifier, aggregation, exception and event rules
+    // as the webhook. A stale or contradictory status is held for review. No poll writes shipment status directly.
+    async function applyHowdiTrackingPoll(shipmentId,{tracking=null,rawStatus="",note="",actorType="shiprocket_poll",source="shiprocket_poll",details="",adminAction=false}={}){
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        const shipment=(await client.query(`SELECT id,awb_code,order_id,status,delivery_method FROM order_shipments WHERE id=$1 FOR UPDATE`,[shipmentId])).rows[0];
+        if(!shipment){await client.query("ROLLBACK");return {decision:"shipment_not_found"};}
+        if(!shipment.awb_code){await client.query("ROLLBACK");return {decision:"missing_awb"};}
+        // A provider response is only attributable to this shipment when its AWB identifies exactly one shipment.
+        const owners=(await client.query(`SELECT COUNT(*)::int AS n FROM order_shipments WHERE awb_code=$1`,[shipment.awb_code])).rows[0];
+        if(!owners||owners.n!==1){await client.query("ROLLBACK");return {decision:"ambiguous_awb_ownership"};}
+        const status=String(rawStatus||"").trim();
+        const canonical=canonicalHowdiDeliveryStatus(status);
+        const rec=(await client.query(`
+          INSERT INTO shiprocket_webhook_events(event_key,awb_code,shipment_id,order_ref,raw_status,mapped_status,payload,processed,processing_note)
+          VALUES($1,$2,$3,NULL,$4,$5,$6::jsonb,FALSE,'Tracking poll')
+          RETURNING id
+        `,[`poll:${shipment.awb_code}:${shipment.id}:${crypto.randomUUID()}`.slice(0,180),shipment.awb_code,String(shipment.id),status||null,canonical||null,JSON.stringify(tracking||{})])).rows[0];
+        if(adminAction)await client.query(`UPDATE order_shipments SET logistics_error=NULL,logistics_error_at=NULL,last_admin_action_at=NOW(),updated_at=NOW() WHERE id=$1`,[shipment.id]);
+        if(!status){
+          await client.query(`UPDATE shiprocket_webhook_events SET processing_note='Tracking poll: no provider status',processed_at=NOW() WHERE id=$1`,[rec.id]);
+          await client.query("COMMIT");
+          return {decision:"no_status",recordId:rec.id};
+        }
+        await upsertShipmentException(shipment.id,status,{source,details:details||"Detected by HOWDI tracking poll",client});
+        const r=await applyShiprocketProviderStatus(client,{shipmentId:shipment.id,rawStatus:status,payload:tracking||{},note,actorType,recordId:rec.id});
+        if(r.decision==="review"){
+          await client.query(`UPDATE shiprocket_webhook_events SET processed=FALSE,mapped_status=$2,processing_note=$3,processed_at=NOW() WHERE id=$1`,[rec.id,canonical||null,`HELD FOR REVIEW: ${r.code}`]);
+          await client.query("COMMIT");
+          return {decision:"review",code:r.code,recordId:rec.id};
+        }
+        if(r.decision==="unmapped"){
+          await client.query(`UPDATE shiprocket_webhook_events SET processed=FALSE,processing_note='Status stored but not mapped to HOWDI lifecycle',processed_at=NOW() WHERE id=$1`,[rec.id]);
+          await client.query("COMMIT");
+          return {decision:"unmapped",recordId:rec.id};
+        }
+        const finalStatus=(r.sync&&r.sync.status)||canonical||null;
+        await client.query(`UPDATE shiprocket_webhook_events SET processed=TRUE,shipment_id=$2,mapped_status=$3,processing_note=$4,processed_at=NOW() WHERE id=$1`,
+          [rec.id,String(shipment.id),finalStatus,"Synchronized from tracking poll"]);
+        await client.query("COMMIT");
+        return {decision:"apply",recordId:rec.id,sync:r.sync||null,status:finalStatus};
+      }catch(error){
+        try{await client.query("ROLLBACK");}catch{}
+        throw error;
+      }finally{
+        client.release();
+      }
+    }
+
+    async function applyShiprocketProviderStatus(client,{shipmentId,rawStatus,payload,note,actorType,recordId=null}){
       const shipment=(await client.query(`
         SELECT id,order_id,status,delivery_method FROM order_shipments WHERE id=$1 FOR UPDATE
       `,[shipmentId])).rows[0];
@@ -31981,7 +32043,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         SET tracking_status=$1,tracking_payload=$2::jsonb,last_tracked_at=NOW(),updated_at=NOW()
         WHERE id=$3
       `,[String(rawStatus||""),JSON.stringify(payload||{}),shipment.id]);
-      const sync=await syncHowdiDeliveryStatus(shipment.id,rawStatus,{actorType,note,client});
+      // SHOP-FULFILL-SEC-01-R2 (Correction 3): the shipment event carries the provider record id, so evidence is bound to this record.
+      const noteWithRef=recordId?`${note||""} ${howdiEvidence.providerRecordMarker(recordId)}`.trim():note;
+      const sync=await syncHowdiDeliveryStatus(shipment.id,rawStatus,{actorType,note:noteWithRef,client});
       return {decision:"apply",canonical,shipmentId:shipment.id,sync};
     }
 
@@ -32004,36 +32068,41 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if(!fields.rawStatus && event.raw_status)fields.rawStatus=String(event.raw_status);
 
       const mapped=canonicalHowdiDeliveryStatus(fields.rawStatus);
-      const shipment=await findHowdiShipmentFromShiprocketEvent(fields);
 
-      if(!shipment){
-        await pool.query(`
-          UPDATE shiprocket_webhook_events
-          SET processed=FALSE,
-              mapped_status=$1,
-              processing_note='No matching HOWDI shipment',
-              processed_at=NOW()
-          WHERE id=$2
-        `,[mapped||null,event.id]);
-        return {ok:false,reason:"shipment_not_found",mappedStatus:mapped||null};
-      }
-
-      if(!mapped){
-        await pool.query(`
-          UPDATE shiprocket_webhook_events
-          SET processed=FALSE,
-              processing_note='Status stored but not mapped to HOWDI lifecycle',
-              processed_at=NOW()
-          WHERE id=$1
-        `,[event.id]);
-        return {ok:false,reason:"status_not_mapped",rawStatus:fields.rawStatus||null,shipmentId:shipment.id};
-      }
-
-      // SHOP-FULFILL-SEC-01-R1: exception, state decision and event status commit together. A failure rolls the whole
-      // replay back, so the event stays unprocessed and can be replayed from scratch.
+      // SHOP-FULFILL-SEC-02-R2/R2: identifiers resolve to one shipment inside the transaction, before anything is applied.
       const client=await pool.connect();
       try{
         await client.query("BEGIN");
+        const id=await resolveShiprocketIdentity(client,fields);
+        if(!id.ok && id.code==="NOT_FOUND"){
+          await client.query(`
+            UPDATE shiprocket_webhook_events
+            SET processed=FALSE,mapped_status=$1,processing_note='No matching HOWDI shipment',processed_at=NOW()
+            WHERE id=$2
+          `,[mapped||null,event.id]);
+          await client.query("COMMIT");
+          return {ok:false,reason:"shipment_not_found",mappedStatus:mapped||null};
+        }
+        if(!id.ok){
+          await holdShiprocketEvent(client,event.id,mapped,id.code,{owner:id.owner,raw:fields.rawStatus});
+          await client.query("COMMIT");
+          return {ok:false,reason:"held_for_review",code:id.code,eventId:event.id};
+        }
+        const shipment=id.shipment;
+        if(!mapped){
+          await client.query(`
+            UPDATE shiprocket_webhook_events
+            SET processed=FALSE,
+                processing_note='Status stored but not mapped to HOWDI lifecycle',
+                processed_at=NOW()
+            WHERE id=$1
+          `,[event.id]);
+          await client.query("COMMIT");
+          return {ok:false,reason:"status_not_mapped",rawStatus:fields.rawStatus||null,shipmentId:shipment.id};
+        }
+
+        // SHOP-FULFILL-SEC-01-R1: exception, state decision and event status commit together. A failure rolls the whole
+        // replay back, so the event stays unprocessed and can be replayed from scratch.
         await upsertShipmentException(shipment.id,fields.rawStatus,{
           source:"shiprocket_webhook",
           details:"Detected from Shiprocket webhook/reconciliation",
@@ -32044,7 +32113,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           rawStatus:fields.rawStatus,
           payload,
           note:`Shiprocket webhook reconciled: ${fields.rawStatus}`,
-          actorType:"shiprocket_webhook"
+          actorType:"shiprocket_webhook",
+          recordId:event.id
         });
         if(r.decision==="review"){
           await client.query(`
@@ -32058,12 +32128,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const finalStatus=(r.sync&&r.sync.status)||mapped;
         await client.query(`
           UPDATE shiprocket_webhook_events
-          SET processed=TRUE,
-              mapped_status=$1,
-              processing_note=$2,
-              processed_at=NOW()
-          WHERE id=$3
-        `,[finalStatus,`Synchronized HOWDI delivery to ${finalStatus}`,event.id]);
+          SET processed=TRUE,shipment_id=$1,mapped_status=$2,processing_note=$3,processed_at=NOW()
+          WHERE id=$4
+        `,[String(shipment.id),finalStatus,`Synchronized HOWDI delivery to ${finalStatus}`,event.id]);
         await client.query("COMMIT");
         return {
           ok:true,
@@ -32116,8 +32183,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return sendJSON(res,200,{status:"success",message:"Webhook already processed",duplicate:true});
         }
 
-        const shipment=await findHowdiShipmentFromShiprocketEvent(fields);
-        if(!shipment){
+        // SHOP-FULFILL-SEC-01-R2 (Correction 2): every supplied identifier must resolve to ONE HOWDI shipment. A conflict,
+        // an ambiguity or an unresolvable identifier is held for review with no state change; nothing is chosen by priority.
+        const id=await resolveShiprocketIdentity(client,fields);
+        if(!id.ok && id.code==="NOT_FOUND"){
           await client.query(`
             UPDATE shiprocket_webhook_events
             SET processing_note='No matching HOWDI shipment',processed_at=NOW()
@@ -32130,6 +32199,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             mappedStatus:mapped
           });
         }
+        if(!id.ok){
+          await holdShiprocketEvent(client,inserted.id,mapped,id.code,{owner:id.owner,raw:fields.rawStatus});
+          await client.query("COMMIT");
+          return sendJSON(res,202,{
+            status:"review_required",
+            message:"Webhook held for review; nothing was changed",
+            code:id.code
+          });
+        }
+        const shipment=id.shipment;
 
         if(!mapped){
           await client.query(`
@@ -32156,7 +32235,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           rawStatus:fields.rawStatus,
           payload,
           note:`Shiprocket webhook: ${fields.rawStatus}`,
-          actorType:"shiprocket_webhook"
+          actorType:"shiprocket_webhook",
+          recordId:inserted.id
         });
 
         if(r.decision==="review"){
@@ -32179,9 +32259,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const finalStatus=(r.sync&&r.sync.status)||mapped;
         await client.query(`
           UPDATE shiprocket_webhook_events
-          SET processed=TRUE,processing_note=$1,processed_at=NOW()
-          WHERE id=$2
-        `,[`Synchronized HOWDI delivery to ${finalStatus}`,inserted.id]);
+          SET processed=TRUE,shipment_id=$1,processing_note=$2,processed_at=NOW()
+          WHERE id=$3
+        `,[String(shipment.id),`Synchronized HOWDI delivery to ${finalStatus}`,inserted.id]);
         await client.query("COMMIT");
 
         return sendJSON(res,200,{
@@ -33077,21 +33157,21 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           try{
             tracking=await shiprocketApi(`/courier/track/awb/${encodeURIComponent(shipment.awb_code)}`);
             const activities=tracking?.tracking_data?.shipment_track_activities||[];
+            // SHOP-FULFILL-SEC-01-R2: provider-only status. A missing status is not invented; the stored state stays.
             const current=clean(
               tracking?.tracking_data?.shipment_status||
               tracking?.tracking_data?.track_status||
-              activities?.[0]?.status||
-              shipment.tracking_status||""
+              activities?.[0]?.status||""
             );
-            await pool.query(`UPDATE order_shipments
-              SET tracking_status=$1,tracking_payload=$2::jsonb,last_tracked_at=NOW(),updated_at=NOW()
-              WHERE id=$3`,[current,JSON.stringify(tracking||{}),shipment.id]);
-            await syncHowdiDeliveryStatus(shipment.id,current,{
-              actorType:"shiprocket",
-              note:"Shiprocket tracking synchronized from Customer tracking"
+            await applyHowdiTrackingPoll(shipment.id,{
+              tracking,rawStatus:current,
+              note:"Shiprocket tracking synchronized from Customer tracking",
+              actorType:"shiprocket",source:"shiprocket_poll",details:"Detected from customer tracking view"
             });
-            shipment.tracking_status=current;
-            shipment.last_tracked_at=new Date();
+            const fresh=(await pool.query(`SELECT status,tracking_status,last_tracked_at FROM order_shipments WHERE id=$1`,[shipment.id])).rows[0];
+            shipment.status=fresh.status;
+            shipment.tracking_status=fresh.tracking_status;
+            shipment.last_tracked_at=fresh.last_tracked_at;
           }catch(providerError){
             // Preserve stored tracking if Shiprocket is temporarily unavailable.
           }
@@ -33119,14 +33199,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if(!s.awb_code)return sendJSON(res,400,{status:"error",message:"AWB is not assigned yet"});
         const d=await shiprocketApi(`/courier/track/awb/${encodeURIComponent(s.awb_code)}`);
         const acts=d?.tracking_data?.shipment_track_activities||[];
-        const current=clean(d?.tracking_data?.shipment_status||d?.tracking_data?.track_status||acts?.[0]?.status||"IN_TRANSIT");
-        await pool.query(`UPDATE order_shipments SET tracking_status=$1,tracking_payload=$2::jsonb,last_tracked_at=NOW(),updated_at=NOW() WHERE id=$3`,
-          [current,JSON.stringify(d||{}),s.id]);
-        const sync=await syncHowdiDeliveryStatus(s.id,current,{
-          actorType:"shiprocket",
-          note:"Shiprocket tracking synchronized from Vendor portal"
+        // SHOP-FULFILL-SEC-01-R2: provider-only status. A missing status is never invented as IN_TRANSIT.
+        const current=clean(d?.tracking_data?.shipment_status||d?.tracking_data?.track_status||acts?.[0]?.status||"");
+        const result=await applyHowdiTrackingPoll(s.id,{
+          tracking:d,rawStatus:current,
+          note:"Shiprocket tracking synchronized from Vendor portal",
+          actorType:"shiprocket",source:"shiprocket_poll",details:"Detected from vendor tracking view"
         });
-        return sendJSON(res,200,{status:"success",trackingStatus:current,tracking:d,sync});
+        return sendJSON(res,200,{status:"success",trackingStatus:current||null,tracking:d,sync:{decision:result.decision,code:result.code||null}});
       }catch(e){return sendJSON(res,e.statusCode||502,{status:"error",message:e.message||"Unable to track shipment",details:e.details||null});}
     }
 
@@ -33193,7 +33273,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         [vendorShipmentEventsMatch[1],vendor.id])).rows[0];
       if(!shipment)return sendJSON(res,404,{status:"error",message:"Shipment not found"});
       const q=await pool.query(`SELECT * FROM shipment_events WHERE shipment_id=$1 ORDER BY created_at ASC`,[shipment.id]);
-      return sendJSON(res,200,{status:"success",events:q.rows});
+      // SHOP-FULFILL-SEC-01-R2: the internal provider-record marker is an evidence link, not vendor-facing content.
+      return sendJSON(res,200,{status:"success",events:q.rows.map((e)=>({...e,note:String(e.note||"").replace(/\s*\[provider_record:\d+\]/g,"")}))});
     }
 
     async function getVendorEffectiveReturnAddress(vendorProfileId){

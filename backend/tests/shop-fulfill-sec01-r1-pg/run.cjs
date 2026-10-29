@@ -54,9 +54,10 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       return {order:o,ships};};
     // Provider record in the shape the Shiprocket webhook writes; optionally linked to the shipment by a provider shipment_events row.
     let pr=0;
+    // R2 contract: the record carries the resolved HOWDI shipment id, and the linking event carries "[provider_record:<id>]".
     const provider=async(awb,mapped,shipmentId,{processed=true,linked=true}={})=>{pr++;
-      await pool.query(`INSERT INTO shiprocket_webhook_events(event_key,awb_code,raw_status,mapped_status,payload,processed,processing_note) VALUES($1,$2,'R1 fixture',$3,'{}'::jsonb,$4,'R1 fixture provider record')`,[`R1-PR-${pr}-${awb}-${mapped}`,awb,mapped,processed]);
-      if(linked&&shipmentId)await pool.query(`INSERT INTO shipment_events(shipment_id,status,note,actor_type) VALUES($1,$2,'R1 fixture provider record','shiprocket_webhook')`,[shipmentId,mapped]);};
+      const rec=(await pool.query(`INSERT INTO shiprocket_webhook_events(event_key,awb_code,shipment_id,order_ref,raw_status,mapped_status,payload,processed,processing_note) VALUES($1,$2,$3,NULL,'R1 fixture',$4,'{}'::jsonb,$5,'R1 fixture provider record') RETURNING id`,[`R1-PR-${pr}-${awb}-${mapped}`,awb,shipmentId?String(shipmentId):null,mapped,processed])).rows[0];
+      if(linked&&shipmentId)await pool.query(`INSERT INTO shipment_events(shipment_id,status,note,actor_type) VALUES($1,$2,$3,'shiprocket_webhook')`,[shipmentId,mapped,`R1 fixture provider record [provider_record:${rec.id}]`]);};
     const snap=async(orderId)=>JSON.stringify({
       o:(await pool.query(`SELECT status,payment_status,delivered_at IS NOT NULL AS d FROM orders WHERE id=$1`,[orderId])).rows[0],
       s:(await pool.query(`SELECT id,status,awb_code,delivered_at IS NOT NULL AS dd FROM order_shipments WHERE order_id=$1 ORDER BY id`,[orderId])).rows,
@@ -82,7 +83,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
      const r=await put(w.order.id,'SHIPPED');t('E3 provider record for a different AWB → 409 EVIDENCE_REQUIRED',r.status===409&&r.code==='EVIDENCE_REQUIRED',[r.status,r.code]);}
     {const w=await build('E4',[{status:'PACKED',awb:'AWB-E4'}]);await provider('AWB-E4','SHIPPED',w.ships[0].id,{processed:false});
      const r=await put(w.order.id,'SHIPPED');t('E4 provider record held (processed=false) is not evidence → 409',r.status===409&&r.code==='EVIDENCE_REQUIRED',[r.status,r.code]);}
-    {const w=await build('E5',[{status:'PACKED',awb:'AWB-E5'}]);await provider('AWB-E5','SHIPPED',null,{linked:false});
+    {const w=await build('E5',[{status:'PACKED',awb:'AWB-E5'}]);await provider('AWB-E5','SHIPPED',w.ships[0].id,{linked:false});
      const r=await put(w.order.id,'SHIPPED');t('E5 provider record not linked to this shipment → 409 EVIDENCE_NOT_LINKED',r.status===409&&r.code==='EVIDENCE_NOT_LINKED',[r.status,r.code]);}
     {const w=await build('E6',[{status:'PACKED',method:'own_delivery',awb:'AWB-E6'}]);
      const r=await put(w.order.id,'SHIPPED');t('E6 own_delivery shipment → 409 EVIDENCE_METHOD_UNSUPPORTED',r.status===409&&r.code==='EVIDENCE_METHOD_UNSUPPORTED',[r.status,r.code]);}

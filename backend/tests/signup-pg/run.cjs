@@ -142,6 +142,23 @@ async function waitUp() {
   const expS = await api('GET', '/api/shop/wishlist', { token: sessExp });
   record('expired session rejected (401)', expS.status === 401);
 
+  // ---- 8. ID-PHONE-01: a +91 number is stored as the national number that sign-in looks up (never truncated)
+  const nat = rnd(); const intl = '+91 ' + nat.slice(0, 5) + ' ' + nat.slice(5); const truncated = ('91' + nat).slice(0, 10);
+  const sI = await api('POST', '/api/auth/signup/start', { body: { phone: intl } });
+  record('ID-PHONE-01 +91 number accepted at start', sI.status === 200 && Boolean(sI.json?.signup_token), `status ${sI.status}`);
+  const cI = lastCode(nat);
+  record('ID-PHONE-01 code delivered for the national number', /^[0-9]{4}$/.test(cI || '') && lastCode(truncated) === null);
+  await api('POST', '/api/auth/signup/verify', { body: { signup_token: sI.json?.signup_token, code: cI } });
+  const dI = await api('POST', '/api/auth/signup/complete', { body: { signup_token: sI.json?.signup_token, name: 'Asha Test', password: STRONG } });
+  record('ID-PHONE-01 account created', dI.status === 201, `status ${dI.status}`);
+  const rowI = await pool.query('SELECT phone FROM users WHERE phone = $1 OR phone = $2', [nat, truncated]);
+  record('ID-PHONE-01 stored phone is the national number, not the truncated one', rowI.rowCount === 1 && rowI.rows[0].phone === nat, JSON.stringify(rowI.rows));
+  const lI1 = await api('POST', '/api/auth/login', { body: { phone: '+91' + nat, password: STRONG } });
+  const lI2 = await api('POST', '/api/auth/login', { body: { phone: nat, password: STRONG } });
+  record('ID-PHONE-01 sign-in works with the +91 form and with the bare number', lI1.status === 200 && lI2.status === 200, `${lI1.status}/${lI2.status}`);
+  const badI = await api('POST', '/api/auth/signup/start', { body: { phone: '+1 415 555 0100' } });
+  record('ID-PHONE-01 malformed / non-Indian number refused (400), nothing pending', badI.status === 400 && (await pool.query(`SELECT 1 FROM auth_signup_pending WHERE phone IN ('1415555010', '4155550100')`)).rowCount === 0, `status ${badI.status}`);
+
   server.kill('SIGTERM');
   const fails = matrix.filter((m) => !m.ok).length;
   console.log(`\nSUMMARY ${matrix.length - fails} pass, ${fails} fail`);

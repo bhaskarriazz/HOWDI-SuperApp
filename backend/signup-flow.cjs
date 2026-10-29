@@ -12,7 +12,15 @@ const SIGNUP_PURPOSE = 'signup';
 function hashToken(token) { return crypto.createHash('sha256').update(String(token), 'utf8').digest('hex'); }
 function newToken() { return 'howdi-signup-' + crypto.randomBytes(32).toString('base64url'); }
 function plausibleToken(t) { return typeof t === 'string' && t.length >= 16 && t.length <= 128 && /^[A-Za-z0-9_-]+$/.test(t); }
-function digits(v) { return String(v ?? '').replace(/\D/g, '').slice(0, 10); }
+// ID-PHONE-01: the national 10-digit mobile number, matching what sign-in looks up (the last 10 digits). Accepted forms: the bare
+// number, the number with the India country code (91 / +91), or with a leading trunk 0. Anything else is refused, never truncated.
+function nationalMobile(v) {
+  const d = String(v ?? '').replace(/\D/g, '');
+  if (d.length === 10) return d;
+  if (d.length === 12 && d.startsWith('91')) return d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) return d.slice(1);
+  return '';
+}
 function maskPhone(phone) { return `******${phone.slice(-2)}`; }
 
 async function ensureSignupSchema(pool) {
@@ -52,7 +60,7 @@ async function issueAndDeliver(deps, phone) {
 }
 
 async function start(deps, body) {
-  const phone = digits(body.phone);
+  const phone = nationalMobile(body.phone);
   if (!PHONE_RE.test(phone)) return [400, { status: 'error', message: 'A valid 10-digit mobile number is required' }];
   const token = newToken();
   // Only one live signup per phone: an older unfinished attempt is expired, so a stale token cannot be replayed.
@@ -186,4 +194,4 @@ async function handle(req, res, pathname, deps) {
   return send(await fn(deps, body, req));
 }
 
-module.exports = { ensureSignupSchema, handle, hashToken, stageOf, SIGNUP_PURPOSE };
+module.exports = { ensureSignupSchema, handle, hashToken, stageOf, nationalMobile, SIGNUP_PURPOSE };

@@ -1,6 +1,6 @@
 // G05 Profile · G06 My HOWDI · G07 Roles · G08 Spaces · G09 Role activate — Zen V2.
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink } from "../ZenKit.jsx";
+import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
 
 // ---------------------------------------------------------------- G05 Profile
@@ -58,6 +58,14 @@ export function G05({ ctx, back, say }) {
 // ---------------------------------------------------------------- G06 My HOWDI
 export function G06({ ctx, go, back }) {
   const name = firstName(ctx) || "You";
+  const [so, setSo] = useState({ open: false, busy: false, err: "" });
+  const closeSo = () => setSo({ open: false, busy: false, err: "" });
+  const doSignOut = async () => {
+    setSo((s) => ({ ...s, busy: true, err: "" }));
+    const ok = await ctx.signOut();
+    // On success the app reloads to the sign-in page; only a failure needs a message here.
+    if (!ok) setSo({ open: true, busy: false, err: "Sign out could not be completed. Check your connection and try again." });
+  };
   return (
     <Page id="G06" bare>
       <Head title="My HOWDI" onBack={back} />
@@ -74,6 +82,16 @@ export function G06({ ctx, go, back }) {
         <ZRow icon={ZI.info} title="Help, support & legal" sub="Answers, a real person, terms" chev onClick={() => go("G15")} />
       </ZList>
       <ZList><ZRow icon={ZI.eye} title="Appearance" sub="Theme, text size, accessibility" chev onClick={() => go("G12")} /></ZList>
+      <ZList><ZRow icon={ZI.lock} title="Sign out of this device" sub="You'll need to sign in again here" onClick={() => setSo({ open: true, busy: false, err: "" })} /></ZList>
+      {so.open && (
+        <ZSheet title="Sign out of this device?" sub="You'll need to sign in again on this device." onClose={() => !so.busy && closeSo()}>
+          <div className="zv-sheetbody" data-testid="G06-signout-confirm">
+            {so.err && <ZNote kind="err">{so.err}</ZNote>}
+            <ZBtn onClick={doSignOut} disabled={so.busy}>{so.busy ? "Signing out…" : "Sign out"}</ZBtn>
+            <ZBtn kind="sec" onClick={closeSo} disabled={so.busy}>Cancel</ZBtn>
+          </div>
+        </ZSheet>
+      )}
       <ZList>
         <ZRow icon={ZI.bell} title="Notifications" sub="What we send and when" chev onClick={() => go("XA01")} />
         <ZRow icon={ZI.cloud || ZI.doc} title="Data & storage" sub="Auto-download, data saver, upload quality" chev onClick={() => go("XA02")} />

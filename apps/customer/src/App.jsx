@@ -10279,7 +10279,7 @@ return () => window.clearInterval(timer);
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,signOut:()=>handleLogout(),
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
@@ -11277,7 +11277,7 @@ return () => window.clearInterval(timer);
   // Revoke this server session before clearing local identity. Reload also clears
   // mounted account data and pending UI state before another customer signs in.
   const handleLogout = async () => {
-    if (logoutBusy) return;
+    if (logoutBusy) return false;
     setLogoutBusy(true);
     setLogoutNotice("");
     try {
@@ -11307,8 +11307,10 @@ return () => window.clearInterval(timer);
       // lands directly on the dedicated auth page, not a bare guest Home.
       try { sessionStorage.setItem("howdiPostLogout", "1"); } catch {}
       window.location.reload();
+      return true;
     } catch (error) {
       setLogoutNotice(error.name === "TimeoutError" ? "Sign out timed out. Please try again." : "Sign out could not be completed. Check your connection and try again.");
+      return false;
     } finally {
       setLogoutBusy(false);
     }
@@ -21652,7 +21654,7 @@ const removeNotification = async (notificationId) => {
 
         {classroomIssueOpen&&activeClassroom&&<div className="classroom-issue-overlay"><div className="classroom-issue-modal"><button className="close" onClick={()=>setClassroomIssueOpen(false)}>×</button><small>HOWDI CLASSROOM SUPPORT</small><h3>Report a classroom issue</h3><p>This creates a tracked HOWDI incident linked to this class.</p><div className="issue-grid"><button onClick={()=>reportLearnerIssue("TEACHER_NOT_VISIBLE","Teacher video/audio is not available")}>Teacher not visible</button><button onClick={()=>reportLearnerIssue("AUDIO_VIDEO_PROBLEM","Audio or video problem")}>Audio / video problem</button><button onClick={()=>reportLearnerIssue("TEACHER_DISCONNECTED","Teacher disconnected")}>Teacher disconnected</button><button onClick={()=>reportLearnerIssue("DIRECT_PAYMENT_REQUEST","Teacher requested direct payment")}>Direct payment request</button><button onClick={()=>reportLearnerIssue("CLASS_QUALITY_ISSUE","Class quality issue")}>Class quality issue</button><button onClick={()=>reportLearnerIssue("OTHER_CLASSROOM_ISSUE","Other classroom issue")}>Other</button></div></div></div>}
 
-        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={openLogin} />
+        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={openLogin} signOut={()=>handleLogout()} />
         {zenMove && <ZenHost key={zenKey("move")} {...zenHostProps("move")} />}
         {zenSpark && <ZenHost key={zenKey("spark")} {...zenHostProps("spark")} />}
         {zenRoles && <ZenHost key={zenKey("roles")} {...zenHostProps("roles")} />}

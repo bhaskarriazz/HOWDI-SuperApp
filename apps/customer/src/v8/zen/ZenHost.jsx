@@ -13,11 +13,11 @@ const MODS = {
   roles: lazy(() => import("./roles/ZenRoles.jsx")),
 };
 export const ZEN_MODULES = Object.keys(MODS);
-export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openRoute, entry, entryParams, resume, exit }) {
+export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openRoute, signOut, entry, entryParams, resume, exit }) {
   const M = MODS[name];
   // ctx identity must be STABLE across App re-renders: screens key their data effects on `ctx`, and App.jsx re-creates its
   // navigation callbacks every render. Callbacks are delegated through a ref; ctx only changes when the account or API base changes.
-  const live = useRef({}); live.current = { getAuthHeaders, openArea, openAccount, requireLogin, openZen, openRoute, exit };
+  const live = useRef({}); live.current = { getAuthHeaders, openArea, openAccount, requireLogin, openZen, openRoute, signOut, exit };
   const ctx = useMemo(() => ({
     apiBase, user, entry, entryParams: entryParams || {}, resume: Boolean(resume), area: name,
     hasExit: Boolean(exit),
@@ -27,6 +27,8 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
     openRoute: (route, item) => zenGuardLeave(() => (live.current.openRoute ? live.current.openRoute(route, item) : undefined)), openAccount: (...a) => zenGuardLeave(() => live.current.openAccount?.(...a)), requireLogin: (...a) => live.current.requireLogin?.(...a), exit: () => live.current.exit?.(),
     headers: () => (live.current.getAuthHeaders ? live.current.getAuthHeaders() : {}),
     api: (path, opts = {}) => zenApi({ apiBase, getAuthHeaders: live.current.getAuthHeaders }, path, opts),
+    // Current-device sign-out (App's logout: server session revoked, local state cleared, reload). Resolves false if it could not complete.
+    signOut: () => (live.current.signOut ? live.current.signOut() : Promise.resolve(false)),
   }), [apiBase, user, entry, resume, name, Boolean(exit)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!M) return null;
   return <Suspense fallback={null}><M ctx={ctx} /></Suspense>;

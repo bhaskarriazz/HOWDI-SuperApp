@@ -14,6 +14,7 @@
 // Not drawn because no backend exists: comment role badges (F-C1), post author profession · area on feed rows (F-A1),
 // video duration from the server (read from the loaded file instead).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { HandleStep } from "../../components/HowdiOnboardingV2.jsx";
 import { createPortal } from "react-dom";
 import { Journey } from "./ProfileV2.jsx";
 import { PromptsHub, PromptCreate, MutedSheet, PI } from "./PromptsV2.jsx";
@@ -116,6 +117,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
     })());
   }, [apiBase]);
   const [tab, setTab] = useState("foryou");
+  const [pickHandle, setPickHandle] = useState(false);
   const [posts, setPosts] = useScopedState(scopeNow, null); const [stories, setStories] = useScopedState(scopeNow, NO_ROWS); const [groups, setGroups] = useScopedState(scopeNow, NO_ROWS);
   const [convs, setConvs] = useScopedState(scopeNow, NO_ROWS); const [suggest, setSuggest] = useScopedState(scopeNow, NO_ROWS); const [live, setLive] = useScopedState(scopeNow, NO_ROWS); // X02 desktop rail
   const [err, setErr] = useScopedState(scopeNow, ""); const [toast, setToast] = useScopedState(scopeNow, "");
@@ -341,7 +343,8 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
       {offline && <div className="ch-retry ch-offline" role="status"><span><b>You're offline.</b> Showing what you already had.</span></div>}
       {!offline && refresh.state === "failed" && <div className="ch-retry" role="alert"><span><b>Couldn't refresh.</b> Showing what you already had.</span><button type="button" onClick={() => refreshFeed("retry")}>Retry</button></div>}
       {err && refresh.state !== "failed" && <div className="ch-retry" role="alert"><span>{err}</span><button type="button" onClick={() => refreshFeed("retry")}>Retry</button></div>}
-      {user && !boundary ? <div className="ch-card ch-state" role="status"><b>Choose your public @handle</b><span>Your community opens once your account has a public @handle. Add one in your profile.</span></div>
+      {user && !boundary ? <><div className="ch-card ch-state" role="status"><b>Choose your public @handle</b><span>Your community opens once your account has a public @handle.</span><button type="button" className="ch-follow" onClick={() => setPickHandle(true)}>Choose my @handle</button></div>
+        {pickHandle && createPortal(<div className="ch-handle-layer" style={{ position: "fixed", inset: 0, zIndex: 2147481200, overflowY: "auto", background: "var(--v-page, #f3f6fc)" }}><HandleStep apiBase={apiBase} user={user} onBack={() => setPickHandle(false)} onNext={({ handle }) => { try { const u = JSON.parse(localStorage.getItem("howdiUser") || "{}"); localStorage.setItem("howdiUser", JSON.stringify({ ...u, public_username: handle })); } catch { /* storage unavailable: reload still re-validates the session */ } window.location.reload(); }} /></div>, document.body)}</>
         : (tab === "following" ? fol.posts === null || (fol.busy && !fol.posts.length) : posts === null) ? <div className="ch-card ch-state"><span>Loading your community…</span></div>
         : tab === "following" && fol.err === "login" ? <div className="ch-card ch-state"><b>Log in to see people you follow</b><span>Your Following feed is private to you.</span><button type="button" className="ch-follow" onClick={() => onRequireLogin?.()}>Log in</button></div>
         : tab === "following" && fol.err && !fol.posts.length ? <div className="ch-card ch-state" role="alert"><b>Couldn't load Following</b><span>{fol.err}</span><button type="button" className="ch-follow" onClick={() => loadFollowing()}>Retry</button></div>

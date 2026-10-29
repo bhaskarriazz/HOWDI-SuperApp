@@ -29,7 +29,7 @@ export function candidateGrants({ catalogue, mine, role, organizationId }) {
   }
   return out.filter((c) => byAction.has(c.action));
 }
-// The role's reference set, limited to what can actually be offered and to the request cap. A convenience for ticking, never applied by itself.
+// The role's reference set, limited to what can actually be offered and to the request cap. Applied only when the person presses the button for it; never by default.
 export function referenceSelection({ catalogue, candidates, role }) {
   const ref = new Set(((catalogue && catalogue.roles[role]) || { reference_actions: [] }).reference_actions);
   return candidates.filter((c) => ref.has(c.action)).slice(0, MAX_GRANTS).map((c) => c.action);
@@ -38,19 +38,21 @@ export function referenceSelection({ catalogue, candidates, role }) {
 export default function StaffRoles() {
   const st = useLive("/api/admin/staff"); const act = useAct(st.reload);
   const [f, setF] = useState({ email: "", display_name: "", role: "support", organization_id: "" }); const [token, setToken] = useState(""); const [open, setOpen] = useState(null); const [grants, setGrants] = useState([]); const [gmsg, setGmsg] = useState("");
-  const [catalogue, setCatalogue] = useState(null); const [mine, setMine] = useState(null); const [picked, setPicked] = useState([]); const [touched, setTouched] = useState(false);
+  const [catalogue, setCatalogue] = useState(null); const [mine, setMine] = useState(null); const [picked, setPicked] = useState([]);
   const [addAction, setAddAction] = useState("");
   useEffect(() => { (async () => {
     const [c, w] = await Promise.all([call("/api/admin/authz/catalogue"), call("/api/admin/authz/whoami")]);
     setCatalogue(c.ok ? c.data : { actions: [], roles: {}, money_enabled: false, unavailable: true }); setMine(w.ok ? w.data.grants || [] : []);
   })(); }, []);
   const candidates = useMemo(() => candidateGrants({ catalogue, mine, role: f.role, organizationId: f.organization_id }), [catalogue, mine, f.role, f.organization_id]);
-  // Until the person edits the list, it follows the role's reference set (within what can be offered). Their own edits are kept while the role stays the same.
-  useEffect(() => { if (!touched) setPicked(referenceSelection({ catalogue, candidates, role: f.role })); else setPicked((p) => p.filter((a) => candidates.some((c) => c.action === a))); }, [catalogue, candidates, f.role, touched]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing is pre-ticked: every permission is a deliberate choice (founder direction, S2.2). When the role or organisation changes, the
+  // list starts empty again; a tick that is no longer offered is dropped. The reference set is applied only when the person asks for it.
+  useEffect(() => { setPicked([]); }, [f.role, f.organization_id]);
+  useEffect(() => { setPicked((p) => p.filter((a) => candidates.some((c) => c.action === a))); }, [candidates]);
   const head = <PageHead kicker="ARV-014 · PROPOSAL" title="Staff admin roles" />;
   const sv = stateView(st, { what: "Staff", need: "staff.read" }); if (sv) return <>{head}{sv}</>;
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v })); const setRole = (r) => { setTouched(false); set("role", r); };
-  const toggle = (a) => { setTouched(true); setPicked((p) => (p.includes(a) ? p.filter((x) => x !== a) : p.length >= MAX_GRANTS ? p : [...p, a])); };
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v })); const setRole = (r) => set("role", r);
+  const toggle = (a) => setPicked((p) => (p.includes(a) ? p.filter((x) => x !== a) : p.length >= MAX_GRANTS ? p : [...p, a]));
   const isGlobalRole = Boolean(catalogue && catalogue.roles[f.role] && catalogue.roles[f.role].global);
   const orgMissing = !isGlobalRole && !f.organization_id.trim();
   const invite = async () => { setToken("");
@@ -76,8 +78,8 @@ export default function StaffRoles() {
       {catalogue && !catalogue.unavailable && orgMissing && <p className="dim">Enter the organisation id to see which permissions you can confer for it.</p>}
       {catalogue && !catalogue.unavailable && !orgMissing && !candidates.length && <p className="dim">You hold no permission that this role can receive in this scope, so you cannot invite for it.</p>}
       {candidates.length > 0 && <>
-        <div className="btnrow"><button type="button" className="btn" onClick={() => { setTouched(true); setPicked(referenceSelection({ catalogue, candidates, role: f.role })); }}>Tick the {f.role} reference set</button>
-          <button type="button" className="btn" onClick={() => { setTouched(true); setPicked([]); }}>Clear</button></div>
+        <div className="btnrow"><button type="button" className="btn" data-testid="st-tick-reference" onClick={() => setPicked(referenceSelection({ catalogue, candidates, role: f.role }))}>Tick the {referenceSelection({ catalogue, candidates, role: f.role }).length} {f.role} reference permissions you hold</button>
+          <button type="button" className="btn" onClick={() => setPicked([])}>Clear</button></div>
         <ul className="audit plain mx" data-testid="st-picker" aria-label="Permissions to confer">{candidates.map((c) => <li key={c.action}><label><input type="checkbox" checked={picked.includes(c.action)} disabled={!picked.includes(c.action) && picked.length >= MAX_GRANTS} onChange={() => toggle(c.action)} /> {c.action} <span className="dim">· {c.organization_id == null ? "platform" : `org ${c.organization_id}`}</span></label></li>)}</ul>
       </>}
       {f.role === "founder" && <p className="dim">A second Founder can only be invited by an active Founder with a fresh authenticator step, holding platform-level staff.invite and staff.grant; at least one permission must be chosen.</p>}

@@ -20,8 +20,18 @@ test('UI 2: only permissions the signed-in person holds in that scope are offere
   assert.match(ui, /if \(def\.global_only\) continue;/, 'platform-only actions are never offered at organisation scope');
   assert.match(ui, /if \(def\.money && !catalogue\.money_enabled\) continue;/, 'money actions are not offered while money is disabled');
   assert.match(ui, /export const MAX_GRANTS = 40;/);
-  assert.match(ui, /\.slice\(0, MAX_GRANTS\)/, 'the reference pre-selection respects the per-request cap');
+  assert.match(ui, /\.slice\(0, MAX_GRANTS\)/, 'the reference selection respects the per-request cap');
   assert.doesNotMatch(ui, /applyTemplate|template_grants|auto_grant/, 'no automatic template application anywhere in the screen');
+});
+
+test('UI 2b: nothing is pre-ticked; the reference set is applied only when the person presses its button', () => {
+  assert.match(ui, /const \[picked, setPicked\] = useState\(\[\]\);/, 'the chosen list starts empty');
+  assert.match(ui, /useEffect\(\(\) => \{ setPicked\(\[\]\); \}, \[f\.role, f\.organization_id\]\);/, 'a role or organisation change empties it again');
+  assert.doesNotMatch(ui, /if \(!touched\) setPicked\(referenceSelection/, 'no default reference pre-selection');
+  const uses = ui.split('setPicked(referenceSelection(').length - 1;
+  assert.equal(uses, 1, 'the reference set is applied in exactly one place');
+  const i = ui.indexOf('setPicked(referenceSelection(');
+  assert.match(ui.slice(Math.max(0, i - 200), i), /data-testid="st-tick-reference" onClick=\{\(\) => $/, 'and that place is the button the person presses');
   assert.match(ui, /A role is a label and a reference set only; nothing is granted by it\./, 'the screen says so in plain words');
 });
 

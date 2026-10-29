@@ -31131,10 +31131,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       `,[userId,icon,title,message]);
     }
 
-    async function syncHowdiDeliveryStatus(shipmentId,rawStatus,{actorType="system",note="",force=false}={}){
-      const client=await pool.connect();
+    async function syncHowdiDeliveryStatus(shipmentId,rawStatus,{actorType="system",note="",force=false,client:outerClient=null}={}){
+      // SHOP-SEC-02-R2: an optional outer client joins the caller's transaction (no BEGIN/COMMIT/ROLLBACK/release here), so a
+      // multi-shipment admin override can be atomic. Without it, behaviour is exactly the original (own transaction).
+      const ownsTx=!outerClient;
+      const client=outerClient||await pool.connect();
+      const rb=async()=>{if(ownsTx)await client.query("ROLLBACK");};
       try{
-        await client.query("BEGIN");
+        if(ownsTx)await client.query("BEGIN");
         const shipment=(await client.query(`
           SELECT s.*,o.user_id AS customer_user_id,o.order_number,
                  vp.user_id AS vendor_user_id,vp.vendor_code,vp.business_name
@@ -31145,17 +31149,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           FOR UPDATE OF s
         `,[shipmentId])).rows[0];
         if(!shipment){
-          await client.query("ROLLBACK");
+          await rb();
           return {changed:false,reason:"shipment_not_found"};
         }
         if(String(shipment.delivery_method||"").toLowerCase()!=="howdi_delivery" && !force){
-          await client.query("ROLLBACK");
+          await rb();
           return {changed:false,reason:"not_howdi_delivery"};
         }
 
         const canonical=canonicalHowdiDeliveryStatus(rawStatus);
         if(!canonical){
-          await client.query("ROLLBACK");
+          await rb();
           return {changed:false,reason:"unmapped_status",rawStatus};
         }
 
@@ -31236,13 +31240,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           if(vm)await pushHowdiOrderNotification(client,shipment.vendor_user_id,vm[0],vm[1],shipment.order_id,"🚚");
         }
 
-        await client.query("COMMIT");
+        if(ownsTx)await client.query("COMMIT");
         return {changed,status:canonical,orderStatus,shipmentId:shipment.id,orderId:shipment.order_id};
       }catch(error){
-        try{await client.query("ROLLBACK");}catch{}
+        if(ownsTx){try{await client.query("ROLLBACK");}catch{}}
         throw error;
       }finally{
-        client.release();
+        if(ownsTx)client.release();
       }
     }
 
@@ -32371,56 +32375,97 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     const adminOrderStatusMatch=pathname.match(/^\/api\/admin\/orders\/([^/]+)\/status\/?$/);
     if((req.method==="PUT"||req.method==="PATCH")&&adminOrderStatusMatch){
-      // SHOP-SEC-02 (P0 financial integrity): this endpoint changes the order LABEL only. It can no longer assert a refund,
-      // cannot cancel/return a financially settled order (that is the refund workflow's job), locks the order row, refuses
-      // duplicate/concurrent writes as idempotent no-ops, and records every accepted change in howdi_staff_audit in the SAME
-      // transaction as the mutation (audit failure rolls the mutation back). Actor identity comes from the admin session only.
+      // SHOP-SEC-02 (P0): one transaction per request. Lock order: HOWDI shipments (ascending id) → order row, the same order the
+      // delivery sync uses. Every shipment, item and derived-order mutation, and the APPLIED/NOOP audit row, commit together or not at all.
+      // Duplicate and conflicting requests are serialised by the locks: duplicates are idempotent no-ops; a request that contradicts a
+      // terminal shipment state is refused 409. Outcome failures are never swallowed: a rollback is always followed by a logged FAILED record.
       const client=await pool.connect();
+      const actor=adminAuditActorSEC02(req);
+      const path=String(pathname).slice(0,200);
+      let orderId=null,requested="";
       try{
-        const orderId=decodeURIComponent(adminOrderStatusMatch[1]);
+        orderId=decodeURIComponent(adminOrderStatusMatch[1]);
         const body=await getBody(req);
-        const requested=clean(body.status).toUpperCase();
-        const actor=adminAuditActorSEC02(req);
+        requested=clean(body.status).toUpperCase();
         await client.query("BEGIN");
+        const howdiShipments=(await client.query(`
+          SELECT id,status FROM order_shipments
+          WHERE order_id=$1 AND delivery_method='howdi_delivery'
+          ORDER BY id FOR UPDATE
+        `,[orderId])).rows;
         const order=(await client.query(`SELECT id,order_number,status,payment_status FROM orders WHERE id=$1 FOR UPDATE`,[orderId])).rows[0];
         if(!order){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Order not found"});}
         const decision=refundStatePolicy.orderStatusDecision({current:order.status,paymentStatus:order.payment_status,requested});
         if(!decision.ok){await client.query("ROLLBACK");return sendJSON(res,decision.status,{status:"error",code:decision.code,message:decision.message});}
-        if(decision.noop){await client.query("ROLLBACK");return sendJSON(res,200,{status:"success",changed:false,idempotent:true,message:`Order already ${requested.toLowerCase().replace(/_/g," ")}`,order});}
-        const fromStatus=String(order.status||"").toUpperCase();
-        const auditMeta={order_id:order.id,order_number:order.order_number,from:fromStatus,to:requested,payment_status:order.payment_status,path:String(pathname).slice(0,200),method:req.method};
 
-        const howdiShipments=(await client.query(`
-          SELECT id FROM order_shipments
-          WHERE order_id=$1 AND delivery_method='howdi_delivery'
-        `,[orderId])).rows;
-
-        // Admin override is authoritative for HOWDI Delivery and must synchronize every portal.
         if(howdiShipments.length && ["CONFIRMED","PACKED","SHIPPED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED","RETURNED"].includes(requested)){
           const canonical=requested==="CONFIRMED"?"ACCEPTED":requested;
-          // syncHowdiDeliveryStatus manages its own transactions, so the audit row (intent + authorisation) is committed FIRST:
-          // no shipment/order mutation can happen without an audit row. The outcome is recorded in a second row.
-          await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_OVERRIDE_REQUESTED",{...auditMeta,shipments:howdiShipments.length,canonical});
+          const note=`HOWDI Admin override: ${canonical.toLowerCase().replace(/_/g," ")}`;
+          const TERMINAL=new Set(["DELIVERED","CANCELLED","RETURNED"]);
+          const shipmentIds=howdiShipments.map((x)=>x.id);
+          const beforeShip=new Map(howdiShipments.map((x)=>[String(x.id),String(x.status||"").toUpperCase()]));
+          const beforeItems=(await client.query(`
+            SELECT osi.shipment_id,oi.id AS item_id,UPPER(COALESCE(oi.fulfillment_status,'NEW')) AS fulfillment_status
+            FROM order_shipment_items osi JOIN order_items oi ON oi.id=osi.order_item_id
+            WHERE osi.shipment_id = ANY($1::uuid[]) ORDER BY oi.id`,[shipmentIds])).rows;
+          const conflict=[...beforeShip.entries()].filter(([,st])=>TERMINAL.has(st)&&st!==canonical);
+          if(conflict.length){
+            await client.query("ROLLBACK");
+            return sendJSON(res,409,{status:"error",code:"SHIPMENT_STATE_CONFLICT",message:"A shipment is already in a terminal state that this request contradicts; reload and review.",shipments:conflict.map(([id,st])=>({shipment_id:id,status:st}))});
+          }
+          if([...beforeShip.values()].every((st)=>st===canonical)){
+            // Duplicate / already-applied request: explicit idempotent no-op, committed with a NOOP evidence row (not an APPLIED row).
+            await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_OVERRIDE_NOOP",{order_id:order.id,order_number:order.order_number,requested,canonical,shipments:shipmentIds.length,path,method:req.method});
+            await client.query("COMMIT");
+            const current=(await client.query(`SELECT * FROM orders WHERE id=$1`,[orderId])).rows[0];
+            return sendJSON(res,200,{status:"success",changed:false,idempotent:true,message:`HOWDI Delivery already ${canonical.toLowerCase().replace(/_/g," ")}`,order:current,synchronizedShipments:0});
+          }
+
+          // Mutations: each shipment through the shared sync helper, bound to THIS transaction (client). Any throw rolls back all of them.
+          for(const id of shipmentIds){
+            await syncHowdiDeliveryStatus(id,canonical,{actorType:"admin",note,force:true,client});
+          }
+          const afterShip=(await client.query(`SELECT id,status FROM order_shipments WHERE id = ANY($1::uuid[]) ORDER BY id`,[shipmentIds])).rows;
+          const afterItems=(await client.query(`
+            SELECT osi.shipment_id,oi.id AS item_id,UPPER(COALESCE(oi.fulfillment_status,'NEW')) AS fulfillment_status
+            FROM order_shipment_items osi JOIN order_items oi ON oi.id=osi.order_item_id
+            WHERE osi.shipment_id = ANY($1::uuid[]) ORDER BY oi.id`,[shipmentIds])).rows;
+          const afterOrder=(await client.query(`SELECT status,payment_status FROM orders WHERE id=$1`,[orderId])).rows[0];
+          const changedShipments=afterShip.filter((x)=>beforeShip.get(String(x.id))!==String(x.status||"").toUpperCase()).map((x)=>({
+            shipment_id:x.id,
+            from:beforeShip.get(String(x.id)),
+            to:String(x.status||"").toUpperCase(),
+            items:afterItems.filter((i)=>String(i.shipment_id)===String(x.id)).map((i)=>({
+              item_id:i.item_id,
+              from:(beforeItems.find((b)=>b.item_id===i.item_id)||{}).fulfillment_status||null,
+              to:i.fulfillment_status
+            }))
+          }));
+          await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_OVERRIDE_APPLIED",{
+            order_id:order.id,order_number:order.order_number,requested,canonical,path,method:req.method,
+            order_before:{status:order.status,payment_status:order.payment_status},
+            order_after:{status:afterOrder.status,payment_status:afterOrder.payment_status},
+            shipments_total:shipmentIds.length,changed_shipments:changedShipments
+          });
           await client.query("COMMIT");
-          let synced=0,failure=null;
-          try{
-            for(const row of howdiShipments){
-              await syncHowdiDeliveryStatus(row.id,canonical,{actorType:"admin",note:`HOWDI Admin override: ${canonical.toLowerCase().replace(/_/g," ")}`,force:true});
-              synced++;
-            }
-          }catch(error){failure=error;}
-          await insertStaffAuditSEC02(pool,req,actor,failure?"ORDER_STATUS_OVERRIDE_FAILED":"ORDER_STATUS_OVERRIDE_APPLIED",{...auditMeta,synced,error:failure?String(failure.message||failure).slice(0,200):undefined}).catch(()=>{});
-          if(failure)throw failure;
-          const refreshed=(await pool.query(`SELECT * FROM orders WHERE id=$1`,[orderId])).rows[0];
+          const refreshed=(await client.query(`SELECT * FROM orders WHERE id=$1`,[orderId])).rows[0];
           return sendJSON(res,200,{
             status:"success",
+            changed:true,
             message:`HOWDI Delivery synchronized to ${canonical.toLowerCase().replace(/_/g," ")}`,
             order:refreshed,
-            synchronizedShipments:howdiShipments.length
+            synchronizedShipments:changedShipments.length,
+            changedShipments:changedShipments.map((x)=>x.shipment_id)
           });
         }
 
-        // General commerce states: mutation + audit in one transaction.
+        // General commerce states (no HOWDI shipments, or a non-shipment label): mutation + audit in one transaction.
+        if(decision.noop){
+          await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_OVERRIDE_NOOP",{order_id:order.id,order_number:order.order_number,requested,path,method:req.method});
+          await client.query("COMMIT");
+          return sendJSON(res,200,{status:"success",changed:false,idempotent:true,message:`Order already ${requested.toLowerCase().replace(/_/g," ")}`,order});
+        }
+        const fromStatus=String(order.status||"").toUpperCase();
         const q=await client.query(
           `UPDATE orders SET status=$1::varchar,updated_at=NOW(),
                   delivered_at=CASE WHEN $1::varchar='DELIVERED' THEN NOW() ELSE delivered_at END,
@@ -32429,11 +32474,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           [requested,orderId,fromStatus]
         );
         if(!q.rows[0]){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:"ORDER_STATUS_CONFLICT",message:"Order status changed concurrently; reload and retry"});}
-        await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_CHANGED",auditMeta);
+        await insertStaffAuditSEC02(client,req,actor,"ORDER_STATUS_CHANGED",{order_id:order.id,order_number:order.order_number,from:fromStatus,to:requested,payment_status:order.payment_status,path,method:req.method});
         await client.query("COMMIT");
         return sendJSON(res,200,{status:"success",changed:true,message:`Order updated to ${requested.toLowerCase().replace(/_/g," ")}`,order:q.rows[0]});
       }catch(error){
         try{await client.query("ROLLBACK");}catch{}
+        // Rolled back: record the failure OUTSIDE the failed transaction. A failure to record it is logged loudly, never swallowed.
+        if(orderId){
+          try{await insertStaffAuditSEC02(pool,req,actor,"ORDER_STATUS_OVERRIDE_FAILED",{order_id:orderId,requested,path,method:req.method,error:String(error&&error.message||error).slice(0,200)});}
+          catch(auditError){console.error("❌ SHOP-SEC-02 failure audit could not be recorded:",auditError);}
+        }
         console.error("❌ Admin order status error:",error);
         return sendJSON(res,500,{status:"error",message:"Unable to update order status",detail:error.message||null});
       }finally{client.release();}

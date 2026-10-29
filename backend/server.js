@@ -21809,6 +21809,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const orgSafeHandle = async (mod, req, res, url) => {
       // The organisation and school modules write their own JSON (org/org-http.cjs) and know nothing about CORS; the same
       // allowances sendJSON() adds are set here first so the browser accepts their answers exactly like every other route.
+      // INT-CRASH-01: a request an earlier route already answered is finished; setting headers on it would throw outside any
+      // try block and stop the whole server, so it ends dispatch here instead.
+      if (res.headersSent || res.writableEnded) return true;
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key");

@@ -3,7 +3,9 @@
 const crypto = require('node:crypto');
 
 function createProfessionalVerification({ pool, sendJSON, getBody, getSessionUserFromRequest, getReviewerIdentity }) {
-  const send = (res, status, body) => sendJSON(res, status, body);
+  // INT-CRASH-01: handle() must return true once it has answered. The server's sendJSON returns undefined, so returning its
+  // result told the dispatcher the request was unhandled: dispatch continued and the next header write crashed the process.
+  const send = (res, status, body) => { sendJSON(res, status, body); return true; };
   const clean = (value, limit) => String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
   const publicCode = () => `PV-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
   const dateOnly = (value) => {

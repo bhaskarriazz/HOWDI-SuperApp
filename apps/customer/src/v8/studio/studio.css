@@ -1,0 +1,232 @@
+/* Product Studio V1.1 — Zen V2 Styling & Tokens */
+:root {
+  --bg: #f3f6fc;
+  --panel: #ffffff;
+  --panel-2: #f5f8fe;
+  --ink: #0d1a3a;
+  --ink-2: #22304f;
+  --ink-3: #5a6784;
+  --line: #e1e8f4;
+  --line-2: #d3ddef;
+  --cobalt: #1e56f5;
+  --cobalt-soft: #e7eeff;
+  --cobalt-ink: #1442c4;
+  --danger: #c62828;
+  --danger-soft: #fdecec;
+  --ok: #12805c;
+  --ok-soft: #e3f6ee;
+  --warn-ink: #8a6512;
+  --warn-soft: #fbf3dd;
+  --hold-soft: #eef0f4;
+  --hold-ink: #5a6478;
+  --r-card: 18px;
+  --r-ctl: 12px;
+}
+
+.dark {
+  --bg: #0b1430;
+  --panel: #121d3d;
+  --panel-2: #0f1730;
+  --ink: #eaf0ff;
+  --ink-2: #c9d5f0;
+  --ink-3: #93a3c8;
+  --line: #24345e;
+  --line-2: #2d4070;
+  --cobalt: #4d7dff;
+  --cobalt-soft: #16254b;
+  --cobalt-ink: #8fb0ff;
+  --danger: #ef7d7d;
+  --danger-soft: #3a1a24;
+  --ok: #5ecb94;
+  --ok-soft: #10332a;
+  --warn-ink: #e7c068;
+  --warn-soft: #33260a;
+  --hold-soft: #1c2b52;
+  --hold-ink: #93a3c8;
+}
+
+.studio-container {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+  padding-bottom: 96px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card-panel {
+  background-color: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.panel-inset {
+  background-color: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+}
+
+.btn-cobalt {
+  background-color: var(--cobalt);
+  color: #ffffff;
+  border-radius: 999px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 10px 20px;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  cursor: pointer;
+}
+.btn-cobalt:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+.btn-cobalt:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-outline {
+  border: 1.5px solid var(--line-2);
+  color: var(--ink);
+  border-radius: 999px;
+  background-color: var(--panel);
+  min-height: 44px;
+  padding: 10px 18px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-outline:hover:not(:disabled) {
+  background-color: var(--panel-2);
+  border-color: var(--cobalt);
+}
+.btn-outline:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+.chip-ok { background: var(--ok-soft); color: var(--ok); }
+.chip-warn { background: var(--warn-soft); color: var(--warn-ink); }
+.chip-danger { background: var(--danger-soft); color: var(--danger); }
+.chip-cobalt { background: var(--cobalt-soft); color: var(--cobalt-ink); }
+.chip-hold { background: var(--hold-soft); color: var(--hold-ink); }
+
+.watermark-banner {
+  background: repeating-linear-gradient(45deg, rgba(239, 125, 125, 0.06), rgba(239, 125, 125, 0.06) 10px, rgba(255, 255, 255, 0) 10px, rgba(255, 255, 255, 0) 20px);
+  border: 1px dashed var(--danger);
+}
+
+.viewport-container {
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  margin: 0 auto;
+}
+
+/* Fixed HOWDI Floating Dock (FOUNDER-NAV-FREEZE-001) */
+.howdi-dock-fixed {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(44px, 68px));
+  gap: 4px;
+  align-items: end;
+  padding: 6px 10px;
+  border: 1px solid rgba(27, 49, 84, 0.16);
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 16px 45px rgba(27, 49, 84, 0.16);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  z-index: 1000;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+}
+
+.dark .howdi-dock-fixed {
+  background: rgba(18, 29, 61, 0.96);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.4);
+}
+
+.dock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: 9.5px;
+  font-weight: 750;
+  cursor: pointer;
+  padding: 3px 2px;
+  border-radius: 12px;
+  transition: transform 0.15s ease;
+  user-select: none;
+  background: none;
+  border: none;
+}
+.dock-item:hover { color: var(--cobalt); }
+.dock-item.active { color: var(--cobalt); }
+
+.dock-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--panel-2);
+  font-size: 13px;
+}
+
+.dock-item.is-spark {
+  transform: translateY(-6px);
+}
+.dock-item.is-spark .dock-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--cobalt);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(30, 86, 245, 0.35);
+  font-size: 17px;
+}
+
+@media (max-width: 400px) {
+  .howdi-dock-fixed {
+    padding: 4px 6px;
+    gap: 2px;
+    grid-template-columns: repeat(6, minmax(42px, 54px));
+  }
+  .dock-item span {
+    font-size: 8.5px;
+  }
+  .dock-icon {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+  .dock-item.is-spark .dock-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+  }
+}

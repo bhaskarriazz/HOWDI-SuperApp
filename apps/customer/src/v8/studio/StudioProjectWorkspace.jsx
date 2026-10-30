@@ -1,0 +1,241 @@
+import React, { useState } from 'react';
+
+/**
+ * PS-VIS-08: Collaborative Design Project Workspace
+ * Route: /studio/project/:id
+ * Milestone review workspace with interactive design proof canvas.
+ *
+ * DEFECT RESOLUTION (PS-VIS-08):
+ * In the original gallery, Pin 1 and Pin 2 were hardcoded on the canvas mockup,
+ * so Pin 3 only appeared in the feedback text list when added.
+ * Here, ALL pins (including Pin 3 and any subsequently added pins) are dynamically
+ * mapped and rendered directly onto the design proof canvas at absolute coordinates,
+ * ensuring complete visual parity with the feedback list.
+ */
+export default function StudioProjectWorkspace({
+  state = 'normal',
+  selectedCandidate = 'Arjun Mehta',
+  onNavigate,
+  onShowToast
+}) {
+  const [milestoneStatus, setMilestoneStatus] = useState('In Review');
+  const [pins, setPins] = useState([
+    {
+      id: 1,
+      text: 'Increase contrast on hero title text',
+      top: '28%',
+      left: '32%',
+      colorClass: 'bg-[var(--danger)]'
+    },
+    {
+      id: 2,
+      text: 'Ensure footer links have 44px touch targets',
+      top: '70%',
+      left: '64%',
+      colorClass: 'bg-[var(--cobalt)]'
+    }
+  ]);
+
+  const [activePinId, setActivePinId] = useState(null);
+
+  const handleAddPin = () => {
+    const nextId = pins.length + 1;
+    // Dynamic coordinate placement for Pin 3 and beyond
+    const defaultCoords = [
+      { top: '44%', left: '48%' }, // Pin 3
+      { top: '55%', left: '25%' }, // Pin 4
+      { top: '35%', left: '72%' }  // Pin 5
+    ];
+    const coord = defaultCoords[(nextId - 3) % defaultCoords.length] || { top: '50%', left: '50%' };
+
+    const newPin = {
+      id: nextId,
+      text: nextId === 3 ? 'Increase padding around CTA button' : `Design feedback note for pin #${nextId}`,
+      top: coord.top,
+      left: coord.left,
+      colorClass: nextId % 2 === 1 ? 'bg-amber-600' : 'bg-[var(--cobalt)]'
+    };
+
+    setPins((prev) => [...prev, newPin]);
+    onShowToast && onShowToast({
+      title: 'Revision Pin Added',
+      desc: `Pin ${nextId} placed on canvas proof at (${coord.left}, ${coord.top}) and added to feedback list.`
+    });
+  };
+
+  const handleAcceptMilestone = () => {
+    setMilestoneStatus('Completed & Accepted');
+    onShowToast && onShowToast({
+      title: 'Milestone Accepted (Simulation)',
+      desc: 'Milestone 2 accepted locally. Demonstrates delivery workflow (no financial release or escrow transfer).'
+    });
+  };
+
+  const handleRequestRevisions = () => {
+    onShowToast && onShowToast({
+      title: 'Revisions Dispatched (Local)',
+      desc: 'Revision notes sent to designer via Connect messaging simulation.'
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+        <div>
+          <span className="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">
+            Work / Active Project Desk
+          </span>
+          <h2 className="text-xl font-extrabold text-[var(--ink)]">Project Workspace: Storefront Redesign</h2>
+          <p className="text-xs text-[var(--ink-3)]">
+            Client: <strong>@organicroots</strong> • Designer: <strong>{selectedCandidate || '@arjun_ux'}</strong>
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`chip ${milestoneStatus === 'In Review' ? 'chip-cobalt' : 'chip-ok'}`}>
+            Milestone 2: {milestoneStatus}
+          </span>
+          <button
+            type="button"
+            onClick={() => onNavigate && onNavigate('PS-VIS-09')}
+            className="btn-outline text-xs"
+          >
+            View Past Reviews
+          </button>
+        </div>
+      </div>
+
+      {/* Milestone Progress Bar */}
+      <div className="card-panel p-4 space-y-2">
+        <span className="text-xs font-bold text-[var(--ink)]">Milestone Delivery Roadmap</span>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs pt-1">
+          <div className="p-2.5 rounded-xl bg-[var(--ok-soft)] text-[var(--ok)] font-semibold flex items-center justify-between">
+            <span>✓ M1: Wireframes & Palette</span>
+            <span className="text-[10px] font-bold">COMPLETED</span>
+          </div>
+          <div
+            className={`p-2.5 rounded-xl flex items-center justify-between font-bold ${
+              milestoneStatus === 'In Review'
+                ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] border border-[var(--cobalt)]'
+                : 'bg-[var(--ok-soft)] text-[var(--ok)]'
+            }`}
+          >
+            <span>● M2: Full Storefront Canvas</span>
+            <span className="text-[10px]">{milestoneStatus === 'In Review' ? 'IN REVIEW' : 'ACCEPTED'}</span>
+          </div>
+          <div className="p-2.5 rounded-xl panel-inset text-[var(--ink-3)] font-semibold flex items-center justify-between">
+            <span>○ M3: Final AST Delivery</span>
+            <span className="text-[10px]">PENDING</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Split Collaboration Area */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Design Canvas Review with Dynamic Pins (8 cols) */}
+        <div className="lg:col-span-8 card-panel p-4 space-y-3 border border-[var(--line)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[var(--ink)]">
+              Interactive Design Proof (Milestone 2) — {pins.length} Active Pins
+            </span>
+            <button
+              type="button"
+              onClick={handleAddPin}
+              className="text-xs text-[var(--cobalt)] font-bold cursor-pointer hover:underline"
+            >
+              + Add Pin
+            </button>
+          </div>
+
+          <div
+            className="h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between overflow-hidden select-none"
+          >
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-extrabold text-[var(--ink)]">🌿 ORGANIC ROOTS</span>
+              <span className="panel-inset px-2 py-0.5 text-[10px]">Desktop 1440w</span>
+            </div>
+
+            {/* DYNAMIC RENDERING OF ALL PINS (Including Pin 3) */}
+            {pins.map((pin) => {
+              const isSelected = activePinId === pin.id;
+              return (
+                <div
+                  key={pin.id}
+                  style={{ top: pin.top, left: pin.left }}
+                  onClick={() => {
+                    setActivePinId(pin.id);
+                    onShowToast && onShowToast({
+                      title: `Pin ${pin.id} Selected`,
+                      desc: pin.text
+                    });
+                  }}
+                  title={`Pin ${pin.id}: ${pin.text}`}
+                  className={`absolute ${pin.colorClass} text-white text-[10px] font-bold w-6 h-6 rounded-full flex items-center justify-center shadow-lg cursor-pointer transform transition hover:scale-125 z-20 ${
+                    isSelected ? 'ring-2 ring-white ring-offset-2 scale-110' : ''
+                  } ${pin.id === 1 ? 'animate-bounce' : ''}`}
+                >
+                  {pin.id}
+                </div>
+              );
+            })}
+
+            <div className="p-3 bg-[var(--panel)]/90 backdrop-blur rounded-xl border border-[var(--line)] max-w-sm">
+              <h4 className="text-xs font-bold text-[var(--ink)]">Farm Fresh Harvest Box</h4>
+              <p className="text-[10px] text-[var(--ink-3)]">Delivered every Saturday morning</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Feedback & Acceptance (4 cols) */}
+        <div className="lg:col-span-4 space-y-4">
+          <div className="card-panel p-4 space-y-3">
+            <span className="text-xs font-bold text-[var(--ink)]">
+              Revision Pins ({pins.length})
+            </span>
+            <div className="space-y-2 text-xs max-h-60 overflow-y-auto pr-1">
+              {pins.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => setActivePinId(p.id)}
+                  className={`p-2 panel-inset rounded-lg cursor-pointer transition ${
+                    activePinId === p.id ? 'border border-[var(--cobalt)]' : ''
+                  }`}
+                >
+                  <span
+                    className={`font-bold ${
+                      p.id === 1
+                        ? 'text-[var(--danger)]'
+                        : p.id === 2
+                        ? 'text-[var(--cobalt)]'
+                        : 'text-amber-600'
+                    }`}
+                  >
+                    Pin {p.id}:
+                  </span>
+                  <p className="text-[11px] text-[var(--ink-2)] mt-0.5">"{p.text}"</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-3 border-t border-[var(--line)] space-y-2">
+              <button
+                type="button"
+                onClick={handleRequestRevisions}
+                className="btn-outline w-full text-xs"
+              >
+                Request Revisions
+              </button>
+              <button
+                type="button"
+                onClick={handleAcceptMilestone}
+                className="btn-cobalt w-full text-xs"
+              >
+                Accept Milestone Delivery (Local)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

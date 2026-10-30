@@ -1,7 +1,7 @@
 'use strict';
 // Organisation OS — tenant lifecycle (ADM-TEN) and memberships.
 const crypto = require('crypto');
-const { OrgError, isId } = require('./org-db.cjs');
+const { OrgError, isId, lockTenantMembershipChanges } = require('./org-db.cjs');
 const { appendAudit, verifyChain } = require('./org-audit.cjs');
 const V = require('./org-verification.cjs'); // organisation verification (0029)
 
@@ -244,6 +244,7 @@ async function addMembership(db, ctx, { userId, role }) {
 async function setMembershipStatus(db, ctx, { userId, role, to, noForcedAccept }) {
   if (!ctx.can('members.manage')) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.');
   return db.asTenant(ctx, async (q) => {
+    await lockTenantMembershipChanges(q, ctx.tenantId);
     const m = (await q.query(
       `SELECT m.id, m.status FROM howdi_org.howdi_org_memberships m
        JOIN howdi_org.howdi_org_role_bundles b ON b.id = m.bundle_id

@@ -52,7 +52,18 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const SEC=r.json.secret_base32;
     const st=(await pool.query(`SELECT mfa_pending_enc,mfa_secret_enc FROM howdi_staff WHERE id=$1`,[F.id])).rows[0];t('MFA secret stored encrypted (not the base32/raw secret)',/^v2\.[0-9a-f]{16}\./.test(st.mfa_pending_enc)&&!st.mfa_pending_enc.includes(SEC)); // SR-05 N-3: key-labelled v2 format
     r=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:P1,code:'000000'}});t('wrong code at enrolment refused, no session',r.status===401&&!r.json.token,r.status);
-    const c1=codeNow(SEC);r=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:P1,code:c1}});t('correct code confirms enrolment and issues the first session',r.status===200&&r.json.token&&r.json.staff.staff_code===F.code&&r.json.staff.mfa_enrolled===true,r.text.slice(0,200));
+    const enrolCode=codeNow(SEC);
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_enrol_audit() RETURNS trigger AS $$ BEGIN IF NEW.action='STAFF_MFA_ENROLLED' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_enrol_audit_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_enrol_audit()`);
+    r=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:P1,code:enrolCode}});
+    const enrolRollback=(await pool.query(`SELECT mfa_enrolled_at,mfa_secret_enc,mfa_pending_enc FROM howdi_staff WHERE id=$1`,[F.id])).rows[0];
+    const enrolSessions=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_sessions WHERE staff_id=$1 AND is_active=TRUE`,[F.id])).rows[0].n);
+    const enrolCodes=Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_recovery_codes WHERE staff_id=$1`,[F.id])).rows[0].n);
+    t('Q-004 C1: failed MFA-enrol audit returns generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 C1: failed MFA-enrol audit rolls back enrolment, session and recovery codes',!enrolRollback.mfa_enrolled_at&&!enrolRollback.mfa_secret_enc&&Boolean(enrolRollback.mfa_pending_enc)&&enrolSessions===0&&enrolCodes===0,[enrolRollback,enrolSessions,enrolCodes]);
+    await pool.query(`DROP TRIGGER q004_fail_enrol_audit_trg ON howdi_staff_audit`); await pool.query(`DROP FUNCTION q004_fail_enrol_audit()`);
+    r=await api('POST','/api/admin/staff/mfa/confirm',{body:{pending_token:P1,code:enrolCode}});t('correct code confirms enrolment and issues the first session',r.status===200&&r.json.token&&r.json.staff.staff_code===F.code&&r.json.staff.mfa_enrolled===true,r.text.slice(0,200));
+    const c1=enrolCode; const initialRecoveryCode=r.json.recovery_codes[0];
     const S1=r.json.token;
     // session works + actor is the individual
     r=await api('GET','/api/admin/staff/me',{tok:S1});t('staff session identifies the individual',r.status===200&&r.json.identity.type==='staff'&&r.json.identity.staff_code===F.code&&r.json.identity.role==='founder',r.text.slice(0,200));
@@ -121,6 +132,49 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     let updErr=null;try{await pool.query(`UPDATE howdi_staff_audit SET action='X' WHERE id=(SELECT min(id) FROM howdi_staff_audit)`);}catch(e){updErr=e.message;}t('staff audit is append-only (update blocked)',/append-only/.test(updErr||''),updErr);
     let delA=null;try{await pool.query(`DELETE FROM howdi_staff_audit`);}catch(e){delA=e.message;}t('staff audit is append-only (delete blocked)',/append-only/.test(delA||''),delA);
     t('no secret, password or token written to the server log',!new RegExp(PW.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'|'+SEC).test(A.log()));
+    // Q-004 R2-D: recovery-code consumption, regeneration and step-up must roll back if the required audit fails.
+    const founderLockState=(await pool.query(`SELECT failed_attempts,locked_until FROM howdi_staff WHERE id=$1`,[F.id])).rows[0];
+    if (founderLockState.locked_until && new Date(founderLockState.locked_until)>new Date()) await pool.query(`UPDATE howdi_staff SET failed_attempts=0,locked_until=NULL WHERE id=$1`,[F.id]);
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_mfa_audit() RETURNS trigger AS $$
+      BEGIN IF NEW.action IN ('STAFF_MFA_RECOVERY_USED','STAFF_RECOVERY_CODES_REGENERATED','STAFF_STEP_UP_OK') THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END
+    $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_mfa_audit_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_mfa_audit()`);
+    let loginForRecovery=await api('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}});
+    const recoveryCodesBefore=await pool.query(`SELECT count(*)::int total,count(*) FILTER(WHERE used_at IS NULL)::int unused FROM howdi_staff_recovery_codes WHERE staff_id=$1`,[F.id]);
+    const sessionsBeforeRecovery=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_sessions WHERE staff_id=$1 AND is_active=TRUE`,[F.id])).rows[0].n);
+    r=await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:loginForRecovery.json.pending_token,recovery_code:initialRecoveryCode}});
+    const recoveryRollback=await pool.query(`SELECT st.mfa_enrolled_at,p.used AS pending_used,(SELECT count(*)::int FROM howdi_admin_sessions s WHERE s.staff_id=st.id AND s.is_active=TRUE) AS active_sessions FROM howdi_staff st JOIN howdi_staff_pending p ON p.staff_id=st.id AND p.step='verify' WHERE st.id=$1 AND p.id=(SELECT id FROM howdi_staff_pending WHERE staff_id=st.id AND step='verify' ORDER BY id DESC LIMIT 1)`,[F.id]);
+    const recoveryCodesAfter=await pool.query(`SELECT count(*)::int total,count(*) FILTER(WHERE used_at IS NULL)::int unused FROM howdi_staff_recovery_codes WHERE staff_id=$1`,[F.id]);
+    const recoveryCodeBefore=recoveryCodesBefore.rows[0], recoveryCodesAfterRow=recoveryCodesAfter.rows[0];
+    t('Q-004 R2-D: recovery-use audit failure returns a generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 R2-D: recovery-use audit failure rolls back code set, MFA, pending token and sessions',recoveryCodeBefore.total===recoveryCodesAfterRow.total&&recoveryCodeBefore.unused===recoveryCodesAfterRow.unused&&recoveryRollback.rows[0]?.pending_used===false&&Boolean(recoveryRollback.rows[0]?.mfa_enrolled_at)&&Number(recoveryRollback.rows[0]?.active_sessions)===sessionsBeforeRecovery,[recoveryCodeBefore,recoveryCodesAfterRow,recoveryRollback.rows[0],sessionsBeforeRecovery]);
+    await sleep(31000);
+    const recoveryCountBefore=Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_recovery_codes WHERE staff_id=$1 AND used_at IS NULL`,[F.id])).rows[0].n);
+    const mfaStepBefore=(await pool.query(`SELECT mfa_last_step FROM howdi_staff WHERE id=$1`,[F.id])).rows[0].mfa_last_step;
+    r=await api('POST','/api/admin/staff/me/recovery-codes',{tok:S2,body:{code:codeNow(SEC)}});
+    const recoveryCountAfter=Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_recovery_codes WHERE staff_id=$1 AND used_at IS NULL`,[F.id])).rows[0].n);
+    const mfaStepAfter=(await pool.query(`SELECT mfa_last_step FROM howdi_staff WHERE id=$1`,[F.id])).rows[0].mfa_last_step;
+    t('Q-004 R2-D: recovery-regeneration audit failure returns a generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 R2-D: recovery-regeneration audit failure preserves codes and replay counter',recoveryCountAfter===recoveryCountBefore&&String(mfaStepAfter)===String(mfaStepBefore),[recoveryCountBefore,recoveryCountAfter,mfaStepBefore,mfaStepAfter]);
+    await sleep(31000);
+    const stepBefore=(await pool.query(`SELECT mfa_verified_at FROM howdi_admin_sessions WHERE token_hash=$1`,[crypto.createHash('sha256').update(S2).digest('hex')])).rows[0].mfa_verified_at;
+    const lastStepBefore=(await pool.query(`SELECT mfa_last_step FROM howdi_staff WHERE id=$1`,[F.id])).rows[0].mfa_last_step;
+    r=await api('POST','/api/admin/staff/me/step-up',{tok:S2,body:{code:codeNow(SEC)}});
+    const stepAfter=(await pool.query(`SELECT mfa_verified_at FROM howdi_admin_sessions WHERE token_hash=$1`,[crypto.createHash('sha256').update(S2).digest('hex')])).rows[0].mfa_verified_at;
+    const lastStepAfter=(await pool.query(`SELECT mfa_last_step FROM howdi_staff WHERE id=$1`,[F.id])).rows[0].mfa_last_step;
+    t('Q-004 R2-D: step-up audit failure returns a generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 R2-D: step-up audit failure rolls back session freshness and replay counter',String(stepAfter)===String(stepBefore)&&String(lastStepAfter)===String(lastStepBefore),[stepBefore,stepAfter,lastStepBefore,lastStepAfter]);
+    await pool.query(`DROP TRIGGER q004_fail_mfa_audit_trg ON howdi_staff_audit`); await pool.query(`DROP FUNCTION q004_fail_mfa_audit()`);
+    // Q-004 R2-D: a protected approval insert and its required audit share one transaction.
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_approval_proposal_audit() RETURNS trigger AS $$ BEGIN IF NEW.action='APPROVAL_PROPOSED' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_approval_proposal_audit_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_approval_proposal_audit()`);
+    const approvalsBeforeProposal=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_approvals WHERE payload->>'q004'='proposal-audit-rollback'`)).rows[0].n);
+    r=await api('POST','/api/admin/authz/approvals',{tok:S2,body:{action:'ops.config.change.initiate',organization_id:null,payload:{q004:'proposal-audit-rollback'}}});
+    const approvalsAfterProposal=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_approvals WHERE payload->>'q004'='proposal-audit-rollback'`)).rows[0].n);
+    t('Q-004 R2-D: failed approval-proposal audit returns generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 R2-D: failed approval-proposal audit rolls back approval insert',approvalsAfterProposal===approvalsBeforeProposal,[approvalsBeforeProposal,approvalsAfterProposal]);
+    await pool.query(`DROP TRIGGER q004_fail_approval_proposal_audit_trg ON howdi_staff_audit`); await pool.query(`DROP FUNCTION q004_fail_approval_proposal_audit()`);
+    if (founderLockState.locked_until && new Date(founderLockState.locked_until)>new Date()) await pool.query(`UPDATE howdi_staff SET failed_attempts=GREATEST(failed_attempts,5),locked_until=NOW()+INTERVAL '15 minutes' WHERE id=$1`,[F.id]);
     // Q-004-C1: force a required staff-audit insert to fail. Protected changes must roll back.
     await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_admin_audit() RETURNS trigger AS $$
       BEGIN IF NEW.action IN ('APPROVAL_CANCELLED','STAFF_MFA_RESET','STAFF_LOGOUT') THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END
@@ -135,14 +189,16 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
       t('Q-004 C1: cancellation audit failure does not expose database details',!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),r.text.slice(0,120));
       t('Q-004 C1: failed cancellation audit rolls back, approval remains pending',pstat==='pending',pstat);
     }
-    const supStateBefore=(await pool.query(`SELECT mfa_enrolled_at FROM howdi_staff WHERE id=$1`,[SUP.id])).rows[0];
-    const resetBody={verification_method:'in_person',verification_note:'Identity checked against the original staff record',confirm_staff_code:SUP.staff_code};
-    r=await api('POST',`/api/admin/staff/${SUP.id}/mfa/reset`,{tok:S2,body:resetBody});
-    const supStateAfter=(await pool.query(`SELECT mfa_enrolled_at FROM howdi_staff WHERE id=$1`,[SUP.id])).rows[0];
-    const supSessionActive=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_sessions WHERE staff_id=$1 AND is_active=TRUE`,[SUP.id])).rows[0].n)>0;
+    const resetTarget=SA; // Active, MFA-enrolled and not revoked; SUP is intentionally revoked earlier in this suite.
+    const supStateBefore=(await pool.query(`SELECT status,mfa_enrolled_at FROM howdi_staff WHERE id=$1`,[resetTarget.id])).rows[0];
+    const resetBody={verification_method:'in_person',verification_note:'Identity checked against the original staff record',confirm_staff_code:resetTarget.staff_code};
+    r=await api('POST',`/api/admin/staff/${resetTarget.id}/mfa/reset`,{tok:S2,body:resetBody});
+    const supStateAfter=(await pool.query(`SELECT status,mfa_enrolled_at FROM howdi_staff WHERE id=$1`,[resetTarget.id])).rows[0];
+    const supSessionActive=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_sessions WHERE staff_id=$1 AND is_active=TRUE`,[resetTarget.id])).rows[0].n)>0;
     t('Q-004 C1: failed MFA-reset audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
     t('Q-004 C1: MFA-reset audit failure does not expose database details',!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),r.text.slice(0,120));
-    t('Q-004 C1: failed MFA-reset audit preserves MFA enrollment and session',Boolean(supStateBefore.mfa_enrolled_at)&&String(supStateAfter.mfa_enrolled_at)===String(supStateBefore.mfa_enrolled_at)&&supSessionActive,[supStateBefore,supStateAfter,supSessionActive]);
+    t('Q-004 C1: MFA-reset rollback fixture is active and enrolled',supStateBefore.status==='active'&&Boolean(supStateBefore.mfa_enrolled_at),supStateBefore);
+    t('Q-004 C1: failed MFA-reset audit preserves MFA enrollment and session',supStateAfter.status==='active'&&String(supStateAfter.mfa_enrolled_at)===String(supStateBefore.mfa_enrolled_at)&&supSessionActive,[supStateBefore,supStateAfter,supSessionActive]);
     r=await api('POST','/api/admin/staff/logout',{tok:S2});
     const activeAfterFailedLogout=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_sessions WHERE token_hash=$1 AND is_active=TRUE`,[crypto.createHash('sha256').update(S2).digest('hex')])).rows[0].n);
     t('Q-004 C1: failed logout audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
@@ -169,7 +225,23 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     // ---- no key configured → MFA flows refuse, never fall back
     const N=await boot({HOWDI_STAFF_SECRET_KEY:''});const na=mk(N.base);
     r=await na('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}});r=await na('POST','/api/admin/staff/mfa/verify',{body:{pending_token:r.json.pending_token,code:'123456'}});t('no key configured → 503 STAFF_AUTH_NOT_CONFIGURED (no bypass)',r.status===503&&r.json.code==='STAFF_AUTH_NOT_CONFIGURED',r);
-    t('no unhandled errors in logs',!/TypeError|ReferenceError/.test(A.log()+E.log()+N.log()));
+    // R2-D: legacy-key resealing is a protected write; a failed audit must restore the old ciphertext.
+    const OLDKEY=crypto.randomBytes(32).toString('hex'),oldRing=lib.keyRing({HOWDI_STAFF_SECRET_KEY:OLDKEY}),oldSealed=lib.sealRing(oldRing,lib.unb32(SEC));
+    await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=$2 WHERE id=$1`,[F.id,oldSealed]);
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_reseal_audit() RETURNS trigger AS $$ BEGIN IF NEW.action='STAFF_MFA_SECRET_RESEALED' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_reseal_audit_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_reseal_audit()`);
+    const R=await boot({HOWDI_STAFF_SECRET_KEY:KEY,HOWDI_STAFF_SECRET_KEY_PREVIOUS:OLDKEY});t('Q-004 R2-D reseal candidate server up',R.up,R.log().slice(-200));
+    await sleep(31000);
+    const resealLogin=await mk(R.base)('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}});
+    r=await mk(R.base)('POST','/api/admin/staff/mfa/verify',{body:{pending_token:resealLogin.json.pending_token,code:codeNow(SEC)}});
+    const failedResealCipher=(await pool.query(`SELECT mfa_secret_enc FROM howdi_staff WHERE id=$1`,[F.id])).rows[0].mfa_secret_enc;
+    t('Q-004 R2-D: failed reseal audit returns generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 R2-D: failed reseal audit preserves old ciphertext',failedResealCipher===oldSealed,failedResealCipher&&failedResealCipher.slice(0,24));
+    await pool.query(`DROP TRIGGER q004_fail_reseal_audit_trg ON howdi_staff_audit`); await pool.query(`DROP FUNCTION q004_fail_reseal_audit()`);
+    r=await mk(R.base)('POST','/api/admin/staff/mfa/verify',{body:{pending_token:resealLogin.json.pending_token,code:codeNow(SEC)}});
+    const successfulResealCipher=(await pool.query(`SELECT mfa_secret_enc FROM howdi_staff WHERE id=$1`,[F.id])).rows[0].mfa_secret_enc;
+    t('Q-004 R2-D: reseal retries after audit recovery and finishes MFA login',r.status===200&&r.json.token&&successfulResealCipher!==oldSealed&&successfulResealCipher.startsWith('v2.'),[r.status,Boolean(r.json&&r.json.token),successfulResealCipher&&successfulResealCipher.slice(0,24)]);
+    t('no unhandled errors in logs',!/TypeError|ReferenceError/.test(A.log()+E.log()+N.log()+R.log()));
   }catch(e){fail++;console.log('EXC',e);}
   for(const p of procs)p.kill();await sleep(800);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await orgPool0.end();await admin.query(`DROP DATABASE IF EXISTS "${orgDb}" WITH (FORCE)`);await admin.end();
   console.log(`adm-staff-pg: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

@@ -80,6 +80,14 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await cu('POST','/api/v8/support-access/'+code+'/approve',C,{scopes:['profile'],minutes:10});t('customer approves profile only for 10 minutes',r.status===200&&r.json.item.state==='granted'&&r.json.item.granted_scopes.length===1,r.text);
     // staff view: strict scope, read only, masked
     r=await st(Sup2,'GET','/'+code+'/view');t('a different staff member cannot use it (404)',r.status===404,r.text);
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_support_view_audit() RETURNS trigger AS $$ BEGIN IF NEW.action='SUPPORT_ACCESS_VIEWED' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_support_view_audit_trg BEFORE INSERT ON howdi_admin_security_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_support_view_audit()`);
+    const viewEventsBefore=Number((await pool.query(`SELECT count(*)::int n FROM howdi_support_access_events WHERE access_code=$1 AND action='viewed'`,[code])).rows[0].n);
+    r=await st(Sup,'GET','/'+code+'/view');
+    const viewEventsAfter=Number((await pool.query(`SELECT count(*)::int n FROM howdi_support_access_events WHERE access_code=$1 AND action='viewed'`,[code])).rows[0].n);
+    t('Q-004 R2-D: failed support-view audit returns generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_admin_security_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 R2-D: failed support-view audit rolls back viewed event',viewEventsAfter===viewEventsBefore,[viewEventsBefore,viewEventsAfter]);
+    await pool.query(`DROP TRIGGER q004_fail_support_view_audit_trg ON howdi_admin_security_audit`); await pool.query(`DROP FUNCTION q004_fail_support_view_audit()`);
     r=await st(Sup,'GET','/'+code+'/view');t('view shows only approved scope, masked, flagged read-only',r.status===200&&r.json.view_as.read_only===true&&r.json.data.profile&&!r.json.data.ride_trips&&/\*\*\*/.test(r.json.data.profile.email)&&/^••••\d{4}$/.test(r.json.data.profile.phone)&&!/sa\d+[a-f0-9]{6}@example/.test(r.text),r.text);
     r=await st(Sup,'POST','/'+code+'/view',{});t('no write verb on view',r.status>=400,r.status);
     // audit trail
@@ -101,6 +109,15 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await cu('POST','/api/v8/support-access/'+c3+'/revoke',C,{});t('customer revokes at any time',r.status===200&&r.json.item.state==='revoked',r.text);
     r=await st(Sup,'GET','/'+c3+'/view');t('revoked cannot be viewed',r.status===403,r.text);
     r=await st(Sup,'POST','',body);const c4=r.json.item.code;await cu('POST','/api/v8/support-access/'+c4+'/approve',C,{});
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_support_end_audit() RETURNS trigger AS $$ BEGIN IF NEW.action='SUPPORT_ACCESS_ENDED' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_support_end_audit_trg BEFORE INSERT ON howdi_admin_security_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_support_end_audit()`);
+    const endEventsBefore=Number((await pool.query(`SELECT count(*)::int n FROM howdi_support_access_events WHERE access_code=$1 AND action='ended'`,[c4])).rows[0].n);
+    r=await st(Sup,'POST','/'+c4+'/end',{});
+    const endStateAfter=(await pool.query(`SELECT state FROM howdi_support_access WHERE code=$1`,[c4])).rows[0]?.state;
+    const endEventsAfter=Number((await pool.query(`SELECT count(*)::int n FROM howdi_support_access_events WHERE access_code=$1 AND action='ended'`,[c4])).rows[0].n);
+    t('Q-004 R2-D: failed support-end audit returns generic server error',r.status>=500&&r.status<600&&!/forced Q-004|howdi_admin_security_audit|SQLSTATE/i.test(r.text),[r.status,r.text.slice(0,120)]);
+    t('Q-004 R2-D: failed support-end audit preserves grant and event history',endStateAfter==='granted'&&endEventsAfter===endEventsBefore,[endStateAfter,endEventsBefore,endEventsAfter]);
+    await pool.query(`DROP TRIGGER q004_fail_support_end_audit_trg ON howdi_admin_security_audit`); await pool.query(`DROP FUNCTION q004_fail_support_end_audit()`);
     r=await st(Sup,'POST','/'+c4+'/end',{});t('staff can end access',r.status===200&&r.json.item.state==='ended',r.text);
     r=await st(Sup,'POST','/'+c4+'/end',{});t('ending twice refused (409)',r.status===409,r.text);
     t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));

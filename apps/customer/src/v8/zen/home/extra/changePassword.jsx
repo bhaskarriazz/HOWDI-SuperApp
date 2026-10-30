@@ -7,6 +7,7 @@ import { ZBtn, ZField, ZInput, ZNote, ZSheet } from "../../ZenKit.jsx";
 import { useLifecycle } from "../../../lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../../../lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, writeStatusView } from "../../../../components/onboardingWrite.js";
+import { releaseAccountCaches } from "../../../../howdiAccountCache.js";
 
 export function ChangePasswordSheet({ ctx, onClose }) {
   const life = useLifecycle({ kind: "write", method: "POST", signedIn: true });
@@ -22,7 +23,7 @@ export function ChangePasswordSheet({ ctx, onClose }) {
       { method: "POST", headers: ctx.headers ? ctx.headers() : {}, body: { current_password: cur, new_password: pw } }, signal));
     if (res?.ok) { setCur(""); setPw(""); setPw2(""); setDone(true); }
   };
-  const finish = () => { try { localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } window.location.assign("/"); };
+  const finish = () => { try { releaseAccountCaches(); localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } window.location.assign("/"); };
   const view = writeStatusView(life);
   return (
     <ZSheet title="Change password" sub="You'll be signed out on every device and sign in again with the new password." onClose={() => (done ? finish() : !busy && onClose?.())}>

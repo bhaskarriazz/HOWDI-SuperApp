@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 const m = new Map();
 const ls = { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => (m.has(k) ? m.get(k) : null),
   setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), clear: () => m.clear() };
-globalThis.window = { localStorage: ls, addEventListener() {} };
+const listeners = [];
+globalThis.window = { localStorage: ls, addEventListener(type, fn) { if (type === "storage") listeners.push(fn); } };
+const fireStorage = (key) => listeners[listeners.length - 1]({ key }); // the newest module instance's handler
 let n = 0;
 const load = async () => (await import(`../src/v8/zen/shop/bag.js?i=${n++}`)); // fresh module instance = a page reload
 const signIn = (u) => { ls.setItem("howdiSessionToken", "tok-" + (u.public_username || u.phone)); ls.setItem("howdiUser", JSON.stringify(u)); };
@@ -59,5 +61,23 @@ await t("a guest's bag follows the guest into their sign-in, and is not merged i
 await t("emptying the bag removes its key", async () => {
   ls.clear(); signIn(IRA); const { bag } = await load(); bag.add(tote(30)); bag.setQty(bag.key(tote(30)), 0);
   assert.equal(ls.getItem("howdi.zen.shop.bag.v2:h:kavya94053"), null);
+});
+await t("guest lines join the signing-in account's own non-empty bag; no other account's bag is touched", async () => {
+  ls.clear(); signIn(IRA); const { bag } = await load(); bag.add(tote(10));
+  signIn(MEERA); bag.add(tote(9));
+  signOut(); bag.add(tote(20)); bag.add(tote(10));
+  signIn(IRA); assert.deepEqual(bag.get().lines.map((l) => `${l.name}x${l.quantity}`).sort(), ["Tote 10x2", "Tote 20x1"]);
+  assert.ok(ls.getItem("howdi.zen.shop.bag.v2:h:principal.meera.ntyx9").includes("Tote 9")); assert.ok(!ls.getItem("howdi.zen.shop.bag.v2:h:principal.meera.ntyx9").includes("Tote 20"));
+});
+await t("another tab: switching account or clearing storage re-binds the in-memory bag (no stale bag written back)", async () => {
+  ls.clear(); signIn(MEERA); const { bag } = await load(); bag.add(tote(9));
+  signIn(IRA); fireStorage("howdiUser"); assert.deepEqual(bag.get().lines, []);
+  signIn(MEERA); fireStorage("howdiUser"); assert.deepEqual(names(bag.get()), ["Tote 9"]);
+  ls.clear(); signIn(MEERA); fireStorage(null); assert.deepEqual(bag.get().lines, [], "storage cleared elsewhere → empty, not the old memory");
+  bag.setGift({ gift: true }); assert.ok(!(ls.getItem("howdi.zen.shop.bag.v2:h:principal.meera.ntyx9") || "").includes("Tote 9"));
+});
+await t("a gift note set on an empty bag survives a reload (no regression)", async () => {
+  ls.clear(); signIn(IRA); let { bag } = await load(); bag.setGift({ gift: true, giftText: "For Amma" });
+  ({ bag } = await load()); assert.equal(bag.get().gift, true); assert.equal(bag.get().giftText, "For Amma");
 });
 console.log(`zen-shop-bag-isolation: ${pass} passed`);

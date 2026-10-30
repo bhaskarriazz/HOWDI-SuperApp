@@ -5,8 +5,8 @@
 // to the signed-in account on every read and write, so one account's bag can never be shown or written under another account
 // on the same device (switch, sign-out, sign-in, reload, expired session). Sign-out and session expiry also remove the bag keys
 // (howdiAccountCache.releaseAccountCaches); that is defence in depth, isolation does not depend on it.
-// A guest's bag follows the guest into their own sign-in (same rule as the legacy guest cart); it is never merged into a bag
-// that already belongs to another account's key.
+// A guest's bag follows into the next sign-in on this device (same rule as the legacy guest cart): guest lines are added to
+// the signing-in account's own bag. Nothing is ever moved between two accounts' bags.
 import { useSyncExternalStore } from "react";
 
 export const BAG_KEY_PREFIX = "howdi.zen.shop.bag.";
@@ -17,9 +17,10 @@ const EMPTY = () => ({ lines: [], gift: false, giftText: "" });
 
 const store = () => { try { return window.localStorage; } catch { return null; } };
 const read = (k) => { try { const s = JSON.parse(store()?.getItem(k) || "null"); return s && Array.isArray(s.lines) ? { gift: false, giftText: "", ...s } : null; } catch { return null; } };
-const write = (k, v) => { try { if (v && v.lines.length) store()?.setItem(k, JSON.stringify(v)); else store()?.removeItem(k); } catch { /* storage unavailable */ } };
+const write = (k, v) => { try { if (v && (v.lines.length || v.gift || v.giftText)) store()?.setItem(k, JSON.stringify(v)); else store()?.removeItem(k); } catch { /* storage unavailable */ } };
 
-// Short, stable, non-reversible-at-a-glance tag for accounts without a public @handle (keys must not carry a phone number).
+// Short, stable tag for accounts without a public @handle, so storage keys do not show the phone number in plain text.
+// It is a hash of a short identifier, not a secret: isolation comes from the key being per account, not from hiding it.
 const tag = (s) => { let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995; for (let i = 0; i < s.length; i += 1) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x5bd1e995) >>> 0; } return a.toString(36) + b.toString(36); };
 
 /** The account that owns the bag right now: the signed-in account (session token + stored user), otherwise the guest. */
@@ -65,7 +66,7 @@ const notify = () => subs.forEach((f) => f());
 const emit = (fn) => { const cur = sync(); state = fn(cur); write(bagKeyFor(owner), state); notify(); };
 const keyOf = (l) => `${l.productId}:${l.variantId || ""}`;
 // Another tab signing in/out or changing this account's bag.
-try { window.addEventListener("storage", (e) => { if (!e.key || e.key === "howdiSessionToken" || e.key === "howdiUser" || e.key.startsWith(BAG_KEY_PREFIX)) { if (e.key && e.key === bagKeyFor(owner)) owner = null; sync(); notify(); } }); } catch { /* no window */ }
+try { window.addEventListener("storage", (e) => { if (!e.key || e.key === "howdiSessionToken" || e.key === "howdiUser" || e.key.startsWith(BAG_KEY_PREFIX)) { if (!e.key || e.key === bagKeyFor(owner)) owner = null; sync(); notify(); } }); } catch { /* no window */ }
 
 export const bag = {
   get: () => sync(),

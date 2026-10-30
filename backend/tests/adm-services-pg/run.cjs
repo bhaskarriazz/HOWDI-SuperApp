@@ -116,6 +116,18 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('PUT','/api/admin/smartview/rules/lookalike',{tok:F.tok,body:{on:'no'}});t('rule value must be boolean',r.status===400,r.status);
     r=await api('PUT','/api/admin/smartview/rules/lookalike',{tok:F.tok,body:{on:false}});r=await test('https://howdii-pay.in/verify');t('turning the rule off changes the verdict',r.json.blocked===false);
     await api('PUT','/api/admin/smartview/rules/lookalike',{tok:F.tok,body:{on:true}});
+    // Q-004-C1: security-audit failure must roll back SmartView policy mutation.
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_services_audit() RETURNS trigger AS $$
+      BEGIN IF NEW.action='SMARTVIEW_RULE_SET' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END
+    $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_services_audit_trg BEFORE INSERT ON howdi_admin_security_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_services_audit()`);
+    const privateBefore=(await pool.query(`SELECT on_ FROM howdi_sv_rules WHERE key='private'`)).rows[0].on_;
+    r=await api('PUT','/api/admin/smartview/rules/private',{tok:F.tok,body:{on:false}});
+    const privateAfter=(await pool.query(`SELECT on_ FROM howdi_sv_rules WHERE key='private'`)).rows[0].on_;
+    t('Q-004 C1: failed SmartView audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
+    t('Q-004 C1: failed SmartView audit rolls back policy change',privateAfter===privateBefore,[privateBefore,privateAfter]);
+    await pool.query(`DROP TRIGGER q004_fail_services_audit_trg ON howdi_admin_security_audit`);
+    await pool.query(`DROP FUNCTION q004_fail_services_audit()`);
     r=await api('PUT','/api/admin/smartview/rules/other',{tok:F.tok,body:{on:true}});t('unknown rule is not routed',r.status===404||r.status===400||r.status===403,r.status);
     r=await api('PUT','/api/admin/smartview/settings/downloads',{tok:F.tok,body:{value:'Run it'}});t('download policy must be one of the options',r.status===400,r.status);
     r=await api('PUT','/api/admin/smartview/settings/downloads',{tok:F.tok,body:{value:'Block'}});t('download policy set',r.status===200,r.status);

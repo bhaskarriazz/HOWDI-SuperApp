@@ -113,27 +113,30 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
     return { global: r.rows.some((x) => x.organization_id == null), orgs: r.rows.filter((x) => x.organization_id != null).map((x) => Number(x.organization_id)) };
   }
   // ---- maker / checker
-  async function propose(session, action, organizationId, payload) {
+  async function propose(session, action, organizationId, payload, client = pool) {
     const def = CATALOG[action];
     if (!def || !def.checker) return { error: "NOT_A_CHECKED_ACTION", status: 400 };
     const d = await can(session, action, { organizationId }); if (!d.allowed) return { error: d.reason, status: 403 };
     const clean = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
     if (JSON.stringify(clean).length > 4000) return { error: "PAYLOAD_TOO_LARGE", status: 400 };
-    const row = (await pool.query(`INSERT INTO howdi_admin_approvals(action,organization_id,payload,payload_hash,maker_staff_id,maker_session_id,expires_at) VALUES($1,$2,$3::jsonb,$4,$5,$6,NOW()+($7||' hours')::interval) RETURNING *`,
+    const row = (await client.query(`INSERT INTO howdi_admin_approvals(action,organization_id,payload,payload_hash,maker_staff_id,maker_session_id,expires_at) VALUES($1,$2,$3::jsonb,$4,$5,$6,NOW()+($7||' hours')::interval) RETURNING *`,
       [action, organizationId == null ? null : Number(organizationId), JSON.stringify(clean), hashPayload(clean), session.staff_id, session.id, String(APPROVAL_TTL_H)])).rows[0];
     return { row };
   }
-  async function decide(session, id, decision, note) {
-    const a = (await pool.query(`SELECT * FROM howdi_admin_approvals WHERE id=$1`, [id])).rows[0];
+  async function decide(session, id, decision, note, client = pool) {
+    const a = (await client.query(`SELECT * FROM howdi_admin_approvals WHERE id=$1 FOR UPDATE`, [id])).rows[0];
     if (!a) return { error: "NOT_FOUND", status: 404 };
     const approveAction = CATALOG[a.action] && CATALOG[a.action].checker; if (!approveAction) return { error: "NOT_A_CHECKED_ACTION", status: 400 };
     const d = await can(session, approveAction, { organizationId: a.organization_id }); if (!d.allowed) return { error: d.reason, status: 403, audit: { action: a.action, approval: a.id } };
     if (Number(a.maker_staff_id) === Number(session.staff_id) || String(a.maker_session_id) === String(session.id)) return { error: "SELF_APPROVAL_FORBIDDEN", status: 403, audit: { action: a.action, approval: a.id } };
     if (a.payload_hash !== hashPayload(a.payload)) return { error: "PAYLOAD_ALTERED", status: 409 };
     if (a.status !== "pending") return { error: "ALREADY_" + a.status.toUpperCase(), status: 409 };
-    if (new Date(a.expires_at) <= new Date()) { await pool.query(`UPDATE howdi_admin_approvals SET status='expired' WHERE id=$1 AND status='pending'`, [id]); return { error: "EXPIRED", status: 409 }; }
+    if (new Date(a.expires_at) <= new Date()) {
+      const expired = await client.query(`UPDATE howdi_admin_approvals SET status='expired',decided_at=NOW() WHERE id=$1 AND status='pending' RETURNING id`, [id]);
+      return { error: "EXPIRED", status: 409, expired: expired.rowCount === 1, audit: { approval: Number(id), action: a.action } };
+    }
     const to = decision === "approve" ? "approved" : "rejected";
-    const row = (await pool.query(`UPDATE howdi_admin_approvals SET status=$2,checker_staff_id=$3,checker_session_id=$4,decided_at=NOW(),decision_note=$5 WHERE id=$1 AND status='pending' AND maker_staff_id<>$3 RETURNING *`, [id, to, session.staff_id, session.id, String(note || "").slice(0, 300) || null])).rows[0];
+    const row = (await client.query(`UPDATE howdi_admin_approvals SET status=$2,checker_staff_id=$3,checker_session_id=$4,decided_at=NOW(),decision_note=$5 WHERE id=$1 AND status='pending' AND maker_staff_id<>$3 RETURNING *`, [id, to, session.staff_id, session.id, String(note || "").slice(0, 300) || null])).rows[0];
     return row ? { row } : { error: "ALREADY_DECIDED", status: 409 };
   }
   return { ensureSchema, can, scopeOf, propose, decide, moneyEnabled: () => moneyEnabled(env), enforced };

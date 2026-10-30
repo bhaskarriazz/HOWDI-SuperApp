@@ -120,20 +120,30 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       await db.query(`INSERT INTO howdi_staff_recovery_codes(staff_id,code_hash,key_id) VALUES($1,$2,$3)`, [staffId, rcHash(key, code), ring.currentId]); }
     return out;
   }
-  const audit = (req, actor, action, target, meta = {}) => pool.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
-    [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]).catch(() => {});
+  const audit = (req, actor, action, target, meta = {}, client = null) => (client || pool).query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+    [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]);
+  const auditBestEffort = async (req, actor, action, target, meta = {}) => {
+    try { await audit(req, actor, action, target, meta); }
+    catch (e) { console.error("[admin-audit-best-effort-failed]", action, e && e.code ? e.code : "DB_ERROR"); }
+  };
   const auditRequired = (client, req, actor, action, target, meta = {}) => client.query(`INSERT INTO howdi_staff_audit(actor_staff_id,actor_label,session_id,action,target_staff_id,ip_address,metadata) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
     [actor && actor.staff_id || null, actor ? (actor.staff_code ? staffActor(actor) : `shared:${actor.username || "admin"}#${String(actor.id || "").replace(/-/g, "").slice(0, 8)}`) : "anonymous", actor && actor.id || null, action, target || null, getRequestIp(req), JSON.stringify(meta)]);
+  async function withTransaction(fn) {
+    const client = await pool.connect();
+    try { await client.query("BEGIN"); const result = await fn(client); await client.query("COMMIT"); return result; }
+    catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+    finally { client.release(); }
+  }
 
-  async function mintSession(req, staff) {
+  async function mintSession(req, staff, client) {
     const raw = newAdminSessionToken(); const hours = Math.max(1, Math.min(8, Number(env.ADMIN_SESSION_HOURS || 8)));
-    const row = (await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,ip_address,user_agent,expires_at,staff_id,auth_method,mfa_verified_at) VALUES($1,$2,$3,$4,NOW()+($5||' hours')::interval,$6,'staff',NOW()) RETURNING id,expires_at`,
+    const row = (await client.query(`INSERT INTO howdi_admin_sessions(username,token_hash,ip_address,user_agent,expires_at,staff_id,auth_method,mfa_verified_at) VALUES($1,$2,$3,$4,NOW()+($5||' hours')::interval,$6,'staff',NOW()) RETURNING id,expires_at`,
       [staff.staff_code, adminTokenHash(raw), getRequestIp(req), String(req.headers["user-agent"] || "").slice(0, 1000), String(hours), staff.id])).rows[0];
-    await audit(req, { staff_id: staff.id, staff_code: staff.staff_code, id: row.id }, "STAFF_LOGIN_SUCCESS", staff.id, { mfa: true });
+    await auditRequired(client, req, { staff_id: staff.id, staff_code: staff.staff_code, id: row.id }, "STAFF_LOGIN_SUCCESS", staff.id, { mfa: true });
     return { token: raw, session: { id: row.id, expires_at: row.expires_at }, staff: publicStaff(staff) };
   }
   const publicStaff = (s) => ({ id: String(s.id), staff_code: s.staff_code, email: s.email, display_name: s.display_name, role: s.role, status: s.status, organization_id: s.organization_id == null ? null : String(s.organization_id), mfa_enrolled: Boolean(s.mfa_enrolled_at) });
-  async function newPending(staffId, step) { const raw = "stp-" + crypto.randomBytes(24).toString("hex"); await pool.query(`INSERT INTO howdi_staff_pending(token_hash,staff_id,step,expires_at) VALUES($1,$2,$3,NOW()+($4||' milliseconds')::interval)`, [sha(raw), staffId, step, String(PENDING_TTL_MS)]); return raw; }
+  async function newPending(staffId, step, db = pool) { const raw = "stp-" + crypto.randomBytes(24).toString("hex"); await db.query(`INSERT INTO howdi_staff_pending(token_hash,staff_id,step,expires_at) VALUES($1,$2,$3,NOW()+($4||' milliseconds')::interval)`, [sha(raw), staffId, step, String(PENDING_TTL_MS)]); return raw; }
   async function takePending(raw, step) { // only a live, unused pending token of the right step; counts every attempt
     const r = (await pool.query(`UPDATE howdi_staff_pending SET tries=tries+1 WHERE token_hash=$1 AND used=FALSE AND expires_at>NOW() AND step=$2 AND tries<$3 RETURNING id,staff_id`, [sha(raw), step, MAX_PENDING_TRIES])).rows[0];
     return r || null;
@@ -141,7 +151,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   const deny = (res, code = 401, msg = "Invalid credentials or code.", c = "STAFF_AUTH_FAILED") => sendJSON(res, code, { status: "error", code: c, message: msg });
   // Founder round 4: failed TOTP, recovery or step-up attempts count toward the same lockout as passwords (5 failures, 15 minutes).
   const applyMfaFail = (staffId, db = pool) => db.query(`UPDATE howdi_staff SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=$2 THEN NOW()+($3||' milliseconds')::interval ELSE locked_until END WHERE id=$1`, [staffId, LOCK_AFTER, String(LOCK_MS)]);
-  const mfaFail = (staffId) => applyMfaFail(staffId).catch(() => {});
+  const mfaFail = (staffId) => applyMfaFail(staffId).catch((e) => { console.error("[admin-mfa-failure-counter-write-failed]", e && e.code ? e.code : "DB_ERROR"); });
   const isLocked = (s) => Boolean(s && s.locked_until && new Date(s.locked_until) > new Date());
   const loadStaff = async (id) => (await pool.query(`SELECT * FROM howdi_staff WHERE id=$1`, [id])).rows[0] || null;
 
@@ -151,13 +161,19 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     try {
       const o = openRing(ring, sealed);
       if (!o.current && column) {
-        await db.query(`UPDATE howdi_staff SET ${column === "mfa_secret_enc" ? "mfa_secret_enc" : "mfa_pending_enc"}=$2,updated_at=NOW() WHERE id=$1 AND ${column === "mfa_secret_enc" ? "mfa_secret_enc" : "mfa_pending_enc"}=$3`, [s.id, sealRing(ring, o.plain), sealed]);
-        await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_SECRET_RESEALED", s.id, { from_key: o.keyId, to_key: ring.currentId });
+        const ownsClient = db === pool; const client = ownsClient ? await pool.connect() : db;
+        try {
+          if (ownsClient) await client.query("BEGIN");
+          const result = await client.query(`UPDATE howdi_staff SET ${column === "mfa_secret_enc" ? "mfa_secret_enc" : "mfa_pending_enc"}=$2,updated_at=NOW() WHERE id=$1 AND ${column === "mfa_secret_enc" ? "mfa_secret_enc" : "mfa_pending_enc"}=$3`, [s.id, sealRing(ring, o.plain), sealed]);
+          if (result.rowCount) await auditRequired(client, req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_SECRET_RESEALED", s.id, { from_key: o.keyId, to_key: ring.currentId });
+          if (ownsClient) await client.query("COMMIT");
+        } catch (e) { if (ownsClient) await client.query("ROLLBACK").catch(() => {}); throw e; }
+        finally { if (ownsClient) client.release(); }
       }
       return o.plain;
     } catch (e) {
       if (!(e instanceof StaffKeyMismatch)) throw e;
-      await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_KEY_MISMATCH", s.id, { sealed_key: sealedKeyId(sealed), current_key: ring.currentId });
+      await auditBestEffort(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_KEY_MISMATCH", s.id, { sealed_key: sealedKeyId(sealed), current_key: ring.currentId });
       deny(res, 503, "Staff sign-in cannot read this account's authenticator with the configured keys. Contact the HOWDI security owner.", "STAFF_KEY_MISMATCH");
       return null;
     }
@@ -187,7 +203,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       const okPw = checkPassword(pw, s && s.password_hash && !locked ? s.password_hash : DUMMY) && s && s.password_hash && !locked;
       if (!okPw || s.status !== "active") {
         if (s && s.status === "active" && !locked) { const f = s.failed_attempts + 1; await pool.query(`UPDATE howdi_staff SET failed_attempts=$2::int,locked_until=CASE WHEN $2::int>=$3::int THEN NOW()+($4||' milliseconds')::interval ELSE locked_until END WHERE id=$1`, [s.id, f, MAX_FAILS, String(LOCK_MS)]); }
-        await audit(req, s ? { staff_id: s.id, staff_code: s.staff_code } : null, "STAFF_LOGIN_FAILED", s && s.id, { reason: !s ? "unknown" : locked ? "locked" : s.status !== "active" ? s.status : "password" });
+        await auditBestEffort(req, s ? { staff_id: s.id, staff_code: s.staff_code } : null, "STAFF_LOGIN_FAILED", s && s.id, { reason: !s ? "unknown" : locked ? "locked" : s.status !== "active" ? s.status : "password" });
         return deny(res);
       }
       // The failure counter is NOT reset here: only a verified second factor resets it, so re-signing in cannot clear a lockout.
@@ -198,7 +214,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const pend = await takePending(clean(body.pending_token, 200), route === "mfa/enroll" || route === "mfa/confirm" ? "enroll" : "verify");
     if (!pend) return deny(res);
     const s = await loadStaff(pend.staff_id); if (!s || s.status !== "active") return deny(res);
-    if (isLocked(s)) { await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_LOCKED_REFUSED", s.id, { route }); return deny(res, 423, "This account is locked. Ask a second founder for a break-glass reset.", "STAFF_LOCKED"); }
+    if (isLocked(s)) { await auditBestEffort(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_LOCKED_REFUSED", s.id, { route }); return deny(res, 423, "This account is locked. Ask a second founder for a break-glass reset.", "STAFF_LOCKED"); }
     if (route === "mfa/enroll") {
       if (s.mfa_enrolled_at || s.mfa_secret_enc) return deny(res);
       const secret = crypto.randomBytes(20);
@@ -209,33 +225,51 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     if (route === "mfa/confirm") {
       if (s.mfa_enrolled_at || s.mfa_secret_enc || !s.mfa_pending_enc) return deny(res);
       const secret = await openOrDeny(req, res, s, s.mfa_pending_enc); if (!secret) return; const st = totpMatch(secret, body.code);
-      if (!st) { await mfaFail(s.id); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "enroll" }); return deny(res); }
-      const confirmed = await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=mfa_pending_enc,mfa_pending_enc=NULL,mfa_enrolled_at=NOW(),mfa_last_step=$2 WHERE id=$1 AND mfa_enrolled_at IS NULL AND mfa_secret_enc IS NULL AND mfa_pending_enc=$3 RETURNING id`, [s.id, st, s.mfa_pending_enc]);
-      if (!confirmed.rowCount) return deny(res);
-      await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE staff_id=$1 AND step='enroll' AND used=FALSE`, [s.id]);
-      await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_ENROLLED", s.id);
-      const recovery_codes = await issueRecoveryCodes(ring, s.id);
-      return sendJSON(res, 200, { status: "success", ...(await mintSession(req, { ...s, mfa_enrolled_at: new Date() })), recovery_codes, recovery_note: "Shown once. Each works once; using one resets your authenticator." });
+      if (!st) { await mfaFail(s.id); await auditBestEffort(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "enroll" }); return deny(res); }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const confirmed = await client.query(`UPDATE howdi_staff SET mfa_secret_enc=mfa_pending_enc,mfa_pending_enc=NULL,mfa_enrolled_at=NOW(),mfa_last_step=$2 WHERE id=$1 AND mfa_enrolled_at IS NULL AND mfa_secret_enc IS NULL AND mfa_pending_enc=$3 RETURNING id`, [s.id, st, s.mfa_pending_enc]);
+        if (!confirmed.rowCount) { await client.query("ROLLBACK"); return deny(res); }
+        await client.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE staff_id=$1 AND step='enroll' AND used=FALSE`, [s.id]);
+        await auditRequired(client, req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_ENROLLED", s.id);
+        const recovery_codes = await issueRecoveryCodes(ring, s.id, client);
+        const minted = await mintSession(req, { ...s, mfa_enrolled_at: new Date() }, client);
+        await client.query("COMMIT");
+        return sendJSON(res, 200, { status: "success", ...minted, recovery_codes, recovery_note: "Shown once. Each works once; using one resets your authenticator." });
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
     }
     // mfa/verify — with `recovery_code` instead of `code`: consume it, drop the old authenticator, revoke live sessions, require re-enrolment
     if (route === "mfa/verify" && body.recovery_code) {
-      const used = (await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND code_hash = ANY($2::text[]) AND used_at IS NULL RETURNING id`, [s.id, ring.all.map((k) => rcHash(k.key, clean(body.recovery_code, 40)))])).rowCount; // SR-05 N-3: any configured key
-      if (!used) { await mfaFail(s.id); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "recovery" }); return deny(res); }
-      await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
-      await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,updated_at=NOW() WHERE id=$1`, [s.id]);
-      await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [s.id]);
-      const killed = (await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='mfa recovery' WHERE staff_id=$1 AND is_active=TRUE`, [s.id])).rowCount;
-      await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_RECOVERY_USED", s.id, { sessions_revoked: killed });
-      return sendJSON(res, 200, { status: "mfa_required", step: "enroll", pending_token: await newPending(s.id, "enroll"), expires_in: PENDING_TTL_MS / 1000, note: "Recovery code accepted. Set up a new authenticator to continue." });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const used = (await client.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND code_hash = ANY($2::text[]) AND used_at IS NULL RETURNING id`, [s.id, ring.all.map((k) => rcHash(k.key, clean(body.recovery_code, 40)))])).rowCount; // SR-05 N-3: any configured key
+        if (!used) { await applyMfaFail(s.id, client); await client.query("COMMIT"); await auditBestEffort(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "recovery" }); return deny(res); }
+        await client.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
+        await client.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,updated_at=NOW() WHERE id=$1`, [s.id]);
+        await client.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [s.id]);
+        const killed = (await client.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='mfa recovery' WHERE staff_id=$1 AND is_active=TRUE`, [s.id])).rowCount;
+        await auditRequired(client, req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_RECOVERY_USED", s.id, { sessions_revoked: killed });
+        const pendingToken = await newPending(s.id, "enroll", client);
+        await client.query("COMMIT");
+        return sendJSON(res, 200, { status: "mfa_required", step: "enroll", pending_token: pendingToken, expires_in: PENDING_TTL_MS / 1000, note: "Recovery code accepted. Set up a new authenticator to continue." });
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
     }
     if (!s.mfa_secret_enc) return deny(res);
     const totpSecret = await openOrDeny(req, res, s, s.mfa_secret_enc, "mfa_secret_enc"); if (!totpSecret) return;
     const st = totpMatch(totpSecret, body.code);
-    const advanced = st ? (await pool.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0; // a code (step) can be used once
-    if (!st || !advanced) { await mfaFail(s.id); await audit(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "verify", replay: Boolean(st) }); return deny(res); }
-    await pool.query(`UPDATE howdi_staff SET failed_attempts=0, locked_until=NULL WHERE id=$1`, [s.id]);
-    await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
-    return sendJSON(res, 200, { status: "success", ...(await mintSession(req, s)) });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const advanced = st ? (await client.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0; // a code (step) can be used once
+      if (!st || !advanced) { await applyMfaFail(s.id, client); await client.query("COMMIT"); await auditBestEffort(req, { staff_id: s.id, staff_code: s.staff_code }, "STAFF_MFA_FAILED", s.id, { phase: "verify", replay: Boolean(st) }); return deny(res); }
+      await client.query(`UPDATE howdi_staff SET failed_attempts=0, locked_until=NULL WHERE id=$1`, [s.id]);
+      await client.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE id=$1`, [pend.id]);
+      const minted = await mintSession(req, s, client);
+      await client.query("COMMIT");
+      return sendJSON(res, 200, { status: "success", ...minted });
+    } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
   }
 
   // ---- authorisation (ADM-SEC-002 Batch 2): every protected action goes through authz.can(); the role label itself grants nothing.
@@ -244,7 +278,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   async function need(req, res, session, action, org, extra = {}) {
     const d = await authz.can(session, action, { organizationId: org });
     if (d.allowed) return true;
-    await audit(req, session, "AUTHZ_DENIED", extra.target || null, { action, organization_id: org, reason: d.reason });
+    await auditBestEffort(req, session, "AUTHZ_DENIED", extra.target || null, { action, organization_id: org, reason: d.reason });
     deny(res, 403, "Not allowed.", "FORBIDDEN"); return false;
   }
   async function sessionHasFreshMfa(client, session) {
@@ -275,12 +309,12 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         if (!st || !advanced) {
           await applyMfaFail(s.id, client);
           await client.query("COMMIT");
-          await audit(req, session, "STAFF_MFA_FAILED", s.id, { phase: "recovery_regenerate", replay: Boolean(st) });
+          await auditBestEffort(req, session, "STAFF_MFA_FAILED", s.id, { phase: "recovery_regenerate", replay: Boolean(st) });
           return deny(res);
         }
         const recovery_codes = await issueRecoveryCodes(ring, s.id, client);
+        await auditRequired(client, req, session, "STAFF_RECOVERY_CODES_REGENERATED", s.id, { count: recovery_codes.length, key_id: ring.currentId });
         await client.query("COMMIT");
-        await audit(req, session, "STAFF_RECOVERY_CODES_REGENERATED", s.id, { count: recovery_codes.length, key_id: ring.currentId });
         return sendJSON(res, 200, { status: "success", recovery_codes, recovery_note: "Shown once. Your previous recovery codes no longer work." });
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
       finally { client.release(); }
@@ -292,11 +326,16 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       if (!s || s.status !== "active" || !s.mfa_secret_enc || isLocked(s)) return deny(res, isLocked(s) ? 423 : 401, isLocked(s) ? "This account is locked." : "Invalid credentials or code.", isLocked(s) ? "STAFF_LOCKED" : "STAFF_AUTH_FAILED");
       const secret = await openOrDeny(req, res, s, s.mfa_secret_enc, "mfa_secret_enc"); if (!secret) return true;
       const st = totpMatch(secret, b.code);
-      const advanced = st ? (await pool.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount : 0;
-      if (!st || !advanced) { await mfaFail(s.id); await audit(req, session, "STAFF_STEP_UP_FAILED", s.id, { replay: Boolean(st) }); return deny(res); }
-      await pool.query(`UPDATE howdi_admin_sessions SET mfa_verified_at=NOW() WHERE id=$1::uuid`, [session.id]);
-      await pool.query(`UPDATE howdi_staff SET failed_attempts=0, locked_until=NULL WHERE id=$1`, [s.id]);
-      await audit(req, session, "STAFF_STEP_UP_OK", s.id);
+      if (!st) { await mfaFail(s.id); await auditBestEffort(req, session, "STAFF_STEP_UP_FAILED", s.id, { replay: false }); return deny(res); }
+      const ok = await withTransaction(async (client) => {
+        const advanced = (await client.query(`UPDATE howdi_staff SET mfa_last_step=$2 WHERE id=$1 AND mfa_last_step<$2`, [s.id, st])).rowCount;
+        if (!advanced) return false;
+        await client.query(`UPDATE howdi_admin_sessions SET mfa_verified_at=NOW() WHERE id=$1::uuid AND staff_id=$2 AND is_active=TRUE`, [session.id, s.id]);
+        await client.query(`UPDATE howdi_staff SET failed_attempts=0, locked_until=NULL WHERE id=$1`, [s.id]);
+        await auditRequired(client, req, session, "STAFF_STEP_UP_OK", s.id);
+        return true;
+      });
+      if (!ok) { await mfaFail(s.id); await auditBestEffort(req, session, "STAFF_STEP_UP_FAILED", s.id, { replay: true }); return deny(res); }
       return sendJSON(res, 200, { status: "success", step_up_valid_seconds: STEP_UP_MS / 1000 });
     }
     // Founder decision round 4 (5): custodian designation, expiry and revocation. Founder-only, with a fresh step-up for each change.
@@ -359,7 +398,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         const approverAge = ap && ap.mfa_verified_at ? Date.now() - new Date(ap.mfa_verified_at).getTime() : Infinity;
         const fresh = approverAge >= 0 && approverAge <= STEP_UP_MS;
         if (!ap || !(await custodianActive(ap.staff_id)) || !fresh || String(ap.staff_id) === String(session.staff_id)) {
-          await audit(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason: !ap ? "no_approver" : !(await custodianActive(ap.staff_id)) ? "approver_not_custodian" : !fresh ? "approver_not_fresh" : "same_person" });
+          await auditBestEffort(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason: !ap ? "no_approver" : !(await custodianActive(ap.staff_id)) ? "approver_not_custodian" : !fresh ? "approver_not_fresh" : "same_person" });
           return sendJSON(res, 403, { status: "error", code: "SECOND_CUSTODIAN_REQUIRED", message: "A different designated custodian must approve with a fresh session." });
         }
         const target = await loadStaff(Number(bg[1])); if (!target) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff not found." });
@@ -379,7 +418,13 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
         return sendJSON(res, 200, { status: "success", message: "Reset. The person must sign in with their password and set up a new authenticator." });
       }
     }
-    if (m === "POST" && pathname === "/api/admin/staff/logout") { await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='logout' WHERE id=$1::uuid`, [session.id]); await audit(req, session, "STAFF_LOGOUT", session.staff_id); return sendJSON(res, 200, { status: "success" }); }
+    if (m === "POST" && pathname === "/api/admin/staff/logout") {
+      await withTransaction(async (client) => {
+        const revoked = await client.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='logout' WHERE id=$1::uuid AND is_active=TRUE`, [session.id]);
+        if (revoked.rowCount) await auditRequired(client, req, session, "STAFF_LOGOUT", session.staff_id);
+      });
+      return sendJSON(res, 200, { status: "success" });
+    }
     if (m === "GET" && pathname === "/api/admin/authz/whoami") {
       if (session.auth_method !== "staff") return sendJSON(res, 200, { status: "success", identity: "shared", grants: [] });
       const g = (await pool.query(`SELECT action,organization_id FROM howdi_staff_grants WHERE staff_id=$1 AND revoked_at IS NULL ORDER BY action`, [session.staff_id])).rows;
@@ -398,9 +443,12 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     // ---- maker / checker primitives (non-money test action: ops.config.change; money actions are refused while money is disabled)
     if (pathname === "/api/admin/authz/approvals" && m === "POST") {
       const b = await getBody(req); const action = clean(b.action, 80); const base = action.replace(/\.(initiate|approve)$/, "");
-      const r = await authz.propose(session, CATALOG[action] ? action : base + ".initiate", num(b.organization_id), b.payload);
-      if (r.error) { await audit(req, session, "APPROVAL_PROPOSE_DENIED", null, { action, reason: r.error }); return sendJSON(res, r.status, { status: "error", code: r.error, message: "Not allowed." }); }
-      await audit(req, session, "APPROVAL_PROPOSED", null, { approval: r.row.id, action: r.row.action, organization_id: r.row.organization_id });
+      const r = await withTransaction(async (client) => {
+        const proposed = await authz.propose(session, CATALOG[action] ? action : base + ".initiate", num(b.organization_id), b.payload, client);
+        if (!proposed.error) await auditRequired(client, req, session, "APPROVAL_PROPOSED", null, { approval: proposed.row.id, action: proposed.row.action, organization_id: proposed.row.organization_id });
+        return proposed;
+      });
+      if (r.error) { await auditBestEffort(req, session, "APPROVAL_PROPOSE_DENIED", null, { action, reason: r.error }); return sendJSON(res, r.status, { status: "error", code: r.error, message: "Not allowed." }); }
       return sendJSON(res, 201, { status: "success", approval: pubApproval(r.row), note: "Nothing is executed by this record; a different authorised person must approve it." });
     }
     if (pathname === "/api/admin/authz/approvals" && m === "GET") {
@@ -412,10 +460,21 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const am = pathname.match(/^\/api\/admin\/authz\/approvals\/(\d+)\/(approve|reject|cancel)\/?$/);
     if (m === "POST" && am) {
       const b = await getBody(req); const id = Number(am[1]);
-      if (am[2] === "cancel") { const r = await pool.query(`UPDATE howdi_admin_approvals SET status='cancelled',decided_at=NOW() WHERE id=$1 AND status='pending' AND maker_staff_id=$2 RETURNING id`, [id, session.staff_id || 0]); return r.rowCount ? sendJSON(res, 200, { status: "success" }) : deny(res, 404, "Not found.", "NOT_FOUND"); }
-      const r = await authz.decide(session, id, am[2], b.note);
-      if (r.error) { await audit(req, session, "APPROVAL_DECISION_DENIED", null, { approval: id, reason: r.error, ...(r.audit || {}) }); return sendJSON(res, r.status, { status: "error", code: r.error, message: "Not allowed." }); }
-      await audit(req, session, "APPROVAL_" + r.row.status.toUpperCase(), null, { approval: r.row.id, action: r.row.action, maker_staff_id: Number(r.row.maker_staff_id) });
+      if (am[2] === "cancel") {
+        const r = await withTransaction(async (client) => {
+          const cancelled = await client.query(`UPDATE howdi_admin_approvals SET status='cancelled',decided_at=NOW() WHERE id=$1 AND status='pending' AND maker_staff_id=$2 RETURNING id,action,organization_id`, [id, session.staff_id || 0]);
+          if (cancelled.rowCount) await auditRequired(client, req, session, "APPROVAL_CANCELLED", null, { approval: id, action: cancelled.rows[0].action, organization_id: cancelled.rows[0].organization_id });
+          return cancelled;
+        });
+        return r.rowCount ? sendJSON(res, 200, { status: "success" }) : deny(res, 404, "Not found.", "NOT_FOUND");
+      }
+      const r = await withTransaction(async (client) => {
+        const decided = await authz.decide(session, id, am[2], b.note, client);
+        if (decided.row) await auditRequired(client, req, session, "APPROVAL_" + decided.row.status.toUpperCase(), null, { approval: decided.row.id, action: decided.row.action, maker_staff_id: Number(decided.row.maker_staff_id) });
+        else if (decided.expired) await auditRequired(client, req, session, "APPROVAL_EXPIRED", null, decided.audit || { approval: id });
+        return decided;
+      });
+      if (r.error) { await auditBestEffort(req, session, "APPROVAL_DECISION_DENIED", null, { approval: id, reason: r.error, ...(r.audit || {}) }); return sendJSON(res, r.status, { status: "error", code: r.error, message: "Not allowed." }); }
       return sendJSON(res, 200, { status: "success", approval: pubApproval(r.row) });
     }
     // ---- grants
@@ -424,7 +483,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       const t = await loadStaff(Number(gm[1])); if (!t) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff member not found." });
       if (m === "GET" && !gm[2]) { if (!(await need(req, res, session, "staff.read", t.organization_id, { target: t.id }))) return; const g = (await pool.query(`SELECT id,action,organization_id,granted_at,revoked_at FROM howdi_staff_grants WHERE staff_id=$1 ORDER BY id`, [t.id])).rows; return sendJSON(res, 200, { status: "success", grants: g }); }
       if (m === "POST") {
-        if (session.staff_id && Number(session.staff_id) === Number(t.id)) { await audit(req, session, "AUTHZ_DENIED", t.id, { reason: "SELF_GRANT" }); return sendJSON(res, 409, { status: "error", code: "SELF_ACTION", message: "You cannot change your own permissions." }); }
+        if (session.staff_id && Number(session.staff_id) === Number(t.id)) { await auditBestEffort(req, session, "AUTHZ_DENIED", t.id, { reason: "SELF_GRANT" }); return sendJSON(res, 409, { status: "error", code: "SELF_ACTION", message: "You cannot change your own permissions." }); }
         if (t.status !== "active" && t.status !== "invited") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or invited staff can receive permissions." });
         if (gm[2]) { // revoke one grant
           const g = (await pool.query(`SELECT * FROM howdi_staff_grants WHERE id=$1 AND staff_id=$2 AND revoked_at IS NULL`, [Number(gm[2]), t.id])).rows[0]; if (!g) return deny(res, 404, "Not found.", "NOT_FOUND");
@@ -468,9 +527,13 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const rc = pathname.match(/^\/api\/admin\/staff\/recovery-requests\/(\d+)\/cancel\/?$/);
     if (m === "POST" && rc) {
       if (!(await need(req, res, session, "staff.manage.founder", null))) return;
-      const r = await pool.query(`UPDATE howdi_staff_recovery_requests SET status='cancelled',cancelled_by_staff_id=$2,cancelled_at=NOW() WHERE id=$1 AND status='pending' RETURNING staff_id`, [rc[1], session.staff_id || null]);
+      const r = await withTransaction(async (client) => {
+        const cancelled = await client.query(`UPDATE howdi_staff_recovery_requests SET status='cancelled',cancelled_by_staff_id=$2,cancelled_at=NOW() WHERE id=$1 AND status='pending' RETURNING staff_id`, [rc[1], session.staff_id || null]);
+        if (cancelled.rowCount) await auditRequired(client, req, session, "FOUNDER_RECOVERY_CANCELLED", cancelled.rows[0].staff_id, { request: Number(rc[1]) });
+        return cancelled;
+      });
       if (!r.rowCount) return sendJSON(res, 409, { status: "error", code: "NOT_PENDING", message: "That request is not pending." });
-      await audit(req, session, "FOUNDER_RECOVERY_CANCELLED", r.rows[0].staff_id, { request: Number(rc[1]) }); return sendJSON(res, 200, { status: "success" });
+      return sendJSON(res, 200, { status: "success" });
     }
     // ---- manager-assisted MFA reset (identity verified out of band by the manager; audited; sessions revoked; re-enrolment forced)
     const mr = pathname.match(/^\/api\/admin\/staff\/(\d+)\/mfa\/reset\/?$/);
@@ -484,23 +547,26 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       if (!["in_person", "video_id_check", "verified_callback"].includes(method) || note.length < 10 || clean(b.confirm_staff_code, 20) !== t.staff_code)
         return sendJSON(res, 400, { status: "error", code: "VERIFICATION_REQUIRED", message: "State how you verified the person's identity (in_person | video_id_check | verified_callback), add a note of at least 10 characters, and confirm their staff code." });
       if (t.status !== "active" && t.status !== "suspended") return sendJSON(res, 409, { status: "error", code: "BAD_STATE", message: "Only active or suspended staff can have MFA reset." });
-      await pool.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,failed_attempts=0,locked_until=NULL,updated_at=NOW() WHERE id=$1`, [id]);
-      await pool.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [id]);
-      await pool.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE staff_id=$1 AND used=FALSE`, [id]);
-      const killed = (await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='mfa reset' WHERE staff_id=$1 AND is_active=TRUE`, [id])).rowCount;
-      await audit(req, session, "STAFF_MFA_RESET", id, { verification_method: method, note, sessions_revoked: killed });
+      const killed = await withTransaction(async (client) => {
+        await client.query(`UPDATE howdi_staff SET mfa_secret_enc=NULL,mfa_pending_enc=NULL,mfa_enrolled_at=NULL,mfa_last_step=0,failed_attempts=0,locked_until=NULL,updated_at=NOW() WHERE id=$1`, [id]);
+        await client.query(`UPDATE howdi_staff_recovery_codes SET used_at=NOW() WHERE staff_id=$1 AND used_at IS NULL`, [id]);
+        await client.query(`UPDATE howdi_staff_pending SET used=TRUE WHERE staff_id=$1 AND used=FALSE`, [id]);
+        const revoked = (await client.query(`UPDATE howdi_admin_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='mfa reset' WHERE staff_id=$1 AND is_active=TRUE`, [id])).rowCount;
+        await auditRequired(client, req, session, "STAFF_MFA_RESET", id, { verification_method: method, note, sessions_revoked: revoked });
+        return revoked;
+      });
       return sendJSON(res, 200, { status: "success", sessions_revoked: killed, note: "The person must sign in with their password and enrol a new authenticator (new recovery codes are issued then)." });
     }
     // ---- staff list / invite / lifecycle
     if (m === "GET" && pathname === "/api/admin/staff") {
       const sc = session.auth_method === "staff" ? await authz.scopeOf(session, "staff.read") : ((await authz.can(session, "staff.read")).allowed ? { global: true, orgs: [] } : { global: false, orgs: [] });
-      if (!sc.global && !sc.orgs.length) { await audit(req, session, "AUTHZ_DENIED", null, { action: "staff.read", reason: "NO_GRANT" }); return deny(res, 403, "Not allowed.", "FORBIDDEN"); }
+      if (!sc.global && !sc.orgs.length) { await auditBestEffort(req, session, "AUTHZ_DENIED", null, { action: "staff.read", reason: "NO_GRANT" }); return deny(res, 403, "Not allowed.", "FORBIDDEN"); }
       const r = (await pool.query(`SELECT id,staff_code,email,display_name,role,status,mfa_enrolled_at,organization_id,created_at FROM howdi_staff WHERE ($1::boolean OR organization_id=ANY($2::bigint[])) ORDER BY id`, [sc.global, sc.orgs])).rows;
       return sendJSON(res, 200, { status: "success", staff: r.map(publicStaff) });
     }
     const transferPath = /^\/api\/admin\/staff\/(?:\d+\/role|founder\/transfer)\/?$/;
     if (["PUT", "PATCH", "POST"].includes(m) && transferPath.test(pathname)) {
-      await audit(req, session, "FOUNDER_TRANSFER_REFUSED", null, { reason: "SEPARATE_CONTINUITY_APPROVAL_REQUIRED" });
+      await auditBestEffort(req, session, "FOUNDER_TRANSFER_REFUSED", null, { reason: "SEPARATE_CONTINUITY_APPROVAL_REQUIRED" });
       return sendJSON(res, 403, { status: "error", code: "FOUNDER_TRANSFER_BLOCKED", message: "Founder-role transfers require a separately approved continuity procedure." });
     }
     if (m === "POST" && pathname === "/api/admin/staff") {
@@ -612,11 +678,11 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     if (!["GET", "HEAD", "OPTIONS"].includes(method) && session && session.auth_method === "staff" && !STEP_EXEMPT.has(String(pathname).replace(/\/$/, ""))) {
       const at = session.mfa_verified_at ? new Date(session.mfa_verified_at).getTime() : 0;
       const age = Date.now() - at;
-      if (!(age >= 0 && age <= STEP_UP_MS)) { await audit(req, session, "STEP_UP_REQUIRED", null, { path: String(pathname).slice(0, 200), method }); sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code to continue." }); return false; }
+      if (!(age >= 0 && age <= STEP_UP_MS)) { await auditBestEffort(req, session, "STEP_UP_REQUIRED", null, { path: String(pathname).slice(0, 200), method }); sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code to continue." }); return false; }
     }
     const q = (() => { try { return new URL(req.url, "http://x").searchParams; } catch { return new URLSearchParams(); } })();
     const deny = async (status, code, extra = {}) => {
-      try { await audit(req, session, "ROUTE_POLICY_DENIED", null, { path: String(pathname).slice(0, 200), method, code, ...extra }); } catch {}
+      await auditBestEffort(req, session, "ROUTE_POLICY_DENIED", null, { path: String(pathname).slice(0, 200), method, code, ...extra });
       sendJSON(res, status, { status: "error", code, message: code === "MONEY_DISABLED" ? "Money-affecting admin operations are disabled." : code === "UNCLASSIFIED_ROUTE" ? "This admin route has no authorization policy and is blocked." : "You do not have permission for this action." });
       return false;
     };

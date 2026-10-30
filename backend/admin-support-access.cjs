@@ -29,6 +29,12 @@ function createAdminSupportAccess({ pool, sendJSON, getBody, audit, actorOf, get
     await pool.query(`CREATE TRIGGER howdi_support_access_events_ro_t BEFORE UPDATE OR DELETE ON howdi_support_access_events FOR EACH ROW EXECUTE FUNCTION howdi_support_access_events_ro()`);
   }
   const ev = (db, c, actor, action, detail = {}) => db.query(`INSERT INTO howdi_support_access_events(access_code,actor,action,detail) VALUES($1,$2,$3,$4)`, [c, actor, action, JSON.stringify(detail)]);
+  async function withTransaction(fn) {
+    const client = await pool.connect();
+    try { await client.query("BEGIN"); const result = await fn(client); await client.query("COMMIT"); return result; }
+    catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+    finally { client.release(); }
+  }
   async function sweep() { // lazy expiry, each logged once
     const a = (await pool.query(`UPDATE howdi_support_access SET state='expired',ended_at=NOW(),ended_by='system' WHERE (state='granted' AND expires_at<=NOW()) OR (state='requested' AND request_expires_at<=NOW()) RETURNING code`)).rows;
     for (const r of a) await ev(pool, r.code, "system", "expired");
@@ -36,13 +42,13 @@ function createAdminSupportAccess({ pool, sendJSON, getBody, audit, actorOf, get
   const dto = (r, forStaff) => ({ code: r.code, case_ref: r.case_ref, reason: r.reason, scopes: r.scopes, state: r.state, requested_minutes: r.requested_minutes, granted_scopes: r.granted_scopes, requested_at: r.requested_at,
     decided_at: r.decided_at, expires_at: r.expires_at, ended_at: r.ended_at, ended_by: r.ended_by, ...(forStaff ? { read_only: true } : { requested_by: r.staff_code ? `HOWDI support (${r.staff_code})` : "HOWDI support" }) });
 
-  async function viewData(r) {
-    const u = (await pool.query(`SELECT u.id,u.full_name,u.email,u.phone,u.account_status,u.created_at,p.public_username FROM users u LEFT JOIN howdi_connect_profiles p ON p.user_id=u.id WHERE u.id=$1`, [r.user_id])).rows[0];
+  async function viewData(r, db = pool) {
+    const u = (await db.query(`SELECT u.id,u.full_name,u.email,u.phone,u.account_status,u.created_at,p.public_username FROM users u LEFT JOIN howdi_connect_profiles p ON p.user_id=u.id WHERE u.id=$1`, [r.user_id])).rows[0];
     const out = {};
     if (r.granted_scopes.includes("profile")) out.profile = { name: u.full_name, handle: u.public_username || null, email: maskEmail(u.email), phone: maskPhone(u.phone), account_status: u.account_status || "ACTIVE", joined: u.created_at };
     if (r.granted_scopes.includes("ride_trips")) {
       const has = (await pool.query(`SELECT to_regclass('howdi_rides') AS t`)).rows[0].t;
-      out.ride_trips = has ? (await pool.query(`SELECT code,state,created_at,quote->>'vehicle_class' AS vehicle_class,CASE WHEN customer_id=$1 THEN 'customer' ELSE 'driver' END AS side FROM howdi_rides WHERE customer_id=$1 OR driver_id=$1 ORDER BY created_at DESC LIMIT 20`, [r.user_id])).rows : [];
+      out.ride_trips = has ? (await db.query(`SELECT code,state,created_at,quote->>'vehicle_class' AS vehicle_class,CASE WHEN customer_id=$1 THEN 'customer' ELSE 'driver' END AS side FROM howdi_rides WHERE customer_id=$1 OR driver_id=$1 ORDER BY created_at DESC LIMIT 20`, [r.user_id])).rows : [];
     }
     return out;
   }
@@ -61,10 +67,14 @@ function createAdminSupportAccess({ pool, sendJSON, getBody, audit, actorOf, get
       const u = (await pool.query(`SELECT user_id FROM howdi_connect_profiles WHERE public_username=$1`, [handle])).rows[0];
       if (!u) return err(res, 404, "CUSTOMER_NOT_FOUND", "No customer has that @handle."), true;
       try {
-        const c = code();
-        const r = (await pool.query(`INSERT INTO howdi_support_access(code,user_id,staff_id,staff_code,case_ref,reason,scopes,requested_minutes,request_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()+($9||' hours')::interval) RETURNING *`,
-          [c, u.user_id, sid, session.staff_code || null, caseRef, reason, scopes, mins, String(REQUEST_TTL_H)])).rows[0];
-        await ev(pool, c, actor, "requested", { case_ref: caseRef, scopes, minutes: mins }); await audit(req, session, "SUPPORT_ACCESS_REQUESTED", { access: c, scopes });
+        const r = await withTransaction(async (client) => {
+          const c = code();
+          const item = (await client.query(`INSERT INTO howdi_support_access(code,user_id,staff_id,staff_code,case_ref,reason,scopes,requested_minutes,request_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()+($9||' hours')::interval) RETURNING *`,
+            [c, u.user_id, sid, session.staff_code || null, caseRef, reason, scopes, mins, String(REQUEST_TTL_H)])).rows[0];
+          await ev(client, c, actor, "requested", { case_ref: caseRef, scopes, minutes: mins });
+          await audit(req, session, "SUPPORT_ACCESS_REQUESTED", { access: c, scopes }, client);
+          return item;
+        });
         ok(res, { item: dto(r, true), note: "Nothing is visible until the customer approves." }, 201);
       } catch (e) { if (e.code === "23505") return err(res, 409, "ALREADY_OPEN", "You already have an open support access request for this customer."), true; throw e; }
       return true;
@@ -76,13 +86,28 @@ function createAdminSupportAccess({ pool, sendJSON, getBody, audit, actorOf, get
     if (!mm[2] && m === "GET") { ok(res, { item: dto(r, true) }); return true; }
     if (mm[2] === "view" && m === "GET") {
       if (r.state !== "granted") return err(res, 403, "NOT_AUTHORISED", r.state === "requested" ? "The customer has not approved yet." : `Access is ${r.state}.`), true;
-      const data = await viewData(r); await ev(pool, r.code, actor, "viewed", { scopes: r.granted_scopes }); await audit(req, session, "SUPPORT_ACCESS_VIEWED", { access: r.code, scopes: r.granted_scopes });
-      ok(res, { view_as: { read_only: true, customer_authorised: true, scopes: r.granted_scopes, expires_at: r.expires_at, case_ref: r.case_ref }, data }); return true;
+      const viewed = await withTransaction(async (client) => {
+        const current = (await client.query(`SELECT * FROM howdi_support_access WHERE code=$1 AND staff_id=$2 FOR UPDATE`, [r.code, sid])).rows[0];
+        if (!current || current.state !== "granted" || !current.expires_at || new Date(current.expires_at) <= new Date()) return null;
+        const data = await viewData(current, client);
+        await ev(client, current.code, actor, "viewed", { scopes: current.granted_scopes });
+        await audit(req, session, "SUPPORT_ACCESS_VIEWED", { access: current.code, scopes: current.granted_scopes }, client);
+        return { current, data };
+      });
+      if (!viewed) return err(res, 403, "NOT_AUTHORISED", "Support access is no longer active."), true;
+      ok(res, { view_as: { read_only: true, customer_authorised: true, scopes: viewed.current.granted_scopes, expires_at: viewed.current.expires_at, case_ref: viewed.current.case_ref }, data: viewed.data }); return true;
     }
     if (mm[2] === "end" && m === "POST") {
-      const x = (await pool.query(`UPDATE howdi_support_access SET state='ended',ended_at=NOW(),ended_by='staff' WHERE code=$1 AND state IN ('requested','granted') RETURNING *`, [r.code])).rows[0];
+      const x = await withTransaction(async (client) => {
+        const ended = (await client.query(`UPDATE howdi_support_access SET state='ended',ended_at=NOW(),ended_by='staff' WHERE code=$1 AND staff_id=$2 AND state IN ('requested','granted') RETURNING *`, [r.code, sid])).rows[0];
+        if (ended) {
+          await ev(client, r.code, actor, "ended_by_staff");
+          await audit(req, session, "SUPPORT_ACCESS_ENDED", { access: r.code }, client);
+        }
+        return ended;
+      });
       if (!x) return err(res, 409, "NOT_OPEN", "This request is already closed."), true;
-      await ev(pool, r.code, actor, "ended_by_staff"); await audit(req, session, "SUPPORT_ACCESS_ENDED", { access: r.code }); ok(res, { item: dto(x, true) }); return true;
+      ok(res, { item: dto(x, true) }); return true;
     }
     return err(res, 405, "METHOD_NOT_ALLOWED", "Unsupported."), true;
   }

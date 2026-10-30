@@ -54,6 +54,18 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await st(Sup,'POST','',{...body,scopes:['messages']});t('unknown scope refused',r.status===400&&r.json.code==='SCOPE_INVALID',r.text);
     r=await st(Sup,'POST','',{...body,minutes:600});t('duration capped at 60',r.status===400&&r.json.code==='DURATION_INVALID',r.text);
     r=await st(Sup,'POST','',{...body,handle:'nobody_here'});t('unknown customer 404',r.status===404,r.text);
+    // Q-004-C1: request, append-only event, and security audit are one transaction.
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_support_audit() RETURNS trigger AS $$
+      BEGIN IF NEW.action='SUPPORT_ACCESS_REQUESTED' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END
+    $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_support_audit_trg BEFORE INSERT ON howdi_admin_security_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_support_audit()`);
+    r=await st(Sup,'POST','',body);
+    const failedRequests=Number((await pool.query(`SELECT count(*)::int n FROM howdi_support_access WHERE user_id=$1 AND staff_id=$2`,[C.id,Sup.id])).rows[0].n);
+    const failedEvents=Number((await pool.query(`SELECT count(*)::int n FROM howdi_support_access_events WHERE actor LIKE 'staff:%' AND action='requested'`)).rows[0].n);
+    t('Q-004 C1: failed support-access audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
+    t('Q-004 C1: failed support-access audit rolls back request and event',failedRequests===0&&failedEvents===0,[failedRequests,failedEvents]);
+    await pool.query(`DROP TRIGGER q004_fail_support_audit_trg ON howdi_admin_security_audit`);
+    await pool.query(`DROP FUNCTION q004_fail_support_audit()`);
     // request
     r=await st(Sup,'POST','',body);t('support staff creates request (201), nothing visible yet',r.status===201&&r.json.item.state==='requested',r.text);
     const code=r.json.item.code;

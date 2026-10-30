@@ -162,9 +162,9 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
           await c.query(`INSERT INTO howdi_staff_verified_identities (staff_id, phone, legal_name, method, verified_by) VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (staff_id) DO UPDATE SET phone = EXCLUDED.phone, legal_name = EXCLUDED.legal_name, method = EXCLUDED.method, verified_by = EXCLUDED.verified_by, verified_at = NOW()`, [target.id, phone, legal, method, sid]);
           await c.query(`INSERT INTO howdi_staff_identity_events (staff_id, phone, legal_name, method, event, by_staff_id) VALUES ($1, $2, $3, $4, 'verified', $5)`, [target.id, phone, legal, method, sid]);
+          await audit(req, session, "REVIEWER_IDENTITY_VERIFIED", { target_staff: code, method }, c);
           await c.query("COMMIT");
         } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-        await audit(req, session, "REVIEWER_IDENTITY_VERIFIED", { target_staff: code, method });
         return send(200, { status: "success", verified: true });
       }
 
@@ -187,9 +187,9 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
             await c.query("BEGIN");
             await c.query(`UPDATE howdi_staff_customer_links SET status = 'active', approved_by = $2, approved_at = NOW(), effective_at = NOW() + make_interval(days => $3::int) WHERE staff_id = $1 AND status = 'pending_approval'`, [target.id, sid, cool]);
             await c.query(`INSERT INTO howdi_staff_customer_link_events (staff_id, user_id, event, by_staff_id) VALUES ($1, $2, 'approved', $3)`, [target.id, link.user_id, sid]);
+            await audit(req, session, "REVIEWER_LINK_APPROVED", { target_staff: code, cooling_days: cool }, c);
             await c.query("COMMIT");
           } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-          await audit(req, session, "REVIEWER_LINK_APPROVED", { target_staff: code, cooling_days: cool });
           return send(200, { status: "success", approved: true, cooling_days: cool });
         }
         const reason = String(body.reason || "");
@@ -199,9 +199,9 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
           await c.query("BEGIN");
           await c.query(`DELETE FROM howdi_staff_customer_links WHERE staff_id = $1 AND status = 'pending_approval'`, [target.id]);
           await c.query(`INSERT INTO howdi_staff_customer_link_events (staff_id, user_id, event, by_staff_id, reason) VALUES ($1, $2, 'rejected', $3, $4)`, [target.id, link.user_id, sid, reason]);
+          await audit(req, session, "REVIEWER_LINK_REJECTED", { target_staff: code, reason }, c);
           await c.query("COMMIT");
         } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-        await audit(req, session, "REVIEWER_LINK_REJECTED", { target_staff: code, reason });
         return send(200, { status: "success", rejected: true });
       }
       // release (active links only)
@@ -215,9 +215,9 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
         await c.query(`INSERT INTO howdi_staff_customer_link_events (staff_id, user_id, event, by_staff_id, reason) VALUES ($1, $2, 'released', $3, $4)`, [target.id, link.user_id, sid, reason]);
         // The verified identity is withdrawn with the link (its history stays): a relink starts from a fresh verification.
         await c.query(`DELETE FROM howdi_staff_verified_identities WHERE staff_id = $1`, [target.id]);
+        await audit(req, session, "REVIEWER_LINK_RELEASED", { target_staff: code, reason }, c);
         await c.query("COMMIT");
       } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-      await audit(req, session, "REVIEWER_LINK_RELEASED", { target_staff: code, reason });
       return send(200, { status: "success", released: true });
     }
 
@@ -252,9 +252,14 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
       if (!/^[0-9]{10}$/.test(phone)) return send(400, { status: "error", message: "A valid 10-digit mobile number is required" });
       if (phone !== idv.phone) { await audit(req, session, "REVIEWER_LINK_FAILED", { reason: "not_verified_phone" }); return send(409, { status: "error", code: "NOT_VERIFIED_PHONE", message: "Use the phone number your manager verified for you." }); }
       const GENERIC = { status: "success", message: `If this number has a HOWDI account that can be linked, a ${sr04.OTP.CODE_LENGTH}-digit code is issued to it.`, code_length: sr04.OTP.CODE_LENGTH };
-      await pool.query(`INSERT INTO howdi_staff_link_pending (staff_id, phone) VALUES ($1, $2) ON CONFLICT (staff_id) DO UPDATE SET phone = EXCLUDED.phone, created_at = NOW()`, [sid, phone]);
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query(`INSERT INTO howdi_staff_link_pending (staff_id, phone) VALUES ($1, $2) ON CONFLICT (staff_id) DO UPDATE SET phone = EXCLUDED.phone, created_at = NOW()`, [sid, phone]);
+        await audit(req, session, "REVIEWER_LINK_REQUESTED", {}, c);
+        await c.query("COMMIT");
+      } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
       const u = (await pool.query(`SELECT id FROM users WHERE phone = $1 AND is_active = TRUE LIMIT 1`, [phone])).rows[0];
-      await audit(req, session, "REVIEWER_LINK_REQUESTED", {});
       if (!u || (await takenByOther(u.id))) return send(200, GENERIC);
       const code = await sr04.issueOtp(pool, phone, PURPOSE);
       if (code) otpDelivery.deliver({ phone, code });
@@ -281,13 +286,13 @@ function createReviewerLink({ pool, sendJSON, getBody, sr04, otpDelivery, audit,
         await c.query(`INSERT INTO howdi_staff_customer_links (staff_id, user_id, status) VALUES ($1, $2, 'pending_approval')`, [sid, u.id]);
         await c.query(`INSERT INTO howdi_staff_customer_link_events (staff_id, user_id, event, by_staff_id) VALUES ($1, $2, 'requested', $1)`, [sid, u.id]);
         await c.query(`DELETE FROM howdi_staff_link_pending WHERE staff_id = $1`, [sid]);
+        await audit(req, session, "REVIEWER_LINK_VERIFIED", { pending_approval: true }, c);
         await c.query("COMMIT");
       } catch (e) {
         await c.query("ROLLBACK").catch(() => {});
         if (e && e.code === "23505") return send(409, { status: "error", code: "ALREADY_LINKED", message: "That HOWDI account is already linked to another staff account." });
         throw e;
       } finally { c.release(); }
-      await audit(req, session, "REVIEWER_LINK_VERIFIED", { pending_approval: true });
       return send(200, { status: "success", linked: true, link_status: "pending_approval", handle: await handleOf(u.id), effective: false });
     }
     return send(404, { status: "error", message: "Not found." });

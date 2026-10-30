@@ -68,6 +68,18 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const Ro=await invite(F,'super_admin',null,'ro@example.test');await pool.query(`UPDATE howdi_staff_grants SET revoked_at=NOW() WHERE staff_id=$1 AND action IN('moderation.manage','moderation.assign')`,[Ro.id]);
     r=await mod(Ro,'GET','/reports');t('read-only moderator can list',r.status===200,r.status);
     r=await mod(Ro,'POST','/reports/'+c1+'/claim');t('read-only moderator cannot claim',r.status===403,r.status);
+    // Q-004-C1: a failed security-audit insert must roll back both the queue transition and domain event.
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_moderation_audit() RETURNS trigger AS $$
+      BEGIN IF NEW.action='MODERATION_CLAIM' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END
+    $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_moderation_audit_trg BEFORE INSERT ON howdi_admin_security_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_moderation_audit()`);
+    r=await mod(M1,'POST','/reports/'+c1+'/claim');
+    const claimState=(await pool.query(`SELECT status,assigned_staff_id FROM howdi_connect_trust_moderation_queue WHERE id=$1`,[q1])).rows[0];
+    const claimEvents=Number((await pool.query(`SELECT count(*)::int n FROM howdi_moderation_events WHERE report_id=$1`,[q1])).rows[0].n);
+    t('Q-004 C1: failed moderation audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
+    t('Q-004 C1: failed moderation audit rolls back queue and domain event',claimState.status==='OPEN'&&claimState.assigned_staff_id===null&&claimEvents===0,[claimState,claimEvents]);
+    await pool.query(`DROP TRIGGER q004_fail_moderation_audit_trg ON howdi_admin_security_audit`);
+    await pool.query(`DROP FUNCTION q004_fail_moderation_audit()`);
     // claim race: two moderators at once
     const [a,b2]=await Promise.all([mod(M1,'POST','/reports/'+c1+'/claim'),mod(M2,'POST','/reports/'+c1+'/claim')]);
     t('exactly one claim wins',[a.status,b2.status].sort().join()==='200,409',[a.status,b2.status]);

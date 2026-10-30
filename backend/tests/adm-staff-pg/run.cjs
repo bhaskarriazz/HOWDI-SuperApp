@@ -121,6 +121,36 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     let updErr=null;try{await pool.query(`UPDATE howdi_staff_audit SET action='X' WHERE id=(SELECT min(id) FROM howdi_staff_audit)`);}catch(e){updErr=e.message;}t('staff audit is append-only (update blocked)',/append-only/.test(updErr||''),updErr);
     let delA=null;try{await pool.query(`DELETE FROM howdi_staff_audit`);}catch(e){delA=e.message;}t('staff audit is append-only (delete blocked)',/append-only/.test(delA||''),delA);
     t('no secret, password or token written to the server log',!new RegExp(PW.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'|'+SEC).test(A.log()));
+    // Q-004-C1: force a required staff-audit insert to fail. Protected changes must roll back.
+    await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_admin_audit() RETURNS trigger AS $$
+      BEGIN IF NEW.action IN ('APPROVAL_CANCELLED','STAFF_MFA_RESET','STAFF_LOGOUT') THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END
+    $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER q004_fail_admin_audit_trg BEFORE INSERT ON howdi_staff_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_admin_audit()`);
+    const proposal=await api('POST','/api/admin/authz/approvals',{tok:S2,body:{action:'ops.config.change.initiate',organization_id:null,payload:{q004:'cancel-rollback'}}});
+    t('Q-004 C1: maker approval proposal created for cancellation rollback test',proposal.status===201,proposal.text.slice(0,160));
+    if(proposal.status===201){
+      r=await api('POST',`/api/admin/authz/approvals/${proposal.json.approval.id}/cancel`,{tok:S2,body:{}});
+      const pstat=(await pool.query(`SELECT status FROM howdi_admin_approvals WHERE id=$1`,[proposal.json.approval.id])).rows[0]?.status;
+      t('Q-004 C1: failed cancellation audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
+      t('Q-004 C1: cancellation audit failure does not expose database details',!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),r.text.slice(0,120));
+      t('Q-004 C1: failed cancellation audit rolls back, approval remains pending',pstat==='pending',pstat);
+    }
+    const supStateBefore=(await pool.query(`SELECT mfa_enrolled_at FROM howdi_staff WHERE id=$1`,[SUP.id])).rows[0];
+    const resetBody={verification_method:'in_person',verification_note:'Identity checked against the original staff record',confirm_staff_code:SUP.staff_code};
+    r=await api('POST',`/api/admin/staff/${SUP.id}/mfa/reset`,{tok:S2,body:resetBody});
+    const supStateAfter=(await pool.query(`SELECT mfa_enrolled_at FROM howdi_staff WHERE id=$1`,[SUP.id])).rows[0];
+    const supSessionActive=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_sessions WHERE staff_id=$1 AND is_active=TRUE`,[SUP.id])).rows[0].n)>0;
+    t('Q-004 C1: failed MFA-reset audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
+    t('Q-004 C1: MFA-reset audit failure does not expose database details',!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),r.text.slice(0,120));
+    t('Q-004 C1: failed MFA-reset audit preserves MFA enrollment and session',Boolean(supStateBefore.mfa_enrolled_at)&&String(supStateAfter.mfa_enrolled_at)===String(supStateBefore.mfa_enrolled_at)&&supSessionActive,[supStateBefore,supStateAfter,supSessionActive]);
+    r=await api('POST','/api/admin/staff/logout',{tok:S2});
+    const activeAfterFailedLogout=Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_sessions WHERE token_hash=$1 AND is_active=TRUE`,[crypto.createHash('sha256').update(S2).digest('hex')])).rows[0].n);
+    t('Q-004 C1: failed logout audit returns server error',r.status>=500&&r.status<600,[r.status,r.text.slice(0,120)]);
+    t('Q-004 C1: logout audit failure does not expose database details',!/forced Q-004|howdi_staff_audit|SQLSTATE/i.test(r.text),r.text.slice(0,120));
+    t('Q-004 C1: failed logout audit leaves session active',activeAfterFailedLogout===1,activeAfterFailedLogout);
+    await pool.query(`DROP TRIGGER q004_fail_admin_audit_trg ON howdi_staff_audit`);
+    await pool.query(`DROP FUNCTION q004_fail_admin_audit()`);
+    if(proposal.status===201){r=await api('POST',`/api/admin/authz/approvals/${proposal.json.approval.id}/cancel`,{tok:S2,body:{}});t('Q-004 C1: successful maker-only approval cancellation is audited',r.status===200&&Number((await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action='APPROVAL_CANCELLED' AND metadata->>'approval'=$1`,[String(proposal.json.approval.id)])).rows[0].n)===1,r.status);}
     // logout
     r=await api('POST','/api/admin/staff/logout',{tok:S2});r=await api('GET','/api/admin/staff/me',{tok:S2});t('logout revokes the session',r.status===401,r.status);
     // ---- enforcement: no shared fallback

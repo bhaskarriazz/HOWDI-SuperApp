@@ -131,6 +131,17 @@ function serve(port) {
   ok('S0b the manager who verified the identity cannot approve the link (409 NOT_INDEPENDENT)', verifierApprove.status === 409 && verifierApprove.json.code === 'NOT_INDEPENDENT');
   const grantOnly = await api('POST', `/api/admin/reviewer/links/${AUD.code}/approve`, { staff: GRO.tok, body: {} });
   ok('S0c staff.grant alone cannot approve a link; the reviewer-identity approval permission is also required (403)', grantOnly.status === 403);
+  // Q-004-C1: reviewer-link approval and its mandatory security audit are atomic.
+  await pool.query(`CREATE OR REPLACE FUNCTION q004_fail_reviewer_audit() RETURNS trigger AS $$
+    BEGIN IF NEW.action='REVIEWER_LINK_APPROVED' THEN RAISE EXCEPTION 'forced Q-004 audit failure'; END IF; RETURN NEW; END
+  $$ LANGUAGE plpgsql`);
+  await pool.query(`CREATE TRIGGER q004_fail_reviewer_audit_trg BEFORE INSERT ON howdi_admin_security_audit FOR EACH ROW EXECUTE FUNCTION q004_fail_reviewer_audit()`);
+  const failedApproval = await api('POST', `/api/admin/reviewer/links/${AUD.code}/approve`, { staff: APR.tok, body: {} });
+  const afterFailedApproval = (await pool.query(`SELECT status FROM howdi_staff_customer_links WHERE staff_id=$1`, [AUD.id])).rows[0]?.status;
+  ok('Q-004 C1 reviewer approval: audit failure returns server error', failedApproval.status >= 500 && failedApproval.status < 600, String(failedApproval.status));
+  ok('Q-004 C1 reviewer approval: audit failure leaves link pending', afterFailedApproval === 'pending_approval', String(afterFailedApproval));
+  await pool.query(`DROP TRIGGER q004_fail_reviewer_audit_trg ON howdi_admin_security_audit`);
+  await pool.query(`DROP FUNCTION q004_fail_reviewer_audit()`);
   const corrNoDecl = await api('POST', `/api/admin/v1/org/tenants/${ORG2}/transitions`, { staff: SUP.tok, headers: { 'idempotency-key': 'e2e-' + crypto.randomBytes(12).toString('hex') }, body: { to: 'rejected', reason_code: 'documents_invalid', expected_status: 'applied' } });
   ok('S0d a rejection without the declaration is refused (400)', corrNoDecl.status === 400 && corrNoDecl.json.code === 'COI_DECLARATION_REQUIRED');
 

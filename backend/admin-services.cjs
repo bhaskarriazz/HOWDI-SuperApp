@@ -30,6 +30,12 @@ const validDomain = (h) => /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z0-9-]{2,63}$/.
 function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, env = process.env }) {
   const clean = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
   const err = (res, status, code, message) => sendJSON(res, status, { status: "error", code, message });
+  async function withTransaction(fn) {
+    const client = await pool.connect();
+    try { await client.query("BEGIN"); const result = await fn(client); await client.query("COMMIT"); return result; }
+    catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+    finally { client.release(); }
+  }
   async function ensureSchema() {
     await pool.query(`CREATE SEQUENCE IF NOT EXISTS howdi_boost_seq START 2000`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_boost_requests (id BIGSERIAL PRIMARY KEY, code VARCHAR(16) UNIQUE NOT NULL DEFAULT ('BST-'||nextval('howdi_boost_seq')),
@@ -78,11 +84,17 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
     const b = await getBody(req); const reason = clean(b.reason, 400);
     const move = async (from, to, action, needReason) => {
       if (needReason && reason.length < 5) return err(res, 400, "REASON_REQUIRED", "Give a clear reason (at least 5 characters).");
-      const r = await pool.query(`UPDATE howdi_boost_requests SET status=$3,decided_at=NOW(),decided_by=$4,decision_reason=$5,updated_at=NOW() WHERE code=$1 AND status=ANY($2) RETURNING *`, [row.code, from, to, actor, reason || null]);
-      if (!r.rows[0]) return err(res, 409, "INVALID_STATE", `This request is ${row.status.replace("_", " ")}.`);
-      await pool.query(`INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5,$6)`, [row.code, actor, action, row.status, to, reason || null]);
-      await audit(req, session, "BOOST_" + action.toUpperCase(), { code: row.code, from: row.status, to });
-      return sendJSON(res, 200, { status: "success", item: boostDto(r.rows[0]), ...(to === "stopped" ? { refund: { state: "MONEY_DISABLED", note: "Any unspent-budget refund is not processed: money operations are disabled." } } : {}) });
+      const result = await withTransaction(async (client) => {
+        const current = (await client.query(`SELECT status FROM howdi_boost_requests WHERE code=$1 FOR UPDATE`, [row.code])).rows[0];
+        if (!current || !from.includes(current.status)) return null;
+        const r = (await client.query(`UPDATE howdi_boost_requests SET status=$3,decided_at=NOW(),decided_by=$4,decision_reason=$5,updated_at=NOW() WHERE code=$1 AND status=ANY($2) RETURNING *`, [row.code, from, to, actor, reason || null])).rows[0];
+        if (!r) return null;
+        await client.query(`INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5,$6)`, [row.code, actor, action, current.status, to, reason || null]);
+        await audit(req, session, "BOOST_" + action.toUpperCase(), { code: row.code, from: current.status, to }, client);
+        return r;
+      });
+      if (!result) return err(res, 409, "INVALID_STATE", `This request is ${row.status.replace("_", " ")}.`);
+      return sendJSON(res, 200, { status: "success", item: boostDto(result), ...(to === "stopped" ? { refund: { state: "MONEY_DISABLED", note: "Any unspent-budget refund is not processed: money operations are disabled." } } : {}) });
     };
     if (mm[2] === "decide") {
       const d = b.decision;
@@ -122,9 +134,12 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
       if (cur.value === 2) return err(res, 409, "LOCKED", "This feature is always on and cannot be changed.");
       if (cur.value === value) return err(res, 409, "NO_CHANGE", "That is already the current setting.");
       if (plan === "free" && feature === "learn_earn") return err(res, 409, "LOCKED", "Learn & Earn is always free.");
-      const r = await authz.propose(session, "subscriptions.change.initiate", null, { plan, feature, from: cur.value, to: value, reason });
+      const r = await withTransaction(async (client) => {
+        const proposed = await authz.propose(session, "subscriptions.change.initiate", null, { plan, feature, from: cur.value, to: value, reason }, client);
+        if (!proposed.error) await audit(req, session, "SUBSCRIPTION_CHANGE_PROPOSED", { approval: proposed.row.id, plan, feature, to: value }, client);
+        return proposed;
+      });
       if (r.error) return err(res, r.status, r.error, "Not allowed.");
-      await audit(req, session, "SUBSCRIPTION_CHANGE_PROPOSED", { approval: r.row.id, plan, feature, to: value });
       return sendJSON(res, 201, { status: "success", approval_id: String(r.row.id), note: "A different person with founder approval rights must approve this before it can be applied. It expires in 24 hours." });
     }
     const am = p.match(/^\/api\/admin\/subscriptions\/changes\/(\d+)\/apply$/);
@@ -142,9 +157,9 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
         const ins = await c.query(`INSERT INTO howdi_sub_applied(approval_id,plan,feature,old_value,new_value,applied_by) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, [a.id, plan, feature, from, to, actor]);
         if (!ins.rowCount) { await c.query("ROLLBACK"); return err(res, 409, "ALREADY_APPLIED", "This change was already applied."); }
         await c.query(`UPDATE howdi_sub_matrix SET value=$3,updated_by=$4,updated_at=NOW() WHERE plan=$1 AND feature=$2`, [plan, feature, to, actor]);
+        await audit(req, session, "SUBSCRIPTION_CHANGE_APPLIED", { approval: a.id, plan, feature, to }, c);
         await c.query("COMMIT");
       } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-      await audit(req, session, "SUBSCRIPTION_CHANGE_APPLIED", { approval: a.id, plan, feature, to });
       return sendJSON(res, 200, { status: "success", applied: { plan, feature, value: to } });
     }
     return false;
@@ -183,35 +198,54 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
       const b = await getBody(req); const host = parseHost(b.domain); const reason = clean(b.reason, 200); const kind = ["Phishing", "Lookalike", "Malware", "Other"].includes(b.kind) ? b.kind : "Other";
       if (!host || !validDomain(host) || OFFICIAL.has(host)) return err(res, 400, "INVALID_DOMAIN", "Enter a valid domain that is not a HOWDI domain.");
       if (reason.length < 3) return err(res, 400, "REASON_REQUIRED", "Add a short reason.");
-      await pool.query(`INSERT INTO howdi_sv_blocklist(domain,kind,reason,added_by) VALUES($1,$2,$3,$4) ON CONFLICT(domain) DO UPDATE SET kind=$2,reason=$3,added_by=$4,added_at=NOW(),removed_at=NULL,removed_by=NULL,removed_reason=NULL`, [host, kind, reason, actor]);
-      await audit(req, session, "SMARTVIEW_BLOCK_ADDED", { domain: host, kind }); return sendJSON(res, 201, { status: "success", domain: host });
+      await withTransaction(async (client) => {
+        await client.query(`INSERT INTO howdi_sv_blocklist(domain,kind,reason,added_by) VALUES($1,$2,$3,$4) ON CONFLICT(domain) DO UPDATE SET kind=$2,reason=$3,added_by=$4,added_at=NOW(),removed_at=NULL,removed_by=NULL,removed_reason=NULL`, [host, kind, reason, actor]);
+        await audit(req, session, "SMARTVIEW_BLOCK_ADDED", { domain: host, kind }, client);
+      }); return sendJSON(res, 201, { status: "success", domain: host });
     }
     const bm = p.match(/^\/api\/admin\/smartview\/blocklist\/([a-z0-9.-]{3,253})\/unblock$/);
     if (bm && m === "POST") {
       const reason = clean((await getBody(req)).reason, 200); if (reason.length < 5) return err(res, 400, "REASON_REQUIRED", "Give a reason for unblocking (at least 5 characters).");
-      const r = await pool.query(`UPDATE howdi_sv_blocklist SET removed_at=NOW(),removed_by=$2,removed_reason=$3 WHERE domain=$1 AND removed_at IS NULL RETURNING domain`, [bm[1], actor, reason]);
-      if (!r.rowCount) return err(res, 404, "NOT_FOUND", "That domain is not on the block list."); await audit(req, session, "SMARTVIEW_BLOCK_REMOVED", { domain: bm[1] }); return sendJSON(res, 200, { status: "success" });
+      const r = await withTransaction(async (client) => {
+        const removed = await client.query(`UPDATE howdi_sv_blocklist SET removed_at=NOW(),removed_by=$2,removed_reason=$3 WHERE domain=$1 AND removed_at IS NULL RETURNING domain`, [bm[1], actor, reason]);
+        if (removed.rowCount) await audit(req, session, "SMARTVIEW_BLOCK_REMOVED", { domain: bm[1] }, client);
+        return removed;
+      });
+      if (!r.rowCount) return err(res, 404, "NOT_FOUND", "That domain is not on the block list."); return sendJSON(res, 200, { status: "success" });
     }
     const rm = p.match(/^\/api\/admin\/smartview\/rules\/(private|lookalike)$/);
     if (rm && m === "PUT") {
       const on = (await getBody(req)).on; if (typeof on !== "boolean") return err(res, 400, "INVALID_INPUT", "`on` must be true or false.");
-      await pool.query(`UPDATE howdi_sv_rules SET on_=$2,set_by=$3,set_at=NOW() WHERE key=$1`, [rm[1], on, actor]); await audit(req, session, "SMARTVIEW_RULE_SET", { rule: rm[1], on }); return sendJSON(res, 200, { status: "success", rule: rm[1], on });
+      await withTransaction(async (client) => { await client.query(`UPDATE howdi_sv_rules SET on_=$2,set_by=$3,set_at=NOW() WHERE key=$1`, [rm[1], on, actor]); await audit(req, session, "SMARTVIEW_RULE_SET", { rule: rm[1], on }, client); }); return sendJSON(res, 200, { status: "success", rule: rm[1], on });
     }
     if (p === "/api/admin/smartview/settings/downloads" && m === "PUT") {
       const v = clean((await getBody(req)).value, 60); if (!DOWNLOAD_POLICIES.includes(v)) return err(res, 400, "INVALID_INPUT", "Choose one of the listed options.");
-      await pool.query(`UPDATE howdi_sv_settings SET value=$1,set_by=$2,set_at=NOW() WHERE key='downloads'`, [v, actor]); await audit(req, session, "SMARTVIEW_DOWNLOAD_POLICY", { value: v }); return sendJSON(res, 200, { status: "success", value: v });
+      await withTransaction(async (client) => { await client.query(`UPDATE howdi_sv_settings SET value=$1,set_by=$2,set_at=NOW() WHERE key='downloads'`, [v, actor]); await audit(req, session, "SMARTVIEW_DOWNLOAD_POLICY", { value: v }, client); }); return sendJSON(res, 200, { status: "success", value: v });
     }
     const pm = p.match(/^\/api\/admin\/smartview\/reports\/(RPT-\d+)\/resolve$/);
     if (pm && m === "POST") {
       const b = await getBody(req); const act = b.action; if (!["block", "dismiss"].includes(act)) return err(res, 400, "INVALID_ACTION", "Choose block or dismiss.");
       const rp = (await pool.query(`SELECT * FROM howdi_sv_reports WHERE code=$1`, [pm[1]])).rows[0]; if (!rp) return err(res, 404, "NOT_FOUND", "Report not found."); if (rp.status !== "open") return err(res, 409, "INVALID_STATE", "This report is already " + rp.status + ".");
-      if (act === "block") { if (!validDomain(rp.domain) || OFFICIAL.has(rp.domain)) return err(res, 409, "UNBLOCKABLE", "This domain can't be blocked."); await pool.query(`INSERT INTO howdi_sv_blocklist(domain,kind,reason,added_by) VALUES($1,'Other',$2,$3) ON CONFLICT(domain) DO UPDATE SET removed_at=NULL,removed_by=NULL,removed_reason=NULL,added_by=$3,added_at=NOW()`, [rp.domain, "User report " + rp.code, actor]); }
-      await pool.query(`UPDATE howdi_sv_reports SET status=$2,decided_by=$3,decided_at=NOW() WHERE code=$1`, [rp.code, act === "block" ? "blocked" : "dismissed", actor]); await audit(req, session, "SMARTVIEW_REPORT_" + act.toUpperCase(), { report: rp.code, domain: rp.domain }); return sendJSON(res, 200, { status: "success" });
+      if (act === "block" && (!validDomain(rp.domain) || OFFICIAL.has(rp.domain))) return err(res, 409, "UNBLOCKABLE", "This domain can't be blocked.");
+      const resolved = await withTransaction(async (client) => {
+        const locked = (await client.query(`SELECT status FROM howdi_sv_reports WHERE code=$1 FOR UPDATE`, [rp.code])).rows[0];
+        if (!locked || locked.status !== "open") return false;
+        if (act === "block") await client.query(`INSERT INTO howdi_sv_blocklist(domain,kind,reason,added_by) VALUES($1,'Other',$2,$3) ON CONFLICT(domain) DO UPDATE SET removed_at=NULL,removed_by=NULL,removed_reason=NULL,added_by=$3,added_at=NOW()`, [rp.domain, "User report " + rp.code, actor]);
+        const update = await client.query(`UPDATE howdi_sv_reports SET status=$2,decided_by=$3,decided_at=NOW() WHERE code=$1 AND status='open'`, [rp.code, act === "block" ? "blocked" : "dismissed", actor]);
+        if (!update.rowCount) return false;
+        await audit(req, session, "SMARTVIEW_REPORT_" + act.toUpperCase(), { report: rp.code, domain: rp.domain }, client);
+        return true;
+      });
+      if (!resolved) return err(res, 409, "INVALID_STATE", "This report is already resolved."); return sendJSON(res, 200, { status: "success" });
     }
     const qm = p.match(/^\/api\/admin\/smartview\/prompts\/(PRM-\d+)\/review$/);
     if (qm && m === "POST") {
-      const note = clean((await getBody(req)).note, 300); const r = await pool.query(`UPDATE howdi_sv_prompt_reviews SET status='Reviewed',reviewed_by=$2,reviewed_at=NOW(),note=$3 WHERE code=$1 AND status='Open' RETURNING code`, [qm[1], actor, note || null]);
-      if (!r.rowCount) return err(res, 404, "NOT_FOUND", "No open prompt review with that id."); await audit(req, session, "SMARTVIEW_PROMPT_REVIEWED", { prompt: qm[1] }); return sendJSON(res, 200, { status: "success" });
+      const note = clean((await getBody(req)).note, 300); const r = await withTransaction(async (client) => {
+        const reviewed = await client.query(`UPDATE howdi_sv_prompt_reviews SET status='Reviewed',reviewed_by=$2,reviewed_at=NOW(),note=$3 WHERE code=$1 AND status='Open' RETURNING code`, [qm[1], actor, note || null]);
+        if (reviewed.rowCount) await audit(req, session, "SMARTVIEW_PROMPT_REVIEWED", { prompt: qm[1] }, client);
+        return reviewed;
+      });
+      if (!r.rowCount) return err(res, 404, "NOT_FOUND", "No open prompt review with that id."); return sendJSON(res, 200, { status: "success" });
     }
     return false;
   }

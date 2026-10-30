@@ -127,10 +127,10 @@ function createAdminModeration({ pool, sendJSON, getBody, audit, actorOf }) {
       const out = await tx(async (c) => {
         const r = (await c.query(`UPDATE howdi_connect_trust_moderation_queue SET status='IN_REVIEW', assigned_staff_id=$2, assigned_at=NOW(), evidence=COALESCE(evidence,$3::jsonb), evidence_at=COALESCE(evidence_at, CASE WHEN evidence IS NULL THEN NOW() END)
           WHERE id=$1 AND status IN ('OPEN','ESCALATED') AND assigned_staff_id IS NULL AND (escalated_by_staff_id IS NULL OR escalated_by_staff_id<>$2) RETURNING *`, [id, me, ev ? JSON.stringify(ev) : null])).rows[0];
-        if (r) await record(c, id, session, "claim", row.status, "IN_REVIEW", null); return r;
+        if (r) { await record(c, id, session, "claim", row.status, "IN_REVIEW", null); await audit(req, session, "MODERATION_CLAIM", { report: rm[1] }, c); } return r;
       });
       if (!out) { if (row.escalated_by_staff_id != null && Number(row.escalated_by_staff_id) === me && !row.assigned_staff_id) return err(res, 403, "FOUR_EYES", "You escalated this report; a different moderator must take it."), true; return conflict(res, row), true; }
-      await audit(req, session, "MODERATION_CLAIM", { report: rm[1] }); ok(res, { report: await dto(out, k) }); return true;
+      ok(res, { report: await dto(out, k) }); return true;
     }
     if (act === "assign") {
       const sc = clean(b.staff_code, 20); const t = (await pool.query(`SELECT id, status FROM howdi_staff WHERE staff_code=$1`, [sc])).rows[0];
@@ -140,39 +140,39 @@ function createAdminModeration({ pool, sendJSON, getBody, audit, actorOf }) {
       const out = await tx(async (c) => {
         const r = (await c.query(`UPDATE howdi_connect_trust_moderation_queue SET status='IN_REVIEW', assigned_staff_id=$2, assigned_at=NOW(), evidence=COALESCE(evidence,$3::jsonb), evidence_at=COALESCE(evidence_at, CASE WHEN evidence IS NULL THEN NOW() END)
           WHERE id=$1 AND status IN ('OPEN','IN_REVIEW','ESCALATED') AND (escalated_by_staff_id IS NULL OR escalated_by_staff_id<>$2) RETURNING *`, [id, Number(t.id), ev ? JSON.stringify(ev) : null])).rows[0];
-        if (r) await record(c, id, session, "assign", row.status, "IN_REVIEW", `to ${sc}${b.note ? ": " + clean(b.note, 300) : ""}`); return r;
+        if (r) { await record(c, id, session, "assign", row.status, "IN_REVIEW", `to ${sc}${b.note ? ": " + clean(b.note, 300) : ""}`); await audit(req, session, "MODERATION_ASSIGN", { report: rm[1], to: sc }, c); } return r;
       });
       if (!out) { if (row.escalated_by_staff_id != null && Number(row.escalated_by_staff_id) === Number(t.id)) return err(res, 403, "FOUR_EYES", "That person escalated this report; assign a different moderator."), true; return conflict(res, row), true; }
-      await audit(req, session, "MODERATION_ASSIGN", { report: rm[1], to: sc }); ok(res, { report: await dto(out, k) }); return true;
+      ok(res, { report: await dto(out, k) }); return true;
     }
     if (act === "release") {
       const supervisor = (await holds(me, "moderation.assign"));
       const out = await tx(async (c) => {
         const r = (await c.query(`UPDATE howdi_connect_trust_moderation_queue SET status=CASE WHEN escalated_by_staff_id IS NULL THEN 'OPEN' ELSE 'ESCALATED' END, assigned_staff_id=NULL, assigned_at=NULL
           WHERE id=$1 AND status='IN_REVIEW' AND (assigned_staff_id=$2 OR $3::boolean) RETURNING *`, [id, me, supervisor])).rows[0];
-        if (r) await record(c, id, session, "release", "IN_REVIEW", r.status, clean(b.note, 300)); return r;
+        if (r) { await record(c, id, session, "release", "IN_REVIEW", r.status, clean(b.note, 300)); await audit(req, session, "MODERATION_RELEASE", { report: rm[1] }, c); } return r;
       });
       if (!out) { if (row.status === "IN_REVIEW") return err(res, 403, "NOT_ASSIGNEE", "Only the assigned moderator or a supervisor can release it."), true; return conflict(res, row), true; }
-      await audit(req, session, "MODERATION_RELEASE", { report: rm[1] }); ok(res, { report: await dto(out, k) }); return true;
+      ok(res, { report: await dto(out, k) }); return true;
     }
     if (act === "escalate") {
       const note = clean(b.note, 300); if (note.length < 10) { err(res, 400, "NOTE_REQUIRED", "Say why you are escalating (at least 10 characters)."); return true; }
       const out = await tx(async (c) => {
         const r = (await c.query(`UPDATE howdi_connect_trust_moderation_queue SET status='ESCALATED', escalated_by_staff_id=$2, assigned_staff_id=NULL, assigned_at=NULL WHERE id=$1 AND status='IN_REVIEW' AND assigned_staff_id=$2 AND escalated_by_staff_id IS NULL RETURNING *`, [id, me])).rows[0];
-        if (r) await record(c, id, session, "escalate", "IN_REVIEW", "ESCALATED", note); return r;
+        if (r) { await record(c, id, session, "escalate", "IN_REVIEW", "ESCALATED", note); await audit(req, session, "MODERATION_ESCALATE", { report: rm[1] }, c); } return r;
       });
       if (!out) { if (row.status === "IN_REVIEW" && Number(row.assigned_staff_id) !== me) return err(res, 403, "NOT_ASSIGNEE", "Only the assigned moderator can escalate it."), true; return conflict(res, row), true; }
-      await audit(req, session, "MODERATION_ESCALATE", { report: rm[1] }); ok(res, { report: await dto(out, k) }); return true;
+      ok(res, { report: await dto(out, k) }); return true;
     }
     if (act === "decide") {
       const outcome = String(b.outcome || ""); if (!OUTCOMES.includes(outcome)) { err(res, 400, "INVALID_OUTCOME", "Choose dismiss or confirmed."); return true; }
       const note = clean(b.note, 500); if (outcome === "confirmed" && note.length < 10) { err(res, 400, "NOTE_REQUIRED", "Record what you found (at least 10 characters)."); return true; }
       const out = await tx(async (c) => {
         const r = (await c.query(`UPDATE howdi_connect_trust_moderation_queue SET status='RESOLVED', outcome=$3, outcome_note=$4, decided_by_staff_id=$2, decided_at=NOW(), resolved_at=NOW() WHERE id=$1 AND status='IN_REVIEW' AND assigned_staff_id=$2 AND outcome IS NULL RETURNING *`, [id, me, outcome, note || null])).rows[0];
-        if (r) await record(c, id, session, "decide", "IN_REVIEW", "RESOLVED", `${outcome}${note ? ": " + note : ""}`); return r;
+        if (r) { await record(c, id, session, "decide", "IN_REVIEW", "RESOLVED", `${outcome}${note ? ": " + note : ""}`); await audit(req, session, "MODERATION_DECIDE", { report: rm[1], outcome }, c); } return r;
       });
       if (!out) { if (row.status === "IN_REVIEW" && Number(row.assigned_staff_id) !== me) return err(res, 403, "NOT_ASSIGNEE", "Only the assigned moderator can decide this report."), true; return conflict(res, row), true; }
-      await audit(req, session, "MODERATION_DECIDE", { report: rm[1], outcome }); ok(res, { report: await dto(out, k), enforcement: "none_applied" }); return true;
+      ok(res, { report: await dto(out, k), enforcement: "none_applied" }); return true;
     }
     err(res, 405, "METHOD_NOT_ALLOWED", "Not supported."); return true;
   }

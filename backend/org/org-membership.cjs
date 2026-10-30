@@ -1,7 +1,7 @@
 'use strict';
 // Organisation OS — membership flows (migration 0016): the invitee accepts or declines their OWN invitation; people ask to join an organisation by its exact code and
 // members.manage decides; role changes are guarded (never your own, never to/from owner unless you are an owner, never leaving the organisation without an owner).
-const { OrgError, isId } = require('./org-db.cjs');
+const { OrgError, isId, lockTenantMembershipChanges } = require('./org-db.cjs');
 const { appendAudit } = require('./org-audit.cjs');
 const M = 'howdi_org.howdi_org_';
 const CODE_RE = /^ORG-[A-Z2-7]{6}$/;
@@ -98,6 +98,7 @@ async function decideJoin(db, ctx, input) {
 async function changeRole(db, ctx, input) {
   need(ctx, 'members.manage'); if (!isId(input.userId)) throw new OrgError(400, 'INVALID_PERSON', 'Give a person\u2019s @handle.'); if (String(input.userId) === String(ctx.userId)) throw new OrgError(422, 'SELF_CHANGE', 'You can’t change your own role here.');
   return db.asTenant(ctx, async (q) => {
+    await lockTenantMembershipChanges(q, ctx.tenantId);
     const from = (await q.query(`SELECT m.id, m.status, b.code FROM ${M}memberships m JOIN ${M}role_bundles b ON b.id = m.bundle_id WHERE m.tenant_id = $1 AND m.user_id = $2 AND b.code = $3 AND m.status IN ('active','suspended') FOR UPDATE OF m`, [ctx.tenantId, String(input.userId), String(input.from || '')])).rows[0];
     if (!from) throw new OrgError(404, 'NOT_FOUND', 'That person does not hold that role here.');
     if (from.code === 'owner' && !isOwner(ctx)) throw new OrgError(403, 'NOT_ALLOWED', 'Only an owner can change an owner’s role.');

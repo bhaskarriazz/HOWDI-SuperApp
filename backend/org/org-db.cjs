@@ -13,6 +13,14 @@ class OrgError extends Error {
 const SCOPES = new Set(['user', 'tenant', 'admin']);
 const isId = (v) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0) || (typeof v === 'string' && /^[1-9]\d{0,18}$/.test(v));
 
+// Serialize membership changes within one tenant so concurrent owner demotions
+// cannot both pass a last-owner check. The lock is transaction-scoped and does
+// not require broad tenant-row update privileges under RLS.
+async function lockTenantMembershipChanges(q, tenantId) {
+  if (!isId(tenantId)) throw new OrgError(404, 'NOT_FOUND', 'Organisation not found.');
+  await q.query(`SELECT pg_advisory_xact_lock(hashtextextended('howdi_org_membership:' || $1::text, 0))`, [String(tenantId)]);
+}
+
 async function setScope(client, scope, ctx = {}) {
   if (!SCOPES.has(scope)) throw new Error(`invalid org scope ${scope}`);
   const tenantId = ctx.tenantId == null ? '' : String(ctx.tenantId);
@@ -95,4 +103,4 @@ function createReadiness(pool, { ttlMs = 60000 } = {}) {
   };
 }
 
-module.exports = { createOrgDb, createReadiness, setScope, OrgError, isId };
+module.exports = { createOrgDb, createReadiness, setScope, lockTenantMembershipChanges, OrgError, isId };

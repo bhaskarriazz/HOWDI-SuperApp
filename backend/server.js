@@ -2479,6 +2479,24 @@
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           )
         `);
+        // Defense in depth: the running application still owns this legacy table,
+        // so an owner could disable these triggers. Runtime-role ownership/grants
+        // remain a separate acceptance gate.
+        await pool.query(`CREATE OR REPLACE FUNCTION howdi_admin_security_audit_append_only() RETURNS trigger AS $$
+          BEGIN RAISE EXCEPTION 'howdi_admin_security_audit is append-only'; END
+        $$ LANGUAGE plpgsql`);
+        await pool.query(`DO $$ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='howdi_admin_security_audit_no_change_trg' AND tgrelid='public.howdi_admin_security_audit'::regclass) THEN
+            CREATE TRIGGER howdi_admin_security_audit_no_change_trg
+            BEFORE UPDATE OR DELETE ON howdi_admin_security_audit
+            FOR EACH ROW EXECUTE FUNCTION howdi_admin_security_audit_append_only();
+          END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='howdi_admin_security_audit_no_truncate_trg' AND tgrelid='public.howdi_admin_security_audit'::regclass) THEN
+            CREATE TRIGGER howdi_admin_security_audit_no_truncate_trg
+            BEFORE TRUNCATE ON howdi_admin_security_audit
+            FOR EACH STATEMENT EXECUTE FUNCTION howdi_admin_security_audit_append_only();
+          END IF;
+        END $$`);
         await pool.query(`CREATE INDEX IF NOT EXISTS howdi_admin_security_audit_created_idx ON howdi_admin_security_audit(created_at DESC)`);
 
         if (adminStaffInst) await adminStaffInst.ensureSchema(); // ADM-SEC-002 staff identity tables + session columns

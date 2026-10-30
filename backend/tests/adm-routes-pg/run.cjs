@@ -156,6 +156,15 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST','/api/v1/vibes/admin/commerce/cart-abandonment-scan',{tok:SUP7.tok,body:{}});t('vibe admin: support cannot run abandonment scan',r.status===403,r.status);
     r=await api('GET','/api/v1/vibes/admin/commerce-integrity/health',{tok:sh});// SHOP-SEC-01 P1: commerce-integrity health is platform-only global order-linked data; a shared session is refused (was a transitional allowance)
     t('vibe admin: shared session refused on platform-only commerce-integrity health',r.status===403,r.status);
+    // Q-004-C2: security-audit rows reject UPDATE, DELETE, and TRUNCATE at the database layer.
+    const auditProbe=(await pool.query(`INSERT INTO howdi_admin_security_audit(username,action,method,path,metadata) VALUES('q004-test','Q004_APPEND_ONLY_PROBE','POST','/test','{}') RETURNING id`)).rows[0].id;
+    let secUpd=null;try{await pool.query(`UPDATE howdi_admin_security_audit SET action='ALTERED' WHERE id=$1`,[auditProbe]);}catch(e){secUpd=e.message;}
+    t('Q-004 C2: Admin security audit rejects UPDATE',/append-only/.test(secUpd||''),secUpd);
+    let secDel=null;try{await pool.query(`DELETE FROM howdi_admin_security_audit WHERE id=$1`,[auditProbe]);}catch(e){secDel=e.message;}
+    t('Q-004 C2: Admin security audit rejects DELETE',/append-only/.test(secDel||''),secDel);
+    let secTruncate=null;try{await pool.query(`TRUNCATE howdi_admin_security_audit`);}catch(e){secTruncate=e.message;}
+    t('Q-004 C2: Admin security audit rejects TRUNCATE',/append-only/.test(secTruncate||''),secTruncate);
+    t('Q-004 C2: probe audit row remains present and unmodified',Number((await pool.query(`SELECT count(*)::int n FROM howdi_admin_security_audit WHERE id=$1 AND action='Q004_APPEND_ONLY_PROBE'`,[auditProbe])).rows[0].n)===1);
     // --- audit trail of denials
     const au=(await pool.query(`SELECT count(*)::int n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED'`)).rows[0].n;t('route denials are audited',au>10,au);
     t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));

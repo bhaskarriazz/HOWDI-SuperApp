@@ -30,7 +30,12 @@ export const ACCOUNT_CACHE_KEYS = [
 ];
 
 // Keys suffixed with the account handle (howdiOrders_<handle>, …).
-export const ACCOUNT_CACHE_PREFIXES = ["howdiOrders_", "howdiWishlist_", "howdiSecurityAlerts_", "howdiSecuritySessions_", "howdi_recently_viewed_v1:"];
+// howdiAddresses_<handle|"account"> holds delivery addresses (handle-less accounts all share "_account"), so it is account data too.
+export const ACCOUNT_CACHE_PREFIXES = ["howdiOrders_", "howdiWishlist_", "howdiSecurityAlerts_", "howdiSecuritySessions_", "howdi_recently_viewed_v1:", "howdiAddresses_"];
+
+// Zen Shop bag (howdi.zen.shop.bag.v2:<owner>). Already account-scoped by key; removed on sign-out and session expiry so nothing
+// of the departing account (or a guest bag) stays on the device. Not cleared on an account claim: a returning account keeps its bag.
+export const RELEASE_ONLY_PREFIXES = ["howdi.zen.shop.bag."];
 
 // Guest shopping state: kept when a guest signs in (their cart follows them),
 // cleared on sign-out so it does not carry over to the next person.
@@ -86,6 +91,11 @@ export function releaseAccountCaches({ storage } = {}) {
   let store = storage;
   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
   const removed = clearAccountCaches({ keepGuest: false, storage: store });
+  try {
+    const all = [];
+    for (let i = 0; i < (store?.length || 0); i += 1) all.push(store.key(i));
+    for (const key of all) if (key && RELEASE_ONLY_PREFIXES.some((p) => key.startsWith(p))) { store.removeItem(key); removed.push(key); }
+  } catch {}
   try { store?.removeItem(OWNER_KEY); } catch {}
   return removed;
 }

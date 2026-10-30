@@ -5,8 +5,10 @@
 // to the signed-in account on every read and write, so one account's bag can never be shown or written under another account
 // on the same device (switch, sign-out, sign-in, reload, expired session). Sign-out and session expiry also remove the bag keys
 // (howdiAccountCache.releaseAccountCaches); that is defence in depth, isolation does not depend on it.
-// A guest's bag follows into the next sign-in on this device (same rule as the legacy guest cart): guest lines are added to
-// the signing-in account's own bag. Nothing is ever moved between two accounts' bags.
+// Guest bag policy (founder, 30 Oct 2026): a guest's bag moves to an account only on an explicit guest sign-in — this page has
+// seen no signed-in account since it loaded — and only when that account has no bag of its own. It is never merged into an
+// existing account bag and never moved during an authenticated account switch. Otherwise the guest bag is discarded at sign-in.
+// Nothing is ever moved between two accounts' bags.
 import { useSyncExternalStore } from "react";
 
 export const BAG_KEY_PREFIX = "howdi.zen.shop.bag.";
@@ -42,6 +44,7 @@ try { store()?.removeItem(LEGACY_KEY); } catch { /* storage unavailable */ }
 
 let owner = null;
 let state = EMPTY();
+let seenAccount = false; // a signed-in account has owned the bag at some point since this page loaded
 // Re-bind the in-memory bag to whoever owns it now. Returns the current state (same object while the owner is unchanged).
 function sync() {
   const next = bagOwner();
@@ -49,15 +52,13 @@ function sync() {
   const prev = owner; owner = next;
   let mine = read(bagKeyFor(next)) || EMPTY();
   if (prev === GUEST && next !== GUEST) {
-    // The guest just signed in: their guest bag follows them, then the guest bag is emptied.
     const guest = read(bagKeyFor(GUEST));
     if (guest && guest.lines.length) {
-      const merged = [...mine.lines];
-      for (const l of guest.lines) { const k = keyOf(l); const ex = merged.find((m) => keyOf(m) === k); if (ex) ex.quantity = Math.min(10, ex.quantity + l.quantity); else merged.push({ ...l }); }
-      mine = { ...mine, lines: merged };
-      write(bagKeyFor(next), mine); write(bagKeyFor(GUEST), null);
+      if (!seenAccount && !mine.lines.length) { mine = { ...guest }; write(bagKeyFor(next), mine); } // explicit guest sign-in, empty account bag
+      write(bagKeyFor(GUEST), null); // transferred or not, the guest bag ends at sign-in — never merged, never kept for someone else
     }
   }
+  if (next !== GUEST) seenAccount = true;
   state = mine;
   return state;
 }

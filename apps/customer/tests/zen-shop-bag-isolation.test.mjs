@@ -52,22 +52,39 @@ await t("accounts without a @handle are kept apart, and the storage key does not
   signIn(SITA); assert.deepEqual(bag.get().lines, []); assert.notEqual(bagOwner(), kRavi);
   for (const k of [...m.keys()]) { assert.ok(!k.includes("9123456782") && !k.includes("9123456781"), k); }
 });
-await t("a guest's bag follows the guest into their sign-in, and is not merged into a bag already owned by another account", async () => {
-  ls.clear(); signIn(MEERA); const { bag } = await load(); bag.add(tote(9));
-  signOut(); bag.add(tote(20)); assert.deepEqual(names(bag.get()), ["Tote 20"]);
-  signIn(IRA); assert.deepEqual(names(bag.get()), ["Tote 20"]); assert.equal(ls.getItem("howdi.zen.shop.bag.v2:guest"), null);
-  signIn(MEERA); assert.deepEqual(names(bag.get()), ["Tote 9"]);
-});
 await t("emptying the bag removes its key", async () => {
   ls.clear(); signIn(IRA); const { bag } = await load(); bag.add(tote(30)); bag.setQty(bag.key(tote(30)), 0);
   assert.equal(ls.getItem("howdi.zen.shop.bag.v2:h:kavya94053"), null);
 });
-await t("guest lines join the signing-in account's own non-empty bag; no other account's bag is touched", async () => {
-  ls.clear(); signIn(IRA); const { bag } = await load(); bag.add(tote(10));
-  signIn(MEERA); bag.add(tote(9));
-  signOut(); bag.add(tote(20)); bag.add(tote(10));
-  signIn(IRA); assert.deepEqual(bag.get().lines.map((l) => `${l.name}x${l.quantity}`).sort(), ["Tote 10x2", "Tote 20x1"]);
-  assert.ok(ls.getItem("howdi.zen.shop.bag.v2:h:principal.meera.ntyx9").includes("Tote 9")); assert.ok(!ls.getItem("howdi.zen.shop.bag.v2:h:principal.meera.ntyx9").includes("Tote 20"));
+// ---- Guest bag policy (founder, 30 Oct 2026) ----
+const guestBag = () => ls.getItem("howdi.zen.shop.bag.v2:guest");
+await t("GP1 explicit guest sign-in into an account with no bag: guest items transfer, guest bag ends", async () => {
+  ls.clear(); signOut(); const { bag } = await load(); bag.add(tote(20)); bag.add(tote(21));
+  signIn(IRA); assert.deepEqual(names(bag.get()), ["Tote 20", "Tote 21"]); assert.equal(guestBag(), null);
+  const again = await load(); assert.deepEqual(names(again.bag.get()), ["Tote 20", "Tote 21"], "transfer persists across reload");
+});
+await t("GP2 explicit guest sign-in into an account that already has a bag: no merge, account bag unchanged, guest bag discarded", async () => {
+  ls.clear(); signIn(MEERA); let { bag } = await load(); bag.add(tote(9)); signOut();
+  ({ bag } = await load()); bag.add(tote(20)); bag.add(tote(9));            // page reloaded after sign-out; guest adds items
+  signIn(MEERA); assert.deepEqual(bag.get().lines.map((l) => `${l.name}x${l.quantity}`), ["Tote 9x1"]);
+  assert.equal(guestBag(), null);
+  signIn(IRA); assert.deepEqual(bag.get().lines, [], "discarded guest items never reach another account");
+});
+await t("GP3 authenticated account switch never transfers guest items (even via a signed-out moment without reload)", async () => {
+  ls.clear(); signOut(); let { bag } = await load(); bag.add(tote(20));       // a guest bag exists on the device
+  signIn(MEERA); ({ bag } = await load());                                     // page loaded already signed in as Meera
+  assert.deepEqual(bag.get().lines, [], "no transfer on a page that loads signed in");
+  signIn(IRA); assert.deepEqual(bag.get().lines, [], "account → account switch: no guest items");
+  signOut(); bag.get(); signIn(MEERA); assert.deepEqual(bag.get().lines, [], "account → signed-out → account in one page: no transfer");
+});
+await t("GP4 guest bag left on the device is not adopted by an account whose page loads signed in", async () => {
+  ls.clear(); ls.setItem("howdi.zen.shop.bag.v2:guest", JSON.stringify({ lines: [{ ...tote(22), quantity: 1 }] })); signIn(IRA);
+  const { bag } = await load(); assert.deepEqual(bag.get().lines, []);
+});
+await t("GP5 after a session expires in-page, a later sign-in does not take guest items (not an explicit guest sign-in)", async () => {
+  ls.clear(); signIn(MEERA); const { bag } = await load(); bag.get();
+  signOut(); bag.add(tote(23));                                                // expired → guest, items added
+  signIn(IRA); assert.deepEqual(bag.get().lines, []); assert.equal(guestBag(), null);
 });
 await t("another tab: switching account or clearing storage re-binds the in-memory bag (no stale bag written back)", async () => {
   ls.clear(); signIn(MEERA); const { bag } = await load(); bag.add(tote(9));

@@ -119,8 +119,8 @@ export default function ProductStudioRoot({
                 <h1 className="text-xs lg:text-sm font-extrabold text-[var(--ink)] leading-tight tracking-tight">
                   Product Studio V2
                 </h1>
-                <span className="chip chip-danger text-[9.5px] tracking-wider uppercase font-bold">
-                  PROPOSAL — FOUNDER VISUAL APPROVAL PENDING
+                <span className="chip chip-ok text-[9.5px] tracking-wider uppercase font-bold">
+                  FOUNDER VISUAL APPROVED — TECHNICAL REVIEW PASSED
                 </span>
               </div>
               <p className="text-[10px] text-[var(--ink-3)] font-medium">

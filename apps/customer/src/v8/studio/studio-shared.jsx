@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState } from 'react';
 // CONSTANTS & FOUNDER GOVERNANCE
 // ==========================================
 export const PS_GOVERNANCE = {
-  WATERMARK_TITLE: 'Zen V2 Review Draft — Status: PROPOSAL — FOUNDER VISUAL APPROVAL PENDING — Synthetic Data Only',
+  WATERMARK_TITLE: 'Zen V2 Review Draft — Status: FOUNDER VISUAL APPROVED — TECHNICAL REVIEW PASSED — Synthetic Data Only',
   WATERMARK_SUB: 'All six architecture decisions (V2.2-DEC-01, V2.2-DEC-02, DEC-304, DEC-305, DEC-306, V2.2-DEC-04) are strictly PENDING. No code, migration, hosting, or HPay financial activation authorized.',
   FINANCIAL_BANNER_WARNING: 'FINANCIAL SYSTEM FROZEN: No live payments, escrows, charges, payouts, or banking activations. All monetary figures shown are synthetic prototype simulations only.',
 };

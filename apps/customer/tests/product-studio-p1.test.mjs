@@ -111,8 +111,8 @@ test('Product Studio P1 — PS-VIS-08 Pin 3 Canvas Rendering Defect Fix', () => 
 test('Product Studio P1 — Governance and Invariants Containment', () => {
   const sharedContent = fs.readFileSync(path.join(studioDir, 'studio-shared.jsx'), 'utf8');
   assert.ok(
-    sharedContent.includes('PROPOSAL — FOUNDER VISUAL APPROVAL PENDING'),
-    'Watermark must specify PROPOSAL — FOUNDER VISUAL APPROVAL PENDING'
+    sharedContent.includes('FOUNDER VISUAL APPROVED — TECHNICAL REVIEW PASSED'),
+    'Watermark must specify FOUNDER VISUAL APPROVED — TECHNICAL REVIEW PASSED'
   );
   assert.ok(
     sharedContent.includes('DEC-304') && sharedContent.includes('DEC-305') && sharedContent.includes('DEC-306'),

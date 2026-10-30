@@ -16,6 +16,17 @@ test("client reads only the session-derived insights route and shows em-dash whe
   assert.ok(!/userId=/.test(src), "never sends a client userId");
   assert.ok(!/creator-dashboard/.test(src), "does not use the legacy userId-in-query dashboard");
 });
+test("C15 overview and Insights expose an accessible retry using the existing read-only request", () => {
+  assert.equal((src.match(/>Retry insights<\/button>/g) || []).length, 2, "both approved C15 presentations can retry");
+  assert.match(src, /role="alert">This week's numbers didn't load/);
+  assert.match(src, /role="alert">Insights didn't load\. Nothing here is estimated\./);
+  assert.match(src, /onClick=\{\(\) => loadInsights\(\)\}/);
+  assert.match(src, /const request = \+\+insightRequest\.current; setIns\(undefined\)/);
+  assert.match(src, /request !== insightRequest\.current/);
+  assert.match(src, /request === insightRequest\.current\) setIns\(null\)/);
+  assert.match(src, /loadInsights\(\(\) => live\)/);
+  assert.match(src, /insightRequest\.current \+= 1/);
+});
 test("Members stay uncounted and Earnings/Boost stay on hold", () => {
   assert.match(src, /<small>Members<\/small><b title="Memberships aren't live yet">—<\/b>/);
   assert.match(src, /Earnings are on hold while HOWDI Pay is on hold/);

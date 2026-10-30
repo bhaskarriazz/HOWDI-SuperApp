@@ -37,11 +37,22 @@ function useApi(apiBase, getAuthHeaders) {
 export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), user, initialTab = "OVERVIEW", onBack, onRequireLogin, onOpenSpaces, onOpenStudio, onOpenSticker }) {
   const api = useApi(apiBase, getAuthHeaders); const top = useZenPageTop(true);
   const [tab, setTab] = useState(initialTab); const [me, setMe] = useState(null); const [vibes, setVibes] = useState(null); const [followers, setFollowers] = useState(null); const [ins, setIns] = useState(undefined); const [toast, setToast] = useState("");
+  const insightRequest = useRef(0);
+  const loadInsights = useCallback(async (isLive = () => true) => {
+    const request = ++insightRequest.current; setIns(undefined);
+    try {
+      const d = await api("/api/v1/vibes/mine/insights?days=7");
+      if (!isLive() || request !== insightRequest.current) return;
+      setIns(d && d.status === "success" ? d : null);
+    } catch {
+      if (isLive() && request === insightRequest.current) setIns(null);
+    }
+  }, [api]);
   useEffect(() => { if (!user) { onRequireLogin?.(); return undefined; } let live = true;
     api("/api/v8/me/profile").then((d) => { if (!live) return; const p = d.profile || d; setMe(p.me || p);
       const h = (p.me || p).public_username || p.public_username; if (h) api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((x) => live && setFollowers(Number((x.profile || x).follower_count ?? (x.profile || x).followers_count ?? NaN))).catch(() => {}); }).catch(() => {});
     api("/api/v1/vibes/mine").then((d) => live && setVibes(d.items || [])).catch(() => live && setVibes([]));
-    api("/api/v1/vibes/mine/insights?days=7").then((d) => live && setIns(d && d.status === "success" ? d : null)).catch(() => live && setIns(null)); return () => { live = false; }; }, [api, user, onRequireLogin]);
+    loadInsights(() => live); return () => { live = false; insightRequest.current += 1; }; }, [api, user, onRequireLogin, loadInsights]);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2800); return () => clearTimeout(t); }, [toast]);
   const pick = (k) => { if (k === "COMMUNITY") return onOpenSpaces?.(); setTab(k); };
   const name = first(me?.name || me?.full_name);
@@ -58,7 +69,8 @@ export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), u
             <div className="cw2-tile"><small>New followers</small><b data-testid="cw2-newf" title={ins ? "Followers gained in the last 7 days" : "Not available right now"}>{ins ? n(ins.newFollowers) : "—"}</b></div>
             <div className="cw2-tile"><small>Members</small><b title="Memberships aren't live yet">—</b></div>
           </div>
-          <p className="cw2-muted" data-testid="cw2-na">{ins ? "Last 7 days. A view is a play of one of your Vibes. Members aren't counted — memberships aren't live yet." : ins === undefined ? "Loading this week's numbers…" : "This week's numbers didn't load. Members aren't counted — memberships aren't live yet."}</p>
+          {ins === null ? <div data-testid="cw2-insights-error"><p className="cw2-muted" role="alert">This week's numbers didn't load. Members aren't counted — memberships aren't live yet.</p><button type="button" className="cw2-link" onClick={() => loadInsights()}>Retry insights</button></div>
+            : <p className="cw2-muted" data-testid="cw2-na" role={ins === undefined ? "status" : undefined}>{ins ? "Last 7 days. A view is a play of one of your Vibes. Members aren't counted — memberships aren't live yet." : "Loading this week's numbers…"}</p>}
           <div className="cw2-card cw2-safe"><span className="cw2-ic">{I.shield}</span><span className="g"><b>Safety</b><small>Held-comment review isn't available yet</small></span><button className="off" aria-disabled="true" onClick={() => setToast("Held comments aren't available yet.")}>Review</button></div>
           <button className="cw2-earn" onClick={() => setToast("Earnings are on hold while HOWDI Pay is on hold.")}><small>EARNINGS · {new Date().toLocaleDateString("en-IN", { month: "long" }).toUpperCase()}</small><b>On hold</b><span>payouts start after HOWDI Pay is approved</span>{I.chev}</button>
           <button className="cw2-link off" aria-disabled="true" onClick={() => setToast("Boost is on hold until payments are cleared.")}>{I.trend}Boost a post</button>
@@ -71,7 +83,7 @@ export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), u
         </section>}
         {tab === "INSIGHTS" && <section aria-label="Insights" data-testid="cw2-insights">
           {ins === undefined && <p className="cw2-muted" role="status">Loading…</p>}
-          {ins === null && <p className="cw2-empty">Insights didn't load. Nothing here is estimated. Try again later.</p>}
+          {ins === null && <div data-testid="cw2-insights-error"><p className="cw2-empty" role="alert">Insights didn't load. Nothing here is estimated.</p><button type="button" className="cw2-link" onClick={() => loadInsights()}>Retry insights</button></div>}
           {ins && <>
             <div className="cw2-tiles"><div className="cw2-tile"><small>Views · 7 days</small><b>{n(ins.views)}</b></div><div className="cw2-tile"><small>New followers</small><b>{n(ins.newFollowers)}</b></div><div className="cw2-tile"><small>Vibes viewed</small><b>{n(ins.vibesViewed)}</b></div></div>
             <div className="cw2-row"><h2>Top Vibes</h2><span>{weekLabel()}</span></div>

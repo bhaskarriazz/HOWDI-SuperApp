@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
+import { ZBtn, ZPill } from './studio-shared.jsx';
 
 /**
  * PS-VIS-08: Collaborative Design Project Workspace
  * Route: /studio/project/:id
  * Milestone review workspace with interactive design proof canvas.
  *
- * DEFECT RESOLUTION (PS-VIS-08):
- * In the original gallery, Pin 1 and Pin 2 were hardcoded on the canvas mockup,
- * so Pin 3 only appeared in the feedback text list when added.
- * Here, ALL pins (including Pin 3 and any subsequently added pins) are dynamically
- * mapped and rendered directly onto the design proof canvas at absolute coordinates,
- * ensuring complete visual parity with the feedback list.
+ * DEFECT RESOLUTION & ENHANCEMENT (PS-VIS-08):
+ * 1. Preserves dynamic rendering for Pin 3 and all pins at absolute canvas coordinates.
+ * 2. Adds interactive click-to-place pin placement directly on canvas click with accurate
+ *    relative percentage coordinates.
+ * 3. Uses ZenKit ZBtn and ZPill components.
  */
 export default function StudioProjectWorkspace({
   state = 'normal',
@@ -38,9 +38,9 @@ export default function StudioProjectWorkspace({
 
   const [activePinId, setActivePinId] = useState(null);
 
+  // Button-based Pin addition (Preserves existing Pin 3 behavior)
   const handleAddPin = () => {
     const nextId = pins.length + 1;
-    // Dynamic coordinate placement for Pin 3 and beyond
     const defaultCoords = [
       { top: '44%', left: '48%' }, // Pin 3
       { top: '55%', left: '25%' }, // Pin 4
@@ -57,9 +57,35 @@ export default function StudioProjectWorkspace({
     };
 
     setPins((prev) => [...prev, newPin]);
+    setActivePinId(nextId);
     onShowToast && onShowToast({
       title: 'Revision Pin Added',
       desc: `Pin ${nextId} placed on canvas proof at (${coord.left}, ${coord.top}) and added to feedback list.`
+    });
+  };
+
+  // Click-to-place feedback pins directly on design canvas with relative coordinates
+  const handleCanvasClick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const rawLeft = ((e.clientX - rect.left) / rect.width) * 100;
+    const rawTop = ((e.clientY - rect.top) / rect.height) * 100;
+    const leftPercent = Math.max(6, Math.min(92, Math.round(rawLeft)));
+    const topPercent = Math.max(12, Math.min(88, Math.round(rawTop)));
+
+    const nextId = pins.length + 1;
+    const newPin = {
+      id: nextId,
+      text: nextId === 3 ? 'Increase padding around CTA button' : `Feedback note for pin #${nextId} at (${leftPercent}%, ${topPercent}%)`,
+      top: `${topPercent}%`,
+      left: `${leftPercent}%`,
+      colorClass: nextId % 2 === 1 ? 'bg-amber-600' : 'bg-[var(--cobalt)]'
+    };
+
+    setPins((prev) => [...prev, newPin]);
+    setActivePinId(nextId);
+    onShowToast && onShowToast({
+      title: 'Feedback Pin Placed',
+      desc: `Pin ${nextId} placed on canvas at (${leftPercent}%, ${topPercent}%). Added to feedback list.`
     });
   };
 
@@ -92,16 +118,16 @@ export default function StudioProjectWorkspace({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`chip ${milestoneStatus === 'In Review' ? 'chip-cobalt' : 'chip-ok'}`}>
+          <ZPill kind={milestoneStatus === 'In Review' ? 'cobalt' : 'ok'}>
             Milestone 2: {milestoneStatus}
-          </span>
-          <button
-            type="button"
+          </ZPill>
+          <ZBtn
+            kind="sec"
             onClick={() => onNavigate && onNavigate('PS-VIS-09')}
-            className="btn-outline text-xs"
+            className="text-xs min-h-[36px]"
           >
             View Past Reviews
-          </button>
+          </ZBtn>
         </div>
       </div>
 
@@ -132,12 +158,17 @@ export default function StudioProjectWorkspace({
 
       {/* Split Collaboration Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Design Canvas Review with Dynamic Pins (8 cols) */}
+        {/* Left: Design Canvas Review with Click-to-Place Pins (8 cols) */}
         <div className="lg:col-span-8 card-panel p-4 space-y-3 border border-[var(--line)]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[var(--ink)]">
-              Interactive Design Proof (Milestone 2) — {pins.length} Active Pins
-            </span>
+            <div>
+              <span className="text-xs font-bold text-[var(--ink)]">
+                Interactive Design Proof (Milestone 2) — {pins.length} Active Pins
+              </span>
+              <span className="block text-[10.5px] text-[var(--ink-3)]">
+                Click anywhere on the canvas below to place a feedback pin
+              </span>
+            </div>
             <button
               type="button"
               onClick={handleAddPin}
@@ -148,21 +179,24 @@ export default function StudioProjectWorkspace({
           </div>
 
           <div
-            className="h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between overflow-hidden select-none"
+            onClick={handleCanvasClick}
+            title="Click to place a revision pin at this point"
+            className="h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between overflow-hidden select-none cursor-crosshair"
           >
             <div className="flex justify-between items-center text-xs">
               <span className="font-extrabold text-[var(--ink)]">🌿 ORGANIC ROOTS</span>
               <span className="panel-inset px-2 py-0.5 text-[10px]">Desktop 1440w</span>
             </div>
 
-            {/* DYNAMIC RENDERING OF ALL PINS (Including Pin 3) */}
+            {/* DYNAMIC RENDERING OF ALL PINS (Including Pin 3 & Click-Placed Pins) */}
             {pins.map((pin) => {
               const isSelected = activePinId === pin.id;
               return (
                 <div
                   key={pin.id}
                   style={{ top: pin.top, left: pin.left }}
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setActivePinId(pin.id);
                     onShowToast && onShowToast({
                       title: `Pin ${pin.id} Selected`,
@@ -179,7 +213,7 @@ export default function StudioProjectWorkspace({
               );
             })}
 
-            <div className="p-3 bg-[var(--panel)]/90 backdrop-blur rounded-xl border border-[var(--line)] max-w-sm">
+            <div className="p-3 bg-[var(--panel)]/90 backdrop-blur rounded-xl border border-[var(--line)] max-w-sm pointer-events-none">
               <h4 className="text-xs font-bold text-[var(--ink)]">Farm Fresh Harvest Box</h4>
               <p className="text-[10px] text-[var(--ink-3)]">Delivered every Saturday morning</p>
             </div>
@@ -218,20 +252,22 @@ export default function StudioProjectWorkspace({
             </div>
 
             <div className="pt-3 border-t border-[var(--line)] space-y-2">
-              <button
-                type="button"
+              <ZBtn
+                kind="sec"
                 onClick={handleRequestRevisions}
-                className="btn-outline w-full text-xs"
+                full={true}
+                className="text-xs min-h-[40px]"
               >
                 Request Revisions
-              </button>
-              <button
-                type="button"
+              </ZBtn>
+              <ZBtn
+                kind="pri"
                 onClick={handleAcceptMilestone}
-                className="btn-cobalt w-full text-xs"
+                full={true}
+                className="text-xs min-h-[40px]"
               >
                 Accept Milestone Delivery (Local)
-              </button>
+              </ZBtn>
             </div>
           </div>
         </div>

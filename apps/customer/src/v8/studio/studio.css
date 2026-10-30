@@ -230,3 +230,88 @@
     font-size: 15px;
   }
 }
+
+/* ZenKit Button & Pill Bridges */
+.zk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1.5px solid transparent;
+  min-height: 44px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+.zk-btn.full { width: 100%; }
+.zk-btn.pri { background: var(--cobalt); color: #ffffff; }
+.zk-btn.pri:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
+.zk-btn.pri:disabled { opacity: 0.45; cursor: not-allowed; }
+.zk-btn.sec {
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--line-2);
+}
+.zk-btn.sec:hover:not(:disabled) {
+  background: var(--panel-2);
+  border-color: var(--cobalt);
+}
+.zk-btn.sec:disabled { opacity: 0.45; cursor: not-allowed; }
+.zk-btn.ghost { background: transparent; color: var(--ink-2); }
+.zk-btn.ghost:hover:not(:disabled) { background: var(--panel-2); }
+.zk-btn.sm { padding: 6px 14px; min-height: 34px; font-size: 12px; }
+
+.zk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.zk-pill.ok { background: var(--ok-soft); color: var(--ok); }
+.zk-pill.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.zk-pill.danger, .zk-pill.red { background: var(--danger-soft); color: var(--danger); }
+.zk-pill.cobalt { background: var(--cobalt-soft); color: var(--cobalt-ink); }
+.zk-pill.hold { background: var(--hold-soft); color: var(--hold-ink); }
+.zk-pill.prev { background: transparent; border: 1px dashed var(--cobalt); color: var(--cobalt-ink); }
+
+/* Slide-Out Cart Drawer (ZenKit Pattern) */
+.studio-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 26, 58, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 2147481200;
+  display: flex;
+  justify-content: flex-end;
+  animation: fadeIn 0.2s ease-out;
+}
+.studio-drawer-panel {
+  background: var(--panel);
+  color: var(--ink);
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  box-shadow: -8px 0 32px rgba(13, 26, 58, 0.2);
+  display: flex;
+  flex-direction: column;
+  animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -245,3 +245,27 @@ export function StudioToast({ message, onClose }) {
     </div>
   );
 }
+
+// ZenKit component bridges for approved screens (ZBtn, ZPill)
+export function ZBtn({ kind = "pri", children, icon, full = false, className = "", ...props }) {
+  const kindClass = kind === "pri" ? "pri" : kind === "sec" ? "sec" : kind === "ghost" ? "ghost" : kind;
+  const fullClass = full ? "full" : "";
+  return (
+    <button
+      type="button"
+      className={`zk-btn ${kindClass} ${fullClass} ${className}`.trim()}
+      {...props}
+    >
+      {icon && <span className="zk-icon">{icon}</span>}
+      {children}
+    </button>
+  );
+}
+
+export function ZPill({ kind = "cobalt", children, className = "" }) {
+  return (
+    <span className={`zk-pill ${kind} ${className}`.trim()}>
+      {children}
+    </span>
+  );
+}

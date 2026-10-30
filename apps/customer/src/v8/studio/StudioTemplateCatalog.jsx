@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ZBtn, ZPill } from './studio-shared.jsx';
 
 /**
  * PS-VIS-01: Ready-Made Storefront Catalog
@@ -69,14 +70,14 @@ export default function StudioTemplateCatalog({ state = 'normal', onNavigate, on
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="chip chip-ok">Wave 1 Starter Catalog (V2.2-DEC-04)</span>
-          <button
-            type="button"
+          <ZPill kind="ok">Wave 1 Starter Catalog (V2.2-DEC-04)</ZPill>
+          <ZBtn
+            kind="sec"
             onClick={() => onNavigate && onNavigate('PS-VIS-05')}
-            className="btn-outline text-xs"
+            className="text-xs min-h-[36px]"
           >
             ✨ Post Custom RFP to Work
-          </button>
+          </ZBtn>
         </div>
       </div>
 
@@ -111,9 +112,12 @@ export default function StudioTemplateCatalog({ state = 'normal', onNavigate, on
             <div
               className={`h-44 bg-gradient-to-br ${tmpl.gradient} p-4 relative flex flex-col justify-between`}
             >
-              <span className={`chip ${tmpl.typeChip} self-start text-[10px]`}>
+              <ZPill
+                kind={tmpl.typeChip === 'chip-ok' ? 'ok' : 'cobalt'}
+                className="self-start text-[10px]"
+              >
                 {tmpl.type}
-              </span>
+              </ZPill>
               <div className="bg-[var(--panel)]/90 backdrop-blur p-2.5 rounded-xl border border-[var(--line)]">
                 <h4 className="text-xs font-bold text-[var(--ink)]">{tmpl.title}</h4>
                 <p className="text-[10px] text-[var(--ink-3)]">{tmpl.desc}</p>
@@ -130,20 +134,20 @@ export default function StudioTemplateCatalog({ state = 'normal', onNavigate, on
                 </span>
               </div>
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <ZBtn
+                  kind="pri"
                   onClick={() => onNavigate && onNavigate('PS-VIS-03')}
-                  className="btn-cobalt flex-1 text-xs"
+                  className="flex-1 text-xs min-h-[36px]"
                 >
                   Use Template
-                </button>
-                <button
-                  type="button"
+                </ZBtn>
+                <ZBtn
+                  kind="sec"
                   onClick={() => onNavigate && onNavigate('PS-VIS-11')}
-                  className="btn-outline text-xs"
+                  className="text-xs min-h-[36px]"
                 >
                   Live Demo
-                </button>
+                </ZBtn>
               </div>
             </div>
           </div>

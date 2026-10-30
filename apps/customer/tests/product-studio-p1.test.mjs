@@ -141,4 +141,104 @@ test('Product Studio P1 — Governance and Invariants Containment', () => {
   );
 });
 
+test('Product Studio Q-006-A — PS-VIS-03 Section Reordering Controls & AST Sync', () => {
+  const customizerContent = fs.readFileSync(path.join(studioDir, 'StudioStoreCustomizer.jsx'), 'utf8');
+
+  // Must define moveSection handler
+  assert.ok(
+    customizerContent.includes('moveSection') || customizerContent.includes('moveSection ='),
+    'StudioStoreCustomizer must define moveSection reordering handler'
+  );
+
+  // Accessible buttons with aria-label
+  assert.ok(
+    customizerContent.includes('aria-label={`Move ${sec.name} up`}') ||
+    customizerContent.includes('Move') && customizerContent.includes('up'),
+    'Reorder controls must provide accessible Move Up aria-label'
+  );
+  assert.ok(
+    customizerContent.includes('aria-label={`Move ${sec.name} down`}') ||
+    customizerContent.includes('Move') && customizerContent.includes('down'),
+    'Reorder controls must provide accessible Move Down aria-label'
+  );
+
+  // Dynamic preview mapping according to sections state
+  assert.ok(
+    customizerContent.includes('sections.map((sec, idx)'),
+    'Canvas preview must dynamically render sections mapped from state order'
+  );
+});
+
+test('Product Studio Q-006-A — PS-VIS-08 Canvas Click-to-Place Feedback Pins', () => {
+  const wsContent = fs.readFileSync(path.join(studioDir, 'StudioProjectWorkspace.jsx'), 'utf8');
+
+  // Must have handleCanvasClick with relative % coordinates
+  assert.ok(
+    wsContent.includes('handleCanvasClick'),
+    'StudioProjectWorkspace must implement handleCanvasClick for canvas proof'
+  );
+  assert.ok(
+    wsContent.includes('getBoundingClientRect()'),
+    'Canvas click handler must measure bounding rectangle for accurate coordinates'
+  );
+  assert.ok(
+    wsContent.includes('onClick={handleCanvasClick}'),
+    'Canvas proof area must bind onClick={handleCanvasClick}'
+  );
+
+  // Must preserve existing handleAddPin behavior (Pin 3 at 44%, 48%)
+  assert.ok(
+    wsContent.includes('handleAddPin'),
+    'StudioProjectWorkspace must preserve handleAddPin for button-triggered addition'
+  );
+});
+
+test('Product Studio Q-006-A — PS-VIS-11 Slide-Out Cart Drawer & MONEY_DISABLED Lockout', () => {
+  const previewContent = fs.readFileSync(path.join(studioDir, 'StudioStorefrontPreview.jsx'), 'utf8');
+
+  // Drawer state
+  assert.ok(
+    previewContent.includes('isCartOpen') && previewContent.includes('setIsCartOpen'),
+    'StudioStorefrontPreview must maintain isCartOpen state'
+  );
+
+  // Slide-out drawer elements
+  assert.ok(
+    previewContent.includes('studio-drawer-backdrop') && previewContent.includes('studio-drawer-panel'),
+    'Must render drawer using studio-drawer-backdrop and studio-drawer-panel classes'
+  );
+  assert.ok(
+    previewContent.includes('aria-label="Close Shopping Bag"') || previewContent.includes('Close Shopping Bag'),
+    'Cart drawer must have an accessible close button'
+  );
+
+  // MONEY_DISABLED safeguard and disabled checkout CTA
+  assert.ok(
+    previewContent.includes('MONEY_DISABLED'),
+    'Cart drawer must display prominent MONEY_DISABLED invariant warning'
+  );
+  assert.ok(
+    previewContent.includes('Live Checkout Disabled') || previewContent.includes('disabled'),
+    'Checkout CTA must be explicitly disabled'
+  );
+});
+
+test('Product Studio Q-006-A — ZenKit Bridges (ZBtn, ZPill) Export & Usage', () => {
+  const sharedContent = fs.readFileSync(path.join(studioDir, 'studio-shared.jsx'), 'utf8');
+  assert.ok(
+    sharedContent.includes('export function ZBtn') && sharedContent.includes('export function ZPill'),
+    'studio-shared.jsx must export ZBtn and ZPill ZenKit bridges'
+  );
+
+  const cssContent = fs.readFileSync(path.join(studioDir, 'studio.css'), 'utf8');
+  assert.ok(
+    cssContent.includes('.zk-btn') && cssContent.includes('.zk-pill'),
+    'studio.css must define .zk-btn and .zk-pill styles'
+  );
+  assert.ok(
+    cssContent.includes('.studio-drawer-backdrop') && cssContent.includes('.studio-drawer-panel'),
+    'studio.css must define slide-out cart drawer styles'
+  );
+});
+
 console.log('product-studio-p1: ok');

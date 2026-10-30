@@ -41,4 +41,19 @@ t("clear with keepGuest leaves guest keys", () => {
   clearAccountCaches({ keepGuest: true, storage: s });
   assert.deepEqual(Object.keys(s.dump()).sort(), ["howdiCart", "howdiSavedForLater"]);
 });
+t("D1: address cache is account data — dropped on account switch and on sign-out (incl. shared _account key)", () => {
+  const s = mem({ howdiCacheOwner: "alice", howdiAddresses_alice: "[{\"line\":\"1\"}]", howdiAddresses_account: "[{\"line\":\"2\"}]" });
+  claimAccountCaches("bob", { storage: s });
+  assert.equal(s.getItem("howdiAddresses_alice"), null); assert.equal(s.getItem("howdiAddresses_account"), null);
+  const r = mem({ howdiCacheOwner: "bob", howdiAddresses_bob: "[1]" });
+  releaseAccountCaches({ storage: r });
+  assert.equal(r.getItem("howdiAddresses_bob"), null);
+});
+t("D1: Zen bag keys are removed on sign-out/expiry release, kept on an account claim (scoped by key)", () => {
+  const s = mem({ howdiCacheOwner: "alice", "howdi.zen.shop.bag.v2:h:alice": "{\"lines\":[1]}", "howdi.zen.shop.bag.v2:guest": "{\"lines\":[1]}", "howdi.zen.shop.bag.v1": "{}" });
+  claimAccountCaches("bob", { storage: s });
+  assert.notEqual(s.getItem("howdi.zen.shop.bag.v2:h:alice"), null);
+  releaseAccountCaches({ storage: s });
+  assert.deepEqual(Object.keys(s.dump()).filter((k) => k.startsWith("howdi.zen.shop.bag.")), []);
+});
 console.log(`account-cache: ${pass} passed`);

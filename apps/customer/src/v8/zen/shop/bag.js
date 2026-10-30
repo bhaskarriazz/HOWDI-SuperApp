@@ -1,21 +1,81 @@
 // SHOP bag — local to the Zen Shop module (the legacy App cart is not reachable from here).
 // Lines hold only ids + display copy; prices are re-validated against POST /api/shop/cart/validate on the Bag screen.
+//
+// Account isolation (D1): the bag is stored per account — howdi.zen.shop.bag.v2:<owner> — and the in-memory copy is re-bound
+// to the signed-in account on every read and write, so one account's bag can never be shown or written under another account
+// on the same device (switch, sign-out, sign-in, reload, expired session). Sign-out and session expiry also remove the bag keys
+// (howdiAccountCache.releaseAccountCaches); that is defence in depth, isolation does not depend on it.
+// A guest's bag follows the guest into their own sign-in (same rule as the legacy guest cart); it is never merged into a bag
+// that already belongs to another account's key.
 import { useSyncExternalStore } from "react";
-const KEY = "howdi.zen.shop.bag.v1";
-let state = { lines: [], gift: false, giftText: "" };
-try { const s = JSON.parse(window.localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.lines)) state = { gift: false, giftText: "", ...s }; } catch { /* storage unavailable */ }
+
+export const BAG_KEY_PREFIX = "howdi.zen.shop.bag.";
+const KEY_V2 = `${BAG_KEY_PREFIX}v2:`;
+const LEGACY_KEY = `${BAG_KEY_PREFIX}v1`; // device-wide, owner unknown → never adopted by any account
+const GUEST = "guest";
+const EMPTY = () => ({ lines: [], gift: false, giftText: "" });
+
+const store = () => { try { return window.localStorage; } catch { return null; } };
+const read = (k) => { try { const s = JSON.parse(store()?.getItem(k) || "null"); return s && Array.isArray(s.lines) ? { gift: false, giftText: "", ...s } : null; } catch { return null; } };
+const write = (k, v) => { try { if (v && v.lines.length) store()?.setItem(k, JSON.stringify(v)); else store()?.removeItem(k); } catch { /* storage unavailable */ } };
+
+// Short, stable, non-reversible-at-a-glance tag for accounts without a public @handle (keys must not carry a phone number).
+const tag = (s) => { let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995; for (let i = 0; i < s.length; i += 1) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x5bd1e995) >>> 0; } return a.toString(36) + b.toString(36); };
+
+/** The account that owns the bag right now: the signed-in account (session token + stored user), otherwise the guest. */
+export function bagOwner() {
+  const s = store(); if (!s) return GUEST;
+  try {
+    if (!s.getItem("howdiSessionToken")) return GUEST;
+    const u = JSON.parse(s.getItem("howdiUser") || "null");
+    if (!u) return GUEST;
+    const handle = String(u.public_username || u.username || "").trim().toLowerCase();
+    if (handle) return `h:${handle}`;
+    const anchor = String(u.phone || u.email || "").trim().toLowerCase();
+    return anchor ? `a:${tag(anchor)}` : GUEST;
+  } catch { return GUEST; }
+}
+export const bagKeyFor = (owner) => `${KEY_V2}${owner}`;
+
+try { store()?.removeItem(LEGACY_KEY); } catch { /* storage unavailable */ }
+
+let owner = null;
+let state = EMPTY();
+// Re-bind the in-memory bag to whoever owns it now. Returns the current state (same object while the owner is unchanged).
+function sync() {
+  const next = bagOwner();
+  if (next === owner) return state;
+  const prev = owner; owner = next;
+  let mine = read(bagKeyFor(next)) || EMPTY();
+  if (prev === GUEST && next !== GUEST) {
+    // The guest just signed in: their guest bag follows them, then the guest bag is emptied.
+    const guest = read(bagKeyFor(GUEST));
+    if (guest && guest.lines.length) {
+      const merged = [...mine.lines];
+      for (const l of guest.lines) { const k = keyOf(l); const ex = merged.find((m) => keyOf(m) === k); if (ex) ex.quantity = Math.min(10, ex.quantity + l.quantity); else merged.push({ ...l }); }
+      mine = { ...mine, lines: merged };
+      write(bagKeyFor(next), mine); write(bagKeyFor(GUEST), null);
+    }
+  }
+  state = mine;
+  return state;
+}
 const subs = new Set();
-const emit = (next) => { state = next; try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } subs.forEach((f) => f()); };
+const notify = () => subs.forEach((f) => f());
+const emit = (fn) => { const cur = sync(); state = fn(cur); write(bagKeyFor(owner), state); notify(); };
 const keyOf = (l) => `${l.productId}:${l.variantId || ""}`;
+// Another tab signing in/out or changing this account's bag.
+try { window.addEventListener("storage", (e) => { if (!e.key || e.key === "howdiSessionToken" || e.key === "howdiUser" || e.key.startsWith(BAG_KEY_PREFIX)) { if (e.key && e.key === bagKeyFor(owner)) owner = null; sync(); notify(); } }); } catch { /* no window */ }
+
 export const bag = {
-  get: () => state,
-  add(line) { const k = keyOf(line); const ex = state.lines.find((l) => keyOf(l) === k);
-    emit({ ...state, lines: ex ? state.lines.map((l) => (keyOf(l) === k ? { ...l, ...line, quantity: Math.min(10, l.quantity + (line.quantity || 1)) } : l)) : [...state.lines, { ...line, quantity: line.quantity || 1 }] }); },
-  setQty(k, q) { emit({ ...state, lines: q <= 0 ? state.lines.filter((l) => keyOf(l) !== k) : state.lines.map((l) => (keyOf(l) === k ? { ...l, quantity: Math.min(10, q) } : l)) }); },
-  setPrice(k, price) { if (state.lines.some((l) => keyOf(l) === k && l.price !== price)) emit({ ...state, lines: state.lines.map((l) => (keyOf(l) === k ? { ...l, price } : l)) }); },
-  setGift(patch) { emit({ ...state, ...patch }); },
+  get: () => sync(),
+  add(line) { emit((s) => { const k = keyOf(line); const ex = s.lines.find((l) => keyOf(l) === k);
+    return { ...s, lines: ex ? s.lines.map((l) => (keyOf(l) === k ? { ...l, ...line, quantity: Math.min(10, l.quantity + (line.quantity || 1)) } : l)) : [...s.lines, { ...line, quantity: line.quantity || 1 }] }; }); },
+  setQty(k, q) { emit((s) => ({ ...s, lines: q <= 0 ? s.lines.filter((l) => keyOf(l) !== k) : s.lines.map((l) => (keyOf(l) === k ? { ...l, quantity: Math.min(10, q) } : l)) })); },
+  setPrice(k, price) { const s = sync(); if (s.lines.some((l) => keyOf(l) === k && l.price !== price)) emit((c) => ({ ...c, lines: c.lines.map((l) => (keyOf(l) === k ? { ...l, price } : l)) })); },
+  setGift(patch) { emit((s) => ({ ...s, ...patch })); },
   key: keyOf,
 };
-export function useBag() { return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state); }
+export function useBag() { return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => sync()); }
 export const bagCount = (s) => s.lines.reduce((n, l) => n + l.quantity, 0);
 export const bagSubtotal = (s) => s.lines.reduce((n, l) => n + (Number(l.price) || 0) * l.quantity, 0);

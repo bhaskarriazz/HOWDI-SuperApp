@@ -2,7 +2,7 @@
 // X07 Blocked & muted · X08 Pause or delete account · X09 About · X10 Permission prompt · X11 Report — Zen V2.
 // ZEN V2 CONSISTENT — NEW PROPOSAL (visuals founder-approved 2026-10-15). Everything is device-local unless stated; where a backend
 // route does not exist the screen says so plainly and sends nothing (no invented contracts).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZRow, ZToggle, ZField, ZInput, ZSheet, ZLink, ZPreviewBanner, ZSeg } from "../ZenKit.jsx";
 import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
 import { AUTO_PRESETS, DEFAULTS, loadPrefs, setPref } from "../../../howdiNewPrefs.js";
@@ -24,47 +24,76 @@ export function XA01({ back, go, say, ctx }) {
   const [n, setN] = useState(() => loadPrefs().notif);
   const [perm, setPerm] = useState(() => (typeof Notification === "undefined" ? "unsupported" : Notification.permission));
   const signedIn = Boolean(ctx?.user && ctx?.api);
-  const [sync, setSync] = useState(signedIn ? "loading" : "local"); // loading | account | local | error
+  // Notification preferences are account-scoped on the server. Re-load when the authenticated account changes,
+  // and never let a late response from the previous account update this screen.
+  const accountScope = signedIn ? (ctx.user.id ?? ctx.user.public_username ?? ctx.user.username ?? ctx.user) : null;
+  const currentScope = useRef(accountScope); currentScope.current = accountScope;
+  const loadSequence = useRef(0);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [sync, setSync] = useState(signedIn ? "loading" : "local"); // loading | account | local | load-error
+  const [resolvedScope, setResolvedScope] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   useEffect(() => {
-    if (!signedIn) return undefined; let live = true;
-    ctx.api("/api/notifications/preferences/me").then((d) => { if (!live) return; setN(setPref("notif", fromAccount(d?.preferences)).notif); setSync("account"); }).catch(() => live && setSync("error"));
-    return () => { live = false; };
-  }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (patch) => { const body = toAccount(patch); if (!body || !signedIn || sync === "error" || sync === "loading") return;
-    ctx.api("/api/notifications/preferences/me", { method: "PUT", body }).then(() => setSync("account")).catch(() => { setSync("error"); say?.("Couldn't save to your account. Kept on this device."); }); };
-  const upd = (patch) => { setN(setPref("notif", patch).notif); save(patch); };
+    if (!signedIn) { setSync("local"); setResolvedScope(null); setSaving(false); setSaveError(null); return undefined; }
+    let live = true; const scope = accountScope; const seq = ++loadSequence.current;
+    setSync("loading"); setResolvedScope(null); setSaving(false); setSaveError(null);
+    ctx.api("/api/notifications/preferences/me")
+      .then((d) => { if (!live || seq !== loadSequence.current || !Object.is(currentScope.current, scope)) return; setN(setPref("notif", fromAccount(d?.preferences)).notif); setResolvedScope(scope); setSync("account"); })
+      .catch(() => { if (live && seq === loadSequence.current && Object.is(currentScope.current, scope)) { setResolvedScope(scope); setSync("load-error"); } });
+    return () => { live = false; if (loadSequence.current === seq) loadSequence.current += 1; };
+  }, [signedIn, accountScope, ctx?.api, loadAttempt]);
+  const accountReady = signedIn && sync === "account" && Object.is(resolvedScope, accountScope);
+  const scopeLoading = signedIn && !Object.is(resolvedScope, accountScope);
+  const shownN = signedIn && !accountReady ? { ...n, ...DEFAULTS.notif, mentions: n.mentions, followers: n.followers, likes: n.likes, rides: n.rides } : n;
+  const save = async (patch) => {
+    const body = toAccount({ ...(saveError || {}), ...(patch || {}) });
+    if (!body || !accountReady || saving) return;
+    const scope = accountScope; setSaving(true); setSaveError(null);
+    try {
+      await ctx.api("/api/notifications/preferences/me", { method: "PUT", body });
+      if (Object.is(currentScope.current, scope)) setSync("account");
+    } catch {
+      if (Object.is(currentScope.current, scope)) { setSaveError({ ...(saveError || {}), ...(patch || {}) }); say?.("Couldn't save to your account. The change is kept on this device."); }
+    } finally { if (Object.is(currentScope.current, scope)) setSaving(false); }
+  };
+  const upd = (patch) => { setN(setPref("notif", patch).notif); if (accountReady) void save(patch); };
+  const accountBusy = signedIn && (scopeLoading || sync === "loading" || saving);
+  const retryLoad = () => setLoadAttempt((v) => v + 1);
   const turnPush = (on) => { if (on && perm === "default") { go("X10"); return; } upd({ push: on }); };
-  const off = !n.push;
+  const off = !shownN.push;
   return (
     <Page id="XA01" bare>
       <Head title="Notifications" onBack={back} />
-      <ZPreviewBanner>{sync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : sync === "loading" ? "Loading your account settings…" : sync === "error" ? "Couldn't reach your account settings, so changes are saved on this device only." : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>
+      {sync === "load-error" ? <ZNote kind="err">Couldn't reach your account settings, so changes are saved on this device only. <ZLink onClick={retryLoad} aria-label="Retry loading account notification settings">Retry</ZLink></ZNote>
+        : saveError ? <ZNote kind="err">Couldn't save the last change to your account. It is kept on this device. <ZLink onClick={() => void save(saveError)} disabled={saving} aria-label="Retry saving account notification settings">Retry</ZLink></ZNote>
+          : <ZPreviewBanner>{saving ? "Saving your account settings…" : sync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : sync === "loading" ? "Loading your account settings…" : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>}
       {perm === "denied" && <ZNote kind="err" icon={ZI.alert}>Notifications are blocked for HOWDI in your browser or phone settings. Allow them there to receive any.</ZNote>}
       {perm === "unsupported" && <ZNote icon={ZI.info}>This browser can't show notifications. Your choices are still saved.</ZNote>}
-      <ZList><Switch title="Push notifications" sub="Turn all off in one tap" on={n.push && perm !== "denied"} onChange={turnPush} disabled={perm === "denied"} /></ZList>
+      <ZList><Switch title="Push notifications" sub="Turn all off in one tap" on={shownN.push && perm !== "denied"} onChange={turnPush} disabled={perm === "denied" || accountBusy} /></ZList>
       <div className="zm-lbl">Activity</div>
       <ZList>
-        <Switch title="Messages" on={n.messages} onChange={(v) => upd({ messages: v })} disabled={off} />
-        <Switch title="Mentions and replies" on={n.mentions} onChange={(v) => upd({ mentions: v })} disabled={off} />
-        <Switch title="New followers" on={n.followers} onChange={(v) => upd({ followers: v })} disabled={off} />
-        <Switch title="Likes and comments" on={n.likes} onChange={(v) => upd({ likes: v })} disabled={off} />
+        <Switch title="Messages" on={shownN.messages} onChange={(v) => upd({ messages: v })} disabled={off || accountBusy} />
+        <Switch title="Mentions and replies" on={shownN.mentions} onChange={(v) => upd({ mentions: v })} disabled={off} />
+        <Switch title="New followers" on={shownN.followers} onChange={(v) => upd({ followers: v })} disabled={off} />
+        <Switch title="Likes and comments" on={shownN.likes} onChange={(v) => upd({ likes: v })} disabled={off} />
       </ZList>
       <div className="zm-lbl">Updates</div>
       <ZList>
-        <Switch title="Orders and delivery" on={n.orders} onChange={(v) => upd({ orders: v })} disabled={off} />
-        <Switch title="Rides" on={n.rides} onChange={(v) => upd({ rides: v })} disabled={off} />
-        <Switch title="Offers and rewards" on={n.offers} onChange={(v) => upd({ offers: v })} disabled={off} />
+        <Switch title="Orders and delivery" on={shownN.orders} onChange={(v) => upd({ orders: v })} disabled={off || accountBusy} />
+        <Switch title="Rides" on={shownN.rides} onChange={(v) => upd({ rides: v })} disabled={off} />
+        <Switch title="Offers and rewards" on={shownN.offers} onChange={(v) => upd({ offers: v })} disabled={off || accountBusy} />
       </ZList>
       <div className="zm-lbl">Quiet time</div>
       <ZList>
-        <Switch title="Quiet hours" sub={n.quiet ? `${n.quietFrom} to ${n.quietTo}, no sounds` : "Off"} on={n.quiet} onChange={(v) => upd({ quiet: v })} disabled={off} />
-        {n.quiet && !off && <div className="zk-row" style={{ gap: 12 }}>
-          <ZField label="From" className="zm-grow"><ZInput type="time" value={n.quietFrom} onChange={(e) => upd({ quietFrom: e.target.value || "22:00" })} /></ZField>
-          <ZField label="To" className="zm-grow"><ZInput type="time" value={n.quietTo} onChange={(e) => upd({ quietTo: e.target.value || "07:00" })} /></ZField>
+        <Switch title="Quiet hours" sub={shownN.quiet ? `${shownN.quietFrom} to ${shownN.quietTo}, no sounds` : "Off"} on={shownN.quiet} onChange={(v) => upd({ quiet: v })} disabled={off || accountBusy} />
+        {shownN.quiet && !off && <div className="zk-row" style={{ gap: 12 }}>
+          <ZField label="From" className="zm-grow"><ZInput type="time" value={shownN.quietFrom} disabled={accountBusy} onChange={(e) => upd({ quietFrom: e.target.value || "22:00" })} /></ZField>
+          <ZField label="To" className="zm-grow"><ZInput type="time" value={shownN.quietTo} disabled={accountBusy} onChange={(e) => upd({ quietTo: e.target.value || "07:00" })} /></ZField>
         </div>}
-        <Switch title="Email notifications" sub="Receipts and account notices are always sent" on={n.email} onChange={(v) => upd({ email: v })} />
+        <Switch title="Email notifications" sub="Receipts and account notices are always sent" on={shownN.email} onChange={(v) => upd({ email: v })} disabled={accountBusy} />
       </ZList>
-      <ZBtn kind="sec" onClick={() => { upd(DEFAULTS.notif); say("Back to the default settings"); }}>Reset to default</ZBtn>
+      <ZBtn kind="sec" disabled={accountBusy} onClick={() => { upd(DEFAULTS.notif); say("Back to the default settings"); }}>Reset to default</ZBtn>
     </Page>
   );
 }

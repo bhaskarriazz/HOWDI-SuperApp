@@ -39,13 +39,14 @@ const S=r=>r.status;
   // participants signals GET
   r=await api('GET','/api/connect/realtime/'+sp+'/signals',t(C));ok(S(r)>=400||((r.json.signals||[]).length===0),'non-participant signals empty/denied ('+S(r)+')');
   // replay
-  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(D));ok(S(r)===404,'no replay yet => 404');
-  r=await api('POST','/api/connect/spaces/'+sp+'/replay',{...t(D),body:{mediaData:'data:audio/webm;base64,AAAA'}});ok(S(r)===403,'non-host cannot save replay ('+S(r)+')');
-  r=await api('POST','/api/connect/spaces/'+sp+'/replay',{...t(A),body:{mediaData:'data:audio/webm;base64,AAAA',durationSeconds:5}});ok(S(r)===201,'host saves replay ('+S(r)+')');
-  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(D));ok(S(r)===200&&!/howdi_id/.test(r.text),'replay visible for public space ('+S(r)+')');
+  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(D));ok(S(r)===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','replay remains disabled before publication ('+S(r)+')');
+  r=await api('POST','/api/connect/spaces/'+sp+'/replay',{...t(D),body:{mediaData:'data:audio/webm;base64,AAAA'}});ok(S(r)===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','non-host replay upload denied ('+S(r)+')');
+  r=await api('POST','/api/connect/spaces/'+sp+'/replay',{...t(A),body:{mediaData:'data:audio/webm;base64,AAAA',durationSeconds:5}});ok(S(r)===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','host replay upload also denied pending consent ('+S(r)+')');
+  ok(Number((await pool.query('SELECT count(*)::int n FROM howdi_connect_space_replays WHERE community_id=$1',[sp])).rows[0].n)===0,'denied replay uploads create no replay row');
+  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(D));ok(S(r)===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT'&&!/howdi_id/.test(r.text),'replay is unavailable to public-space viewers ('+S(r)+')');
   await api('PATCH','/api/connect/spaces/'+sp+'/premium',{...t(A),body:{enabled:true,price:99}});
-  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(D));ok(S(r)===402,'premium space replay gated ('+S(r)+')');
-  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(A));ok(S(r)===200,'owner still sees premium replay');
+  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(D));ok(S(r)===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','premium space replay remains disabled ('+S(r)+')');
+  r=await api('GET','/api/connect/spaces/'+sp+'/replay',t(A));ok(S(r)===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','host replay remains disabled ('+S(r)+')');
   // private profile & follow requests
   r=await api('PUT','/api/connect/profile/'+C.id,{...t(C),body:{privateProfile:true,private_profile:true,storyAudience:'Everyone',messageMode:'Keep'}});ok(S(r)===200,'carol goes private ('+S(r)+')');
   r=await api('POST','/api/connect/users/'+cRef+'/follow',t(D));ok(S(r)===200,'dave requests follow carol ('+S(r)+') '+(r.json&&r.json.status));

@@ -9805,7 +9805,12 @@
       "live_pinned_label", "live_pinned_url", "live_recap", "live_replay_enabled", "live_share_count", "live_spotlight_user_id", "live_stage_layout", "live_teaching_body",
       "live_teaching_title", "live_thumbnail_data", "max_audience", "max_speakers", "premium_enabled", "premium_price", "recap_notes", "recurring_rule", "replay_enabled",
       "room_locked", "scheduled_for", "series_id", "session_status", "space_agenda", "space_rules", "started_at", "subscribers_only", "tags", "topic"];
-    function connectCommunityPublicColumns(alias = "c") { const pre = alias ? alias + "." : ""; return K5E_COMMUNITY_PUBLIC_COLUMNS.map((c) => pre + c).join(","); }
+    function connectCommunityPublicColumns(alias = "c") {
+      const pre = alias ? alias + "." : "";
+      // Recording/replay remains disabled until a server-enforced consent contract is approved.
+      return K5E_COMMUNITY_PUBLIC_COLUMNS.map((c) => ["replay_enabled", "live_replay_enabled"].includes(c) ? `FALSE AS ${c}` : pre + c).join(",");
+    }
+    const CONNECT_REPLAY_DISABLED = { status: "error", code: "REPLAY_DISABLED_PENDING_CONSENT", message: "Recording and replay are unavailable until the consent safeguards are approved." };
     const K5E_POST_PUBLIC_COLUMNS = ["id", "user_id", "content", "category", "visibility", "media_data", "media_type", "intent_type", "intent_status", "intent_expires_at", "subscribers_only",
       "post_type", "media_gallery", "article_title", "topics", "location_name", "knowledge_domain", "difficulty_level", "target_audience", "source_url", "resource_title", "resource_url",
       "collaborator_user_id", "collaboration_status", "post_status", "scheduled_for", "audience_scope", "allow_comments", "allow_repost", "learning_objective", "key_takeaway",
@@ -46888,8 +46893,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   EXISTS(SELECT 1 FROM howdi_connect_space_reminders sr WHERE sr.community_id=c.id AND sr.user_id=$1) reminded,
                   (SELECT COUNT(*)::int FROM howdi_connect_realtime_participants rp WHERE rp.community_id=c.id) audience_total,
                   (SELECT COUNT(*)::int FROM howdi_connect_space_reminders sr2 WHERE sr2.community_id=c.id) reminder_count,
-                  EXISTS(SELECT 1 FROM howdi_connect_space_replays rr WHERE rr.community_id=c.id AND rr.status='READY') replay_available,
-                  (SELECT rr.duration_seconds FROM howdi_connect_space_replays rr WHERE rr.community_id=c.id AND rr.status='READY' LIMIT 1) replay_duration_seconds,
+                  FALSE replay_available,
+                  NULL::int replay_duration_seconds,
                   EXISTS(SELECT 1 FROM howdi_connect_follows ff WHERE ff.follower_user_id=$1 AND ff.following_user_id=c.owner_user_id) owner_following,
                   EXISTS(SELECT 1 FROM howdi_connect_creator_subscriptions cs WHERE cs.creator_user_id=c.owner_user_id AND cs.subscriber_user_id=$1 AND cs.status='ACTIVE' AND (cs.current_period_end IS NULL OR cs.current_period_end>NOW())) owner_subscribed,
                   (SELECT s.title FROM howdi_connect_space_series s WHERE s.id=c.series_id LIMIT 1) series_title,
@@ -47338,7 +47343,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const type=String(body.communityType??body.community_type??"GROUP").toUpperCase();const privacy=String(body.privacy||"PUBLIC").toUpperCase().replace(/\s+/g,"_");
               const topic=clean(body.topic||"").trim().slice(0,120);
               const tags=clean(body.tags||"").trim().slice(0,300);
-              const replayEnabled=Boolean(body.replayEnabled??body.replay_enabled);
+              const replayEnabled=false;
               const scheduledRaw=body.scheduledFor??body.scheduled_for??null;
               let scheduledFor=null;
               if(scheduledRaw){
@@ -47875,7 +47880,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // K5E: explicit public series fields (+ owner_username); a series whose owner is blocked either way is a uniform 404.
               const series=(await pool.query(`SELECT s.id,s.title,s.description,s.topic,s.cover_emoji,s.created_at,s.updated_at,u.full_name owner_name,ocp.public_username owner_username FROM howdi_connect_space_series s JOIN users u ON u.id=s.owner_user_id LEFT JOIN howdi_connect_profiles ocp ON ocp.user_id=s.owner_user_id WHERE s.id=$1 AND (s.owner_user_id=$2 OR NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","s.owner_user_id")})`,[sid,episodesViewer])).rows[0];
               if(!series)return sendJSON(res,404,{status:"error",message:"Series not found"});
-              const episodes=(await pool.query(`SELECT ${connectCommunityPublicColumns("c")},(SELECT COUNT(*)::int FROM howdi_connect_realtime_participants rp WHERE rp.community_id=c.id) audience_total,EXISTS(SELECT 1 FROM howdi_connect_space_replays r WHERE r.community_id=c.id AND r.status='READY') replay_available FROM howdi_connect_communities c WHERE c.series_id=$1 AND c.community_type='SPACE' AND ${connectRoomVisibleSql("c","$2::bigint")} ORDER BY COALESCE(c.episode_number,0) DESC,COALESCE(c.scheduled_for,c.created_at) DESC`,[sid,episodesViewer])).rows;
+              const episodes=(await pool.query(`SELECT ${connectCommunityPublicColumns("c")},(SELECT COUNT(*)::int FROM howdi_connect_realtime_participants rp WHERE rp.community_id=c.id) audience_total,FALSE replay_available FROM howdi_connect_communities c WHERE c.series_id=$1 AND c.community_type='SPACE' AND ${connectRoomVisibleSql("c","$2::bigint")} ORDER BY COALESCE(c.episode_number,0) DESC,COALESCE(c.scheduled_for,c.created_at) DESC`,[sid,episodesViewer])).rows;
               const schedule=(await pool.query(`SELECT recurrence_type,weekday,local_time,timezone FROM howdi_connect_series_schedules WHERE series_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[sid])).rows[0]||null;
               const followerCount=Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_connect_series_followers WHERE series_id=$1`,[sid])).rows[0]?.c||0);
               const viewer=Number(url.searchParams.get("userId")||0);
@@ -47913,7 +47918,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const episodeNumber=Number((await pool.query(`SELECT COALESCE(MAX(episode_number),0)+1 n FROM howdi_connect_communities WHERE series_id=$1`,[sid])).rows[0]?.n||1);
               const episodeTitle=`${series.title} · ${series.title_prefix||'Episode'} ${episodeNumber}`;
               const room=(await pool.query(`INSERT INTO howdi_connect_communities(owner_user_id,name,description,community_type,privacy,category,topic,scheduled_for,session_status,replay_enabled,series_id,recurring_rule,episode_number,status)
-                VALUES($1,$2,$3,'SPACE','Public','Community',$4,$5,'SCHEDULED',TRUE,$6,$7,$8,'ACTIVE') RETURNING *`,
+                VALUES($1,$2,$3,'SPACE','Public','Community',$4,$5,'SCHEDULED',FALSE,$6,$7,$8,'ACTIVE') RETURNING *`,
                 [uid,episodeTitle,series.description||"",series.topic||"Community",next.toISOString(),sid,`${sched.recurrence_type} ${sched.local_time||""}`.trim(),episodeNumber])).rows[0];
               await pool.query(`UPDATE howdi_connect_series_schedules SET next_run_at=$2,updated_at=NOW() WHERE id=$1`,[sched.id,next.toISOString()]);
               await pool.query(`
@@ -48030,7 +48035,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const exists=(await pool.query(`SELECT id FROM howdi_connect_communities WHERE series_id=$1 AND scheduled_for BETWEEN $2::timestamptz-INTERVAL '5 minutes' AND $2::timestamptz+INTERVAL '5 minutes'`,[x.series_id,next.toISOString()])).rows[0];if(exists)continue;
                 const n=Number((await pool.query(`SELECT COALESCE(MAX(episode_number),0)+1 n FROM howdi_connect_communities WHERE series_id=$1`,[x.series_id])).rows[0]?.n||1);
                 const title=`${x.title} · ${x.title_prefix||'Episode'} ${n}`;
-                const room=(await pool.query(`INSERT INTO howdi_connect_communities(owner_user_id,name,description,community_type,privacy,category,topic,scheduled_for,session_status,replay_enabled,series_id,recurring_rule,episode_number,status) VALUES($1,$2,$3,'SPACE','Public','Community',$4,$5,'SCHEDULED',TRUE,$6,$7,$8,'ACTIVE') RETURNING *`,[uid,title,x.description||"",x.topic||"Community",next.toISOString(),x.series_id,`${x.recurrence_type} ${x.local_time||""}`.trim(),n])).rows[0];
+                const room=(await pool.query(`INSERT INTO howdi_connect_communities(owner_user_id,name,description,community_type,privacy,category,topic,scheduled_for,session_status,replay_enabled,series_id,recurring_rule,episode_number,status) VALUES($1,$2,$3,'SPACE','Public','Community',$4,$5,'SCHEDULED',FALSE,$6,$7,$8,'ACTIVE') RETURNING *`,[uid,title,x.description||"",x.topic||"Community",next.toISOString(),x.series_id,`${x.recurrence_type} ${x.local_time||""}`.trim(),n])).rows[0];
                 await pool.query(`UPDATE howdi_connect_series_schedules SET next_run_at=$2,updated_at=NOW() WHERE id=$1`,[x.id,next.toISOString()]);
                 await pool.query(`INSERT INTO howdi_connect_notifications(user_id,actor_user_id,notification_type,entity_type,entity_id,message) SELECT sf.user_id,$1,'SERIES_EPISODE','SPACE',$2::text,$3 FROM howdi_connect_series_followers sf WHERE sf.series_id=$4 AND sf.user_id<>$1 AND NOT ${K5E_BLOCKED_BETWEEN_SQL("sf.user_id","$1")}`,[uid,room.id,`${title} has been scheduled`,x.series_id]);
                 created.push(room);
@@ -48879,7 +48884,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const row=(await pool.query(`UPDATE howdi_connect_communities SET live_announcement=$2,live_goal=$3,live_cta_label=$4,live_cta_url=$5,live_host_notes=$6,live_pinned_label=$7,live_pinned_url=$8,live_teaching_title=$9,live_teaching_body=$10,live_replay_enabled=$11,live_bitrate_mode=$12,live_stage_layout=$13,live_spotlight_user_id=$14,live_lower_third=$15,live_education_mode=$16,live_recap=$17,updated_at=NOW() WHERE id=$1 RETURNING *`,
                 [cid,clean(body.announcement||"").slice(0,500),Math.max(0,Number(body.goal)||0),clean(body.ctaLabel||"").slice(0,80),clean(body.ctaUrl||"").slice(0,3000),
                  clean(body.hostNotes||"").slice(0,5000),clean(body.pinnedLabel||"").slice(0,120),clean(body.pinnedUrl||"").slice(0,3000),clean(body.teachingTitle||"").slice(0,180),
-                 clean(body.teachingBody||"").slice(0,5000),Boolean(body.replayEnabled),bitrate,layout,spotlight,clean(body.lowerThird||"").slice(0,180),Boolean(body.educationMode),clean(body.recap||"").slice(0,5000)])).rows[0];
+                 clean(body.teachingBody||"").slice(0,5000),false,bitrate,layout,spotlight,clean(body.lowerThird||"").slice(0,180),Boolean(body.educationMode),clean(body.recap||"").slice(0,5000)])).rows[0];
               return sendJSON(res,200,{status:"success",room:row});
             }
             if(req.method==="POST"&&/^\/api\/connect\/live\/\d+\/guest-request\/?$/.test(pathname)){
@@ -49022,9 +49027,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="GET"&&pathname==="/api/connect/live-replays"){
-              const uid=Number(url.searchParams.get("userId")||0);
-              const rows=(await pool.query(`SELECT r.*,c.name,c.topic,c.live_thumbnail_data,c.live_format,c.live_language,c.started_at,c.ended_at,u.full_name host_name,hp.public_username host_username FROM howdi_connect_live_replays r JOIN howdi_connect_communities c ON c.id=r.community_id JOIN users u ON u.id=c.owner_user_id LEFT JOIN howdi_connect_profiles hp ON hp.user_id=c.owner_user_id WHERE r.replay_status='READY' AND c.status='ACTIVE' AND ${connectRoomVisibleSql("c","$1::bigint")} ORDER BY r.created_at DESC LIMIT 60`,[uid])).rows;
-              return sendJSON(res,200,{status:"success",replays:rows});
+              return sendJSON(res,403,CONNECT_REPLAY_DISABLED);
             }
 
             if(req.method==="GET"&&/^\/api\/connect\/live\/\d+\/creator-dashboard\/?$/.test(pathname)){
@@ -49033,6 +49036,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const room=(await pool.query(`SELECT * FROM howdi_connect_communities WHERE id=$1 AND community_type='LIVE'`,[cid])).rows[0];
               if(!room)return sendJSON(res,404,{status:"error",message:"Live not found"});
               if(Number(room.owner_user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Host required"});
+              room.replay_enabled=false;room.live_replay_enabled=false;
               const analytics=(await pool.query(`SELECT
                 (SELECT COUNT(DISTINCT user_id)::int FROM howdi_connect_live_view_events WHERE community_id=$1 AND user_id IS NOT NULL) unique_viewers,
                 (SELECT COUNT(*)::int FROM howdi_connect_live_view_events WHERE community_id=$1) total_views,
@@ -49043,7 +49047,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 (SELECT COUNT(*)::int FROM howdi_connect_live_guest_requests WHERE community_id=$1 AND request_status='APPROVED') guests,
                 (SELECT COUNT(*)::int FROM howdi_connect_live_moderation_queue WHERE community_id=$1 AND status='OPEN') open_moderation
               `,[cid])).rows[0];
-              const replay=(await pool.query(`SELECT * FROM howdi_connect_live_replays WHERE community_id=$1`,[cid])).rows[0]||null;
+              const replay=null;
               const clips=(await pool.query(`SELECT * FROM howdi_connect_live_clip_markers WHERE community_id=$1 ORDER BY marker_second,id`,[cid])).rows;
               return sendJSON(res,200,{status:"success",room,analytics,replay,clips});
             }
@@ -50032,52 +50036,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/spaces\/\d+\/replay\/?$/.test(pathname)){
-              const communityId=Number(pathname.match(/^\/api\/connect\/spaces\/(\d+)\/replay\/?$/)?.[1]);
-              const body=await getBody(req);
-              const userId=Number(body.userId??body.user_id);
-              const mediaType=String(body.mediaType??body.media_type??"audio/webm").slice(0,120);
-              const mediaData=String(body.mediaData??body.media_data??"");
-              const durationSeconds=Math.max(0,Math.min(21600,Number(body.durationSeconds??body.duration_seconds??0)||0));
-              const fileSizeBytes=Math.max(0,Number(body.fileSizeBytes??body.file_size_bytes??0)||0);
-              const room=(await pool.query(`SELECT owner_user_id,community_type,replay_enabled FROM howdi_connect_communities WHERE id=$1`,[communityId])).rows[0];
-              if(!room||room.community_type!=='SPACE')return sendJSON(res,404,{status:"error",message:"Space not found"});
-              if(Number(room.owner_user_id)!==userId)return sendJSON(res,403,{status:"error",message:"Only the Space host can save a replay"});
-              if(!room.replay_enabled)return sendJSON(res,400,{status:"error",message:"Replay was not enabled for this Space"});
-              if(!mediaData.startsWith("data:audio/")||mediaData.length>35000000)return sendJSON(res,400,{status:"error",message:"Replay must be a supported audio recording under about 25 MB"});
-              const replaySubscribersOnly=Boolean((await pool.query(`SELECT subscribers_only FROM howdi_connect_communities WHERE id=$1`,[communityId])).rows[0]?.subscribers_only);
-              await pool.query(`
-                INSERT INTO howdi_connect_space_replays(community_id,owner_user_id,media_type,media_data,duration_seconds,file_size_bytes,status,subscribers_only,created_at,updated_at)
-                VALUES($1,$2,$3,$4,$5,$6,'READY',$7,NOW(),NOW())
-                ON CONFLICT(community_id) DO UPDATE SET media_type=EXCLUDED.media_type,media_data=EXCLUDED.media_data,
-                  duration_seconds=EXCLUDED.duration_seconds,file_size_bytes=EXCLUDED.file_size_bytes,status='READY',subscribers_only=EXCLUDED.subscribers_only,updated_at=NOW()
-              `,[communityId,userId,mediaType,mediaData,durationSeconds,fileSizeBytes,replaySubscribersOnly]);
-              return sendJSON(res,201,{status:"success",message:"Space replay saved"});
+              return sendJSON(res,403,CONNECT_REPLAY_DISABLED);
             }
 
             if(req.method==="GET"&&/^\/api\/connect\/spaces\/\d+\/replay\/?$/.test(pathname)){
-              const communityId=Number(pathname.match(/^\/api\/connect\/spaces\/(\d+)\/replay\/?$/)?.[1]);
-              const viewerId=Number(url.searchParams.get("userId")||0);
-              const row=(await pool.query(`
-                SELECT r.community_id,r.media_type,r.media_data,r.duration_seconds,r.file_size_bytes,r.created_at,r.subscribers_only,
-                       c.name,c.topic,c.owner_user_id,c.premium_enabled,u.full_name owner_name,(SELECT hpx.public_username FROM howdi_connect_profiles hpx WHERE hpx.user_id=c.owner_user_id) owner_username
-                FROM howdi_connect_space_replays r
-                JOIN howdi_connect_communities c ON c.id=r.community_id
-                JOIN users u ON u.id=r.owner_user_id
-                WHERE r.community_id=$1 AND r.status='READY' AND ${connectRoomVisibleSql("c","$2::bigint")}
-              `,[communityId,viewerId])).rows[0];
-              // K5E: same visibility as the room itself (private / blocked / space-blocked => uniform 404); premium Spaces
-              // require an approved access row, subscribers-only replays an active subscription.
-              if(!row)return sendJSON(res,404,{status:"error",message:"Replay not available"});
-              if(row.premium_enabled&&viewerId!==Number(row.owner_user_id)){
-                const pa=(await pool.query(`SELECT 1 FROM howdi_connect_space_premium_access WHERE community_id=$1 AND user_id=$2 AND access_status='APPROVED'`,[communityId,viewerId])).rows[0];
-                if(!pa)return sendJSON(res,402,{status:"error",code:"PREMIUM_REQUIRED",message:"Premium access is required to open this replay"});
-              }
-              delete row.premium_enabled;
-              if(row.subscribers_only&&viewerId!==Number(row.owner_user_id)){
-                const sub=(await pool.query(`SELECT status,current_period_end FROM howdi_connect_creator_subscriptions WHERE creator_user_id=$1 AND subscriber_user_id=$2`,[row.owner_user_id,viewerId])).rows[0];
-                if(sub?.status!=='ACTIVE'||(sub.current_period_end&&new Date(sub.current_period_end)<=new Date()))return sendJSON(res,403,{status:"error",code:"SUBSCRIPTION_REQUIRED",message:"This replay is for creator subscribers"});
-              }
-              return sendJSON(res,200,{status:"success",replay:row});
+              return sendJSON(res,403,CONNECT_REPLAY_DISABLED);
             }
 
             // =====================================================
@@ -50193,7 +50156,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const liveModerationQueue=room.community_type==='LIVE'?(await pool.query(`SELECT q.*,ru.full_name reporter_name,tu.full_name target_name FROM howdi_connect_live_moderation_queue q LEFT JOIN users ru ON ru.id=q.reporter_user_id LEFT JOIN users tu ON tu.id=q.target_user_id WHERE q.community_id=$1 ORDER BY CASE WHEN q.status='OPEN' THEN 0 ELSE 1 END,q.created_at DESC LIMIT 100`,[communityId])).rows:[];
               const liveCostreamInvites=room.community_type==='LIVE'?(await pool.query(`SELECT i.*,u.full_name,(SELECT cpx.public_username FROM howdi_connect_profiles cpx WHERE cpx.user_id=i.invited_user_id) public_username FROM howdi_connect_live_costream_invites i JOIN users u ON u.id=i.invited_user_id WHERE i.community_id=$1 ORDER BY i.created_at DESC LIMIT 50`,[communityId])).rows:[];
               const liveReactionLeaders=room.community_type==='LIVE'?(await pool.query(`SELECT emoji,COUNT(*)::int count FROM howdi_connect_space_reactions WHERE community_id=$1 GROUP BY emoji ORDER BY count DESC LIMIT 8`,[communityId])).rows:[];
-              const liveReplay=room.community_type==='LIVE'?(await pool.query(`SELECT * FROM howdi_connect_live_replays WHERE community_id=$1`,[communityId])).rows[0]||null:null;
+              const liveReplay=null;
               const liveViewerRequests=room.community_type==='LIVE'?(await pool.query(`SELECT r.user_id,r.request_status,r.created_at,u.full_name,(SELECT cpx.public_username FROM howdi_connect_profiles cpx WHERE cpx.user_id=r.user_id) public_username FROM howdi_connect_live_guest_requests r JOIN users u ON u.id=r.user_id WHERE r.community_id=$1 ORDER BY CASE WHEN r.request_status='PENDING' THEN 0 ELSE 1 END,r.updated_at DESC LIMIT 80`,[communityId])).rows:[];
               const series=(room.series_id?(await pool.query(`SELECT * FROM howdi_connect_space_series WHERE id=$1`,[room.series_id])).rows[0]:null);
               const creatorPlan=(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[room.owner_user_id])).rows[0]||null;
@@ -50330,12 +50293,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const room=(await pool.query(`UPDATE howdi_connect_communities SET session_status='ENDED',ended_at=NOW(),updated_at=NOW() WHERE id=$1 AND owner_user_id=$2 AND community_type IN('LIVE','SPACE') RETURNING *`,[communityId,userId])).rows[0];
               if(!room)return sendJSON(res,403,{status:"error",message:"Only the host can end this session"});
               await pool.query(`UPDATE howdi_connect_realtime_participants SET left_at=NOW() WHERE community_id=$1 AND left_at IS NULL`,[communityId]);
-              if(room.community_type==='LIVE'&&room.live_replay_enabled){
-                const duration=Math.max(0,Math.floor((Date.now()-new Date(room.started_at||Date.now()).getTime())/1000));
-                await pool.query(`INSERT INTO howdi_connect_live_replays(community_id,replay_status,duration_seconds,source_type,replay_url,updated_at)
-                  VALUES($1,'READY',$2,'METADATA','',NOW()) ON CONFLICT(community_id) DO UPDATE SET replay_status='READY',duration_seconds=EXCLUDED.duration_seconds,updated_at=NOW()`,
-                  [communityId,duration]);
-              }
+              // Replay creation is disabled until an approved server-enforced consent model exists.
               return sendJSON(res,200,{status:"success",room});
             }
 

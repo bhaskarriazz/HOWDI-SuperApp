@@ -209,7 +209,7 @@ export default function StudioProjectWorkspace({
             role="region"
             aria-label="Interactive design proof canvas. Press Enter or Space to place a feedback pin at canvas center, or click to place at pointer."
             title="Click or press Enter/Space to place a revision pin at this point"
-            className="h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between overflow-hidden select-none cursor-crosshair focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
+            className="studio-proof-canvas h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between overflow-hidden select-none cursor-crosshair focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
           >
             <div className="flex justify-between items-center text-xs">
               <span className="font-extrabold text-[var(--ink)]">🌿 ORGANIC ROOTS</span>
@@ -278,7 +278,7 @@ export default function StudioProjectWorkspace({
                   onClick={() => setActivePinId(p.id)}
                   aria-label={`Select Pin ${p.id}: ${p.text}`}
                   aria-pressed={activePinId === p.id}
-                  className={`w-full text-left p-2 panel-inset rounded-lg cursor-pointer transition focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none ${
+                  className={`revision-item w-full text-left p-2 panel-inset rounded-lg cursor-pointer transition focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none ${
                     activePinId === p.id ? 'border border-[var(--cobalt)] font-semibold' : ''
                   }`}
                 >

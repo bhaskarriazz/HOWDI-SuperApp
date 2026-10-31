@@ -24,21 +24,42 @@ export default function StudioStorefrontPreview({
   const drawerRef = useRef(null);
   const closeBtnRef = useRef(null);
   const lastFocusedRef = useRef(null);
+  const mainContentRef = useRef(null);
 
-  // Focus management: initial focus into drawer and restoration on close (P1-02)
+  // Background accessibility isolation & focus management (E3-F3 & P1-02)
   useEffect(() => {
     if (isCartOpen) {
       lastFocusedRef.current = document.activeElement;
+      if (mainContentRef.current) {
+        mainContentRef.current.setAttribute('aria-hidden', 'true');
+        mainContentRef.current.setAttribute('inert', '');
+      }
       const timer = setTimeout(() => {
         if (closeBtnRef.current) {
           closeBtnRef.current.focus({ preventScroll: true });
         }
       }, 50);
       return () => clearTimeout(timer);
-    } else if (lastFocusedRef.current && typeof lastFocusedRef.current.focus === 'function') {
-      lastFocusedRef.current.focus({ preventScroll: true });
+    } else {
+      if (mainContentRef.current) {
+        mainContentRef.current.removeAttribute('aria-hidden');
+        mainContentRef.current.removeAttribute('inert');
+      }
+      if (lastFocusedRef.current && typeof lastFocusedRef.current.focus === 'function') {
+        lastFocusedRef.current.focus({ preventScroll: true });
+      }
     }
   }, [isCartOpen]);
+
+  // Cleanup background inertness on unmount
+  useEffect(() => {
+    return () => {
+      if (mainContentRef.current) {
+        mainContentRef.current.removeAttribute('aria-hidden');
+        mainContentRef.current.removeAttribute('inert');
+      }
+    };
+  }, []);
 
   // Keyboard focus trap containment (Tab / Shift+Tab) and Escape key close (P1-02)
   const handleDrawerKeyDown = (e) => {
@@ -101,8 +122,10 @@ export default function StudioStorefrontPreview({
   const subtotal = itemUnitPrice * localBag;
 
   return (
-    <div className="space-y-4">
-      {/* Vanity URL Bar */}
+    <div className="space-y-4 relative">
+      {/* Background Storefront Content — Isolated when Cart Drawer is Open (E3-F3) */}
+      <div ref={mainContentRef} className="space-y-4">
+        {/* Vanity URL Bar */}
       <div className="panel-inset px-4 py-2 flex items-center justify-between text-xs font-mono">
         <div className="flex items-center gap-2 text-[var(--ink-2)]">
           <span>🔒</span>
@@ -211,6 +234,7 @@ export default function StudioStorefrontPreview({
           </div>
         </div>
       </div>
+      </div>
 
       {/* Slide-Out Cart Drawer (ZenKit Pattern) */}
       {isCartOpen && (
@@ -218,12 +242,12 @@ export default function StudioStorefrontPreview({
           className="studio-drawer-backdrop"
           onClick={() => setIsCartOpen(false)}
           onKeyDown={handleDrawerKeyDown}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="studio-cart-title"
         >
           <div
             ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="studio-cart-title"
             className="studio-drawer-panel p-6 overflow-y-auto space-y-6"
             onClick={(e) => e.stopPropagation()}
           >

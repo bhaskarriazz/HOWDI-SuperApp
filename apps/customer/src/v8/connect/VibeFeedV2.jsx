@@ -7,6 +7,7 @@
 // conditional bridge chips (Product / Course / Service / Community) only when the Vibe carries one.
 import { useEffect, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
+import { vibeFeedViewState } from "./vibe-feed-state.mjs";
 import "./vibe-feed-v2.css";
 
 // The gallery proofs draw content only; the approved global header and six-item dock stay (as on C01/C11/C19). The feed fills the
@@ -42,6 +43,7 @@ const EMPTY = { "for-you": "No Vibes to show yet.", following: "Vibes from peopl
 export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, onDismissError, activeIndex = 0, viewerRef, slideRefs, videoRefs, muted, paused,
   onTimeUpdate, togglePlay, onUnmute, onAction, onFollow, onCreator, onMore, onCreate, onBack, onBridge, selfUsername }) {
   const current = items[activeIndex] || null;
+  const viewState = vibeFeedViewState({ loading, error, hasItems: items.length > 0 });
   const top = useZenPageTop(true); const ins = useDockInset();
   const [note, setNote] = useState("");
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 3200); return () => clearTimeout(t); }, [note]);
@@ -54,10 +56,11 @@ export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, o
         </nav>
         <button className="vf2-ib" aria-label="More options" disabled={!current} onClick={() => current && onMore(current)}>{I.more}</button>
       </div>
-      {error && <button className="vf2-note" role="alert" onClick={onDismissError}>{error}</button>}
+      {viewState === "content" && error && <button className="vf2-note" role="alert" onClick={onDismissError}>{error}</button>}
       {!error && note && <p className="vf2-note" role="status">{note}</p>}
-      {loading ? <div className="vf2-state" role="status">Loading Vibes…</div>
-        : !items.length ? <div className="vf2-state"><p>{EMPTY[feed] || EMPTY["for-you"]}</p><button className="vf2-cta" onClick={onCreate}>Create a Vibe</button></div>
+      {viewState === "loading" ? <div className="vf2-state" role="status">Loading Vibes…</div>
+        : viewState === "error" ? <div className="vf2-state" role="alert">{error}</div>
+        : viewState === "empty" ? <div className="vf2-state"><p>{EMPTY[feed] || EMPTY["for-you"]}</p><button className="vf2-cta" onClick={onCreate}>Create a Vibe</button></div>
         : <div className="vf2-viewer" ref={viewerRef}>
           {items.map((v, i) => { const m = (v.media || [])[0] || {}; const cr = v.creator || {}; const self = selfUsername && cr.username === selfUsername;
             const legacy = String(v.id).startsWith("legacy-"); const st = v.stats || {}; const vs = v.viewerState || {};

@@ -89,6 +89,30 @@ export default function StudioProjectWorkspace({
     });
   };
 
+  // Keyboard-operable pin placement on canvas proof (P1-01)
+  const handleCanvasKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const nextId = pins.length + 1;
+      const centerLeft = 50;
+      const centerTop = 45;
+      const newPin = {
+        id: nextId,
+        text: nextId === 3 ? 'Increase padding around CTA button' : `Keyboard feedback note for pin #${nextId} at (${centerLeft}%, ${centerTop}%)`,
+        top: `${centerTop}%`,
+        left: `${centerLeft}%`,
+        colorClass: nextId % 2 === 1 ? 'bg-amber-600' : 'bg-[var(--cobalt)]'
+      };
+
+      setPins((prev) => [...prev, newPin]);
+      setActivePinId(nextId);
+      onShowToast && onShowToast({
+        title: 'Feedback Pin Placed via Keyboard',
+        desc: `Pin ${nextId} placed on canvas center at (${centerLeft}%, ${centerTop}%). Added to feedback list.`
+      });
+    }
+  };
+
   const handleAcceptMilestone = () => {
     setMilestoneStatus('Completed & Accepted');
     onShowToast && onShowToast({
@@ -180,20 +204,27 @@ export default function StudioProjectWorkspace({
 
           <div
             onClick={handleCanvasClick}
-            title="Click to place a revision pin at this point"
-            className="h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between overflow-hidden select-none cursor-crosshair"
+            onKeyDown={handleCanvasKeyDown}
+            tabIndex={0}
+            role="region"
+            aria-label="Interactive design proof canvas. Press Enter or Space to place a feedback pin at canvas center, or click to place at pointer."
+            title="Click or press Enter/Space to place a revision pin at this point"
+            className="h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between overflow-hidden select-none cursor-crosshair focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
           >
             <div className="flex justify-between items-center text-xs">
               <span className="font-extrabold text-[var(--ink)]">🌿 ORGANIC ROOTS</span>
               <span className="panel-inset px-2 py-0.5 text-[10px]">Desktop 1440w</span>
             </div>
 
-            {/* DYNAMIC RENDERING OF ALL PINS (Including Pin 3 & Click-Placed Pins) */}
+            {/* DYNAMIC RENDERING OF ALL PINS (Including Pin 3 & Click/Keyboard-Placed Pins) */}
             {pins.map((pin) => {
               const isSelected = activePinId === pin.id;
+              const colorPinClass =
+                pin.id === 1 ? 'pin-danger' : pin.id === 2 ? 'pin-cobalt' : 'pin-amber';
               return (
-                <div
+                <button
                   key={pin.id}
+                  type="button"
                   style={{ top: pin.top, left: pin.left }}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -203,13 +234,26 @@ export default function StudioProjectWorkspace({
                       desc: pin.text
                     });
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setActivePinId(pin.id);
+                      onShowToast && onShowToast({
+                        title: `Pin ${pin.id} Selected`,
+                        desc: pin.text
+                      });
+                    }
+                  }}
+                  aria-label={`Pin ${pin.id}: ${pin.text}`}
+                  aria-pressed={isSelected}
                   title={`Pin ${pin.id}: ${pin.text}`}
-                  className={`absolute ${pin.colorClass} text-white text-[10px] font-bold w-6 h-6 rounded-full flex items-center justify-center shadow-lg cursor-pointer transform transition hover:scale-125 z-20 ${
-                    isSelected ? 'ring-2 ring-white ring-offset-2 scale-110' : ''
+                  className={`studio-canvas-pin ${colorPinClass} ${
+                    isSelected ? 'active' : ''
                   } ${pin.id === 1 ? 'animate-bounce' : ''}`}
                 >
                   {pin.id}
-                </div>
+                </button>
               );
             })}
 
@@ -228,11 +272,14 @@ export default function StudioProjectWorkspace({
             </span>
             <div className="space-y-2 text-xs max-h-60 overflow-y-auto pr-1">
               {pins.map((p) => (
-                <div
+                <button
                   key={p.id}
+                  type="button"
                   onClick={() => setActivePinId(p.id)}
-                  className={`p-2 panel-inset rounded-lg cursor-pointer transition ${
-                    activePinId === p.id ? 'border border-[var(--cobalt)]' : ''
+                  aria-label={`Select Pin ${p.id}: ${p.text}`}
+                  aria-pressed={activePinId === p.id}
+                  className={`w-full text-left p-2 panel-inset rounded-lg cursor-pointer transition focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none ${
+                    activePinId === p.id ? 'border border-[var(--cobalt)] font-semibold' : ''
                   }`}
                 >
                   <span
@@ -247,7 +294,7 @@ export default function StudioProjectWorkspace({
                     Pin {p.id}:
                   </span>
                   <p className="text-[11px] text-[var(--ink-2)] mt-0.5">"{p.text}"</p>
-                </div>
+                </button>
               ))}
             </div>
 

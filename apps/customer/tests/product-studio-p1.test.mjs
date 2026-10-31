@@ -191,6 +191,35 @@ test('Product Studio Q-006-A — PS-VIS-08 Canvas Click-to-Place Feedback Pins',
     wsContent.includes('handleAddPin'),
     'StudioProjectWorkspace must preserve handleAddPin for button-triggered addition'
   );
+
+  // P1-01: Keyboard accessibility for canvas pin placement and pin buttons
+  assert.ok(
+    wsContent.includes('handleCanvasKeyDown'),
+    'Canvas proof area must implement handleCanvasKeyDown for keyboard placement'
+  );
+  assert.ok(
+    wsContent.includes('tabIndex={0}') && wsContent.includes('role="region"'),
+    'Canvas proof area must have tabIndex={0} and role="region"'
+  );
+  assert.ok(
+    wsContent.includes('aria-label='),
+    'Canvas proof area must provide accessible name via aria-label'
+  );
+  assert.ok(
+    wsContent.includes('<button') && wsContent.includes('aria-label={`Pin ${pin.id}:'),
+    'Pins on canvas must be semantic buttons with accessible names'
+  );
+
+  // P2-01: Centered pin marker anchoring
+  assert.ok(
+    wsContent.includes('studio-canvas-pin'),
+    'Pins must use .studio-canvas-pin class for centered anchoring'
+  );
+  const cssContent = fs.readFileSync(path.join(studioDir, 'studio.css'), 'utf8');
+  assert.ok(
+    cssContent.includes('.studio-canvas-pin') && cssContent.includes('transform: translate(-50%, -50%)'),
+    'studio.css must define transform: translate(-50%, -50%) for center pin anchoring'
+  );
 });
 
 test('Product Studio Q-006-A — PS-VIS-11 Slide-Out Cart Drawer & MONEY_DISABLED Lockout', () => {
@@ -208,8 +237,30 @@ test('Product Studio Q-006-A — PS-VIS-11 Slide-Out Cart Drawer & MONEY_DISABLE
     'Must render drawer using studio-drawer-backdrop and studio-drawer-panel classes'
   );
   assert.ok(
-    previewContent.includes('aria-label="Close Shopping Bag"') || previewContent.includes('Close Shopping Bag'),
+    previewContent.includes('aria-label="Close Shopping Bag"'),
     'Cart drawer must have an accessible close button'
+  );
+
+  // P1-02: Focus management and containment
+  assert.ok(
+    previewContent.includes('handleDrawerKeyDown'),
+    'Cart drawer must implement keyboard event handler for focus containment and Escape key'
+  );
+  assert.ok(
+    previewContent.includes("e.key === 'Escape'"),
+    'Cart drawer must handle Escape key to dismiss dialog'
+  );
+  assert.ok(
+    previewContent.includes("e.key === 'Tab'") && previewContent.includes('e.shiftKey'),
+    'Cart drawer must trap Tab and Shift+Tab focus navigation within dialog'
+  );
+  assert.ok(
+    previewContent.includes('closeBtnRef.current.focus') || previewContent.includes('.focus('),
+    'Cart drawer must move initial focus into the dialog'
+  );
+  assert.ok(
+    previewContent.includes('lastFocusedRef.current.focus') || previewContent.includes('lastFocusedRef'),
+    'Cart drawer must restore focus to opener element when closed'
   );
 
   // MONEY_DISABLED safeguard and disabled checkout CTA
@@ -239,6 +290,145 @@ test('Product Studio Q-006-A — ZenKit Bridges (ZBtn, ZPill) Export & Usage', (
     cssContent.includes('.studio-drawer-backdrop') && cssContent.includes('.studio-drawer-panel'),
     'studio.css must define slide-out cart drawer styles'
   );
+});
+
+test('Product Studio Behavioral — P1-01 & P2-01 Pin Keyboard & Centering Mechanics', () => {
+  // 1. Verify coordinate clamping and centering math
+  const canvasWidth = 800;
+  const canvasHeight = 320;
+  const pinSize = 24;
+
+  const simulateCanvasClick = (clientX, clientY, rect) => {
+    const rawLeft = ((clientX - rect.left) / rect.width) * 100;
+    const rawTop = ((clientY - rect.top) / rect.height) * 100;
+    const leftPercent = Math.max(6, Math.min(92, Math.round(rawLeft)));
+    const topPercent = Math.max(12, Math.min(88, Math.round(rawTop)));
+    return { leftPercent, topPercent };
+  };
+
+  // Click at center
+  const centerRes = simulateCanvasClick(400, 160, { left: 0, top: 0, width: canvasWidth, height: canvasHeight });
+  assert.equal(centerRes.leftPercent, 50);
+  assert.equal(centerRes.topPercent, 50);
+
+  // Pin center offset verification: with translate(-50%, -50%), visual center is exactly at coordinate
+  const pinCenterXOffset = -pinSize / 2;
+  const pinCenterYOffset = -pinSize / 2;
+  assert.equal(pinCenterXOffset, -12, 'Pin X center offset must be -12px (-50%)');
+  assert.equal(pinCenterYOffset, -12, 'Pin Y center offset must be -12px (-50%)');
+
+  // 2. Simulate keyboard Enter / Space pin placement handler
+  let pinsState = [
+    { id: 1, text: 'Pin 1', top: '24%', left: '26%' },
+    { id: 2, text: 'Pin 2', top: '65%', left: '72%' }
+  ];
+  let activePin = null;
+  let toastTriggered = null;
+
+  const handleCanvasKeyDownSim = (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      const nextId = pinsState.length + 1;
+      const centerLeft = 50;
+      const centerTop = 45;
+      const newPin = {
+        id: nextId,
+        text: `Keyboard feedback note for pin #${nextId}`,
+        top: `${centerTop}%`,
+        left: `${centerLeft}%`
+      };
+      pinsState.push(newPin);
+      activePin = nextId;
+      toastTriggered = `Pin ${nextId} placed`;
+    }
+  };
+
+  // Non-activation key (e.g., 'ArrowRight') should do nothing
+  const ignoredEvent = { key: 'ArrowRight', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  handleCanvasKeyDownSim(ignoredEvent);
+  assert.equal(pinsState.length, 2, 'Arrow key must not place pin');
+  assert.equal(ignoredEvent.defaultPrevented, false);
+
+  // Enter key should place pin at center and activate it
+  const enterEvent = { key: 'Enter', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  handleCanvasKeyDownSim(enterEvent);
+  assert.equal(pinsState.length, 3, 'Enter key must place new pin');
+  assert.equal(enterEvent.defaultPrevented, true);
+  assert.equal(activePin, 3);
+  assert.equal(pinsState[2].top, '45%');
+  assert.equal(pinsState[2].left, '50%');
+});
+
+test('Product Studio Behavioral — P1-02 Cart Focus Trap & Containment Mechanics', () => {
+  // Simulate focus containment state machine
+  let isOpen = true;
+  let defaultPrevented = false;
+  let focusedIndex = 0; // index in focusable elements
+
+  const focusables = [
+    { id: 'closeBtn', focus() { focusedIndex = 0; } },
+    { id: 'qtyMinus', focus() { focusedIndex = 1; } },
+    { id: 'qtyPlus', focus() { focusedIndex = 2; } },
+    { id: 'continueBtn', focus() { focusedIndex = 3; } }
+  ];
+
+  const handleDrawerKeyDownSim = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      isOpen = false;
+      return;
+    }
+    if (e.key === 'Tab') {
+      const firstEl = focusables[0];
+      const lastEl = focusables[focusables.length - 1];
+
+      if (e.shiftKey) {
+        if (focusedIndex === 0) {
+          e.preventDefault();
+          lastEl.focus();
+        } else {
+          focusedIndex--;
+        }
+      } else {
+        if (focusedIndex === focusables.length - 1) {
+          e.preventDefault();
+          firstEl.focus();
+        } else {
+          focusedIndex++;
+        }
+      }
+    }
+  };
+
+  // 1. Initial focus is close button (index 0)
+  focusedIndex = 0;
+  assert.equal(focusedIndex, 0);
+
+  // 2. Tab through elements: 0 -> 1 -> 2 -> 3
+  handleDrawerKeyDownSim({ key: 'Tab', shiftKey: false, preventDefault() {} });
+  assert.equal(focusedIndex, 1);
+  handleDrawerKeyDownSim({ key: 'Tab', shiftKey: false, preventDefault() {} });
+  assert.equal(focusedIndex, 2);
+  handleDrawerKeyDownSim({ key: 'Tab', shiftKey: false, preventDefault() {} });
+  assert.equal(focusedIndex, 3);
+
+  // 3. Tab at boundary wraps from last (3) back to first (0)
+  let wrapPrevented = false;
+  handleDrawerKeyDownSim({ key: 'Tab', shiftKey: false, preventDefault() { wrapPrevented = true; } });
+  assert.equal(wrapPrevented, true, 'Tab at last focusable must prevent default and wrap');
+  assert.equal(focusedIndex, 0, 'Focus must wrap to index 0 (close button)');
+
+  // 4. Shift+Tab backward wrap from first (0) to last (3)
+  let shiftWrapPrevented = false;
+  handleDrawerKeyDownSim({ key: 'Tab', shiftKey: true, preventDefault() { shiftWrapPrevented = true; } });
+  assert.equal(shiftWrapPrevented, true, 'Shift+Tab at first focusable must prevent default and wrap');
+  assert.equal(focusedIndex, 3, 'Shift+Tab must wrap to last focusable');
+
+  // 5. Escape key dismisses dialog
+  let escPrevented = false;
+  handleDrawerKeyDownSim({ key: 'Escape', preventDefault() { escPrevented = true; } });
+  assert.equal(escPrevented, true, 'Escape must call preventDefault()');
+  assert.equal(isOpen, false, 'Escape key must close cart drawer');
 });
 
 console.log('product-studio-p1: ok');

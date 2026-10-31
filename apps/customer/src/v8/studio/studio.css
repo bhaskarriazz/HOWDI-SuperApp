@@ -315,3 +315,39 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* Centered Canvas Pin Anchor (P2-01 & P1-01) */
+.studio-canvas-pin {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  transform: translate(-50%, -50%);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+  z-index: 20;
+  border: none;
+  padding: 0;
+}
+.studio-canvas-pin:hover {
+  transform: translate(-50%, -50%) scale(1.2);
+}
+.studio-canvas-pin:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--cobalt);
+}
+.studio-canvas-pin.active {
+  transform: translate(-50%, -50%) scale(1.15);
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--cobalt);
+}
+.studio-canvas-pin.pin-danger { background-color: var(--danger); }
+.studio-canvas-pin.pin-cobalt { background-color: var(--cobalt); }
+.studio-canvas-pin.pin-amber { background-color: #d97706; }
+

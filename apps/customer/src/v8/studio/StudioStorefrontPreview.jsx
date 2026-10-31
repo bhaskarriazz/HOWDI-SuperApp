@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ZBtn, ZPill } from './studio-shared.jsx';
 
 /**
@@ -6,7 +6,7 @@ import { ZBtn, ZPill } from './studio-shared.jsx';
  * Route: /studio/preview/@handle
  * Consumer view of a published storefront under a public vanity URL.
  * Demonstrates unified goods + bookable services with Pay After Service notice,
- * and an interactive slide-out cart drawer using approved ZenKit patterns.
+ * and an interactive slide-out cart drawer with focus management and containment.
  * 
  * INVARIANT: MONEY_DISABLED is strictly enforced.
  * Cart drawer simulates local item summary, counters, and explicit non-payment lockout.
@@ -20,6 +20,58 @@ export default function StudioStorefrontPreview({
 }) {
   const [localBag, setLocalBag] = useState(bagCount);
   const [isCartOpen, setIsCartOpen] = useState(false);
+
+  const drawerRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const lastFocusedRef = useRef(null);
+
+  // Focus management: initial focus into drawer and restoration on close (P1-02)
+  useEffect(() => {
+    if (isCartOpen) {
+      lastFocusedRef.current = document.activeElement;
+      const timer = setTimeout(() => {
+        if (closeBtnRef.current) {
+          closeBtnRef.current.focus({ preventScroll: true });
+        }
+      }, 50);
+      return () => clearTimeout(timer);
+    } else if (lastFocusedRef.current && typeof lastFocusedRef.current.focus === 'function') {
+      lastFocusedRef.current.focus({ preventScroll: true });
+    }
+  }, [isCartOpen]);
+
+  // Keyboard focus trap containment (Tab / Shift+Tab) and Escape key close (P1-02)
+  const handleDrawerKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsCartOpen(false);
+      return;
+    }
+    if (e.key === 'Tab') {
+      const panel = drawerRef.current;
+      if (!panel) return;
+      const focusables = [
+        ...panel.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ].filter((el) => el.tabIndex >= 0 && el.offsetParent !== null);
+
+      if (!focusables.length) {
+        e.preventDefault();
+        return;
+      }
+      const firstEl = focusables[0];
+      const lastEl = focusables[focusables.length - 1];
+
+      if (e.shiftKey && document.activeElement === firstEl) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && document.activeElement === lastEl) {
+        e.preventDefault();
+        firstEl.focus();
+      }
+    }
+  };
 
   const handleAddToBag = () => {
     const nextBag = localBag + 1;
@@ -82,7 +134,9 @@ export default function StudioStorefrontPreview({
               type="button"
               onClick={() => setIsCartOpen(true)}
               aria-label={`Open Shopping Bag (${localBag} items)`}
-              className="panel-inset px-3 py-1 rounded-full cursor-pointer hover:border-[var(--cobalt)] flex items-center gap-1.5 transition text-xs font-bold text-[var(--ink)]"
+              aria-haspopup="dialog"
+              aria-expanded={isCartOpen}
+              className="panel-inset px-3 py-1 rounded-full cursor-pointer hover:border-[var(--cobalt)] flex items-center gap-1.5 transition text-xs font-bold text-[var(--ink)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
             >
               <span>🛍️</span>
               <span>Bag ({localBag})</span>
@@ -163,11 +217,13 @@ export default function StudioStorefrontPreview({
         <div
           className="studio-drawer-backdrop"
           onClick={() => setIsCartOpen(false)}
+          onKeyDown={handleDrawerKeyDown}
           role="dialog"
           aria-modal="true"
           aria-labelledby="studio-cart-title"
         >
           <div
+            ref={drawerRef}
             className="studio-drawer-panel p-6 overflow-y-auto space-y-6"
             onClick={(e) => e.stopPropagation()}
           >
@@ -182,10 +238,11 @@ export default function StudioStorefrontPreview({
                 </p>
               </div>
               <button
+                ref={closeBtnRef}
                 type="button"
                 onClick={() => setIsCartOpen(false)}
                 aria-label="Close Shopping Bag"
-                className="w-8 h-8 rounded-full panel-inset flex items-center justify-center text-sm font-bold text-[var(--ink-2)] hover:border-[var(--cobalt)] transition"
+                className="w-8 h-8 rounded-full panel-inset flex items-center justify-center text-sm font-bold text-[var(--ink-2)] hover:border-[var(--cobalt)] transition focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
               >
                 ✕
               </button>
@@ -212,7 +269,7 @@ export default function StudioStorefrontPreview({
                       onClick={() => handleUpdateQty(-1)}
                       disabled={localBag <= 1}
                       aria-label="Decrease quantity"
-                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed hover:border-[var(--cobalt)]"
+                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed hover:border-[var(--cobalt)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
                     >
                       −
                     </button>
@@ -221,7 +278,7 @@ export default function StudioStorefrontPreview({
                       type="button"
                       onClick={() => handleUpdateQty(1)}
                       aria-label="Increase quantity"
-                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold hover:border-[var(--cobalt)]"
+                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold hover:border-[var(--cobalt)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
                     >
                       +
                     </button>

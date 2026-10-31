@@ -9,7 +9,6 @@ const t=user=>({token:user?.token});
   const A=await mkUser('Q001 Replay Host','q1_host_'+tag,'Q1-H'+tag);
   const B=await mkUser('Q001 Replay Member','q1_member_'+tag,'Q1-M'+tag);
   const C=await mkUser('Q001 Replay Other','q1_other_'+tag,'Q1-O'+tag);
-  const D=await mkUser('Q001 Replay Referred','q1_target_'+tag,'Q1-T'+tag);
 
   // Space replay is disabled even if a client requests it at creation.
   let r=await api('POST','/api/connect/communities',{...t(A),body:{userId:A.id,name:'Q001 Space '+tag,communityType:'SPACE',privacy:'PUBLIC',replayEnabled:true}});
@@ -27,6 +26,19 @@ const t=user=>({token:user?.token});
     r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${claimedUserId}`,options);
     ok(r.status>=400&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT',`Space replay denied to ${label}`);
   }
+  await pool.query(`INSERT INTO howdi_connect_profile_blocks(blocker_user_id,blocked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[A.id,C.id]);
+  r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${A.id}`,t(C));
+  ok(r.status>=400,'blocked account cannot read replay even when claiming host identity');
+
+  await pool.query(`UPDATE user_sessions SET expires_at=NOW()-INTERVAL '1 second' WHERE session_token=$1`,[B.token]);
+  r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${A.id}`,t(B));
+  ok(r.status>=400,'expired member session cannot read replay');
+  await pool.query(`UPDATE user_sessions SET expires_at=NOW()+INTERVAL '1 day',is_active=TRUE,revoked_at=NULL WHERE session_token=$1`,[B.token]);
+  await pool.query(`UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='Q003 replay test' WHERE session_token=$1`,[B.token]);
+  r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${A.id}`,t(B));
+  ok(r.status>=400,'revoked member session cannot read replay');
+  await pool.query(`UPDATE user_sessions SET is_active=TRUE,revoked_at=NULL,revoked_reason=NULL,expires_at=NOW()+INTERVAL '1 day' WHERE session_token=$1`,[B.token]);
+
   const replayBefore=(await q('SELECT media_data FROM howdi_connect_space_replays WHERE community_id=$1',[spaceId]))[0]?.media_data;
   r=await api('POST',`/api/connect/spaces/${spaceId}/replay`,{...t(A),body:{userId:A.id,mediaType:'audio/webm',mediaData:'data:audio/webm;base64,NEW-UNCONSENTED',durationSeconds:1,fileSizeBytes:1}});
   ok(r.status===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','Space replay upload fails closed');

@@ -1,0 +1,67 @@
+name: Q003 Replay PostgreSQL 16
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'apps/customer/src/App.jsx'
+      - '.github/workflows/q003-replay-pg16.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: q003-ci-only-synthetic
+          POSTGRES_DB: howdi_q003_preview
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d howdi_q003_preview"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      K5E_PG_URL: postgresql://postgres:q003-ci-only-synthetic@127.0.0.1:5432/howdi_q003_preview
+      HOWDI_CONNECT_REF_SECRET: q003-ci-reference-only-synthetic
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.21.0
+          package-manager-cache: false
+      - name: Install locked backend dependencies
+        run: npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+      - name: Static replay checks
+        run: |
+          node --check backend/server.js
+          node --check backend/tests/k5e-pg/02-spaces-profiles-groups.cjs
+          node --check backend/tests/k5e-pg/10-q001-r2-r2-replay-privacy.cjs
+          node --test backend/tests/q001-r2-r2-replay-static.test.cjs
+      - name: Authenticated PostgreSQL Space regression
+        env:
+          K5E_ONLY: '02'
+        run: node backend/tests/k5e-pg/run.cjs
+      - name: Authenticated PostgreSQL Live regression
+        env:
+          K5E_ONLY: '03'
+        run: node backend/tests/k5e-pg/run.cjs
+      - name: Authenticated PostgreSQL replay privacy regression
+        env:
+          K5E_ONLY: '10'
+        run: node backend/tests/k5e-pg/run.cjs

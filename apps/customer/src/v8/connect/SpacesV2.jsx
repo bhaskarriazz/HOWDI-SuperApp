@@ -46,19 +46,46 @@ function useApi(apiBase, getAuthHeaders) {
   }, [apiBase]);
 }
 
+// A successful response with no rows is different from a failed or malformed response.
+export async function loadSpaceRows(api) {
+  const [bootstrap, social] = await Promise.all([api("/api/connect/bootstrap"), api("/api/connect/groups-channels")]);
+  if (bootstrap?.status !== "success" || social?.status !== "success" || !Array.isArray(bootstrap.communities) || !Array.isArray(social.spaces)) throw new Error("Spaces aren't available right now.");
+  return [
+    ...bootstrap.communities.filter((c) => !["LIVE", "SPACE"].includes(String(c.community_type || "").toUpperCase())).map(fromCommunity),
+    ...social.spaces.map(fromSocial),
+  ];
+}
+
+export async function loadCommunityRows(api, id, resource) {
+  const data = await api(`/api/connect/groups-channels/${id}/${resource}`);
+  const rows = data?.[resource];
+  if (data?.status !== "success" || !Array.isArray(rows)) throw new Error(`${resource === "members" ? "Members" : "Posts"} aren't available right now.`);
+  return rows;
+}
+
+export const spaceFailureKind = (error) => error?.status === 401 ? "auth" : error?.status === 403 ? "denied" : "error";
+
 export default function SpacesV2({ apiBase = "", getAuthHeaders = () => ({}), user, me, onBack, onRequireLogin, onOpenChat }) {
   const api = useApi(apiBase, getAuthHeaders); const top = useZenPageTop(true);
   const [tab, setTab] = useState("COMMUNITY"); const [rows, setRows] = useState(null); const [err, setErr] = useState(""); const [facet, setFacet] = useState("");
   const [open, setOpen] = useState(null); const [create, setCreate] = useState(false); const [toast, setToast] = useState("");
-  const load = useCallback(async () => {
-    if (!user) { setRows([]); return; }
+  const [loadState, setLoadState] = useState(() => user ? "loading" : "auth");
+  const requestId = useRef(0);
+  const load = useCallback(async ({ preserve = false } = {}) => {
+    const request = ++requestId.current;
+    if (!user) { setRows(null); setOpen(null); setErr(""); setLoadState("auth"); return; }
+    setLoadState("loading"); setErr("");
+    if (!preserve) setRows(null);
     try {
-      const [bs, sp] = await Promise.all([api("/api/connect/bootstrap").catch(() => ({ communities: [] })), api("/api/connect/groups-channels")]);
-      const comm = (bs.communities || []).filter((c) => !["LIVE", "SPACE"].includes(String(c.community_type || "").toUpperCase())).map(fromCommunity);
-      setRows([...comm, ...(sp.spaces || []).map(fromSocial)]); setErr("");
-    } catch (e) { setErr(e.message || "Unable to load Spaces."); setRows((r) => r || []); }
+      const next = await loadSpaceRows(api);
+      if (request !== requestId.current) return;
+      setRows(next); setLoadState("ready");
+    } catch (e) {
+      if (request !== requestId.current) return;
+      setRows(null); setErr(e.message || "Unable to load Spaces."); setLoadState(spaceFailureKind(e));
+    }
   }, [api, user]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => { requestId.current += 1; }; }, [load]);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2600); return () => clearTimeout(t); }, [toast]);
   const ofTab = (rows || []).filter((r) => r.kind === tab);
   // C08 proof: "Your Spaces" lists everything you belong to (a Community, a Group and a Space side by side); the tabs filter discovery.
@@ -70,8 +97,8 @@ export default function SpacesV2({ apiBase = "", getAuthHeaders = () => ({}), us
   const found = ofTab.filter((r) => !r.joined && !r.pending && (!facet || [r.category, r.area, r.tags, r.name, r.description].join(" ").toLowerCase().includes(facet.toLowerCase())));
   const join = async (r) => { if (!user) return onRequireLogin?.();
     try { const d = r.sys === "social" ? await api(`/api/connect/groups-channels/${r.id}/join`, { method: "POST", body: "{}" }) : await api(`/api/connect/communities/${r.id}/join`, { method: "POST", body: "{}" });
-      setToast(d.membershipStatus === "PENDING" ? "Request sent — the owner will approve it" : `Joined ${r.name}`); await load(); } catch (e) { setToast(e.message || "Unable to join."); } };
-  if (open) return <CommunityV2 api={api} row={rows?.find((r) => r.key === open) || null} onBack={() => { setOpen(null); load(); }} onJoin={join} user={user} onOpenChat={onOpenChat} setToast={setToast} toast={toast} reload={load} />;
+      setToast(d.membershipStatus === "PENDING" ? "Request sent — the owner will approve it" : `Joined ${r.name}`); await load({ preserve: true }); } catch (e) { setToast(e.message || "Unable to join."); } };
+  if (open && user && loadState === "ready") return <CommunityV2 api={api} row={rows?.find((r) => r.key === open) || null} onBack={() => { setOpen(null); load(); }} onJoin={join} user={user} onRequireLogin={onRequireLogin} onOpenChat={onOpenChat} setToast={setToast} toast={toast} reload={load} />;
   return (
     <div className="sp2 page" role="region" aria-label="Spaces" style={{ top }}>
       <main className="sp2-in">
@@ -79,22 +106,24 @@ export default function SpacesV2({ apiBase = "", getAuthHeaders = () => ({}), us
         <div role="tablist" aria-label="Space types" className="sp2-seg">
           {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setFacet(""); }}>{l}</button>)}
         </div>
-        {err && <p className="sp2-note err" role="alert">{err}</p>}
         <section className="sp2-sec"><h2>Your Spaces</h2>
-          {rows === null ? <p className="sp2-muted" role="status">Loading…</p>
+          {loadState === "loading" ? <p className="sp2-muted" role="status">Loading Spaces…</p>
+            : loadState === "auth" ? <div className="sp2-note" role="status">Sign in to see your Spaces. <button type="button" className="sp2-link" onClick={() => onRequireLogin?.()}>Sign in</button></div>
+            : loadState === "denied" ? <p className="sp2-note err" role="alert">You don't have permission to view these Spaces.</p>
+            : loadState === "error" ? <div className="sp2-note err" role="alert">{err || "Unable to load Spaces."} <button type="button" className="sp2-link" onClick={() => load()}>Retry loading Spaces</button></div>
             : !mine.length ? <p className="sp2-empty">You haven't joined any spaces yet.</p>
             : <div className="sp2-card">{mine.map((r) => <button key={r.key} className="sp2-row" onClick={() => setOpen(r.key)}>
                 <span className="sp2-ic">{ICON[r.kind]}</span>
                 <span className="sp2-t"><b>{r.name}</b><small>{r.privacy !== "PUBLIC" && I.lock}{KIND[r.kind]} · {r.pending ? "request pending" : `${r.members} ${r.members === 1 ? "member" : "members"}`}</small></span>{I.chev}</button>)}</div>}
         </section>
-        <section className="sp2-sec"><h2>Find {PLURAL[tab]} by interest and area</h2>
+        {loadState === "ready" && <section className="sp2-sec"><h2>Find {PLURAL[tab]} by interest and area</h2>
           {facets.length > 0 && <div className="sp2-chips">{facets.map((f) => <button key={f} aria-pressed={facet === f} onClick={() => setFacet(facet === f ? "" : f)}>{f}</button>)}</div>}
           {rows !== null && (!found.length ? <p className="sp2-empty">{facet ? `Nothing open for “${facet}” yet.` : `No open ${PLURAL[tab]} to join right now.`}</p>
             : <div className="sp2-card">{found.map((r) => <div key={r.key} className="sp2-row as-div">
                 <button className="sp2-open" onClick={() => setOpen(r.key)}><span className="sp2-ic">{ICON[r.kind]}</span>
                   <span className="sp2-t"><b>{r.name}</b><small>{r.privacy !== "PUBLIC" && I.lock}{[KIND[r.kind], cat(r.category), `${r.members} ${r.members === 1 ? "member" : "members"}`].filter(Boolean).join(" · ")}</small></span></button>
                 <button className="sp2-join" onClick={() => join(r)}>{r.privacy === "PRIVATE" ? "Ask to join" : "Join"}</button></div>)}</div>)}
-        </section>
+        </section>}
         <button className="sp2-cta" onClick={() => (user ? setCreate(true) : onRequireLogin?.())}>{I.plus}Create a community</button>
       </main>
       {create && <CreateSheet api={api} defaultKind={tab === "CHANNEL" ? "CHANNEL" : "GROUP"} onClose={() => setCreate(false)} onCreated={async (s) => { setCreate(false); setToast(`${s.name} is ready`); await load(); setOpen(`s${s.id}`); }} />}
@@ -123,14 +152,20 @@ function CreateSheet({ api, defaultKind, onClose, onCreated }) {
   );
 }
 
-export function CommunityV2({ api, row, user, onBack, onJoin, onOpenChat, setToast, toast, reload }) {
+export function CommunityV2({ api, row, user, onBack, onJoin, onRequireLogin, onOpenChat, setToast, toast, reload }) {
   const top = useZenPageTop(true);
-  const [tab, setTab] = useState("Posts"); const [posts, setPosts] = useState(null); const [members, setMembers] = useState(null); const [err, setErr] = useState(""); const [report, setReport] = useState(false);
+  const [tab, setTab] = useState("Posts"); const [posts, setPosts] = useState(null); const [members, setMembers] = useState(null); const [postFailure, setPostFailure] = useState(""); const [memberFailure, setMemberFailure] = useState(""); const [report, setReport] = useState(false); const [retryKey, setRetryKey] = useState(0);
   const social = row?.sys === "social";
   useEffect(() => { if (!row || !social) { setPosts([]); setMembers([]); return; } let live = true;
-    api(`/api/connect/groups-channels/${row.id}/messages`).then((d) => live && setPosts(d.messages || [])).catch((e) => { if (live) { setPosts([]); setErr(e.status === 403 ? "Join to see posts in this space." : e.message); } });
-    api(`/api/connect/groups-channels/${row.id}/members`).then((d) => live && setMembers(d.members || [])).catch(() => live && setMembers([]));
-    return () => { live = false; }; }, [api, row?.id, social, row?.joined]);
+    setPosts(null); setMembers(null); setPostFailure(""); setMemberFailure("");
+    if (!user) { setPostFailure("auth"); setMemberFailure("auth"); return () => { live = false; }; }
+    loadCommunityRows(api, row.id, "messages").then((next) => { if (live) setPosts(next); }).catch((e) => { if (live) setPostFailure(spaceFailureKind(e)); });
+    loadCommunityRows(api, row.id, "members").then((next) => { if (live) setMembers(next); }).catch((e) => { if (live) setMemberFailure(spaceFailureKind(e)); });
+    return () => { live = false; }; }, [api, row?.id, social, row?.joined, user, retryKey]);
+  const resourceState = (failure, label) => failure === "auth"
+    ? <div className="sp2-note" role="status">Sign in to see {label}. <button type="button" className="sp2-link" onClick={() => onRequireLogin?.()}>Sign in</button></div>
+    : failure === "denied" ? <p className="sp2-note err" role="alert">You don't have permission to view {label}.</p>
+      : <div className="sp2-note err" role="alert">Couldn't load {label}. <button type="button" className="sp2-link" onClick={() => setRetryKey((n) => n + 1)}>Retry loading {label}</button></div>;
   if (!row) return null;
   const mods = (members || []).filter((m) => ["OWNER", "ADMIN", "MODERATOR"].includes(String(m.role).toUpperCase()));
   const modLine = mods.length ? `Moderated by ${mods.map((m) => first(m.full_name)).join(" and ")}` : row.owner ? `Moderated by ${first(row.owner)}` : "";
@@ -152,11 +187,11 @@ export function CommunityV2({ api, row, user, onBack, onJoin, onOpenChat, setToa
         <div role="tablist" aria-label="Community sections" className="sp2-tabs">
           {["Posts", "Events", "Members", "Rules"].map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}
         </div>
-        {tab === "Posts" && (posts === null ? <p className="sp2-muted">Loading…</p> : err ? <p className="sp2-empty">{err}</p> : !posts.length ? <p className="sp2-empty">No posts yet.</p>
+        {tab === "Posts" && (postFailure ? resourceState(postFailure, "posts") : posts === null ? <p className="sp2-muted" role="status">Loading posts…</p> : !posts.length ? <p className="sp2-empty">No posts yet.</p>
           : <div className="sp2-posts">{posts.slice(-8).reverse().map((m) => <article key={m.id} className="sp2-post"><b>{first(m.full_name) || "Member"}</b><span>{ago(m.created_at)}</span><p>{m.body || (m.message_type ? `[${String(m.message_type).toLowerCase()}]` : "")}</p></article>)}
             {social && row.joined && onOpenChat && <button className="sp2-link" onClick={() => onOpenChat(row)}>Open the conversation</button>}</div>)}
         {tab === "Events" && <p className="sp2-empty">No events yet. Events and RSVP are coming to Spaces.</p>}
-        {tab === "Members" && (members === null ? <p className="sp2-muted">Loading…</p> : !members.length ? <p className="sp2-empty">{social ? "Members are visible after you join." : "The member list isn't available for this community yet."}</p>
+        {tab === "Members" && (memberFailure ? resourceState(memberFailure, "members") : members === null ? <p className="sp2-muted" role="status">Loading members…</p> : !members.length ? <p className="sp2-empty">{social ? "No members to show yet." : "The member list isn't available for this community yet."}</p>
           : <div className="sp2-card">{members.slice(0, 50).map((m) => <div className="sp2-mem" key={m.public_username || m.full_name}><span className="sp2-av">{String(m.full_name || "H").slice(0, 1)}</span>
               <span className="sp2-t"><b>{m.full_name}{m.is_self ? " (you)" : ""}</b><small>{String(m.role || "member").toLowerCase()}{m.status === "PENDING" ? " · pending" : ""}</small></span></div>)}</div>)}
         {tab === "Rules" && <p className="sp2-empty">{row.description ? row.description : "No rules posted yet."}</p>}

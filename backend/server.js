@@ -9585,6 +9585,8 @@
       /^\/api\/connect\/(?:knowledge-dna|knowledge-economy\/dashboard|reputation|reputation-os|network-graph|relationship-intelligence|opportunities\/matches|multilingual-bridge|growth-loop-dashboard|mentor-match|office-hours|series-calendar|ask-feed|community-intelligence)\/?$/,
       /^\/api\/connect\/posts\/\d+\/(?:analytics|insights|edit-history)\/?$/,
       /^\/api\/connect\/(?:spaces\/(?:bookmarked|history)|spaces\/\d+\/(?:analytics|certificate|completion-dashboard)|live\/costream-invites\/mine|live\/\d+\/(?:analytics|creator-dashboard)|realtime\/\d+\/(?:state|signals))\/?$/,
+      /^\/api\/connect\/live-replays$/,
+      /^\/api\/connect\/spaces\/\d+\/replay\/?$/,
       /^\/api\/connect\/profiles\/\d+\/(?:public-knowledge-dna|trust-trail|skill-passport)\/?$/,
       /^\/api\/connect\/learning-circles\/\d+\/messages\/?$/,
       /^\/api\/connect\/knowledge\/preferences\/?$/, // Batch 0: owner-only preferences (handler already required a session)

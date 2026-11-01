@@ -8,6 +8,17 @@ const responseDiag=response=>{
   const safeCode=/^[A-Z0-9_]{1,64}$/.test(code)?code:'<none>';
   return `status=${response?.status??'<missing>'} code=${safeCode}`;
 };
+const hasExactJsonKeys=(response,keys)=>Boolean(response?.json&&typeof response.json==='object'
+  &&!Array.isArray(response.json)
+  &&Object.keys(response.json).sort().join('|')===[...keys].sort().join('|'));
+const isGenericSignIn=response=>response?.status===401&&response.json?.status==='error'
+  &&response.json?.message==='Please sign in to continue.'
+  &&hasExactJsonKeys(response,['status','message']);
+const isReplayDisabled=response=>response?.status===403&&response.json?.status==='error'
+  &&response.json?.code==='REPLAY_DISABLED_PENDING_CONSENT'
+  &&response.json?.message==='Recording and replay are unavailable until the consent safeguards are approved.'
+  &&hasExactJsonKeys(response,['status','code','message']);
+const hasNoReplayFixture=response=>!/(REVIEW-FIXTURE|historical-fixture|data:audio\/webm)/i.test(response?.text||'');
 
 (async()=>{
   const tag=Date.now().toString(36).slice(-6);
@@ -22,40 +33,49 @@ const responseDiag=response=>{
   ok((await q('SELECT replay_enabled FROM howdi_connect_communities WHERE id=$1',[spaceId]))[0]?.replay_enabled===false,'Space replay flag persisted false');
   await pool.query(`UPDATE howdi_connect_communities SET replay_enabled=TRUE WHERE id=$1`,[spaceId]);
   await pool.query(`INSERT INTO howdi_connect_space_replays(community_id,owner_user_id,media_data,duration_seconds,file_size_bytes) VALUES($1,$2,'data:audio/webm;base64,REVIEW-FIXTURE',1,24)`,[spaceId,A.id]);
+  const spaceReplaySnapshot=()=>q(`SELECT community_id,owner_user_id,media_type,md5(media_data) AS media_digest,
+      duration_seconds,file_size_bytes,status,created_at,updated_at,subscribers_only
+    FROM howdi_connect_space_replays WHERE community_id=$1 ORDER BY community_id`,[spaceId]);
+  const spaceRowsBeforeReads=await spaceReplaySnapshot();
+  r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${A.id}`);
+  ok(isGenericSignIn(r)&&hasNoReplayFixture(r),
+    `anonymous Space replay GET returns only generic 401 (${responseDiag(r)})`);
   for(const [label,options,claimedUserId] of [
-    ['anonymous',{},A.id],
     ['host',t(A),A.id],
     ['member',t(B),B.id],
     ['member forging host',t(B),A.id]
   ]){
     r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${claimedUserId}`,options);
-    ok(r.status>=400&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT',`Space replay denied to ${label}`);
+    ok(isReplayDisabled(r)&&hasNoReplayFixture(r),
+      `authenticated Space replay GET returns only disabled 403 to ${label} (${responseDiag(r)})`);
   }
   await pool.query(`INSERT INTO howdi_connect_profile_blocks(blocker_user_id,blocked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[A.id,C.id]);
   r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${A.id}`,t(C));
-  ok(r.status>=400,'blocked account cannot read replay even when claiming host identity');
+  ok(isReplayDisabled(r)&&hasNoReplayFixture(r),
+    `blocked authenticated account receives only disabled 403 (${responseDiag(r)})`);
 
   await pool.query(`UPDATE user_sessions SET expires_at=NOW()-INTERVAL '1 second' WHERE session_token=$1`,[B.token]);
   r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${A.id}`,t(B));
-  ok(r.status>=400,'expired member session cannot read replay');
+  ok(isGenericSignIn(r)&&hasNoReplayFixture(r),
+    `expired Space replay session receives only generic 401 (${responseDiag(r)})`);
   await pool.query(`UPDATE user_sessions SET expires_at=NOW()+INTERVAL '1 day',is_active=TRUE,revoked_at=NULL WHERE session_token=$1`,[B.token]);
   await pool.query(`UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='Q003 replay test' WHERE session_token=$1`,[B.token]);
   r=await api('GET',`/api/connect/spaces/${spaceId}/replay?userId=${A.id}`,t(B));
-  ok(r.status>=400,'revoked member session cannot read replay');
+  ok(isGenericSignIn(r)&&hasNoReplayFixture(r),
+    `revoked Space replay session receives only generic 401 (${responseDiag(r)})`);
   await pool.query(`UPDATE user_sessions SET is_active=TRUE,revoked_at=NULL,revoked_reason=NULL,expires_at=NOW()+INTERVAL '1 day' WHERE session_token=$1`,[B.token]);
+  ok(JSON.stringify(await spaceReplaySnapshot())===JSON.stringify(spaceRowsBeforeReads),
+    'Space replay GET denials leave historical replay records and media unchanged');
 
   const replayBefore=(await q('SELECT media_data FROM howdi_connect_space_replays WHERE community_id=$1',[spaceId]))[0]?.media_data;
   r=await api('POST',`/api/connect/spaces/${spaceId}/replay`,{...t(A),body:{userId:A.id,mediaType:'audio/webm',mediaData:'data:audio/webm;base64,NEW-UNCONSENTED',durationSeconds:1,fileSizeBytes:1}});
   ok(r.status===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','Space replay upload fails closed');
   ok((await q('SELECT media_data FROM howdi_connect_space_replays WHERE community_id=$1',[spaceId]))[0]?.media_data===replayBefore,'Space upload denial preserves historical media without replacing it');
-  const replaySnapshot=()=>q(`SELECT community_id,owner_user_id,media_type,md5(media_data) AS media_digest,
-      duration_seconds,file_size_bytes,status,created_at,updated_at,subscribers_only
-    FROM howdi_connect_space_replays WHERE community_id=$1 ORDER BY community_id`,[spaceId]);
-  const anonymousRowsBefore=await replaySnapshot();
+  const anonymousRowsBefore=await spaceReplaySnapshot();
   const unauthorizedUpload=await api('POST',`/api/connect/spaces/${spaceId}/replay`,{body:{userId:A.id,mediaData:'data:audio/webm;base64,ANON'}});
   ok(unauthorizedUpload.status===401&&unauthorizedUpload.json?.message==='Please sign in to continue.',
     `anonymous forged-host upload denied by authentication guard (${responseDiag(unauthorizedUpload)})`);
-  const anonymousRowsAfter=await replaySnapshot();
+  const anonymousRowsAfter=await spaceReplaySnapshot();
   ok(JSON.stringify(anonymousRowsAfter)===JSON.stringify(anonymousRowsBefore),
     `anonymous forged-host upload creates, deletes, or changes no replay record or media (${responseDiag(unauthorizedUpload)})`);
   const memberUpload=await api('POST',`/api/connect/spaces/${spaceId}/replay`,{...t(B),body:{userId:A.id,mediaData:'data:audio/webm;base64,FORGED-HOST'}});
@@ -73,10 +93,30 @@ const responseDiag=response=>{
   ok((await q('SELECT live_replay_enabled FROM howdi_connect_communities WHERE id=$1',[liveId]))[0]?.live_replay_enabled===false,'Live replay flag persisted false');
   await pool.query(`UPDATE howdi_connect_communities SET live_replay_enabled=TRUE,session_status='LIVE',started_at=NOW() WHERE id=$1`,[liveId]);
   await pool.query(`INSERT INTO howdi_connect_live_replays(community_id,replay_status,replay_url) VALUES($1,'READY','historical-fixture')`,[liveId]);
-  for(const [label,options,claimedUserId] of [['anonymous',{},A.id],['host',t(A),A.id],['other account',t(B),A.id]]){
-    r=await api('GET','/api/connect/live-replays?userId='+claimedUserId,options);
-    ok(r.status===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT',`Live replay list fails closed for ${label}`);
+  const liveReplaySnapshot=()=>q(`SELECT community_id,replay_status,duration_seconds,source_type,
+      md5(replay_url) AS replay_url_digest,created_at,updated_at
+    FROM howdi_connect_live_replays WHERE community_id=$1 ORDER BY community_id`,[liveId]);
+  const liveRowsBeforeReads=await liveReplaySnapshot();
+  r=await api('GET',`/api/connect/live-replays?userId=${A.id}`);
+  ok(isGenericSignIn(r)&&hasNoReplayFixture(r),
+    `anonymous Live replay-list GET returns only generic 401 (${responseDiag(r)})`);
+  for(const [label,options,claimedUserId] of [['host',t(A),A.id],['other account',t(B),A.id]]){
+    r=await api('GET',`/api/connect/live-replays?userId=${claimedUserId}`,options);
+    ok(isReplayDisabled(r)&&hasNoReplayFixture(r),
+      `authenticated Live replay-list GET returns only disabled 403 to ${label} (${responseDiag(r)})`);
   }
+  await pool.query(`UPDATE user_sessions SET expires_at=NOW()-INTERVAL '1 second' WHERE session_token=$1`,[B.token]);
+  r=await api('GET',`/api/connect/live-replays?userId=${A.id}`,t(B));
+  ok(isGenericSignIn(r)&&hasNoReplayFixture(r),
+    `expired Live replay-list session receives only generic 401 (${responseDiag(r)})`);
+  await pool.query(`UPDATE user_sessions SET expires_at=NOW()+INTERVAL '1 day',is_active=TRUE,revoked_at=NULL WHERE session_token=$1`,[B.token]);
+  await pool.query(`UPDATE user_sessions SET is_active=FALSE,revoked_at=NOW(),revoked_reason='Q003 replay test' WHERE session_token=$1`,[B.token]);
+  r=await api('GET',`/api/connect/live-replays?userId=${A.id}`,t(B));
+  ok(isGenericSignIn(r)&&hasNoReplayFixture(r),
+    `revoked Live replay-list session receives only generic 401 (${responseDiag(r)})`);
+  await pool.query(`UPDATE user_sessions SET is_active=TRUE,revoked_at=NULL,revoked_reason=NULL,expires_at=NOW()+INTERVAL '1 day' WHERE session_token=$1`,[B.token]);
+  ok(JSON.stringify(await liveReplaySnapshot())===JSON.stringify(liveRowsBeforeReads),
+    'Live replay-list denials leave historical replay records and URLs unchanged');
   r=await api('GET',`/api/connect/live/${liveId}/creator-dashboard`,t(A));
   ok(r.status===200&&r.json?.replay===null&&r.json?.room?.live_replay_enabled===false,'Live dashboard suppresses historical replay and flag');
   r=await api('POST',`/api/connect/realtime/${liveId}/end`,{...t(A),body:{userId:A.id}});

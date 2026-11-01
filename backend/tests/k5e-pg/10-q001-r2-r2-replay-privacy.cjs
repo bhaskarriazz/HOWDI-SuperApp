@@ -3,6 +3,11 @@ let pass=0,fail=0;
 function ok(condition,message){if(condition)pass++;else{fail++;console.error('FAIL',message);}}
 const q=async(sql,params)=>(await pool.query(sql,params)).rows;
 const t=user=>({token:user?.token});
+const responseDiag=response=>{
+  const code=String(response?.json?.code||'');
+  const safeCode=/^[A-Z0-9_]{1,64}$/.test(code)?code:'<none>';
+  return `status=${response?.status??'<missing>'} code=${safeCode}`;
+};
 
 (async()=>{
   const tag=Date.now().toString(36).slice(-6);
@@ -43,8 +48,16 @@ const t=user=>({token:user?.token});
   r=await api('POST',`/api/connect/spaces/${spaceId}/replay`,{...t(A),body:{userId:A.id,mediaType:'audio/webm',mediaData:'data:audio/webm;base64,NEW-UNCONSENTED',durationSeconds:1,fileSizeBytes:1}});
   ok(r.status===403&&r.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','Space replay upload fails closed');
   ok((await q('SELECT media_data FROM howdi_connect_space_replays WHERE community_id=$1',[spaceId]))[0]?.media_data===replayBefore,'Space upload denial preserves historical media without replacing it');
+  const replaySnapshot=()=>q(`SELECT community_id,owner_user_id,media_type,md5(media_data) AS media_digest,
+      duration_seconds,file_size_bytes,status,created_at,updated_at,subscribers_only
+    FROM howdi_connect_space_replays WHERE community_id=$1 ORDER BY community_id`,[spaceId]);
+  const anonymousRowsBefore=await replaySnapshot();
   const unauthorizedUpload=await api('POST',`/api/connect/spaces/${spaceId}/replay`,{body:{userId:A.id,mediaData:'data:audio/webm;base64,ANON'}});
-  ok(unauthorizedUpload.status===403&&unauthorizedUpload.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','anonymous upload with forged host identity denied');
+  ok(unauthorizedUpload.status===401&&unauthorizedUpload.json?.message==='Please sign in to continue.',
+    `anonymous forged-host upload denied by authentication guard (${responseDiag(unauthorizedUpload)})`);
+  const anonymousRowsAfter=await replaySnapshot();
+  ok(JSON.stringify(anonymousRowsAfter)===JSON.stringify(anonymousRowsBefore),
+    `anonymous forged-host upload creates, deletes, or changes no replay record or media (${responseDiag(unauthorizedUpload)})`);
   const memberUpload=await api('POST',`/api/connect/spaces/${spaceId}/replay`,{...t(B),body:{userId:A.id,mediaData:'data:audio/webm;base64,FORGED-HOST'}});
   ok(memberUpload.status===403&&memberUpload.json?.code==='REPLAY_DISABLED_PENDING_CONSENT','member upload with forged host identity denied');
   ok((await q('SELECT media_data FROM howdi_connect_space_replays WHERE community_id=$1',[spaceId]))[0]?.media_data===replayBefore,'unauthorized uploads do not mutate historical media');

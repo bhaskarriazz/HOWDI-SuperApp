@@ -98,7 +98,7 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
 
   const MIME_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' };
   const EXT_MIME = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
-  function saveMedia(dataUrl, { images = true, videos = true, maxImage = 5 * 1024 * 1024, maxVideo = 20 * 1024 * 1024 } = {}) {
+  function validateMedia(dataUrl, { images = true, videos = true, maxImage = 5 * 1024 * 1024, maxVideo = 20 * 1024 * 1024 } = {}) {
     const m = String(dataUrl || '').match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i);
     if (!m) throw Object.assign(new Error('Choose a photo or video.'), { code: 'MEDIA_INVALID' });
     const mime = m[1].toLowerCase();
@@ -113,17 +113,35 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
       : raw.subarray(4, 8).toString() === 'ftyp' ? 'video/mp4' : head.startsWith('1a45dfa3') ? 'video/webm' : '';
     const family = (x) => (x === 'video/quicktime' ? 'video/mp4' : x);
     if (!sniff || family(sniff) !== family(mime)) throw Object.assign(new Error('The file content does not match its type.'), { code: 'MEDIA_MISMATCH' });
+    return { raw, mime, ext };
+  }
+  function saveMedia(dataUrl, opts) {
+    const { raw, mime, ext } = validateMedia(dataUrl, opts);
     const name = crypto.randomBytes(16).toString('hex') + ext;
     fs.mkdirSync(MEDIA_DIR, { recursive: true });
     fs.writeFileSync(path.join(MEDIA_DIR, name), raw);
     return { url: `/api/v8/media/${name}`, mime, size: raw.length, type: mime.startsWith('video/') ? 'video' : 'image', sha256: crypto.createHash('sha256').update(raw).digest('hex') };
   }
-  // View-once media lives outside the served media folder: it is only ever read back through an authorised API call.
+  // View-once media and identity documents (worker ID photo, live selfie) live outside the served media folder: they are only
+  // ever read back through an authorised API call.
+  // Q-010-R2 N2 (deviation from the verbatim connect-v8 copy): the file was first written into MEDIA_DIR (the folder the
+  // Connect lineage serves at /api/v8/media/*) and then renamed, so an identity document transited — and on a failed rename
+  // stayed in — the public folder. It is now written only inside PRIVATE_DIR: a temporary name created exclusively with
+  // owner-only permissions, then an atomic rename within the same folder. Nothing private ever touches MEDIA_DIR.
   const PRIVATE_DIR = path.join(mediaDir, 'v8-private');
   function savePrivate(dataUrl, opts) {
-    const r = saveMedia(dataUrl, opts); const name = r.url.split('/').pop();
-    fs.mkdirSync(PRIVATE_DIR, { recursive: true }); fs.renameSync(path.join(MEDIA_DIR, name), path.join(PRIVATE_DIR, name));
-    return { file: name, mime: r.mime, size: r.size, type: r.type };
+    const { raw, mime, ext } = validateMedia(dataUrl, opts);
+    const name = crypto.randomBytes(16).toString('hex') + ext;
+    fs.mkdirSync(PRIVATE_DIR, { recursive: true, mode: 0o700 });
+    const tmp = path.join(PRIVATE_DIR, `.${name}.${process.pid}.tmp`);
+    try {
+      fs.writeFileSync(tmp, raw, { flag: 'wx', mode: 0o600 });
+      fs.renameSync(tmp, path.join(PRIVATE_DIR, name));
+    } catch (e) {
+      try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to clean */ }
+      throw Object.assign(new Error('We could not save that file. Please try again.'), { code: 'MEDIA_SAVE_FAILED', cause: e });
+    }
+    return { file: name, mime, size: raw.length, type: mime.startsWith('video/') ? 'video' : 'image' };
   }
   function readPrivate(name) {
     if (!/^[0-9a-f]{32}\.(jpg|png|webp|mp4|webm|mov)$/.test(String(name || ''))) return null;

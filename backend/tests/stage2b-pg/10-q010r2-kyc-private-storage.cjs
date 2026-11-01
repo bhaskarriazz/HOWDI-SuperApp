@@ -78,6 +78,7 @@ const listing=(d)=>{try{return fs.readdirSync(d).sort();}catch{return [];}};
     t('B: anonymous cannot read the document (401/403)',[401,403].includes(anon.status),anon.status);
     t('B: an ordinary customer cannot read the document (401/403)',[401,403].includes((await raw('GET',docPath,{token:customer.token})).status));
     t('B: the applicant cannot read it through the admin route (401/403)',[401,403].includes((await raw('GET',docPath,{token:applicant.token})).status));
+    t('B: refused reads leave no document-view audit entry',(await pool.query(`SELECT COUNT(*)::int n FROM howdi_admin_security_audit WHERE action='V8_WORKER_APP_DOCUMENT_VIEW' AND metadata->>'application'=$1`,[wap])).rows[0].n===0);
     t('B: a customer bearer token sent as an admin token is refused',[401,403].includes((await raw('GET',docPath,{admin:customer.token})).status));
     t(`B: the stored file is not public at /api/v8/media/${'<file>'}`,(await raw('GET',`/api/v8/media/${file}`)).status!==200);
     // positive control: an authenticated admin still reads it (only when shared admin sign-in is configured for the test)
@@ -86,6 +87,9 @@ const listing=(d)=>{try{return fs.readdirSync(d).sort();}catch{return [];}};
     if(adminTok){
       const r=await raw('GET',docPath,{admin:adminTok});
       t('B: an authenticated admin can still read the document (onboarding review intact)',r.status===200&&r.buf.subarray(0,8).equals(PNG.subarray(0,8)),r.status);
+      const aud=(await pool.query(`SELECT username,action,metadata FROM howdi_admin_security_audit WHERE action='V8_WORKER_APP_DOCUMENT_VIEW' AND metadata->>'application'=$1`,[wap])).rows;
+      t('B: the admin document read is audited (who, which application, which document)',aud.length===1&&String(aud[0].username).startsWith(`admin:${process.env.ADMIN_USERNAME}#`)&&aud[0].metadata.document==='id',aud);
+      t('B: the audit entry holds no file name, path or document bytes',!/[0-9a-f]{32}\.(png|jpg|webp)|v8-private|base64/.test(JSON.stringify(aud)),aud);
     }else{skipped++;console.log('SKIP B admin positive control: shared admin sign-in not configured',al&&al.status);}
     // replacement cleanup
     const up2=await api('POST','/api/v8/works/application/document',{token:applicant.token,body:{kind:'id',imageData:pngUrl('second')}});

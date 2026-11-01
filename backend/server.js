@@ -13915,7 +13915,14 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     }}
 
     const WORKER_UPLOAD_DIR = path.join(__dirname, "private_uploads", "worker_applications");
-    if(!fs.existsSync(WORKER_UPLOAD_DIR)) fs.mkdirSync(WORKER_UPLOAD_DIR,{recursive:true});
+    if(!fs.existsSync(WORKER_UPLOAD_DIR)) fs.mkdirSync(WORKER_UPLOAD_DIR,{recursive:true,mode:0o700});
+    // Q-010-R2 N2: identity documents (worker ID, selfie, certificates; vendor KYC) are owner-only on disk: folder 0700,
+    // files 0600. Files stored before this change are tightened once at start. Nothing here changes how they are served.
+    function tightenPrivateUploadDir(dir){
+      try{fs.chmodSync(dir,0o700);}catch{}
+      try{for(const f of fs.readdirSync(dir)){const full=path.join(dir,f);try{if(fs.statSync(full).isFile())fs.chmodSync(full,0o600);}catch{}}}catch{}
+    }
+    tightenPrivateUploadDir(WORKER_UPLOAD_DIR);
     const TEACHER_DEMO_UPLOAD_DIR = path.join(__dirname, "private_uploads", "teacher_demo_videos");
     if(!fs.existsSync(TEACHER_DEMO_UPLOAD_DIR)) fs.mkdirSync(TEACHER_DEMO_UPLOAD_DIR,{recursive:true});
     const LEARNING_EVIDENCE_UPLOAD_DIR = path.join(__dirname, "private_uploads", "learning_evidence");
@@ -13955,7 +13962,8 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return fileName;
     }
     const VENDOR_KYC_UPLOAD_DIR=path.join(DATA_DIR,"vendor_kyc_private");
-    if(!fs.existsSync(VENDOR_KYC_UPLOAD_DIR)) fs.mkdirSync(VENDOR_KYC_UPLOAD_DIR,{recursive:true});
+    if(!fs.existsSync(VENDOR_KYC_UPLOAD_DIR)) fs.mkdirSync(VENDOR_KYC_UPLOAD_DIR,{recursive:true,mode:0o700});
+    tightenPrivateUploadDir(VENDOR_KYC_UPLOAD_DIR);
     function saveVendorKycFile(vendorCode,file){
       if(!file||!file.dataUrl)return "";
       const match=String(file.dataUrl).match(/^data:([^;]+);base64,(.+)$/);
@@ -13966,7 +13974,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       if(!allowed.includes(mime))throw new Error("KYC document must be JPG, PNG, WEBP or PDF");
       const ext=mime==="application/pdf"?".pdf":mime==="image/png"?".png":mime==="image/webp"?".webp":".jpg";
       const fileName=`${String(vendorCode||"vendor").replace(/[^a-zA-Z0-9_-]/g,"_")}_kyc_${Date.now()}${ext}`;
-      fs.writeFileSync(path.join(VENDOR_KYC_UPLOAD_DIR,fileName),raw);
+      fs.writeFileSync(path.join(VENDOR_KYC_UPLOAD_DIR,fileName),raw,{mode:0o600});
       return fileName;
     }
     function vendorKycPayload(row){
@@ -14048,7 +14056,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       if(!allowed.includes(mime)) throw new Error(`${fieldName} must be JPG, PNG, WEBP or PDF`);
       const ext=mime==="application/pdf"?".pdf":mime==="image/png"?".png":mime==="image/webp"?".webp":".jpg";
       const fileName=`${applicationCode}_${fieldName}_${Date.now()}${ext}`;
-      fs.writeFileSync(path.join(WORKER_UPLOAD_DIR,safeUploadName(fileName)),raw);
+      fs.writeFileSync(path.join(WORKER_UPLOAD_DIR,safeUploadName(fileName)),raw,{mode:0o600});
       return fileName;
     }
     function workerApplicationRow(r){return{

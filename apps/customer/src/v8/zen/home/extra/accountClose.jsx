@@ -9,7 +9,7 @@ import { ZBtn, ZField, ZInput, ZLink, ZNote, ZSheet, ZI } from "../../ZenKit.jsx
 import { useLifecycle } from "../../../lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../../../lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, writeStatusView } from "../../../../components/onboardingWrite.js";
-import { releaseAccountCaches } from "../../../../howdiAccountCache.js";
+import { releaseAccountCaches, accountReleaseSettled } from "../../../../howdiAccountCache.js";
 
 const CODE_LEN = 4;
 const OBLIGATION_TEXT = {
@@ -57,7 +57,8 @@ export function AccountCloseSheet({ ctx, mode, onClose }) {
     if (res?.ok) setDone(res.json || {});
   };
   // After success the session no longer works: clear it on this device and start again at sign-in.
-  const finish = () => { try { releaseAccountCaches(); localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } window.location.assign("/"); };
+  // Q-010-R2 N3: let the departing account's IndexedDB cleanup finish (bounded) before the page reloads.
+  const finish = () => { try { releaseAccountCaches(); localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } accountReleaseSettled().finally(() => window.location.assign("/")); };
   const busy = codeLife.phase === "loading" || actLife.phase === "loading";
   const view = writeStatusView(sent ? actLife : codeLife);
   const until = done?.window_ends_at ? new Date(done.window_ends_at).toLocaleDateString() : "";

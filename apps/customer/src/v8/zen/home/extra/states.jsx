@@ -1,17 +1,20 @@
 // A4 states — Connect results as Zen screens: R01 Vibe upload (stopped → draft kept) · R02 Posted (approved Zen V2 amendments, built from the frames).
 // Reached from the Connect composer via ctx.openZen("home","R01",{pct, title}) / ctx.openZen("home","R02",{vibe}) — see the report's REQUESTED SHARED EDITS.
-// Real: the draft is the composer's own IndexedDB draft (howdi-vibe-drafts / drafts / draft:<handle>); Retry upload runs the same real calls
+// Real: the draft is the composer's own IndexedDB draft (howdi-vibe-drafts / drafts / draft:v2:<account>); Retry upload runs the same real calls
 // (POST /api/v1/vibes/media/upload → POST /api/v1/vibes → POST /:id/publish); Share uses POST /:id/share + the device share sheet.
 // No backend exists for: background "upload on Wi-Fi later", caption edit, undo post — each is shown inactive with the plain reason.
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZToggle, ZNote } from "../../ZenKit.jsx";
 import { ZrPage, ZrTop, ZrHelp, ZrGetHelp, ZrEmpty, ZrSignIn, ZrPrev, ZG, useOnline, ZrOffline, fmtClock } from "../../zr/zrKit.jsx";
 import { lsGet, lsSet } from "../homeShared.jsx";
+import { draftOwnerOf } from "../../../connect/prompts.js";
 
 // ---- the composer's draft store (same DB, store and key; every access guarded) ----
 const DB = "howdi-vibe-drafts", ST = "drafts";
 const idb = () => new Promise((res, rej) => { try { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
-const draftKey = (u) => `draft:${u?.public_username || u?.id || "me"}`;
+// Q-010-R2 N3: the same owner-scoped key as the composer (VibeCreateV2 draftKeyOf). It replaces draft:<handle|id|"me">, which
+// fell back to a key shared by everyone on the device and never matched what the composer writes. No account → no key → no read.
+const draftKey = (u) => { const o = draftOwnerOf(u); return o ? `draft:v2:${o}` : null; };
 async function draftGet(k) { try { const db = await idb(); return await new Promise((res) => { const q = db.transaction(ST).objectStore(ST).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
 async function draftDel(k) { try { const db = await idb(); await new Promise((res) => { const t = db.transaction(ST, "readwrite"); t.objectStore(ST).delete(k); t.oncomplete = res; t.onerror = res; }); } catch { /* nothing kept */ } }
 const WIFI_KEY = "howdi.zen.vibe.wifiLater";
@@ -28,7 +31,7 @@ export function R01({ go, replace, back, ctx, params, say }) {
   const [pct, setPct] = useState(() => { const p = params.pct ?? hashQ("R01").pct; return Number.isFinite(Number(p)) ? Math.max(0, Math.min(100, Number(p))) : 0; });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [wifi, setWifi] = useState(() => lsGet(WIFI_KEY, false));
   const live = useRef(true); useEffect(() => () => { live.current = false; }, []);
-  useEffect(() => { let on = true; draftGet(key).then((d) => on && setDraft(d)); return () => { on = false; }; }, [key]);
+  useEffect(() => { let on = true; if (!key) { setDraft(null); return () => { on = false; }; } const owner = draftOwnerOf(ctx.user); draftGet(key).then((d) => on && setDraft(d && d.owner === owner ? d : null)); return () => { on = false; }; }, [key]);
   const title = draft?.caption?.trim() || draft?.topic?.trim() || params.title || "Your Vibe";
   const retry = async () => {
     if (!ctx.user) { ctx.requireLogin?.(); return; } if (!draft?.media || busy) return;
@@ -45,7 +48,7 @@ export function R01({ go, replace, back, ctx, params, say }) {
       const vibeType = String(draft.media.type).startsWith("image/") ? "photo" : "video"; const tags = [draft.topic, draft.place].map((t) => String(t || "").trim()).filter(Boolean);
       const v = (await ctx.api("/api/v1/vibes", { method: "POST", body: { vibeType, caption: String(draft.caption || "").trim(), visibility: "public", tags, allowRemix: draft.remix !== false, allowDownload: Boolean(draft.download), media: [{ type: up.type || (vibeType === "photo" ? "image" : "video"), url: up.url, mimeType: up.mimeType, fileSizeBytes: up.fileSizeBytes }] } })).vibe;
       const pub = (await ctx.api(`/api/v1/vibes/${v.id}/publish`, { method: "POST" })).vibe;
-      await draftDel(key); if (live.current) replace("R02", { vibe: { ...v, ...pub }, media: draft.media });
+      if (key) await draftDel(key); if (live.current) replace("R02", { vibe: { ...v, ...pub }, media: draft.media });
     } catch (e) { if (e?.status === 401) ctx.requireLogin?.(); else if (live.current) setErr(e?.network || !e?.status ? "The network dropped again. Your draft is still here." : e.message || "Couldn't post this time."); }
     finally { if (live.current) setBusy(false); }
   };

@@ -9519,8 +9519,8 @@ return () => window.clearInterval(timer);
       const token = localStorage.getItem("howdiSessionToken") || "";
       if (!token) {
         if (cancelled) return;
+        releaseAccountCaches(); // Q-010-R2 N3: before howdiUser goes — it identifies the departing account's own browser data
         localStorage.removeItem("howdiUser");
-        releaseAccountCaches();
         resetAccountMemory();
         setCurrentUser(null);
         dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "missing_token" });
@@ -9552,9 +9552,9 @@ return () => window.clearInterval(timer);
         setCoursePurchaseNotice("");
       } catch (error) {
         if (cancelled || error?.message !== "SESSION_EXPIRED") return;
+        releaseAccountCaches(); // Q-010-R2 N3: before howdiUser goes — it identifies the departing account's own browser data
         localStorage.removeItem("howdiSessionToken");
         localStorage.removeItem("howdiUser");
-        releaseAccountCaches();
         resetAccountMemory();
         setCurrentUser(null);
         dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "expired" });
@@ -11293,9 +11293,9 @@ return () => window.clearInterval(timer);
           throw new Error(data.message || "Unable to sign out. Please try again.");
         }
       }
+      releaseAccountCaches(); // Q-010-R2 N3: before howdiUser goes — it identifies the departing account's own browser data
       localStorage.removeItem("howdiSessionToken");
       localStorage.removeItem("howdiUser");
-      releaseAccountCaches();
       try { sessionStorage.removeItem("howdi.work.bookdraft.v1"); } catch {} // WRK-DRAFT-001: a prepared booking (incl. private address) must not outlive the session
       setCurrentUser(null);
       dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "logout" });

@@ -5,7 +5,7 @@ const refundStatePolicy = require("./refund-state-policy.cjs"); // SHOP-SEC-02
 //   * individual password (scrypt) + MANDATORY TOTP MFA: a session exists only after the second factor is verified
 //   * activation / suspension / revocation; suspending or revoking kills the person's sessions at once
 //   * server-derived actor (staff code + session ref) and an append-only staff audit trail
-//   * shared-credential fallback can be switched off for good with HOWDI_ADMIN_REQUIRE_STAFF=1
+//   * shared credentials, when explicitly enabled outside production, are restricted to a small route allowlist by routeGate()
 // No credential, MFA secret or key is hardcoded: MFA secrets are AES-256-GCM encrypted with HOWDI_STAFF_SECRET_KEY (32 bytes, hex or base64).
 // Roles here are templates only. Batch 1 enforces just the interim rule "who may manage staff"; per-action permissions arrive in Batch 2.
 const crypto = require("node:crypto");
@@ -686,6 +686,13 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       sendJSON(res, status, { status: "error", code, message: code === "MONEY_DISABLED" ? "Money-affecting admin operations are disabled." : code === "UNCLASSIFIED_ROUTE" ? "This admin route has no authorization policy and is blocked." : "You do not have permission for this action." });
       return false;
     };
+    // Shared credentials are compatibility-only and have an exact founder-approved
+    // allowlist. Apply this before the broad "self" classification so staff and
+    // authz namespaces cannot accidentally become shared-session bypasses.
+    if (session && session.auth_method !== "staff") {
+      if (policy.sharedSessionAllowed(method, pathname)) return true;
+      return deny(403, "SHARED_IDENTITY_NOT_AUTHORISED");
+    }
     if (c.kind === "self") return true;
     if (c.kind === "unclassified") return deny(403, "UNCLASSIFIED_ROUTE");
     if (c.kind === "money" && !c.read) return deny(403, "MONEY_DISABLED");
@@ -703,9 +710,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const orgs = [];
     for (const v of found) { const n = Number(v); if (typeof v === "object" || !Number.isSafeInteger(n) || n <= 0) return deny(400, "BAD_SCOPE"); if (!orgs.includes(n)) orgs.push(n); }
     if (c.kind === "money" && session && session.auth_method !== "staff") return deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action });
-    // Shared (legacy) sessions keep working on classified non-money routes until HOWDI_ADMIN_REQUIRE_STAFF=1 (the guard already rejects them then).
-    // Q001-04B-R1: a platformOnly family (the admin order family) is never reachable by the legacy shared session, read or write; no compatibility exception.
-    if (session && session.auth_method !== "staff") return (c.staffOnly || c.platformOnly) ? deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { action }) : true;
+    // Shared sessions were handled by the exact compatibility allowlist above.
     // Every distinct organisation named anywhere must be authorised (a request cannot smuggle a second tenant in the body).
     // Q001-04B Step A: a platformOnly family is authorised at PLATFORM scope only. Caller-supplied organisation ids (query or body) are ignored for
     // authorisation, so an organisation-scoped grant can never pass by naming its own organisation; only a platform (organization_id NULL) grant does.

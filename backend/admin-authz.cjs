@@ -54,7 +54,6 @@ const TEMPLATES = {
   reviewer: { global: false, actions: ["audit.read", "staff.read", "users.read.masked", "orders.read", "support.case.read", "finance.read", "catalog.read", "works.read", "learn.read", "vibes.admin.read", "boost.read", "subscriptions.read", "safety.read"] },
 };
 const moneyEnabled = (env = process.env) => String(env.HOWDI_ADMIN_MONEY_ENABLED || "") === "1";
-const SHARED_BOOTSTRAP = new Set(["staff.read", "staff.invite"]);   // founder assignment always requires an individual Founder session
 const APPROVAL_TTL_H = 24;
 const hashPayload = (p) => crypto.createHash("sha256").update(JSON.stringify(p, Object.keys(p || {}).sort())).digest("hex");
 
@@ -96,9 +95,7 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
     if (org !== null && (!Number.isSafeInteger(org) || org <= 0)) return { allowed: false, reason: "BAD_SCOPE" };
     if (def.global_only && org !== null) return { allowed: false, reason: "GLOBAL_ONLY" };
     if (session.auth_method !== "staff") {
-      if (!(SHARED_BOOTSTRAP.has(action) && !enforced())) return { allowed: false, reason: "SHARED_IDENTITY_NOT_AUTHORISED" };
-      if (org !== null) { const v = await validateOrg(org); if (!v.ok) return { allowed: false, reason: v.reason }; }
-      return { allowed: true, reason: "SHARED_BOOTSTRAP" };
+      return { allowed: false, reason: "SHARED_IDENTITY_NOT_AUTHORISED" };
     }
     if (org !== null) { const v = await validateOrg(org); if (!v.ok) return { allowed: false, reason: v.reason }; }
     const r = await pool.query(`SELECT g.organization_id FROM howdi_staff_grants g JOIN howdi_staff s ON s.id=g.staff_id

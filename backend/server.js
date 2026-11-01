@@ -9896,6 +9896,10 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
     adminSupportAccessInst=require("./admin-support-access.cjs").createAdminSupportAccess({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
     adminModerationInst=require("./admin-moderation.cjs").createAdminModeration({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x)});
+    const {requireAdminRouteGate}=require("./admin-route-gate.cjs");
+    async function requireAdminRouteGateForRequest(req,res,pathname,session){
+      return requireAdminRouteGate({adminStaff:adminStaffInst,req,res,pathname,session,sendJSON});
+    }
     async function auditAdminSecurity(req,session,action,metadata={},client=null){
       const db=client||pool;
       const write=db.query(`
@@ -9921,7 +9925,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
         return null;
       }
       req.adminSession=session;
-      if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,String(req.url||"").split("?")[0],session))) return null;
+      if(!(await requireAdminRouteGateForRequest(req,res,String(req.url||"").split("?")[0],session))) return null;
       return session;
     }
     function requiresAdminSessionForAppRouteR2(method,pathname){
@@ -21602,7 +21606,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return true;
         }
         req.adminSession=session;
-        if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,session))) return true;
+        if(!(await requireAdminRouteGateForRequest(req,res,pathname,session))) return true;
       }
 
       const denied=await shopV162GuardR2(req,pathname);
@@ -21953,7 +21957,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             req.adminSession=adminSession;
             // v8 admin handlers (roles/reviews/works/rides) read req.howdiAdminSession: give them the verified session with a server-derived actor label
             req.howdiAdminSession={...adminSession,username:admServerActor(adminSession),viaSharedToken:adminSession.auth_method!=='staff'};
-            if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
+            if(!(await requireAdminRouteGateForRequest(req,res,pathname,adminSession))) return;
           }
 
           // Teaching access gate: teaching routes require an APPROVED profile and active TEACHER role; personal Connect reads remain separate.
@@ -24234,7 +24238,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(pathname.startsWith('/api/v1/vibes/admin/')){
               const admin=await vibeAdminV140K(req);
               if(!admin)return sendJSON(res,401,{status:'error',message:'Valid HOWDI admin session required.'});
-              if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,admin)))return;
+              if(!(await requireAdminRouteGateForRequest(req,res,pathname,admin)))return;
 
               if(req.method==='GET' && pathname==='/api/v1/vibes/admin/dashboard'){
                 const [summary,topFlags,recentActions,feedControl]=await Promise.all([

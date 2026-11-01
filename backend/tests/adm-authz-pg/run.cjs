@@ -33,8 +33,15 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const F=await session(Fid);F.id_staff=Fid;
     // shared session is not an omnipotent admin
     r=await api('POST','/api/admin/staff/1/suspend',{tok:sh});t('shared session cannot suspend staff (default deny)',r.status===403,r.status);
-    r=await api('GET','/api/admin/staff',{tok:sh});t('shared session may still list staff while bootstrapping',r.status===200,r.status);
-    r=await api('POST','/api/admin/authz/check',{tok:sh,body:{action:'orders.read'}});t('shared session holds no business permission',r.json&&r.json.allowed===false&&r.json.reason==='SHARED_IDENTITY_NOT_AUTHORISED',r.text);
+    r=await api('GET','/api/admin/staff/me',{tok:sh});t('shared session keeps self identity read',r.status===200&&r.json.identity.type==='shared',[r.status,r.json&&r.json.identity]);
+    r=await api('GET','/api/admin/categories',{tok:sh});t('shared session keeps approved category read',r.status!==401&&r.status!==403,r.status);
+    r=await api('GET','/api/admin/staff',{tok:sh});t('shared session cannot read staff directory',r.status===403,r.status);
+    r=await api('GET','/api/admin/subcategories',{tok:sh});t('shared session cannot read unapproved subcategory route',r.status===403,r.status);
+    const sharedStaffCountBefore=Number((await pool.query('SELECT count(*)::int AS n FROM howdi_staff')).rows[0].n);
+    r=await api('POST','/api/admin/staff',{tok:sh,body:{email:'shared-invite@example.test',display_name:'Shared Invite',role:'support',grants:[]}});t('shared session cannot invite staff',r.status===403,r.status);
+    const sharedStaffCountAfter=Number((await pool.query('SELECT count(*)::int AS n FROM howdi_staff')).rows[0].n);
+    t('shared invite denial leaves staff identities unchanged',sharedStaffCountAfter===sharedStaffCountBefore,[sharedStaffCountBefore,sharedStaffCountAfter]);
+    r=await api('POST','/api/admin/authz/check',{tok:sh,body:{action:'orders.read'}});t('shared session cannot exercise authorization endpoint',r.status===403,r.status);
     const invite=async(by,role,org,email)=>{const r=await api('POST','/api/admin/staff',{tok:by.tok,body:{email,display_name:role+org,role,organization_id:org,grants:(TEMPLATES[role].actions||[]).filter((a)=>!CATALOG[a].money&&!(org!=null&&CATALOG[a].global_only)).slice(0,40).map((action)=>({action,organization_id:TEMPLATES[role].global?null:org}))}});if(r.status!==201)return {r};const id=Number(r.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[id]);const s=await session(id);return {id,tok:s.tok,sid:s.id,r};};
     const SA=await invite(F,'super_admin',undefined,'sa@example.test');
     const OPS7=await invite(F,'operations',7,'o7@example.test'),SUP7=await invite(F,'support',7,'s7@example.test'),SUP8=await invite(F,'support',8,'s8@example.test'),FIN7=await invite(F,'finance',7,'f7@example.test'),REV7=await invite(F,'reviewer',7,'r7@example.test'),OPS8=await invite(F,'operations',8,'o8@example.test');
@@ -130,7 +137,10 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     // --- audit
     const au=(await pool.query(`SELECT action,metadata,actor_label FROM howdi_staff_audit`)).rows;
     t('denials are audited with reasons and individual actors',au.some((x)=>x.action==='AUTHZ_DENIED'&&x.metadata.reason)&&au.some((x)=>x.action==='APPROVAL_DECISION_DENIED'&&x.metadata.reason==='SELF_APPROVAL_FORBIDDEN')&&au.some((x)=>x.action==='APPROVAL_APPROVED')&&au.some((x)=>x.action==='GRANT_ADDED')&&au.some((x)=>x.action==='GRANT_REVOKED'),[...new Set(au.map((x)=>x.action))]);
-    t('audit actors are individual staff identities (staff:STF-…); the shared session appears only for bootstrap invites and its own denials',au.every((x)=>/^staff:STF-/.test(x.actor_label)||(x.actor_label.startsWith('shared:')&&['STAFF_INVITED','AUTHZ_DENIED','APPROVAL_DECISION_DENIED'].includes(x.action))),au.filter((x)=>!/^staff:STF-/.test(x.actor_label)).map((x)=>x.action+':'+x.actor_label));
+    t('shared-session audit rows contain only denials or its own logout; staff mutations retain individual actors',au.every((x)=>/^staff:STF-/.test(x.actor_label)||(x.actor_label.startsWith('shared:')&&['ROUTE_POLICY_DENIED','STAFF_LOGOUT'].includes(x.action))),au.filter((x)=>!/^staff:STF-/.test(x.actor_label)).map((x)=>x.action+':'+x.actor_label));
+    const sharedLogoutToken=(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.token;
+    r=await api('POST','/api/admin/staff/logout',{tok:sharedLogoutToken});t('shared session may logout its own verified session',r.status===200,r.status);
+    r=await api('GET','/api/admin/staff/me',{tok:sharedLogoutToken});t('shared logout revokes that same session',r.status===401,r.status);
     t('no unhandled errors in the server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
   }catch(e){fail++;console.log('EXC',e);}
   srv.kill();await sleep(800);await pool.end();await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`);await orgPool0.end();await admin.query(`DROP DATABASE IF EXISTS "${orgDb}" WITH (FORCE)`);await admin.end();

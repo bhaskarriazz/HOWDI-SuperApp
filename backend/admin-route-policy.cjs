@@ -83,4 +83,13 @@ function classify(method, pathname) {
   }
   return { kind: "unclassified" };
 }
-module.exports = { classify, RULES };
+// Founder-approved compatibility surface for the legacy shared Admin identity.
+// Keep this exact: new routes, methods, HEAD, trailing-slash variants and staff
+// directory endpoints require an individual staff session.
+function sharedSessionAllowed(method, pathname) {
+  const m = String(method || "").toUpperCase();
+  const p = String(pathname || "").split("?", 1)[0];
+  return (m === "GET" && (p === "/api/admin/staff/me" || p === "/api/admin/categories")) ||
+    (m === "POST" && p === "/api/admin/staff/logout");
+}
+module.exports = { classify, sharedSessionAllowed, RULES };

@@ -52677,29 +52677,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST" && /^\/api\/security\/sessions\/\d+\/end\/?$/.test(pathname)){
-              const sessionId=Number(pathname.match(/^\/api\/security\/sessions\/(\d+)\/end\/?$/)?.[1]);
-              // STAGE 2B SECURITY FIX: session-derived actor, body.user_id is no longer trusted
-              // (it was also used as the ownership check itself — a spoofed id could end someone else's session)
+              // Q-010-R2 N1: this used to "end" a row in the legacy user_device_sessions register and answer success, while the
+              // device's sign-in token (user_sessions, checked by getSessionUserFromRequest) stayed valid — a false sign-out.
+              // The canonical contract is GET /api/auth/sessions/me + POST /api/auth/sessions/revoke { ref }. Refuse honestly
+              // (after authentication, so anonymous callers still get 401) instead of reporting a sign-out that did not happen.
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
-              if(!Number.isInteger(sessionId)||sessionId<=0) return sendJSON(res,400,{status:"error",message:"Valid session is required"});
-
-              const ended=await pool.query(`
-                UPDATE user_device_sessions
-                SET is_active=FALSE,is_current=FALSE,ended_at=NOW(),last_active_at=NOW()
-                WHERE id=$1 AND user_id=$2 AND is_active=TRUE
-                RETURNING *
-              `,[sessionId,userId]);
-
-              if(!ended.rows[0]) return sendJSON(res,404,{status:"error",message:"Active device session not found"});
-
-              await pool.query(`
-                INSERT INTO user_account_activity(user_id,activity_type,title,description,device_name,ip_address)
-                VALUES($1,'SESSION','Device session ended','A device session was ended from your HOWDI security center.',$2,$3)
-              `,[userId,ended.rows[0].device_name,ended.rows[0].ip_address]);
-
-              // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
-              return sendJSON(res,200,{status:"success",message:"Device session ended",session:k5eOmitUserId(ended.rows[0])});
+              return sendJSON(res,410,{status:"error",code:"USE_AUTH_SESSIONS_REVOKE",message:"This device list has moved. Refresh Security to see your signed-in devices."});
             }
 
             // =====================================================

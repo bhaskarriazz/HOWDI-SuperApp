@@ -12128,14 +12128,19 @@ const saveProfileDetails = async (event) => {
     try {
       const [activityResponse, sessionsResponse] = await Promise.all([
         fetch(`${SHOP_API_BASE}/api/security/activity/me?limit=100`, { cache: "no-store", headers: customerSessionHeaders() }),
-        fetch(`${SHOP_API_BASE}/api/security/sessions/me`, { cache: "no-store", headers: customerSessionHeaders() }),
+        // Q-010-R2 N1: the device list comes from the canonical sign-in sessions (user_sessions, the table every request is
+        // authenticated against), not the legacy user_device_sessions register, so "End session" really signs a device out.
+        fetch(`${SHOP_API_BASE}/api/auth/sessions/me`, { cache: "no-store", headers: customerSessionHeaders() }),
       ]);
       const activityData = await activityResponse.json().catch(() => ({}));
       const sessionsData = await sessionsResponse.json().catch(() => ({}));
       if (!activityResponse.ok || activityData.status !== "success") throw new Error(activityData.message || "Unable to load account activity.");
       if (!sessionsResponse.ok || sessionsData.status !== "success") throw new Error(sessionsData.message || "Unable to load device sessions.");
       setSecurityActivity(Array.isArray(activityData.activity) ? activityData.activity : []);
-      setDeviceSessions(Array.isArray(sessionsData.sessions) ? sessionsData.sessions : []);
+      setDeviceSessions((Array.isArray(sessionsData.sessions) ? sessionsData.sessions : []).map((s) => ({
+        id: s.ref, device_name: s.device_name || "Unknown device", browser: s.browser_name || "",
+        is_active: true, is_current: !!s.current, last_active_at: s.last_seen_at || s.created_at || null,
+      })));
     } catch (error) {
       setSecurityNotice(error.message || "Unable to load security center.");
     } finally {
@@ -12145,14 +12150,15 @@ const saveProfileDetails = async (event) => {
 
   useEffect(() => { loadSecurityCenter(); }, [currentUser]);
 
-  const endDeviceSession = async (sessionId) => {
+  const endDeviceSession = async (sessionRef) => {
     // STAGE 2B SECURITY FIX: see loadWalletData above — gate on the signed-in object, not .id.
     if (!currentUser) return;
     try {
-      const response = await fetch(`${SHOP_API_BASE}/api/security/sessions/${sessionId}/end`, {
+      // Q-010-R2 N1: revoke the canonical sign-in session by its opaque reference (same contract as G20).
+      const response = await fetch(`${SHOP_API_BASE}/api/auth/sessions/revoke`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...customerSessionHeaders() },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ ref: String(sessionRef || "") }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to end device session.");

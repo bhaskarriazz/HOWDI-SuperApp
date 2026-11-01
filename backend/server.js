@@ -120,6 +120,7 @@
     let activeDaysInst = null;
     let todayPrefsInst = null;
     let connectPromptsInst = null; // CB-01 A — Join the Vibe prompts
+    let storyReshareInst = null; // Q-005 Story Reshare
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
@@ -21659,6 +21660,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
     customerSafetyInst = require("./customer-safety.cjs").createCustomerSafety({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     connectPromptsInst = require("./connect-prompts.cjs").createConnectPrompts({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, clean: (v) => clean(v), storyVisibleSql: connectStoryVisibleSql, blockedBetweenSql: K5E_BLOCKED_BETWEEN_SQL, privateOkSql: k5ePrivateProfileOkSql }); // CB-01 A
+    storyReshareInst = require("./connect-story-reshare.cjs").createStoryReshareService({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, storyVisibleSql: connectStoryVisibleSql, blockedBetweenSql: K5E_BLOCKED_BETWEEN_SQL });
     todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
@@ -51222,6 +51224,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               await pool.query(`INSERT INTO howdi_connect_story_shares(story_id,user_id,share_key) SELECT $1::bigint,$2::bigint,$3::text WHERE NOT EXISTS(SELECT 1 FROM howdi_connect_story_shares WHERE story_id=$1::bigint AND user_id IS NOT DISTINCT FROM $2::bigint)`,[storyId,sessionUser?.id||null,shareKey]);
               const count=Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_connect_story_shares WHERE story_id=$1`,[storyId])).rows[0]?.n||0);
               return sendJSON(res,200,{status:"success",share_count:count});
+            }
+
+            if(req.method==="POST"&&/^\/api\/connect\/stories\/\d+\/reshare\/?$/.test(pathname)){
+              const storyId=Number(pathname.match(/stories\/(\d+)\/reshare/)?.[1]);
+              return storyReshareInst.handleReshare(req, res, storyId);
+            }
+
+            if(req.method==="POST"&&/^\/api\/connect\/stories\/\d+\/revoke-reshares\/?$/.test(pathname)){
+              const storyId=Number(pathname.match(/stories\/(\d+)\/revoke-reshares/)?.[1]);
+              return storyReshareInst.handleRevoke(req, res, storyId);
             }
 
 

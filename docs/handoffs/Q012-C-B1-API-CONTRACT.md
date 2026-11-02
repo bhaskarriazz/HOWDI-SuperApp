@@ -47,6 +47,8 @@ The newer generic device table routes `/api/security/sessions/*` are not the cus
 
 `GET /api/v8/money/catalogue` returns product families for Plus, Pro, Boost, Creator Tips and HPay Wallet. Every item has `price:null`; response has `purchase_enabled:false`. Prices, creator tip creation, wallet product availability and provider processing remain closed pending their separate policy/compliance gates. This route does not create intents or mutate any financial record.
 
+Existing customer membership endpoints remain the implementation path for the current Free membership lifecycle: `GET /api/memberships/plans`, `GET /api/memberships/user/me`, `POST /api/memberships/subscribe`, `POST /api/memberships/renewal`, and `POST /api/memberships/cancel`. Writes use bearer-session identity; paid-plan subscription remains `402 PAYMENT_REQUIRED` while the hold applies. Subscription replacement/cancel/renewal state and its `membership_activity` record now share a transaction serialized by session account. This is not a Plus/Pro pricing or provider settlement implementation, and it does not enable paid memberships.
+
 ## Runtime acceptance
 
 PostgreSQL 16/17, authenticated HTTP, account A/B isolation and tenant-RLS acceptance were not run for this handoff. Existing runner locations above identify the executable evidence paths; a safe authorized disposable PostgreSQL environment is still required.

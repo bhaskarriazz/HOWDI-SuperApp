@@ -53862,29 +53862,33 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const planCode=clean(body.plan_code ?? body.planCode ?? "").trim().toUpperCase();
               if(!planCode) return sendJSON(res,400,{status:"error",message:"Membership plan is required"});
 
-              const plan=await pool.query(`SELECT * FROM membership_plans WHERE plan_code=$1 AND is_active=TRUE LIMIT 1`,[planCode]);
-              if(!plan.rows.length) return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
-              // SR-03 F-2: paid plans are refused while payments are held (no row written, current membership untouched).
-              if(!sr03.isFreePrice(plan.rows[0].price)) return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
-              await pool.query(`UPDATE user_memberships SET status='CANCELLED',cancelled_at=NOW(),updated_at=NOW() WHERE user_id=$1 AND status='ACTIVE'`,[userId]);
+              const result=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
+                const plan=await client.query(`SELECT * FROM membership_plans WHERE plan_code=$1 AND is_active=TRUE LIMIT 1`,[planCode]);
+                if(!plan.rows.length) return {kind:"not_found"};
+                // SR-03 F-2: paid plans are refused while payments are held (no row written, current membership untouched).
+                if(!sr03.isFreePrice(plan.rows[0].price)) return {kind:"payment_required"};
+                await client.query(`UPDATE user_memberships SET status='CANCELLED',cancelled_at=NOW(),updated_at=NOW() WHERE user_id=$1 AND status='ACTIVE'`,[userId]);
 
-              const startedAt=new Date();
-              const expiresAt=new Date(startedAt);
-              if(plan.rows[0].billing_cycle==="YEARLY") expiresAt.setFullYear(expiresAt.getFullYear()+1);
-              else expiresAt.setMonth(expiresAt.getMonth()+1);
+                const startedAt=new Date();
+                const expiresAt=new Date(startedAt);
+                if(plan.rows[0].billing_cycle==="YEARLY") expiresAt.setFullYear(expiresAt.getFullYear()+1);
+                else expiresAt.setMonth(expiresAt.getMonth()+1);
 
-              const created=await pool.query(`
-                INSERT INTO user_memberships(user_id,plan_id,status,started_at,expires_at,auto_renew)
-                VALUES($1,$2,'ACTIVE',$3,$4,TRUE) RETURNING *
-              `,[userId,plan.rows[0].id,startedAt.toISOString(),expiresAt.toISOString()]);
+                const created=await client.query(`
+                  INSERT INTO user_memberships(user_id,plan_id,status,started_at,expires_at,auto_renew)
+                  VALUES($1,$2,'ACTIVE',$3,$4,TRUE) RETURNING *
+                `,[userId,plan.rows[0].id,startedAt.toISOString(),expiresAt.toISOString()]);
 
-              await pool.query(`
-                INSERT INTO membership_activity(user_membership_id,activity_type,description)
-                VALUES($1,'SUBSCRIBED',$2)
-              `,[created.rows[0].id,`Joined ${plan.rows[0].name}`]);
-
-              // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
-              return sendJSON(res,201,{status:"success",message:"Membership activated successfully",membership:k5eOmitUserId(created.rows[0])});
+                await client.query(`
+                  INSERT INTO membership_activity(user_membership_id,activity_type,description)
+                  VALUES($1,'SUBSCRIBED',$2)
+                `,[created.rows[0].id,`Joined ${plan.rows[0].name}`]);
+                return {kind:"created",membership:created.rows[0]};
+              });
+              if(result.kind==="not_found") return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
+              if(result.kind==="payment_required") return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
+              // STAGE 2B SECURITY FIX: strip user_id FK from response body
+              return sendJSON(res,201,{status:"success",message:"Membership activated successfully",membership:k5eOmitUserId(result.membership)});
             }
 
             if(req.method==="POST" && pathname==="/api/memberships/renewal"){
@@ -53894,16 +53898,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const body=await getBody(req);
               const autoRenew=body.auto_renew === true || body.autoRenew === true || body.auto_renew === "true";
 
-              const membership=await pool.query(`
-                SELECT id FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1
-              `,[userId]);
-              if(!membership.rows.length) return sendJSON(res,404,{status:"error",message:"No active membership found"});
-
-              await pool.query(`UPDATE user_memberships SET auto_renew=$2,updated_at=NOW() WHERE id=$1`,[membership.rows[0].id,autoRenew]);
-              await pool.query(`
-                INSERT INTO membership_activity(user_membership_id,activity_type,description)
-                VALUES($1,$2,$3)
-              `,[membership.rows[0].id,autoRenew?"AUTO_RENEW_ENABLED":"AUTO_RENEW_DISABLED",autoRenew?"Automatic renewal enabled":"Automatic renewal disabled"]);
+              const updated=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
+                const membership=await client.query(`SELECT id FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId]);
+                if(!membership.rows.length) return false;
+                await client.query(`UPDATE user_memberships SET auto_renew=$2,updated_at=NOW() WHERE id=$1`,[membership.rows[0].id,autoRenew]);
+                await client.query(`INSERT INTO membership_activity(user_membership_id,activity_type,description) VALUES($1,$2,$3)`,[membership.rows[0].id,autoRenew?"AUTO_RENEW_ENABLED":"AUTO_RENEW_DISABLED",autoRenew?"Automatic renewal enabled":"Automatic renewal disabled"]);
+                return true;
+              });
+              if(!updated) return sendJSON(res,404,{status:"error",message:"No active membership found"});
 
               return sendJSON(res,200,{status:"success",message:autoRenew?"Automatic renewal enabled":"Automatic renewal disabled"});
             }
@@ -53913,21 +53915,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
 
-              const membership=await pool.query(`
-                SELECT id FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1
-              `,[userId]);
-              if(!membership.rows.length) return sendJSON(res,404,{status:"error",message:"No active membership found"});
-
-              await pool.query(`
-                UPDATE user_memberships
-                SET status='CANCELLED',auto_renew=FALSE,cancelled_at=NOW(),updated_at=NOW()
-                WHERE id=$1
-              `,[membership.rows[0].id]);
-
-              await pool.query(`
-                INSERT INTO membership_activity(user_membership_id,activity_type,description)
-                VALUES($1,'CANCELLED','Membership cancelled by customer')
-              `,[membership.rows[0].id]);
+              const cancelled=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
+                const membership=await client.query(`SELECT id FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId]);
+                if(!membership.rows.length) return false;
+                await client.query(`UPDATE user_memberships SET status='CANCELLED',auto_renew=FALSE,cancelled_at=NOW(),updated_at=NOW() WHERE id=$1`,[membership.rows[0].id]);
+                await client.query(`INSERT INTO membership_activity(user_membership_id,activity_type,description) VALUES($1,'CANCELLED','Membership cancelled by customer')`,[membership.rows[0].id]);
+                return true;
+              });
+              if(!cancelled) return sendJSON(res,404,{status:"error",message:"No active membership found"});
 
               return sendJSON(res,200,{status:"success",message:"Membership cancelled successfully"});
             }

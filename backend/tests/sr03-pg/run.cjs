@@ -105,6 +105,24 @@ const code = (r) => r.json && r.json.code;
       t('F-2 no paid user_subscriptions row for the alias user', (await count('user_subscriptions s', `s.user_id=$1 AND s.status='ACTIVE' AND LOWER(COALESCE(to_jsonb(s)->>'plan_code','')) IN ('plus','pro')`, [U.m3.id])) === 0);
       const fr = await api('POST', '/api/memberships/subscribe', { tok: U.m1.token, body: { plan_code: freeCode } });
       t(`F-2 free ${freeCode} still activates on /api/memberships/subscribe`, fr.status === 201 && (await count('user_memberships', `user_id=$1 AND status='ACTIVE'`, [U.m1.id])) === 1, [fr.status, fr.text.slice(0, 120)]);
+      const freeParallel = await Promise.all(Array.from({ length: 8 }, () => api('POST', '/api/memberships/subscribe', { tok: U.m1.token, body: { plan_code: freeCode } })));
+      t('Q-011 free membership retries serialize to exactly one active membership', freeParallel.every((x) => x.status === 201) && (await count('user_memberships', `user_id=$1 AND status='ACTIVE'`, [U.m1.id])) === 1, freeParallel.map((x) => x.status));
+      const priorActive = (await pool.query(`SELECT id FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1`, [U.m1.id])).rows[0];
+      const priorTotal = await count('user_memberships', 'user_id=$1', [U.m1.id]);
+      const suffix = crypto.randomBytes(5).toString('hex');
+      const failFunction = `sr03_fail_membership_activity_${suffix}`;
+      const failTrigger = `sr03_fail_membership_activity_${suffix}`;
+      try {
+        await pool.query(`CREATE FUNCTION public.${failFunction}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected Q-011 activity failure'; END $$`);
+        await pool.query(`CREATE TRIGGER ${failTrigger} BEFORE INSERT ON membership_activity FOR EACH ROW EXECUTE FUNCTION public.${failFunction}()`);
+        const failedReplacement = await api('POST', '/api/memberships/subscribe', { tok: U.m1.token, body: { plan_code: freeCode } });
+        const currentActive = (await pool.query(`SELECT id FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1`, [U.m1.id])).rows[0];
+        t('Q-011 activity-write failure rolls membership replacement back atomically', failedReplacement.status >= 500 && currentActive && Number(currentActive.id) === Number(priorActive.id) && await count('user_memberships', 'user_id=$1', [U.m1.id]) === priorTotal,
+          { status: failedReplacement.status, activePreserved: Number(currentActive && currentActive.id) === Number(priorActive.id), totalPreserved: await count('user_memberships', 'user_id=$1', [U.m1.id]) === priorTotal });
+      } finally {
+        await pool.query(`DROP TRIGGER IF EXISTS ${failTrigger} ON membership_activity`).catch(() => {});
+        await pool.query(`DROP FUNCTION IF EXISTS public.${failFunction}()`).catch(() => {});
+      }
       const fr2 = await api('POST', '/api/membership/subscribe', { tok: U.m2.token, body: { plan_code: freeCode } });
       t(`F-2 free ${freeCode} still activates on /api/membership/subscribe`, fr2.status === 201 || fr2.status === 200, [fr2.status, fr2.text.slice(0, 120)]);
       const pf = await api('PUT', '/api/subscription/user/me', { tok: U.m3.token, body: { plan_code: 'free', billing_cycle: 'monthly' } });

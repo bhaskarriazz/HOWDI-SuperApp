@@ -111,6 +111,9 @@ async function handle(req, res, pathname, deps) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // Serialize every identity/persona mutation on the owning account row. The onboarding
+      // row may not exist yet, so locking it alone does not protect concurrent first writes.
+      await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
       await client.query(
         `INSERT INTO user_personas (user_id, persona, status) VALUES ($1, $2, $3)
          ON CONFLICT (user_id, persona) DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()`,

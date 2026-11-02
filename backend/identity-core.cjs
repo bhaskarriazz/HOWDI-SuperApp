@@ -107,6 +107,9 @@ async function addPersona(pool, userId, persona, actor) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // Share the same per-account serialization point as primary-persona selection.
+    // This prevents concurrent add/select operations from racing first-time onboarding rows.
+    await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
     const r = await client.query(`INSERT INTO user_personas (user_id, persona, status) VALUES ($1, $2, $3) ON CONFLICT (user_id, persona) DO NOTHING RETURNING id`, [userId, persona, rule.status]);
     if (persona === 'PROFESSIONAL') await client.query(`INSERT INTO howdi_connect_profiles (user_id, profile_type, professional_mode) VALUES ($1, 'PROFESSIONAL', TRUE)
       ON CONFLICT (user_id) DO UPDATE SET profile_type = 'PROFESSIONAL', professional_mode = TRUE, updated_at = NOW()`, [userId]);

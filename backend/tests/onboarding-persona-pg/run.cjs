@@ -84,6 +84,21 @@ const capsOf = async (token) => (await call('GET', '/api/onboarding/state', null
   const org = await call('PUT', '/api/onboarding/persona', { persona: 'ORGANISATION' }, token2);
   ok('T12 Organisation persona is a draft only (no membership, no role)', org.status === 200 && org.data.state.personas.find((p) => p.persona === 'ORGANISATION')?.status === 'DRAFT');
 
+  // Competing first-persona changes must serialize on the account row. The final
+  // primary persona and persona-managed capability must describe the same winner.
+  let raceViolations = 0;
+  for (let round = 0; round < 25; round += 1) {
+    const raceResponses = await Promise.all([
+      call('PUT', '/api/onboarding/persona', { persona: 'STUDENT', primary: true }, token2),
+      call('PUT', '/api/onboarding/persona', { persona: 'KISAN', primary: true }, token2),
+    ]);
+    if (raceResponses.some((r) => r.status !== 200)) raceViolations += 1;
+    const finalState = (await call('GET', '/api/onboarding/state', null, token2)).data.state;
+    const learner = finalState.capabilities.includes('LEARNER');
+    if (!['STUDENT', 'KISAN'].includes(finalState.primary_persona) || ((finalState.primary_persona === 'STUDENT') !== learner)) raceViolations += 1;
+  }
+  ok('T12d concurrent primary-persona changes preserve capability consistency (25 rounds)', raceViolations === 0, `violations ${raceViolations}`);
+
   // ---- Persona changes require an audit record in the same transaction ----
   const identityUser = (await pool.query(`SELECT id FROM users WHERE phone = $1`, [phone])).rows[0];
   const beforeAuditFailure = await pool.query(`SELECT primary_persona FROM user_onboarding WHERE user_id = $1`, [identityUser.id]);

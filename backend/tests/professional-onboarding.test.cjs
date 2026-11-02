@@ -27,6 +27,9 @@ test('Professional is an addable profile persona with no automatic role grant', 
   assert.equal(result.added, true);
   assert.equal(result.persona_status, 'PROFILE_CREATED');
   assert.equal(result.next, '/api/connect/profile/me');
+  assert.equal(calls[0].sql, 'BEGIN');
+  assert.match(calls[1].sql, /^SELECT id FROM users WHERE id = \$1 FOR UPDATE$/);
+  assert.deepEqual(calls[1].params, [42], 'identity mutations serialize on the authenticated account row');
   assert.equal(calls.some((c) => /INSERT INTO user_roles/.test(c.sql)), false, 'profile selection must not grant a platform role');
   assert.match(calls.find((c) => /INSERT INTO howdi_connect_profiles/.test(c.sql)).sql, /profile_type, professional_mode/);
   assert.equal(calls.find((c) => /INSERT INTO user_personas/.test(c.sql)).params[2], 'PROFILE_CREATED');

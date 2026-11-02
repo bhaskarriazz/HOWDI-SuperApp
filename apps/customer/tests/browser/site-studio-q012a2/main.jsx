@@ -6,6 +6,10 @@ import { useMemo, useRef, useState } from "react";
 import "../../../src/v8/zen/zen-kit.css";
 import { WEB003, WEB008 } from "../../../src/v8/zen/site-studio/SiteStudio.jsx";
 import { HUB_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioHub.jsx";
+import { THEME_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioTheme.jsx";
+import { DESKTOP_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioDesktop.jsx";
+import { EXT_SCREENS } from "../../../src/v8/zen/site-studio/SparkExtensions.jsx";
+const ALL_SCREENS = { ...HUB_SCREENS, ...THEME_SCREENS, ...DESKTOP_SCREENS, ...EXT_SCREENS };
 import { FREE_TEMPLATE_CATALOG } from "../../../src/v8/zen/site-studio/studio-model.mjs";
 
 const HEADINGS = { hero: "Welcome", text: "About us", gallery: "Gallery", productGrid: "Explore products", faq: "Frequently asked questions", contact: "Contact", footer: "More information" };
@@ -22,6 +26,7 @@ const starter = (template, title) => ({ schemaVersion: 1, templateId: template.t
 
 function serverApi(getUser) {
   return async (path, opts = {}) => {
+    window.__apiCalls = (window.__apiCalls || 0) + 1;
     const user = getUser();
     if (!user) throw fail(401, "AUTH_REQUIRED", "Sign in");
     const method = String(opts.method || "GET").toUpperCase();
@@ -83,6 +88,7 @@ function App() {
   const [nav, setNav] = useState({ id: "WEB003", params: {} });
   const ctx = { user, api, requireLogin: () => {} };
   const go = (id, params = {}) => setNav({ id, params });
+  window.__go = go;
   const back = () => setNav({ id: "WEB003", params: {} });
   const elsewhere = () => {
     const d = Object.values(db.drafts).find((x) => x.space === "S-A");
@@ -91,7 +97,7 @@ function App() {
   };
   return (
     <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: 8, position: "fixed", top: 0, left: 0, right: 0, zIndex: 10000, background: "#fff" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: 8, position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 10000, background: "#fff" }}>
         <button id="to-a" onClick={() => setUser({ id: 101 })}>Account A</button>
         <button id="to-b" onClick={() => setUser({ id: 202 })}>Account B</button>
         <button id="out" onClick={() => setUser(null)}>Sign out</button>
@@ -100,10 +106,10 @@ function App() {
         <button id="goto-web001" onClick={() => go("WEB001", {})}>My website</button>
         <button id="goto-web002" onClick={() => go("WEB002", {})}>Start a website</button>
       </div>
-      <div className="zk" data-testid="studio" style={{ paddingTop: 120 }}>
+      <div className="zk" data-testid="studio" style={{ paddingBottom: 140 }}>
         {nav.id === "WEB003" ? <WEB003 back={back} go={go} params={nav.params} ctx={ctx} />
           : nav.id === "WEB008" ? <WEB008 back={back} go={go} params={nav.params} ctx={ctx} />
-          : (() => { const H = HUB_SCREENS[nav.id]; return <H back={back} go={go} params={nav.params} ctx={ctx} />; })()}
+          : (() => { const H = ALL_SCREENS[nav.id]; return H ? <H back={back} go={go} params={nav.params} ctx={ctx} /> : null; })()}
       </div>
     </div>
   );

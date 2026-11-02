@@ -1,0 +1,28 @@
+id,area,item,class,evidence (HOWDI-SuperApp @ ca8e976 unless marked),gap / next
+M01,Profile,Own profile (G05),IMPLEMENTED,registry G05; apps/customer/src/v8/zen/home/HomeAccount.jsx,Screen tests present; visual comparison pending
+M02,Profile,My HOWDI entry (G06),IMPLEMENTED (unverified),registry G06,"Functional, not re-reviewed against proof"
+M03,Profile,Profile editing,IMPLEMENTED,"backend/server.js:34746 (PUT /api/profile/me, session-derived)",—
+M04,Identity display,Public @username as public identity,IMPLEMENTED,backend/works-v8-onboarding.cjs (NEED_HANDLE); commit 61ece1e (actionable handle prompt),Passwordless/OTP signups start with public_username null (backend/signup-flow.cjs:174) until chosen
+M05,Identity display,No internal IDs in customer payloads,PARTIAL,login server.js:34445; profile App.jsx:9542,"F1: /api/teacher/portal leaks id/howdi_id/master_id + tp.* (admin_note, approved_by, kyc_reference, payout_reference)"
+M06,Customization,"Light / Dark / System, text size, high contrast, motion",IMPLEMENTED (device-wide),apps/customer/src/v8/V8System.jsx:9-26; zen/home/HomeSettings.jsx:66-83 (integration only),F3: theme should be per account
+M07,Customization,Accent colours (6 candidates),HELD (visual),HomeSettings.jsx SWATCH; R4 register X-01,Founder decision 3
+M08,Customization,Identity Studio themes (25),HELD (visual + storage),R4 register (112 frames pending),Founder visual approval; F3 contract
+M09,Dock,"Six-item dock, Spark fixed centre",IMPLEMENTED,"apps/customer/src/components/howdiDockItems.js:16-44 (6 slots, Spark at index 2 enforced; invalid saved layouts fall back)",—
+M10,Dock,Personalised dock order,PARTIAL,"howdiDockItems.js:1 (howdi:dock:v2, device-wide); Zen G11 HomeSettings.jsx:40-49 preview only (""not saved yet"")","Device-wide, not account-scoped or released (F3 extension); Zen G11 not wired"
+M11,Dock,Dock icon styles,HELD,"HomeSettings.jsx:83 (""HOWDI+ — needs separate founder approval"")",Founder approval
+M12,Home,Home section order / visibility (G10),PARTIAL,"HomeSettings.jsx:13 (howdi.zen.homeLayout via lsSet; ""Saved on this device"")","Device-wide, not account-scoped or released (F3 extension)"
+M13,Home,"Interests (""What you'd like to explore"")",IMPLEMENTED,apps/customer/src/howdiInterests.js:44; howdiAccountCache.js ACCOUNT_CACHE_KEYS (howdiInterestPref released at sign-out),—
+M14,Background,Personal background / wallpaper storage,HELD,Q-009-A approved visuals (A01-A14); no code on any branch,Q-009 storage HOLD; Q-010 storage contract (D6)
+M15,Background,Chat / channel / group wallpaper,HELD (excluded),Q-009-A matrix; no code,Separate founder review
+M16,Persistence,Account-scoped preference persistence,MISSING,"howdi.v8.prefs, howdi:dock:v2, howdi.zen.homeLayout not in howdiAccountCache.js lists",F3 proposal (needs F2 owner reference)
+M17,Drafts,Story / Vibe draft persistence for real accounts,BROKEN (fails closed),"apps/customer/src/v8/connect/prompts.js:62; VibeCreateV2.jsx:62,131; ConnectHomeV2.jsx:381",F2: no user.id in any customer payload
+M18,Drafts,Draft cleanup at session boundaries,"IMPLEMENTED (R2, under review)",howdiAccountCache.js (562ea41),Independent acceptance pending
+M19,Privacy,Privacy settings (G13),PREVIEW ONLY,registry G13,No persistence (Q-010)
+M20,Privacy,Notification preferences,IMPLEMENTED,zen/home/HomeMore.jsx:30-34 (/api/notifications/preferences/me),—
+M21,Session,Sign-out / expiry / password change / account close / switch release,"IMPLEMENTED (R2 extended, under review)","howdiAccountCache.js; App.jsx:9522,9555,11296; changePassword.jsx:27; accountClose.jsx:61",Independent acceptance pending
+M22,Session,Device list and sign out one device,IMPLEMENTED (integration only),"server.js:34108,34128; zen/home/extra/account.jsx:47,61; legacy screen fixed (9aa99e5)",G20 registry BLOCKED-APPROVAL
+M23,Lifecycle,Account recovery (G16),PARTIAL,backend/password-reset.cjs (integration only); registry G16 preview-only,Recovery contacts / lost device missing
+M24,Lifecycle,Deactivate / delete account,PARTIAL,backend/account-lifecycle.cjs; zen/home/extra/accountClose.jsx,Final deletion blocked: retention periods (D9)
+M25,PWA,"Install manifest, icons, quick-action shortcuts",IMPLEMENTED ON HOWDISHOP ONLY,"HOWDISHOP claude/howdi-v8-build-continue-4wzfd5 apps/customer/public/manifest.webmanifest (dc5ee87, cb853df)",Not on SuperApp; tagline conflict; icon artwork approval unknown
+M26,PWA,Custom / alternate app icons,MISSING,—,Not requested in any approved design
+M27,Ownership,CW2 Q-009 customization correction,NOT FOUND ON REMOTE,No cw2/* or Q-009 customization branch on HOWDI-SuperApp or HOWDISHOP remotes (checked 02 Nov),Preserved status cannot be verified; please supply branch/commit. Q-009 ownership unchanged

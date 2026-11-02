@@ -1,0 +1,66 @@
+PASS server up null
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard (no param) {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=8 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=7&organization_id=8 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=%37 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organizationId=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?org_id=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=abc {"status":400,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=-1 {"status":400,"leak":[]}
+PASS org-scoped operations /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=7 {"status":403,"leak":[]}
+PASS org-8 reviewer /api/v1/vibes/admin/commerce-integrity/dashboard?organization_id=7 {"status":403,"leak":[]}
+PASS suspended org-7 reviewer /api/v1/vibes/admin/commerce-integrity/dashboard {"status":401,"leak":[]}
+PASS shared session /api/v1/vibes/admin/commerce-integrity/dashboard {"status":403,"leak":[]}
+PASS org-scoped header injection /api/v1/vibes/admin/commerce-integrity/dashboard {"status":403,"leak":[]}
+PASS platform reviewer (NULL grant) /api/v1/vibes/admin/commerce-integrity/dashboard remains authorised {"status":200,"leak":["PRV-O1","PRV-O2","SEC-CASE-1","synth-creator-a","synth-viewer-a","synth-creator-b"]}
+PASS combined platform+org grant /api/v1/vibes/admin/commerce-integrity/dashboard remains authorised {"status":200}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health (no param) {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?organization_id=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?organization_id=8 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?organization_id=7&organization_id=8 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?organization_id=%37 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?organizationId=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?org_id=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?organization_id=abc {"status":400,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce-integrity/health?organization_id=-1 {"status":400,"leak":[]}
+PASS org-scoped operations /api/v1/vibes/admin/commerce-integrity/health?organization_id=7 {"status":403,"leak":[]}
+PASS org-8 reviewer /api/v1/vibes/admin/commerce-integrity/health?organization_id=7 {"status":403,"leak":[]}
+PASS suspended org-7 reviewer /api/v1/vibes/admin/commerce-integrity/health {"status":401,"leak":[]}
+PASS shared session /api/v1/vibes/admin/commerce-integrity/health {"status":403,"leak":[]}
+PASS org-scoped header injection /api/v1/vibes/admin/commerce-integrity/health {"status":403,"leak":[]}
+PASS platform reviewer (NULL grant) /api/v1/vibes/admin/commerce-integrity/health remains authorised {"status":200,"leak":[]}
+PASS combined platform+org grant /api/v1/vibes/admin/commerce-integrity/health remains authorised {"status":200}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings (no param) {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?organization_id=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?organization_id=8 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?organization_id=7&organization_id=8 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?organization_id=%37 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?organizationId=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?org_id=7 {"status":403,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?organization_id=abc {"status":400,"leak":[]}
+PASS org-scoped reviewer /api/v1/vibes/admin/commerce/creator-earnings?organization_id=-1 {"status":400,"leak":[]}
+PASS org-scoped operations /api/v1/vibes/admin/commerce/creator-earnings?organization_id=7 {"status":403,"leak":[]}
+PASS org-8 reviewer /api/v1/vibes/admin/commerce/creator-earnings?organization_id=7 {"status":403,"leak":[]}
+PASS suspended org-7 reviewer /api/v1/vibes/admin/commerce/creator-earnings {"status":401,"leak":[]}
+PASS shared session /api/v1/vibes/admin/commerce/creator-earnings {"status":403,"leak":[]}
+PASS org-scoped header injection /api/v1/vibes/admin/commerce/creator-earnings {"status":403,"leak":[]}
+PASS platform reviewer (NULL grant) /api/v1/vibes/admin/commerce/creator-earnings remains authorised {"status":200,"leak":["synth-creator-a"]}
+PASS combined platform+org grant /api/v1/vibes/admin/commerce/creator-earnings remains authorised {"status":200}
+PASS 12 concurrent org-scoped integrity dashboard reads all denied {"statuses":[403]}
+OBS  unreachable-on-baseline /api/v1/vibes/admin/commerce/creator-leaderboard {"status":404}
+OBS  unreachable-on-baseline /api/v1/vibes/admin/commerce/payment-conversion/dashboard {"status":404}
+OBS  control org-scoped reviewer /api/v1/vibes/admin/dashboard {"status":403}
+OBS  control org-scoped reviewer /api/v1/vibes/admin/commerce/campaign-dashboard {"status":403}
+OBS  control org-scoped reviewer /api/v1/vibes/admin/commerce/live-dashboard {"status":403}
+OBS  control org-scoped reviewer /api/v1/vibes/admin/moderation-cases {"status":403}
+OBS  money-held control settlements (platform) {"status":403}
+PASS org-scoped operations POST /api/v1/vibes/admin/commerce/reconcile-orders denied {"status":403}
+PASS platform operations POST /api/v1/vibes/admin/commerce/reconcile-orders passes authorisation {"status":500,"body":"{\"status\":\"error\",\"message\":\"null value in column \\\"vibe_id\\\" of relation \\\"vibe_commerce_daily_rollups\\\" violates not-null constraint\"}"}
+PASS org-scoped operations POST /api/v1/vibes/admin/commerce-integrity/scan denied {"status":403}
+PASS platform operations POST /api/v1/vibes/admin/commerce-integrity/scan passes authorisation {"status":200,"body":"{\"status\":\"success\",\"runId\":\"<uuid-redacted>\",\"scannedAttributions\":2,\"casesCreated\":2,\"casesUpdated\":0}"}
+PASS org-scoped operations PATCH integrity case denied {"status":403}
+PASS case status unchanged after denied PATCH {"st":"OPEN"}
+
+Evidence: /tmp/p1v-evidence.json
+PASS 56  FAIL 0

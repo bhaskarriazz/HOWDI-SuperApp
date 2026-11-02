@@ -1,0 +1,166 @@
+TAP version 13
+# Subtest: resolver applies the SAME visibility gate as the catalogue (published, not archived, released, active vendor, not moderated away)
+ok 1 - resolver applies the SAME visibility gate as the catalogue (published, not archived, released, active vendor, not moderated away)
+  ---
+  duration_ms: 2.347312
+  type: 'test'
+  ...
+# Subtest: a product with variant rows requires an ACTIVE variant; parent stock is never a fallback
+ok 2 - a product with variant rows requires an ACTIVE variant; parent stock is never a fallback
+  ---
+  duration_ms: 1.786132
+  type: 'test'
+  ...
+# Subtest: a product without variant rows cannot be bought with a variant id
+ok 3 - a product without variant rows cannot be bought with a variant id
+  ---
+  duration_ms: 0.175811
+  type: 'test'
+  ...
+# Subtest: stock boundaries: exactly stock is allowed, one more is not, and the message says how many are left
+ok 4 - stock boundaries: exactly stock is allowed, one more is not, and the message says how many are left
+  ---
+  duration_ms: 0.228425
+  type: 'test'
+  ...
+# Subtest: purchase price: variant price, inherited product price, and the vendor offer (single rule for cart, quote and order)
+ok 5 - purchase price: variant price, inherited product price, and the vendor offer (single rule for cart, quote and order)
+  ---
+  duration_ms: 0.54546
+  type: 'test'
+  ...
+# Subtest: order/quote hardening: safe-integer ids, no stacked offer on campaign lines, stable product lock order
+ok 6 - order/quote hardening: safe-integer ids, no stacked offer on campaign lines, stable product lock order
+  ---
+  duration_ms: 0.220833
+  type: 'test'
+  ...
+# Subtest: PARITY: what the catalogue shows is what the purchase resolver charges, for every product/variant combination
+ok 7 - PARITY: what the catalogue shows is what the purchase resolver charges, for every product/variant combination
+  ---
+  duration_ms: 1.454979
+  type: 'test'
+  ...
+# Subtest: cart validate parser: strict shape, bounded, no client-supplied price/identity fields
+ok 8 - cart validate parser: strict shape, bounded, no client-supplied price/identity fields
+  ---
+  duration_ms: 1.843239
+  type: 'test'
+  ...
+# Subtest: quote and order item preparation are built on the shared resolver, not their own price/stock SQL
+ok 9 - quote and order item preparation are built on the shared resolver, not their own price/stock SQL
+  ---
+  duration_ms: 2.992777
+  type: 'test'
+  ...
+# Subtest: the purchasable loader uses to_regclass so a missing moderation table cannot abort an order transaction
+ok 10 - the purchasable loader uses to_regclass so a missing moderation table cannot abort an order transaction
+  ---
+  duration_ms: 1.271798
+  type: 'test'
+  ...
+# Subtest: wishlist routes: session actor only, id-only storage, live catalogue cards, no client identity
+ok 11 - wishlist routes: session actor only, id-only storage, live catalogue cards, no client identity
+  ---
+  duration_ms: 0.392911
+  type: 'test'
+  ...
+# Subtest: legacy /api/wishlist routes: session-authoritative, blob ignored, other users refused
+ok 12 - legacy /api/wishlist routes: session-authoritative, blob ignored, other users refused
+  ---
+  duration_ms: 4.719019
+  type: 'test'
+  ...
+# Subtest: cart validate route is public, read-only and never echoes internal identity
+ok 13 - cart validate route is public, read-only and never echoes internal identity
+  ---
+  duration_ms: 1.809658
+  type: 'test'
+  ...
+# Subtest: S2 adds no schema: it reuses user_wishlist / vendor_* / moderation tables
+ok 14 - S2 adds no schema: it reuses user_wishlist / vendor_* / moderation tables
+  ---
+  duration_ms: 0.220587
+  type: 'test'
+  ...
+# Subtest: v162 guard: every registered /api/shop/v162* route is classified, and only the safe ones stay open
+ok 15 - v162 guard: every registered /api/shop/v162* route is classified, and only the safe ones stay open
+  ---
+  duration_ms: 4.929958
+  type: 'test'
+  ...
+# Subtest: v162 guard: unregistered or oddly-cased paths under /api/shop/v162 are closed, other paths are not touched
+ok 16 - v162 guard: unregistered or oddly-cased paths under /api/shop/v162 are closed, other paths are not touched
+  ---
+  duration_ms: 0.48232
+  type: 'test'
+  ...
+# Subtest: v162 guard runs before the request body is read and before the route handler
+ok 17 - v162 guard runs before the request body is read and before the route handler
+  ---
+  duration_ms: 0.494835
+  type: 'test'
+  ...
+# Subtest: moderation handler: admin-derived seller, validated status, audited, no error leakage
+ok 18 - moderation handler: admin-derived seller, validated status, audited, no error leakage
+  ---
+  duration_ms: 5.112694
+  type: 'test'
+  ...
+# Subtest: UI actions: only the session wishlist and cart-validate endpoints; no identity, no localhost, no storage
+ok 19 - UI actions: only the session wishlist and cart-validate endpoints; no identity, no localhost, no storage
+  ---
+  duration_ms: 0.644968
+  type: 'test'
+  ...
+# Subtest: UI actions: login continuation, optimistic-free state, accessible controls
+ok 20 - UI actions: login continuation, optimistic-free state, accessible controls
+  ---
+  duration_ms: 0.701556
+  type: 'test'
+  ...
+# Subtest: UI actions: a cart line is validated by the server before it is added, and its price/options come from the server
+ok 21 - UI actions: a cart line is validated by the server before it is added, and its price/options come from the server
+  ---
+  duration_ms: 0.37936
+  type: 'test'
+  ...
+# Subtest: Catalogue wiring: hearts on cards, actions on the product page, wishlist view, and props from the app
+ok 22 - Catalogue wiring: hearts on cards, actions on the product page, wishlist view, and props from the app
+  ---
+  duration_ms: 1.719366
+  type: 'test'
+  ...
+# Subtest: App wishlist: the localhost/user-id calls are gone; everything goes through the session API
+ok 23 - App wishlist: the localhost/user-id calls are gone; everything goes through the session API
+  ---
+  duration_ms: 4.766858
+  type: 'test'
+  ...
+# Subtest: App cart: Remove works for keyed lines, lines are re-checked against the server, and the cart list has unique keys
+ok 24 - App cart: Remove works for keyed lines, lines are re-checked against the server, and the cart list has unique keys
+  ---
+  duration_ms: 3.184811
+  type: 'test'
+  ...
+# Subtest: regression: "Picked for you" and cart "Complete your cart" tolerate plain products (they used to throw and blank the app)
+ok 25 - regression: "Picked for you" and cart "Complete your cart" tolerate plain products (they used to throw and blank the app)
+  ---
+  duration_ms: 1.924823
+  type: 'test'
+  ...
+# Subtest: App: catalogue "Buy now" keeps the existing cart (legacy buyNow replaced it)
+ok 26 - App: catalogue "Buy now" keeps the existing cart (legacy buyNow replaced it)
+  ---
+  duration_ms: 0.503383
+  type: 'test'
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 63.842555

@@ -1,0 +1,157 @@
+ok   classifier: POST /api/admin/learn-earn/teachers/:id/payout/ready → money
+ok   classifier: POST /api/admin/learn-earn/teachers/:id/PAYOUT/ready → money
+ok   classifier: POST /api/admin/learn-earn/teachers/:id/Payout/HOLD/ → money
+ok   classifier: POST /api/admin/learn-earn/teachers/:ID/payout/hold → money
+ok   server up
+ok   P1-01 shared session POST :id/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/PAYOUT/READY → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/Payout/Ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/payout/ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/PaYoUt/Ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :ID/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :ID/PAYOUT/READY/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/PAYOUT/HOLD → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/Payout/Hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/payout/hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :id/PaYoUt/Hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :ID/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session POST :ID/PAYOUT/HOLD/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/PAYOUT/READY → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/Payout/Ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/payout/ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/PaYoUt/Ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :ID/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :ID/PAYOUT/READY/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/PAYOUT/HOLD → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/Payout/Hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/payout/hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :id/PaYoUt/Hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :ID/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.manage POST :ID/PAYOUT/HOLD/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/PAYOUT/READY → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/Payout/Ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/payout/ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/PaYoUt/Ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :ID/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :ID/PAYOUT/READY/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/PAYOUT/HOLD → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/Payout/Hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/payout/hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :id/PaYoUt/Hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :ID/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.kyc POST :ID/PAYOUT/HOLD/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/PAYOUT/READY → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/Payout/Ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/payout/ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/PaYoUt/Ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :ID/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :ID/PAYOUT/READY/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/PAYOUT/HOLD → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/Payout/Hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/payout/hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :id/PaYoUt/Hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :ID/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff learn.teacher.review POST :ID/PAYOUT/HOLD/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/PAYOUT/READY → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/Payout/Ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/payout/ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/PaYoUt/Ready/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :ID/payout/ready → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :ID/PAYOUT/READY/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/PAYOUT/HOLD → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/Payout/Hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/payout/hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :id/PaYoUt/Hold/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :ID/payout/hold → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 staff finance.read POST :ID/PAYOUT/HOLD/ → 403 (money/shared), no teacher update, no event, audited, sanitized
+ok   P1-01 shared session ambiguous :id//payout/ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 staff learn.manage ambiguous :id//payout/ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 shared session ambiguous :id/payout%2Fready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 staff learn.manage ambiguous :id/payout%2Fready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 shared session ambiguous :id/%70ayout/ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 staff learn.manage ambiguous :id/%70ayout/ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 shared session ambiguous :id/payout/ready%00 → refused (400/403/404), no mutation, sanitized
+ok   P1-01 staff learn.manage ambiguous :id/payout/ready%00 → refused (400/403/404), no mutation, sanitized
+ok   P1-01 shared session ambiguous :id/payout/%2e/ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 staff learn.manage ambiguous :id/payout/%2e/ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 shared session ambiguous :id/payout\ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 staff learn.manage ambiguous :id/payout\ready → refused (400/403/404), no mutation, sanitized
+ok   P1-01 denied payout requests changed no other table (row-content hash of every table, excluding session/audit tables)
+ok   P1-01 payout_status still PENDING; no PAYOUT_* event exists
+ok   P1-02 allowed: shared GET /api/admin/staff/me → 200 identity shared
+ok   P1-02 allowed: shared GET /api/admin/categories → 200
+ok   P1-02 shared GET /api/admin/payments → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/hpay/adjustments/1/approve → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/learn-earn/teachers/:id/payout/ready → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/learn-earn/teachers/:id/kyc/verify → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/learn-earn/teachers/:id/suspend → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/learn-earn/teachers → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/learn-earn/courses → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/learn-earn/courses → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/users → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/users/1/status → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/categories → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared PUT /api/admin/categories/1 → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared DELETE /api/admin/categories/1 → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/products → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/subcategories → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/vendors/applications → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/vendors/applications/1/approve → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/orders → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/works/applications → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/v8/roles → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/v8/works/workers → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/v1/vibes/admin/dashboard → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/v1/vibes/admin/commerce/flash-drop → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/connect/home/config → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/connect/home/quotes → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/v165c/audit → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/authz/whoami → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/staff → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/staff → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/staff/me/recovery-codes → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/zz-unknown-route → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/staff/me/ → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/Staff/me → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/STAFF/ME → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/categories/ → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/Categories → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared HEAD /api/admin/categories → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin//categories → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/categories%2F → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/%63ategories → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/categories/1 → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/admin/staff/logout → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/staff/logout/ → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/STAFF/logout → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared POST /api/admin/staff/me → denied centrally (403 SHARED_IDENTITY_NOT_AUTHORISED or 400 BAD_PATH; HEAD 403), audited
+ok   P1-02 shared GET /api/shop/v162d/admin/queues (handler resolves the session itself) → not accepted (401/403/410)
+ok   P1-02 shared POST /api/shop/v162c/products/1/moderation (handler resolves the session itself) → not accepted (401/403/410)
+ok   P1-02 shared GET /api/works/db-health (handler resolves the session itself) → not accepted (401/403/410)
+ok   P1-02 shared GET /api/security/v166c/role-policy (handler resolves the session itself) → not accepted (401/403/410)
+ok   P1-02 the denied shared-session matrix changed no table (excluding session/audit tables)
+ok   P1-02 the shared session is still active after the logout-variant probes
+ok   P1-02 allowed: shared self-session logout → 200, ends only its own session
+ok   P1-02 the logged-out shared token no longer works
+ok   staff GET /api/admin/staff/me → 200 identity staff
+ok   staff with catalog.read GET /api/admin/categories → 200
+ok   staff with catalog.read GET /api/admin/categories/ (trailing slash) → passes authorization (not 401/403; the handler itself does not route the slash)
+ok   staff without catalog.read GET /api/admin/categories → 403 FORBIDDEN (scope preserved)
+ok   staff with users.read.masked GET /api/admin/users → 200
+ok   staff with learn.read GET /api/admin/learn-earn/courses → 200
+ok   staff with learn.read GET teacher list → 200
+ok   staff with learn.teacher.kyc: KYC verify (case variant) → 200 (non-financial workflow preserved)
+ok   staff with learn.teacher.review: review → 200
+ok   payout_status unchanged by the non-financial workflow
+ok   staff self-session logout → 200 and session ended
+ok   no unhandled TypeError/ReferenceError in the server log
+q010-rev3-admin-boundary: 156 passed, 0 failed

@@ -1,0 +1,13 @@
+sr01-closeout-pg exit=1 | sr01-closeout-pg: 1 passed, 2 failed
+sr04-pg exit=0 | sr04-remediation: 62 passed, 0 failed (database sr04r_b580921c)
+sr05-pg exit=0 | sr05-corrections: 60 passed, 0 failed
+shop-sec-02-r3-delivery-pg exit=0 | shop-sec-02-r3-delivery-pg: 66 passed, 0 failed
+shop-sec-02-delivery-pg exit=0 | shop-sec-02-delivery-pg: 44 passed, 0 failed
+shop-fulfill-sec01-r1-pg exit=0 | shop-fulfill-sec01-r1-pg: 56 passed, 0 failed
+shop-fulfill-sec01-r2-pg exit=0 | shop-fulfill-sec01-r2-pg: 40 passed, 0 failed
+shop-s2-pg exit=1 | CRASH TypeError: Cannot read properties of undefined (reading 'seller_user_id')
+works-booking-auth-pg exit=1 | works-booking-auth-pg: 23 passed, 1 failed
+integration-prep-pg exit=0 | integration-prep-pg: 25 passed, 0 failed
+customer-bridge-pg exit=0 | customer-bridge-pg: 94 passed, 0 failed
+admin-ui-pg exit=2 | DIST and PLAYWRIGHT required
+customer-ui-pg exit=2 | DIST and PLAYWRIGHT required

@@ -1,0 +1,3 @@
+FAIL shared session may still list staff while bootstrapping 403
+FAIL shared session holds no business permission "{\"status\":\"error\",\"code\":\"SHARED_IDENTITY_NOT_AUTHORISED\",\"message\":\"Use your individual staff sign-in.\"}"
+DIST and PLAYWRIGHT required

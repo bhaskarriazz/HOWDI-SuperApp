@@ -1,0 +1,7 @@
+FAIL  synthetic login yields a session  -- status 403
+FAIL  suite crashed: TypeError [ERR_INVALID_ARG_TYPE]: The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined
+    at Hash.update (node:internal/crypto/hash:140:11)
+    at <workspace>/rev3/backend/tests/adm-s0-pg/01-vibe-admin-auth.cjs:43:142
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+
+ADM-S0 suite: 0 passed, 2 failed

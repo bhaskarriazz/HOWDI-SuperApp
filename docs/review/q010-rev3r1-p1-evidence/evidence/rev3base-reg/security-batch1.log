@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: admin surface requires stored admin session; customer Bearer and static env token are not session credentials
+ok 1 - admin surface requires stored admin session; customer Bearer and static env token are not session credentials
+  ---
+  duration_ms: 4.180599
+  type: 'test'
+  ...
+# Subtest: admin session lookup queries howdi_admin_sessions and rejects customer bearer/static token without a stored session
+ok 2 - admin session lookup queries howdi_admin_sessions and rejects customer bearer/static token without a stored session
+  ---
+  duration_ms: 65.471402
+  type: 'test'
+  ...
+# Subtest: session actors ignore forged IDs and v163c attendance is restricted to the class teacher
+ok 3 - session actors ignore forged IDs and v163c attendance is restricted to the class teacher
+  ---
+  duration_ms: 2.891334
+  type: 'test'
+  ...
+# Subtest: forged cross-account Learn and HPay actor fields cannot redirect writes away from session user A
+ok 4 - forged cross-account Learn and HPay actor fields cannot redirect writes away from session user A
+  ---
+  duration_ms: 5.829917
+  type: 'test'
+  ...
+# Subtest: HPay self-service derives actor from session and privileged operations require admin session
+ok 5 - HPay self-service derives actor from session and privileged operations require admin session
+  ---
+  duration_ms: 2.454321
+  type: 'test'
+  ...
+# Subtest: production wallet simulation and dev-confirm fail closed even when development flag is true
+ok 6 - production wallet simulation and dev-confirm fail closed even when development flag is true
+  ---
+  duration_ms: 2.518501
+  type: 'test'
+  ...
+# Subtest: reward wallet credit is derived from points and caller wallet_credit is ignored
+ok 7 - reward wallet credit is derived from points and caller wallet_credit is ignored
+  ---
+  duration_ms: 0.857771
+  type: 'test'
+  ...
+# Subtest: HPay webhook rejects unsigned/bad signatures and provider event replay is insert-only
+ok 8 - HPay webhook rejects unsigned/bad signatures and provider event replay is insert-only
+  ---
+  duration_ms: 3.254108
+  type: 'test'
+  ...
+# Subtest: vendor registration adds a pending application/role to an existing account, never active vendor privilege
+ok 9 - vendor registration adds a pending application/role to an existing account, never active vendor privilege
+  ---
+  duration_ms: 2.269606
+  type: 'test'
+  ...
+# Subtest: onboarding roles cannot self-activate without their existing verification/approval flow
+ok 10 - onboarding roles cannot self-activate without their existing verification/approval flow
+  ---
+  duration_ms: 3.839815
+  type: 'test'
+  ...
+# Subtest: Shiprocket production webhook fails closed when its own secret is missing
+ok 11 - Shiprocket production webhook fails closed when its own secret is missing
+  ---
+  duration_ms: 2.140617
+  type: 'test'
+  ...
+# Subtest: admin requests do not accept customer bearer token or runtime static admin token as authorization
+ok 12 - admin requests do not accept customer bearer token or runtime static admin token as authorization
+  ---
+  duration_ms: 2.697878
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 113.991923

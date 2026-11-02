@@ -1,0 +1,715 @@
+TAP version 13
+# Subtest: Article create/update/replace cover, MIME and URL compatibility; session A overrides B
+ok 1 - Article create/update/replace cover, MIME and URL compatibility; session A overrides B
+  ---
+  duration_ms: 98.925102
+  type: 'test'
+  ...
+# Subtest: DM attachment and private response; session A overrides supplied B
+ok 2 - DM attachment and private response; session A overrides supplied B
+  ---
+  duration_ms: 4.474226
+  type: 'test'
+  ...
+# Subtest: GROUP attachment and join use session A despite B
+ok 3 - GROUP attachment and join use session A despite B
+  ---
+  duration_ms: 3.649703
+  type: 'test'
+  ...
+# Subtest: CHANNEL attachment and join use session A despite B
+ok 4 - CHANNEL attachment and join use session A despite B
+  ---
+  duration_ms: 4.086358
+  type: 'test'
+  ...
+# Subtest: Invite join retains flow and uses session A
+ok 5 - Invite join retains flow and uses session A
+  ---
+  duration_ms: 1.566794
+  type: 'test'
+  ...
+# Subtest: Conversation list and message reads keep internal identity private
+ok 6 - Conversation list and message reads keep internal identity private
+  ---
+  duration_ms: 3.96228
+  type: 'test'
+  ...
+# Subtest: Conversation create uses session A, preserving recipient B
+ok 7 - Conversation create uses session A, preserving recipient B
+  ---
+  duration_ms: 1.788756
+  type: 'test'
+  ...
+# Subtest: Article reaction uses session A despite B
+ok 8 - Article reaction uses session A despite B
+  ---
+  duration_ms: 1.989997
+  type: 'test'
+  ...
+# Subtest: Article comments uses session A despite B
+ok 9 - Article comments uses session A despite B
+  ---
+  duration_ms: 1.90405
+  type: 'test'
+  ...
+# Subtest: Article save uses session A despite B
+ok 10 - Article save uses session A despite B
+  ---
+  duration_ms: 2.165099
+  type: 'test'
+  ...
+# Subtest: Article share uses session A despite B
+ok 11 - Article share uses session A despite B
+  ---
+  duration_ms: 1.888751
+  type: 'test'
+  ...
+# Subtest: Protected K3 writes reject missing session even with supplied identity
+ok 12 - Protected K3 writes reject missing session even with supplied identity
+  ---
+  duration_ms: 11.254993
+  type: 'test'
+  ...
+# Subtest: Follow uses session A identity even when body supplies B, notification params well-typed
+ok 13 - Follow uses session A identity even when body supplies B, notification params well-typed
+  ---
+  duration_ms: 1.505035
+  type: 'test'
+  ...
+# Subtest: Unauthenticated Follow returns 401 and writes nothing
+ok 14 - Unauthenticated Follow returns 401 and writes nothing
+  ---
+  duration_ms: 1.102104
+  type: 'test'
+  ...
+# Subtest: Follow on a private profile creates a request and a well-typed notification
+ok 15 - Follow on a private profile creates a request and a well-typed notification
+  ---
+  duration_ms: 1.418983
+  type: 'test'
+  ...
+# Subtest: Follow-requests GET ignores a spoofed query userId and scopes to the session user
+ok 16 - Follow-requests GET ignores a spoofed query userId and scopes to the session user
+  ---
+  duration_ms: 1.189001
+  type: 'test'
+  ...
+# Subtest: Follow-requests GET without a session returns 401
+ok 17 - Follow-requests GET without a session returns 401
+  ---
+  duration_ms: 0.970807
+  type: 'test'
+  ...
+# Subtest: Follow-request accept ignores a spoofed body userId and acts as the session user
+ok 18 - Follow-request accept ignores a spoofed body userId and acts as the session user
+  ---
+  duration_ms: 1.789283
+  type: 'test'
+  ...
+# Subtest: Non-owner cannot accept another user's follow request
+ok 19 - Non-owner cannot accept another user's follow request
+  ---
+  duration_ms: 1.559394
+  type: 'test'
+  ...
+# Subtest: Connect Home is rate-limited per guest IP / per authenticated user
+ok 20 - Connect Home is rate-limited per guest IP / per authenticated user
+  ---
+  duration_ms: 0.783289
+  type: 'test'
+  ...
+# Subtest: Username-addressed follow requires an authenticated session (401, no writes)
+ok 21 - Username-addressed follow requires an authenticated session (401, no writes)
+  ---
+  duration_ms: 2.160939
+  type: 'test'
+  ...
+# Subtest: Username-addressed follow 404s for an unknown username without leaking whether the session is valid
+ok 22 - Username-addressed follow 404s for an unknown username without leaking whether the session is valid
+  ---
+  duration_ms: 1.427261
+  type: 'test'
+  ...
+# Subtest: Admin Home config route requires a valid admin session token (401 without one)
+ok 23 - Admin Home config route requires a valid admin session token (401 without one)
+  ---
+  duration_ms: 1.722614
+  type: 'test'
+  ...
+# Subtest: Admin Home config route succeeds with a valid admin session token
+not ok 24 - Admin Home config route succeeds with a valid admin session token
+  ---
+  duration_ms: 1.989727
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/connect-k3.test.cjs:208:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    401 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 401
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/connect-k3.test.cjs:215:9)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Guest viewing a username profile cannot impersonate the target via ?viewerId
+ok 25 - Guest viewing a username profile cannot impersonate the target via ?viewerId
+  ---
+  duration_ms: 2.05726
+  type: 'test'
+  ...
+# Subtest: Guest viewing a numeric profile cannot impersonate the target via ?viewerId
+ok 26 - Guest viewing a numeric profile cannot impersonate the target via ?viewerId
+  ---
+  duration_ms: 1.595131
+  type: 'test'
+  ...
+# Subtest: Authenticated session A viewing a profile with ?viewerId=B still acts as A
+ok 27 - Authenticated session A viewing a profile with ?viewerId=B still acts as A
+  ---
+  duration_ms: 1.276042
+  type: 'test'
+  ...
+# Subtest: Authenticated session A viewing a numeric profile with ?viewerId=B still acts as A
+ok 28 - Authenticated session A viewing a numeric profile with ?viewerId=B still acts as A
+  ---
+  duration_ms: 1.101304
+  type: 'test'
+  ...
+# Subtest: Username profile 404s for an unknown username regardless of viewer spoof attempt
+ok 29 - Username profile 404s for an unknown username regardless of viewer spoof attempt
+  ---
+  duration_ms: 0.921239
+  type: 'test'
+  ...
+# Subtest: Schema: howdi_connect_home_specials / howdi_connect_home_hero declare created_by as text, not BIGINT
+ok 30 - Schema: howdi_connect_home_specials / howdi_connect_home_hero declare created_by as text, not BIGINT
+  ---
+  duration_ms: 2.342158
+  type: 'test'
+  ...
+# Subtest: Admin Special create succeeds for a valid admin session with a nonnumeric admin username
+not ok 31 - Admin Special create succeeds for a valid admin session with a nonnumeric admin username
+  ---
+  duration_ms: 2.161114
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/connect-k3.test.cjs:286:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    401 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 401
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/connect-k3.test.cjs:291:9)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Admin Hero create succeeds for a valid admin session with a nonnumeric admin username
+not ok 32 - Admin Hero create succeeds for a valid admin session with a nonnumeric admin username
+  ---
+  duration_ms: 2.068457
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/connect-k3.test.cjs:297:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    401 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 401
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/connect-k3.test.cjs:302:9)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: getVibeFeedRows excludes blocked creators via SQL predicate when a viewer is present
+ok 33 - getVibeFeedRows excludes blocked creators via SQL predicate when a viewer is present
+  ---
+  duration_ms: 1.101166
+  type: 'test'
+  ...
+# Subtest: getVibeFeedRows guest browsing (no viewerId) does not apply the block predicate and still works
+ok 34 - getVibeFeedRows guest browsing (no viewerId) does not apply the block predicate and still works
+  ---
+  duration_ms: 1.062534
+  type: 'test'
+  ...
+# Subtest: Connections-by-username 404s for an unknown username
+ok 35 - Connections-by-username 404s for an unknown username
+  ---
+  duration_ms: 2.379023
+  type: 'test'
+  ...
+# Subtest: Connections-by-username uses the session as viewer (guest = viewer 0, no impersonation vector exists on this route)
+ok 36 - Connections-by-username uses the session as viewer (guest = viewer 0, no impersonation vector exists on this route)
+  ---
+  duration_ms: 1.513217
+  type: 'test'
+  ...
+# Subtest: Connections "mine" requires an authenticated session (401, no writes)
+ok 37 - Connections "mine" requires an authenticated session (401, no writes)
+  ---
+  duration_ms: 3.619806
+  type: 'test'
+  ...
+# Subtest: Connections "mine" scopes viewer and owner to the session user for each type: followers/following/mutuals
+ok 38 - Connections "mine" scopes viewer and owner to the session user for each type: followers/following/mutuals
+  ---
+  duration_ms: 2.988268
+  type: 'test'
+  ...
+# Subtest: Connections "mine" followers/following rows never carry a raw numeric id and require public_username
+ok 39 - Connections "mine" followers/following rows never carry a raw numeric id and require public_username
+  ---
+  duration_ms: 1.466185
+  type: 'test'
+  ...
+# Subtest: Connections "mine" type=followers/following is blocked (403) when the owner keeps their network private and the viewer does not follow them
+ok 40 - Connections "mine" type=followers/following is blocked (403) when the owner keeps their network private and the viewer does not follow them
+  ---
+  duration_ms: 1.573768
+  type: 'test'
+  ...
+# Subtest: Connections type=requests requires viewer===owner (403 for a non-owner even when authenticated)
+ok 41 - Connections type=requests requires viewer===owner (403 for a non-owner even when authenticated)
+  ---
+  duration_ms: 1.307144
+  type: 'test'
+  ...
+# Subtest: Connections type=requests returns rows scoped to the owner and requires public_username
+ok 42 - Connections type=requests returns rows scoped to the owner and requires public_username
+  ---
+  duration_ms: 1.395433
+  type: 'test'
+  ...
+# Subtest: Connections type=mutuals short-circuits to an empty list for a guest viewer without querying the self-join
+ok 43 - Connections type=mutuals short-circuits to an empty list for a guest viewer without querying the self-join
+  ---
+  duration_ms: 1.228293
+  type: 'test'
+  ...
+# Subtest: Connections type=mutuals self-join query excludes the viewer and owner, excludes blocks, requires public_username
+ok 44 - Connections type=mutuals self-join query excludes the viewer and owner, excludes blocks, requires public_username
+  ---
+  duration_ms: 1.259605
+  type: 'test'
+  ...
+# Subtest: Respond-follow-request-by-username requires an authenticated session (401, no writes)
+ok 45 - Respond-follow-request-by-username requires an authenticated session (401, no writes)
+  ---
+  duration_ms: 2.032355
+  type: 'test'
+  ...
+# Subtest: Respond-follow-request-by-username 404s for an unknown requester username
+ok 46 - Respond-follow-request-by-username 404s for an unknown requester username
+  ---
+  duration_ms: 3.093112
+  type: 'test'
+  ...
+# Subtest: Respond-follow-request-by-username accepts using the session as the acting target and creates the follow
+ok 47 - Respond-follow-request-by-username accepts using the session as the acting target and creates the follow
+  ---
+  duration_ms: 1.667821
+  type: 'test'
+  ...
+# Subtest: Respond-follow-request-by-username declines without creating a follow row
+ok 48 - Respond-follow-request-by-username declines without creating a follow row
+  ---
+  duration_ms: 1.213035
+  type: 'test'
+  ...
+# Subtest: Connect-suggestions excludes self, already-followed and public_username-less rows, and ranks by mutual_count
+ok 49 - Connect-suggestions excludes self, already-followed and public_username-less rows, and ranks by mutual_count
+  ---
+  duration_ms: 1.954352
+  type: 'test'
+  ...
+# Subtest: Connect-suggestions works for a guest viewer (viewerId 0) without impersonation
+ok 50 - Connect-suggestions works for a guest viewer (viewerId 0) without impersonation
+  ---
+  duration_ms: 1.06714
+  type: 'test'
+  ...
+# Subtest: Conversation-start-by-username requires an authenticated session (401, no writes)
+ok 51 - Conversation-start-by-username requires an authenticated session (401, no writes)
+  ---
+  duration_ms: 1.795022
+  type: 'test'
+  ...
+# Subtest: Conversation-start-by-username 404s for an unknown username
+ok 52 - Conversation-start-by-username 404s for an unknown username
+  ---
+  duration_ms: 1.111081
+  type: 'test'
+  ...
+# Subtest: Conversation-start-by-username is blocked (403) when either party has blocked the other
+ok 53 - Conversation-start-by-username is blocked (403) when either party has blocked the other
+  ---
+  duration_ms: 1.151907
+  type: 'test'
+  ...
+# Subtest: Conversation-start-by-username creates/reuses a DIRECT conversation using the session as one side
+ok 54 - Conversation-start-by-username creates/reuses a DIRECT conversation using the session as one side
+  ---
+  duration_ms: 1.043736
+  type: 'test'
+  ...
+# Subtest: Legacy /api/connect/social-graph ignores a spoofed ?userId and derives viewer from the session
+ok 55 - Legacy /api/connect/social-graph ignores a spoofed ?userId and derives viewer from the session
+  ---
+  duration_ms: 2.194906
+  type: 'test'
+  ...
+# Subtest: Legacy /api/connect/social-graph requires a session (401 for a guest, regression: this route used to trust ?userId directly)
+ok 56 - Legacy /api/connect/social-graph requires a session (401 for a guest, regression: this route used to trust ?userId directly)
+  ---
+  duration_ms: 0.808177
+  type: 'test'
+  ...
+# Subtest: Legacy /api/connect/social-graph honors ?ownerId to view someone else's list while viewer stays the session user
+ok 57 - Legacy /api/connect/social-graph honors ?ownerId to view someone else's list while viewer stays the session user
+  ---
+  duration_ms: 1.19505
+  type: 'test'
+  ...
+# Subtest: /api/connect/social-summary requires a session (401 for a guest, regression: this route used to trust ?userId directly)
+ok 58 - /api/connect/social-summary requires a session (401 for a guest, regression: this route used to trust ?userId directly)
+  ---
+  duration_ms: 1.858398
+  type: 'test'
+  ...
+# Subtest: /api/connect/social-summary ignores a spoofed ?userId and always reports the session user's own summary
+ok 59 - /api/connect/social-summary ignores a spoofed ?userId and always reports the session user's own summary
+  ---
+  duration_ms: 1.030361
+  type: 'test'
+  ...
+# Subtest: Block (numeric route) requires an authenticated session (401, no writes) — regression: previously trusted body.userId with no session check
+ok 60 - Block (numeric route) requires an authenticated session (401, no writes) — regression: previously trusted body.userId with no session check
+  ---
+  duration_ms: 3.4087
+  type: 'test'
+  ...
+# Subtest: Block (numeric route) acts as the session user regardless of a spoofed body.userId, and un-follows both directions
+ok 61 - Block (numeric route) acts as the session user regardless of a spoofed body.userId, and un-follows both directions
+  ---
+  duration_ms: 1.409402
+  type: 'test'
+  ...
+# Subtest: Block (numeric route) toggles off (unblocks) when already blocked
+ok 62 - Block (numeric route) toggles off (unblocks) when already blocked
+  ---
+  duration_ms: 1.036961
+  type: 'test'
+  ...
+# Subtest: Block-by-username requires an authenticated session (401) and 404s for an unknown username
+ok 63 - Block-by-username requires an authenticated session (401) and 404s for an unknown username
+  ---
+  duration_ms: 2.831019
+  type: 'test'
+  ...
+# Subtest: Block-by-username resolves the username and blocks using the session identity
+ok 64 - Block-by-username resolves the username and blocks using the session identity
+  ---
+  duration_ms: 1.22048
+  type: 'test'
+  ...
+# Subtest: Close-Friend (numeric route) requires an authenticated session (401) — regression: previously trusted body.userId with no session check
+ok 65 - Close-Friend (numeric route) requires an authenticated session (401) — regression: previously trusted body.userId with no session check
+  ---
+  duration_ms: 1.930038
+  type: 'test'
+  ...
+# Subtest: Close-Friend (numeric route) requires the session user to already follow the target
+ok 66 - Close-Friend (numeric route) requires the session user to already follow the target
+  ---
+  duration_ms: 1.125999
+  type: 'test'
+  ...
+# Subtest: Close-Friend (numeric route) adds and then can remove using session identity, ignoring a spoofed body.userId
+ok 67 - Close-Friend (numeric route) adds and then can remove using session identity, ignoring a spoofed body.userId
+  ---
+  duration_ms: 1.967403
+  type: 'test'
+  ...
+# Subtest: Close-Friend-by-username requires an authenticated session (401) and 404s for an unknown username
+ok 68 - Close-Friend-by-username requires an authenticated session (401) and 404s for an unknown username
+  ---
+  duration_ms: 3.16402
+  type: 'test'
+  ...
+# Subtest: Close-Friend-by-username resolves the username and acts using session identity
+ok 69 - Close-Friend-by-username resolves the username and acts using session identity
+  ---
+  duration_ms: 1.420748
+  type: 'test'
+  ...
+# Subtest: Public profile never exposes the raw numeric users.id, including on the private-profile short-circuit
+ok 70 - Public profile never exposes the raw numeric users.id, including on the private-profile short-circuit
+  ---
+  duration_ms: 5.02953
+  type: 'test'
+  ...
+# Subtest: Public profile response includes avatar/name/bio-carrying profile row plus follower/following counts
+ok 71 - Public profile response includes avatar/name/bio-carrying profile row plus follower/following counts
+  ---
+  duration_ms: 1.308053
+  type: 'test'
+  ...
+# Subtest: Public profile embeds Vibes with the published/public/non-deleted availability predicate
+ok 72 - Public profile embeds Vibes with the published/public/non-deleted availability predicate
+  ---
+  duration_ms: 1.530523
+  type: 'test'
+  ...
+# Subtest: Public profile embeds published Articles for the owner
+ok 73 - Public profile embeds published Articles for the owner
+  ---
+  duration_ms: 4.157536
+  type: 'test'
+  ...
+# Subtest: Public profile embeds non-private Communities owned by the profile, with an active-member count
+ok 74 - Public profile embeds non-private Communities owned by the profile, with an active-member count
+  ---
+  duration_ms: 1.077483
+  type: 'test'
+  ...
+# Subtest: Public profile tolerates a Communities query failure by returning an empty list rather than failing the whole profile
+ok 75 - Public profile tolerates a Communities query failure by returning an empty list rather than failing the whole profile
+  ---
+  duration_ms: 1.062739
+  type: 'test'
+  ...
+# Subtest: Discover ignores a spoofed ?userId and derives the viewer strictly from the session
+ok 76 - Discover ignores a spoofed ?userId and derives the viewer strictly from the session
+  ---
+  duration_ms: 1.99389
+  type: 'test'
+  ...
+# Subtest: Discover works for a guest (no session) with viewer treated as 0, not the client-supplied ?userId
+ok 77 - Discover works for a guest (no session) with viewer treated as 0, not the client-supplied ?userId
+  ---
+  duration_ms: 0.859666
+  type: 'test'
+  ...
+# Subtest: Discover requires a non-null public_username and excludes rows without one
+ok 78 - Discover requires a non-null public_username and excludes rows without one
+  ---
+  duration_ms: 0.94881
+  type: 'test'
+  ...
+# Subtest: Discover never selects or returns the raw numeric users.id
+ok 79 - Discover never selects or returns the raw numeric users.id
+  ---
+  duration_ms: 1.096051
+  type: 'test'
+  ...
+# Subtest: Discover still excludes bidirectionally blocked profiles for an authenticated viewer, and skips the block check entirely for a guest
+ok 80 - Discover still excludes bidirectionally blocked profiles for an authenticated viewer, and skips the block check entirely for a guest
+  ---
+  duration_ms: 1.813816
+  type: 'test'
+  ...
+# Subtest: Public Profile Vibe card sets the clicked vibe_code before opening the Vibe screen (not just a generic open)
+ok 81 - Public Profile Vibe card sets the clicked vibe_code before opening the Vibe screen (not just a generic open)
+  ---
+  duration_ms: 1.117124
+  type: 'test'
+  ...
+# Subtest: HowdiVibeCore focuses the exact vibe_code via the existing search + applyDiscoveryItems plumbing (no new backend route)
+ok 82 - HowdiVibeCore focuses the exact vibe_code via the existing search + applyDiscoveryItems plumbing (no new backend route)
+  ---
+  duration_ms: 0.966161
+  type: 'test'
+  ...
+# Subtest: Public Profile items open by content id only (vibe_code / product id), never a numeric user id
+ok 83 - Public Profile items open by content id only (vibe_code / product id), never a numeric user id
+  ---
+  duration_ms: 0.226427
+  type: 'test'
+  ...
+# Subtest: Profile open controls are native buttons (keyboard Enter/Space by default), not clickable divs
+ok 84 - Profile open controls are native buttons (keyboard Enter/Space by default), not clickable divs
+  ---
+  duration_ms: 0.209599
+  type: 'test'
+  ...
+# Subtest: Vibe/Community open handlers never reference a numeric user id (only content ids: vibe_code / community id)
+ok 85 - Vibe/Community open handlers never reference a numeric user id (only content ids: vibe_code / community id)
+  ---
+  duration_ms: 2.95162
+  type: 'test'
+  ...
+# Subtest: Social tab two-line spacer fix (Mutuals/Suggestions) from the prior K5B closure is preserved
+ok 86 - Social tab two-line spacer fix (Mutuals/Suggestions) from the prior K5B closure is preserved
+  ---
+  duration_ms: 1.730971
+  type: 'test'
+  ...
+# Subtest: DM: a block created after the conversation already exists is now enforced at send-time (previously only checked at conversation-creation)
+ok 87 - DM: a block created after the conversation already exists is now enforced at send-time (previously only checked at conversation-creation)
+  ---
+  duration_ms: 2.946026
+  type: 'test'
+  ...
+# Subtest: DM: GET messages exposes a per-message "seen" flag for the sender's own messages, sourced from the other member's last_read_at, without any raw member id
+ok 88 - DM: GET messages exposes a per-message "seen" flag for the sender's own messages, sourced from the other member's last_read_at, without any raw member id
+  ---
+  duration_ms: 2.061484
+  type: 'test'
+  ...
+# Subtest: Groups/Channels list route requires a session (401 for a guest) — regression: previously trusted ?userId directly
+ok 89 - Groups/Channels list route requires a session (401 for a guest) — regression: previously trusted ?userId directly
+  ---
+  duration_ms: 3.378148
+  type: 'test'
+  ...
+# Subtest: Groups/Channels list route ignores a spoofed ?userId, derives viewer from the session, and never returns a raw owner_user_id
+ok 90 - Groups/Channels list route ignores a spoofed ?userId, derives viewer from the session, and never returns a raw owner_user_id
+  ---
+  duration_ms: 2.696069
+  type: 'test'
+  ...
+# Subtest: Group/Channel members list never returns the raw numeric m.user_id — public_username plus a viewer-relative is_self flag replace it
+ok 91 - Group/Channel members list never returns the raw numeric m.user_id — public_username plus a viewer-relative is_self flag replace it
+  ---
+  duration_ms: 1.255672
+  type: 'test'
+  ...
+# Subtest: Invite-link creation forces requires_approval=true server-side for a PRIVATE space even when the client sends requiresApproval:false (closes the private-space bypass)
+ok 92 - Invite-link creation forces requires_approval=true server-side for a PRIVATE space even when the client sends requiresApproval:false (closes the private-space bypass)
+  ---
+  duration_ms: 1.382879
+  type: 'test'
+  ...
+# Subtest: Invite-link creation forces requires_approval=true server-side for an INVITE_ONLY space regardless of client input
+ok 93 - Invite-link creation forces requires_approval=true server-side for an INVITE_ONLY space regardless of client input
+  ---
+  duration_ms: 1.492293
+  type: 'test'
+  ...
+# Subtest: Invite-link creation still honors the client's requiresApproval choice for a PUBLIC space
+ok 94 - Invite-link creation still honors the client's requiresApproval choice for a PUBLIC space
+  ---
+  duration_ms: 2.457532
+  type: 'test'
+  ...
+# Subtest: Invite-link creation requires admin/owner/moderator membership (403 for a plain member)
+ok 95 - Invite-link creation requires admin/owner/moderator membership (403 for a plain member)
+  ---
+  duration_ms: 1.468038
+  type: 'test'
+  ...
+# Subtest: Invite-link revoke: a new endpoint exists, is admin-gated, and sets revoked_at (previously no revoke endpoint existed at all)
+ok 96 - Invite-link revoke: a new endpoint exists, is admin-gated, and sets revoked_at (previously no revoke endpoint existed at all)
+  ---
+  duration_ms: 1.916535
+  type: 'test'
+  ...
+# Subtest: Invite-link revoke 404s when the link is missing or already revoked
+ok 97 - Invite-link revoke 404s when the link is missing or already revoked
+  ---
+  duration_ms: 1.053175
+  type: 'test'
+  ...
+# Subtest: Invite-link revoke requires an authenticated session (401, no writes)
+ok 98 - Invite-link revoke requires an authenticated session (401, no writes)
+  ---
+  duration_ms: 0.918879
+  type: 'test'
+  ...
+# Subtest: POST /api/connect/calls requires a session (401), ignores a spoofed body.userId (session is the caller), and never returns a raw caller id — only is_caller/my_token
+ok 99 - POST /api/connect/calls requires a session (401), ignores a spoofed body.userId (session is the caller), and never returns a raw caller id — only is_caller/my_token
+  ---
+  duration_ms: 3.963013
+  type: 'test'
+  ...
+# Subtest: POST /api/connect/calls is blocked (403) when caller and invitee have a bidirectional block
+ok 100 - POST /api/connect/calls is blocked (403) when caller and invitee have a bidirectional block
+  ---
+  duration_ms: 1.244587
+  type: 'test'
+  ...
+# Subtest: GET /api/connect/calls/inbox requires a session (401), ignores a spoofed ?userId, scopes to the session user, and never returns a raw caller id
+ok 101 - GET /api/connect/calls/inbox requires a session (401), ignores a spoofed ?userId, scopes to the session user, and never returns a raw caller id
+  ---
+  duration_ms: 2.686027
+  type: 'test'
+  ...
+# Subtest: PATCH /api/connect/calls/:id/respond requires a session (401) and ignores a spoofed body.userId, acting as the session user
+ok 102 - PATCH /api/connect/calls/:id/respond requires a session (401) and ignores a spoofed body.userId, acting as the session user
+  ---
+  duration_ms: 3.377346
+  type: 'test'
+  ...
+# Subtest: GET /api/connect/calls/:id/state requires a session (401), ignores a spoofed ?userId for the membership check, and returns is_caller/participant tokens instead of any raw numeric id
+ok 103 - GET /api/connect/calls/:id/state requires a session (401), ignores a spoofed ?userId for the membership check, and returns is_caller/participant tokens instead of any raw numeric id
+  ---
+  duration_ms: 3.804725
+  type: 'test'
+  ...
+# Subtest: POST /api/connect/calls/:id/signal requires a session (401), forces the "from" side to the session user (ignoring a spoofed body.userId), and resolves the target from an opaque toToken instead of a raw toUserId
+ok 104 - POST /api/connect/calls/:id/signal requires a session (401), forces the "from" side to the session user (ignoring a spoofed body.userId), and resolves the target from an opaque toToken instead of a raw toUserId
+  ---
+  duration_ms: 3.451035
+  type: 'test'
+  ...
+# Subtest: POST /api/connect/calls/:id/signal rejects an unknown/invalid toToken (400) before ever touching the signals table
+ok 105 - POST /api/connect/calls/:id/signal rejects an unknown/invalid toToken (400) before ever touching the signals table
+  ---
+  duration_ms: 1.427428
+  type: 'test'
+  ...
+# Subtest: POST /api/connect/calls/:id/signal rejects when the (session, resolved target) pair are not both call participants
+ok 106 - POST /api/connect/calls/:id/signal rejects when the (session, resolved target) pair are not both call participants
+  ---
+  duration_ms: 1.173355
+  type: 'test'
+  ...
+# Subtest: GET /api/connect/calls/:id/signals requires a session (401), ignores a spoofed ?userId, and returns from_token instead of from_user_id/to_user_id — previously a client could read another participant's inbound signaling traffic by passing a different userId, and the raw sender/recipient ids were both exposed
+ok 107 - GET /api/connect/calls/:id/signals requires a session (401), ignores a spoofed ?userId, and returns from_token instead of from_user_id/to_user_id — previously a client could read another participant's inbound signaling traffic by passing a different userId, and the raw sender/recipient ids were both exposed
+  ---
+  duration_ms: 2.809183
+  type: 'test'
+  ...
+# Subtest: POST /api/connect/calls/:id/leave requires a session (401) and ignores a spoofed body.userId — previously any caller could force another participant to be marked as having left
+ok 108 - POST /api/connect/calls/:id/leave requires a session (401) and ignores a spoofed body.userId — previously any caller could force another participant to be marked as having left
+  ---
+  duration_ms: 3.138216
+  type: 'test'
+  ...
+# Subtest: K5E: POST /api/connect/calls/:id/leave by someone who is not a participant is a 404 and never ends the call
+ok 109 - K5E: POST /api/connect/calls/:id/leave by someone who is not a participant is a 404 and never ends the call
+  ---
+  duration_ms: 1.232986
+  type: 'test'
+  ...
+1..109
+# tests 109
+# suites 0
+# pass 106
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 522.08084

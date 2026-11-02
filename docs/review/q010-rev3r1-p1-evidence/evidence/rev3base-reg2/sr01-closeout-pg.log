@@ -1,0 +1,5 @@
+FAIL founder staff invited "{\"status\":\"error\",\"code\":\"FOUNDER_GRANTS_REQUIRED\",\"message\":\"Select explicit permissions for the new Founder.\"}"
+EXC TypeError: Cannot read properties of undefined (reading 'id')
+    at <workspace>/rev3base/backend/tests/sr01-closeout-pg/run.cjs:49:36
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+sr01-closeout-pg: 1 passed, 2 failed

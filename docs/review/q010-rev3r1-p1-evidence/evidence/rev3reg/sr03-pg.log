@@ -1,0 +1,2 @@
+  NOTE pre-existing: PUT /api/subscription/user/me answers 500 on the created schema (plan_code column missing)
+sr03-remediation: 52 passed, 0 failed (database sr03r_8816b1e1)

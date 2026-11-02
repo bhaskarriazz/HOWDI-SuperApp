@@ -1,0 +1,9 @@
+HELD, not run (feature closed): held-checkout-stock.cjs  [set SHOP_RUN_HELD=1 to run]
+FAIL  01-product-actions.cjs      at <workspace>/rev3/backend/tests/shop-s2-pg/01-product-actions.cjs:238:89 |     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+FAIL catalogue lists exactly the visible products :: ["1","10","11","2","3","9"]
+FAIL a shared admin session is refused for this money-classified read (individual staff identity required) :: {"ok":false,"error":"Admin session expired or invalid","code":"ADMIN_SESSION_REQUIRED"}
+FAIL moderation rejects unknown statuses :: {"ok":false,"error":"Admin sign-in required"}
+FAIL moderation rejects a non-numeric product id :: {"ok":false,"error":"Admin sign-in required"}
+FAIL moderation of an unknown product -> 404 :: {"ok":false,"error":"Admin sign-in required"}
+FAIL admin moderation write works (seller derived from the product) :: {"ok":false,"error":"Admin sign-in required"}
+CRASH TypeError: Cannot read properties of undefined (reading 'seller_user_id')

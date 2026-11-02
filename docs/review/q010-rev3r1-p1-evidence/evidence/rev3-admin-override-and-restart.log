@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: OV1 production: the shared-admin test override is ignored, so the shared login and shared tokens are refused even with the override set
+ok 1 - OV1 production: the shared-admin test override is ignored, so the shared login and shared tokens are refused even with the override set
+  ---
+  duration_ms: 7514.665877
+  type: 'test'
+  ...
+# Subtest: OV2 lock persistence: a locked person stays locked across a real server restart; the lock is in the database
+ok 2 - OV2 lock persistence: a locked person stays locked across a real server restart; the lock is in the database
+  ---
+  duration_ms: 7935.453985
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16616.838833

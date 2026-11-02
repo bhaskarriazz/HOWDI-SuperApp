@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: CT1 default enforcement: a shared token (row inserted directly) is refused on every admin route, and the shared login is refused
+ok 1 - CT1 default enforcement: a shared token (row inserted directly) is refused on every admin route, and the shared login is refused
+  ---
+  duration_ms: 9550.640939
+  type: 'test'
+  ...
+# Subtest: CT2 password alone never yields a session; a named staff person needs the second factor
+ok 2 - CT2 password alone never yields a session; a named staff person needs the second factor
+  ---
+  duration_ms: 152.360703
+  type: 'test'
+  ...
+# Subtest: CT3 enrolment yields a session, eight recovery codes, and an MFA-verified session on a named identity
+ok 3 - CT3 enrolment yields a session, eight recovery codes, and an MFA-verified session on a named identity
+  ---
+  duration_ms: 143.3326
+  type: 'test'
+  ...
+# Subtest: CT11 stale pre-enrolment pending tokens cannot replace an enrolled authenticator
+ok 4 - CT11 stale pre-enrolment pending tokens cannot replace an enrolled authenticator
+  ---
+  duration_ms: 191.570857
+  type: 'test'
+  ...
+# Subtest: CT12 recovery-code regeneration increments lockout failures and refuses locked accounts
+ok 5 - CT12 recovery-code regeneration increments lockout failures and refuses locked accounts
+  ---
+  duration_ms: 164.87441
+  type: 'test'
+  ...
+# Subtest: CT13 recovery-code regeneration rotates codes and consumes the accepted TOTP step once
+ok 6 - CT13 recovery-code regeneration rotates codes and consumes the accepted TOTP step once
+  ---
+  duration_ms: 130.144464
+  type: 'test'
+  ...
+# Subtest: CT4 TOTP replay: a code that has been used cannot be used again
+ok 7 - CT4 TOTP replay: a code that has been used cannot be used again
+  ---
+  duration_ms: 199.931216
+  type: 'test'
+  ...
+# Subtest: CT5 single-use recovery codes: a used code and every other code is refused afterwards; using one resets the authenticator
+ok 8 - CT5 single-use recovery codes: a used code and every other code is refused afterwards; using one resets the authenticator
+  ---
+  duration_ms: 225.585107
+  type: 'test'
+  ...
+# Subtest: CT6 lockout: repeated failed codes lock the person; a correct code is then refused until a break-glass reset
+ok 9 - CT6 lockout: repeated failed codes lock the person; a correct code is then refused until a break-glass reset
+  ---
+  duration_ms: 434.480688
+  type: 'test'
+  ...
+# Subtest: CT7 expiry and revocation: logout, expired and deactivated staff are refused on an existing session
+ok 10 - CT7 expiry and revocation: logout, expired and deactivated staff are refused on an existing session
+  ---
+  duration_ms: 366.631033
+  type: 'test'
+  ...
+# Subtest: CT8 fresh step-up: a sensitive change needs a code verified within five minutes; a replayed or stale step-up is refused
+ok 11 - CT8 fresh step-up: a sensitive change needs a code verified within five minutes; a replayed or stale step-up is refused
+  ---
+  duration_ms: 163.101072
+  type: 'test'
+  ...
+# Subtest: CT14 a second Founder needs active Founder authority, fresh replay-protected MFA, explicit grants, recipient acceptance and atomic audits
+ok 12 - CT14 a second Founder needs active Founder authority, fresh replay-protected MFA, explicit grants, recipient acceptance and atomic audits
+  ---
+  duration_ms: 344.218531
+  type: 'test'
+  ...
+# Subtest: CT15 Admin cannot self-promote or assign Founder role; last active Founder and role transfer remain blocked
+ok 13 - CT15 Admin cannot self-promote or assign Founder role; last active Founder and role transfer remain blocked
+  ---
+  duration_ms: 320.05307
+  type: 'test'
+  ...
+# Subtest: CT9 break-glass: only two DESIGNATED custodians (a requester and a different fresh approver) can reset a locked person; no password, no MFA skip; audited
+ok 14 - CT9 break-glass: only two DESIGNATED custodians (a requester and a different fresh approver) can reset a locked person; no password, no MFA skip; audited
+  ---
+  duration_ms: 750.55202
+  type: 'test'
+  ...
+# Subtest: CT10 custodians expire and can be revoked; an expired or revoked custodian cannot authorise break-glass
+ok 15 - CT10 custodians expire and can be revoked; an expired or revoked custodian cannot authorise break-glass
+  ---
+  duration_ms: 496.563278
+  type: 'test'
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14187.531394

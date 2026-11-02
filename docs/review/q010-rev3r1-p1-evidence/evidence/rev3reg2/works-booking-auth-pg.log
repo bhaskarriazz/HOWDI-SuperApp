@@ -1,0 +1,3 @@
+FAIL db-health valid admin session 200 {"s":401}
+
+works-booking-auth-pg: 23 passed, 1 failed

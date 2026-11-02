@@ -1,0 +1,325 @@
+TAP version 13
+# Subtest: CT1 default enforcement: a shared token (row inserted directly) is refused on every admin route, and the shared login is refused
+not ok 1 - CT1 default enforcement: a shared token (row inserted directly) is refused on every admin route, and the shared login is refused
+  ---
+  duration_ms: 1.812366
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:76:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT2 password alone never yields a session; a named staff person needs the second factor
+not ok 2 - CT2 password alone never yields a session; a named staff person needs the second factor
+  ---
+  duration_ms: 0.092923
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:83:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT3 enrolment yields a session, eight recovery codes, and an MFA-verified session on a named identity
+not ok 3 - CT3 enrolment yields a session, eight recovery codes, and an MFA-verified session on a named identity
+  ---
+  duration_ms: 0.114322
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:89:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT11 stale pre-enrolment pending tokens cannot replace an enrolled authenticator
+not ok 4 - CT11 stale pre-enrolment pending tokens cannot replace an enrolled authenticator
+  ---
+  duration_ms: 0.045346
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:96:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT12 recovery-code regeneration increments lockout failures and refuses locked accounts
+not ok 5 - CT12 recovery-code regeneration increments lockout failures and refuses locked accounts
+  ---
+  duration_ms: 0.07178
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:116:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT13 recovery-code regeneration rotates codes and consumes the accepted TOTP step once
+not ok 6 - CT13 recovery-code regeneration rotates codes and consumes the accepted TOTP step once
+  ---
+  duration_ms: 0.039955
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:131:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT4 TOTP replay: a code that has been used cannot be used again
+not ok 7 - CT4 TOTP replay: a code that has been used cannot be used again
+  ---
+  duration_ms: 0.105141
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:143:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT5 single-use recovery codes: a used code and every other code is refused afterwards; using one resets the authenticator
+not ok 8 - CT5 single-use recovery codes: a used code and every other code is refused afterwards; using one resets the authenticator
+  ---
+  duration_ms: 0.041745
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:155:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT6 lockout: repeated failed codes lock the person; a correct code is then refused until a break-glass reset
+not ok 9 - CT6 lockout: repeated failed codes lock the person; a correct code is then refused until a break-glass reset
+  ---
+  duration_ms: 0.24054
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:169:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT7 expiry and revocation: logout, expired and deactivated staff are refused on an existing session
+not ok 10 - CT7 expiry and revocation: logout, expired and deactivated staff are refused on an existing session
+  ---
+  duration_ms: 0.163536
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:185:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT8 fresh step-up: a sensitive change needs a code verified within five minutes; a replayed or stale step-up is refused
+not ok 11 - CT8 fresh step-up: a sensitive change needs a code verified within five minutes; a replayed or stale step-up is refused
+  ---
+  duration_ms: 0.042427
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:198:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT14 a second Founder needs active Founder authority, fresh replay-protected MFA, explicit grants, recipient acceptance and atomic audits
+not ok 12 - CT14 a second Founder needs active Founder authority, fresh replay-protected MFA, explicit grants, recipient acceptance and atomic audits
+  ---
+  duration_ms: 0.031782
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:221:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT15 Admin cannot self-promote or assign Founder role; last active Founder and role transfer remain blocked
+not ok 13 - CT15 Admin cannot self-promote or assign Founder role; last active Founder and role transfer remain blocked
+  ---
+  duration_ms: 0.027842
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:289:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT9 break-glass: only two DESIGNATED custodians (a requester and a different fresh approver) can reset a locked person; no password, no MFA skip; audited
+not ok 14 - CT9 break-glass: only two DESIGNATED custodians (a requester and a different fresh approver) can reset a locked person; no password, no MFA skip; audited
+  ---
+  duration_ms: 0.028334
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:312:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+# Subtest: CT10 custodians expire and can be revoked; an expired or revoked custodian cannot authorise break-glass
+not ok 15 - CT10 custodians expire and can be revoked; an expired or revoked custodian cannot authorise break-glass
+  ---
+  duration_ms: 0.027612
+  type: 'test'
+  location: '<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:363:1'
+  failureType: 'hookFailed'
+  error: 'ADM_MFA_CTL_PG_URL is required'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:60:23)
+    TestHook.runInAsyncScope (node:async_hooks:214:14)
+    TestHook.run (node:internal/test_runner/test:1047:25)
+    TestHook.run (node:internal/test_runner/test:1354:18)
+    TestHook.run (node:internal/util:580:20)
+    Test.createHook (node:internal/test_runner/test:872:33)
+    Function.before (node:internal/test_runner/harness:335:12)
+    Object.<anonymous> (<workspace>/rev3/backend/tests/admin-mfa-controls.test.cjs:59:6)
+    Module._compile (node:internal/modules/cjs/loader:1781:14)
+    Object..js (node:internal/modules/cjs/loader:1913:10)
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 0
+# fail 15
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 180.133954

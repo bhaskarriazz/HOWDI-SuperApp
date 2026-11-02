@@ -1,0 +1,29 @@
+ok   server up
+ok   reviewer: list answers 200
+ok   reviewer: no KYC reference, payout method/reference, staff note, approver or demo file reference
+ok   reviewer: no howdi_id, master_id or identity_uuid
+ok   reviewer: contact is masked (no raw email or phone)
+ok   reviewer: operational fields kept (id for actions, name, statuses, counts, summary)
+ok   KYC grant: sees the KYC reference
+ok   KYC grant: still no payout reference, staff note or raw contact
+ok   finance.read grant: sees payout method and reference
+ok   finance.read grant: no KYC reference, staff note or raw contact
+ok   users.read.pii grant: sees unmasked contact and HOWDI id
+ok   users.read.pii grant: no KYC/payout reference or staff note
+ok   learn.teacher.review grant: sees staff note, approver and demo reference
+ok   learn.teacher.review grant: no KYC/payout reference or raw contact
+ok   organisation-scoped learn.read naming its own organisation cannot read the platform-wide teacher list
+ok   organisation-scoped learn.read without an organisation is refused
+ok   staff without learn.read is refused
+ok   anonymous is refused
+ok   legacy shared session: teacher list is refused (403)
+ok   legacy shared session: refusal discloses no teacher data
+ok   legacy shared session: the refusal itself is audited (one new ROUTE_POLICY_DENIED row)
+ok   legacy shared session: teacher review POST is refused (403) and changes nothing
+ok   legacy shared session: teacher approve POST is refused (403) and changes nothing
+ok   legacy shared session: teacher changes-required POST is refused (403) and changes nothing
+ok   legacy shared session: teacher reject POST is refused (403) and changes nothing
+ok   legacy shared session: teacher suspend POST is refused (403) and changes nothing
+ok   review action on a listed teacher still works for the teacher-review grant
+ok   a database failure answers 500 without internal error detail
+d3b-admin-teacher-list: 28 passed, 0 failed

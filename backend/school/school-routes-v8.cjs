@@ -161,7 +161,15 @@ function matchPath(routeMethod, pattern, method, path) {
   if (a.length !== b.length) return null;
   const params = {};
   for (let i = 0; i < a.length; i += 1) {
-    if (a[i].startsWith(':')) { params[a[i].slice(1)] = decodeURIComponent(b[i]); continue; }
+    if (a[i].startsWith(':')) {
+      let value;
+      try { value = decodeURIComponent(b[i]); }
+      catch { throw new OrgError(400, 'INVALID_PATH', 'The request path is not valid.'); }
+      // A parameter is one path segment. Encoded separators must not change its routing meaning.
+      if (value.includes('/') || value.includes('\\')) throw new OrgError(400, 'INVALID_PATH', 'The request path is not valid.');
+      params[a[i].slice(1)] = value;
+      continue;
+    }
     if (a[i] !== b[i]) return null;
   }
   return params;

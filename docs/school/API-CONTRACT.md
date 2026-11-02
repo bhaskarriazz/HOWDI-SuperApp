@@ -23,6 +23,7 @@ Content-Type: application/json                  whenever a body is sent
 * **Internal ids are never returned.** Clients address things by the school's own references: admission number, class label and
   section name, subject code, and the public codes `GRD-`, `INV-`, `IMP-`, `ASM-`, `FEE-` (`^[A-Z2-7]{6}$` after the prefix).
 * Lists are paged: at most 50 items, with `next_cursor` (opaque). Pass it back as `?cursor=`.
+* Dynamic path values are decoded once and must remain a single path segment. Malformed percent-encoding or encoded `/` and `\\` separators return HTTP 400 `INVALID_PATH`; clients should use the public codes in their canonical unencoded form.
 
 ### Response shape
 

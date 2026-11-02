@@ -38,11 +38,15 @@ const RULES = [
   R(/^\/api\/admin\/reviewer\/(links|identities)(\/|$)/, { kind: "action", action: "staff.grant", readAction: "staff.grant", staffOnly: true }),
   // Linking one's own HOWDI account: anyone with an Organisation review capability (reviewer or auditor).
   R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", anyOf: ["verification.review", "audit.read"], staffOnly: true }),
-  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
+  // Q-010-REV2-R1 C: teacher KYC verify / fail need an individual staff session too; the legacy shared session is refused (routeGate staffOnly).
+  // The teacher rules match case-insensitively because the handlers do (/i): a case-variant path must not fall through to the generic
+  // learn-earn rule (shared-reachable, learn.manage). KYC and review are platformOnly: teacher profiles carry no organisation, so an
+  // organisation-scoped grant never passes by naming its own organisation in the query or body.
+  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc(\/|$)/i, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc", staffOnly: true, platformOnly: true }),
   // Q-010-REV1-R1 C: teacher review decisions and the teacher directory need an individual staff session; the legacy shared session is refused
   // whatever it holds (routeGate staffOnly). The directory keeps its learn.read / learn.manage actions; field grants are applied in the handler.
-  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review", staffOnly: true }),
-  R(/^\/api\/admin\/learn-earn\/teachers$/, { kind: "action", action: "learn.manage", readAction: "learn.read", staffOnly: true }),
+  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/i, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/learn-earn\/teachers$/i, { kind: "action", action: "learn.manage", readAction: "learn.read", staffOnly: true }),
   R(/^\/api\/admin\/learn-earn(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read" }),
   R(/^\/api\/admin\/users(\/|$)/, { kind: "action", action: "users.manage", readAction: "users.read.masked" }),
   // Q001-04B Step A (emergency tenant-isolation containment): these handlers have no per-organisation data filter and the marketplace order tables carry no organisation link,

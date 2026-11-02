@@ -36346,6 +36346,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==="POST" && adminTeacherActionMatch){
               const teacherId=adminTeacherActionMatch[1];
               const action=adminTeacherActionMatch[2].toLowerCase();
+              // Q-010-REV2-R1 C: defence in depth behind the staffOnly route rule: no legacy shared session takes a review decision
+              if(!(req.adminSession&&req.adminSession.auth_method==='staff'&&req.adminSession.staff_id)){
+                await auditAdminSecurity(req,req.adminSession||null,"ROUTE_POLICY_DENIED",{path:"/api/admin/learn-earn/teachers/:id/review-action",reason:"STAFF_SESSION_REQUIRED"}).catch(()=>{});
+                return sendJSON(res,403,{status:"error",code:"SHARED_IDENTITY_NOT_AUTHORISED",message:"Use your individual staff sign-in."});
+              }
               const map={review:'UNDER_REVIEW',approve:'APPROVED','changes-required':'CHANGES_REQUIRED',reject:'REJECTED',suspend:'SUSPENDED'};
               const next=map[action];
               if(!next)return sendJSON(res,400,{status:'error',message:'Unsupported teacher approval action'});
@@ -36460,6 +36465,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const current=(await pool.query(`SELECT * FROM learning_teacher_profiles WHERE id=$1::uuid LIMIT 1`,[teacherId])).rows[0];
                 if(!current)return sendJSON(res,404,{status:'error',message:'Teacher profile not found'});
                 if(area==='kyc'){
+                  // Q-010-REV2-R1 C: defence in depth behind the staffOnly route rule: no legacy shared session changes teacher KYC
+                  if(!(req.adminSession&&req.adminSession.auth_method==='staff'&&req.adminSession.staff_id)){
+                    await auditAdminSecurity(req,req.adminSession||null,"ROUTE_POLICY_DENIED",{path:"/api/admin/learn-earn/teachers/:id/kyc",reason:"STAFF_SESSION_REQUIRED"}).catch(()=>{});
+                    return sendJSON(res,403,{status:"error",code:"SHARED_IDENTITY_NOT_AUTHORISED",message:"Use your individual staff sign-in."});
+                  }
                   if(!['verify','fail'].includes(action))return sendJSON(res,400,{status:'error',message:'Unsupported KYC action'});
                   const next=action==='verify'?'VERIFIED':'FAILED';
                   const row=(await pool.query(`UPDATE learning_teacher_profiles SET kyc_status=$2,updated_at=NOW() WHERE id=$1::uuid RETURNING *`,[teacherId,next])).rows[0];

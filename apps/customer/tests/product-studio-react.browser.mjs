@@ -1,5 +1,5 @@
 /**
- * HOWDI Product Studio V1.1 — Comprehensive React Browser Test Runner (Q-006-E1-R2)
+ * HOWDI Product Studio V1.1 — Comprehensive React Browser Test Runner (Q-006-E1-R4)
  * 
  * Tests the live React component tree mounted via apps/customer/studio-review.html
  * in an isolated review environment using apps/customer/vite.studio-review.config.js.
@@ -82,7 +82,7 @@ const VIEWPORTS = [
 
 async function main() {
   console.log("=========================================================================================");
-  console.log("   HOWDI PRODUCT STUDIO V1.1 — COMPREHENSIVE REACT BROWSER RUNNER (Q-006-E1-R3)          ");
+  console.log("   HOWDI PRODUCT STUDIO V1.1 — COMPREHENSIVE REACT BROWSER RUNNER (Q-006-E1-R4)          ");
   console.log("=========================================================================================\n");
 
   const startTime = Date.now();
@@ -386,6 +386,44 @@ async function main() {
     record("DRAWER", "Focus restored to Cart trigger button after Escape dismissal", !!isTriggerRefocused);
 
     // -------------------------------------------------------------------------
+    // TEST SUITE 5B: Visual Parity with Founder-Approved Gallery (Q-006-E1-R4)
+    // -------------------------------------------------------------------------
+    console.log("\n[SUITE 5B] Visual Parity — PS-VIS-01 Pastels & PS-VIS-11 Warm Hero Gradient");
+    
+    // 1. Verify PS-VIS-01 Template Card Pastel Gradients
+    await page.selectOption("#screenSelect", "PS-VIS-01");
+    await page.waitForTimeout(150);
+
+    const card1Bg = await page.locator(".from-indigo-100.to-blue-50").first().evaluate((el) => {
+      return window.getComputedStyle(el).backgroundImage;
+    });
+    const card1HasPastel = card1Bg.includes("gradient") && (card1Bg.includes("224, 231, 255") || card1Bg.includes("239, 246, 255"));
+    record("VISUAL_PARITY", "PS-VIS-01 Card 1 rendered with indigo-to-blue pastel gradient", card1HasPastel, card1Bg);
+
+    const card2Bg = await page.locator(".from-emerald-100.to-teal-50").first().evaluate((el) => {
+      return window.getComputedStyle(el).backgroundImage;
+    });
+    const card2HasPastel = card2Bg.includes("gradient") && (card2Bg.includes("209, 250, 229") || card2Bg.includes("240, 253, 250"));
+    record("VISUAL_PARITY", "PS-VIS-01 Card 2 rendered with emerald-to-teal pastel gradient", card2HasPastel, card2Bg);
+
+    const card3Bg = await page.locator(".from-amber-100.to-orange-50").first().evaluate((el) => {
+      return window.getComputedStyle(el).backgroundImage;
+    });
+    const card3HasPastel = card3Bg.includes("gradient") && (card3Bg.includes("254, 243, 199") || card3Bg.includes("255, 247, 237"));
+    record("VISUAL_PARITY", "PS-VIS-01 Card 3 rendered with amber-to-orange pastel gradient", card3HasPastel, card3Bg);
+
+    // 2. Verify PS-VIS-11 Storefront Hero Gradient (Warm Amber-to-Stone, Non-Cobalt)
+    await page.selectOption("#screenSelect", "PS-VIS-11");
+    await page.waitForTimeout(150);
+
+    const heroBg = await page.locator(".from-amber-50.to-stone-100").first().evaluate((el) => {
+      return window.getComputedStyle(el).backgroundImage;
+    });
+    const heroIsWarmGradient = heroBg.includes("gradient") && (heroBg.includes("255, 251, 235") || heroBg.includes("245, 245, 244"));
+    const heroIsNotCobalt = !heroBg.includes("30, 86, 245") && !heroBg.includes("79, 70, 229");
+    record("VISUAL_PARITY", "PS-VIS-11 Hero gradient uses warm amber-50 to stone-100 palette (non-cobalt)", heroIsWarmGradient && heroIsNotCobalt, heroBg);
+
+    // -------------------------------------------------------------------------
     // TEST SUITE 6: Complete 48 Screen-Width Responsive Matrix (12 screens × 4 viewports)
     // -------------------------------------------------------------------------
     console.log("\n[SUITE 6] Executing Complete 48 Screen-Width Responsive Matrix (12 screens × 4 viewports)");
@@ -630,7 +668,7 @@ async function main() {
 
   // Write Detailed Markdown Evidence Report
   const reportPath = path.join(EVIDENCE_DIR, "REACT-BROWSER-EVIDENCE-REPORT.md");
-  let reportMd = `# HOWDI Product Studio V1.1 — Comprehensive React Browser Evidence Report (Q-006-E1-R3)\n\n`;
+  let reportMd = `# HOWDI Product Studio V1.1 — Comprehensive React Browser Evidence Report (Q-006-E1-R4)\n\n`;
   reportMd += `**Run Timestamp:** ${new Date().toISOString()}\n`;
   reportMd += `**Environment:** Chromium ${browserVersion} | Node.js ${process.version} | Playwright ${playwrightVersion}\n`;
   reportMd += `**Duration:** ${durationSec}s | **Total Assertions:** ${RESULTS.length} | **Passed:** ${passedCount} | **Failed:** ${failedCount}\n\n`;

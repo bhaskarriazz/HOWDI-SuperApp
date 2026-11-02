@@ -728,11 +728,57 @@
 .studio-container.dark .dark\:bg-blue-950 { background-color: #172554; }
 .studio-container.dark .dark\:bg-stone-700 { background-color: #44403c; }
 
-/* Visual Gradients */
+/* Visual Gradients & Pastel Palettes (Q-006-E1-R4 Visual Parity) */
 .studio-container .bg-gradient-to-b { background: linear-gradient(to bottom, #f5f5f4, #fffbeb); }
-.studio-container .bg-gradient-to-r { background: linear-gradient(to right, var(--cobalt), #4f46e5); }
+.studio-container .bg-gradient-to-r { background: linear-gradient(to right, #fffbeb, #f5f5f4); }
 .studio-container .bg-gradient-to-tr { background: linear-gradient(to top right, #f5f5f4, #fffbeb); }
+.studio-container .bg-gradient-to-br { background: linear-gradient(to bottom right, #f5f5f4, #fffbeb); }
 .studio-container.dark .bg-gradient-to-b { background: linear-gradient(to bottom, #1c1917, #451a03); }
+.studio-container.dark .bg-gradient-to-r { background: linear-gradient(to right, #1c1917, #451a03); }
+.studio-container.dark .bg-gradient-to-br { background: linear-gradient(to bottom right, #1c1917, #451a03); }
+
+/* PS-VIS-01 Template Card Pastel Gradients (Matching Founder-Approved Visual Gallery) */
+.studio-container .from-indigo-100.to-blue-50 {
+  background: linear-gradient(to bottom right, #e0e7ff, #eff6ff);
+}
+.studio-container.dark .dark\:from-indigo-950.dark\:to-blue-900 {
+  background: linear-gradient(to bottom right, #1e1b4b, #1e3a8a);
+}
+
+.studio-container .from-emerald-100.to-teal-50 {
+  background: linear-gradient(to bottom right, #d1fae5, #f0fdfa);
+}
+.studio-container.dark .dark\:from-emerald-950.dark\:to-teal-900 {
+  background: linear-gradient(to bottom right, #064e3b, #134e4a);
+}
+
+.studio-container .from-amber-100.to-orange-50 {
+  background: linear-gradient(to bottom right, #fef3c7, #fff7ed);
+}
+.studio-container.dark .dark\:from-amber-950.dark\:to-orange-900 {
+  background: linear-gradient(to bottom right, #451a03, #7c2d12);
+}
+
+/* PS-VIS-11 Storefront Hero Gradient (Earthy Ceramics / Warm Stone) */
+.studio-container .from-amber-50.to-stone-100 {
+  background: linear-gradient(to right, #fffbeb, #f5f5f4);
+}
+.studio-container.dark .dark\:from-stone-900.dark\:to-amber-950 {
+  background: linear-gradient(to right, #1c1917, #451a03);
+}
+
+/* PS-VIS-03 Store Customizer Hero Preview Gradient */
+.studio-container .from-stone-200.to-amber-100 {
+  background: linear-gradient(to right, #e7e5e4, #fef3c7);
+}
+.studio-container.dark .dark\:from-stone-800.dark\:to-amber-950 {
+  background: linear-gradient(to right, #292524, #451a03);
+}
+
+/* PS-VIS-04 Designer Profile Avatar */
+.studio-container .from-blue-600.to-indigo-600 {
+  background: linear-gradient(to top right, #2563eb, #4f46e5);
+}
 
 /* Shadows, Overflow, and Utilities */
 .studio-container .shadow-sm { box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }

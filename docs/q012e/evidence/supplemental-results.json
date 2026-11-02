@@ -1,0 +1,9 @@
+{
+  "checks": [
+    "Assistant renders exact curated answer and source links: light; axe 0 violations",
+    "Assistant renders exact curated answer and source links: dark; axe 0 violations",
+    "Contact empty-field validation screenshot; no personal data",
+    "Loaded FAQ offline state screenshot"
+  ],
+  "screenshots": 4
+}

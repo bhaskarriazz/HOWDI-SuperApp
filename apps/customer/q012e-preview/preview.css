@@ -1,0 +1,4 @@
+body{margin:0;background:#f3f6fc;font-family:Inter,system-ui,sans-serif}
+.qe-preview-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 24px;color:#eaf0ff;background:#0d1a3a;font-size:12px}
+.qe-preview-bar button{min-height:44px;padding:8px 12px;border:1px solid #93a3c8;color:#eaf0ff;background:#121d3d;border-radius:10px;font:inherit;cursor:pointer}
+.qe-preview-bar button:focus-visible{outline:3px solid #8fb0ff;outline-offset:3px}

@@ -1,0 +1,359 @@
+{
+  "checks": [
+    "Guest Help Center: search, empty, clear and category filters",
+    "FAQ deep link opens answer; feedback is local; related links work",
+    "FAQ keyword and topic combinations; browser back restores article",
+    "Help Assistant gives FAQ sources and rejects unknown claims",
+    "Private entry never reaches rendered transcript; no provider requests",
+    "Assistant clearing, leaving and reload remove page-memory conversation",
+    "Contact invalid form announces summary and field links focus inputs",
+    "Contact valid draft has no send and no success/ticket fabrication",
+    "Contact rejects a private code; fields remain locally editable",
+    "Careers has no fabricated openings or recruitment action",
+    "Privacy is marked draft and section links target real headings",
+    "Offline keeps bundled guidance usable with truthful retry",
+    "Knowledge loading, empty, error and retry are distinct",
+    "Keyboard skip link moves focus into content"
+  ],
+  "audits": [
+    {
+      "screen": "help",
+      "width": 390,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 390,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 390,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 390,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 390,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 390,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 390,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "help",
+      "width": 390,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 390,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 390,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 390,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 390,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 390,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 390,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "help",
+      "width": 768,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 768,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 768,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 768,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 768,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 768,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 768,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "help",
+      "width": 768,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 768,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 768,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 768,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 768,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 768,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 768,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "help",
+      "width": 1280,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 1280,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 1280,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 1280,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 1280,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 1280,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 1280,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "help",
+      "width": 1280,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 1280,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 1280,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 1280,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 1280,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 1280,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 1280,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "help",
+      "width": 1440,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 1440,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 1440,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 1440,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 1440,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 1440,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 1440,
+      "theme": "light",
+      "violations": []
+    },
+    {
+      "screen": "help",
+      "width": 1440,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "faq",
+      "width": 1440,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "assistant",
+      "width": 1440,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "about",
+      "width": 1440,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "careers",
+      "width": 1440,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "contact",
+      "width": 1440,
+      "theme": "dark",
+      "violations": []
+    },
+    {
+      "screen": "privacy",
+      "width": 1440,
+      "theme": "dark",
+      "violations": []
+    }
+  ],
+  "runtimeErrors": [],
+  "externalRequests": [],
+  "screenshotCount": 59
+}

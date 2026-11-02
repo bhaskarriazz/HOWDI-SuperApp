@@ -100,6 +100,43 @@ const storage = await page.evaluate(() => Object.keys(localStorage).length + Obj
 ok("no browser storage keys were written", storage === 0, `keys=${storage}`);
 ok("no page errors during the functional flow", errs.length === 0, errs.join(" | ").slice(0, 200));
 
+// ---- Q-012-A3 hub flow: WEB-001 -> WEB-002 -> WEB-003 -> WEB-004 -> WEB-008, then limit and account switch
+const hc = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const hp = await hc.newPage(); const herrs = []; hp.on("pageerror", (e) => herrs.push(e.message));
+await hp.goto(base, { waitUntil: "load" });
+await hp.locator("#goto-web001").click();
+await hp.getByText("Drafts · 0 of 5 used").waitFor({ timeout: 8000 });
+ok("WEB-001 shows an empty draft list for the account", (await hp.getByText("You have no website drafts yet.").count()) === 1);
+await hp.getByRole("button", { name: "Start a new website", exact: true }).click();
+await hp.getByText("Kinds of website").waitFor({ timeout: 8000 });
+const browse = hp.getByRole("button", { name: "Browse", exact: true });
+ok("WEB-002 lists the catalogue's categories", (await browse.count()) >= 4, `count=${await browse.count()}`);
+const rowText = await hp.locator(".zk-row").filter({ has: hp.getByRole("button", { name: "Browse", exact: true }) }).first().innerText();
+await browse.first().click();
+await hp.getByRole("button", { name: "Use", exact: true }).first().waitFor({ timeout: 8000 });
+const useCount = await hp.getByRole("button", { name: "Use", exact: true }).count();
+const expected = Number((rowText.match(/(\d+) free/) || [])[1]);
+ok("WEB-002 category opens the gallery filtered to that category", useCount === expected, `gallery=${useCount} category=${expected}`);
+await hp.getByRole("button", { name: "Preview", exact: true }).first().click();
+await hp.getByLabel("Layout preview").waitFor({ timeout: 8000 });
+ok("WEB-004 shows the template's layout preview", (await hp.getByLabel("Layout preview").locator("b").count()) >= 3);
+const previewName = await hp.getByRole("heading", { level: 1 }).textContent();
+await hp.getByRole("button", { name: "Use this template", exact: true }).click();
+await hp.getByLabel("Page title").waitFor({ state: "visible", timeout: 8000 });
+ok("WEB-004 'Use this template' opens the editor on a new draft", (await hp.getByLabel("Page title").inputValue()).length > 0);
+await hp.locator("#goto-web001").click();
+await hp.getByText("Drafts · 1 of 5 used").waitFor({ timeout: 8000 });
+ok("WEB-001 lists the new draft and counts it", (await hp.getByRole("button", { name: "Edit", exact: true }).count()) === 1);
+await hp.evaluate(() => { const d = window.__studioDb; const first = Object.values(d.drafts)[0]; for (let i = 0; i < 4; i += 1) { const code = `S${100 + i}`; d.drafts[code] = { ...first, code, revision: 1, draft: { ...first.draft, title: `Extra ${i}` } }; } });
+await hp.getByRole("button", { name: "Refresh list", exact: true }).click();
+await hp.getByText("Drafts · 5 of 5 used").waitFor({ timeout: 8000 });
+ok("WEB-001 at five drafts disables 'Start a new website' and explains the limit", await hp.getByRole("button", { name: "Start a new website", exact: true }).isDisabled() && (await hp.getByText(/reached the limit of 5/).count()) === 1);
+await hp.locator("#to-b").click();
+await hp.getByText("Drafts · 0 of 5 used").waitFor({ timeout: 8000 });
+ok("account B's My website shows its own (empty) drafts, not account A's", (await hp.getByText("Extra 0").count()) === 0 && (await hp.getByText("You have no website drafts yet.").count()) === 1);
+ok("no page errors in the hub flow", herrs.length === 0, herrs.join(" | ").slice(0, 200));
+await hc.close();
+
 // ---- responsive: no horizontal page scroll on the gallery and the editor
 for (const width of [390, 768, 1280, 1440]) {
   const c = await browser.newContext({ viewport: { width, height: 900 } });
@@ -113,6 +150,11 @@ for (const width of [390, 768, 1280, 1440]) {
   const e = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(`editor has no horizontal scroll at ${width}px`, e <= 0, `overflow=${e}`);
   ok(`no page errors at ${width}px`, pe.length === 0, pe.join(" | ").slice(0, 120));
+  for (const [name, click] of [["WEB-001", "#goto-web001"], ["WEB-002", "#goto-web002"]]) {
+    await p.locator(click).click(); await p.waitForTimeout(400);
+    const o = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    ok(`${name} has no horizontal scroll at ${width}px`, o <= 0, `overflow=${o}`);
+  }
   await c.close();
 }
 

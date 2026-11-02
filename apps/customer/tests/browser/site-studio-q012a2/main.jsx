@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { useMemo, useRef, useState } from "react";
 import "../../../src/v8/zen/zen-kit.css";
 import { WEB003, WEB008 } from "../../../src/v8/zen/site-studio/SiteStudio.jsx";
+import { HUB_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioHub.jsx";
 import { FREE_TEMPLATE_CATALOG } from "../../../src/v8/zen/site-studio/studio-model.mjs";
 
 const HEADINGS = { hero: "Welcome", text: "About us", gallery: "Gallery", productGrid: "Explore products", faq: "Frequently asked questions", contact: "Contact", footer: "More information" };
@@ -96,11 +97,13 @@ function App() {
         <button id="out" onClick={() => setUser(null)}>Sign out</button>
         <button id="goto-gallery" onClick={() => go("WEB003", {})}>Gallery</button>
         <button id="elsewhere" onClick={elsewhere}>Edit elsewhere</button>
+        <button id="goto-web001" onClick={() => go("WEB001", {})}>My website</button>
+        <button id="goto-web002" onClick={() => go("WEB002", {})}>Start a website</button>
       </div>
       <div className="zk" data-testid="studio" style={{ paddingTop: 120 }}>
-        {nav.id === "WEB003"
-          ? <WEB003 back={back} go={go} params={nav.params} ctx={ctx} />
-          : <WEB008 back={back} go={go} params={nav.params} ctx={ctx} />}
+        {nav.id === "WEB003" ? <WEB003 back={back} go={go} params={nav.params} ctx={ctx} />
+          : nav.id === "WEB008" ? <WEB008 back={back} go={go} params={nav.params} ctx={ctx} />
+          : (() => { const H = HUB_SCREENS[nav.id]; return <H back={back} go={go} params={nav.params} ctx={ctx} />; })()}
       </div>
     </div>
   );

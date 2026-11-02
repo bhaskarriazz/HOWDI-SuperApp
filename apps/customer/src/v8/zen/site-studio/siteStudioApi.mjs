@@ -130,3 +130,30 @@ export const apiCheckpoint = (api, space, { code, note }) =>
   api(STUDIO_PATHS.checkpoint, { method: 'POST', headers: SPACE(space), body: note ? { code, note } : { code } }).then(unwrapItem);
 export const apiRestore = (api, space, { code, number, expectedRevision }) =>
   api(STUDIO_PATHS.restore, { method: 'POST', headers: SPACE(space), body: { code, number, expectedRevision } }).then(unwrapItem);
+
+// ---- Q-012-A3 hub helpers (WEB-001 My website, WEB-002 What kind of website?, WEB-004 Free template preview) -----------------------
+export const DRAFT_LIMIT = 5; // backend MAX.sites: an organisation can hold five site drafts.
+
+// Headings shown in a template preview. The server writes its own headings on create; these only describe the layout.
+export const PREVIEW_HEADINGS = Object.freeze({ hero: 'Welcome', text: 'About us', gallery: 'Gallery', productGrid: 'Explore products', faq: 'Frequently asked questions', contact: 'Contact', footer: 'More information' });
+
+// Categories present in the catalogue, with how many free starters each holds. Sorted by identifier so the order is stable.
+export function categoriesFromEntries(entries) {
+  const counts = new Map();
+  for (const e of Array.isArray(entries) ? entries : []) counts.set(e.category, (counts.get(e.category) || 0) + 1);
+  return [...counts].map(([id, count]) => ({ id, count })).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function findEntry(entries, id) {
+  return (Array.isArray(entries) ? entries : []).find((e) => e.id === id) || null;
+}
+
+// The sections a template starts with, as a read-only preview (no content is invented beyond the layout and standard headings).
+export function previewSections(entry) {
+  return (entry && Array.isArray(entry.layout) ? entry.layout : []).map((type, i) => ({ id: `p-${i + 1}`, type, heading: PREVIEW_HEADINGS[type] || type }));
+}
+
+export function draftCapacity(count) {
+  const used = Math.max(0, Number(count) || 0);
+  return { used, limit: DRAFT_LIMIT, full: used >= DRAFT_LIMIT, left: Math.max(0, DRAFT_LIMIT - used) };
+}

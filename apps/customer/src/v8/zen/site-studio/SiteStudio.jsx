@@ -14,7 +14,7 @@ const CATEGORY_CHIPS = [["ALL", "All"], ...Object.entries(CATEGORY_LABELS)];
 
 // The organisation a Studio screen works in. Only an organisation list fetched for the current account is ever used.
 // `params.space` (chosen in this visit) is honoured; with exactly one organisation it is chosen automatically.
-function useStudioSpace(ctx, params) {
+export function useStudioSpace(ctx, params) {
   const user = signedIn(ctx) ? ctx.user : null;
   const userKey = user && user.id !== undefined && user.id !== null ? String(user.id) : null;
   const apiRef = useRef(ctx.api); apiRef.current = ctx.api;
@@ -36,7 +36,7 @@ function useStudioSpace(ctx, params) {
   return { user, status: current.status, spaces: current.spaces, space };
 }
 
-function OrgPicker({ spaces, go, to, params }) {
+export function OrgPicker({ spaces, go, to, params }) {
   return (
     <ZCard>
       <p>Choose the organisation to work in.</p>
@@ -48,7 +48,7 @@ function OrgPicker({ spaces, go, to, params }) {
   );
 }
 
-function SignInGate({ ctx, back, id, title, text }) {
+export function SignInGate({ ctx, back, id, title, text }) {
   return (
     <Page id={id} bare>
       <Head title={title} onBack={back} pill={<ZPill>Draft</ZPill>} />
@@ -61,7 +61,7 @@ function SignInGate({ ctx, back, id, title, text }) {
 export const WEB003 = ({ back, go, params = {}, ctx = {} }) => {
   const sp = useStudioSpace(ctx, params);
   const apiRef = useRef(ctx.api); apiRef.current = ctx.api;
-  const [category, setCategory] = useState("ALL");
+  const [category, setCategory] = useState(params.category && CATEGORY_LABELS[params.category] ? params.category : "ALL");
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState({ scope: null, status: "idle", entries: [], error: "" });
   const [drafts, setDrafts] = useState({ scope: null, status: "idle", rows: [], error: "" });
@@ -138,7 +138,7 @@ export const WEB003 = ({ back, go, params = {}, ctx = {} }) => {
             {catView.status === "ready" && (list.length ? (
               <ZList>{list.map((t) => (
                 <ZRow key={t.id} icon={ZI.doc} title={t.name} sub={`${String(CATEGORY_LABELS[t.category] || t.category).toLowerCase()} · ${t.layout.length} sections · free`}
-                  right={<ZBtn kind="sec" full={false} disabled={busyId !== null} onClick={() => use(t)}>{busyId === t.id ? "Starting…" : "Use"}</ZBtn>} />
+                  right={<span style={{ display: "flex", gap: 6 }}><ZBtn kind="sec" full={false} onClick={() => go("WEB004", { template: t.id, space })}>Preview</ZBtn><ZBtn kind="sec" full={false} disabled={busyId !== null} onClick={() => use(t)}>{busyId === t.id ? "Starting…" : "Use"}</ZBtn></span>} />
               ))}</ZList>
             ) : (
               <ZCard><p>No template matches “{query}”. Try another word or clear the category.</p>

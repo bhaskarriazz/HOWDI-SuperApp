@@ -113,3 +113,19 @@ test('no browser storage is used by the Studio adapter or screens (drafts exist 
     assert.equal(/localStorage|sessionStorage|indexedDB|document\.cookie/.test(src), false, f);
   }
 });
+
+test('hub helpers: categories with counts, lookup, preview sections and draft capacity', () => {
+  const entries = [
+    { id: 'ST-FREE-002', name: 'Local Shop', category: 'RETAIL', layout: ['hero', 'productGrid'] },
+    { id: 'ST-FREE-001', name: 'Creator Portfolio', category: 'CREATOR', layout: ['hero', 'gallery', 'footer'] },
+    { id: 'ST-FREE-003', name: 'Handmade Boutique', category: 'RETAIL', layout: ['hero'] },
+  ];
+  assert.deepEqual(api.categoriesFromEntries(entries), [{ id: 'CREATOR', count: 1 }, { id: 'RETAIL', count: 2 }]);
+  assert.equal(api.findEntry(entries, 'ST-FREE-003').name, 'Handmade Boutique');
+  assert.equal(api.findEntry(entries, 'ST-FREE-099'), null);
+  assert.deepEqual(api.previewSections(entries[1]).map((s) => [s.type, s.heading]), [['hero', 'Welcome'], ['gallery', 'Gallery'], ['footer', 'More information']]);
+  assert.deepEqual(api.previewSections(null), []);
+  assert.deepEqual(api.draftCapacity(4), { used: 4, limit: 5, full: false, left: 1 });
+  assert.equal(api.draftCapacity(5).full, true);
+  assert.equal(api.draftCapacity(-3).used, 0);
+});

@@ -759,6 +759,90 @@
   background: linear-gradient(to bottom right, #451a03, #7c2d12);
 }
 
+.studio-container .from-rose-100.to-pink-50 {
+  background: linear-gradient(to bottom right, #ffe4e6, #fdf2f8);
+}
+.studio-container.dark .dark\:from-rose-950.dark\:to-pink-900 {
+  background: linear-gradient(to bottom right, #4c0519, #500724);
+}
+
+.studio-container .from-sky-100.to-cyan-50 {
+  background: linear-gradient(to bottom right, #e0f2fe, #ecfeff);
+}
+.studio-container.dark .dark\:from-sky-950.dark\:to-cyan-900 {
+  background: linear-gradient(to bottom right, #082f49, #083344);
+}
+
+.studio-container .from-lime-100.to-emerald-50 {
+  background: linear-gradient(to bottom right, #ecfccb, #ecfdf5);
+}
+.studio-container.dark .dark\:from-lime-950.dark\:to-emerald-900 {
+  background: linear-gradient(to bottom right, #1a2e05, #064e3b);
+}
+
+.studio-container .from-violet-100.to-purple-50 {
+  background: linear-gradient(to bottom right, #ede9fe, #faf5ff);
+}
+.studio-container.dark .dark\:from-violet-950.dark\:to-purple-900 {
+  background: linear-gradient(to bottom right, #2e1065, #3b0764);
+}
+
+.studio-container .from-fuchsia-100.to-rose-50 {
+  background: linear-gradient(to bottom right, #fae8ff, #fff1f2);
+}
+.studio-container.dark .dark\:from-fuchsia-950.dark\:to-rose-900 {
+  background: linear-gradient(to bottom right, #4a044e, #4c0519);
+}
+
+.studio-container .from-yellow-100.to-amber-50 {
+  background: linear-gradient(to bottom right, #fef9c3, #fffbeb);
+}
+.studio-container.dark .dark\:from-yellow-950.dark\:to-amber-900 {
+  background: linear-gradient(to bottom right, #422006, #451a03);
+}
+
+.studio-container .from-teal-100.to-emerald-50 {
+  background: linear-gradient(to bottom right, #ccfbf1, #ecfdf5);
+}
+.studio-container.dark .dark\:from-teal-950.dark\:to-emerald-900 {
+  background: linear-gradient(to bottom right, #042f2e, #064e3b);
+}
+
+.studio-container .from-pink-100.to-purple-50 {
+  background: linear-gradient(to bottom right, #fce7f3, #faf5ff);
+}
+.studio-container.dark .dark\:from-pink-950.dark\:to-purple-900 {
+  background: linear-gradient(to bottom right, #500724, #3b0764);
+}
+
+.studio-container .from-slate-100.to-stone-50 {
+  background: linear-gradient(to bottom right, #f1f5f9, #fafaf9);
+}
+.studio-container.dark .dark\:from-slate-900.dark\:to-stone-900 {
+  background: linear-gradient(to bottom right, #0f172a, #1c1917);
+}
+
+.studio-container .from-blue-100.to-indigo-50 {
+  background: linear-gradient(to bottom right, #dbeafe, #eef2ff);
+}
+.studio-container.dark .dark\:from-blue-950.dark\:to-indigo-900 {
+  background: linear-gradient(to bottom right, #172554, #1e1b4b);
+}
+
+.studio-container .from-green-100.to-emerald-50 {
+  background: linear-gradient(to bottom right, #dcfce7, #ecfdf5);
+}
+.studio-container.dark .dark\:from-green-950.dark\:to-emerald-900 {
+  background: linear-gradient(to bottom right, #052e16, #064e3b);
+}
+
+.studio-container .from-orange-100.to-amber-50 {
+  background: linear-gradient(to bottom right, #ffedd5, #fffbeb);
+}
+.studio-container.dark .dark\:from-orange-950.dark\:to-amber-900 {
+  background: linear-gradient(to bottom right, #431407, #451a03);
+}
+
 /* PS-VIS-11 Storefront Hero Gradient (Earthy Ceramics / Warm Stone) */
 .studio-container .from-amber-50.to-stone-100 {
   background: linear-gradient(to right, #fffbeb, #f5f5f4);

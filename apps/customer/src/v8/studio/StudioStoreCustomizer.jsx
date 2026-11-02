@@ -12,6 +12,7 @@ export default function StudioStoreCustomizer({
   state = 'normal',
   onNavigate,
   onShowToast,
+  selectedTemplate,
   bagCount = 1
 }) {
   const [activePage, setActivePage] = useState('Home Page');
@@ -25,31 +26,30 @@ export default function StudioStoreCustomizer({
   ]);
 
   const toggleSection = (idx) => {
-    setSections((prev) => {
-      const next = [...prev];
-      next[idx] = { ...next[idx], on: !next[idx].on };
-      const statusText = next[idx].on ? 'VISIBLE' : 'HIDDEN';
-      onShowToast && onShowToast({
-        title: 'Section Toggled',
-        desc: `${next[idx].name} is now ${statusText} in local AST canvas.`
-      });
-      return next;
+    const target = sections[idx];
+    if (!target) return;
+    const nextOn = !target.on;
+    setSections((prev) => prev.map((s, i) => (i === idx ? { ...s, on: nextOn } : s)));
+    onShowToast && onShowToast({
+      title: 'Section Toggled',
+      desc: `${target.name} is now ${nextOn ? 'VISIBLE' : 'HIDDEN'} in local AST canvas.`
     });
   };
 
   const moveSection = (idx, direction) => {
     const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (targetIdx < 0 || targetIdx >= sections.length) return;
+    const item = sections[idx];
     setSections((prev) => {
       const next = [...prev];
       const temp = next[idx];
       next[idx] = next[targetIdx];
       next[targetIdx] = temp;
-      onShowToast && onShowToast({
-        title: 'Section Reordered',
-        desc: `Moved "${temp.name}" ${direction}. AST order updated.`
-      });
       return next;
+    });
+    onShowToast && onShowToast({
+      title: 'Section Reordered',
+      desc: `Moved "${item.name}" ${direction}. AST order updated.`
     });
   };
 
@@ -83,7 +83,7 @@ export default function StudioStoreCustomizer({
           </ZBtn>
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">
-              Business OS / Store Design
+              Business OS / Store Design {selectedTemplate ? `• ${selectedTemplate.title}` : ''}
             </span>
             <h2 className="text-base font-extrabold text-[var(--ink)]">Visual Store Customizer (BZ06)</h2>
           </div>

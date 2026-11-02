@@ -15,6 +15,7 @@ export default function StudioStorefrontPreview({
   state = 'normal',
   onNavigate,
   onShowToast,
+  selectedTemplate,
   bagCount = 1,
   onUpdateBagCount
 }) {

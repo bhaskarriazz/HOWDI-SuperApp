@@ -20,6 +20,7 @@ import StudioDesignerReviews from './StudioDesignerReviews.jsx';
 import StudioAgencyConsole from './StudioAgencyConsole.jsx';
 import StudioStorefrontPreview from './StudioStorefrontPreview.jsx';
 import StudioDelistingSimulator from './StudioDelistingSimulator.jsx';
+import { FIFTEEN_FREE_TEMPLATES } from './studio-template-catalog-data.js';
 
 export {
   StudioTemplateCatalog,
@@ -68,6 +69,7 @@ export default function ProductStudioRoot({
   const [simState, setSimState] = useState('normal');
   const [toast, setToast] = useState(null);
   const [selectedCandidate, setSelectedCandidate] = useState('Arjun Mehta');
+  const [selectedTemplate, setSelectedTemplate] = useState(FIFTEEN_FREE_TEMPLATES[0]);
   const [bagCount, setBagCount] = useState(1);
   const [activePillar, setActivePillar] = useState('SHOP');
 
@@ -219,6 +221,8 @@ export default function ProductStudioRoot({
                 onShowToast={showToast}
                 selectedCandidate={selectedCandidate}
                 onSelectCandidate={setSelectedCandidate}
+                selectedTemplate={selectedTemplate}
+                onSelectTemplate={setSelectedTemplate}
                 bagCount={bagCount}
                 onUpdateBagCount={setBagCount}
               />

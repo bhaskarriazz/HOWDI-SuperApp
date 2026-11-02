@@ -1,0 +1,392 @@
+/**
+ * HOWDI Product Studio V1.1 — 15 Free Theme Visually Distinct Starter Catalog Data
+ * Aligned with Q-012 Master Builder & Zen V2 Design System.
+ * 
+ * Each theme provides:
+ * - Visually distinct palette tokens & pastel gradients
+ * - Standardized AST default section layouts for no-code customization
+ * - Archetype metadata, public creator handle, and mock preview inventory
+ */
+
+export const STARTER_ARCHETYPES = [
+  'All Archetypes (15)',
+  'Handmade & Crafts',
+  'Clinical & Health',
+  'Food & Dining',
+  'Boutique Retail',
+  'Services & Home',
+  'Farm & Agri',
+  'Tech & Dev',
+  'Creative & Design',
+  'Education & Tutoring',
+  'Sports & Fitness',
+  'Beauty & Salon',
+  'Auto & Mobility',
+  'Professional Services',
+  'Non-Profit & Community'
+];
+
+export const FIFTEEN_FREE_TEMPLATES = [
+  {
+    id: 'tmpl-pottery',
+    title: 'Artisan Pottery Pro',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Handmade & Crafts',
+    desc: 'Earthy ceramics, product zoom & maker story. Wheel-thrown terracotta aesthetic.',
+    rating: '4.95',
+    installs: '1,420 installs',
+    installsCount: 1420,
+    gradient: 'from-indigo-100 to-blue-50 dark:from-indigo-950 dark:to-blue-900',
+    paletteName: 'Terracotta Indigo',
+    paletteTokens: { primary: '#2563eb', secondary: '#c2410c', surface: '#f8fafc', accent: '#d97706' },
+    defaultSections: [
+      { id: 0, name: 'Hero Banner', on: true },
+      { id: 1, name: 'Featured Offerings', on: true },
+      { id: 2, name: 'Maker Story Video', on: true },
+      { id: 3, name: 'Verified Customer Reviews', on: true },
+      { id: 4, name: 'Footer & Trust Badges', on: true }
+    ],
+    tags: ['ceramics', 'pottery', 'crafts', 'handmade', 'artisan'],
+    badge: 'Popular',
+    icon: '🏺'
+  },
+  {
+    id: 'tmpl-wellness',
+    title: 'Holistic Wellness Clinic',
+    creator: '@arjun_ux',
+    type: 'Community Free (SCTA)',
+    typeChip: 'chip-cobalt',
+    archetype: 'Clinical & Health',
+    desc: 'Dual goods + appointment booking slots. Soothing mint and teal visual harmony.',
+    rating: '4.92',
+    installs: '890 installs',
+    installsCount: 890,
+    gradient: 'from-emerald-100 to-teal-50 dark:from-emerald-950 dark:to-teal-900',
+    paletteName: 'Zen Mint',
+    paletteTokens: { primary: '#059669', secondary: '#0d9488', surface: '#f0fdf4', accent: '#10b981' },
+    defaultSections: [
+      { id: 0, name: 'Clinic Hero & Booking CTA', on: true },
+      { id: 1, name: 'Practitioner Qualifications', on: true },
+      { id: 2, name: 'Consultation Slot Picker', on: true },
+      { id: 3, name: 'Wellness Remedies Catalog', on: true },
+      { id: 4, name: 'Patient Testimonials', on: true }
+    ],
+    tags: ['clinic', 'wellness', 'ayurveda', 'health', 'appointment'],
+    badge: 'Trending',
+    icon: '🌿'
+  },
+  {
+    id: 'tmpl-harvest',
+    title: 'Organic Harvest Direct',
+    creator: '@priyacrafts',
+    type: 'Community Free (SCTA)',
+    typeChip: 'chip-cobalt',
+    archetype: 'Food & Dining',
+    desc: 'Farm-to-table produce with weekly subscription baskets and perishables inventory.',
+    rating: '4.88',
+    installs: '640 installs',
+    installsCount: 640,
+    gradient: 'from-amber-100 to-orange-50 dark:from-amber-950 dark:to-orange-900',
+    paletteName: 'Warm Amber',
+    paletteTokens: { primary: '#d97706', secondary: '#ea580c', surface: '#fffbeb', accent: '#f59e0b' },
+    defaultSections: [
+      { id: 0, name: 'Harvest Season Hero', on: true },
+      { id: 1, name: 'Produce Crates Grid', on: true },
+      { id: 2, name: 'Weekly Farm Delivery Map', on: true },
+      { id: 3, name: 'Organic Certifications', on: true }
+    ],
+    tags: ['organic', 'farm', 'harvest', 'produce', 'vegetables', 'fresh'],
+    badge: 'Staff Pick',
+    icon: '🌾'
+  },
+  {
+    id: 'tmpl-boutique',
+    title: 'Minimal Boutique Retail',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Boutique Retail',
+    desc: 'Editorial fashion lookbook with high-contrast typography and variant carousels.',
+    rating: '4.97',
+    installs: '2,150 installs',
+    installsCount: 2150,
+    gradient: 'from-rose-100 to-pink-50 dark:from-rose-950 dark:to-pink-900',
+    paletteName: 'Rose Petal',
+    paletteTokens: { primary: '#e11d48', secondary: '#db2777', surface: '#fff1f2', accent: '#f43f5e' },
+    defaultSections: [
+      { id: 0, name: 'Lookbook Editorial Banner', on: true },
+      { id: 1, name: 'Curated Capsule Collection', on: true },
+      { id: 2, name: 'Fabric & Sizing Guide', on: true },
+      { id: 3, name: 'Instagram Community Showcase', on: true }
+    ],
+    tags: ['clothing', 'fashion', 'boutique', 'minimal', 'retail', 'apparel'],
+    badge: 'Top Rated',
+    icon: '👗'
+  },
+  {
+    id: 'tmpl-services',
+    title: 'Urban Home Services & Fix',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Services & Home',
+    desc: 'Instant technician dispatch, upfront pricing cards, and emergency home repair slots.',
+    rating: '4.89',
+    installs: '1,120 installs',
+    installsCount: 1120,
+    gradient: 'from-sky-100 to-cyan-50 dark:from-sky-950 dark:to-cyan-900',
+    paletteName: 'Electric Sky',
+    paletteTokens: { primary: '#0284c7', secondary: '#0891b2', surface: '#f0f9ff', accent: '#38bdf8' },
+    defaultSections: [
+      { id: 0, name: 'Rapid Dispatch Estimator', on: true },
+      { id: 1, name: 'Home Service Packages', on: true },
+      { id: 2, name: 'Verified Artisan Badges', on: true },
+      { id: 3, name: 'Service Warranty Guarantee', on: true }
+    ],
+    tags: ['plumbing', 'electrical', 'carpentry', 'home', 'services', 'repair'],
+    badge: 'Essential',
+    icon: '🔧'
+  },
+  {
+    id: 'tmpl-kisan',
+    title: 'Kisan Direct Agri Hub',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Farm & Agri',
+    desc: 'Mandi pricing parity, bulk seed orders, and cooperative farming direct listings.',
+    rating: '4.91',
+    installs: '780 installs',
+    installsCount: 780,
+    gradient: 'from-lime-100 to-emerald-50 dark:from-lime-950 dark:to-emerald-900',
+    paletteName: 'Green Mandi',
+    paletteTokens: { primary: '#65a30d', secondary: '#059669', surface: '#f7fee7', accent: '#84cc16' },
+    defaultSections: [
+      { id: 0, name: 'Daily Mandi Price Ticker', on: true },
+      { id: 1, name: 'Cooperative Produce Lots', on: true },
+      { id: 2, name: 'Soil Quality Lab Reports', on: true },
+      { id: 3, name: 'Bulk Buyer Quotation Form', on: true }
+    ],
+    tags: ['kisan', 'agriculture', 'seeds', 'grain', 'farmer', 'mandi'],
+    badge: 'Kisan Verified',
+    icon: '🚜'
+  },
+  {
+    id: 'tmpl-tech',
+    title: 'NextGen Tech & SaaS Showcase',
+    creator: '@dev_sanjay',
+    type: 'Community Free (SCTA)',
+    typeChip: 'chip-cobalt',
+    archetype: 'Tech & Dev',
+    desc: 'Developer toolkits, software license keys, and API tier comparison tables.',
+    rating: '4.86',
+    installs: '520 installs',
+    installsCount: 520,
+    gradient: 'from-violet-100 to-purple-50 dark:from-violet-950 dark:to-purple-900',
+    paletteName: 'Cyber Violet',
+    paletteTokens: { primary: '#7c3aed', secondary: '#9333ea', surface: '#f5f3ff', accent: '#8b5cf6' },
+    defaultSections: [
+      { id: 0, name: 'CLI Terminal & Hero CTA', on: true },
+      { id: 1, name: 'Feature Breakdown Matrix', on: true },
+      { id: 2, name: 'Tiered License Pricing', on: true },
+      { id: 3, name: 'Documentation & API Links', on: true }
+    ],
+    tags: ['saas', 'software', 'tech', 'api', 'developer', 'tools'],
+    badge: 'New',
+    icon: '💻'
+  },
+  {
+    id: 'tmpl-creator',
+    title: 'Creator Portfolio & Print Shop',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Creative & Design',
+    desc: 'High-res digital assets, limited print drops, and commissioned artwork inquiries.',
+    rating: '4.94',
+    installs: '1,340 installs',
+    installsCount: 1340,
+    gradient: 'from-fuchsia-100 to-rose-50 dark:from-fuchsia-950 dark:to-rose-900',
+    paletteName: 'Fuchsia Studio',
+    paletteTokens: { primary: '#c026d3', secondary: '#e11d48', surface: '#fdf4ff', accent: '#d946ef' },
+    defaultSections: [
+      { id: 0, name: 'Visual Artwork Showcase', on: true },
+      { id: 1, name: 'Limited Run Giclée Prints', on: true },
+      { id: 2, name: 'Custom Commission Form', on: true },
+      { id: 3, name: 'Exhibition Timeline', on: true }
+    ],
+    tags: ['art', 'prints', 'illustration', 'portfolio', 'creator', 'design'],
+    badge: 'Popular',
+    icon: '🎨'
+  },
+  {
+    id: 'tmpl-academy',
+    title: 'Kala & Gurukul Academy',
+    creator: '@ananya_ed',
+    type: 'Community Free (SCTA)',
+    typeChip: 'chip-cobalt',
+    archetype: 'Education & Tutoring',
+    desc: 'Cohort-based course enrollment, student batch schedules, and downloadable study kits.',
+    rating: '4.93',
+    installs: '960 installs',
+    installsCount: 960,
+    gradient: 'from-yellow-100 to-amber-50 dark:from-yellow-950 dark:to-amber-900',
+    paletteName: 'Gurukul Gold',
+    paletteTokens: { primary: '#ca8a04', secondary: '#d97706', surface: '#fefce8', accent: '#eab308' },
+    defaultSections: [
+      { id: 0, name: 'Upcoming Cohorts Banner', on: true },
+      { id: 1, name: 'Curriculum Syllabi Grid', on: true },
+      { id: 2, name: 'Instructor Credentials', on: true },
+      { id: 3, name: 'Student Success Stories', on: true }
+    ],
+    tags: ['education', 'courses', 'tutoring', 'music', 'dance', 'academy'],
+    badge: 'Education',
+    icon: '📚'
+  },
+  {
+    id: 'tmpl-fitness',
+    title: 'Apex Athletics & Yoga Studio',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Sports & Fitness',
+    desc: 'Membership passes, personal training slot booking, and supplement store catalog.',
+    rating: '4.90',
+    installs: '840 installs',
+    installsCount: 840,
+    gradient: 'from-teal-100 to-emerald-50 dark:from-teal-950 dark:to-emerald-900',
+    paletteName: 'Dynamic Teal',
+    paletteTokens: { primary: '#0d9488', secondary: '#059669', surface: '#f0fdfa', accent: '#14b8a6' },
+    defaultSections: [
+      { id: 0, name: 'Gym / Studio Class Pass Hero', on: true },
+      { id: 1, name: 'Weekly Schedule Timetable', on: true },
+      { id: 2, name: 'Trainer Profiles & Booking', on: true },
+      { id: 3, name: 'Workout Gear & Fuel Store', on: true }
+    ],
+    tags: ['fitness', 'yoga', 'gym', 'training', 'sports', 'athletics'],
+    badge: 'Popular',
+    icon: '🏋️'
+  },
+  {
+    id: 'tmpl-salon',
+    title: 'Glow Beauty & Organic Salon',
+    creator: '@meera_style',
+    type: 'Community Free (SCTA)',
+    typeChip: 'chip-cobalt',
+    archetype: 'Beauty & Salon',
+    desc: 'Treatment menus, stylist lookbook, and organic skincare apothecary ordering.',
+    rating: '4.87',
+    installs: '670 installs',
+    installsCount: 670,
+    gradient: 'from-pink-100 to-purple-50 dark:from-pink-950 dark:to-purple-900',
+    paletteName: 'Blush Velvet',
+    paletteTokens: { primary: '#db2777', secondary: '#9333ea', surface: '#fdf2f8', accent: '#ec4899' },
+    defaultSections: [
+      { id: 0, name: 'Salon Ambiance & Menu Hero', on: true },
+      { id: 1, name: 'Bridal & Hair Styling Packages', on: true },
+      { id: 2, name: 'Stylist Chair Reservation', on: true },
+      { id: 3, name: 'Natural Skincare Apothecary', on: true }
+    ],
+    tags: ['beauty', 'salon', 'hair', 'skincare', 'makeup', 'spa'],
+    badge: 'Trending',
+    icon: '✨'
+  },
+  {
+    id: 'tmpl-mobility',
+    title: 'City Bike & EV Mobility Hub',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Auto & Mobility',
+    desc: 'Electric two-wheeler test ride bookings, battery swap locator, and spare parts catalog.',
+    rating: '4.85',
+    installs: '430 installs',
+    installsCount: 430,
+    gradient: 'from-slate-100 to-stone-50 dark:from-slate-900 dark:to-stone-900',
+    paletteName: 'Carbon Slate',
+    paletteTokens: { primary: '#475569', secondary: '#57534e', surface: '#f8fafc', accent: '#64748b' },
+    defaultSections: [
+      { id: 0, name: 'EV Fleet Spec Sheet Hero', on: true },
+      { id: 1, name: 'Test Ride Reservation Picker', on: true },
+      { id: 2, name: 'Battery Swap Network Map', on: true },
+      { id: 3, name: 'Certified Spare Parts Catalog', on: true }
+    ],
+    tags: ['ev', 'mobility', 'bike', 'scooter', 'electric', 'auto'],
+    badge: 'EV Ready',
+    icon: '⚡'
+  },
+  {
+    id: 'tmpl-advisory',
+    title: 'Legal & Chartered Advisory',
+    creator: '@sharma_tax',
+    type: 'Community Free (SCTA)',
+    typeChip: 'chip-cobalt',
+    archetype: 'Professional Services',
+    desc: 'Confidential client consultation intake, GST filings calculator, and retainer plans.',
+    rating: '4.91',
+    installs: '390 installs',
+    installsCount: 390,
+    gradient: 'from-blue-100 to-indigo-50 dark:from-blue-950 dark:to-indigo-900',
+    paletteName: 'Corporate Navy',
+    paletteTokens: { primary: '#1d4ed8', secondary: '#4338ca', surface: '#eff6ff', accent: '#3b82f6' },
+    defaultSections: [
+      { id: 0, name: 'Advisory Practice Credo', on: true },
+      { id: 1, name: 'Compliance & Audit Services', on: true },
+      { id: 2, name: 'Confidential Case Submission', on: true },
+      { id: 3, name: 'Client Retainer Packages', on: true }
+    ],
+    tags: ['legal', 'tax', 'accounting', 'advisory', 'consulting', 'chartered'],
+    badge: 'Verified Firm',
+    icon: '⚖️'
+  },
+  {
+    id: 'tmpl-community',
+    title: 'Community NGO & Rural Uplift',
+    creator: '@howdistudio',
+    type: 'Official Free',
+    typeChip: 'chip-ok',
+    archetype: 'Non-Profit & Community',
+    desc: 'Volunteer drive registration, transparent donation metrics, and grassroots stories.',
+    rating: '4.96',
+    installs: '1,280 installs',
+    installsCount: 1280,
+    gradient: 'from-green-100 to-emerald-50 dark:from-green-950 dark:to-emerald-900',
+    paletteName: 'Grassroots Green',
+    paletteTokens: { primary: '#15803d', secondary: '#047857', surface: '#f0fdf4', accent: '#22c55e' },
+    defaultSections: [
+      { id: 0, name: 'Mission Impact Counter', on: true },
+      { id: 1, name: 'Active Field Projects Roster', on: true },
+      { id: 2, name: 'Volunteer Sign-Up Form', on: true },
+      { id: 3, name: 'Audited Annual Reports', on: true }
+    ],
+    tags: ['ngo', 'nonprofit', 'community', 'rural', 'volunteer', 'uplift'],
+    badge: 'Social Impact',
+    icon: '🤝'
+  },
+  {
+    id: 'tmpl-bakery',
+    title: 'Artisan Sourdough & Cafe',
+    creator: '@chef_vikram',
+    type: 'Community Free (SCTA)',
+    typeChip: 'chip-cobalt',
+    archetype: 'Food & Dining',
+    desc: 'Daily oven bake schedules, pre-order pickup slots, and specialty coffee beans.',
+    rating: '4.98',
+    installs: '1,890 installs',
+    installsCount: 1890,
+    gradient: 'from-orange-100 to-amber-50 dark:from-orange-950 dark:to-amber-900',
+    paletteName: 'Sourdough Amber',
+    paletteTokens: { primary: '#c2410c', secondary: '#b45309', surface: '#fff7ed', accent: '#f97316' },
+    defaultSections: [
+      { id: 0, name: 'Fresh Morning Bake Counter', on: true },
+      { id: 1, name: 'Artisan Loaves & Pastries Grid', on: true },
+      { id: 2, name: 'Pre-Order Pickup Slot Selector', on: true },
+      { id: 3, name: 'Roastery Coffee Bean Bags', on: true }
+    ],
+    tags: ['bakery', 'cafe', 'sourdough', 'coffee', 'bread', 'food'],
+    badge: 'Crowd Favorite',
+    icon: '🥖'
+  }
+];

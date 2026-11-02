@@ -82,12 +82,37 @@ const RULES = [
   // every other Vibe admin route: moderation / dashboards / diagnostics (read vs manage by method)
   R(/^\/api\/v1\/vibes\/admin(\/|$)/, { kind: "action", action: "vibes.admin.manage", readAction: "vibes.admin.read" }),
 ];
+// Q-010-REV3-R1 P1-01: every rule is matched CASE-INSENSITIVELY. Many handlers match their routes with /i (e.g. the teacher
+// compliance handler accepts /PAYOUT/ready), so a case-sensitive classifier let a case variant skip a restrictive rule (money)
+// and fall through to a generic one (learn.manage). Matching case-insensitively gives every spelling a handler accepts the same
+// decision as its canonical spelling; a spelling no handler accepts gains nothing.
+const CI_RULES = RULES.map((r) => ({ r, re: new RegExp(r.re.source, r.re.flags.includes("i") ? r.re.flags : r.re.flags + "i") }));
+// Q-010-REV3-R1 P1-02: ambiguous, encoded or malformed admin paths are refused for every session before classification:
+// empty segments (//), backslashes, control / non-ASCII characters, dot segments, and percent-encoded bytes that would change
+// how the path is matched (encoded letters, digits, - . _ ~, slash, backslash, NUL / control characters).
+const AMBIGUOUS_ENCODING = /%(?:[01][0-9a-f]|2[def]|3[0-9]|[46][1-9a-f]|[57][0-9a]|5[cf]|7[ef])/i;
+function ambiguousPath(pathname) {
+  const p = String(pathname == null ? "" : pathname);
+  if (!p.startsWith("/")) return true;
+  if (/[\u0000-\u001f\u007f-\uffff\\]/.test(p)) return true;
+  if (p.includes("//")) return true;
+  if (/(^|\/)\.{1,2}(\/|$)/.test(p)) return true;
+  return AMBIGUOUS_ENCODING.test(p);
+}
+// Q-010-REV3-R1 P1-02: the approved Q-004 shared-session allowlist. A legacy shared Admin session may perform exactly these
+// operations and nothing else, whatever generic permissions a route rule or handler would otherwise allow. Exact method and
+// exact path spelling (no trailing slash, no case variant, no encoding); everything else is refused centrally.
+const SHARED_SESSION_ALLOWLIST = Object.freeze(["GET /api/admin/staff/me", "GET /api/admin/categories", "POST /api/admin/staff/logout"]);
+const SHARED_SET = new Set(SHARED_SESSION_ALLOWLIST);
+function sharedSessionAllowed(method, pathname) {
+  return SHARED_SET.has(`${String(method || "").toUpperCase()} ${String(pathname == null ? "" : pathname)}`);
+}
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
-  for (const r of RULES) if (r.re.test(p)) {
+  for (const { r, re } of CI_RULES) if (re.test(p)) {
     if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), platformOnly: Boolean(r.platformOnly), family: String(r.re) };
     return { kind: r.kind, read };
   }
   return { kind: "unclassified" };
 }
-module.exports = { classify, RULES };
+module.exports = { classify, RULES, ambiguousPath, sharedSessionAllowed, SHARED_SESSION_ALLOWLIST };

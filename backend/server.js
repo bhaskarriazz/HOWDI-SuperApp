@@ -9853,7 +9853,10 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       `,[row.id,username,req.method,req.url,getRequestIp(req),JSON.stringify({session_hours:hours})]);
       return {token:rawToken,session:row};
     }
-    async function getAdminSessionFromRequest(req){
+    // Q-010-REV3-R1 P1-02: a legacy shared session is only ever returned to callers that pass it through adminStaffInst.routeGate
+    // (opts.gated), which applies the exact Q-004 shared-session allowlist. Handlers that resolve the admin session themselves
+    // (Shop v162 admin, Works diagnostics, Vibe V15.1 commerce, V16.6C role policy, ...) never receive a shared session.
+    async function getAdminSessionFromRequest(req,opts={}){
       const raw=String(req.headers["x-howdi-admin-token"]||"").trim();
       if(!raw)return null;
       const row=(await pool.query(`
@@ -9868,6 +9871,10 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       // once individual identity is enforced, the shared-credential sessions stop working (no shared fallback).
       if(row.auth_method==="staff"&&(row.staff_status!=="active"||!row.mfa_verified_at))return null;
       if(row.auth_method!=="staff"&&adminStaffLib.staffEnforced())return null;
+      if(row.auth_method!=="staff"&&!(opts&&opts.gated)){
+        await auditAdminSecurity(req,row,"SHARED_SESSION_REFUSED",{path:String(req.url||"").split("?")[0].slice(0,200),reason:"NOT_THROUGH_CENTRAL_ROUTE_GATE"}).catch(()=>{});
+        return null;
+      }
       await pool.query(`UPDATE howdi_admin_sessions SET last_seen_at=NOW() WHERE id=$1::uuid`,[row.id]).catch(()=>{});
       return row;
     }
@@ -9891,7 +9898,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     // The presented token is never logged. Authorization remains "valid admin session" until the platform RBAC batch.
     async function requireVibeAdminSessionS0(req,res){
       let session=null;
-      try{session=await getAdminSessionFromRequest(req);}catch{session=null;}
+      try{session=await getAdminSessionFromRequest(req,{gated:true});}catch{session=null;}
       if(!session){
         try{await auditAdminSecurity(req,null,"ADMIN_ROUTE_DENIED",{path:String(req.url||"").split("?")[0].slice(0,200),scope:"vibe-admin-commerce"});}catch{}
         sendJSON(res,401,{status:"error",message:"Valid HOWDI admin session required.",code:"ADMIN_SESSION_REQUIRED"});
@@ -21461,7 +21468,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     async function vibeAdminV140K(req){
-      const sess=await getAdminSessionFromRequest(req);
+      const sess=await getAdminSessionFromRequest(req,{gated:true}); // only caller (V14.0K Vibe admin) runs routeGate next
       if(sess)req.adminSession=sess;   // ADM-SEC-002 B3: same session object + server-derived actor as /api/admin/*
       return sess;
     }
@@ -21587,7 +21594,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
       if(requiresAdminSessionForAppRouteR2(req.method,pathname)){
         let session=null;
-        try{session=await getAdminSessionFromRequest(req);}catch{}
+        try{session=await getAdminSessionFromRequest(req,{gated:true});}catch{}
         if(!session){
           await auditAdminSecurity(req,null,"ADMIN_ROUTE_DENIED",{path:pathname});
           howdiEnhanceResponseR2(res);
@@ -21938,7 +21945,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // persistent admin session. A customer Bearer token is never an admin credential.
           if((securityBatch1.isAdminApiPath(pathname) || /^\/api\/v1\/vibes\/admin(\/|$)/.test(pathname)) && !securityBatch1.isAdminLoginRequest(req.method,pathname) && !(adminStaffInst&&adminStaffInst.isPublic(req.method,pathname))){
             let adminSession=null;
-            try{adminSession=await getAdminSessionFromRequest(req);}catch{}
+            try{adminSession=await getAdminSessionFromRequest(req,{gated:true});}catch{}
             if(!adminSession){
               await auditAdminSecurity(req,null,"ADMIN_ROUTE_DENIED",{path:pathname});
               return sendJSON(res,401,{status:"error",message:"Admin session expired or invalid. Please sign in again.",code:"ADMIN_SESSION_REQUIRED"});

@@ -617,9 +617,13 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const q = (() => { try { return new URL(req.url, "http://x").searchParams; } catch { return new URLSearchParams(); } })();
     const deny = async (status, code, extra = {}) => {
       try { await audit(req, session, "ROUTE_POLICY_DENIED", null, { path: String(pathname).slice(0, 200), method, code, ...extra }); } catch {}
-      sendJSON(res, status, { status: "error", code, message: code === "MONEY_DISABLED" ? "Money-affecting admin operations are disabled." : code === "UNCLASSIFIED_ROUTE" ? "This admin route has no authorization policy and is blocked." : "You do not have permission for this action." });
+      sendJSON(res, status, { status: "error", code, message: code === "MONEY_DISABLED" ? "Money-affecting admin operations are disabled." : code === "UNCLASSIFIED_ROUTE" ? "This admin route has no authorization policy and is blocked." : code === "BAD_PATH" ? "This request path is not valid." : code === "SHARED_IDENTITY_NOT_AUTHORISED" ? "Use your individual staff sign-in." : "You do not have permission for this action." });
       return false;
     };
+    // Q-010-REV3-R1 P1-02: central boundary, before the 'self' shortcut and before any handler. Ambiguous / encoded paths are refused
+    // for every session; a legacy shared session passes ONLY the exact Q-004 allowlist (GET staff/me, GET categories, POST staff/logout).
+    if (policy.ambiguousPath(pathname)) return deny(400, "BAD_PATH");
+    if (session && session.auth_method !== "staff" && !policy.sharedSessionAllowed(method, pathname)) return deny(403, "SHARED_IDENTITY_NOT_AUTHORISED", { policy: "Q-004 shared-session allowlist" });
     if (c.kind === "self") return true;
     if (c.kind === "unclassified") return deny(403, "UNCLASSIFIED_ROUTE");
     if (c.kind === "money" && !c.read) return deny(403, "MONEY_DISABLED");

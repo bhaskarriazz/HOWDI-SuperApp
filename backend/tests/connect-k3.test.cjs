@@ -161,7 +161,7 @@ const usernameFollowRoute=block('            if(req.method==="POST"&&/^\\/api\\/
 const adminConfigRoute=block('            if(req.method==="GET"&&pathname==="/api/admin/connect/home/config"){');
 // ADM security batches added staff sessions after this suite was written: the function now ends where the admin module
 // instances begin, and it consults adminStaffLib.staffEnforced() (real module injected below).
-const getAdminSessionSrc=between('    async function getAdminSessionFromRequest(req){','    const adminAuthzInst=');
+const getAdminSessionSrc=between('    async function getAdminSessionFromRequest(req','    const adminAuthzInst='); // Q-010-REV3-R1: signature now (req,opts)
 async function runUsernameAction(routeSrc,method,path,options={}){
  const calls=[];
  const query=async(sql,params=[])=>{

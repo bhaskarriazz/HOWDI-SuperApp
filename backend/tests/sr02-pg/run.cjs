@@ -63,7 +63,7 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
     // S2.2 (ad569ec): the shared transition session can never assign the Founder role (only an active Founder with fresh MFA can).
     // The founder fixture is therefore seeded directly (operator bootstrap) with the same non-money catalogue grants the removed template path issued.
     const fr = await api('POST', '/api/admin/staff', { admin: sh, body: { email: 'sr02.founder@example.test', display_name: 'SR02 Founder', role: 'founder', grants: [{ action: 'staff.read', organization_id: null }] } });
-    t('shared session cannot assign the Founder role (S2.2)', fr.status === 403 && code(fr) === 'FOUNDER_AUTHORITY_REQUIRED', fr.text.slice(0, 160));
+    t('shared session cannot assign the Founder role (S2.2)', fr.status === 403 && ['FOUNDER_AUTHORITY_REQUIRED', 'SHARED_IDENTITY_NOT_AUTHORISED'].includes(code(fr)), fr.text.slice(0, 160)); // Q-010-REV3-R1 P1-02 (Q-004 allowlist): refused centrally first
     const Fid = Number((await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status) VALUES('STF-0502F001','sr02.founder@example.test','SR02 Founder','founder','active') RETURNING id`)).rows[0].id);
     for (const a of require('../../admin-authz.cjs').NONMONEY) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE) ON CONFLICT DO NOTHING`, [Fid, a]);
     t('founder staff seeded (operator bootstrap)', Fid > 0, Fid);
@@ -256,14 +256,14 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
       const evBefore = Number((await pool.query(`SELECT count(*)::int n FROM vibe_creator_settlement_events`)).rows[0].n);
       for (const [who, tok] of [['founder staff', F], ['shared admin', sh]]) {
         const r = await api('PATCH', `/api/v1/vibes/admin/commerce/payout-request/${target}/status`, { admin: tok, body: { status: 'PAID', financeNote: 'sr02' } });
-        t(`F3 ${who}: payout-request -> PAID refused (MONEY_DISABLED)`, r.status === 403 && code(r) === 'MONEY_DISABLED', [r.status, r.text.slice(0, 120)]);
+        t(`F3 ${who}: payout-request -> PAID refused (MONEY_DISABLED; shared: refused centrally)`, r.status === 403 && (who === 'shared admin' ? ['MONEY_DISABLED', 'SHARED_IDENTITY_NOT_AUTHORISED'] : ['MONEY_DISABLED']).includes(code(r)), [r.status, r.text.slice(0, 120)]); // Q-010-REV3-R1 P1-02 (Q-004 allowlist): 
       }
       if (pr) t('F3 payout request unchanged (REQUESTED)', (await pool.query('SELECT status FROM vibe_creator_payout_requests WHERE id=$1', [pr.id])).rows[0].status === 'REQUESTED');
       t('F3 no settlement event written', Number((await pool.query(`SELECT count(*)::int n FROM vibe_creator_settlement_events`)).rows[0].n) === evBefore);
       for (const [m, p] of [['PATCH', `/api/v1/vibes/admin/commerce/settlement-dispute/${id}/resolve`], ['POST', `/api/v1/vibes/admin/commerce/campaign/${id}/budget-entry`], ['POST', `/api/v1/vibes/admin/returns/items/${id}/refund`], ['POST', '/api/v1/vibes/admin/commerce/settlement-adjustment'], ['PATCH', `/api/v1/vibes/admin/commerce/payout-request/${id}/status/`], ['PATCH', `/api/v1/vibes/admin//commerce/payout-request/${id}/status`]]) {
         const r = await api(m, p, { admin: F, body: { status: 'RESOLVED', amount: 10, reason: 'sr02' } });
         // a doubled slash never reaches a handler (the handlers match single slashes): refused or not found, never served
-        t(`F3 ${m} ${p.replace(id, ':id')} -> MONEY_DISABLED (or not found for a malformed path)`, (r.status === 403 && code(r) === 'MONEY_DISABLED') || (p.includes('//') && r.status === 404), [r.status, r.text.slice(0, 120)]);
+        t(`F3 ${m} ${p.replace(id, ':id')} -> MONEY_DISABLED (or not found for a malformed path)`, (r.status === 403 && code(r) === 'MONEY_DISABLED') || (p.includes('//') && (r.status === 404 || (r.status === 400 && code(r) === 'BAD_PATH'))) /* Q-010-REV3-R1 P1-02 (Q-004 allowlist): ambiguous path refused */, [r.status, r.text.slice(0, 120)]);
       }
       const nonMoney = await api('POST', `/api/v1/vibes/admin/commerce/campaign/${id}/roi-snapshot`, { admin: F, body: {} });
       t('F3 non-financial Vibes admin route still reaches its handler', nonMoney.status !== 403 || code(nonMoney) !== 'MONEY_DISABLED', [nonMoney.status, code(nonMoney)]);

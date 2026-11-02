@@ -1,5 +1,6 @@
 // Q-012-A Site Studio: pure view-model helpers for the template gallery (WEB-003) and the structured page editor (WEB-008).
 // No React, no network, no storage. Every change goes through studio-model.mjs (applyStudioAction), so an invalid command is refused there.
+// Q-012-A-R1: nothing here persists a draft. Drafts live in memory only and are bound to one signed-in account (see draftScope).
 import { FREE_TEMPLATE_CATALOG, applyStudioAction } from './studio-model.mjs';
 
 export const CATEGORY_LABELS = Object.freeze({
@@ -58,7 +59,7 @@ const REASONS = Object.freeze({
   UNKNOWN_TEMPLATE: 'That template is not in the free catalogue.',
 });
 export function reasonFor(err) {
-  return REASONS[err && err.code] || 'That change could not be saved on this device.';
+  return REASONS[err && err.code] || 'That change could not be saved.';
 }
 
 // Apply one command and return either {ok:true, draft} or {ok:false, message}. The input draft is never mutated.
@@ -70,23 +71,25 @@ export function tryAction(draft, command) {
   }
 }
 
-// Device-only draft store. localStorage may be unavailable (private mode, blocked storage), so every access is guarded and
-// anything read back is re-validated through the model: a corrupted or edited value is discarded, never rendered.
-export const DRAFT_KEY = 'howdi.siteStudio.draft.v1';
-export function readStoredDraft(storage, validate) {
-  try {
-    const raw = storage && storage.getItem(DRAFT_KEY);
-    if (!raw) return null;
-    return validate(JSON.parse(raw));
-  } catch {
-    return null;
-  }
+// ---- Q-012-A-R1 account scope ----------------------------------------------------------------------------------------------------
+// A draft belongs to exactly one signed-in account. The scope is derived from the session user's internal id, which is used only
+// as an in-memory comparison key and is never rendered, logged or written anywhere. Guests have no scope and no draft.
+export function draftScope(user) {
+  if (!user || user.id === undefined || user.id === null || user.id === '') return null;
+  return String(user.id);
 }
-export function writeStoredDraft(storage, draft) {
-  try {
-    storage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    return true;
-  } catch {
-    return false;
-  }
+
+// Returns the draft state that may be shown for `scope`. A different (or missing) scope never sees the previous account's draft.
+export function scopedState(prev, scope, makeFresh) {
+  if (scope === null) return { scope: null, draft: null };
+  if (prev && prev.scope === scope && prev.draft) return prev;
+  return { scope, draft: makeFresh() };
+}
+
+// Applies a command only if the state still belongs to `scope`. A response or edit from a previous account is dropped.
+export function applyToScope(state, scope, command) {
+  if (!state || state.scope !== scope || scope === null || !state.draft) return { state, ok: false, message: 'This draft is no longer available.' };
+  const r = tryAction(state.draft, command);
+  if (!r.ok) return { state, ok: false, message: r.message };
+  return { state: { scope, draft: r.draft }, ok: true };
 }

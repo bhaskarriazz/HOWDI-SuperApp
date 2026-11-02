@@ -1,17 +1,12 @@
 // Q-012-A Site Studio screens. WEB-003 template gallery (free catalogue of 15) and WEB-008 structured page editor.
-// Local-only: drafts are saved on this device (localStorage, validated on read). No server draft, no publishing, no domain, no payment.
-// Every change goes through studio-model.mjs via tryAction(), so an invalid command is refused and shown in plain words.
+// Q-012-A-R1: no device storage. The draft lives in memory, bound to the signed-in account (draftScope). Guests must sign in to edit.
+// Every change goes through studio-model.mjs via applyToScope()/tryAction(), so an invalid command is refused and shown in plain words.
+// Text fields keep what the person typed (so a temporarily empty heading is not lost) and commit on blur or Enter.
 import { useEffect, useMemo, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZRow, ZNote, ZSection, ZChips, ZPill, useDirtyGuard } from "../ZenKit.jsx";
 import { Page, Head } from "../home/homeShared.jsx";
-import { createStarterDraft, getPreviewModel, serializeStudioDraft } from "./studio-model.mjs";
-import {
-  filterTemplates, categoryChips, editorRows, addSectionOptions, tryAction, reasonFor,
-  readStoredDraft, writeStoredDraft, THEME_LABELS, SECTION_LABELS, DRAFT_KEY,
-} from "./siteStudioView.mjs";
-
-const store = () => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
-const validateStored = (v) => { try { return v && typeof v === "object" ? JSON.parse(serializeStudioDraft(v)) : null; } catch { return null; } };
+import { createStarterDraft, getPreviewModel } from "./studio-model.mjs";
+import { filterTemplates, categoryChips, editorRows, addSectionOptions, applyToScope, scopedState, draftScope, THEME_LABELS, SECTION_LABELS } from "./siteStudioView.mjs";
 
 // ---------------------------------------------------------------- WEB-003 template gallery
 export const WEB003 = ({ back, go }) => {
@@ -37,40 +32,72 @@ export const WEB003 = ({ back, go }) => {
   );
 };
 
+// A text field that keeps the typed value locally and commits it on blur or Enter. A refused value stays visible for correction.
+function DraftText({ label, value, maxLength, onCommit }) {
+  const [text, setText] = useState(value);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { setText(value); setMsg(""); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const commit = () => {
+    if (text === value) return;
+    const r = onCommit(text);
+    if (!r.ok) setMsg(r.message); else setMsg("");
+  };
+  return (
+    <ZField label={label}>
+      <ZInput value={text} maxLength={maxLength} aria-invalid={msg ? "true" : undefined}
+        onChange={(e) => { setText(e.target.value); if (msg) setMsg(""); }}
+        onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
+      {msg && <small role="alert" style={{ color: "var(--z-rtext)" }}>{msg} Your text is kept so you can correct it.</small>}
+    </ZField>
+  );
+}
+
 // ---------------------------------------------------------------- WEB-008 structured page editor
-export const WEB008 = ({ back, go, params = {} }) => {
-  const [draft, setDraft] = useState(() => {
-    if (params.template) { try { return createStarterDraft(params.template); } catch { /* fall through */ } }
-    return readStoredDraft(store(), validateStored) || createStarterDraft("ST-FREE-001");
-  });
+const freshFor = (params) => () => createStarterDraft(params.template && typeof params.template === "string" ? params.template : "ST-FREE-001");
+
+export const WEB008 = ({ back, go, params = {}, ctx = {} }) => {
+  const scope = draftScope(ctx.user);
+  const [state, setState] = useState({ scope: null, draft: null });
   const [err, setErr] = useState("");
-  const [saved, setSaved] = useState("");
+  const [note, setNote] = useState("");
   const [dirty, setDirty] = useState(false);
   const [addType, setAddType] = useState("text");
   useDirtyGuard(dirty);
-  useEffect(() => { setSaved(""); }, [draft]);
+
+  // The state is only ever shown for the account that owns it. A different or missing account gets a fresh (or no) draft.
+  const view = scopedState(state, scope, freshFor(params));
+  useEffect(() => { if (view.scope !== state.scope || view.draft !== state.draft) setState(view); }, [view.scope, view.draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDirty(false); setNote(""); setErr(""); }, [scope]);
 
   const apply = (command) => {
-    const r = tryAction(draft, command);
-    if (r.ok) { setDraft(r.draft); setErr(""); setDirty(true); } else { setErr(r.message); }
+    const r = applyToScope(view, scope, command);
+    if (r.ok) { setState(r.state); setErr(""); setDirty(true); setNote(""); return { ok: true }; }
+    setErr(r.message);
+    return { ok: false, message: r.message };
   };
-  const save = () => {
-    const ok = writeStoredDraft(store(), draft);
-    if (ok) { setDirty(false); setSaved("Saved on this device. Not yet on your account."); }
-    else setErr("This device will not keep drafts right now. Copy your text somewhere safe before leaving.");
-  };
-  const rows = editorRows(draft);
-  const preview = useMemo(() => { try { return getPreviewModel(draft); } catch { return null; } }, [draft]);
+  const draft = view.draft;
+  const rows = useMemo(() => (draft ? editorRows(draft) : []), [draft]);
+  const preview = useMemo(() => { try { return draft ? getPreviewModel(draft) : null; } catch { return null; } }, [draft]);
 
+  if (scope === null) {
+    return (
+      <Page id="WEB008" bare>
+        <Head title="Edit your page" onBack={back} pill={<ZPill>Draft</ZPill>} />
+        <ZCard><p>Sign in to edit a website draft. Your draft is kept for your account only.</p>
+          <ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></ZCard>
+      </Page>
+    );
+  }
   return (
     <Page id="WEB008" bare>
       <Head title="Edit your page" onBack={back} pill={<ZPill>Draft</ZPill>} />
+      <ZNote kind="info"><span>Working draft for this visit. It is not yet saved to your account and is discarded when you leave this page.</span></ZNote>
       {err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}
-      {saved && !dirty && <ZNote kind="info"><span>{saved}</span></ZNote>}
+      {note && <ZNote kind="info"><span>{note}</span></ZNote>}
       {dirty && <ZNote kind="info"><span>You have unsaved changes.</span></ZNote>}
       <ZSection title="Page">
         <ZCard>
-          <ZField label="Page title"><ZInput value={draft.title} maxLength={100} onChange={(e) => apply({ type: "SET_TITLE", value: e.target.value })} /></ZField>
+          <DraftText label="Page title" value={draft.title} maxLength={100} onCommit={(t) => apply({ type: "SET_TITLE", value: t })} />
           <ZField label="Look"><ZChips items={Object.entries(THEME_LABELS)} value={draft.theme} onChange={(v) => apply({ type: "SET_THEME", value: v })} /></ZField>
         </ZCard>
       </ZSection>
@@ -78,8 +105,8 @@ export const WEB008 = ({ back, go, params = {} }) => {
         <ZList>{rows.map((r, i) => (
           <div key={r.id} className="zk-row" style={{ display: "grid", gap: 6, padding: 10 }}>
             <small>{r.typeLabel}{r.visible ? "" : " · hidden"}</small>
-            <ZInput aria-label={`Heading for ${r.typeLabel} section ${i + 1}`} value={r.heading} maxLength={100}
-              onChange={(e) => apply({ type: "SET_SECTION_HEADING", sectionId: r.id, value: e.target.value })} />
+            <DraftText label={`Heading, ${r.typeLabel} section ${i + 1}`} value={r.heading} maxLength={100}
+              onCommit={(t) => apply({ type: "SET_SECTION_HEADING", sectionId: r.id, value: t })} />
             <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <ZBtn kind="sec" full={false} disabled={!r.canUp} onClick={() => apply({ type: "MOVE_SECTION", sectionId: r.id, toIndex: i - 1 })}>Move up</ZBtn>
               <ZBtn kind="sec" full={false} disabled={!r.canDown} onClick={() => apply({ type: "MOVE_SECTION", sectionId: r.id, toIndex: i + 1 })}>Move down</ZBtn>
@@ -104,12 +131,10 @@ export const WEB008 = ({ back, go, params = {} }) => {
           )) : <p>Nothing is visible. Show a section to preview it.</p>}
         </ZCard>
       </ZSection>
-      <ZBtn disabled={!dirty} onClick={save}>Save draft on this device</ZBtn>
+      <ZBtn disabled={!dirty} onClick={() => { setDirty(false); setNote("Kept for this visit. Saving to your account is not connected yet."); }}>Keep changes for this visit</ZBtn>
       <ZBtn kind="sec" onClick={() => go("WEB003", {})}>Choose another template</ZBtn>
     </Page>
   );
 };
 
 export const SITE_STUDIO_SCREENS = { WEB003, WEB008 };
-export const SITE_STUDIO_KEY = DRAFT_KEY;
-export { reasonFor };

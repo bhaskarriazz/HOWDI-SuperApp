@@ -164,9 +164,11 @@ export function DraftText({ label, value, onCommit }) {
   };
   return (
     <ZField label={label}>
-      <ZInput value={text} maxLength={S.STUDIO_TEXT_MAX} aria-invalid={msg ? "true" : undefined}
+      {/* No maxLength: text over the limit is refused with a message on commit (the text is kept), never cut silently. */}
+      <ZInput value={text} aria-invalid={msg ? "true" : undefined} aria-describedby={`${label}-count`}
         onChange={(e) => { setText(e.target.value); if (msg) setMsg(""); }}
         onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
+      <small id={`${label}-count`} style={{ color: text.length > S.STUDIO_TEXT_MAX ? "var(--z-rtext)" : undefined }}>{text.length}/{S.STUDIO_TEXT_MAX} characters</small>
       {msg && <small role="alert" style={{ color: "var(--z-rtext)" }}>{msg} Your text is kept so you can correct it.</small>}
     </ZField>
   );

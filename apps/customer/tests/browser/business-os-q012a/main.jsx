@@ -7,8 +7,9 @@ import "../../../src/v8/zen/zen-kit.css";
 import { zenApi } from "../../../src/v8/zen/zenApi.js";
 import { SALES_WORK } from "../../../src/v8/zen/home/extra/orgSales.jsx";
 import { BATCH16_WORK } from "../../../src/v8/zen/home/extra/orgBatch16.jsx";
+import { STORE_WORK } from "../../../src/v8/zen/home/extra/orgStore.jsx";
 
-const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell"], seller: ["crm.sell"] };
+const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve"], seller: ["crm.sell", "stock.view", "pos.sell"] };
 const ACCOUNTS = {
   101: { spaces: { "S-A": { role: "owner", handle: "owner-a" } } },
   404: { spaces: { "S-A": { role: "seller", handle: "seller-a" } } },
@@ -16,8 +17,17 @@ const ACCOUNTS = {
   303: { spaces: { "S-C": { role: "owner", handle: "owner-c" } } },
 };
 const NEXT = { new: ["contacted", "qualified", "lost"], contacted: ["qualified", "lost"], qualified: ["proposal", "lost"], proposal: ["qualified", "won", "lost"], won: [], lost: [] };
-const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03" });
+const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03", stock: [], low: [], batches: [], ledger: [], suppliers: [], counters: {}, shifts: [], shift: null });
 const db = { "S-A": newDb(), "S-B": newDb(), "S-C": newDb() };
+// store (stock) and POS seed for S-A: one item below its reorder level, one batch, one ledger row, one counter, no shift yet
+db["S-A"].stock = [{ sku: "RICE1", name: "Rice 1kg", branch: "MAIN", on_hand: 12, unit: "pcs", low: true }];
+db["S-A"].low = [{ sku: "RICE1", name: "Rice 1kg", branch: "MAIN", on_hand: 12, reorder_level: 20 }];
+db["S-A"].batches = [{ sku: "RICE1", name: "Rice 1kg", branch: "MAIN", batch_code: "B1", expiry_on: "2026-12-01", on_hand: 12 }];
+db["S-A"].ledger = [{ id: 1, kind: "inward", name: "Rice 1kg", branch: "MAIN", created_at: "2026-11-02T10:00:00Z", ref: "GRN1", note: null }];
+db["S-A"].suppliers = [{ code: "AGRO", name: "Agro Supplies", status: "active" }];
+db["S-A"].counters = { C1: { code: "C1", name: "Front counter", branch: "MAIN", cashiers: 1, shift_open: false, status: "active" } };
+db["S-A"].shifts = [];
+db["S-A"].shift = null;
 // seed: S-A has one lead assigned to the owner and one assigned to the seller; S-B has a lead that must never be visible to S-A
 const seed = (space, rows) => rows.forEach((r) => { db[space].leads[r.code] = { ...r, activities: [] }; });
 seed("S-A", [
@@ -47,6 +57,53 @@ function crmRoute(user, space, method, path, query, body) {
   const ok = (x) => ({ status: 200, body: x });
   const created = (x) => ({ status: 201, body: x });
   const s = `${method} ${path}`;
+  // org-store (STR) — mirrors org-store.cjs capabilities and the stock envelopes ({ space, <key>: rows }). Bill flows are not in this double.
+  if (s === "GET /api/v8/org/store/stock") { const e = need("stock.view"); if (e) return e; return ok({ stock: D.stock }); }
+  if (s === "GET /api/v8/org/store/low") { const e = need("stock.view"); if (e) return e; return ok({ low: D.low }); }
+  if (s === "GET /api/v8/org/store/batches") { const e = need("stock.view"); if (e) return e; return ok({ batches: D.batches }); }
+  if (s === "GET /api/v8/org/store/ledger") { const e = need("stock.view"); if (e) return e; return ok({ ledger: D.ledger }); }
+  if (s === "GET /api/v8/org/store/suppliers") { const e = need("stock.view"); if (e) return e; return ok({ suppliers: D.suppliers }); }
+  if (s === "POST /api/v8/org/store/suppliers") { const e = need("stock.manage"); if (e) return e;
+    const code = String(body.code || "").trim().toUpperCase(); if (!code || !String(body.name || "").trim()) return bad("Check the supplier details.");
+    if (D.suppliers.some((x) => x.code === code)) return fail(409, "ALREADY_EXISTS", "A supplier with that code already exists.");
+    D.suppliers.push({ code, name: String(body.name).trim(), status: "active" }); return created({ item: { code } }); }
+  if (s === "POST /api/v8/org/store/reorder") { const e = need("stock.manage"); if (e) return e;
+    const row = D.low.find((x) => x.sku === body.sku && x.branch === body.branch); if (!Number.isInteger(body.level) || body.level < 0) return bad("Check the level.");
+    if (row) row.reorder_level = body.level; return ok({ result: { sku: body.sku, branch: body.branch, level: body.level } }); }
+  if (s === "POST /api/v8/org/store/inward") { const e = need("stock.manage"); if (e) return e;
+    const qty = Number(body.qty); if (!Number.isInteger(qty) || qty < 1) return bad("Check the quantity.");
+    const row = D.stock.find((x) => x.sku === body.sku && x.branch === body.branch); if (!row) return fail(404, "NOT_FOUND", "There is no item with that SKU at that branch.");
+    row.on_hand += qty; D.ledger.unshift({ id: D.ledger.length + 2, kind: "inward", name: row.name, branch: row.branch, created_at: "2026-11-03T10:00:00Z", ref: body.ref || null, note: null });
+    return created({ item: { sku: row.sku, branch: row.branch, on_hand: row.on_hand } }); }
+  if (s === "POST /api/v8/org/store/items") { const e = need("stock.manage"); if (e) return e;
+    if (!String(body.sku || "").trim() || !String(body.name || "").trim()) return bad("Check the item details.");
+    return created({ item: { sku: body.sku, name: body.name } }); }
+  // org-pos (POS foundation: counters, cashiers, shifts, summary). Bill flows are not in this double.
+  if (s === "GET /api/v8/org/pos/counters") { const e = need("pos.view"); if (e) return e; return ok({ counters: Object.values(D.counters) }); }
+  if (s === "GET /api/v8/org/pos/my-counters") { const e = need("pos.sell"); if (e) return e; return ok({ my_counters: [] }); }
+  if (s === "POST /api/v8/org/pos/counters") { const e = need("pos.manage"); if (e) return e;
+    const code = String(body.code || "").trim().toUpperCase(); if (!code || !String(body.name || "").trim()) return bad("Check the counter details.");
+    if (D.counters[code]) return fail(409, "ALREADY_EXISTS", "A counter with that code already exists.");
+    D.counters[code] = { code, name: body.name.trim(), branch: body.branch || "MAIN", cashiers: 0, shift_open: false, status: "active" }; return created({ result: { code } }); }
+  if (s === "POST /api/v8/org/pos/assignments") { const e = need("pos.manage"); if (e) return e;
+    const c = D.counters[String(body.counter || "").toUpperCase()]; if (!c) return fail(404, "NOT_FOUND", "There is no counter with that code.");
+    c.cashiers += 1; return created({ result: { counter: c.code } }); }
+  if (s === "GET /api/v8/org/pos/shift") { const e = need("pos.sell"); if (e) return e; return ok({ shift: D.shift }); }
+  if (s === "POST /api/v8/org/pos/shift/open") { const e = need("pos.sell"); if (e) return e;
+    if (D.shift) return fail(409, "SHIFT_OPEN", "You already have an open shift.");
+    const c = D.counters[String(body.counter || "").toUpperCase()]; if (!c) return fail(404, "NOT_FOUND", "There is no counter with that code.");
+    if (!Number.isInteger(body.opening_float_paise) || body.opening_float_paise < 0) return bad("Check the opening float.");
+    D.shift = { counter: c.code, branch: c.branch, handle: me, opening_float_paise: body.opening_float_paise, opened_at: "2026-11-03T09:00:00Z", status: "open" }; c.shift_open = true;
+    return created({ shift: D.shift }); }
+  if (s === "POST /api/v8/org/pos/shift/close") { const e = need("pos.sell"); if (e) return e;
+    if (!D.shift) return fail(404, "NOT_FOUND", "You have no open shift.");
+    const expected = D.shift.opening_float_paise; const counted = Number(body.counted_cash_paise);
+    if (!Number.isInteger(counted) || counted < 0) return bad("Check the counted cash.");
+    const closed = { counter: D.shift.counter, handle: me, status: "closed", opened_at: D.shift.opened_at, counted_cash_paise: counted, expected_cash_paise: expected, variance_paise: counted - expected };
+    D.shifts.push(closed); if (D.counters[D.shift.counter]) D.counters[D.shift.counter].shift_open = false; D.shift = null; return ok({ shift: closed }); }
+  if (s === "GET /api/v8/org/pos/shifts") { const e = need("pos.view"); if (e) return e; return ok({ shifts: D.shifts }); }
+  if (s === "GET /api/v8/org/pos/summary") { const e = need("pos.view"); if (e) return e;
+    return ok({ summary: { bills: 0, total_paise: 0, voided: 0, held: 0, returned_units: 0 } }); }
   // org-crm2 reads (CRM013 territories, CRM014 targets). Mutations on these routes are not in this double.
   if (s === "GET /api/v8/org/crm2/territories") { const e = need("crm.view", "crm.manage", "crm.sell"); if (e) return e;
     return ok({ rows: Object.values(D.territories || {}).map((t) => ({ ...t, sellers: t.sellers_list.length, leads: Object.values(D.leads).filter((l) => l.territory === t.code).length, won: 0 })) }); }
@@ -142,7 +199,7 @@ async function mockFetch(url, init = {}) {
   let out;
   if (u.pathname === "/api/v8/org/spaces") { const spaces = Object.keys((ACCOUNTS[user] || { spaces: {} }).spaces).map((code) => ({ code, name: `Organisation ${code}` })); out = { status: 200, body: { spaces } }; }
   else if (!user) out = fail(401, "AUTH_REQUIRED", "Sign in");
-  else if (/^\/api\/v8\/org\/crm2?\//.test(u.pathname)) {
+  else if (/^\/api\/v8\/org\/(crm2?|store|pos)\//.test(u.pathname)) {
     const q = Object.fromEntries(u.searchParams);
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = crmRoute(user, space, method, u.pathname, q, body);
@@ -158,7 +215,7 @@ function App() {
   const ctx = { user: user ? { id: user } : null, api, requireLogin: () => {}, headers: () => ({}), apiBase: "" };
   const go = (id, params = {}) => setNav({ id, params });
   window.__go = go; window.__setUser = setUser; window.__raw = (method, path, space, body) => mockFetch(path, { method, headers: { "X-HOWDI-Space": space, "X-Test-Raw": "1" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json().then((j) => ({ status: r.status, body: j })));
-  const ALL = { ...SALES_WORK, ...BATCH16_WORK };
+  const ALL = { ...SALES_WORK, ...BATCH16_WORK, ...STORE_WORK };
   const Screen = ALL[nav.id];
   return (
     <div>

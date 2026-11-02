@@ -74,6 +74,9 @@ async function decideJoin(db, ctx, input) {
   need(ctx, 'members.manage'); const approve = input.decision === 'approve'; if (!approve && input.decision !== 'decline') throw new OrgError(400, 'INVALID_INPUT', 'Choose approve or decline.');
   let notes = [];
   const res = await db.asTenant(ctx, async (q) => {
+    // Serialize join approvals with suspension, ending and role changes. Otherwise an approval
+    // can pass the suspended-membership check while an administrator is suspending that user.
+    await lockTenantMembershipChanges(q, ctx.tenantId);
     const j = (await q.query(`SELECT id, user_id, status FROM ${M}join_requests WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [ctx.tenantId, String(input.id || '').replace(/\D/g, '') || '0'])).rows[0];
     if (!j) throw new OrgError(404, 'NOT_FOUND', 'There is no request with that number.'); if (j.status !== 'pending') throw new OrgError(409, 'BAD_TRANSITION', 'That request was already settled.');
     if (String(j.user_id) === String(ctx.userId)) throw new OrgError(403, 'SELF_APPROVAL', 'Someone else must decide your own request.');

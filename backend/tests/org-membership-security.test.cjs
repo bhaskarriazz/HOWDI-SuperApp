@@ -8,6 +8,7 @@ test('an organisation join approval cannot bypass a suspended membership through
   const q = {
     async query(sql, params = []) {
       calls.push({ sql, params });
+      if (/pg_advisory_xact_lock\(hashtextextended\('howdi_org_membership:'/.test(sql)) return { rows: [], rowCount: 1 };
       if (/FROM howdi_org\.howdi_org_join_requests/.test(sql)) {
         return { rows: [{ id: 17, user_id: 42, status: 'pending' }] };
       }
@@ -24,6 +25,8 @@ test('an organisation join approval cannot bypass a suspended membership through
     decideJoin(db, ctx, { id: '17', decision: 'approve', role: 'employee' }),
     (error) => error.http === 403 && error.code === 'MEMBERSHIP_SUSPENDED',
   );
+  assert.match(calls[0].sql, /pg_advisory_xact_lock/);
+  assert.deepEqual(calls[0].params, ['9'], 'approval shares the tenant membership serialization lock');
   assert.ok(calls.some((c) => /status = 'suspended' FOR UPDATE/.test(c.sql)), 'the target suspended rows are locked and checked');
   assert.equal(calls.some((c) => /INSERT INTO howdi_org\.howdi_org_memberships|UPDATE howdi_org\.howdi_org_join_requests|INSERT INTO howdi_org\.howdi_org_audit_events/.test(c.sql)), false,
     'refusal changes neither role, request state nor audit state');

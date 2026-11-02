@@ -1,18 +1,20 @@
-// Reviewer identity binding (staff -> HOWDI customer account). Module-level test against the disposable PostgreSQL 54330.
-// Customer accounts are created through the live backend :5000 (real signup). Synthetic data only; codes never printed.
+// Reviewer identity binding (staff -> HOWDI customer account). Requires explicit C4 loopback targets.
+// Customer accounts are created through the explicitly configured local backend. Synthetic data only; codes never printed.
 // Model: manager-verified identity -> code to that phone's account -> pending -> independent approval -> active (7-day cooling on relink).
 'use strict';
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 process.env.HOWDI_OTP_DELIVERY = process.env.HOWDI_OTP_DELIVERY || 'test-file';
 const fs = require('fs');
 const path = require('path');
+const runnerSafety = require('../c4-pg/runner-safety.cjs');
+const C4 = runnerSafety.validateIdentityHttpRunner(process.env, path.resolve(__dirname, '..', '..'), { includeOrg: false });
+const BASE = process.env.BASE;
+const DB = C4.runnerUrl;
+const OTP_LOG = process.env.OTP_LOG;
 const { Pool } = require('pg');
 const sr04 = require('../../security-sr04.cjs');
 const otpDelivery = require('../../otp-delivery.cjs');
 const { createReviewerLink } = require('../../admin-reviewer-link.cjs');
-const BASE = process.env.BASE || 'http://127.0.0.1:5000';
-const DB = process.env.DATABASE_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1';
-const OTP_LOG = process.env.OTP_LOG || path.join(__dirname, '../../.dev-otp-log.jsonl');
 const pool = new Pool({ connectionString: DB });
 const results = [];
 const ok = (name, cond, note = '') => { results.push({ name, pass: !!cond, note }); console.log(`${cond ? 'PASS' : 'FAIL'} | ${name}${note ? ' | ' + note : ''}`); };

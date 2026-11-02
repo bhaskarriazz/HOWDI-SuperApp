@@ -8,15 +8,15 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const c4Guard = require('./c4-pg/target-guard.cjs');
+const targets = c4Guard.validateMfaTargets(process.env, 'ADM_MFA_CTL', 'howdi_mfactl');
+const PORT = 58000 + Math.floor(Math.random() * 900);
+const BASE = `http://127.0.0.1:${PORT}`;
+c4Guard.validateLocalHttpTarget('ADM_MFA_CTL_BASE', BASE);
 const { Pool } = require('pg');
 const S = require('../admin-staff.cjs');
-const BASE_PG = process.env.ADM_MFA_CTL_PG_URL;
-const PORT = 6000 + Math.floor(Math.random() * 900);
-const BASE = `http://127.0.0.1:${PORT}`;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const DB = `howdi_mfactl_${process.pid}_preview`;
-const withDb = (name) => { const u = new URL(BASE_PG); u.pathname = '/' + name; return u.toString(); };
 let admin; let pool; let srv; let log = ''; let seq = 0;
 
 const api = async (m, p, { tok, body } = {}) => {
@@ -57,20 +57,19 @@ async function signIn(who, { secret = null, step = null } = {}) {
 }
 
 test.before(async () => {
-  if (!BASE_PG) throw new Error('ADM_MFA_CTL_PG_URL is required');
-  admin = new Pool({ connectionString: withDb('postgres') });
-  await admin.query(`DROP DATABASE IF EXISTS "${DB}"`); await admin.query(`CREATE DATABASE "${DB}"`);
+  admin = new Pool({ connectionString: targets.setupUrl });
+  await admin.query(`DROP DATABASE IF EXISTS "${targets.database}"`); await admin.query(`CREATE DATABASE "${targets.database}"`);
   // Deliberately NO HOWDI_ADMIN_SHARED_ALLOWED and NO HOWDI_ADMIN_REQUIRE_STAFF: the default must enforce.
-  srv = spawn(process.execPath, [path.join(__dirname, '../server.js')], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATABASE_URL: withDb(DB), PORT: String(PORT), HOST: '127.0.0.1', ADMIN_USERNAME: 'ctl-shared', ADMIN_PASSWORD: 'ctl-pw-' + crypto.randomBytes(6).toString('hex'), NODE_ENV: 'development', HOWDI_STAFF_SECRET_KEY: crypto.randomBytes(32).toString('hex'), HOWDI_OTP_SECRET: crypto.randomBytes(32).toString('hex') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, [path.join(__dirname, '../server.js')], { cwd: path.join(__dirname, '..'), env: c4Guard.isolatedServerEnv({ DATABASE_URL: targets.appUrl, PORT, HOST: '127.0.0.1', ADMIN_USERNAME: 'ctl-shared', ADMIN_PASSWORD: 'ctl-pw-' + crypto.randomBytes(6).toString('hex'), NODE_ENV: 'development', HOWDI_STAFF_SECRET_KEY: crypto.randomBytes(32).toString('hex'), HOWDI_OTP_SECRET: crypto.randomBytes(32).toString('hex') }), stdio: ['ignore', 'pipe', 'pipe'] });
   delete srv.spawnargs; srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
   let up = false; for (let i = 0; i < 120 && srv.exitCode === null; i++) { await sleep(1000); try { if ((await fetch(BASE + '/api/health')).ok) { await sleep(3000); up = true; break; } } catch {} }
   assert.ok(up, log.slice(-400));
-  pool = new Pool({ connectionString: withDb(DB) });
+  pool = new Pool({ connectionString: targets.testerUrl });
 });
 test.after(async () => {
   if (srv && srv.exitCode === null) srv.kill('SIGTERM');
   if (pool) await pool.end();
-  if (admin) { await admin.query(`DROP DATABASE IF EXISTS "${DB}"`).catch(() => {}); await admin.end(); }
+  if (admin) { await admin.query(`DROP DATABASE IF EXISTS "${targets.database}"`).catch(() => {}); await admin.end(); }
 });
 
 test('CT1 default enforcement: a shared token (row inserted directly) is refused on every admin route, and the shared login is refused', async () => {

@@ -6,10 +6,11 @@
 // development-role mapping, production fail-closed behaviour and the CORS allowances.
 //
 // Not part of the isolated suite (tests/org-pg/run.cjs only runs top-level NN-*.test.cjs files). Run it explicitly:
-//   ORG_SERVER_LEGACY_DB_URL=postgresql://<owner>@host/<disposable_db>        legacy backend pool (creates its tables)
-//   ORG_SERVER_ORG_DB_URL=postgresql://howdi_app@host/<same disposable_db>    restricted Organisation OS pool (migrated)
+//   ORG_SERVER_TESTER_DB_URL=...   test queries on the Identity preview DB
+//   ORG_SERVER_LEGACY_DB_URL=...   app role on the Identity preview DB
+//   ORG_SERVER_ORG_DB_URL=...      restricted app role on the Organisation preview DB
 //   node --test backend/tests/org-pg/server/actual-server.test.cjs
-// Both URLs must name a database whose name ends in "_disposable_preview"; anything else is refused.
+// All three URLs must match the exact C4 host, port, database and role allowlist.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -17,19 +18,13 @@ const fs = require('fs');
 const net = require('net');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const c4Guard = require('../../c4-pg/target-guard.cjs');
+const targets = c4Guard.validateActualServerTargets(process.env);
 const { Pool } = require('pg');
 
-const LEGACY = process.env.ORG_SERVER_LEGACY_DB_URL || '';
-const ORGURL = process.env.ORG_SERVER_ORG_DB_URL || '';
+const LEGACY = targets.identityAppUrl;
+const ORGURL = targets.orgAppUrl;
 const SERVER = path.join(__dirname, '..', '..', '..', 'server.js');
-const dbName = (u) => { try { return new URL(u).pathname.slice(1); } catch { return ''; } };
-const SKIP = !LEGACY || !ORGURL ? 'ORG_SERVER_LEGACY_DB_URL and ORG_SERVER_ORG_DB_URL are required' : false;
-// In CI (ORG_SERVER_REQUIRED=1) missing configuration is a failure, never a silent skip.
-if (SKIP && process.env.ORG_SERVER_REQUIRED === '1') throw new Error(`actual-server gate is required but not configured: ${SKIP}`);
-if (!SKIP) {
-  for (const u of [LEGACY, ORGURL]) if (!/_disposable_preview$/.test(dbName(u))) throw new Error('refusing: database name must end in _disposable_preview');
-  if (dbName(LEGACY) !== dbName(ORGURL)) throw new Error('refusing: both URLs must name the same disposable database');
-}
 
 const rand = (n = 18) => crypto.randomBytes(n).toString('hex');
 const SHARED_TOKEN = `shared-${rand()}`;
@@ -38,14 +33,11 @@ const REVIEWER = 'test.org.reviewer';
 const IDENTITIES = `${LEAD}=org_supervisor|org_auditor;${REVIEWER}=org_reviewer`;
 const freePort = () => new Promise((ok, bad) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); s.on('error', bad); });
 
-const BASE_ENV = (() => {
-  const e = { ...process.env };
-  for (const k of Object.keys(e)) if (/^(HOWDI_ORG_|ADMIN_|HOWDI_ADMIN_TOKEN$|NODE_ENV$)/.test(k)) delete e[k];
-  return e;
-})();
+const BASE_ENV = c4Guard.isolatedServerEnv();
 
 async function boot(extra) {
   const port = await freePort();
+  c4Guard.validateLocalHttpTarget('ORG_SERVER_BASE', `http://127.0.0.1:${port}`);
   const env = { ...BASE_ENV, DATABASE_URL: LEGACY, PORT: String(port), HOST: '127.0.0.1', JWT_SECRET: `jwt-${rand()}`,
     HOWDI_CONNECT_REF_SECRET: `ref-${rand()}`, HOWDI_HOME_CURSOR_KEY: `cur-${rand()}`,
     HOWDI_OTP_SECRET: rand(32) /* SR-05 N-2: production-mode boots need a valid OTP secret (synthetic) */, ...extra };
@@ -82,8 +74,7 @@ const members = { owner: { name: 'Server Gate Owner (example)', email: `org-gate
 const PW = `Gate${rand(6)}Aa1`;
 
 test.before(async () => {
-  if (SKIP) return;
-  legacyPool = new Pool({ connectionString: LEGACY, max: 2 });
+  legacyPool = new Pool({ connectionString: targets.testerUrl, max: 2 });
   orgPool = new Pool({ connectionString: ORGURL, max: 2 });
   // Boot 1-3 collect real named admin sessions through the real login endpoint (one admin account per boot); the
   // sessions persist in howdi_admin_sessions. Boot 1 also has no Organisation OS database configured.
@@ -117,18 +108,18 @@ test.after(async () => { if (S) await S.stop(); if (legacyPool) await legacyPool
 const admin = (token, extra = {}) => ({ 'x-howdi-admin-token': token, ...extra });
 const RCODE = { under_verification: 'review_started', approved: 'documents_verified', provisioned: 'workspace_provisioned', handed_over: 'handover_completed', active: 'activation_confirmed' };
 
-test('S1 with no Organisation OS database configured, the real server answers 503 for both route families', { skip: SKIP }, () => {
+test('S1 with no Organisation OS database configured, the real server answers 503 for both route families', () => {
   assert.equal(T.noOrgDb.status, 503); assert.equal(T.noOrgDb.json.code, 'ORG_NOT_READY');
   assert.equal(T.noOrgDbMember.status, 503); assert.equal(T.noOrgDbMember.json.code, 'ORG_NOT_READY');
 });
 
-test('S2 real middleware → route dispatch: a real named admin session reaches the Admin API v1 handler', { skip: SKIP }, async () => {
+test('S2 real middleware → route dispatch: a real named admin session reaches the Admin API v1 handler', async () => {
   const r = await call(S.base, 'GET', '/api/admin/v1/org/health/contract', { headers: admin(T.lead) });
   assert.equal(r.status, 200); assert.deepEqual(r.json, { status: 'success', contract: '1.1' });
   assert.equal(r.headers.get('cache-control'), 'no-store');
 });
 
-test('S3 unauthorised requests are stopped by the existing admin guard before the Organisation OS handler', { skip: SKIP }, async () => {
+test('S3 unauthorised requests are stopped by the existing admin guard before the Organisation OS handler', async () => {
   for (const headers of [{}, admin('not-a-real-session-token'), admin(''), { authorization: `Bearer ${members.owner.token}` }]) {
     const r = await call(S.base, 'GET', '/api/admin/v1/org/health/contract', { headers });
     assert.equal(r.status, 401, JSON.stringify(headers)); assert.equal(r.json.code, 'ADMIN_SESSION_REQUIRED');
@@ -138,7 +129,7 @@ test('S3 unauthorised requests are stopped by the existing admin guard before th
   assert.equal(post.status, 401);
 });
 
-test('S4 the configured shared HOWDI_ADMIN_TOKEN passes the legacy guard but is refused by the Organisation OS Admin API', { skip: SKIP }, async () => {
+test('S4 the configured shared HOWDI_ADMIN_TOKEN passes the legacy guard but is refused by the Organisation OS Admin API', async () => {
   for (const p of ['/api/admin/v1/org/health/contract', '/api/admin/v1/org/applications', '/api/admin/v1/org/tenants/ORG-AAAAAA/audit']) {
     const r = await call(S.base, 'GET', p, { headers: admin(SHARED_TOKEN) });
     assert.equal(r.status, 401, p); assert.equal(r.json.code, 'ADMIN_SESSION_REQUIRED');
@@ -148,12 +139,12 @@ test('S4 the configured shared HOWDI_ADMIN_TOKEN passes the legacy guard but is 
   assert.equal(w.status, 401);
 });
 
-test('S5 a real named admin session that is not a configured test identity gets no organisation role (403)', { skip: SKIP }, async () => {
+test('S5 a real named admin session that is not a configured test identity gets no organisation role (403)', async () => {
   const r = await call(S.base, 'GET', '/api/admin/v1/org/health/contract', { headers: admin(T.unmapped) });
   assert.equal(r.status, 403); assert.equal(r.json.code, 'ADMIN_ROLE_REQUIRED');
 });
 
-test('S6 named Admin-session provenance: roles and the audited actor come from the real session row, never from request headers', { skip: SKIP }, async () => {
+test('S6 named Admin-session provenance: roles and the audited actor come from the real session row, never from request headers', async () => {
   // Spoof attempts: harness header names, role headers and a forged username header are all ignored.
   const spoof = { 'x-test-admin': LEAD, 'x-test-admin-roles': 'org_supervisor', 'x-howdi-admin-user': LEAD, 'x-howdi-admin-roles': 'org_supervisor' };
   assert.equal((await call(S.base, 'GET', '/api/admin/v1/org/health/contract', { headers: spoof })).status, 401);
@@ -210,7 +201,7 @@ test('S6 named Admin-session provenance: roles and the audited actor come from t
   assert.ok(!text.includes('idempotency'), 'no idempotency keys');
 });
 
-test('S7 member routes on the real server: session-derived identity, Space membership re-checked, 401 without a session', { skip: SKIP }, async () => {
+test('S7 member routes on the real server: session-derived identity, Space membership re-checked, 401 without a session', async () => {
   assert.equal((await call(S.base, 'GET', '/api/v8/org/spaces')).status, 401);
   assert.equal((await call(S.base, 'GET', '/api/v8/org/spaces', { headers: { authorization: 'Bearer not-a-session' } })).status, 401);
   const mine = await call(S.base, 'GET', '/api/v8/org/spaces', { headers: { authorization: `Bearer ${members.owner.token}` } });
@@ -224,7 +215,7 @@ test('S7 member routes on the real server: session-derived identity, Space membe
   assert.equal(outsider.status, 403); assert.equal(outsider.json.code, 'NOT_A_MEMBER');
 });
 
-test('S8 CORS: the real server allows X-HOWDI-Space and Idempotency-Key in preflight, and nothing else was added', { skip: SKIP }, async () => {
+test('S8 CORS: the real server allows X-HOWDI-Space and Idempotency-Key in preflight, and nothing else was added', async () => {
   for (const [p, h] of [['/api/v8/org/members', 'x-howdi-space'], ['/api/admin/v1/org/tenants/ORG-AAAAAA/transitions', 'idempotency-key,x-howdi-admin-token,content-type']]) {
     const r = await fetch(S.base + p, { method: 'OPTIONS', headers: { origin: 'http://127.0.0.1:5173', 'access-control-request-method': 'POST', 'access-control-request-headers': h } });
     assert.equal(r.status, 204);
@@ -236,7 +227,7 @@ test('S8 CORS: the real server allows X-HOWDI-Space and Idempotency-Key in prefl
   assert.equal((src.match(/x-howdi-admin-token, x-howdi-worker-id"/g) || []).length, 0, 'no CORS header list was left without them');
 });
 
-test('S9 production fails closed: the same configured identities get no organisation role when NODE_ENV=production', { skip: SKIP }, async () => {
+test('S9 production fails closed: the same configured identities get no organisation role when NODE_ENV=production', async () => {
   await S.stop(); S = null;
   const prod = await boot({ NODE_ENV: 'production', ADMIN_USERNAME: `prod-${rand(4)}`, ADMIN_PASSWORD: `pw-${rand()}`, HOWDI_ORG_DATABASE_URL: ORGURL,
     HOWDI_ORG_ADMIN_DEV: '1', HOWDI_ORG_ADMIN_DEV_IDENTITIES: IDENTITIES, HOWDI_ADMIN_TOKEN: SHARED_TOKEN });

@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const G = require('./target-guard.cjs');
+const O = require('./otp-checkout-guard.cjs');
 
 const dbUrl = (role, db, host = G.TARGET.host, port = G.TARGET.port) =>
   `postgresql://${encodeURIComponent(role)}:synthetic%40password@${host}:${port}/${db}`;
@@ -56,7 +59,7 @@ test('rejects missing passwords, query overrides, fragments, encoded path tricks
 
 test('MFA targets derive only the suite and current PID disposable database', () => {
   const pid = 24680;
-  const env = { ADM_MFA_PG_URL: dbUrl('howdi_c4_test_runner', 'postgres'),
+  const env = { ADM_MFA_PG_URL: dbUrl('howdi_c4_cluster_admin', 'postgres'),
     ADM_MFA_TESTER_PG_URL: dbUrl('howdi_c4_test_runner', G.TARGET.identityDb),
     ADM_MFA_APP_PG_URL: dbUrl('howdi_c4_app', G.TARGET.identityDb) };
   const result = G.validateMfaTargets(env, 'ADM_MFA', 'howdi_mfa', pid);
@@ -82,13 +85,79 @@ test('an invalid target rejects before the mocked pool constructor or destructiv
   assert.equal(destructiveCalls, 0);
 });
 
+test('real runner entrypoints reject missing targets before pg loads or spawn executes', () => {
+  const Module = require('node:module');
+  const keys = [...G.AMBIENT_LIBPQ, 'DATABASE_URL','APP_DATABASE_URL','ORG_DATABASE_URL','BASE','OTP_LOG',
+    'SIGNUP_PG_URL','SIGNUP_APP_PG_URL','ORG_TEST_APP_URL','ORG_TEST_MIGRATOR_URL','ORG_TEST_SUPERUSER_URL',
+    'ADM_MFA_PG_URL','ADM_MFA_TESTER_PG_URL','ADM_MFA_APP_PG_URL','ADM_MFA_CTL_PG_URL',
+    'ADM_MFA_CTL_TESTER_PG_URL','ADM_MFA_CTL_APP_PG_URL','ORG_SERVER_TESTER_DB_URL',
+    'ORG_SERVER_LEGACY_DB_URL','ORG_SERVER_ORG_DB_URL','C4_SOURCE_CHECKOUT_ROOT','C4_DISPOSABLE_CHECKOUT_ROOT'];
+  const previous = new Map(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  const original = Module._load; let pgLoads = 0; let processStarts = 0;
+  Module._load = function (request, parent, isMain) {
+    if (request === 'pg') { pgLoads += 1; throw new Error('unexpected pg load'); }
+    if (request === 'node:child_process' || request === 'child_process') {
+      const fake = { spawn() { processStarts += 1; throw new Error('unexpected spawn'); }, spawnSync() { processStarts += 1; throw new Error('unexpected spawnSync'); } };
+      return fake;
+    }
+    return original.call(this, request, parent, isMain);
+  };
+  try {
+    for (const [entry, expected] of [
+      ['../signup-pg/run.cjs', /MISSING_SIGNUP_PG_URL/],
+      ['../org-pg/run.cjs', /MISSING_ORG_TEST_APP_URL/],
+      ['../org-pg/server/actual-server.test.cjs', /MISSING_ORG_SERVER_TESTER_DB_URL/],
+      ['../admin-mfa-enforcement.test.cjs', /MISSING_ADM_MFA_PG_URL/],
+      ['../admin-mfa-controls.test.cjs', /MISSING_ADM_MFA_CTL_PG_URL/],
+      ['../onboarding-persona-pg/run.cjs', /MISSING_DATABASE_URL/],
+    ]) {
+      const resolved = require.resolve(entry); delete require.cache[resolved];
+      assert.throws(() => require(entry), expected, entry);
+      delete require.cache[resolved];
+    }
+    assert.equal(pgLoads, 0);
+    assert.equal(processStarts, 0);
+  } finally {
+    Module._load = original;
+    for (const [key, value] of previous) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+});
+
+test('OTP checkout must be separate and fixed-path evidence must be absent; no file operations occur', () => {
+  const env = { sourceRoot: 'C:/repo/source', checkoutRoot: 'C:/Users/Test/AppData/Local/HOWDI/c4/checkout',
+    backendRoot: 'C:/Users/Test/AppData/Local/HOWDI/c4/checkout/backend',
+    otpPath: 'C:/Users/Test/AppData/Local/HOWDI/c4/checkout/backend/.dev-otp-log.jsonl',
+    otpExists: false, otpIsSymlink: false };
+  assert.equal(O.validateOtpCheckout(env).otpPath, path.resolve(env.otpPath));
+  assert.throws(() => O.validateOtpCheckout({ ...env, checkoutRoot: env.sourceRoot }), /CHECKOUT_NOT_SEPARATE/);
+  assert.throws(() => O.validateOtpCheckout({ ...env, backendRoot: 'C:/repo/source/backend' }), /BACKEND_ROOT_MISMATCH/);
+  assert.throws(() => O.validateOtpCheckout({ ...env, otpPath: 'C:/tmp/.dev-otp-log.jsonl' }), /OTP_PATH_MISMATCH/);
+  assert.throws(() => O.validateOtpCheckout({ ...env, otpExists: true }), /OTP_EVIDENCE_EXISTS/);
+  assert.equal(O.validateOtpCheckout({ ...env, otpExists: true, otpIsRegularFile: true, otpSize: 8, allowExistingEvidence: true }).otpPath, path.resolve(env.otpPath));
+  assert.throws(() => O.validateOtpCheckout({ ...env, otpExists: false, allowExistingEvidence: true }), /OTP_EVIDENCE_REQUIRED/);
+  assert.throws(() => O.validateOtpCheckout({ ...env, otpExists: true, allowExistingEvidence: true }), /OTP_NOT_REGULAR_FILE/);
+  assert.throws(() => O.validateOtpCheckout({ ...env, otpExists: true, otpIsRegularFile: true, otpSize: 8, otpAliasesSource: true, allowExistingEvidence: true }), /OTP_SOURCE_HARDLINK/);
+  assert.throws(() => O.validateOtpCheckout({ ...env, otpIsSymlink: true }), /OTP_SYMLINK/);
+});
+
 test('local HTTP target is explicit loopback-only and excludes database/default ports', () => {
-  assert.deepEqual(G.validateLocalHttpTarget('BASE', 'http://127.0.0.1:55434'), { host: '127.0.0.1', port: 55434 });
+  assert.deepEqual(G.validateLocalHttpTarget('BASE', 'http://127.0.0.1:56000'), { host: '127.0.0.1', port: 56000 });
   for (const raw of ['https://127.0.0.1:55434', 'http://localhost:55434', 'http://192.0.2.4:55434',
-    'http://[::1]:55434', 'http://127.0.0.1:5432', 'http://127.0.0.1:55433',
+    'http://[::1]:55434', 'http://127.0.0.1:5432', 'http://127.0.0.1:55433', 'http://127.0.0.1:5000', 'http://127.0.0.1:5900',
+    'http://127.0.0.1:49151',
     'http://127.0.0.1:55434/api', 'http://user@127.0.0.1:55434']) {
     assert.throws(() => G.validateLocalHttpTarget('BASE', raw));
   }
+});
+
+test('server child env contains only OS essentials and explicit synthetic overrides', () => {
+  const env = G.isolatedServerEnv({ DATABASE_URL: 'synthetic-target', NODE_ENV: 'test' }, {
+    PATH: 'safe-path', HOME: 'safe-home', DATABASE_URL: 'postgres://production.invalid/prod',
+    HOWDI_ORG_DATABASE_URL: 'postgres://production.invalid/org', RAZORPAY_KEY_SECRET: 'must-not-pass',
+    AWS_SECRET_ACCESS_KEY: 'must-not-pass', NODE_OPTIONS: '--require hostile.js', PGHOST: 'production.invalid',
+  });
+  assert.deepEqual(env, { PATH: 'safe-path', HOME: 'safe-home', DATABASE_URL: 'synthetic-target', NODE_ENV: 'test' });
 });
 
 test('rejection path works with database and network modules stubbed to throw', () => {
@@ -106,4 +175,40 @@ test('rejection path works with database and network modules stubbed to throw', 
     assert.throws(() => FreshGuard.validateIdentityTargets({}), /MISSING_SIGNUP_PG_URL/);
     assert.throws(() => FreshGuard.validateOrganisationTargets({ ORG_TEST_APP_URL: 'bad' }), /MISSING_ORG_TEST_MIGRATOR_URL/);
   } finally { Module._load = original; }
+});
+
+test('C4 runners validate targets before clients, server spawns, or destructive SQL', () => {
+  const file = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  const signup = file('signup-pg/run.cjs');
+  assert.ok(signup.indexOf('validateIdentityTargets') < signup.indexOf("require('pg')"));
+  assert.ok(signup.indexOf('validateOtpCheckout') < signup.indexOf("require('pg')"));
+  assert.ok(signup.indexOf('validateIdentityTargets') < signup.indexOf('spawn('));
+  assert.match(signup, /env:\s*guard\.isolatedServerEnv\(/);
+  const orgRun = file('org-pg/run.cjs');
+  assert.ok(orgRun.indexOf('validateOrganisationTargets') < orgRun.indexOf('spawnSync('));
+  assert.match(orgRun, /const testEnv = c4Guard\.isolatedServerEnv\(/);
+  const orgLib = file('org-pg/lib.cjs');
+  assert.ok(orgLib.indexOf('validateOrganisationTargets') < orgLib.indexOf("require('pg')"));
+  for (const runner of ['admin-mfa-enforcement.test.cjs', 'admin-mfa-controls.test.cjs']) {
+    const source = file(runner);
+    assert.ok(source.indexOf('validateMfaTargets') < source.indexOf("require('pg')"));
+    assert.ok(source.indexOf('validateMfaTargets') < source.indexOf('new Pool'));
+    assert.ok(source.indexOf('validateMfaTargets') < source.indexOf('spawn('));
+    assert.ok(source.indexOf('validateMfaTargets') < source.indexOf('DROP DATABASE'));
+  }
+  const server = file('org-pg/server/actual-server.test.cjs');
+  assert.ok(server.indexOf('validateActualServerTargets') < server.indexOf("require('pg')"));
+  assert.ok(server.indexOf('validateActualServerTargets') < server.indexOf('spawn('));
+  assert.match(server, /const BASE_ENV = c4Guard\.isolatedServerEnv\(\)/);
+  for (const runner of ['admin-mfa-enforcement.test.cjs','admin-mfa-controls.test.cjs']) {
+    assert.match(file(runner), /env:\s*c4Guard\.isolatedServerEnv\(/, runner);
+  }
+  for (const runner of ['run.cjs','account-lifecycle.cjs','kisan-grant.cjs','kisan-security.cjs','password-add.cjs','password-reset.cjs','reviewer-link.cjs','identity-restore.cjs']) {
+    const source = file(`onboarding-persona-pg/${runner}`);
+    assert.ok(source.indexOf('validateIdentityHttpRunner') < source.indexOf("require('pg')"), runner);
+    assert.ok(!source.includes('postgres@127.0.0.1:54330'), `unsafe fallback in ${runner}`);
+  }
+  const sessions = file('onboarding-persona-pg/sessions.cjs');
+  assert.ok(sessions.indexOf('validateHttpOtpRunner') < sessions.indexOf('fetch('));
+  assert.ok(!sessions.includes("process.env.BASE || 'http://127.0.0.1:5000'"));
 });

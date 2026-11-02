@@ -1,19 +1,32 @@
 #!/usr/bin/env node
 // DEP-010 create-account verification: real server + DISPOSABLE PostgreSQL, test-file OTP delivery (NODE_ENV=test).
-//   SIGNUP_PG_URL=postgresql://postgres@127.0.0.1:54330/<disposable_db> node backend/tests/signup-pg/run.cjs
+// Requires explicit C4 identity runner/app URLs and a separate disposable checkout; see tests/c4-pg/README.md.
 // Prints a PASS/FAIL matrix. Codes are read from the test delivery log only; they are never printed.
 'use strict';
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Pool } = require('pg');
-
-const PG = process.env.SIGNUP_PG_URL;
-if (!PG) { console.error('SIGNUP_PG_URL is required (disposable database).'); process.exit(2); }
+const guard = require('../c4-pg/target-guard.cjs');
+const { validateOtpCheckout } = require('../c4-pg/otp-checkout-guard.cjs');
+const targets = guard.validateIdentityTargets(process.env);
 const BACKEND = path.join(__dirname, '..', '..');
 const OTP_LOG = path.join(BACKEND, '.dev-otp-log.jsonl');
-const PORT = 5000 + Math.floor(Math.random() * 500);
+const PORT = 56000 + Math.floor(Math.random() * 500);
 const BASE = `http://127.0.0.1:${PORT}`;
+guard.validateLocalHttpTarget('SIGNUP_BASE', BASE);
+if (!process.env.C4_SOURCE_CHECKOUT_ROOT || !process.env.C4_DISPOSABLE_CHECKOUT_ROOT) throw new Error('C4_CHECKOUT_ROOTS_REQUIRED');
+const SOURCE_ROOT = fs.realpathSync(process.env.C4_SOURCE_CHECKOUT_ROOT || '');
+const CHECKOUT_ROOT = fs.realpathSync(process.env.C4_DISPOSABLE_CHECKOUT_ROOT || '');
+const BACKEND_ROOT = fs.realpathSync(BACKEND);
+if (!fs.existsSync(path.join(SOURCE_ROOT, '.git')) || !fs.existsSync(path.join(CHECKOUT_ROOT, '.git'))) throw new Error('C4_GIT_CHECKOUT_REQUIRED');
+let otpExists = false; let otpIsSymlink = false;
+try { const st = fs.lstatSync(OTP_LOG); otpExists = true; otpIsSymlink = st.isSymbolicLink(); }
+catch (e) { if (e.code !== 'ENOENT') throw e; }
+validateOtpCheckout({ sourceRoot: SOURCE_ROOT, checkoutRoot: CHECKOUT_ROOT, backendRoot: BACKEND_ROOT,
+  otpPath: OTP_LOG, otpExists, otpIsSymlink });
+const PG = targets.runnerUrl;
+const APP_PG = targets.appUrl;
+const { Pool } = require('pg');
 const STRONG = 'Vx7!qLm2#Tz9Ro';
 const pool = new Pool({ connectionString: PG, max: 4 });
 const matrix = [];
@@ -41,10 +54,9 @@ async function waitUp() {
 }
 
 (async () => {
-  try { fs.rmSync(OTP_LOG, { force: true }); } catch { }
   const server = spawn(process.execPath, [path.join(BACKEND, 'server.js')], {
     cwd: BACKEND,
-    env: { ...process.env, NODE_ENV: 'test', HOWDI_OTP_DELIVERY: 'test-file', DATABASE_URL: PG, PORT: String(PORT), HOST: '127.0.0.1' },
+    env: guard.isolatedServerEnv({ NODE_ENV: 'test', HOWDI_OTP_DELIVERY: 'test-file', DATABASE_URL: APP_PG, PORT, HOST: '127.0.0.1' }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let serverLog = ''; server.stdout.on('data', (d) => (serverLog += d)); server.stderr.on('data', (d) => (serverLog += d));

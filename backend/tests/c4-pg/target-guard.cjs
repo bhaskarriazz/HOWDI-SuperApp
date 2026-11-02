@@ -14,6 +14,7 @@ const AMBIENT_LIBPQ = Object.freeze([
   'PGPASSFILE', 'PGSERVICE', 'PGSERVICEFILE', 'PGOPTIONS', 'PGAPPNAME',
   'PGSSLMODE', 'PGCHANNELBINDING', 'PGCONNECT_TIMEOUT', 'PGTARGETSESSIONATTRS',
 ]);
+const CHILD_OS_ENV = Object.freeze(['PATH', 'Path', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE']);
 
 function reject(code) {
   const error = new Error(`C4_TARGET_REJECTED:${code}`);
@@ -52,13 +53,17 @@ function validateDatabaseUrl(key, raw, { database, role }) {
   return Object.freeze({ host: url.hostname, port: Number(url.port), database: dbName, role: user });
 }
 
-function validateIdentityTargets(env = process.env) {
+function validateIdentityTargets(env = process.env, { runnerKey = 'SIGNUP_PG_URL', appKey = 'SIGNUP_APP_PG_URL' } = {}) {
   assertNoAmbientLibpq(env);
-  const runnerUrl = required(env, 'SIGNUP_PG_URL');
-  const appUrl = required(env, 'SIGNUP_APP_PG_URL');
-  validateDatabaseUrl('SIGNUP_PG_URL', runnerUrl, { database: TARGET.identityDb, role: 'howdi_c4_test_runner' });
-  validateDatabaseUrl('SIGNUP_APP_PG_URL', appUrl, { database: TARGET.identityDb, role: 'howdi_c4_app' });
+  const runnerUrl = required(env, runnerKey);
+  const appUrl = required(env, appKey);
+  validateDatabaseUrl(runnerKey, runnerUrl, { database: TARGET.identityDb, role: 'howdi_c4_test_runner' });
+  validateDatabaseUrl(appKey, appUrl, { database: TARGET.identityDb, role: 'howdi_c4_app' });
   return Object.freeze({ runnerUrl, appUrl });
+}
+
+function validateOrganisationUrl(key, raw) {
+  return validateDatabaseUrl(key, raw, { database: TARGET.orgDb, role: 'howdi_app' });
 }
 
 function validateOrganisationTargets(env = process.env) {
@@ -82,7 +87,7 @@ function validateMfaTargets(env = process.env, prefix = 'ADM_MFA', suitePrefix =
   const setupUrl = required(env, `${prefix}_PG_URL`);
   const testerBaseUrl = required(env, `${prefix}_TESTER_PG_URL`);
   const appBaseUrl = required(env, `${prefix}_APP_PG_URL`);
-  validateDatabaseUrl(`${prefix}_PG_URL`, setupUrl, { database: 'postgres', role: 'howdi_c4_test_runner' });
+  validateDatabaseUrl(`${prefix}_PG_URL`, setupUrl, { database: 'postgres', role: 'howdi_c4_cluster_admin' });
   validateDatabaseUrl(`${prefix}_TESTER_PG_URL`, testerBaseUrl, { database: TARGET.identityDb, role: 'howdi_c4_test_runner' });
   validateDatabaseUrl(`${prefix}_APP_PG_URL`, appBaseUrl, { database: TARGET.identityDb, role: 'howdi_c4_app' });
   const database = `${suitePrefix}_${pid}_preview`;
@@ -93,15 +98,38 @@ function validateMfaTargets(env = process.env, prefix = 'ADM_MFA', suitePrefix =
   return Object.freeze({ setupUrl, testerUrl: testerUrl.toString(), appUrl: appUrl.toString(), database });
 }
 
+function validateActualServerTargets(env = process.env) {
+  assertNoAmbientLibpq(env);
+  const testerUrl = required(env, 'ORG_SERVER_TESTER_DB_URL');
+  const identityAppUrl = required(env, 'ORG_SERVER_LEGACY_DB_URL');
+  const orgAppUrl = required(env, 'ORG_SERVER_ORG_DB_URL');
+  validateDatabaseUrl('ORG_SERVER_TESTER_DB_URL', testerUrl, { database: TARGET.identityDb, role: 'howdi_c4_test_runner' });
+  validateDatabaseUrl('ORG_SERVER_LEGACY_DB_URL', identityAppUrl, { database: TARGET.identityDb, role: 'howdi_c4_app' });
+  validateOrganisationUrl('ORG_SERVER_ORG_DB_URL', orgAppUrl);
+  return Object.freeze({ testerUrl, identityAppUrl, orgAppUrl });
+}
+
 function validateLocalHttpTarget(key, raw) {
   if (typeof raw !== 'string' || raw.trim() === '') reject(`MISSING_${key}`);
   let url;
   try { url = new URL(raw); } catch { reject(`INVALID_${key}`); }
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.username || url.password || url.search || url.hash || !['', '/'].includes(url.pathname)) reject(`HTTP_TARGET_${key}`);
   const port = Number(url.port);
-  if (!Number.isSafeInteger(port) || port < 1024 || port > 65535 || [5432, 5433, 55432, TARGET.port].includes(port)) reject(`HTTP_PORT_${key}`);
+  if (!Number.isSafeInteger(port) || port < 49152 || port > 65535 || [5432, 5433, 55432, TARGET.port].includes(port)) reject(`HTTP_PORT_${key}`);
   return Object.freeze({ host: url.hostname, port });
 }
 
+// Build a server-child environment from OS necessities plus explicit synthetic
+// overrides. Host credentials, service URLs, NODE_OPTIONS and payment/provider
+// configuration are deliberately not inherited.
+function isolatedServerEnv(overrides = {}, source = process.env) {
+  const env = {};
+  for (const key of CHILD_OS_ENV) if (typeof source[key] === 'string' && source[key] !== '') env[key] = source[key];
+  for (const [key, value] of Object.entries(overrides)) if (value !== undefined) env[key] = String(value);
+  for (const key of AMBIENT_LIBPQ) delete env[key];
+  return env;
+}
+
 module.exports = { TARGET, AMBIENT_LIBPQ, assertNoAmbientLibpq, validateDatabaseUrl,
-  validateIdentityTargets, validateOrganisationTargets, validateMfaTargets, validateLocalHttpTarget };
+  validateIdentityTargets, validateOrganisationTargets, validateOrganisationUrl, validateMfaTargets,
+  validateActualServerTargets, validateLocalHttpTarget, isolatedServerEnv };

@@ -12,6 +12,8 @@
 // Organisation OS modules on a local HTTP server, with test doubles for the customer session, the admin session and
 // @handle lookup. Everything below the HTTP layer — services, SQL, row-level security, grants — is the real code.
 const http = require('http');
+const c4Guard = require('../c4-pg/target-guard.cjs');
+const c4Targets = c4Guard.validateOrganisationTargets(process.env);
 const { Pool, Client } = require('pg');
 const { run: migrate } = require('../../scripts/migrate.cjs');
 const { createOrgDb, createReadiness } = require('../../org/org-db.cjs');
@@ -19,13 +21,9 @@ const { createOrgV8 } = require('../../org/org-routes-v8.cjs');
 const { createOrgAdminApiV1, ROLES } = require('../../org/org-admin-api-v1.cjs');
 const T = require('../../org/org-tenants.cjs');
 
-const APP_URL = process.env.ORG_TEST_APP_URL;
-const MIGRATOR_URL = process.env.ORG_TEST_MIGRATOR_URL;
+const APP_URL = c4Targets.appUrl;
+const MIGRATOR_URL = c4Targets.migratorUrl;
 const SUPER_URL = process.env.ORG_TEST_SUPERUSER_URL || '';
-for (const [k, v] of [['ORG_TEST_APP_URL', APP_URL], ['ORG_TEST_MIGRATOR_URL', MIGRATOR_URL]]) {
-  if (!v) throw new Error(`${k} is required`);
-  if (!/_preview$/.test(new URL(v).pathname)) throw new Error(`${k} must point at a database ending in _preview`);
-}
 
 // Fictional people (HOWDI account ids are test values only) and their public handles.
 const U = {

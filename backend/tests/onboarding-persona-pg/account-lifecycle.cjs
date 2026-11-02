@@ -1,12 +1,14 @@
-// Account deactivation and deletion (founder direction 24 Oct 2026). Live backend :5000, disposable PostgreSQL 54330.
+// Account deactivation and deletion (founder direction 24 Oct 2026). Requires explicit C4 disposable targets; see ../c4-pg/README.md.
 // Synthetic phones only; codes come from the test delivery log and are never printed.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const runnerSafety = require('../c4-pg/runner-safety.cjs');
+const C4 = runnerSafety.validateIdentityHttpRunner(process.env, path.resolve(__dirname, '..', '..'), { includeOrg: false });
+const BASE = process.env.BASE;
+const DB = C4.runnerUrl;
+const OTP_LOG = process.env.OTP_LOG;
 const { Pool } = require('pg');
-const BASE = process.env.BASE || 'http://127.0.0.1:5000';
-const DB = process.env.DATABASE_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1';
-const OTP_LOG = process.env.OTP_LOG || path.join(__dirname, '../../.dev-otp-log.jsonl');
 const pool = new Pool({ connectionString: DB });
 const PW = 'Vx7!qLm2#Tz9Ro';
 const results = [];

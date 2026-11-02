@@ -1,9 +1,11 @@
-// Devices (session list + sign out one device) and change password. Live backend :5000, disposable PostgreSQL 54330.
+// Devices (session list + sign out one device) and change password. Requires explicit C4 local HTTP target.
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const BASE = process.env.BASE || 'http://127.0.0.1:5000';
-const OTP_LOG = process.env.OTP_LOG || path.join(__dirname, '../../.dev-otp-log.jsonl');
+const runnerSafety = require('../c4-pg/runner-safety.cjs');
+runnerSafety.validateHttpOtpRunner(process.env, path.resolve(__dirname, '..', '..'));
+const BASE = process.env.BASE;
+const OTP_LOG = process.env.OTP_LOG;
 const PW = 'Vx7!qLm2#Tz9Ro'; const NEW = 'Harbour-Lantern-58!';
 const results = [];
 const ok = (name, cond, note = '') => { results.push({ name, pass: !!cond, note }); console.log(`${cond ? 'PASS' : 'FAIL'} | ${name}${note ? ' | ' + note : ''}`); };

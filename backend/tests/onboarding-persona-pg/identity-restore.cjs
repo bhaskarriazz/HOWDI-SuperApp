@@ -1,14 +1,16 @@
 // Shared identity foundation: cross-device restore and session lifecycle (founder batch 24 Oct 2026, steps 32 and 36).
-// Live backend :5000 (legacy db + organisation db). Real signup, real sessions on two "devices", logout / login, expiry.
+// Real signup and session lifecycle. Requires explicit C4 Identity and Organisation targets; no default endpoints.
 // Backend is authoritative: nothing is kept client-side; every read below is a fresh request with a session token only.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const runnerSafety = require('../c4-pg/runner-safety.cjs');
+const C4 = runnerSafety.validateIdentityHttpRunner(process.env, path.resolve(__dirname, '..', '..'), { includeOrg: true });
+const BASE = process.env.BASE;
+const DB = C4.runnerUrl;
+const ORG = C4.orgUrl;
+const OTP_LOG = process.env.OTP_LOG;
 const { Pool } = require('pg');
-const BASE = process.env.BASE || 'http://127.0.0.1:5000';
-const DB = process.env.DATABASE_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1';
-const ORG = process.env.ORG_DATABASE_URL || 'postgres://postgres@127.0.0.1:54330/org_app_disposable_preview';
-const OTP_LOG = process.env.OTP_LOG || path.join(__dirname, '../../.dev-otp-log.jsonl');
 const pool = new Pool({ connectionString: DB }); const org = new Pool({ connectionString: ORG });
 const PW = 'Vx7!qLm2#Tz9Ro';
 const results = [];

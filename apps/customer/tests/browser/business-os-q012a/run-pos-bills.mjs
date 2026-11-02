@@ -158,6 +158,79 @@ ok("account switch: another account does not see the cashier's open bill as its 
 const leaked = await page.evaluate((n) => window.__calls.filter((c) => !c.test && c.user === 101 && c.path.includes("/pos/bill") && c.path.includes(n)).length, b3);
 ok("account switch: no request by the other account names the cashier's bill", leaked === 0, `requests=${leaked}`);
 
+// ---- Held bill cancelled from POS011 (backend abandon: held -> voided)
+await as(404);
+await go("POS004");
+await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
+const bh = await latestBill(404);
+await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("1");
+await page.getByRole("button", { name: "Add", exact: true }).click(); await page.waitForTimeout(250);
+await page.getByRole("button", { name: "Hold this bill" }).click(); await page.waitForTimeout(300);
+await go("POS011");
+await page.locator(".zk-row").filter({ hasText: bh }).getByRole("button", { name: "Cancel" }).click();
+await page.getByText("Bill cancelled.").waitFor({ timeout: 5000 });
+ok("POS011 cancels a held bill (server status voided)", (await billState(bh)).status === "voided");
+
+// ---- Discount rejected by the approver: payment stays refused
+await as(404);
+await go("POS004");
+await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
+const br = await latestBill(404);
+await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("1");
+await page.getByRole("button", { name: "Add", exact: true }).click(); await page.waitForTimeout(250);
+await page.getByLabel("Discount in ₹ (needs approval)").fill("5"); await page.getByLabel("Reason").fill("Reject this");
+await page.getByRole("button", { name: "Ask for approval" }).click(); await page.waitForTimeout(300);
+await as(101);
+await go("POS006");
+await page.locator(".zk-row").filter({ hasText: br }).getByRole("button", { name: "Reject" }).click(); await page.waitForTimeout(300);
+ok("POS006 rejects a discount on the server (discount_status rejected)", (await billState(br)).discount_status === "rejected");
+await as(404);
+await go("POS004");
+await page.locator(".zk-row").filter({ hasText: br }).getByRole("button", { name: "Continue" }).click(); await page.waitForTimeout(300);
+await go("POS007");
+await page.locator("button").filter({ hasText: /^CASH$/ }).first().click();
+ok("a rejected discount still blocks payment (server 409 DISCOUNT_NOT_APPROVED)", await hasText("The discount needs approval first, or remove it."));
+
+// ---- Void with approval on a finalised bill with no returns (POS010 success path)
+await go("POS004");
+await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
+const bv = await latestBill(404);
+await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("3");
+await page.getByRole("button", { name: "Add", exact: true }).click(); await page.waitForTimeout(250);
+await go("POS007");
+await page.locator("button").filter({ hasText: /^CASH$/ }).first().click();
+await page.getByText("Receipt recorded.").waitFor({ timeout: 5000 });
+const soapBeforeVoid = await stock("SOAP1");
+await as(101);
+await go("POS010");
+await page.getByLabel("Bill number").fill(bv); await page.getByLabel("Reason").fill("Customer changed mind");
+await page.getByRole("button", { name: "Save" }).click();
+await page.getByText("Bill voided and stock restored.").waitFor({ timeout: 5000 });
+ok("POS010 voids a finalised bill with approval and restores stock (+3)", (await billState(bv)).status === "voided" && (await stock("SOAP1")) === soapBeforeVoid + 3, `${soapBeforeVoid} -> ${await stock("SOAP1")}`);
+
+// ---- Batch-tracked return (POS009): needs the batch; the batch's stock goes back
+await as(404);
+await go("POS004");
+await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
+const bb = await latestBill(404);
+await page.getByLabel("Scan or type SKU / barcode").fill("MILK1"); await page.getByLabel("Quantity").fill("2");
+await page.getByRole("button", { name: "Add", exact: true }).click();
+await page.locator(".zk-row").filter({ hasText: "Batch M1" }).getByRole("button", { name: "Sell from this batch" }).click(); await page.waitForTimeout(300);
+await go("POS007");
+await page.locator("button").filter({ hasText: /^CASH$/ }).first().click();
+await page.getByText("Receipt recorded.").waitFor({ timeout: 5000 });
+const m1Before = await page.evaluate(async () => (await window.__raw("GET", "/api/v8/org/store/batches", "S-A", null)).body.batches.find((x) => x.batch_code === "M1").on_hand);
+await as(101);
+await go("POS009");
+await page.getByLabel("Bill number").fill(bb); await page.getByLabel("Item SKU").fill("MILK1"); await page.getByLabel("Quantity").fill("1"); await page.getByLabel("Reason").fill("Leaking carton");
+await page.getByRole("button", { name: "Save" }).click();
+ok("a batch-tracked return without the batch is refused (server 409 BATCH_SELECTION_REQUIRED)", await hasText("Say which batch is being returned."));
+await page.getByLabel("Batch (for batch-tracked items)").fill("M1");
+await page.getByRole("button", { name: "Save" }).click();
+await page.getByText("Return recorded. No refund has been issued.").waitFor({ timeout: 5000 });
+const m1After = await page.evaluate(async () => (await window.__raw("GET", "/api/v8/org/store/batches", "S-A", null)).body.batches.find((x) => x.batch_code === "M1").on_hand);
+ok("a batch return puts the unit back into batch M1 (+1), not another batch", m1After === m1Before + 1, `${m1Before} -> ${m1After}`);
+
 // ---- Lookup and empty states
 await as(404);
 await go("POS005");

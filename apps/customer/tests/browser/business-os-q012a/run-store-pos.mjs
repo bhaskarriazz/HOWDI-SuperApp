@@ -79,7 +79,7 @@ ok("POS001 lists counters with branch and cashier count", await hasText("Front c
 await page.getByLabel("Counter code").first().fill("C2"); await page.getByLabel("Name").fill("Back counter"); await page.getByLabel("Branch code").fill("MAIN");
 await page.getByRole("button", { name: "Save" }).first().click(); await page.getByText("Counter added.").waitFor({ timeout: 5000 });
 ok("POS001 adds a counter on the server", (await posts("/pos/counters")) === 1);
-await page.getByLabel("Counter code").last().fill("C1"); await page.getByLabel("Member's @handle").fill("seller-a");
+await page.getByLabel("Counter code").last().fill("C1"); await page.getByLabel("Member's @handle").fill("seller_a");
 await page.getByRole("button", { name: "Save" }).last().click(); await page.getByText("Cashier assigned.").waitFor({ timeout: 5000 });
 ok("POS001 assigns a cashier to a counter on the server", (await posts("/pos/assignments")) === 1);
 

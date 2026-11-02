@@ -58,9 +58,9 @@ ok("CRM004 lists both leads with their assignees", (await txt()).includes("Asha 
 await page.getByLabel("Lead number").fill("L1"); await page.getByLabel("Member's @handle").fill("nobody-here");
 await page.getByRole("button", { name: "Save" }).click(); await page.getByText("No member of this organisation has that handle.").waitFor({ timeout: 5000 });
 ok("CRM004 refuses an unknown @handle with the server's words", true && (await txt()).includes("No member of this organisation"));
-await page.getByLabel("Member's @handle").fill("seller-a"); await page.getByRole("button", { name: "Save" }).click();
+await page.getByLabel("Member's @handle").fill("seller_a"); await page.getByRole("button", { name: "Save" }).click();
 await page.getByText("Lead assigned.").waitFor({ timeout: 5000 });
-ok("CRM004 assigns a lead to a member and the list shows it", (await txt()).includes("seller-a"));
+ok("CRM004 assigns a lead to a member and the list shows it", (await txt()).includes("seller_a"));
 
 await go("CRM005");
 await page.locator(".zk-row").filter({ hasText: "Asha Traders" }).getByRole("button", { name: "Qualified" }).click();
@@ -125,7 +125,7 @@ ok("CRM016 report lists stages and states that targets and commission are not bu
 // CRM013 / CRM014 (orgBatch16) — mounted and rendered; their backend (org-crm2) is not in this double.
 await go("CRM013");
 const c13 = await txt();
-ok("CRM013 lists the server's territory and its seller", await hasText("North zone (NORTH)") && (await txt()).includes("owner-a"));
+ok("CRM013 lists the server's territory and its seller", await hasText("North zone (NORTH)") && (await txt()).includes("owner_a"));
 ok("CRM013 territory report uses the server rows", await hasText("No territory"));
 await go("CRM014");
 ok("CRM014 lists the owner's target with server progress", await hasText("Leads won") && (await txt()).includes("0 of 3 (0%)"));
@@ -136,7 +136,7 @@ await go("CRM004");
 ok("seller sees the leads assigned to the seller (Ravi Stores) and not an unassigned lead of the owner (Meena Cloth)", await hasText("Ravi Stores") && (await txt()).includes("Meena Cloth") === false);
 const hidden = await raw("GET", `/api/v8/org/crm/lead?number=${meena}`, "S-A", null);
 ok("seller cannot read an unassigned lead by number (404, same as missing)", hidden.status === 404 && hidden.body.code === "NOT_FOUND", `status ${hidden.status}`);
-const denied = await raw("POST", "/api/v8/org/crm/leads/assign", "S-A", { number: "L2", handle: "owner-a" });
+const denied = await raw("POST", "/api/v8/org/crm/leads/assign", "S-A", { number: "L2", handle: "owner_a" });
 ok("seller cannot assign a lead (server 403 NOT_ALLOWED)", denied.status === 403 && denied.body.code === "NOT_ALLOWED");
 await go("CRM016");
 ok("seller sees the report refused in words, not data", (await txt()).includes("doesn't include the sales report"));

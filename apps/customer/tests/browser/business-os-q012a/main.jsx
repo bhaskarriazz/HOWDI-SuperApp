@@ -11,10 +11,10 @@ import { STORE_WORK } from "../../../src/v8/zen/home/extra/orgStore.jsx";
 
 const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve"], seller: ["crm.sell", "stock.view", "pos.sell"] };
 const ACCOUNTS = {
-  101: { spaces: { "S-A": { role: "owner", handle: "owner-a" } } },
-  404: { spaces: { "S-A": { role: "seller", handle: "seller-a" } } },
-  202: { spaces: { "S-B": { role: "owner", handle: "owner-b" } } },
-  303: { spaces: { "S-C": { role: "owner", handle: "owner-c" } } },
+  101: { spaces: { "S-A": { role: "owner", handle: "owner_a" } } },
+  404: { spaces: { "S-A": { role: "seller", handle: "seller_a" } } },
+  202: { spaces: { "S-B": { role: "owner", handle: "owner_b" } } },
+  303: { spaces: { "S-C": { role: "owner", handle: "owner_c" } } },
 };
 const NEXT = { new: ["contacted", "qualified", "lost"], contacted: ["qualified", "lost"], qualified: ["proposal", "lost"], proposal: ["qualified", "won", "lost"], won: [], lost: [] };
 const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03", stock: [], low: [], batches: [], ledger: [], suppliers: [], counters: {}, shifts: [], shiftBy: {}, bills: {}, billSeq: 0, returns: [], receiptSeq: 0, items: {} });
@@ -41,13 +41,13 @@ db["S-A"].stock.push({ sku: "MILK1", name: "Milk 500ml", branch: "MAIN", on_hand
 // seed: S-A has one lead assigned to the owner and one assigned to the seller; S-B has a lead that must never be visible to S-A
 const seed = (space, rows) => rows.forEach((r) => { db[space].leads[r.code] = { ...r, activities: [] }; });
 seed("S-A", [
-  { code: "L1", name: "Asha Traders", phone: "9876500001", source: "walk-in", stage: "new", assigned: "owner-a", lost_reason: null, customer: null },
-  { code: "L2", name: "Ravi Stores", phone: null, source: "web", stage: "qualified", assigned: "seller-a", lost_reason: null, customer: null },
+  { code: "L1", name: "Asha Traders", phone: "9876500001", source: "walk-in", stage: "new", assigned: "owner_a", lost_reason: null, customer: null },
+  { code: "L2", name: "Ravi Stores", phone: null, source: "web", stage: "qualified", assigned: "seller_a", lost_reason: null, customer: null },
 ]);
-seed("S-B", [{ code: "L9", name: "Bharat Foods (other organisation)", phone: null, source: "web", stage: "new", assigned: "owner-b", lost_reason: null, customer: null }]);
-db["S-A"].followups.F1 = { code: "F1", lead: "L1", name: "Asha Traders", kind: "call", due_on: "2026-11-02", note: "Call back", done: false, assigned: "owner-a" };
-db["S-A"].territories = { NORTH: { code: "NORTH", name: "North zone", note: null, status: "active", sellers_list: [{ seller_handle: "owner-a" }] } };
-db["S-A"].targets = { T1: { code: "T1", seller: "owner-a", metric: "leads_won", goal: 3, from: "2026-11-01", to: "2026-11-30", status: "active" } };
+seed("S-B", [{ code: "L9", name: "Bharat Foods (other organisation)", phone: null, source: "web", stage: "new", assigned: "owner_b", lost_reason: null, customer: null }]);
+db["S-A"].followups.F1 = { code: "F1", lead: "L1", name: "Asha Traders", kind: "call", due_on: "2026-11-02", note: "Call back", done: false, assigned: "owner_a" };
+db["S-A"].territories = { NORTH: { code: "NORTH", name: "North zone", note: null, status: "active", sellers_list: [{ seller_handle: "owner_a" }] } };
+db["S-A"].targets = { T1: { code: "T1", seller: "owner_a", metric: "leads_won", goal: 3, from: "2026-11-01", to: "2026-11-30", status: "active" } };
 db["S-A"].customers.C1 = { code: "C1", name: "Existing Customer", phone: "9000000000", email: null };
 db["S-A"].quotes.Q1 = { code: "Q1", lead: "L2", name: "Ravi Stores", status: "accepted", lines: [{ sku: "WIDGET", qty: 2 }], total_paise: 50000 };
 
@@ -264,6 +264,49 @@ function crmRoute(user, space, method, path, query, body) {
     return ok({ rows: [{ territory: "NONE", name: "No territory", leads: ls.length, won: ls.filter((l) => l.stage === "won").length, open: ls.filter((l) => !["won", "lost"].includes(l.stage)).length, unassigned: ls.filter((l) => !l.assigned && !["won", "lost"].includes(l.stage)).length, orders_paise: 0 }] }); }
   if (s === "GET /api/v8/org/crm2/targets") { const e = need("crm.view", "crm.manage", "crm.sell"); if (e) return e;
     return ok({ rows: Object.values(D.targets || {}).filter((t) => seesAll || t.seller === me).map((t) => ({ code: t.code, seller_handle: t.seller, metric: t.metric, goal: String(t.goal), actual: "0", percent: 0, from: t.from, to: t.to, status: t.status })) }); }
+  // org-crm2 writes (CRM013 territories and routing, CRM014 targets). Mirrors org-crm2.cjs checks and messages; manage only.
+  const memberByHandle = (h) => { const hh = String(h || "").replace(/^@/, ""); const a = Object.values(ACCOUNTS).find((x) => x.spaces[space] && x.spaces[space].handle === hh); return a ? a.spaces[space].handle : null; };
+  const handleInput = (h) => { if (!/^[A-Za-z0-9_.]{2,40}$/.test(String(h || "").replace(/^@/, ""))) return null; return memberByHandle(h); };
+  if (s === "POST /api/v8/org/crm2/territories") { const e = need("crm.manage"); if (e) return e;
+    const name = String(body.name || "").trim(); if (!name || name.length > 60) return bad("Check the name.");
+    if (Object.values(D.territories || {}).some((t) => t.name === name)) return fail(409, "ALREADY_EXISTS", "A territory with that name exists.");
+    D.n += 1; const code = `TR${100 + D.n}`; D.territories = D.territories || {}; D.territories[code] = { code, name, note: body.note ? String(body.note).trim() : null, status: "active", sellers_list: [] };
+    return created({ item: { code, name, status: "active" } }); }
+  if (s === "POST /api/v8/org/crm2/territories/close") { const e = need("crm.manage"); if (e) return e;
+    const t = (D.territories || {})[String(body.code || "").toUpperCase()]; if (!t) return fail(404, "NOT_FOUND", "There is no territory with that code.");
+    if (t.status === "closed") return fail(409, "BAD_TRANSITION", "Already closed."); t.status = "closed"; return ok({ item: { code: t.code, status: "closed" } }); }
+  if (s === "POST /api/v8/org/crm2/territories/seller") { const e = need("crm.manage"); if (e) return e;
+    const t = (D.territories || {})[String(body.code || "").toUpperCase()]; if (!t) return fail(404, "NOT_FOUND", "There is no territory with that code.");
+    if (t.status !== "active") return fail(409, "BAD_TRANSITION", "That territory is closed.");
+    const h = handleInput(body.handle); if (!h) return fail(404, "PERSON_NOT_FOUND", "No HOWDI member has that @handle.");
+    const on = body.active !== false;
+    if (on && !t.sellers_list.some((x) => x.seller_handle === h)) t.sellers_list.push({ seller_handle: h });
+    if (!on) t.sellers_list = t.sellers_list.filter((x) => x.seller_handle !== h);
+    return created({ item: { code: t.code, seller_handle: h, active: on } }); }
+  if (s === "POST /api/v8/org/crm2/territories/route") { const e = need("crm.manage"); if (e) return e;
+    const t = (D.territories || {})[String(body.territory || "").toUpperCase()]; if (!t) return fail(404, "NOT_FOUND", "There is no territory with that code.");
+    if (t.status !== "active") return fail(409, "BAD_TRANSITION", "That territory is closed.");
+    const l = D.leads[String(body.number || "").toUpperCase()]; if (!l) return fail(404, "NOT_FOUND", "There is no lead with that number.");
+    if (["won", "lost"].includes(l.stage)) return fail(409, "BAD_TRANSITION", "A closed lead cannot be moved.");
+    l.territory = t.code;
+    if (!l.assigned && t.sellers_list.length) {
+      const open = (h) => Object.values(D.leads).filter((x) => x.assigned === h && !["won", "lost"].includes(x.stage)).length;
+      l.assigned = t.sellers_list.map((x) => x.seller_handle).sort((a, b) => open(a) - open(b))[0];
+    }
+    return created({ item: { number: l.code, territory: t.code, assigned_handle: l.assigned || null } }); }
+  if (s === "POST /api/v8/org/crm2/targets") { const e = need("crm.manage"); if (e) return e;
+    const metric = ["orders_paise", "leads_won", "activities"].includes(body.metric) ? body.metric : null; if (!metric) return bad("Choose what the target measures.");
+    const goal = Number(body.goal); if (!Number.isInteger(goal) || goal < 1 || goal > 1e11) return bad("Check the goal.");
+    const a = String(body.from || ""), z = String(body.to || ""); if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(z)) return bad("Check the dates.");
+    if (z < a) return bad("The end is before the start.");
+    if ((Date.parse(z) - Date.parse(a)) / 86400000 > 366) return bad("A target period is at most a year.");
+    const h = handleInput(body.handle); if (!h) return fail(404, "PERSON_NOT_FOUND", "No HOWDI member has that @handle.");
+    if (Object.values(D.targets || {}).some((t) => t.seller === h && t.metric === metric && t.from === a && t.to === z && t.status === "active")) return fail(409, "ALREADY_EXISTS", "That person already has this target for the period. Cancel it first to replace it.");
+    D.n += 1; const code = `TG${100 + D.n}`; D.targets = D.targets || {}; D.targets[code] = { code, seller: h, metric, goal, from: a, to: z, status: "active" };
+    return created({ item: { code, metric, goal, from: a, to: z, status: "active" } }); }
+  if (s === "POST /api/v8/org/crm2/targets/cancel") { const e = need("crm.manage"); if (e) return e;
+    const t = (D.targets || {})[String(body.code || "").toUpperCase()]; if (!t) return fail(404, "NOT_FOUND", "There is no target with that code.");
+    t.status = "cancelled"; return ok({ item: { code: t.code, status: "cancelled" } }); }
   if (s === "GET /api/v8/org/crm/report") { const e = need("crm.view", "crm.manage"); if (e) return e;
     const stages = {}; Object.values(D.leads).forEach((l) => { stages[l.stage] = (stages[l.stage] || 0) + 1; });
     return ok({ item: { stages: Object.entries(stages).map(([stage, n]) => ({ stage, n })), by_seller: [], followups_open: { n: Object.values(D.followups).filter((f) => !f.done).length, overdue: 0 },

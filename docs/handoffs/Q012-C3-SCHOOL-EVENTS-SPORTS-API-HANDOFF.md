@@ -6,7 +6,7 @@ Source-grounded frontend integration notes for the existing backend. This docume
 
 ### Member-facing organisation event administration
 
-All routes use `X-HOWDI-Space: ORG-XXXXXX`; the header selects a Space but does not authorize access. The server rechecks active membership and capabilities on each request.
+All routes use `X-HOWDI-Space: ORG-XXXXXX`; the header selects a Space but does not authorize access. The server rechecks active membership and capabilities on each request. A suspended membership in any role for that same organisation is an access hold; another still-active role does not bypass it. Access returns only after the suspended membership state is explicitly resolved.
 
 | Method and path | Input / behavior |
 |---|---|

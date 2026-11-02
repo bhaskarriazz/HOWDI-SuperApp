@@ -21,6 +21,19 @@ const membership = (userId, bundle) => rows(`SELECT m.status FROM howdi_org.howd
 test.before(async () => { await L.freshMigrated(); pool = L.appPool(6); S = await L.seed(pool); h = await L.startHarness(pool); });
 test.after(async () => { if (h) await h.close(); if (pool) await pool.end(); });
 
+test('SEC0 a second active role cannot bypass a suspended organisation membership', async () => {
+  // Synthetic migration-owner fixture: represent a legacy/multi-role state the public
+  // invitation and membership flows now prevent from being created.
+  await rows(`INSERT INTO howdi_org.howdi_org_memberships (tenant_id, user_id, bundle_id, status)
+    SELECT t.id, $1, b.id, 'active' FROM howdi_org.howdi_org_tenants t
+    JOIN howdi_org.howdi_org_role_bundles b ON b.tenant_kind = t.kind AND b.code = 'packing'
+    WHERE t.public_code = $2 ON CONFLICT (tenant_id, user_id, bundle_id) DO NOTHING`, [L.U.suspended, S.A]);
+  const visible = await get(O + '/spaces', L.U.suspended);
+  assert.equal(visible.status, 200);
+  assert.equal(visible.json.spaces.some((x) => x.code === S.A), false, 'an active second role does not expose the suspended Space');
+  assert.equal(await L.T.resolveSpace(S.db, L.U.suspended, S.A), null, 'server tenant resolution fails closed');
+});
+
 test('SEC1 a suspended member cannot come back by accepting an invitation — same role or a different role', async () => {
   const same = await invite(L.U.lakshmi, { kind: 'member', role: 'manager', handle: '@paused' }, S.A);
   assert.equal(same.status, 200, JSON.stringify(same.json));

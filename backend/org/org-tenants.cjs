@@ -184,11 +184,13 @@ async function listSpaces(db, userId) {
      JOIN howdi_org.howdi_org_tenants t ON t.id = m.tenant_id
      JOIN howdi_org.howdi_org_role_bundles b ON b.id = m.bundle_id
      WHERE m.user_id = $1 AND m.status = 'active' AND t.status = 'active'
+       AND NOT EXISTS (SELECT 1 FROM howdi_org.howdi_org_memberships sx WHERE sx.tenant_id = m.tenant_id AND sx.user_id = m.user_id AND sx.status = 'suspended')
      ORDER BY t.display_name, b.code`, [String(userId)])).rows);
 }
 
 // Resolves a chosen Space (public code) into a verified organisation context, or null when the account is not an
-// active member of an active organisation. The Space code is only a selector; membership is re-checked every time.
+// active member of an active organisation. Any suspended membership in that tenant is an organisation-wide access hold,
+// even if another role row remains active. The Space code is only a selector; membership is re-checked every time.
 async function resolveSpace(db, userId, code) {
   if (!isId(userId) || typeof code !== 'string' || !CODE_RE.test(code)) return null;
   const rows = await db.asUser(userId, async (q) => (await q.query(
@@ -197,7 +199,8 @@ async function resolveSpace(db, userId, code) {
      JOIN howdi_org.howdi_org_tenants t ON t.id = m.tenant_id
      JOIN howdi_org.howdi_org_role_bundles b ON b.id = m.bundle_id
      LEFT JOIN howdi_org.howdi_org_bundle_capabilities bc ON bc.bundle_id = b.id
-     WHERE m.user_id = $1 AND m.status = 'active' AND t.status = 'active' AND t.public_code = $2`,
+     WHERE m.user_id = $1 AND m.status = 'active' AND t.status = 'active' AND t.public_code = $2
+       AND NOT EXISTS (SELECT 1 FROM howdi_org.howdi_org_memberships sx WHERE sx.tenant_id = m.tenant_id AND sx.user_id = m.user_id AND sx.status = 'suspended')`,
     [String(userId), code])).rows);
   if (!rows.length) return null;
   const caps = new Set(rows.map((r) => r.capability).filter(Boolean));

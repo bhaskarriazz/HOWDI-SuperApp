@@ -39,16 +39,18 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     let rows=await ev();t('audit event recorded',rows.length===e0+1);
     t('audit actor is the verified session actor, not the spoofed value',rows[rows.length-1]&&rows[rows.length-1].actor===A.actor,rows[rows.length-1]);
     t('no spoofed identity appears anywhere in the audit rows',!JSON.stringify(rows).match(/EVIL|ceo|root/),rows);
-    r=await call('POST',V,{admin:B.raw,body:SPOOF});t('valid session review 200',r.status===200,{s:r.status,b:r.text.slice(0,160)});
+    // Q-010-REV1-R1 C: teacher review decisions are staff-only; a legacy shared session is refused and records nothing.
+    const eR=(await ev()).length;r=await call('POST',V,{admin:B.raw,body:SPOOF});t('shared session review → 403 SHARED_IDENTITY_NOT_AUTHORISED, no event',r.status===403&&r.json&&r.json.code==='SHARED_IDENTITY_NOT_AUTHORISED'&&(await ev()).length===eR,{s:r.status,b:r.text.slice(0,160)});
+    r=await call('POST',K.replace('/verify','/fail'),{admin:B.raw,body:SPOOF});t('valid session KYC fail 200',r.status===200,{s:r.status,b:r.text.slice(0,160)});
     rows=await ev();t('second session is attributed to ITS OWN session actor',rows[rows.length-1].actor===B.actor&&B.actor!==A.actor,rows[rows.length-1]);
     // no actor sent at all → still the session actor (never the old shared default)
-    r=await call('POST',V,{admin:A.raw,body:{note:'x'}});rows=await ev();t('omitted actor → session actor, not "HOWDI Admin"',r.status===200&&rows[rows.length-1].actor===A.actor,rows[rows.length-1]);
+    r=await call('POST',K,{admin:A.raw,body:{note:'x'}});rows=await ev();t('omitted actor → session actor, not "HOWDI Admin"',r.status===200&&rows[rows.length-1].actor===A.actor,rows[rows.length-1]);
     // revoking the session after use closes it
     await pool.query(`UPDATE howdi_admin_sessions SET is_active=FALSE WHERE id=$1`,[A.id]);const e1=(await ev()).length;
     r=await call('POST',V,{admin:A.raw,body:SPOOF});t('session revoked mid-use → 401 and no new event',r.status===401&&(await ev()).length===e1,{s:r.status});
     // real login produces a session whose actor is attributed the same way
     const lg=await call('POST','/api/admin/login',{body:{username:AU,password:AP}});t('real admin login works',lg.status===200&&lg.json&&lg.json.token,{s:lg.status});
-    if(lg.json&&lg.json.token){r=await call('POST',V,{admin:lg.json.token,body:{actor:'EVIL2'}});rows=await ev();const last=rows[rows.length-1];t('real-login session: actor is admin:<username>#<sid>, never EVIL2',r.status===200&&/^admin:actor-synthetic-admin#[0-9a-f]{8}$/.test(last.actor),last);}
+    if(lg.json&&lg.json.token){r=await call('POST',K,{admin:lg.json.token,body:{actor:'EVIL2'}});rows=await ev();const last=rows[rows.length-1];t('real-login session: actor is admin:<username>#<sid>, never EVIL2',r.status===200&&/^admin:actor-synthetic-admin#[0-9a-f]{8}$/.test(last.actor),last);}
     // customer routes are untouched: a body.actor field sent to a non-admin path is not rewritten (boundary only applies to verified admin sessions)
     t('no unhandled 500 in server log',!/TypeError|ReferenceError/.test(log),log.split('\n').filter((l)=>/TypeError|ReferenceError/.test(l)).slice(0,2));
   }catch(e){fail++;console.log('EXC',e);}

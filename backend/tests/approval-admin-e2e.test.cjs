@@ -53,11 +53,19 @@ test.after(async () => {
   if (admin) { await admin.query(`DROP DATABASE IF EXISTS "${DB}"`).catch(() => {}); await admin.end(); }
 });
 
-let ADM;
+let ADM; let STAFF_REVIEW;
 test('AE0 the shared admin signs in (only the admin route issues an admin token)', async () => {
   const r = await api('POST', '/api/admin/login', { body: { username: AU, password: AP } });
   assert.equal(r.status, 200, r.text.slice(0, 200));
   ADM = r.json.token; assert.ok(ADM);
+  // Q-010-REV1-R1 C: teacher review decisions (review/approve/changes-required/reject/suspend) need an individual staff session.
+  // A synthetic active staff identity holding only learn.teacher.review, with a fresh second factor (onboarding is covered by adm-staff-pg).
+  const sid = (await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status,mfa_enrolled_at) VALUES('STF-APR1','apr-staff@example.test','Approval reviewer','operations','active',NOW()) RETURNING id`)).rows[0].id;
+  await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,'learn.teacher.review',NULL,TRUE)`, [sid]);
+  STAFF_REVIEW = 'howdi-admin-' + crypto.randomBytes(16).toString('hex');
+  await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,is_active,staff_id,auth_method,mfa_verified_at) VALUES('staff:STF-APR1',$1,NOW()+INTERVAL '1 hour',TRUE,$2,'staff',NOW())`, [sha(STAFF_REVIEW), sid]);
+  const denied = await api('POST', '/api/admin/learn-earn/teachers/00000000-0000-0000-0000-000000000000/suspend', { admTok: ADM, body: { note: 'shared attempt' } });
+  assert.equal(denied.status, 403, 'the legacy shared session may not take teacher review decisions');
 });
 
 test('AV vendor approval end to end: seller routes are closed until approved, open after, refused for suspended and rejected', async () => {
@@ -137,7 +145,7 @@ test('AS suspension cannot be bypassed: staff suspend closes the teaching worksp
   assert.equal((await api('POST', `/api/admin/v8/roles/applications/${mine.public_key}/decide`, { admTok: ADM, body: { decision: 'approve' } })).status, 200);
   assert.equal((await api('GET', '/api/v8/learn/teach', { tok: q.tok })).status, 200, 'approved teacher is in the workspace');
   const pid = (await pool.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1`, [q.id])).rows[0].id;
-  const sus = await api('POST', `/api/admin/learn-earn/teachers/${pid}/suspend`, { admTok: ADM, body: { actor: 'founder-test', note: 'suspended for test' } });
+  const sus = await api('POST', `/api/admin/learn-earn/teachers/${pid}/suspend`, { admTok: STAFF_REVIEW, body: { actor: 'founder-test', note: 'suspended for test' } });
   assert.equal(sus.status, 200, 'staff suspension: ' + sus.text.slice(0, 200));
   assert.equal((await api('GET', '/api/v8/learn/teach', { tok: q.tok })).status, 403, 'suspension closes the teaching workspace even though the role row is still ACTIVE');
   const resub = await api('POST', '/api/teacher/profile/submit', { tok: q.tok, body: {} });
@@ -156,7 +164,7 @@ test('AR rejected teacher: rejection closes every teaching API; a fresh applicat
   assert.equal((await api('POST', `/api/admin/v8/roles/applications/${app.public_key}/decide`, { admTok: ADM, body: { decision: 'approve' } })).status, 200);
   assert.equal((await api('GET', '/api/v8/learn/teach', { tok: r.tok })).status, 200);
   const pid = (await pool.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1`, [r.id])).rows[0].id;
-  const rej = await api('POST', `/api/admin/learn-earn/teachers/${pid}/reject`, { admTok: ADM, body: { actor: 'founder-test', note: 'Insufficient teaching evidence (example)' } });
+  const rej = await api('POST', `/api/admin/learn-earn/teachers/${pid}/reject`, { admTok: STAFF_REVIEW, body: { actor: 'founder-test', note: 'Insufficient teaching evidence (example)' } });
   assert.equal(rej.status, 200, rej.text.slice(0, 200));
   // every teaching surface closes, not only the workspace
   assert.equal((await api('GET', '/api/v8/learn/teach', { tok: r.tok })).status, 403);
@@ -185,7 +193,7 @@ test('AS2 suspended teacher: every teaching API refuses (API level, not only the
   const app = rows.find((x) => String(x.fields && x.fields.bio).includes(' ref ' + z.id + '.'));
   assert.equal((await api('POST', `/api/admin/v8/roles/applications/${app.public_key}/decide`, { admTok: ADM, body: { decision: 'approve' } })).status, 200);
   const pid = (await pool.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1`, [z.id])).rows[0].id;
-  assert.equal((await api('POST', `/api/admin/learn-earn/teachers/${pid}/suspend`, { admTok: ADM, body: { actor: 'founder-test', note: 'suspended (test)' } })).status, 200);
+  assert.equal((await api('POST', `/api/admin/learn-earn/teachers/${pid}/suspend`, { admTok: STAFF_REVIEW, body: { actor: 'founder-test', note: 'suspended (test)' } })).status, 200);
   for (const [m, p] of [['GET', '/api/teacher/classes'], ['GET', '/api/teacher/batches'], ['GET', '/api/teacher/courses'], ['GET', '/api/teacher/earnings'], ['GET', '/api/teacher/messages'], ['POST', '/api/teacher/courses'], ['GET', '/api/v8/learn/teach']]) {
     const x = await api(m, p, { tok: z.tok, body: {} }); assert.equal(x.status, 403, m + ' ' + p + ' -> ' + x.status);
   }

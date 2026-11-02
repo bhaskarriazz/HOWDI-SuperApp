@@ -39,7 +39,10 @@ const RULES = [
   // Linking one's own HOWDI account: anyone with an Organisation review capability (reviewer or auditor).
   R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", anyOf: ["verification.review", "audit.read"], staffOnly: true }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
-  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review" }),
+  // Q-010-REV1-R1 C: teacher review decisions and the teacher directory need an individual staff session; the legacy shared session is refused
+  // whatever it holds (routeGate staffOnly). The directory keeps its learn.read / learn.manage actions; field grants are applied in the handler.
+  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review", staffOnly: true }),
+  R(/^\/api\/admin\/learn-earn\/teachers$/, { kind: "action", action: "learn.manage", readAction: "learn.read", staffOnly: true }),
   R(/^\/api\/admin\/learn-earn(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read" }),
   R(/^\/api\/admin\/users(\/|$)/, { kind: "action", action: "users.manage", readAction: "users.read.masked" }),
   // Q001-04B Step A (emergency tenant-isolation containment): these handlers have no per-organisation data filter and the marketplace order tables carry no organisation link,

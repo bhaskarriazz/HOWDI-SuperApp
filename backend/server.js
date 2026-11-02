@@ -36321,11 +36321,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 // The route gate alone accepted an organisation-scoped grant when the caller named its own organisation in the query.
                 const d3bSession=req.adminSession||null; const d3bStaff=Boolean(d3bSession&&d3bSession.auth_method==="staff");
                 const d3bGrant=async(a)=>{if(!d3bStaff||!adminAuthzInst)return false;try{return (await adminAuthzInst.can(d3bSession,a,{organizationId:null})).allowed===true;}catch{return false;}};
-                if(d3bStaff&&!(await d3bGrant("learn.read"))){
+                if(!d3bStaff){ // Q-010-REV1-R1 C: defence in depth behind the staffOnly route rule — no legacy shared session reaches the directory
+                  await auditAdminSecurity(req,d3bSession,"ROUTE_POLICY_DENIED",{path:"/api/admin/learn-earn/teachers",reason:"STAFF_SESSION_REQUIRED"}).catch(()=>{});
+                  return sendJSON(res,403,{status:"error",code:"SHARED_IDENTITY_NOT_AUTHORISED",message:"Use your individual staff sign-in."});
+                }
+                if(!(await d3bGrant("learn.read"))){
                   await auditAdminSecurity(req,d3bSession,"ROUTE_POLICY_DENIED",{path:"/api/admin/learn-earn/teachers",reason:"PLATFORM_SCOPE_REQUIRED"}).catch(()=>{});
                   return sendJSON(res,403,{status:"error",code:"FORBIDDEN",message:"Your role does not allow this action."});
                 }
-                // Legacy shared sessions hold no grants: they keep the masked operational view only.
                 const [d3bPii,d3bKyc,d3bFinance,d3bReview]=await Promise.all(["users.read.pii","learn.teacher.kyc","finance.read","learn.teacher.review"].map(d3bGrant));
                 const rows=(await pool.query(`
                   SELECT tp.*,u.howdi_id,u.master_id,u.identity_uuid,u.full_name,u.email,u.phone,u.account_status,

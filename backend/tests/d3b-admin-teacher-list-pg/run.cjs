@@ -87,10 +87,20 @@ const EMAIL = 'teacher.one.private@example.test', PHONE = '9123456789';
     t('organisation-scoped learn.read without an organisation is refused', ov2.status === 403);
     t('staff without learn.read is refused', (await call('GET', L, { tok: NONE })).status === 403);
     t('anonymous is refused', (await call('GET', L)).status === 401);
-    // ---- legacy shared session: allowed (compatibility) but holds no grant, so only the masked operational view ----
+    // ---- legacy shared session: denied (Q-010-REV1-R1 C) — an individual staff session is required for the teacher directory ----
+    // routeGate records its refusals in howdi_staff_audit (admin-staff.cjs audit()), with the path and denial code in metadata
+    const auditCount = async () => (await pool.query(`SELECT COUNT(*)::int n FROM howdi_staff_audit WHERE action='ROUTE_POLICY_DENIED' AND metadata->>'path' LIKE '/api/admin/learn-earn/teachers%' AND metadata->>'code'='SHARED_IDENTITY_NOT_AUTHORISED'`)).rows[0].n;
+    const deniedBefore = await auditCount();
     const sv = await call('GET', L, { tok: SH });
-    t('legacy shared session: list still answers 200', sv.status === 200, sv.text.slice(0, 200));
-    t('legacy shared session: masked view only (no KYC/payout/note/approver/raw contact/identifiers)', !has(sv, SECRET.kyc) && !has(sv, SECRET.pay) && !has(sv, SECRET.note) && !has(sv, SECRET.approver) && !has(sv, EMAIL) && !has(sv, PHONE) && !has(sv, 'HWD-D3B-0001'));
+    t('legacy shared session: teacher list is refused (403)', sv.status === 403, sv.text.slice(0, 200));
+    t('legacy shared session: refusal discloses no teacher data', !has(sv, 'Teacher One') && !has(sv, EMAIL) && !has(sv, SECRET.kyc) && !has(sv, SECRET.pay) && !has(sv, SECRET.note));
+    t('legacy shared session: the refusal itself is audited (one new ROUTE_POLICY_DENIED row)', (await auditCount()) === deniedBefore + 1, { before: deniedBefore });
+    for (const a of ['review', 'approve', 'changes-required', 'reject', 'suspend']) {
+      const before = (await pool.query(`SELECT application_status FROM learning_teacher_profiles WHERE id=$1`, [tp1])).rows[0].application_status;
+      const r = await call('POST', `${L}/${tp1}/${a}`, { tok: SH, body: { note: 'shared-session attempt' } });
+      const after = (await pool.query(`SELECT application_status FROM learning_teacher_profiles WHERE id=$1`, [tp1])).rows[0].application_status;
+      t(`legacy shared session: teacher ${a} POST is refused (403) and changes nothing`, r.status === 403 && before === after, { status: r.status, before, after });
+    }
     // ---- legitimate workflow preserved: a reviewer with the review grant acts on a listed teacher id ----
     const act = await call('POST', `${L}/${r1 ? r1.id : tp1}/review`, { tok: RVW, body: { note: 'checking documents' } });
     t('review action on a listed teacher still works for the teacher-review grant', act.status === 200, act.text.slice(0, 200));

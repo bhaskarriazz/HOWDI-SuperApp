@@ -1,0 +1,113 @@
+file,set,screen,screen_name,viewport_px,mode,state,theme_shown,approval,artwork
+IS-00_390_dark.png,"A (delivered R3, unchanged)",IS-00,Verify code (AUTH-P0 step 07 reference),390,dark,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-00_390_light.png,"A (delivered R3, unchanged)",IS-00,Verify code (AUTH-P0 step 07 reference),390,light,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_1280_dark.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,1280,dark,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_1280_light.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,1280,light,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_1440_dark.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,1440,dark,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_1440_light.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,1440,light,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_390_dark.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,390,dark,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_390_light.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,390,light,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_768_dark.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,768,dark,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-01_768_light.png,"A (delivered R3, unchanged)",IS-01,G12 Appearance · Your look,768,light,Standard active; browse themes; accessibility free,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-02_1280_dark.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,1280,dark,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-02_1280_light.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,1280,light,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-02_1440_dark.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,1440,dark,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-02_1440_light.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,1440,light,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-02_390_dark.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,390,dark,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-02_390_light.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,390,light,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-02_768_dark.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,768,dark,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-02_768_light.png,"A (delivered R3, unchanged)",IS-02,Theme gallery,768,light,Family filter; suggestions for active roles; Free/HOWDI+ tiles,All 25 (desktop) / first 10 (mobile),FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_1280_dark.png,"A (delivered R3, unchanged)",IS-03,Theme preview,1280,dark,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_1280_light.png,"A (delivered R3, unchanged)",IS-03,Theme preview,1280,light,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_1440_dark.png,"A (delivered R3, unchanged)",IS-03,Theme preview,1440,dark,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_1440_light.png,"A (delivered R3, unchanged)",IS-03,Theme preview,1440,light,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_390_dark.png,"A (delivered R3, unchanged)",IS-03,Theme preview,390,dark,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_390_light.png,"A (delivered R3, unchanged)",IS-03,Theme preview,390,light,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_768_dark.png,"A (delivered R3, unchanged)",IS-03,Theme preview,768,dark,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-03_768_light.png,"A (delivered R3, unchanged)",IS-03,Theme preview,768,light,Live preview incl. canonical dock; unlock CTA,K1 Green Field,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-04_390_dark.png,"A (delivered R3, unchanged)",IS-04,HOWDI+ locked state,390,dark,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-04_390_light.png,"A (delivered R3, unchanged)",IS-04,HOWDI+ locked state,390,light,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_390_dark.png,"A (delivered R3, unchanged)",IS-05,Apply confirmation,390,dark,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_390_light.png,"A (delivered R3, unchanged)",IS-05,Apply confirmation,390,light,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-06_390_dark.png,"A (delivered R3, unchanged)",IS-06,Reset to Standard,390,dark,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-06_390_light.png,"A (delivered R3, unchanged)",IS-06,Reset to Standard,390,light,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_390_dark.png,"A (delivered R3, unchanged)",IS-07,G07 My roles · suggested looks,390,dark,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_390_light.png,"A (delivered R3, unchanged)",IS-07,G07 My roles · suggested looks,390,light,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_390_dark.png,"A (delivered R3, unchanged)",IS-09,Signed out · standard theme,390,dark,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_390_light.png,"A (delivered R3, unchanged)",IS-09,Signed out · standard theme,390,light,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_390_dark.png,"A (delivered R3, unchanged)",IS-11,Age-appropriate gallery,390,dark,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_390_light.png,"A (delivered R3, unchanged)",IS-11,Age-appropriate gallery,390,light,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_390_dark.png,"A (delivered R3, unchanged)",IS-12,High contrast override,390,dark + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_390_light.png,"A (delivered R3, unchanged)",IS-12,High contrast override,390,light + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_390_dark.png,"A (delivered R3, unchanged)",IS-13,Theme unavailable · fallback,390,dark,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_390_light.png,"A (delivered R3, unchanged)",IS-13,Theme unavailable · fallback,390,light,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-00_1280_dark.png,B (R4 supplement),IS-00,Verify code (AUTH-P0 step 07 reference),1280,dark,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-00_1280_light.png,B (R4 supplement),IS-00,Verify code (AUTH-P0 step 07 reference),1280,light,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-00_1440_dark.png,B (R4 supplement),IS-00,Verify code (AUTH-P0 step 07 reference),1440,dark,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-00_1440_light.png,B (R4 supplement),IS-00,Verify code (AUTH-P0 step 07 reference),1440,light,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-00_768_dark.png,B (R4 supplement),IS-00,Verify code (AUTH-P0 step 07 reference),768,dark,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-00_768_light.png,B (R4 supplement),IS-00,Verify code (AUTH-P0 step 07 reference),768,light,"4-digit code entry, standard theme",HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-04_1280_dark.png,B (R4 supplement),IS-04,HOWDI+ locked state,1280,dark,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-04_1280_light.png,B (R4 supplement),IS-04,HOWDI+ locked state,1280,light,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-04_1440_dark.png,B (R4 supplement),IS-04,HOWDI+ locked state,1440,dark,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-04_1440_light.png,B (R4 supplement),IS-04,HOWDI+ locked state,1440,light,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-04_768_dark.png,B (R4 supplement),IS-04,HOWDI+ locked state,768,dark,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-04_768_light.png,B (R4 supplement),IS-04,HOWDI+ locked state,768,light,"Locked sheet, no verification marks",Kisan family,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_1280_dark.png,B (R4 supplement),IS-05,Apply confirmation,1280,dark,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_1280_light.png,B (R4 supplement),IS-05,Apply confirmation,1280,light,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_1440_dark.png,B (R4 supplement),IS-05,Apply confirmation,1440,dark,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_1440_light.png,B (R4 supplement),IS-05,Apply confirmation,1440,light,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_768_dark.png,B (R4 supplement),IS-05,Apply confirmation,768,dark,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-05_768_light.png,B (R4 supplement),IS-05,Apply confirmation,768,light,Applied toast with Undo,B2 Ledger,FOUNDER VISUAL APPROVAL PENDING,artwork pending review shown as hatched placeholder
+IS-06_1280_dark.png,B (R4 supplement),IS-06,Reset to Standard,1280,dark,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-06_1280_light.png,B (R4 supplement),IS-06,Reset to Standard,1280,light,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-06_1440_dark.png,B (R4 supplement),IS-06,Reset to Standard,1440,dark,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-06_1440_light.png,B (R4 supplement),IS-06,Reset to Standard,1440,light,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-06_768_dark.png,B (R4 supplement),IS-06,Reset to Standard,768,dark,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-06_768_light.png,B (R4 supplement),IS-06,Reset to Standard,768,light,Reset confirmation sheet,B2 Ledger → G1,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_1280_dark.png,B (R4 supplement),IS-07,G07 My roles · suggested looks,1280,dark,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_1280_light.png,B (R4 supplement),IS-07,G07 My roles · suggested looks,1280,light,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_1440_dark.png,B (R4 supplement),IS-07,G07 My roles · suggested looks,1440,dark,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_1440_light.png,B (R4 supplement),IS-07,G07 My roles · suggested looks,1440,light,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_768_dark.png,B (R4 supplement),IS-07,G07 My roles · suggested looks,768,dark,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-07_768_light.png,B (R4 supplement),IS-07,G07 My roles · suggested looks,768,light,Active role shows suggestions; inactive shows none,Business suggestions,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_1280_dark.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,1280,dark,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_1280_light.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,1280,light,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_1440_dark.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,1440,dark,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_1440_light.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,1440,light,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_390_dark.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,390,dark,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_390_light.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,390,light,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_768_dark.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,768,dark,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-08_768_light.png,B (R4 supplement),IS-08,Onboarding 9b · optional look hint,768,light,Approved 9b as reference + proposed hint only,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_1280_dark.png,B (R4 supplement),IS-09,Signed out · standard theme,1280,dark,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_1280_light.png,B (R4 supplement),IS-09,Signed out · standard theme,1280,light,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_1440_dark.png,B (R4 supplement),IS-09,Signed out · standard theme,1440,dark,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_1440_light.png,B (R4 supplement),IS-09,Signed out · standard theme,1440,light,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_768_dark.png,B (R4 supplement),IS-09,Signed out · standard theme,768,dark,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-09_768_light.png,B (R4 supplement),IS-09,Signed out · standard theme,768,light,Login with official tagline,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_1280_dark.png,B (R4 supplement),IS-10,Account switch · previous look removed,1280,dark,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_1280_light.png,B (R4 supplement),IS-10,Account switch · previous look removed,1280,light,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_1440_dark.png,B (R4 supplement),IS-10,Account switch · previous look removed,1440,dark,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_1440_light.png,B (R4 supplement),IS-10,Account switch · previous look removed,1440,light,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_390_dark.png,B (R4 supplement),IS-10,Account switch · previous look removed,390,dark,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_390_light.png,B (R4 supplement),IS-10,Account switch · previous look removed,390,light,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_768_dark.png,B (R4 supplement),IS-10,Account switch · previous look removed,768,dark,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-10_768_light.png,B (R4 supplement),IS-10,Account switch · previous look removed,768,light,Signed out of previous account; look cleared,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_1280_dark.png,B (R4 supplement),IS-11,Age-appropriate gallery,1280,dark,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_1280_light.png,B (R4 supplement),IS-11,Age-appropriate gallery,1280,light,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_1440_dark.png,B (R4 supplement),IS-11,Age-appropriate gallery,1440,dark,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_1440_light.png,B (R4 supplement),IS-11,Age-appropriate gallery,1440,light,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_768_dark.png,B (R4 supplement),IS-11,Age-appropriate gallery,768,dark,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-11_768_light.png,B (R4 supplement),IS-11,Age-appropriate gallery,768,light,Under-threshold student; 13+ themes hidden,School (all-ages only),FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_1280_dark.png,B (R4 supplement),IS-12,High contrast override,1280,dark + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_1280_light.png,B (R4 supplement),IS-12,High contrast override,1280,light + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_1440_dark.png,B (R4 supplement),IS-12,High contrast override,1440,dark + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_1440_light.png,B (R4 supplement),IS-12,High contrast override,1440,light + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_768_dark.png,B (R4 supplement),IS-12,High contrast override,768,dark + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-12_768_light.png,B (R4 supplement),IS-12,High contrast override,768,light + high contrast,Theme colours suspended in high contrast,G1 under high contrast,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_1280_dark.png,B (R4 supplement),IS-13,Theme unavailable · fallback,1280,dark,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_1280_light.png,B (R4 supplement),IS-13,Theme unavailable · fallback,1280,light,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_1440_dark.png,B (R4 supplement),IS-13,Theme unavailable · fallback,1440,dark,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_1440_light.png,B (R4 supplement),IS-13,Theme unavailable · fallback,1440,light,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_768_dark.png,B (R4 supplement),IS-13,Theme unavailable · fallback,768,dark,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork
+IS-13_768_light.png,B (R4 supplement),IS-13,Theme unavailable · fallback,768,light,Falls back to Standard with notice,HOWDI Standard,FOUNDER VISUAL APPROVAL PENDING,no new artwork

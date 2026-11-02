@@ -1,0 +1,495 @@
+From 562ea41bcb430428fae34ef67d32862b7b9db2c7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 1 Nov 2026 18:20:34 +0000
+Subject: [PATCH 3/4] security(Q-010-R2 N3): release the departing account's
+ IndexedDB drafts at every session boundary
+
+Inventory: the customer app has one IndexedDB database, howdi-vibe-drafts /
+drafts (Vibe composer drafts with media, key draft:v2:<account id>), plus the
+per-owner localStorage story draft howdiStoryDraft:v2:<account id>.
+releaseAccountCaches cleared localStorage lists only, so both survived sign-out
+on a shared device. The Zen R01 screen read a different key,
+draft:<handle|id|"me">, with a device-wide "me" fallback and no owner check.
+
+- howdiAccountCache: releaseAccountCaches (sign-out, session expiry, missing
+  token, password change, account close) and claimAccountCaches on an account
+  switch now remove ONLY the departing account's keys (draft:v2:<id>,
+  draft:<handle>, the unattributable legacy draft:me, howdiStoryDraft:v2:<id>),
+  identified from its stored profile; a profile that does not match the
+  departing owner is not trusted for id-keyed deletion. Another account's
+  records are never touched. Cleanup never creates the database (upgrade is
+  aborted). An interrupted release leaves a marker that the next app start or
+  sign-in completes.
+- App.jsx: the logout, expiry and missing-token paths call releaseAccountCaches
+  before removing howdiUser (it identifies the departing account).
+- change password / account close wait (max 1.5 s) for the cleanup before the
+  page reloads.
+- Zen R01 reads the composer's owner-checked draft:v2 key; no account, no read.
+  The three browser fixtures now seed the composer's real key and record.
+- tests: q010r2-account-idb-release (10 cases, in-memory IndexedDB) covers
+  logout/expiry, account switch, same-account re-sign-in, mismatched profile,
+  no database, interrupted release, private mode, and the release order on every
+  boundary. Verified in real Chromium separately.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Px6cai2eGJBMCeQefeP25u
+---
+ apps/customer/src/App.jsx                     |   6 +-
+ apps/customer/src/howdiAccountCache.js        |  84 +++++++++-
+ .../src/v8/zen/home/extra/accountClose.jsx    |   5 +-
+ .../src/v8/zen/home/extra/changePassword.jsx  |   5 +-
+ .../customer/src/v8/zen/home/extra/states.jsx |  11 +-
+ .../tests/q010r2-account-idb-release.test.mjs | 154 ++++++++++++++++++
+ apps/customer/tests/zen-learn-l03.browser.mjs |   2 +-
+ .../customer/tests/zen-spark-sp02.browser.mjs |   2 +-
+ apps/customer/tests/zen-states.browser.mjs    |   2 +-
+ 9 files changed, 255 insertions(+), 16 deletions(-)
+ create mode 100644 apps/customer/tests/q010r2-account-idb-release.test.mjs
+
+diff --git a/apps/customer/src/App.jsx b/apps/customer/src/App.jsx
+index 1806065..ab03df5 100644
+--- a/apps/customer/src/App.jsx
++++ b/apps/customer/src/App.jsx
+@@ -9519,8 +9519,8 @@ return () => window.clearInterval(timer);
+       const token = localStorage.getItem("howdiSessionToken") || "";
+       if (!token) {
+         if (cancelled) return;
++        releaseAccountCaches(); // Q-010-R2 N3: before howdiUser goes — it identifies the departing account's own browser data
+         localStorage.removeItem("howdiUser");
+-        releaseAccountCaches();
+         resetAccountMemory();
+         setCurrentUser(null);
+         dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "missing_token" });
+@@ -9552,9 +9552,9 @@ return () => window.clearInterval(timer);
+         setCoursePurchaseNotice("");
+       } catch (error) {
+         if (cancelled || error?.message !== "SESSION_EXPIRED") return;
++        releaseAccountCaches(); // Q-010-R2 N3: before howdiUser goes — it identifies the departing account's own browser data
+         localStorage.removeItem("howdiSessionToken");
+         localStorage.removeItem("howdiUser");
+-        releaseAccountCaches();
+         resetAccountMemory();
+         setCurrentUser(null);
+         dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "expired" });
+@@ -11293,9 +11293,9 @@ return () => window.clearInterval(timer);
+           throw new Error(data.message || "Unable to sign out. Please try again.");
+         }
+       }
++      releaseAccountCaches(); // Q-010-R2 N3: before howdiUser goes — it identifies the departing account's own browser data
+       localStorage.removeItem("howdiSessionToken");
+       localStorage.removeItem("howdiUser");
+-      releaseAccountCaches();
+       try { sessionStorage.removeItem("howdi.work.bookdraft.v1"); } catch {} // WRK-DRAFT-001: a prepared booking (incl. private address) must not outlive the session
+       setCurrentUser(null);
+       dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "logout" });
+diff --git a/apps/customer/src/howdiAccountCache.js b/apps/customer/src/howdiAccountCache.js
+index 45b5e9d..ba6b3f3 100644
+--- a/apps/customer/src/howdiAccountCache.js
++++ b/apps/customer/src/howdiAccountCache.js
+@@ -71,31 +71,111 @@ export function clearAccountCaches({ keepGuest = false, storage } = {}) {
+ // Signed-in identity that owns the current caches; used to detect an account switch.
+ const OWNER_KEY = "howdiCacheOwner";
+ 
+-export function claimAccountCaches(handle, { storage } = {}) {
++// Q-010-R2 N3: account-specific data outside the exact/prefix lists above — IndexedDB records and per-owner localStorage
++// drafts keyed by the account's client id (draftOwnerOf in v8/connect/prompts.js). They are released ONLY for the departing
++// account: its own keys are computed from its stored identity, so another account's records on the device are never touched.
++//   howdi-vibe-drafts / drafts: draft:v2:<id> (Vibe composer, media included), legacy draft:<handle>, legacy shared draft:me
++//   localStorage: howdiStoryDraft:v2:<id> (story composer, media included when small enough)
++export const ACCOUNT_IDB_STORES = Object.freeze([
++  { db: "howdi-vibe-drafts", store: "drafts", keys: ({ ref, handle }) => [ref && `draft:v2:${ref}`, handle && `draft:${handle}`, "draft:me"] },
++]);
++export const ACCOUNT_OWNER_STORAGE_KEYS = Object.freeze([({ ref }) => ref && `howdiStoryDraft:v2:${ref}`]);
++
++// The departing account as the app stored it (howdiUser is written at sign-in and removed after release).
++function departingOwner(store, handle) {
++  let u = null;
++  try { u = JSON.parse(store?.getItem("howdiUser") || "null"); } catch { u = null; }
++  const id = u && u.id;
++  const ref = typeof id === "string" && id.trim() ? id.trim() : (typeof id === "number" && Number.isFinite(id) ? String(id) : null);
++  const storedHandle = String((u && (u.public_username || u.username)) || "").trim().toLowerCase();
++  const h = String(handle || "").trim().toLowerCase();
++  // Only trust the stored record when it is the same account as the departing owner (or no owner was recorded).
++  if (h && storedHandle && storedHandle !== h) return { ref: null, handle: h };
++  return { ref, handle: h || storedHandle || null };
++}
++
++// Deletes the given keys from one object store without ever creating the database (an empty database created here would
++// stop the composer's own versioned open from creating its store). Resolves to the list of keys requested; never throws.
++function deleteIdbKeys(idbFactory, { db, store }, keys) {
++  return new Promise((resolve) => {
++    if (!idbFactory || !keys.length) { resolve([]); return; }
++    let req;
++    try { req = idbFactory.open(db); } catch { resolve([]); return; }
++    req.onupgradeneeded = () => { try { req.transaction.abort(); } catch { /* aborting is the point */ } }; // database did not exist
++    req.onerror = () => resolve([]);
++    req.onblocked = () => resolve([]);
++    req.onsuccess = () => {
++      const conn = req.result;
++      try {
++        if (!conn.objectStoreNames.contains(store)) { conn.close(); resolve([]); return; }
++        const tx = conn.transaction(store, "readwrite");
++        for (const k of keys) tx.objectStore(store).delete(k);
++        tx.oncomplete = () => { conn.close(); resolve(keys); };
++        tx.onerror = tx.onabort = () => { conn.close(); resolve([]); };
++      } catch { try { conn.close(); } catch { /* ignore */ } resolve([]); }
++    };
++  });
++}
++
++// Removes the departing account's IndexedDB records and per-owner drafts. Synchronous part (localStorage) happens now; the
++// returned promise settles when IndexedDB is done. Never throws.
++// A release whose IndexedDB part has not finished yet (tab closed, page navigated). Retried by the next claimAccountCaches —
++// which runs on every app start and sign-in — so an interrupted release still completes for the account that left.
++const PENDING_KEY = "howdiCachePendingRelease";
++let lastRelease = Promise.resolve([]);
++export function releaseAccountOwnedData(owner, { storage, indexedDB: idbFactory } = {}) {
++  let store = storage;
++  try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
++  let idb = idbFactory;
++  try { if (idb === undefined && typeof indexedDB !== "undefined") idb = indexedDB; } catch { idb = null; }
++  const o = { ref: owner?.ref || null, handle: owner?.handle || null };
++  for (const keyOf of ACCOUNT_OWNER_STORAGE_KEYS) { const k = keyOf(o); if (k) { try { store?.removeItem(k); } catch { /* ignore */ } } }
++  if (!idb) return (lastRelease = Promise.resolve([]));
++  try { store?.setItem(PENDING_KEY, JSON.stringify(o)); } catch { /* storage blocked: best effort */ }
++  lastRelease = Promise.all(ACCOUNT_IDB_STORES.map((s) => deleteIdbKeys(idb, s, s.keys(o).filter(Boolean))))
++    .then((r) => { try { if (store?.getItem(PENDING_KEY) === JSON.stringify(o)) store.removeItem(PENDING_KEY); } catch { /* ignore */ } return r.flat(); })
++    .catch(() => []);
++  return lastRelease;
++}
++// Resolves when the latest release's IndexedDB work has finished, or after timeoutMs — for screens that reload right after
++// signing out. Never rejects.
++export function accountReleaseSettled(timeoutMs = 1500) {
++  return Promise.race([lastRelease.catch(() => []), new Promise((r) => setTimeout(r, timeoutMs))]);
++}
++
++export function claimAccountCaches(handle, { storage, indexedDB: idbFactory } = {}) {
+   let store = storage;
+   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
+   if (!store) return false;
+   const next = String(handle || "").trim().toLowerCase();
+   try {
++    // Finish a release that was interrupted before its IndexedDB part completed (only ever the departed account's own keys).
++    try { const pend = JSON.parse(store.getItem(PENDING_KEY) || "null"); if (pend && (pend.ref || pend.handle)) releaseAccountOwnedData(pend, { storage: store, indexedDB: idbFactory }); } catch { try { store.removeItem(PENDING_KEY); } catch { /* ignore */ } }
+     const prev = store.getItem(OWNER_KEY) || "";
+     // A different account (or an unknown previous owner) → drop every account cache,
+     // keeping only the guest cart so a guest who signs in keeps their basket.
+     // No signed-in account → nothing account-scoped may stay (covers caches written before ownership existed).
+     if (prev !== next || !next) clearAccountCaches({ keepGuest: !prev, storage: store });
++    // Account switch: the previous owner's IndexedDB records and drafts go with it (never the incoming account's).
++    if (prev && prev !== next) releaseAccountOwnedData(departingOwner(store, prev), { storage: store, indexedDB: idbFactory });
+     if (next) store.setItem(OWNER_KEY, next); else store.removeItem(OWNER_KEY);
+     return prev !== next;
+   } catch { return false; }
+ }
+ 
+-export function releaseAccountCaches({ storage } = {}) {
++// Call BEFORE removing "howdiUser": the departing account's own IndexedDB records are identified from it.
++export function releaseAccountCaches({ storage, indexedDB: idbFactory } = {}) {
+   let store = storage;
+   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
++  let owner = null;
++  try { owner = departingOwner(store, store?.getItem(OWNER_KEY) || ""); } catch { owner = null; }
+   const removed = clearAccountCaches({ keepGuest: false, storage: store });
+   try {
+     const all = [];
+     for (let i = 0; i < (store?.length || 0); i += 1) all.push(store.key(i));
+     for (const key of all) if (key && RELEASE_ONLY_PREFIXES.some((p) => key.startsWith(p))) { store.removeItem(key); removed.push(key); }
+   } catch {}
++  if (owner && (owner.ref || owner.handle)) releaseAccountOwnedData(owner, { storage: store, indexedDB: idbFactory });
+   try { store?.removeItem(OWNER_KEY); } catch {}
+   return removed;
+ }
+diff --git a/apps/customer/src/v8/zen/home/extra/accountClose.jsx b/apps/customer/src/v8/zen/home/extra/accountClose.jsx
+index 0414242..a7b33f3 100644
+--- a/apps/customer/src/v8/zen/home/extra/accountClose.jsx
++++ b/apps/customer/src/v8/zen/home/extra/accountClose.jsx
+@@ -9,7 +9,7 @@ import { ZBtn, ZField, ZInput, ZLink, ZNote, ZSheet, ZI } from "../../ZenKit.jsx
+ import { useLifecycle } from "../../../lifecycle/useLifecycle.js";
+ import { LifecycleStatus } from "../../../lifecycle/LifecycleStatus.jsx";
+ import { jsonWrite, writeStatusView } from "../../../../components/onboardingWrite.js";
+-import { releaseAccountCaches } from "../../../../howdiAccountCache.js";
++import { releaseAccountCaches, accountReleaseSettled } from "../../../../howdiAccountCache.js";
+ 
+ const CODE_LEN = 4;
+ const OBLIGATION_TEXT = {
+@@ -57,7 +57,8 @@ export function AccountCloseSheet({ ctx, mode, onClose }) {
+     if (res?.ok) setDone(res.json || {});
+   };
+   // After success the session no longer works: clear it on this device and start again at sign-in.
+-  const finish = () => { try { releaseAccountCaches(); localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } window.location.assign("/"); };
++  // Q-010-R2 N3: let the departing account's IndexedDB cleanup finish (bounded) before the page reloads.
++  const finish = () => { try { releaseAccountCaches(); localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } accountReleaseSettled().finally(() => window.location.assign("/")); };
+   const busy = codeLife.phase === "loading" || actLife.phase === "loading";
+   const view = writeStatusView(sent ? actLife : codeLife);
+   const until = done?.window_ends_at ? new Date(done.window_ends_at).toLocaleDateString() : "";
+diff --git a/apps/customer/src/v8/zen/home/extra/changePassword.jsx b/apps/customer/src/v8/zen/home/extra/changePassword.jsx
+index 9a415b5..0b1d08c 100644
+--- a/apps/customer/src/v8/zen/home/extra/changePassword.jsx
++++ b/apps/customer/src/v8/zen/home/extra/changePassword.jsx
+@@ -7,7 +7,7 @@ import { ZBtn, ZField, ZInput, ZNote, ZSheet } from "../../ZenKit.jsx";
+ import { useLifecycle } from "../../../lifecycle/useLifecycle.js";
+ import { LifecycleStatus } from "../../../lifecycle/LifecycleStatus.jsx";
+ import { jsonWrite, writeStatusView } from "../../../../components/onboardingWrite.js";
+-import { releaseAccountCaches } from "../../../../howdiAccountCache.js";
++import { releaseAccountCaches, accountReleaseSettled } from "../../../../howdiAccountCache.js";
+ 
+ export function ChangePasswordSheet({ ctx, onClose }) {
+   const life = useLifecycle({ kind: "write", method: "POST", signedIn: true });
+@@ -23,7 +23,8 @@ export function ChangePasswordSheet({ ctx, onClose }) {
+       { method: "POST", headers: ctx.headers ? ctx.headers() : {}, body: { current_password: cur, new_password: pw } }, signal));
+     if (res?.ok) { setCur(""); setPw(""); setPw2(""); setDone(true); }
+   };
+-  const finish = () => { try { releaseAccountCaches(); localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } window.location.assign("/"); };
++  // Q-010-R2 N3: let the departing account's IndexedDB cleanup finish (bounded) before the page reloads.
++  const finish = () => { try { releaseAccountCaches(); localStorage.removeItem("howdiSessionToken"); localStorage.removeItem("howdiUser"); } catch { } accountReleaseSettled().finally(() => window.location.assign("/")); };
+   const view = writeStatusView(life);
+   return (
+     <ZSheet title="Change password" sub="You'll be signed out on every device and sign in again with the new password." onClose={() => (done ? finish() : !busy && onClose?.())}>
+diff --git a/apps/customer/src/v8/zen/home/extra/states.jsx b/apps/customer/src/v8/zen/home/extra/states.jsx
+index 1ef1acd..e3107e3 100644
+--- a/apps/customer/src/v8/zen/home/extra/states.jsx
++++ b/apps/customer/src/v8/zen/home/extra/states.jsx
+@@ -1,17 +1,20 @@
+ // A4 states — Connect results as Zen screens: R01 Vibe upload (stopped → draft kept) · R02 Posted (approved Zen V2 amendments, built from the frames).
+ // Reached from the Connect composer via ctx.openZen("home","R01",{pct, title}) / ctx.openZen("home","R02",{vibe}) — see the report's REQUESTED SHARED EDITS.
+-// Real: the draft is the composer's own IndexedDB draft (howdi-vibe-drafts / drafts / draft:<handle>); Retry upload runs the same real calls
++// Real: the draft is the composer's own IndexedDB draft (howdi-vibe-drafts / drafts / draft:v2:<account>); Retry upload runs the same real calls
+ // (POST /api/v1/vibes/media/upload → POST /api/v1/vibes → POST /:id/publish); Share uses POST /:id/share + the device share sheet.
+ // No backend exists for: background "upload on Wi-Fi later", caption edit, undo post — each is shown inactive with the plain reason.
+ import { useEffect, useRef, useState } from "react";
+ import { ZI, ZBtn, ZCard, ZToggle, ZNote } from "../../ZenKit.jsx";
+ import { ZrPage, ZrTop, ZrHelp, ZrGetHelp, ZrEmpty, ZrSignIn, ZrPrev, ZG, useOnline, ZrOffline, fmtClock } from "../../zr/zrKit.jsx";
+ import { lsGet, lsSet } from "../homeShared.jsx";
++import { draftOwnerOf } from "../../../connect/prompts.js";
+ 
+ // ---- the composer's draft store (same DB, store and key; every access guarded) ----
+ const DB = "howdi-vibe-drafts", ST = "drafts";
+ const idb = () => new Promise((res, rej) => { try { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+-const draftKey = (u) => `draft:${u?.public_username || u?.id || "me"}`;
++// Q-010-R2 N3: the same owner-scoped key as the composer (VibeCreateV2 draftKeyOf). It replaces draft:<handle|id|"me">, which
++// fell back to a key shared by everyone on the device and never matched what the composer writes. No account → no key → no read.
++const draftKey = (u) => { const o = draftOwnerOf(u); return o ? `draft:v2:${o}` : null; };
+ async function draftGet(k) { try { const db = await idb(); return await new Promise((res) => { const q = db.transaction(ST).objectStore(ST).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
+ async function draftDel(k) { try { const db = await idb(); await new Promise((res) => { const t = db.transaction(ST, "readwrite"); t.objectStore(ST).delete(k); t.oncomplete = res; t.onerror = res; }); } catch { /* nothing kept */ } }
+ const WIFI_KEY = "howdi.zen.vibe.wifiLater";
+@@ -28,7 +31,7 @@ export function R01({ go, replace, back, ctx, params, say }) {
+   const [pct, setPct] = useState(() => { const p = params.pct ?? hashQ("R01").pct; return Number.isFinite(Number(p)) ? Math.max(0, Math.min(100, Number(p))) : 0; });
+   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [wifi, setWifi] = useState(() => lsGet(WIFI_KEY, false));
+   const live = useRef(true); useEffect(() => () => { live.current = false; }, []);
+-  useEffect(() => { let on = true; draftGet(key).then((d) => on && setDraft(d)); return () => { on = false; }; }, [key]);
++  useEffect(() => { let on = true; if (!key) { setDraft(null); return () => { on = false; }; } const owner = draftOwnerOf(ctx.user); draftGet(key).then((d) => on && setDraft(d && d.owner === owner ? d : null)); return () => { on = false; }; }, [key]);
+   const title = draft?.caption?.trim() || draft?.topic?.trim() || params.title || "Your Vibe";
+   const retry = async () => {
+     if (!ctx.user) { ctx.requireLogin?.(); return; } if (!draft?.media || busy) return;
+@@ -45,7 +48,7 @@ export function R01({ go, replace, back, ctx, params, say }) {
+       const vibeType = String(draft.media.type).startsWith("image/") ? "photo" : "video"; const tags = [draft.topic, draft.place].map((t) => String(t || "").trim()).filter(Boolean);
+       const v = (await ctx.api("/api/v1/vibes", { method: "POST", body: { vibeType, caption: String(draft.caption || "").trim(), visibility: "public", tags, allowRemix: draft.remix !== false, allowDownload: Boolean(draft.download), media: [{ type: up.type || (vibeType === "photo" ? "image" : "video"), url: up.url, mimeType: up.mimeType, fileSizeBytes: up.fileSizeBytes }] } })).vibe;
+       const pub = (await ctx.api(`/api/v1/vibes/${v.id}/publish`, { method: "POST" })).vibe;
+-      await draftDel(key); if (live.current) replace("R02", { vibe: { ...v, ...pub }, media: draft.media });
++      if (key) await draftDel(key); if (live.current) replace("R02", { vibe: { ...v, ...pub }, media: draft.media });
+     } catch (e) { if (e?.status === 401) ctx.requireLogin?.(); else if (live.current) setErr(e?.network || !e?.status ? "The network dropped again. Your draft is still here." : e.message || "Couldn't post this time."); }
+     finally { if (live.current) setBusy(false); }
+   };
+diff --git a/apps/customer/tests/q010r2-account-idb-release.test.mjs b/apps/customer/tests/q010r2-account-idb-release.test.mjs
+new file mode 100644
+index 0000000..88df302
+--- /dev/null
++++ b/apps/customer/tests/q010r2-account-idb-release.test.mjs
+@@ -0,0 +1,154 @@
++// Q-010-R2 N3 — account-specific IndexedDB data (Vibe drafts with media) and per-owner drafts are released for the
++// DEPARTING account at every session boundary — sign-out, session expiry, missing token, account switch, password change and
++// account close — and another account's records on the same device are never deleted.
++//   node --test apps/customer/tests/q010r2-account-idb-release.test.mjs
++import test from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { join, dirname } from "node:path";
++import { fileURLToPath } from "node:url";
++import { releaseAccountCaches, claimAccountCaches, accountReleaseSettled, releaseAccountOwnedData } from "../src/howdiAccountCache.js";
++
++const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
++
++// ---- in-memory Storage + IndexedDB (only what the code under test uses) ----
++function memStorage(init = {}) {
++  const m = new Map(Object.entries(init));
++  return { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), dump: () => Object.fromEntries(m) };
++}
++function memIdb({ hang = false } = {}) {
++  const dbs = new Map(); // name -> Map(store -> Map(key -> value))
++  const later = (f) => setTimeout(f, 0);
++  const factory = {
++    created: [],
++    open(name) {
++      const req = { result: null, transaction: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
++      if (hang) return req; // never answers (tab closed mid-release)
++      later(() => {
++        if (!dbs.has(name)) {
++          let aborted = false;
++          req.transaction = { abort: () => { aborted = true; } };
++          req.result = { objectStoreNames: { contains: () => false }, close() {} };
++          req.onupgradeneeded?.();
++          if (aborted) { req.error = new Error("AbortError"); req.onerror?.(); return; }
++          dbs.set(name, new Map()); factory.created.push(name);
++        }
++        const stores = dbs.get(name);
++        req.result = {
++          objectStoreNames: { contains: (s) => stores.has(s) },
++          close() {},
++          transaction(s) {
++            const tx = { oncomplete: null, onerror: null, onabort: null, objectStore: () => ({ delete: (k) => stores.get(s).delete(k) }) };
++            later(() => tx.oncomplete?.());
++            return tx;
++          },
++        };
++        req.onsuccess?.();
++      });
++      return req;
++    },
++    seed(name, store, entries) { if (!dbs.has(name)) dbs.set(name, new Map()); dbs.get(name).set(store, new Map(Object.entries(entries))); },
++    keys(name, store) { return [...(dbs.get(name)?.get(store)?.keys() || [])].sort(); },
++    has: (name) => dbs.has(name),
++  };
++  return factory;
++}
++const A = { id: 7, public_username: "asha" }, B = { id: 9, public_username: "bob" };
++const seedDevice = (idb) => idb.seed("howdi-vibe-drafts", "drafts", {
++  "draft:v2:7": { owner: "7", media: { dataUrl: "data:A" } }, "draft:asha": { media: {} }, "draft:me": { media: {} },
++  "draft:v2:9": { owner: "9", media: { dataUrl: "data:B" } }, "draft:bob": { media: {} },
++});
++const signedIn = (u, extra = {}) => memStorage({ howdiCacheOwner: u.public_username, howdiUser: JSON.stringify(u), howdiSessionToken: "t", "howdiStoryDraft:v2:7": "{}", "howdiStoryDraft:v2:9": "{}", ...extra });
++const B_KEYS = ["draft:bob", "draft:v2:9"];
++
++test("sign-out / session expiry / missing token: the departing account's IndexedDB drafts and story draft are removed; the other account's stay", async () => {
++  const idb = memIdb(); seedDevice(idb); const store = signedIn(A);
++  releaseAccountCaches({ storage: store, indexedDB: idb });
++  await accountReleaseSettled(2000);
++  assert.deepEqual(idb.keys("howdi-vibe-drafts", "drafts"), B_KEYS, "only A's v2 + legacy keys and the unattributable shared draft:me are gone");
++  assert.equal(store.getItem("howdiStoryDraft:v2:7"), null, "A's story draft removed");
++  assert.equal(store.getItem("howdiStoryDraft:v2:9"), "{}", "B's story draft kept");
++  assert.equal(store.getItem("howdiCachePendingRelease"), null, "completed release leaves no marker");
++  assert.equal(store.getItem("howdiCacheOwner"), null);
++});
++
++test("account switch (A → B without sign-out): A's records go, B's records are untouched", async () => {
++  const idb = memIdb(); seedDevice(idb); const store = signedIn(A);
++  assert.equal(claimAccountCaches("bob", { storage: store, indexedDB: idb }), true);
++  await accountReleaseSettled(2000);
++  assert.deepEqual(idb.keys("howdi-vibe-drafts", "drafts"), B_KEYS);
++  assert.equal(store.getItem("howdiCacheOwner"), "bob");
++});
++
++test("same account signing in again (boot / token refresh) deletes nothing", async () => {
++  const idb = memIdb(); seedDevice(idb); const store = signedIn(A);
++  claimAccountCaches("asha", { storage: store, indexedDB: idb });
++  await accountReleaseSettled(200);
++  assert.equal(idb.keys("howdi-vibe-drafts", "drafts").length, 5);
++});
++
++test("a stored profile that does not match the departing owner is not trusted for id-keyed deletion", async () => {
++  const idb = memIdb(); seedDevice(idb); const store = signedIn(A, { howdiUser: JSON.stringify(B) }); // owner asha, profile says bob
++  releaseAccountCaches({ storage: store, indexedDB: idb });
++  await accountReleaseSettled(2000);
++  const left = idb.keys("howdi-vibe-drafts", "drafts");
++  assert.ok(left.includes("draft:v2:9") && left.includes("draft:bob"), "B's records survive a mismatched profile");
++  assert.ok(!left.includes("draft:asha"), "A's handle-keyed legacy draft still goes");
++});
++
++test("cleanup never creates the draft database on a device that has none", async () => {
++  const idb = memIdb(); const store = signedIn(A);
++  releaseAccountCaches({ storage: store, indexedDB: idb });
++  await accountReleaseSettled(2000);
++  assert.equal(idb.has("howdi-vibe-drafts"), false);
++  assert.deepEqual(idb.created, []);
++});
++
++test("interrupted release (tab closed before IndexedDB answered) is completed by the next app start for the departed account only", async () => {
++  const hung = memIdb({ hang: true }); const store = signedIn(A);
++  releaseAccountCaches({ storage: store, indexedDB: hung });
++  store.removeItem("howdiUser"); store.removeItem("howdiSessionToken");
++  assert.ok(store.getItem("howdiCachePendingRelease"), "marker kept while IndexedDB has not finished");
++  const idb = memIdb(); seedDevice(idb); // next page load: same device data
++  claimAccountCaches("", { storage: store, indexedDB: idb }); // boot with no session
++  await accountReleaseSettled(2000);
++  assert.deepEqual(idb.keys("howdi-vibe-drafts", "drafts"), B_KEYS);
++  assert.equal(store.getItem("howdiCachePendingRelease"), null);
++});
++
++test("no IndexedDB (private window) never throws and still clears the story draft", async () => {
++  const store = signedIn(A);
++  assert.doesNotThrow(() => releaseAccountCaches({ storage: store, indexedDB: null }));
++  await releaseAccountOwnedData({ ref: "7" }, { storage: store, indexedDB: null });
++  assert.equal(store.getItem("howdiStoryDraft:v2:7"), null);
++  assert.equal(store.getItem("howdiCachePendingRelease"), null);
++});
++
++// ---- every boundary in the app releases BEFORE the stored profile that identifies the departing account is removed ----
++const app = readFileSync(join(SRC, "App.jsx"), "utf8");
++const releasedBeforeProfileRemoved = (code) => {
++  const out = []; let i = -1;
++  while ((i = code.indexOf('localStorage.removeItem("howdiUser")', i + 1)) !== -1) {
++    const before = code.slice(Math.max(0, i - 400), i);
++    out.push(before.includes("releaseAccountCaches(") );
++  }
++  return out;
++};
++test("App.jsx: logout, session expiry and missing-token paths call releaseAccountCaches before removing howdiUser", () => {
++  const r = releasedBeforeProfileRemoved(app);
++  assert.equal(r.length, 3, "three sign-out paths in App.jsx");
++  assert.deepEqual(r, [true, true, true]);
++});
++test("password change and account close release first and wait (bounded) for IndexedDB before reloading", () => {
++  for (const f of ["v8/zen/home/extra/changePassword.jsx", "v8/zen/home/extra/accountClose.jsx"]) {
++    const s = readFileSync(join(SRC, f), "utf8");
++    assert.deepEqual(releasedBeforeProfileRemoved(s), [true], f);
++    assert.match(s, /accountReleaseSettled\(\)\.finally\(\(\) => window\.location\.assign\("\/"\)\)/, f);
++  }
++});
++test("Zen R01 reads only the signed-in account's owner-checked composer draft (no shared draft:me fallback)", () => {
++  const s = readFileSync(join(SRC, "v8/zen/home/extra/states.jsx"), "utf8");
++  assert.match(s, /draft:v2:\$\{o\}/);
++  assert.doesNotMatch(s, /\|\| "me"/);
++  assert.match(s, /d\.owner === owner/);
++});
+diff --git a/apps/customer/tests/zen-learn-l03.browser.mjs b/apps/customer/tests/zen-learn-l03.browser.mjs
+index 72a0d74..e1ddabb 100644
+--- a/apps/customer/tests/zen-learn-l03.browser.mjs
++++ b/apps/customer/tests/zen-learn-l03.browser.mjs
+@@ -45,7 +45,7 @@ const learnApi = ({ path }) => {
+   if (path === "/api/v8/learn/lessons/LSN-AAAAAAAAAAA5") return { json: { lesson } };
+   if (path === "/api/v8/learn/lessons/LSN-AAAAAAAAAAA5/complete") return { json: { done: true, progress: 100, completed: true, certificate: cert, certificate_new: true, next: null } };
+ };
+-const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts"); r.onsuccess = () => { r.result.transaction("drafts", "readwrite").objectStore("drafts").put({ media: { name: "sunday.png", type: "image/png", size: 68, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==" }, topic: "Crochet", caption: "Sunday crochet loops", remix: true, download: false, source: "upload", at: Date.now() }, "draft:asha"); }; } catch { /* no IDB */ } };
++const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts"); r.onsuccess = () => { r.result.transaction("drafts", "readwrite").objectStore("drafts").put({ owner: "7", media: { name: "sunday.png", type: "image/png", size: 68, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==" }, topic: "Crochet", caption: "Sunday crochet loops", remix: true, download: false, source: "upload", at: Date.now() }, "draft:v2:7"); }; } catch { /* no IDB */ } }; // Q-010-R2 N3: the composer's real owner-scoped key and record (VibeCreateV2 draftKeyOf), USER.id 7
+ 
+ async function open({ width, api, user = USER, init }) {
+   const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = []; const writes = []; const cons = []; const failed = [];
+diff --git a/apps/customer/tests/zen-spark-sp02.browser.mjs b/apps/customer/tests/zen-spark-sp02.browser.mjs
+index 0f5f5bc..29af18a 100644
+--- a/apps/customer/tests/zen-spark-sp02.browser.mjs
++++ b/apps/customer/tests/zen-spark-sp02.browser.mjs
+@@ -47,7 +47,7 @@ const learnApi = ({ path }) => {
+   if (path === "/api/v8/learn/lessons/LSN-AAAAAAAAAAA5") return { json: { lesson } };
+   if (path === "/api/v8/learn/lessons/LSN-AAAAAAAAAAA5/complete") return { json: { done: true, progress: 100, completed: true, certificate: cert, certificate_new: true, next: null } };
+ };
+-const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts"); r.onsuccess = () => { r.result.transaction("drafts", "readwrite").objectStore("drafts").put({ media: { name: "sunday.png", type: "image/png", size: 68, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==" }, topic: "Crochet", caption: "Sunday crochet loops", remix: true, download: false, source: "upload", at: Date.now() }, "draft:asha"); }; } catch { /* no IDB */ } };
++const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts"); r.onsuccess = () => { r.result.transaction("drafts", "readwrite").objectStore("drafts").put({ owner: "7", media: { name: "sunday.png", type: "image/png", size: 68, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==" }, topic: "Crochet", caption: "Sunday crochet loops", remix: true, download: false, source: "upload", at: Date.now() }, "draft:v2:7"); }; } catch { /* no IDB */ } }; // Q-010-R2 N3: the composer's real owner-scoped key and record (VibeCreateV2 draftKeyOf), USER.id 7
+ 
+ async function open({ width, api, user = USER, init }) {
+   const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = []; const writes = [];
+diff --git a/apps/customer/tests/zen-states.browser.mjs b/apps/customer/tests/zen-states.browser.mjs
+index efb2f93..62ad4e4 100644
+--- a/apps/customer/tests/zen-states.browser.mjs
++++ b/apps/customer/tests/zen-states.browser.mjs
+@@ -50,7 +50,7 @@ const learnApi = ({ path }) => {
+   if (path === "/api/v8/learn/lessons/LSN-AAAAAAAAAAA5") return { json: { lesson } };
+   if (path === "/api/v8/learn/lessons/LSN-AAAAAAAAAAA5/complete") return { json: { done: true, progress: 100, completed: true, certificate: cert, certificate_new: true, next: null } };
+ };
+-const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts"); r.onsuccess = () => { r.result.transaction("drafts", "readwrite").objectStore("drafts").put({ media: { name: "sunday.png", type: "image/png", size: 68, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==" }, topic: "Crochet", caption: "Sunday crochet loops", remix: true, download: false, source: "upload", at: Date.now() }, "draft:asha"); }; } catch { /* no IDB */ } };
++const seedDraft = () => { try { const r = indexedDB.open("howdi-vibe-drafts", 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts"); r.onsuccess = () => { r.result.transaction("drafts", "readwrite").objectStore("drafts").put({ owner: "7", media: { name: "sunday.png", type: "image/png", size: 68, dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==" }, topic: "Crochet", caption: "Sunday crochet loops", remix: true, download: false, source: "upload", at: Date.now() }, "draft:v2:7"); }; } catch { /* no IDB */ } }; // Q-010-R2 N3: the composer's real owner-scoped key and record (VibeCreateV2 draftKeyOf), USER.id 7
+ 
+ async function open({ width, api, user = USER, init }) {
+   const ctx = await browser.newContext({ viewport: { width, height: 900 } }); const page = await ctx.newPage(); const errs = []; const writes = [];
+-- 
+2.43.0
+

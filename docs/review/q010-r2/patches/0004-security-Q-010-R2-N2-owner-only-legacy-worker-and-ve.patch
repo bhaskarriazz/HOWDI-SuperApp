@@ -1,0 +1,153 @@
+From ca8e976e57bfca26aa135bddb085bb95ae3ac27c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 1 Nov 2026 18:25:26 +0000
+Subject: [PATCH 4/4] security(Q-010-R2 N2): owner-only legacy worker and
+ vendor KYC files; audit assertion
+
+Completes N2 for the production KYC stores. The Works V8 path (preview only) was
+fixed in d161679; the paths production uses were still created 0644:
+- legacy worker application uploads (ID, selfie, certificates):
+  private_uploads/worker_applications (savePrivateDataFile)
+- vendor KYC documents: data/vendor_kyc_private (saveVendorKycFile)
+Neither folder is served by any route (verified by the stage2b-pg/10 probes).
+
+- Both writers now create files 0600; the folders are created 0700 and,
+  together with files stored before this change, tightened once at start
+  (tightenPrivateUploadDir). Validation, names and reads are unchanged.
+- tests: kyc-private-permissions runs the real server.js functions against a
+  temporary folder (4 cases). stage2b-pg/10 now also asserts the admin document
+  read is audited (admin identity, application, document kind; no file name or
+  bytes in the entry) and that refused reads leave no view entry: 21/21.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Px6cai2eGJBMCeQefeP25u
+---
+ backend/server.js                             | 16 +++++--
+ .../tests/kyc-private-permissions.test.cjs    | 44 +++++++++++++++++++
+ .../10-q010r2-kyc-private-storage.cjs         |  4 ++
+ 3 files changed, 60 insertions(+), 4 deletions(-)
+ create mode 100644 backend/tests/kyc-private-permissions.test.cjs
+
+diff --git a/backend/server.js b/backend/server.js
+index 8c7ce49..6211346 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -13915,7 +13915,14 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
+     }}
+ 
+     const WORKER_UPLOAD_DIR = path.join(__dirname, "private_uploads", "worker_applications");
+-    if(!fs.existsSync(WORKER_UPLOAD_DIR)) fs.mkdirSync(WORKER_UPLOAD_DIR,{recursive:true});
++    if(!fs.existsSync(WORKER_UPLOAD_DIR)) fs.mkdirSync(WORKER_UPLOAD_DIR,{recursive:true,mode:0o700});
++    // Q-010-R2 N2: identity documents (worker ID, selfie, certificates; vendor KYC) are owner-only on disk: folder 0700,
++    // files 0600. Files stored before this change are tightened once at start. Nothing here changes how they are served.
++    function tightenPrivateUploadDir(dir){
++      try{fs.chmodSync(dir,0o700);}catch{}
++      try{for(const f of fs.readdirSync(dir)){const full=path.join(dir,f);try{if(fs.statSync(full).isFile())fs.chmodSync(full,0o600);}catch{}}}catch{}
++    }
++    tightenPrivateUploadDir(WORKER_UPLOAD_DIR);
+     const TEACHER_DEMO_UPLOAD_DIR = path.join(__dirname, "private_uploads", "teacher_demo_videos");
+     if(!fs.existsSync(TEACHER_DEMO_UPLOAD_DIR)) fs.mkdirSync(TEACHER_DEMO_UPLOAD_DIR,{recursive:true});
+     const LEARNING_EVIDENCE_UPLOAD_DIR = path.join(__dirname, "private_uploads", "learning_evidence");
+@@ -13955,7 +13962,8 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
+       return fileName;
+     }
+     const VENDOR_KYC_UPLOAD_DIR=path.join(DATA_DIR,"vendor_kyc_private");
+-    if(!fs.existsSync(VENDOR_KYC_UPLOAD_DIR)) fs.mkdirSync(VENDOR_KYC_UPLOAD_DIR,{recursive:true});
++    if(!fs.existsSync(VENDOR_KYC_UPLOAD_DIR)) fs.mkdirSync(VENDOR_KYC_UPLOAD_DIR,{recursive:true,mode:0o700});
++    tightenPrivateUploadDir(VENDOR_KYC_UPLOAD_DIR);
+     function saveVendorKycFile(vendorCode,file){
+       if(!file||!file.dataUrl)return "";
+       const match=String(file.dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+@@ -13966,7 +13974,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
+       if(!allowed.includes(mime))throw new Error("KYC document must be JPG, PNG, WEBP or PDF");
+       const ext=mime==="application/pdf"?".pdf":mime==="image/png"?".png":mime==="image/webp"?".webp":".jpg";
+       const fileName=`${String(vendorCode||"vendor").replace(/[^a-zA-Z0-9_-]/g,"_")}_kyc_${Date.now()}${ext}`;
+-      fs.writeFileSync(path.join(VENDOR_KYC_UPLOAD_DIR,fileName),raw);
++      fs.writeFileSync(path.join(VENDOR_KYC_UPLOAD_DIR,fileName),raw,{mode:0o600});
+       return fileName;
+     }
+     function vendorKycPayload(row){
+@@ -14048,7 +14056,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
+       if(!allowed.includes(mime)) throw new Error(`${fieldName} must be JPG, PNG, WEBP or PDF`);
+       const ext=mime==="application/pdf"?".pdf":mime==="image/png"?".png":mime==="image/webp"?".webp":".jpg";
+       const fileName=`${applicationCode}_${fieldName}_${Date.now()}${ext}`;
+-      fs.writeFileSync(path.join(WORKER_UPLOAD_DIR,safeUploadName(fileName)),raw);
++      fs.writeFileSync(path.join(WORKER_UPLOAD_DIR,safeUploadName(fileName)),raw,{mode:0o600});
+       return fileName;
+     }
+     function workerApplicationRow(r){return{
+diff --git a/backend/tests/kyc-private-permissions.test.cjs b/backend/tests/kyc-private-permissions.test.cjs
+new file mode 100644
+index 0000000..5820813
+--- /dev/null
++++ b/backend/tests/kyc-private-permissions.test.cjs
+@@ -0,0 +1,44 @@
++// Q-010-R2 N2 — production KYC stores are owner-only on disk: legacy worker application uploads (ID, selfie, certificates)
++// and vendor KYC documents are written 0600 in 0700 folders, and files stored before the change are tightened at start.
++// Runs the real functions from server.js (extracted by name) against a temporary folder. No database needed.
++//   node backend/tests/kyc-private-permissions.test.cjs
++'use strict';
++const assert = require('node:assert/strict');
++const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
++const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
++function extract(name) {
++  const i = src.indexOf(`function ${name}(`); assert.ok(i > 0, `${name} found in server.js`);
++  let depth = 0, j = src.indexOf('{', i);
++  for (let k = j; k < src.length; k++) { if (src[k] === '{') depth++; else if (src[k] === '}' && --depth === 0) return src.slice(i, k + 1); }
++  throw new Error('unbalanced ' + name);
++}
++const root = fs.mkdtempSync(path.join(os.tmpdir(), 'q010r2-kyc-'));
++const WORKER_UPLOAD_DIR = path.join(root, 'worker_applications'), VENDOR_KYC_UPLOAD_DIR = path.join(root, 'vendor_kyc_private');
++fs.mkdirSync(WORKER_UPLOAD_DIR, { mode: 0o755 }); fs.mkdirSync(VENDOR_KYC_UPLOAD_DIR, { mode: 0o755 });
++const old = path.join(WORKER_UPLOAD_DIR, 'WAP1_kycDocumentFile_1.jpg'); fs.writeFileSync(old, 'old', { mode: 0o644 }); fs.chmodSync(old, 0o644);
++const safeUploadName = (n) => path.basename(String(n || ''));
++const fns = new Function('fs', 'path', 'WORKER_UPLOAD_DIR', 'VENDOR_KYC_UPLOAD_DIR', 'safeUploadName',
++  `${extract('tightenPrivateUploadDir')}\n${extract('savePrivateDataFile')}\n${extract('saveVendorKycFile')}\nreturn { tightenPrivateUploadDir, savePrivateDataFile, saveVendorKycFile };`)(fs, path, WORKER_UPLOAD_DIR, VENDOR_KYC_UPLOAD_DIR, safeUploadName);
++const png = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
++const mode = (p) => fs.statSync(p).mode & 0o777;
++let passed = 0; const test = (n, f) => { f(); passed++; console.log('ok  ', n); };
++try {
++  test('files stored before the change and their folder are tightened at start', () => {
++    fns.tightenPrivateUploadDir(WORKER_UPLOAD_DIR);
++    assert.equal(mode(old), 0o600); assert.equal(mode(WORKER_UPLOAD_DIR), 0o700);
++  });
++  test('a new legacy worker KYC upload is written owner-only (0600)', () => {
++    const name = fns.savePrivateDataFile('WAP2', 'kycDocumentFile', { dataUrl: png });
++    assert.equal(mode(path.join(WORKER_UPLOAD_DIR, name)), 0o600);
++  });
++  test('a new vendor KYC document is written owner-only (0600) and its folder tightened', () => {
++    fns.tightenPrivateUploadDir(VENDOR_KYC_UPLOAD_DIR);
++    const name = fns.saveVendorKycFile('VND1', { dataUrl: png });
++    assert.equal(mode(path.join(VENDOR_KYC_UPLOAD_DIR, name)), 0o600); assert.equal(mode(VENDOR_KYC_UPLOAD_DIR), 0o700);
++  });
++  test('validation is unchanged (type and size limits still refuse before writing)', () => {
++    assert.throws(() => fns.saveVendorKycFile('VND1', { dataUrl: 'data:text/html;base64,PGI+' }), /JPG, PNG, WEBP or PDF/);
++    assert.throws(() => fns.savePrivateDataFile('WAP3', 'kycDocumentFile', { dataUrl: 'data:image/png;base64,' + Buffer.alloc(3 * 1024 * 1024 + 1).toString('base64') }), /under 3 MB/);
++  });
++} finally { fs.rmSync(root, { recursive: true, force: true }); }
++console.log(`kyc-private-permissions: ${passed} passed, 0 failed`);
+diff --git a/backend/tests/stage2b-pg/10-q010r2-kyc-private-storage.cjs b/backend/tests/stage2b-pg/10-q010r2-kyc-private-storage.cjs
+index e6c2fbf..29c32cc 100644
+--- a/backend/tests/stage2b-pg/10-q010r2-kyc-private-storage.cjs
++++ b/backend/tests/stage2b-pg/10-q010r2-kyc-private-storage.cjs
+@@ -78,6 +78,7 @@ const listing=(d)=>{try{return fs.readdirSync(d).sort();}catch{return [];}};
+     t('B: anonymous cannot read the document (401/403)',[401,403].includes(anon.status),anon.status);
+     t('B: an ordinary customer cannot read the document (401/403)',[401,403].includes((await raw('GET',docPath,{token:customer.token})).status));
+     t('B: the applicant cannot read it through the admin route (401/403)',[401,403].includes((await raw('GET',docPath,{token:applicant.token})).status));
++    t('B: refused reads leave no document-view audit entry',(await pool.query(`SELECT COUNT(*)::int n FROM howdi_admin_security_audit WHERE action='V8_WORKER_APP_DOCUMENT_VIEW' AND metadata->>'application'=$1`,[wap])).rows[0].n===0);
+     t('B: a customer bearer token sent as an admin token is refused',[401,403].includes((await raw('GET',docPath,{admin:customer.token})).status));
+     t(`B: the stored file is not public at /api/v8/media/${'<file>'}`,(await raw('GET',`/api/v8/media/${file}`)).status!==200);
+     // positive control: an authenticated admin still reads it (only when shared admin sign-in is configured for the test)
+@@ -86,6 +87,9 @@ const listing=(d)=>{try{return fs.readdirSync(d).sort();}catch{return [];}};
+     if(adminTok){
+       const r=await raw('GET',docPath,{admin:adminTok});
+       t('B: an authenticated admin can still read the document (onboarding review intact)',r.status===200&&r.buf.subarray(0,8).equals(PNG.subarray(0,8)),r.status);
++      const aud=(await pool.query(`SELECT username,action,metadata FROM howdi_admin_security_audit WHERE action='V8_WORKER_APP_DOCUMENT_VIEW' AND metadata->>'application'=$1`,[wap])).rows;
++      t('B: the admin document read is audited (who, which application, which document)',aud.length===1&&String(aud[0].username).startsWith(`admin:${process.env.ADMIN_USERNAME}#`)&&aud[0].metadata.document==='id',aud);
++      t('B: the audit entry holds no file name, path or document bytes',!/[0-9a-f]{32}\.(png|jpg|webp)|v8-private|base64/.test(JSON.stringify(aud)),aud);
+     }else{skipped++;console.log('SKIP B admin positive control: shared admin sign-in not configured',al&&al.status);}
+     // replacement cleanup
+     const up2=await api('POST','/api/v8/works/application/document',{token:applicant.token,body:{kind:'id',imageData:pngUrl('second')}});
+-- 
+2.43.0
+

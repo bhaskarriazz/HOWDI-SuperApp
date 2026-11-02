@@ -1,0 +1,221 @@
+From 9aa99e5f7a706feb0cacbe283605827fc69d8302 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 1 Nov 2026 18:20:34 +0000
+Subject: [PATCH 1/4] security(Q-010-R2 N1): legacy Security Center ends the
+ real sign-in session
+
+The legacy Security Center (Profile > Security, reachable with ?legacy=1, see
+docs/handover/HOWDI-ARCHITECTURE.md) listed and "ended" rows of the legacy
+user_device_sessions register. Ending a row answered "Device session ended"
+while the device's sign-in token (user_sessions, the only table
+getSessionUserFromRequest authenticates against) stayed valid: a false sign-out.
+The response also carried the internal row id.
+
+Canonical session contract (unchanged): GET /api/auth/sessions/me lists active
+user_sessions by opaque ref; POST /api/auth/sessions/revoke { ref } deactivates
+one other device of the same account (G20 already uses it).
+
+- customer: the legacy screen now loads /api/auth/sessions/me and its
+  "End session" posts /api/auth/sessions/revoke { ref }. Same layout.
+- backend: POST /api/security/sessions/:id/end authenticates the caller, then
+  answers 410 USE_AUTH_SESSIONS_REVOKE instead of reporting a sign-out that
+  did not happen. GET /api/security/sessions/me and the register are untouched.
+- tests: stage2b-pg/09 proves an ended session cannot authenticate (401 on two
+  protected routes and on revoke), the revocation is persisted, the legacy route
+  is honest, and another account cannot end the session. Fails on the previous
+  code (200 "Device session ended" + leaked id while the token kept working).
+  customer q010r2-legacy-security-sessions: source contract for the screen.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Px6cai2eGJBMCeQefeP25u
+---
+ apps/customer/src/App.jsx                     | 16 ++++--
+ .../q010r2-legacy-security-sessions.test.mjs  | 31 +++++++++++
+ backend/server.js                             | 26 ++--------
+ .../09-q010r2-session-revocation.cjs          | 52 +++++++++++++++++++
+ 4 files changed, 99 insertions(+), 26 deletions(-)
+ create mode 100644 apps/customer/tests/q010r2-legacy-security-sessions.test.mjs
+ create mode 100644 backend/tests/stage2b-pg/09-q010r2-session-revocation.cjs
+
+diff --git a/apps/customer/src/App.jsx b/apps/customer/src/App.jsx
+index cb5280c..1806065 100644
+--- a/apps/customer/src/App.jsx
++++ b/apps/customer/src/App.jsx
+@@ -12128,14 +12128,19 @@ const saveProfileDetails = async (event) => {
+     try {
+       const [activityResponse, sessionsResponse] = await Promise.all([
+         fetch(`${SHOP_API_BASE}/api/security/activity/me?limit=100`, { cache: "no-store", headers: customerSessionHeaders() }),
+-        fetch(`${SHOP_API_BASE}/api/security/sessions/me`, { cache: "no-store", headers: customerSessionHeaders() }),
++        // Q-010-R2 N1: the device list comes from the canonical sign-in sessions (user_sessions, the table every request is
++        // authenticated against), not the legacy user_device_sessions register, so "End session" really signs a device out.
++        fetch(`${SHOP_API_BASE}/api/auth/sessions/me`, { cache: "no-store", headers: customerSessionHeaders() }),
+       ]);
+       const activityData = await activityResponse.json().catch(() => ({}));
+       const sessionsData = await sessionsResponse.json().catch(() => ({}));
+       if (!activityResponse.ok || activityData.status !== "success") throw new Error(activityData.message || "Unable to load account activity.");
+       if (!sessionsResponse.ok || sessionsData.status !== "success") throw new Error(sessionsData.message || "Unable to load device sessions.");
+       setSecurityActivity(Array.isArray(activityData.activity) ? activityData.activity : []);
+-      setDeviceSessions(Array.isArray(sessionsData.sessions) ? sessionsData.sessions : []);
++      setDeviceSessions((Array.isArray(sessionsData.sessions) ? sessionsData.sessions : []).map((s) => ({
++        id: s.ref, device_name: s.device_name || "Unknown device", browser: s.browser_name || "",
++        is_active: true, is_current: !!s.current, last_active_at: s.last_seen_at || s.created_at || null,
++      })));
+     } catch (error) {
+       setSecurityNotice(error.message || "Unable to load security center.");
+     } finally {
+@@ -12145,14 +12150,15 @@ const saveProfileDetails = async (event) => {
+ 
+   useEffect(() => { loadSecurityCenter(); }, [currentUser]);
+ 
+-  const endDeviceSession = async (sessionId) => {
++  const endDeviceSession = async (sessionRef) => {
+     // STAGE 2B SECURITY FIX: see loadWalletData above — gate on the signed-in object, not .id.
+     if (!currentUser) return;
+     try {
+-      const response = await fetch(`${SHOP_API_BASE}/api/security/sessions/${sessionId}/end`, {
++      // Q-010-R2 N1: revoke the canonical sign-in session by its opaque reference (same contract as G20).
++      const response = await fetch(`${SHOP_API_BASE}/api/auth/sessions/revoke`, {
+         method: "POST",
+         headers: { "Content-Type": "application/json", ...customerSessionHeaders() },
+-        body: JSON.stringify({}),
++        body: JSON.stringify({ ref: String(sessionRef || "") }),
+       });
+       const data = await response.json().catch(() => ({}));
+       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to end device session.");
+diff --git a/apps/customer/tests/q010r2-legacy-security-sessions.test.mjs b/apps/customer/tests/q010r2-legacy-security-sessions.test.mjs
+new file mode 100644
+index 0000000..36688bd
+--- /dev/null
++++ b/apps/customer/tests/q010r2-legacy-security-sessions.test.mjs
+@@ -0,0 +1,31 @@
++// Q-010-R2 N1 — the legacy Security Center (reachable with ?legacy=1) must list and end the canonical sign-in sessions.
++// Its old route (POST /api/security/sessions/:id/end) only flagged a legacy register row: the "ended" device stayed signed
++// in. Backend proof that an ended session cannot authenticate: backend/tests/stage2b-pg/09-q010r2-session-revocation.cjs.
++import test from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync, readdirSync, statSync } from "node:fs";
++import { join, dirname } from "node:path";
++import { fileURLToPath } from "node:url";
++
++const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
++const app = readFileSync(join(SRC, "App.jsx"), "utf8");
++const body = (name) => { const i = app.indexOf(`const ${name} = async`); assert.ok(i > 0, `${name} exists`); return app.slice(i, app.indexOf("\n  };\n", i)); };
++
++test("legacy Security Center loads devices from the canonical session list", () => {
++  const load = body("loadSecurityCenter");
++  assert.match(load, /\/api\/auth\/sessions\/me/);
++  assert.doesNotMatch(load, /\/api\/security\/sessions\/me/);
++});
++
++test("legacy 'End session' revokes the canonical session by opaque ref", () => {
++  const end = body("endDeviceSession");
++  assert.match(end, /\/api\/auth\/sessions\/revoke/);
++  assert.match(end, /ref:/);
++  assert.doesNotMatch(end, /\/api\/security\/sessions\//);
++});
++
++test("no customer source still calls the retired legacy end route", () => {
++  const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(jsx?|mjs)$/.test(f) ? [p] : []; });
++  const hits = walk(SRC).filter((p) => /api\/security\/sessions\/\$\{[^}]+\}\/end/.test(readFileSync(p, "utf8")));
++  assert.deepEqual(hits, []);
++});
+diff --git a/backend/server.js b/backend/server.js
+index 21649a2..8c7ce49 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -52677,29 +52677,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+             }
+ 
+             if(req.method==="POST" && /^\/api\/security\/sessions\/\d+\/end\/?$/.test(pathname)){
+-              const sessionId=Number(pathname.match(/^\/api\/security\/sessions\/(\d+)\/end\/?$/)?.[1]);
+-              // STAGE 2B SECURITY FIX: session-derived actor, body.user_id is no longer trusted
+-              // (it was also used as the ownership check itself — a spoofed id could end someone else's session)
++              // Q-010-R2 N1: this used to "end" a row in the legacy user_device_sessions register and answer success, while the
++              // device's sign-in token (user_sessions, checked by getSessionUserFromRequest) stayed valid — a false sign-out.
++              // The canonical contract is GET /api/auth/sessions/me + POST /api/auth/sessions/revoke { ref }. Refuse honestly
++              // (after authentication, so anonymous callers still get 401) instead of reporting a sign-out that did not happen.
+               const userId=await k5eRequireSelf(req,res);
+               if(userId===null) return;
+-              if(!Number.isInteger(sessionId)||sessionId<=0) return sendJSON(res,400,{status:"error",message:"Valid session is required"});
+-
+-              const ended=await pool.query(`
+-                UPDATE user_device_sessions
+-                SET is_active=FALSE,is_current=FALSE,ended_at=NOW(),last_active_at=NOW()
+-                WHERE id=$1 AND user_id=$2 AND is_active=TRUE
+-                RETURNING *
+-              `,[sessionId,userId]);
+-
+-              if(!ended.rows[0]) return sendJSON(res,404,{status:"error",message:"Active device session not found"});
+-
+-              await pool.query(`
+-                INSERT INTO user_account_activity(user_id,activity_type,title,description,device_name,ip_address)
+-                VALUES($1,'SESSION','Device session ended','A device session was ended from your HOWDI security center.',$2,$3)
+-              `,[userId,ended.rows[0].device_name,ended.rows[0].ip_address]);
+-
+-              // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
+-              return sendJSON(res,200,{status:"success",message:"Device session ended",session:k5eOmitUserId(ended.rows[0])});
++              return sendJSON(res,410,{status:"error",code:"USE_AUTH_SESSIONS_REVOKE",message:"This device list has moved. Refresh Security to see your signed-in devices."});
+             }
+ 
+             // =====================================================
+diff --git a/backend/tests/stage2b-pg/09-q010r2-session-revocation.cjs b/backend/tests/stage2b-pg/09-q010r2-session-revocation.cjs
+new file mode 100644
+index 0000000..95dc3ff
+--- /dev/null
++++ b/backend/tests/stage2b-pg/09-q010r2-session-revocation.cjs
+@@ -0,0 +1,52 @@
++// Q-010-R2 N1 — the legacy Security Center "End session" must never report a sign-out that did not happen.
++// Canonical session contract: GET /api/auth/sessions/me (opaque refs) + POST /api/auth/sessions/revoke { ref }, both on
++// user_sessions — the only table getSessionUserFromRequest authenticates against. The legacy
++// POST /api/security/sessions/:id/end only touched user_device_sessions, so the "ended" device kept working.
++const {pool,api,mkAccount}=require('./lib.cjs');
++let pass=0,fail=0;
++const t=(name,cond,extra)=>{if(cond){pass++;console.log('ok  ',name);}else{fail++;console.log('FAIL',name,extra===undefined?'':JSON.stringify(extra).slice(0,300));}};
++const login=async(u,ua)=>{const r=await api('POST','/api/auth/login',{body:{email:u.email,password:u.password},headers:ua?{'user-agent':ua}:{}});return r.status===200&&r.json?r.json.token:null;};
++const authed=async(token)=>(await api('GET','/api/auth/sessions/me',{token})).status;
++
++(async()=>{
++  const owner=await mkAccount('Q010SessOwner');
++  const phone=await login(owner,'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile');
++  const laptop=await login(owner,'Mozilla/5.0 (Windows NT 10.0) Firefox/121');
++  t('setup: two extra sign-ins for the same account',!!phone&&!!laptop);
++
++  // A legacy register row exists for the laptop (as an older client would have created it).
++  const legacy=(await pool.query(`INSERT INTO user_device_sessions(user_id,device_name,device_type,is_current) VALUES($1,'Old laptop','DESKTOP',FALSE) RETURNING id`,[owner.id])).rows[0].id;
++
++  // 1. Legacy end route: anonymous refused, signed-in caller gets an honest 410 — never a fake success.
++  t('legacy end route refuses an anonymous caller (401)',(await api('POST',`/api/security/sessions/${legacy}/end`,{body:{}})).status===401);
++  const old=await api('POST',`/api/security/sessions/${legacy}/end`,{token:phone,body:{}});
++  t('legacy end route no longer reports a sign-out (410, USE_AUTH_SESSIONS_REVOKE)',old.status===410&&old.json&&old.json.code==='USE_AUTH_SESSIONS_REVOKE',old);
++  t('legacy end route response carries no session row, id or token',!/"session"|"id"|token|user_id/.test(old.text),old.text);
++  t('legacy register row is left untouched (no silent half-action)',(await pool.query(`SELECT is_active FROM user_device_sessions WHERE id=$1`,[legacy])).rows[0].is_active===true);
++  t('the laptop still authenticates — the legacy route did not pretend otherwise',(await authed(laptop))===200);
++
++  // 2. Canonical revoke (what the legacy screen now calls): the ended session cannot authenticate anywhere.
++  const list=await api('GET','/api/auth/sessions/me',{token:laptop});
++  const laptopRef=(list.json&&list.json.sessions||[]).find(s=>s.current)?.ref;
++  t('canonical list returns an opaque ref for the laptop',/^[A-Za-z0-9_-]{22}$/.test(String(laptopRef||'')),list.json);
++  const rv=await api('POST','/api/auth/sessions/revoke',{token:phone,body:{ref:laptopRef}});
++  t('owner ends the laptop session through the canonical route (200)',rv.status===200,rv);
++  t('ENDED SESSION CANNOT AUTHENTICATE: session list refuses it (401)',(await authed(laptop))===401);
++  t('ENDED SESSION CANNOT AUTHENTICATE: another protected route refuses it (401)',(await api('GET','/api/onboarding/state',{token:laptop})).status===401);
++  t('ENDED SESSION CANNOT AUTHENTICATE: the ended token cannot revoke other devices',(await api('POST','/api/auth/sessions/revoke',{token:laptop,body:{ref:'A'.repeat(22)}})).status===401);
++  const row=(await pool.query(`SELECT COUNT(*)::int n FROM user_sessions WHERE user_id=$1 AND is_active=FALSE AND revoked_reason='SIGNED_OUT_BY_OWNER'`,[owner.id])).rows[0].n;
++  t('the revocation is persisted on user_sessions with a reason',row===1,row);
++  t('the device that ended it keeps working',(await authed(phone))===200);
++  t('the ended device is gone from the canonical list',!((await api('GET','/api/auth/sessions/me',{token:phone})).json.sessions||[]).some(s=>s.ref===laptopRef));
++
++  // 3. Isolation: another account cannot end this account's session through either route.
++  const other=await mkAccount('Q010SessOther');
++  const phoneRef=((await api('GET','/api/auth/sessions/me',{token:phone})).json.sessions||[]).find(s=>s.current).ref;
++  t('another account cannot revoke this account\'s session (404)',(await api('POST','/api/auth/sessions/revoke',{token:other.token,body:{ref:phoneRef}})).status===404);
++  t('another account gets no success from the legacy route either (410)',(await api('POST',`/api/security/sessions/${legacy}/end`,{token:other.token,body:{}})).status===410);
++  t('this account\'s session survives both attempts',(await authed(phone))===200);
++
++  console.log(`q010r2-session-revocation: ${pass} passed, ${fail} failed`);
++  await pool.end();
++  process.exit(fail?1:0);
++})().catch(async e=>{console.log('CRASH',e&&e.stack||e);try{await pool.end();}catch{};process.exit(1);});
+-- 
+2.43.0
+

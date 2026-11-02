@@ -1,0 +1,101 @@
+#,area,item,status,evidence (HOWDI-SuperApp claude/q010-r2-security-correction @ ca8e976 unless marked),notes
+01,A Identity core,One HOWDI identity,EXISTING,backend/server.js:9404,One users row + one bearer session (user_sessions) authenticates every module.
+02,A Identity core,Public username,EXISTING,backend/works-v8-onboarding.cjs:88; backend/server.js:9391,@public_username is the public identity; handle prompt made actionable in 61ece1e.
+03,A Identity core,Internal ID protection,PARTIAL — FINDING,backend/server.js:36465,"Auth/profile payloads omit numeric id (Stage 2B). FINDING: GET /api/teacher/portal returns id, howdi_id, master_id and tp.* to the signed-in caller (also on main; not called by the customer app). Not fixed: outside Q-010-R2 scope."
+04,A Identity core,Signup,EXISTING (integration only),backend/signup-flow.cjs:1; apps/customer/src/App.jsx:9832,OTP-first signup (DEP-010). Not on main until the integration merge.
+05,A Identity core,Login,EXISTING,backend/server.js:34284; backend/server.js:34560,Password and OTP sign-in; stage2b 01/07 pass.
+06,A Identity core,OTP length and policy,PARTIAL (founder 4-digit decided; backend unmerged),backend/security-sr04.cjs; backend/otp-delivery.cjs; tests/otp4-pg/run.cjs,main issues 6 digits; 4-digit OTP-4 (71ba884) only on integration. Visual IS-00 shows 4 digits.
+07,A Identity core,OTP rate limits,EXISTING (integration only),backend/tests/stage2b-pg/01-otp-enumeration-and-concurrency.cjs (8/8 pass); backend/password-reset.cjs:58,"Cooldown, attempts, enumeration parity, concurrency."
+08,A Identity core,Session restoration,EXISTING,apps/customer/src/App.jsx:93; apps/customer/src/App.jsx:9531,"Boot claims caches for the stored session, then revalidates against /api/profile/me; 401/403 → expiry path."
+09,A Identity core,Logout,EXISTING,backend/server.js:34162; apps/customer/src/App.jsx:11296,Server revokes the token; client releases caches before clearing the profile (R2).
+10,A Identity core,Account switching,PARTIAL,apps/customer/src/howdiAccountCache.js:146,"Isolation on switch exists (caches, IndexedDB drafts per R2). No multi-account switcher UI: switching = sign out + sign in."
+11,B My HOWDI,My HOWDI entry,EXISTING — UNVERIFIED,docs/handover/HOWDI-MASTER-SCREEN-REGISTRY.csv G06,"Registry: Partially Implemented / IMPLEMENTED-UNVERIFIED, founder-approved frame."
+12,B My HOWDI,Own profile,EXISTING,docs/handover/HOWDI-MASTER-SCREEN-REGISTRY.csv G05,Screen-specific tests present (connect-k5e).
+13,B My HOWDI,Profile editing,EXISTING,backend/server.js:34746,PUT /api/profile/me (session-derived).
+14,B My HOWDI,Account details,PARTIAL,backend/server.js:34637,Read via /api/profile/me; Zen account-details screen not separately registered.
+15,B My HOWDI,Privacy settings,PREVIEW ONLY,docs/handover/HOWDI-MASTER-SCREEN-REGISTRY.csv G13,No backend persistence (registry PREVIEW-ONLY). Q-010.
+16,B My HOWDI,Security settings,PARTIAL / BLOCKED,docs/handover/HOWDI-MASTER-SCREEN-REGISTRY.csv G20; apps/customer/src/v8/zen/home/extra/account.jsx:47,Device list + revoke wired (canonical). Registry BLOCKED-APPROVAL. Legacy screen fixed in R2 (N1).
+17,B My HOWDI,Appearance settings,PARTIAL (integration only),apps/customer/src/v8/zen/home/HomeSettings.jsx:68,"Light/Dark/System, text size, high contrast persist (device-wide). 6 extra colours shown as proposals only. Absent on main."
+18,B My HOWDI,Notification preferences,EXISTING,apps/customer/src/v8/zen/home/HomeMore.jsx:30,Synced to account (zen-notif-sync test passes). Registry XA01 PARTIAL.
+19,B My HOWDI,Account recovery,PARTIAL,docs/handover/HOWDI-MASTER-SCREEN-REGISTRY.csv G16; backend/password-reset.cjs:1,Forgot-password backend exists (integration). G16 screen preview-only; recovery contacts / lost device missing.
+20,B My HOWDI,Account closure,PARTIAL — final deletion BLOCKED,apps/customer/src/v8/zen/home/extra/accountClose.jsx; backend/account-lifecycle.cjs,Deactivate/delete with 30-day window; final deletion blocked until retention periods exist. R2: closure releases local data.
+21,C Identity Studio,Q-009-R4 source package,DELIVERED — VISUAL APPROVAL PENDING,Q009-R4 PDF sha256 9ec74769…2fe0; ZIP 28b518df…080e; Set A+B 469d586f…f270,"112 frames, unchanged."
+22,C Identity Studio,Global templates,PROPOSAL — VISUAL APPROVAL PENDING; NOT BUILT,Q-009-R4 themes.csv G1–G5; IS-02/IS-04/IS-11,Only G1 free; G1 and G5 artwork approved; others token-only or artwork pending review. No code (HOLD).
+23,C Identity Studio,Kisan templates,PROPOSAL — VISUAL APPROVAL PENDING; NOT BUILT,Q-009-R4 themes.csv K1–K5; IS-02/IS-04/IS-11,Only G1 free; G1 and G5 artwork approved; others token-only or artwork pending review. No code (HOLD).
+24,C Identity Studio,Business templates,PROPOSAL — VISUAL APPROVAL PENDING; NOT BUILT,Q-009-R4 themes.csv B1–B5; IS-02/IS-04/IS-11,Only G1 free; G1 and G5 artwork approved; others token-only or artwork pending review. No code (HOLD).
+25,C Identity Studio,Creator/Filmy templates,PROPOSAL — VISUAL APPROVAL PENDING; NOT BUILT,Q-009-R4 themes.csv C1–C5; IS-02/IS-04/IS-11,Only G1 free; G1 and G5 artwork approved; others token-only or artwork pending review. No code (HOLD).
+26,C Identity Studio,School templates,PROPOSAL — VISUAL APPROVAL PENDING; NOT BUILT,Q-009-R4 themes.csv S1–S5 (S4/S5 13+); IS-02/IS-04/IS-11,Only G1 free; G1 and G5 artwork approved; others token-only or artwork pending review. No code (HOLD).
+27,C Identity Studio,Role-aware recommendations,PROPOSAL — PENDING; NOT BUILT,Q-009-R4 IS-07,Suggestions only; never grant roles.
+28,C Identity Studio,Template preview,PROPOSAL — PENDING; NOT BUILT,Q-009-R4 IS-03,
+29,C Identity Studio,Template selection,PROPOSAL — PENDING; NOT BUILT,Q-009-R4 IS-05/IS-06; apps/customer/src/v8/zen/home/HomeSettings.jsx:77,"Today G12 refuses non-Blue swatches with ""needs founder approval""."
+30,C Identity Studio,Founder visual-approval separation,EXISTING,"Q009-approval-register.csv (232 rows: 120 APPROVED Q-009-A, 112 PENDING R4)",Frozen baselines verified by checksum.
+31,D Existing personalization,Custom app icons,MISSING,—,No alternate-icon feature on any branch.
+32,D Existing personalization,PWA icons,EXISTING ON HOWDISHOP ONLY,"HOWDISHOP apps/customer/index.html:9; HOWDISHOP apps/customer/public/manifest.webmanifest (dc5ee87, cb853df)","Not on SuperApp integration (no manifest, only theme-color meta). Manifest description says ""Many possibilities."" vs founder tagline ""Many opportunities."" — needs correction when ported. Atlas icon artwork approval status unknown."
+33,D Existing personalization,Light mode,EXISTING,apps/customer/src/v8/V8System.jsx:10,V8_DEFAULT_PREFS.theme
+34,D Existing personalization,Dark mode,EXISTING,apps/customer/src/v8/V8System.jsx:21; apps/customer/src/App.jsx:1831,data-theme applied from prefs/OS.
+35,D Existing personalization,System theme,EXISTING,apps/customer/src/v8/V8System.jsx:15 (resolveTheme),Follows prefers-color-scheme with live listener.
+36,D Existing personalization,Custom accents,PROPOSAL ONLY,apps/customer/src/v8/zen/home/HomeSettings.jsx:67,Only HOWDI Blue active; 6 candidate tokens await founder visual approval; custom colours = commercial decision pending.
+37,D Existing personalization,Dock icon styles,MISSING — approval required,apps/customer/src/v8/zen/home/HomeSettings.jsx:83,"Shown as ""HOWDI+ — needs separate founder approval""."
+38,D Existing personalization,Personalized dock,PREVIEW ONLY,apps/customer/src/v8/zen/home/HomeSettings.jsx:40; apps/customer/src/v8/zen/home/HomeSettings.jsx:49,Registry G11 PREVIEW-ONLY; nothing saved.
+39,D Existing personalization,Saved preferences,EXISTING (device-wide),apps/customer/src/v8/V8System.jsx:9 (howdi.v8.prefs),Theme/text size/contrast/motion/captions/language.
+40,D Existing personalization,Cross-account preference isolation,GAP,apps/customer/src/v8/V8System.jsx:9; apps/customer/src/howdiAccountCache.js:7,howdi.v8.prefs is not account-scoped and not released (founder decision 6 requires howdi.look.v1:<owner>). Q-009 build HOLD.
+41,E Personal backgrounds,Q-009-A approved visual baseline,APPROVED & FROZEN,Q009-A-R1 ZIP 720c4ab8…eb82; frames 41e4c9a8…4b1b; approval record 5c8afff1…4317,Verified 132/132 per-file sums.
+42,E Personal backgrounds,Home background,APPROVED VISUAL — NOT BUILT (HOLD),Q-009-A A06/A07/A08,Needs Q-010 storage approval + implementation authorization.
+43,E Personal backgrounds,Own profile background,APPROVED VISUAL — NOT BUILT (HOLD),Q-009-A A06/A07/A08,Needs Q-010 storage approval + implementation authorization.
+44,E Personal backgrounds,Connect feed background,APPROVED VISUAL — NOT BUILT (HOLD),Q-009-A A06/A07/A08,Needs Q-010 storage approval + implementation authorization.
+45,E Personal backgrounds,Profile tabs background,APPROVED VISUAL — NOT BUILT (HOLD),Q-009-A A06/A07/A08,Needs Q-010 storage approval + implementation authorization.
+46,E Personal backgrounds,Search/Discover background,APPROVED VISUAL — NOT BUILT (HOLD),Q-009-A A06/A07/A08,Needs Q-010 storage approval + implementation authorization.
+47,E Personal backgrounds,Notifications background,APPROVED VISUAL — NOT BUILT (HOLD),Q-009-A A06/A07/A08,Needs Q-010 storage approval + implementation authorization.
+48,E Personal backgrounds,High-contrast override,APPROVED VISUAL — NOT BUILT; hook exists,Q-009-A A12; apps/customer/src/v8/V8System.jsx:22 (data-contrast),Existing data-contrast attribute is the reuse point.
+49,E Personal backgrounds,Default fallback,APPROVED VISUAL — NOT BUILT,Q-009-A A11/A13,"Standard on signed-out, failure, offline without session."
+50,E Personal backgrounds,Unapproved chat/group wallpaper exclusion,ENFORCED BY ABSENCE,Q-009-A A05/A08 matrix; no wallpaper code on any branch,"Chats, channels, groups, shared rooms need separate founder review."
+51,F Session security,Canonical session list,EXISTING,backend/server.js:34116,Opaque refs; no id/token/IP (onboarding-persona sessions S2).
+52,F Session security,Canonical revoke,EXISTING,backend/server.js:34136,Other device only; current via /logout.
+53,F Session security,Legacy session compatibility,FIXED (Q-010-R2 N1),backend/server.js:52694; apps/customer/src/App.jsx:12157,Legacy screen (?legacy=1) uses canonical routes; legacy end route answers 410 instead of a false success.
+54,F Session security,Revoked-token rejection,VERIFIED,backend/tests/stage2b-pg/09-q010r2-session-revocation.cjs (17/17),401 on two protected routes and on revoke after revocation.
+55,F Session security,Session-ended behavior,EXISTING,apps/customer/src/App.jsx:9560,Expiry / missing token / logout release caches and reset account memory.
+56,F Session security,Shared-device privacy,EXISTING + EXTENDED (R2),apps/customer/src/howdiAccountCache.js:167,localStorage lists + IndexedDB/story drafts of the departing account.
+57,F Session security,Password-change cleanup,EXISTING + EXTENDED (R2),apps/customer/src/v8/zen/home/extra/changePassword.jsx:27,Server revokes all sessions (persona sessions C4); client releases and waits ≤1.5 s.
+58,F Session security,Account-closure cleanup,EXISTING + EXTENDED (R2),apps/customer/src/v8/zen/home/extra/accountClose.jsx:61,Same as 57.
+59,F Session security,Account-switch cleanup,EXISTING + EXTENDED (R2),apps/customer/src/howdiAccountCache.js:159,Only the previous owner's records.
+60,F Session security,Interrupted cleanup recovery,FIXED (Q-010-R2 N3),apps/customer/src/howdiAccountCache.js:124,Completed by next app start/sign-in.
+61,G KYC and privacy,KYC upload path,TRACED,"backend/works-v8-onboarding.cjs:126 (Works V8, preview only); backend/server.js:14049 (legacy worker, production); backend/server.js:13967","Three stores: data/v8-private, private_uploads/worker_applications, data/vendor_kyc_private."
+62,G KYC and privacy,Private storage,VERIFIED,"stage2b-pg/10 Part A (18 URLs × 3 stores, anon + customer)",No route serves any KYC folder.
+63,G KYC and privacy,Owner-only file permissions,FIXED (Q-010-R2 N2),backend/works-v8-support.cjs:138; backend/server.js:13921,0600 files / 0700 folders on all three stores; existing files tightened at start.
+64,G KYC and privacy,Temporary-file exposure,FIXED (Q-010-R2 N2),backend/works-v8-support.cjs:136,No transit through the public media folder; failed rename leaves nothing (unit test).
+65,G KYC and privacy,Public route denial,VERIFIED,stage2b-pg/10 Part A + B,Including /api/v8/media/<file> and encoded traversal.
+66,G KYC and privacy,Admin access authorization,VERIFIED,backend/works-v8-onboarding.cjs:171; stage2b-pg/10 Part B,"Anonymous, customer, applicant and forged admin-token reads refused; admin allowed."
+67,G KYC and privacy,Audit on document access,VERIFIED,backend/works-v8-onboarding.cjs:174 (V8_WORKER_APP_DOCUMENT_VIEW); stage2b-pg/10,Admin identity + application + kind; no file name/bytes; refused reads not logged as views.
+68,G KYC and privacy,Metadata stripping,MISSING — decision needed,—,KYC images stored as uploaded (EXIF incl. GPS kept). Stripping alters evidence/orientation: needs Q-010/founder decision.
+69,G KYC and privacy,Retention and deletion,PARTIAL — BLOCKED,backend/account-lifecycle.cjs (retention_policies without periods),Replacement deletes superseded Works file (tested). No retention purge; final deletion blocked.
+70,G KYC and privacy,Cross-tenant document isolation,PARTIAL,backend/org/org-domains.cjs:221 (tenant-scoped verifications); Works docs admin-only,No applicant read route exists; admins see all Works applications (no tenant split for staff roles).
+71,H Drafts and local data,IndexedDB ownership,FIXED (Q-010-R2 N3),apps/customer/src/howdiAccountCache.js:79,One DB: howdi-vibe-drafts/drafts.
+72,H Drafts and local data,Story draft ownership,EXISTING + RELEASED (R2),apps/customer/src/v8/connect/prompts.js:63; apps/customer/src/howdiAccountCache.js:82,Owner-checked; now removed for the departing account.
+73,H Drafts and local data,Vibe draft ownership,EXISTING — FAILS CLOSED IN PRODUCTION,apps/customer/src/v8/connect/VibeCreateV2.jsx:39; apps/customer/src/App.jsx:9542,"Owner = client user.id, which login/profile never return (Stage 2B), so no draft is kept for real accounts. Decision needed: owner key (e.g. handle-derived) — not changed."
+74,H Drafts and local data,Composer draft keys,EXISTING,apps/customer/src/v8/connect/VibeCreateV2.jsx:39 (draft:v2:<owner>),
+75,H Drafts and local data,Zen R01 draft compatibility,FIXED (Q-010-R2 N3),apps/customer/src/v8/zen/home/extra/states.jsx:17,Reads the composer key with owner check; no shared draft:me.
+76,H Drafts and local data,Logout cleanup,FIXED (Q-010-R2 N3),apps/customer/src/App.jsx:11296,
+77,H Drafts and local data,Password-change cleanup,FIXED (Q-010-R2 N3),apps/customer/src/v8/zen/home/extra/changePassword.jsx:27,
+78,H Drafts and local data,Account-closure cleanup,FIXED (Q-010-R2 N3),apps/customer/src/v8/zen/home/extra/accountClose.jsx:61,
+79,H Drafts and local data,Interrupted-delete retry,FIXED (Q-010-R2 N3),apps/customer/src/howdiAccountCache.js:152,
+80,H Drafts and local data,Other-account data preservation,VERIFIED,apps/customer/tests/q010r2-account-idb-release.test.mjs; real-Chromium check,B's records survive A's sign-out; mismatched profile not trusted.
+81,I Additional identity protections,App Lock status,MISSING — approval required,—,No code on any branch. Not activated.
+82,I Additional identity protections,Chat Lock status,MISSING — approval required,—,No code; no E2E claim.
+83,I Additional identity protections,Passkey feasibility,BLOCKED,apps/customer/src/v8/zen/home/extra/account.jsx:5,WebAuthn needs a fixed HTTPS relying-party domain (deployment freeze). Not activated.
+84,I Additional identity protections,Biometric feasibility,BLOCKED,—,No native wrapper; only WebAuthn platform authenticators. Not activated.
+85,I Additional identity protections,2FA status,PARTIAL,"backend/admin-staff.cjs (staff TOTP, fail-closed)",Customer 2FA missing.
+86,I Additional identity protections,Recovery abuse prevention,EXISTING (integration only),backend/password-reset.cjs:5; :58–59,No account-existence oracle; cooldown/re-auth limits; all sessions revoked.
+87,I Additional identity protections,Security notification behavior,PARTIAL,backend/server.js:34430,Sign-ins logged to security activity; no new-device alert sent to the customer.
+88,I Additional identity protections,Unknown-device privacy,EXISTING,backend/tests/onboarding-persona-pg/sessions.cjs (S2),"Session list leaks no id, token, hash or IP."
+89,I Additional identity protections,Offline session fallback,PARTIAL (known limitation),apps/customer/src/App.jsx:9554,Offline device keeps its session until the next check; remote revocation learned on reconnect.
+90,I Additional identity protections,Accessibility of security flows,NOT VERIFIED,—,No screen-reader pass on G20/G16/sign-in yet.
+91,J Regression and delivery,Complete Q-010-R2 tests,DONE,09 17/17; 10 21/21; kyc-private-permissions 4/4; works-v8-private-storage 6/6; idb-release 10/10; legacy-sessions 3/3,
+92,J Regression and delivery,PostgreSQL regression,DONE,"stage2b-pg 01–10 all PASS (PostgreSQL 16.15, disposable)",
+93,J Regression and delivery,Legacy session regression,DONE,stage2b-pg/09; customer q010r2-legacy-security-sessions,Fails on original code (4 / 3 failures).
+94,J Regression and delivery,KYC access regression,DONE,stage2b-pg/10; works-v8-private-storage; kyc-private-permissions,Each fails on original code.
+95,J Regression and delivery,Draft cleanup regression,DONE,q010r2-account-idb-release 10/10; real Chromium,Fails on original code.
+96,J Regression and delivery,Customer production build,DONE,vite build exit 0 at ca8e976,Pre-existing >500 kB chunk warning.
+97,J Regression and delivery,Existing failing-test classification,DONE,global-search K5B ×3 (route parser now accepts /learn/courses/CRS-…; baseline test unchanged since 5f3af8c); account-status V6/V7 (need DB URL); 3 esbuild render skips,All identical on untouched 86a17a7.
+98,J Regression and delivery,Browser verification,DONE,"zen-states 88/88, zen-spark-sp02 36/36, zen-learn-l03 44/44 at ca8e976",Built app in Chromium; R01 draft display verified.
+99,J Regression and delivery,"Exact branch, commit and push evidence",DONE,HOWDI-SuperApp claude/q010-r2-security-correction @ ca8e976e57bfca26aa135bddb085bb95ae3ac27c (remote verified),Base integration 86a17a7 unchanged; main 5f3af8c unchanged.
+100,J Regression and delivery,Final Q-009/Q-010 evidence package,DONE,This package + SHA256SUMS,

@@ -1,0 +1,38 @@
+PASS  [390] SP02 shows the user's message and a streamed answer labelled Test output / not a real AI
+PASS  [390] SP02 no longer shows the sample birthday plan or personal data
+PASS  [390] SP02 shows remaining test messages and says citations/search/voice/actions aren't available
+PASS  [390] SP02 writes only the two gateway calls (create chat, send message)  — POST /api/v8/spark/conversations|POST /api/v8/spark/conversations/SPC-AAAAAAAAAAAAAAAA/messages
+PASS  [390] no page errors
+PASS  [390] SP02 unavailable provider: honest reason shown and input disabled, nothing fabricated
+PASS  [390] no page errors
+PASS  [390] SP02 exhausted quota: says so and disables input
+PASS  [390] no page errors
+PASS  [390] SP02 quota error from the server is shown plainly; no answer invented
+PASS  [390] no page errors
+PASS  [390] SP02 mid-stream failure keeps what arrived, marks it interrupted, shows the error
+PASS  [390] no page errors
+PASS  [390] SP02 history lists the user's own past chats
+PASS  [390] SP02 resumes the chat with its stored messages (still labelled test output)
+PASS  [390] follow-up in a resumed chat posts to that chat, not a new one  — POST /api/v8/spark/conversations/SPC-1111111111111111/messages
+PASS  [390] New chat clears the conversation
+PASS  [390] no page errors
+PASS  [1280] SP02 shows the user's message and a streamed answer labelled Test output / not a real AI
+PASS  [1280] SP02 no longer shows the sample birthday plan or personal data
+PASS  [1280] SP02 shows remaining test messages and says citations/search/voice/actions aren't available
+PASS  [1280] SP02 writes only the two gateway calls (create chat, send message)  — POST /api/v8/spark/conversations|POST /api/v8/spark/conversations/SPC-AAAAAAAAAAAAAAAA/messages
+PASS  [1280] no page errors
+PASS  [1280] SP02 unavailable provider: honest reason shown and input disabled, nothing fabricated
+PASS  [1280] no page errors
+PASS  [1280] SP02 exhausted quota: says so and disables input
+PASS  [1280] no page errors
+PASS  [1280] SP02 quota error from the server is shown plainly; no answer invented
+PASS  [1280] no page errors
+PASS  [1280] SP02 mid-stream failure keeps what arrived, marks it interrupted, shows the error
+PASS  [1280] no page errors
+PASS  [1280] SP02 history lists the user's own past chats
+PASS  [1280] SP02 resumes the chat with its stored messages (still labelled test output)
+PASS  [1280] follow-up in a resumed chat posts to that chat, not a new one  — POST /api/v8/spark/conversations/SPC-1111111111111111/messages
+PASS  [1280] New chat clears the conversation
+PASS  [1280] no page errors
+
+36/36 passed

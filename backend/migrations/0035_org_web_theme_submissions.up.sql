@@ -31,10 +31,11 @@ CREATE TABLE howdi_org.howdi_org_web_theme_submissions (
     license_basis <> 'licensed' OR (char_length(btrim(rights_holder)) > 0 AND char_length(btrim(source_reference)) > 0)
   ),
   UNIQUE (tenant_id, code),
+  UNIQUE (tenant_id, series_code, code),
   UNIQUE (tenant_id, series_code, revision),
   UNIQUE (tenant_id, created_by_user_id, request_key),
   FOREIGN KEY (tenant_id, series_code) REFERENCES howdi_org.howdi_org_web_theme_submissions(tenant_id, code),
-  FOREIGN KEY (tenant_id, supersedes_code) REFERENCES howdi_org.howdi_org_web_theme_submissions(tenant_id, code)
+  FOREIGN KEY (tenant_id, series_code, supersedes_code) REFERENCES howdi_org.howdi_org_web_theme_submissions(tenant_id, series_code, code)
 );
 
 CREATE TABLE howdi_org.howdi_org_web_theme_withdrawals (
@@ -46,7 +47,7 @@ CREATE TABLE howdi_org.howdi_org_web_theme_withdrawals (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, series_code),
   FOREIGN KEY (tenant_id, series_code) REFERENCES howdi_org.howdi_org_web_theme_submissions(tenant_id, code),
-  FOREIGN KEY (tenant_id, submission_code) REFERENCES howdi_org.howdi_org_web_theme_submissions(tenant_id, code)
+  FOREIGN KEY (tenant_id, series_code, submission_code) REFERENCES howdi_org.howdi_org_web_theme_submissions(tenant_id, series_code, code)
 );
 
 ALTER TABLE howdi_org.howdi_org_web_theme_submissions ENABLE ROW LEVEL SECURITY;

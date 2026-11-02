@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { validateStudioDraft, validateThemeSubmission, createThemeSubmission, listThemeSubmissions, listThemeSubmissionVersions, reviseThemeSubmission, withdrawThemeSubmission, GET, POST } = require('../org/org-website.cjs');
 
 const valid = () => ({ schemaVersion: 1, templateId: 'ST-FREE-001', title: 'Creator Portfolio', theme: 'zen-blue-light',
@@ -182,4 +184,15 @@ test('theme submission withdrawal is an immutable one-time record and does not d
   assert.equal(rows[0].withdrawn, true);
   assert.equal(f.submissions.length, 1);
   assert.equal(f.withdrawals.length, 1);
+});
+
+test('theme-submission migration scopes rows by tenant and grants runtime insert/read only', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../migrations/0035_org_web_theme_submissions.up.sql'), 'utf8');
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /howdi_org\.ctx_scope\(\) = 'tenant' AND tenant_id = howdi_org\.ctx_tenant\(\)/);
+  assert.match(sql, /GRANT SELECT, INSERT ON TABLE howdi_org\.howdi_org_web_theme_submissions, howdi_org\.howdi_org_web_theme_withdrawals TO howdi_app/);
+  assert.match(sql, /REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE .* FROM howdi_app/);
+  assert.match(sql, /FOREIGN KEY \(tenant_id, series_code, supersedes_code\)/);
+  assert.match(sql, /FOREIGN KEY \(tenant_id, series_code, submission_code\)/);
 });

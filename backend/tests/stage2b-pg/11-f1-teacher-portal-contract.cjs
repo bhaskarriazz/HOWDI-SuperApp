@@ -7,7 +7,7 @@ const fs=require('node:fs');const path=require('node:path');
 const {pool,api,mkAccount}=require('./lib.cjs');
 let pass=0,fail=0;
 const t=(name,cond,extra)=>{if(cond){pass++;console.log('ok  ',name);}else{fail++;console.log('FAIL',name,extra===undefined?'':JSON.stringify(extra).slice(0,400));}};
-const FORBIDDEN=/^(id|user_id|howdi_id|master_id|identity_uuid|email|phone|admin_note|approved_by|kyc_reference|kyc_submitted_at|payout_method|payout_reference|payout_submitted_at|demo_video_url|reference|teacher_profile_id|course_id)$|(_id|_uuid)$/;
+const FORBIDDEN=/^(id|user_id|howdi_id|master_id|identity_uuid|email|phone|admin_note|approved_by|approved_at|kyc_reference|kyc_submitted_at|payout_method|payout_reference|payout_submitted_at|demo_video_url|reference|teacher_profile_id|course_id)$|(_id|_uuid)$/;
 function badKeys(v,p='',out=[]){
   if(Array.isArray(v)){v.forEach((x,i)=>badKeys(x,`${p}[${i}]`,out));return out;}
   if(v&&typeof v==='object')for(const [k,x] of Object.entries(v)){if(FORBIDDEN.test(k))out.push(`${p}.${k}`);badKeys(x,`${p}.${k}`,out);}
@@ -53,6 +53,7 @@ const MP4='data:video/mp4;base64,'+Buffer.from('000000186674797069736f6d00000200
   const row=(await pool.query(`SELECT howdi_id,master_id FROM users WHERE id=$1`,[a.id])).rows[0];
   t('portal response does not contain the account\'s HOWDI id, master id or numeric id',![row.howdi_id,row.master_id].filter(Boolean).some(v=>p.text.includes(String(v)))&&!new RegExp(`"(id|user_id)":\\s*"?${a.id}\\b`).test(p.text));
   const tp=p.json&&p.json.teacher;
+  t('approval metadata (approved_at) is absent from the portal teacher object even when set by staff',p.json&&p.json.teacher&&!('approved_at' in p.json.teacher),p.json&&p.json.teacher&&Object.keys(p.json.teacher));
   t('portal keeps the teacher\'s own portal fields (display, status, review outcome)',tp&&tp.display_name&&tp.teacher_code!==undefined&&tp.application_status==='SUBMITTED'&&tp.kyc_status==='PENDING'&&tp.payout_status==='PENDING'&&tp.has_demo_video===true&&Array.isArray(tp.languages),tp);
   t('portal keeps modes, courses array and navigation',Array.isArray(p.json.modes)&&Array.isArray(p.json.courses)&&Array.isArray(p.json.nav),Object.keys(p.json||{}));
   t('portal user block is limited to display fields',p.json.user&&Object.keys(p.json.user).sort().join()==='account_status,full_name',p.json.user);

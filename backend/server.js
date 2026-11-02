@@ -13977,7 +13977,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     // learning_teacher_profiles row. Never: internal ids (id, user_id), staff notes and approval metadata (admin_note,
     // approved_by), KYC/payout references and methods, or the private demo-video file reference (its file name carries the
     // numeric user id). The Admin staff routes keep their own role-scoped contract and do not use this view.
-    const TEACHER_PORTAL_FIELDS=["teacher_code","display_name","headline","bio","languages","skills","specializations","experience_years","profile_photo_url","city","state","teaching_modes","application_status","verification_status","kyc_status","payout_status","rejection_reason","submitted_at","approved_at","updated_at"];
+    const TEACHER_PORTAL_FIELDS=["teacher_code","display_name","headline","bio","languages","skills","specializations","experience_years","profile_photo_url","city","state","teaching_modes","application_status","verification_status","kyc_status","payout_status","rejection_reason","submitted_at","updated_at"]; // Q-010-REV1-R1 B: approved_at is staff approval metadata, not a portal field
     function teacherPortalView(row){
       if(!row)return null;
       const out={};

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "../src/v8/zen/zenRoutes.js";
+import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication, returnableZenScreen, ZEN_RETURNABLE } from "../src/v8/zen/zenRoutes.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ZEN = path.resolve(here, "../src/v8/zen");
@@ -103,6 +103,21 @@ note(routeSearchTarget({ kind: "product", key: "a" }, {})); note(routeSearchTarg
 t("every produced screen is registered", () => {
   const missing = [...produced].filter((k) => { const [a, id] = k.split(":"); return !PENDING.has(id) && !registered(a, id); });
   assert.deepEqual(missing, [], `not registered in their Zen module: ${missing.join(", ")}`);
+});
+// Q-012-B1: sign-in return allowlist. Every returnable screen must be registered, and anything else resolves to null.
+t("returnable screens are all registered", () => {
+  const missing = Object.entries(ZEN_RETURNABLE).flatMap(([a, ids]) => ids.filter((id) => !registered(a, id)).map((id) => `${a}:${id}`));
+  assert.deepEqual(missing, [], `returnable but not registered: ${missing.join(", ")}`);
+});
+t("returnableZenScreen allows only listed screens in their own area", () => {
+  eq(returnableZenScreen("home", "G20"), "G20");
+  eq(returnableZenScreen("shop", "SH03"), "SH03");
+  eq(returnableZenScreen("home", "SH03"), "null", "wrong area");
+  eq(returnableZenScreen("home", "G16"), "null", "not in the routed set");
+  eq(returnableZenScreen("home", "G20; alert(1)"), "null", "not a screen id");
+  eq(returnableZenScreen("nope", "G20"), "null", "unknown area");
+  eq(returnableZenScreen("home", undefined), "null", "missing screen");
+  eq(returnableZenScreen("home", { screen: "G20" }), "null", "object instead of id");
 });
 t("table size sanity", () => assert.ok(produced.size >= 40, `only ${produced.size} distinct screens produced`));
 

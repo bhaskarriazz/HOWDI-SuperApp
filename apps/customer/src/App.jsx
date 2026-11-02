@@ -61,7 +61,7 @@ import CreatorV2 from "./v8/connect/CreatorV2.jsx"; // Zen v2 C15 Creator worksp
 import ClipStickerV2 from "./v8/connect/ClipStickerV2.jsx"; // Zen v2 C17 Clip2Sticker
 import ReportSheetV2 from "./v8/connect/ReportSheetV2.jsx";
 import ZenHost, { ZenHashHost } from "./v8/zen/ZenHost.jsx";
-import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
+import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication, returnableZenScreen } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
 import { bag as zenBag, useBag as useZenBag, bagCount as zenBagCount } from "./v8/zen/shop/bag.js"; // ZEN-Z1: old cart lines are handed to the Zen bag (SH04)
 import { zenActiveArea, zenPushInActive, zenGuardLeave, zenAppBack } from "./v8/zen/ZenKit.jsx"; // Zen v2 C18 Report
 import { buildContinueItems } from "./components/howdiContinue";
@@ -10171,10 +10171,12 @@ return () => window.clearInterval(timer);
   // Q-012-B1: the Zen screen a guest was on when sign-in was requested. Only a screen ID and up to 8 primitive params are kept.
   // Nothing is stored for account data, and the return is opened only after authentication (see the authReturnRef effect).
   const zenReturnTarget=(area,dest)=>{
-    if(!dest||typeof dest!=="object"||typeof dest.screen!=="string"||!/^[A-Za-z0-9_-]{1,24}$/.test(dest.screen))return null;
+    if(!dest||typeof dest!=="object")return null;
+    const screen=returnableZenScreen(area,dest.screen);
+    if(!screen)return null;
     const params={};
-    Object.entries(dest.params&&typeof dest.params==="object"?dest.params:{}).slice(0,8).forEach(([k,v])=>{if(/^[A-Za-z0-9_]{1,24}$/.test(k)&&(typeof v==="string"||typeof v==="number"||typeof v==="boolean"))params[k]=v;});
-    return {area,screen:dest.screen,params};
+    Object.entries(dest.params&&typeof dest.params==="object"?dest.params:{}).slice(0,8).forEach(([k,v])=>{if(/^[A-Za-z0-9_]{1,24}$/.test(k)&&(typeof v==="string"||typeof v==="number"||typeof v==="boolean"))params[k]=typeof v==="string"?v.slice(0,200):v;});
+    return {area,screen,params};
   };
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;

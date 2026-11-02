@@ -126,40 +126,42 @@ export default function StudioStorefrontPreview({
       {/* Background Storefront Content — Isolated when Cart Drawer is Open (E3-F3) */}
       <div ref={mainContentRef} className="space-y-4">
         {/* Vanity URL Bar */}
-      <div className="panel-inset px-4 py-2 flex items-center justify-between text-xs font-mono">
-        <div className="flex items-center gap-2 text-[var(--ink-2)]">
+      <div className="panel-inset px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <div className="flex items-center gap-2 text-[var(--ink-2)] min-w-0">
           <span>🔒</span>
-          <span>https://howdi.in/shop/@artisancrafts</span>
+          <span className="truncate">https://howdi.in/shop/@artisancrafts</span>
         </div>
-        <ZPill kind="danger" className="text-[10px]">V2.2-DEC-01 Pending Approval</ZPill>
+        <ZPill kind="danger" className="text-[10px] shrink-0">V2.2-DEC-01 Pending Approval</ZPill>
       </div>
 
       {/* Customer Store View */}
       <div className="card-panel overflow-hidden border border-[var(--line)] shadow-sm">
         {/* Store Header */}
-        <header className="p-4 border-b border-[var(--line)] flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-700 flex items-center justify-center text-white font-black text-sm">
+        <header className="p-4 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-700 flex items-center justify-center text-white font-black text-sm shrink-0">
               AC
             </div>
-            <div>
-              <h2 className="text-base font-extrabold text-[var(--ink)]">Artisan Crafts Studio</h2>
-              <p className="text-[10px] text-[var(--ink-3)]">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-[var(--ink)] leading-snug">Artisan Crafts Studio</h2>
+              <p className="text-[10px] text-[var(--ink-3)] truncate">
                 Handmade stoneware & studio workshops • Bengaluru
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-xs font-semibold text-[var(--ink-2)]">
-            <span className="cursor-pointer text-[var(--cobalt)]">Shop</span>
-            <span className="cursor-pointer">Workshops</span>
-            <span className="cursor-pointer">Story</span>
+          <div className="flex items-center justify-between sm:justify-end gap-3 text-xs font-semibold text-[var(--ink-2)] flex-wrap">
+            <div className="flex items-center gap-3">
+              <span className="cursor-pointer text-[var(--cobalt)]">Shop</span>
+              <span className="cursor-pointer">Workshops</span>
+              <span className="cursor-pointer">Story</span>
+            </div>
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
               aria-label={`Open Shopping Bag (${localBag} items)`}
               aria-haspopup="dialog"
               aria-expanded={isCartOpen}
-              className="panel-inset px-3 py-1 rounded-full cursor-pointer hover:border-[var(--cobalt)] flex items-center gap-1.5 transition text-xs font-bold text-[var(--ink)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
+              className="panel-inset px-3 py-1 rounded-full cursor-pointer hover:border-[var(--cobalt)] flex items-center gap-1.5 transition text-xs font-bold text-[var(--ink)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none shrink-0"
             >
               <span>🛍️</span>
               <span>Bag ({localBag})</span>

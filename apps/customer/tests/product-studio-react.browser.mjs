@@ -42,6 +42,14 @@ const RESULTS = [];
 const EVIDENCE_DIR = path.resolve("docs/admin/evidence/ps-react-evidence");
 if (!fs.existsSync(EVIDENCE_DIR)) {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+} else {
+  // Clean old screenshots before test execution (B.7)
+  const existingFiles = fs.readdirSync(EVIDENCE_DIR);
+  for (const f of existingFiles) {
+    if (f.startsWith("react_") && f.endsWith(".png")) {
+      fs.unlinkSync(path.join(EVIDENCE_DIR, f));
+    }
+  }
 }
 
 function record(suite, testName, passed, detail = "") {
@@ -74,10 +82,11 @@ const VIEWPORTS = [
 
 async function main() {
   console.log("=========================================================================================");
-  console.log("   HOWDI PRODUCT STUDIO V1.1 — COMPREHENSIVE REACT BROWSER RUNNER (Q-006-E1-R2)          ");
+  console.log("   HOWDI PRODUCT STUDIO V1.1 — COMPREHENSIVE REACT BROWSER RUNNER (Q-006-E1-R3)          ");
   console.log("=========================================================================================\n");
 
   const startTime = Date.now();
+  const responsiveResults = [];
 
   // 1. Dynamic Dependency Discovery
   let chromium;
@@ -240,6 +249,13 @@ async function main() {
     const toastHeader = page.locator("h4:has-text('Section Reordered')");
     record("CUSTOMIZER", "Section move displays 'Section Reordered' toast notification", (await toastHeader.count()) > 0);
 
+    // Dismiss toast immediately to prevent subsequent screenshot/interaction contamination (B.7)
+    const toastCloseBtn = page.locator(".animate-fade-in button:has-text('✕')");
+    if ((await toastCloseBtn.count()) > 0) {
+      await toastCloseBtn.first().click();
+      await page.waitForTimeout(150);
+    }
+
     // -------------------------------------------------------------------------
     // TEST SUITE 4: Collaborative Workspace Dynamic Pins & Keyboard Operations (PS-VIS-08)
     // -------------------------------------------------------------------------
@@ -374,13 +390,25 @@ async function main() {
     // -------------------------------------------------------------------------
     console.log("\n[SUITE 6] Executing Complete 48 Screen-Width Responsive Matrix (12 screens × 4 viewports)");
 
-    const responsiveResults = [];
+    // Ensure any residual toast notification is dismissed before running matrix (B.7)
+    const residualToast = page.locator(".animate-fade-in button:has-text('✕')");
+    if ((await residualToast.count()) > 0) {
+      await residualToast.first().click();
+      await page.waitForTimeout(150);
+    }
 
     for (const screen of SCREENS) {
       for (const vp of VIEWPORTS) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.selectOption("#screenSelect", screen.id);
         await page.waitForTimeout(100);
+
+        // Dismiss any transient toast before checking clipping or screenshotting (B.7)
+        const activeToast = page.locator(".animate-fade-in button:has-text('✕')");
+        if ((await activeToast.count()) > 0) {
+          await activeToast.first().click();
+          await page.waitForTimeout(100);
+        }
 
         // A. Verify Screen-Specific Content Rendered
         const contentFound = (await page.locator(`text=${screen.checkText}`).count()) > 0;
@@ -404,36 +432,118 @@ async function main() {
           };
         });
 
-        // C. Check Interactive Controls Clipping
+        // C. Check Interactive Controls Clipping (Viewport & Ancestor Container Clipping - B.4)
         const clipping = await page.evaluate((vw) => {
           const interactive = document.querySelectorAll('.studio-container button:not([disabled]), .studio-container a, .studio-container select, .studio-container input');
           const clipped = [];
           for (const el of interactive) {
-            if (el.offsetParent !== null) {
-              const rect = el.getBoundingClientRect();
-              if (rect.width > 0 && rect.height > 0) {
-                if (rect.left < -2 || rect.right > vw + 2) {
+            if (el.offsetParent === null) continue;
+            const cs = window.getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+
+            const rect = el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+
+            // 1. Viewport boundary clipping
+            if (rect.left < -2 || rect.right > vw + 2) {
+              clipped.push({
+                type: 'VIEWPORT_CLIPPING',
+                tag: el.tagName,
+                text: el.textContent?.trim().slice(0, 20) || el.getAttribute('aria-label'),
+                left: Math.round(rect.left),
+                right: Math.round(rect.right),
+                vw
+              });
+              continue;
+            }
+
+            // 2. Ancestor container overflow clipping (hidden/clip/scroll/auto)
+            let parent = el.parentElement;
+            while (parent && parent !== document.documentElement && parent !== document.body) {
+              const pcs = window.getComputedStyle(parent);
+              const ox = pcs.overflowX;
+              const oy = pcs.overflowY;
+              const isScrollOrClip = (ox === 'hidden' || ox === 'clip' || ox === 'scroll' || ox === 'auto' ||
+                                      oy === 'hidden' || oy === 'clip' || oy === 'scroll' || oy === 'auto');
+              if (isScrollOrClip) {
+                const pRect = parent.getBoundingClientRect();
+                if (rect.left < pRect.left - 2 || rect.right > pRect.right + 2) {
                   clipped.push({
+                    type: 'ANCESTOR_OVERFLOW_CLIPPING',
                     tag: el.tagName,
-                    text: el.textContent?.trim().slice(0, 15) || el.getAttribute('aria-label'),
-                    left: Math.round(rect.left),
-                    right: Math.round(rect.right),
-                    vw
+                    text: el.textContent?.trim().slice(0, 20) || el.getAttribute('aria-label'),
+                    ancestorTag: parent.tagName,
+                    ancestorClass: (parent.className && typeof parent.className === 'string') ? parent.className.slice(0, 30) : '',
+                    elLeft: Math.round(rect.left),
+                    elRight: Math.round(rect.right),
+                    parentLeft: Math.round(pRect.left),
+                    parentRight: Math.round(pRect.right)
                   });
+                  break;
                 }
               }
+              parent = parent.parentElement;
             }
           }
           return clipped;
         }, vp.width);
+
+        // Explicit Check: PS-VIS-11 Shopping Bag Visibility & Reachability at 390px (B.5)
+        if (screen.id === "PS-VIS-11" && vp.width === 390) {
+          const bagBtn = page.locator("button[aria-label*='Shopping Bag']").first();
+          const bagCount = await bagBtn.count();
+          const bagVisible = bagCount > 0 && await bagBtn.isVisible();
+          const bagBox = bagVisible ? await bagBtn.boundingBox() : null;
+          const bagWithinVw = bagBox ? (bagBox.x >= 0 && bagBox.x + bagBox.width <= 390 + 2) : false;
+
+          const bagAncestorClipped = await bagBtn.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            let p = el.parentElement;
+            while (p && p !== document.documentElement && p !== document.body) {
+              const cs = window.getComputedStyle(p);
+              if (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.overflowY === 'hidden' || cs.overflowY === 'clip') {
+                const pr = p.getBoundingClientRect();
+                if (rect.left < pr.left - 2 || rect.right > pr.right + 2) return true;
+              }
+              p = p.parentElement;
+            }
+            return false;
+          });
+
+          // Test reachability by clicking the button
+          let drawerOpened = false;
+          if (bagVisible && bagWithinVw && !bagAncestorClipped) {
+            await bagBtn.click();
+            await page.waitForTimeout(150);
+            const drawer = page.locator("[role='dialog'][aria-modal='true']");
+            drawerOpened = (await drawer.count()) > 0 && await drawer.isVisible();
+            if (drawerOpened) {
+              await page.keyboard.press("Escape");
+              await page.waitForTimeout(150);
+            }
+          }
+
+          const bagOk = bagVisible && bagWithinVw && !bagAncestorClipped && drawerOpened;
+          record(
+            "SHOPPING_BAG_390PX",
+            "Shopping Bag control is fully visible, unclipped, and interactively reachable at 390px",
+            bagOk,
+            `Visible: ${bagVisible} | Within VW: ${bagWithinVw} | Unclipped: ${!bagAncestorClipped} | Reachable: ${drawerOpened}`
+          );
+        }
 
         // D. Capture Screenshot Evidence
         const screenshotFileName = `react_${screen.id}_${vp.width}px.png`;
         const screenshotPath = path.join(EVIDENCE_DIR, screenshotFileName);
         await page.screenshot({ path: screenshotPath, fullPage: false });
 
+        const docOverflowDiff = Math.max(0, overflow.docScroll - overflow.docClient);
+        const containerOverflowDiff = Math.max(0, overflow.containerScroll - overflow.containerClient);
+        const totalOverflowDiff = Math.max(docOverflowDiff, containerOverflowDiff);
+
+        // Fail the combination if content missing, horizontal overflow, or ANY interactive control is clipped (B.6)
         const comboPassed = contentFound && !overflow.hasDocOverflow && !overflow.hasContainerOverflow && clipping.length === 0;
-        const detailStr = `Content: ${contentFound ? 'OK' : 'MISSING'} | Overflow: ${overflow.hasDocOverflow ? 'FAIL' : '0px'} | Clipped: ${clipping.length}`;
+        const detailStr = `Content: ${contentFound ? 'OK' : 'MISSING'} | Overflow: ${totalOverflowDiff > 0 ? `${totalOverflowDiff}px (FAIL)` : '0px'} | Clipped: ${clipping.length}`;
         record("RESPONSIVE_48", `${screen.id} @ ${vp.width}px (${vp.name})`, comboPassed, detailStr);
 
         responsiveResults.push({
@@ -443,7 +553,9 @@ async function main() {
           viewportName: vp.name,
           contentFound,
           hasOverflow: overflow.hasDocOverflow || overflow.hasContainerOverflow,
+          overflowDiff: totalOverflowDiff,
           clippedCount: clipping.length,
+          clippedDetails: clipping,
           screenshotFile: screenshotFileName,
           passed: comboPassed
         });
@@ -518,7 +630,7 @@ async function main() {
 
   // Write Detailed Markdown Evidence Report
   const reportPath = path.join(EVIDENCE_DIR, "REACT-BROWSER-EVIDENCE-REPORT.md");
-  let reportMd = `# HOWDI Product Studio V1.1 — Comprehensive React Browser Evidence Report (Q-006-E1-R2)\n\n`;
+  let reportMd = `# HOWDI Product Studio V1.1 — Comprehensive React Browser Evidence Report (Q-006-E1-R3)\n\n`;
   reportMd += `**Run Timestamp:** ${new Date().toISOString()}\n`;
   reportMd += `**Environment:** Chromium ${browserVersion} | Node.js ${process.version} | Playwright ${playwrightVersion}\n`;
   reportMd += `**Duration:** ${durationSec}s | **Total Assertions:** ${RESULTS.length} | **Passed:** ${passedCount} | **Failed:** ${failedCount}\n\n`;
@@ -536,11 +648,12 @@ async function main() {
   reportMd += `\n## 2. All 48 Screen-Width Responsive Combinations Matrix\n\n`;
   reportMd += `| Screen ID | Screen Name | Viewport | Content Rendered | Horizontal Overflow | Clipped Controls | Screenshot Evidence | Result |\n`;
   reportMd += `| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :---: |\n`;
-  for (const r of RESULTS.filter(r => r.suite === "RESPONSIVE_48")) {
-    const parts = r.testName.split(" @ ");
-    const screenId = parts[0];
-    const vpPart = parts[1];
-    reportMd += `| ${screenId} | ${SCREENS.find(s => s.id === screenId)?.name || ''} | ${vpPart} | **YES** | **0px (No)** | **0** | \`${screenId}_${vpPart.split('px')[0]}px.png\` | **PASS** |\n`;
+  for (const item of responsiveResults) {
+    const contentStr = item.contentFound ? "**YES**" : "**NO (MISSING)**";
+    const overflowStr = item.hasOverflow ? `**${item.overflowDiff}px (FAIL)**` : "**0px (No)**";
+    const clippedStr = item.clippedCount > 0 ? `**${item.clippedCount} (FAIL)**` : "**0**";
+    const resultStr = item.passed ? "**PASS**" : "**FAIL**";
+    reportMd += `| ${item.screenId} | ${item.screenName} | ${item.width}px (${item.viewportName}) | ${contentStr} | ${overflowStr} | ${clippedStr} | \`${item.screenshotFile}\` | ${resultStr} |\n`;
   }
 
   reportMd += `\n## 3. Detailed Assertion Ledger\n\n`;

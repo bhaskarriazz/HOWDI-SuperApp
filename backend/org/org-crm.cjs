@@ -11,7 +11,15 @@ const text = (v, f, min, max) => { const t = typeof v === 'string' ? v.trim() : 
 const opt = (v, f, max) => (v == null || v === '' ? null : text(String(v), f, 1, max));
 const phone = (v) => { const p = opt(v, 'the phone number', 20); if (p && !/^[0-9+ -]{6,20}$/.test(p)) throw new OrgError(400, 'INVALID_INPUT', 'Check the phone number.'); return p; };
 const email = (v) => { const e = opt(v, 'the email', 120); if (e && !/^[^@\s]+@[^@\s]+$/.test(e)) throw new OrgError(400, 'INVALID_INPUT', 'Check the email.'); return e; };
-const day = (v, f) => { if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v + 'T00:00:00Z'))) throw new OrgError(400, 'INVALID_INPUT', `Check ${f}.`); return v; };
+const day = (v, f) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new OrgError(400, 'INVALID_INPUT', `Check ${f}.`);
+  const [year, month, date] = v.split('-').map(Number);
+  if (year < 1 || month < 1 || month > 12) throw new OrgError(400, 'INVALID_INPUT', `Check ${f}.`);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (date < 1 || date > days[month - 1]) throw new OrgError(400, 'INVALID_INPUT', `Check ${f}.`);
+  return v;
+};
 const audit = (q, ctx, action, type, ref, detail) => appendAudit(q, { tenantId: ctx.tenantId, actorKind: 'member', actorUserId: ctx.userId, action, subjectType: type, subjectRef: String(ref), detail: detail || {} });
 const NEXT = { new: ['contacted', 'qualified', 'lost'], contacted: ['qualified', 'lost'], qualified: ['proposal', 'lost'], proposal: ['qualified', 'won', 'lost'], won: [], lost: [] };
 const seeAll = (ctx) => ctx.can('crm.view') || ctx.can('crm.manage');

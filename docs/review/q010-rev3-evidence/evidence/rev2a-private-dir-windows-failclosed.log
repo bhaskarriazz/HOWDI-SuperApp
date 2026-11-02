@@ -1,0 +1,13 @@
+mode: controlled win32 simulation on linux
+ok   Windows: private upload is refused with a sanitized 503 MEDIA_STORAGE_UNSAFE (no path, no OS detail)
+ok   Windows: private read of an existing document returns no data
+ok   Windows: delete of an existing document does nothing
+ok   Windows: historical media unchanged: same files, bytes, size, mtime and permissions; nothing written
+ok   Windows: safe operator diagnostic logged (MEDIA_STORAGE_UNSAFE .:WINDOWS_ACL_UNVERIFIED, no file contents)
+ok   Windows: unrelated public media (avatars, posts) still works
+ok   Windows: helper API fails closed at every entry point and never creates a missing store
+ok   Windows (server.js): start-up tightening reports the KYC stores unsafe
+ok   Windows (server.js): worker and vendor KYC uploads are refused (MEDIA_STORAGE_UNSAFE, fixed message), nothing written
+ok   Windows (server.js): staged-file removal cannot delete through an unsafe store; historical file unchanged
+ok   control: back on the real POSIX platform the same store hardens and private storage works again
+private-dir-windows-failclosed: 11 passed, 0 failed (simulated win32 control flow; NTFS/ACLs not tested)

@@ -1,0 +1,23 @@
+ok   existing permissive v8-private folder (0755) is tightened to 0700 at start
+ok   existing permissive document (0644) is tightened to 0600
+ok   existing sub-folder and its document are tightened (0700 / 0600)
+ok   historical contents, names and modification times are unchanged; nothing deleted
+ok   the historical document is still readable through readPrivate
+ok   a safe store logs no MEDIA_STORAGE_UNSAFE
+ok   symlink inside the store: link target permissions are NOT changed (link not followed)
+ok   symlink inside the store: link and target contents left exactly as found
+ok   symlink inside the store: the safe entries were still tightened, nothing deleted
+ok   symlink inside the store: fail-closed diagnostic MEDIA_STORAGE_UNSAFE names the entry and reason
+ok   symlink inside the store: new private uploads are refused (503 MEDIA_STORAGE_UNSAFE)
+ok   symlink inside the store: private reads are refused, including through the link
+ok   after an operator removes the link, the next private operation re-checks and succeeds
+ok   store is a symlink: the link target folder and its file keep their permissions (not followed)
+ok   store is a symlink: fail closed (MEDIA_STORAGE_UNSAFE .:SYMLINK), uploads and reads refused
+ok   hard-linked document: recorded as HARDLINK and its shared inode is not changed
+ok   FIFO in the store: recorded as SPECIAL_FILE without opening it (no hang), left in place
+skip document owned by another account | needs root to create a foreign-owned file
+ok   unsafe entries do not stop the safe ones being tightened; nothing deleted or rewritten
+skip store folder owned by another account | needs root to create a foreign-owned folder
+ok   readPrivateFileNoFollow refuses a symbolic link (ELOOP), never returns the target bytes
+ok   a missing store is created owner-only (0700)
+private-dir-hardening: 20 passed, 0 failed, 2 skipped (POSIX; Windows ACLs not covered)

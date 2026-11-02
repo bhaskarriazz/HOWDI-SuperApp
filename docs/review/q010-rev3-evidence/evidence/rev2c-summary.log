@@ -1,0 +1,7 @@
+d3b exit=0 d3b-admin-teacher-list: 28 passed, 0 failed
+approval exit=0 # pass 6 # fail 0 
+adm-staff-pg exit=0 adm-staff-pg: 70 passed, 0 failed
+adm-routes-pg exit=0 adm-routes-pg: 74 passed, 0 failed
+adm-authz-pg exit=0 adm-authz-pg: 77 passed, 0 failed
+teacher-runtime exit=0 teacher-runtime-http: 94 passed, 0 failed
+stage2b exit=0 8 PASS 0 FAIL

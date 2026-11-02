@@ -1,0 +1,5 @@
+FAIL shared session KYC verify → 403 SHARED_IDENTITY_NOT_AUTHORISED, no event, KYC unchanged {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC verified\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":nul"}
+FAIL audit event recorded 
+FAIL shared session KYC fail → 403, no event {"s":200}
+FAIL real-login shared session: teacher KYC refused (403), no event {"s":200}
+adm-actor-pg: 25 passed, 4 failed

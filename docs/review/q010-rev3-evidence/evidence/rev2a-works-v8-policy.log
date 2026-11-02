@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: defaults when nothing is set
+ok 1 - defaults when nothing is set
+  ---
+  duration_ms: 2.010652
+  type: 'test'
+  ...
+# Subtest: valid alternative values are used as given
+ok 2 - valid alternative values are used as given
+  ---
+  duration_ms: 0.285086
+  type: 'test'
+  ...
+# Subtest: boundaries are accepted exactly
+ok 3 - boundaries are accepted exactly
+  ---
+  duration_ms: 0.218607
+  type: 'test'
+  ...
+# Subtest: just outside the boundaries is clamped with a warning
+ok 4 - just outside the boundaries is clamped with a warning
+  ---
+  duration_ms: 0.249125
+  type: 'test'
+  ...
+# Subtest: invalid input falls back to the default with a warning
+ok 5 - invalid input falls back to the default with a warning
+  ---
+  duration_ms: 0.258639
+  type: 'test'
+  ...
+# Subtest: the request limit is a whole number
+ok 6 - the request limit is a whole number
+  ---
+  duration_ms: 0.147051
+  type: 'test'
+  ...
+# Subtest: one bad setting does not disturb the others
+ok 7 - one bad setting does not disturb the others
+  ---
+  duration_ms: 1.22904
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14.279502

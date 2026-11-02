@@ -1,0 +1,7 @@
+ok   savePrivate stores the document only inside the private folder
+ok   the document and the private folder are owner-only
+ok   readPrivate returns the bytes; deletePrivate removes them
+ok   a failed final rename leaves no file behind (neither temporary nor public) and reports MEDIA_SAVE_FAILED
+ok   validation still refuses mismatched content before anything is written
+ok   public saveMedia (avatars, posts) is unchanged: it still writes to the public folder and returns /api/v8/media/<name>
+works-v8-private-storage: 6 passed, 0 failed

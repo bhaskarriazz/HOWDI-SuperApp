@@ -1,0 +1,8 @@
+PASS  01-otp-enumeration-and-concurrency.cjs  otp-enumeration-and-concurrency: 8 passed, 0 failed
+PASS  02-notifications-cross-user-and-ids.cjs  notifications-cross-user-and-ids: 12 passed, 0 failed
+PASS  03-legacy-routes-retired.cjs  legacy-routes-retired: 24 passed, 0 failed
+PASS  04-connect-ownership-flags.cjs  connect-ownership-flags: 12 passed, 0 failed
+PASS  05-sr01-wallet-containment.cjs  NOTE pre-existing: transfer-cashback answers 500 on this schema (out of SR-01 scope) | sr01-wallet: 45 passed, 0 failed
+PASS  06-sr01-learn-payment-closure.cjs  mode: provider settings ABSENT | sr01-learn-payments (credentials absent): 123 passed, 0 failed
+PASS  07-sr01-session-account-status.cjs  NOTE organisation part skipped: ORG_TEST_APP_URL not set | sr01-session-status: 21 passed, 0 failed
+PASS  08-sr01-vendor-registration.cjs  NOTE pre-existing, out of SR-01 scope: a repeat application by the same holder records a second application row (approval still required) | sr01-vendor-registration: 20 passed, 0 failed

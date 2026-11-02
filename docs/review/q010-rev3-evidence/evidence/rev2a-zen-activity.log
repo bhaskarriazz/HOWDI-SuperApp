@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: limit and days: whole numbers only, clamped to the allowed range
+ok 1 - limit and days: whole numbers only, clamped to the allowed range
+  ---
+  duration_ms: 2.500945
+  type: 'test'
+  ...
+# Subtest: cursor: round trip, and every malformed or hostile value is refused
+ok 2 - cursor: round trip, and every malformed or hostile value is refused
+  ---
+  duration_ms: 0.985581
+  type: 'test'
+  ...
+# Subtest: mergePage: newest first, ties ordered by key, a cursor resumes exactly after the last item
+ok 3 - mergePage: newest first, ties ordered by key, a cursor resumes exactly after the last item
+  ---
+  duration_ms: 0.439608
+  type: 'test'
+  ...
+# Subtest: Shop order state and money words follow the real status vocabulary
+ok 4 - Shop order state and money words follow the real status vocabulary
+  ---
+  duration_ms: 1.18421
+  type: 'test'
+  ...
+# Subtest: Works: a late read is shown as the next read would settle it (display only, mirrors works-v8 advance)
+ok 5 - Works: a late read is shown as the next read would settle it (display only, mirrors works-v8 advance)
+  ---
+  duration_ms: 0.678882
+  type: 'test'
+  ...
+# Subtest: Move: fares are stored in paise and shown in rupees; unpaid rides have no receipt
+ok 6 - Move: fares are stored in paise and shown in rupees; unpaid rides have no receipt
+  ---
+  duration_ms: 1.535322
+  type: 'test'
+  ...
+# Subtest: Learn: purchases and HPay-test payments become receipts only when money moved
+ok 7 - Learn: purchases and HPay-test payments become receipts only when money moved
+  ---
+  duration_ms: 0.419184
+  type: 'test'
+  ...
+# Subtest: Timeline wording: only what the record says
+ok 8 - Timeline wording: only what the record says
+  ---
+  duration_ms: 1.184044
+  type: 'test'
+  ...
+# Subtest: legal documents: nothing is published unless a real file is listed; hostile manifests are ignored
+ok 9 - legal documents: nothing is published unless a real file is listed; hostile manifests are ignored
+  ---
+  duration_ms: 5.290542
+  type: 'test'
+  ...
+# Subtest: handler: routes it does not own fall through; wrong methods → 405; signed out → 401
+ok 10 - handler: routes it does not own fall through; wrong methods → 405; signed out → 401
+  ---
+  duration_ms: 1.534051
+  type: 'test'
+  ...
+# Subtest: handler: with no source tables the answer is an honest empty list; with every source failing it is 503, never a made-up list
+ok 11 - handler: with no source tables the answer is an honest empty list; with every source failing it is 503, never a made-up list
+  ---
+  duration_ms: 3.197441
+  type: 'test'
+  ...
+# Subtest: Zen activity real-PostgreSQL suites (starts the real server on scratch *_preview databases)
+ok 12 - Zen activity real-PostgreSQL suites (starts the real server on scratch *_preview databases) # SKIP set ZEN_ACTIVITY_PG_URL to a disposable PostgreSQL server (role with CREATEDB) to run
+  ---
+  duration_ms: 0.124646
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 31.630269

@@ -1,0 +1,45 @@
+ok   server up
+FAIL shared session KYC verify → 403 SHARED_IDENTITY_NOT_AUTHORISED {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC verified\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Te"}
+FAIL shared session KYC verify: KYC status and verification events unchanged 
+FAIL shared session KYC verify: refusal discloses no teacher data 
+FAIL shared session KYC verify: the refusal is audited (ROUTE_POLICY_DENIED, SHARED_IDENTITY_NOT_AUTHORISED) 
+FAIL shared session KYC fail → 403 SHARED_IDENTITY_NOT_AUTHORISED {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC failed\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Teac"}
+FAIL shared session KYC fail: KYC status and verification events unchanged 
+FAIL shared session KYC fail: refusal discloses no teacher data 
+FAIL shared session KYC fail: the refusal is audited (ROUTE_POLICY_DENIED, SHARED_IDENTITY_NOT_AUTHORISED) 
+FAIL shared session KYC verify (trailing slash) → 403 SHARED_IDENTITY_NOT_AUTHORISED {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC verified\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Te"}
+FAIL shared session KYC verify (trailing slash): KYC status and verification events unchanged 
+FAIL shared session KYC verify (trailing slash): refusal discloses no teacher data 
+FAIL shared session KYC verify (trailing slash): the refusal is audited (ROUTE_POLICY_DENIED, SHARED_IDENTITY_NOT_AUTHORISED) 
+FAIL shared session KYC verify (case variant /KYC/Verify) → 403 SHARED_IDENTITY_NOT_AUTHORISED {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC verified\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Te"}
+FAIL shared session KYC verify (case variant /KYC/Verify): KYC status and verification events unchanged 
+FAIL shared session KYC verify (case variant /KYC/Verify): refusal discloses no teacher data 
+FAIL shared session KYC verify (case variant /KYC/Verify): the refusal is audited (ROUTE_POLICY_DENIED, SHARED_IDENTITY_NOT_AUTHORISED) 
+FAIL shared session KYC fail (case variant /Kyc/FAIL) → 403 SHARED_IDENTITY_NOT_AUTHORISED {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC failed\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Teac"}
+FAIL shared session KYC fail (case variant /Kyc/FAIL): KYC status and verification events unchanged 
+FAIL shared session KYC fail (case variant /Kyc/FAIL): refusal discloses no teacher data 
+FAIL shared session KYC fail (case variant /Kyc/FAIL): the refusal is audited (ROUTE_POLICY_DENIED, SHARED_IDENTITY_NOT_AUTHORISED) 
+ok   shared session teacher list → 403
+ok   shared session /review → 403, status and events unchanged
+ok   shared session /approve → 403, status and events unchanged
+ok   shared session /changes-required → 403, status and events unchanged
+ok   shared session /reject → 403, status and events unchanged
+ok   shared session /suspend → 403, status and events unchanged
+FAIL shared session /APPROVE → 403, status and events unchanged {"s":400,"b":"{\"status\":\"error\",\"message\":\"Verify teacher KYC before approval\"}"}
+FAIL shared session /Suspend → 403, status and events unchanged {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher suspended\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Teach"}
+ok   allowlist: shared GET /api/admin/staff/me → 200 (identity shared)
+ok   allowlist: shared GET /api/admin/categories → 200
+ok   allowlist: shared self-session logout → 200 and that session is ended
+ok   allowlist: logout ended only its own session (the other shared session still answers staff/me)
+ok   staff without learn.teacher.kyc (holds learn.manage) → 403 FORBIDDEN, nothing changes
+FAIL staff without learn.teacher.kyc on a case-variant path → 403 FORBIDDEN, nothing changes {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC verified\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Te"}
+ok   staff with an organisation-scoped learn.teacher.kyc grant → 403 FORBIDDEN, nothing changes
+FAIL org-scoped grant naming its own organisation in the body → 403 FORBIDDEN, nothing changes {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC verified\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Te"}
+FAIL org-scoped grant naming its own organisation in the query → 403 FORBIDDEN, nothing changes {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher KYC verified\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Te"}
+FAIL staff without learn.teacher.review (holds learn.manage) on a case-variant review path → 403 FORBIDDEN, nothing changes {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher suspended\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Teach"}
+FAIL org-scoped learn.teacher.review grant naming its own organisation → 403 FORBIDDEN, nothing changes {"s":200,"b":"{\"status\":\"success\",\"message\":\"Teacher suspended\",\"teacher\":{\"id\":\"<id-redacted>\",\"user_id\":\"<id-redacted>\",\"teacher_code\":null,\"display_name\":\"Teach"}
+ok   individual staff with learn.teacher.kyc: verify → 200, KYC VERIFIED
+ok   verify audit actor is the staff session actor (spoofed body actor ignored)
+ok   second individual staff: fail → 200, KYC FAILED, attributed to that staff session
+ok   no unhandled TypeError/ReferenceError in the server log
+teacher-kyc-staff-only: 17 passed, 27 failed

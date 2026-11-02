@@ -1,0 +1,14 @@
+mode: controlled win32 simulation on linux
+FAIL Windows: private upload is refused with a sanitized 503 MEDIA_STORAGE_UNSAFE (no path, no OS detail) | Missing expected exception.
+FAIL Windows: private read of an existing document returns no data | Expected values to be strictly equal:
+ok   Windows: delete of an existing document does nothing
+FAIL Windows: historical media unchanged: same files, bytes, size, mtime and permissions; nothing written | Expected values to be strictly deep-equal:
+FAIL Windows: safe operator diagnostic logged (MEDIA_STORAGE_UNSAFE .:WINDOWS_ACL_UNVERIFIED, no file contents) | 
+ok   Windows: unrelated public media (avatars, posts) still works
+FAIL Windows: helper API fails closed at every entry point and never creates a missing store | Missing expected exception.
+FAIL Windows (server.js): start-up tightening reports the KYC stores unsafe | Expected values to be strictly equal:
+FAIL Windows (server.js): worker and vendor KYC uploads are refused (MEDIA_STORAGE_UNSAFE, fixed message), nothing written | Missing expected exception.
+FAIL Windows (server.js): staged-file removal cannot delete through an unsafe store; historical file unchanged | The expression evaluated to a falsy value:
+ok   control: back on the real POSIX platform the same store hardens and private storage works again
+private-dir-windows-failclosed: 3 passed, 8 failed (simulated win32 control flow; NTFS/ACLs not tested)
+exit=1

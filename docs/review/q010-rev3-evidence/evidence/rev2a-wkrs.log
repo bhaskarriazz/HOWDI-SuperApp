@@ -1,0 +1,2 @@
+policy under test {"max":3,"cutoffH":2,"expiryH":24}
+works-reschedule-pg: 70 passed, 0 failed

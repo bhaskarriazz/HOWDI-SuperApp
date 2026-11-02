@@ -1,0 +1,124 @@
+TAP version 13
+# Subtest: preview opens only when every condition holds
+ok 1 - preview opens only when every condition holds
+  ---
+  duration_ms: 1.200187
+  type: 'test'
+  ...
+# Subtest: HPay is always refused, preview on or off
+ok 2 - HPay is always refused, preview on or off
+  ---
+  duration_ms: 2.712643
+  type: 'test'
+  ...
+# Subtest: Learn and role routes are served only when the preview is on
+ok 3 - Learn and role routes are served only when the preview is on
+  ---
+  duration_ms: 0.505358
+  type: 'test'
+  ...
+# Subtest: My HOWDI profile, family and size are served only when the preview is on
+ok 4 - My HOWDI profile, family and size are served only when the preview is on
+  ---
+  duration_ms: 0.4379
+  type: 'test'
+  ...
+# Subtest: My HOWDI deletion, export and rewards are always refused
+ok 5 - My HOWDI deletion, export and rewards are always refused
+  ---
+  duration_ms: 4.509534
+  type: 'test'
+  ...
+# Subtest: Shop S3 closure: every /api/v8/shop and /api/v8/vendor path is refused in every mode
+ok 6 - Shop S3 closure: every /api/v8/shop and /api/v8/vendor path is refused in every mode
+  ---
+  duration_ms: 0.475653
+  type: 'test'
+  ...
+# Subtest: Shop S3 closure: the legacy Shop S1 catalogue and look-alike paths are untouched (not routed here)
+ok 7 - Shop S3 closure: the legacy Shop S1 catalogue and look-alike paths are untouched (not routed here)
+  ---
+  duration_ms: 0.287941
+  type: 'test'
+  ...
+# Subtest: normalizePath collapses repeated slashes and strips trailing slashes
+ok 8 - normalizePath collapses repeated slashes and strips trailing slashes
+  ---
+  duration_ms: 0.112899
+  type: 'test'
+  ...
+# Subtest: privileged, other-module and look-alike paths are not routed here
+ok 9 - privileged, other-module and look-alike paths are not routed here
+  ---
+  duration_ms: 0.3784
+  type: 'test'
+  ...
+# Subtest: legacy order closure: every write method on every /api/orders/** write path is refused (404 SHOP_FEATURE_DISABLED)
+ok 10 - legacy order closure: every write method on every /api/orders/** write path is refused (404 SHOP_FEATURE_DISABLED)
+  ---
+  duration_ms: 1.626993
+  type: 'test'
+  ...
+# Subtest: legacy order closure: path spellings cannot bypass it
+ok 11 - legacy order closure: path spellings cannot bypass it
+  ---
+  duration_ms: 1.550937
+  type: 'test'
+  ...
+# Subtest: legacy order closure: reads are not handled here (GET, HEAD, OPTIONS fall through to the existing handlers)
+ok 12 - legacy order closure: reads are not handled here (GET, HEAD, OPTIONS fall through to the existing handlers)
+  ---
+  duration_ms: 0.354106
+  type: 'test'
+  ...
+# Subtest: legacy order closure: a method-override header naming a write verb closes a read; one naming a read verb does not
+ok 13 - legacy order closure: a method-override header naming a write verb closes a read; one naming a read verb does not
+  ---
+  duration_ms: 0.19822
+  type: 'test'
+  ...
+# Subtest: legacy order closure: the payment-provider event answers 503 + Retry-After (existing disabled status class), never 200
+ok 14 - legacy order closure: the payment-provider event answers 503 + Retry-After (existing disabled status class), never 200
+  ---
+  duration_ms: 0.176789
+  type: 'test'
+  ...
+# Subtest: legacy order closure: look-alike paths and the S1 catalogue are untouched
+ok 15 - legacy order closure: look-alike paths and the S1 catalogue are untouched
+  ---
+  duration_ms: 0.099146
+  type: 'test'
+  ...
+# Subtest: extended closure: every identified checkout/order/return mutation is refused for every write method and spelling
+ok 16 - extended closure: every identified checkout/order/return mutation is refused for every write method and spelling
+  ---
+  duration_ms: 4.344458
+  type: 'test'
+  ...
+# Subtest: extended closure: reads and method-override rules
+ok 17 - extended closure: reads and method-override rules
+  ---
+  duration_ms: 0.256813
+  type: 'test'
+  ...
+# Subtest: extended closure: classified read-only / non-checkout paths and look-alikes are NOT closed
+ok 18 - extended closure: classified read-only / non-checkout paths and look-alikes are NOT closed
+  ---
+  duration_ms: 0.224022
+  type: 'test'
+  ...
+# Subtest: X20 verified skills: Learn module when the preview is on, refused otherwise; siblings stay closed
+ok 19 - X20 verified skills: Learn module when the preview is on, refused otherwise; siblings stay closed
+  ---
+  duration_ms: 0.170076
+  type: 'test'
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34.996195

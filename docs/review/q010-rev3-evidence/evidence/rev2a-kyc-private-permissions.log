@@ -1,0 +1,6 @@
+ok   files stored before the change and their folder are tightened at start
+ok   a new legacy worker KYC upload is written owner-only (0600)
+ok   a new vendor KYC document is written owner-only (0600) and its folder tightened
+ok   validation is unchanged (type and size limits still refuse before writing)
+ok   Q-010-REV1-R1 A: a symlink in a KYC store is not followed (target keeps its mode) and new uploads fail closed
+kyc-private-permissions: 5 passed, 0 failed

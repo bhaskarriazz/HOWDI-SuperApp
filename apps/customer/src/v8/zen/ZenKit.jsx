@@ -93,7 +93,7 @@ export function ZenModule({ screens, initial, ctx = {}, area = "" }) {
   const [toastEl, say] = useToast();
   const prevId = stack.length > 1 ? stack[stack.length - 2].id : null; // R3-B R10: lets a screen return (back) instead of pushing a copy of the screen below
   // Q-012-B1: a sign-in started from this screen returns the person to this exact screen and its params after authentication.
-  const loginCtx = useMemo(() => (ctx.requireLogin ? { ...ctx, requireLogin: () => ctx.requireLogin({ screen: cur.id, params: cur.params }) } : ctx), [ctx, cur.id, cur.params]);
+  const loginCtx = useMemo(() => (ctx.requireLogin ? { ...ctx, requireLogin: () => ctx.requireLogin({ area, screen: cur.id, params: cur.params }) } : ctx), [ctx, cur.id, cur.params]);
   const value = useMemo(() => ({ go, back, replace, home, say, ctx: loginCtx, depth: stack.length, id: cur.id, prevId, setDirty }), [go, back, replace, home, say, loginCtx, stack.length, cur.id, prevId, setDirty]);
   const keep = () => setConfirm(null);
   const discard = () => { const p = confirm?.proceed; dirtyRef.current = false; setConfirm(null); p?.(); };

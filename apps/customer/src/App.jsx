@@ -10178,10 +10178,17 @@ return () => window.clearInterval(timer);
     Object.entries(dest.params&&typeof dest.params==="object"?dest.params:{}).slice(0,8).forEach(([k,v])=>{if(/^[A-Za-z0-9_]{1,24}$/.test(k)&&(typeof v==="string"||typeof v==="number"||typeof v==="boolean"))params[k]=typeof v==="string"?v.slice(0,200):v;});
     return {area,screen,params};
   };
+  // Q-012-B1: sign-in requested from a Zen module (either the pillar host or the deep-link host). The module area and screen are
+  // recorded only when they pass the allowlist; otherwise the person returns to the area's home.
+  const openLoginFromZen=(zenArea,dest)=>{
+    if(!zenArea){openLogin();return;} // no module named: plain sign-in, no return destination
+    const area=String(zenArea);
+    openLogin({area:APP_AREA_OF[area]||area,zen:zenReturnTarget(area,dest)});
+  };
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:(dest)=>openLogin({area:APP_AREA_OF[area]||area,zen:zenReturnTarget(area,dest)}),openZen,
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:(dest)=>openLoginFromZen(area,dest),openZen,
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
@@ -21539,7 +21546,7 @@ const removeNotification = async (notificationId) => {
 
         {classroomIssueOpen&&activeClassroom&&<div className="classroom-issue-overlay"><div className="classroom-issue-modal"><button className="close" onClick={()=>setClassroomIssueOpen(false)}>×</button><small>HOWDI CLASSROOM SUPPORT</small><h3>Report a classroom issue</h3><p>This creates a tracked HOWDI incident linked to this class.</p><div className="issue-grid"><button onClick={()=>reportLearnerIssue("TEACHER_NOT_VISIBLE","Teacher video/audio is not available")}>Teacher not visible</button><button onClick={()=>reportLearnerIssue("AUDIO_VIDEO_PROBLEM","Audio or video problem")}>Audio / video problem</button><button onClick={()=>reportLearnerIssue("TEACHER_DISCONNECTED","Teacher disconnected")}>Teacher disconnected</button><button onClick={()=>reportLearnerIssue("DIRECT_PAYMENT_REQUEST","Teacher requested direct payment")}>Direct payment request</button><button onClick={()=>reportLearnerIssue("CLASS_QUALITY_ISSUE","Class quality issue")}>Class quality issue</button><button onClick={()=>reportLearnerIssue("OTHER_CLASSROOM_ISSUE","Other classroom issue")}>Other</button></div></div></div>}
 
-        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={openLogin} />
+        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={(dest)=>openLoginFromZen(dest?.area,dest)} />
         {zenMove && <ZenHost key={zenKey("move")} {...zenHostProps("move")} />}
         {zenSpark && <ZenHost key={zenKey("spark")} {...zenHostProps("spark")} />}
         {zenRoles && <ZenHost key={zenKey("roles")} {...zenHostProps("roles")} />}

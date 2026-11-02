@@ -29,6 +29,7 @@ export const STARTER_ARCHETYPES = [
 export const FIFTEEN_FREE_TEMPLATES = [
   {
     id: 'tmpl-pottery',
+    canonicalId: 'ST-FREE-003',
     title: 'Artisan Pottery Pro',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -54,6 +55,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-wellness',
+    canonicalId: 'ST-FREE-015',
     title: 'Holistic Wellness Clinic',
     creator: '@arjun_ux',
     type: 'Community Free (SCTA)',
@@ -79,6 +81,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-harvest',
+    canonicalId: 'ST-FREE-008',
     title: 'Organic Harvest Direct',
     creator: '@priyacrafts',
     type: 'Community Free (SCTA)',
@@ -103,6 +106,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-boutique',
+    canonicalId: 'ST-FREE-002',
     title: 'Minimal Boutique Retail',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -127,6 +131,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-services',
+    canonicalId: 'ST-FREE-004',
     title: 'Urban Home Services & Fix',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -151,6 +156,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-kisan',
+    canonicalId: 'ST-FREE-012',
     title: 'Kisan Direct Agri Hub',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -175,6 +181,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-tech',
+    canonicalId: 'ST-FREE-007',
     title: 'NextGen Tech & SaaS Showcase',
     creator: '@dev_sanjay',
     type: 'Community Free (SCTA)',
@@ -199,6 +206,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-creator',
+    canonicalId: 'ST-FREE-001',
     title: 'Creator Portfolio & Print Shop',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -223,6 +231,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-academy',
+    canonicalId: 'ST-FREE-005',
     title: 'Kala & Gurukul Academy',
     creator: '@ananya_ed',
     type: 'Community Free (SCTA)',
@@ -247,6 +256,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-fitness',
+    canonicalId: 'ST-FREE-010',
     title: 'Apex Athletics & Yoga Studio',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -271,6 +281,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-salon',
+    canonicalId: 'ST-FREE-013',
     title: 'Glow Beauty & Organic Salon',
     creator: '@meera_style',
     type: 'Community Free (SCTA)',
@@ -295,6 +306,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-mobility',
+    canonicalId: 'ST-FREE-014',
     title: 'City Bike & EV Mobility Hub',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -319,6 +331,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-advisory',
+    canonicalId: 'ST-FREE-006',
     title: 'Legal & Chartered Advisory',
     creator: '@sharma_tax',
     type: 'Community Free (SCTA)',
@@ -343,6 +356,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-community',
+    canonicalId: 'ST-FREE-011',
     title: 'Community NGO & Rural Uplift',
     creator: '@howdistudio',
     type: 'Official Free',
@@ -367,6 +381,7 @@ export const FIFTEEN_FREE_TEMPLATES = [
   },
   {
     id: 'tmpl-bakery',
+    canonicalId: 'ST-FREE-009',
     title: 'Artisan Sourdough & Cafe',
     creator: '@chef_vikram',
     type: 'Community Free (SCTA)',

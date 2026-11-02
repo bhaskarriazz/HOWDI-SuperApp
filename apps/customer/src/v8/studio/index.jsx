@@ -20,7 +20,14 @@ import StudioDesignerReviews from './StudioDesignerReviews.jsx';
 import StudioAgencyConsole from './StudioAgencyConsole.jsx';
 import StudioStorefrontPreview from './StudioStorefrontPreview.jsx';
 import StudioDelistingSimulator from './StudioDelistingSimulator.jsx';
+import ThemeStorefrontRenderer from './ThemeStorefrontRenderer.jsx';
 import { FIFTEEN_FREE_TEMPLATES } from './studio-template-catalog-data.js';
+import {
+  CANONICAL_THEME_MAP,
+  PRESENTATION_THEME_MAP,
+  resolveCanonicalId,
+  resolvePresentationId
+} from './theme-mapping.js';
 
 export {
   StudioTemplateCatalog,
@@ -34,7 +41,12 @@ export {
   StudioDesignerReviews,
   StudioAgencyConsole,
   StudioStorefrontPreview,
-  StudioDelistingSimulator
+  StudioDelistingSimulator,
+  ThemeStorefrontRenderer,
+  CANONICAL_THEME_MAP,
+  PRESENTATION_THEME_MAP,
+  resolveCanonicalId,
+  resolvePresentationId
 };
 
 export const STUDIO_SCREENS = [

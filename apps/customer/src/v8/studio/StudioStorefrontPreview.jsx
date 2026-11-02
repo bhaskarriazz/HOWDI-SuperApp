@@ -1,11 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ZBtn, ZPill } from './studio-shared.jsx';
+import ThemeStorefrontRenderer from './ThemeStorefrontRenderer.jsx';
+import { FIFTEEN_FREE_TEMPLATES } from './studio-template-catalog-data.js';
 
 /**
  * PS-VIS-11: Published Storefront Consumer Preview
  * Route: /studio/preview/@handle
  * Consumer view of a published storefront under a public vanity URL.
  * Demonstrates unified goods + bookable services with Pay After Service notice,
+ * 15 renderable starter themes with canonical IDs (ST-FREE-001..015),
  * and an interactive slide-out cart drawer with focus management and containment.
  * 
  * INVARIANT: MONEY_DISABLED is strictly enforced.
@@ -19,6 +22,7 @@ export default function StudioStorefrontPreview({
   bagCount = 1,
   onUpdateBagCount
 }) {
+  const [activeTmpl, setActiveTmpl] = useState(() => selectedTemplate || FIFTEEN_FREE_TEMPLATES[0]);
   const [localBag, setLocalBag] = useState(bagCount);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
@@ -26,6 +30,12 @@ export default function StudioStorefrontPreview({
   const closeBtnRef = useRef(null);
   const lastFocusedRef = useRef(null);
   const mainContentRef = useRef(null);
+
+  useEffect(() => {
+    if (selectedTemplate) {
+      setActiveTmpl(selectedTemplate);
+    }
+  }, [selectedTemplate]);
 
   // Background accessibility isolation & focus management (E3-F3 & P1-02)
   useEffect(() => {
@@ -95,14 +105,14 @@ export default function StudioStorefrontPreview({
     }
   };
 
-  const handleAddToBag = () => {
+  const handleAddToBag = (item) => {
     const nextBag = localBag + 1;
     setLocalBag(nextBag);
     onUpdateBagCount && onUpdateBagCount(nextBag);
     setIsCartOpen(true);
     onShowToast && onShowToast({
       title: 'Item Added to Bag',
-      desc: `Matcha Tea Set added. Bag count: ${nextBag} (Client state simulation only).`
+      desc: `${item?.name || 'Item'} added. Bag count: ${nextBag} (Client state simulation only).`
     });
   };
 
@@ -112,10 +122,10 @@ export default function StudioStorefrontPreview({
     onUpdateBagCount && onUpdateBagCount(nextBag);
   };
 
-  const handleBookSlot = () => {
+  const handleBookSlot = (item) => {
     onShowToast && onShowToast({
       title: 'Service Booking Sheet',
-      desc: 'PS2-VIS-01 Service booking sheet simulated. Pay After Service proposal active (V2.2-DEC-02). Zero online money flow.'
+      desc: `${item?.name || 'Service'} booking simulated. Pay After Service proposal active (V2.2-DEC-02). Zero online money flow.`
     });
   };
 
@@ -126,117 +136,53 @@ export default function StudioStorefrontPreview({
     <div className="space-y-4 relative">
       {/* Background Storefront Content — Isolated when Cart Drawer is Open (E3-F3) */}
       <div ref={mainContentRef} className="space-y-4">
-        {/* Vanity URL Bar */}
-      <div className="panel-inset px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-        <div className="flex items-center gap-2 text-[var(--ink-2)] min-w-0">
-          <span>🔒</span>
-          <span className="truncate">https://howdi.in/shop/@artisancrafts</span>
-        </div>
-        <ZPill kind="danger" className="text-[10px] shrink-0">V2.2-DEC-01 Pending Approval</ZPill>
-      </div>
-
-      {/* Customer Store View */}
-      <div className="card-panel overflow-hidden border border-[var(--line)] shadow-sm">
-        {/* Store Header */}
-        <header className="p-4 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-700 flex items-center justify-center text-white font-black text-sm shrink-0">
-              AC
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-base font-extrabold text-[var(--ink)] leading-snug">Artisan Crafts Studio</h2>
-              <p className="text-[10px] text-[var(--ink-3)] truncate">
-                Handmade stoneware & studio workshops • Bengaluru
-              </p>
-            </div>
+        {/* Vanity URL Bar & 15-Theme Switcher */}
+        <div className="panel-inset px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs overflow-hidden">
+          <div className="flex items-center gap-2 text-[var(--ink-2)] min-w-0 font-mono">
+            <span>🔒</span>
+            <span className="truncate">https://howdi.in/shop/{activeTmpl.creator || '@howdistudio'}</span>
           </div>
-          <div className="flex items-center justify-between sm:justify-end gap-3 text-xs font-semibold text-[var(--ink-2)] flex-wrap">
-            <div className="flex items-center gap-3">
-              <span className="cursor-pointer text-[var(--cobalt)]">Shop</span>
-              <span className="cursor-pointer">Workshops</span>
-              <span className="cursor-pointer">Story</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsCartOpen(true)}
-              aria-label={`Open Shopping Bag (${localBag} items)`}
-              aria-haspopup="dialog"
-              aria-expanded={isCartOpen}
-              className="panel-inset px-3 py-1 rounded-full cursor-pointer hover:border-[var(--cobalt)] flex items-center gap-1.5 transition text-xs font-bold text-[var(--ink)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none shrink-0"
+
+          {/* Quick 15 Starter Theme Selector */}
+          <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+            <label htmlFor="theme-select-preview" className="text-[11px] font-bold text-[var(--ink-2)] shrink-0">
+              Theme:
+            </label>
+            <select
+              id="theme-select-preview"
+              value={activeTmpl.id}
+              onChange={(e) => {
+                const found = FIFTEEN_FREE_TEMPLATES.find((t) => t.id === e.target.value);
+                if (found) {
+                  setActiveTmpl(found);
+                  if (onShowToast) {
+                    onShowToast({
+                      title: 'Theme Switched',
+                      desc: `Now rendering ${found.title} (${found.canonicalId})`,
+                    });
+                  }
+                }
+              }}
+              className="px-2 py-1 text-xs font-semibold rounded-lg border border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] cursor-pointer focus:outline-none focus:ring-1 focus:ring-[var(--cobalt)] min-w-0 w-full sm:w-auto max-w-[190px] sm:max-w-xs truncate"
             >
-              <span>🛍️</span>
-              <span>Bag ({localBag})</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Hero Section */}
-        <div className="h-56 bg-gradient-to-r from-amber-50 to-stone-100 dark:from-stone-900 dark:to-amber-950 p-6 flex flex-col justify-center">
-          <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-800 dark:text-amber-300">
-            Winter Collection 2026
-          </span>
-          <h3 className="text-2xl font-black text-[var(--ink)] mt-1">Earthy Ceramics for Mindful Living</h3>
-          <p className="text-xs text-[var(--ink-2)] mt-1 max-w-md">
-            Every bowl and vase is wheel-thrown by local artisans using 100% natural red clay.
-          </p>
-          <ZBtn
-            kind="pri"
-            onClick={() =>
-              onShowToast && onShowToast({
-                title: 'Catalog Navigation',
-                desc: 'Browsing winter collection items in simulated consumer view.'
-              })
-            }
-            className="self-start mt-3 text-xs min-h-[36px]"
-          >
-            Explore Catalog
-          </ZBtn>
-        </div>
-
-        {/* Unified Physical & Service Offerings */}
-        <div className="p-6 space-y-4">
-          <h4 className="text-sm font-bold text-[var(--ink)]">Popular Offerings</h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-            {/* Physical Item */}
-            <div className="panel-inset p-3 rounded-xl space-y-2">
-              <div className="h-28 bg-stone-300 dark:bg-stone-700 rounded-lg"></div>
-              <div className="flex justify-between items-baseline">
-                <span className="font-bold text-[var(--ink)]">Matcha Tea Set</span>
-                <span className="font-extrabold text-[var(--ink)]">
-                  ₹1,850 <span className="text-[10px] text-[var(--ink-3)] font-normal">(Synthetic)</span>
-                </span>
-              </div>
-              <ZBtn
-                kind="sec"
-                onClick={handleAddToBag}
-                className="w-full text-xs min-h-[36px]"
-              >
-                Add to Bag (Simulation)
-              </ZBtn>
-            </div>
-
-            {/* Bookable Service Slot */}
-            <div className="panel-inset p-3 rounded-xl space-y-2 border border-[var(--cobalt)]">
-              <div className="h-28 bg-blue-100 dark:bg-blue-950 rounded-lg flex items-center justify-center text-2xl">
-                🏺
-              </div>
-              <div className="flex justify-between items-baseline">
-                <span className="font-bold text-[var(--ink)]">Weekend Pottery Workshop</span>
-                <span className="font-extrabold text-[var(--cobalt-ink)]">
-                  ₹1,200 / slot <span className="text-[10px] text-[var(--ink-3)] font-normal">(Synthetic)</span>
-                </span>
-              </div>
-              <ZBtn
-                kind="pri"
-                onClick={handleBookSlot}
-                className="w-full text-xs min-h-[36px]"
-              >
-                Book Time Slot (Simulation)
-              </ZBtn>
-            </div>
+              {FIFTEEN_FREE_TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.canonicalId}: {t.title}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
-      </div>
+
+        {/* Real Rendered Theme Storefront */}
+        <ThemeStorefrontRenderer
+          template={activeTmpl}
+          onAddToBag={handleAddToBag}
+          onBookSlot={handleBookSlot}
+          onShowToast={onShowToast}
+          bagCount={localBag}
+          setIsCartOpen={setIsCartOpen}
+        />
       </div>
 
       {/* Slide-Out Cart Drawer (ZenKit Pattern) */}
@@ -269,7 +215,7 @@ export default function StudioStorefrontPreview({
                 type="button"
                 onClick={() => setIsCartOpen(false)}
                 aria-label="Close Shopping Bag"
-                className="w-8 h-8 rounded-full panel-inset flex items-center justify-center text-sm font-bold text-[var(--ink-2)] hover:border-[var(--cobalt)] transition focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
+                className="w-8 h-8 rounded-full panel-inset flex items-center justify-center text-sm font-bold text-[var(--ink-2)] hover:border-[var(--cobalt)] transition focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none cursor-pointer"
               >
                 ✕
               </button>
@@ -280,11 +226,15 @@ export default function StudioStorefrontPreview({
               <div className="panel-inset p-4 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-extrabold text-[var(--ink)]">Matcha Tea Set</h4>
-                    <p className="text-[10px] text-[var(--ink-3)]">Earthy Red Stoneware • Hand-glazed</p>
+                    <h4 className="text-xs font-extrabold text-[var(--ink)]">
+                      {activeTmpl.title} Specimen
+                    </h4>
+                    <p className="text-[10px] text-[var(--ink-3)]">
+                      Archetype: {activeTmpl.archetype} • Verified Safe
+                    </p>
                   </div>
                   <span className="font-bold text-xs text-[var(--ink)]">
-                    ₹{itemUnitPrice.toLocaleString()}
+                    ₹{itemUnitPrice.toLocaleString('en-IN')}
                   </span>
                 </div>
 
@@ -296,7 +246,7 @@ export default function StudioStorefrontPreview({
                       onClick={() => handleUpdateQty(-1)}
                       disabled={localBag <= 1}
                       aria-label="Decrease quantity"
-                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed hover:border-[var(--cobalt)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
+                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold disabled:opacity-30 disabled:cursor-not-allowed hover:border-[var(--cobalt)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none cursor-pointer"
                     >
                       −
                     </button>
@@ -305,14 +255,14 @@ export default function StudioStorefrontPreview({
                       type="button"
                       onClick={() => handleUpdateQty(1)}
                       aria-label="Increase quantity"
-                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold hover:border-[var(--cobalt)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none"
+                      className="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold hover:border-[var(--cobalt)] focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none cursor-pointer"
                     >
                       +
                     </button>
                   </div>
                   <div className="text-right">
                     <span className="font-extrabold text-sm text-[var(--cobalt-ink)]">
-                      ₹{subtotal.toLocaleString()}
+                      ₹{subtotal.toLocaleString('en-IN')}
                     </span>
                     <span className="block text-[9px] text-[var(--ink-3)] font-normal">
                       (Synthetic Total)
@@ -326,7 +276,7 @@ export default function StudioStorefrontPreview({
             <div className="panel-inset p-4 rounded-xl space-y-2 text-xs">
               <div className="flex justify-between text-[var(--ink-2)]">
                 <span>Items Subtotal ({localBag} items)</span>
-                <span className="font-bold text-[var(--ink)]">₹{subtotal.toLocaleString()}</span>
+                <span className="font-bold text-[var(--ink)]">₹{subtotal.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between text-[var(--ink-2)]">
                 <span>Estimated Delivery</span>
@@ -334,7 +284,7 @@ export default function StudioStorefrontPreview({
               </div>
               <div className="border-t border-[var(--line)] pt-2 flex justify-between font-extrabold text-sm text-[var(--ink)]">
                 <span>Estimated Total</span>
-                <span className="text-[var(--cobalt-ink)]">₹{subtotal.toLocaleString()}</span>
+                <span className="text-[var(--cobalt-ink)]">₹{subtotal.toLocaleString('en-IN')}</span>
               </div>
             </div>
 

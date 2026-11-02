@@ -130,6 +130,22 @@ async function waitUp() {
   const [r1, r2] = await Promise.all([1, 2].map(() => api('POST', '/api/auth/signup/complete', { body: { signup_token: sF.json.signup_token, name: 'Asha Test', password: STRONG } })));
   record('concurrent completes: exactly one 201', [r1.status, r2.status].filter((s) => s === 201).length === 1, `${r1.status}/${r2.status}`);
 
+  // ---- 5b. Overlapping starts for one phone leave only the latest pending token usable
+  const pJ = rnd();
+  const [j1, j2] = await Promise.all([1, 2].map(() => api('POST', '/api/auth/signup/start', { body: { phone: pJ } })));
+  const jTokens = [j1.json?.signup_token, j2.json?.signup_token];
+  record('concurrent starts return distinct signup tokens', j1.status === 200 && j2.status === 200 && jTokens[0] && jTokens[1] && jTokens[0] !== jTokens[1]);
+  const jStates = await Promise.all(jTokens.map((token) => api('GET', '/api/auth/signup/status', { headers: { 'x-signup-token': token } })));
+  const activeIndex = jStates.findIndex((r) => r.json?.stage === 'code_pending');
+  const expiredIndex = jStates.findIndex((r) => r.json?.stage === 'expired');
+  const pendingStarts = await pool.query(`SELECT count(*)::int AS n FROM auth_signup_pending WHERE phone = $1 AND completed_at IS NULL AND expires_at > NOW()`, [pJ]);
+  record('overlapping starts expire the older token and keep exactly one active token', activeIndex >= 0 && expiredIndex >= 0 && activeIndex !== expiredIndex && pendingStarts.rows[0]?.n === 1,
+    `stages ${jStates.map((r) => r.json?.stage).join('/')}, active rows ${pendingStarts.rows[0]?.n}`);
+  const staleVerify = await api('POST', '/api/auth/signup/verify', { body: { signup_token: jTokens[expiredIndex], code: lastCode(pJ) } });
+  const currentVerify = await api('POST', '/api/auth/signup/verify', { body: { signup_token: jTokens[activeIndex], code: lastCode(pJ) } });
+  record('expired overlapping token cannot consume the phone OTP', staleVerify.status === 410);
+  record('latest overlapping token can verify with the current phone-bound OTP', currentVerify.status === 200 && currentVerify.json?.stage === 'verified');
+
   // ---- 6. Interrupted signup: pending remains expired after its window
   const pG = rnd(); const sG = await api('POST', '/api/auth/signup/start', { body: { phone: pG } });
   await pool.query(`UPDATE auth_signup_pending SET expires_at = NOW() - INTERVAL '1 minute' WHERE phone=$1`, [pG]);

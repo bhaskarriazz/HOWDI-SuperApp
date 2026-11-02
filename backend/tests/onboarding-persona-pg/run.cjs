@@ -84,6 +84,22 @@ const capsOf = async (token) => (await call('GET', '/api/onboarding/state', null
   const org = await call('PUT', '/api/onboarding/persona', { persona: 'ORGANISATION' }, token2);
   ok('T12 Organisation persona is a draft only (no membership, no role)', org.status === 200 && org.data.state.personas.find((p) => p.persona === 'ORGANISATION')?.status === 'DRAFT');
 
+  const phoneB = rnd();
+  const accountB = await passwordlessSignup(phoneB, 'Isolation Test B');
+  const tokenB = accountB.data?.token;
+  const userB = (await pool.query(`SELECT id FROM users WHERE phone = $1`, [phoneB])).rows[0];
+  const bBefore = await call('GET', '/api/onboarding/state', null, tokenB);
+  const forgedAdd = await call('POST', '/api/me/identity/personas', { persona: 'TEACHER', userId: userB.id }, token2);
+  const forgedPrimary = await call('PUT', '/api/onboarding/persona', { persona: 'STUDENT', primary: true, userId: userB.id, role: 'ADMIN', capabilities: ['ADMIN'] }, token2);
+  const aAfter = await call('GET', '/api/onboarding/state', null, token2);
+  const bAfter = await call('GET', '/api/onboarding/state', null, tokenB);
+  ok('T12e forged account selectors cannot write identity/personas to account B', forgedAdd.status === 200 && forgedPrimary.status === 200 &&
+    aAfter.data.state.personas.some((p) => p.persona === 'TEACHER') && aAfter.data.state.primary_persona === 'STUDENT' &&
+    !bAfter.data.state.personas.some((p) => p.persona === 'TEACHER' || p.persona === 'STUDENT') && bAfter.data.state.primary_persona === bBefore.data.state.primary_persona);
+  ok('T12f account A persona selection cannot grant privileged capabilities to either account',
+    aAfter.data.state.capabilities.includes('LEARNER') && !aAfter.data.state.capabilities.some((c) => ['ADMIN', 'TEACHER', 'VENDOR'].includes(c)) &&
+    JSON.stringify(bAfter.data.state.capabilities) === JSON.stringify(bBefore.data.state.capabilities));
+
   // Competing first-persona changes must serialize on the account row. The final
   // primary persona and persona-managed capability must describe the same winner.
   let raceViolations = 0;

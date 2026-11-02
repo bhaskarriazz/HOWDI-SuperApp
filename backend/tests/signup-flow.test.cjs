@@ -26,6 +26,52 @@ function fixture({ failAt } = {}) {
   return { calls, deliveries, released: () => released, deps };
 }
 
+function overlappingAttemptsFixture() {
+  const rows = [];
+  const calls = [];
+  const deliveries = [];
+  const verifyCalls = [];
+  let nextId = 1;
+  let otpConsumed = false;
+  let issueCount = 0;
+  const pool = {
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          const text = String(sql).trim(); calls.push({ sql: text, params });
+          if (text.startsWith('UPDATE auth_signup_pending SET expires_at')) {
+            for (const row of rows) if (row.phone === params[0] && !row.completed_at && new Date(row.expires_at).getTime() > Date.now()) row.expires_at = new Date(0);
+          }
+          if (text.startsWith('INSERT INTO auth_signup_pending')) rows.push({ id: nextId++, token_hash: params[0], phone: params[1], expires_at: new Date(Date.now() + 30 * 60_000), verified_at: null, completed_at: null });
+          return { rows: [], rowCount: 1 };
+        },
+        release() {},
+      };
+    },
+    async query(sql, params = []) {
+      calls.push({ sql: String(sql).trim(), params });
+      if (/SELECT \* FROM auth_signup_pending WHERE token_hash/.test(sql)) return { rows: rows.filter((r) => r.token_hash === params[0]).map((r) => ({ ...r })) };
+      if (/UPDATE auth_signup_pending SET verified_at/.test(sql)) {
+        const row = rows.find((r) => r.id === params[0] && !r.verified_at && !r.completed_at && new Date(r.expires_at).getTime() > Date.now());
+        if (row) row.verified_at = new Date();
+        return { rows: row ? [{ id: row.id }] : [], rowCount: row ? 1 : 0 };
+      }
+      throw new Error(`Unexpected pool query: ${sql}`);
+    },
+  };
+  const deps = {
+    pool,
+    sr04: {
+      async issueOtp(_pool, phone, purpose) { issueCount += 1; return issueCount === 1 && purpose === 'signup' ? '1234' : null; },
+      async verifyOtp(_pool, phone, code, opts) { verifyCalls.push({ phone, code, purpose: opts.purpose }); if (code === '1234' && !otpConsumed) { otpConsumed = true; return { ok: true }; } return { ok: false, reason: 'wrong' }; },
+    },
+    otpDelivery: { async deliver(item) { deliveries.push(item); } },
+    env: {}, getBody: async (req) => req.body,
+    sendJSON(_res, status, body) { _res.response = { status, body }; },
+  };
+  return { rows, calls, deliveries, verifyCalls, deps };
+}
+
 test('signup start atomically expires prior attempts and inserts only a token hash under a phone lock', async () => {
   const f = fixture();
   const res = {};
@@ -65,4 +111,36 @@ test('signup start rejects invalid phone before opening a transaction', async ()
   assert.equal(res.response.status, 400);
   assert.deepEqual(f.calls, []);
   assert.deepEqual(f.deliveries, []);
+});
+
+test('a newer overlapping signup token invalidates the older token without discarding the phone OTP', async () => {
+  const f = overlappingAttemptsFixture();
+  const first = {};
+  const second = {};
+  await handle({ method: 'POST', body: { phone: '9876543234' }, headers: {} }, first, '/api/auth/signup/start', f.deps);
+  await handle({ method: 'POST', body: { phone: '9876543234' }, headers: {} }, second, '/api/auth/signup/start', f.deps);
+  const tokenA = first.response.body.signup_token;
+  const tokenB = second.response.body.signup_token;
+  assert.notEqual(tokenA, tokenB);
+
+  const oldStatus = {};
+  const newStatus = {};
+  await handle({ method: 'GET', headers: { 'x-signup-token': tokenA } }, oldStatus, '/api/auth/signup/status', f.deps);
+  await handle({ method: 'GET', headers: { 'x-signup-token': tokenB } }, newStatus, '/api/auth/signup/status', f.deps);
+  assert.equal(oldStatus.response.body.stage, 'expired');
+  assert.equal(newStatus.response.body.stage, 'code_pending');
+
+  const oldVerify = {};
+  const oldResend = {};
+  await handle({ method: 'POST', body: { signup_token: tokenA, code: '1234' }, headers: {} }, oldVerify, '/api/auth/signup/verify', f.deps);
+  await handle({ method: 'POST', body: { signup_token: tokenA }, headers: {} }, oldResend, '/api/auth/signup/resend', f.deps);
+  assert.equal(oldVerify.response.status, 410);
+  assert.equal(oldResend.response.status, 410);
+  assert.equal(f.verifyCalls.length, 0, 'the expired attempt is rejected before OTP verification');
+
+  const newVerify = {};
+  await handle({ method: 'POST', body: { signup_token: tokenB, code: '1234' }, headers: {} }, newVerify, '/api/auth/signup/verify', f.deps);
+  assert.equal(newVerify.response.status, 200, 'the phone-bound OTP remains usable for the current pending attempt');
+  assert.equal(f.deliveries.length, 1, 'cooldown did not send a duplicate OTP');
+  assert.equal(f.rows.filter((r) => new Date(r.expires_at).getTime() > Date.now() && !r.completed_at).length, 1);
 });

@@ -37,11 +37,20 @@ export function useDo(space, ctx, reload) {
 
 function Branches({ space, ctx }) {
   const [st, retry] = useGet("/api/v8/org/branches", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
-  return <><Read st={st} retry={retry} what="branches">{(d) => d.branches.length
-    ? <ZList>{d.branches.map((b) => <ZRow key={b.code} icon={ZI.store} title={b.name} sub={b.code} right={b.status === "active" ? <button type="button" className="zk-link" onClick={() => run("/api/v8/org/branches/close", { code: b.code }, "Branch closed.")}>Close</button> : <ZPill>Closed</ZPill>} />)}</ZList>
-    : <ZCard><p>No branches yet.</p></ZCard>}</Read>{note}
-    <Make title="Add a branch" ok="Branch added." done={retry} run={(v) => send(ctx, space.code, "/api/v8/org/branches", { code: v.code.trim(), name: v.name.trim() })} fields={[{ k: "code", label: "Short code", ph: "MAIN", max: 16 }, { k: "name", label: "Name", ph: "Main shop" }]} /></>;
+  return <Read st={st} retry={retry} what="branches">{(d) => {
+    // Branch management is shown only when the server says this caller has it: `can_manage === true`. A missing field counts as false, and the
+    // role's name is never used to infer it. The server still refuses every change, so this is presentation, not the control.
+    const manage = d.can_manage === true;
+    return <>
+      {d.branches.length
+        ? <ZList>{d.branches.map((b) => <ZRow key={b.code} icon={ZI.store} title={b.name} sub={b.code} right={b.status !== "active" ? <ZPill>Closed</ZPill> : manage ? <button type="button" className="zk-link" onClick={() => run("/api/v8/org/branches/close", { code: b.code }, "Branch closed.")}>Close</button> : null} />)}</ZList>
+        : <ZCard><p>No branches yet.</p></ZCard>}
+      {note}
+      {manage && <Make title="Add a branch" ok="Branch added." done={retry} run={(v) => send(ctx, space.code, "/api/v8/org/branches", { code: v.code.trim(), name: v.name.trim() })} fields={[{ k: "code", label: "Short code", ph: "MAIN", max: 16 }, { k: "name", label: "Name", ph: "Main shop" }]} />}
+    </>;
+  }}</Read>;
 }
+
 export const frame = (id, title, Body) => function S({ back, go, ctx, params }) { return <Frame id={id} title={title} ctx={ctx} params={params} back={back}>{(space) => <Body space={space} ctx={ctx} go={go} />}</Frame>; };
 
 function Departments({ space, ctx }) {

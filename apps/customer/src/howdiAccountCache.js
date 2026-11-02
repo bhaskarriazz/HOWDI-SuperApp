@@ -71,6 +71,12 @@ export function clearAccountCaches({ keepGuest = false, storage } = {}) {
 // Signed-in identity that owns the current caches; used to detect an account switch.
 const OWNER_KEY = "howdiCacheOwner";
 
+// Account-boundary listeners. A module that keeps account-bound state in memory (not in storage) registers here and drops it when the
+// account is released (sign-out) or a different account claims the device. Returns an unsubscribe function.
+const boundaryListeners = new Set();
+export function onAccountBoundary(fn) { boundaryListeners.add(fn); return () => { boundaryListeners.delete(fn); }; }
+const notifyBoundary = () => { for (const fn of boundaryListeners) { try { fn(); } catch { /* a listener must not block the boundary */ } } };
+
 export function claimAccountCaches(handle, { storage } = {}) {
   let store = storage;
   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
@@ -81,13 +87,14 @@ export function claimAccountCaches(handle, { storage } = {}) {
     // A different account (or an unknown previous owner) → drop every account cache,
     // keeping only the guest cart so a guest who signs in keeps their basket.
     // No signed-in account → nothing account-scoped may stay (covers caches written before ownership existed).
-    if (prev !== next || !next) clearAccountCaches({ keepGuest: !prev, storage: store });
+    if (prev !== next || !next) { clearAccountCaches({ keepGuest: !prev, storage: store }); notifyBoundary(); }
     if (next) store.setItem(OWNER_KEY, next); else store.removeItem(OWNER_KEY);
     return prev !== next;
   } catch { return false; }
 }
 
 export function releaseAccountCaches({ storage } = {}) {
+  notifyBoundary();
   let store = storage;
   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
   const removed = clearAccountCaches({ keepGuest: false, storage: store });

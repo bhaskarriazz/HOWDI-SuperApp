@@ -10,10 +10,11 @@
 //   POS009 Returns  POS010 Void with approval  POS011 Held bills  POS013 Close shift & cash count  POS014 Daily summary
 // Not built, so they stay "not available": STR009 barcode labels, POS002 cashier PIN, POS012 offline queue. No payment is collected and no refund is issued:
 // tender is a label and returns only restore stock. The server decides who may do what and its refusal is shown in words.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
+import { onAccountBoundary } from "../../../../howdiAccountCache.js";
 
 export const LIVE = new Set(["STR002", "STR003", "STR004", "STR005", "STR006", "STR007", "STR008", "STR010", "POS001", "POS003", "POS004", "POS005", "POS006", "POS007", "POS008", "POS009", "POS010", "POS011", "POS013", "POS014"]);
 const O = "/api/v8/org", ST = O + "/store", PS = O + "/pos";
@@ -62,10 +63,25 @@ function Ledger({ space, ctx }) {
 }
 
 // ---------------------------------------------------------------- POS
-let current = null; // number of the bill being rung up on this device (the server still checks it is yours)
-let currentScope = null; // account + organisation that the bill number belongs to
-// A bill number is only ever used by the account and organisation that opened it. A different account or organisation clears it first.
-const bindBill = (ctx, space) => { const k = `${ctx && ctx.user ? String(ctx.user.id) : "guest"}|${space ? space.code : ""}`; if (k !== currentScope) { current = null; currentScope = k; } };
+// The bill pointer: the number of the bill being rung up on this device. It belongs to one account and one organisation (`scope`).
+// Every read goes through billFor(), which drops the number when the scope differs. Every write comes from a POS screen that is still
+// mounted for that same scope, so a late response from an earlier account or organisation cannot set it.
+let pointer = { scope: null, no: null };
+const scopeOf = (ctx, space) => `${ctx && ctx.user && ctx.user.id != null ? String(ctx.user.id) : "guest"}|${space ? space.code : ""}`;
+const clearPointer = () => { pointer = { scope: null, no: null }; };
+const billFor = (ctx, space) => { const s = scopeOf(ctx, space); if (s !== pointer.scope) pointer = { scope: s, no: null }; return pointer.no; };
+const rememberBill = (scope, no) => { if (scope !== pointer.scope) pointer = { scope, no: null }; pointer.no = no; };
+// Sign-out and a sign-in as a different account are reported by the account cache, so the pointer is dropped at that moment,
+// without waiting for a POS screen to render again.
+onAccountBoundary(clearPointer);
+// `alive` is false once this screen has unmounted, so its in-flight responses are discarded instead of applied.
+function usePosScreen() {
+  const alive = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  return alive;
+}
+// Every organisation screen is remounted when the account or organisation changes, so no local state (bill, message, form text) crosses over.
+const scoped = (Body) => function Scoped(p) { return <Body key={scopeOf(p.ctx, p.space)} {...p} />; };
 function Counters({ space, ctx, go }) {
   const [st, retry] = useGet(PS + "/counters", space.code, { ctx }); const [mine] = useGet(PS + "/my-counters", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
   return <><ZSection title="Counters"><Read st={st} retry={retry} what="counters">{(d) => d.counters.length ? <ZList>{d.counters.map((c) => <ZRow key={c.code} icon={ZI.store} title={`${c.name} (${c.code})`} sub={`${c.branch} · ${c.cashiers} cashier${c.cashiers === 1 ? "" : "s"}${c.shift_open ? " · shift open" : ""}`} right={c.status !== "active" ? <ZPill>Closed</ZPill> : null} />)}</ZList> : <None t="No counters yet." />}</Read></ZSection>
@@ -87,16 +103,20 @@ function BillView({ bill }) {
     <div className="zk-rt"><b>Total {rupees(bill.total_paise)}</b>{bill.receipt_no && <small>Receipt {bill.receipt_no} · paid by {bill.tender}</small>}</div></ZCard>;
 }
 function Sale({ space, ctx, go }) {
-  bindBill(ctx, space);
+  const alive = usePosScreen(); const scope = scopeOf(ctx, space); const cur = billFor(ctx, space);
   const [bill, setBill] = useState(null); const [msg, setMsg] = useState(null); const [code, setCode] = useState(""); const [qty, setQty] = useState("1"); const [disc, setDisc] = useState(""); const [why, setWhy] = useState("");
-  const [pick, setPick] = useState(null);
+  const [pick, setPick] = useState(null); const seq = useRef(0);
   // The cashier's own open drafts, so a draft survives an account switch (the device pointer is cleared, the server keeps the draft).
   const [drafts, retryDrafts] = useGet(PS + "/bills?status=draft", space.code, { ctx });
-  const call = async (path, body) => { setMsg(null); try { const r = await send(ctx, space.code, PS + path, body); setBill(r.bill); current = r.bill.number; setPick(null); return r.bill; } catch (e) {
-    if (path === "/bill/line" && /choose a batch/i.test(say(e))) { try { const b = await ctx.api(`${PS}/batches?number=${encodeURIComponent(body.number)}&sku=${encodeURIComponent(body.sku)}`, { headers: { "X-HOWDI-Space": space.code } }); setPick({ body, rows: b.batches || [] }); setMsg("This item is batch-tracked. Choose the batch being sold."); } catch (e2) { setMsg(say(e2)); } return null; }
-    setMsg(say(e)); return null; } };
+  // A response for a screen that has gone is dropped. Of the live responses, only the latest request may change what is on screen.
+  const apply = (r, my) => { if (!alive.current) return; const b = r.bill; if (b.status === "draft") rememberBill(scope, b.number); else if (billFor(ctx, space) === b.number) rememberBill(scope, null); if (my === seq.current) { setBill(b); setPick(null); } };
+  const reportErr = (my, e) => { if (alive.current && my === seq.current) setMsg(say(e)); };
+  const call = async (path, body) => { const my = ++seq.current; setMsg(null); try { const r = await send(ctx, space.code, PS + path, body); apply(r, my); return r.bill; } catch (e) {
+    if (path === "/bill/line" && /choose a batch/i.test(say(e))) { try { const b = await ctx.api(`${PS}/batches?number=${encodeURIComponent(body.number)}&sku=${encodeURIComponent(body.sku)}`, { headers: { "X-HOWDI-Space": space.code } }); if (alive.current && my === seq.current) { setPick({ body, rows: b.batches || [] }); setMsg("This item is batch-tracked. Choose the batch being sold."); } } catch (e2) { reportErr(my, e2); } return null; }
+    reportErr(my, e); return null; } };
+  const open = async (n) => { const my = ++seq.current; setMsg(null); try { const r = await ctx.api(`${PS}/bill?number=${encodeURIComponent(n)}`, { headers: { "X-HOWDI-Space": space.code } }); if (!alive.current) return; if (r.bill.status === "draft") rememberBill(scope, r.bill.number); if (my === seq.current) setBill(r.bill); } catch (e) { reportErr(my, e); } };
   const begin = () => call("/bill/new", {});
-  return <>{!bill ? <><ZBtn onClick={begin}>New bill</ZBtn>{current && <ZBtn onClick={async () => { try { const r = await ctx.api(`${PS}/bill?number=${current}`, { headers: { "X-HOWDI-Space": space.code } }); setBill(r.bill); } catch (e) { setMsg(say(e)); } }}>Continue {current}</ZBtn>}<Read st={drafts} retry={retryDrafts} what="your open bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.number} · ${human(x.status)}`} sub={`${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={async () => { try { const r = await ctx.api(`${PS}/bill?number=${x.number}`, { headers: { "X-HOWDI-Space": space.code } }); current = x.number; setBill(r.bill); } catch (e) { setMsg(say(e)); } }}>Continue</button>} />)}</ZList> : null}</Read></> : <>
+  return <>{!bill ? <><ZBtn onClick={begin}>New bill</ZBtn>{cur && <ZBtn onClick={() => open(cur)}>Continue {cur}</ZBtn>}<Read st={drafts} retry={retryDrafts} what="your open bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.number} · ${human(x.status)}`} sub={`${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={() => open(x.number)}>Continue</button>} />)}</ZList> : null}</Read></> : <>
     <BillView bill={bill} />
     {bill.status === "draft" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/line", { number: bill.number, sku: code.trim(), qty: Number(qty) || 1 }).then((b) => b && setCode("")); }}>
       <ZField label="Scan or type SKU / barcode"><ZInput value={code} maxLength={40} onChange={(e) => setCode(e.target.value)} /></ZField><ZField label="Quantity"><ZInput value={qty} maxLength={6} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} /></ZField>
@@ -112,20 +132,21 @@ function Sale({ space, ctx, go }) {
     {msg && <ZNote kind="err" icon={ZI.alert}><span>{msg}</span></ZNote>}<Pay /></>;
 }
 function Search({ space, ctx }) {
-  bindBill(ctx, space);
-  const [q, setQ] = useState(""); const [res, setRes] = useState(null); const [msg, setMsg] = useState(null);
-  const find = async (e) => { e.preventDefault(); setMsg(null); try { setRes((await ctx.api(`${PS}/lookup?q=${encodeURIComponent(q.trim())}`, { headers: { "X-HOWDI-Space": space.code } })).lookup); } catch (er) { setRes(null); setMsg(say(er)); } };
-  const add = async (sku) => { try { if (!current) throw new Error("Start a bill on the New sale screen first."); await send(ctx, space.code, PS + "/bill/line", { number: current, sku, qty: 1 }); setMsg("Added to " + current + "."); } catch (er) { setMsg(say(er)); } };
+  const alive = usePosScreen();
+  const [q, setQ] = useState(""); const [res, setRes] = useState(null); const [msg, setMsg] = useState(null); const seq = useRef(0);
+  const find = async (e) => { e.preventDefault(); const my = ++seq.current; setMsg(null); try { const l = (await ctx.api(`${PS}/lookup?q=${encodeURIComponent(q.trim())}`, { headers: { "X-HOWDI-Space": space.code } })).lookup; if (alive.current && my === seq.current) setRes(l); } catch (er) { if (alive.current && my === seq.current) { setRes(null); setMsg(say(er)); } } };
+  // The bill is the one this device is ringing up for this account and organisation at the moment of the click.
+  const add = async (sku) => { if (!alive.current) return; const my = ++seq.current; try { const n = billFor(ctx, space); if (!n) throw new Error("Start a bill on the New sale screen first."); await send(ctx, space.code, PS + "/bill/line", { number: n, sku, qty: 1 }); if (alive.current && my === seq.current) setMsg("Added to " + n + "."); } catch (er) { if (alive.current && my === seq.current) setMsg(say(er)); } };
   return <><ZCard><form onSubmit={find} style={{ display: "grid", gap: 8 }}><ZField label="Name, SKU or barcode"><ZInput value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} /></ZField><ZBtn type="submit" disabled={!q.trim()}>Search</ZBtn></form></ZCard>
     {res && (res.length ? <ZList>{res.map((x) => <ZRow key={x.sku} icon={ZI.store} title={x.name} sub={`${x.sku} · ${rupees(x.price_paise)} · ${x.on_hand} in stock${x.tracks_batches ? " · batch item" : ""}`} right={x.tracks_batches ? <ZPill>Not sellable yet</ZPill> : <button type="button" className="zk-link" onClick={() => add(x.sku)}>Add</button>} />)}</ZList> : <None t="No items match." />)}
     {msg && <ZNote kind="info"><span>{msg}</span></ZNote>}</>;
 }
 function Tender({ space, ctx }) {
-  bindBill(ctx, space);
-  const [res, setRes] = useState(null); const [msg, setMsg] = useState(null); const [bill, setBill] = useState(null);
-  const [st] = useGet(current ? `${PS}/bill?number=${current}` : null, current ? space.code : null, { ctx });
-  const done = async (t) => { setMsg(null); try { setRes((await send(ctx, space.code, PS + "/bill/finalise", { number: current, tender: t })).bill); current = null; } catch (e) { setMsg(say(e)); } };
-  if (!current && !res) return <None t="No bill is open. Start one on the New sale screen." />;
+  const alive = usePosScreen(); const scope = scopeOf(ctx, space); const cur = billFor(ctx, space);
+  const [res, setRes] = useState(null); const [msg, setMsg] = useState(null); const seq = useRef(0);
+  const [st] = useGet(cur ? `${PS}/bill?number=${cur}` : null, cur ? space.code : null, { ctx });
+  const done = async (t) => { const n = billFor(ctx, space); if (!n) return; const my = ++seq.current; setMsg(null); try { const r = await send(ctx, space.code, PS + "/bill/finalise", { number: n, tender: t }); if (!alive.current) return; if (billFor(ctx, space) === n) rememberBill(scope, null); if (my === seq.current) setRes(r.bill); } catch (e) { if (alive.current && my === seq.current) setMsg(say(e)); } };
+  if (!cur && !res) return <None t="No bill is open. Start one on the New sale screen." />;
   return <>{res ? <><BillView bill={res} /><ZNote kind="info"><span>Receipt recorded.</span></ZNote></> : <><Read st={st} retry={() => {}} what="the bill">{(d) => <><BillView bill={d.bill} /><ZSection title="How did the customer pay?"><div style={{ display: "flex", gap: 8 }}>{["cash", "upi", "card"].map((t) => <ZBtn key={t} onClick={() => done(t)}>{t.toUpperCase()}</ZBtn>)}</div></ZSection></>}</Read></>}
     {msg && <ZNote kind="err" icon={ZI.alert}><span>{msg}</span></ZNote>}<Pay /></>;
 }
@@ -145,9 +166,12 @@ const Returns = ({ space, ctx }) => <><Make title="Record a return" ok="Return r
 const Void = ({ space, ctx }) => <><Make title="Void a finalised bill" ok="Bill voided and stock restored." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/void", { number: v.number.trim(), reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24 }, { k: "reason", label: "Reason", max: 200 }]} />
   <ZNote kind="shield"><span>Needs approval rights, and not on your own bill. Voiding does not refund anyone.</span></ZNote></>;
 function Held({ space, ctx }) {
-  bindBill(ctx, space);
-  const [st, retry] = useGet(PS + "/bills?status=held", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
-  return <><Read st={st} retry={retry} what="held bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={x.number} sub={`${x.counter} · ${when(x.created_at)}`} right={<span><button type="button" className="zk-link" onClick={async () => { await run(PS + "/bill/hold", { number: x.number, resume: true }, "Resumed. Continue it on New sale."); current = x.number; }}>Resume</button> <button type="button" className="zk-link" style={{ marginLeft: 8 }} onClick={() => run(PS + "/bill/abandon", { number: x.number, reason: "Abandoned from held list" }, "Bill cancelled.")}>Cancel</button></span>} />)}</ZList> : <None t="No held bills." />}</Read>{note}</>;
+  const alive = usePosScreen(); const scope = scopeOf(ctx, space);
+  const [st, retry] = useGet(PS + "/bills?status=held", space.code, { ctx }); const [msg, setMsg] = useState(null);
+  // Resume and cancel are only applied while this screen is still the live one for its account and organisation.
+  const act = async (path, body, okText, onOk) => { setMsg(null); try { await send(ctx, space.code, path, body); if (!alive.current) return; setMsg({ ok: true, t: okText }); onOk(); retry(); } catch (e) { if (alive.current) setMsg({ ok: false, t: say(e) }); } };
+  return <><Read st={st} retry={retry} what="held bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={x.number} sub={`${x.counter} · ${when(x.created_at)}`} right={<span><button type="button" className="zk-link" onClick={() => act(PS + "/bill/hold", { number: x.number, resume: true }, "Resumed. Continue it on New sale.", () => rememberBill(scope, x.number))}>Resume</button> <button type="button" className="zk-link" style={{ marginLeft: 8 }} onClick={() => act(PS + "/bill/abandon", { number: x.number, reason: "Abandoned from held list" }, "Bill cancelled.", () => { if (billFor(ctx, space) === x.number) rememberBill(scope, null); })}>Cancel</button></span>} />)}</ZList> : <None t="No held bills." />}</Read>
+    {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</>;
 }
 function CloseShift({ space, ctx }) {
   const [res, setRes] = useState(null);
@@ -162,9 +186,9 @@ function Summary({ space, ctx }) {
 }
 
 export const STORE_WORK = {
-  STR002: frame("STR002", "Stock by location", StockByLocation), STR003: frame("STR003", "Stock inward", Inward), STR004: frame("STR004", "Suppliers", Suppliers), STR005: frame("STR005", "Stock transfer", Transfer),
-  STR006: frame("STR006", "Adjustment / damage", Adjust), STR007: frame("STR007", "Low stock & reorder", Low), STR008: frame("STR008", "Batch & expiry", Batches), STR010: frame("STR010", "Movement ledger", Ledger),
-  POS001: frame("POS001", "Counters & cashiers", Counters), POS003: frame("POS003", "Open shift", OpenShift), POS004: frame("POS004", "New sale", Sale), POS005: frame("POS005", "Item search", Search), POS006: frame("POS006", "Discount approval", Discounts),
-  POS007: frame("POS007", "Payment method", Tender), POS008: frame("POS008", "Receipt", Receipts), POS009: frame("POS009", "Returns", Returns), POS010: frame("POS010", "Void with approval", Void),
-  POS011: frame("POS011", "Held bills", Held), POS013: frame("POS013", "Close shift & cash count", CloseShift), POS014: frame("POS014", "Daily summary", Summary),
+  STR002: frame("STR002", "Stock by location", scoped(StockByLocation)), STR003: frame("STR003", "Stock inward", scoped(Inward)), STR004: frame("STR004", "Suppliers", scoped(Suppliers)), STR005: frame("STR005", "Stock transfer", scoped(Transfer)),
+  STR006: frame("STR006", "Adjustment / damage", scoped(Adjust)), STR007: frame("STR007", "Low stock & reorder", scoped(Low)), STR008: frame("STR008", "Batch & expiry", scoped(Batches)), STR010: frame("STR010", "Movement ledger", scoped(Ledger)),
+  POS001: frame("POS001", "Counters & cashiers", scoped(Counters)), POS003: frame("POS003", "Open shift", scoped(OpenShift)), POS004: frame("POS004", "New sale", scoped(Sale)), POS005: frame("POS005", "Item search", scoped(Search)), POS006: frame("POS006", "Discount approval", scoped(Discounts)),
+  POS007: frame("POS007", "Payment method", scoped(Tender)), POS008: frame("POS008", "Receipt", scoped(Receipts)), POS009: frame("POS009", "Returns", scoped(Returns)), POS010: frame("POS010", "Void with approval", scoped(Void)),
+  POS011: frame("POS011", "Held bills", scoped(Held)), POS013: frame("POS013", "Close shift & cash count", scoped(CloseShift)), POS014: frame("POS014", "Daily summary", scoped(Summary)),
 };

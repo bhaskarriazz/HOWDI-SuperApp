@@ -8,17 +8,25 @@ import { zenApi } from "../../../src/v8/zen/zenApi.js";
 import { SALES_WORK } from "../../../src/v8/zen/home/extra/orgSales.jsx";
 import { BATCH16_WORK } from "../../../src/v8/zen/home/extra/orgBatch16.jsx";
 import { STORE_WORK } from "../../../src/v8/zen/home/extra/orgStore.jsx";
+import { WORK } from "../../../src/v8/zen/home/extra/orgWork.jsx";
+import { claimAccountCaches, releaseAccountCaches } from "../../../src/howdiAccountCache.js";
+import { useGet } from "../../../src/v8/zen/home/extra/org.jsx";
 
-const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve"], seller: ["crm.sell", "stock.view", "pos.sell"] };
+const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.manage"], seller: ["crm.sell", "stock.view", "pos.sell"] };
 const ACCOUNTS = {
   101: { spaces: { "S-A": { role: "owner", handle: "owner_a" } } },
   404: { spaces: { "S-A": { role: "seller", handle: "seller_a" } } },
   202: { spaces: { "S-B": { role: "owner", handle: "owner_b" } } },
   303: { spaces: { "S-C": { role: "owner", handle: "owner_c" } } },
+  505: { spaces: { "S-A": { role: "owner", handle: "owner_x" }, "S-B": { role: "owner", handle: "owner_x" } } },
 };
 const NEXT = { new: ["contacted", "qualified", "lost"], contacted: ["qualified", "lost"], qualified: ["proposal", "lost"], proposal: ["qualified", "won", "lost"], won: [], lost: [] };
 const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03", stock: [], low: [], batches: [], ledger: [], suppliers: [], counters: {}, shifts: [], shiftBy: {}, bills: {}, billSeq: 0, returns: [], receiptSeq: 0, items: {} });
 const db = { "S-A": newDb(), "S-B": newDb(), "S-C": newDb() };
+for (const sp of Object.keys(db)) db[sp].branches = ["MAIN"]; // branch codes, as the stock and transfer routes read them
+// S-B has its own item and stock, so a result from S-A (Rice 1kg) can never be mistaken for S-B's.
+db["S-B"].items = { TEA1: { sku: "TEA1", name: "Tea", unit: "pcs", price_paise: 1000, tracks_batches: false, barcode: null } };
+db["S-B"].stock = [{ sku: "TEA1", name: "Tea", branch: "MAIN", on_hand: 5, unit: "pcs", low: false }];
 // store (stock) and POS seed for S-A: one item below its reorder level, one batch, one ledger row, one counter, no shift yet
 db["S-A"].stock = [{ sku: "RICE1", name: "Rice 1kg", branch: "MAIN", on_hand: 12, unit: "pcs", low: true }];
 db["S-A"].low = [{ sku: "RICE1", name: "Rice 1kg", branch: "MAIN", on_hand: 12, reorder_level: 20 }];
@@ -381,6 +389,22 @@ function crmRoute(user, space, method, path, query, body) {
   return fail(404, "NOT_FOUND", "Not found");
 }
 
+// Branches. `can_manage` is the proposed server field (structure.manage). window.__omitCanManage drops it, to test the "missing means false" rule.
+function branchesRoute(user, space, method, body) {
+  const acct = ACCOUNTS[user]; const m = acct && acct.spaces[space];
+  if (!m) return fail(403, "NOT_A_MEMBER", "You are not a member of this organisation.");
+  const D = db[space]; const caps = CAPS[m.role];
+  const rows = D.branches.map((c) => ({ code: c, name: c === "MAIN" ? "Main shop" : c === "BACK" ? "Back shop" : c, status: "active" }));
+  if (method === "GET") return { status: 200, body: { space, branches: rows, ...(window.__omitCanManage ? {} : { can_manage: caps.includes("structure.manage") }) } };
+  if (method === "POST") {
+    if (!caps.includes("structure.manage")) return fail(403, "NOT_ALLOWED", "Your role cannot do this.");
+    const code = String(body.code || "").trim().toUpperCase(); if (!code || !String(body.name || "").trim()) return fail(400, "INVALID_INPUT", "Check the branch details.");
+    if (D.branches.includes(code)) return fail(409, "ALREADY_EXISTS", "A branch with that code already exists.");
+    D.branches.push(code); return { status: 201, body: { space, item: { code } } };
+  }
+  return fail(404, "NOT_FOUND", "Not found");
+}
+
 // The fetch the real zenApi uses. Test controls: window.__failNext = {match, status}; window.__delayMs for reads.
 const calls = [];
 async function mockFetch(url, init = {}) {
@@ -389,6 +413,8 @@ async function mockFetch(url, init = {}) {
   const entry = { method, path: u.pathname, space: space || null, user: user || null, test: !!h["X-Test-Raw"] };
   calls.push(entry); window.__calls = calls;
 
+  const dp = window.__delayPath;
+  if (dp && u.pathname === dp.path && (!dp.method || dp.method === method)) { window.__delayPath = null; await new Promise((r) => setTimeout(r, dp.ms)); }
   if (window.__failNext && u.pathname.includes(window.__failNext.match)) { const f = window.__failNext; window.__failNext = null; return new Response(JSON.stringify({ error: "Something went wrong on our side.", code: "INTERNAL" }), { status: f.status, headers: { "content-type": "application/json" } }); }
   if (method === "GET" && window.__delayMs) await new Promise((r) => setTimeout(r, window.__delayMs));
   let out;
@@ -398,8 +424,20 @@ async function mockFetch(url, init = {}) {
     const q = Object.fromEntries(u.searchParams);
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = crmRoute(user, space, method, u.pathname, q, body);
+  } else if (u.pathname === "/api/v8/org/branches") {
+    let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
+    out = branchesRoute(user, space, method, body);
   } else out = fail(404, "NOT_FOUND", "Not found");
   return new Response(JSON.stringify(out.body), { status: out.status, headers: { "content-type": "application/json" } });
+}
+
+// Render-level probe for useGet. Each render records which organisation was asked for and whether the data it is handed came from
+// another organisation (here, S-A's stock contains "Rice 1kg"). A correct hook never hands S-A's rows to a render for S-B.
+function UseGetProbe({ params, ctx }) {
+  const space = params && params.space ? params.space : null;
+  const [st] = useGet("/api/v8/org/store/stock", space, { ctx });
+  (window.__probe = window.__probe || []).push({ space, status: st.status, hasRice: JSON.stringify(st.data || null).includes("Rice 1kg") });
+  return <div data-testid="PROBE">probe</div>;
 }
 
 function App() {
@@ -409,15 +447,17 @@ function App() {
   const api = useMemo(() => (path, opts = {}) => zenApi({ apiBase: "", getAuthHeaders: () => ({}), fetchImpl: mockFetch }, path, opts), []);
   const ctx = { user: user ? { id: user } : null, api, requireLogin: () => {}, headers: () => ({}), apiBase: "" };
   const go = (id, params = {}) => setNav({ id, params });
-  window.__go = go; window.__setUser = setUser; window.__raw = (method, path, space, body) => mockFetch(path, { method, headers: { "X-HOWDI-Space": space, "X-Test-Raw": "1" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json().then((j) => ({ status: r.status, body: j })));
-  const ALL = { ...SALES_WORK, ...BATCH16_WORK, ...STORE_WORK };
+  window.__go = go; window.__setUser = setUser;
+  // Mirrors App: a sign-in claims the device for the account (boundary event on a change of account) before the session switches.
+  window.__signInAs = (id) => { claimAccountCaches(String(id)); setUser(id); }; window.__raw = (method, path, space, body) => mockFetch(path, { method, headers: { "X-HOWDI-Space": space, "X-Test-Raw": "1" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json().then((j) => ({ status: r.status, body: j })));
+  const ALL = { ...SALES_WORK, ...BATCH16_WORK, ...STORE_WORK, ...WORK, PROBE: UseGetProbe };
   const Screen = ALL[nav.id];
   return (
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: 6, position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 10000, background: "#fff", fontSize: 12 }}>
         <button id="to-101" onClick={() => setUser(101)}>Owner A</button><button id="to-404" onClick={() => setUser(404)}>Seller A</button>
-        <button id="to-202" onClick={() => setUser(202)}>Owner B</button><button id="to-303" onClick={() => setUser(303)}>Owner C (empty)</button>
-        <button id="out" onClick={() => setUser(null)}>Sign out</button>
+        <button id="to-202" onClick={() => setUser(202)}>Owner B</button><button id="to-303" onClick={() => setUser(303)}>Owner C (empty)</button><button id="to-505" onClick={() => setUser(505)}>Owner X (two orgs)</button>
+        <button id="out" onClick={() => { releaseAccountCaches(); setUser(null); }}>Sign out</button>
       </div>
       <div className="zk" data-testid="biz" style={{ paddingBottom: 150 }}>
         {Screen ? <Screen back={() => {}} go={go} params={nav.params} ctx={ctx} /> : <p>Unknown screen</p>}

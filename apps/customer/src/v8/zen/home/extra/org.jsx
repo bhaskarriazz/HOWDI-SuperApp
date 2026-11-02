@@ -20,7 +20,7 @@
 //   ORG014  Service catalog / ORG015 Operating hours / ORG016 Subscription and billing / ORG018 Closure and offboarding: pending states
 // ORG-012 Workspace switch is G24 (clear match). Every call carries X-HOWDI-Space as a selector only; the server re-checks membership,
 // role and capability. Nothing here changes data, and nothing is shown that the server did not return.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsGet } from "../homeShared.jsx";
 
@@ -28,16 +28,21 @@ export const human = (s) => { const t = String(s || "").toLowerCase().replace(/[
 export const when = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
 const STATUS = { active: "Active", invited: "Invited", suspended: "Paused" };
 
+// The stored result is tied to the account, the organisation and the path it was requested for. Any render whose key differs from
+// the stored key gets "loading" synchronously, so a previous account's or organisation's rows are never rendered, not even for the
+// one render before an effect would have cleared them. A late response for an old key is ignored by the `live` flag.
 export function useGet(path, space, deps) {
-  const [st, setSt] = useState({ status: "idle", data: null, error: null });
+  const who = deps?.ctx?.user && deps.ctx.user.id != null ? String(deps.ctx.user.id) : "";
+  const key = space ? `${who}|${space}|${path}` : null;
+  const [store, setStore] = useState({ key: null, status: "idle", data: null, error: null });
   const [tick, setTick] = useState(0);
-  const ref = useRef(null); ref.current = { path, space };
   useEffect(() => {
-    if (!space) return undefined;
-    let live = true; setSt({ status: "loading", data: null, error: null });
-    deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
+    if (!key) return undefined;
+    let live = true; setStore({ key, status: "loading", data: null, error: null });
+    deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => { if (live) setStore({ key, status: "ready", data, error: null }); }, (error) => { if (live) setStore({ key, status: "error", data: null, error }); });
     return () => { live = false; };
-  }, [path, space, tick, deps.ctx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, tick, deps.ctx]); // eslint-disable-line react-hooks/exhaustive-deps
+  const st = key && store.key === key ? store : { key, status: key ? "loading" : "idle", data: null, error: null };
   return [st, () => setTick((n) => n + 1)];
 }
 

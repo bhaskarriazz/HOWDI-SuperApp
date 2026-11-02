@@ -118,7 +118,7 @@ ok("seller without counter view sees counters refused in words", await hasText("
 // ---- Other organisation (202, S-B) and empty organisation (303, S-C)
 await page.locator("#to-202").click(); await page.waitForTimeout(200);
 await go("STR002");
-ok("account B sees only its own organisation's stock (none recorded) and never organisation A's item", await hasText("No stock recorded yet.") && !(await txt()).includes("Rice 1kg"));
+ok("account B sees only its own organisation's stock (TEA1, seeded for S-B) and never organisation A's item", await hasText("Tea") && !(await txt()).includes("Rice 1kg"));
 await page.locator("#to-303").click(); await page.waitForTimeout(200);
 await go("POS014");
 ok("empty organisation shows a zero summary, not organisation A's shift", await hasText("0 bills · ₹0") && !(await txt()).includes("Counted ₹450"));

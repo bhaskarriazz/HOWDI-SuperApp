@@ -2741,7 +2741,8 @@ function App() {
   useEffect(() => {
     if (!currentUser || showLogin || howdiOnboardingPending || !authReturnRef.current) return;
     const target = authReturnRef.current; authReturnRef.current = null;
-    openNavigationOSArea(target.area, target.subview);
+    if (target.zen?.screen) openZen(target.zen.area, target.zen.screen, target.zen.params);
+    else openNavigationOSArea(target.area, target.subview);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, showLogin, howdiOnboardingPending]);
 
@@ -10167,10 +10168,18 @@ return () => window.clearInterval(timer);
   navBackRef.current=navBack;
   const exitZen=()=>{navBack();};
   // Mount props for one Zen module: entry / resume only when zenNav targets this module; exit only while the return stack has somewhere to go.
+  // Q-012-B1: the Zen screen a guest was on when sign-in was requested. Only a screen ID and up to 8 primitive params are kept.
+  // Nothing is stored for account data, and the return is opened only after authentication (see the authReturnRef effect).
+  const zenReturnTarget=(area,dest)=>{
+    if(!dest||typeof dest!=="object"||typeof dest.screen!=="string"||!/^[A-Za-z0-9_-]{1,24}$/.test(dest.screen))return null;
+    const params={};
+    Object.entries(dest.params&&typeof dest.params==="object"?dest.params:{}).slice(0,8).forEach(([k,v])=>{if(/^[A-Za-z0-9_]{1,24}$/.test(k)&&(typeof v==="string"||typeof v==="number"||typeof v==="boolean"))params[k]=v;});
+    return {area,screen:dest.screen,params};
+  };
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:()=>openLogin({area:APP_AREA_OF[area]||area}),openZen,
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:(dest)=>openLogin({area:APP_AREA_OF[area]||area,zen:zenReturnTarget(area,dest)}),openZen,
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
@@ -10431,7 +10440,7 @@ return () => window.clearInterval(timer);
     // Q-012-B1: an optional destination ({area}) is remembered so the existing completion effect (authReturnRef) restores it.
     // Event objects from onClick handlers have no string `area`, so they are ignored. Only area names are stored, never screen data.
     if (target && typeof target === "object" && typeof target.area === "string" && target.area) {
-      authReturnRef.current = { area: target.area, subview: "home" };
+      authReturnRef.current = { area: target.area, subview: "home", zen: target.zen && typeof target.zen === "object" ? target.zen : null };
     }
     closeHeaderPanels();
     setAuthMode("login");

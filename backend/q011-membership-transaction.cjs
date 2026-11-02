@@ -27,4 +27,11 @@ async function withMembershipTransaction(pool, userId, work) {
   }
 }
 
-module.exports = { withMembershipTransaction };
+function normalizeAutoRenew(value, fallback) {
+  if (value === undefined && typeof fallback === 'boolean') return { ok: true, value: fallback };
+  if (typeof value === 'boolean') return { ok: true, value };
+  if (typeof value === 'string' && /^(true|false)$/i.test(value.trim())) return { ok: true, value: value.trim().toLowerCase() === 'true' };
+  return { ok: false, value: null };
+}
+
+module.exports = { withMembershipTransaction, normalizeAutoRenew };

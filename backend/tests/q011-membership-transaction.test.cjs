@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { withMembershipTransaction } = require('../q011-membership-transaction.cjs');
+const { withMembershipTransaction, normalizeAutoRenew } = require('../q011-membership-transaction.cjs');
 
 function fixture({ failAt } = {}) {
   const calls = [];
@@ -54,4 +54,19 @@ test('invalid or non-session-shaped actor ids fail before acquiring a client', a
     await assert.rejects(withMembershipTransaction(pool, id, async () => {}), /valid session user id/);
   }
   assert.equal(connections, 0);
+});
+
+test('auto-renew normalization accepts booleans and explicit true/false strings', () => {
+  assert.deepEqual(normalizeAutoRenew(true), { ok: true, value: true });
+  assert.deepEqual(normalizeAutoRenew(false), { ok: true, value: false });
+  assert.deepEqual(normalizeAutoRenew('true'), { ok: true, value: true });
+  assert.deepEqual(normalizeAutoRenew(' FALSE '), { ok: true, value: false });
+});
+
+test('auto-renew normalization defaults only omitted legacy PUT input and rejects malformed values', () => {
+  assert.deepEqual(normalizeAutoRenew(undefined, true), { ok: true, value: true });
+  for (const value of [undefined, null, 0, 1, 'yes', 'false please', '', [], {}]) {
+    assert.deepEqual(normalizeAutoRenew(value), { ok: false, value: null }, `value ${String(value)}`);
+  }
+  assert.deepEqual(normalizeAutoRenew(null, true), { ok: false, value: null });
 });

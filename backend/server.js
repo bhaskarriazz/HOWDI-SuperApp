@@ -46466,12 +46466,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const body=await getBody(req);
               const planCode=String(body.plan_code??body.plan??"free").toLowerCase();
               const billingCycle=String(body.billing_cycle??body.billing??"monthly").toLowerCase();
-              const autoRenew=body.auto_renew!==undefined?!!body.auto_renew:true;
               if(!["free","plus","pro"].includes(planCode)) return sendJSON(res,400,{status:"error",message:"Invalid membership plan"});
               if(!["monthly","yearly"].includes(billingCycle)) return sendJSON(res,400,{status:"error",message:"Invalid billing cycle"});
               // A client-supplied saved-method ID is not settlement. Keep the paid-plan hold
               // ahead of every membership read/write, regardless of whether that field is present.
               if(planCode!=="free") return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
+              const autoRenewInput=Object.prototype.hasOwnProperty.call(body,"auto_renew")?body.auto_renew:body.autoRenew;
+              const autoRenewResult=require("./q011-membership-transaction.cjs").normalizeAutoRenew(autoRenewInput,true);
+              if(!autoRenewResult.ok) return sendJSON(res,400,{status:"error",message:"auto_renew must be true or false"});
+              const autoRenew=autoRenewResult.value;
               const result=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
                 const freePlan=(await client.query(`SELECT id,plan_code,name,price,billing_cycle,benefits FROM membership_plans
                   WHERE is_active=TRUE AND price=0 ORDER BY sort_order ASC,id ASC LIMIT 1`)).rows[0];
@@ -53237,9 +53240,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
               const body=await getBody(req);
-              const autoRenew=body.auto_renew ?? body.autoRenew;
-
-              if(typeof autoRenew!=="boolean") return sendJSON(res,400,{status:"error",message:"auto_renew must be true or false"});
+              const autoRenewInput=Object.prototype.hasOwnProperty.call(body,"auto_renew")?body.auto_renew:body.autoRenew;
+              const autoRenewResult=require("./q011-membership-transaction.cjs").normalizeAutoRenew(autoRenewInput);
+              if(!autoRenewResult.ok) return sendJSON(res,400,{status:"error",message:"auto_renew must be true or false"});
+              const autoRenew=autoRenewResult.value;
 
               const updated=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
                 const row=(await client.query(`SELECT * FROM user_subscriptions WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId])).rows[0];
@@ -53857,7 +53861,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
               const body=await getBody(req);
-              const autoRenew=body.auto_renew === true || body.autoRenew === true || body.auto_renew === "true";
+              const autoRenewInput=Object.prototype.hasOwnProperty.call(body,"auto_renew")?body.auto_renew:body.autoRenew;
+              const autoRenewResult=require("./q011-membership-transaction.cjs").normalizeAutoRenew(autoRenewInput);
+              if(!autoRenewResult.ok) return sendJSON(res,400,{status:"error",message:"auto_renew must be true or false"});
+              const autoRenew=autoRenewResult.value;
 
               const updated=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
                 const membership=await client.query(`SELECT id,auto_renew FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId]);

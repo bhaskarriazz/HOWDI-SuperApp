@@ -3,7 +3,7 @@
 //   CRM010 quotations · CRM011 sales orders · CRM012 follow-ups · CRM016 reporting      GET/POST /api/v8/org/crm/*
 //   GRO002 branch ordering · GRO003 categories · GRO004 weights/units · GRO005 produce · GRO006 baskets · GRO007 slots · GRO008 place order (substitution)
 //   GRO009 picking & packing · GRO010 delivery / pickup confirmation       GET/POST /api/v8/org/grocery/*
-// Not built, so they stay "not available": CRM003 is paste-only (no file upload), CRM013 territory, CRM014 targets, CRM015 commission. No payment, refund or
+// Not built, so they stay "not available": CRM003 is paste-only (no file upload), CRM015 commission (CRM013 territories and CRM014 targets are in orgBatch16.jsx). No payment, refund or
 // commission is created; delivery states are staff-recorded handovers, not a courier. The server decides who may do what and its refusal is shown in words.
 import { useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";

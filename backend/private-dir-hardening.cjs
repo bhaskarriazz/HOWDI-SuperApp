@@ -12,14 +12,19 @@
 //   - records every unsafe entry (symbolic link, file owned by another account, hard-linked file, device / FIFO / socket)
 //     without touching it, and then fails closed with MEDIA_STORAGE_UNSAFE after the safe entries were tightened.
 //
-// POSIX only. On Windows, POSIX mode bits do not describe access (NTFS ACLs do). There the store is created if missing and
-// the result says `posix: false, aclVerified: false`. Nothing here claims Windows ACL safety, and the POSIX tests skip there.
+// POSIX only. On Windows, POSIX mode bits do not describe access (NTFS ACLs do) and O_NOFOLLOW does not exist.
+// Q-010-REV2-R1 A: Windows therefore FAILS CLOSED. No verified ACL / no-follow implementation exists, so every private
+// store reports MEDIA_STORAGE_UNSAFE (reason WINDOWS_ACL_UNVERIFIED): uploads are refused, reads return nothing and
+// deletes do nothing. The store is neither created nor touched, so historical media stays exactly as found. A controlled
+// error is NOT a claim of Windows ACL security. Authentication and features without private documents are unaffected.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
 const C = fs.constants;
-const IS_POSIX = process.platform !== 'win32';
+// Evaluated per call (not cached at load) so the Windows branch can be exercised with a controlled platform simulation.
+const isPosix = () => process.platform !== 'win32';
+const windowsIssue = () => [{ path: '.', reason: 'WINDOWS_ACL_UNVERIFIED' }];
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const MAX_DEPTH = 8;
@@ -95,12 +100,8 @@ function walk(root, rel, depth, uid, report) {
 // found (after tightening the safe entries) and logs one operational line (code, store, reasons, relative entry names;
 // never file contents).
 function hardenPrivateDir(store, { label = path.basename(store), logger = console, create = true } = {}) {
-  const report = { store, label, posix: IS_POSIX, aclVerified: false, dirs: 0, files: 0, issues: [] };
-  if (!IS_POSIX) {
-    if (create) fs.mkdirSync(store, { recursive: true });
-    if (logger && logger.warn) logger.warn(`[private-storage] ${label}: Windows host; POSIX permission hardening not applied and NTFS ACLs not verified (PRIVATE_STORAGE_ACL_NOT_VERIFIED)`);
-    return report;
-  }
+  const report = { store, label, posix: isPosix(), aclVerified: false, dirs: 0, files: 0, issues: [] };
+  if (!report.posix) throw fail(store, label, windowsIssue(), logger, report); // fail closed; nothing created or changed
   const uid = ownUid();
   let st;
   try { st = fs.lstatSync(store); } catch (e) {
@@ -127,7 +128,7 @@ function hardenPrivateDir(store, { label = path.basename(store), logger = consol
 // Cheap per-operation check of the store folder itself (no directory listing): not a link, a directory, ours, and
 // owner-only. Used before every private read and write after the start-up hardening.
 function assertPrivateDirSafe(store, { label = path.basename(store), logger = console } = {}) {
-  if (!IS_POSIX) return true;
+  if (!isPosix()) throw fail(store, label, windowsIssue(), logger);
   let st;
   try { st = fs.lstatSync(store); } catch (e) { throw fail(store, label, [{ path: '.', reason: 'UNREADABLE', errno: e.code }], logger); }
   const uid = ownUid();
@@ -139,11 +140,12 @@ function assertPrivateDirSafe(store, { label = path.basename(store), logger = co
 // Read one regular file from a private store without following a link and without accepting anything that is not a
 // regular file owned by this account. Returns a Buffer, or null (the caller's "not found").
 function readPrivateFileNoFollow(store, name) {
+  if (!isPosix()) throw new PrivateStorageUnsafeError(store, windowsIssue()); // never opened without a no-follow guarantee
   const fd = fs.openSync(path.join(store, name), C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
   try {
     const st = fs.fstatSync(fd);
     const uid = ownUid();
-    if (!st.isFile() || (IS_POSIX && uid !== null && st.uid !== uid)) return null;
+    if (!st.isFile() || (uid !== null && st.uid !== uid)) return null;
     return fs.readFileSync(fd);
   } finally {
     fs.closeSync(fd);
@@ -154,8 +156,10 @@ function fail(store, label, issues, logger, report) {
   const err = new PrivateStorageUnsafeError(store, issues);
   if (report) err.report = report;
   const summary = issues.slice(0, 20).map((i) => `${i.path}:${i.reason}${i.errno ? `(${i.errno})` : ''}`).join(', ');
+  const windows = issues.some((i) => i.reason === 'WINDOWS_ACL_UNVERIFIED');
+  if (windows && logger && logger.error) { logger.error(`[private-storage] MEDIA_STORAGE_UNSAFE ${label} (${store}): .:WINDOWS_ACL_UNVERIFIED. Windows host: no verified NTFS ACL / no-follow implementation, so private uploads, reads and deletes for this store are refused. Nothing in the store was created or changed.`); return err; }
   if (logger && logger.error) logger.error(`[private-storage] MEDIA_STORAGE_UNSAFE ${label} (${store}): ${issues.length} issue(s): ${summary}${issues.length > 20 ? ', ...' : ''}. Private uploads and reads for this store are refused until an operator fixes it.`);
   return err;
 }
 
-module.exports = { hardenPrivateDir, assertPrivateDirSafe, readPrivateFileNoFollow, PrivateStorageUnsafeError, IS_POSIX, DIR_MODE, FILE_MODE };
+module.exports = { hardenPrivateDir, assertPrivateDirSafe, readPrivateFileNoFollow, PrivateStorageUnsafeError, isPosix, DIR_MODE, FILE_MODE };

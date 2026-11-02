@@ -134,6 +134,7 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
   // descriptors (private-dir-hardening.cjs): folder 0700, files 0600, contents untouched, nothing deleted. A symbolic
   // link, foreign owner or special file makes the store fail closed: private saves and reads are refused with
   // MEDIA_STORAGE_UNSAFE (logged with the reason) until an operator fixes it; the next private operation re-checks.
+  // Q-010-REV2-R1 A: on Windows the store always fails closed (WINDOWS_ACL_UNVERIFIED); no ACL safety is claimed.
   let privateStoreSafe = false;
   function ensurePrivateStore() {
     if (!privateStoreSafe) { hardenPrivateDir(PRIVATE_DIR, { label: 'works v8-private', logger }); privateStoreSafe = true; return; }

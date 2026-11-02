@@ -8,7 +8,7 @@
 // with an explicit SKIP: mode bits do not describe NTFS access, and nothing here verifies Windows ACLs.
 'use strict';
 if (process.platform === 'win32') {
-  console.log('SKIP private-dir-hardening: POSIX permission test; Windows ACL behaviour is not verified by this suite');
+  console.log('SKIP private-dir-hardening: POSIX permission test; the Windows fail-closed branch is covered by private-dir-windows-failclosed.test.cjs (Windows ACLs are not verified)');
   process.exit(0);
 }
 const assert = require('node:assert/strict');

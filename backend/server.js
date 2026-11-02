@@ -13922,7 +13922,9 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     // Q-010-REV1-R1 A: the start-up tightening no longer follows links (chmodSync/statSync did). private-dir-hardening.cjs
     // tightens through O_NOFOLLOW descriptors, never reads, rewrites or deletes a document, and fails closed: a store with a
     // symbolic link, foreign owner or special file is recorded as unsafe (logged MEDIA_STORAGE_UNSAFE) and new uploads
-    // into it are refused until an operator fixes it. Windows hosts get an explicit "ACLs not verified" warning instead.
+    // into it are refused until an operator fixes it.
+    // Q-010-REV2-R1 A: on Windows the module always fails closed (WINDOWS_ACL_UNVERIFIED): uploads refused, staged-file
+    // removal skipped. No Windows ACL safety is claimed.
     const privateUploadDirUnsafe=new Set();
     function tightenPrivateUploadDir(dir){
       try{hardenPrivateDir(dir,{label:path.basename(dir)});privateUploadDirUnsafe.delete(dir);return true;}
@@ -14131,6 +14133,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return '';
     }
     function removePrivateApplicationFiles(names){
+      try{assertPrivateUploadDirReady(WORKER_UPLOAD_DIR);}catch{return;} // Q-010-REV2-R1 A: never delete through an unsafe store
       for(const name of names){
         if(!name)continue;
         const full=path.join(WORKER_UPLOAD_DIR,safeUploadName(name));

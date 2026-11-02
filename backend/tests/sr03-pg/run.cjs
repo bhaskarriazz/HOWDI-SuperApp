@@ -46,7 +46,7 @@ const code = (r) => r.json && r.json.code;
       const email = `sr03r.${name}.${tag}@example.test`; const password = 'Sr03!Pass_' + tag;
       const r = await api('POST', '/api/auth/register', { body: { full_name: 'SR03R ' + name, email, phone, password } }); if (!(r.status === 200 || r.status === 201)) throw new Error('register ' + name + ' ' + r.text.slice(0, 160));
       const id = Number((await pool.query('SELECT id FROM users WHERE phone=$1', [phone])).rows[0].id); return U[name] = { id, email, phone, password, token: r.json.token }; };
-    for (const n of ['creator', 'fan', 'fan2', 'par', 'other', 'susp', 'm1', 'm2', 'm3', 'free']) await mk(n);
+    for (const n of ['creator', 'fan', 'fan2', 'par', 'other', 'susp', 'm1', 'm2', 'm3', 'free', 'putfree']) await mk(n);
     await pool.query(`UPDATE users SET account_status='SUSPENDED',is_active=FALSE WHERE id=$1`, [U.susp.id]);
 
     // ================= F-1 Connect creator subscriptions
@@ -103,6 +103,15 @@ const code = (r) => r.json && r.json.code;
       }
       t('F-2 no billing-history amount was fabricated', (await count('subscription_billing_history', 'user_id=$1', [U.m3.id])) === hist0);
       t('F-2 no paid user_subscriptions row for the alias user', (await count('user_subscriptions s', `s.user_id=$1 AND s.status='ACTIVE' AND LOWER(COALESCE(to_jsonb(s)->>'plan_code','')) IN ('plus','pro')`, [U.m3.id])) === 0);
+      const putFreeHistory0 = await count('subscription_billing_history', 'user_id=$1', [U.putfree.id]);
+      const putFreeFirst = await Promise.all(Array.from({ length: 8 }, () => api('PUT', '/api/subscription/user/me', { tok: U.putfree.token, body: { plan_code: 'free', billing_cycle: 'monthly' } })));
+      t('Q-011 legacy PUT concurrent first Free request creates one active row', putFreeFirst.filter((x) => x.status === 201).length === 1 && putFreeFirst.filter((x) => x.status === 200).length === 7 && await count('user_subscriptions', 'user_id=$1 AND status=\'ACTIVE\'', [U.putfree.id]) === 1 && await count('subscription_billing_history', 'user_id=$1', [U.putfree.id]) === putFreeHistory0, putFreeFirst.map((x) => x.status));
+      const putFreeRows1 = await count('user_subscriptions', 'user_id=$1', [U.putfree.id]);
+      const putFreeAgain = await Promise.all(Array.from({ length: 8 }, () => api('PUT', '/api/subscription/user/me', { tok: U.putfree.token, body: { plan_code: 'free', billing_cycle: 'monthly' } })));
+      t('Q-011 legacy PUT duplicate Free retries add no membership or billing-history rows', putFreeAgain.every((x) => x.status === 200) && await count('user_subscriptions', 'user_id=$1', [U.putfree.id]) === putFreeRows1 && await count('subscription_billing_history', 'user_id=$1', [U.putfree.id]) === putFreeHistory0, putFreeAgain.map((x) => x.status));
+      const foreignBefore = await count('user_subscriptions', 'user_id=$1', [U.other.id]);
+      const forgedLegacyPut = await api('PUT', '/api/subscription/user/me', { tok: U.putfree.token, body: { plan_code: 'free', user_id: U.other.id, auto_renew: false } });
+      t('Q-011 legacy PUT ignores forged account ID and mutates only its session account', forgedLegacyPut.status === 200 && await count('user_subscriptions', 'user_id=$1', [U.other.id]) === foreignBefore && (await pool.query(`SELECT auto_renew FROM user_subscriptions WHERE user_id=$1 AND status='ACTIVE'`, [U.putfree.id])).rows[0]?.auto_renew === false, [forgedLegacyPut.status, foreignBefore]);
       const fr = await api('POST', '/api/memberships/subscribe', { tok: U.m1.token, body: { plan_code: freeCode } });
       t(`F-2 free ${freeCode} still activates on /api/memberships/subscribe`, fr.status === 201 && (await count('user_memberships', `user_id=$1 AND status='ACTIVE'`, [U.m1.id])) === 1, [fr.status, fr.text.slice(0, 120)]);
       const beforeDuplicateTotal = await count('user_memberships', 'user_id=$1', [U.m1.id]);
@@ -120,7 +129,7 @@ const code = (r) => r.json && r.json.code;
       const legacyCancellations = await Promise.all(Array.from({ length: 8 }, () => api('POST', '/api/membership/cancel', { tok: U.m2.token, body: { userId: U.m1.id } })));
       t('Q-011 legacy concurrent cancellation changes exactly one active row and ignores forged actor', legacyCancellations.filter((x) => x.status === 200).length === 1 && legacyCancellations.filter((x) => x.status === 404).length === 7 && await count('user_subscriptions', 'user_id=$1 AND status=\'ACTIVE\'', [U.m2.id]) === 0 && await count('user_subscriptions', 'user_id=$1 AND status=\'ACTIVE\'', [U.m1.id]) === 0, legacyCancellations.map((x) => x.status));
       const legacyGet = await Promise.all(Array.from({ length: 8 }, () => api('GET', '/api/subscription/user/me', { tok: U.other.token })));
-      t('Q-011 concurrent legacy subscription reads initialize one default account row', legacyGet.every((x) => x.status === 200) && await count('user_subscriptions', 'user_id=$1', [U.other.id]) === 1 && await count('user_subscriptions', 'user_id=$1 AND status=\'ACTIVE\'', [U.other.id]) === 1, legacyGet.map((x) => x.status));
+      t('Q-011 concurrent legacy subscription reads initialize one default Free account row', legacyGet.every((x) => x.status === 200 && x.json?.subscription?.plan_code === 'free') && await count('user_subscriptions', 'user_id=$1', [U.other.id]) === 1 && await count('user_subscriptions', 'user_id=$1 AND status=\'ACTIVE\'', [U.other.id]) === 1, legacyGet.map((x) => [x.status, x.json?.subscription?.plan_code]));
       const membershipRenewals = await Promise.all(Array.from({ length: 8 }, () => api('POST', '/api/memberships/renewal', { tok: U.m3.token, body: { auto_renew: false } })));
       const renewalEvents = await count('membership_activity a JOIN user_memberships m ON m.id=a.user_membership_id', 'm.user_id=$1 AND a.activity_type=\'AUTO_RENEW_DISABLED\'', [U.m3.id]);
       t('Q-011 current membership concurrent renewal writes one state and one activity event', membershipRenewals.every((x) => x.status === 200) && await count('user_memberships', 'user_id=$1 AND status=\'ACTIVE\'', [U.m3.id]) === 1 && renewalEvents === 1, membershipRenewals.map((x) => x.status));
@@ -145,13 +154,10 @@ const code = (r) => r.json && r.json.code;
       }
       const fr2 = await api('POST', '/api/membership/subscribe', { tok: U.m2.token, body: { plan_code: freeCode } });
       t(`F-2 free ${freeCode} still activates on /api/membership/subscribe`, fr2.status === 201 || fr2.status === 200, [fr2.status, fr2.text.slice(0, 120)]);
-      const pf = await api('PUT', '/api/subscription/user/me', { tok: U.m3.token, body: { plan_code: 'free', billing_cycle: 'monthly' } });
-      // Pre-existing (not SR-03): on the schema the server creates, user_subscriptions has no plan_code column, so this legacy PUT
-      // answers 500 for every plan; the free plan must simply never be caught by the payment hold.
-      t('F-2 PUT free plan is not refused by the payment hold', pf.status !== 402 && code(pf) !== 'PAYMENT_REQUIRED', [pf.status, pf.text.slice(0, 120)]);
-      if (pf.status >= 500) console.log('  NOTE pre-existing: PUT /api/subscription/user/me answers', pf.status, 'on the created schema (plan_code column missing)');
       const g = await api('GET', '/api/subscription/user/me', { tok: U.free.token });
       t('F-2 GET /api/subscription/user/me still provides default free member access', g.status === 200, g.status);
+      const putFreeAfter = await api('GET', '/api/subscription/user/me', { tok: U.putfree.token });
+      t('Q-011 legacy PUT Free is visible through the existing subscription read contract', putFreeAfter.status === 200 && putFreeAfter.json?.subscription?.plan_code === 'free', [putFreeAfter.status, putFreeAfter.json?.subscription?.plan_code]);
       for (const [ep, b] of [['/api/memberships/subscribe', { plan_code: paidCodes[0] }], ['/api/membership/subscribe', { plan_code: paidCodes[0] }]]) {
         const un = await api('POST', ep, { body: b }); const su = await api('POST', ep, { tok: U.susp.token, body: b });
         t(`F-2 ${ep}: unauthenticated and suspended refused`, un.status === 401 && su.status === 401, [un.status, su.status]);

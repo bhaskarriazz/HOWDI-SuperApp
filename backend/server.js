@@ -46453,8 +46453,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 return row || null;
               });
 
-              // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix, distinct from the IDOR fix above)
-              return sendJSON(res,200,{status:"success",subscription:k5eOmitUserId(subscription)||null,history:[]});
+              // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix, distinct from the IDOR fix above).
+              // Keep the legacy customer contract's stable "free" code even though the shared plan catalog stores HOWDI_MEMBER.
+              const customerSubscription=subscription?{...subscription,plan_code:sr03.isFreePrice(subscription.price)?"free":subscription.plan_code,billing_cycle:String(subscription.billing_cycle||"MONTHLY").toLowerCase()}:null;
+              return sendJSON(res,200,{status:"success",subscription:k5eOmitUserId(customerSubscription)||null,history:[]});
             }
 
             if(req.method==="PUT" && pathname==="/api/subscription/user/me"){
@@ -46464,50 +46466,32 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const body=await getBody(req);
               const planCode=String(body.plan_code??body.plan??"free").toLowerCase();
               const billingCycle=String(body.billing_cycle??body.billing??"monthly").toLowerCase();
-              const paymentMethodId=body.payment_method_id??body.payment??null;
               const autoRenew=body.auto_renew!==undefined?!!body.auto_renew:true;
-              const action=clean(body.action)||"Updated";
               if(!["free","plus","pro"].includes(planCode)) return sendJSON(res,400,{status:"error",message:"Invalid membership plan"});
               if(!["monthly","yearly"].includes(billingCycle)) return sendJSON(res,400,{status:"error",message:"Invalid billing cycle"});
-              if(planCode!=="free" && !paymentMethodId) return sendJSON(res,400,{status:"error",message:"Select a saved payment method before activating a paid plan"});
-              const client=await pool.connect();
-              try{
-                await client.query("BEGIN");
-                await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('q011.membership:' || $1::text, 0))`,[userId]);
-                const plan=(await client.query(`SELECT * FROM subscription_plans WHERE code=$1 AND is_active=TRUE`,[planCode])).rows[0];
-                if(!plan){await client.query("ROLLBACK");return sendJSON(res,400,{status:"error",message:"Membership plan is unavailable"})}
-                const amount=Number(billingCycle==="yearly"?plan.yearly_price:plan.monthly_price);
-                // SR-03 F-2: a saved payment method is not a payment. Paid plans are refused while payments are held, with no
-                // subscription change and no billing-history row (which previously recorded an amount that was never charged).
-                if(!sr03.isFreePrice(billingCycle==="yearly"?plan.yearly_price:plan.monthly_price)){await client.query("ROLLBACK");return sendJSON(res,402,sr03.PAYMENT_REQUIRED);}
-                const result=await client.query(`
-                  INSERT INTO user_subscriptions(user_id,plan_code,billing_cycle,payment_method_id,auto_renew,status,started_at,updated_at,cancelled_at)
-                  VALUES($1,$2,$3,$4,$5,$6,NOW(),NOW(),CASE WHEN $2='free' THEN NOW() ELSE NULL END)
-                  ON CONFLICT(user_id) DO UPDATE SET
-                    plan_code=EXCLUDED.plan_code,
-                    billing_cycle=EXCLUDED.billing_cycle,
-                    payment_method_id=COALESCE(EXCLUDED.payment_method_id,user_subscriptions.payment_method_id),
-                    auto_renew=EXCLUDED.auto_renew,
-                    status=EXCLUDED.status,
-                    updated_at=NOW(),
-                    cancelled_at=CASE WHEN EXCLUDED.plan_code='free' THEN NOW() ELSE NULL END
-                  RETURNING *`,
-                  [userId,planCode,billingCycle,paymentMethodId?String(paymentMethodId):null,autoRenew,planCode==="free"?"CANCELLED":"ACTIVE"]
-                );
-                const subscription=result.rows[0];
-                await client.query(`
-                  INSERT INTO subscription_billing_history(user_id,subscription_id,plan_code,billing_cycle,action,amount,payment_method_id)
-                  VALUES($1,$2,$3,$4,$5,$6,$7)`,
-                  [userId,subscription.id,planCode,billingCycle,action,amount,paymentMethodId?String(paymentMethodId):null]
-                );
-                await client.query("COMMIT");
-                // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix, distinct from the IDOR fix above)
-                return sendJSON(res,200,{status:"success",message:"Membership updated",subscription:k5eOmitUserId(subscription)});
-              }catch(error){
-                try{await client.query("ROLLBACK")}catch{}
-                console.error("Subscription update error:",error);
-                return sendJSON(res,500,{status:"error",message:"Unable to update membership"});
-              }finally{client.release()}
+              // A client-supplied saved-method ID is not settlement. Keep the paid-plan hold
+              // ahead of every membership read/write, regardless of whether that field is present.
+              if(planCode!=="free") return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
+              const result=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
+                const freePlan=(await client.query(`SELECT id,plan_code,name,price,billing_cycle,benefits FROM membership_plans
+                  WHERE is_active=TRUE AND price=0 ORDER BY sort_order ASC,id ASC LIMIT 1`)).rows[0];
+                if(!freePlan) return {kind:"unavailable"};
+                const current=(await client.query(`SELECT us.*,mp.plan_code,mp.name AS plan_name,mp.price,mp.billing_cycle AS plan_billing_cycle,mp.benefits
+                  FROM user_subscriptions us JOIN membership_plans mp ON mp.id=us.plan_id
+                  WHERE us.user_id=$1 AND us.status='ACTIVE' ORDER BY us.created_at DESC LIMIT 1 FOR UPDATE OF us`,[userId])).rows[0];
+                const responseSubscription=(row)=>({...row,plan_code:"free",plan_name:freePlan.name,price:0,billing_cycle:String(freePlan.billing_cycle||"MONTHLY").toLowerCase(),auto_renew:autoRenew});
+                if(current && sr03.isFreePrice(current.price)) {
+                  const row=current.auto_renew===autoRenew?current:(await client.query(`UPDATE user_subscriptions SET auto_renew=$2,updated_at=NOW() WHERE id=$1 RETURNING *`,[current.id,autoRenew])).rows[0];
+                  return {kind:"already_free",subscription:responseSubscription(row)};
+                }
+                if(current) await client.query(`UPDATE user_subscriptions SET status='CANCELLED',auto_renew=FALSE,cancelled_at=NOW(),updated_at=NOW()
+                  WHERE user_id=$1 AND status='ACTIVE'`,[userId]);
+                const inserted=(await client.query(`INSERT INTO user_subscriptions(user_id,plan_id,status,started_at,auto_renew)
+                  VALUES($1,$2,'ACTIVE',NOW(),$3) RETURNING *`,[userId,freePlan.id,autoRenew])).rows[0];
+                return {kind:"created",subscription:responseSubscription({...inserted,plan_code:freePlan.plan_code})};
+              });
+              if(result.kind==="unavailable") return sendJSON(res,503,{status:"error",code:"FREE_MEMBERSHIP_UNAVAILABLE",message:"Free membership is temporarily unavailable."});
+              return sendJSON(res,result.kind==="already_free"?200:201,{status:"success",message:result.kind==="already_free"?"Free membership is already active.":"Free membership activated.",subscription:k5eOmitUserId(result.subscription)});
             }
 
 

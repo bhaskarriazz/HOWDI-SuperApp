@@ -190,7 +190,8 @@ function createOrgV8(deps) {
         const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
         const dayRows = (rows) => rows.map((r) => ({ ...r, ...(r.starts_on ? { starts_on: iso(r.starts_on), ends_on: iso(r.ends_on) } : {}), ...(r.joined_on ? { joined_on: iso(r.joined_on) } : {}), ...(r.day ? { day: iso(r.day) } : {}) }));
         if (modHit) {
-          let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
+          const bodyLimit = modHit.fn.startsWith('studio') ? 64 * 1024 : undefined;
+          let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req, bodyLimit);
           // A person is named only by @handle (resolved here); an id sent by the client is never used.
           { const { userId: _u, user_id: _uu, ...rest } = input || {}; input = rest; }
           if (typeof input.handle === 'string') {

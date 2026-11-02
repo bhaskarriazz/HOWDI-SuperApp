@@ -46491,7 +46491,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 return {kind:"created",subscription:responseSubscription({...inserted,plan_code:freePlan.plan_code})};
               });
               if(result.kind==="unavailable") return sendJSON(res,503,{status:"error",code:"FREE_MEMBERSHIP_UNAVAILABLE",message:"Free membership is temporarily unavailable."});
-              return sendJSON(res,result.kind==="already_free"?200:201,{status:"success",message:result.kind==="already_free"?"Free membership is already active.":"Free membership activated.",subscription:k5eOmitUserId(result.subscription)});
+              return sendJSON(res,200,{status:"success",message:result.kind==="already_free"?"Free membership is already active.":"Free membership activated.",subscription:k5eOmitUserId(result.subscription)});
             }
 
 

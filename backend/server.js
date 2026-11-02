@@ -46438,34 +46438,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
 
-              let subscription=(await pool.query(`
-                SELECT us.*,mp.plan_code,mp.name AS plan_name,mp.price,mp.billing_cycle,mp.benefits
-                FROM user_subscriptions us
-                JOIN membership_plans mp ON mp.id=us.plan_id
-                WHERE us.user_id=$1
-                ORDER BY us.created_at DESC
-                LIMIT 1
-              `,[userId])).rows[0];
-
-              if(!subscription){
-                const defaultPlan=(await pool.query(`
-                  SELECT id FROM membership_plans
-                  WHERE plan_code='HOWDI_MEMBER' AND is_active=TRUE
-                  LIMIT 1
-                `)).rows[0];
-                if(defaultPlan){
-                  subscription=(await pool.query(`
-                    INSERT INTO user_subscriptions(user_id,plan_id,status,auto_renew)
-                    VALUES($1,$2,'ACTIVE',TRUE)
-                    RETURNING *
-                  `,[userId,defaultPlan.id])).rows[0];
-                  subscription=(await pool.query(`
-                    SELECT us.*,mp.plan_code,mp.name AS plan_name,mp.price,mp.billing_cycle,mp.benefits
-                    FROM user_subscriptions us JOIN membership_plans mp ON mp.id=us.plan_id
-                    WHERE us.id=$1
-                  `,[subscription.id])).rows[0];
+              const subscription=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
+                let row=(await client.query(`SELECT us.*,mp.plan_code,mp.name AS plan_name,mp.price,mp.billing_cycle,mp.benefits
+                  FROM user_subscriptions us JOIN membership_plans mp ON mp.id=us.plan_id WHERE us.user_id=$1
+                  ORDER BY CASE WHEN us.status='ACTIVE' THEN 0 ELSE 1 END,us.created_at DESC LIMIT 1 FOR UPDATE OF us`,[userId])).rows[0];
+                if(!row){
+                  const defaultPlan=(await client.query(`SELECT id FROM membership_plans WHERE plan_code='HOWDI_MEMBER' AND is_active=TRUE LIMIT 1`)).rows[0];
+                  if(defaultPlan){
+                    const created=(await client.query(`INSERT INTO user_subscriptions(user_id,plan_id,status,auto_renew) VALUES($1,$2,'ACTIVE',TRUE) RETURNING id`,[userId,defaultPlan.id])).rows[0];
+                    row=(await client.query(`SELECT us.*,mp.plan_code,mp.name AS plan_name,mp.price,mp.billing_cycle,mp.benefits
+                      FROM user_subscriptions us JOIN membership_plans mp ON mp.id=us.plan_id WHERE us.id=$1`,[created.id])).rows[0];
+                  }
                 }
-              }
+                return row || null;
+              });
 
               // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix, distinct from the IDOR fix above)
               return sendJSON(res,200,{status:"success",subscription:k5eOmitUserId(subscription)||null,history:[]});
@@ -46487,6 +46473,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const client=await pool.connect();
               try{
                 await client.query("BEGIN");
+                await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('q011.membership:' || $1::text, 0))`,[userId]);
                 const plan=(await client.query(`SELECT * FROM subscription_plans WHERE code=$1 AND is_active=TRUE`,[planCode])).rows[0];
                 if(!plan){await client.query("ROLLBACK");return sendJSON(res,400,{status:"error",message:"Membership plan is unavailable"})}
                 const amount=Number(billingCycle==="yearly"?plan.yearly_price:plan.monthly_price);
@@ -53222,9 +53209,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
               if(!planCode) return sendJSON(res,400,{status:"error",message:"Membership plan is required"});
 
-              const client=await pool.connect();
-              try{
-                await client.query("BEGIN");
+              const result=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
                 const plan=await client.query(`
                   SELECT id,plan_code,name,price,billing_cycle
                   FROM membership_plans
@@ -53232,15 +53217,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   LIMIT 1
                 `,[planCode]);
 
-                if(!plan.rows[0]){
-                  await client.query("ROLLBACK");
-                  return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
-                }
+                if(!plan.rows[0]) return {kind:"not_found"};
                 // SR-03 F-2: a paid plan needs a verified payment; while payments are held it is refused and nothing changes.
-                if(!sr03.isFreePrice(plan.rows[0].price)){
-                  await client.query("ROLLBACK");
-                  return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
-                }
+                if(!sr03.isFreePrice(plan.rows[0].price)) return {kind:"payment_required"};
+
+                const existing=(await client.query(`SELECT s.*,p.plan_code,p.name,p.description,p.price,p.billing_cycle,p.benefits
+                  FROM user_subscriptions s JOIN membership_plans p ON p.id=s.plan_id
+                  WHERE s.user_id=$1 AND s.status='ACTIVE' ORDER BY s.created_at DESC LIMIT 1 FOR UPDATE OF s`,[userId])).rows[0];
+                if(existing && Number(existing.plan_id)===Number(plan.rows[0].id)) return {kind:"already_active",subscription:existing};
 
                 // Foundation subscription activation. Paid checkout integration will connect here later.
                 await client.query(`
@@ -53255,17 +53239,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   RETURNING *
                 `,[userId,plan.rows[0].id]);
 
-                await client.query("COMMIT");
-                // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
-                return sendJSON(res,201,{
-                  status:"success",
-                  message:"Membership activated successfully",
-                  subscription:{...k5eOmitUserId(subscription.rows[0]),plan:plan.rows[0]}
-                });
-              }catch(error){
-                await client.query("ROLLBACK");
-                throw error;
-              }finally{client.release();}
+                return {kind:"created",subscription:{...subscription.rows[0],plan:plan.rows[0]}};
+              });
+              if(result.kind==="not_found") return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
+              if(result.kind==="payment_required") return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
+              return sendJSON(res,result.kind==="already_active"?200:201,{status:"success",message:result.kind==="already_active"?"Membership is already active.":"Membership activated successfully",subscription:k5eOmitUserId(result.subscription)});
             }
 
             if(req.method==="POST" && pathname==="/api/membership/auto-renew"){
@@ -53279,16 +53257,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
               if(typeof autoRenew!=="boolean") return sendJSON(res,400,{status:"error",message:"auto_renew must be true or false"});
 
-              const updated=await pool.query(`
-                UPDATE user_subscriptions
-                SET auto_renew=$2,updated_at=NOW()
-                WHERE user_id=$1 AND status='ACTIVE'
-                RETURNING *
-              `,[userId,autoRenew]);
-
-              if(!updated.rows[0]) return sendJSON(res,404,{status:"error",message:"No active membership found"});
+              const updated=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
+                const row=(await client.query(`SELECT * FROM user_subscriptions WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId])).rows[0];
+                if(!row) return null;
+                if(row.auto_renew!==autoRenew) return (await client.query(`UPDATE user_subscriptions SET auto_renew=$2,updated_at=NOW() WHERE id=$1 RETURNING *`,[row.id,autoRenew])).rows[0];
+                return row;
+              });
+              if(!updated) return sendJSON(res,404,{status:"error",message:"No active membership found"});
               // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
-              return sendJSON(res,200,{status:"success",message:"Membership renewal preference updated",subscription:k5eOmitUserId(updated.rows[0])});
+              return sendJSON(res,200,{status:"success",message:"Membership renewal preference updated",subscription:k5eOmitUserId(updated)});
             }
 
             if(req.method==="POST" && pathname==="/api/membership/cancel"){
@@ -53298,16 +53275,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
 
-              const updated=await pool.query(`
-                UPDATE user_subscriptions
-                SET status='CANCELLED',auto_renew=FALSE,cancelled_at=NOW(),updated_at=NOW()
-                WHERE user_id=$1 AND status='ACTIVE'
-                RETURNING *
-              `,[userId]);
-
-              if(!updated.rows[0]) return sendJSON(res,404,{status:"error",message:"No active membership found"});
+              const updated=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
+                const row=(await client.query(`SELECT * FROM user_subscriptions WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId])).rows[0];
+                if(!row) return null;
+                return (await client.query(`UPDATE user_subscriptions SET status='CANCELLED',auto_renew=FALSE,cancelled_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING *`,[row.id])).rows[0];
+              });
+              if(!updated) return sendJSON(res,404,{status:"error",message:"No active membership found"});
               // STAGE 2B SECURITY FIX: strip user_id FK from response body (response-leak fix)
-              return sendJSON(res,200,{status:"success",message:"Membership cancelled successfully",subscription:k5eOmitUserId(updated.rows[0])});
+              return sendJSON(res,200,{status:"success",message:"Membership cancelled successfully",subscription:k5eOmitUserId(updated)});
             }
 
             // =====================================================
@@ -53867,6 +53842,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!plan.rows.length) return {kind:"not_found"};
                 // SR-03 F-2: paid plans are refused while payments are held (no row written, current membership untouched).
                 if(!sr03.isFreePrice(plan.rows[0].price)) return {kind:"payment_required"};
+                const existing=(await client.query(`SELECT * FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId])).rows[0];
+                if(existing && Number(existing.plan_id)===Number(plan.rows[0].id)) return {kind:"already_active",membership:existing};
                 await client.query(`UPDATE user_memberships SET status='CANCELLED',cancelled_at=NOW(),updated_at=NOW() WHERE user_id=$1 AND status='ACTIVE'`,[userId]);
 
                 const startedAt=new Date();
@@ -53888,7 +53865,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(result.kind==="not_found") return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
               if(result.kind==="payment_required") return sendJSON(res,402,sr03.PAYMENT_REQUIRED);
               // STAGE 2B SECURITY FIX: strip user_id FK from response body
-              return sendJSON(res,201,{status:"success",message:"Membership activated successfully",membership:k5eOmitUserId(result.membership)});
+              return sendJSON(res,result.kind==="already_active"?200:201,{status:"success",message:result.kind==="already_active"?"Membership is already active.":"Membership activated successfully",membership:k5eOmitUserId(result.membership)});
             }
 
             if(req.method==="POST" && pathname==="/api/memberships/renewal"){
@@ -53899,10 +53876,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const autoRenew=body.auto_renew === true || body.autoRenew === true || body.auto_renew === "true";
 
               const updated=await require("./q011-membership-transaction.cjs").withMembershipTransaction(pool,userId,async client=>{
-                const membership=await client.query(`SELECT id FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId]);
+                const membership=await client.query(`SELECT id,auto_renew FROM user_memberships WHERE user_id=$1 AND status='ACTIVE' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,[userId]);
                 if(!membership.rows.length) return false;
-                await client.query(`UPDATE user_memberships SET auto_renew=$2,updated_at=NOW() WHERE id=$1`,[membership.rows[0].id,autoRenew]);
-                await client.query(`INSERT INTO membership_activity(user_membership_id,activity_type,description) VALUES($1,$2,$3)`,[membership.rows[0].id,autoRenew?"AUTO_RENEW_ENABLED":"AUTO_RENEW_DISABLED",autoRenew?"Automatic renewal enabled":"Automatic renewal disabled"]);
+                if(membership.rows[0].auto_renew!==autoRenew) {
+                  await client.query(`UPDATE user_memberships SET auto_renew=$2,updated_at=NOW() WHERE id=$1`,[membership.rows[0].id,autoRenew]);
+                  await client.query(`INSERT INTO membership_activity(user_membership_id,activity_type,description) VALUES($1,$2,$3)`,[membership.rows[0].id,autoRenew?"AUTO_RENEW_ENABLED":"AUTO_RENEW_DISABLED",autoRenew?"Automatic renewal enabled":"Automatic renewal disabled"]);
+                }
                 return true;
               });
               if(!updated) return sendJSON(res,404,{status:"error",message:"No active membership found"});

@@ -4,7 +4,7 @@ Status: review only. Nothing is bound, routed, imported or integrated.
 Branch: `claude/q012a-site-studio`.
 Source reviewed (read-only): `origin/gemini/q012-studio-learn-catalog`, head `a660875`, files
 `apps/customer/src/v8/studio/ThemeStorefrontRenderer.jsx` and `apps/customer/src/v8/studio/studio-shared.jsx`,
-and `apps/customer/src/v8/studio/theme-mapping.js` (mapping head `ad20ff5`).
+and `apps/customer/src/v8/studio/theme-mapping.js` (last change to `theme-mapping.js`: `7c0edb5`).
 
 Not in this worktree: the Gemini files are not checked out here. No file in this branch depends on them.
 

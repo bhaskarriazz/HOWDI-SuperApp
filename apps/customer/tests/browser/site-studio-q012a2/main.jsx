@@ -10,7 +10,8 @@ import { THEME_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioTheme.j
 import { DESKTOP_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioDesktop.jsx";
 import { EXT_SCREENS } from "../../../src/v8/zen/site-studio/SparkExtensions.jsx";
 import { WEB_REST_SCREENS } from "../../../src/v8/zen/site-studio/WebRemaining.jsx";
-const ALL_SCREENS = { ...HUB_SCREENS, ...THEME_SCREENS, ...DESKTOP_SCREENS, ...EXT_SCREENS, ...WEB_REST_SCREENS };
+import { WORK } from "../../../src/v8/zen/home/extra/orgWork.jsx";
+const ALL_SCREENS = { ...HUB_SCREENS, ...THEME_SCREENS, ...DESKTOP_SCREENS, ...EXT_SCREENS, ...WEB_REST_SCREENS, ...WORK };
 import { FREE_TEMPLATE_CATALOG } from "../../../src/v8/zen/site-studio/studio-model.mjs";
 
 const HEADINGS = { hero: "Welcome", text: "About us", gallery: "Gallery", productGrid: "Explore products", faq: "Frequently asked questions", contact: "Contact", footer: "More information" };
@@ -35,6 +36,7 @@ function serverApi(getUser) {
     const url = new URL(path, "http://h"); const p = url.pathname; const body = opts.body || {};
     const mine = MEMBER_SPACES[user.id] || [];
     if (p === "/api/v8/org/spaces") return { spaces: mine.map((code) => ({ code, name: `Organisation ${code}` })) };
+    if (p === "/api/v8/org/branches") { if (!mine.includes(space)) throw fail(403, "NOT_ALLOWED", "Your role cannot do this."); return { space, branches: [{ code: "MAIN", name: "Main shop", status: "active" }] }; }
     if (!p.startsWith("/api/v8/org/web/studio/")) throw fail(404, "NOT_FOUND", "Not found");
     if (!mine.includes(space)) throw fail(403, "NOT_ALLOWED", "Your role cannot do this.");
     const own = (code) => { const d = db.drafts[code]; return d && d.space === space ? d : null; };

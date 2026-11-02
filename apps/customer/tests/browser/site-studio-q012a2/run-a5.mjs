@@ -101,10 +101,14 @@ const hubCallsBefore = await page.evaluate(() => window.__apiCalls || 0);
 for (const id of ["WEB011", "WEB012", "WEB014", "WEB018", "WBD005", "WBD006", "WBD007", "WBD008", "WBD009"]) await go(id, {});
 ok("unavailable screens make zero backend calls", (await page.evaluate(() => window.__apiCalls || 0)) === hubCallsBefore);
 
+// STR-001 Branches (Business OS, existing branch contract via the shared Branches body)
+await go("STR001", { space: "S-A" });
+await page.getByText("Main shop").waitFor({ timeout: 8000 });
+ok("STR-001 lists the organisation's branches from the existing branch contract", (await page.getByText("Main shop").count()) === 1);
 // layout at all widths for every screen in this set
 const SCREENS = [["WEB009", { code, space: "S-A" }], ["WEB010", { code, space: "S-A" }], ["WEB011", {}], ["WEB012", {}], ["WEB013", {}], ["WEB014", {}],
   ["WEB015", { code, space: "S-A" }], ["WEB016", { code, space: "S-A" }], ["WEB017", { code, space: "S-A" }], ["WEB018", {}],
-  ["WBD003", { theme: "zen-blue-light" }], ["WBD004", {}], ["WBD005", {}], ["WBD006", {}], ["WBD007", {}], ["WBD008", {}], ["WBD009", {}]];
+  ["WBD003", { theme: "zen-blue-light" }], ["WBD004", {}], ["STR001", { space: "S-A" }], ["WBD005", {}], ["WBD006", {}], ["WBD007", {}], ["WBD008", {}], ["WBD009", {}]];
 for (const width of [390, 768, 1280, 1440]) {
   await page.setViewportSize({ width, height: 900 });
   const bad = [];

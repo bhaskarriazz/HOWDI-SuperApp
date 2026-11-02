@@ -11,7 +11,7 @@ import { useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Frame, Read, useGet, send, say, human, when } from "./org.jsx";
 
-export const LIVE = new Set(["ORG006", "OAD003", "ORG007", "HRM009", "HRM011", "EMP002", "EMP003", "EMP004", "EMP005"]);
+export const LIVE = new Set(["ORG006", "OAD003", "STR001", "ORG007", "HRM009", "HRM011", "EMP002", "EMP003", "EMP004", "EMP005"]);
 const day = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""; };
 const time = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""; };
 
@@ -92,7 +92,7 @@ function Status({ space, ctx }) {
 }
 
 export const WORK = {
-  ORG006: frame("ORG006", "Branch setup", Branches), OAD003: frame("OAD003", "Branch manager", Branches), ORG007: frame("ORG007", "Department setup", Departments),
+  ORG006: frame("ORG006", "Branch setup", Branches), OAD003: frame("OAD003", "Branch manager", Branches), STR001: frame("STR001", "Branches", Branches), ORG007: frame("ORG007", "Department setup", Departments),
   HRM009: frame("HRM009", "Employee directory", Employees), HRM011: frame("HRM011", "Attendance and leave", Review),
   EMP002: frame("EMP002", "Punch in / out", Punch), EMP003: frame("EMP003", "My attendance", MyAttendance), EMP004: frame("EMP004", "Apply leave", Apply), EMP005: frame("EMP005", "Leave status", Status),
 };

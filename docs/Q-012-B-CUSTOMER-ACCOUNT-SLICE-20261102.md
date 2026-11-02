@@ -60,3 +60,31 @@ Browser checks ran against an in-memory fixture backend, not the real API or dat
 - **Backend**: no PostgreSQL run, no server test run for these routes. Contracts were read from `backend/server.js`.
 - **Tracker**: screen tracker and Test Gates not updated (no write access from this session). Use this note as the source for those rows.
 - **Pending review**: this branch has no PR yet; no independent review has been requested.
+
+## R1 correction · account switch, logout and in-flight requests
+
+Found in review of `c1a3898`: after an account switch the previous account's data stayed on screen for a frame, an unsaved teacher-form edit from account A was sent to the server under account B, and an open address form kept account A's text.
+
+Fix (no other behaviour changed):
+- `home/homeShared.jsx` `useApi`: each result is stamped with its account. Another account's data is never returned, including in the first frame after a switch.
+- `v8/zen/ZenHost.jsx`: a Zen module remounts when the signed-in account changes or signs out, and its saved stack is cleared (`zenForgetStacks` in `ZenKit.jsx`). A context created for one account refuses to send requests once the account has changed; nothing leaves the device.
+
+Regression: `apps/customer/tests/zen-harness/account_switch_test.py` (harness in the same folder; not shipped).
+
+| Check | Before R1 | After R1 |
+|---|---|---|
+| T1 A→B: A's device gone at once | FAIL | PASS |
+| T1 B's data not shown before it loads | PASS | PASS |
+| T1 B's data loads; A's data never returns | PASS | PASS |
+| T2 stale A response ignored after switch | PASS | PASS |
+| T3 logout with a request in flight shows sign-in only | PASS | PASS |
+| T4 dirty address form: A's text gone | PASS | PASS |
+| T4 B sees only B's addresses | FAIL | PASS |
+| T5 dirty teacher form: A's draft gone | FAIL | PASS |
+| T5 nothing from A's form reaches the server under B | FAIL (A's PUT was sent as B) | PASS |
+| T6 in-flight A write not shown under B | PASS | PASS |
+| **Total** | **7/11** | **11/11** |
+
+Also run after the fix: the 34-check functional suite (390 px and 1280 px) 34/34; `zen-routes.test.mjs` 21/21; the other Node suites pass; `move-render-isolation` 9/9; `vite build` exit 0.
+
+Not covered by a browser test: the write guard that refuses requests from a stale context (code path only).

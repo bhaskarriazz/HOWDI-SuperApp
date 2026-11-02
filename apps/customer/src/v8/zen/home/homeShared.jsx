@@ -52,17 +52,23 @@ export const isToday = (iso) => { const t = Date.parse(iso || ""); return Number
 export function Skel({ w = "100%", h = 14, r = 10, style }) { return <div className="zh-skel" style={{ width: w, height: h, borderRadius: r, ...style }} aria-hidden="true" />; }
 
 // Account-data loader for signed-in screens: load() -> promise. status "guest" when no account is signed in (the caller shows its own sign-in prompt).
+// R1: every result is stamped with the account it was loaded for. Another account's data is never returned, not even in the first frame after a switch.
 export function useApi(ctx, load, deps = []) {
-  const [st, setSt] = useState({ status: "loading", data: null, error: null });
+  const key = signedIn(ctx) ? String(ctx.user.id ?? ctx.user.public_username ?? "signed-in") : "";
+  const [st, setSt] = useState({ key: null, status: "loading", data: null, error: null });
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (!signedIn(ctx)) { setSt({ status: "guest", data: null, error: null }); return undefined; }
-    let live = true; setSt((s) => ({ ...s, status: "loading", error: null }));
-    Promise.resolve().then(load).then((data) => { if (live) setSt({ status: "ready", data, error: null }); }).catch((error) => { if (live) setSt({ status: "error", data: null, error }); });
+    if (!key) { setSt({ key: "", status: "guest", data: null, error: null }); return undefined; }
+    let live = true;
+    setSt((s) => ({ key, status: "loading", data: s.key === key ? s.data : null, error: null })); // a reload keeps its own account's data only
+    Promise.resolve().then(load).then((data) => { if (live) setSt({ key, status: "ready", data, error: null }); }).catch((error) => { if (live) setSt({ key, status: "error", data: null, error }); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx, tick, ...deps]);
-  return { ...st, reload: useCallback(() => setTick((n) => n + 1), []) };
+  }, [key, ctx, tick, ...deps]);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
+  if (!key) return { status: "guest", data: null, error: null, reload };
+  if (st.key !== key) return { status: "loading", data: null, error: null, reload };
+  return { status: st.status, data: st.data, error: st.error, reload };
 }
 
 // Honest error copy: offline, timeout, the server's own message, or a plain fallback. Never implies a save that did not happen.

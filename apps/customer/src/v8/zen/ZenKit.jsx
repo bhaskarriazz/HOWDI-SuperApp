@@ -58,6 +58,8 @@ export const zenGuardLeave = (proceed) => (ACTIVE ? ACTIVE.guard(proceed) : proc
 // Same-module entry (e.g. header Notifications while on Zen Home): push inside the mounted module instead of remounting it.
 export const zenPushInActive = (area, id, params) => { if (!ACTIVE || ACTIVE.area !== area || !ACTIVE.has(id)) return false; ACTIVE.guard(() => ACTIVE.go(id, params || {})); return true; };
 export const zenActiveArea = () => ACTIVE?.area || null;
+// Account boundary (R1): a different signed-in account must not restore the previous account's screen stack.
+export const zenForgetStacks = () => ZEN_STACKS.clear();
 export function ZenModule({ screens, initial, ctx = {}, area = "" }) {
   const fromHash = () => { const m = /zen=([A-Za-z0-9_-]+)/.exec(window.location.hash || ""); return m && screens[m[1]] ? m[1] : null; };
   // Initial stack, in priority order: URL deep link (#zen=ID, review/tests) › ctx.entry (screen chosen by a real in-app tap, R3 N1)

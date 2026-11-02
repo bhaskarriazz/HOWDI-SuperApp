@@ -62713,6 +62713,11 @@ app.get("/api/platform/v166j/test-plan",(req,res)=>{
  ],cycle:["OPEN","TEST","REVIEW","FIND ISSUE","PATCH","RETEST","APPROVE","NEXT"]});
 });
 
+// Q-011: product discovery is read-only until approved price and compliance policies exist.
+app.get("/api/v8/money/catalogue",(_req,res)=>{
+ res.status(200).json(require("./q011-money-catalog.cjs").catalogueResponse());
+});
+
 console.log("[HOWDI] V16.6H Production Health active");
 console.log("[HOWDI] V16.6I Validation + Upload Safety active");
 console.log("[HOWDI] V16.6J Integration Freeze active — broad foundation phase closed");

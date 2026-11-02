@@ -39,9 +39,10 @@ function plain(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value) &&
     Object.getPrototypeOf(value) === Object.prototype;
 }
-function clean(value, limit = 100) {
+function clean(value, limit = 100, allowEmpty = false) {
   if (typeof value !== 'string') fail('INVALID_TEXT', 'Text must be a string');
   const result = value.normalize('NFC').trim();
+  if (!result && allowEmpty) return '';
   if (!result || result.length > limit || /[\u0000-\u001f\u007f<>]/u.test(result)) {
     fail('INVALID_TEXT', 'Text contains reserved characters or has an invalid length');
   }
@@ -52,13 +53,13 @@ function freezeDraft(draft) {
     sections: Object.freeze(draft.sections.map(s => Object.freeze({...s}))),
   });
 }
-function validate(draft) {
+function validate(draft, { strict = false } = {}) {
   if (!plain(draft) || draft.schemaVersion !== 1 || typeof draft.templateId !== 'string') {
     fail('INVALID_DRAFT', 'Invalid structured site draft');
   }
   const template = FREE_TEMPLATE_CATALOG.find(t => t.id === draft.templateId);
   if (!template) fail('UNKNOWN_TEMPLATE', 'Unknown template');
-  clean(draft.title);
+  clean(draft.title, 100, !strict);
   if (!themes.has(draft.theme)) fail('INVALID_THEME', 'Unknown approved theme token family');
   if (!Array.isArray(draft.sections) || !draft.sections.length || draft.sections.length > 24) {
     fail('INVALID_SECTIONS', 'Invalid section count');
@@ -70,7 +71,7 @@ function validate(draft) {
       fail('INVALID_SECTION', 'Invalid section data or identifier');
     }
     ids.add(section.id);
-    clean(section.heading);
+    clean(section.heading, 100, !strict);
     if (Reflect.ownKeys(section).some(k => !['id','type','heading','visible'].includes(k))) {
       fail('UNSAFE_FIELD', 'Unsupported section field');
     }
@@ -90,9 +91,9 @@ export function createStarterDraft(templateId, { title, theme = 'zen-blue-light'
   const sections = template.layout.map((type, i) => ({
     id: `sec-${i+1}`, type, heading: headings[type], visible:true,
   }));
-  const draft = {schemaVersion:1, templateId, title:clean(title ?? template.name), theme,
+  const draft = {schemaVersion:1, templateId, title:clean(title ?? template.name, 100, false), theme,
     sections, nextSectionId:sections.length+1};
-  validate(draft);
+  validate(draft, { strict: true });
   return freezeDraft(draft);
 }
 export function applyStudioAction(draft, command) {
@@ -103,13 +104,13 @@ export function applyStudioAction(draft, command) {
   switch (command.type) {
     case 'SET_TITLE':
       if (Reflect.ownKeys(command).some(k => !['type','value'].includes(k))) fail('INVALID_ACTION','Extra fields');
-      next.title = clean(command.value); break;
+      next.title = clean(command.value, 100, true); break;
     case 'SET_THEME':
       if (Reflect.ownKeys(command).some(k => !['type','value'].includes(k)) || !themes.has(command.value)) fail('INVALID_THEME','Unknown theme');
       next.theme = command.value; break;
     case 'SET_SECTION_HEADING':
       if (Reflect.ownKeys(command).some(k => !['type','sectionId','value'].includes(k)) || index < 0) fail('INVALID_ACTION','Unknown section');
-      next.sections[index].heading = clean(command.value); break;
+      next.sections[index].heading = clean(command.value, 100, true); break;
     case 'SET_SECTION_VISIBILITY':
       if (Reflect.ownKeys(command).some(k => !['type','sectionId','visible'].includes(k)) || index < 0 || typeof command.visible !== 'boolean') fail('INVALID_ACTION','Invalid visibility');
       next.sections[index].visible = command.visible; break;
@@ -137,12 +138,12 @@ export function applyStudioAction(draft, command) {
 }
 export function getPreviewModel(draft) {
   validate(draft);
-  return Object.freeze({title:draft.title,theme:draft.theme,
+  return Object.freeze({title:draft.title || '(Untitled)',theme:draft.theme,
     sections:Object.freeze(draft.sections.filter(s=>s.visible).map(s=>Object.freeze({
       id:s.id,type:s.type,heading:s.heading,
     })))});
 }
-export function serializeStudioDraft(draft) {
-  validate(draft);
+export function serializeStudioDraft(draft, { strict = false } = {}) {
+  validate(draft, { strict });
   return JSON.stringify(draft);
 }

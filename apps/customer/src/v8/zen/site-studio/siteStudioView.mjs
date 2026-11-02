@@ -72,19 +72,41 @@ export function tryAction(draft, command) {
 
 // Device-only draft store. localStorage may be unavailable (private mode, blocked storage), so every access is guarded and
 // anything read back is re-validated through the model: a corrupted or edited value is discarded, never rendered.
+// Scoped to active accountHandle to prevent cross-account leakage on shared or switched devices (Q-012-A-R1).
 export const DRAFT_KEY = 'howdi.siteStudio.draft.v1';
-export function readStoredDraft(storage, validate) {
+
+export function getDraftKey(accountHandle) {
+  const handle = String(accountHandle || '').trim().replace(/^@/, '');
+  return handle ? `${DRAFT_KEY}.${encodeURIComponent(handle)}` : `${DRAFT_KEY}.guest`;
+}
+
+export function readStoredDraft(storage, validate, accountHandle) {
   try {
-    const raw = storage && storage.getItem(DRAFT_KEY);
+    const key = accountHandle !== undefined ? getDraftKey(accountHandle) : DRAFT_KEY;
+    const raw = storage && storage.getItem(key);
     if (!raw) return null;
     return validate(JSON.parse(raw));
   } catch {
     return null;
   }
 }
-export function writeStoredDraft(storage, draft) {
+
+export function writeStoredDraft(storage, draft, accountHandle) {
   try {
-    storage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    const key = accountHandle !== undefined ? getDraftKey(accountHandle) : DRAFT_KEY;
+    storage.setItem(key, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearStoredDraft(storage, accountHandle) {
+  try {
+    const key = accountHandle !== undefined ? getDraftKey(accountHandle) : DRAFT_KEY;
+    if (storage && typeof storage.removeItem === 'function') {
+      storage.removeItem(key);
+    }
     return true;
   } catch {
     return false;

@@ -1,5 +1,6 @@
 // Q-012-A Site Studio screens. WEB-003 template gallery (free catalogue of 15) and WEB-008 structured page editor.
-// Local-only: drafts are saved on this device (localStorage, validated on read). No server draft, no publishing, no domain, no payment.
+// Local-only: drafts are saved on this device (localStorage, validated on read, scoped per account).
+// No server draft, no publishing, no domain, no payment.
 // Every change goes through studio-model.mjs via tryAction(), so an invalid command is refused and shown in plain words.
 import { useEffect, useMemo, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZRow, ZNote, ZSection, ZChips, ZPill, useDirtyGuard } from "../ZenKit.jsx";
@@ -7,14 +8,14 @@ import { Page, Head } from "../home/homeShared.jsx";
 import { createStarterDraft, getPreviewModel, serializeStudioDraft } from "./studio-model.mjs";
 import {
   filterTemplates, categoryChips, editorRows, addSectionOptions, tryAction, reasonFor,
-  readStoredDraft, writeStoredDraft, THEME_LABELS, SECTION_LABELS, DRAFT_KEY,
+  readStoredDraft, writeStoredDraft, clearStoredDraft, getDraftKey, THEME_LABELS, SECTION_LABELS, DRAFT_KEY,
 } from "./siteStudioView.mjs";
 
 const store = () => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
 const validateStored = (v) => { try { return v && typeof v === "object" ? JSON.parse(serializeStudioDraft(v)) : null; } catch { return null; } };
 
 // ---------------------------------------------------------------- WEB-003 template gallery
-export const WEB003 = ({ back, go }) => {
+export const WEB003 = ({ back, go, ctx }) => {
   const [category, setCategory] = useState("ALL");
   const [query, setQuery] = useState("");
   const list = useMemo(() => filterTemplates({ category, query }), [category, query]);
@@ -38,16 +39,29 @@ export const WEB003 = ({ back, go }) => {
 };
 
 // ---------------------------------------------------------------- WEB-008 structured page editor
-export const WEB008 = ({ back, go, params = {} }) => {
+export const WEB008 = ({ back, go, params = {}, ctx }) => {
+  const accountHandle = ctx?.user?.public_username || ctx?.user?.username || params.accountHandle || "";
   const [draft, setDraft] = useState(() => {
     if (params.template) { try { return createStarterDraft(params.template); } catch { /* fall through */ } }
-    return readStoredDraft(store(), validateStored) || createStarterDraft("ST-FREE-001");
+    return readStoredDraft(store(), validateStored, accountHandle) || createStarterDraft("ST-FREE-001");
   });
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState("");
   const [dirty, setDirty] = useState(false);
   const [addType, setAddType] = useState("text");
   useDirtyGuard(dirty);
+
+  // If user account switches, isolate drafts: reset state from newly scoped storage
+  useEffect(() => {
+    if (!params.template) {
+      const scoped = readStoredDraft(store(), validateStored, accountHandle) || createStarterDraft("ST-FREE-001");
+      setDraft(scoped);
+      setDirty(false);
+      setErr("");
+      setSaved("");
+    }
+  }, [accountHandle]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => { setSaved(""); }, [draft]);
 
   const apply = (command) => {
@@ -55,9 +69,23 @@ export const WEB008 = ({ back, go, params = {} }) => {
     if (r.ok) { setDraft(r.draft); setErr(""); setDirty(true); } else { setErr(r.message); }
   };
   const save = () => {
-    const ok = writeStoredDraft(store(), draft);
-    if (ok) { setDirty(false); setSaved("Saved on this device. Not yet on your account."); }
-    else setErr("This device will not keep drafts right now. Copy your text somewhere safe before leaving.");
+    if (!draft.title.trim()) {
+      setErr("Please enter a page title before saving.");
+      return;
+    }
+    const emptyHeading = draft.sections.find(s => !s.heading.trim());
+    if (emptyHeading) {
+      setErr("All section headings must have text before saving.");
+      return;
+    }
+    const ok = writeStoredDraft(store(), draft, accountHandle);
+    if (ok) {
+      setDirty(false);
+      const who = accountHandle ? `@${accountHandle.replace(/^@/, '')}` : 'this device';
+      setSaved(`Saved on this device for ${who}. Not yet on your account.`);
+    } else {
+      setErr("This device will not keep drafts right now. Copy your text somewhere safe before leaving.");
+    }
   };
   const rows = editorRows(draft);
   const preview = useMemo(() => { try { return getPreviewModel(draft); } catch { return null; } }, [draft]);
@@ -112,4 +140,4 @@ export const WEB008 = ({ back, go, params = {} }) => {
 
 export const SITE_STUDIO_SCREENS = { WEB003, WEB008 };
 export const SITE_STUDIO_KEY = DRAFT_KEY;
-export { reasonFor };
+export { reasonFor, getDraftKey, clearStoredDraft };

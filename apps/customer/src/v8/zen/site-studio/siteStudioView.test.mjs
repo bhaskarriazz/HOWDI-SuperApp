@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStarterDraft } from './studio-model.mjs';
-import { filterTemplates, categoryChips, editorRows, tryAction, reasonFor, readStoredDraft, writeStoredDraft, DRAFT_KEY, addSectionOptions } from './siteStudioView.mjs';
+import { createStarterDraft, applyStudioAction } from './studio-model.mjs';
+import {
+  filterTemplates, categoryChips, editorRows, tryAction, reasonFor,
+  readStoredDraft, writeStoredDraft, clearStoredDraft, getDraftKey,
+  DRAFT_KEY, addSectionOptions
+} from './siteStudioView.mjs';
+import {
+  TEMPLATE_ID_MAP, REVERSE_TEMPLATE_ID_MAP, resolveStarterId, resolvePresentationId
+} from './theme-adapter.mjs';
 
 test('gallery: category chip and search narrow the 15 free templates, and an empty match is an empty list', () => {
   assert.equal(filterTemplates().length, 15);
@@ -39,6 +46,24 @@ test('tryAction returns user-readable reasons and never mutates the draft it was
   assert.equal(draft.title, 'Local Shop');
 });
 
+test('transient empty text editing: typing or deleting text does not throw, while malicious scripts are refused', () => {
+  const draft = createStarterDraft('ST-FREE-001');
+  // Clearing title while typing
+  const emptyTitle = tryAction(draft, { type: 'SET_TITLE', value: '' });
+  assert.equal(emptyTitle.ok, true);
+  assert.equal(emptyTitle.draft.title, '');
+
+  // Clearing section heading while typing
+  const emptyHeading = tryAction(draft, { type: 'SET_SECTION_HEADING', sectionId: 'sec-1', value: '' });
+  assert.equal(emptyHeading.ok, true);
+  assert.equal(emptyHeading.draft.sections[0].heading, '');
+
+  // Typing invalid/executable content is still refused
+  const malicious = tryAction(draft, { type: 'SET_TITLE', value: '<svg onload=alert(1)>' });
+  assert.equal(malicious.ok, false);
+  assert.match(malicious.message, /plain text/);
+});
+
 test('refusal reasons are fixed sentences: no stack, code path or raw error text reaches the user', () => {
   const e = Object.assign(new Error('internal /home/secret detail'), { code: 'INVALID_ACTION' });
   assert.equal(reasonFor(e).includes('/home'), false);
@@ -59,7 +84,55 @@ test('device draft store: round-trips a valid draft, discards a tampered value, 
   assert.equal(readStoredDraft(blocked, validate), null);
 });
 
+test('account-scoped draft store: isolates drafts per account and prevents cross-account draft leakage (Q-012-A-R1)', () => {
+  const memory = new Map();
+  const storage = {
+    getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+    setItem: (k, v) => memory.set(k, String(v)),
+    removeItem: (k) => memory.delete(k),
+  };
+  const validate = (v) => (v && v.templateId ? v : null);
+
+  const draftUserA = createStarterDraft('ST-FREE-001', { title: "User A's Portfolio" });
+  const draftUserB = createStarterDraft('ST-FREE-002', { title: "User B's Shop" });
+  const draftGuest = createStarterDraft('ST-FREE-003', { title: "Guest Boutique" });
+
+  // Save drafts for different accounts
+  assert.equal(writeStoredDraft(storage, draftUserA, '@user_a'), true);
+  assert.equal(writeStoredDraft(storage, draftUserB, 'user_b'), true);
+  assert.equal(writeStoredDraft(storage, draftGuest, null), true);
+
+  // Read-back verification
+  assert.equal(readStoredDraft(storage, validate, '@user_a')?.title, "User A's Portfolio");
+  assert.equal(readStoredDraft(storage, validate, 'user_b')?.title, "User B's Shop");
+  assert.equal(readStoredDraft(storage, validate, null)?.title, "Guest Boutique");
+
+  // User A cannot read User B's draft
+  assert.notEqual(readStoredDraft(storage, validate, '@user_a')?.title, readStoredDraft(storage, validate, 'user_b')?.title);
+
+  // Clearing User A's draft leaves User B's and Guest's draft intact
+  assert.equal(clearStoredDraft(storage, '@user_a'), true);
+  assert.equal(readStoredDraft(storage, validate, '@user_a'), null);
+  assert.equal(readStoredDraft(storage, validate, 'user_b')?.title, "User B's Shop");
+  assert.equal(readStoredDraft(storage, validate, null)?.title, "Guest Boutique");
+});
+
 test('add-section options come only from the approved section types', () => {
   const keys = addSectionOptions().map(([k]) => k);
   assert.deepEqual(keys.sort(), ['contact', 'faq', 'footer', 'gallery', 'hero', 'productGrid', 'text']);
+});
+
+test('theme adapter: maintains 1-to-1 bijection between 15 starter templates and presentation templates', () => {
+  const starterKeys = Object.keys(TEMPLATE_ID_MAP);
+  assert.equal(starterKeys.length, 15);
+
+  const presentationVals = Object.values(TEMPLATE_ID_MAP);
+  assert.equal(new Set(presentationVals).size, 15);
+
+  for (const starterId of starterKeys) {
+    const presId = TEMPLATE_ID_MAP[starterId];
+    assert.equal(REVERSE_TEMPLATE_ID_MAP[presId], starterId);
+    assert.equal(resolveStarterId(presId), starterId);
+    assert.equal(resolvePresentationId(starterId), presId);
+  }
 });

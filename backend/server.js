@@ -13973,6 +13973,18 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       if(!row)return null;
       return {legalName:row.legal_name||"",panMasked:row.pan_last4?`******${row.pan_last4}`:"",documentType:row.document_type||"",documentName:row.document_file||"",status:row.status||"pending",submittedAt:row.submitted_at||null,rejectionReason:row.rejection_reason||""};
     }
+    // F1 (founder D3, 02 Nov 2026): the customer-facing teacher portal API returns ONLY these fields of the caller's own
+    // learning_teacher_profiles row. Never: internal ids (id, user_id), staff notes and approval metadata (admin_note,
+    // approved_by), KYC/payout references and methods, or the private demo-video file reference (its file name carries the
+    // numeric user id). The Admin staff routes keep their own role-scoped contract and do not use this view.
+    const TEACHER_PORTAL_FIELDS=["teacher_code","display_name","headline","bio","languages","skills","specializations","experience_years","profile_photo_url","city","state","teaching_modes","application_status","verification_status","kyc_status","payout_status","rejection_reason","submitted_at","approved_at","updated_at"];
+    function teacherPortalView(row){
+      if(!row)return null;
+      const out={};
+      for(const k of TEACHER_PORTAL_FIELDS)out[k]=row[k]===undefined?null:row[k];
+      out.has_demo_video=Boolean(row.demo_video_url);
+      return out;
+    }
 
 
 
@@ -36448,13 +36460,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==="GET" && (pathname==="/api/teacher/portal" || pathname==="/api/teacher/portal/")){
               try{
                 const user=await getSessionUserFromRequest(req); if(!user)return sendJSON(res,401,{status:'error',message:'Sign in with your HOWDI account'});
-                const teacher=(await pool.query(`SELECT tp.*,u.howdi_id,u.master_id,u.full_name,u.email,u.phone FROM learning_teacher_profiles tp JOIN users u ON u.id=tp.user_id WHERE tp.user_id=$1 LIMIT 1`,[user.id])).rows[0]||null;
+                const teacher=(await pool.query(`SELECT * FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[user.id])).rows[0]||null; // own row only (session-derived); serialized through teacherPortalView
                 const modes=(await pool.query(`SELECT code,name,description,requires_teacher,sort_order FROM learning_journey_modes WHERE is_active=TRUE ORDER BY sort_order`)).rows;
-                const courses=teacher?(await pool.query(`SELECT c.id,c.title,c.level,c.language,c.publish_status,a.assignment_role,a.status FROM learning_teacher_course_assignments a JOIN learning_courses c ON c.id=a.course_id WHERE a.teacher_profile_id=$1::uuid ORDER BY a.assigned_at DESC`,[teacher.id])).rows:[];
+                const courses=teacher?(await pool.query(`SELECT c.title,c.level,c.language,c.publish_status,a.assignment_role,a.status FROM learning_teacher_course_assignments a JOIN learning_courses c ON c.id=a.course_id WHERE a.teacher_profile_id=$1::uuid ORDER BY a.assigned_at DESC`,[teacher.id])).rows:[]; // F1: no internal course id
                 res.setHeader('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');
                 res.setHeader('Pragma','no-cache');
                 res.setHeader('Expires','0');
-                return sendJSON(res,200,{status:'success',user:{id:user.id,full_name:user.full_name,email:user.email,phone:user.phone,howdi_id:user.howdi_id,master_id:user.master_id,account_status:user.account_status},teacher,modes,courses,nav:['Today','My Schedule','Learners','Batches','Classes','Courses','AI Studio','Messages','Performance','Earnings','My Profile'],release:'V19.1G'});
+                return sendJSON(res,200,{status:'success',user:{full_name:user.full_name,account_status:user.account_status},teacher:teacherPortalView(teacher),modes,courses,nav:['Today','My Schedule','Learners','Batches','Classes','Courses','AI Studio','Messages','Performance','Earnings','My Profile'],release:'V19.1G'});
               }catch(error){console.error("Unable to load Teacher Portal:", error);return sendJSON(res,500,{status:'error',message:'Unable to load Teacher Portal'});}
             }
 
@@ -36475,9 +36487,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(String(oldRef).startsWith('teacher-demo:')){
                   const oldName=String(oldRef).slice('teacher-demo:'.length);
                   const oldPath=path.join(TEACHER_DEMO_UPLOAD_DIR,path.basename(oldName));
-                  if(oldName!==fileName&&fs.existsSync(oldPath)){try{fs.unlinkSync(oldPath);}catch{}}
+                  // F1: only ever delete the caller's own previous demo file (saveTeacherDemoVideo names files "<owner>_<time>.<ext>").
+                  // Rows written before the demo reference became server-owned may point at another teacher's file.
+                  const ownPrefix=String(user.id||"teacher").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,50)+"_";
+                  if(oldName!==fileName&&path.basename(oldName).startsWith(ownPrefix)&&fs.existsSync(oldPath)){try{fs.unlinkSync(oldPath);}catch{}}
                 }
-                return sendJSON(res,200,{status:'success',message:'Demo teaching video uploaded successfully',demo_video_url:demoRef,teacher:row});
+                return sendJSON(res,200,{status:'success',message:'Demo teaching video uploaded successfully',teacher:teacherPortalView(row)});
               }catch(error){return sendJSON(res,400,{status:'error',message:error.message||'Unable to upload demo teaching video'});}
             }
 
@@ -36489,10 +36504,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const row=(await pool.query(`
                   INSERT INTO learning_teacher_profiles(user_id,display_name,headline,bio,languages,skills,specializations,experience_years,demo_video_url,profile_photo_url,city,state,teaching_modes,updated_at)
                   VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12,$13::jsonb,NOW())
-                  ON CONFLICT(user_id) DO UPDATE SET display_name=EXCLUDED.display_name,headline=EXCLUDED.headline,bio=EXCLUDED.bio,languages=EXCLUDED.languages,skills=EXCLUDED.skills,specializations=EXCLUDED.specializations,experience_years=EXCLUDED.experience_years,demo_video_url=EXCLUDED.demo_video_url,profile_photo_url=EXCLUDED.profile_photo_url,city=EXCLUDED.city,state=EXCLUDED.state,teaching_modes=EXCLUDED.teaching_modes,updated_at=NOW()
+                  ON CONFLICT(user_id) DO UPDATE SET display_name=EXCLUDED.display_name,headline=EXCLUDED.headline,bio=EXCLUDED.bio,languages=EXCLUDED.languages,skills=EXCLUDED.skills,specializations=EXCLUDED.specializations,experience_years=EXCLUDED.experience_years,profile_photo_url=EXCLUDED.profile_photo_url,city=EXCLUDED.city,state=EXCLUDED.state,teaching_modes=EXCLUDED.teaching_modes,updated_at=NOW()
                   RETURNING *
-                `,[user.id,clean(body.display_name)||user.full_name,clean(body.headline)||null,clean(body.bio)||null,arrays('languages'),arrays('skills'),arrays('specializations'),Math.max(0,Number(body.experience_years||0)),clean(body.demo_video_url)||null,clean(body.profile_photo_url)||null,clean(body.city)||null,clean(body.state)||null,arrays('teaching_modes')])).rows[0];
-                return sendJSON(res,200,{status:'success',message:'Teacher profile saved',teacher:row});
+                `,[user.id,clean(body.display_name)||user.full_name,clean(body.headline)||null,clean(body.bio)||null,arrays('languages'),arrays('skills'),arrays('specializations'),Math.max(0,Number(body.experience_years||0)),null /* F1: demo_video_url is set only by POST /api/teacher/profile/demo-video; a client value could point at another teacher's file, which the next upload would delete */,clean(body.profile_photo_url)||null,clean(body.city)||null,clean(body.state)||null,arrays('teaching_modes')])).rows[0];
+                return sendJSON(res,200,{status:'success',message:'Teacher profile saved',teacher:teacherPortalView(row)});
               }catch(error){console.error("Unable to save teacher profile:", error);return sendJSON(res,500,{status:'error',message:'Unable to save teacher profile'});}
             }
 
@@ -36502,11 +36517,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const user=await getSessionUserFromRequest(req); if(!user)return sendJSON(res,401,{status:'error',message:'Sign in with your HOWDI account'});
                 const teacher=(await pool.query(`SELECT * FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[user.id])).rows[0];
                 if(!teacher)return sendJSON(res,400,{status:'error',message:'Save your teacher profile before starting KYC'});
-                if(teacher.kyc_status==='VERIFIED')return sendJSON(res,200,{status:'success',message:'KYC is already verified',teacher});
+                if(teacher.kyc_status==='VERIFIED')return sendJSON(res,200,{status:'success',message:'KYC is already verified',teacher:teacherPortalView(teacher)});
                 const reference=`KYC-TCH-${String(teacher.id).replace(/-/g,'').slice(0,8).toUpperCase()}-${Date.now()}`;
                 const row=(await pool.query(`UPDATE learning_teacher_profiles SET kyc_status='PENDING',kyc_reference=$2,kyc_submitted_at=NOW(),updated_at=NOW() WHERE id=$1::uuid RETURNING *`,[teacher.id,reference])).rows[0];
                 await pool.query(`INSERT INTO learning_teacher_verification_events(teacher_profile_id,event_type,from_status,to_status,actor,note,metadata) VALUES($1,'KYC_SUBMIT',$2,'PENDING',$3,'Teacher requested KYC verification',$4::jsonb)`,[teacher.id,teacher.kyc_status,user.howdi_id||user.email||'Teacher',JSON.stringify({reference})]);
-                return sendJSON(res,200,{status:'success',message:'KYC verification request submitted',teacher:row,reference});
+                return sendJSON(res,200,{status:'success',message:'KYC verification request submitted',teacher:teacherPortalView(row)}); // F1: reference is staff-side (derived from the internal profile id)
               }catch(error){console.error("Unable to submit teacher KYC:", error);return sendJSON(res,500,{status:'error',message:'Unable to submit teacher KYC'});}
             }
 
@@ -36517,12 +36532,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!['HPAY','BANK_REFERENCE'].includes(method))return sendJSON(res,400,{status:'error',message:'Choose HPay or verified bank reference'});
                 const teacher=(await pool.query(`SELECT * FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[user.id])).rows[0];
                 if(!teacher)return sendJSON(res,400,{status:'error',message:'Save your teacher profile before connecting payout'});
-                if(teacher.payout_status==='READY')return sendJSON(res,200,{status:'success',message:'HPay / payout is already ready',teacher});
+                if(teacher.payout_status==='READY')return sendJSON(res,200,{status:'success',message:'HPay / payout is already ready',teacher:teacherPortalView(teacher)});
                 const reference=method==='HPAY'?`HPAY-TCH-${String(teacher.id).replace(/-/g,'').slice(0,8).toUpperCase()}`:clean(body.reference);
                 if(method==='BANK_REFERENCE'&&!reference)return sendJSON(res,400,{status:'error',message:'Verified bank reference is required'});
                 const row=(await pool.query(`UPDATE learning_teacher_profiles SET payout_status='PENDING',payout_method=$2,payout_reference=$3,payout_submitted_at=NOW(),updated_at=NOW() WHERE id=$1::uuid RETURNING *`,[teacher.id,method,reference])).rows[0];
                 await pool.query(`INSERT INTO learning_teacher_verification_events(teacher_profile_id,event_type,from_status,to_status,actor,note,metadata) VALUES($1,'PAYOUT_CONNECT',$2,'PENDING',$3,'Teacher requested payout verification',$4::jsonb)`,[teacher.id,teacher.payout_status,user.howdi_id||user.email||'Teacher',JSON.stringify({method,reference})]);
-                return sendJSON(res,200,{status:'success',message:method==='HPAY'?'HPay connection submitted for verification':'Payout reference submitted for verification',teacher:row,reference});
+                return sendJSON(res,200,{status:'success',message:method==='HPAY'?'HPay connection submitted for verification':'Payout reference submitted for verification',teacher:teacherPortalView(row)}); // F1: no payout reference echoed
               }catch(error){console.error("Unable to connect teacher payout:", error);return sendJSON(res,500,{status:'error',message:'Unable to connect teacher payout'});}
             }
 
@@ -36536,7 +36551,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(missing.length)return sendJSON(res,400,{status:'error',message:`Complete before submission: ${missing.join(', ')}`});
                 const row=(await pool.query(`UPDATE learning_teacher_profiles SET application_status='SUBMITTED',verification_status=CASE WHEN verification_status='NOT_SUBMITTED' THEN 'PENDING' ELSE verification_status END,submitted_at=NOW(),updated_at=NOW() WHERE user_id=$1 RETURNING *`,[user.id])).rows[0];
                 await pool.query(`INSERT INTO learning_teacher_verification_events(teacher_profile_id,event_type,from_status,to_status,actor,note) VALUES($1,'SUBMIT',$2,'SUBMITTED',$3,'Teacher submitted profile for HOWDI review')`,[row.id,current.application_status,user.howdi_id||user.email||'Teacher']);
-                return sendJSON(res,200,{status:'success',message:'Teacher application submitted for HOWDI review',teacher:row});
+                return sendJSON(res,200,{status:'success',message:'Teacher application submitted for HOWDI review',teacher:teacherPortalView(row)});
               }catch(error){console.error("Unable to submit teacher application:", error);return sendJSON(res,500,{status:'error',message:'Unable to submit teacher application'});}
             }
 

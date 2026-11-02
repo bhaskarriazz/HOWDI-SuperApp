@@ -8,7 +8,15 @@ const { appendAudit } = require('./org-audit.cjs');
 
 const need = (ctx, cap) => { if (!ctx.can(cap)) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.'); };
 const text = (v, field, min, max) => { const t = typeof v === 'string' ? v.trim() : ''; if (t.length < min || t.length > max) throw new OrgError(400, 'INVALID_INPUT', `Check ${field}.`); return t; };
-const date = (v, field) => { if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v + 'T00:00:00Z'))) throw new OrgError(400, 'INVALID_INPUT', `Check ${field}.`); return v; };
+const date = (v, field) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new OrgError(400, 'INVALID_INPUT', `Check ${field}.`);
+  const [year, month, day] = v.split('-').map(Number);
+  if (year < 1 || month < 1 || month > 12) throw new OrgError(400, 'INVALID_INPUT', `Check ${field}.`);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day < 1 || day > days[month - 1]) throw new OrgError(400, 'INVALID_INPUT', `Check ${field}.`);
+  return v;
+};
 const istDay = (now = Date.now()) => new Date(now + 330 * 60000).toISOString().slice(0, 10); // Asia/Kolkata calendar day
 const audit = (q, ctx, action, type, ref, detail) => appendAudit(q, { tenantId: ctx.tenantId, actorKind: 'member', actorUserId: ctx.userId, action, subjectType: type, subjectRef: String(ref), detail: detail || {} });
 

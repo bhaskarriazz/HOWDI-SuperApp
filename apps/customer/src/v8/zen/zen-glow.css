@@ -1,0 +1,32 @@
+/* Zen V2 glow layer (founder-approved visuals 2026-10-15/16). Glow marks ONLY the active, selected, hovered or focused control.
+   Colour is never the only signal (check marks, filled icons and labels stay). Approved HOWDI blue/cyan only. Does not touch the dock. */
+.zk{--z-gl:rgba(31,90,246,.38);--z-glr:rgba(31,90,246,.12);--z-glh:rgba(31,90,246,.18)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .zk{--z-gl:rgba(60,130,255,.62);--z-glr:rgba(77,139,255,.18);--z-glh:rgba(60,130,255,.4)}}
+:root[data-theme="dark"] .zk,.zk.zk-dark{--z-gl:rgba(60,130,255,.62);--z-glr:rgba(77,139,255,.18);--z-glh:rgba(60,130,255,.4)}
+
+.zk-chips button,.zk-seg button,.zk-toggle,.zk-btn,.zk-card.tap,button.zk-row,.zk-ib,.zk-tabs button{transition:box-shadow .2s ease,border-color .2s ease,background .2s ease}
+
+/* selected */
+.zk-chips button.on{box-shadow:0 0 0 3px var(--z-glr),0 4px 16px var(--z-gl)}
+.zk-seg button[aria-selected="true"]{box-shadow:0 0 0 2px var(--z-glr),0 3px 14px var(--z-gl)}
+.zk-toggle[aria-checked="true"]{box-shadow:0 0 14px var(--z-gl)}
+.zk-row.radio[aria-checked="true"]{box-shadow:inset 0 0 0 1.5px var(--z-cobalt),inset 0 0 22px var(--z-glr)}
+.zk-tabs button[aria-selected="true"]{text-shadow:0 0 14px var(--z-gl)}
+.zk-btn.pri:not(:disabled){box-shadow:0 6px 20px var(--z-gl)}
+
+/* cursor over (devices with a pointer only) */
+@media (hover:hover){
+  .zk-card.tap:hover{border-color:#9db8ff;box-shadow:0 0 0 3px var(--z-glr),0 6px 20px var(--z-glh)}
+  button.zk-row:hover{background:var(--z-soft);box-shadow:inset 0 0 0 1px #9db8ff,inset 0 0 18px var(--z-glr)}
+  .zk-chips button:not(.on):hover{border-color:#9db8ff;box-shadow:0 0 14px var(--z-glh)}
+  .zk-seg button:not([aria-selected="true"]):hover{box-shadow:0 0 12px var(--z-glh)}
+  .zk-btn.sec:not(:disabled):hover{box-shadow:0 0 18px var(--z-glh)}
+  .zk-btn.pri:not(:disabled):hover{box-shadow:0 8px 26px var(--z-gl)}
+  .zk-ib:hover{border-color:#9db8ff;box-shadow:0 0 12px var(--z-glh)}
+  .zk-toggle:not(:disabled):hover{box-shadow:0 0 14px var(--z-glh)}
+}
+/* keyboard focus: always a clear ring (the glow never replaces it) */
+.zk button:focus-visible,.zk a:focus-visible,.zk [role="switch"]:focus-visible,.zk [role="radio"]:focus-visible,.zk select:focus-visible{outline:3px solid var(--z-cobalt);outline-offset:2px}
+.zk-input:focus{box-shadow:0 0 0 3px var(--z-glr),0 0 16px var(--z-glh)}
+@media (prefers-reduced-motion:reduce){.zk-chips button,.zk-seg button,.zk-toggle,.zk-btn,.zk-card.tap,button.zk-row,.zk-ib,.zk-tabs button{transition:none}}
+html[data-motion="reduced"] .zk-chips button,html[data-motion="reduced"] .zk-seg button,html[data-motion="reduced"] .zk-toggle,html[data-motion="reduced"] .zk-btn,html[data-motion="reduced"] .zk-card.tap,html[data-motion="reduced"] button.zk-row,html[data-motion="reduced"] .zk-ib,html[data-motion="reduced"] .zk-tabs button{transition:none}

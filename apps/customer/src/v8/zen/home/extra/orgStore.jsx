@@ -1,0 +1,161 @@
+// Zen V2 — Organisation OS: Store Operations (STR) and POS foundation (POS) screens connected to org-store.cjs / org-pos.cjs (migrations 0008, 0009).
+//   STR002 Stock by location    GET /store/stock, /store/items; POST /store/items          stock.view / stock.manage
+//   STR003 Stock inward         POST /store/inward                                          stock.manage
+//   STR004 Suppliers            GET/POST /store/suppliers                                   stock.view / stock.manage
+//   STR005 Stock transfer       POST /store/transfer          STR006 Adjustment  POST /store/adjust
+//   STR007 Low stock & reorder  GET /store/low; POST /store/reorder
+//   STR008 Batch & expiry       GET /store/batches            STR010 Movement ledger  GET /store/ledger
+//   POS001 Counters & cashiers  GET/POST /pos/counters, /pos/assignments, GET /pos/my-counters
+//   POS003 Open shift  POS004 New sale  POS005 Item search  POS006 Discount approval  POS007 Payment method (label only)  POS008 Receipt
+//   POS009 Returns  POS010 Void with approval  POS011 Held bills  POS013 Close shift & cash count  POS014 Daily summary
+// Not built, so they stay "not available": STR009 barcode labels, POS002 cashier PIN, POS012 offline queue. No payment is collected and no refund is issued:
+// tender is a label and returns only restore stock. The server decides who may do what and its refusal is shown in words.
+import { useState } from "react";
+import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
+import { Read, useGet, send, say, human, when } from "./org.jsx";
+import { Make, useDo, frame } from "./orgWork.jsx";
+
+export const LIVE = new Set(["STR002", "STR003", "STR004", "STR005", "STR006", "STR007", "STR008", "STR010", "POS001", "POS003", "POS004", "POS005", "POS006", "POS007", "POS008", "POS009", "POS010", "POS011", "POS013", "POS014"]);
+const O = "/api/v8/org", ST = O + "/store", PS = O + "/pos";
+const rupees = (p) => (p == null ? "" : "₹" + (p / 100).toLocaleString("en-IN", { minimumFractionDigits: p % 100 ? 2 : 0 }));
+const toPaise = (s) => { const n = Number(String(s || "0").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
+const None = ({ t }) => <ZCard><p>{t}</p></ZCard>;
+const Pay = () => <ZNote kind="info"><span>HOWDI does not collect money here. Tender is only a record of how the customer paid, and returns restore stock without issuing a refund.</span></ZNote>;
+
+// ---------------------------------------------------------------- Store operations
+function StockByLocation({ space, ctx }) {
+  const [st, retry] = useGet(ST + "/stock", space.code, { ctx });
+  return <><Read st={st} retry={retry} what="stock">{(d) => d.stock.length ? <ZList>{d.stock.map((x) => <ZRow key={x.sku + x.branch} icon={ZI.store} title={x.name} sub={`${x.branch} · ${x.sku}`} right={<span>{x.on_hand} {x.unit}{x.low && <> <ZPill>Low</ZPill></>}</span>} />)}</ZList> : <None t="No stock recorded yet. Record stock inward to start the ledger." />}</Read>
+    <Make title="Add an item" ok="Item added." done={retry} run={(v) => send(ctx, space.code, ST + "/items", { sku: v.sku.trim(), name: v.name.trim(), unit: (v.unit || "").trim() || undefined, barcode: (v.barcode || "").trim() || undefined, price_paise: toPaise(v.price), tracks_batches: v.batches === "yes" })}
+      fields={[{ k: "sku", label: "SKU", ph: "RICE1", max: 32 }, { k: "name", label: "Name", max: 100 }, { k: "unit", label: "Unit (optional)", opt: true, max: 12, ph: "pcs" }, { k: "barcode", label: "Barcode (optional)", opt: true, max: 40 }, { k: "price", label: "Selling price in ₹ (optional)", opt: true, max: 12 }, { k: "batches", label: "Track batch and expiry?", options: [["no", "No"], ["yes", "Yes"]] }]} /></>;
+}
+const itemBranchFields = [{ k: "sku", label: "Item SKU", max: 32 }, { k: "branch", label: "Branch code", max: 16 }];
+function Inward({ space, ctx }) {
+  return <><Make title="Record stock inward" ok="Stock recorded." done={() => {}} run={(v) => send(ctx, space.code, ST + "/inward", { sku: v.sku.trim(), branch: v.branch.trim(), qty: Number(v.qty), supplier: (v.supplier || "").trim() || undefined, ref: (v.ref || "").trim() || undefined, batch: (v.batch || "").trim() || undefined, expiry_on: v.expiry || undefined })}
+    fields={[...itemBranchFields, { k: "qty", label: "Quantity", max: 7 }, { k: "supplier", label: "Supplier code (optional)", opt: true, max: 16 }, { k: "ref", label: "Invoice / reference (optional)", opt: true, max: 40 }, { k: "batch", label: "Batch (if the item tracks batches)", opt: true, max: 24 }, { k: "expiry", label: "Expiry (if tracked)", type: "date", opt: true }]} />
+    <ZNote kind="info"><span>Every inward is added to the ledger and cannot be edited later; correct mistakes with an adjustment.</span></ZNote></>;
+}
+function Suppliers({ space, ctx }) {
+  const [st, retry] = useGet(ST + "/suppliers", space.code, { ctx });
+  return <><Read st={st} retry={retry} what="suppliers">{(d) => d.suppliers.length ? <ZList>{d.suppliers.map((s) => <ZRow key={s.code} icon={ZI.users} title={s.name} sub={s.code} right={s.status !== "active" ? <ZPill>Archived</ZPill> : null} />)}</ZList> : <None t="No suppliers yet." />}</Read>
+    <Make title="Add a supplier" ok="Supplier added." done={retry} run={(v) => send(ctx, space.code, ST + "/suppliers", { code: v.code.trim(), name: v.name.trim() })} fields={[{ k: "code", label: "Short code", max: 16, ph: "AGRO" }, { k: "name", label: "Name", max: 100 }]} />
+    <ZNote kind="shield"><span>No bank or payment details are kept for suppliers.</span></ZNote></>;
+}
+const Transfer = ({ space, ctx }) => <Make title="Transfer stock between branches" ok="Transfer recorded." done={() => {}} run={(v) => send(ctx, space.code, ST + "/transfer", { sku: v.sku.trim(), from: v.from.trim(), to: v.to.trim(), qty: Number(v.qty), batch: (v.batch || "").trim() || undefined, note: (v.note || "").trim() || undefined })}
+  fields={[{ k: "sku", label: "Item SKU", max: 32 }, { k: "from", label: "From branch", max: 16 }, { k: "to", label: "To branch", max: 16 }, { k: "qty", label: "Quantity", max: 7 }, { k: "batch", label: "Batch (if tracked)", opt: true, max: 24 }, { k: "note", label: "Note (optional)", opt: true, max: 200 }]} />;
+const Adjust = ({ space, ctx }) => <><Make title="Adjust stock (damage, loss, count correction)" ok="Adjustment recorded." done={() => {}} run={(v) => send(ctx, space.code, ST + "/adjust", { sku: v.sku.trim(), branch: v.branch.trim(), delta: Number(v.delta), reason: v.reason.trim(), batch: (v.batch || "").trim() || undefined })}
+  fields={[...itemBranchFields, { k: "delta", label: "Change (use − for damage or loss)", max: 8, ph: "-3" }, { k: "reason", label: "Reason", max: 200 }, { k: "batch", label: "Batch (if tracked)", opt: true, max: 24 }]} />
+  <ZNote kind="info"><span>Stock can't go below zero. The reason and your name go into the audit trail.</span></ZNote></>;
+function Low({ space, ctx }) {
+  const [st, retry] = useGet(ST + "/low", space.code, { ctx });
+  return <><Read st={st} retry={retry} what="low stock">{(d) => d.low.length ? <ZList>{d.low.map((x) => <ZRow key={x.sku + x.branch} icon={ZI.alert} title={x.name} sub={`${x.branch} · reorder at ${x.reorder_level}`} right={<b>{x.on_hand}</b>} />)}</ZList> : <None t="Nothing is at or below its reorder level." />}</Read>
+    <Make title="Set a reorder level" ok="Reorder level saved." done={retry} run={(v) => send(ctx, space.code, ST + "/reorder", { sku: v.sku.trim(), branch: v.branch.trim(), level: Number(v.level) })} fields={[...itemBranchFields, { k: "level", label: "Reorder at or below", max: 7 }]} /></>;
+}
+function Batches({ space, ctx }) {
+  const [w, setW] = useState(""); const [st, retry] = useGet(ST + "/batches" + (w ? `?within_days=${w}` : ""), space.code, { ctx });
+  return <><ZField label="Expiring within (days, optional)"><ZInput value={w} maxLength={4} onChange={(e) => setW(e.target.value.replace(/\D/g, ""))} /></ZField>
+    <Read st={st} retry={retry} what="batches">{(d) => d.batches.length ? <ZList>{d.batches.map((b) => <ZRow key={b.sku + b.branch + b.batch_code} icon={ZI.calendar} title={`${b.name} · ${b.batch_code}`} sub={`${b.branch} · ${b.expiry_on ? "expires " + b.expiry_on : "no expiry set"}`} right={<b>{b.on_hand}</b>} />)}</ZList> : <None t="No batches match." />}</Read></>;
+}
+function Ledger({ space, ctx }) {
+  const [st, retry] = useGet(ST + "/ledger", space.code, { ctx });
+  return <Read st={st} retry={retry} what="the ledger">{(d) => d.ledger.length ? <ZList>{d.ledger.map((m) => <ZRow key={m.id} icon={ZI.doc} title={`${human(m.kind)} · ${m.name}`} sub={`${m.branch} · ${when(m.created_at)}${m.ref ? " · " + m.ref : ""}${m.note ? " · " + m.note : ""}`} right={<b>{m.qty > 0 ? "+" : ""}{m.qty}</b>} />)}</ZList> : <None t="The ledger is empty." />}</Read>;
+}
+
+// ---------------------------------------------------------------- POS
+let current = null; // number of the bill being rung up on this device (the server still checks it is yours)
+function Counters({ space, ctx, go }) {
+  const [st, retry] = useGet(PS + "/counters", space.code, { ctx }); const [mine] = useGet(PS + "/my-counters", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  return <><ZSection title="Counters"><Read st={st} retry={retry} what="counters">{(d) => d.counters.length ? <ZList>{d.counters.map((c) => <ZRow key={c.code} icon={ZI.store} title={`${c.name} (${c.code})`} sub={`${c.branch} · ${c.cashiers} cashier${c.cashiers === 1 ? "" : "s"}${c.shift_open ? " · shift open" : ""}`} right={c.status !== "active" ? <ZPill>Closed</ZPill> : null} />)}</ZList> : <None t="No counters yet." />}</Read></ZSection>
+    <Make title="Add a counter" ok="Counter added." done={retry} run={(v) => send(ctx, space.code, PS + "/counters", { code: v.code.trim(), name: v.name.trim(), branch: v.branch.trim() })} fields={[{ k: "code", label: "Counter code", max: 16, ph: "C1" }, { k: "name", label: "Name", max: 60 }, { k: "branch", label: "Branch code", max: 16 }]} />
+    <Make title="Assign a cashier" ok="Cashier assigned." done={retry} run={(v) => send(ctx, space.code, PS + "/assignments", { counter: v.counter.trim(), handle: v.handle.trim() })} fields={[{ k: "counter", label: "Counter code", max: 16 }, { k: "handle", label: "Member's @handle", max: 41, ph: "@name" }]} />{note}
+    <ZSection title="Your counters"><Read st={mine} retry={() => {}} what="your counters">{(d) => d.my_counters.length ? <ZList>{d.my_counters.map((c) => <ZRow key={c.code} icon={ZI.store} title={c.name} sub={`${c.branch} · ${c.shift_open ? "shift open" : "no shift open"}`} right={<button type="button" className="zk-link" onClick={() => go("POS003", { space: space.code })}>Open shift</button>} />)}</ZList> : <None t="You aren't assigned to a counter." />}</Read></ZSection>
+    <ZSection title="POS screens"><ZList>{[["POS003", "Open shift"], ["POS004", "New sale"], ["POS005", "Item search"], ["POS006", "Discount approval"], ["POS007", "Payment method"], ["POS008", "Receipts"], ["POS009", "Returns"], ["POS010", "Void with approval"], ["POS011", "Held bills"], ["POS013", "Close shift & cash count"], ["POS014", "Daily summary"]].map(([id, t]) => <ZRow key={id} icon={ZI.doc} title={t} onClick={() => go(id, { space: space.code })} />)}</ZList></ZSection>
+    <ZNote kind="info"><span>Sign-in is your HOWDI account plus a counter assignment; a separate cashier PIN isn't built yet.</span></ZNote></>;
+}
+function OpenShift({ space, ctx, go }) {
+  const [cur, reload] = useGet(PS + "/shift", space.code, { ctx });
+  return <Read st={cur} retry={reload} what="your shift">{(d) => d.shift ? <><ZCard><div className="zk-rt"><b>Shift open on {d.shift.counter}</b><small>{d.shift.branch} · float {rupees(d.shift.opening_float_paise)} · since {when(d.shift.opened_at)}</small></div></ZCard><ZBtn onClick={() => go("POS004", { space: space.code })}>Start selling</ZBtn></>
+    : <Make title="Open a shift" ok="Shift opened." done={reload} run={(v) => send(ctx, space.code, PS + "/shift/open", { counter: v.counter.trim(), opening_float_paise: toPaise(v.float) })} fields={[{ k: "counter", label: "Counter code", max: 16 }, { k: "float", label: "Cash in the drawer, ₹", opt: true, max: 12 }]} />}</Read>;
+}
+function BillView({ bill }) {
+  return <ZCard><div className="zk-rt"><b>{bill.number} · {human(bill.status)}</b></div>
+    {bill.lines.map((l, i) => <div key={i} className="zk-rt"><span>{i + 1}. {l.name} × {l.qty}{l.batch_code ? ` (batch ${l.batch_code})` : ""}</span><small>{rupees(l.line_paise)}</small></div>)}
+    {bill.discount_paise > 0 && <div className="zk-rt"><small>Discount {rupees(bill.discount_paise)} · {human(bill.discount_status)}</small></div>}
+    <div className="zk-rt"><b>Total {rupees(bill.total_paise)}</b>{bill.receipt_no && <small>Receipt {bill.receipt_no} · paid by {bill.tender}</small>}</div></ZCard>;
+}
+function Sale({ space, ctx, go }) {
+  const [bill, setBill] = useState(null); const [msg, setMsg] = useState(null); const [code, setCode] = useState(""); const [qty, setQty] = useState("1"); const [disc, setDisc] = useState(""); const [why, setWhy] = useState("");
+  const [pick, setPick] = useState(null);
+  const call = async (path, body) => { setMsg(null); try { const r = await send(ctx, space.code, PS + path, body); setBill(r.bill); current = r.bill.number; setPick(null); return r.bill; } catch (e) {
+    if (path === "/bill/line" && /choose a batch/i.test(say(e))) { try { const b = await ctx.api(`${PS}/batches?number=${encodeURIComponent(body.number)}&sku=${encodeURIComponent(body.sku)}`, { headers: { "X-HOWDI-Space": space.code } }); setPick({ body, rows: b.batches || [] }); setMsg("This item is batch-tracked. Choose the batch being sold."); } catch (e2) { setMsg(say(e2)); } return null; }
+    setMsg(say(e)); return null; } };
+  const begin = () => call("/bill/new", {});
+  return <>{!bill ? <><ZBtn onClick={begin}>New bill</ZBtn>{current && <ZBtn onClick={async () => { try { const r = await ctx.api(`${PS}/bill?number=${current}`, { headers: { "X-HOWDI-Space": space.code } }); setBill(r.bill); } catch (e) { setMsg(say(e)); } }}>Continue {current}</ZBtn>}</> : <>
+    <BillView bill={bill} />
+    {bill.status === "draft" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/line", { number: bill.number, sku: code.trim(), qty: Number(qty) || 1 }).then((b) => b && setCode("")); }}>
+      <ZField label="Scan or type SKU / barcode"><ZInput value={code} maxLength={40} onChange={(e) => setCode(e.target.value)} /></ZField><ZField label="Quantity"><ZInput value={qty} maxLength={6} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} /></ZField>
+      <ZBtn type="submit" disabled={!code.trim()}>Add</ZBtn></form>
+      {pick && <ZSection title="Choose a batch (earliest expiry first)">{pick.rows.length ? <ZList>{pick.rows.map((r) => <ZRow key={r.batch} icon={ZI.doc} title={`Batch ${r.batch}`} sub={`${r.on_hand} in stock${r.expiry_on ? " · expires " + r.expiry_on : ""}${r.expired ? " · EXPIRED" : ""}`}
+        right={r.expired ? <ZPill>Expired</ZPill> : <button type="button" className="zk-link" onClick={() => call("/bill/line", { ...pick.body, batch: r.batch })}>Sell from this batch</button>} />)}</ZList> : <ZNote kind="info"><span>No batch has stock at this branch.</span></ZNote>}</ZSection>}
+      {bill.lines.length > 0 && <button type="button" className="zk-link" onClick={() => call("/bill/line/remove", { number: bill.number, position: bill.lines.length })}>Remove last line</button>}</ZCard>}
+    {bill.status === "draft" && bill.lines.length > 0 && <>
+      <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/discount", { number: bill.number, discount_paise: toPaise(disc), reason: why.trim() }); }}>
+        <ZField label="Discount in ₹ (needs approval)"><ZInput value={disc} maxLength={10} onChange={(e) => setDisc(e.target.value)} /></ZField><ZField label="Reason"><ZInput value={why} maxLength={120} onChange={(e) => setWhy(e.target.value)} /></ZField><ZBtn type="submit" disabled={!disc || !why.trim()}>Ask for approval</ZBtn></form></ZCard>
+      <ZBtn onClick={() => go("POS007", { space: space.code })}>Go to payment method</ZBtn><button type="button" className="zk-link" onClick={async () => { if (await call("/bill/hold", { number: bill.number })) setBill(null); }}>Hold this bill</button></>}
+    <button type="button" className="zk-link" onClick={() => setBill(null)}>Switch bill</button></>}
+    {msg && <ZNote kind="err" icon={ZI.alert}><span>{msg}</span></ZNote>}<Pay /></>;
+}
+function Search({ space, ctx }) {
+  const [q, setQ] = useState(""); const [res, setRes] = useState(null); const [msg, setMsg] = useState(null);
+  const find = async (e) => { e.preventDefault(); setMsg(null); try { setRes((await ctx.api(`${PS}/lookup?q=${encodeURIComponent(q.trim())}`, { headers: { "X-HOWDI-Space": space.code } })).lookup); } catch (er) { setRes(null); setMsg(say(er)); } };
+  const add = async (sku) => { try { if (!current) throw new Error("Start a bill on the New sale screen first."); await send(ctx, space.code, PS + "/bill/line", { number: current, sku, qty: 1 }); setMsg("Added to " + current + "."); } catch (er) { setMsg(say(er)); } };
+  return <><ZCard><form onSubmit={find} style={{ display: "grid", gap: 8 }}><ZField label="Name, SKU or barcode"><ZInput value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} /></ZField><ZBtn type="submit" disabled={!q.trim()}>Search</ZBtn></form></ZCard>
+    {res && (res.length ? <ZList>{res.map((x) => <ZRow key={x.sku} icon={ZI.store} title={x.name} sub={`${x.sku} · ${rupees(x.price_paise)} · ${x.on_hand} in stock${x.tracks_batches ? " · batch item" : ""}`} right={x.tracks_batches ? <ZPill>Not sellable yet</ZPill> : <button type="button" className="zk-link" onClick={() => add(x.sku)}>Add</button>} />)}</ZList> : <None t="No items match." />)}
+    {msg && <ZNote kind="info"><span>{msg}</span></ZNote>}</>;
+}
+function Tender({ space, ctx }) {
+  const [res, setRes] = useState(null); const [msg, setMsg] = useState(null); const [bill, setBill] = useState(null);
+  const [st] = useGet(current ? `${PS}/bill?number=${current}` : null, current ? space.code : null, { ctx });
+  const done = async (t) => { setMsg(null); try { setRes((await send(ctx, space.code, PS + "/bill/finalise", { number: current, tender: t })).bill); current = null; } catch (e) { setMsg(say(e)); } };
+  if (!current && !res) return <None t="No bill is open. Start one on the New sale screen." />;
+  return <>{res ? <><BillView bill={res} /><ZNote kind="info"><span>Receipt recorded.</span></ZNote></> : <><Read st={st} retry={() => {}} what="the bill">{(d) => <><BillView bill={d.bill} /><ZSection title="How did the customer pay?"><div style={{ display: "flex", gap: 8 }}>{["cash", "upi", "card"].map((t) => <ZBtn key={t} onClick={() => done(t)}>{t.toUpperCase()}</ZBtn>)}</div></ZSection></>}</Read></>}
+    {msg && <ZNote kind="err" icon={ZI.alert}><span>{msg}</span></ZNote>}<Pay /></>;
+}
+function Discounts({ space, ctx }) {
+  const [st, retry] = useGet(PS + "/discounts", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  return <><Read st={st} retry={retry} what="discount requests">{(d) => d.discounts.length ? <ZList>{d.discounts.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.number} · ${rupees(x.discount_paise)} off`} sub={x.discount_reason}
+    right={<span><button type="button" className="zk-link" onClick={() => run(PS + "/bill/discount/decide", { number: x.number, approve: true }, "Approved.")}>Approve</button> <button type="button" className="zk-link" style={{ marginLeft: 8 }} onClick={() => run(PS + "/bill/discount/decide", { number: x.number, approve: false }, "Rejected.")}>Reject</button></span>} />)}</ZList> : <None t="No discounts are waiting." />}</Read>{note}
+    <ZNote kind="shield"><span>You can't approve a discount on your own bill.</span></ZNote></>;
+}
+function Receipts({ space, ctx }) {
+  const [st, retry] = useGet(PS + "/bills?status=finalised", space.code, { ctx }); const [open, setOpen] = useState(null); const [b, setB] = useState(null);
+  const show = async (n) => { setOpen(n); setB(null); try { setB((await ctx.api(`${PS}/bill?number=${n}`, { headers: { "X-HOWDI-Space": space.code } })).bill); } catch { setB(null); } };
+  return <><Read st={st} retry={retry} what="receipts">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.receipt_no} · ${rupees(x.total_paise)}`} sub={`${x.number} · ${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={() => show(x.number)}>View</button>} />)}</ZList> : <None t="No receipts yet." />}</Read>{open && b && <BillView bill={b} />}</>;
+}
+const Returns = ({ space, ctx }) => <><Make title="Record a return" ok="Return recorded. No refund has been issued." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/return", { number: v.number.trim(), sku: v.sku.trim(), qty: Number(v.qty), batch: (v.batch || "").trim() || undefined, reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24, ph: "B12" }, { k: "sku", label: "Item SKU", max: 32 }, { k: "qty", label: "Quantity", max: 6 }, { k: "batch", label: "Batch (for batch-tracked items)", max: 24, opt: true }, { k: "reason", label: "Reason", max: 200 }]} /><Pay />
+  <ZNote kind="shield"><span>Needs approval rights, and not on your own bill.</span></ZNote></>;
+const Void = ({ space, ctx }) => <><Make title="Void a finalised bill" ok="Bill voided and stock restored." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/void", { number: v.number.trim(), reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24 }, { k: "reason", label: "Reason", max: 200 }]} />
+  <ZNote kind="shield"><span>Needs approval rights, and not on your own bill. Voiding does not refund anyone.</span></ZNote></>;
+function Held({ space, ctx }) {
+  const [st, retry] = useGet(PS + "/bills?status=held", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  return <><Read st={st} retry={retry} what="held bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={x.number} sub={`${x.counter} · ${when(x.created_at)}`} right={<span><button type="button" className="zk-link" onClick={async () => { await run(PS + "/bill/hold", { number: x.number, resume: true }, "Resumed. Continue it on New sale."); current = x.number; }}>Resume</button> <button type="button" className="zk-link" style={{ marginLeft: 8 }} onClick={() => run(PS + "/bill/abandon", { number: x.number, reason: "Abandoned from held list" }, "Bill cancelled.")}>Cancel</button></span>} />)}</ZList> : <None t="No held bills." />}</Read>{note}</>;
+}
+function CloseShift({ space, ctx }) {
+  const [res, setRes] = useState(null);
+  return res ? <ZCard><div className="zk-rt"><b>Shift closed</b><small>Expected {rupees(res.expected_cash_paise)} · counted {rupees(res.counted_cash_paise)} · difference {rupees(res.variance_paise)}</small></div></ZCard>
+    : <><Make title="Count the drawer and close" ok="Shift closed." done={() => {}} run={async (v) => setRes((await send(ctx, space.code, PS + "/shift/close", { counted_cash_paise: toPaise(v.counted), note: (v.note || "").trim() || undefined })).shift)} fields={[{ k: "counted", label: "Cash counted, ₹", max: 12 }, { k: "note", label: "Note (optional)", opt: true, max: 200 }]} />
+      <ZNote kind="info"><span>Held and draft bills must be finished first. Nothing is banked or settled.</span></ZNote></>;
+}
+function Summary({ space, ctx }) {
+  const [st, retry] = useGet(PS + "/summary", space.code, { ctx }); const [sh] = useGet(PS + "/shifts", space.code, { ctx });
+  return <><Read st={st} retry={retry} what="today's summary">{(d) => <ZCard><div className="zk-rt"><b>{d.summary.bills} bill{d.summary.bills === 1 ? "" : "s"} · {rupees(d.summary.total_paise)}</b><small>{d.summary.voided} voided · {d.summary.held} held · {d.summary.returned_units} unit(s) returned</small></div></ZCard>}</Read>
+    <ZSection title="Shifts"><Read st={sh} retry={() => {}} what="shifts">{(d) => d.shifts.length ? <ZList>{d.shifts.map((s, i) => <ZRow key={i} icon={ZI.users} title={`${s.counter} · ${s.handle || "Cashier"}`} sub={s.status === "open" ? `Open since ${when(s.opened_at)}` : `Counted ${rupees(s.counted_cash_paise)} vs expected ${rupees(s.expected_cash_paise)}`} right={s.status === "closed" && s.variance_paise ? <ZPill>{rupees(s.variance_paise)}</ZPill> : null} />)}</ZList> : <None t="No shifts yet." />}</Read></ZSection></>;
+}
+
+export const STORE_WORK = {
+  STR002: frame("STR002", "Stock by location", StockByLocation), STR003: frame("STR003", "Stock inward", Inward), STR004: frame("STR004", "Suppliers", Suppliers), STR005: frame("STR005", "Stock transfer", Transfer),
+  STR006: frame("STR006", "Adjustment / damage", Adjust), STR007: frame("STR007", "Low stock & reorder", Low), STR008: frame("STR008", "Batch & expiry", Batches), STR010: frame("STR010", "Movement ledger", Ledger),
+  POS001: frame("POS001", "Counters & cashiers", Counters), POS003: frame("POS003", "Open shift", OpenShift), POS004: frame("POS004", "New sale", Sale), POS005: frame("POS005", "Item search", Search), POS006: frame("POS006", "Discount approval", Discounts),
+  POS007: frame("POS007", "Payment method", Tender), POS008: frame("POS008", "Receipt", Receipts), POS009: frame("POS009", "Returns", Returns), POS010: frame("POS010", "Void with approval", Void),
+  POS011: frame("POS011", "Held bills", Held), POS013: frame("POS013", "Close shift & cash count", CloseShift), POS014: frame("POS014", "Daily summary", Summary),
+};

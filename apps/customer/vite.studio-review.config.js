@@ -13,6 +13,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         studioReview: fileURLToPath(new URL("./studio-review.html", import.meta.url)),
+        schoolReview: fileURLToPath(new URL("./school-review.html", import.meta.url)),
       },
     },
   },

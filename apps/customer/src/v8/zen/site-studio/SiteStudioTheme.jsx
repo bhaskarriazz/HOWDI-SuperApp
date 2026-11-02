@@ -20,7 +20,7 @@ export const PREVIEW_ONLY_OPTIONS = Object.freeze({
   radius: { label: "Corner style", kind: "select", value: "soft", choices: [["soft", "Soft corners"], ["sharp", "Sharp corners"]] },
 });
 
-function MiniPage({ token, title, headings, accent, font, radius }) {
+export function MiniPage({ token, title, headings, accent, font, radius }) {
   const base = TOKEN_PREVIEW[token] || TOKEN_PREVIEW["zen-blue-light"];
   const family = font === "serif" ? "Georgia, serif" : font === "rounded" ? "ui-rounded, system-ui, sans-serif" : "system-ui, sans-serif";
   const r = radius === "sharp" ? 0 : 12;

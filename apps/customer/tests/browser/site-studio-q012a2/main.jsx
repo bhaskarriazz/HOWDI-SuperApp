@@ -9,7 +9,8 @@ import { HUB_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioHub.jsx";
 import { THEME_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioTheme.jsx";
 import { DESKTOP_SCREENS } from "../../../src/v8/zen/site-studio/SiteStudioDesktop.jsx";
 import { EXT_SCREENS } from "../../../src/v8/zen/site-studio/SparkExtensions.jsx";
-const ALL_SCREENS = { ...HUB_SCREENS, ...THEME_SCREENS, ...DESKTOP_SCREENS, ...EXT_SCREENS };
+import { WEB_REST_SCREENS } from "../../../src/v8/zen/site-studio/WebRemaining.jsx";
+const ALL_SCREENS = { ...HUB_SCREENS, ...THEME_SCREENS, ...DESKTOP_SCREENS, ...EXT_SCREENS, ...WEB_REST_SCREENS };
 import { FREE_TEMPLATE_CATALOG } from "../../../src/v8/zen/site-studio/studio-model.mjs";
 
 const HEADINGS = { hero: "Welcome", text: "About us", gallery: "Gallery", productGrid: "Explore products", faq: "Frequently asked questions", contact: "Contact", footer: "More information" };

@@ -173,22 +173,17 @@ export function G15({ back, ctx, say }) {
 }
 
 // ---------------------------------------------------------------- G16 Account recovery
-// Email recovery has no backend route (none in backend/server.js). The only connected way back in is the approved
-// sign-in (phone code or password), so the action opens that flow via ctx.requireLogin. Email steps stay labelled as not connected.
+// Recovery without the phone has no backend route (no email or PIN reset in backend/server.js), so none is shown as a step.
+// The only connected action is the approved phone-code sign-in, for people who can still reach their phone.
 export function G16({ ctx, back, go, say }) {
   return (
     <Page id="G16" bare>
       <div className="zk-head"><button type="button" className="zk-ib" aria-label="Back" onClick={back} style={{ border: 0, background: "none" }}>{ZI.back}</button><span className="zh-wm">HOWDI<b>.</b></span></div>
-      <div><span className="zk-kick">ACCOUNT RECOVERY</span><h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.02em" }}>Lost your phone?</h1><p style={{ color: "var(--z-muted)", fontSize: 15, marginTop: 8, lineHeight: 1.4 }}>Sign in with your phone number to get back in. Your account stays exactly as you left it.</p></div>
-      <ZPreviewBanner>Email recovery isn't connected yet. Use your phone code instead.</ZPreviewBanner>
-      <ZList className="zh-steps3">
-        <div className="zk-row"><span className="num on">1</span><span className="zk-rt"><b>Sign in with your phone code</b><small style={{ color: "var(--z-cobalt)", fontWeight: 800 }}>Now</small></span></div>
-        <div className="zk-row"><span className="num">2</span><span className="zk-rt"><b style={{ fontWeight: 600 }}>Verify with your registered email (not connected yet)</b></span></div>
-        <div className="zk-row"><span className="num">3</span><span className="zk-rt"><b style={{ fontWeight: 600 }}>Set a new PIN (not connected yet)</b></span></div>
-      </ZList>
+      <div><span className="zk-kick">ACCOUNT RECOVERY</span><h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.02em" }}>Lost your phone?</h1><p style={{ color: "var(--z-muted)", fontSize: 15, marginTop: 8, lineHeight: 1.4 }}>If you can still reach your phone, sign in with a phone code. Recovery without your phone isn't available in the app yet.</p></div>
+      <ZPreviewBanner>Recovery without your phone isn't connected yet.</ZPreviewBanner>
       <ZBtn onClick={() => (ctx?.requireLogin ? ctx.requireLogin() : say("Sign-in isn't available here yet"))}>Sign in with phone code</ZBtn>
       <div className="zh-lockc"><span className="i">{ZI.lock}</span><span><b>Your HPay is locked until you're back in.</b><small>No one can send money from it.</small></span></div>
-      <ZLink onClick={() => go("G15")} style={{ textAlign: "left", fontSize: 14 }}>No access to your email? Get help</ZLink>
+      <ZLink onClick={() => go("G15")} style={{ textAlign: "left", fontSize: 14 }}>Can't reach your phone? Get help</ZLink>
     </Page>
   );
 }

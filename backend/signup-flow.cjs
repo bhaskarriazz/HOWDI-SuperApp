@@ -63,12 +63,29 @@ async function start(deps, body) {
   const phone = nationalMobile(body.phone);
   if (!PHONE_RE.test(phone)) return [400, { status: 'error', message: 'A valid 10-digit mobile number is required' }];
   const token = newToken();
-  // Only one live signup per phone: an older unfinished attempt is expired, so a stale token cannot be replayed.
-  await deps.pool.query(
-    `UPDATE auth_signup_pending SET expires_at = NOW() WHERE phone = $1 AND completed_at IS NULL AND expires_at > NOW()`, [phone]);
-  await deps.pool.query(
-    `INSERT INTO auth_signup_pending (token_hash, phone, expires_at) VALUES ($1, $2, NOW() + ($3::int * INTERVAL '1 minute'))`,
-    [hashToken(token), phone, PENDING_TTL_MINUTES]);
+  const client = await deps.pool.connect();
+  let open = false;
+  try {
+    await client.query('BEGIN');
+    open = true;
+    // Serialize starts by normalized phone. Without this lock, concurrent requests can both expire
+    // the previous attempt before either inserts, leaving two simultaneously live signup tokens.
+    await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('auth.signup:' || $1::text, 0))`, [phone]);
+    await client.query(
+      `UPDATE auth_signup_pending SET expires_at = NOW() WHERE phone = $1 AND completed_at IS NULL AND expires_at > NOW()`, [phone]);
+    await client.query(
+      `INSERT INTO auth_signup_pending (token_hash, phone, expires_at) VALUES ($1, $2, NOW() + ($3::int * INTERVAL '1 minute'))`,
+      [hashToken(token), phone, PENDING_TTL_MINUTES]);
+    await client.query('COMMIT');
+    open = false;
+  } catch (error) {
+    if (open) {
+      try { await client.query('ROLLBACK'); } catch { /* preserve the original failure */ }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
   await issueAndDeliver(deps, phone);
   return [200, {
     status: 'success', signup_token: token, code_length: 4,

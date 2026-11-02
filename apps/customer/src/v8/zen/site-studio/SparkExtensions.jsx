@@ -78,17 +78,19 @@ export const EXT0022 = ({ back }) => (
 export const EXT0023 = ({ back }) => {
   const items = ["I own the rights to this design", "I accept the free-template licence (HOWDI-STARTER-DRAFT)", "I will not add scripts or external tracking"];
   const [ticked, setTicked] = useState(items.map(() => false));
+  const [prepared, setPrepared] = useState(false);
   const all = ticked.every(Boolean);
   return (
     <ExtPage id="EXT-0023" title="Template licence declaration" back={back}>
       <ZCard>
         {items.map((t, i) => (
           <label key={t} style={{ display: "flex", gap: 8, padding: "6px 0" }}>
-            <input type="checkbox" checked={ticked[i]} onChange={(e) => setTicked((s) => s.map((v, j) => (j === i ? e.target.checked : v)))} /> {t}
+            <input type="checkbox" checked={ticked[i]} onChange={(e) => { setPrepared(false); setTicked((s) => s.map((v, j) => (j === i ? e.target.checked : v))); }} /> {t}
           </label>
         ))}
-        <ZBtn disabled={!all} onClick={() => {}}>Save declaration</ZBtn>
-        <p><small>Declarations are not recorded yet. {NOT_SENT}</small></p>
+        <ZBtn disabled={!all} onClick={() => setPrepared(true)}>Prepare declaration</ZBtn>
+        {prepared && <p role="status"><small>Declaration prepared on this screen. {NOT_SENT}</small></p>}
+        {!prepared && <p><small>All three statements must be ticked. Declarations are not recorded yet.</small></p>}
       </ZCard>
     </ExtPage>
   );

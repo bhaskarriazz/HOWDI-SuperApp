@@ -80,6 +80,13 @@ ok("every synthetic-data screen says so", missingSynthetic.length === 0, missing
 ok("EXT screens make zero backend calls", (await page.evaluate(() => window.__apiCalls || 0)) === before);
 
 // ---- EXT behaviour
+await page.evaluate(() => window.__go("EXT-0023", {}));
+const decl = page.getByRole("button", { name: "Prepare declaration" });
+ok("EXT-0023 declaration button is disabled until all three are ticked", await decl.isDisabled());
+const boxes = page.getByRole("checkbox");
+for (let i = 0; i < 3; i += 1) await boxes.nth(i).check();
+await decl.click();
+ok("EXT-0023 declaration button responds and says nothing was recorded", (await page.getByText(/Declaration prepared on this screen/).count()) === 1);
 await page.evaluate(() => window.__go("EXT-0029", {}));
 if (process.env.A4_SHOTS) await page.setViewportSize({ width: 390, height: 900 });
 if (process.env.A4_SHOTS) await page.screenshot({ path: process.env.A4_SHOTS + "/ext-0029-390.png", fullPage: true });

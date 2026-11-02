@@ -42,8 +42,11 @@ const login = async (phone, ua, pw = PW) => (await call('POST', '/api/auth/login
   const q = rnd('72'); await signup(q, 'Other Person'); const otherTok = await login(q);
   ok('S7 another account cannot sign out this device (404)', (await call('POST', '/api/auth/sessions/revoke', { ref: laptopRef }, otherTok)).status === 404);
   ok('S7 the laptop session still works after the refused attempt', (await call('GET', '/api/onboarding/state', null, laptopTok)).status === 200);
-  const rv = await call('POST', '/api/auth/sessions/revoke', { ref: laptopRef }, phoneTok);
-  ok('S8 the owner signs out the laptop (200)', rv.status === 200, `status ${rv.status}`);
+  const revokes = await Promise.all([
+    call('POST', '/api/auth/sessions/revoke', { ref: laptopRef }, phoneTok),
+    call('POST', '/api/auth/sessions/revoke', { ref: laptopRef }, phoneTok),
+  ]);
+  ok('S8 concurrent owner revocation has one winner and one stale-reference 404', revokes.filter((r) => r.status === 200).length === 1 && revokes.filter((r) => r.status === 404).length === 1, revokes.map((r) => r.status));
   ok('S8 the laptop session is refused afterwards (401)', (await call('GET', '/api/onboarding/state', null, laptopTok)).status === 401);
   ok('S8 this device keeps working', (await call('GET', '/api/onboarding/state', null, phoneTok)).status === 200);
   ok('S9 signing out an already signed-out device answers 404', (await call('POST', '/api/auth/sessions/revoke', { ref: laptopRef }, phoneTok)).status === 404);

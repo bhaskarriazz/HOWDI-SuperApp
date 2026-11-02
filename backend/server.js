@@ -34166,7 +34166,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const hit = rows.find((r) => sessionRef(userId, r.id) === ref);
         if (!hit) return sendJSON(res, 404, { status: "error", message: "That device is no longer signed in." });
         if (hit.current) return sendJSON(res, 409, { status: "error", code: "CURRENT_DEVICE", message: "Use Sign out to sign out of this device." });
-        await pool.query(`UPDATE user_sessions SET is_active = FALSE, revoked_at = NOW(), revoked_reason = 'SIGNED_OUT_BY_OWNER' WHERE id = $1 AND user_id = $2 AND is_active = TRUE`, [hit.id, userId]);
+        const revoked = await pool.query(`UPDATE user_sessions SET is_active = FALSE, revoked_at = NOW(), revoked_reason = 'SIGNED_OUT_BY_OWNER' WHERE id = $1 AND user_id = $2 AND is_active = TRUE RETURNING id`, [hit.id, userId]);
+        if (revoked.rowCount !== 1) return sendJSON(res, 404, { status: "error", message: "That device is no longer signed in." });
         await logSecurityEvent({ userId, eventType: "SESSION_REVOKED", eventMessage: "Signed out one device", req }).catch(() => {});
         return sendJSON(res, 200, { status: "success", message: "That device is signed out." });
       } catch (error) {

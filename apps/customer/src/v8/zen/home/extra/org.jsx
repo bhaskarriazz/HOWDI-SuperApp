@@ -44,16 +44,22 @@ export function useGet(path, space, deps) {
 // Which organisation: the one chosen on G24 (device-local), else the only one, else a picker.
 function useSpace(ctx, params) {
   const user = signedIn(ctx);
-  const [sp, setSp] = useState({ status: user ? "loading" : "idle", spaces: [] });
+  // The organisation list and the chosen code belong to one account. Switching accounts drops both until the new account's list arrives,
+  // so a previous account's organisation code is never sent with the new account's requests.
+  const userKey = user && ctx.user && ctx.user.id != null ? String(ctx.user.id) : null;
+  const [sp, setSp] = useState({ userKey: null, status: user ? "loading" : "idle", spaces: [] });
   const [code, setCode] = useState(params?.space || null);
   useEffect(() => {
-    if (!user) return undefined; let live = true;
-    ctx.api("/api/v8/org/spaces").then((d) => { if (!live) return; const spaces = Array.isArray(d?.spaces) ? d.spaces : []; setSp({ status: "ready", spaces }); setCode((c) => c || (() => { const g = lsGet("howdi.zen.space", "personal"); const pick = g && g !== "personal" && spaces.some((s) => s.code === g.code) ? g.code : spaces.length === 1 ? spaces[0].code : null; return pick; })()); },
-      (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "none" : "error", spaces: [] }));
+    if (!user) { setSp({ userKey: null, status: "idle", spaces: [] }); setCode(null); return undefined; }
+    let live = true;
+    setSp({ userKey, status: "loading", spaces: [] }); setCode(params?.space || null);
+    ctx.api("/api/v8/org/spaces").then((d) => { if (!live) return; const spaces = Array.isArray(d?.spaces) ? d.spaces : []; setSp({ userKey, status: "ready", spaces }); setCode((c) => (c && spaces.some((s) => s.code === c) ? c : (() => { const g = lsGet("howdi.zen.space", "personal"); const pick = g && g !== "personal" && spaces.some((s) => s.code === g.code) ? g.code : spaces.length === 1 ? spaces[0].code : null; return pick; })())); },
+      (e) => live && setSp({ userKey, status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "none" : "error", spaces: [] }));
     return () => { live = false; };
-  }, [ctx, user]);
-  const space = sp.spaces.find((s) => s.code === code) || null;
-  return { user, sp, space, code, setCode };
+  }, [ctx, user, userKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = sp.userKey === userKey ? sp : { status: user ? "loading" : "idle", spaces: [] };
+  const space = current.spaces.find((s) => s.code === code) || null;
+  return { user, sp: current, space, code, setCode };
 }
 
 export function Frame({ id, title, ctx, params, back, children }) {

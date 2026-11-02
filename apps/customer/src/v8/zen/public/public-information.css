@@ -77,6 +77,10 @@
 .qe-public .qe-form-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
 .qe-public .qe-error{color:var(--z-rtext);font-size:13px;margin:0}
 .qe-public [aria-invalid="true"]{border-color:var(--z-rtext)}
+/* Q-012E R1: existing Zen text tokens give Contact control boundaries >=3:1.
+   Only Contact fields change; shared tokens, other screens and focus outlines stay intact. */
+.qe-public[data-screen="EXT-0121"] .qe-field :is(input,select,textarea){border-color:var(--z-muted)}
+.qe-public[data-screen="EXT-0121"] .qe-field :is(input,select,textarea)[aria-invalid="true"]{border-color:var(--z-rtext)}
 .qe-public .qe-error-summary{padding:16px;border:2px solid var(--z-rtext);border-radius:12px;background:var(--z-redsoft)}
 .qe-public .qe-error-summary a{color:var(--z-rtext);display:inline-flex;align-items:center;min-height:44px}
 .qe-public .qe-draft{padding:22px;border:2px solid var(--z-ctext);border-radius:18px;background:var(--z-soft)}

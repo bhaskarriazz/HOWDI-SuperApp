@@ -1,0 +1,995 @@
+{
+  "results": [
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 390,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 390,
+      "theme": "light",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(26, 85, 232)",
+        "offset": "3px",
+        "adjacent": "rgb(255, 255, 255)"
+      },
+      "ratio": 5.985359290681589
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 390,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 320,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 390,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 390,
+      "theme": "dark",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(143, 176, 255)",
+        "offset": "3px",
+        "adjacent": "rgb(18, 29, 61)"
+      },
+      "ratio": 7.740916509593047
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 390,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 320,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 768,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 768,
+      "theme": "light",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(26, 85, 232)",
+        "offset": "3px",
+        "adjacent": "rgb(255, 255, 255)"
+      },
+      "ratio": 5.985359290681589
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 768,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 404,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 768,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 768,
+      "theme": "dark",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(143, 176, 255)",
+        "offset": "3px",
+        "adjacent": "rgb(18, 29, 61)"
+      },
+      "ratio": 7.740916509593047
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 768,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 404,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 1280,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 1280,
+      "theme": "light",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(26, 85, 232)",
+        "offset": "3px",
+        "adjacent": "rgb(255, 255, 255)"
+      },
+      "ratio": 5.985359290681589
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 1280,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 1280,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 1280,
+      "theme": "dark",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(143, 176, 255)",
+        "offset": "3px",
+        "adjacent": "rgb(18, 29, 61)"
+      },
+      "ratio": 7.740916509593047
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 1280,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 1440,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(90, 103, 132)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 5.663400444174842,
+          "outsideRatio": 5.663400444174842
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 1440,
+      "theme": "light",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(26, 85, 232)",
+        "offset": "3px",
+        "adjacent": "rgb(255, 255, 255)"
+      },
+      "ratio": 5.985359290681589
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 1440,
+      "theme": "light",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(198, 40, 40)",
+          "fill": "rgb(255, 255, 255)",
+          "adjacent": "rgb(255, 255, 255)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 5.622022891421645,
+          "outsideRatio": 5.622022891421645
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "default",
+      "width": 1440,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(147, 163, 200)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "false",
+          "insideRatio": 6.552005674447751,
+          "outsideRatio": 6.552005674447751
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "screen": "contact",
+      "state": "keyboard-focus",
+      "width": 1440,
+      "theme": "dark",
+      "focus": {
+        "style": "solid",
+        "width": "3px",
+        "color": "rgb(143, 176, 255)",
+        "offset": "3px",
+        "adjacent": "rgb(18, 29, 61)"
+      },
+      "ratio": 7.740916509593047
+    },
+    {
+      "screen": "contact",
+      "state": "invalid",
+      "width": 1440,
+      "theme": "dark",
+      "controls": [
+        {
+          "id": "qe-category",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 48,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-name",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-email",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 50.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        },
+        {
+          "id": "qe-message",
+          "border": "rgb(255, 154, 154)",
+          "fill": "rgb(18, 29, 61)",
+          "adjacent": "rgb(18, 29, 61)",
+          "width": 630.28125,
+          "height": 149.75,
+          "invalid": "true",
+          "insideRatio": 8.149788901092926,
+          "outsideRatio": 8.149788901092926
+        }
+      ],
+      "axeViolations": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "check": "Local validation, error-link focus, valid inquiry and disabled send preserved",
+      "pass": true
+    },
+    {
+      "check": "Loading visible before and after capture; no article rows; release restores 18 questions",
+      "pass": true
+    },
+    {
+      "check": "FAQ empty, error and retry coverage preserved",
+      "pass": true
+    }
+  ],
+  "screenshots": 17,
+  "runtimeErrors": [],
+  "unexpectedRequests": []
+}

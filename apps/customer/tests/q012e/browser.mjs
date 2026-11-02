@@ -80,7 +80,13 @@ try {
  await check('Knowledge loading, empty, error and retry are distinct',async()=>{
   for(const fixture of ['loading','empty','error']){
    await visit('/faq?fixture='+fixture);
-   if(fixture==='loading'){await page.getByText('Loading HOWDI guidance…').waitFor();await page.getByText('Loading HOWDI guidance…').waitFor({state:'hidden'});}
+   if(fixture==='loading'){
+    const indicator=page.getByText('Loading HOWDI guidance…');await indicator.waitFor();
+    assert.equal(await indicator.isVisible(),true);assert.equal(await page.locator('.qe-faq').count(),0);
+    await page.screenshot({path:`${output}/screenshots/state-loading-390-light.png`,fullPage:true});
+    assert.equal(await indicator.isVisible(),true,'Loading must remain present throughout capture');
+    await page.evaluate(()=>window.__q012eReleaseKnowledge());await indicator.waitFor({state:'hidden'});continue;
+   }
    if(fixture==='empty'){await page.getByRole('heading',{name:'No articles are available'}).waitFor();assert.equal(await page.getByText(/\d+ questions/).count(),0);}
    if(fixture==='error'){await page.getByRole('heading',{name:'Guidance could not load'}).waitFor();await page.getByRole('button',{name:'Retry guidance'}).click();await page.getByRole('heading',{name:'Guidance could not load'}).waitFor();}
    await page.screenshot({path:`${output}/screenshots/state-${fixture}-390-light.png`,fullPage:true});

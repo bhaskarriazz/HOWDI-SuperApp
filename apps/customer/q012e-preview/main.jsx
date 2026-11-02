@@ -6,7 +6,8 @@ import {ARTICLES} from '../src/v8/zen/public/knowledge.mjs';
 import './preview.css';
 const fail=()=>Promise.reject(Error('fixture'));
 const empty=()=>Promise.resolve([]);
-const slow=()=>new Promise(resolve=>setTimeout(()=>resolve(ARTICLES),1200));
+// Test-only gate: loading cannot finish during a screenshot. Never shipped by the host.
+const slow=()=>new Promise(resolve=>{window.__q012eReleaseKnowledge=()=>{delete window.__q012eReleaseKnowledge;resolve(ARTICLES);};});
 function Preview(){
  const [url,setUrl]=useState(()=>new URL(location.href));const [theme,setTheme]=useState('light');
  useEffect(()=>{const on=()=>setUrl(new URL(location.href));window.addEventListener('popstate',on);window.addEventListener('hashchange',on);return()=>{window.removeEventListener('popstate',on);window.removeEventListener('hashchange',on);};},[]);

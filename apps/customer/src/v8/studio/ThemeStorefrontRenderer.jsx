@@ -433,7 +433,7 @@ export default function ThemeStorefrontRenderer({
                   </span>
                 </div>
                 <span className="text-[10px] text-[var(--ink-3)] mt-0.5 block">
-                  {item.type === 'good' ? '📦 Physical Inventory' : '🗓️ Service Booking'} • Synthetic Rate
+                  {item.type === 'good' ? '📦 Physical Inventory' : '🗓️ Service Booking'} • Demonstration (Simulated Price)
                 </span>
               </div>
 
@@ -448,7 +448,7 @@ export default function ThemeStorefrontRenderer({
                 }}
               >
                 <span>{item.type === 'good' ? '🛒' : '⚡'}</span>
-                <span>{item.type === 'good' ? 'Add to Bag (Simulation)' : 'Book Slot (Simulation)'}</span>
+                <span>{item.type === 'good' ? 'Add to Bag (Demonstration)' : 'Book Slot (Demonstration)'}</span>
               </button>
             </div>
           ))}
@@ -499,7 +499,7 @@ export default function ThemeStorefrontRenderer({
           </div>
           {selectedSlot && (
             <p className="text-[11px] font-medium" style={{ color: palette.secondary }}>
-              ✓ Selected: <strong>{selectedSlot}</strong> (Reserved in simulation)
+              ✓ Selected: <strong>{selectedSlot}</strong> (Demonstration Reservation — Simulated)
             </p>
           )}
         </div>

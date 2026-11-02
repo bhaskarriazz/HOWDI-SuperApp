@@ -75,6 +75,21 @@ K.run('v8c 15 sports', async () => {
   check('first member books', (await S('POST', `/sessions/${SE}/join`, a.token, {})).json.status === 'booked');
   check('second goes to waiting list', (await S('POST', `/sessions/${SE}/join`, b.token, {})).json.status === 'waitlisted');
   await S('POST', `/sessions/${SE}/leave`, a.token, {}); check('waiting list promoted', (await S('GET', '/sessions/mine', b.token)).json.sessions[0].my_status === 'booked');
+  r = await S('POST', `/academies/${AC}/sessions`, c.token, { title: 'Seat Race', starts_at: soon, ends_at: later, capacity: 1 }); const SE2 = r.json.session.code;
+  check('race session created', r.status === 201);
+  check('race session first place booked', (await S('POST', `/sessions/${SE2}/join`, a.token, {})).json.status === 'booked');
+  check('race session waitlist populated', (await S('POST', `/sessions/${SE2}/join`, b.token, {})).json.status === 'waitlisted');
+  check('race session second waitlist populated', (await S('POST', `/sessions/${SE2}/join`, c.token, {})).json.status === 'waitlisted');
+  const raceResponses = await Promise.all([S('POST', `/sessions/${SE2}/leave`, a.token, {}), S('POST', `/sessions/${SE2}/join`, d.token, {})]);
+  check('concurrent seat-change requests both complete', raceResponses[0].status === 200 && raceResponses[1].status === 201, raceResponses.map((x) => x.status).join(','));
+  const seatCounts = await pool.query(`SELECT status,count(*)::int n FROM howdi_sports_session_members WHERE session_id=(SELECT id FROM howdi_sports_academy_sessions WHERE code=$1) GROUP BY status`, [SE2]);
+  const seatMap = Object.fromEntries(seatCounts.rows.map((x) => [x.status, x.n]));
+  check('concurrent leave versus join preserves capacity and waitlist states', seatMap.booked === 1 && seatMap.waitlisted === 2 && seatMap.cancelled === 1, JSON.stringify(seatMap));
+  r = await S('POST', `/academies/${AC}/sessions`, c.token, { title: 'Cancelled Session', starts_at: soon, ends_at: later, capacity: 1 }); const SE3 = r.json.session.code;
+  await S('POST', `/sessions/${SE3}/join`, a.token, {}); await S('POST', `/sessions/${SE3}/join`, b.token, {});
+  check('coach cancellation clears booked and waitlisted session state', (await S('POST', `/sessions/${SE3}/cancel`, c.token, {})).json.status === 'cancelled' &&
+    (await pool.query(`SELECT count(*)::int n FROM howdi_sports_session_members WHERE session_id=(SELECT id FROM howdi_sports_academy_sessions WHERE code=$1) AND status IN ('booked','waitlisted')`, [SE3])).rows[0].n === 0);
+  check('cancelled session cannot accept a late join', (await S('POST', `/sessions/${SE3}/join`, d.token, {})).status === 409);
   check('attendance cannot be marked before start', (await S('POST', `/sessions/${SE}/attendance`, c.token, { handle: '@bo_b' })).status === 409);
   check('member cannot cancel a session', (await S('POST', `/sessions/${SE}/cancel`, b.token, {})).status === 404);
   const nn = await pool.query(`SELECT COUNT(*) n FROM howdi_sports_events`); check('audit written', Number(nn.rows[0].n) >= 25, JSON.stringify(nn.rows));

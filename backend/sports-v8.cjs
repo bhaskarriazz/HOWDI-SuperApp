@@ -50,7 +50,7 @@ function createSports({ pool, getBody, getSessionUserFromRequest, sendJSON, noti
     await q(`CREATE TABLE IF NOT EXISTS howdi_sports_session_members(id BIGSERIAL PRIMARY KEY, session_id BIGINT NOT NULL REFERENCES howdi_sports_academy_sessions(id), user_id BIGINT NOT NULL, status VARCHAR(10) NOT NULL CHECK (status IN ('booked','waitlisted','cancelled','attended','absent')), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(session_id,user_id))`);
     await q(`CREATE TABLE IF NOT EXISTS howdi_sports_events(id BIGSERIAL PRIMARY KEY, actor_user_id BIGINT NOT NULL, action VARCHAR(40) NOT NULL, subject_ref VARCHAR(16) NOT NULL, detail JSONB NOT NULL DEFAULT '{}'::jsonb, at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   }
-  const audit = (uid, action, ref, detail) => pool.query(`INSERT INTO howdi_sports_events(actor_user_id,action,subject_ref,detail) VALUES($1,$2,$3,$4::jsonb)`, [uid, action, String(ref), JSON.stringify(detail || {})]);
+  const audit = (uid, action, ref, detail, q = pool) => q.query(`INSERT INTO howdi_sports_events(actor_user_id,action,subject_ref,detail) VALUES($1,$2,$3,$4::jsonb)`, [uid, action, String(ref), JSON.stringify(detail || {})]);
   const one = async (sql, p) => (await pool.query(sql, p)).rows[0] || null;
   const all = async (sql, p) => (await pool.query(sql, p)).rows;
   const handleOf = async (uid) => (await one(`SELECT public_username h FROM howdi_connect_profiles WHERE user_id=$1`, [uid]))?.h || null;
@@ -321,18 +321,57 @@ function createSports({ pool, getBody, getSessionUserFromRequest, sendJSON, noti
     if (P === '/sessions/mine' && M === 'GET') return ok({ sessions: (await all(`${SSEL.replace('SELECT s.*,', 'SELECT s.*, sm.status my_status, a.name academy, a.code acode,')} JOIN howdi_sports_session_members sm ON sm.session_id=s.id AND sm.user_id=$1 JOIN howdi_sports_academies a ON a.id=s.academy_id WHERE sm.status<>'cancelled' ORDER BY s.starts_at DESC LIMIT 100`, [uid])).map((s) => ({ ...sDto(s, false, s.my_status), academy: s.academy, academy_code: s.acode })) });
     if ((m = P.match(/^\/sessions\/(TRS-[A-Z2-7]{6})\/(join|leave|cancel|attendance)$/)) && M === 'POST') {
       const b = await body(); const s = await one(`${SSEL.replace('SELECT s.*,', 'SELECT s.*, a.coach_user_id, a.discoverable adisc, a.name aname,')} JOIN howdi_sports_academies a ON a.id=s.academy_id WHERE s.code=$1 AND a.status='active'`, [m[1]]); if (!s) nf('That session was not found.'); const coach = Number(s.coach_user_id) === uid;
-      const promote = async () => { while (true) { const bk = Number((await one(`SELECT COUNT(*) n FROM howdi_sports_session_members WHERE session_id=$1 AND status IN ('booked','attended','absent')`, [s.id])).n); if (bk >= s.capacity) return;
-        const w = await one(`SELECT id,user_id FROM howdi_sports_session_members WHERE session_id=$1 AND status='waitlisted' ORDER BY updated_at,id LIMIT 1`, [s.id]); if (!w) return; await pool.query(`UPDATE howdi_sports_session_members SET status='booked', updated_at=NOW() WHERE id=$1`, [w.id]); await note(w.user_id, 'SPORTS_SESSION_PROMOTED', `You now have a place: ${s.title}`, null, '/sports/academy'); } };
+      const promote = async (q, session) => { const promoted = []; let free = session.capacity - Number((await q.query(`SELECT COUNT(*) n FROM howdi_sports_session_members WHERE session_id=$1 AND status IN ('booked','attended','absent')`, [session.id])).rows[0].n);
+        while (free > 0) {
+          const w = (await q.query(`SELECT id,user_id FROM howdi_sports_session_members WHERE session_id=$1 AND status='waitlisted' ORDER BY updated_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`, [session.id])).rows[0];
+          if (!w) break;
+          const changed = (await q.query(`UPDATE howdi_sports_session_members SET status='booked', updated_at=NOW() WHERE id=$1 AND status='waitlisted' RETURNING user_id`, [w.id])).rows[0];
+          if (changed) { promoted.push(changed.user_id); free--; }
+        }
+        return promoted;
+      };
       if (m[2] === 'join') { await adult(uid); if (!coach && !s.adisc) nf('That session was not found.'); if (s.status !== 'scheduled' || new Date(s.starts_at) < new Date()) bad('This session is not open for booking.', 'NOT_OPEN', 409);
-        const ex = await one(`SELECT * FROM howdi_sports_session_members WHERE session_id=$1 AND user_id=$2`, [s.id, uid]); if (ex && ['booked', 'waitlisted'].includes(ex.status)) return ok({ status: ex.status });
-        const c = await pool.connect(); let st; try { await c.query('BEGIN'); await c.query(`SELECT id FROM howdi_sports_academy_sessions WHERE id=$1 FOR UPDATE`, [s.id]);
-          const n = Number((await c.query(`SELECT COUNT(*) n FROM howdi_sports_session_members WHERE session_id=$1 AND status IN ('booked','attended','absent')`, [s.id])).rows[0].n); st = n >= s.capacity ? 'waitlisted' : 'booked';
-          if (ex) await c.query(`UPDATE howdi_sports_session_members SET status=$2, updated_at=NOW() WHERE id=$1`, [ex.id, st]); else await c.query(`INSERT INTO howdi_sports_session_members(session_id,user_id,status) VALUES($1,$2,$3)`, [s.id, uid, st]); await c.query('COMMIT'); } catch (e) { try { await c.query('ROLLBACK'); } catch { /* ignore */ } throw e; } finally { c.release(); }
-        await audit(uid, 'session.' + st, m[1], {}); return ok({ status: st, fees: 'not_collected' }, 201); }
-      if (m[2] === 'leave') { const r = await pool.query(`UPDATE howdi_sports_session_members SET status='cancelled', updated_at=NOW() WHERE session_id=$1 AND user_id=$2 AND status IN ('booked','waitlisted')`, [s.id, uid]); if (!r.rowCount) nf('You have no booking for that session.'); await promote(); await audit(uid, 'session.left', m[1], {}); return ok({ status: 'cancelled' }); }
+        const c = await pool.connect(); let st, already = false; try { await c.query('BEGIN');
+          const locked = (await c.query(`SELECT s.id,s.capacity,s.starts_at,s.status FROM howdi_sports_academy_sessions s JOIN howdi_sports_academies a ON a.id=s.academy_id WHERE s.id=$1 AND a.status='active' FOR UPDATE OF s`, [s.id])).rows[0];
+          if (!locked || locked.status !== 'scheduled' || new Date(locked.starts_at) < new Date()) bad('This session is not open for booking.', 'NOT_OPEN', 409);
+          const ex = (await c.query(`SELECT id,status FROM howdi_sports_session_members WHERE session_id=$1 AND user_id=$2 FOR UPDATE`, [s.id, uid])).rows[0];
+          if (ex && ['booked', 'waitlisted'].includes(ex.status)) { st = ex.status; already = true; }
+          else {
+            const n = Number((await c.query(`SELECT COUNT(*) n FROM howdi_sports_session_members WHERE session_id=$1 AND status IN ('booked','attended','absent')`, [s.id])).rows[0].n); st = n >= locked.capacity ? 'waitlisted' : 'booked';
+            if (ex) await c.query(`UPDATE howdi_sports_session_members SET status=$2, updated_at=NOW() WHERE id=$1`, [ex.id, st]); else await c.query(`INSERT INTO howdi_sports_session_members(session_id,user_id,status) VALUES($1,$2,$3)`, [s.id, uid, st]);
+            await audit(uid, 'session.' + st, m[1], {}, c);
+          }
+          await c.query('COMMIT');
+        } catch (e) { try { await c.query('ROLLBACK'); } catch { /* ignore */ } throw e; } finally { c.release(); }
+        return ok({ status: st, fees: 'not_collected', ...(already ? { already: true } : {}) }, already ? 200 : 201); }
+      if (m[2] === 'leave') {
+        const c = await pool.connect(); let promoted = [];
+        try { await c.query('BEGIN');
+          const locked = (await c.query(`SELECT s.id,s.capacity,s.status,s.title FROM howdi_sports_academy_sessions s WHERE s.id=$1 FOR UPDATE`, [s.id])).rows[0];
+          if (!locked) nf('That session was not found.');
+          const member = (await c.query(`SELECT status FROM howdi_sports_session_members WHERE session_id=$1 AND user_id=$2 FOR UPDATE`, [s.id, uid])).rows[0];
+          if (!member || !['booked','waitlisted'].includes(member.status)) nf('You have no booking for that session.');
+          await c.query(`UPDATE howdi_sports_session_members SET status='cancelled', updated_at=NOW() WHERE session_id=$1 AND user_id=$2 AND status IN ('booked','waitlisted')`, [s.id, uid]);
+          if (locked.status === 'scheduled') promoted = await promote(c, locked);
+          await audit(uid, 'session.left', m[1], {}, c); await c.query('COMMIT');
+        } catch (e) { try { await c.query('ROLLBACK'); } catch { /* ignore */ } throw e; } finally { c.release(); }
+        for (const userId of promoted) await note(userId, 'SPORTS_SESSION_PROMOTED', `You now have a place: ${s.title}`, null, '/sports/academy');
+        return ok({ status: 'cancelled' });
+      }
       if (!coach) nf('That session was not found.');
-      if (m[2] === 'cancel') { if (s.status !== 'scheduled') bad('Already cancelled.', 'ALREADY_DECIDED', 409); await pool.query(`UPDATE howdi_sports_academy_sessions SET status='cancelled' WHERE id=$1`, [s.id]); await audit(uid, 'session.cancelled', m[1], {});
-        for (const r of await all(`SELECT user_id FROM howdi_sports_session_members WHERE session_id=$1 AND status IN ('booked','waitlisted')`, [s.id])) await note(r.user_id, 'SPORTS_SESSION_CANCELLED', `Session cancelled: ${s.title}`, null, '/sports/academy'); return ok({ status: 'cancelled' }); }
+      if (m[2] === 'cancel') {
+        const c = await pool.connect(); let recipients = [];
+        try { await c.query('BEGIN');
+          const locked = (await c.query(`SELECT id,status,title FROM howdi_sports_academy_sessions WHERE id=$1 FOR UPDATE`, [s.id])).rows[0];
+          if (!locked) nf('That session was not found.');
+          if (locked.status !== 'scheduled') bad('Already cancelled.', 'ALREADY_DECIDED', 409);
+          recipients = (await c.query(`SELECT user_id FROM howdi_sports_session_members WHERE session_id=$1 AND status IN ('booked','waitlisted') ORDER BY id`, [s.id])).rows.map((r) => r.user_id);
+          await c.query(`UPDATE howdi_sports_academy_sessions SET status='cancelled' WHERE id=$1 AND status='scheduled'`, [s.id]);
+          await c.query(`UPDATE howdi_sports_session_members SET status='cancelled', updated_at=NOW() WHERE session_id=$1 AND status IN ('booked','waitlisted')`, [s.id]);
+          await audit(uid, 'session.cancelled', m[1], {}, c); await c.query('COMMIT');
+        } catch (e) { try { await c.query('ROLLBACK'); } catch { /* ignore */ } throw e; } finally { c.release(); }
+        for (const userId of recipients) await note(userId, 'SPORTS_SESSION_CANCELLED', `Session cancelled: ${s.title}`, null, '/sports/academy'); return ok({ status: 'cancelled' });
+      }
       if (m[2] === 'attendance') { if (new Date(s.starts_at) > new Date()) bad('Attendance can be marked once the session has started.', 'TOO_EARLY', 409); const target = await userByHandle(b.handle); const to = b.attended === false ? 'absent' : 'attended';
         const r = await pool.query(`UPDATE howdi_sports_session_members SET status=$3, updated_at=NOW() WHERE session_id=$1 AND user_id=$2 AND status IN ('booked','attended','absent')`, [s.id, target, to]); if (!r.rowCount) nf('That member has no booking.'); await audit(uid, 'session.' + to, m[1], {}); return ok({ status: to }); }
     }

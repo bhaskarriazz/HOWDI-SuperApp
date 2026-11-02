@@ -10170,7 +10170,7 @@ return () => window.clearInterval(timer);
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:()=>openLogin({area:APP_AREA_OF[area]||area}),openZen,
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
@@ -10427,7 +10427,12 @@ return () => window.clearInterval(timer);
   // OPEN LOGIN
   // ==============================
 
-  const openLogin = () => {
+  const openLogin = (target) => {
+    // Q-012-B1: an optional destination ({area}) is remembered so the existing completion effect (authReturnRef) restores it.
+    // Event objects from onClick handlers have no string `area`, so they are ignored. Only area names are stored, never screen data.
+    if (target && typeof target === "object" && typeof target.area === "string" && target.area) {
+      authReturnRef.current = { area: target.area, subview: "home" };
+    }
     closeHeaderPanels();
     setAuthMode("login");
     setLoginMessage("");
@@ -11161,6 +11166,7 @@ return () => window.clearInterval(timer);
   // mounted account data and pending UI state before another customer signs in.
   const handleLogout = async () => {
     if (logoutBusy) return;
+    authReturnRef.current = null; // Q-012-B1: a pending destination never survives logout
     setLogoutBusy(true);
     setLogoutNotice("");
     try {

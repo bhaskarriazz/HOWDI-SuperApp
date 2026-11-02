@@ -16,6 +16,7 @@ const path = require('node:path');
 
 const HANDLE_RE = /^[a-z0-9._]{3,30}$/;
 
+const { hardenPrivateDir, assertPrivateDirSafe, readPrivateFileNoFollow } = require('./private-dir-hardening.cjs');
 function text(v, max = 200) {
   return String(v ?? '').normalize('NFKC').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\ufeff]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max);
 }
@@ -129,10 +130,22 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
   // stayed in — the public folder. It is now written only inside PRIVATE_DIR: a temporary name created exclusively with
   // owner-only permissions, then an atomic rename within the same folder. Nothing private ever touches MEDIA_DIR.
   const PRIVATE_DIR = path.join(mediaDir, 'v8-private');
+  // Q-010-REV1-R1 A: an existing store (and the documents already in it) is tightened at start through no-follow
+  // descriptors (private-dir-hardening.cjs): folder 0700, files 0600, contents untouched, nothing deleted. A symbolic
+  // link, foreign owner or special file makes the store fail closed: private saves and reads are refused with
+  // MEDIA_STORAGE_UNSAFE (logged with the reason) until an operator fixes it; the next private operation re-checks.
+  let privateStoreSafe = false;
+  function ensurePrivateStore() {
+    if (!privateStoreSafe) { hardenPrivateDir(PRIVATE_DIR, { label: 'works v8-private', logger }); privateStoreSafe = true; return; }
+    try { assertPrivateDirSafe(PRIVATE_DIR, { label: 'works v8-private', logger }); } catch (e) { privateStoreSafe = false; throw e; }
+  }
+  try { ensurePrivateStore(); } catch { /* logged by the hardening module; private operations stay refused */ }
   function savePrivate(dataUrl, opts) {
     const { raw, mime, ext } = validateMedia(dataUrl, opts);
     const name = crypto.randomBytes(16).toString('hex') + ext;
-    fs.mkdirSync(PRIVATE_DIR, { recursive: true, mode: 0o700 });
+    try { ensurePrivateStore(); } catch (e) {
+      throw Object.assign(new Error('Secure document storage is unavailable right now. Please try again later.'), { code: 'MEDIA_STORAGE_UNSAFE', status: 503 });
+    }
     const tmp = path.join(PRIVATE_DIR, `.${name}.${process.pid}.tmp`);
     try {
       fs.writeFileSync(tmp, raw, { flag: 'wx', mode: 0o600 });
@@ -145,9 +158,15 @@ function createWorksV8Support({ pool, sendJSON, getBody, getSessionUserFromReque
   }
   function readPrivate(name) {
     if (!/^[0-9a-f]{32}\.(jpg|png|webp|mp4|webm|mov)$/.test(String(name || ''))) return null;
-    try { return { buf: fs.readFileSync(path.join(PRIVATE_DIR, name)), mime: EXT_MIME[path.extname(name)] }; } catch { return null; }
+    try { ensurePrivateStore(); } catch { return null; }
+    // Q-010-REV1-R1 A: O_NOFOLLOW read; a symbolic link or a non-regular / foreign-owned entry is never served.
+    try { const buf = readPrivateFileNoFollow(PRIVATE_DIR, name); return buf ? { buf, mime: EXT_MIME[path.extname(name)] } : null; } catch { return null; }
   }
-  function deletePrivate(name) { if (/^[0-9a-f]{32}\.(jpg|png|webp|mp4|webm|mov)$/.test(String(name || ''))) fs.rm(path.join(PRIVATE_DIR, name), { force: true }, () => {}); }
+  function deletePrivate(name) {
+    if (!/^[0-9a-f]{32}\.(jpg|png|webp|mp4|webm|mov)$/.test(String(name || ''))) return;
+    try { ensurePrivateStore(); } catch { return; } // an unsafe store is left exactly as found
+    fs.rm(path.join(PRIVATE_DIR, name), { force: true }, () => {});
+  }
 
   // ---- connect-v8-messages.cjs lines 39-42, 80-96, 250, 252-263 (public refs registry, HPay PIN check, text helpers) ----
 

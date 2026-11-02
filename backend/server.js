@@ -63,6 +63,7 @@
     const fs = require("fs");
     const path = require("path");
     const crypto = require("crypto");
+    const { hardenPrivateDir, assertPrivateDirSafe } = require("./private-dir-hardening.cjs"); // Q-010-REV1-R1 A: no-follow private store hardening
     const securityBatch1 = require("./security-batch1.cjs");
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
@@ -13918,9 +13919,19 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     if(!fs.existsSync(WORKER_UPLOAD_DIR)) fs.mkdirSync(WORKER_UPLOAD_DIR,{recursive:true,mode:0o700});
     // Q-010-R2 N2: identity documents (worker ID, selfie, certificates; vendor KYC) are owner-only on disk: folder 0700,
     // files 0600. Files stored before this change are tightened once at start. Nothing here changes how they are served.
+    // Q-010-REV1-R1 A: the start-up tightening no longer follows links (chmodSync/statSync did). private-dir-hardening.cjs
+    // tightens through O_NOFOLLOW descriptors, never reads, rewrites or deletes a document, and fails closed: a store with a
+    // symbolic link, foreign owner or special file is recorded as unsafe (logged MEDIA_STORAGE_UNSAFE) and new uploads
+    // into it are refused until an operator fixes it. Windows hosts get an explicit "ACLs not verified" warning instead.
+    const privateUploadDirUnsafe=new Set();
     function tightenPrivateUploadDir(dir){
-      try{fs.chmodSync(dir,0o700);}catch{}
-      try{for(const f of fs.readdirSync(dir)){const full=path.join(dir,f);try{if(fs.statSync(full).isFile())fs.chmodSync(full,0o600);}catch{}}}catch{}
+      try{hardenPrivateDir(dir,{label:path.basename(dir)});privateUploadDirUnsafe.delete(dir);return true;}
+      catch{privateUploadDirUnsafe.add(dir);return false;}
+    }
+    function assertPrivateUploadDirReady(dir){
+      if(privateUploadDirUnsafe.has(dir)&&!tightenPrivateUploadDir(dir)) throw Object.assign(new Error("Secure document storage is unavailable right now. Please try again later."),{code:"MEDIA_STORAGE_UNSAFE"});
+      try{assertPrivateDirSafe(dir,{label:path.basename(dir)});}
+      catch(e){privateUploadDirUnsafe.add(dir);throw Object.assign(new Error("Secure document storage is unavailable right now. Please try again later."),{code:"MEDIA_STORAGE_UNSAFE"});}
     }
     tightenPrivateUploadDir(WORKER_UPLOAD_DIR);
     const TEACHER_DEMO_UPLOAD_DIR = path.join(__dirname, "private_uploads", "teacher_demo_videos");
@@ -13974,7 +13985,8 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       if(!allowed.includes(mime))throw new Error("KYC document must be JPG, PNG, WEBP or PDF");
       const ext=mime==="application/pdf"?".pdf":mime==="image/png"?".png":mime==="image/webp"?".webp":".jpg";
       const fileName=`${String(vendorCode||"vendor").replace(/[^a-zA-Z0-9_-]/g,"_")}_kyc_${Date.now()}${ext}`;
-      fs.writeFileSync(path.join(VENDOR_KYC_UPLOAD_DIR,fileName),raw,{mode:0o600});
+      assertPrivateUploadDirReady(VENDOR_KYC_UPLOAD_DIR);
+      fs.writeFileSync(path.join(VENDOR_KYC_UPLOAD_DIR,fileName),raw,{mode:0o600,flag:"wx"});
       return fileName;
     }
     function vendorKycPayload(row){
@@ -14056,7 +14068,8 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       if(!allowed.includes(mime)) throw new Error(`${fieldName} must be JPG, PNG, WEBP or PDF`);
       const ext=mime==="application/pdf"?".pdf":mime==="image/png"?".png":mime==="image/webp"?".webp":".jpg";
       const fileName=`${applicationCode}_${fieldName}_${Date.now()}${ext}`;
-      fs.writeFileSync(path.join(WORKER_UPLOAD_DIR,safeUploadName(fileName)),raw,{mode:0o600});
+      assertPrivateUploadDirReady(WORKER_UPLOAD_DIR);
+      fs.writeFileSync(path.join(WORKER_UPLOAD_DIR,safeUploadName(fileName)),raw,{mode:0o600,flag:"wx"});
       return fileName;
     }
     function workerApplicationRow(r){return{

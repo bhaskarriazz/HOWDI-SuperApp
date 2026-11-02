@@ -128,7 +128,7 @@ function createWorksV8Onboarding(deps) {
       if (limited(res, `v8-wapp-doc:${vid}`, 20, 10 * 60000)) return true;
       const b = (await getBody(req)) || {}; const kind = b.kind === 'selfie' ? 'selfie' : b.kind === 'id' ? 'id' : null;
       if (!kind) { fail(res, 400, 'VALIDATION', 'Choose the ID photo or the selfie.'); return true; }
-      let f; try { f = savePrivate(b.imageData, { videos: false, maxImage: 5 * 1024 * 1024 }); } catch (e) { fail(res, 400, e.code || 'MEDIA_INVALID', e.message); return true; }
+      let f; try { f = savePrivate(b.imageData, { videos: false, maxImage: 5 * 1024 * 1024 }); } catch (e) { fail(res, e.status === 503 ? 503 : 400, e.code || 'MEDIA_INVALID', e.message); return true; }
       await ensureDraft();
       const col = kind === 'id' ? 'kyc_document_file' : 'live_selfie_file';
       const old = a[col];

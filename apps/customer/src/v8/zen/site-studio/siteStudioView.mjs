@@ -50,7 +50,7 @@ export function addSectionOptions() {
 
 // Stable, user-readable reasons for refusals returned by studio-model.mjs. Nothing internal (no stack, no code path) is shown.
 const REASONS = Object.freeze({
-  INVALID_TEXT: 'Use plain text of 1–100 characters, without < > or control characters.',
+  INVALID_TEXT: 'Use plain text of 1–80 characters, without < > or control characters.',
   INVALID_THEME: 'That theme is not available.',
   INVALID_ACTION: 'That change could not be applied. Refresh the page and try again.',
   SECTION_LIMIT: 'A page can have up to 24 sections.',

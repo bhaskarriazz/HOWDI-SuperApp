@@ -39,7 +39,8 @@ function plain(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value) &&
     Object.getPrototypeOf(value) === Object.prototype;
 }
-function clean(value, limit = 100) {
+// Q-012-A2: 80 characters, the same limit the backend studioText default enforces.
+function clean(value, limit = 80) {
   if (typeof value !== 'string') fail('INVALID_TEXT', 'Text must be a string');
   const result = value.normalize('NFC').trim();
   if (!result || result.length > limit || /[\u0000-\u001f\u007f<>]/u.test(result)) {

@@ -1,0 +1,115 @@
+// Q-012-A2 unit tests: the server adapter, scope keys, wire shape, error wording and the 80-character limit.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as api from './siteStudioApi.mjs';
+import { createStarterDraft, applyStudioAction } from './studio-model.mjs';
+import { CATEGORY_LABELS } from './siteStudioView.mjs';
+const { filterGallery } = api;
+
+const KEY_RE = /^[A-Za-z0-9._:-]{8,80}$/;
+
+test('unwraps the organisation envelope: { item } for objects, { rows } for lists', () => {
+  assert.deepEqual(api.unwrapItem({ space: 'S1', item: { code: 'S9', revision: 1 } }), { code: 'S9', revision: 1 });
+  assert.deepEqual(api.unwrapItem({ code: 'S9' }), { code: 'S9' });
+  assert.deepEqual(api.unwrapRows({ space: 'S1', rows: [{ number: 1 }] }), [{ number: 1 }]);
+  assert.deepEqual(api.unwrapRows({}), []);
+});
+
+test('request keys always satisfy the backend pattern and length', () => {
+  for (let i = 0; i < 200; i += 1) {
+    const k = api.newRequestKey(Date.now() + i, () => Math.random());
+    assert.match(k, KEY_RE);
+  }
+  assert.match(api.newRequestKey(0, () => 0), KEY_RE);
+});
+
+test('scope keys are null for guests or missing organisation/draft, and differ across account, organisation and draft', () => {
+  assert.equal(api.studioScopeKey(null, 'S-A', 'S1'), null);
+  assert.equal(api.studioScopeKey({ id: 101 }, '', 'S1'), null);
+  assert.equal(api.studioScopeKey({ id: 101 }, 'S-A', ''), null);
+  const a = api.studioScopeKey({ id: 101 }, 'S-A', 'S1');
+  assert.notEqual(a, api.studioScopeKey({ id: 202 }, 'S-A', 'S1'));
+  assert.notEqual(a, api.studioScopeKey({ id: 101 }, 'S-B', 'S1'));
+  assert.notEqual(a, api.studioScopeKey({ id: 101 }, 'S-A', 'S2'));
+});
+
+test('wire draft carries only the six approved keys', () => {
+  const draft = { ...createStarterDraft('ST-FREE-001', { title: 'Studio' }), ownerId: 'forged', extra: true };
+  draft.sections = draft.sections.map((s) => ({ ...s, html: '<b>' }));
+  const wire = api.toWireDraft(draft);
+  assert.deepEqual(Object.keys(wire).sort(), ['nextSectionId', 'schemaVersion', 'sections', 'templateId', 'theme', 'title']);
+  for (const s of wire.sections) assert.deepEqual(Object.keys(s).sort(), ['heading', 'id', 'type', 'visible']);
+});
+
+test('draft items must have a valid revision, code and schema before they are shown', () => {
+  const good = { code: 'S1', revision: 3, draft: createStarterDraft('ST-FREE-002') };
+  assert.equal(api.parseDraftItem(good).revision, 3);
+  assert.equal(api.parseDraftItem({ ...good, revision: 0 }), null);
+  assert.equal(api.parseDraftItem({ ...good, draft: { ...good.draft, schemaVersion: 2 } }), null);
+  assert.equal(api.parseDraftItem({ ...good, code: undefined }), null);
+  assert.equal(api.parseDraftItem(null), null);
+});
+
+test('gallery keeps only free starter entries and filters by name or category label', () => {
+  const rows = [
+    { template_id: 'ST-FREE-001', name: 'Creator Portfolio', category: 'CREATOR', layout: ['hero'], price_paise: 0 },
+    { template_id: 'ST-FREE-002', name: 'Local Shop', category: 'RETAIL', layout: ['hero'], price_paise: 0 },
+    { template_id: 'ST-PAID-009', name: 'Paid', category: 'RETAIL', layout: ['hero'], price_paise: 100 },
+  ];
+  const entries = api.galleryEntries(rows);
+  assert.deepEqual(entries.map((e) => e.id), ['ST-FREE-001', 'ST-FREE-002']);
+  assert.deepEqual(filterGallery(entries, { query: 'shop' }).map((e) => e.id), ['ST-FREE-002']);
+  assert.deepEqual(filterGallery(entries, { query: 'creator' }).map((e) => e.id), ['ST-FREE-001']);
+  assert.deepEqual(filterGallery(entries, { category: 'RETAIL', labels: CATEGORY_LABELS }).map((e) => e.id), ['ST-FREE-002']);
+});
+
+test('error wording is plain and never shows internal detail', () => {
+  assert.match(api.messageFor({ offlineBeforeSend: true }), /offline, so nothing was sent/);
+  assert.match(api.messageFor({ timedOut: true }), /too long/);
+  assert.match(api.messageFor({ sent: true, requestAttempted: true }), /cannot confirm/);
+  assert.match(api.messageFor({ status: 401 }), /Sign in again/);
+  assert.match(api.messageFor({ status: 403, code: 'NOT_ALLOWED' }), /cannot change website drafts/);
+  assert.match(api.messageFor({ status: 409, code: 'DRAFT_CONFLICT' }), /changed somewhere else/);
+  assert.match(api.messageFor({ status: 400, code: 'INVALID_DRAFT' }), /80 characters/);
+  assert.match(api.messageFor({ status: 409, code: 'LIMIT' }), /5 site drafts/);
+  assert.match(api.messageFor({ status: 500 }), /isn't responding/);
+  assert.equal(api.messageFor({ status: 418 }), "That didn't work. Please try again.");
+  for (const e of [{ status: 409, code: 'DRAFT_CONFLICT' }, { status: 500, message: 'SELECT * FROM howdi_org' }]) {
+    assert.doesNotMatch(api.messageFor(e), /howdi_org|SELECT|stack|[0-9]{3,}/);
+  }
+});
+
+test('the editor and backend share the 80-character text limit', () => {
+  const draft = createStarterDraft('ST-FREE-001', { title: 'x' });
+  assert.equal(applyStudioAction(draft, { type: 'SET_TITLE', value: 'a'.repeat(80) }).title.length, 80);
+  assert.throws(() => applyStudioAction(draft, { type: 'SET_TITLE', value: 'a'.repeat(81) }), { code: 'INVALID_TEXT' });
+  assert.throws(() => applyStudioAction(draft, { type: 'SET_SECTION_HEADING', sectionId: draft.sections[0].id, value: 'b'.repeat(81) }), { code: 'INVALID_TEXT' });
+});
+
+test('transport: every call sends the organisation header and no client user id', async () => {
+  const calls = [];
+  const fake = async (path, opts = {}) => { calls.push({ path, opts }); return { space: 'S-A', item: { code: 'S7', revision: 2, draft: {} } }; };
+  await api.apiCreateDraft(fake, 'S-A', { templateId: 'ST-FREE-003', requestKey: 'studio-abc-12345678' });
+  await api.apiSaveDraft(fake, 'S-A', { code: 'S7', expectedRevision: 1, draft: createStarterDraft('ST-FREE-003') });
+  await api.apiRestore(fake, 'S-A', { code: 'S7', number: 2, expectedRevision: 2 });
+  await api.apiCheckpoint(fake, 'S-A', { code: 'S7' });
+  assert.equal(calls[0].path, '/api/v8/org/web/studio/drafts');
+  assert.deepEqual(calls[0].opts.body, { templateId: 'ST-FREE-003', requestKey: 'studio-abc-12345678' });
+  assert.equal(calls[1].path, '/api/v8/org/web/studio/drafts/save');
+  assert.equal(calls[1].opts.body.expectedRevision, 1);
+  assert.equal(calls[2].path, '/api/v8/org/web/studio/versions/restore');
+  assert.deepEqual(calls[2].opts.body, { code: 'S7', number: 2, expectedRevision: 2 });
+  assert.deepEqual(calls[3].opts.body, { code: 'S7' });
+  for (const c of calls) {
+    assert.equal(c.opts.headers['X-HOWDI-Space'], 'S-A');
+    assert.doesNotMatch(JSON.stringify(c.opts.body || {}), /userId|user_id|ownerId/);
+  }
+});
+
+test('no browser storage is used by the Studio adapter or screens (drafts exist only in memory and on the server)', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['./siteStudioApi.mjs', './SiteStudio.jsx']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.equal(/localStorage|sessionStorage|indexedDB|document\.cookie/.test(src), false, f);
+  }
+});

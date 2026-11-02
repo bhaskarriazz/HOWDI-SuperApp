@@ -51,6 +51,8 @@ The newer generic device table routes `/api/security/sessions/*` are not the cus
 
 Existing customer membership endpoints remain the implementation path for the current Free membership lifecycle: `GET /api/memberships/plans`, `GET /api/memberships/user/me`, `POST /api/memberships/subscribe`, `POST /api/memberships/renewal`, and `POST /api/memberships/cancel`. Writes use bearer-session identity; paid-plan subscription remains `402 PAYMENT_REQUIRED` while the hold applies. Subscription replacement/cancel/renewal state and its `membership_activity` record now share a transaction serialized by session account. This is not a Plus/Pro pricing or provider settlement implementation, and it does not enable paid memberships.
 
+Legacy `/api/subscription/user/me` remains a compatibility read path and serializes its PUT path on the same account advisory lock. Its Free PUT implementation is not accepted for client use: the route expects `plan_code`/billing columns on `user_subscriptions`, while the existing startup DDL defines that table using `plan_id`; the PostgreSQL runner already records this schema mismatch as a known failure. Paid PUT requests still return `402 PAYMENT_REQUIRED` before attempting a write. Frontends should use the `/api/memberships/*` Free lifecycle until the legacy contract is reconciled in a separately reviewed correction.
+
 ## Runtime acceptance
 
 PostgreSQL 16/17, authenticated HTTP, account A/B isolation and tenant-RLS acceptance were not run for this handoff. Existing runner locations above identify the executable evidence paths; a safe authorized disposable PostgreSQL environment is still required.

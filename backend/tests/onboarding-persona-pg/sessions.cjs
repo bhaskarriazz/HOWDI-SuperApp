@@ -58,6 +58,11 @@ const login = async (phone, ua, pw = PW) => (await call('POST', '/api/auth/login
   ok('C3 change password succeeds with the right current password (200)', ch.status === 200, `status ${ch.status}`);
   ok('C4 every device is signed out after the change', (await call('GET', '/api/onboarding/state', null, phoneTok)).status === 401 && (await call('GET', '/api/onboarding/state', null, other)).status === 401);
   ok('C5 the old password is refused and the new one works', !(await login(p, null, PW)) && !!(await login(p, null, NEW)));
+  const logoutTok = await login(p, 'Q012 current-session logout check', NEW);
+  ok('L1 the authenticated current session works before logout', !!logoutTok && (await call('GET', '/api/onboarding/state', null, logoutTok)).status === 200);
+  ok('L2 current-session logout is idempotent and returns success', (await call('POST', '/api/auth/logout', null, logoutTok)).status === 200 && (await call('POST', '/api/auth/logout', null, logoutTok)).status === 200);
+  ok('L3 the logged-out bearer session cannot be reused', (await call('GET', '/api/onboarding/state', null, logoutTok)).status === 401);
+  ok('L4 logout without a bearer token is refused (401)', (await call('POST', '/api/auth/logout')).status === 401);
   const fails = results.filter((r) => !r.pass).length;
   console.log(`SUMMARY ${results.length - fails} pass, ${fails} fail`);
   process.exit(fails ? 1 : 0);

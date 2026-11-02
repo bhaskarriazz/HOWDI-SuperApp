@@ -50,9 +50,27 @@ async function loadPlaywright() {
   return null;
 }
 
+async function loadVite() {
+  const candidates = [
+    'vite',
+    'C:/Users/Temp/HOWDI-AI/HOWDI-SuperApp/node_modules/vite/dist/node/index.js'
+  ];
+  for (const c of candidates) {
+    try {
+      const resolved = c.startsWith('/') || /^[A-Za-z]:[\\/]/.test(c) ? pathToFileURL(c).href : c;
+      const mod = await import(resolved);
+      if (mod.createServer) return mod;
+    } catch {}
+  }
+  return null;
+}
+
 async function startReviewServer() {
-  const { createServer } = await import('vite');
-  const server = await createServer({
+  const vite = await loadVite();
+  if (!vite) {
+    throw new Error('Vite could not be resolved from environment or canonical path.');
+  }
+  const server = await vite.createServer({
     configFile: path.resolve('apps/customer/vite.studio-review.config.js'),
     root: path.resolve('apps/customer'),
     server: { port: 0, host: '127.0.0.1' },

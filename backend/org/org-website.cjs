@@ -6,6 +6,7 @@
 // bounded schemaVersion=1 draft documents, retry-safe creation, optimistic revision checks and append-only draft snapshots.
 const { OrgError } = require('./org-db.cjs');
 const { appendAudit } = require('./org-audit.cjs');
+const crypto = require('node:crypto');
 
 const need = (ctx, cap) => { if (!ctx.can(cap)) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.'); };
 const T = 'howdi_org.howdi_org_';
@@ -21,6 +22,7 @@ const STUDIO_SECTION_TYPES = new Set(['hero', 'text', 'gallery', 'productGrid', 
 const STUDIO_THEMES = new Set(['zen-blue-light', 'zen-blue-dark']);
 const STUDIO_LIMITS = { sections: 24, documentBytes: 24 * 1024 };
 const STUDIO_HEADINGS = Object.freeze({ hero: 'Welcome', text: 'About us', gallery: 'Gallery', productGrid: 'Explore products', faq: 'Frequently asked questions', contact: 'Contact', footer: 'More information' });
+const THEME_SUBMISSION_CATEGORIES = new Set(['CREATOR', 'RETAIL', 'SERVICES', 'EDUCATION', 'STARTUP', 'FARM', 'HOSPITALITY', 'COMMUNITY']);
 async function lockWebsiteCreation(q, tenantId) {
   await q.query(`SELECT pg_advisory_xact_lock(hashtextextended('howdi_org_web_site_create:' || $1::text, 0))`, [String(tenantId)]);
 }
@@ -62,6 +64,114 @@ function studioCreateKey(value) {
   if (value == null || value === '') throw new OrgError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'A save request key is required.');
   if (typeof value !== 'string' || !/^[A-Za-z0-9._:-]{8,80}$/.test(value)) throw new OrgError(400, 'INVALID_IDEMPOTENCY_KEY', 'Check the save request key.');
   return value;
+}
+function validateThemeSubmission(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new OrgError(400, 'INVALID_INPUT', 'Check the theme submission.');
+  const allowed = ['name', 'category', 'summary', 'licenseBasis', 'rightsHolder', 'rightsDeclaration', 'sourceReference'];
+  if (Object.keys(input).some((key) => !allowed.includes(key))) throw new OrgError(400, 'INVALID_INPUT', 'The submission contains unsupported fields.');
+  const name = studioText(input.name, 'theme name', 80);
+  if (!THEME_SUBMISSION_CATEGORIES.has(input.category)) throw new OrgError(400, 'INVALID_INPUT', 'Choose a theme category.');
+  const summary = studioText(input.summary, 'submission summary', 1000);
+  if (summary.length < 20) throw new OrgError(400, 'INVALID_INPUT', 'Add a short description of the theme.');
+  if (!['original', 'licensed'].includes(input.licenseBasis)) throw new OrgError(400, 'INVALID_INPUT', 'Choose an ownership or licence declaration.');
+  if (input.rightsDeclaration !== true) throw new OrgError(400, 'RIGHTS_DECLARATION_REQUIRED', 'Confirm that you have the rights to submit these design materials.');
+  const rightsHolder = input.rightsHolder == null || input.rightsHolder === '' ? '' : studioText(input.rightsHolder, 'rights holder', 120);
+  const sourceReference = input.sourceReference == null || input.sourceReference === '' ? '' : studioText(input.sourceReference, 'source reference', 300);
+  if (input.licenseBasis === 'licensed' && (!rightsHolder || !sourceReference)) throw new OrgError(400, 'RIGHTS_DETAILS_REQUIRED', 'A licensed submission needs a rights holder and source reference.');
+  if (sourceReference) {
+    let u; try { u = new URL(sourceReference); } catch { throw new OrgError(400, 'INVALID_INPUT', 'Use a valid HTTPS source reference.'); }
+    if (u.protocol !== 'https:' || u.username || u.password || !u.hostname || u.hostname === 'localhost' || u.hostname.endsWith('.localhost')) throw new OrgError(400, 'INVALID_INPUT', 'Use a valid HTTPS source reference.');
+  }
+  return { name, category: input.category, summary, licenseBasis: input.licenseBasis, rightsHolder, sourceReference };
+}
+const themeSubmissionFields = (input) => ({ name: input && input.name, category: input && input.category, summary: input && input.summary,
+  licenseBasis: input && input.licenseBasis, rightsHolder: input && input.rightsHolder, rightsDeclaration: input && input.rightsDeclaration, sourceReference: input && input.sourceReference });
+const themeSubmissionDto = (row) => ({ code: row.code, series: row.series_code, revision: Number(row.revision), name: row.name, category: row.category, summary: row.summary,
+  rights: { basis: row.license_basis, holder: row.rights_holder || null, source_reference: row.source_reference || null, declared_by_submitter: true, verified_by_howdi: false },
+  review_state: row.review_state, price_paise: 0, payment: 'not_available', withdrawn: Boolean(row.withdrawn_at), created_at: row.created_at });
+async function createThemeSubmission(db, ctx, input) {
+  need(ctx, 'web.edit');
+  const payload = validateThemeSubmission(themeSubmissionFields(input));
+  const requestKey = studioCreateKey(input.requestKey);
+  const payloadHash = crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  return db.asTenant(ctx, async (q) => {
+    await q.query(`SELECT pg_advisory_xact_lock(hashtextextended('howdi_org_web_theme_submission:' || $1::text || ':' || $2::text || ':' || $3, 0))`, [ctx.tenantId, ctx.userId, requestKey]);
+    const existing = (await q.query(`SELECT code, series_code, revision, name, category, summary, license_basis, rights_holder, source_reference, review_state, created_at, FALSE AS withdrawn_at
+      FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND created_by_user_id = $2 AND request_key = $3 AND payload_hash = $4`, [ctx.tenantId, ctx.userId, requestKey, payloadHash])).rows[0];
+    if (existing) return { submission: themeSubmissionDto(existing), idempotent: true };
+    const conflict = (await q.query(`SELECT 1 FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND created_by_user_id = $2 AND request_key = $3`, [ctx.tenantId, ctx.userId, requestKey])).rows[0];
+    if (conflict) throw new OrgError(409, 'IDEMPOTENCY_KEY_REUSED', 'Use a new request key for changed submission details.');
+    const code = 'THM-' + crypto.randomBytes(10).toString('hex').toUpperCase();
+    const r = await q.query(`INSERT INTO ${T}web_theme_submissions
+      (tenant_id, code, series_code, revision, created_by_user_id, request_key, payload_hash, name, category, summary, license_basis, rights_holder, source_reference, rights_declared)
+      VALUES ($1,$2,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE)
+      RETURNING code, series_code, revision, name, category, summary, license_basis, rights_holder, source_reference, review_state, created_at`,
+      [ctx.tenantId, code, ctx.userId, requestKey, payloadHash, payload.name, payload.category, payload.summary, payload.licenseBasis, payload.rightsHolder, payload.sourceReference]);
+    await audit(q, ctx, 'web.theme_submission_created', code, { category: payload.category, revision: 1 });
+    return { submission: themeSubmissionDto(r.rows[0]), idempotent: false };
+  });
+}
+async function listThemeSubmissions(db, ctx) {
+  need(ctx, 'web.view');
+  return db.asTenant(ctx, async (q) => (await q.query(`SELECT s.code, s.series_code, s.revision, s.name, s.category, s.summary, s.license_basis, s.rights_holder, s.source_reference, s.review_state, s.created_at,
+      (w.id IS NOT NULL) AS withdrawn_at
+    FROM ${T}web_theme_submissions s LEFT JOIN ${T}web_theme_withdrawals w ON w.tenant_id = s.tenant_id AND w.series_code = s.series_code
+    WHERE s.tenant_id = $1 AND s.created_by_user_id = $2 ORDER BY s.id DESC LIMIT 100`, [ctx.tenantId, ctx.userId])).rows.map(themeSubmissionDto));
+}
+async function reviseThemeSubmission(db, ctx, input) {
+  need(ctx, 'web.edit');
+  const payload = validateThemeSubmission(themeSubmissionFields(input)), requestKey = studioCreateKey(input.requestKey);
+  const parentCode = String(input.code || '').trim().toUpperCase();
+  if (!/^THM-[A-F0-9]{20}$/.test(parentCode)) throw new OrgError(400, 'INVALID_INPUT', 'Check the theme submission code.');
+  const payloadHash = crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  return db.asTenant(ctx, async (q) => {
+    const parent = (await q.query(`SELECT code, series_code, revision FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND created_by_user_id = $2 AND code = $3`, [ctx.tenantId, ctx.userId, parentCode])).rows[0];
+    if (!parent) throw new OrgError(404, 'NOT_FOUND', 'That theme submission was not found.');
+    await q.query(`SELECT pg_advisory_xact_lock(hashtextextended('howdi_org_web_theme_series:' || $1::text || ':' || $2, 0))`, [ctx.tenantId, parent.series_code]);
+    const oldRequest = (await q.query(`SELECT code, series_code, revision, name, category, summary, license_basis, rights_holder, source_reference, review_state, created_at, FALSE AS withdrawn_at, payload_hash FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND created_by_user_id = $2 AND request_key = $3`, [ctx.tenantId, ctx.userId, requestKey])).rows[0];
+    if (oldRequest) {
+      if (oldRequest.payload_hash !== payloadHash || oldRequest.series_code !== parent.series_code) throw new OrgError(409, 'IDEMPOTENCY_KEY_REUSED', 'Use a new request key for changed submission details.');
+      return { submission: themeSubmissionDto(oldRequest), idempotent: true };
+    }
+    const latest = (await q.query(`SELECT code, revision FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND series_code = $2 ORDER BY revision DESC LIMIT 1`, [ctx.tenantId, parent.series_code])).rows[0];
+    if (latest.code !== parent.code) throw new OrgError(409, 'REVISION_CONFLICT', 'Start the revision from the latest submission.');
+    if ((await q.query(`SELECT 1 FROM ${T}web_theme_withdrawals WHERE tenant_id = $1 AND series_code = $2`, [ctx.tenantId, parent.series_code])).rows[0]) throw new OrgError(409, 'SUBMISSION_WITHDRAWN', 'A withdrawn submission cannot be revised.');
+    const code = 'THM-' + crypto.randomBytes(10).toString('hex').toUpperCase();
+    const r = await q.query(`INSERT INTO ${T}web_theme_submissions
+      (tenant_id, code, series_code, revision, created_by_user_id, request_key, payload_hash, name, category, summary, license_basis, rights_holder, source_reference, rights_declared, supersedes_code)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,TRUE,$14)
+      RETURNING code, series_code, revision, name, category, summary, license_basis, rights_holder, source_reference, review_state, created_at`,
+      [ctx.tenantId, code, parent.series_code, Number(latest.revision) + 1, ctx.userId, requestKey, payloadHash, payload.name, payload.category, payload.summary, payload.licenseBasis, payload.rightsHolder, payload.sourceReference, latest.code]);
+    await audit(q, ctx, 'web.theme_submission_revised', code, { category: payload.category, revision: Number(latest.revision) + 1, supersedes: latest.code });
+    return { submission: themeSubmissionDto(r.rows[0]), idempotent: false };
+  });
+}
+async function listThemeSubmissionVersions(db, ctx, input) {
+  need(ctx, 'web.view');
+  const code = String(input.code || '').trim().toUpperCase();
+  if (!/^THM-[A-F0-9]{20}$/.test(code)) throw new OrgError(400, 'INVALID_INPUT', 'Check the theme submission code.');
+  return db.asTenant(ctx, async (q) => {
+    const parent = (await q.query(`SELECT series_code FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND created_by_user_id = $2 AND code = $3`, [ctx.tenantId, ctx.userId, code])).rows[0];
+    if (!parent) throw new OrgError(404, 'NOT_FOUND', 'That theme submission was not found.');
+    const withdrawn = (await q.query(`SELECT 1 FROM ${T}web_theme_withdrawals WHERE tenant_id = $1 AND series_code = $2`, [ctx.tenantId, parent.series_code])).rows.length > 0;
+    return (await q.query(`SELECT code, series_code, revision, name, category, summary, license_basis, rights_holder, source_reference, review_state, created_at
+      FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND created_by_user_id = $2 AND series_code = $3 ORDER BY revision DESC LIMIT 50`, [ctx.tenantId, ctx.userId, parent.series_code])).rows.map((row) => themeSubmissionDto({ ...row, withdrawn_at: withdrawn }));
+  });
+}
+async function withdrawThemeSubmission(db, ctx, input) {
+  need(ctx, 'web.edit');
+  const code = String(input.code || '').trim().toUpperCase();
+  if (!/^THM-[A-F0-9]{20}$/.test(code)) throw new OrgError(400, 'INVALID_INPUT', 'Check the theme submission code.');
+  return db.asTenant(ctx, async (q) => {
+    const row = (await q.query(`SELECT code, series_code FROM ${T}web_theme_submissions WHERE tenant_id = $1 AND created_by_user_id = $2 AND code = $3`, [ctx.tenantId, ctx.userId, code])).rows[0];
+    if (!row) throw new OrgError(404, 'NOT_FOUND', 'That theme submission was not found.');
+    await q.query(`SELECT pg_advisory_xact_lock(hashtextextended('howdi_org_web_theme_series:' || $1::text || ':' || $2, 0))`, [ctx.tenantId, row.series_code]);
+    const r = await q.query(`INSERT INTO ${T}web_theme_withdrawals (tenant_id, series_code, submission_code, actor_user_id) SELECT $1,$2,$3,$4
+      WHERE NOT EXISTS (SELECT 1 FROM ${T}web_theme_withdrawals WHERE tenant_id = $1 AND series_code = $2) RETURNING series_code`, [ctx.tenantId, row.series_code, code, ctx.userId]);
+    if (!r.rows[0]) throw new OrgError(409, 'ALREADY_WITHDRAWN', 'This theme submission has already been withdrawn.');
+    await audit(q, ctx, 'web.theme_submission_withdrawn', code, {});
+    return { code, status: 'withdrawn' };
+  });
 }
 function starterDocument(template, title) {
   const layout = Array.isArray(template.layout) ? template.layout : [];
@@ -308,8 +418,11 @@ async function restoreVersion(db, ctx, input) {
   });
 }
 const GET = { catalogue: 'catalogue', sites: 'listSites', preview: 'preview', versions: 'listVersions',
-  'studio/catalogue': 'studioCatalogue', 'studio/drafts': 'listStudioDrafts', 'studio/draft': 'getStudioDraft', 'studio/versions': 'listStudioVersions' };
+  'studio/catalogue': 'studioCatalogue', 'studio/drafts': 'listStudioDrafts', 'studio/draft': 'getStudioDraft', 'studio/versions': 'listStudioVersions',
+  'studio/theme-submissions': 'listThemeSubmissions', 'studio/theme-submission/versions': 'listThemeSubmissionVersions' };
 const POST = { sites: 'createSite', look: 'setLook', seo: 'setSeo', pages: 'addPage', 'pages/update': 'updatePage', 'pages/remove': 'removePage', sections: 'addSection', 'sections/update': 'updateSection', 'sections/remove': 'removeSection', versions: 'saveVersion', 'versions/restore': 'restoreVersion',
-  'studio/drafts': 'createStudioDraft', 'studio/drafts/save': 'saveStudioDraft', 'studio/versions': 'saveStudioVersion', 'studio/versions/restore': 'restoreStudioVersion' };
+  'studio/drafts': 'createStudioDraft', 'studio/drafts/save': 'saveStudioDraft', 'studio/versions': 'saveStudioVersion', 'studio/versions/restore': 'restoreStudioVersion',
+  'studio/theme-submissions': 'createThemeSubmission', 'studio/theme-submissions/revise': 'reviseThemeSubmission', 'studio/theme-submissions/withdraw': 'withdrawThemeSubmission' };
 module.exports = { catalogue, createSite, listSites, preview, setLook, setSeo, addPage, updatePage, removePage, addSection, updateSection, removeSection, saveVersion, listVersions, restoreVersion,
-  studioCatalogue, listStudioDrafts, getStudioDraft, createStudioDraft, saveStudioDraft, saveStudioVersion, listStudioVersions, restoreStudioVersion, validateStudioDraft, GET, POST };
+  studioCatalogue, listStudioDrafts, getStudioDraft, createStudioDraft, saveStudioDraft, saveStudioVersion, listStudioVersions, restoreStudioVersion,
+  createThemeSubmission, listThemeSubmissions, listThemeSubmissionVersions, reviseThemeSubmission, withdrawThemeSubmission, validateThemeSubmission, validateStudioDraft, GET, POST };

@@ -1,0 +1,183 @@
+/**
+ * HOWDI Q-012D — Canonical Studio Preview Renderers CSS
+ * Uses strictly Zen V2 tokens: --z-page, --z-card, --z-soft, --z-cobalt, --z-ink, --z-line, --z-muted.
+ * Zero external font loads, zero unapproved variables, zero inline hardcoded hex overrides.
+ */
+
+.zk-canon-preview {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 16px;
+  background: var(--z-page);
+  color: var(--z-ink);
+  font-family: inherit;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.zk-canon-banner {
+  background: var(--z-soft);
+  border: 1px dashed var(--z-cobalt);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--z-ink);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.zk-canon-section {
+  background: var(--z-card);
+  border: 1px solid var(--z-line);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.zk-canon-sec-header {
+  border-bottom: 1px solid var(--z-line);
+  padding-bottom: 10px;
+}
+
+.zk-canon-sec-heading {
+  font-size: 18px;
+  font-weight: 800;
+  margin: 0;
+  color: var(--z-ink);
+  letter-spacing: -0.01em;
+}
+
+.zk-canon-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.zk-canon-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.zk-canon-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--z-soft);
+  color: var(--z-cobalt);
+  font-weight: 800;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 2px solid var(--z-line);
+}
+
+.zk-canon-title {
+  font-size: 22px;
+  font-weight: 800;
+  margin: 0;
+  color: var(--z-ink);
+}
+
+.zk-canon-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.zk-canon-pill {
+  background: var(--z-soft);
+  color: var(--z-ink);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.zk-canon-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 768px) {
+  .zk-canon-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .zk-canon-grid.cols-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.zk-canon-card {
+  background: var(--z-page);
+  border: 1px solid var(--z-line);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zk-canon-card h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--z-ink);
+}
+
+.zk-canon-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--z-muted);
+}
+
+.zk-canon-btn-disabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--z-soft);
+  color: var(--z-muted);
+  border: 1px solid var(--z-line);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: not-allowed;
+  opacity: 0.8;
+  max-width: 320px;
+}
+
+.zk-canon-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.zk-canon-input-disabled {
+  background: var(--z-page);
+  border: 1px solid var(--z-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  color: var(--z-muted);
+  cursor: not-allowed;
+}
+
+.zk-canon-notice {
+  font-size: 12px;
+  color: var(--z-muted);
+  font-style: italic;
+}

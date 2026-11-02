@@ -1,10 +1,10 @@
-# HOWDI Q-012D — Five Canonical Renderer Specifications & Atlas Visual Review Index
+# HOWDI Q-012D — Five Canonical Renderer Specifications & Atlas Visual Review Index (Corrected)
 
 **Queue:** `Q-012D`  
 **Owner:** Gemini (Education, Product Studio, Starter Themes, Community Modules)  
 **Status:** **PLANNING / DESIGN PREPARATION ONLY — READ ONLY (IMPLEMENTATION ON HOLD)**  
 **Target Audience:** Founder, Claude Main (Integration Owner), Claude Code (Site Studio Owner)  
-**Preserved Remote Branch:** [`origin/gemini/q012-studio-learn-catalog`](https://github.com/bhaskarriazz/HOWDI-SuperApp/tree/gemini/q012-studio-learn-catalog) (`5f6e8af`)  
+**Preserved Remote Branch:** [`origin/gemini/q012-studio-learn-catalog`](https://github.com/bhaskarriazz/HOWDI-SuperApp/tree/gemini/q012-studio-learn-catalog) (`5f6e8af` -> `ad20ff5`)  
 
 ---
 
@@ -20,6 +20,11 @@ ST-FREE-013: ['hero', 'gallery', 'productGrid', 'contact']
 ST-FREE-014: ['hero', 'text', 'gallery', 'faq']
 ```
 
+### Core Constraints & Invariants
+1. **Canonical Text Limit (80 Characters):** In accordance with Claude Code's `studio-model.mjs`, all user-editable text fields (`draft.title` and `section.heading`) are strictly constrained to a maximum of **80 characters** via `clean(value, limit = 80)`.
+2. **Illustrative Content & Zero False Claims Invariant:** No demo renderer may present unverified statements as genuine business facts. All sample testimonials, performance metrics (e.g. `+38% conversion`, `12+ Years Experience`), availability indicators (e.g. `🟢 Available`), credentials, physical addresses, dates, inventory items, and event schedules are **strictly illustrative placeholder demonstration content**.
+3. **No Active Backend Contracts:** All future inquiry, reservation, booking, or RSVP routes are **NOT IMPLEMENTED / NOT APPROVED / NO NETWORK CALL**. Interactive forms operate strictly in Local Demo mode.
+
 ---
 
 ### 1. `ST-FREE-006` — Independent Teacher (`EDUCATION`)
@@ -28,19 +33,23 @@ ST-FREE-014: ['hero', 'text', 'gallery', 'faq']
 - **Intended Persona:** Independent educator, private academic tutor, language coach, music/arts instructor.
 - **Content Hierarchy:**
   1. **Hero Section (`hero`):**
-     - Professional educator portrait with warm rounded framing (aspect 4:5).
-     - Headline: *"Personalized Mathematics & Physics Mentorship"*.
-     - Badges: *"12+ Years Experience"*, *"IIT-JEE & Board Top Scores"*, *"Small Batches & 1-on-1"*.
-     - Primary Action: `Book a Discovery Session` (anchors to Contact form).
+     - Professional educator portrait with warm rounded framing (aspect 4:5, neutral monogram/illustration).
+     - Headline / Practice Title: *"Personalized Mathematics & Physics Mentorship"* `[Illustrative Sample Title]`.
+     - Badges: *"12+ Years Experience"* `[Illustrative]`, *"IIT-JEE & Board Top Scores"* `[Illustrative]`, *"Small Batches & 1-on-1"* `[Sample]`.
+     - Primary Action: `Book a Discovery Session` (anchors locally to `#sec-contact`).
   2. **Gallery Section (`gallery`):**
-     - Subject modules & curriculum cards (e.g. *Foundational Algebra*, *Advanced Mechanics*, *Olympiad Strategy*).
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Curriculum"*).
+     - Subject modules & curriculum cards (e.g. *Foundational Algebra*, *Advanced Mechanics*, *Olympiad Strategy*) `[Sample Demo Modules]`.
      - Metadata chips: Grade/Standard, Batch Size (max 6 students), Session Duration (60 min).
   3. **Text Section (`text`):**
-     - Pedagogy manifesto: *"Concept clarity over rote memorization. Weekly doubt-clearing sessions and structured problem sets."*
-     - Verified student testimonials and parent recommendations.
+     - Heading: Editable `section.heading` (max 80 chars, default: *"About us"*).
+     - Pedagogy manifesto: *"Concept clarity over rote memorization. Weekly doubt-clearing sessions and structured problem sets."* `[Illustrative Sample Copy]`.
+     - Illustrative student testimonials and parent reviews `[Sample Testimonial Content — Not Verified Business Facts]`.
   4. **Contact Section (`contact`):**
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Contact"*).
      - Tutoring intake form: Student Name, Current Grade, Target Goals/Exams, Preferred Timings.
-     - Honesty notice: `Demonstration form — no fees collected online.`
+     - Honesty notice: `Demonstration form only — no live network submission or fee collection.`
+     - Backend route status: `/api/learn/tutoring/inquiry` is **NOT IMPLEMENTED / NOT APPROVED / NO NETWORK CALL**.
 - **Responsive Layout Matrix:**
   - **390px (Mobile):** Single vertical stack; hero portrait centered on top; subject gallery renders as vertical swipeable cards; form full width.
   - **768px (Tablet):** 2-column hero (portrait alongside bio); 2-column subject grid; compact 2-column contact grid.
@@ -61,18 +70,22 @@ ST-FREE-014: ['hero', 'text', 'gallery', 'faq']
 - **Content Hierarchy:**
   1. **Hero Section (`hero`):**
      - Panoramic exterior/landscape banner (aspect 16:9).
-     - Headline: *"Araku Valley Eco Retreat & Coffee Plantation"*.
-     - Tagline: *"Peaceful, sustainable homestay amidst organic coffee hills"*.
-     - Quick Badges: *"Solar Powered"*, *"Farm-to-Table Meals"*, *"Pet Friendly"*.
-     - Primary Action: `Check Availability` (anchors to Contact form).
+     - Headline: *"Araku Valley Eco Retreat & Coffee Plantation"* `[Sample Demo Property]`.
+     - Tagline: *"Peaceful, sustainable homestay amidst organic coffee hills"* `[Illustrative Copy]`.
+     - Quick Badges: *"Solar Powered"* `[Sample]`, *"Farm-to-Table Meals"* `[Sample]`, *"Pet Friendly"* `[Sample]`.
+     - Primary Action: `Check Availability` (anchors locally to `#sec-contact`).
   2. **Gallery Section (`gallery`):**
-     - Rooms & lodging options (e.g. *Plantation View Cottage*, *Heritage Stone Room*, *Riverside Glamping Tent*).
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Accommodations"*).
+     - Rooms & lodging options (e.g. *Plantation View Cottage*, *Heritage Stone Room*, *Riverside Glamping Tent*) `[Sample Inventory]`.
      - Amenity chips: King Bed, Balcony, Mountain View, Breakfast Included.
   3. **FAQ Section (`faq`):**
-     - Structured accordion: Check-in / check-out hours, road accessibility / 4x4 requirements, meal timings, cancellation terms.
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Frequently asked questions"*).
+     - Structured accordion: Check-in / check-out hours, road accessibility / 4x4 requirements, meal timings, cancellation terms `[Illustrative FAQs]`.
   4. **Contact Section (`contact`):**
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Reserve Your Stay"*).
      - Stay inquiry form: Check-in Date, Check-out Date, Number of Adults/Children, Meal Preference.
      - Strict `MONEY_DISABLED` notice: `Demonstration reservation only — pay directly at check-in.`
+     - Backend route status: `/api/hospitality/stay/reserve` is **NOT IMPLEMENTED / NOT APPROVED / NO NETWORK CALL**.
 - **Responsive Layout Matrix:**
   - **390px (Mobile):** Full-bleed hero banner; single-column room cards with carousel thumbnails; accordion FAQ.
   - **768px (Tablet):** 2-column room grid with amenity badges; 2-column FAQ layout.
@@ -92,16 +105,21 @@ ST-FREE-014: ['hero', 'text', 'gallery', 'faq']
 - **Content Hierarchy:**
   1. **Hero Section (`hero`):**
      - Minimalist typography-led hero with creator avatar and public handle `@public_username`.
-     - Headline: *"Senior UX Architect & Design Systems Engineer"*.
-     - Availability pill: `🟢 Available for Q1/Q2 Contracts`.
-     - Primary Action: `Discuss a Project` / `Download Capability Deck`.
+     - Headline: *"Senior UX Architect & Design Systems Engineer"* `[Sample Capability Headline]`.
+     - Availability pill: `🟢 Demo Availability Indicator` `[Illustrative Demo Status]`.
+     - Primary Action: `Discuss a Project` / `Download Capability Deck` (anchors locally).
   2. **Gallery Section (`gallery`):**
-     - Case studies / portfolio projects (e.g. *Fintech Mobile App Redesign*, *B2B Design System Tokens*, *E-Commerce Checkout Flow*).
-     - Case study chips: Impact Metric (*"+38% conversion"*), Deliverable (*Figma, React*), Timeline (*4 weeks*).
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Selected Work"*).
+     - Case studies / portfolio projects (e.g. *Fintech Mobile App Redesign*, *B2B Design System Tokens*, *E-Commerce Checkout Flow*) `[Sample Case Studies]`.
+     - Case study chips: Impact Metric (*"+38% conversion"* `[Sample Metric]`), Deliverable (*Figma, React*), Timeline (*4 weeks*).
   3. **FAQ Section (`faq`):**
-     - Working model FAQs: Sprint-based vs retainer, time zone overlap (IST/UTC), intellectual property assignment, communication cadences.
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Frequently asked questions"*).
+     - Working model FAQs: Sprint-based vs retainer, time zone overlap (IST/UTC), intellectual property assignment, communication cadences `[Illustrative FAQs]`.
   4. **Contact Section (`contact`):**
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Initiate a Project"*).
      - Project scoping form: Company Name, Project Type, Estimated Timeline, Target Budget Band.
+     - Local feedback: `"Demonstration inquiry received — no network message transmitted."`
+     - Backend route status: `/api/creator/leads` is **NOT IMPLEMENTED / NOT APPROVED / NO NETWORK CALL**.
 - **Responsive Layout Matrix:**
   - **390px (Mobile):** High-density vertical card stack, tap-to-expand case studies, sticky contact action.
   - **768px (Tablet):** 2-column case study cards with summary tags.
@@ -121,16 +139,21 @@ ST-FREE-014: ['hero', 'text', 'gallery', 'faq']
 - **Content Hierarchy:**
   1. **Hero Section (`hero`):**
      - Architectural wide photography of physical showroom floor.
-     - Headline: *"Vanguard Living — Handcrafted Teak & Brass Furniture"*.
-     - Subtitle: *"Visit our flagship Jubilee Hills studio or explore the collection online"*.
-     - Primary Action: `Schedule Showroom Visit` (anchors to Contact).
+     - Headline: *"Vanguard Living — Handcrafted Teak & Brass Furniture"* `[Sample Brand Name]`.
+     - Subtitle: *"Visit our flagship Jubilee Hills studio or explore the collection online"* `[Sample Demo Address]`.
+     - Primary Action: `Schedule Showroom Visit` (anchors locally).
   2. **Gallery Section (`gallery`):**
-     - Curated interior spaces (e.g. *The Dining Salon*, *Living Room Vignettes*, *Workspace Suites*).
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Showroom Spaces"*).
+     - Curated interior spaces (e.g. *The Dining Salon*, *Living Room Vignettes*, *Workspace Suites*) `[Sample Vignettes]`.
      - Material callouts: Reclaimed Burma Teak, Hand-rubbed Brass, Belgian Linen.
   3. **ProductGrid Section (`productGrid`):**
-     - Showroom collection items with dimensions, finish choices, demonstration price (`• Demonstration`), and spec sheet download.
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Showroom Collection"*).
+     - Showroom collection items with sample dimensions, finish choices, demonstration price (`• Demonstration`), and spec sheet download `[Sample Inventory]`.
   4. **Contact Section (`contact`):**
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Private Viewing Appointment"*).
      - Private viewing appointment form: Preferred Date, Time Slot, Architect / Trade Professional checkbox, Specific Collection of interest.
+     - Local feedback: `"Demonstration appointment request recorded locally."`
+     - Backend route status: `/api/shop/showroom/visit` is **NOT IMPLEMENTED / NOT APPROVED / NO NETWORK CALL**.
 - **Responsive Layout Matrix:**
   - **390px (Mobile):** Full-bleed photography; horizontal swipe for vignettes; 1-column product detail cards.
   - **768px (Tablet):** 2-column interior vignettes and 2-column product grid.
@@ -150,16 +173,20 @@ ST-FREE-014: ['hero', 'text', 'gallery', 'faq']
 - **Content Hierarchy:**
   1. **Hero Section (`hero`):**
      - High-energy event header with countdown / date badge.
-     - Headline: *"Deccan Cultural & Innovation Summit 2026"*.
-     - Badges: *"15–17 November 2026"*, *"Shilparamam, Hyderabad"*, *"Free Community Registration"*.
-     - Primary Action: `Register Free (RSVP)`.
+     - Headline: *"Deccan Cultural & Innovation Summit 2026"* `[Sample Event Name]`.
+     - Badges: *"15–17 November 2026"* `[Sample Demo Date]`, *"Shilparamam, Hyderabad"* `[Sample Location]`, *"Free Community Registration"*.
+     - Primary Action: `Register Free (RSVP)` (anchors locally).
   2. **Text Section (`text`):**
-     - Event narrative & manifesto: *"Bringing together traditional craftspeople, open-source builders, and community organizers for three days of workshops and talks."*
-     - Daily schedule overview (Day 1: Keynotes, Day 2: Workshops, Day 3: Open Fair).
+     - Heading: Editable `section.heading` (max 80 chars, default: *"About the Summit"*).
+     - Event narrative & manifesto: *"Bringing together traditional craftspeople, open-source builders, and community organizers for three days of workshops and talks."* `[Illustrative Manifesto]`.
+     - Daily schedule overview (Day 1: Keynotes, Day 2: Workshops, Day 3: Open Fair) `[Sample Schedule Tracks]`.
   3. **Gallery Section (`gallery`):**
-     - Keynote speakers & workshop leads cards (Portrait, Name, Topic Title, Organisation).
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Keynotes & Mentors"*).
+     - Keynote speakers & workshop leads cards (Portrait, Name, Topic Title, Organisation) `[Sample Demo Speaker Lineup]`.
   4. **FAQ Section (`faq`):**
-     - Event FAQ: Free pass entry rules (no tickets to buy), venue accessibility & transit, food stalls, volunteer opportunities.
+     - Heading: Editable `section.heading` (max 80 chars, default: *"Frequently asked questions"*).
+     - Event FAQ: Free pass entry rules (no tickets to buy), venue accessibility & transit, food stalls, volunteer opportunities `[Illustrative FAQs]`.
+     - Backend route status: `/api/events/rsvp` is **NOT IMPLEMENTED / NOT APPROVED / NO NETWORK CALL**.
 - **Responsive Layout Matrix:**
   - **390px (Mobile):** Event date badge on top, single-column speaker roster, accordion schedule FAQ.
   - **768px (Tablet):** 2-column speaker cards; 2-column venue / transit info.

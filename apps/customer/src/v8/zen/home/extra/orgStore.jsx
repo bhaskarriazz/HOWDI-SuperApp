@@ -63,6 +63,9 @@ function Ledger({ space, ctx }) {
 
 // ---------------------------------------------------------------- POS
 let current = null; // number of the bill being rung up on this device (the server still checks it is yours)
+let currentScope = null; // account + organisation that the bill number belongs to
+// A bill number is only ever used by the account and organisation that opened it. A different account or organisation clears it first.
+const bindBill = (ctx, space) => { const k = `${ctx && ctx.user ? String(ctx.user.id) : "guest"}|${space ? space.code : ""}`; if (k !== currentScope) { current = null; currentScope = k; } };
 function Counters({ space, ctx, go }) {
   const [st, retry] = useGet(PS + "/counters", space.code, { ctx }); const [mine] = useGet(PS + "/my-counters", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
   return <><ZSection title="Counters"><Read st={st} retry={retry} what="counters">{(d) => d.counters.length ? <ZList>{d.counters.map((c) => <ZRow key={c.code} icon={ZI.store} title={`${c.name} (${c.code})`} sub={`${c.branch} · ${c.cashiers} cashier${c.cashiers === 1 ? "" : "s"}${c.shift_open ? " · shift open" : ""}`} right={c.status !== "active" ? <ZPill>Closed</ZPill> : null} />)}</ZList> : <None t="No counters yet." />}</Read></ZSection>
@@ -84,13 +87,16 @@ function BillView({ bill }) {
     <div className="zk-rt"><b>Total {rupees(bill.total_paise)}</b>{bill.receipt_no && <small>Receipt {bill.receipt_no} · paid by {bill.tender}</small>}</div></ZCard>;
 }
 function Sale({ space, ctx, go }) {
+  bindBill(ctx, space);
   const [bill, setBill] = useState(null); const [msg, setMsg] = useState(null); const [code, setCode] = useState(""); const [qty, setQty] = useState("1"); const [disc, setDisc] = useState(""); const [why, setWhy] = useState("");
   const [pick, setPick] = useState(null);
+  // The cashier's own open drafts, so a draft survives an account switch (the device pointer is cleared, the server keeps the draft).
+  const [drafts, retryDrafts] = useGet(PS + "/bills?status=draft", space.code, { ctx });
   const call = async (path, body) => { setMsg(null); try { const r = await send(ctx, space.code, PS + path, body); setBill(r.bill); current = r.bill.number; setPick(null); return r.bill; } catch (e) {
     if (path === "/bill/line" && /choose a batch/i.test(say(e))) { try { const b = await ctx.api(`${PS}/batches?number=${encodeURIComponent(body.number)}&sku=${encodeURIComponent(body.sku)}`, { headers: { "X-HOWDI-Space": space.code } }); setPick({ body, rows: b.batches || [] }); setMsg("This item is batch-tracked. Choose the batch being sold."); } catch (e2) { setMsg(say(e2)); } return null; }
     setMsg(say(e)); return null; } };
   const begin = () => call("/bill/new", {});
-  return <>{!bill ? <><ZBtn onClick={begin}>New bill</ZBtn>{current && <ZBtn onClick={async () => { try { const r = await ctx.api(`${PS}/bill?number=${current}`, { headers: { "X-HOWDI-Space": space.code } }); setBill(r.bill); } catch (e) { setMsg(say(e)); } }}>Continue {current}</ZBtn>}</> : <>
+  return <>{!bill ? <><ZBtn onClick={begin}>New bill</ZBtn>{current && <ZBtn onClick={async () => { try { const r = await ctx.api(`${PS}/bill?number=${current}`, { headers: { "X-HOWDI-Space": space.code } }); setBill(r.bill); } catch (e) { setMsg(say(e)); } }}>Continue {current}</ZBtn>}<Read st={drafts} retry={retryDrafts} what="your open bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.number} · ${human(x.status)}`} sub={`${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={async () => { try { const r = await ctx.api(`${PS}/bill?number=${x.number}`, { headers: { "X-HOWDI-Space": space.code } }); current = x.number; setBill(r.bill); } catch (e) { setMsg(say(e)); } }}>Continue</button>} />)}</ZList> : null}</Read></> : <>
     <BillView bill={bill} />
     {bill.status === "draft" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/line", { number: bill.number, sku: code.trim(), qty: Number(qty) || 1 }).then((b) => b && setCode("")); }}>
       <ZField label="Scan or type SKU / barcode"><ZInput value={code} maxLength={40} onChange={(e) => setCode(e.target.value)} /></ZField><ZField label="Quantity"><ZInput value={qty} maxLength={6} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} /></ZField>
@@ -106,6 +112,7 @@ function Sale({ space, ctx, go }) {
     {msg && <ZNote kind="err" icon={ZI.alert}><span>{msg}</span></ZNote>}<Pay /></>;
 }
 function Search({ space, ctx }) {
+  bindBill(ctx, space);
   const [q, setQ] = useState(""); const [res, setRes] = useState(null); const [msg, setMsg] = useState(null);
   const find = async (e) => { e.preventDefault(); setMsg(null); try { setRes((await ctx.api(`${PS}/lookup?q=${encodeURIComponent(q.trim())}`, { headers: { "X-HOWDI-Space": space.code } })).lookup); } catch (er) { setRes(null); setMsg(say(er)); } };
   const add = async (sku) => { try { if (!current) throw new Error("Start a bill on the New sale screen first."); await send(ctx, space.code, PS + "/bill/line", { number: current, sku, qty: 1 }); setMsg("Added to " + current + "."); } catch (er) { setMsg(say(er)); } };
@@ -114,6 +121,7 @@ function Search({ space, ctx }) {
     {msg && <ZNote kind="info"><span>{msg}</span></ZNote>}</>;
 }
 function Tender({ space, ctx }) {
+  bindBill(ctx, space);
   const [res, setRes] = useState(null); const [msg, setMsg] = useState(null); const [bill, setBill] = useState(null);
   const [st] = useGet(current ? `${PS}/bill?number=${current}` : null, current ? space.code : null, { ctx });
   const done = async (t) => { setMsg(null); try { setRes((await send(ctx, space.code, PS + "/bill/finalise", { number: current, tender: t })).bill); current = null; } catch (e) { setMsg(say(e)); } };
@@ -137,6 +145,7 @@ const Returns = ({ space, ctx }) => <><Make title="Record a return" ok="Return r
 const Void = ({ space, ctx }) => <><Make title="Void a finalised bill" ok="Bill voided and stock restored." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/void", { number: v.number.trim(), reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24 }, { k: "reason", label: "Reason", max: 200 }]} />
   <ZNote kind="shield"><span>Needs approval rights, and not on your own bill. Voiding does not refund anyone.</span></ZNote></>;
 function Held({ space, ctx }) {
+  bindBill(ctx, space);
   const [st, retry] = useGet(PS + "/bills?status=held", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
   return <><Read st={st} retry={retry} what="held bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={x.number} sub={`${x.counter} · ${when(x.created_at)}`} right={<span><button type="button" className="zk-link" onClick={async () => { await run(PS + "/bill/hold", { number: x.number, resume: true }, "Resumed. Continue it on New sale."); current = x.number; }}>Resume</button> <button type="button" className="zk-link" style={{ marginLeft: 8 }} onClick={() => run(PS + "/bill/abandon", { number: x.number, reason: "Abandoned from held list" }, "Bill cancelled.")}>Cancel</button></span>} />)}</ZList> : <None t="No held bills." />}</Read>{note}</>;
 }

@@ -17,7 +17,7 @@ const ACCOUNTS = {
   303: { spaces: { "S-C": { role: "owner", handle: "owner-c" } } },
 };
 const NEXT = { new: ["contacted", "qualified", "lost"], contacted: ["qualified", "lost"], qualified: ["proposal", "lost"], proposal: ["qualified", "won", "lost"], won: [], lost: [] };
-const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03", stock: [], low: [], batches: [], ledger: [], suppliers: [], counters: {}, shifts: [], shift: null });
+const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03", stock: [], low: [], batches: [], ledger: [], suppliers: [], counters: {}, shifts: [], shiftBy: {}, bills: {}, billSeq: 0, returns: [], receiptSeq: 0, items: {} });
 const db = { "S-A": newDb(), "S-B": newDb(), "S-C": newDb() };
 // store (stock) and POS seed for S-A: one item below its reorder level, one batch, one ledger row, one counter, no shift yet
 db["S-A"].stock = [{ sku: "RICE1", name: "Rice 1kg", branch: "MAIN", on_hand: 12, unit: "pcs", low: true }];
@@ -27,7 +27,17 @@ db["S-A"].ledger = [{ id: 1, kind: "inward", name: "Rice 1kg", branch: "MAIN", c
 db["S-A"].suppliers = [{ code: "AGRO", name: "Agro Supplies", status: "active" }];
 db["S-A"].counters = { C1: { code: "C1", name: "Front counter", branch: "MAIN", cashiers: 1, shift_open: false, status: "active" } };
 db["S-A"].shifts = [];
-db["S-A"].shift = null;
+db["S-A"].items = {
+  RICE1: { sku: "RICE1", name: "Rice 1kg", unit: "pcs", price_paise: 4500, tracks_batches: false, barcode: null },
+  SOAP1: { sku: "SOAP1", name: "Soap bar", unit: "pcs", price_paise: 2500, tracks_batches: false, barcode: null },
+  MILK1: { sku: "MILK1", name: "Milk 500ml", unit: "pcs", price_paise: 3000, tracks_batches: true, barcode: null },
+};
+db["S-A"].stock.push({ sku: "SOAP1", name: "Soap bar", branch: "MAIN", on_hand: 20, unit: "pcs", low: false });
+db["S-A"].stock.push({ sku: "SOAP1", name: "Soap bar", branch: "BACK", on_hand: 0, unit: "pcs", low: false });
+db["S-A"].branches = ["MAIN", "BACK"];
+db["S-A"].batches.push({ sku: "MILK1", name: "Milk 500ml", branch: "MAIN", batch_code: "M1", expiry_on: "2026-12-01", on_hand: 6 });
+db["S-A"].batches.push({ sku: "MILK1", name: "Milk 500ml", branch: "MAIN", batch_code: "M0", expiry_on: "2026-10-01", on_hand: 4 });
+db["S-A"].stock.push({ sku: "MILK1", name: "Milk 500ml", branch: "MAIN", on_hand: 10, unit: "pcs", low: false });
 // seed: S-A has one lead assigned to the owner and one assigned to the seller; S-B has a lead that must never be visible to S-A
 const seed = (space, rows) => rows.forEach((r) => { db[space].leads[r.code] = { ...r, activities: [] }; });
 seed("S-A", [
@@ -75,10 +85,45 @@ function crmRoute(user, space, method, path, query, body) {
     const row = D.stock.find((x) => x.sku === body.sku && x.branch === body.branch); if (!row) return fail(404, "NOT_FOUND", "There is no item with that SKU at that branch.");
     row.on_hand += qty; D.ledger.unshift({ id: D.ledger.length + 2, kind: "inward", name: row.name, branch: row.branch, created_at: "2026-11-03T10:00:00Z", ref: body.ref || null, note: null });
     return created({ item: { sku: row.sku, branch: row.branch, on_hand: row.on_hand } }); }
+  if (s === "POST /api/v8/org/store/transfer") { const e = need("stock.manage"); if (e) return e;
+    const qty = Number(body.qty); if (!Number.isInteger(qty) || qty < 1 || qty > 1000000) return bad("Check the quantity.");
+    if (String(body.from || "").toUpperCase() === String(body.to || "").toUpperCase()) return bad("Choose two different branches.");
+    const it = D.items[String(body.sku || "").toUpperCase()]; if (!it) return fail(404, "NOT_FOUND", "There is no item with that SKU.");
+    for (const c of [body.from, body.to]) if (!(D.branches || []).includes(String(c).toUpperCase())) return fail(404, "NOT_FOUND", "There is no branch with that code.");
+    const from = String(body.from).toUpperCase(), to = String(body.to).toUpperCase();
+    const row = D.stock.find((x) => x.sku === it.sku && x.branch === from); const have = row ? row.on_hand : 0;
+    if (have < qty) return fail(409, "NOT_ENOUGH_STOCK", `Only ${have} available at ${from}.`);
+    row.on_hand -= qty; let dest = D.stock.find((x) => x.sku === it.sku && x.branch === to); if (!dest) { dest = { sku: it.sku, name: it.name, branch: to, on_hand: 0, unit: it.unit, low: false }; D.stock.push(dest); } dest.on_hand += qty;
+    D.ledger.unshift({ id: D.ledger.length + 2, kind: "transfer_out", name: it.name, branch: from, created_at: "2026-11-03T11:00:00Z", ref: "TR-DEMO", note: null }, { id: D.ledger.length + 3, kind: "transfer_in", name: it.name, branch: to, created_at: "2026-11-03T11:00:00Z", ref: "TR-DEMO", note: null });
+    return created({ item: { sku: it.sku, from, to, qty, ref: "TR-DEMO" } }); }
+  if (s === "POST /api/v8/org/store/adjust") { const e = need("stock.manage"); if (e) return e;
+    const delta = Number(body.delta); if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 1000000) return bad("Check the change.");
+    const reason = String(body.reason || "").trim(); if (reason.length < 3 || reason.length > 200) return bad("Check the reason.");
+    const it = D.items[String(body.sku || "").toUpperCase()]; if (!it) return fail(404, "NOT_FOUND", "There is no item with that SKU.");
+    const branch = String(body.branch || "").toUpperCase(); if (!(D.branches || []).includes(branch)) return fail(404, "NOT_FOUND", "There is no branch with that code.");
+    let row = D.stock.find((x) => x.sku === it.sku && x.branch === branch); const have = row ? row.on_hand : 0;
+    if (have + delta < 0) return fail(409, "NOT_ENOUGH_STOCK", `Only ${have} on hand at ${branch}.`);
+    if (!row) { row = { sku: it.sku, name: it.name, branch, on_hand: 0, unit: it.unit, low: false }; D.stock.push(row); }
+    row.on_hand = have + delta; D.ledger.unshift({ id: D.ledger.length + 2, kind: "adjustment", name: it.name, branch, created_at: "2026-11-03T11:30:00Z", ref: null, note: reason });
+    return created({ item: { sku: it.sku, branch, delta, on_hand: row.on_hand } }); }
   if (s === "POST /api/v8/org/store/items") { const e = need("stock.manage"); if (e) return e;
     if (!String(body.sku || "").trim() || !String(body.name || "").trim()) return bad("Check the item details.");
     return created({ item: { sku: body.sku, name: body.name } }); }
-  // org-pos (POS foundation: counters, cashiers, shifts, summary). Bill flows are not in this double.
+  // org-pos (POS): counters, cashiers, per-cashier shifts, summary and the bill flow. Mirrors org-pos.cjs rules and error codes.
+  const today = "2026-11-03";
+  const shiftOf = (h) => D.shiftBy[h] || null;
+  const linePaise = (l) => l.qty * l.price_paise;
+  const billView = (b) => { const sub = b.lines.reduce((a, l) => a + linePaise(l), 0);
+    return { number: b.number, status: b.status, lines: b.lines.map((l) => ({ sku: l.sku, name: l.name, qty: l.qty, price_paise: l.price_paise, batch_code: l.batch_code, expiry_on: l.expiry_on, line_paise: linePaise(l) })),
+      subtotal_paise: sub, discount_paise: b.discount_paise, discount_status: b.discount_status, discount_reason: b.discount_reason,
+      total_paise: b.status === "finalised" ? b.total_paise : Math.max(0, sub - (b.discount_status === "approved" ? b.discount_paise : 0)), tender: b.tender, receipt_no: b.receipt_no }; };
+  const billOr404 = (n) => D.bills[String(n || "").toUpperCase()] || null;
+  const ownOrRefuse = (b) => (b.cashier === me ? null : fail(403, "NOT_YOUR_BILL", "This bill belongs to another cashier."));
+  const editableOrRefuse = (b) => (b.status === "draft" ? null : fail(409, "BILL_NOT_EDITABLE", "Only a draft bill can be changed."));
+  const stockRow = (sku, branch) => D.stock.find((x) => x.sku === sku && x.branch === branch);
+  const batchRowOf = (sku, branch, code) => (D.batches || []).find((x) => x.sku === sku && x.branch === branch && x.batch_code === code);
+  const itemOf = (key) => { const k = String(key || "").toUpperCase(); return Object.values(D.items).find((i) => i.sku === k || i.barcode === key) || null; };
+  const billsOf = (filter) => Object.values(D.bills).filter(filter);
   if (s === "GET /api/v8/org/pos/counters") { const e = need("pos.view"); if (e) return e; return ok({ counters: Object.values(D.counters) }); }
   if (s === "GET /api/v8/org/pos/my-counters") { const e = need("pos.sell"); if (e) return e; return ok({ my_counters: [] }); }
   if (s === "POST /api/v8/org/pos/counters") { const e = need("pos.manage"); if (e) return e;
@@ -88,22 +133,129 @@ function crmRoute(user, space, method, path, query, body) {
   if (s === "POST /api/v8/org/pos/assignments") { const e = need("pos.manage"); if (e) return e;
     const c = D.counters[String(body.counter || "").toUpperCase()]; if (!c) return fail(404, "NOT_FOUND", "There is no counter with that code.");
     c.cashiers += 1; return created({ result: { counter: c.code } }); }
-  if (s === "GET /api/v8/org/pos/shift") { const e = need("pos.sell"); if (e) return e; return ok({ shift: D.shift }); }
+  if (s === "GET /api/v8/org/pos/shift") { const e = need("pos.sell"); if (e) return e; const sh = shiftOf(me); return ok({ shift: sh ? { counter: sh.counter, branch: sh.branch, opening_float_paise: sh.opening_float_paise, opened_at: sh.opened_at } : null }); }
   if (s === "POST /api/v8/org/pos/shift/open") { const e = need("pos.sell"); if (e) return e;
-    if (D.shift) return fail(409, "SHIFT_OPEN", "You already have an open shift.");
+    if (shiftOf(me)) return fail(409, "SHIFT_OPEN", "You already have an open shift.");
     const c = D.counters[String(body.counter || "").toUpperCase()]; if (!c) return fail(404, "NOT_FOUND", "There is no counter with that code.");
     if (!Number.isInteger(body.opening_float_paise) || body.opening_float_paise < 0) return bad("Check the opening float.");
-    D.shift = { counter: c.code, branch: c.branch, handle: me, opening_float_paise: body.opening_float_paise, opened_at: "2026-11-03T09:00:00Z", status: "open" }; c.shift_open = true;
-    return created({ shift: D.shift }); }
+    const sh = { counter: c.code, branch: c.branch, handle: me, opening_float_paise: body.opening_float_paise, opened_at: "2026-11-03T09:00:00Z", status: "open" };
+    D.shiftBy[me] = sh; c.shift_open = true; return created({ shift: sh }); }
   if (s === "POST /api/v8/org/pos/shift/close") { const e = need("pos.sell"); if (e) return e;
-    if (!D.shift) return fail(404, "NOT_FOUND", "You have no open shift.");
-    const expected = D.shift.opening_float_paise; const counted = Number(body.counted_cash_paise);
-    if (!Number.isInteger(counted) || counted < 0) return bad("Check the counted cash.");
-    const closed = { counter: D.shift.counter, handle: me, status: "closed", opened_at: D.shift.opened_at, counted_cash_paise: counted, expected_cash_paise: expected, variance_paise: counted - expected };
-    D.shifts.push(closed); if (D.counters[D.shift.counter]) D.counters[D.shift.counter].shift_open = false; D.shift = null; return ok({ shift: closed }); }
+    const sh = shiftOf(me); if (!sh) return fail(404, "NOT_FOUND", "You have no open shift.");
+    const counted = Number(body.counted_cash_paise); if (!Number.isInteger(counted) || counted < 0) return bad("Check the counted cash.");
+    const closed = { counter: sh.counter, handle: me, status: "closed", opened_at: sh.opened_at, counted_cash_paise: counted, expected_cash_paise: sh.opening_float_paise, variance_paise: counted - sh.opening_float_paise };
+    D.shifts.push(closed); if (D.counters[sh.counter]) D.counters[sh.counter].shift_open = false; delete D.shiftBy[me]; return ok({ shift: closed }); }
   if (s === "GET /api/v8/org/pos/shifts") { const e = need("pos.view"); if (e) return e; return ok({ shifts: D.shifts }); }
   if (s === "GET /api/v8/org/pos/summary") { const e = need("pos.view"); if (e) return e;
-    return ok({ summary: { bills: 0, total_paise: 0, voided: 0, held: 0, returned_units: 0 } }); }
+    const fin = billsOf((b) => b.status === "finalised"); const ret = D.returns.reduce((a, r) => a + r.qty, 0);
+    return ok({ summary: { bills: fin.length, total_paise: fin.reduce((a, b) => a + b.total_paise, 0), voided: billsOf((b) => b.status === "voided").length, held: billsOf((b) => b.status === "held").length, returned_units: ret } }); }
+  if (s === "GET /api/v8/org/pos/lookup") { const e = need("pos.sell"); if (e) return e; if (!shiftOf(me)) return fail(409, "NO_OPEN_SHIFT", "Open a shift first.");
+    const term = String(query.q || "").trim(); if (!term || term.length > 60) return bad("Check the search.");
+    const rows = Object.values(D.items).filter((i) => i.sku === term.toUpperCase() || (i.barcode && i.barcode === term) || i.name.toLowerCase().includes(term.toLowerCase())).map((i) => ({ sku: i.sku, name: i.name, unit: i.unit, price_paise: i.price_paise, tracks_batches: i.tracks_batches, on_hand: (stockRow(i.sku, shiftOf(me).branch) || { on_hand: 0 }).on_hand }));
+    return ok({ lookup: rows }); }
+  if (s === "GET /api/v8/org/pos/batches") { const e = need("pos.sell"); if (e) return e;
+    const b = billOr404(query.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own;
+    const it = itemOf(query.sku); if (!it) return fail(404, "NOT_FOUND", "No active item matches that SKU or barcode.");
+    if (!it.tracks_batches) return ok({ batches: [] });
+    const rows = (D.batches || []).filter((x) => x.sku === it.sku && x.branch === b.branch).sort((x, y) => x.expiry_on.localeCompare(y.expiry_on)).map((x) => ({ batch: x.batch_code, on_hand: x.on_hand, expiry_on: x.expiry_on, expired: x.expiry_on < today }));
+    return ok({ batches: rows }); }
+  if (s === "GET /api/v8/org/pos/bill") { const b = billOr404(query.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number.");
+    if (!seesAll && !caps.includes("pos.view")) { const e = need("pos.sell"); if (e) return e; const own = ownOrRefuse(b); if (own) return own; }
+    return ok({ bill: billView(b) }); }
+  if (s === "GET /api/v8/org/pos/bills") { const all = caps.includes("pos.view"); if (!all) { const e = need("pos.sell"); if (e) return e; }
+    const st = ["draft", "held", "finalised", "voided"].includes(query.status) ? query.status : null;
+    const rows = billsOf((b) => (all || b.cashier === me) && (!st || b.status === st)).sort((x, y) => (y.seq - x.seq))
+      .map((b) => ({ number: b.number, status: b.status, discount_status: b.discount_status, total_paise: b.total_paise, tender: b.tender, receipt_no: b.receipt_no, created_at: b.created_at, counter: b.counter }));
+    return ok({ bills: rows }); }
+  if (s === "GET /api/v8/org/pos/discounts") { const e = need("pos.approve"); if (e) return e;
+    return ok({ discounts: billsOf((b) => b.discount_status === "pending" && ["draft", "held"].includes(b.status)).map((b) => ({ number: b.number, discount_paise: b.discount_paise, discount_reason: b.discount_reason })) }); }
+  if (s === "POST /api/v8/org/pos/bill/new") { const e = need("pos.sell"); if (e) return e;
+    const sh = shiftOf(me); if (!sh) return fail(409, "NO_OPEN_SHIFT", "Open a shift first.");
+    D.billSeq += 1; const number = "B" + (100 + D.billSeq);
+    D.bills[number] = { number, seq: D.billSeq, status: "draft", cashier: me, counter: sh.counter, branch: sh.branch, lines: [], discount_paise: 0, discount_status: "none", discount_reason: null, total_paise: 0, tender: null, receipt_no: null, created_at: "2026-11-03T09:30:00Z" };
+    return created({ bill: billView(D.bills[number]) }); }
+  if (s === "POST /api/v8/org/pos/bill/line") { const e = need("pos.sell"); if (e) return e;
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own; const ed = editableOrRefuse(b); if (ed) return ed;
+    const qty = body.qty == null ? 1 : Number(body.qty); if (!Number.isInteger(qty) || qty < 1 || qty > 100000) return bad("Check the quantity.");
+    const it = itemOf(body.sku || body.barcode); if (!it) return fail(404, "NOT_FOUND", "No active item matches that SKU or barcode.");
+    let batch = null, expiry = null;
+    if (it.tracks_batches) {
+      batch = String(body.batch || "").trim().toUpperCase(); if (!batch) return fail(409, "BATCH_SELECTION_REQUIRED", "Choose a batch for this item.");
+      const bs = batchRowOf(it.sku, b.branch, batch); if (!bs) return fail(404, "NOT_FOUND", "That batch has no stock at this branch.");
+      if (bs.expiry_on < today) return fail(409, "BATCH_EXPIRED", "That batch has expired and cannot be sold.");
+      const already = b.lines.filter((l) => l.sku === it.sku && l.batch_code === batch).reduce((a, l) => a + l.qty, 0);
+      if (already + qty > bs.on_hand) return fail(409, "NOT_ENOUGH_STOCK", `Only ${bs.on_hand} in batch ${batch}.`);
+      expiry = bs.expiry_on;
+    }
+    b.lines.push({ sku: it.sku, name: it.name, qty, price_paise: it.price_paise, batch_code: batch, expiry_on: expiry });
+    return created({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/line/remove") { const e = need("pos.sell"); if (e) return e;
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own; const ed = editableOrRefuse(b); if (ed) return ed;
+    const pos = Number(body.position); if (!Number.isInteger(pos) || pos < 1) return bad("Check the line.");
+    if (!b.lines[pos - 1]) return fail(404, "NOT_FOUND", "There is no such line.");
+    b.lines.splice(pos - 1, 1); return ok({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/hold") { const e = need("pos.sell"); if (e) return e;
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own;
+    const resume = body.resume === true; const from = resume ? "held" : "draft", to = resume ? "draft" : "held";
+    if (b.status !== from) return fail(409, "BILL_NOT_EDITABLE", `Only a ${from} bill can be ${resume ? "resumed" : "held"}.`);
+    if (!resume && !b.lines.length) return fail(409, "EMPTY_BILL", "Add an item before holding.");
+    b.status = to; return ok({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/discount") { const e = need("pos.sell"); if (e) return e;
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own; const ed = editableOrRefuse(b); if (ed) return ed;
+    const amt = Number(body.discount_paise); if (!Number.isInteger(amt) || amt < 0) return bad("Check the discount.");
+    const reason = amt ? String(body.reason || "").trim() : null; if (amt && (reason.length < 3 || reason.length > 120)) return bad("Check the reason.");
+    const sub = b.lines.reduce((a, l) => a + linePaise(l), 0); if (amt > sub) return fail(409, "DISCOUNT_TOO_LARGE", "A discount cannot exceed the bill subtotal.");
+    b.discount_paise = amt; b.discount_status = amt ? "pending" : "none"; b.discount_reason = reason; return ok({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/discount/decide") { const e = need("pos.approve"); if (e) return e;
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number.");
+    if (b.cashier === me) return fail(403, "SELF_APPROVAL", "Someone else must approve a discount on your own bill.");
+    if (b.discount_status !== "pending") return fail(409, "NOT_PENDING", "That discount is not waiting for approval.");
+    b.discount_status = body.approve === true ? "approved" : "rejected"; return ok({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/finalise") { const e = need("pos.sell"); if (e) return e;
+    const tender = ["cash", "upi", "card"].includes(body.tender) ? body.tender : null; if (!tender) return bad("Choose how the customer paid: cash, upi or card.");
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own; const ed = editableOrRefuse(b); if (ed) return ed;
+    if (b.discount_status === "pending" || b.discount_status === "rejected") return fail(409, "DISCOUNT_NOT_APPROVED", "The discount needs approval first, or remove it.");
+    if (!b.lines.length) return fail(409, "EMPTY_BILL", "Add an item first.");
+    const per = {}; for (const l of b.lines) { const k = l.sku + "|" + (l.batch_code || ""); per[k] = per[k] || { sku: l.sku, batch: l.batch_code, qty: 0 }; per[k].qty += l.qty; }
+    for (const v of Object.values(per)) {
+      if (v.batch) { const bs = batchRowOf(v.sku, b.branch, v.batch); if (!bs || bs.on_hand < v.qty) return fail(409, "NOT_ENOUGH_STOCK", `Only ${bs ? bs.on_hand : 0} of ${v.sku} in batch ${v.batch}.`); }
+      else { const row = stockRow(v.sku, b.branch); const have = row ? row.on_hand : 0; if (have < v.qty) return fail(409, "NOT_ENOUGH_STOCK", `Only ${have} of ${v.sku} in stock at this branch.`); }
+    }
+    const sub = b.lines.reduce((a, l) => a + linePaise(l), 0); const total = Math.max(0, sub - (b.discount_status === "approved" ? b.discount_paise : 0));
+    for (const v of Object.values(per)) { if (v.batch) batchRowOf(v.sku, b.branch, v.batch).on_hand -= v.qty; stockRow(v.sku, b.branch).on_hand -= v.qty; }
+    D.receiptSeq += 1; b.status = "finalised"; b.total_paise = total; b.tender = tender; b.receipt_no = "R" + (100 + D.receiptSeq);
+    return ok({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/abandon") { const e = need("pos.sell"); if (e) return e;
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own;
+    const reason = String(body.reason || "").trim(); if (reason.length < 3 || reason.length > 200) return bad("Check the reason.");
+    if (!["draft", "held"].includes(b.status)) return fail(409, "BILL_NOT_EDITABLE", "This bill is already finalised or void; use a void with approval.");
+    b.status = "voided"; return ok({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/void") { const e = need("pos.approve"); if (e) return e;
+    const reason = String(body.reason || "").trim(); if (reason.length < 3 || reason.length > 200) return bad("Check the reason.");
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number.");
+    if (b.status !== "finalised") return fail(409, "BILL_NOT_FINAL", "Only a finalised bill needs a void with approval.");
+    if (b.cashier === me) return fail(403, "SELF_APPROVAL", "Someone else must approve a void on your own bill.");
+    if (D.returns.some((r) => r.bill === b.number)) return fail(409, "HAS_RETURNS", "This bill already has returns recorded.");
+    for (const l of b.lines) { if (l.batch_code) batchRowOf(l.sku, b.branch, l.batch_code).on_hand += l.qty; stockRow(l.sku, b.branch).on_hand += l.qty; }
+    b.status = "voided"; return ok({ bill: billView(b) }); }
+  if (s === "POST /api/v8/org/pos/bill/return") { const e = need("pos.approve"); if (e) return e;
+    const qty = Number(body.qty); if (!Number.isInteger(qty) || qty < 1) return bad("Check the quantity.");
+    const reason = String(body.reason || "").trim(); if (reason.length < 3 || reason.length > 200) return bad("Check the reason.");
+    const b = billOr404(body.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number.");
+    if (b.status !== "finalised") return fail(409, "BILL_NOT_FINAL", "Returns can only be recorded against a finalised bill.");
+    if (b.cashier === me) return fail(403, "SELF_APPROVAL", "Someone else must approve a return on your own bill.");
+    const it = D.items[String(body.sku || "").toUpperCase()]; if (!it) return fail(404, "NOT_FOUND", "There is no item with that SKU.");
+    const sold = b.lines.filter((l) => l.sku === it.sku).reduce((a, l) => a + l.qty, 0);
+    const back = D.returns.filter((r) => r.bill === b.number && r.sku === it.sku).reduce((a, r) => a + r.qty, 0);
+    if (qty > sold - back) return fail(409, "RETURN_TOO_LARGE", `Only ${sold - back} of ${it.sku} can still be returned on this bill.`);
+    let rb = null;
+    if (it.tracks_batches) { rb = String(body.batch || "").trim().toUpperCase(); if (!rb) return fail(409, "BATCH_SELECTION_REQUIRED", "Say which batch is being returned.");
+      const soldB = b.lines.filter((l) => l.sku === it.sku && l.batch_code === rb).reduce((a, l) => a + l.qty, 0);
+      const backB = D.returns.filter((r) => r.bill === b.number && r.sku === it.sku && r.batch === rb).reduce((a, r) => a + r.qty, 0);
+      if (qty > soldB - backB) return fail(409, "RETURN_TOO_LARGE", `Only ${soldB - backB} of batch ${rb} can still be returned on this bill.`); }
+    D.returns.push({ bill: b.number, sku: it.sku, qty, batch: rb, reason });
+    if (rb) batchRowOf(it.sku, b.branch, rb).on_hand += qty; stockRow(it.sku, b.branch).on_hand += qty;
+    return created({ number: b.number, sku: it.sku, qty, refund_status: "not_issued" }); }
   // org-crm2 reads (CRM013 territories, CRM014 targets). Mutations on these routes are not in this double.
   if (s === "GET /api/v8/org/crm2/territories") { const e = need("crm.view", "crm.manage", "crm.sell"); if (e) return e;
     return ok({ rows: Object.values(D.territories || {}).map((t) => ({ ...t, sellers: t.sellers_list.length, leads: Object.values(D.leads).filter((l) => l.territory === t.code).length, won: 0 })) }); }

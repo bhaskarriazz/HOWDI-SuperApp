@@ -13973,6 +13973,22 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       if(!row)return null;
       return {legalName:row.legal_name||"",panMasked:row.pan_last4?`******${row.pan_last4}`:"",documentType:row.document_type||"",documentName:row.document_file||"",status:row.status||"pending",submittedAt:row.submitted_at||null,rejectionReason:row.rejection_reason||""};
     }
+    // D3b (founder, 02 Nov 2026): Admin teacher list, least privilege. learn.read (platform scope) gives the operational view
+    // with masked contact; each sensitive class needs its own explicit grant. Masks follow admin-support-access.cjs:14-15.
+    const D3B_TEACHER_BASE_FIELDS=["id","teacher_code","display_name","headline","bio","languages","skills","specializations","experience_years","profile_photo_url","city","state","teaching_modes","application_status","verification_status","kyc_status","payout_status","rejection_reason","submitted_at","approved_at","updated_at","full_name","account_status","assigned_courses"];
+    const d3bMaskEmail=(e)=>{const [a,d]=String(e||"").split("@");return d?`${a.slice(0,1)}***@${d.slice(0,1)}***${d.slice(d.lastIndexOf("."))}`:null;};
+    const d3bMaskPhone=(p)=>{const v=String(p||"").replace(/\D/g,"");return v.length>=4?`••••${v.slice(-4)}`:null;};
+    function adminTeacherListView(r,g){
+      const out={};
+      for(const k of D3B_TEACHER_BASE_FIELDS)out[k]=r[k]===undefined?null:r[k];
+      out.has_demo_video=Boolean(r.demo_video_url);
+      if(g.pii){out.email=r.email||null;out.phone=r.phone||null;out.howdi_id=r.howdi_id||null;out.master_id=r.master_id||null;out.identity_uuid=r.identity_uuid||null;}
+      else{out.email=d3bMaskEmail(r.email);out.phone=d3bMaskPhone(r.phone);}
+      if(g.review){out.admin_note=r.admin_note||null;out.approved_by=r.approved_by||null;out.demo_video_url=r.demo_video_url||null;}
+      if(g.kyc){out.kyc_reference=r.kyc_reference||null;out.kyc_submitted_at=r.kyc_submitted_at||null;}
+      if(g.finance){out.payout_method=r.payout_method||null;out.payout_reference=r.payout_reference||null;out.payout_submitted_at=r.payout_submitted_at||null;}
+      return out;
+    }
 
 
 
@@ -36301,6 +36317,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             if(req.method==="GET" && (pathname==="/api/admin/learn-earn/teachers" || pathname==="/api/admin/learn-earn/teachers/")){
               try{
+                // D3b: this list is platform-wide (teachers carry no organisation), so a staff caller needs a PLATFORM learn.read grant.
+                // The route gate alone accepted an organisation-scoped grant when the caller named its own organisation in the query.
+                const d3bSession=req.adminSession||null; const d3bStaff=Boolean(d3bSession&&d3bSession.auth_method==="staff");
+                const d3bGrant=async(a)=>{if(!d3bStaff||!adminAuthzInst)return false;try{return (await adminAuthzInst.can(d3bSession,a,{organizationId:null})).allowed===true;}catch{return false;}};
+                if(d3bStaff&&!(await d3bGrant("learn.read"))){
+                  await auditAdminSecurity(req,d3bSession,"ROUTE_POLICY_DENIED",{path:"/api/admin/learn-earn/teachers",reason:"PLATFORM_SCOPE_REQUIRED"}).catch(()=>{});
+                  return sendJSON(res,403,{status:"error",code:"FORBIDDEN",message:"Your role does not allow this action."});
+                }
+                // Legacy shared sessions hold no grants: they keep the masked operational view only.
+                const [d3bPii,d3bKyc,d3bFinance,d3bReview]=await Promise.all(["users.read.pii","learn.teacher.kyc","finance.read","learn.teacher.review"].map(d3bGrant));
                 const rows=(await pool.query(`
                   SELECT tp.*,u.howdi_id,u.master_id,u.identity_uuid,u.full_name,u.email,u.phone,u.account_status,
                     COALESCE((SELECT COUNT(*)::int FROM learning_teacher_course_assignments a WHERE a.teacher_profile_id=tp.id AND a.status='ACTIVE'),0) AS assigned_courses
@@ -36309,8 +36335,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   ORDER BY CASE tp.application_status WHEN 'SUBMITTED' THEN 1 WHEN 'UNDER_REVIEW' THEN 2 WHEN 'CHANGES_REQUIRED' THEN 3 WHEN 'APPROVED' THEN 4 ELSE 5 END, tp.updated_at DESC
                 `)).rows;
                 const summary=(await pool.query(`SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE application_status='SUBMITTED')::int submitted,COUNT(*) FILTER(WHERE application_status='UNDER_REVIEW')::int under_review,COUNT(*) FILTER(WHERE application_status='APPROVED')::int approved,COUNT(*) FILTER(WHERE application_status='CHANGES_REQUIRED')::int changes_required FROM learning_teacher_profiles`)).rows[0];
-                return sendJSON(res,200,{status:'success',teachers:rows,summary});
-              }catch(error){return sendJSON(res,500,{status:'error',message:'Unable to load teachers',detail:error.message||null});}
+                return sendJSON(res,200,{status:'success',teachers:rows.map((r)=>adminTeacherListView(r,{pii:d3bPii,kyc:d3bKyc,finance:d3bFinance,review:d3bReview})),summary});
+              }catch(error){console.error("Unable to load teachers:",error);return sendJSON(res,500,{status:'error',message:'Unable to load teachers'});} // D3b: no internal error detail
             }
 
             const adminTeacherActionMatch=pathname.match(/^\/api\/admin\/learn-earn\/teachers\/([0-9a-f-]+)\/(review|approve|changes-required|reject|suspend)\/?$/i);

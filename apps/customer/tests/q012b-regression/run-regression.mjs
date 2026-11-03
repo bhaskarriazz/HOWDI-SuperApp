@@ -22,8 +22,14 @@ const results = []; const ok = (group, n, c, x = "") => { results.push({ group, 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto(`http://127.0.0.1:${srv.address().port}/harness-index.html`, { waitUntil: "load" });
-const as = async (uid) => { await page.evaluate((u) => window.__setUser(u), uid); await page.waitForTimeout(200); };
+const q = process.env.CONTRACT === "v1" ? "?contract=v1" : "";
+await page.goto(`http://127.0.0.1:${srv.address().port}/harness-index.html${q}`, { waitUntil: "load" });
+// Mirrors the app: sign-out releases the account caches; signing in as another account claims them (App.jsx / howdiAccountCache.js).
+const as = async (uid) => {
+  if (uid == null) { await page.evaluate(() => { window.__signOut(); window.__setUser(null); }); }
+  else { await page.evaluate((u) => { window.__claim("acct-" + u); window.__setUser(u); }, uid); }
+  await page.waitForTimeout(200);
+};
 const go = async (id) => { await page.evaluate((x) => window.__go(x, {}), id); await page.waitForTimeout(300); };
 const waitFor = (t, ms = 4000) => page.getByText(t).first().waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
 const frameSample = (ms) => page.evaluate((m) => new Promise((res) => { const out = []; const t0 = performance.now(); const step = () => { const t = document.querySelector('[data-testid="biz"]').innerText; out.push({ t: Math.round(performance.now() - t0), a: t.includes("Alpha Branch"), b: t.includes("Bravo Branch"), chip: document.querySelector(".zh-chip.on")?.textContent || "" }); if (performance.now() - t0 < m) requestAnimationFrame(step); else res(out); }; requestAnimationFrame(step); }), ms);
@@ -78,6 +84,21 @@ const r = await POS(true);
 ok("POS", "race (A's bill/new response resolves after the switch): B sees no Continue control for A's bill", r.cont === 0, `aBill=${r.aBill} continueVisible=${r.cont}`);
 ok("POS", "race: A's bill number is not shown on B's screen", !r.shows);
 ok("POS", "race: no request by B names A's bill", await page.evaluate((n) => (window.__calls || []).filter((x) => x.user === 202 && n && x.path.includes(n)).length === 0, r.aBill));
+
+// ---- Logout boundary: sign-out drops organisation rows and the POS bill pointer; the next account gets neither
+await as(505); await go("STR001"); await page.getByRole("button", { name: "Organisation S-A" }).click();
+const hadRows = await waitFor("Alpha Branch");
+await as(null); await page.waitForTimeout(300);
+ok("LOGOUT", "sign-out: organisation rows are not shown to a signed-out visitor", hadRows && !(await page.evaluate(() => document.querySelector('[data-testid="biz"]').innerText)).includes("Alpha Branch"), `hadRows=${hadRows}`);
+await as(404); await go("POS004"); await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
+const beforeOut = await page.evaluate(async () => { const prev = window.__user; window.__user = 404; const r = await window.__raw("GET", "/api/v8/org/pos/bills", "S-A", null); window.__user = prev; return (r.body.bills || []).find((b) => b.status === "draft")?.number || null; });
+await as(null); await as(202); await go("POS011"); await go("POS004"); await page.waitForTimeout(300);
+ok("LOGOUT", "sign-out then another account: no Continue control for the previous account's open bill", beforeOut && (await page.getByRole("button", { name: `Continue ${beforeOut}` }).count()) === 0, `bill=${beforeOut}`);
+
+// ---- Reverse account direction: 606 (catalog) -> 505 (owner) must show 505's own rows and no 606 denial note
+await as(606); await go("STR001"); await page.waitForTimeout(300);
+await as(505); await go("STR001"); await page.getByRole("button", { name: "Organisation S-A" }).click();
+ok("R1", "account 606 -> 505: 505 sees its own organisation rows and no previous denial note", await waitFor("Alpha Branch") && !(await page.evaluate(() => document.querySelector('[data-testid="biz"]').innerText)).includes("doesn't include branches"));
 
 // ---- R1 A/B account isolation: visible data of the previous account never shown after a switch (fixture)
 await as(505); await go("STR001"); await page.getByRole("button", { name: "Organisation S-A" }).click();

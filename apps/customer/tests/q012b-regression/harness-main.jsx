@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { useMemo, useRef, useState } from "react";
 import "@src/v8/zen/zen-kit.css";
 import { zenApi } from "@src/v8/zen/zenApi.js";
+import { claimAccountCaches, releaseAccountCaches } from "@src/howdiAccountCache.js";
 import { SALES_WORK } from "@src/v8/zen/home/extra/orgSales.jsx";
 import { WORK } from "@src/v8/zen/home/extra/orgWork.jsx";
 import { BATCH16_WORK } from "@src/v8/zen/home/extra/orgBatch16.jsx";
@@ -401,7 +402,7 @@ async function mockFetch(url, init = {}) {
     const role = ((ACCOUNTS[user] || { spaces: {} }).spaces[space] || {}).role;
     const d = (window.__branchDelay || {})[space]; if (d && method === "GET") await new Promise((r) => setTimeout(r, d));
     if (method !== "GET" || !role || role === "catalog") out = fail(403, "NOT_ALLOWED", "Your role cannot do this.");
-    else out = { status: 200, body: { space, branches: space === "S-A" ? [{ code: "A1", name: "Alpha Branch", status: "active" }] : [{ code: "B1", name: "Bravo Branch", status: "active" }] } };
+    else out = { status: 200, body: { space, ...(new URLSearchParams(location.search).get("contract") === "v1" ? { can_manage: role === "owner" } : {}), branches: space === "S-A" ? [{ code: "A1", name: "Alpha Branch", status: "active" }] : [{ code: "B1", name: "Bravo Branch", status: "active" }] } };
   }
   else if (u.pathname === "/api/v8/org/spaces") { const spaces = Object.keys((ACCOUNTS[user] || { spaces: {} }).spaces).map((code) => ({ code, name: `Organisation ${code}` })); out = { status: 200, body: { spaces } }; }
   else if (!user) out = fail(401, "AUTH_REQUIRED", "Sign in");
@@ -420,7 +421,7 @@ function App() {
   const api = useMemo(() => (path, opts = {}) => zenApi({ apiBase: "", getAuthHeaders: () => ({}), fetchImpl: mockFetch }, path, opts), []);
   const ctx = { user: user ? { id: user } : null, api, requireLogin: () => {}, headers: () => ({}), apiBase: "" };
   const go = (id, params = {}) => setNav({ id, params });
-  window.__go = go; window.__setUser = setUser; window.__raw = (method, path, space, body) => mockFetch(path, { method, headers: { "X-HOWDI-Space": space, "X-Test-Raw": "1" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json().then((j) => ({ status: r.status, body: j })));
+  window.__go = go; window.__setUser = setUser; window.__claim = (handle) => claimAccountCaches(handle); window.__signOut = () => releaseAccountCaches(); window.__raw = (method, path, space, body) => mockFetch(path, { method, headers: { "X-HOWDI-Space": space, "X-Test-Raw": "1" }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json().then((j) => ({ status: r.status, body: j })));
   const ALL = { ...WORK, ...SALES_WORK, ...BATCH16_WORK, ...STORE_WORK };
   const Screen = ALL[nav.id];
   return (

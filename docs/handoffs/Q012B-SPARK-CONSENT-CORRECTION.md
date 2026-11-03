@@ -81,3 +81,20 @@ index c4064f9..512c548 100644
      <ZrPage id="R05" title="Spark asks first" onBack={back}>
        {!online && <ZrOffline />}
 ```
+
+## Status after independent verification (3 Nov 2026)
+Resolved at isolated-branch source level, not integrated (Q-007 HOLD). Fixture-browser evidence only.
+
+| Commit (`claude/q012a-site-studio`) | Change | Independent result |
+| --- | --- | --- |
+| `9c8526b` | Account-scoped consent (identical to the patch above) | My regression 12/12 (parent `c1b128a` 2/12) |
+| `ca99b8c` | Device-owner guard for stale tabs; unused SparkScreens import removed | Claude Code stale-tab regression 9/9 (parent `9c8526b` 5/9); my regression 12/12; account-cache test passes; customer build passes |
+
+Future correction items (not defects of the closed cross-account issue):
+
+| ID | Severity | Item |
+| --- | --- | --- |
+| F-1 | P2 | "Allow once" is stored but never consumed. Before any feature reads consent, use a single-use, request-bound hand-off (preferably in memory via `onAllow`), per `docs/handoffs/Q012A-SPARK-CONSENT-FOLLOWUP.md` on `claude/q012a-site-studio`. |
+| F-2 | P3 | Fail-closed identity gaps: an account with neither `public_username` nor `username` is claimed as `""`, and a handle created or renamed mid-session is not re-claimed. In both cases "Always allow" is silently not saved until the next sign-in. No cross-account effect. |
+| F-3 | P3 | Check-then-write is not atomic across tabs (`localStorage` has no compare-and-set). In the narrow window a stale A-scoped value can be left behind; it is never readable by another account and is cleared at the next claim or release. |
+| F-4 | Integration | The fix exists only on `claude/q012a-site-studio`. Codex, Gemini and `integration/batch-c-candidate-20261021` still carry the original file; the chosen base must take `ca99b8c`'s version and pass both regressions. |

@@ -233,7 +233,10 @@ function createOrgV8(deps) {
           return ok(res, { space: ctx.code, ...rows }, req.method === 'POST' ? 201 : 200), true;
         }
         if (req.method === 'GET') {
-          if (hrPath === '/branches') return ok(res, { space: ctx.code, branches: await H.listBranches(db, ctx) }), true;
+          if (hrPath === '/branches') {
+            const branches = await H.listBranches(db, ctx); // enforces structure.view before exposing capability state
+            return ok(res, { space: ctx.code, can_manage: ctx.can('structure.manage') === true, branches }), true;
+          }
           if (hrPath === '/departments') return ok(res, { space: ctx.code, departments: await H.listDepartments(db, ctx) }), true;
           if (hrPath === '/employees') return ok(res, { space: ctx.code, employees: dayRows(await names(await H.listEmployees(db, ctx))) }), true;
           if (hrPath === '/employment') { const e = await H.myEmployment(db, ctx); return ok(res, { space: ctx.code, employment: e ? dayRows([e])[0] : null }), true; }

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const G = require('./target-guard.cjs');
 const O = require('./otp-checkout-guard.cjs');
+const LR = require('./legacy-runner-guard.cjs');
 
 const dbUrl = (role, db, host = G.TARGET.host, port = G.TARGET.port) =>
   `postgresql://${encodeURIComponent(role)}:synthetic%40password@${host}:${port}/${db}`;
@@ -32,6 +33,53 @@ test('legacy regression target is pinned to the C4 loopback maintenance database
     assert.throws(() => G.validateLegacyRegressionTarget(raw ? { REGRESSION_PG_URL: raw } : {}));
   }
   assert.throws(() => G.validateLegacyRegressionTarget({ REGRESSION_PG_URL: dbUrl('howdi_c4_cluster_admin', 'postgres'), PGHOST: 'db.example' }), /AMBIENT_PGHOST/);
+});
+
+test('K5A and K5B require separate pinned setup, migrator, and restricted app identities', () => {
+  for (const prefix of ['K5A', 'K5B']) {
+    const env = {
+      [`${prefix}_SETUP_PG_URL`]: dbUrl('howdi_c4_cluster_admin', 'postgres'),
+      [`${prefix}_MIGRATOR_PG_URL`]: dbUrl('howdi_migrator', G.TARGET.identityDb),
+      [`${prefix}_APP_PG_URL`]: dbUrl('howdi_c4_app', G.TARGET.identityDb),
+    };
+    assert.deepEqual(Object.keys(LR.validateRunnerTargets(prefix, env)).sort(), ['appUrl', 'migratorUrl', 'setupUrl']);
+    for (const key of Object.keys(env)) {
+      const invalid = { ...env, [key]: dbUrl('wrong_role', key.includes('SETUP') ? 'postgres' : G.TARGET.identityDb) };
+      assert.throws(() => LR.validateRunnerTargets(prefix, invalid));
+    }
+    assert.throws(() => LR.validateRunnerTargets(prefix, { ...env, PGHOST: 'remote.invalid' }), /AMBIENT_PGHOST/);
+  }
+  assert.throws(() => LR.validateRunnerTargets('K5C', {}), /RUNNER/);
+});
+
+test('K5A and K5B entrypoints reject before loading database or child-process modules', () => {
+  const Module = require('node:module');
+  const entries = [['../k5a-pg/run.cjs', /MISSING_K5A_SETUP_PG_URL/],
+    ['../k5a-pg/lib.cjs', /MISSING_K5A_SETUP_PG_URL/],
+    ['../k5b-pg/run-all.cjs', /MISSING_K5B_SETUP_PG_URL/],
+    ['../k5b-pg/lib.cjs', /MISSING_K5B_SETUP_PG_URL/]];
+  const keys = ['K5A_SETUP_PG_URL', 'K5A_MIGRATOR_PG_URL', 'K5A_APP_PG_URL',
+    'K5B_SETUP_PG_URL', 'K5B_MIGRATOR_PG_URL', 'K5B_APP_PG_URL', ...G.AMBIENT_LIBPQ];
+  const previous = new Map(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  const original = Module._load; const unexpected = [];
+  Module._load = function (request, parent, isMain) {
+    if (['pg', 'dotenv', 'node:child_process', 'child_process'].includes(request)) {
+      unexpected.push(request); throw new Error(`UNEXPECTED_MODULE:${request}`);
+    }
+    return original.call(this, request, parent, isMain);
+  };
+  try {
+    for (const [entry, expected] of entries) {
+      const resolved = require.resolve(entry); delete require.cache[resolved];
+      assert.throws(() => require(resolved), expected);
+      delete require.cache[resolved];
+    }
+    assert.deepEqual(unexpected, []);
+  } finally {
+    Module._load = original;
+    for (const [key, value] of previous) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
 });
 
 test('rejects missing, malformed, and non-PostgreSQL URLs without echoing input', () => {
@@ -233,4 +281,49 @@ test('legacy regression entrypoint has no reachable database or child-process op
   assert.doesNotMatch(source, /rmSync|cpSync|writeFileSync|openSync|mkdirSync/);
   assert.match(source, /LEGACY_REGRESSION_CHILD_RUNNERS_NOT_ISOLATED/);
   assert.match(source, /LEGACY_G1_OUTPUTS_NOT_ISOLATED/);
+});
+
+test('K5A and K5B cannot load dotenv, pg, or child processes pending role-safe bootstrap', () => {
+  for (const [file, stopCode] of [['../k5a-pg/run.cjs', 'C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE'],
+    ['../k5a-pg/lib.cjs', 'C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE'],
+    ['../k5b-pg/run-all.cjs', 'C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE'],
+    ['../k5b-pg/lib.cjs', 'C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE']]) {
+    const source = fs.readFileSync(path.join(__dirname, file), 'utf8');
+    assert.match(source, /validateRunnerTargets/);
+    assert.match(source, new RegExp(stopCode));
+    assert.doesNotMatch(source, /require\(['"](?:pg|dotenv|node:child_process|child_process)['"]\)/);
+    assert.doesNotMatch(source, /DROP\s+DATABASE|CREATE\s+DATABASE|spawnSync|\bspawn\(/i);
+  }
+});
+
+test('valid-looking K5A/K5B role configuration still stops before connection or spawn', () => {
+  const Module = require('node:module');
+  const keys = ['K5A_SETUP_PG_URL', 'K5A_MIGRATOR_PG_URL', 'K5A_APP_PG_URL',
+    'K5B_SETUP_PG_URL', 'K5B_MIGRATOR_PG_URL', 'K5B_APP_PG_URL', ...G.AMBIENT_LIBPQ];
+  const previous = new Map(keys.map((key) => [key, process.env[key]]));
+  const url = (role, db) => dbUrl(role, db);
+  for (const prefix of ['K5A', 'K5B']) {
+    process.env[`${prefix}_SETUP_PG_URL`] = url('howdi_c4_cluster_admin', 'postgres');
+    process.env[`${prefix}_MIGRATOR_PG_URL`] = url('howdi_migrator', G.TARGET.identityDb);
+    process.env[`${prefix}_APP_PG_URL`] = url('howdi_c4_app', G.TARGET.identityDb);
+  }
+  for (const key of G.AMBIENT_LIBPQ) delete process.env[key];
+  const original = Module._load; const unexpected = [];
+  Module._load = function (request, parent, isMain) {
+    if (['pg', 'dotenv', 'node:child_process', 'child_process'].includes(request)) {
+      unexpected.push(request); throw new Error(`UNEXPECTED_MODULE:${request}`);
+    }
+    return original.call(this, request, parent, isMain);
+  };
+  try {
+    for (const entry of ['../k5a-pg/run.cjs', '../k5a-pg/lib.cjs', '../k5b-pg/run-all.cjs', '../k5b-pg/lib.cjs']) {
+      const resolved = require.resolve(entry); delete require.cache[resolved];
+      assert.throws(() => require(resolved), /C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE/);
+      delete require.cache[resolved];
+    }
+    assert.deepEqual(unexpected, []);
+  } finally {
+    Module._load = original;
+    for (const [key, value] of previous) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
 });

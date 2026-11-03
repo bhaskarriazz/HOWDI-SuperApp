@@ -1,5 +1,13 @@
 // K5A Connect Home Phase 1 — real-PostgreSQL suite helpers.
-// Reuses the Worker suite harness (real backend/server.js booted on a scratch database) and adds Home fixtures.
+// The historical suite starts the real backend with startup DDL using the
+// caller's single K5A_PG_URL. Keep it disabled until schema bootstrap is
+// separated from restricted application credentials and independently reviewed.
+const { validateRunnerTargets } = require('../c4-pg/legacy-runner-guard.cjs');
+validateRunnerTargets('K5A', process.env);
+throw new Error('C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE');
+
+// Unreachable compatibility implementation retained below for the later,
+// separately reviewed role-safe runner replacement.
 if (!process.env.WORKER_PG_URL && process.env.K5A_PG_URL) process.env.WORKER_PG_URL = process.env.K5A_PG_URL;
 if (!process.env.HOWDI_HOME_CURSOR_KEY) process.env.HOWDI_HOME_CURSOR_KEY = 'k5a-suite-cursor-key-' + require('node:crypto').randomBytes(16).toString('hex');
 const L = require('../worker-pg/lib.cjs');

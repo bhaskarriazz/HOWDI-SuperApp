@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 'use strict';
-require('dotenv').config({path:require('node:path').join(__dirname,'../../.env')});
-const {Pool}=require('pg'),{spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path');
-const base=process.env.DATABASE_URL;if(!base){console.error('DATABASE_URL is required.');process.exit(2);}
-const withDb=n=>{const u=new URL(base);u.pathname='/'+n;return u.toString();};
-(async()=>{const name='howdi_k5b_smoke_'+Date.now().toString(36),admin=new Pool({connectionString:withDb('postgres')});let passed=0,failed=0,dropped=false;try{await admin.query(`CREATE DATABASE "${name}"`);for(const f of fs.readdirSync(__dirname).filter(x=>/^\d\d-.*\.cjs$/.test(x)).sort()){const child=spawn(process.execPath,[path.join(__dirname,f)],{env:{...process.env,K5B_PG_URL:withDb(name)},stdio:'inherit'});const code=await new Promise(ok=>child.on('close',ok));if(code===0)passed++;else failed++;}}finally{try{await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);dropped=true;}finally{await admin.end();console.log(`K5B PG suites: ${passed} passed, ${failed} failed`);console.log(`Scratch DB dropped: ${dropped?'yes':'no'}`);}}process.exit(failed?1:0);})().catch(e=>{console.error(e.message);process.exit(1)});
+
+// K5B remains disabled until its schema bootstrap is separate from the
+// restricted HTTP application role. This runner deliberately does not load
+// dotenv, pg, or child_process; it validates the approved C4 three-role
+// contract and then fails closed pending a reviewed bootstrap path.
+const { validateRunnerTargets } = require('../c4-pg/legacy-runner-guard.cjs');
+validateRunnerTargets('K5B', process.env);
+throw new Error('C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE');

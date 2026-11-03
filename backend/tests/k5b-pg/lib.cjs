@@ -1,6 +1,13 @@
 'use strict';
-if(!process.env.K5A_PG_URL&&process.env.K5B_PG_URL)process.env.K5A_PG_URL=process.env.K5B_PG_URL;
-if(!process.env.WORKER_PG_URL&&process.env.K5B_PG_URL)process.env.WORKER_PG_URL=process.env.K5B_PG_URL;
+// Block direct K5B suite invocation as well as the aggregate runner. The old
+// compatibility helper aliases one privileged DATABASE_URL into the K5A,
+// worker, server and test paths; that violates the required role boundary.
+const { validateRunnerTargets } = require('../c4-pg/legacy-runner-guard.cjs');
+validateRunnerTargets('K5B', process.env);
+throw new Error('C4_SCHEMA_BOOTSTRAP_NOT_AVAILABLE');
+
+// Unreachable compatibility exports retained for the later, separately
+// reviewed role-safe runner replacement.
 const L=require('../k5a-pg/lib.cjs');
 const searchPeople=(q,{token,limit}={})=>L.api('GET','/api/search?q='+encodeURIComponent(q)+'&type=people&limit='+encodeURIComponent(limit===undefined?10:limit),{token});
 const search=(type,q,{token,limit}={})=>L.api('GET','/api/search?q='+encodeURIComponent(q)+'&type='+encodeURIComponent(type)+'&limit='+encodeURIComponent(limit===undefined?10:limit),{token});

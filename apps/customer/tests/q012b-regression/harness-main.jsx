@@ -12,12 +12,17 @@ import { WORK } from "@src/v8/zen/home/extra/orgWork.jsx";
 import { BATCH16_WORK } from "@src/v8/zen/home/extra/orgBatch16.jsx";
 import { STORE_WORK } from "@src/v8/zen/home/extra/orgStore.jsx";
 
-const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve"], seller: ["crm.sell", "stock.view", "pos.sell"] };
+// Capabilities as seeded by the backend migrations (aligned with claude/q012a-site-studio c1b128a): pos.sell is granted to owner and manager only.
+const CAPS = {
+  owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "structure.manage", "members.view", "members.manage"],
+  manager: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "members.view"],
+  sales: ["crm.sell"], catalog: ["stock.view"], packing: ["stock.view"],
+};
 const ACCOUNTS = {
   505: { spaces: { "S-A": { role: "owner", handle: "org_owner" }, "S-B": { role: "manager", handle: "org_mgr" } } },
   606: { spaces: { "S-A": { role: "catalog", handle: "org_catalog" } } },
   101: { spaces: { "S-A": { role: "owner", handle: "owner_a" } } },
-  404: { spaces: { "S-A": { role: "seller", handle: "seller_a" } } },
+  404: { spaces: { "S-A": { role: "manager", handle: "seller_a" } } }, // the cashier: a manager (pos.sell is seeded for owner and manager only)
   202: { spaces: { "S-B": { role: "owner", handle: "owner_b" } } },
   303: { spaces: { "S-C": { role: "owner", handle: "owner_c" } } },
 };
@@ -401,8 +406,9 @@ async function mockFetch(url, init = {}) {
   if (u.pathname === "/api/v8/org/branches") {
     const role = ((ACCOUNTS[user] || { spaces: {} }).spaces[space] || {}).role;
     const d = (window.__branchDelay || {})[space]; if (d && method === "GET") await new Promise((r) => setTimeout(r, d));
-    if (method !== "GET" || !role || role === "catalog") out = fail(403, "NOT_ALLOWED", "Your role cannot do this.");
-    else out = { status: 200, body: { space, ...(new URLSearchParams(location.search).get("contract") === "v1" ? { can_manage: role === "owner" } : {}), branches: space === "S-A" ? [{ code: "A1", name: "Alpha Branch", status: "active" }] : [{ code: "B1", name: "Bravo Branch", status: "active" }] } };
+    const bcaps = CAPS[role] || []; // the server decides from capabilities, never from the role's name
+    if (method !== "GET" || !bcaps.includes("structure.view")) out = fail(403, "NOT_ALLOWED", "Your role cannot do this.");
+    else out = { status: 200, body: { space, ...(new URLSearchParams(location.search).get("contract") === "v1" ? { can_manage: bcaps.includes("structure.manage") } : {}), branches: space === "S-A" ? [{ code: "A1", name: "Alpha Branch", status: "active" }] : [{ code: "B1", name: "Bravo Branch", status: "active" }] } };
   }
   else if (u.pathname === "/api/v8/org/spaces") { const spaces = Object.keys((ACCOUNTS[user] || { spaces: {} }).spaces).map((code) => ({ code, name: `Organisation ${code}` })); out = { status: 200, body: { spaces } }; }
   else if (!user) out = fail(401, "AUTH_REQUIRED", "Sign in");

@@ -436,8 +436,11 @@ async function mockFetch(url, init = {}) {
 function UseGetProbe({ params, ctx }) {
   const space = params && params.space ? params.space : null;
   const [st] = useGet("/api/v8/org/store/stock", space, { ctx });
-  (window.__probe = window.__probe || []).push({ space, status: st.status, hasRice: JSON.stringify(st.data || null).includes("Rice 1kg") });
-  return <div data-testid="PROBE">probe</div>;
+  window.__probeSpace = space;
+  const text = JSON.stringify(st.data || null);
+  (window.__probe = window.__probe || []).push({ space, status: st.status, hasRice: text.includes("Rice 1kg"), hasTea: text.includes("Tea") });
+  // Paints what the hook handed over, so a frame sampler can see stale data as well as the render probe.
+  return <div data-testid="PROBE">{st.data ? JSON.stringify(st.data) : st.status}</div>;
 }
 
 function App() {

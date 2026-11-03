@@ -34,6 +34,9 @@ const ALL = [...STORE, ...POS_FOUND, ...POS_BILL];
 
 // ---- route registration (every screen mounts once)
 const mounted = [];
+// The harness opens on CRM001, whose own reads may land before the first store screen mounts. The route check below
+// starts counting after that first store screen has replaced it.
+await go(ALL[0]); const callStart = await page.evaluate(() => window.__calls.length);
 for (const id of ALL) { await go(id); mounted.push(await page.locator(`[data-testid="${id}"]`).count()); }
 ok("route registration: all 20 store and POS screen IDs mount exactly once", mounted.every((n) => n === 1), mounted.join(","));
 
@@ -142,7 +145,7 @@ await ctx.setOffline(false);
 // ---- Call log and cross-organisation check
 const crossOrg = await page.evaluate(() => { const member = { 101: ["S-A"], 404: ["S-A"], 202: ["S-B"], 303: ["S-C"] }; return window.__calls.filter((c) => !c.test && c.space && member[c.user] && !member[c.user].includes(c.space)).map((c) => `${c.user}->${c.space} ${c.path}`); });
 ok("no UI request carries an organisation code that belongs to another account", crossOrg.length === 0, crossOrg.slice(0, 3).join(" | "));
-const paths = await page.evaluate(() => [...new Set(window.__calls.filter((c) => !c.test).map((c) => c.method + " " + c.path))]);
+const paths = await page.evaluate((from) => [...new Set(window.__calls.slice(from).filter((c) => !c.test).map((c) => c.method + " " + c.path))], callStart);
 // Documented contract routes (org-store.cjs / org-pos.cjs). POS bill and discount reads belong to screens that are mounted but not verified here.
 const allowed = /^(GET \/api\/v8\/org\/spaces|(GET|POST) \/api\/v8\/org\/(store\/(stock|low|batches|ledger|suppliers|reorder|items|inward)|store\/suppliers|pos\/(counters|my-counters|assignments|shift|shift\/open|shift\/close|shifts|summary|discounts|bills|bill|lookup|batches)|pos\/bill[^ ]*))$/;
 ok("every request these screens made is a documented store or POS contract route", paths.every((p) => allowed.test(p)), paths.filter((p) => !allowed.test(p)).join(","));

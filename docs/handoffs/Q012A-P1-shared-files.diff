@@ -1,0 +1,103 @@
+diff --git a/apps/customer/src/howdiAccountCache.js b/apps/customer/src/howdiAccountCache.js
+index 45b5e9d..6e72857 100644
+--- a/apps/customer/src/howdiAccountCache.js
++++ b/apps/customer/src/howdiAccountCache.js
+@@ -71,6 +71,12 @@ export function clearAccountCaches({ keepGuest = false, storage } = {}) {
+ // Signed-in identity that owns the current caches; used to detect an account switch.
+ const OWNER_KEY = "howdiCacheOwner";
+ 
++// Account-boundary listeners. A module that keeps account-bound state in memory (not in storage) registers here and drops it when the
++// account is released (sign-out) or a different account claims the device. Returns an unsubscribe function.
++const boundaryListeners = new Set();
++export function onAccountBoundary(fn) { boundaryListeners.add(fn); return () => { boundaryListeners.delete(fn); }; }
++const notifyBoundary = () => { for (const fn of boundaryListeners) { try { fn(); } catch { /* a listener must not block the boundary */ } } };
++
+ export function claimAccountCaches(handle, { storage } = {}) {
+   let store = storage;
+   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
+@@ -81,13 +87,14 @@ export function claimAccountCaches(handle, { storage } = {}) {
+     // A different account (or an unknown previous owner) → drop every account cache,
+     // keeping only the guest cart so a guest who signs in keeps their basket.
+     // No signed-in account → nothing account-scoped may stay (covers caches written before ownership existed).
+-    if (prev !== next || !next) clearAccountCaches({ keepGuest: !prev, storage: store });
++    if (prev !== next || !next) { clearAccountCaches({ keepGuest: !prev, storage: store }); notifyBoundary(); }
+     if (next) store.setItem(OWNER_KEY, next); else store.removeItem(OWNER_KEY);
+     return prev !== next;
+   } catch { return false; }
+ }
+ 
+ export function releaseAccountCaches({ storage } = {}) {
++  notifyBoundary();
+   let store = storage;
+   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }
+   const removed = clearAccountCaches({ keepGuest: false, storage: store });
+diff --git a/apps/customer/src/v8/zen/home/extra/org.jsx b/apps/customer/src/v8/zen/home/extra/org.jsx
+index 3102e55..9cb234d 100644
+--- a/apps/customer/src/v8/zen/home/extra/org.jsx
++++ b/apps/customer/src/v8/zen/home/extra/org.jsx
+@@ -20,7 +20,7 @@
+ //   ORG014  Service catalog / ORG015 Operating hours / ORG016 Subscription and billing / ORG018 Closure and offboarding: pending states
+ // ORG-012 Workspace switch is G24 (clear match). Every call carries X-HOWDI-Space as a selector only; the server re-checks membership,
+ // role and capability. Nothing here changes data, and nothing is shown that the server did not return.
+-import { useEffect, useRef, useState } from "react";
++import { useEffect, useState } from "react";
+ import { ZI, ZBtn, ZCard, ZField, ZInput, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
+ import { Page, Head, Skel, signedIn, lsGet } from "../homeShared.jsx";
+ 
+@@ -28,16 +28,21 @@ export const human = (s) => { const t = String(s || "").toLowerCase().replace(/[
+ export const when = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
+ const STATUS = { active: "Active", invited: "Invited", suspended: "Paused" };
+ 
++// The stored result is tied to the account, the organisation and the path it was requested for. Any render whose key differs from
++// the stored key gets "loading" synchronously, so a previous account's or organisation's rows are never rendered, not even for the
++// one render before an effect would have cleared them. A late response for an old key is ignored by the `live` flag.
+ export function useGet(path, space, deps) {
+-  const [st, setSt] = useState({ status: "idle", data: null, error: null });
++  const who = deps?.ctx?.user && deps.ctx.user.id != null ? String(deps.ctx.user.id) : "";
++  const key = space ? `${who}|${space}|${path}` : null;
++  const [store, setStore] = useState({ key: null, status: "idle", data: null, error: null });
+   const [tick, setTick] = useState(0);
+-  const ref = useRef(null); ref.current = { path, space };
+   useEffect(() => {
+-    if (!space) return undefined;
+-    let live = true; setSt({ status: "loading", data: null, error: null });
+-    deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
++    if (!key) return undefined;
++    let live = true; setStore({ key, status: "loading", data: null, error: null });
++    deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => { if (live) setStore({ key, status: "ready", data, error: null }); }, (error) => { if (live) setStore({ key, status: "error", data: null, error }); });
+     return () => { live = false; };
+-  }, [path, space, tick, deps.ctx]); // eslint-disable-line react-hooks/exhaustive-deps
++  }, [key, tick, deps.ctx]); // eslint-disable-line react-hooks/exhaustive-deps
++  const st = key && store.key === key ? store : { key, status: key ? "loading" : "idle", data: null, error: null };
+   return [st, () => setTick((n) => n + 1)];
+ }
+ 
+diff --git a/apps/customer/src/v8/zen/home/extra/orgWork.jsx b/apps/customer/src/v8/zen/home/extra/orgWork.jsx
+index fa5ba2b..b216628 100644
+--- a/apps/customer/src/v8/zen/home/extra/orgWork.jsx
++++ b/apps/customer/src/v8/zen/home/extra/orgWork.jsx
+@@ -37,11 +37,20 @@ export function useDo(space, ctx, reload) {
+ 
+ function Branches({ space, ctx }) {
+   const [st, retry] = useGet("/api/v8/org/branches", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+-  return <><Read st={st} retry={retry} what="branches">{(d) => d.branches.length
+-    ? <ZList>{d.branches.map((b) => <ZRow key={b.code} icon={ZI.store} title={b.name} sub={b.code} right={b.status === "active" ? <button type="button" className="zk-link" onClick={() => run("/api/v8/org/branches/close", { code: b.code }, "Branch closed.")}>Close</button> : <ZPill>Closed</ZPill>} />)}</ZList>
+-    : <ZCard><p>No branches yet.</p></ZCard>}</Read>{note}
+-    <Make title="Add a branch" ok="Branch added." done={retry} run={(v) => send(ctx, space.code, "/api/v8/org/branches", { code: v.code.trim(), name: v.name.trim() })} fields={[{ k: "code", label: "Short code", ph: "MAIN", max: 16 }, { k: "name", label: "Name", ph: "Main shop" }]} /></>;
++  return <Read st={st} retry={retry} what="branches">{(d) => {
++    // Branch management is shown only when the server says this caller has it: `can_manage === true`. A missing field counts as false, and the
++    // role's name is never used to infer it. The server still refuses every change, so this is presentation, not the control.
++    const manage = d.can_manage === true;
++    return <>
++      {d.branches.length
++        ? <ZList>{d.branches.map((b) => <ZRow key={b.code} icon={ZI.store} title={b.name} sub={b.code} right={b.status !== "active" ? <ZPill>Closed</ZPill> : manage ? <button type="button" className="zk-link" onClick={() => run("/api/v8/org/branches/close", { code: b.code }, "Branch closed.")}>Close</button> : null} />)}</ZList>
++        : <ZCard><p>No branches yet.</p></ZCard>}
++      {note}
++      {manage && <Make title="Add a branch" ok="Branch added." done={retry} run={(v) => send(ctx, space.code, "/api/v8/org/branches", { code: v.code.trim(), name: v.name.trim() })} fields={[{ k: "code", label: "Short code", ph: "MAIN", max: 16 }, { k: "name", label: "Name", ph: "Main shop" }]} />}
++    </>;
++  }}</Read>;
+ }
++
+ export const frame = (id, title, Body) => function S({ back, go, ctx, params }) { return <Frame id={id} title={title} ctx={ctx} params={params} back={back}>{(space) => <Body space={space} ctx={ctx} go={go} />}</Frame>; };
+ 
+ function Departments({ space, ctx }) {

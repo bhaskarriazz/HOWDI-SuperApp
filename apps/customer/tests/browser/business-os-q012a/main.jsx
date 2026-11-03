@@ -70,7 +70,8 @@ db["S-A"].targets = { T1: { code: "T1", seller: "owner_a", metric: "leads_won", 
 db["S-A"].customers.C1 = { code: "C1", name: "Existing Customer", phone: "9000000000", email: null };
 db["S-A"].quotes.Q1 = { code: "Q1", lead: "L2", name: "Ravi Stores", status: "accepted", lines: [{ sku: "WIDGET", qty: 2 }], total_paise: 50000 };
 
-const fail = (status, code, message) => ({ status, body: { error: message, code } });
+// The backend error envelope (org-http.cjs): { status: "error", code, message }.
+const fail = (status, code, message) => ({ status, body: { status: "error", code, message } });
 const seeAll = (caps) => caps.includes("crm.view") || caps.includes("crm.manage");
 
 function crmRoute(user, space, method, path, query, body) {
@@ -559,6 +560,67 @@ function orgMembersRoute(user, space, method, p, body) {
   return fail(404, "NOT_FOUND", "Not found");
 }
 
+// ORG002-005 registration (org-routes-v8.cjs user routes, org-tenants.cjs applyForOrganisation/myApplications, org-verification.cjs
+// validateDetails/addEvidence/resubmit). Store is the only active kind by default; at most 3 open applications; a verified phone code.
+// The phone code the double accepts is 2468 (the server's contact service is outside the frontend). HOWDI's review decision is a
+// server-side action with no Q-012A screen; tests set it with window.__appDecide(code, status, reason), which stands in for it.
+const apps = {}; let appSeq = 0;
+const REG_TYPES_B = ["gstin", "cin", "llpin", "udyam", "shop_establishment", "society", "trust", "school_udise", "other", "not_registered"];
+const EV_TYPES_B = ["registration_certificate", "authorisation_letter", "board_resolution", "partnership_deed", "trust_deed", "gst_certificate", "other"];
+const OPEN_ST = ["applied", "under_verification", "correction_requested"];
+const appView = (a) => ({ code: a.code, kind: a.kind, name: a.name, status: a.status, created_at: "2026-11-03T10:00:00Z", updated_at: "2026-11-03T10:00:00Z",
+  representative: { position_title: a.position, verification_status: "pending", contact_verified: true }, details: a.details, evidence: a.evidence.map(({ ref, description, file_name }) => ({ ref, description, file_name })),
+  decision: a.reason ? { reason: a.reason } : null, can_add_evidence: ["applied", "correction_requested"].includes(a.status), can_resubmit: a.status === "correction_requested" });
+const regDetails = (d) => {
+  if (!d || typeof d !== "object" || Array.isArray(d)) return [fail(400, "DETAILS_REQUIRED", "Add the organisation details.")];
+  const c = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, n);
+  const o = { legal_name: c(d.legal_name, 160), registration_type: c(d.registration_type, 30).toLowerCase(), registration_number: d.registration_number == null || d.registration_number === "" ? null : c(d.registration_number, 40).toUpperCase().replace(/\s+/g, ""), address_line: c(d.address_line, 200), city: c(d.city, 80), state: c(d.state, 80), pincode: c(d.pincode, 6) };
+  if (o.legal_name.length < 2) return [fail(400, "INVALID_LEGAL_NAME", "Enter the registered name (2–160 characters).")];
+  if (!REG_TYPES_B.includes(o.registration_type)) return [fail(400, "INVALID_REGISTRATION_TYPE", "Choose a registration type.")];
+  if (o.registration_type === "not_registered") o.registration_number = null; else if (!o.registration_number || !/^[A-Z0-9/-]{3,40}$/.test(o.registration_number)) return [fail(400, "INVALID_REGISTRATION_NUMBER", "Enter the registration number (letters, digits, / or -).")];
+  if (o.address_line.length < 3) return [fail(400, "INVALID_ADDRESS", "Enter the organisation address.")]; if (o.city.length < 2) return [fail(400, "INVALID_CITY", "Enter the city.")]; if (o.state.length < 2) return [fail(400, "INVALID_STATE", "Enter the state.")];
+  if (!/^[1-9][0-9]{5}$/.test(o.pincode)) return [fail(400, "INVALID_PINCODE", "Enter a 6-digit PIN code.")];
+  return [null, o];
+};
+const codeOk = (c) => (String(c || "").replace(/\D/g, "") === "2468" ? null : fail(401, "CONTACT_CODE_INVALID", "That code didn't work. Check it, or request a new one."));
+const sniff = (dataUrl) => { const m = typeof dataUrl === "string" ? dataUrl.match(/^data:([a-z/+.-]+);base64,([A-Za-z0-9+/=]+)$/i) : null; if (!m) return "type";
+  const mime = m[1].toLowerCase(); if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mime)) return "type"; let raw; try { raw = atob(m[2]); } catch { return "type"; }
+  if (!raw.length || raw.length > 4 * 1024 * 1024) return "size"; const ok_ = mime === "application/pdf" ? raw.slice(0, 5) === "%PDF-" : mime === "image/png" ? raw.slice(1, 4) === "PNG" : mime === "image/jpeg" ? raw.charCodeAt(0) === 0xff && raw.charCodeAt(1) === 0xd8 : raw.slice(0, 4) === "RIFF" && raw.slice(8, 12) === "WEBP"; return ok_ ? null : "content"; };
+window.__appDecide = (code, status, reason) => { const a = Object.values(apps).flat().find((x) => x.code === code); if (a) { a.status = status; a.reason = reason || null; } return !!a; };
+function applicationsRoute(user, method, p, body) {
+  if (!user) return fail(401, "SIGN_IN_REQUIRED", "Sign in first.");
+  const mine = (apps[user] = apps[user] || []); const okB = (b, st = 200) => ({ status: st, body: { status: "success", ...b } });
+  const own = (c) => mine.find((a) => a.code === String(c || "").trim().toUpperCase()) || null;
+  if (method === "GET" && p === "/api/v8/org/applications") return okB({ applications: mine.slice().reverse().map(appView), kinds: ["store"], catalogue: ["store", "school", "college", "startup", "other"].map((k) => ({ kind: k, label: k, available: k === "store" })), max_open: 3 });
+  if (method === "POST" && p === "/api/v8/org/applications/contact-code") return okB({ sent: true, code_length: 4 });
+  if (method === "POST" && p === "/api/v8/org/applications") {
+    if (body.contact_code !== undefined) { const e = codeOk(body.contact_code); if (e) return e; }
+    const kind = String(body.kind || "").trim().toLowerCase(); if (!["store", "school", "college", "startup", "other"].includes(kind)) return fail(400, "INVALID_KIND", "Choose a valid organisation type.");
+    if (kind !== "store") return fail(400, "KIND_NOT_AVAILABLE", "Only store organisations can apply at the moment.");
+    const name = String(body.name || "").trim(); if (name.length < 2 || name.length > 120) return fail(400, "INVALID_NAME", "Enter an organisation name of 2–120 characters.");
+    const position = String(body.position_title || "").trim(); if (position.length < 2 || position.length > 80) return fail(400, "INVALID_POSITION", "Enter your position in the organisation (2–80 characters).");
+    if (body.authority_declared !== true) return fail(400, "AUTHORITY_DECLARATION_REQUIRED", "Confirm that you are authorised to represent this organisation.");
+    const [de, det] = regDetails(body.details); if (de) return de; if (body.contact_code === undefined) return fail(400, "CONTACT_NOT_VERIFIED", "Verify your phone number with the code we sent.");
+    if (mine.filter((a) => OPEN_ST.includes(a.status)).length >= 3) return fail(409, "TOO_MANY_OPEN_APPLICATIONS", "You already have 3 applications waiting for review.");
+    appSeq += 1; const a = { code: `ORG-${String(appSeq).padStart(3, "0")}ABC`.slice(0, 10), kind, name, position, details: det, status: "applied", evidence: [], reason: null }; mine.push(a);
+    return okB({ application: appView(a) }, 201); }
+  if (method === "POST" && p === "/api/v8/org/applications/evidence") {
+    const type = String(body.evidence_type || "").trim().toLowerCase(); if (!EV_TYPES_B.includes(type)) return fail(400, "INVALID_EVIDENCE_TYPE", "Choose what kind of document this is.");
+    const desc = String(body.description || "").trim(); if (desc.length < 3 || desc.length > 200) return fail(400, "INVALID_DESCRIPTION", "Say what the document shows (3–200 characters).");
+    const sv = sniff(body.file && body.file.dataUrl); if (sv === "type") return fail(400, "FILE_TYPE", "Upload a PDF, JPG, PNG or WEBP file."); if (sv === "size") return fail(400, "FILE_SIZE", "The file must be 4 MB or smaller."); if (sv === "content") return fail(400, "FILE_CONTENT", "The file does not match its type. Upload the original document.");
+    const a = own(body.code); if (!a) return fail(404, "NOT_FOUND", "There is no application with that code.");
+    if (!["applied", "correction_requested"].includes(a.status)) return fail(409, "NOT_EDITABLE", "Documents can be added only while the application is open to you.");
+    const ref = `E${a.evidence.length + 1}`; a.evidence.push({ ref, description: desc, file_name: String((body.file && body.file.name) || "document").replace(/[\\/]/g, "_") }); return okB({ evidence: { ref } }, 201); }
+  if (method === "POST" && p === "/api/v8/org/applications/resubmit") {
+    const e = codeOk(body.contact_code); if (e) return e; const [de, det] = regDetails(body.details); if (de) return de;
+    const position = String(body.position_title || "").trim(); if (position.length < 2 || position.length > 80) return fail(400, "INVALID_POSITION", "Enter your position in the organisation (2–80 characters).");
+    const a = own(body.code); if (!a) return fail(404, "NOT_FOUND", "There is no application with that code.");
+    if (a.status !== "correction_requested") return fail(409, "NOT_EDITABLE", "Only an application with a correction request can be resubmitted.");
+    if (a.evidence.length < 1) return fail(409, "EVIDENCE_REQUIRED", "Add evidence of your authority before resubmitting.");
+    a.details = det; a.position = position; a.status = "applied"; a.reason = null; return okB({ application: appView(a) }); }
+  return fail(404, "NOT_FOUND", "Not found");
+}
+
 // ORG001 membership reads and the join request (org-membership.cjs shapes as the screen reads them). Requests are per account.
 const joinRequests = {};
 function membershipRoute(user, method, p, body) {
@@ -574,7 +636,7 @@ function membershipRoute(user, method, p, body) {
   return fail(404, "NOT_FOUND", "Not found");
 }
 
-// The fetch the real zenApi uses. Test controls: window.__failNext = {match, status}; window.__delayMs for reads.
+// The fetch the real zenApi uses (and, for screens that call the global fetch directly, window.fetch below). Test controls: window.__failNext = {match, status}; window.__delayMs for reads.
 const calls = [];
 async function mockFetch(url, init = {}) {
   const u = new URL(url, "http://h"); const method = String(init.method || "GET").toUpperCase();
@@ -584,7 +646,7 @@ async function mockFetch(url, init = {}) {
 
   const dp = window.__delayPath;
   if (dp && u.pathname === dp.path && (!dp.method || dp.method === method)) { window.__delayPath = null; await new Promise((r) => setTimeout(r, dp.ms)); }
-  if (window.__failNext && u.pathname.includes(window.__failNext.match)) { const f = window.__failNext; window.__failNext = null; return new Response(JSON.stringify({ error: "Something went wrong on our side.", code: "INTERNAL" }), { status: f.status, headers: { "content-type": "application/json" } }); }
+  if (window.__failNext && u.pathname.includes(window.__failNext.match)) { const f = window.__failNext; window.__failNext = null; return new Response(JSON.stringify({ status: "error", code: "INTERNAL", message: "Something went wrong on our side." }), { status: f.status, headers: { "content-type": "application/json" } }); }
   if (method === "GET" && window.__delayMs) await new Promise((r) => setTimeout(r, window.__delayMs));
   let out;
   if (u.pathname === "/api/v8/org/spaces") { const spaces = Object.keys((ACCOUNTS[user] || { spaces: {} }).spaces).map((code) => ({ code, name: `Organisation ${code}` })); out = { status: 200, body: { spaces } }; }
@@ -596,6 +658,9 @@ async function mockFetch(url, init = {}) {
   } else if (u.pathname === "/api/v8/org/branches") {
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = branchesRoute(user, space, method, body);
+  } else if (u.pathname === "/api/v8/org/applications" || u.pathname.startsWith("/api/v8/org/applications/")) {
+    let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
+    out = applicationsRoute(user, method, u.pathname, body);
   } else if (["/api/v8/org/members", "/api/v8/org/roles"].includes(u.pathname) || u.pathname.startsWith("/api/v8/org/membership/")) {
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = orgMembersRoute(user, space, method, u.pathname, body);
@@ -617,6 +682,9 @@ function UseGetProbe({ params, ctx }) {
   // Paints what the hook handed over, so a frame sampler can see stale data as well as the render probe.
   return <div data-testid="PROBE">{st.data ? JSON.stringify(st.data) : st.status}</div>;
 }
+
+// Registration (orgRegister.jsx) calls the global fetch directly; send its /api/v8/ calls to the same double so they are recorded too.
+{ const realFetch = window.fetch.bind(window); window.fetch = (url, init) => (String(url).includes("/api/v8/") ? mockFetch(String(url), init || {}) : realFetch(url, init)); }
 
 function App() {
   const [user, setUser] = useState(101);

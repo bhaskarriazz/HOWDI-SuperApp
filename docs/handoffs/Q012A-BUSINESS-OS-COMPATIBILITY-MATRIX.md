@@ -40,8 +40,11 @@ the manager, read-only stock checks as catalog, and cashier limits assert `SELF_
 | Grocery | org-grocery config … orders/cancel | GRO002–GRO010 | run |
 | Grocery returns | org-grocery returns, returns/detail, decide, receive, restock | GRORET1 in `orgOps.jsx` (not Q-012A) | not covered here |
 
-Not built and with no backend contract: POS002 cashier PIN, POS012 offline queue, STR009 barcode labels, CRM015 commission.
-These remain "not available".
+Not built and with no backend contract: POS002 cashier PIN, POS012 offline queue, CRM015 commission. These remain "not available".
+
+**Correction (3 Nov 2026):** STR009 barcode labels is built, not unavailable. It is `orgOps.jsx` `Labels` (outside Q-012A ownership),
+reading `GET /api/v8/org/ops/labels` (`org-ops.cjs` `labels()`, `stock.view` or `stock.manage`, active items only) on this branch's
+backend. It draws Code 128 on the device and prints with the browser. No Q-012A browser suite covers it.
 
 ## 3. What each role sees in the new workflows
 

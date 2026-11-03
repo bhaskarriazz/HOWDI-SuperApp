@@ -8,7 +8,7 @@
 //   POS001 Counters & cashiers  GET/POST /pos/counters, /pos/assignments, GET /pos/my-counters
 //   POS003 Open shift  POS004 New sale  POS005 Item search  POS006 Discount approval  POS007 Payment method (label only)  POS008 Receipt
 //   POS009 Returns  POS010 Void with approval  POS011 Held bills  POS013 Close shift & cash count  POS014 Daily summary
-// Not built, so they stay "not available": STR009 barcode labels, POS002 cashier PIN, POS012 offline queue. No payment is collected and no refund is issued:
+// Not built, so they stay "not available": POS002 cashier PIN, POS012 offline queue. (STR009 barcode labels live in orgOps.jsx.) No payment is collected and no refund is issued:
 // tender is a label and returns only restore stock. The server decides who may do what and its refusal is shown in words.
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";

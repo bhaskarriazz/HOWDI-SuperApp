@@ -109,6 +109,16 @@ function validateActualServerTargets(env = process.env) {
   return Object.freeze({ testerUrl, identityAppUrl, orgAppUrl });
 }
 
+// The legacy base/head regression driver is destructive by design. Pin its
+// database-creation connection to the approved C4 disposable cluster's
+// maintenance database and synthetic setup identity before it can load `pg`.
+function validateLegacyRegressionTarget(env = process.env) {
+  assertNoAmbientLibpq(env);
+  const url = required(env, 'REGRESSION_PG_URL');
+  validateDatabaseUrl('REGRESSION_PG_URL', url, { database: 'postgres', role: 'howdi_c4_cluster_admin' });
+  return Object.freeze({ url, host: TARGET.host, port: TARGET.port, database: 'postgres', role: 'howdi_c4_cluster_admin' });
+}
+
 function validateLocalHttpTarget(key, raw) {
   if (typeof raw !== 'string' || raw.trim() === '') reject(`MISSING_${key}`);
   let url;
@@ -132,4 +142,4 @@ function isolatedServerEnv(overrides = {}, source = process.env) {
 
 module.exports = { TARGET, AMBIENT_LIBPQ, assertNoAmbientLibpq, validateDatabaseUrl,
   validateIdentityTargets, validateOrganisationTargets, validateOrganisationUrl, validateMfaTargets,
-  validateActualServerTargets, validateLocalHttpTarget, isolatedServerEnv };
+  validateActualServerTargets, validateLegacyRegressionTarget, validateLocalHttpTarget, isolatedServerEnv };

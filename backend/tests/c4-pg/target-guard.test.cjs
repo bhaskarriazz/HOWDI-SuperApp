@@ -22,6 +22,18 @@ test('accepts only the explicitly named Identity and Organisation targets and ro
   assert.equal(new URL(o.appUrl).pathname.slice(1), G.TARGET.orgDb);
 });
 
+test('legacy regression target is pinned to the C4 loopback maintenance database and setup role', () => {
+  const accepted = G.validateLegacyRegressionTarget({ REGRESSION_PG_URL: dbUrl('howdi_c4_cluster_admin', 'postgres') });
+  assert.deepEqual({ host: accepted.host, port: accepted.port, database: accepted.database, role: accepted.role },
+    { host: '127.0.0.1', port: 55433, database: 'postgres', role: 'howdi_c4_cluster_admin' });
+  for (const raw of [null, dbUrl('howdi_c4_cluster_admin', 'postgres', 'db.example'),
+    dbUrl('howdi_c4_cluster_admin', 'postgres', '127.0.0.1', 5432),
+    dbUrl('howdi_c4_app', 'postgres'), dbUrl('howdi_c4_cluster_admin', 'production')]) {
+    assert.throws(() => G.validateLegacyRegressionTarget(raw ? { REGRESSION_PG_URL: raw } : {}));
+  }
+  assert.throws(() => G.validateLegacyRegressionTarget({ REGRESSION_PG_URL: dbUrl('howdi_c4_cluster_admin', 'postgres'), PGHOST: 'db.example' }), /AMBIENT_PGHOST/);
+});
+
 test('rejects missing, malformed, and non-PostgreSQL URLs without echoing input', () => {
   assert.throws(() => G.validateIdentityTargets({}), /MISSING_SIGNUP_PG_URL/);
   assert.throws(() => G.validateDatabaseUrl('URL', 'not-a-url', { database: G.TARGET.identityDb, role: 'howdi_c4_app' }), /INVALID_URL/);
@@ -211,4 +223,14 @@ test('C4 runners validate targets before clients, server spawns, or destructive 
   const sessions = file('onboarding-persona-pg/sessions.cjs');
   assert.ok(sessions.indexOf('validateHttpOtpRunner') < sessions.indexOf('fetch('));
   assert.ok(!sessions.includes("process.env.BASE || 'http://127.0.0.1:5000'"));
+});
+
+test('legacy regression entrypoint has no reachable database or child-process operation', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'org-pg', 'regression', 'legacy-regression.cjs'), 'utf8');
+  assert.ok(source.indexOf('validateLegacyRegressionTarget') < source.indexOf('validateOutputTargets'));
+  assert.doesNotMatch(source, /require\(['"](?:pg|node:child_process|child_process)['"]\)/);
+  assert.doesNotMatch(source, /DROP\s+DATABASE|CREATE\s+DATABASE|spawnSync|\bspawn\(/i);
+  assert.doesNotMatch(source, /rmSync|cpSync|writeFileSync|openSync|mkdirSync/);
+  assert.match(source, /LEGACY_REGRESSION_CHILD_RUNNERS_NOT_ISOLATED/);
+  assert.match(source, /LEGACY_G1_OUTPUTS_NOT_ISOLATED/);
 });

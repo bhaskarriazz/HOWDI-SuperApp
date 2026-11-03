@@ -95,6 +95,8 @@ export function G06({ ctx, go, back }) {
         <ZRow icon={ZI.trash} title="Pause or delete account" sub="Take a break or leave" chev onClick={() => go("X08")} />
         <ZRow icon={ZI.info} title="About HOWDI" sub="Version, legal, welcome animation" chev onClick={() => go("X09")} />
       </ZList>
+      {/* Q-012B: the default Zen app had no sign-out (the legacy account menu is not rendered when Zen is on). Proposal row, pending visual acceptance. */}
+      {signedIn(ctx) && ctx.signOut && <ZList><ZRow icon={ZI.lock} title="Sign out" sub="Sign out of HOWDI on this device" onClick={() => ctx.signOut()} /></ZList>}
     </Page>
   );
 }

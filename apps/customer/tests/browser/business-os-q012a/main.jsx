@@ -15,9 +15,9 @@ import { useGet } from "../../../src/v8/zen/home/extra/org.jsx";
 // Role grants as the migrations seed them (0003, 0007, 0008, 0009, 0010 at backend 136167f): there is no "seller" role; the sales role
 // holds crm.sell only; only owner and manager hold any pos.* capability; catalog and packing hold stock.view only.
 const CAPS = {
-  owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "structure.manage", "members.view", "members.manage"],
-  manager: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "members.view"],
-  sales: ["crm.sell"], catalog: ["stock.view"], packing: ["stock.view"],
+  owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "structure.manage", "members.view", "members.manage", "gro.view", "gro.manage", "gro.order", "gro.pick", "gro.deliver"],
+  manager: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "members.view", "gro.view", "gro.manage", "gro.order", "gro.pick", "gro.deliver"],
+  sales: ["crm.sell"], catalog: ["stock.view", "gro.view", "gro.manage"], packing: ["stock.view", "gro.view", "gro.pick"],
 };
 const ACCOUNTS = {
   101: { spaces: { "S-A": { role: "owner", handle: "owner_a" } } },
@@ -28,6 +28,8 @@ const ACCOUNTS = {
   // 606 manager (all CRM, POS and stock capabilities, structure.view, no structure.manage); 707 catalog (stock.view only).
   606: { spaces: { "S-A": { role: "manager", handle: "manager_a" } } },
   707: { spaces: { "S-A": { role: "catalog", handle: "catalog_a" } } },
+  808: { spaces: { "S-A": { role: "packing", handle: "packer_a" } } }, // gro.view + gro.pick + stock.view (0008, 0011)
+  909: { handle: "visitor_v", spaces: {} }, 910: { handle: "visitor_w", spaces: {} }, // not members; they have asked to join S-A
 };
 const NEXT = { new: ["contacted", "qualified", "lost"], contacted: ["qualified", "lost"], qualified: ["proposal", "lost"], proposal: ["qualified", "won", "lost"], won: [], lost: [] };
 const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03", stock: [], low: [], batches: [], ledger: [], suppliers: [], counters: {}, shifts: [], shiftBy: {}, bills: {}, billSeq: 0, returns: [], receiptSeq: 0, items: {} });
@@ -418,6 +420,83 @@ function crmRoute(user, space, method, path, query, body) {
   if (s === "POST /api/v8/org/crm/orders/cancel") { const e = need("crm.manage"); if (e) return e;
     const o = D.orders[String(body.code || "").toUpperCase()]; if (!o || o.status !== "confirmed") return fail(404, "NOT_FOUND", "There is no confirmed sales order with that number.");
     o.status = "cancelled"; return ok({ item: { code: o.code, status: "cancelled" } }); }
+  // org-grocery (GRO002-GRO010), mirroring org-grocery.cjs rules and messages. Arrays -> { rows }, objects -> { item }.
+  if (s.startsWith("GET /api/v8/org/grocery/") || s.startsWith("POST /api/v8/org/grocery/")) {
+    const G = (D.gro = D.gro || { cfg: {}, cats: {}, det: {}, slots: [], baskets: {}, orders: {}, seq: 0, slotSeq: 0 });
+    const branches = (D.branches || ["MAIN"]); const det = (sku) => G.det[sku] || { sell_by: "unit", weight_step_g: 100, origin: null, shelf_life_days: null, organic: false, substitutable: true, category: null };
+    const cust = (c) => D.customers[String(c || "").trim().toUpperCase()] || null;
+    const stockOf = (sku, br) => (D.stock.find((x) => x.sku === sku && x.branch === br) || { on_hand: 0 }).on_hand;
+    const linePaise = (l) => (l.by_weight ? Math.round((l.qty * l.price_paise) / 1000) : l.qty * l.price_paise);
+    const oview = (o) => { const sl = G.slots.find((x) => x.slot === o.slot) || {}; const lines = o.lines.map((l, i) => ({ position: i + 1, sku: l.sku, name: l.name, qty: l.qty, unit: l.by_weight ? "g" : "pcs", picked_qty: l.picked_qty, line_status: l.line_status, substitute_sku: l.substitute_sku, price_paise: l.price_paise, line_paise: linePaise(l) }));
+      return { code: o.code, status: o.status, mode: o.mode, substitution: o.substitution, note: o.note, picker_handle: o.picker || null, branch: o.branch, customer: o.customer, customer_name: (D.customers[o.customer] || {}).name, day: sl.day, starts_at: sl.starts_at, ends_at: sl.ends_at, delivery_address: null, address_shared: false, lines, total_paise: lines.reduce((a, l) => a + l.line_paise, 0), payment_processing: "not_connected" }; };
+    const orderOr404 = (n) => G.orders[String(n || "").toUpperCase()] || null;
+    const step = (o, ...okFrom) => (okFrom.includes(o.status) ? null : fail(409, "BAD_TRANSITION", `An order that is ${o.status.replace(/_/g, " ")} cannot do that.`));
+    const ownPick = (o) => (o.picker !== me && !caps.includes("gro.manage") ? fail(403, "NOT_YOUR_ORDER", "Another picker has this order.") : null);
+    if (s === "GET /api/v8/org/grocery/config") { const e = need("gro.view"); if (e) return e; return ok({ rows: branches.map((b) => ({ branch: b, name: b === "MAIN" ? "Main shop" : b, accepts_orders: !!(G.cfg[b] || {}).accepts_orders, delivery: !!(G.cfg[b] || {}).delivery, pickup: !!(G.cfg[b] || {}).pickup })) }); }
+    if (s === "POST /api/v8/org/grocery/config") { const e = need("gro.manage"); if (e) return e; const b = String(body.branch || "").toUpperCase(); if (!branches.includes(b)) return fail(404, "NOT_FOUND", "There is no branch with that code.");
+      G.cfg[b] = { accepts_orders: body.accepts_orders === true, delivery: body.delivery === true, pickup: body.pickup === true }; return created({ item: { branch: b, ...G.cfg[b] } }); }
+    if (s === "GET /api/v8/org/grocery/categories") { const e = need("gro.view"); if (e) return e; return ok({ rows: Object.values(G.cats).sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ code: c.code, name: c.name, items: Object.values(G.det).filter((d) => d.category === c.code).length })) }); }
+    if (s === "POST /api/v8/org/grocery/categories") { const e = need("gro.manage"); if (e) return e; const cd = String(body.code || "").trim().toUpperCase(); const name = String(body.name || "").trim();
+      if (!/^[A-Z0-9_.-]{1,32}$/.test(cd)) return bad("Check the category code."); if (!name || name.length > 60) return bad("Check the name."); if (G.cats[cd]) return fail(409, "ALREADY_EXISTS", `A category with code ${cd} already exists.`);
+      G.cats[cd] = { code: cd, name }; return created({ item: { code: cd, name } }); }
+    if (s === "POST /api/v8/org/grocery/detail") { const e = need("gro.manage"); if (e) return e; const it = D.items[String(body.sku || "").toUpperCase()]; if (!it) return fail(404, "NOT_FOUND", "There is no item with that SKU.");
+      const cat = body.category ? String(body.category).toUpperCase() : null; if (cat && !G.cats[cat]) return fail(404, "NOT_FOUND", "There is no category with that code.");
+      const sell = body.sell_by === "weight" ? "weight" : "unit"; if (sell === "weight" && it.tracks_batches) return fail(409, "UNSUPPORTED", "Batch-tracked items cannot be sold by weight yet.");
+      G.det[it.sku] = { sell_by: sell, weight_step_g: body.weight_step_g == null ? 100 : body.weight_step_g, origin: body.origin || null, shelf_life_days: body.shelf_life_days == null ? null : body.shelf_life_days, organic: body.organic === true, substitutable: body.substitutable !== false, category: cat };
+      return created({ item: { sku: it.sku, sell_by: sell, weight_step_g: G.det[it.sku].weight_step_g } }); }
+    if (s === "GET /api/v8/org/grocery/catalog") { const e = need("gro.view"); if (e) return e;
+      return ok({ rows: Object.values(D.items).filter((i) => i.status !== "archived").sort((a, b) => a.name.localeCompare(b.name)).map((i) => { const d = det(i.sku); return { sku: i.sku, name: i.name, price_paise: i.price_paise, sell_by: d.sell_by, weight_step_g: d.weight_step_g, origin: d.origin, shelf_life_days: d.shelf_life_days, organic: d.organic, substitutable: d.substitutable, category: d.category, on_hand: D.stock.filter((x) => x.sku === i.sku).reduce((a, x) => a + x.on_hand, 0) }; }) }); }
+    if (s === "GET /api/v8/org/grocery/slots") { const e = need("gro.view"); if (e) return e; return ok({ rows: G.slots.filter((x) => x.day >= D.today).map((x) => ({ ...x, booked: Object.values(G.orders).filter((o) => o.slot === x.slot && o.status !== "cancelled").length })) }); }
+    if (s === "POST /api/v8/org/grocery/slots") { const e = need("gro.manage"); if (e) return e; const b = String(body.branch || "").toUpperCase(); const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.day || "")) return bad("Check the day."); if (!hm.test(body.starts_at || "")) return bad("Check the start time."); if (!hm.test(body.ends_at || "")) return bad("Check the end time.");
+      const mode = body.mode === "pickup" ? "pickup" : body.mode === "delivery" ? "delivery" : null; if (!mode) return bad("Choose delivery or pickup."); if (body.ends_at <= body.starts_at) return bad("The slot must end after it starts.");
+      if (body.day < D.today) return bad("The day cannot be in the past."); if (!Number.isInteger(body.capacity) || body.capacity < 1 || body.capacity > 1000) return bad("Check the capacity."); if (!branches.includes(b)) return fail(404, "NOT_FOUND", "There is no branch with that code.");
+      if (G.slots.some((x) => x.branch === b && x.day === body.day && x.starts_at === body.starts_at && x.mode === mode)) return fail(409, "ALREADY_EXISTS", "That slot already exists.");
+      G.slotSeq += 1; const sl = { slot: G.slotSeq, branch: b, day: body.day, starts_at: body.starts_at, ends_at: body.ends_at, mode, capacity: body.capacity, status: "open" }; G.slots.push(sl); return created({ item: sl }); }
+    if (s === "POST /api/v8/org/grocery/slots/close") { const e = need("gro.manage"); if (e) return e; const sl = G.slots.find((x) => x.slot === Number(body.slot) && x.status === "open"); if (!sl) return fail(404, "NOT_FOUND", "There is no open slot with that number."); sl.status = "closed"; return created({ item: { slot: sl.slot, status: "closed" } }); }
+    if (s === "GET /api/v8/org/grocery/baskets") { const e = need("gro.view"); if (e) return e; const c = cust(query.customer); if (!c) return fail(404, "NOT_FOUND", "There is no customer with that code. Add them in Sales first.");
+      return ok({ rows: Object.entries(G.baskets[c.code] || {}).sort().map(([name, ls]) => ({ name, lines: Object.entries(ls).map(([sku, qty]) => ({ sku, name: (D.items[sku] || {}).name, qty })) })) }); }
+    if (s === "POST /api/v8/org/grocery/baskets") { const e = need("gro.manage", "gro.order"); if (e) return e; const c = cust(body.customer); if (!c) return fail(404, "NOT_FOUND", "There is no customer with that code. Add them in Sales first.");
+      const name = String(body.name || "").trim(); if (!name || name.length > 60) return bad("Check the basket name."); if (!Number.isInteger(body.qty) || body.qty < 0) return bad("Check the quantity."); const it = D.items[String(body.sku || "").toUpperCase()]; if (!it) return fail(404, "NOT_FOUND", "There is no item with that SKU.");
+      const bk = ((G.baskets[c.code] = G.baskets[c.code] || {})[name] = G.baskets[c.code][name] || {}); if (body.qty === 0) delete bk[it.sku]; else bk[it.sku] = body.qty; return created({ item: { customer: c.code, basket: name, sku: it.sku, qty: body.qty } }); }
+    if (s === "POST /api/v8/org/grocery/orders") { const e = need("gro.order"); if (e) return e; const c = cust(body.customer); if (!c) return fail(404, "NOT_FOUND", "There is no customer with that code. Add them in Sales first.");
+      const b = String(body.branch || "").toUpperCase(); if (!branches.includes(b)) return fail(404, "NOT_FOUND", "There is no branch with that code."); const cfg = G.cfg[b];
+      if (!cfg || !cfg.accepts_orders) return fail(409, "ORDERING_OFF", "This branch is not taking grocery orders.");
+      const sl = G.slots.find((x) => x.slot === Number(body.slot)); if (!sl || sl.branch !== b) return fail(404, "NOT_FOUND", "There is no such slot at this branch.");
+      if (sl.status !== "open" || sl.day < D.today) return fail(409, "SLOT_CLOSED", "That slot is closed."); if (!cfg[sl.mode]) return fail(409, "MODE_OFF", `This branch is not offering ${sl.mode}.`);
+      if (Object.values(G.orders).filter((o) => o.slot === sl.slot && o.status !== "cancelled").length >= sl.capacity) return fail(409, "SLOT_FULL", "That slot is full.");
+      let wanted = Array.isArray(body.lines) ? body.lines : []; if (body.basket) { const bk = (G.baskets[c.code] || {})[body.basket]; if (!bk) return fail(404, "NOT_FOUND", "That customer has no basket with that name."); wanted = Object.entries(bk).map(([sku, qty]) => ({ sku, qty })); }
+      if (!wanted.length || wanted.length > 60) return bad("Add between 1 and 60 lines.");
+      const lines = []; for (const w of wanted) { const it = D.items[String(w.sku || "").toUpperCase()]; if (!it || it.status === "archived") return fail(404, "NOT_FOUND", `No active item with SKU ${String(w.sku).slice(0, 32)}.`);
+        if (it.tracks_batches) return fail(409, "BATCH_SELECTION_REQUIRED", `${it.sku} is batch-tracked and cannot be ordered yet.`); if (!Number.isInteger(w.qty) || w.qty < 1) return bad("Check the quantity.");
+        const d = det(it.sku); if (d.sell_by === "weight" && w.qty % d.weight_step_g !== 0) return bad(`${it.sku} is sold in steps of ${d.weight_step_g} g.`);
+        lines.push({ sku: it.sku, name: it.name, qty: w.qty, price_paise: it.price_paise, by_weight: d.sell_by === "weight", picked_qty: null, line_status: "pending", substitute_sku: null }); }
+      G.seq += 1; const code = "G" + G.seq; const sub = ["allow", "none", "call"].includes(body.substitution) ? body.substitution : "none";
+      G.orders[code] = { code, status: "placed", mode: sl.mode, substitution: sub, note: body.note || "", branch: b, customer: c.code, slot: sl.slot, picker: null, lines }; return created({ item: oview(G.orders[code]) }); }
+    if (s === "GET /api/v8/org/grocery/orders") { const e = need("gro.view"); if (e) return e;
+      return ok({ rows: Object.values(G.orders).sort((a, b) => b.code.localeCompare(a.code, undefined, { numeric: true })).map((o) => { const sl = G.slots.find((x) => x.slot === o.slot) || {}; return { code: o.code, status: o.status, mode: o.mode, branch: o.branch, customer: (D.customers[o.customer] || {}).name, day: sl.day, starts_at: sl.starts_at, picker_handle: o.picker || null }; }) }); }
+    if (s === "GET /api/v8/org/grocery/order") { const e = need("gro.view"); if (e) return e; const o = orderOr404(query.number); if (!o) return fail(404, "NOT_FOUND", "There is no order with that number."); return ok({ item: oview(o) }); }
+    const o = orderOr404(body.number);
+    const act = { "orders/pick-start": "gro.pick", "orders/pick": "gro.pick", "orders/substitute": "gro.pick", "orders/pack": "gro.pick", "orders/ready": "gro.deliver", "orders/collected": "gro.deliver", "orders/dispatch": "gro.deliver", "orders/delivered": "gro.deliver" }[s.replace("POST /api/v8/org/grocery/", "")];
+    if (s === "POST /api/v8/org/grocery/orders/cancel") { const e = need("gro.order", "gro.manage"); if (e) return e; const why = String(body.reason || "").trim(); if (why.length < 3 || why.length > 200) return bad("Check the reason.");
+      if (!o) return fail(404, "NOT_FOUND", "There is no order with that number."); const t = step(o, "placed", "picking"); if (t) return t; o.status = "cancelled"; return created({ item: oview(o) }); }
+    if (act) { const e = need(act); if (e) return e; if (!o) return fail(404, "NOT_FOUND", "There is no order with that number."); const k = s.replace("POST /api/v8/org/grocery/", "");
+      if (k === "orders/pick-start") { const t = step(o, "placed"); if (t) return t; o.status = "picking"; o.picker = me; return created({ item: oview(o) }); }
+      if (["orders/pick", "orders/substitute", "orders/pack"].includes(k)) { const t = step(o, "picking"); if (t) return t; const own = ownPick(o); if (own) return own; }
+      if (k === "orders/pick") { const l = o.lines[Number(body.position) - 1]; if (!l) return fail(404, "NOT_FOUND", "There is no such line."); const got = Number(body.picked_qty); if (!Number.isInteger(got) || got < 0 || got > l.qty) return bad("Check the picked quantity.");
+        l.picked_qty = got; l.line_status = got === l.qty ? "picked" : "short"; l.substitute_sku = null; return created({ item: oview(o) }); }
+      if (k === "orders/substitute") { if (o.substitution === "none") return fail(409, "SUBSTITUTION_REFUSED", "The customer asked for no substitutions."); if (o.substitution === "call" && body.customer_agreed !== true) return fail(409, "CUSTOMER_CONFIRMATION_NEEDED", "The customer wants to be called first; confirm they agreed.");
+        const l = o.lines[Number(body.position) - 1]; if (!l) return fail(404, "NOT_FOUND", "There is no such line."); if (!det(l.sku).substitutable) return fail(409, "SUBSTITUTION_REFUSED", "This item is marked as not substitutable.");
+        const sb = D.items[String(body.substitute_sku || "").toUpperCase()]; if (!sb) return fail(404, "NOT_FOUND", "There is no item with that SKU."); if (sb.status === "archived" || sb.tracks_batches || sb.sku === l.sku) return fail(409, "SUBSTITUTION_REFUSED", "That item cannot be used as a substitute.");
+        const got = Number(body.picked_qty); if (!Number.isInteger(got) || got < 1) return bad("Check the picked quantity."); l.picked_qty = got; l.line_status = "substituted"; l.substitute_sku = sb.sku; return created({ item: oview(o) }); }
+      if (k === "orders/pack") { if (o.lines.some((l) => l.line_status === "pending")) return fail(409, "LINES_PENDING", "Pick every line, or mark it short, before packing.");
+        const needQ = {}; for (const l of o.lines) { const sku = l.line_status === "substituted" ? l.substitute_sku : l.sku; if (l.picked_qty > 0) needQ[sku] = (needQ[sku] || 0) + l.picked_qty; }
+        for (const [sku, q] of Object.entries(needQ)) { const have = stockOf(sku, o.branch); if (have < q) return fail(409, "NOT_ENOUGH_STOCK", `Only ${have} of ${sku} in stock at this branch.`); }
+        for (const [sku, q] of Object.entries(needQ)) { const row = D.stock.find((x) => x.sku === sku && x.branch === o.branch); row.on_hand -= q; D.ledger.unshift({ id: D.ledger.length + 1000, kind: "sale", name: (D.items[sku] || {}).name, branch: o.branch, created_at: "2026-11-03T12:00:00Z", ref: o.code, note: "grocery order", qty: -q }); }
+        o.status = "packed"; return created({ item: oview(o) }); }
+      const flow = { "orders/ready": ["packed", "ready", "pickup"], "orders/collected": ["ready", "collected", "pickup"], "orders/dispatch": ["packed", "out_for_delivery", "delivery"], "orders/delivered": ["out_for_delivery", "delivered", "delivery"] }[k];
+      const t = step(o, flow[0]); if (t) return t; if (o.mode !== flow[2]) return fail(409, "BAD_TRANSITION", `That step is only for ${flow[2]} orders.`); o.status = flow[1]; return created({ item: oview(o) }); }
+  }
   return fail(404, "NOT_FOUND", "Not found");
 }
 
@@ -440,6 +519,43 @@ function branchesRoute(user, space, method, body) {
     if (D.branches.includes(code)) return fail(409, "ALREADY_EXISTS", "A branch with that code already exists.");
     D.branches.push(code); return { status: 201, body: { space, item: { code } } };
   }
+  return fail(404, "NOT_FOUND", "Not found");
+}
+
+// ORG009 / ORG010 (org-membership.cjs, org-tenants.cjs listMembers/listRoles). Seeded requests: a pending one from a non-member, one from
+// the owner (self-decision), and a settled one; one open invitation. Ids become @handles as the route layer does.
+const ROLE_LABEL = { owner: "Owner", manager: "Manager", sales: "Sales", catalog: "Catalogue", packing: "Packing" };
+const orgJoin = { "S-A": [
+  { id: "1", requester: 909, message: "I run the evening shift", status: "pending", created_at: "2026-11-02T09:00:00Z", decided_at: null, role_given: null },
+  { id: "2", requester: 101, message: "Second role for me", status: "pending", created_at: "2026-11-02T10:00:00Z", decided_at: null, role_given: null },
+  { id: "3", requester: 910, message: "Earlier request", status: "declined", created_at: "2026-11-01T10:00:00Z", decided_at: "2026-11-01T12:00:00Z", role_given: null } ] };
+const orgInvited = { "S-A": [{ handle: "invitee_i", role: "packing", status: "invited" }] };
+const handleOf = (uid, space) => (ACCOUNTS[uid] && ((ACCOUNTS[uid].spaces[space] || {}).handle || ACCOUNTS[uid].handle)) || null;
+function orgMembersRoute(user, space, method, p, body) {
+  const m = ACCOUNTS[user] && ACCOUNTS[user].spaces[space]; if (!m) return fail(403, "NOT_A_MEMBER", "You are not a member of this Space.");
+  const caps = CAPS[m.role]; const can = (c) => caps.includes(c); const deny = fail(403, "NOT_ALLOWED", "Your role cannot do this."); const isOwner = m.role === "owner";
+  const roleOk = (r) => { if (!ROLE_LABEL[r]) return fail(400, "INVALID_ROLE", "Choose a role that exists for this organisation."); if (r === "owner" && !isOwner) return fail(403, "NOT_ALLOWED", "Only an owner can give the owner role."); return null; };
+  if (method === "GET" && p === "/api/v8/org/members") { if (!can("members.view")) return deny;
+    const rows = Object.entries(ACCOUNTS).filter(([, a]) => a.spaces[space]).map(([, a]) => ({ handle: a.spaces[space].handle, role: a.spaces[space].role, role_label: ROLE_LABEL[a.spaces[space].role], status: "active" }));
+    return { status: 200, body: { space, members: [...rows, ...(orgInvited[space] || []).map((i) => ({ ...i, role_label: ROLE_LABEL[i.role] }))] } }; }
+  if (method === "GET" && p === "/api/v8/org/roles") { if (!can("members.view")) return deny;
+    return { status: 200, body: { space, you: [m.role], capabilities: [...new Set(Object.values(CAPS).flat())].sort().map((c) => ({ code: c, description: c })), roles: Object.keys(ROLE_LABEL).map((code) => ({ code, label: ROLE_LABEL[code], capabilities: CAPS[code] })) } }; }
+  if (method === "GET" && p === "/api/v8/org/membership/requests") { if (!can("members.manage")) return deny;
+    return { status: 200, body: { space, rows: (orgJoin[space] || []).map((j) => ({ id: j.id, requester_handle: handleOf(j.requester, space), message: j.message, status: j.status, created_at: j.created_at, decided_at: j.decided_at, role_given: j.role_given })) } }; }
+  if (method === "POST" && p === "/api/v8/org/membership/requests/decide") { if (!can("members.manage")) return deny; const approve = body.decision === "approve"; if (!approve && body.decision !== "decline") return fail(400, "INVALID_INPUT", "Choose approve or decline.");
+    const j = (orgJoin[space] || []).find((x) => x.id === String(body.id || "")); if (!j) return fail(404, "NOT_FOUND", "There is no request with that number."); if (j.status !== "pending") return fail(409, "BAD_TRANSITION", "That request was already settled.");
+    if (j.requester === user) return fail(403, "SELF_APPROVAL", "Someone else must decide your own request.");
+    let role = null; if (approve) { const e = roleOk(body.role); if (e) return e; role = body.role; ACCOUNTS[j.requester].spaces[space] = { role, handle: ACCOUNTS[j.requester].handle }; }
+    j.status = approve ? "approved" : "declined"; j.decided_at = "2026-11-03T12:00:00Z"; j.role_given = role;
+    return { status: 201, body: { space, item: { id: j.id, status: j.status, role, requester_handle: handleOf(j.requester, space) } } }; }
+  if (method === "POST" && p === "/api/v8/org/membership/role") { if (!can("members.manage")) return deny;
+    const h = String(body.handle || "").trim().replace(/^@/, ""); const uid = Object.keys(ACCOUNTS).find((k) => handleOf(Number(k), space) === h); if (!uid) return fail(404, "PERSON_NOT_FOUND", "No HOWDI member has that @handle.");
+    if (Number(uid) === user) return fail(422, "SELF_CHANGE", "You can’t change your own role here.");
+    const cur = ACCOUNTS[uid].spaces[space]; if (!cur || cur.role !== body.from) return fail(404, "NOT_FOUND", "That person does not hold that role here.");
+    if (cur.role === "owner" && !isOwner) return fail(403, "NOT_ALLOWED", "Only an owner can change an owner’s role.");
+    const e = roleOk(body.to); if (e) return e; if (body.to === cur.role) return fail(409, "NO_CHANGE", "They already have that role.");
+    if (cur.role === "owner" && !Object.entries(ACCOUNTS).some(([k, a]) => k !== uid && a.spaces[space] && a.spaces[space].role === "owner")) return fail(409, "LAST_OWNER", "An organisation must keep at least one owner.");
+    const from = cur.role; cur.role = body.to; return { status: 201, body: { space, item: { member_handle: h, from, to: body.to } } }; }
   return fail(404, "NOT_FOUND", "Not found");
 }
 
@@ -473,13 +589,16 @@ async function mockFetch(url, init = {}) {
   let out;
   if (u.pathname === "/api/v8/org/spaces") { const spaces = Object.keys((ACCOUNTS[user] || { spaces: {} }).spaces).map((code) => ({ code, name: `Organisation ${code}` })); out = { status: 200, body: { spaces } }; }
   else if (!user) out = fail(401, "AUTH_REQUIRED", "Sign in");
-  else if (/^\/api\/v8\/org\/(crm2?|store|pos)\//.test(u.pathname)) {
+  else if (/^\/api\/v8\/org\/(crm2?|store|pos|grocery)\//.test(u.pathname)) {
     const q = Object.fromEntries(u.searchParams);
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = crmRoute(user, space, method, u.pathname, q, body);
   } else if (u.pathname === "/api/v8/org/branches") {
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = branchesRoute(user, space, method, body);
+  } else if (["/api/v8/org/members", "/api/v8/org/roles"].includes(u.pathname) || u.pathname.startsWith("/api/v8/org/membership/")) {
+    let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
+    out = orgMembersRoute(user, space, method, u.pathname, body);
   } else if (["/api/v8/org/invitations", "/api/v8/org/join/mine", "/api/v8/org/join"].includes(u.pathname)) {
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = membershipRoute(user, method, u.pathname, body);

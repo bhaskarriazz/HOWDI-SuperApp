@@ -159,7 +159,9 @@ function Baskets({ space, ctx }) {
   const [c, setC] = useState(""); const [q, setQ] = useState(null);
   const [st, retry] = useGet(q ? `${G}/baskets?customer=${encodeURIComponent(q)}` : null, q ? space.code : null, { ctx });
   return <><ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setQ(c.trim().toUpperCase()); }}><ZField label="Customer code"><ZInput value={c} maxLength={16} onChange={(e) => setC(e.target.value)} placeholder="C1" /></ZField><ZBtn type="submit" disabled={!c.trim()}>Show baskets</ZBtn></form></ZCard>
-    {q && <><Read st={st} retry={retry} what="baskets">{(d) => d.rows.length ? d.rows.map((b) => <ZCard key={b.name}><b>{b.name}</b>{b.lines.map((l) => <div key={l.sku} className="zk-rt"><span>{l.name}</span><small>{l.qty}</small></div>)}</ZCard>) : <None t="This customer has no saved baskets." />}</Read>
+    {/* An unknown customer code is a 404 with the server's own reason; "didn't load, try again" would hide it and suggest a useless retry. */}
+    {q && st.status === "error" && st.error?.status === 404 && <ZNote kind="err" icon={ZI.alert}><span role="alert">{say(st.error)}</span></ZNote>}
+    {q && !(st.status === "error" && st.error?.status === 404) && <><Read st={st} retry={retry} what="baskets">{(d) => d.rows.length ? d.rows.map((b) => <ZCard key={b.name}><b>{b.name}</b>{b.lines.map((l) => <div key={l.sku} className="zk-rt"><span>{l.name}</span><small>{l.qty}</small></div>)}</ZCard>) : <None t="This customer has no saved baskets." />}</Read>
       <Make title="Add to a basket (quantity 0 removes)" ok="Basket saved." done={retry} run={(v) => send(ctx, space.code, G + "/baskets", { customer: q, name: v.name.trim(), sku: v.sku.trim(), qty: Number(v.qty) })} fields={[{ k: "name", label: "Basket name", max: 60, ph: "Weekly" }, { k: "sku", label: "Item SKU", max: 32 }, { k: "qty", label: "Quantity (grams for weight items)", max: 7 }]} /></>}
     <ZNote kind="shield"><span>Customers are your organisation's CRM records, added in Sales.</span></ZNote></>;
 }
@@ -180,12 +182,14 @@ function Place({ space, ctx }) {
     <ZBtn onClick={go} disabled={!v.customer || !v.branch || !v.slot || (!v.basket && !v.lines)}>Place order</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</div></ZCard><NoPay /></>;
 }
 function OrderCard({ o, run, ctx, space }) {
-  const [full, setFull] = useState(null); const [pq, setPq] = useState({}); const [sub, setSub] = useState({});
-  const load = async () => { try { setFull((await ctx.api(`${G}/order?number=${o.code}`, { headers: { "X-HOWDI-Space": space.code } })).item); } catch { setFull(null); } };
+  const [full, setFull] = useState(null); const [pq, setPq] = useState({}); const [sub, setSub] = useState({}); const [err, setErr] = useState(null);
+  // A failed load is reported in words (it used to leave the card silently empty).
+  const load = async () => { setErr(null); try { setFull((await ctx.api(`${G}/order?number=${o.code}`, { headers: { "X-HOWDI-Space": space.code } })).item); } catch (e) { setFull(null); setErr(say(e)); } };
   const act = async (path, body, t) => { await run(G + path, { number: o.code, ...body }, t); load(); };
   const L = full;
   return <ZCard><div className="zk-rt"><b>{o.code} · {o.customer}</b><small>{human(o.status)} · {human(o.mode)} · {o.day} {o.starts_at}{o.picker_handle ? " · picker " + o.picker_handle : ""}</small></div>
     <button type="button" className="zk-link" onClick={load}>{L ? "Refresh" : "Show lines"}</button>
+    {err && <ZNote kind="err" icon={ZI.alert}><span role="alert">The order lines didn't load: {err}</span></ZNote>}
     {L && <>{L.lines.map((l) => <div key={l.position} className="zk-rt"><span>{l.position}. {l.name} × {l.qty}{l.unit === "g" ? " g" : ""}</span><small>{human(l.line_status)}{l.picked_qty != null ? ` · picked ${l.picked_qty}` : ""}{l.substitute_sku ? ` · instead ${l.substitute_sku}` : ""}</small>
       {o.status === "picking" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><input className="zk-input" style={{ width: 70 }} inputMode="numeric" placeholder="qty" value={pq[l.position] || ""} onChange={(e) => setPq({ ...pq, [l.position]: e.target.value.replace(/\D/g, "") })} />
         <button type="button" className="zk-link" onClick={() => act("/orders/pick", { position: l.position, picked_qty: Number(pq[l.position] ?? l.qty) }, "Line updated.")}>Picked</button>

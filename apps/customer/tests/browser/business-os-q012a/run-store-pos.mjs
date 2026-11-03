@@ -82,7 +82,7 @@ ok("POS001 lists counters with branch and cashier count", await hasText("Front c
 await page.getByLabel("Counter code").first().fill("C2"); await page.getByLabel("Name").fill("Back counter"); await page.getByLabel("Branch code").fill("MAIN");
 await page.getByRole("button", { name: "Save" }).first().click(); await page.getByText("Counter added.").waitFor({ timeout: 5000 });
 ok("POS001 adds a counter on the server", (await posts("/pos/counters")) === 1);
-await page.getByLabel("Counter code").last().fill("C1"); await page.getByLabel("Member's @handle").fill("seller_a");
+await page.getByLabel("Counter code").last().fill("C1"); await page.getByLabel("Member's @handle").fill("manager_a");
 await page.getByRole("button", { name: "Save" }).last().click(); await page.getByText("Cashier assigned.").waitFor({ timeout: 5000 });
 ok("POS001 assigns a cashier to a counter on the server", (await posts("/pos/assignments")) === 1);
 
@@ -107,16 +107,16 @@ const billMounts = [];
 for (const id of POS_BILL) { await go(id); billMounts.push(await page.locator(`[data-testid="${id}"]`).count()); }
 ok("POS004–POS011 bill screens mount (behaviour NOT verified: bill routes not in this double)", billMounts.every((n) => n === 1), billMounts.join(","));
 
-// ---- Seller in the same organisation (404): role limits
-await page.evaluate(() => window.__setUser(404)); await page.waitForTimeout(150);
+// ---- Catalog role in the same organisation (707, stock.view only): role limits
+await page.evaluate(() => window.__setUser(707)); await page.waitForTimeout(150);
 await go("STR004");
 await page.getByLabel("Short code").fill("NEW1"); await page.getByLabel("Name").fill("Seller Try");
 await page.getByRole("button", { name: "Save" }).first().click();
-ok("seller cannot add a supplier: server 403 NOT_ALLOWED shown in words", await hasText("Your role cannot do this."));
+ok("catalog role cannot add a supplier: server 403 NOT_ALLOWED shown in words", await hasText("Your role cannot do this."));
 await go("STR002");
-ok("seller with stock view sees stock", await hasText("Rice 1kg"));
+ok("catalog role with stock view sees stock", await hasText("Rice 1kg"));
 await go("POS001");
-ok("seller without counter view sees counters refused in words", await hasText("doesn't include counters"));
+ok("catalog role without counter view sees counters refused in words", await hasText("doesn't include counters"));
 
 // ---- Other organisation (202, S-B) and empty organisation (303, S-C)
 await page.locator("#to-202").click(); await page.waitForTimeout(200);
@@ -143,7 +143,7 @@ ok("offline supplier save sends nothing and tells the user", (await page.evaluat
 await ctx.setOffline(false);
 
 // ---- Call log and cross-organisation check
-const crossOrg = await page.evaluate(() => { const member = { 101: ["S-A"], 404: ["S-A"], 202: ["S-B"], 303: ["S-C"] }; return window.__calls.filter((c) => !c.test && c.space && member[c.user] && !member[c.user].includes(c.space)).map((c) => `${c.user}->${c.space} ${c.path}`); });
+const crossOrg = await page.evaluate(() => { const member = { 101: ["S-A"], 404: ["S-A"], 606: ["S-A"], 707: ["S-A"], 202: ["S-B"], 303: ["S-C"] }; return window.__calls.filter((c) => !c.test && c.space && member[c.user] && !member[c.user].includes(c.space)).map((c) => `${c.user}->${c.space} ${c.path}`); });
 ok("no UI request carries an organisation code that belongs to another account", crossOrg.length === 0, crossOrg.slice(0, 3).join(" | "));
 const paths = await page.evaluate((from) => [...new Set(window.__calls.slice(from).filter((c) => !c.test).map((c) => c.method + " " + c.path))], callStart);
 // Documented contract routes (org-store.cjs / org-pos.cjs). POS bill and discount reads belong to screens that are mounted but not verified here.

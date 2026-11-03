@@ -59,12 +59,12 @@ await block("archived item cannot be sold", async () => {
   ok("an active item still sells", (await raw("POST", "/api/v8/org/pos/bill/line", "S-A", { number: nb.body.bill.number, sku: "RICE1", qty: 1 })).status === 201);
 });
 
-await block("seller cannot archive", async () => {
-  await as(404); await go("STR002", { space: "S-A" });
+await block("catalog role cannot archive", async () => {
+  await as(707); await go("STR002", { space: "S-A" });
   await itemRow("Rice 1kg").getByRole("button", { name: "Archive", exact: true }).click();
   await itemRow("Rice 1kg").getByRole("button", { name: "Confirm archive" }).click(); await wait(400);
-  ok("seller: the server refuses (stock.manage) and the refusal is shown in words", await hasText("Your role cannot do this."));
-  await as(101); ok("seller: the item stays active on the server", (await itemStatus("RICE1")) === "active");
+  ok("catalog role (stock.view only): the server refuses archive (stock.manage) in words", await hasText("Your role cannot do this."));
+  await as(101); ok("catalog role: the item stays active on the server", (await itemStatus("RICE1")) === "active");
 });
 
 await block("new item appears in the list", async () => {
@@ -118,6 +118,27 @@ await block("CRM016 period report", async () => {
   ok("an end before the start is caught before sending", (await hasText("The end is before the start.")) && (await page.getByRole("button", { name: "Show period" }).isDisabled()));
   await as(404); await go("CRM016", { space: "S-A" });
   ok("seller (no crm.view or crm.manage): the period report is refused in words", await hasText("Your role here doesn't include the period report."));
+});
+
+// ---- Role matrix with the seeded roles: owner (101), manager (606), sales (404, crm.sell), catalog (707, stock.view)
+await block("role matrix", async () => {
+  await as(606); await go("STR002", { space: "S-A" });
+  ok("manager sees the Items list", await hasText("Green tea"));
+  await itemRow("Green tea").getByRole("button", { name: "Archive", exact: true }).click();
+  await itemRow("Green tea").getByRole("button", { name: "Confirm archive" }).click(); await wait(500);
+  await as(101); ok("manager (stock.manage) can archive on the server", (await itemStatus("TEA9")) === "archived");
+  await as(606); await go("CRM010", { space: "S-A" });
+  await page.locator(".zk-row").filter({ hasText: "Q1" }).getByRole("button", { name: "View" }).click(); await wait(400);
+  ok("manager (crm.view) can view any quotation's lines", await hasText("WIDGET (WIDGET) × 2"));
+  await go("CRM016", { space: "S-A" });
+  ok("manager (crm.view, crm.manage) sees the period report", (await hasText("Period report")) && (await hasText("All time")));
+  await as(101); const q2 = await raw("POST", "/api/v8/org/crm/quotes", "S-A", { number: "L1", lines: [{ sku: "BOLT", qty: 3 }] });
+  ok("setup: owner drafts a quotation on lead L1 (assigned to owner_a)", q2.status === 201);
+  await as(404); await go("CRM010", { space: "S-A" });
+  ok("sales role: the list does not include a quotation on someone else's lead", (await page.locator(".zk-row").filter({ hasText: q2.body.item.code }).count()) === 0 && (await hasText("Q1")));
+  ok("sales role: a direct request for that quotation gets the server's not-found (404)", (await raw("GET", `/api/v8/org/crm/quote?code=${q2.body.item.code}`, "S-A", null)).status === 404);
+  await as(707); await go("CRM016", { space: "S-A" });
+  ok("catalog role (no crm.*): the sales report is refused in words", await hasText("Your role here doesn't include the sales report."));
 });
 
 await block("mobile width", async () => {

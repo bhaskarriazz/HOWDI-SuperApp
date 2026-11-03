@@ -12,14 +12,20 @@ import { WORK } from "../../../src/v8/zen/home/extra/orgWork.jsx";
 import { claimAccountCaches, releaseAccountCaches } from "../../../src/howdiAccountCache.js";
 import { useGet } from "../../../src/v8/zen/home/extra/org.jsx";
 
-const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "structure.manage"], manager: ["structure.view"], catalog: [], seller: ["crm.sell", "stock.view", "pos.sell"] };
+// Role grants as the migrations seed them (0003, 0007, 0008, 0009, 0010 at backend 136167f): there is no "seller" role; the sales role
+// holds crm.sell only; only owner and manager hold any pos.* capability; catalog and packing hold stock.view only.
+const CAPS = {
+  owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "structure.manage", "members.view", "members.manage"],
+  manager: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "members.view"],
+  sales: ["crm.sell"], catalog: ["stock.view"], packing: ["stock.view"],
+};
 const ACCOUNTS = {
   101: { spaces: { "S-A": { role: "owner", handle: "owner_a" } } },
-  404: { spaces: { "S-A": { role: "seller", handle: "seller_a" } } },
+  404: { spaces: { "S-A": { role: "sales", handle: "seller_a" } } }, // the sales role (crm.sell only)
   202: { spaces: { "S-B": { role: "owner", handle: "owner_b" } } },
   303: { spaces: { "S-C": { role: "owner", handle: "owner_c" } } },
   505: { spaces: { "S-A": { role: "owner", handle: "owner_x" }, "S-B": { role: "owner", handle: "owner_x" } } },
-  // Branch capability fixtures (0007 grants): manager has structure.view only; catalog has neither.
+  // 606 manager (all CRM, POS and stock capabilities, structure.view, no structure.manage); 707 catalog (stock.view only).
   606: { spaces: { "S-A": { role: "manager", handle: "manager_a" } } },
   707: { spaces: { "S-A": { role: "catalog", handle: "catalog_a" } } },
 };

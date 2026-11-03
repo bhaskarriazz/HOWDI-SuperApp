@@ -1,5 +1,5 @@
 // Q-012A Store mutations: STR005 stock transfer and STR006 adjustment, contract double (org-store.cjs rules), through the real UI and zenApi.
-// Owner (101) records; cashier-role seller (404, stock.view only) is refused. Test-only; no backend, no storage writes.
+// Owner (101) records; catalog role (707, stock.view only) is refused. Test-only; no backend, no storage writes.
 //   PLAYWRIGHT=/opt/node-tools/node_modules/playwright/index.mjs node apps/customer/tests/browser/business-os-q012a/run-store-mutations.mjs
 import { build } from "vite";
 import react from "@vitejs/plugin-react";
@@ -61,13 +61,13 @@ ok("the refused reduction changed no stock (MAIN still 12)", (await onHand("MAIN
 await go("STR010");
 ok("STR010 ledger shows the transfer and the adjustment with the server's movement kinds", await hasText("Transfer out · Soap bar") && await hasText("Adjustment · Soap bar"));
 
-// ---- cashier-role seller (404): stock.view only
-await page.evaluate(() => window.__setUser(404)); await page.waitForTimeout(150);
+// ---- catalog role (707): stock.view only
+await page.evaluate(() => window.__setUser(707)); await page.waitForTimeout(150);
 await go("STR005");
 await page.getByLabel("Item SKU").fill("SOAP1"); await page.getByLabel("From branch").fill("MAIN"); await page.getByLabel("To branch").fill("BACK"); await page.getByLabel("Quantity").fill("1");
 await page.getByRole("button", { name: "Save" }).click();
-ok("seller cannot transfer stock: server 403 NOT_ALLOWED shown in words", await hasText("Your role cannot do this."));
-ok("the seller's refused transfer changed no stock (MAIN still 12)", (await onHand("MAIN")) === 12);
+ok("catalog role cannot transfer stock: server 403 NOT_ALLOWED shown in words", await hasText("Your role cannot do this."));
+ok("the catalog role's refused transfer changed no stock (MAIN still 12)", (await onHand("MAIN")) === 12);
 
 // ---- offline: nothing is sent
 await page.evaluate(() => window.__setUser(101)); await page.waitForTimeout(150);

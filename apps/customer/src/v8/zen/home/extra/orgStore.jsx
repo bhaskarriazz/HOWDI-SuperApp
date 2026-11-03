@@ -136,7 +136,11 @@ function Sale({ space, ctx, go }) {
       {bill.lines.length > 0 && <button type="button" className="zk-link" onClick={() => call("/bill/line/remove", { number: bill.number, position: bill.lines.length })}>Remove last line</button>}</ZCard>}
     {bill.status === "draft" && bill.lines.length > 0 && <>
       <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/discount", { number: bill.number, discount_paise: toPaise(disc), reason: why.trim() }); }}>
-        <ZField label="Discount in ₹ (needs approval)"><ZInput value={disc} maxLength={10} onChange={(e) => setDisc(e.target.value)} /></ZField><ZField label="Reason"><ZInput value={why} maxLength={120} onChange={(e) => setWhy(e.target.value)} /></ZField><ZBtn type="submit" disabled={!disc || !why.trim()}>Ask for approval</ZBtn></form></ZCard>
+        <ZField label="Discount in ₹ (needs approval)"><ZInput value={disc} maxLength={10} onChange={(e) => setDisc(e.target.value)} /></ZField><ZField label="Reason (3 to 120 characters)"><ZInput value={why} maxLength={120} onChange={(e) => setWhy(e.target.value)} /></ZField>
+        {toPaise(disc) > bill.lines.reduce((a, l) => a + l.line_paise, 0) && <ZNote kind="err" icon={ZI.alert}><span>A discount cannot exceed the bill subtotal.</span></ZNote>}
+        <ZBtn type="submit" disabled={!(toPaise(disc) > 0) || why.trim().length < 3 || toPaise(disc) > bill.lines.reduce((a, l) => a + l.line_paise, 0)}>Ask for approval</ZBtn></form>
+        {/* org-pos.cjs requestDiscount: an amount of 0 clears the discount; it needs no reason and no approval. */}
+        {bill.discount_paise > 0 && <button type="button" className="zk-link" onClick={() => call("/bill/discount", { number: bill.number, discount_paise: 0 }).then((b) => { if (b && alive.current) { setDisc(""); setWhy(""); } })}>Remove discount</button>}</ZCard>
       <ZBtn onClick={() => go("POS007", { space: space.code })}>Go to payment method</ZBtn><button type="button" className="zk-link" onClick={async () => { if (await call("/bill/hold", { number: bill.number })) setBill(null); }}>Hold this bill</button></>}
     {bill.status === "draft" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={cancelBill}>
       <ZField label="Why cancel this bill?"><ZInput value={drop} maxLength={200} onChange={(e) => setDrop(e.target.value)} /></ZField>

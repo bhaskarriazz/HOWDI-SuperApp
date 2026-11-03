@@ -1,5 +1,5 @@
 // Q-012A POS bill-state verification (contract double, org-pos.cjs rules). Screens POS004–POS011 driven through the real UI and the
-// real zenApi transport. Cashier = seller (404, pos.sell). Approver = owner (101, pos.approve). Test-only; no backend, no storage.
+// real zenApi transport. Cashier = manager (606, pos.sell). Approver = owner (101, pos.approve). Roles as the migrations seed them. Test-only; no backend, no storage.
 //   PLAYWRIGHT=/opt/node-tools/node_modules/playwright/index.mjs node apps/customer/tests/browser/business-os-q012a/run-pos-bills.mjs
 import { build } from "vite";
 import react from "@vitejs/plugin-react";
@@ -30,8 +30,8 @@ const latestBill = (uid) => page.evaluate(async (u) => { window.__user = u; cons
 const billState = (n) => page.evaluate(async (num) => (await window.__raw("GET", `/api/v8/org/pos/bill?number=${num}`, "S-A", null)).body.bill, n);
 const stock = (sku) => page.evaluate(async (s) => (await window.__raw("GET", "/api/v8/org/store/stock", "S-A", null)).body.stock.find((x) => x.sku === s)?.on_hand, sku);
 
-// ---- Cashier (404): counter shift, then a bill with lines, batch choice and a discount request
-await as(404);
+// ---- Cashier (606, manager): counter shift, then a bill with lines, batch choice and a discount request
+await as(606);
 await go("POS003");
 await page.getByLabel("Counter code").fill("C1"); await page.getByLabel("Cash in the drawer, ₹").fill("100");
 await page.getByRole("button", { name: "Save" }).click(); await page.getByText("Shift open on C1").waitFor({ timeout: 5000 });
@@ -40,7 +40,7 @@ ok("cashier opens a shift at counter C1 (POS003)", await hasText("Shift open on 
 await go("POS004");
 await page.getByRole("button", { name: "New bill" }).click();
 await page.waitForTimeout(300);
-const b1 = await latestBill(404);
+const b1 = await latestBill(606);
 ok("POS004 starts a draft bill on the server (POST bill/new)", /^B\d+$/.test(b1 || "") && (await txt()).includes("Draft"), `bill=${b1}`);
 
 await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("2");
@@ -80,7 +80,7 @@ await page.waitForTimeout(300);
 ok("POS006 approval is recorded on the server", (await billState(b1)).discount_status === "approved");
 
 // ---- Cashier again: payment with the approved discount (total 5000 − 1000 = 4000)
-await as(404);
+await as(606);
 await go("POS004");
 await page.locator(".zk-row").filter({ hasText: b1 }).getByRole("button", { name: "Continue" }).click();
 await page.waitForTimeout(300);
@@ -106,7 +106,7 @@ ok("POS008 shows the receipt's lines when viewed", (await txt()).includes("Soap 
 // ---- POS011 held bills: hold a new draft, see it held, resume it
 await go("POS004");
 await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
-const b2 = await latestBill(404);
+const b2 = await latestBill(606);
 await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("1");
 await page.getByRole("button", { name: "Add", exact: true }).click(); await page.waitForTimeout(250);
 await page.getByRole("button", { name: "Hold this bill" }).click(); await page.waitForTimeout(300);
@@ -117,15 +117,16 @@ await page.locator(".zk-row").filter({ hasText: b2 }).getByRole("button", { name
 await page.waitForTimeout(300);
 ok("POS011 resumes the held bill back to draft on the server", (await billState(b2)).status === "draft");
 
-// ---- Cashier role limits: no void, no return, no approval
+// ---- Cashier limits with the seeded roles: only owner and manager can sell, and both hold pos.approve, so what stops a cashier
+// voiding or returning on their own bill is the backend's own-bill rule (403 SELF_APPROVAL), not a missing capability.
 await go("POS010");
-await page.getByLabel("Bill number").fill(b2); await page.getByLabel("Reason").fill("Mistake on the bill");
+await page.getByLabel("Bill number").fill(fin.number); await page.getByLabel("Reason").fill("Mistake on the bill");
 await page.getByRole("button", { name: "Save" }).click();
-ok("cashier cannot void a bill (server 403 NOT_ALLOWED shown in words)", await hasText("Your role cannot do this."));
+ok("cashier cannot void their own bill (server 403 SELF_APPROVAL shown in words)", (await hasText("Someone else must approve a void on your own bill.")) && (await billState(fin.number)).status === "finalised");
 await go("POS009");
 await page.getByLabel("Bill number").fill(fin.number); await page.getByLabel("Item SKU").fill("SOAP1"); await page.getByLabel("Quantity").fill("1"); await page.getByLabel("Reason").fill("Damaged");
 await page.getByRole("button", { name: "Save" }).click();
-ok("cashier cannot record a return (server 403 NOT_ALLOWED shown in words)", await hasText("Your role cannot do this."));
+ok("cashier cannot record a return on their own bill (server 403 SELF_APPROVAL shown in words)", await hasText("Someone else must approve a return on your own bill."));
 
 // ---- Approver (101): return and void on the finalised bill
 await as(101);
@@ -147,10 +148,10 @@ await go("POS014");
 ok("POS014 counts the finalised bill and the returned unit", await hasText("1 bill · ₹40") && (await txt()).includes("1 unit(s) returned"));
 
 // ---- Cross-account: a cashier's open bill is never used by another account
-await as(404);
+await as(606);
 await go("POS004");
 await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
-const b3 = await latestBill(404);
+const b3 = await latestBill(606);
 await go("POS004");
 await as(101);
 await go("POS004");
@@ -159,10 +160,10 @@ const leaked = await page.evaluate((n) => window.__calls.filter((c) => !c.test &
 ok("account switch: no request by the other account names the cashier's bill", leaked === 0, `requests=${leaked}`);
 
 // ---- Held bill cancelled from POS011 (backend abandon: held -> voided)
-await as(404);
+await as(606);
 await go("POS004");
 await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
-const bh = await latestBill(404);
+const bh = await latestBill(606);
 await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("1");
 await page.getByRole("button", { name: "Add", exact: true }).click(); await page.waitForTimeout(250);
 await page.getByRole("button", { name: "Hold this bill" }).click(); await page.waitForTimeout(300);
@@ -172,10 +173,10 @@ await page.getByText("Bill cancelled.").waitFor({ timeout: 5000 });
 ok("POS011 cancels a held bill (server status voided)", (await billState(bh)).status === "voided");
 
 // ---- Discount rejected by the approver: payment stays refused
-await as(404);
+await as(606);
 await go("POS004");
 await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
-const br = await latestBill(404);
+const br = await latestBill(606);
 await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("1");
 await page.getByRole("button", { name: "Add", exact: true }).click(); await page.waitForTimeout(250);
 await page.getByLabel("Discount in ₹ (needs approval)").fill("5"); await page.getByLabel("Reason").fill("Reject this");
@@ -184,7 +185,7 @@ await as(101);
 await go("POS006");
 await page.locator(".zk-row").filter({ hasText: br }).getByRole("button", { name: "Reject" }).click(); await page.waitForTimeout(300);
 ok("POS006 rejects a discount on the server (discount_status rejected)", (await billState(br)).discount_status === "rejected");
-await as(404);
+await as(606);
 await go("POS004");
 await page.locator(".zk-row").filter({ hasText: br }).getByRole("button", { name: "Continue" }).click(); await page.waitForTimeout(300);
 await go("POS007");
@@ -194,7 +195,7 @@ ok("a rejected discount still blocks payment (server 409 DISCOUNT_NOT_APPROVED)"
 // ---- Void with approval on a finalised bill with no returns (POS010 success path)
 await go("POS004");
 await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
-const bv = await latestBill(404);
+const bv = await latestBill(606);
 await page.getByLabel("Scan or type SKU / barcode").fill("SOAP1"); await page.getByLabel("Quantity").fill("3");
 await page.getByRole("button", { name: "Add", exact: true }).click(); await page.waitForTimeout(250);
 await go("POS007");
@@ -209,10 +210,10 @@ await page.getByText("Bill voided and stock restored.").waitFor({ timeout: 5000 
 ok("POS010 voids a finalised bill with approval and restores stock (+3)", (await billState(bv)).status === "voided" && (await stock("SOAP1")) === soapBeforeVoid + 3, `${soapBeforeVoid} -> ${await stock("SOAP1")}`);
 
 // ---- Batch-tracked return (POS009): needs the batch; the batch's stock goes back
-await as(404);
+await as(606);
 await go("POS004");
 await page.getByRole("button", { name: "New bill" }).click(); await page.waitForTimeout(300);
-const bb = await latestBill(404);
+const bb = await latestBill(606);
 await page.getByLabel("Scan or type SKU / barcode").fill("MILK1"); await page.getByLabel("Quantity").fill("2");
 await page.getByRole("button", { name: "Add", exact: true }).click();
 await page.locator(".zk-row").filter({ hasText: "Batch M1" }).getByRole("button", { name: "Sell from this batch" }).click(); await page.waitForTimeout(300);
@@ -232,7 +233,7 @@ const m1After = await page.evaluate(async () => (await window.__raw("GET", "/api
 ok("a batch return puts the unit back into batch M1 (+1), not another batch", m1After === m1Before + 1, `${m1Before} -> ${m1After}`);
 
 // ---- Lookup and empty states
-await as(404);
+await as(606);
 await go("POS005");
 await page.getByLabel("Name, SKU or barcode").fill("soap"); await page.getByRole("button", { name: "Search" }).click();
 ok("POS005 search by name lists the item with its stock on hand from the server", await hasText("Soap bar") && (await txt()).includes("19 in stock"));

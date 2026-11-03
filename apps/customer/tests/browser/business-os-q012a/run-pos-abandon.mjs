@@ -1,4 +1,4 @@
-// Q-012A POS004 cancel (abandon) a draft bill from New sale, against org-pos.cjs abandon: pos.sell, own draft or held bill,
+// Q-012A POS004 New sale workflows: cancel (abandon) a draft bill and the discount form rules, against org-pos.cjs abandon: pos.sell, own draft or held bill,
 // reason 3-200 characters, the bill becomes void, nothing is charged and no stock moves. Contract double through the real UI and zenApi.
 //   PLAYWRIGHT=/opt/node-tools/node_modules/playwright/index.mjs node apps/customer/tests/browser/business-os-q012a/run-pos-abandon.mjs
 // Mock-backed only. Not authenticated HTTP, PostgreSQL, RLS or financial acceptance.
@@ -80,6 +80,33 @@ await block("cancel response arrives after an organisation switch", async () => 
   const y = s.filter((x) => x.chips.includes("Organisation S-B"));
   ok("X->Y: organisation Y never shows X's cancellation notice or bill", y.length > 0 && y.every((x) => !x.text.includes("cancelled") && !bills(x.text).length), `frames=${y.length}`);
   ok("X->Y: the cancellation still happened in organisation X on the server", (await raw("GET", `/api/v8/org/pos/bill?number=${n}`, "S-A", null)).body.bill.status === "voided");
+});
+
+// POS004 discount form against org-pos.cjs requestDiscount: amount > 0 needs a 3-120 character reason and cannot exceed the subtotal;
+// an amount of 0 clears the discount without a reason or approval.
+await block("discount form rules", async () => {
+  await as(101); await go("POS004", { space: "S-A" });
+  await page.getByRole("button", { name: "New bill" }).click(); await wait(400);
+  const n = bills(await screen())[0];
+  await page.getByLabel("Scan or type SKU / barcode").fill("RICE1"); await page.getByLabel("Quantity").fill("1");
+  await page.getByRole("button", { name: "Add" }).click(); await wait(400);
+  const ask = () => page.getByRole("button", { name: "Ask for approval" });
+  await page.getByLabel("Discount in ₹ (needs approval)").fill("10"); await page.getByLabel("Reason (3 to 120 characters)").fill("ok");
+  ok("discount: a reason under 3 characters keeps Ask for approval disabled", await ask().isDisabled());
+  await page.getByLabel("Reason (3 to 120 characters)").fill("Regular customer");
+  ok("discount: a valid amount and reason enable Ask for approval", await ask().isEnabled());
+  await page.getByLabel("Discount in ₹ (needs approval)").fill("50");
+  ok("discount: more than the subtotal (Rs 45) is flagged and cannot be sent", (await hasText("A discount cannot exceed the bill subtotal.")) && (await ask().isDisabled()));
+  await page.getByLabel("Discount in ₹ (needs approval)").fill("0");
+  ok("discount: an amount of 0 never asks for approval", await ask().isDisabled());
+  await page.getByLabel("Discount in ₹ (needs approval)").fill("10"); await ask().click(); await wait(400);
+  const pend = (await raw("GET", `/api/v8/org/pos/bill?number=${n}`, "S-A", null)).body.bill;
+  ok("discount: the request is stored as pending on the server", pend.discount_paise === 1000 && pend.discount_status === "pending");
+  ok("discount: Remove discount is offered while a discount is on the bill", (await page.getByRole("button", { name: "Remove discount" }).count()) === 1);
+  await page.getByRole("button", { name: "Remove discount" }).click(); await wait(400);
+  const cleared = (await raw("GET", `/api/v8/org/pos/bill?number=${n}`, "S-A", null)).body.bill;
+  ok("discount: Remove discount clears it on the server (amount 0, status none, no reason kept)", cleared.discount_paise === 0 && cleared.discount_status === "none" && Object.hasOwn(cleared, "discount_reason") && cleared.discount_reason === null);
+  ok("discount: the bill no longer shows a discount or the remove action", !(await screen()).includes("Discount ₹") && (await page.getByRole("button", { name: "Remove discount" }).count()) === 0);
 });
 
 await block("mobile width", async () => {

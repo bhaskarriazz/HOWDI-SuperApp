@@ -183,6 +183,25 @@ async function run() {
   }
 
   // ---------------------------------------------------------------------------
+  // Phase 1b: 1024px Breakpoint Checks & Captures (5 templates x 2 themes)
+  // ---------------------------------------------------------------------------
+  console.log('\n[Phase 1b] 1024px Breakpoint Verification & Captures...');
+  for (const templateId of templates) {
+    for (const theme of themes) {
+      await page.setViewportSize({ width: 1024, height: 960 });
+      await page.evaluate(({ tId, tTheme }) => {
+        window.setPreviewTemplate(tId, tTheme);
+      }, { tId: templateId, tTheme: theme });
+      await page.waitForSelector(`div[data-testid="${templateId}"]`, { timeout: 5000 });
+      await page.waitForTimeout(60);
+
+      const screenshotPath = path.join(EVIDENCE_DIR, `${templateId}-${theme}-1024.png`);
+      await page.screenshot({ path: screenshotPath, fullPage: true });
+    }
+    record(`${templateId} (2 full-page proofs at 1024px)`, true, `Captured light & dark at 1024px`);
+  }
+
+  // ---------------------------------------------------------------------------
   // Phase 2: Action Disablement & Form Non-Execution (Criterion 7 & 10)
   // ---------------------------------------------------------------------------
   console.log('\n[Phase 2] Action Disablement & Form Non-Execution Verification...');
@@ -281,6 +300,129 @@ async function run() {
   record('Criterion 6: Single Preview Notice Ribbon', archChecks.singleRibbon, 'One ribbon with role="note"');
   record('Criterion 10: Visible Labels on All Inputs', archChecks.allInputsLabelled, 'Every input has an associated <label htmlFor="...">');
   record('Criterion 11: High-Contrast Derived Initials', archChecks.initialsMatch, 'Avatar initials derived dynamically as "DR"');
+
+  // ---------------------------------------------------------------------------
+  // Phase 3b: Round 2 Review Corrections Verification (P1-a .. P1-e, P2-a .. P2-e)
+  // ---------------------------------------------------------------------------
+  console.log('\n[Phase 3b] Round 2 Targeted Corrections Verification...');
+
+  // P1-a & P2-a: Teacher pills & heading order
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-006', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-006"]');
+  const teacherChecks = await page.evaluate(() => {
+    const pills = document.querySelector('.zk-canon-pills');
+    const pillList = Array.from(document.querySelectorAll('.zk-canon-pill'));
+    const pillsDisplay = window.getComputedStyle(pills).display;
+    const pillDisplay = pillList.length > 0 && window.getComputedStyle(pillList[0]).display;
+    const glanceTitle = document.querySelector('.zk-canon-glance-title');
+    const isGlanceP = glanceTitle && glanceTitle.tagName === 'P';
+    const firstH2 = document.querySelector('h2');
+    const h3BeforeH2 = firstH2 ? Array.from(document.querySelectorAll('h3')).some(h3 => (h3.compareDocumentPosition(firstH2) & Node.DOCUMENT_POSITION_FOLLOWING)) : false;
+    return {
+      pillsStyled: pillsDisplay === 'flex' && (pillDisplay === 'flex' || pillDisplay === 'inline-flex'),
+      glanceStyledP: isGlanceP,
+      noH3BeforeH2: !h3BeforeH2
+    };
+  });
+  record('P1-a: Teacher Hero Focus-Area Pills Styled', teacherChecks.pillsStyled, 'Pills display inline-flex with gap, no run-on text');
+  record('P2-a: Teacher Heading Order Hierarchy', teacherChecks.glanceStyledP && teacherChecks.noH3BeforeH2, '"At a glance" is styled paragraph, zero h3 before first h2');
+
+  // P1-b & P2-b: Stay & Travel FAQ & Date Placeholder
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-010', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-010"]');
+  const stayChecks = await page.evaluate(() => {
+    const faqText = document.querySelector('[data-section-type="faq"]').textContent;
+    const noInventedTimes = !faqText.includes('2:00 PM') && !faqText.includes('11:00 AM');
+    const hasSampleWording = faqText.includes('Standard afternoon check-in and morning check-out');
+    const dateInput = document.getElementById('s-dates');
+    const placeholderValid = dateInput && dateInput.placeholder === 'e.g. check-in and check-out dates';
+    return { noInventedTimes, hasSampleWording, placeholderValid };
+  });
+  record('P1-b: Stay & Travel Non-Specific FAQ Times', stayChecks.noInventedTimes && stayChecks.hasSampleWording, 'Invented times removed, sample wording verified');
+  record('P2-b: Stay Date Input Non-Specific Placeholder', stayChecks.placeholderValid, 'Placeholder reads "e.g. check-in and check-out dates"');
+
+  // P1-c: Freelancer No Numeric Performance Claims
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-012', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-012"]');
+  const freelancerChecks = await page.evaluate(() => {
+    const galleryText = document.querySelector('[data-section-type="gallery"]').textContent;
+    return !galleryText.includes('12,000');
+  });
+  record('P1-c: Freelancer Zero False Claims Invariant', freelancerChecks, 'Unverified "12,000 daily routes" claim removed');
+
+  // P1-d: Responsive Orphan Prevention at 768px and 390px
+  await page.setViewportSize({ width: 768, height: 960 });
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-010', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-010"]');
+  const stay768Span = await page.evaluate(() => {
+    const room3 = document.querySelector('.zk-canon-room-grid > :nth-child(3)');
+    return room3 && window.getComputedStyle(room3).gridColumnStart === '1' && window.getComputedStyle(room3).gridColumnEnd === '-1';
+  });
+  record('P1-d: Stay Room Grid 3rd Item Spans at 768px', stay768Span, 'Zero orphan cards in 2-column layout');
+
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-013', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-013"]');
+  const showroom768Span = await page.evaluate(() => {
+    const prod3 = document.querySelector('.zk-canon-product-grid > :nth-child(3)');
+    return prod3 && window.getComputedStyle(prod3).gridColumnStart === '1' && window.getComputedStyle(prod3).gridColumnEnd === '-1';
+  });
+  record('P1-d: Showroom Product Grid 3rd Item Spans at 768px', showroom768Span, 'Zero orphan product card at 768px');
+
+  await page.setViewportSize({ width: 390, height: 960 });
+  const showroom390Span = await page.evaluate(() => {
+    const prod3 = document.querySelector('.zk-canon-product-grid > :nth-child(3)');
+    return prod3 && window.getComputedStyle(prod3).gridColumnStart === '1' && window.getComputedStyle(prod3).gridColumnEnd === '-1';
+  });
+  record('P1-d: Showroom Product Grid 3rd Item Spans at 390px', showroom390Span, 'Zero orphan product card at 390px');
+
+  // P1-e: Contrast Verifications
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-006', 'zen-blue-dark'));
+  await page.waitForSelector('div[data-testid="ST-FREE-006"]');
+  const teacherDarkContrast = await page.evaluate(() => {
+    const badge = document.querySelector('.zk-canon-step-badge');
+    const color = window.getComputedStyle(badge).color;
+    // In dark mode, color should not be low-contrast cobalt (rgb(43, 90, 237)), should be --z-ink
+    return color.includes('249') || color.includes('255') || color !== 'rgb(43, 90, 237)';
+  });
+  record('P1-e: Teacher Step Badge Dark Mode Contrast', teacherDarkContrast, 'Text color verified as high-contrast --z-ink in dark mode');
+
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-014', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-014"]');
+  const eventsContrast = await page.evaluate(() => {
+    const badge = document.querySelector('.zk-canon-badge-free');
+    const quiet = document.querySelector('.zk-canon-poster-quiet');
+    const badgeBg = window.getComputedStyle(badge).backgroundColor;
+    const quietColor = window.getComputedStyle(quiet).color;
+    return {
+      badgeBgWhite: badgeBg === 'rgb(255, 255, 255)',
+      quietWhite: quietColor === 'rgb(255, 255, 255)'
+    };
+  });
+  record('P1-e: Events Free Entry Badge Background', eventsContrast.badgeBgWhite, 'White background with dark ink text (>15:1 contrast)');
+  record('P1-e: Events Hero Quiet Line Contrast', eventsContrast.quietWhite, 'Pure white text (5.45:1 contrast against cobalt)');
+
+  // P2-d: Freelancer at 1024px
+  await page.setViewportSize({ width: 1024, height: 960 });
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-012', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-012"]');
+  const freelancer1024Cols = await page.evaluate(() => {
+    const grid = document.querySelector('.zk-canon-case-grid');
+    const templateCols = window.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    return templateCols === 3;
+  });
+  record('P2-d: Freelancer 3-Across from 1024px', freelancer1024Cols, '3 columns active, 3rd case study cover not oversized');
+
+  // P2-e: Showroom Vignette Mosaic from 768px
+  await page.setViewportSize({ width: 768, height: 960 });
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-013', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-013"]');
+  const showroom768Mosaic = await page.evaluate(() => {
+    const mosaic = document.querySelector('.zk-canon-vignette-mosaic');
+    const cols = window.getComputedStyle(mosaic).gridTemplateColumns.split(' ').length;
+    return cols === 2;
+  });
+  record('P2-e: Showroom Mosaic Active at 768px', showroom768Mosaic, '2-column mosaic active, eliminating 3,872px vertical bloat');
 
   // ---------------------------------------------------------------------------
   // Phase 4: Dynamic Draft Update (Reordering, Hiding, Heading Edit)

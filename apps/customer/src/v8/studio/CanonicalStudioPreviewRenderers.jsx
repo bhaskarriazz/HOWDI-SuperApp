@@ -200,7 +200,7 @@ export function CanonicalTeacherRenderer({ draft }) {
                         <p className="zk-canon-subtitle">{heading}</p>
                       </div>
                     </div>
-                    <div className="zk-canon-pills" style={{ marginTop: '16px' }}>
+                    <div className="zk-canon-pills">
                       <span className="zk-canon-pill">Concept Focus</span>
                       <span className="zk-canon-pill">1-on-1 Sessions</span>
                       <span className="zk-canon-pill">Modular Curriculum</span>
@@ -208,7 +208,7 @@ export function CanonicalTeacherRenderer({ draft }) {
                   </div>
 
                   <div className="zk-canon-glance-card">
-                    <h3 style={{ margin: 0, fontSize: '15px' }}>At a glance</h3>
+                    <p className="zk-canon-glance-title">At a glance</p>
                     <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--z-muted)' }}>
                       Personalized syllabus modules, structured diagnostic evaluations, and weekly mentorship sprints.
                     </p>
@@ -233,17 +233,17 @@ export function CanonicalTeacherRenderer({ draft }) {
                   <div className="zk-canon-step-card">
                     <span className="zk-canon-step-badge">01</span>
                     <h3>Foundational Module</h3>
-                    <p>Core conceptual problem-solving, rigorous mathematical principles, and analytical proofs.</p>
+                    <p>Core conceptual problem-solving and structured methodology.</p>
                   </div>
                   <div className="zk-canon-step-card">
                     <span className="zk-canon-step-badge">02</span>
-                    <h3>Advanced Mentorship</h3>
-                    <p>Olympiad-level competition strategies, complex proofs, and applied abstract thinking.</p>
+                    <h3>Advanced Analysis</h3>
+                    <p>Rigorous multi-step problem sets and strategic review.</p>
                   </div>
                   <div className="zk-canon-step-card">
                     <span className="zk-canon-step-badge">03</span>
-                    <h3>Targeted Problem Solving</h3>
-                    <p>Individualized weekly diagnostic labs addressing specific student growth vectors.</p>
+                    <h3>Targeted Strategy</h3>
+                    <p>Time management, revision roadmaps, and doubt-clearing sessions.</p>
                   </div>
                 </div>
               </section>
@@ -258,7 +258,7 @@ export function CanonicalTeacherRenderer({ draft }) {
                 <div className="zk-canon-quote-block">
                   <div className="zk-canon-quote-label">Teaching Philosophy</div>
                   <p className="zk-canon-quote-text">
-                    "We prioritize deep mathematical intuition over rote pattern memorization. Every student develops structured analytical confidence through guided dialectic inquiry."
+                    "Mathematics is taught as a discipline of structured inquiry. Every proof begins with clear premises, transparent reasoning, and verifiable conclusions."
                   </p>
                 </div>
               </section>
@@ -371,7 +371,7 @@ export function CanonicalStayRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Photo placeholder</span>
                     </div>
                     <h3>Cottage Suite</h3>
-                    <p>Timber-framed sanctuary surrounded by native canopy with private terrace deck.</p>
+                    <p>Private balcony overlooking garden paths.</p>
                   </div>
 
                   <div className="zk-canon-card">
@@ -382,7 +382,7 @@ export function CanonicalStayRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Photo placeholder</span>
                     </div>
                     <h3>Terrace Room</h3>
-                    <p>Spacious mountain-facing veranda overlooking eastern ridge valleys and orchards.</p>
+                    <p>Elevated outlook with generous natural light.</p>
                   </div>
 
                   <div className="zk-canon-card">
@@ -393,7 +393,7 @@ export function CanonicalStayRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Photo placeholder</span>
                     </div>
                     <h3>Garden Cabin</h3>
-                    <p>Secluded stone chalet adjacent to the private estate stream and tea garden.</p>
+                    <p>Secluded wooden cabin surrounded by greenery.</p>
                   </div>
                 </div>
               </section>
@@ -414,7 +414,7 @@ export function CanonicalStayRenderer({ draft }) {
                       </svg>
                     </summary>
                     <div className="zk-canon-details-content">
-                      Check-in starts at 2:00 PM; check-out is at 11:00 AM. Early arrivals can be requested in advance.
+                      Standard afternoon check-in and morning check-out (sample answer). Early arrivals can be requested in advance.
                     </div>
                   </details>
 
@@ -426,7 +426,7 @@ export function CanonicalStayRenderer({ draft }) {
                       </svg>
                     </summary>
                     <div className="zk-canon-details-content">
-                      All-weather paved roads connect the valley directly to our gate, with guest parking on-site.
+                      Accessible by all standard private vehicles. Parking is provided on premises.
                     </div>
                   </details>
                 </div>
@@ -444,7 +444,7 @@ export function CanonicalStayRenderer({ draft }) {
                   <div className="zk-canon-form-grid-2">
                     <div className="zk-canon-form-row">
                       <label htmlFor="s-dates" className="zk-canon-label">Preferred dates</label>
-                      <input id="s-dates" type="text" disabled placeholder="e.g. 14 Nov – 18 Nov" className="zk-canon-input-disabled" />
+                      <input id="s-dates" type="text" disabled placeholder="e.g. check-in and check-out dates" className="zk-canon-input-disabled" />
                     </div>
                     <div className="zk-canon-form-row">
                       <label htmlFor="s-party" className="zk-canon-label">Party size</label>
@@ -523,8 +523,8 @@ export function CanonicalFreelancerRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Cover placeholder</span>
                     </div>
                     <span className="zk-canon-index-num">01</span>
-                    <h3>Design Token System</h3>
-                    <p>Enterprise component tokens unifying mobile, web, and internal design tools.</p>
+                    <h3>Design System Architecture</h3>
+                    <p>Modular tokens and cross-platform UI components.</p>
                   </div>
 
                   <div className="zk-canon-card">
@@ -536,7 +536,7 @@ export function CanonicalFreelancerRenderer({ draft }) {
                     </div>
                     <span className="zk-canon-index-num">02</span>
                     <h3>Workflow Redesign</h3>
-                    <p>Logistics dispatch interface reducing operational latency across 12,000 daily routes.</p>
+                    <p>Simplifying complex multi-step data entry journeys.</p>
                   </div>
 
                   <div className="zk-canon-card">
@@ -547,8 +547,8 @@ export function CanonicalFreelancerRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Cover placeholder</span>
                     </div>
                     <span className="zk-canon-index-num">03</span>
-                    <h3>Usability Audit</h3>
-                    <p>Telemetry observability dashboard redesign streamlining alert triage for engineering squads.</p>
+                    <h3>Cross-Platform Mobile Suite</h3>
+                    <p>Responsive interaction patterns for high-frequency workflows.</p>
                   </div>
                 </div>
               </section>
@@ -564,13 +564,13 @@ export function CanonicalFreelancerRenderer({ draft }) {
                   <div className="zk-canon-def-row">
                     <span className="zk-canon-def-dt">Engagement models</span>
                     <p className="zk-canon-def-dd">
-                      Structured monthly advisory retainers or dedicated sprint contracts focused on clear milestones.
+                      Advisory retainers, architecture sprints, and dedicated embedded systems design.
                     </p>
                   </div>
                   <div className="zk-canon-def-row">
                     <span className="zk-canon-def-dt">IP transfer</span>
                     <p className="zk-canon-def-dd">
-                      Full commercial ownership and source Figma tokens transfer upon milestone completion.
+                      Complete transfer of design systems and component libraries upon milestone signoff.
                     </p>
                   </div>
                 </div>
@@ -674,7 +674,7 @@ export function CanonicalShowroomRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Vignette placeholder</span>
                     </div>
                     <h3>Living Vignette</h3>
-                    <p>Solid plantation teak lounge suite with hand-rubbed organic oil finishes.</p>
+                    <p>Curated seating arrangements in solid wood and wool.</p>
                   </div>
 
                   <div className="zk-canon-card">
@@ -685,7 +685,7 @@ export function CanonicalShowroomRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Photo placeholder</span>
                     </div>
                     <h3>Dining Salon</h3>
-                    <p>Eight-seater sculptural conference table carved from salvaged timber.</p>
+                    <p>Expansive handcrafted dining setups with brass accents.</p>
                   </div>
 
                   <div className="zk-canon-card">
@@ -696,7 +696,7 @@ export function CanonicalShowroomRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Photo placeholder</span>
                     </div>
                     <h3>Workspace Corner</h3>
-                    <p>Minimalist teak study credenza with concealed cable routing.</p>
+                    <p>Minimalist desks and functional storage cabinetry.</p>
                   </div>
                 </div>
               </section>
@@ -716,7 +716,7 @@ export function CanonicalShowroomRenderer({ draft }) {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                       </svg>
                     </div>
-                    <h3>Teak Dining Table</h3>
+                    <h3>Solid Teak Dining Table</h3>
                     <p>Hand-finished timber</p>
                     <span className="zk-canon-demo-chip">Demonstration Piece</span>
                   </div>
@@ -728,7 +728,7 @@ export function CanonicalShowroomRenderer({ draft }) {
                       </svg>
                     </div>
                     <h3>Lounge Armchair</h3>
-                    <p>Hand-finished timber</p>
+                    <p>Linen upholstery</p>
                     <span className="zk-canon-demo-chip">Demonstration Piece</span>
                   </div>
 
@@ -739,7 +739,7 @@ export function CanonicalShowroomRenderer({ draft }) {
                       </svg>
                     </div>
                     <h3>Console Sideboard</h3>
-                    <p>Hand-finished timber</p>
+                    <p>Brass hardware</p>
                     <span className="zk-canon-demo-chip">Demonstration Piece</span>
                   </div>
                 </div>
@@ -808,7 +808,7 @@ export function CanonicalEventsRenderer({ draft }) {
                   <div>
                     <h1 className="zk-canon-title">{title}</h1>
                     <p className="zk-canon-subtitle">{heading}</p>
-                    <p style={{ margin: '8px 0 0 0', fontSize: '14px', color: 'rgba(255,255,255,0.85)' }}>
+                    <p className="zk-canon-poster-quiet">
                       Community Gathering · Free Entry · Workshops & Talks
                     </p>
                   </div>
@@ -828,7 +828,7 @@ export function CanonicalEventsRenderer({ draft }) {
                   <h2 className="zk-canon-sec-heading">{heading}</h2>
                 </div>
                 <p className="zk-canon-lead-text">
-                  Bringing together local builders, craftspeople, and educators for three days of open exchanges, skill-sharing, and collaboration. (Sample illustrative description).
+                  Bringing together local builders, craftspeople, and educators for three days of practical exchange, open studio sessions, and community dialogue.
                 </p>
               </section>
             );

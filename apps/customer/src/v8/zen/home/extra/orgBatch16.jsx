@@ -5,8 +5,11 @@ import { useEffect, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, signedIn } from "../homeShared.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
-import { Make, useDo, frame } from "./orgWork.jsx";
+import { Make, useDo, frame as rawFrame } from "./orgWork.jsx";
+import { scoped, accountKey } from "./orgScope.jsx";
 import { RegisterOrganisation } from "./orgRegister.jsx";
+// Every screen here is remounted when the account or organisation changes (orgScope.jsx).
+const frame = (id, title, Body) => rawFrame(id, title, scoped(Body));
 
 export const LIVE = new Set(["ORG001", "ORG009", "ORG010", "CRM013", "CRM014"]);
 const O = "/api/v8/org", X = O + "/crm2";
@@ -39,7 +42,8 @@ function Discovery({ id, title, back, go, ctx }) {
       <RegisterOrganisation ctx={ctx} onChanged={() => setTick((n) => n + 1)} /></>}
     <p className="zv-foot" style={{ textAlign: "center", fontSize: 12, opacity: 0.7 }}>New Zen V2 proposal — awaiting final visual acceptance.</p></Page>;
 }
-const ORG001 = (p) => <Discovery id="ORG001" title="Organization discovery" {...p} />;
+// Account-level: remounted when the account changes, so another account's list, message or typed code never shows.
+const ORG001 = (p) => <Discovery id="ORG001" title="Organization discovery" key={accountKey(p.ctx)} {...p} />;
 
 // ------------------------------------------------------------ ORG009: requests to decide
 function Requests({ space, ctx }) {

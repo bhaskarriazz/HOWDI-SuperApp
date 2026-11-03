@@ -8,7 +8,10 @@
 import { useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
-import { Make, useDo, frame } from "./orgWork.jsx";
+import { Make, useDo, frame as rawFrame } from "./orgWork.jsx";
+import { scoped } from "./orgScope.jsx";
+// Every screen here is remounted when the account or organisation changes (orgScope.jsx).
+const frame = (id, title, Body) => rawFrame(id, title, scoped(Body));
 
 export const LIVE = new Set(["CRM001", "CRM002", "CRM003", "CRM004", "CRM005", "CRM006", "CRM007", "CRM008", "CRM009", "CRM010", "CRM011", "CRM012", "CRM016", "GRO002", "GRO003", "GRO004", "GRO005", "GRO006", "GRO007", "GRO008", "GRO009", "GRO010"]);
 const C = "/api/v8/org/crm", G = "/api/v8/org/grocery";

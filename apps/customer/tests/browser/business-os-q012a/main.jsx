@@ -12,13 +12,16 @@ import { WORK } from "../../../src/v8/zen/home/extra/orgWork.jsx";
 import { claimAccountCaches, releaseAccountCaches } from "../../../src/howdiAccountCache.js";
 import { useGet } from "../../../src/v8/zen/home/extra/org.jsx";
 
-const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.manage"], seller: ["crm.sell", "stock.view", "pos.sell"] };
+const CAPS = { owner: ["crm.view", "crm.manage", "crm.sell", "stock.view", "stock.manage", "pos.view", "pos.manage", "pos.sell", "pos.approve", "structure.view", "structure.manage"], manager: ["structure.view"], catalog: [], seller: ["crm.sell", "stock.view", "pos.sell"] };
 const ACCOUNTS = {
   101: { spaces: { "S-A": { role: "owner", handle: "owner_a" } } },
   404: { spaces: { "S-A": { role: "seller", handle: "seller_a" } } },
   202: { spaces: { "S-B": { role: "owner", handle: "owner_b" } } },
   303: { spaces: { "S-C": { role: "owner", handle: "owner_c" } } },
   505: { spaces: { "S-A": { role: "owner", handle: "owner_x" }, "S-B": { role: "owner", handle: "owner_x" } } },
+  // Branch capability fixtures (0007 grants): manager has structure.view only; catalog has neither.
+  606: { spaces: { "S-A": { role: "manager", handle: "manager_a" } } },
+  707: { spaces: { "S-A": { role: "catalog", handle: "catalog_a" } } },
 };
 const NEXT = { new: ["contacted", "qualified", "lost"], contacted: ["qualified", "lost"], qualified: ["proposal", "lost"], proposal: ["qualified", "won", "lost"], won: [], lost: [] };
 const newDb = () => ({ n: 0, leads: {}, followups: {}, customers: {}, quotes: {}, orders: {}, catalogue: { WIDGET: 25000, BOLT: 1500 }, today: "2026-11-03", stock: [], low: [], batches: [], ledger: [], suppliers: [], counters: {}, shifts: [], shiftBy: {}, bills: {}, billSeq: 0, returns: [], receiptSeq: 0, items: {} });
@@ -389,18 +392,39 @@ function crmRoute(user, space, method, path, query, body) {
   return fail(404, "NOT_FOUND", "Not found");
 }
 
-// Branches. `can_manage` is the proposed server field (structure.manage). window.__omitCanManage drops it, to test the "missing means false" rule.
+// Branches, as Codex cbe509b serves them: GET needs structure.view; the response carries can_manage = holds structure.manage.
+// A refused read carries no can_manage. window.__omitCanManage drops the field; window.__canManageOverride replaces its value
+// (malformed values), to test that only an explicit true shows management.
 function branchesRoute(user, space, method, body) {
   const acct = ACCOUNTS[user]; const m = acct && acct.spaces[space];
   if (!m) return fail(403, "NOT_A_MEMBER", "You are not a member of this organisation.");
   const D = db[space]; const caps = CAPS[m.role];
   const rows = D.branches.map((c) => ({ code: c, name: c === "MAIN" ? "Main shop" : c === "BACK" ? "Back shop" : c, status: "active" }));
-  if (method === "GET") return { status: 200, body: { space, branches: rows, ...(window.__omitCanManage ? {} : { can_manage: caps.includes("structure.manage") }) } };
+  if (method === "GET") {
+    if (!caps.includes("structure.view")) return fail(403, "NOT_ALLOWED", "Your role cannot do this.");
+    const flag = window.__omitCanManage ? {} : { can_manage: "__canManageOverride" in window ? window.__canManageOverride : caps.includes("structure.manage") === true };
+    return { status: 200, body: { space, ...flag, branches: rows } };
+  }
   if (method === "POST") {
     if (!caps.includes("structure.manage")) return fail(403, "NOT_ALLOWED", "Your role cannot do this.");
     const code = String(body.code || "").trim().toUpperCase(); if (!code || !String(body.name || "").trim()) return fail(400, "INVALID_INPUT", "Check the branch details.");
     if (D.branches.includes(code)) return fail(409, "ALREADY_EXISTS", "A branch with that code already exists.");
     D.branches.push(code); return { status: 201, body: { space, item: { code } } };
+  }
+  return fail(404, "NOT_FOUND", "Not found");
+}
+
+// ORG001 membership reads and the join request (org-membership.cjs shapes as the screen reads them). Requests are per account.
+const joinRequests = {};
+function membershipRoute(user, method, p, body) {
+  if (method === "GET" && p === "/api/v8/org/invitations") return { status: 200, body: { invitations: [] } };
+  if (method === "GET" && p === "/api/v8/org/join/mine") return { status: 200, body: { requests: (joinRequests[user] || []).slice() } };
+  if (method === "POST" && p === "/api/v8/org/join") {
+    const space = String(body.space || "").trim().toUpperCase();
+    if (!/^ORG-[A-Z0-9]{6}$/.test(space)) return fail(400, "INVALID_INPUT", "Check the organisation code.");
+    const list = (joinRequests[user] = joinRequests[user] || []);
+    const r = { id: `J${list.length + 1}`, space, status: "pending", role_given: null, created_at: "2026-11-03T10:00:00Z" }; list.push(r);
+    return { status: 201, body: { request: r } };
   }
   return fail(404, "NOT_FOUND", "Not found");
 }
@@ -427,6 +451,9 @@ async function mockFetch(url, init = {}) {
   } else if (u.pathname === "/api/v8/org/branches") {
     let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
     out = branchesRoute(user, space, method, body);
+  } else if (["/api/v8/org/invitations", "/api/v8/org/join/mine", "/api/v8/org/join"].includes(u.pathname)) {
+    let body = {}; if (init.body) { try { body = JSON.parse(init.body); } catch { body = {}; } }
+    out = membershipRoute(user, method, u.pathname, body);
   } else out = fail(404, "NOT_FOUND", "Not found");
   return new Response(JSON.stringify(out.body), { status: out.status, headers: { "content-type": "application/json" } });
 }

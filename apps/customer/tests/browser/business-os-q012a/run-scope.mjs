@@ -207,7 +207,7 @@ ok("STR-001 owner: branch list shows MAIN", await hasText("Main shop"));
 ok("STR-001 owner: add-branch form appears when can_manage is true", await hasText("Add a branch"));
 ok("STR-001 owner: close control appears when can_manage is true", (await page.getByRole("button", { name: "Close" }).count()) > 0);
 await as(404); await go("STR001", { space: "S-A" });
-ok("STR-001 seller: branch list still readable", await hasText("Main shop"));
+ok("STR-001 seller: the read is refused in words (no structure.view, as the backend grants)", await hasText("Your role here doesn't include branches.") && (await page.getByText("Main shop").count()) === 0);
 ok("STR-001 seller: no add-branch form (can_manage false)", (await page.getByText("Add a branch").count()) === 0);
 ok("STR-001 seller: no close control (can_manage false)", (await page.getByRole("button", { name: "Close" }).count()) === 0);
 await page.evaluate(() => { window.__omitCanManage = true; });

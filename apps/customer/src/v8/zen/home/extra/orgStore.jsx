@@ -15,6 +15,7 @@ import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } 
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
 import { onAccountBoundary } from "../../../../howdiAccountCache.js";
+import { scopeOf, scoped } from "./orgScope.jsx";
 
 export const LIVE = new Set(["STR002", "STR003", "STR004", "STR005", "STR006", "STR007", "STR008", "STR010", "POS001", "POS003", "POS004", "POS005", "POS006", "POS007", "POS008", "POS009", "POS010", "POS011", "POS013", "POS014"]);
 const O = "/api/v8/org", ST = O + "/store", PS = O + "/pos";
@@ -67,7 +68,6 @@ function Ledger({ space, ctx }) {
 // Every read goes through billFor(), which drops the number when the scope differs. Every write comes from a POS screen that is still
 // mounted for that same scope, so a late response from an earlier account or organisation cannot set it.
 let pointer = { scope: null, no: null };
-const scopeOf = (ctx, space) => `${ctx && ctx.user && ctx.user.id != null ? String(ctx.user.id) : "guest"}|${space ? space.code : ""}`;
 const clearPointer = () => { pointer = { scope: null, no: null }; };
 const billFor = (ctx, space) => { const s = scopeOf(ctx, space); if (s !== pointer.scope) pointer = { scope: s, no: null }; return pointer.no; };
 const rememberBill = (scope, no) => { if (scope !== pointer.scope) pointer = { scope, no: null }; pointer.no = no; };
@@ -80,8 +80,6 @@ function usePosScreen() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   return alive;
 }
-// Every organisation screen is remounted when the account or organisation changes, so no local state (bill, message, form text) crosses over.
-const scoped = (Body) => function Scoped(p) { return <Body key={scopeOf(p.ctx, p.space)} {...p} />; };
 function Counters({ space, ctx, go }) {
   const [st, retry] = useGet(PS + "/counters", space.code, { ctx }); const [mine] = useGet(PS + "/my-counters", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
   return <><ZSection title="Counters"><Read st={st} retry={retry} what="counters">{(d) => d.counters.length ? <ZList>{d.counters.map((c) => <ZRow key={c.code} icon={ZI.store} title={`${c.name} (${c.code})`} sub={`${c.branch} · ${c.cashiers} cashier${c.cashiers === 1 ? "" : "s"}${c.shift_open ? " · shift open" : ""}`} right={c.status !== "active" ? <ZPill>Closed</ZPill> : null} />)}</ZList> : <None t="No counters yet." />}</Read></ZSection>
@@ -105,7 +103,7 @@ function BillView({ bill }) {
 function Sale({ space, ctx, go }) {
   const alive = usePosScreen(); const scope = scopeOf(ctx, space); const cur = billFor(ctx, space);
   const [bill, setBill] = useState(null); const [msg, setMsg] = useState(null); const [code, setCode] = useState(""); const [qty, setQty] = useState("1"); const [disc, setDisc] = useState(""); const [why, setWhy] = useState("");
-  const [pick, setPick] = useState(null); const seq = useRef(0);
+  const [pick, setPick] = useState(null); const seq = useRef(0); const [drop, setDrop] = useState(""); const [notice, setNotice] = useState(null);
   // The cashier's own open drafts, so a draft survives an account switch (the device pointer is cleared, the server keeps the draft).
   const [drafts, retryDrafts] = useGet(PS + "/bills?status=draft", space.code, { ctx });
   // A response for a screen that has gone is dropped. Of the live responses, only the latest request may change what is on screen.
@@ -115,7 +113,9 @@ function Sale({ space, ctx, go }) {
     if (path === "/bill/line" && /choose a batch/i.test(say(e))) { try { const b = await ctx.api(`${PS}/batches?number=${encodeURIComponent(body.number)}&sku=${encodeURIComponent(body.sku)}`, { headers: { "X-HOWDI-Space": space.code } }); if (alive.current && my === seq.current) { setPick({ body, rows: b.batches || [] }); setMsg("This item is batch-tracked. Choose the batch being sold."); } } catch (e2) { reportErr(my, e2); } return null; }
     reportErr(my, e); return null; } };
   const open = async (n) => { const my = ++seq.current; setMsg(null); try { const r = await ctx.api(`${PS}/bill?number=${encodeURIComponent(n)}`, { headers: { "X-HOWDI-Space": space.code } }); if (!alive.current) return; if (r.bill.status === "draft") rememberBill(scope, r.bill.number); if (my === seq.current) setBill(r.bill); } catch (e) { reportErr(my, e); } };
-  const begin = () => call("/bill/new", {});
+  const begin = () => { setNotice(null); return call("/bill/new", {}); };
+  // POS004 abandon (org-pos.cjs abandon: own draft or held bill, reason 3-200 characters, becomes void). Nothing is charged and no stock moves.
+  const cancelBill = async (e) => { e.preventDefault(); const b = await call("/bill/abandon", { number: bill.number, reason: drop.trim() }); if (!b || !alive.current) return; setBill(null); setDrop(""); setNotice(`Bill ${b.number} cancelled. Nothing was charged and no stock moved.`); retryDrafts(); };
   return <>{!bill ? <><ZBtn onClick={begin}>New bill</ZBtn>{cur && <ZBtn onClick={() => open(cur)}>Continue {cur}</ZBtn>}<Read st={drafts} retry={retryDrafts} what="your open bills">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.number} · ${human(x.status)}`} sub={`${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={() => open(x.number)}>Continue</button>} />)}</ZList> : null}</Read></> : <>
     <BillView bill={bill} />
     {bill.status === "draft" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/line", { number: bill.number, sku: code.trim(), qty: Number(qty) || 1 }).then((b) => b && setCode("")); }}>
@@ -128,7 +128,11 @@ function Sale({ space, ctx, go }) {
       <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); call("/bill/discount", { number: bill.number, discount_paise: toPaise(disc), reason: why.trim() }); }}>
         <ZField label="Discount in ₹ (needs approval)"><ZInput value={disc} maxLength={10} onChange={(e) => setDisc(e.target.value)} /></ZField><ZField label="Reason"><ZInput value={why} maxLength={120} onChange={(e) => setWhy(e.target.value)} /></ZField><ZBtn type="submit" disabled={!disc || !why.trim()}>Ask for approval</ZBtn></form></ZCard>
       <ZBtn onClick={() => go("POS007", { space: space.code })}>Go to payment method</ZBtn><button type="button" className="zk-link" onClick={async () => { if (await call("/bill/hold", { number: bill.number })) setBill(null); }}>Hold this bill</button></>}
+    {bill.status === "draft" && <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={cancelBill}>
+      <ZField label="Why cancel this bill?"><ZInput value={drop} maxLength={200} onChange={(e) => setDrop(e.target.value)} /></ZField>
+      <ZBtn type="submit" kind="sec" disabled={drop.trim().length < 3}>Cancel this bill</ZBtn></form></ZCard>}
     <button type="button" className="zk-link" onClick={() => setBill(null)}>Switch bill</button></>}
+    {notice && !bill && <ZNote kind="info"><span role="status">{notice}</span></ZNote>}
     {msg && <ZNote kind="err" icon={ZI.alert}><span>{msg}</span></ZNote>}<Pay /></>;
 }
 function Search({ space, ctx }) {

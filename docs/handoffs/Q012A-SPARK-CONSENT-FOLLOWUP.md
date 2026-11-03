@@ -44,12 +44,25 @@ nothing. Before any feature relies on "once":
 2. **Bound to the request.** A "once" answers one question ("this gift idea"). It should carry the asking request's identity (for
    example a request key passed in R05 `params`), so another request or another feature cannot consume it.
 3. **Prefer memory over storage.** R05 already calls `params.onAllow(scope)`. Handing a "once" to the caller in memory avoids storing
-   it at all and avoids two tabs racing to consume it, since `localStorage` has no atomic read-and-delete. If it must cross a remount
-   through storage, it needs a short expiry and the owner check above.
+   it at all and avoids two tabs racing to consume it, since `localStorage` has no atomic read-and-delete. Approved direction: it is never
+   stored (section 4).
 4. **Same owner only.** It is consumed only by the device's current owner. It is already cleared at sign-out, expiry and a change of
    account, through the `howdi.zen.spark.consent` prefix.
 5. **Not a permission system.** Real enforcement belongs to a future server consent API. The frontend value only decides whether to
    show the question again.
 
-Decision needed (Spark owner or founder): keep "once" in storage with request binding and expiry, or move it to an in-memory hand-off
-through `onAllow` and stop storing it. No code was changed for this.
+## 4. Preferred design (approved planning direction, 3 Nov 2026)
+
+Status: design only. No new consent consumer is implemented or activated; that needs a separately approved feature scope.
+
+| Rule | Design |
+|---|---|
+| "Allow once" | Request-bound and in memory. R05 hands the grant to the originating request (for example through `params.onAllow(scope)` with that request's key). It is never written to `localStorage` or any shared store. |
+| Who can use it | Only the originating request. Another request, feature, tab or account cannot use it; it ends when that request finishes or the screen unmounts. |
+| "Always allow" | Stays account-scoped (`howdi.zen.spark.consent:<public_username>`), read and written only while that account is the device owner (`accountCacheOwner()`), cleared at sign-out, expiry and a change of account. |
+| Ownership unknown | Fail closed: no account, no owner, or an owner mismatch means nothing is read, written or granted. |
+| Sensitive capabilities | A stored or in-memory consent only decides whether to ask again. Access to sensitive data or actions needs separate backend authorization; the frontend value is never the permission. |
+
+When a consumer is approved, two code changes follow from this design:
+1. R05 stops storing `"once"` (it passes it to the caller instead).
+2. The consumer reads `consentAllows(account, feature)` for "Always allow" and asks the server for the actual permission.

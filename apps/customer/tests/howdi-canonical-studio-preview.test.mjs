@@ -13,6 +13,10 @@ import {
 
 const renderers = await loadModule('./src/v8/studio/CanonicalStudioPreviewRenderers.jsx');
 const {
+  validateDraftForPreview,
+  cleanText,
+  resolveCanonicalRenderer,
+  CANONICAL_RENDERER_COMPONENTS,
   CanonicalTeacherRenderer,
   CanonicalStayRenderer,
   CanonicalFreelancerRenderer,
@@ -21,8 +25,126 @@ const {
   CanonicalStudioRenderer
 } = renderers;
 
-test('Q-012D — G2 & Divergent Theme Decoupling and Protection', () => {
-  // Confirm that the 5 divergent themes are decoupled and NOT mapped to ST-FREE IDs
+test('Q-012D — Priority 1: 80-character Accepted, 81-character Refused', () => {
+  // 80 characters exact string: accepted
+  const text80 = 'A'.repeat(80);
+  assert.equal(cleanText(text80, 80), text80, '80 characters must be accepted cleanly');
+
+  // 81 characters exact string: refused with INVALID_TEXT error
+  const text81 = 'A'.repeat(81);
+  assert.throws(() => {
+    cleanText(text81, 80);
+  }, (err) => {
+    return err.code === 'INVALID_TEXT' && err.message.includes('exceeds maximum length of 80');
+  }, '81 characters must be refused, not silently truncated');
+});
+
+test('Q-012D — Priority 1: Control Characters and Reserved Characters Refused', () => {
+  const invalidInputs = [
+    'Hello\u0000World',
+    'Heading with <script>',
+    'Heading with > angle',
+    'Tab \t and \n newline'
+  ];
+
+  for (const input of invalidInputs) {
+    assert.throws(() => {
+      cleanText(input, 80);
+    }, (err) => {
+      return err.code === 'INVALID_TEXT' && err.message.includes('reserved characters');
+    }, `Input containing reserved characters must be refused: ${JSON.stringify(input)}`);
+  }
+});
+
+test('Q-012D — Priority 1: Unsupported Document Fields Refused (UNSAFE_FIELD)', () => {
+  const invalidDraft = {
+    schemaVersion: 1,
+    templateId: 'ST-FREE-006',
+    title: 'Valid Title',
+    theme: 'zen-blue-light',
+    sections: [
+      { id: 'sec-1', type: 'hero', heading: 'Welcome', visible: true }
+    ],
+    nextSectionId: 2,
+    unsupportedExtraField: 'malicious payload'
+  };
+
+  assert.throws(() => {
+    validateDraftForPreview(invalidDraft);
+  }, (err) => {
+    return err.code === 'UNSAFE_FIELD' && err.message.includes('unsupported document fields');
+  }, 'Draft with extra document fields must be refused');
+});
+
+test('Q-012D — Priority 1: Unsupported Section Fields Refused (UNSAFE_FIELD)', () => {
+  const invalidSectionDraft = {
+    schemaVersion: 1,
+    templateId: 'ST-FREE-006',
+    title: 'Valid Title',
+    theme: 'zen-blue-light',
+    sections: [
+      {
+        id: 'sec-1',
+        type: 'hero',
+        heading: 'Welcome',
+        visible: true,
+        extraSubField: 'unsupported'
+      }
+    ],
+    nextSectionId: 2
+  };
+
+  assert.throws(() => {
+    validateDraftForPreview(invalidSectionDraft);
+  }, (err) => {
+    return err.code === 'UNSAFE_FIELD' && err.message.includes('unsupported fields');
+  }, 'Section with extra fields must be refused');
+});
+
+test('Q-012D — Priority 1: Unknown Template ID and Unknown Theme Refused', () => {
+  // Unknown template ID
+  assert.throws(() => {
+    validateDraftForPreview({
+      schemaVersion: 1,
+      templateId: 'ST-UNKNOWN-999',
+      title: 'Test',
+      theme: 'zen-blue-light',
+      sections: [{ id: 'sec-1', type: 'hero', heading: 'Welcome', visible: true }],
+      nextSectionId: 2
+    });
+  }, (err) => err.code === 'UNKNOWN_TEMPLATE');
+
+  // Unknown theme
+  assert.throws(() => {
+    validateDraftForPreview({
+      schemaVersion: 1,
+      templateId: 'ST-FREE-006',
+      title: 'Test',
+      theme: 'unapproved-pink-theme',
+      sections: [{ id: 'sec-1', type: 'hero', heading: 'Welcome', visible: true }],
+      nextSectionId: 2
+    });
+  }, (err) => err.code === 'INVALID_THEME');
+});
+
+test('Q-012D — Priority 2: Mapping Safety & Component Resolution', () => {
+  const canonicalIds = ['ST-FREE-006', 'ST-FREE-010', 'ST-FREE-012', 'ST-FREE-013', 'ST-FREE-014'];
+
+  for (const id of canonicalIds) {
+    const Component = resolveCanonicalRenderer(id);
+    assert.ok(Component, `Canonical template ${id} must resolve to an actual component`);
+    assert.equal(typeof Component, 'function', `Canonical renderer for ${id} must be a React component function`);
+    assert.equal(CANONICAL_RENDERER_COMPONENTS[id], Component);
+  }
+
+  // Divergent themes and unknown IDs must resolve to null
+  const nonCanonical = ['tmpl-advisory', 'tmpl-fitness', 'tmpl-kisan', 'tmpl-salon', 'tmpl-mobility', 'UNKNOWN'];
+  for (const nonId of nonCanonical) {
+    assert.equal(resolveCanonicalRenderer(nonId), null, `${nonId} must resolve to null component`);
+  }
+});
+
+test('Q-012D — Priority 2: Divergent Presentation Themes Decoupling & Isolation', () => {
   const divergentKeys = ['tmpl-advisory', 'tmpl-fitness', 'tmpl-kisan', 'tmpl-salon', 'tmpl-mobility'];
   for (const key of divergentKeys) {
     assert.ok(isDivergentTheme(key), `${key} must be registered as divergent`);
@@ -30,7 +152,6 @@ test('Q-012D — G2 & Divergent Theme Decoupling and Protection', () => {
     assert.equal(resolveCanonicalId(key), null, `${key} must not resolve to any canonical ID`);
   }
 
-  // Confirm that canonical 006, 010, 012, 013, 014 map to their canonical counterparts
   assert.equal(CANONICAL_THEME_MAP['ST-FREE-006'], 'tmpl-teacher');
   assert.equal(CANONICAL_THEME_MAP['ST-FREE-010'], 'tmpl-stay');
   assert.equal(CANONICAL_THEME_MAP['ST-FREE-012'], 'tmpl-freelancer');
@@ -55,21 +176,17 @@ test('Q-012D — ST-FREE-006 Independent Teacher Renderer (Schema v1)', () => {
 
   const html = renderToStaticMarkup(React.createElement(CanonicalTeacherRenderer, { draft }));
 
-  // Title and headings
   assert.ok(html.includes('Dr. Rao Math Studio'), 'Must render draft title');
   assert.ok(html.includes('Welcome to Mentorship'), 'Must render custom hero heading');
   assert.ok(html.includes('Our Curriculum Modules'), 'Must render custom gallery heading');
   assert.ok(html.includes('Our Pedagogy and Methodology'), 'Must render custom text heading');
   assert.ok(html.includes('Request Discovery Session'), 'Must render custom contact heading');
-
-  // Disabled and non-monetary notice
   assert.ok(html.includes('disabled=""'), 'Action buttons must be disabled');
   assert.ok(html.includes('Not available yet. Nothing is sent.'), 'Must render disabled notice');
   assert.ok(html.includes('data-theme="zen-blue-light"'), 'Must set Zen theme attribute');
 });
 
 test('Q-012D — Section Reordering Fidelity (Schema v1)', () => {
-  // Reorder sections: put text before hero
   const reorderedDraft = {
     schemaVersion: 1,
     templateId: 'ST-FREE-006',

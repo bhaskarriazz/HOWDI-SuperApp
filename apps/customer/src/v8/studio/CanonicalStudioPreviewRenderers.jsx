@@ -1,5 +1,5 @@
 /**
- * HOWDI Q-012D — Canonical Studio Preview Renderers
+ * HOWDI Q-012D — Canonical Studio Preview Renderers (Strict Schema v1 Validation)
  * 
  * Standalone, schema-v1-compliant preview renderers for the five canonical Site Studio templates:
  * - ST-FREE-006: Independent Teacher  ['hero', 'gallery', 'text', 'contact']
@@ -10,26 +10,112 @@
  * 
  * Strict Guarantees:
  * 1. Consumes only Schema v1 draft input ({ schemaVersion: 1, templateId, title, theme, sections }).
- * 2. Renders sections in EXACT draft.sections order.
- * 3. Hides any section with visible === false.
- * 4. Strictly validates title and headings (max 80 chars, no control chars).
- * 5. Uses exclusively Zen V2 CSS tokens (--z-page, --z-card, --z-soft, --z-cobalt, --z-ink, --z-line).
- * 6. NO live forms, booking, RSVP, checkout, payments, or network calls.
- * 7. All sample copy is non-factual, illustrative demonstration content.
+ * 2. Refuses (throws) on invalid/overlength text (>80 chars), reserved control characters,
+ *    unsupported document/section fields, unknown template IDs, and unknown themes.
+ *    No silent truncation or fallback substitution for invalid input.
+ * 3. Renders sections in EXACT draft.sections order.
+ * 4. Hides any section with visible === false.
+ * 5. Resolves canonical IDs directly to verified React preview components.
+ * 6. Uses exclusively Zen V2 CSS tokens (--z-page, --z-card, --z-soft, --z-cobalt, --z-ink, --z-line).
+ * 7. NO live forms, booking, RSVP, checkout, payments, or network calls.
+ * 8. All sample copy is non-factual, illustrative demonstration content.
  */
 
 import React from 'react';
 import './canonical-preview.css';
 
-const MAX_TEXT_LENGTH = 80;
+export const MAX_TEXT_LENGTH = 80;
+const ALLOWED_THEMES = new Set(['zen-blue-light', 'zen-blue-dark']);
+const ALLOWED_SECTION_TYPES = new Set(['hero', 'text', 'gallery', 'productGrid', 'faq', 'contact', 'footer']);
+const ALLOWED_DRAFT_KEYS = new Set(['schemaVersion', 'templateId', 'title', 'theme', 'sections', 'nextSectionId']);
+const ALLOWED_SECTION_KEYS = new Set(['id', 'type', 'heading', 'visible']);
 
-function sanitizeText(value, fallback = '') {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.normalize('NFC').trim();
-  if (!trimmed || trimmed.length > MAX_TEXT_LENGTH || /[\u0000-\u001f\u007f<>]/u.test(trimmed)) {
-    return fallback;
+function fail(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  throw error;
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Object.prototype;
+}
+
+export function cleanText(value, limit = MAX_TEXT_LENGTH, allowEmpty = false) {
+  if (typeof value !== 'string') {
+    fail('INVALID_TEXT', 'Text must be a string');
   }
-  return trimmed;
+  const result = value.normalize('NFC').trim();
+  if (!result && allowEmpty) return '';
+  if (!result) {
+    fail('INVALID_TEXT', 'Text cannot be empty');
+  }
+  if (result.length > limit) {
+    fail('INVALID_TEXT', `Text exceeds maximum length of ${limit} characters (got ${result.length})`);
+  }
+  if (/[\u0000-\u001f\u007f<>]/u.test(result)) {
+    fail('INVALID_TEXT', 'Text contains reserved characters');
+  }
+  return result;
+}
+
+export function validateDraftForPreview(draft) {
+  if (!isPlainObject(draft)) {
+    fail('INVALID_DRAFT', 'Invalid structured site draft');
+  }
+  if (draft.schemaVersion !== 1) {
+    fail('INVALID_SCHEMA_VERSION', 'Unsupported schema version');
+  }
+  if (typeof draft.templateId !== 'string' || !CANONICAL_RENDERER_COMPONENTS[draft.templateId]) {
+    fail('UNKNOWN_TEMPLATE', `Unknown or unsupported canonical template ID: ${draft.templateId}`);
+  }
+  if (!ALLOWED_THEMES.has(draft.theme)) {
+    fail('INVALID_THEME', `Unknown approved theme token family: ${draft.theme}`);
+  }
+  if (Reflect.ownKeys(draft).some(k => !ALLOWED_DRAFT_KEYS.has(k))) {
+    fail('UNSAFE_FIELD', 'Draft contains unsupported document fields');
+  }
+
+  // Title must be valid non-empty string, max 80 chars, no control chars
+  const validTitle = cleanText(draft.title, MAX_TEXT_LENGTH, false);
+
+  if (!Array.isArray(draft.sections) || draft.sections.length === 0 || draft.sections.length > 24) {
+    fail('INVALID_SECTIONS', 'Sections must be an array with 1 to 24 sections');
+  }
+
+  const seenIds = new Set();
+  const validatedSections = [];
+  for (const section of draft.sections) {
+    if (!isPlainObject(section)) {
+      fail('INVALID_SECTION', 'Section must be a plain object');
+    }
+    if (Reflect.ownKeys(section).some(k => !ALLOWED_SECTION_KEYS.has(k))) {
+      fail('UNSAFE_FIELD', 'Section contains unsupported fields');
+    }
+    if (typeof section.id !== 'string' || !/^sec-[0-9]{1,4}$/u.test(section.id) || seenIds.has(section.id)) {
+      fail('INVALID_SECTION_ID', 'Invalid or duplicate section identifier');
+    }
+    seenIds.add(section.id);
+    if (!ALLOWED_SECTION_TYPES.has(section.type)) {
+      fail('INVALID_SECTION_TYPE', `Invalid section type: ${section.type}`);
+    }
+    if (typeof section.visible !== 'boolean') {
+      fail('INVALID_SECTION_VISIBILITY', 'Section visible flag must be a boolean');
+    }
+    const validHeading = cleanText(section.heading, MAX_TEXT_LENGTH, false);
+    validatedSections.push({
+      id: section.id,
+      type: section.type,
+      heading: validHeading,
+      visible: section.visible
+    });
+  }
+
+  return {
+    ...draft,
+    title: validTitle,
+    sections: validatedSections
+  };
 }
 
 export function DisabledAction({ label = 'Action' }) {
@@ -59,22 +145,23 @@ export function DisabledNotice() {
 // Layout: ['hero', 'gallery', 'text', 'contact']
 // =============================================================================
 export function CanonicalTeacherRenderer({ draft }) {
-  const title = sanitizeText(draft.title, 'Independent Educator');
-  const sections = Array.isArray(draft.sections) ? draft.sections.filter(s => s && s.visible) : [];
+  const validated = validateDraftForPreview(draft);
+  const title = validated.title;
+  const sections = validated.sections.filter(s => s.visible);
 
   return (
-    <div className="zk-canon-preview" data-theme={draft.theme || 'zen-blue-light'}>
+    <div className="zk-canon-preview" data-theme={validated.theme} data-testid="ST-FREE-006">
       <div className="zk-canon-banner">
         <span>ST-FREE-006 · Independent Teacher</span>
         <small>Illustrative Preview</small>
       </div>
 
       {sections.map(section => {
-        const heading = sanitizeText(section.heading, 'Section');
+        const heading = section.heading;
         switch (section.type) {
           case 'hero':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="hero">
                 <div className="zk-canon-hero">
                   <div className="zk-canon-hero-row">
                     <div className="zk-canon-avatar">IE</div>
@@ -100,7 +187,7 @@ export function CanonicalTeacherRenderer({ draft }) {
 
           case 'gallery':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="gallery">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -123,7 +210,7 @@ export function CanonicalTeacherRenderer({ draft }) {
 
           case 'text':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="text">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -139,7 +226,7 @@ export function CanonicalTeacherRenderer({ draft }) {
 
           case 'contact':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="contact">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -165,22 +252,23 @@ export function CanonicalTeacherRenderer({ draft }) {
 // Layout: ['hero', 'gallery', 'faq', 'contact']
 // =============================================================================
 export function CanonicalStayRenderer({ draft }) {
-  const title = sanitizeText(draft.title, 'Boutique Retreat');
-  const sections = Array.isArray(draft.sections) ? draft.sections.filter(s => s && s.visible) : [];
+  const validated = validateDraftForPreview(draft);
+  const title = validated.title;
+  const sections = validated.sections.filter(s => s.visible);
 
   return (
-    <div className="zk-canon-preview" data-theme={draft.theme || 'zen-blue-light'}>
+    <div className="zk-canon-preview" data-theme={validated.theme} data-testid="ST-FREE-010">
       <div className="zk-canon-banner">
         <span>ST-FREE-010 · Stay & Travel</span>
         <small>Illustrative Preview</small>
       </div>
 
       {sections.map(section => {
-        const heading = sanitizeText(section.heading, 'Section');
+        const heading = section.heading;
         switch (section.type) {
           case 'hero':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="hero">
                 <div className="zk-canon-hero">
                   <h2 className="zk-canon-title">{title}</h2>
                   <div className="zk-canon-sec-heading" style={{ fontSize: '15px', color: 'var(--z-muted)' }}>
@@ -201,7 +289,7 @@ export function CanonicalStayRenderer({ draft }) {
 
           case 'gallery':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="gallery">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -224,7 +312,7 @@ export function CanonicalStayRenderer({ draft }) {
 
           case 'faq':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="faq">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -243,7 +331,7 @@ export function CanonicalStayRenderer({ draft }) {
 
           case 'contact':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="contact">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -269,22 +357,23 @@ export function CanonicalStayRenderer({ draft }) {
 // Layout: ['hero', 'gallery', 'faq', 'contact']
 // =============================================================================
 export function CanonicalFreelancerRenderer({ draft }) {
-  const title = sanitizeText(draft.title, 'Freelance Consultant');
-  const sections = Array.isArray(draft.sections) ? draft.sections.filter(s => s && s.visible) : [];
+  const validated = validateDraftForPreview(draft);
+  const title = validated.title;
+  const sections = validated.sections.filter(s => s.visible);
 
   return (
-    <div className="zk-canon-preview" data-theme={draft.theme || 'zen-blue-light'}>
+    <div className="zk-canon-preview" data-theme={validated.theme} data-testid="ST-FREE-012">
       <div className="zk-canon-banner">
         <span>ST-FREE-012 · Freelancer Profile</span>
         <small>Illustrative Preview</small>
       </div>
 
       {sections.map(section => {
-        const heading = sanitizeText(section.heading, 'Section');
+        const heading = section.heading;
         switch (section.type) {
           case 'hero':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="hero">
                 <div className="zk-canon-hero">
                   <div className="zk-canon-hero-row">
                     <div className="zk-canon-avatar">FP</div>
@@ -310,7 +399,7 @@ export function CanonicalFreelancerRenderer({ draft }) {
 
           case 'gallery':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="gallery">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -333,7 +422,7 @@ export function CanonicalFreelancerRenderer({ draft }) {
 
           case 'faq':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="faq">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -352,7 +441,7 @@ export function CanonicalFreelancerRenderer({ draft }) {
 
           case 'contact':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="contact">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -378,22 +467,23 @@ export function CanonicalFreelancerRenderer({ draft }) {
 // Layout: ['hero', 'gallery', 'productGrid', 'contact']
 // =============================================================================
 export function CanonicalShowroomRenderer({ draft }) {
-  const title = sanitizeText(draft.title, 'Design Showroom');
-  const sections = Array.isArray(draft.sections) ? draft.sections.filter(s => s && s.visible) : [];
+  const validated = validateDraftForPreview(draft);
+  const title = validated.title;
+  const sections = validated.sections.filter(s => s.visible);
 
   return (
-    <div className="zk-canon-preview" data-theme={draft.theme || 'zen-blue-light'}>
+    <div className="zk-canon-preview" data-theme={validated.theme} data-testid="ST-FREE-013">
       <div className="zk-canon-banner">
         <span>ST-FREE-013 · Showroom</span>
         <small>Illustrative Preview</small>
       </div>
 
       {sections.map(section => {
-        const heading = sanitizeText(section.heading, 'Section');
+        const heading = section.heading;
         switch (section.type) {
           case 'hero':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="hero">
                 <div className="zk-canon-hero">
                   <h2 className="zk-canon-title">{title}</h2>
                   <div className="zk-canon-sec-heading" style={{ fontSize: '15px', color: 'var(--z-muted)' }}>
@@ -414,7 +504,7 @@ export function CanonicalShowroomRenderer({ draft }) {
 
           case 'gallery':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="gallery">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -437,7 +527,7 @@ export function CanonicalShowroomRenderer({ draft }) {
 
           case 'productGrid':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="productGrid">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -460,7 +550,7 @@ export function CanonicalShowroomRenderer({ draft }) {
 
           case 'contact':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="contact">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -486,22 +576,23 @@ export function CanonicalShowroomRenderer({ draft }) {
 // Layout: ['hero', 'text', 'gallery', 'faq']
 // =============================================================================
 export function CanonicalEventsRenderer({ draft }) {
-  const title = sanitizeText(draft.title, 'Community Gathering');
-  const sections = Array.isArray(draft.sections) ? draft.sections.filter(s => s && s.visible) : [];
+  const validated = validateDraftForPreview(draft);
+  const title = validated.title;
+  const sections = validated.sections.filter(s => s.visible);
 
   return (
-    <div className="zk-canon-preview" data-theme={draft.theme || 'zen-blue-light'}>
+    <div className="zk-canon-preview" data-theme={validated.theme} data-testid="ST-FREE-014">
       <div className="zk-canon-banner">
         <span>ST-FREE-014 · Event Showcase</span>
         <small>Illustrative Preview</small>
       </div>
 
       {sections.map(section => {
-        const heading = sanitizeText(section.heading, 'Section');
+        const heading = section.heading;
         switch (section.type) {
           case 'hero':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="hero">
                 <div className="zk-canon-hero">
                   <h2 className="zk-canon-title">{title}</h2>
                   <div className="zk-canon-sec-heading" style={{ fontSize: '15px', color: 'var(--z-muted)' }}>
@@ -522,7 +613,7 @@ export function CanonicalEventsRenderer({ draft }) {
 
           case 'text':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="text">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -538,7 +629,7 @@ export function CanonicalEventsRenderer({ draft }) {
 
           case 'gallery':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="gallery">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -561,7 +652,7 @@ export function CanonicalEventsRenderer({ draft }) {
 
           case 'faq':
             return (
-              <section key={section.id} className="zk-canon-section">
+              <section key={section.id} className="zk-canon-section" data-section-type="faq">
                 <div className="zk-canon-sec-header">
                   <h3 className="zk-canon-sec-heading">{heading}</h3>
                 </div>
@@ -587,25 +678,29 @@ export function CanonicalEventsRenderer({ draft }) {
 }
 
 // =============================================================================
+// Canonical Renderer Component Registry & Resolver
+// =============================================================================
+export const CANONICAL_RENDERER_COMPONENTS = Object.freeze({
+  'ST-FREE-006': CanonicalTeacherRenderer,
+  'ST-FREE-010': CanonicalStayRenderer,
+  'ST-FREE-012': CanonicalFreelancerRenderer,
+  'ST-FREE-013': CanonicalShowroomRenderer,
+  'ST-FREE-014': CanonicalEventsRenderer,
+});
+
+export function resolveCanonicalRenderer(templateId) {
+  if (!templateId || typeof templateId !== 'string') return null;
+  return CANONICAL_RENDERER_COMPONENTS[templateId] || null;
+}
+
+// =============================================================================
 // Dispatcher: CanonicalStudioRenderer
 // =============================================================================
 export function CanonicalStudioRenderer({ draft }) {
-  if (!draft || draft.schemaVersion !== 1 || !draft.templateId) {
-    return null;
+  const validated = validateDraftForPreview(draft);
+  const Renderer = CANONICAL_RENDERER_COMPONENTS[validated.templateId];
+  if (!Renderer) {
+    fail('UNKNOWN_TEMPLATE', `No renderer available for template: ${validated.templateId}`);
   }
-
-  switch (draft.templateId) {
-    case 'ST-FREE-006':
-      return <CanonicalTeacherRenderer draft={draft} />;
-    case 'ST-FREE-010':
-      return <CanonicalStayRenderer draft={draft} />;
-    case 'ST-FREE-012':
-      return <CanonicalFreelancerRenderer draft={draft} />;
-    case 'ST-FREE-013':
-      return <CanonicalShowroomRenderer draft={draft} />;
-    case 'ST-FREE-014':
-      return <CanonicalEventsRenderer draft={draft} />;
-    default:
-      return null;
-  }
+  return <Renderer draft={validated} />;
 }

@@ -19,6 +19,10 @@ function validateCheckout(env, backendRoot, { allowOtpEvidence = false } = {}) {
   if (!fs.existsSync(path.join(sourceRoot, '.git')) || !fs.existsSync(path.join(checkoutRoot, '.git'))) {
     throw new Error('C4_GIT_CHECKOUT_REQUIRED');
   }
+  // server.js calls dotenv.config() from its working directory. A disposable
+  // checkout containing a repository .env could therefore override the
+  // explicitly supplied synthetic environment before the app pool is created.
+  if (fs.existsSync(path.join(backend, '.env'))) throw new Error('C4_REPOSITORY_DOTENV_FORBIDDEN');
   const expectedOtp = path.join(backend, '.dev-otp-log.jsonl');
   if (env.OTP_LOG !== expectedOtp) throw new Error('C4_OTP_LOG_PATH_REQUIRED');
   let otpExists = false; let otpIsSymlink = false; let otpIsRegularFile = false; let otpSize = 0; let otpAliasesSource = false;

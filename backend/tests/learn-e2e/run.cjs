@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Learn & Earn end-to-end runner.
 //
-//   LEARN_PG_URL=postgresql://user:pass@host:5432/postgres node backend/tests/learn-e2e/run.cjs
-//   LEARN_BROWSER=1 LEARN_PG_URL=... node backend/tests/learn-e2e/run.cjs        # also builds the customer app and runs the STRICT browser smoke
+// Legacy one-role database create/drop path is blocked pending migration-backed restricted runtime setup.
+// LEARN_SETUP_PG_URL must be the approved C4 loopback maintenance URL; this entrypoint validates it then exits fail-closed.
 //
 // * LEARN_PG_URL points at a server/maintenance database (needs CREATEDB). Every run creates its OWN disposable database
 //   (howdi_learn_e2e_<pid>_<rand>_preview), points the server and every suite at it, and drops it afterwards — so re-runs never
@@ -11,6 +11,7 @@
 // * With LEARN_BROWSER=1 it also runs `vite build` (production, multi-page) into a temp dir with VITE_API_BASE_URL pointing at that server,
 //   checks that BOTH index.html and learn-earn.html were emitted, serves the build statically on a different origin and drives it with
 //   Chromium with normal browser security (CORS enforced). Needs playwright-core (LEARN_PLAYWRIGHT or NODE_PATH) and, optionally, LEARN_CHROMIUM.
+require('../c4-pg/legacy-db-runner-gate.cjs').rejectUntilMigrated('LEARN', process.env);
 const {spawn,spawnSync}=require('node:child_process');
 const fs=require('node:fs');const http=require('node:http');const net=require('node:net');const os=require('node:os');const path=require('node:path');
 const ADMIN_PG=process.env.LEARN_PG_URL;

@@ -15,6 +15,10 @@ const AMBIENT_LIBPQ = Object.freeze([
   'PGSSLMODE', 'PGCHANNELBINDING', 'PGCONNECT_TIMEOUT', 'PGTARGETSESSIONATTRS',
 ]);
 const CHILD_OS_ENV = Object.freeze(['PATH', 'Path', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE']);
+const EPHEMERAL_IDENTITY_RUNNERS = Object.freeze({
+  OTP4: 'howdi_otp4',
+  SR04: 'howdi_sr04',
+});
 
 function reject(code) {
   const error = new Error(`C4_TARGET_REJECTED:${code}`);
@@ -98,6 +102,35 @@ function validateMfaTargets(env = process.env, prefix = 'ADM_MFA', suitePrefix =
   return Object.freeze({ setupUrl, testerUrl: testerUrl.toString(), appUrl: appUrl.toString(), database });
 }
 
+// Validate a runner that creates and later drops one uniquely named database.
+// Setup, test assertions, and the HTTP server use separate database roles.
+function validateEphemeralIdentityTargets(env = process.env, { suite, database, pid = process.pid } = {}) {
+  assertNoAmbientLibpq(env);
+  const databasePrefix = EPHEMERAL_IDENTITY_RUNNERS[suite];
+  if (!databasePrefix) reject('EPHEMERAL_RUNNER');
+  if (!Number.isSafeInteger(pid) || pid < 1) reject('EPHEMERAL_PROCESS_ID');
+  if (typeof database !== 'string' || !new RegExp(`^${databasePrefix}_${pid}_[a-f0-9]{8}_preview$`).test(database)) {
+    reject('EPHEMERAL_DATABASE_NAME');
+  }
+
+  const setupUrl = required(env, `${suite}_SETUP_PG_URL`);
+  const testerBaseUrl = required(env, `${suite}_TESTER_PG_URL`);
+  const appBaseUrl = required(env, `${suite}_APP_PG_URL`);
+  validateDatabaseUrl(`${suite}_SETUP_PG_URL`, setupUrl, { database: 'postgres', role: 'howdi_c4_cluster_admin' });
+  validateDatabaseUrl(`${suite}_TESTER_PG_URL`, testerBaseUrl,
+    { database: TARGET.identityDb, role: 'howdi_c4_test_runner' });
+  validateDatabaseUrl(`${suite}_APP_PG_URL`, appBaseUrl,
+    { database: TARGET.identityDb, role: 'howdi_c4_app' });
+
+  const testerUrl = new URL(testerBaseUrl); testerUrl.pathname = `/${database}`;
+  const appUrl = new URL(appBaseUrl); appUrl.pathname = `/${database}`;
+  validateDatabaseUrl(`${suite}_TESTER_PG_URL(derived)`, testerUrl.toString(),
+    { database, role: 'howdi_c4_test_runner' });
+  validateDatabaseUrl(`${suite}_APP_PG_URL(derived)`, appUrl.toString(),
+    { database, role: 'howdi_c4_app' });
+  return Object.freeze({ setupUrl, testerUrl: testerUrl.toString(), appUrl: appUrl.toString(), database });
+}
+
 function validateActualServerTargets(env = process.env) {
   assertNoAmbientLibpq(env);
   const testerUrl = required(env, 'ORG_SERVER_TESTER_DB_URL');
@@ -142,4 +175,5 @@ function isolatedServerEnv(overrides = {}, source = process.env) {
 
 module.exports = { TARGET, AMBIENT_LIBPQ, assertNoAmbientLibpq, validateDatabaseUrl,
   validateIdentityTargets, validateOrganisationTargets, validateOrganisationUrl, validateMfaTargets,
-  validateActualServerTargets, validateLegacyRegressionTarget, validateLocalHttpTarget, isolatedServerEnv };
+  validateEphemeralIdentityTargets, validateActualServerTargets, validateLegacyRegressionTarget,
+  validateLocalHttpTarget, isolatedServerEnv };

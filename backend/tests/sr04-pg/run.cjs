@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // SR-04 P0 remediation — real backend/server.js on a fresh disposable PostgreSQL database, synthetic people only, no-egress preload.
-//   SR04_PG_URL=postgresql://postgres@127.0.0.1:54330/postgres node backend/tests/sr04-pg/run.cjs
+// Requires SR04_SETUP_PG_URL (cluster setup role), SR04_TESTER_PG_URL, SR04_APP_PG_URL,
+// C4_SOURCE_CHECKOUT_ROOT, C4_DISPOSABLE_CHECKOUT_ROOT, and OTP_LOG pointing into that checkout.
 //   optional SR04_BASELINE_BACKEND=/path/to/older/backend  → rollback rehearsal: the older build serves the migrated database.
+// Baseline rollback rehearsal is blocked until that additional checkout has an independently reviewed isolation gate.
 // OTP:     older-code attack, attempt limits across challenges, concurrent guesses, throttling independent of generation,
 //          expiry, single use, replay, cooldown, keyed hashing, opt-in developer code file, enumeration parity.
 // Admin:   no admin/admin or empty-password fallback in any environment; configured shared login still works.
@@ -9,25 +11,28 @@
 //          logout / logout-others / password change / suspension revocation, malformed tokens, rollback compatibility,
 //          hash_only mode and the prepared Phase C cutover (exercised ONLY on this disposable database).
 'use strict';
-const { Pool } = require('pg'); const { spawn } = require('node:child_process'); const crypto = require('node:crypto');
+const { spawn } = require('node:child_process'); const crypto = require('node:crypto');
 const net = require('node:net'); const path = require('node:path'); const fs = require('node:fs');
-const base0 = process.env.SR04_PG_URL; if (!base0) { console.error('SR04_PG_URL required'); process.exit(2); }
-const withDb = (n) => { const u = new URL(base0); u.pathname = '/' + n; return u.toString(); };
+const safety = require('../c4-pg/otp-runner-safety.cjs');
+const { isolatedServerEnv, validateLocalHttpTarget } = require('../c4-pg/target-guard.cjs');
+const HERE = path.join(__dirname, '../..');
+const db = `howdi_sr04_${process.pid}_${crypto.randomBytes(4).toString('hex')}_preview`;
+const targets = safety.validateOtpDatabaseRunner(process.env, HERE, { suite: 'SR04', database: db });
+const { Pool } = require('pg');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((ok, bad) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); s.on('error', bad); });
 let pass = 0, fail = 0; const t = (n, c, x) => { if (c) pass++; else { fail++; console.log('FAIL', n, x === undefined ? '' : JSON.stringify(x).slice(0, 400)); } };
 async function section(name, fn) { try { await fn(); } catch (e) { fail++; console.log('CRASH in section', name, '-', String(e && e.stack || e).slice(0, 400)); } }
-const HERE = path.join(__dirname, '../..'); const GUARD = path.join(__dirname, '../stage2b-pg/sr01-no-egress.cjs');
-const EGRESS = path.join(require('node:os').tmpdir(), 'sr04-egress-' + process.pid + '.log');
+const GUARD = path.join(__dirname, '../stage2b-pg/sr01-no-egress.cjs');
+const EGRESS = path.join(require('node:os').tmpdir(), `sr04-egress-${process.pid}-${crypto.randomBytes(4).toString('hex')}.log`);
 const AU = 'sr04-admin', AP = 'Sr04!' + crypto.randomBytes(8).toString('hex');
-const db = 'sr04r_' + crypto.randomBytes(4).toString('hex');
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 let srv = null, base = '', log = '', backDir = HERE;
 async function boot(extra = {}, dir = HERE) {
   backDir = dir; const port = await freePort(); base = 'http://127.0.0.1:' + port; log = '';
-  const env = { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development',
-    HOWDI_CONNECT_REF_SECRET: 'sr04-ref', HOWDI_DEV_OTP_LOG: '1', NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS, ...extra };
-  for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];
+  validateLocalHttpTarget('SR04_BASE', base);
+  const env = isolatedServerEnv({ DATABASE_URL: targets.appUrl, PORT: String(port), HOST: '127.0.0.1', HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: AU, ADMIN_PASSWORD: AP, NODE_ENV: 'development',
+    HOWDI_CONNECT_REF_SECRET: 'sr04-ref', HOWDI_DEV_OTP_LOG: '1', NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS, ...extra });
   srv = spawn(process.execPath, [path.join(dir, 'server.js')], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
   for (let i = 0; i < 150 && srv.exitCode === null; i++) { await sleep(1000); try { if ((await fetch(base + '/api/health')).ok) { await sleep(1500); return true; } } catch { } }
@@ -42,12 +47,11 @@ const randPhone = () => '9' + String(crypto.randomInt(100000000, 999999999));
 const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)).padStart(4, '0'); /* OTP-4: 4-digit codes */ } while (avoid.includes(w)); return w; };
 
 (async () => {
-  const admin = new Pool({ connectionString: base0 }); await admin.query(`CREATE DATABASE "${db}"`);
-  const pool = new Pool({ connectionString: withDb(db) });
+  const admin = new Pool({ connectionString: targets.setupUrl }); await admin.query(`CREATE DATABASE "${db}"`);
+  const pool = new Pool({ connectionString: targets.testerUrl });
   const q1 = async (sql, args = []) => (await pool.query(sql, args)).rows[0];
   const clearThrottle = () => Promise.all([pool.query('DELETE FROM howdi_auth_throttle').catch(() => {}), pool.query('DELETE FROM howdi_otp_guard').catch(() => {})]); // OTP-4 guard isolated per section
   const hasCol = async (tb, col) => !!(await q1(`SELECT 1 x FROM information_schema.columns WHERE table_name=$1 AND column_name=$2`, [tb, col]));
-  try { fs.unlinkSync(EGRESS); } catch { } try { fs.unlinkSync(otpFile()); } catch { }
   const U = {}; let seq = 0;
   const mk = async (name) => { seq++; const tag = crypto.randomBytes(3).toString('hex') + seq; const phone = randPhone();
     const email = `sr04.${name}.${tag}@example.test`; const password = 'Sr04!Pass_' + tag;
@@ -186,7 +190,7 @@ const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)
     await stop();
 
     // ===================================================================== boot 2: no shared credentials, no dev OTP opt-in
-    try { fs.unlinkSync(otpFile()); } catch { }
+    const otpEvidenceBeforeNoOptIn = fs.existsSync(otpFile()) ? sha(fs.readFileSync(otpFile())) : null;
     t('server up (boot 2: no ADMIN_USERNAME/ADMIN_PASSWORD, development, no OTP opt-in)', await boot({ ADMIN_USERNAME: undefined, ADMIN_PASSWORD: undefined, HOWDI_DEV_OTP_LOG: undefined }), log.slice(-600));
     await section('admin default credentials', async () => {
       for (const env of ['development']) {
@@ -199,7 +203,8 @@ const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)
       t('start-up backfill hashed the pre-SR-04 rows', sessionsHashed && Number((await q1(`SELECT count(*)::int n FROM user_sessions WHERE session_token = ANY($1) AND session_token_hash IS NOT NULL`, [seeded])).n) === 3, log.match(/SR-04 session tokens:[^\n]*/));
       t('backfilled sessions still authenticate', (await me(seeded[0])) === 200);
       await clearThrottle(); await api('POST', '/api/auth/otp/request', { body: { phone: U.otp6.phone } });
-      t('no plaintext developer OTP file unless HOWDI_DEV_OTP_LOG=1', !fs.existsSync(otpFile()));
+      const otpEvidenceAfterNoOptIn = fs.existsSync(otpFile()) ? sha(fs.readFileSync(otpFile())) : null;
+      t('OTP opt-out boot does not change existing OTP evidence', otpEvidenceAfterNoOptIn === otpEvidenceBeforeNoOptIn);
     });
     const newTok = U.s1.token;
     await stop();
@@ -243,7 +248,7 @@ const wrongCode = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)
     t('no outbound network calls attempted', !egress, egress.slice(0, 300));
   } catch (e) { fail++; console.log('CRASH', e && e.stack || e); }
   finally {
-    await stop(); try { fs.unlinkSync(otpFile()); } catch { }
+    await stop();
     await pool.end(); await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`).catch(() => { }); await admin.end();
     console.log(`sr04-remediation: ${pass} passed, ${fail} failed (database ${db})`); process.exit(fail ? 1 : 0);
   }

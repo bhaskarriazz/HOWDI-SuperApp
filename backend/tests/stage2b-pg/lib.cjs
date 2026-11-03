@@ -1,10 +1,13 @@
 // Shared helpers for the Stage 2B real-PostgreSQL regression suites.
 // STAGE2B_PG_URL PostgreSQL connection string of a DISPOSABLE database the server under test is also using.
 // STAGE2B_BASE_URL base URL of the running server (run.cjs starts one and sets this for you).
+const c4=require('../c4-pg/target-guard.cjs');
+c4.validateIdentityTargets(process.env,{runnerKey:'STAGE2B_PG_URL',appKey:'STAGE2B_APP_PG_URL'});
+c4.validateLocalHttpTarget('STAGE2B_BASE_URL',process.env.STAGE2B_BASE_URL);
 const {Pool}=require('pg');
 const crypto=require('crypto');
 const pool=new Pool({connectionString:process.env.STAGE2B_PG_URL});
-const BASE=process.env.STAGE2B_BASE_URL||'http://127.0.0.1:5099';
+const BASE=process.env.STAGE2B_BASE_URL;
 
 async function api(method,path,{token,body,headers}={}){
   const h={'content-type':'application/json',...(headers||{})};

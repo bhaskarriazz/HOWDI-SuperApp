@@ -1,4 +1,5 @@
 // Shared helpers for the Worker Portal payload-privacy real-PostgreSQL suite (see ../worker-payload-privacy-pg.test.cjs).
+require('../c4-pg/legacy-db-runner-gate.cjs').rejectUntilMigrated('WORKER', process.env);
 const {Pool}=require('pg');
 const {spawn}=require('node:child_process');
 const crypto=require('node:crypto');

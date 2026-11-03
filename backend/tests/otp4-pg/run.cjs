@@ -1,31 +1,38 @@
 #!/usr/bin/env node
 // OTP-4 LOCAL SECURITY CANDIDATE (founder direction 23 Oct 2026) — real backend/server.js, TWO server instances on one fresh
 // disposable PostgreSQL database, synthetic people only, no-egress preload.
-//   OTP4_PG_URL=postgresql://postgres@127.0.0.1:54330/postgres node backend/tests/otp4-pg/run.cjs
+// Requires OTP4_SETUP_PG_URL (cluster setup role), OTP4_TESTER_PG_URL, OTP4_APP_PG_URL,
+// C4_SOURCE_CHECKOUT_ROOT, C4_DISPOSABLE_CHECKOUT_ROOT, and OTP_LOG pointing into that checkout.
+// The generated OTP log is retained as test evidence; an existing log or backend .env blocks execution.
 // Covers: 4-digit generation and single length config, 3-minute expiry, 3 attempts per code, progressive bounded decaying
 // per-phone cooldown, network and service-wide limits, request caps, enumeration parity, replay, replacement invalidation,
 // 6-digit transition, concurrency across instances, rate-limit bypass attempts, denial-of-service bounds, no code in responses
 // or server logs, password sign-in unaffected.
 'use strict';
-const { Pool } = require('pg'); const { spawn } = require('node:child_process'); const crypto = require('node:crypto');
+const { spawn } = require('node:child_process'); const crypto = require('node:crypto');
 const net = require('node:net'); const path = require('node:path'); const fs = require('node:fs');
-const base0 = process.env.OTP4_PG_URL; if (!base0) { console.error('OTP4_PG_URL required'); process.exit(2); }
-const withDb = (n) => { const u = new URL(base0); u.pathname = '/' + n; return u.toString(); };
+const safety = require('../c4-pg/otp-runner-safety.cjs');
+const { isolatedServerEnv, validateLocalHttpTarget } = require('../c4-pg/target-guard.cjs');
+const HERE = path.join(__dirname, '../..');
+const db = `howdi_otp4_${process.pid}_${crypto.randomBytes(4).toString('hex')}_preview`;
+const targets = safety.validateOtpDatabaseRunner(process.env, HERE, { suite: 'OTP4', database: db });
+const { Pool } = require('pg');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((ok, bad) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); s.on('error', bad); });
 let pass = 0, fail = 0; const t = (n, c, x) => { if (c) pass++; else { fail++; console.log('FAIL', n, x === undefined ? '' : JSON.stringify(x).slice(0, 400)); } };
 async function section(name, fn) { try { await fn(); } catch (e) { fail++; console.log('CRASH in section', name, '-', String(e && e.stack || e).slice(0, 400)); } }
-const HERE = path.join(__dirname, '../..'); const GUARD = path.join(__dirname, '../stage2b-pg/sr01-no-egress.cjs');
-const EGRESS = path.join(require('node:os').tmpdir(), 'otp4-egress-' + process.pid + '.log');
-const db = 'otp4_' + crypto.randomBytes(4).toString('hex');
+const GUARD = path.join(__dirname, '../stage2b-pg/sr01-no-egress.cjs');
+const EGRESS = path.join(require('node:os').tmpdir(), `otp4-egress-${process.pid}-${crypto.randomBytes(4).toString('hex')}.log`);
 const OTP_FILE = path.join(HERE, '.dev-otp-log.jsonl');
 const SECRET = 'otp4-' + crypto.randomBytes(24).toString('hex');
 const servers = [];
 async function boot(extra = {}) {
   const port = await freePort(); const s = { base: 'http://127.0.0.1:' + port, log: '' };
-  const env = { ...process.env, DATABASE_URL: withDb(db), PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'development', HOWDI_OTP_SECRET: SECRET,
+  validateLocalHttpTarget('OTP4_BASE', s.base);
+  const env = isolatedServerEnv({ DATABASE_URL: targets.appUrl, PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'development', HOWDI_OTP_SECRET: SECRET,
     HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME: 'otp4-admin', ADMIN_PASSWORD: 'Otp4!' + crypto.randomBytes(8).toString('hex'),
-    HOWDI_CONNECT_REF_SECRET: 'otp4-ref', HOWDI_OTP_DELIVERY: 'test-file', HOWDI_TRUSTED_PROXIES: '127.0.0.1/32', ...extra, NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS };
+    HOWDI_CONNECT_REF_SECRET: 'otp4-ref', HOWDI_OTP_DELIVERY: 'test-file', HOWDI_TRUSTED_PROXIES: '127.0.0.1/32',
+    HOWDI_DEV_OTP_LOG: '1', ...extra, NODE_OPTIONS: `--require=${GUARD}`, SR01_EGRESS_LOG: EGRESS });
   s.proc = spawn(process.execPath, [path.join(HERE, 'server.js')], { cwd: HERE, env, stdio: ['ignore', 'pipe', 'pipe'] });
   s.proc.stdout.on('data', (d) => { s.log += d; }); s.proc.stderr.on('data', (d) => { s.log += d; });
   for (let i = 0; i < 150 && s.proc.exitCode === null; i++) { await sleep(1000); try { if ((await fetch(s.base + '/api/health')).ok) { await sleep(1500); servers.push(s); return s; } } catch { } }
@@ -38,12 +45,13 @@ const randPhone = () => '9' + String(crypto.randomInt(100000000, 999999999));
 const wrong = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)).padStart(4, '0'); } while (avoid.includes(w)); return w; };
 
 (async () => {
-  const admin = new Pool({ connectionString: base0 }); await admin.query(`CREATE DATABASE "${db}"`);
-  const pool = new Pool({ connectionString: withDb(db) });
+  const admin = new Pool({ connectionString: targets.setupUrl }); await admin.query(`CREATE DATABASE "${db}"`);
+  const pool = new Pool({ connectionString: targets.testerUrl });
   const q1 = async (sql, a = []) => (await pool.query(sql, a)).rows[0];
   const reset = async () => { await pool.query('DELETE FROM howdi_auth_throttle').catch(() => {}); await pool.query('DELETE FROM howdi_otp_guard').catch(() => {}); };
   const guardHash = (phone) => crypto.createHash('sha256').update(`howdi-otp-guard:login:${phone}`).digest('hex');
-  try { fs.unlinkSync(OTP_FILE); } catch { } try { fs.unlinkSync(EGRESS); } catch { }
+  // OTP and egress logs are evidence; the disposable checkout guard requires
+  // that the OTP path was absent before this run, and neither file is removed.
   let A, B;
   try {
     A = await boot(); B = await boot(); t('two server instances up on one database', !!A && !!B);
@@ -239,7 +247,6 @@ const wrong = (avoid) => { let w; do { w = String(crypto.randomInt(0, 10000)).pa
   } finally {
     for (const s of servers) s.proc.kill(); await sleep(800);
     await pool.end(); await admin.query(`DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`).catch(() => {}); await admin.end();
-    try { fs.unlinkSync(OTP_FILE); } catch { }
     console.log(`otp4-pg: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
   }
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });

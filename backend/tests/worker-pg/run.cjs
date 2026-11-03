@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Worker Portal real-PostgreSQL runner.
 //
-//   WORKER_PG_URL=postgresql://user:pass@host:5432/any_db node backend/tests/worker-pg/run.cjs
+// Legacy one-role database create/drop path is blocked pending migration-backed restricted runtime setup.
+// WORKER_SETUP_PG_URL must be the approved C4 loopback maintenance URL; this entrypoint validates it then exits fail-closed.
 //
-// WORKER_PG_URL only supplies the server + credentials (the role needs CREATEDB). For each NN-*.cjs suite the runner creates a brand-new
+// The former WORKER_PG_URL role was used both to create/drop databases and for each NN-*.cjs suite.
+// For each suite the runner previously created a brand-new
 // EMPTY scratch database, runs the suite against it (the suites boot the real backend/server.js, which creates every table itself),
 // prints the result and drops the scratch database again. Nothing in the database named in WORKER_PG_URL is touched.
+require('../c4-pg/legacy-db-runner-gate.cjs').rejectUntilMigrated('WORKER', process.env);
 const {Pool}=require('pg');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs');

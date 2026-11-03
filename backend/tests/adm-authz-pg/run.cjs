@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // ADM-SEC-002 Batch 2: default-deny RBAC, organisation isolation, escalation limits, suspended staff, permission changes, maker/checker.
-//   AUTHZ_PG_URL=postgresql://postgres@127.0.0.1:54330/postgres node backend/tests/adm-authz-pg/run.cjs
+// Legacy one-role database create/drop path is blocked pending migration-backed restricted runtime setup.
+// AUTHZ_SETUP_PG_URL must be the approved C4 loopback maintenance URL; this entrypoint validates it then exits fail-closed.
 // Real server.js + real SQL. MFA itself is covered by adm-staff-pg; here staff sessions are minted directly with mfa_verified_at set.
+require('../c4-pg/legacy-db-runner-gate.cjs').rejectUntilMigrated('AUTHZ', process.env);
 const {Pool}=require('pg');const {spawn}=require('node:child_process');const crypto=require('node:crypto');const net=require('node:net');const path=require('node:path');
 const {CATALOG,TEMPLATES}=require('../../admin-authz.cjs');
 const base0=process.env.AUTHZ_PG_URL;if(!base0){console.error('AUTHZ_PG_URL required');process.exit(2);}

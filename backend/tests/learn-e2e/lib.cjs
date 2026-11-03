@@ -1,4 +1,5 @@
 // Shared helpers for the Learn & Earn real-PostgreSQL / browser suites (see run.cjs).
+require('../c4-pg/legacy-db-runner-gate.cjs').rejectUntilMigrated('LEARN', process.env);
 const {Pool}=require('pg');
 const crypto=require('node:crypto');
 const pool=new Pool({connectionString:process.env.LEARN_PG_URL});

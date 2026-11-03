@@ -1,5 +1,5 @@
 /**
- * HOWDI Q-012D — Canonical Studio Preview Renderers (Strict Schema v1 Validation)
+ * HOWDI Q-012D — Canonical Studio Preview Renderers (Exact Schema v1 Contract)
  * 
  * Standalone, schema-v1-compliant preview renderers for the five canonical Site Studio templates:
  * - ST-FREE-006: Independent Teacher  ['hero', 'gallery', 'text', 'contact']
@@ -9,16 +9,17 @@
  * - ST-FREE-014: Event Showcase       ['hero', 'text', 'gallery', 'faq']
  * 
  * Strict Guarantees:
- * 1. Consumes only Schema v1 draft input ({ schemaVersion: 1, templateId, title, theme, sections }).
- * 2. Refuses (throws) on invalid/overlength text (>80 chars), reserved control characters,
- *    unsupported document/section fields, unknown template IDs, and unknown themes.
- *    No silent truncation or fallback substitution for invalid input.
- * 3. Renders sections in EXACT draft.sections order.
- * 4. Hides any section with visible === false.
- * 5. Resolves canonical IDs directly to verified React preview components.
- * 6. Uses exclusively Zen V2 CSS tokens (--z-page, --z-card, --z-soft, --z-cobalt, --z-ink, --z-line).
- * 7. NO live forms, booking, RSVP, checkout, payments, or network calls.
- * 8. All sample copy is non-factual, illustrative demonstration content.
+ * 1. Consumes only Schema v1 draft input ({ schemaVersion: 1, templateId, title, theme, sections, nextSectionId }).
+ * 2. Exactly six draft keys and four section keys: any missing or extra key throws UNSUPPORTED_FIELD.
+ * 3. Enforces valid nextSectionId (1..10000 safe integer), throws INVALID_COUNTER if missing/invalid/out-of-range.
+ * 4. Refuses (throws INVALID_TEXT) on invalid/overlength text (>80 chars) or reserved control characters.
+ * 5. Refuses unknown template IDs (UNKNOWN_TEMPLATE) and unapproved themes (INVALID_THEME).
+ * 6. Renders sections in EXACT draft.sections order.
+ * 7. Hides any section with visible === false.
+ * 8. Resolves canonical IDs directly to verified React preview components.
+ * 9. Uses exclusively Zen V2 CSS tokens (--z-page, --z-card, --z-soft, --z-cobalt, --z-ink, --z-line).
+ * 10. NO live forms, booking, RSVP, checkout, payments, or network calls.
+ * 11. All sample copy is non-factual, illustrative demonstration content.
  */
 
 import React from 'react';
@@ -27,8 +28,11 @@ import './canonical-preview.css';
 export const MAX_TEXT_LENGTH = 80;
 const ALLOWED_THEMES = new Set(['zen-blue-light', 'zen-blue-dark']);
 const ALLOWED_SECTION_TYPES = new Set(['hero', 'text', 'gallery', 'productGrid', 'faq', 'contact', 'footer']);
-const ALLOWED_DRAFT_KEYS = new Set(['schemaVersion', 'templateId', 'title', 'theme', 'sections', 'nextSectionId']);
-const ALLOWED_SECTION_KEYS = new Set(['id', 'type', 'heading', 'visible']);
+const DRAFT_KEYS = Object.freeze(['schemaVersion', 'templateId', 'title', 'theme', 'sections', 'nextSectionId']);
+const SECTION_KEYS = Object.freeze(['id', 'type', 'heading', 'visible']);
+const CANONICAL_ID = /^ST-FREE-[0-9]{3}$/u;
+const SECTION_ID = /^sec-[0-9]{1,4}$/u;
+const RESERVED = /[\u0000-\u001f\u007f<>]/u;
 
 function fail(code, message) {
   const error = new Error(message);
@@ -36,86 +40,76 @@ function fail(code, message) {
   throw error;
 }
 
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) &&
-    Object.getPrototypeOf(value) === Object.prototype;
+function isPlainObject(v) {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v) &&
+    Object.getPrototypeOf(v) === Object.prototype;
 }
 
-export function cleanText(value, limit = MAX_TEXT_LENGTH, allowEmpty = false) {
+// Exactly these keys: none missing, none extra
+function exactKeys(value, allowed, code, what) {
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== allowed.length || keys.some((k) => typeof k !== 'string' || !allowed.includes(k))) {
+    fail(code, `Unsupported or missing ${what} field`);
+  }
+}
+
+export function cleanText(value, limit = MAX_TEXT_LENGTH, what = 'Text') {
   if (typeof value !== 'string') {
-    fail('INVALID_TEXT', 'Text must be a string');
+    fail('INVALID_TEXT', `${what} must be text`);
   }
   const result = value.normalize('NFC').trim();
-  if (!result && allowEmpty) return '';
-  if (!result) {
-    fail('INVALID_TEXT', 'Text cannot be empty');
-  }
-  if (result.length > limit) {
-    fail('INVALID_TEXT', `Text exceeds maximum length of ${limit} characters (got ${result.length})`);
-  }
-  if (/[\u0000-\u001f\u007f<>]/u.test(result)) {
-    fail('INVALID_TEXT', 'Text contains reserved characters');
+  if (!result || result.length > limit || RESERVED.test(result)) {
+    fail('INVALID_TEXT', `${what} must be 1 to ${limit} characters without reserved characters`);
   }
   return result;
 }
 
 export function validateDraftForPreview(draft) {
   if (!isPlainObject(draft)) {
-    fail('INVALID_DRAFT', 'Invalid structured site draft');
+    fail('INVALID_DRAFT', 'A draft must be a plain object');
   }
+  exactKeys(draft, DRAFT_KEYS, 'UNSUPPORTED_FIELD', 'draft');
   if (draft.schemaVersion !== 1) {
-    fail('INVALID_SCHEMA_VERSION', 'Unsupported schema version');
+    fail('INVALID_DRAFT', 'Only schema version 1 is supported');
   }
-  if (typeof draft.templateId !== 'string' || !CANONICAL_RENDERER_COMPONENTS[draft.templateId]) {
-    fail('UNKNOWN_TEMPLATE', `Unknown or unsupported canonical template ID: ${draft.templateId}`);
+  if (typeof draft.templateId !== 'string' || !CANONICAL_ID.test(draft.templateId)) {
+    fail('UNKNOWN_TEMPLATE', 'Unknown template');
   }
-  if (!ALLOWED_THEMES.has(draft.theme)) {
-    fail('INVALID_THEME', `Unknown approved theme token family: ${draft.theme}`);
+  if (!CANONICAL_RENDERER_COMPONENTS[draft.templateId]) {
+    fail('UNKNOWN_TEMPLATE', `Unsupported or unknown canonical template ID: ${draft.templateId}`);
   }
-  if (Reflect.ownKeys(draft).some(k => !ALLOWED_DRAFT_KEYS.has(k))) {
-    fail('UNSAFE_FIELD', 'Draft contains unsupported document fields');
+  cleanText(draft.title, MAX_TEXT_LENGTH, 'The title');
+  if (typeof draft.theme !== 'string' || !ALLOWED_THEMES.has(draft.theme)) {
+    fail('INVALID_THEME', 'Unknown look');
   }
-
-  // Title must be valid non-empty string, max 80 chars, no control chars
-  const validTitle = cleanText(draft.title, MAX_TEXT_LENGTH, false);
-
-  if (!Array.isArray(draft.sections) || draft.sections.length === 0 || draft.sections.length > 24) {
-    fail('INVALID_SECTIONS', 'Sections must be an array with 1 to 24 sections');
+  if (!Array.isArray(draft.sections) || draft.sections.length < 1 || draft.sections.length > 24) {
+    fail('INVALID_SECTIONS', 'Invalid number of sections');
   }
 
-  const seenIds = new Set();
-  const validatedSections = [];
-  for (const section of draft.sections) {
-    if (!isPlainObject(section)) {
-      fail('INVALID_SECTION', 'Section must be a plain object');
+  const ids = new Set();
+  for (const s of draft.sections) {
+    if (!isPlainObject(s)) {
+      fail('INVALID_SECTION', 'A section must be a plain object');
     }
-    if (Reflect.ownKeys(section).some(k => !ALLOWED_SECTION_KEYS.has(k))) {
-      fail('UNSAFE_FIELD', 'Section contains unsupported fields');
+    exactKeys(s, SECTION_KEYS, 'UNSUPPORTED_FIELD', 'section');
+    if (typeof s.id !== 'string' || !SECTION_ID.test(s.id) || ids.has(s.id)) {
+      fail('INVALID_SECTION', 'Invalid or repeated section id');
     }
-    if (typeof section.id !== 'string' || !/^sec-[0-9]{1,4}$/u.test(section.id) || seenIds.has(section.id)) {
-      fail('INVALID_SECTION_ID', 'Invalid or duplicate section identifier');
+    ids.add(s.id);
+    if (typeof s.type !== 'string' || !ALLOWED_SECTION_TYPES.has(s.type)) {
+      fail('INVALID_SECTION', 'Unknown section type');
     }
-    seenIds.add(section.id);
-    if (!ALLOWED_SECTION_TYPES.has(section.type)) {
-      fail('INVALID_SECTION_TYPE', `Invalid section type: ${section.type}`);
+    cleanText(s.heading, MAX_TEXT_LENGTH, 'A section heading');
+    if (typeof s.visible !== 'boolean') {
+      fail('INVALID_SECTION', 'Section visibility must be true or false');
     }
-    if (typeof section.visible !== 'boolean') {
-      fail('INVALID_SECTION_VISIBILITY', 'Section visible flag must be a boolean');
-    }
-    const validHeading = cleanText(section.heading, MAX_TEXT_LENGTH, false);
-    validatedSections.push({
-      id: section.id,
-      type: section.type,
-      heading: validHeading,
-      visible: section.visible
-    });
   }
 
-  return {
-    ...draft,
-    title: validTitle,
-    sections: validatedSections
-  };
+  if (!Number.isSafeInteger(draft.nextSectionId) || draft.nextSectionId < 1 || draft.nextSectionId > 10000) {
+    fail('INVALID_COUNTER', 'Invalid section counter');
+  }
+
+  return draft;
 }
 
 export function DisabledAction({ label = 'Action' }) {
@@ -146,7 +140,7 @@ export function DisabledNotice() {
 // =============================================================================
 export function CanonicalTeacherRenderer({ draft }) {
   const validated = validateDraftForPreview(draft);
-  const title = validated.title;
+  const title = validated.title.normalize('NFC').trim();
   const sections = validated.sections.filter(s => s.visible);
 
   return (
@@ -157,7 +151,7 @@ export function CanonicalTeacherRenderer({ draft }) {
       </div>
 
       {sections.map(section => {
-        const heading = section.heading;
+        const heading = section.heading.normalize('NFC').trim();
         switch (section.type) {
           case 'hero':
             return (
@@ -253,7 +247,7 @@ export function CanonicalTeacherRenderer({ draft }) {
 // =============================================================================
 export function CanonicalStayRenderer({ draft }) {
   const validated = validateDraftForPreview(draft);
-  const title = validated.title;
+  const title = validated.title.normalize('NFC').trim();
   const sections = validated.sections.filter(s => s.visible);
 
   return (
@@ -264,7 +258,7 @@ export function CanonicalStayRenderer({ draft }) {
       </div>
 
       {sections.map(section => {
-        const heading = section.heading;
+        const heading = section.heading.normalize('NFC').trim();
         switch (section.type) {
           case 'hero':
             return (
@@ -358,7 +352,7 @@ export function CanonicalStayRenderer({ draft }) {
 // =============================================================================
 export function CanonicalFreelancerRenderer({ draft }) {
   const validated = validateDraftForPreview(draft);
-  const title = validated.title;
+  const title = validated.title.normalize('NFC').trim();
   const sections = validated.sections.filter(s => s.visible);
 
   return (
@@ -369,7 +363,7 @@ export function CanonicalFreelancerRenderer({ draft }) {
       </div>
 
       {sections.map(section => {
-        const heading = section.heading;
+        const heading = section.heading.normalize('NFC').trim();
         switch (section.type) {
           case 'hero':
             return (
@@ -468,7 +462,7 @@ export function CanonicalFreelancerRenderer({ draft }) {
 // =============================================================================
 export function CanonicalShowroomRenderer({ draft }) {
   const validated = validateDraftForPreview(draft);
-  const title = validated.title;
+  const title = validated.title.normalize('NFC').trim();
   const sections = validated.sections.filter(s => s.visible);
 
   return (
@@ -479,7 +473,7 @@ export function CanonicalShowroomRenderer({ draft }) {
       </div>
 
       {sections.map(section => {
-        const heading = section.heading;
+        const heading = section.heading.normalize('NFC').trim();
         switch (section.type) {
           case 'hero':
             return (
@@ -577,7 +571,7 @@ export function CanonicalShowroomRenderer({ draft }) {
 // =============================================================================
 export function CanonicalEventsRenderer({ draft }) {
   const validated = validateDraftForPreview(draft);
-  const title = validated.title;
+  const title = validated.title.normalize('NFC').trim();
   const sections = validated.sections.filter(s => s.visible);
 
   return (
@@ -588,7 +582,7 @@ export function CanonicalEventsRenderer({ draft }) {
       </div>
 
       {sections.map(section => {
-        const heading = section.heading;
+        const heading = section.heading.normalize('NFC').trim();
         switch (section.type) {
           case 'hero':
             return (

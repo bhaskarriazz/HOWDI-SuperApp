@@ -25,21 +25,137 @@ const {
   CanonicalStudioRenderer
 } = renderers;
 
-test('Q-012D — Priority 1: 80-character Accepted, 81-character Refused', () => {
-  // 80 characters exact string: accepted
+const validDraft = (templateId = 'ST-FREE-006') => ({
+  schemaVersion: 1,
+  templateId,
+  title: 'Dr. Rao Math Studio',
+  theme: 'zen-blue-light',
+  sections: [
+    { id: 'sec-1', type: 'hero', heading: 'Welcome to Mentorship', visible: true },
+    { id: 'sec-2', type: 'gallery', heading: 'Our Curriculum Modules', visible: true },
+    { id: 'sec-3', type: 'text', heading: 'Our Pedagogy and Methodology', visible: true },
+    { id: 'sec-4', type: 'contact', heading: 'Request Discovery Session', visible: true }
+  ],
+  nextSectionId: 5
+});
+
+// =============================================================================
+// CROSS-VALIDATOR TEST SUITE: Exact Schema-v1 Alignment with studioAdapter
+// =============================================================================
+
+test('Q-012D — Cross-Validator: Missing nextSectionId Refused (UNSUPPORTED_FIELD)', () => {
+  const d = validDraft();
+  delete d.nextSectionId;
+  assert.throws(() => {
+    validateDraftForPreview(d);
+  }, (err) => {
+    return err.code === 'UNSUPPORTED_FIELD' && err.message.includes('missing draft field');
+  }, 'Draft missing nextSectionId must be refused with UNSUPPORTED_FIELD');
+});
+
+test('Q-012D — Cross-Validator: Invalid or Out-of-Range nextSectionId Refused (INVALID_COUNTER)', () => {
+  const invalidCounters = [0, -1, 10001, 50000, '5', 1.5, NaN, Infinity, null];
+
+  for (const counter of invalidCounters) {
+    const d = validDraft();
+    d.nextSectionId = counter;
+    assert.throws(() => {
+      validateDraftForPreview(d);
+    }, (err) => {
+      return err.code === 'INVALID_COUNTER' && err.message.includes('section counter');
+    }, `Counter ${counter} must be refused with INVALID_COUNTER`);
+  }
+
+  // Valid counter boundary values (1 and 10000)
+  const d1 = validDraft();
+  d1.nextSectionId = 1;
+  assert.doesNotThrow(() => validateDraftForPreview(d1), 'nextSectionId = 1 must be accepted');
+
+  const d10000 = validDraft();
+  d10000.nextSectionId = 10000;
+  assert.doesNotThrow(() => validateDraftForPreview(d10000), 'nextSectionId = 10000 must be accepted');
+});
+
+test('Q-012D — Cross-Validator: Missing Required Document Fields Refused (UNSUPPORTED_FIELD)', () => {
+  const requiredKeys = ['schemaVersion', 'templateId', 'title', 'theme', 'sections', 'nextSectionId'];
+
+  for (const key of requiredKeys) {
+    const d = validDraft();
+    delete d[key];
+    assert.throws(() => {
+      validateDraftForPreview(d);
+    }, (err) => {
+      return err.code === 'UNSUPPORTED_FIELD' && err.message.includes('missing draft field');
+    }, `Draft missing required field '${key}' must be refused with UNSUPPORTED_FIELD`);
+  }
+});
+
+test('Q-012D — Cross-Validator: Valid Schema-v1 Drafts Accepted', () => {
+  const canonicalIds = ['ST-FREE-006', 'ST-FREE-010', 'ST-FREE-012', 'ST-FREE-013', 'ST-FREE-014'];
+
+  for (const id of canonicalIds) {
+    const d = validDraft(id);
+    assert.doesNotThrow(() => {
+      validateDraftForPreview(d);
+    }, `Valid Schema-v1 draft for ${id} must pass validation`);
+  }
+});
+
+test('Q-012D — Cross-Validator: Unknown Fields and Malformed Section Objects Refused', () => {
+  // Extra field on draft
+  const extraDraft = validDraft();
+  extraDraft.extraDocField = 'unsupported';
+  assert.throws(() => validateDraftForPreview(extraDraft), (e) => e.code === 'UNSUPPORTED_FIELD');
+
+  // Extra field on section
+  const extraSec = validDraft();
+  extraSec.sections[0].extraStyle = 'unsupported';
+  assert.throws(() => validateDraftForPreview(extraSec), (e) => e.code === 'UNSUPPORTED_FIELD');
+
+  // Missing field on section (e.g. missing heading)
+  const missingHeading = validDraft();
+  delete missingHeading.sections[0].heading;
+  assert.throws(() => validateDraftForPreview(missingHeading), (e) => e.code === 'UNSUPPORTED_FIELD');
+
+  // Malformed section (null or array)
+  const nullSec = validDraft();
+  nullSec.sections[0] = null;
+  assert.throws(() => validateDraftForPreview(nullSec), (e) => e.code === 'INVALID_SECTION');
+
+  // Invalid section ID format (must match /^sec-[0-9]{1,4}$/)
+  const badId = validDraft();
+  badId.sections[0].id = 'section-1';
+  assert.throws(() => validateDraftForPreview(badId), (e) => e.code === 'INVALID_SECTION');
+
+  // Duplicate section ID
+  const dupId = validDraft();
+  dupId.sections[1].id = dupId.sections[0].id;
+  assert.throws(() => validateDraftForPreview(dupId), (e) => e.code === 'INVALID_SECTION');
+
+  // Unknown section type
+  const badType = validDraft();
+  badType.sections[0].type = 'unapprovedType';
+  assert.throws(() => validateDraftForPreview(badType), (e) => e.code === 'INVALID_SECTION');
+
+  // Visibility not boolean
+  const badVis = validDraft();
+  badVis.sections[0].visible = 'true';
+  assert.throws(() => validateDraftForPreview(badVis), (e) => e.code === 'INVALID_SECTION');
+});
+
+test('Q-012D — 80-character Accepted, 81-character Refused', () => {
   const text80 = 'A'.repeat(80);
   assert.equal(cleanText(text80, 80), text80, '80 characters must be accepted cleanly');
 
-  // 81 characters exact string: refused with INVALID_TEXT error
   const text81 = 'A'.repeat(81);
   assert.throws(() => {
     cleanText(text81, 80);
   }, (err) => {
-    return err.code === 'INVALID_TEXT' && err.message.includes('exceeds maximum length of 80');
-  }, '81 characters must be refused, not silently truncated');
+    return err.code === 'INVALID_TEXT' && err.message.includes('1 to 80 characters');
+  }, '81 characters must be refused');
 });
 
-test('Q-012D — Priority 1: Control Characters and Reserved Characters Refused', () => {
+test('Q-012D — Control Characters and Reserved Characters Refused', () => {
   const invalidInputs = [
     'Hello\u0000World',
     'Heading with <script>',
@@ -56,95 +172,35 @@ test('Q-012D — Priority 1: Control Characters and Reserved Characters Refused'
   }
 });
 
-test('Q-012D — Priority 1: Unsupported Document Fields Refused (UNSAFE_FIELD)', () => {
-  const invalidDraft = {
-    schemaVersion: 1,
-    templateId: 'ST-FREE-006',
-    title: 'Valid Title',
-    theme: 'zen-blue-light',
-    sections: [
-      { id: 'sec-1', type: 'hero', heading: 'Welcome', visible: true }
-    ],
-    nextSectionId: 2,
-    unsupportedExtraField: 'malicious payload'
-  };
-
-  assert.throws(() => {
-    validateDraftForPreview(invalidDraft);
-  }, (err) => {
-    return err.code === 'UNSAFE_FIELD' && err.message.includes('unsupported document fields');
-  }, 'Draft with extra document fields must be refused');
-});
-
-test('Q-012D — Priority 1: Unsupported Section Fields Refused (UNSAFE_FIELD)', () => {
-  const invalidSectionDraft = {
-    schemaVersion: 1,
-    templateId: 'ST-FREE-006',
-    title: 'Valid Title',
-    theme: 'zen-blue-light',
-    sections: [
-      {
-        id: 'sec-1',
-        type: 'hero',
-        heading: 'Welcome',
-        visible: true,
-        extraSubField: 'unsupported'
-      }
-    ],
-    nextSectionId: 2
-  };
-
-  assert.throws(() => {
-    validateDraftForPreview(invalidSectionDraft);
-  }, (err) => {
-    return err.code === 'UNSAFE_FIELD' && err.message.includes('unsupported fields');
-  }, 'Section with extra fields must be refused');
-});
-
-test('Q-012D — Priority 1: Unknown Template ID and Unknown Theme Refused', () => {
+test('Q-012D — Unknown Template ID and Unknown Theme Refused', () => {
   // Unknown template ID
-  assert.throws(() => {
-    validateDraftForPreview({
-      schemaVersion: 1,
-      templateId: 'ST-UNKNOWN-999',
-      title: 'Test',
-      theme: 'zen-blue-light',
-      sections: [{ id: 'sec-1', type: 'hero', heading: 'Welcome', visible: true }],
-      nextSectionId: 2
-    });
-  }, (err) => err.code === 'UNKNOWN_TEMPLATE');
+  const badTmpl = validDraft('ST-FREE-006');
+  badTmpl.templateId = 'ST-FREE-999';
+  assert.throws(() => validateDraftForPreview(badTmpl), (e) => e.code === 'UNKNOWN_TEMPLATE');
 
   // Unknown theme
-  assert.throws(() => {
-    validateDraftForPreview({
-      schemaVersion: 1,
-      templateId: 'ST-FREE-006',
-      title: 'Test',
-      theme: 'unapproved-pink-theme',
-      sections: [{ id: 'sec-1', type: 'hero', heading: 'Welcome', visible: true }],
-      nextSectionId: 2
-    });
-  }, (err) => err.code === 'INVALID_THEME');
+  const badTh = validDraft();
+  badTh.theme = 'unapproved-look';
+  assert.throws(() => validateDraftForPreview(badTh), (e) => e.code === 'INVALID_THEME');
 });
 
-test('Q-012D — Priority 2: Mapping Safety & Component Resolution', () => {
+test('Q-012D — Mapping Safety: Component Resolution', () => {
   const canonicalIds = ['ST-FREE-006', 'ST-FREE-010', 'ST-FREE-012', 'ST-FREE-013', 'ST-FREE-014'];
 
   for (const id of canonicalIds) {
     const Component = resolveCanonicalRenderer(id);
     assert.ok(Component, `Canonical template ${id} must resolve to an actual component`);
-    assert.equal(typeof Component, 'function', `Canonical renderer for ${id} must be a React component function`);
+    assert.equal(typeof Component, 'function');
     assert.equal(CANONICAL_RENDERER_COMPONENTS[id], Component);
   }
 
-  // Divergent themes and unknown IDs must resolve to null
   const nonCanonical = ['tmpl-advisory', 'tmpl-fitness', 'tmpl-kisan', 'tmpl-salon', 'tmpl-mobility', 'UNKNOWN'];
   for (const nonId of nonCanonical) {
-    assert.equal(resolveCanonicalRenderer(nonId), null, `${nonId} must resolve to null component`);
+    assert.equal(resolveCanonicalRenderer(nonId), null);
   }
 });
 
-test('Q-012D — Priority 2: Divergent Presentation Themes Decoupling & Isolation', () => {
+test('Q-012D — Divergent Presentation Themes Decoupling & Isolation', () => {
   const divergentKeys = ['tmpl-advisory', 'tmpl-fitness', 'tmpl-kisan', 'tmpl-salon', 'tmpl-mobility'];
   for (const key of divergentKeys) {
     assert.ok(isDivergentTheme(key), `${key} must be registered as divergent`);
@@ -160,20 +216,7 @@ test('Q-012D — Priority 2: Divergent Presentation Themes Decoupling & Isolatio
 });
 
 test('Q-012D — ST-FREE-006 Independent Teacher Renderer (Schema v1)', () => {
-  const draft = {
-    schemaVersion: 1,
-    templateId: 'ST-FREE-006',
-    title: 'Dr. Rao Math Studio',
-    theme: 'zen-blue-light',
-    sections: [
-      { id: 'sec-1', type: 'hero', heading: 'Welcome to Mentorship', visible: true },
-      { id: 'sec-2', type: 'gallery', heading: 'Our Curriculum Modules', visible: true },
-      { id: 'sec-3', type: 'text', heading: 'Our Pedagogy and Methodology', visible: true },
-      { id: 'sec-4', type: 'contact', heading: 'Request Discovery Session', visible: true }
-    ],
-    nextSectionId: 5
-  };
-
+  const draft = validDraft('ST-FREE-006');
   const html = renderToStaticMarkup(React.createElement(CanonicalTeacherRenderer, { draft }));
 
   assert.ok(html.includes('Dr. Rao Math Studio'), 'Must render draft title');

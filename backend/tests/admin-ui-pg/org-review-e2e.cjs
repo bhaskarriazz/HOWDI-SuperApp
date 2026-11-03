@@ -1,19 +1,23 @@
 #!/usr/bin/env node
 // Organisation review — real-browser E2E with REAL staff sessions (password + TOTP), real customers, a real organisation
 // application with documents, and the real backend + disposable PostgreSQL. Synthetic data only; codes are never printed.
-//   BASE=http://127.0.0.1:5000 DIST=<built admin app> OUT=<capture dir> DATABASE_URL=postgres://postgres@127.0.0.1:54330/b1_legacy1 \
+//   Explicit C4 test/app URLs, disposable checkout paths and a non-default loopback BASE are required.
 //   ADMIN_USERNAME=... ADMIN_PASSWORD=... node backend/tests/admin-ui-pg/org-review-e2e.cjs
 // Seeding note: staff permissions are set with SQL (exact grant sets per persona); everything under test goes through the API/UI.
 'use strict';
 const fs = require('fs'); const path = require('path'); const http = require('http'); const crypto = require('crypto');
+require('../c4-pg/admin-ui-runner-safety.cjs').validateAdminUiRunner(process.env, {
+  runnerFile: __filename,
+  backendRoot: path.resolve(__dirname, '../..'),
+});
 const { Pool } = require('pg');
 const { chromium } = require('playwright');
 const lib = require('../../admin-staff.cjs');
-const BASE = process.env.BASE || 'http://127.0.0.1:5000';
-const DIST = process.env.DIST; const OUT = process.env.OUT || path.join(process.cwd(), 'org-review-captures');
-const OTP_LOG = process.env.OTP_LOG || path.join(__dirname, '../../.dev-otp-log.jsonl');
+const BASE = process.env.BASE;
+const DIST = process.env.DIST; const OUT = process.env.OUT;
+const OTP_LOG = process.env.OTP_LOG;
 const AXE = process.env.AXE; // path to axe.min.js (optional; audit skipped and reported when absent)
-const pool = new Pool({ connectionString: process.env.DATABASE_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1' });
+const pool = new Pool({ connectionString: process.env.ADMIN_UI_TEST_PG_URL });
 const PW = 'Vx7!qLm2#Tz9Ro'; const SPW = 'Str0ng!Passphrase#E2E';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (p) => p + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');

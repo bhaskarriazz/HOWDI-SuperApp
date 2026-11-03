@@ -574,32 +574,6 @@
         console.error("❌ PostgreSQL connection failed:", error.message);
       });
 
-    async function cleanupStaleWorksTriggers() {
-      const targets = ["works_work_orders", "works_work_offers"];
-      for (const table of targets) {
-        try {
-          const q = await pool.query(
-            `SELECT t.tgname
-               FROM pg_trigger t
-               JOIN pg_class c ON c.oid=t.tgrelid
-               JOIN pg_namespace n ON n.oid=c.relnamespace
-              WHERE n.nspname=current_schema()
-                AND c.relname=$1
-                AND NOT t.tgisinternal`,
-            [table]
-          );
-          for (const row of q.rows) {
-            const triggerName = String(row.tgname || "").replace(/"/g, '""');
-            if (!triggerName) continue;
-            console.log(`⚠️ Removing stale HOWDI Works trigger ${triggerName} from ${table}`);
-            await pool.query(`DROP TRIGGER IF EXISTS "${triggerName}" ON ${table}`);
-          }
-        } catch (error) {
-          console.warn(`⚠️ Trigger cleanup skipped for ${table}:`, error.message);
-        }
-      }
-    }
-
     // ==========================================
     // DATABASE TABLE INITIALIZATION
     // ==========================================
@@ -13444,38 +13418,6 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       await pool.query(`CREATE INDEX IF NOT EXISTS works_work_orders_status_idx ON works_work_orders(status,created_at DESC)`);
       await pool.query(`CREATE INDEX IF NOT EXISTS works_work_offers_work_idx ON works_work_offers(work_order_id,status)`);
       await pool.query(`CREATE INDEX IF NOT EXISTS works_work_offers_worker_idx ON works_work_offers(worker_id,status)`);
-      // HOWDI Works V38: current Node routes own lifecycle; remove stale DB automation
-      await pool.query(`
-        DO $$
-        DECLARE r RECORD;
-        BEGIN
-          FOR r IN
-            SELECT c.relname AS table_name, t.tgname AS object_name
-            FROM pg_trigger t
-            JOIN pg_class c ON c.oid=t.tgrelid
-            JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname=current_schema()
-              AND c.relname IN ('works_work_orders','works_work_offers','works_worker_services','works_workers')
-              AND NOT t.tgisinternal
-          LOOP
-            EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I', r.object_name, r.table_name);
-          END LOOP;
-
-          FOR r IN
-            SELECT c.relname AS table_name, rw.rulename AS object_name
-            FROM pg_rewrite rw
-            JOIN pg_class c ON c.oid=rw.ev_class
-            JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname=current_schema()
-              AND c.relname IN ('works_work_orders','works_work_offers','works_worker_services','works_workers')
-              AND rw.rulename <> '_RETURN'
-          LOOP
-            EXECUTE format('DROP RULE IF EXISTS %I ON %I', r.object_name, r.table_name);
-          END LOOP;
-        END $$;
-      `);
-      console.log("✅ HOWDI Works stale DB triggers/rules cleared");
-
       await pool.query(`ALTER TABLE works_workers ADD COLUMN IF NOT EXISTS availability_status VARCHAR(20) NOT NULL DEFAULT 'online'`);
       await pool.query(`ALTER TABLE works_workers ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES users(id) ON DELETE SET NULL`);
       await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS works_workers_user_id_unique ON works_workers(user_id) WHERE user_id IS NOT NULL`);
@@ -14202,8 +14144,6 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [journeyId,workId,workerId,eventType,fromStage,toStage,actorType,actorId||null,latitude,longitude,accuracyM,note]);
     }
-
-    cleanupStaleWorksTriggers().catch(()=>{});
 
     // HOWDI R9 — WORKER AVAILABILITY RECONCILIATION
     // Historical/stale offers must never permanently lock a worker.

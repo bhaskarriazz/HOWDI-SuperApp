@@ -377,27 +377,64 @@ async function run() {
   });
   record('P1-d: Showroom Product Grid 3rd Item Spans at 390px', showroom390Span, 'Zero orphan product card at 390px');
 
-  // P1-e: Contrast Verifications
+  // P1-e: Contrast Verifications (Computed WCAG Contrast Formula)
   await page.setViewportSize({ width: 1280, height: 960 });
   await page.evaluate(() => window.setPreviewTemplate('ST-FREE-006', 'zen-blue-dark'));
   await page.waitForSelector('div[data-testid="ST-FREE-006"]');
-  const teacherDarkContrast = await page.evaluate(() => {
-    const badge = document.querySelector('.zk-canon-step-badge');
-    const color = window.getComputedStyle(badge).color;
-    // In dark mode, color is set by .zk-canon-preview[data-theme="zen-blue-dark"]
-    return color.includes('249') || color.includes('255') || color !== 'rgb(43, 90, 237)';
-  });
-  record('P1-1: Teacher Step Badge Dark Mode Contrast', teacherDarkContrast, 'Targeted via .zk-canon-preview[data-theme="zen-blue-dark"] with high-contrast text');
 
-  // Verify across all five widths (390, 768, 1024, 1280, 1440)
+  // Verify across all five widths (390, 768, 1024, 1280, 1440) for both step badge and quote label
   for (const w of [390, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width: w, height: 960 });
-    const darkContrastW = await page.evaluate(() => {
+    const contrastData = await page.evaluate(() => {
+      function getLuminance(r, g, b) {
+        const a = [r, g, b].map(v => {
+          v /= 255;
+          return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+        return a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722;
+      }
+      function parseRgb(colorStr) {
+        const m = colorStr.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (!m) return [0, 0, 0, 1];
+        return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), m[4] !== undefined ? parseFloat(m[4]) : 1];
+      }
+      function getEffectiveBg(el) {
+        let curr = el;
+        while (curr && curr !== document.documentElement) {
+          const bg = window.getComputedStyle(curr).backgroundColor;
+          const parsed = parseRgb(bg);
+          if (parsed[3] > 0.05 && bg !== 'transparent') return parsed;
+          curr = curr.parentElement;
+        }
+        return parseRgb(window.getComputedStyle(document.body).backgroundColor) || [15, 23, 42, 1];
+      }
+      function calcContrast(el) {
+        const fg = parseRgb(window.getComputedStyle(el).color);
+        const bg = getEffectiveBg(el);
+        const lFg = getLuminance(fg[0], fg[1], fg[2]);
+        const lBg = getLuminance(bg[0], bg[1], bg[2]);
+        return (Math.max(lFg, lBg) + 0.05) / (Math.min(lFg, lBg) + 0.05);
+      }
+
       const badge = document.querySelector('.zk-canon-step-badge');
-      const color = window.getComputedStyle(badge).color;
-      return color.includes('249') || color.includes('255') || color !== 'rgb(43, 90, 237)';
+      const quoteLabel = document.querySelector('.zk-canon-quote-label');
+
+      return {
+        badgeContrast: badge ? calcContrast(badge) : 0,
+        quoteLabelContrast: quoteLabel ? calcContrast(quoteLabel) : 0
+      };
     });
-    record(`P1-1: Teacher Dark Badge Contrast at ${w}px`, darkContrastW, 'WCAG AA verified');
+
+    record(
+      `P1-1: Teacher Step Badge Dark Contrast at ${w}px`,
+      contrastData.badgeContrast >= 4.5,
+      `Computed contrast: ${contrastData.badgeContrast.toFixed(2)}:1 (WCAG AA requirement: >= 4.5:1)`
+    );
+    record(
+      `P1-1: Teacher Quote Label Dark Contrast at ${w}px`,
+      contrastData.quoteLabelContrast >= 4.5,
+      `Computed contrast: ${contrastData.quoteLabelContrast.toFixed(2)}:1 (WCAG AA requirement: >= 4.5:1)`
+    );
   }
 
   // P1-2: Event Free Entry badge in dark mode

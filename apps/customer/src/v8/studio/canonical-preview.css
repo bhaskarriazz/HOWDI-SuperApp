@@ -531,6 +531,12 @@
   margin-bottom: 6px;
 }
 
+/* P1: Teacher Teaching Philosophy quote label in dark mode (WCAG AA >= 4.5:1) */
+.zk-canon-preview[data-theme="zen-blue-dark"] .zk-canon-quote-label,
+[data-theme="zen-blue-dark"] .zk-canon-quote-label {
+  color: var(--z-ink) !important;
+}
+
 .zk-canon-quote-text {
   font-size: 17px;
   font-weight: 500;

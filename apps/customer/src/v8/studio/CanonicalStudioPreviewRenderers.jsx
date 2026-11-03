@@ -258,7 +258,7 @@ export function CanonicalTeacherRenderer({ draft }) {
                 <div className="zk-canon-quote-block">
                   <div className="zk-canon-quote-label">Teaching Philosophy</div>
                   <p className="zk-canon-quote-text">
-                    "Mathematics is taught as a discipline of structured inquiry. Every proof begins with clear premises, transparent reasoning, and verifiable conclusions."
+                    Student-centric guidance emphasizing first principles, rigorous inquiry, and continuous self-paced improvement.
                   </p>
                 </div>
               </section>
@@ -330,19 +330,19 @@ export function CanonicalStayRenderer({ draft }) {
                         <svg className="zk-canon-amenity-icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                         </svg>
-                        Organic Gardens
+                        Quiet Surroundings
                       </span>
                       <span className="zk-canon-amenity-item">
                         <svg className="zk-canon-amenity-icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 00-9.78 2.096A4.001 4.001 0 003 15z" />
                         </svg>
-                        Mountain Trails
+                        Scenic Views
                       </span>
                       <span className="zk-canon-amenity-item">
                         <svg className="zk-canon-amenity-icon" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                         </svg>
-                        Farm Dining
+                        Home-Style Dining
                       </span>
                     </div>
                   </div>
@@ -535,7 +535,7 @@ export function CanonicalFreelancerRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Cover placeholder</span>
                     </div>
                     <span className="zk-canon-index-num">02</span>
-                    <h3>Workflow Redesign</h3>
+                    <h3>Enterprise Workflow Redesign</h3>
                     <p>Simplifying complex multi-step data entry journeys.</p>
                   </div>
 
@@ -547,8 +547,8 @@ export function CanonicalFreelancerRenderer({ draft }) {
                       <span className="zk-canon-media-caption">Cover placeholder</span>
                     </div>
                     <span className="zk-canon-index-num">03</span>
-                    <h3>Cross-Platform Mobile Suite</h3>
-                    <p>Responsive interaction patterns for high-frequency workflows.</p>
+                    <h3>Usability Audit</h3>
+                    <p>Accessibility conformance and heuristic analysis.</p>
                   </div>
                 </div>
               </section>
@@ -564,13 +564,13 @@ export function CanonicalFreelancerRenderer({ draft }) {
                   <div className="zk-canon-def-row">
                     <span className="zk-canon-def-dt">Engagement models</span>
                     <p className="zk-canon-def-dd">
-                      Advisory retainers, architecture sprints, and dedicated embedded systems design.
+                      Sprint-based engagements and advisory retainers.
                     </p>
                   </div>
                   <div className="zk-canon-def-row">
                     <span className="zk-canon-def-dt">IP transfer</span>
                     <p className="zk-canon-def-dd">
-                      Complete transfer of design systems and component libraries upon milestone signoff.
+                      Complete IP assignment upon project completion.
                     </p>
                   </div>
                 </div>
@@ -828,7 +828,7 @@ export function CanonicalEventsRenderer({ draft }) {
                   <h2 className="zk-canon-sec-heading">{heading}</h2>
                 </div>
                 <p className="zk-canon-lead-text">
-                  Bringing together local builders, craftspeople, and educators for three days of practical exchange, open studio sessions, and community dialogue.
+                  Bringing together local builders, craftspeople, and educators for three days of open exchanges, skill-sharing, and collaboration.
                 </p>
               </section>
             );

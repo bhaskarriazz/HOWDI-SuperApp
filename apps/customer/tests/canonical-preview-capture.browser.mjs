@@ -508,6 +508,58 @@ async function run() {
   record('P2-e: Showroom Mosaic Active at 768px', showroom768Mosaic, '2-column mosaic active, eliminating 3,872px vertical bloat');
 
   // ---------------------------------------------------------------------------
+  // Phase 3c: Founder Approved Canonical Copy Restorations (Rows 1–7)
+  // ---------------------------------------------------------------------------
+  console.log('\n[Phase 3c] Founder Canonical Copy Restorations Verification...');
+
+  // Row 1: Teacher Philosophy Statement
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-006', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-006"]');
+  const teacherCopy = await page.evaluate(() => {
+    const textEl = document.querySelector('.zk-canon-quote-text');
+    return textEl && textEl.textContent.includes('Student-centric guidance emphasizing first principles');
+  });
+  record('Copy-Row-1: Teacher Philosophy Canonical Copy', teacherCopy, 'Restored exact canonical statement');
+
+  // Row 2: Stay & Travel Amenity Labels
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-010', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-010"]');
+  const stayAmenities = await page.evaluate(() => {
+    const band = document.querySelector('.zk-canon-amenities-row');
+    const txt = band ? band.textContent : '';
+    return txt.includes('Quiet Surroundings') && txt.includes('Scenic Views') && txt.includes('Home-Style Dining');
+  });
+  record('Copy-Row-2: Stay & Travel Canonical Amenities', stayAmenities, 'Quiet Surroundings, Scenic Views, Home-Style Dining');
+
+  // Rows 3, 4, 5, 6: Freelancer Case Studies and FAQ
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-012', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-012"]');
+  const freelancerCopy = await page.evaluate(() => {
+    const galleryTxt = document.querySelector('[data-section-type="gallery"]').textContent;
+    const faqTxt = document.querySelector('[data-section-type="faq"]').textContent;
+    return {
+      case02: galleryTxt.includes('Enterprise Workflow Redesign'),
+      case03Title: galleryTxt.includes('Usability Audit'),
+      case03Body: galleryTxt.includes('Accessibility conformance and heuristic analysis.'),
+      faqEngage: faqTxt.includes('Sprint-based engagements and advisory retainers.'),
+      faqIp: faqTxt.includes('Complete IP assignment upon project completion.')
+    };
+  });
+  record('Copy-Row-3: Freelancer Case 02 Title', freelancerCopy.case02, 'Enterprise Workflow Redesign');
+  record('Copy-Row-4: Freelancer Case 03 Title & Body', freelancerCopy.case03Title && freelancerCopy.case03Body, 'Usability Audit: Accessibility conformance...');
+  record('Copy-Row-5: Freelancer Engagement Models Answer', freelancerCopy.faqEngage, 'Sprint-based engagements and advisory retainers.');
+  record('Copy-Row-6: Freelancer IP Transfer Answer', freelancerCopy.faqIp, 'Complete IP assignment upon project completion.');
+
+  // Row 7: Event Showcase Manifesto
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-014', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-014"]');
+  const eventManifesto = await page.evaluate(() => {
+    const lead = document.querySelector('.zk-canon-lead-text');
+    return lead && lead.textContent.includes('Bringing together local builders, craftspeople, and educators for three days of open exchanges, skill-sharing, and collaboration.');
+  });
+  record('Copy-Row-7: Event Manifesto Canonical Text', eventManifesto, 'Restored exact canonical statement');
+
+  // ---------------------------------------------------------------------------
   // Phase 4: Dynamic Draft Update (Reordering, Hiding, Heading Edit)
   // ---------------------------------------------------------------------------
   console.log('\n[Phase 4] Dynamic Draft Live Mutation & Re-render...');

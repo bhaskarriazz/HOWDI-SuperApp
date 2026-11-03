@@ -301,6 +301,76 @@ test('Q-012D — ST-FREE-012 Freelancer Profile Renderer', () => {
   assert.ok(html.includes('Not available yet. Nothing is sent.'), 'Disabled notice present');
 });
 
+test('Q-012D — Founder Approved Canonical Copy Restorations (Rows 1–7)', () => {
+  // Row 1: Teacher Philosophy statement
+  const teacherDraft = validDraft('ST-FREE-006');
+  const teacherHtml = renderToStaticMarkup(React.createElement(CanonicalTeacherRenderer, { draft: teacherDraft }));
+  assert.ok(
+    teacherHtml.includes('Student-centric guidance emphasizing first principles, rigorous inquiry, and continuous self-paced improvement.'),
+    'Row 1: Teacher philosophy canonical wording restored'
+  );
+
+  // Row 2: Stay & Travel Amenity labels
+  const stayDraft = {
+    schemaVersion: 1,
+    templateId: 'ST-FREE-010',
+    title: 'Araku Eco Stay',
+    theme: 'zen-blue-light',
+    sections: [
+      { id: 'sec-1', type: 'hero', heading: 'Mountain Retreat', visible: true },
+      { id: 'sec-2', type: 'gallery', heading: 'Cottages', visible: true },
+      { id: 'sec-3', type: 'faq', heading: 'Guest Information', visible: true },
+      { id: 'sec-4', type: 'contact', heading: 'Reserve', visible: true }
+    ],
+    nextSectionId: 5
+  };
+  const stayHtml = renderToStaticMarkup(React.createElement(CanonicalStayRenderer, { draft: stayDraft }));
+  assert.ok(stayHtml.includes('Quiet Surroundings'), 'Row 2: Quiet Surroundings amenity restored');
+  assert.ok(stayHtml.includes('Scenic Views'), 'Row 2: Scenic Views amenity restored');
+  assert.ok(stayHtml.includes('Home-Style Dining'), 'Row 2: Home-Style Dining amenity restored');
+
+  // Rows 3, 4, 5, 6: Freelancer Case Studies and FAQ
+  const freeDraft = {
+    schemaVersion: 1,
+    templateId: 'ST-FREE-012',
+    title: 'Priya Sharma Design',
+    theme: 'zen-blue-light',
+    sections: [
+      { id: 'sec-1', type: 'hero', heading: 'Design Architect', visible: true },
+      { id: 'sec-2', type: 'gallery', heading: 'Case Studies', visible: true },
+      { id: 'sec-3', type: 'faq', heading: 'Working Process', visible: true },
+      { id: 'sec-4', type: 'contact', heading: 'Scope Project', visible: true }
+    ],
+    nextSectionId: 5
+  };
+  const freeHtml = renderToStaticMarkup(React.createElement(CanonicalFreelancerRenderer, { draft: freeDraft }));
+  assert.ok(freeHtml.includes('Enterprise Workflow Redesign'), 'Row 3: Case study 02 title restored');
+  assert.ok(freeHtml.includes('Usability Audit'), 'Row 4: Case study 03 title restored');
+  assert.ok(freeHtml.includes('Accessibility conformance and heuristic analysis.'), 'Row 4: Case study 03 description restored');
+  assert.ok(freeHtml.includes('Sprint-based engagements and advisory retainers.'), 'Row 5: Engagement models answer restored');
+  assert.ok(freeHtml.includes('Complete IP assignment upon project completion.'), 'Row 6: IP transfer answer restored');
+
+  // Row 7: Event Showcase Manifesto
+  const eventDraft = {
+    schemaVersion: 1,
+    templateId: 'ST-FREE-014',
+    title: 'Deccan Craft Summit 2026',
+    theme: 'zen-blue-light',
+    sections: [
+      { id: 'sec-1', type: 'hero', heading: 'Annual Gathering', visible: true },
+      { id: 'sec-2', type: 'text', heading: 'Summit Manifesto', visible: true },
+      { id: 'sec-3', type: 'gallery', heading: 'Featured Speakers', visible: true },
+      { id: 'sec-4', type: 'faq', heading: 'Transit & Details', visible: true }
+    ],
+    nextSectionId: 5
+  };
+  const eventHtml = renderToStaticMarkup(React.createElement(CanonicalEventsRenderer, { draft: eventDraft }));
+  assert.ok(
+    eventHtml.includes('Bringing together local builders, craftspeople, and educators for three days of open exchanges, skill-sharing, and collaboration.'),
+    'Row 7: Event manifesto canonical wording restored'
+  );
+});
+
 test('Q-012D — ST-FREE-013 Showroom Renderer with Product Grid', () => {
   const draft = {
     schemaVersion: 1,

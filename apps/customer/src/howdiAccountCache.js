@@ -77,6 +77,12 @@ const boundaryListeners = new Set();
 export function onAccountBoundary(fn) { boundaryListeners.add(fn); return () => { boundaryListeners.delete(fn); }; }
 const notifyBoundary = () => { for (const fn of boundaryListeners) { try { fn(); } catch { /* a listener must not block the boundary */ } } };
 
+// The account that currently owns this device's caches (lower case), or "" when no account is signed in. Read at the moment of use, so a
+// tab that is still showing a previous account sees another tab's sign-out or sign-in.
+export function accountCacheOwner({ storage } = {}) {
+  try { const store = storage || (typeof localStorage !== "undefined" ? localStorage : null); return (store && store.getItem(OWNER_KEY)) || ""; } catch { return ""; }
+}
+
 export function claimAccountCaches(handle, { storage } = {}) {
   let store = storage;
   try { if (!store && typeof localStorage !== "undefined") store = localStorage; } catch { store = null; }

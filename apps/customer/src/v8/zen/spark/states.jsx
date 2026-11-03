@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ZI, ZBtn, ZCard, ZNote } from "../ZenKit.jsx";
 import { ZrPage, ZrTop, ZrPrev, ZrHead, ZrHelp, ZrGetHelp, ZG, useOnline, ZrOffline } from "../zr/zrKit.jsx";
 import { firstName } from "./common.jsx";
+import { accountCacheOwner } from "../../../howdiAccountCache.js";
 
 // Spark consent belongs to ONE signed-in account (Q-012B): {<feature>: "once" | "always" | "no"} stored under CONSENT_PREFIX + the account's
 // public username, on this device only, until Spark has a consent API. No account (guest, signed out) = nothing read, nothing written.
@@ -13,13 +14,16 @@ import { firstName } from "./common.jsx";
 export const CONSENT_KEY = "howdi.zen.spark.consent";
 export const CONSENT_PREFIX = CONSENT_KEY + ":";
 export const consentAccount = (ctx) => { const u = ctx && ctx.user; const k = u ? (u.public_username || u.username || (u.id != null ? String(u.id) : "")) : ""; return k ? String(k) : ""; };
-const consentStore = (account) => (typeof account === "string" && account ? CONSENT_PREFIX + account : "");
+// Read and written only while that account is the device's current owner: a stale tab still showing an account that another tab has
+// signed out (or replaced) can neither write nor read a grant.
+const consentStore = (account) => (typeof account === "string" && account && accountCacheOwner() === account.trim().toLowerCase() ? CONSENT_PREFIX + account : "");
 const plainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 export const consentGet = (account) => { const k = consentStore(account); if (!k) return {}; try { const v = JSON.parse(localStorage.getItem(k)); return plainObject(v) ? v : {}; } catch { return {}; } };
 export const consentSet = (account, feature, v) => { const k = consentStore(account); if (!k || !feature) return; try { const all = consentGet(account); if (v) all[feature] = v; else delete all[feature]; localStorage.setItem(k, JSON.stringify(all)); } catch { /* private mode */ } };
 // Only an explicit "always" for this account and feature allows Spark to skip asking.
 export const consentAllows = (account, feature) => consentGet(account)[feature] === "always";
-// "once" is used up by the feature that reads it (the screens re-mount between R05 and the caller, so it travels through storage).
+// "once" is recorded but nothing reads or consumes it yet, and it never allows skipping the question (only "always" does). A feature that
+// relies on it must consume it once for the same signed-in owner; see docs/handoffs/Q012A-SPARK-CONSENT-FOLLOWUP.md.
 
 // ---- R05 · Spark asks first -----------------------------------------------------------------------------------------------------------------
 // params: { feature, who, uses: [..], wontUse: [..], question, onAllow(scope) } — the feature that needs the data describes itself.

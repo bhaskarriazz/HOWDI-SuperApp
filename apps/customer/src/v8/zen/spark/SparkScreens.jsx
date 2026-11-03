@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { streamMessage, errorText, BASE as SPARK } from "./sparkChat.mjs";
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
-import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
 
 const SAMPLE_PLAN = [
   { id: "k", t: "Crochet keychain by Lakshmi", s: "Shop · Hanamkonda", p: 249 },

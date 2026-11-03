@@ -26,10 +26,20 @@ const Pay = () => <ZNote kind="info"><span>HOWDI does not collect money here. Te
 
 // ---------------------------------------------------------------- Store operations
 function StockByLocation({ space, ctx }) {
-  const [st, retry] = useGet(ST + "/stock", space.code, { ctx });
+  const [st, retry] = useGet(ST + "/stock", space.code, { ctx }); const [itick, setItick] = useState(0);
   return <><Read st={st} retry={retry} what="stock">{(d) => d.stock.length ? <ZList>{d.stock.map((x) => <ZRow key={x.sku + x.branch} icon={ZI.store} title={x.name} sub={`${x.branch} · ${x.sku}`} right={<span>{x.on_hand} {x.unit}{x.low && <> <ZPill>Low</ZPill></>}</span>} />)}</ZList> : <None t="No stock recorded yet. Record stock inward to start the ledger." />}</Read>
-    <Make title="Add an item" ok="Item added." done={retry} run={(v) => send(ctx, space.code, ST + "/items", { sku: v.sku.trim(), name: v.name.trim(), unit: (v.unit || "").trim() || undefined, barcode: (v.barcode || "").trim() || undefined, price_paise: toPaise(v.price), tracks_batches: v.batches === "yes" })}
+    <ItemList key={itick} space={space} ctx={ctx} reload={retry} />
+    <Make title="Add an item" ok="Item added." done={() => { retry(); setItick((n) => n + 1); }} run={(v) => send(ctx, space.code, ST + "/items", { sku: v.sku.trim(), name: v.name.trim(), unit: (v.unit || "").trim() || undefined, barcode: (v.barcode || "").trim() || undefined, price_paise: toPaise(v.price), tracks_batches: v.batches === "yes" })}
       fields={[{ k: "sku", label: "SKU", ph: "RICE1", max: 32 }, { k: "name", label: "Name", max: 100 }, { k: "unit", label: "Unit (optional)", opt: true, max: 12, ph: "pcs" }, { k: "barcode", label: "Barcode (optional)", opt: true, max: 40 }, { k: "price", label: "Selling price in ₹ (optional)", opt: true, max: 12 }, { k: "batches", label: "Track batch and expiry?", options: [["no", "No"], ["yes", "Yes"]] }]} /></>;
+}
+// STR002 items (org-store.cjs listItems / archiveItem). Archiving stops an item being sold or rung up; the backend has no un-archive,
+// so it takes two steps. The server decides who may archive (stock.manage) and its refusal is shown in words.
+function ItemList({ space, ctx, reload }) {
+  const [st, retry] = useGet(ST + "/items", space.code, { ctx }); const [ask, setAsk] = useState(null);
+  const [run, note] = useDo(space, ctx, () => { retry(); reload(); setAsk(null); });
+  return <ZSection title="Items"><Read st={st} retry={retry} what="items">{(d) => d.items.length ? <ZList>{d.items.map((x) => <ZRow key={x.sku} icon={ZI.store} title={x.name} sub={`${x.sku} · ${rupees(x.price_paise)}${x.tracks_batches ? " · batch item" : ""}`}
+    right={x.status === "archived" ? <ZPill>Archived</ZPill> : ask === x.sku ? <span><button type="button" className="zk-link" onClick={() => run(ST + "/items/archive", { sku: x.sku }, `${x.name} archived. It can no longer be sold; its stock history stays.`)}>Confirm archive</button> <button type="button" className="zk-link" style={{ marginLeft: 8 }} onClick={() => setAsk(null)}>Keep</button></span> : <button type="button" className="zk-link" onClick={() => setAsk(x.sku)}>Archive</button>} />)}</ZList> : <None t="No items yet." />}</Read>{note}
+    <ZNote kind="info"><span>Archiving stops an item being sold or rung up. It cannot be undone here, and its stock history stays in the ledger.</span></ZNote></ZSection>;
 }
 const itemBranchFields = [{ k: "sku", label: "Item SKU", max: 32 }, { k: "branch", label: "Branch code", max: 16 }];
 function Inward({ space, ctx }) {

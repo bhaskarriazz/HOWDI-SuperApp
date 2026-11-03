@@ -5,7 +5,7 @@
 //   GRO009 picking & packing · GRO010 delivery / pickup confirmation       GET/POST /api/v8/org/grocery/*
 // Not built, so they stay "not available": CRM003 is paste-only (no file upload), CRM015 commission (CRM013 territories and CRM014 targets are in orgBatch16.jsx). No payment, refund or
 // commission is created; delivery states are staff-recorded handovers, not a courier. The server decides who may do what and its refusal is shown in words.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame as rawFrame } from "./orgWork.jsx";
@@ -77,8 +77,17 @@ function Followups({ space, ctx, kind }) {
 }
 function Quotes({ space, ctx }) {
   const [st, retry] = useGet(C + "/quotes", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  // CRM010 quotation lines (org-crm.cjs quoteDetail). Only the latest View request may change what is shown.
+  const [open, setOpen] = useState(null); const [det, setDet] = useState(null); const seq = useRef(0);
+  const view = async (code) => { const my = ++seq.current; setOpen(code); setDet({ status: "loading" }); try { const r = await ctx.api(`${C}/quote?code=${encodeURIComponent(code)}`, { headers: { "X-HOWDI-Space": space.code } }); if (my === seq.current) setDet({ status: "ready", item: r.item }); } catch (e) { if (my === seq.current) setDet({ status: "error", error: say(e) }); } };
+  const hide = () => { seq.current += 1; setOpen(null); setDet(null); };
   return <><Read st={st} retry={retry} what="quotations">{(d) => d.rows.length ? <ZList>{d.rows.map((x) => <ZRow key={x.code} icon={ZI.doc} title={`${x.code} · ${x.name}`} sub={`${human(x.status)} · ${rupees(x.total_paise)}`}
-    right={<span>{x.status === "draft" && <button type="button" className="zk-link" onClick={() => run(C + "/quotes/status", { code: x.code, status: "sent" }, "Marked sent.")}>Sent</button>}{x.status === "sent" && <><button type="button" className="zk-link" onClick={() => run(C + "/quotes/status", { code: x.code, status: "accepted" }, "Marked accepted.")}>Accepted</button> <button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={() => run(C + "/quotes/status", { code: x.code, status: "rejected" }, "Marked rejected.")}>Rejected</button></>}</span>} />)}</ZList> : <None t="No quotations yet." />}</Read>{note}
+    right={<span><button type="button" className="zk-link" onClick={() => view(x.code)}>View</button>{x.status === "draft" && <button type="button" className="zk-link" onClick={() => run(C + "/quotes/status", { code: x.code, status: "sent" }, "Marked sent.")}>Sent</button>}{x.status === "sent" && <><button type="button" className="zk-link" onClick={() => run(C + "/quotes/status", { code: x.code, status: "accepted" }, "Marked accepted.")}>Accepted</button> <button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={() => run(C + "/quotes/status", { code: x.code, status: "rejected" }, "Marked rejected.")}>Rejected</button></>}</span>} />)}</ZList> : <None t="No quotations yet." />}</Read>{note}
+    {open && det && <ZCard><div className="zk-rt"><b>Quotation {open}</b>{det.status === "ready" && <small>{human(det.item.status)} · total {rupees(det.item.total_paise)}</small>}</div>
+      {det.status === "loading" && <p>Loading…</p>}
+      {det.status === "error" && <p role="alert">{det.error}</p>}
+      {det.status === "ready" && det.item.lines.map((l, i) => <div key={i} className="zk-rt"><span>{i + 1}. {l.name} ({l.sku}) × {l.qty}</span><small>{rupees(l.line_paise)}</small></div>)}
+      <button type="button" className="zk-link" onClick={hide}>Hide lines</button></ZCard>}
     <QuoteForm space={space} ctx={ctx} done={retry} /><NoPay /></>;
 }
 function QuoteForm({ space, ctx, done }) {
@@ -95,11 +104,32 @@ function Orders({ space, ctx }) {
 }
 function Report({ space, ctx }) {
   const [st, retry] = useGet(C + "/report", space.code, { ctx });
-  return <Read st={st} retry={retry} what="the sales report">{(d) => { const r = d.item; return <><ZSection title="Leads by stage"><ZCard>{r.stages.length ? r.stages.map((s) => <div key={s.stage} className="zk-rt"><span>{human(s.stage)}</span><small>{s.n}</small></div>) : <p>No leads yet.</p>}</ZCard></ZSection>
+  return <><Read st={st} retry={retry} what="the sales report">{(d) => { const r = d.item; return <><ZSection title="Leads by stage"><ZCard>{r.stages.length ? r.stages.map((s) => <div key={s.stage} className="zk-rt"><span>{human(s.stage)}</span><small>{s.n}</small></div>) : <p>No leads yet.</p>}</ZCard></ZSection>
     <ZSection title="By seller"><ZCard>{r.by_seller.map((s, i) => <div key={i} className="zk-rt"><span>{s.assigned_handle || "Unassigned"}</span><small>{s.leads} leads · {s.won} won</small></div>)}</ZCard></ZSection>
     <ZSection title="This period"><ZCard><div className="zk-rt"><span>Open follow-ups</span><small>{r.followups_open.n} ({r.followups_open.overdue} overdue)</small></div><div className="zk-rt"><span>Quotations</span><small>{r.quotes.map((x) => `${x.n} ${x.status}`).join(" · ") || "none"}</small></div>
       <div className="zk-rt"><span>Confirmed sales orders</span><small>{r.orders.n} · {rupees(r.orders.total_paise)}</small></div><div className="zk-rt"><span>Activity, last 30 days</span><small>{r.activities_30d.map((x) => `${x.n} ${x.kind}`).join(" · ") || "none"}</small></div></ZCard></ZSection>
-    <ZNote kind="info"><span>Targets, territories and commission aren't built yet, so none are shown.</span></ZNote></>; }}</Read>;
+    <ZNote kind="info"><span>Commission isn't built, so none is shown. Targets (CRM014) and territories (CRM013) are on their own screens.</span></ZNote></>; }}</Read>
+    <PeriodReport space={space} ctx={ctx} /></>;
+}
+// CRM016 period report (org-crm2.cjs salesReport, crm.view or crm.manage). The server converts seller ids to @handles; money totals
+// arrive as text (bigint) and are converted here. A role without the report gets the server's refusal in words.
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+function PeriodReport({ space, ctx }) {
+  const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [q, setQ] = useState("");
+  const [st, retry] = useGet("/api/v8/org/crm2/report" + q, space.code, { ctx });
+  const bad = (from && !DAY.test(from)) || (to && !DAY.test(to)) || (from && to && to < from);
+  const show = (e) => { e.preventDefault(); if (bad) return; const p = new URLSearchParams(); if (from) p.set("from", from); if (to) p.set("to", to); const s = p.toString(); setQ(s ? "?" + s : ""); };
+  return <ZSection title="Period report"><ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={show}>
+    <ZField label="From"><ZInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></ZField><ZField label="To"><ZInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></ZField>
+    {from && to && to < from && <ZNote kind="err" icon={ZI.alert}><span>The end is before the start.</span></ZNote>}
+    <ZBtn type="submit" disabled={!!bad}>Show period</ZBtn></form></ZCard>
+    <Read st={st} retry={retry} what="the period report">{(d) => { const r = d.item; return <ZCard>
+      <div className="zk-rt"><b>{r.from || r.to ? `${r.from || "the start"} to ${r.to || "today"}` : "All time"}</b></div>
+      <div className="zk-rt"><span>Leads created</span><small>{r.leads_created}</small></div>
+      <div className="zk-rt"><span>Quotations</span><small>{r.quotes.map((x) => `${x.n} ${human(x.status)}`).join(" · ") || "none"}</small></div>
+      <div className="zk-rt"><span>Confirmed sales orders</span><small>{r.orders.n} · {rupees(Number(r.orders.total_paise))}</small></div>
+      {r.by_seller.map((s, i) => <div key={i} className="zk-rt"><span>{s.seller_handle ? "@" + s.seller_handle : "Unassigned"}</span><small>{s.leads} leads · {s.won} won · {rupees(Number(s.orders_paise))}</small></div>)}
+    </ZCard>; }}</Read></ZSection>;
 }
 
 // ---------------------------------------------------------------- Grocery

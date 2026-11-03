@@ -117,9 +117,17 @@ function crmRoute(user, space, method, path, query, body) {
     if (!row) { row = { sku: it.sku, name: it.name, branch, on_hand: 0, unit: it.unit, low: false }; D.stock.push(row); }
     row.on_hand = have + delta; D.ledger.unshift({ id: D.ledger.length + 2, kind: "adjustment", name: it.name, branch, created_at: "2026-11-03T11:30:00Z", ref: null, note: reason });
     return created({ item: { sku: it.sku, branch, delta, on_hand: row.on_hand } }); }
+  if (s === "GET /api/v8/org/store/items") { const e = need("stock.view"); if (e) return e;
+    const rows = Object.values(D.items || {}).map((i) => ({ sku: i.sku, name: i.name, unit: i.unit, barcode: i.barcode, price_paise: i.price_paise, tracks_batches: i.tracks_batches, status: i.status || "active" }));
+    return ok({ items: rows.sort((a, b) => a.status.localeCompare(b.status) || a.name.localeCompare(b.name)) }); }
+  if (s === "POST /api/v8/org/store/items/archive") { const e = need("stock.manage"); if (e) return e;
+    const it = D.items[String(body.sku || "").toUpperCase()]; if (!it) return fail(404, "NOT_FOUND", "There is no item with that SKU.");
+    it.status = "archived"; return created({ item: { sku: it.sku, status: "archived" } }); }
   if (s === "POST /api/v8/org/store/items") { const e = need("stock.manage"); if (e) return e;
     if (!String(body.sku || "").trim() || !String(body.name || "").trim()) return bad("Check the item details.");
-    return created({ item: { sku: body.sku, name: body.name } }); }
+    const sku = String(body.sku).trim().toUpperCase();
+    if (!D.items[sku]) D.items[sku] = { sku, name: String(body.name).trim(), unit: body.unit || "pcs", price_paise: Number.isInteger(body.price_paise) ? body.price_paise : 0, tracks_batches: !!body.tracks_batches, barcode: body.barcode || null, status: "active" };
+    return created({ item: { sku, name: body.name } }); }
   // org-pos (POS): counters, cashiers, per-cashier shifts, summary and the bill flow. Mirrors org-pos.cjs rules and error codes.
   const today = "2026-11-03";
   const shiftOf = (h) => D.shiftBy[h] || null;
@@ -133,7 +141,7 @@ function crmRoute(user, space, method, path, query, body) {
   const editableOrRefuse = (b) => (b.status === "draft" ? null : fail(409, "BILL_NOT_EDITABLE", "Only a draft bill can be changed."));
   const stockRow = (sku, branch) => D.stock.find((x) => x.sku === sku && x.branch === branch);
   const batchRowOf = (sku, branch, code) => (D.batches || []).find((x) => x.sku === sku && x.branch === branch && x.batch_code === code);
-  const itemOf = (key) => { const k = String(key || "").toUpperCase(); return Object.values(D.items).find((i) => i.sku === k || i.barcode === key) || null; };
+  const itemOf = (key) => { const k = String(key || "").toUpperCase(); return Object.values(D.items).find((i) => i.status !== "archived" && (i.sku === k || i.barcode === key)) || null; };
   const billsOf = (filter) => Object.values(D.bills).filter(filter);
   if (s === "GET /api/v8/org/pos/counters") { const e = need("pos.view"); if (e) return e; return ok({ counters: Object.values(D.counters) }); }
   if (s === "GET /api/v8/org/pos/my-counters") { const e = need("pos.sell"); if (e) return e; return ok({ my_counters: [] }); }
@@ -162,7 +170,7 @@ function crmRoute(user, space, method, path, query, body) {
     return ok({ summary: { bills: fin.length, total_paise: fin.reduce((a, b) => a + b.total_paise, 0), voided: billsOf((b) => b.status === "voided").length, held: billsOf((b) => b.status === "held").length, returned_units: ret } }); }
   if (s === "GET /api/v8/org/pos/lookup") { const e = need("pos.sell"); if (e) return e; if (!shiftOf(me)) return fail(409, "NO_OPEN_SHIFT", "Open a shift first.");
     const term = String(query.q || "").trim(); if (!term || term.length > 60) return bad("Check the search.");
-    const rows = Object.values(D.items).filter((i) => i.sku === term.toUpperCase() || (i.barcode && i.barcode === term) || i.name.toLowerCase().includes(term.toLowerCase())).map((i) => ({ sku: i.sku, name: i.name, unit: i.unit, price_paise: i.price_paise, tracks_batches: i.tracks_batches, on_hand: (stockRow(i.sku, shiftOf(me).branch) || { on_hand: 0 }).on_hand }));
+    const rows = Object.values(D.items).filter((i) => i.status !== "archived").filter((i) => i.sku === term.toUpperCase() || (i.barcode && i.barcode === term) || i.name.toLowerCase().includes(term.toLowerCase())).map((i) => ({ sku: i.sku, name: i.name, unit: i.unit, price_paise: i.price_paise, tracks_batches: i.tracks_batches, on_hand: (stockRow(i.sku, shiftOf(me).branch) || { on_hand: 0 }).on_hand }));
     return ok({ lookup: rows }); }
   if (s === "GET /api/v8/org/pos/batches") { const e = need("pos.sell"); if (e) return e;
     const b = billOr404(query.number); if (!b) return fail(404, "NOT_FOUND", "There is no bill with that number."); const own = ownOrRefuse(b); if (own) return own;
@@ -366,6 +374,21 @@ function crmRoute(user, space, method, path, query, body) {
     D.n += 1; const code = `C${100 + D.n}`; D.customers[code] = { code, name, phone: body.phone || null, email: body.email || null }; return created({ item: { code } }); }
   if (s === "GET /api/v8/org/crm/quotes") { const e = need("crm.view", "crm.manage", "crm.sell"); if (e) return e;
     return ok({ rows: Object.values(D.quotes).filter((q) => seesAll || (D.leads[q.lead] && D.leads[q.lead].assigned === me)).map((q) => ({ code: q.code, name: q.name, status: q.status, total_paise: q.total_paise })) }); }
+  // org-crm2 salesReport, after the route layer: seller ids become @handles; bigint totals are text, as pg returns them.
+  // Date filtering is the server's; the double records the period it was asked for and returns all-time numbers.
+  if (s === "GET /api/v8/org/crm2/report") { const e = need("crm.view", "crm.manage"); if (e) return e;
+    for (const [k, w] of [["from", "the start"], ["to", "the end"]]) if (query[k] && !/^\d{4}-\d{2}-\d{2}$/.test(query[k])) return bad(`Check ${w}.`);
+    const leads = Object.values(D.leads); const conf = Object.values(D.orders).filter((o) => o.status === "confirmed");
+    const quotes = Object.entries(Object.values(D.quotes).reduce((a, x) => ({ ...a, [x.status]: (a[x.status] || 0) + 1 }), {})).sort().map(([status, n]) => ({ status, n }));
+    const sellers = [...new Set(leads.map((l) => l.assigned || null))];
+    const by = sellers.map((h) => { const mine = leads.filter((l) => (l.assigned || null) === h); const paise = conf.filter((o) => mine.some((l) => l.code === (D.quotes[o.quote] || {}).lead)).reduce((a, o) => a + o.total_paise, 0);
+      return { seller_handle: h, leads: mine.length, won: mine.filter((l) => l.stage === "won").length, orders_paise: String(paise) }; }).sort((a, b) => b.leads - a.leads);
+    return ok({ item: { from: query.from || null, to: query.to || null, leads_created: leads.length, quotes, orders: { n: conf.length, total_paise: String(conf.reduce((a, o) => a + o.total_paise, 0)) }, by_seller: by, commission: "not_available" } }); }
+  if (s === "GET /api/v8/org/crm/quote") { const e = need("crm.view", "crm.manage", "crm.sell"); if (e) return e;
+    const q = D.quotes[String(query.code || "").toUpperCase()]; if (!q) return fail(404, "NOT_FOUND", "There is no quotation with that number.");
+    if (!leadOr404(q.lead)) return fail(404, "NOT_FOUND", "There is no lead with that number.");
+    const lines = q.lines.map((l) => ({ sku: l.sku, name: l.sku, qty: l.qty, price_paise: D.catalogue[l.sku], line_paise: D.catalogue[l.sku] * l.qty }));
+    return ok({ item: { code: q.code, status: q.status, lines, total_paise: lines.reduce((a, l) => a + l.line_paise, 0) } }); }
   if (s === "POST /api/v8/org/crm/quotes") { const e = need("crm.manage", "crm.sell"); if (e) return e;
     const l = leadOr404(body.number); if (!l) return fail(404, "NOT_FOUND", "There is no lead with that number.");
     const lines = Array.isArray(body.lines) ? body.lines : []; if (!lines.length) return bad("Add at least one item.");

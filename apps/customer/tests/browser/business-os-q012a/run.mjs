@@ -120,7 +120,7 @@ await page.getByRole("button", { name: "Done" }).first().click(); await page.get
 ok("CRM012 closes a follow-up", (await page.getByText("Marked done.").count()) === 1);
 
 await go("CRM016");
-ok("CRM016 report lists stages and states that targets and commission are not built", (await txt()).includes("Leads by stage") && (await txt()).includes("aren't built yet"));
+ok("CRM016 report lists stages and states that commission is not built (targets and territories have their own screens)", (await txt()).includes("Leads by stage") && (await txt()).includes("Commission isn't built"));
 
 // CRM013 / CRM014 (orgBatch16) — mounted and rendered; their backend (org-crm2) is not in this double.
 await go("CRM013");
@@ -188,7 +188,7 @@ ok("back online, the same save succeeds", (await page.getByText("Lead saved.").c
 
 // ---- Call log: only documented CRM routes
 const paths = await page.evaluate(() => [...new Set(window.__calls.filter((c) => !c.test).map((c) => c.method + " " + c.path))]);
-const allowed = /^(GET \/api\/v8\/org\/spaces|(GET|POST) \/api\/v8\/org\/crm\/(report|leads|lead|leads\/(import|assign|stage|activity|convert)|followups|followups\/close|customers|quotes|quotes\/status|orders|orders\/cancel)|GET \/api\/v8\/org\/crm2\/(territories|territory-report|targets))$/;
+const allowed = /^(GET \/api\/v8\/org\/spaces|(GET|POST) \/api\/v8\/org\/crm\/(report|leads|lead|leads\/(import|assign|stage|activity|convert)|followups|followups\/close|customers|quotes|quote|quotes\/status|orders|orders\/cancel)|GET \/api\/v8\/org\/crm2\/(territories|territory-report|targets|report))$/; // org-crm.cjs and org-crm2.cjs GET/POST maps
 ok("every request these screens made is a documented CRM contract route", paths.every((p) => allowed.test(p)), paths.filter((p) => !allowed.test(p)).join(","));
 
 // ---- Responsive: no horizontal scroll on each screen

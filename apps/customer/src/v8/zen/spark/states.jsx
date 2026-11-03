@@ -6,9 +6,19 @@ import { ZI, ZBtn, ZCard, ZNote } from "../ZenKit.jsx";
 import { ZrPage, ZrTop, ZrPrev, ZrHead, ZrHelp, ZrGetHelp, ZG, useOnline, ZrOffline } from "../zr/zrKit.jsx";
 import { firstName } from "./common.jsx";
 
-export const CONSENT_KEY = "howdi.zen.spark.consent"; // {<feature>: "always"} — device-local until Spark has a consent API
-export const consentGet = () => { try { return JSON.parse(localStorage.getItem(CONSENT_KEY)) || {}; } catch { return {}; } };
-export const consentSet = (feature, v) => { try { const all = consentGet(); if (v) all[feature] = v; else delete all[feature]; localStorage.setItem(CONSENT_KEY, JSON.stringify(all)); } catch { /* private mode */ } };
+// Spark consent belongs to ONE signed-in account (Q-012B): {<feature>: "once" | "always" | "no"} stored under CONSENT_PREFIX + the account's
+// public username, on this device only, until Spark has a consent API. No account (guest, signed out) = nothing read, nothing written.
+// The old device-wide CONSENT_KEY is never read as a grant. Every key starting with CONSENT_KEY is cleared at each account boundary
+// (sign-out, expiry, a different account signing in) by howdiAccountCache, so one account's "Always allow" never reaches another.
+export const CONSENT_KEY = "howdi.zen.spark.consent";
+export const CONSENT_PREFIX = CONSENT_KEY + ":";
+export const consentAccount = (ctx) => { const u = ctx && ctx.user; const k = u ? (u.public_username || u.username || (u.id != null ? String(u.id) : "")) : ""; return k ? String(k) : ""; };
+const consentStore = (account) => (typeof account === "string" && account ? CONSENT_PREFIX + account : "");
+const plainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+export const consentGet = (account) => { const k = consentStore(account); if (!k) return {}; try { const v = JSON.parse(localStorage.getItem(k)); return plainObject(v) ? v : {}; } catch { return {}; } };
+export const consentSet = (account, feature, v) => { const k = consentStore(account); if (!k || !feature) return; try { const all = consentGet(account); if (v) all[feature] = v; else delete all[feature]; localStorage.setItem(k, JSON.stringify(all)); } catch { /* private mode */ } };
+// Only an explicit "always" for this account and feature allows Spark to skip asking.
+export const consentAllows = (account, feature) => consentGet(account)[feature] === "always";
 // "once" is used up by the feature that reads it (the screens re-mount between R05 and the caller, so it travels through storage).
 
 // ---- R05 · Spark asks first -----------------------------------------------------------------------------------------------------------------
@@ -18,7 +28,7 @@ export function R05({ go, back, ctx, params, say }) {
   const uses = params.uses || [`Interests ${who} chose to share with you`, "Your HOWDI Shop orders from the last 6 months"];
   const wont = params.wontUse || [`Your messages with ${who}`, "HPay balance, payments and location"];
   const [done, setDone] = useState("");
-  const decide = (scope) => { consentSet(feature, scope); setDone(scope); if (params.onAllow && scope !== "no") params.onAllow(scope); back(); };
+  const decide = (scope) => { consentSet(consentAccount(ctx), feature, scope); setDone(scope); if (params.onAllow && scope !== "no") params.onAllow(scope); back(); };
   return (
     <ZrPage id="R05" title="Spark asks first" onBack={back}>
       {!online && <ZrOffline />}

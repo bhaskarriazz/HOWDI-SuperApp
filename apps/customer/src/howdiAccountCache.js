@@ -31,7 +31,7 @@ export const ACCOUNT_CACHE_KEYS = [
 
 // Keys suffixed with the account handle (howdiOrders_<handle>, …).
 // howdiAddresses_<handle|"account"> holds delivery addresses (handle-less accounts all share "_account"), so it is account data too.
-export const ACCOUNT_CACHE_PREFIXES = ["howdiOrders_", "howdiWishlist_", "howdiSecurityAlerts_", "howdiSecuritySessions_", "howdi_recently_viewed_v1:", "howdiAddresses_"];
+export const ACCOUNT_CACHE_PREFIXES = ["howdi.zen.spark.consent", "howdiOrders_", "howdiWishlist_", "howdiSecurityAlerts_", "howdiSecuritySessions_", "howdi_recently_viewed_v1:", "howdiAddresses_"];
 
 // Zen Shop bag (howdi.zen.shop.bag.v2:<owner>). Already account-scoped by key; removed on sign-out and session expiry so nothing
 // of the departing account (or a guest bag) stays on the device. Not cleared on an account claim: a returning account keeps its bag.

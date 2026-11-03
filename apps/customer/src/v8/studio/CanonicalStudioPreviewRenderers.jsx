@@ -426,7 +426,7 @@ export function CanonicalStayRenderer({ draft }) {
                       </svg>
                     </summary>
                     <div className="zk-canon-details-content">
-                      Accessible by all standard private vehicles. Parking is provided on premises.
+                      Accessible by all standard private vehicles (sample answer).
                     </div>
                   </details>
                 </div>

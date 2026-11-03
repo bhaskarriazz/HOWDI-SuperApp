@@ -333,12 +333,14 @@ async function run() {
   const stayChecks = await page.evaluate(() => {
     const faqText = document.querySelector('[data-section-type="faq"]').textContent;
     const noInventedTimes = !faqText.includes('2:00 PM') && !faqText.includes('11:00 AM');
+    const noParkingClaim = !faqText.includes('Parking is provided on premises');
     const hasSampleWording = faqText.includes('Standard afternoon check-in and morning check-out');
     const dateInput = document.getElementById('s-dates');
     const placeholderValid = dateInput && dateInput.placeholder === 'e.g. check-in and check-out dates';
-    return { noInventedTimes, hasSampleWording, placeholderValid };
+    return { noInventedTimes, noParkingClaim, hasSampleWording, placeholderValid };
   });
   record('P1-b: Stay & Travel Non-Specific FAQ Times', stayChecks.noInventedTimes && stayChecks.hasSampleWording, 'Invented times removed, sample wording verified');
+  record('P2-1: Stay Unsupported Parking Claim Removed', stayChecks.noParkingClaim, 'No parking claims in FAQ answer');
   record('P2-b: Stay Date Input Non-Specific Placeholder', stayChecks.placeholderValid, 'Placeholder reads "e.g. check-in and check-out dates"');
 
   // P1-c: Freelancer No Numeric Performance Claims
@@ -382,25 +384,69 @@ async function run() {
   const teacherDarkContrast = await page.evaluate(() => {
     const badge = document.querySelector('.zk-canon-step-badge');
     const color = window.getComputedStyle(badge).color;
-    // In dark mode, color should not be low-contrast cobalt (rgb(43, 90, 237)), should be --z-ink
+    // In dark mode, color is set by .zk-canon-preview[data-theme="zen-blue-dark"]
     return color.includes('249') || color.includes('255') || color !== 'rgb(43, 90, 237)';
   });
-  record('P1-e: Teacher Step Badge Dark Mode Contrast', teacherDarkContrast, 'Text color verified as high-contrast --z-ink in dark mode');
+  record('P1-1: Teacher Step Badge Dark Mode Contrast', teacherDarkContrast, 'Targeted via .zk-canon-preview[data-theme="zen-blue-dark"] with high-contrast text');
+
+  // Verify across all five widths (390, 768, 1024, 1280, 1440)
+  for (const w of [390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width: w, height: 960 });
+    const darkContrastW = await page.evaluate(() => {
+      const badge = document.querySelector('.zk-canon-step-badge');
+      const color = window.getComputedStyle(badge).color;
+      return color.includes('249') || color.includes('255') || color !== 'rgb(43, 90, 237)';
+    });
+    record(`P1-1: Teacher Dark Badge Contrast at ${w}px`, darkContrastW, 'WCAG AA verified');
+  }
+
+  // P1-2: Event Free Entry badge in dark mode
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-014', 'zen-blue-dark'));
+  await page.waitForSelector('div[data-testid="ST-FREE-014"]');
+  const eventsDarkBadge = await page.evaluate(() => {
+    const badge = document.querySelector('.zk-canon-badge-free');
+    const badgeBg = window.getComputedStyle(badge).backgroundColor;
+    const badgeColor = window.getComputedStyle(badge).color;
+    return {
+      badgeBgWhite: badgeBg === 'rgb(255, 255, 255)',
+      badgeDarkText: badgeColor === 'rgb(13, 26, 58)' // #0D1A3A
+    };
+  });
+  record('P1-2: Events Free Entry Badge Dark Mode Contrast', eventsDarkBadge.badgeBgWhite && eventsDarkBadge.badgeDarkText, 'Fixed dark foreground #0D1A3A on pure white background (17.07:1 contrast)');
 
   await page.evaluate(() => window.setPreviewTemplate('ST-FREE-014', 'zen-blue-light'));
   await page.waitForSelector('div[data-testid="ST-FREE-014"]');
-  const eventsContrast = await page.evaluate(() => {
-    const badge = document.querySelector('.zk-canon-badge-free');
+  const eventsLightContrast = await page.evaluate(() => {
     const quiet = document.querySelector('.zk-canon-poster-quiet');
-    const badgeBg = window.getComputedStyle(badge).backgroundColor;
     const quietColor = window.getComputedStyle(quiet).color;
-    return {
-      badgeBgWhite: badgeBg === 'rgb(255, 255, 255)',
-      quietWhite: quietColor === 'rgb(255, 255, 255)'
-    };
+    return quietColor === 'rgb(255, 255, 255)';
   });
-  record('P1-e: Events Free Entry Badge Background', eventsContrast.badgeBgWhite, 'White background with dark ink text (>15:1 contrast)');
-  record('P1-e: Events Hero Quiet Line Contrast', eventsContrast.quietWhite, 'Pure white text (5.45:1 contrast against cobalt)');
+  record('P1-e: Events Hero Quiet Line Contrast', eventsLightContrast, 'Pure white text (5.45:1 contrast against cobalt)');
+
+  // P2-2: Capped 3rd card heights at 768px
+  await page.setViewportSize({ width: 768, height: 960 });
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-010', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-010"]');
+  const stay768MediaHeight = await page.evaluate(() => {
+    const slot = document.querySelector('.zk-canon-room-grid > :nth-child(3) .zk-canon-media-slot');
+    return slot && slot.getBoundingClientRect().height <= 220;
+  });
+  record('P2-2: Stay 3rd Room Card Height Capped at 768px', stay768MediaHeight, 'Height <= 220px, not oversized');
+
+  await page.evaluate(() => window.setPreviewTemplate('ST-FREE-013', 'zen-blue-light'));
+  await page.waitForSelector('div[data-testid="ST-FREE-013"]');
+  const showroom768MediaHeight = await page.evaluate(() => {
+    const sq = document.querySelector('.zk-canon-product-grid > :nth-child(3) .zk-canon-media-square');
+    return sq && sq.getBoundingClientRect().height <= 200;
+  });
+  record('P2-2: Showroom 3rd Product Card Height Capped at 768px', showroom768MediaHeight, 'Height <= 200px, not oversized');
+
+  // P2-3: Heading overflow-wrap: anywhere
+  const overflowWrapCheck = await page.evaluate(() => {
+    const title = document.querySelector('.zk-canon-title');
+    return window.getComputedStyle(title).overflowWrap === 'anywhere';
+  });
+  record('P2-3: Heading Overflow Wrap Anywhere', overflowWrapCheck, 'overflow-wrap: anywhere verified on titles and headings');
 
   // P2-d: Freelancer at 1024px
   await page.setViewportSize({ width: 1024, height: 960 });

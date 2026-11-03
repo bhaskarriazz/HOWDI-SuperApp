@@ -86,6 +86,17 @@
    2. Typography & Headings Hierarchy
    ============================================================================= */
 
+.zk-canon-title,
+.zk-canon-subtitle,
+.zk-canon-sec-heading,
+.zk-canon-preview h1,
+.zk-canon-preview h2,
+.zk-canon-preview h3,
+.zk-canon-preview h4 {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .zk-canon-title {
   font-size: 26px;
   font-weight: 800;
@@ -93,7 +104,6 @@
   margin: 0;
   color: var(--z-ink);
   letter-spacing: -0.02em;
-  word-break: break-word;
 }
 
 @media (min-width: 768px) {
@@ -498,9 +508,11 @@
   align-self: flex-start;
 }
 
-[data-zen-theme="zen-blue-dark"] .zk-canon-step-badge {
-  color: var(--z-ink);
-  background: var(--z-tile);
+.zk-canon-preview[data-theme="zen-blue-dark"] .zk-canon-step-badge,
+[data-theme="zen-blue-dark"] .zk-canon-step-badge {
+  color: var(--z-ink) !important;
+  background: var(--z-tile) !important;
+  border-color: var(--z-line) !important;
 }
 
 /* Quote Block: 4px Cobalt Left Border, No Card Frame */
@@ -591,6 +603,14 @@
   }
 }
 
+/* P2-2: Capped panoramic media on spanning 3rd room card at 768px to prevent oversized card */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .zk-canon-room-grid > *:nth-child(3):last-child .zk-canon-media-slot {
+    aspect-ratio: 21 / 9;
+    max-height: 200px;
+  }
+}
+
 @media (min-width: 1024px) {
   .zk-canon-room-grid {
     grid-template-columns: repeat(3, 1fr);
@@ -657,6 +677,14 @@
   /* 3rd item spans full width at 768px so zero orphans! */
   .zk-canon-case-grid > *:nth-child(3):last-child {
     grid-column: 1 / -1;
+  }
+}
+
+/* P2-2: Capped panoramic cover on spanning 3rd case study card at 768px */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .zk-canon-case-grid > *:nth-child(3):last-child .zk-canon-cover-tile {
+    aspect-ratio: 21 / 9;
+    max-height: 200px;
   }
 }
 
@@ -810,6 +838,21 @@
   }
 }
 
+/* P2-2: Capped panoramic media on spanning 3rd product card below 1024px to prevent oversized card */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .zk-canon-product-grid > *:nth-child(3):last-child .zk-canon-media-square {
+    aspect-ratio: 21 / 9;
+    max-height: 180px;
+  }
+}
+
+@media (max-width: 640px) {
+  .zk-canon-product-grid > *:nth-child(3):last-child .zk-canon-media-square {
+    aspect-ratio: 16 / 9;
+    max-height: 160px;
+  }
+}
+
 @media (min-width: 1024px) {
   .zk-canon-product-grid {
     grid-template-columns: repeat(3, 1fr);
@@ -887,12 +930,12 @@
   line-height: 1.4;
 }
 
-/* P1-e: Events Free Entry badge using --z-ink on white (>15:1 contrast, passes WCAG AA) */
+/* P1-2: Events Free Entry badge using fixed dark navy #0D1A3A on pure white (17.07:1 contrast in both light & dark) */
 .zk-canon-badge-free {
   display: inline-block;
   align-self: flex-start;
-  background: #ffffff;
-  color: var(--z-ink);
+  background: #ffffff !important;
+  color: #0D1A3A !important;
   border: 1px solid rgba(255, 255, 255, 0.9);
   font-size: 12px;
   font-weight: 700;

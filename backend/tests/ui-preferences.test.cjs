@@ -66,7 +66,9 @@ test('first-save races use a single atomic version-0 insert and only one request
   assert.equal(pool.rows.get('101').ui_preferences_version, 1);
   const writes = pool.calls.filter(({ sql }) => sql.includes('INSERT INTO user_preferences'));
   assert.equal(writes.length, 2);
-  assert.ok(writes.every(({ sql }) => /ON CONFLICT \(user_id\) DO UPDATE/.test(sql) && /ui_preferences_version = \$3/.test(sql)));
+  assert.ok(writes.every(({ sql }) => /UPDATE user_preferences AS p[\s\S]*?p\.ui_preferences_version = \$3/.test(sql)
+    && /WHERE \$3 = 0 AND NOT EXISTS \(SELECT 1 FROM updated\)/.test(sql)
+    && /ON CONFLICT \(user_id\) DO NOTHING/.test(sql)));
 });
 
 test('concurrent device saves compare-and-swap the observed version and return HTTP-ready conflict state', async () => {

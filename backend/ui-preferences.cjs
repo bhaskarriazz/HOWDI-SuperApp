@@ -41,19 +41,29 @@ function uiView(row) {
   return { ui_preferences: row?.ui_preferences || {}, ui_preferences_version: Number(row?.ui_preferences_version || 0) };
 }
 
-// One INSERT .. ON CONFLICT statement provides first-save and later compare-and-swap semantics.
-// INSERT is allowed only at version 0; a conflict updates only when the stored version matches.
+// The existing row is compare-and-swapped first. A first-save insert is attempted only
+// for version 0; ON CONFLICT DO NOTHING makes concurrent first writers fail closed.
 async function saveUiPreferences(pool, userId, version, document) {
   const expected = expectedVersion(version), clean = validateDocument(document);
   const result = await pool.query(`
-    INSERT INTO user_preferences (user_id, ui_preferences, ui_preferences_version)
-    SELECT $1, $2::jsonb, 1 WHERE $3 = 0
-    ON CONFLICT (user_id) DO UPDATE
-      SET ui_preferences = EXCLUDED.ui_preferences,
-          ui_preferences_version = user_preferences.ui_preferences_version + 1,
-          updated_at = NOW()
-      WHERE user_preferences.ui_preferences_version = $3
-    RETURNING ui_preferences, ui_preferences_version
+    WITH updated AS (
+      UPDATE user_preferences AS p
+         SET ui_preferences = $2::jsonb,
+             ui_preferences_version = p.ui_preferences_version + 1,
+             updated_at = NOW()
+       WHERE p.user_id = $1
+         AND p.ui_preferences_version = $3
+      RETURNING p.ui_preferences, p.ui_preferences_version
+    ), inserted AS (
+      INSERT INTO user_preferences (user_id, ui_preferences, ui_preferences_version)
+      SELECT $1, $2::jsonb, 1
+       WHERE $3 = 0 AND NOT EXISTS (SELECT 1 FROM updated)
+      ON CONFLICT (user_id) DO NOTHING
+      RETURNING ui_preferences, ui_preferences_version
+    )
+    SELECT ui_preferences, ui_preferences_version FROM updated
+    UNION ALL
+    SELECT ui_preferences, ui_preferences_version FROM inserted
   `, [String(userId), JSON.stringify(clean), expected]);
   if (result.rows[0]) return { saved: true, ...uiView(result.rows[0]) };
   const current = await pool.query('SELECT ui_preferences, ui_preferences_version FROM user_preferences WHERE user_id = $1', [String(userId)]);

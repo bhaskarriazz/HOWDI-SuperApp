@@ -176,3 +176,19 @@ test('all five server writers use the bounded parser before their INSERT', () =>
   assert.match(routeReader, /error\.code==='REQUEST_TOO_LARGE'[\s\S]*?sendJSON\(res,413/);
   assert.match(routeReader, /readBoundedJsonBody\(req,vibeCommerceEventInput\.MAX_BODY_BYTES\)/);
 });
+
+test('the five legacy Vibes event paths do not enter the R2 default body reader first', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../server.js'), 'utf8');
+  const registeredPaths = [...source.matchAll(/app\.(?:get|post|put|patch|delete)\(\s*['"]([^'"]+)/g)].map(match => match[1]);
+  const eventPaths = [
+    '/api/v1/vibes/commerce/bundle-event',
+    '/api/v1/vibes/commerce/recommendation-event',
+    '/api/v1/vibes/commerce/conversion',
+    '/api/v1/vibes/:vibeId/commerce-pin-event',
+    '/api/v1/vibes/:vibeId/commerce-event',
+  ];
+  for (const route of eventPaths) assert.equal(registeredPaths.includes(route), false, `no R2 app registration shadows ${route}`);
+  const dispatcher = source.slice(source.indexOf('async function howdiDispatchAppRouteR2'), source.indexOf('// CORS', source.indexOf('async function howdiDispatchAppRouteR2')));
+  assert.match(dispatcher, /if\(!route\) return false/);
+  assert.match(dispatcher, /req\.body=await getBody\(req\)/);
+});

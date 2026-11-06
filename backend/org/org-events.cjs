@@ -204,6 +204,11 @@ async function registerByCode(db, userId, input) {
 async function cancelByCode(db, userId, input) { const sink = []; const r = await viaCode(db, userId, input.code, async (e) => db.asTenant(synth(e, userId), async (q) => ({ code: e.public_code, ...(await cancelCore(q, e.tenant_id, e.id, userId, sink)) }))); await NT.emit(sink); return r; }
 async function respondInvite(db, userId, input) {
   return viaCode(db, userId, input.code, async (e) => db.asTenant(synth(e, userId), async (q) => {
+    // Keep the event -> registration lock order used by registerCore and
+    // cancelCore. Locking the invitation first here can deadlock against a
+    // concurrent registration/cancellation that already holds the event row.
+    const locked = (await q.query(`SELECT id FROM ${T}events WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [e.id, e.tenant_id])).rows[0];
+    if (!locked) throw new OrgError(404, 'NOT_FOUND', 'No event with that code.');
     const ex = (await q.query(`SELECT id FROM ${T}event_registrations WHERE event_id = $1 AND user_id = $2 AND status = 'invited' FOR UPDATE`, [e.id, String(userId)])).rows[0];
     if (!ex) throw new OrgError(404, 'NOT_FOUND', 'You have no open invitation to that event.');
     if (input.accept === false) { await q.query(`UPDATE ${T}event_registrations SET status='declined', updated_at=now() WHERE id=$1`, [ex.id]); return { code: e.public_code, status: 'declined' }; }

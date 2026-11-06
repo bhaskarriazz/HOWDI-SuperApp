@@ -63,6 +63,7 @@
     const fs = require("fs");
     const path = require("path");
     const crypto = require("crypto");
+    const { bestEffortAuditWrite } = require("./audit-write-contract.cjs");
     const uiPreferences = require("./ui-preferences.cjs"); // P-02: versioned account UI preference document
     const vibeCommerceEventInput = require("./vibe-commerce-event-input.cjs"); // bounded, untrusted client analytics payloads
     const vibeCommerceAttributionMetrics = require("./vibe-commerce-attribution-metrics.cjs"); // verified order-item revenue metrics
@@ -24470,7 +24471,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const level=['strict','standard','more'].includes(String(body.sensitiveContentLevel))?String(body.sensitiveContentLevel):'standard';
               const cf=['strict','standard','light'].includes(String(body.commentFilterLevel))?String(body.commentFilterLevel):'standard';
               await pool.query(`UPDATE vibe_safety_preferences SET sensitive_content_level=$2,blur_sensitive_media=$3,hide_reported_content=$4,hide_blocked_creators=$5,comment_filter_level=$6,hide_comments_with_muted_words=$7,allow_mentions=$8,allow_comment_replies=$9,allow_remix_requests=$10,autoplay_sensitive=$11,updated_at=NOW() WHERE user_id=$1`,[uid,level,body.blurSensitiveMedia!==false,body.hideReportedContent!==false,body.hideBlockedCreators!==false,cf,body.hideCommentsWithMutedWords!==false,body.allowMentions!==false,body.allowCommentReplies!==false,body.allowRemixRequests!==false,body.autoplaySensitive===true]);
-              await pool.query(`INSERT INTO vibe_safety_audit_log(user_id,actor_user_id,action,metadata) VALUES($1,$1,'preferences_updated',$2::jsonb)`,[uid,JSON.stringify({level,commentFilter:cf})]).catch(()=>{});
+              // Optional safety telemetry: the preference mutation is not currently
+              // transactionally coupled to this audit row. A mandatory audit contract
+              // requires a shared transaction and is intentionally out of this patch.
+              await bestEffortAuditWrite({
+                label: 'vibe-safety-preferences',
+                write: () => pool.query(`INSERT INTO vibe_safety_audit_log(user_id,actor_user_id,action,metadata) VALUES($1,$1,'preferences_updated',$2::jsonb)`,[uid,JSON.stringify({level,commentFilter:cf})])
+              });
               return sendJSON(res,200,{status:'success',...(await getVibeSafetyBundle(uid))});
             }
             if(req.method==='POST' && pathname==='/api/v1/vibes/safety/muted-keywords'){

@@ -1,4 +1,5 @@
 'use strict';
+const { bestEffortAuditWrite } = require('./audit-write-contract.cjs');
 // HOWDI shared identity foundation (founder batch 24 Oct 2026, steps A–B).
 //   ONE HUMAN IDENTITY (users row + identity_uuid) -> MANY PERSONAS (user_personas) -> MANY ORGANISATION MEMBERSHIPS (howdi_org)
 //   -> MANY CONTEXT-SCOPED ROLES (org role bundles; platform user_roles) -> ONE AUDITABLE ACCOUNT (identity_audit).
@@ -57,7 +58,14 @@ async function ensureSchema(pool) {
     decided_by VARCHAR(80), decided_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), CHECK (requested_by_user_id <> other_user_id))`);
 }
 
-const audit = (pool, userId, action, actor, detail = {}) => pool.query(`INSERT INTO identity_audit (user_id, action, actor, detail) VALUES ($1, $2, $3, $4::jsonb)`, [userId, action, actor, JSON.stringify(detail)]).catch(() => {});
+// These identity events are currently optional telemetry: duplicate checks are
+// read-only and link-request writes are committed outside an audit transaction.
+// A future mandatory-audit design must move the business write and audit INSERT
+// into one transaction rather than silently changing this helper's semantics.
+const audit = (pool, userId, action, actor, detail = {}) => bestEffortAuditWrite({
+  label: 'identity-audit',
+  write: () => pool.query(`INSERT INTO identity_audit (user_id, action, actor, detail) VALUES ($1, $2, $3, $4::jsonb)`, [userId, action, actor, JSON.stringify(detail)])
+});
 const newCode = () => 'ILR-' + Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
 const exists = async (pool, t) => (await pool.query(`SELECT to_regclass($1) IS NOT NULL AS ok`, [`public.${t}`])).rows[0].ok;
 

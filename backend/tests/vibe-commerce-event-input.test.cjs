@@ -3,9 +3,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { MAX_BODY_BYTES, MAX_BODY_READ_MS, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody } = require('../vibe-commerce-event-input.cjs');
+const {
+  MAX_BODY_BYTES,
+  MAX_BODY_READ_MS,
+  MAX_METADATA_BYTES,
+  getVibeCommerceBodyErrorResponse,
+  parseVibeCommerceEvent,
+  readBoundedJsonBody,
+  sendVibeCommerceBodyError,
+} = require('../vibe-commerce-event-input.cjs');
 
 const vibeId = '3d000000-0000-4000-8000-000000000001';
 const linkId = '3d000000-0000-4000-8000-000000000002';
@@ -239,13 +248,17 @@ test('all five server writers use the bounded parser before their INSERT', () =>
     assert.ok(snippet.indexOf('INVALID_EVENT_PAYLOAD', validate) < insert, `invalid payload is rejected before insert: ${route}`);
   }
   const routeReader = source.slice(source.indexOf('async function readVibeCommerceEventBody'), source.indexOf('async function readVibeCommerceEventBody') + 900);
-  assert.match(source, /function sendVibeCommerceBodyError[\s\S]*?status===413[\s\S]*?status===408[\s\S]*?res\.setHeader\('Connection','close'\)/);
-  assert.match(source, /if\(res\.writableEnded\)return \{ok:false\}/);
-  assert.match(source, /if\(res\.headersSent\)\{socket\.destroy\(\);return \{ok:false\};\}/);
-  assert.match(source, /res\.once\('finish',closeAfterResponse\)/);
+  assert.match(source, /function sendVibeCommerceBodyError[\s\S]*?vibeCommerceEventInput\.sendVibeCommerceBodyError\(req,res,error,sendJSON\)/);
   assert.match(routeReader, /error\);/);
   assert.match(routeReader, /readBoundedJsonBody\(req,vibeCommerceEventInput\.MAX_BODY_BYTES\)/);
   const boundedReader = fs.readFileSync(path.resolve(__dirname, '../vibe-commerce-event-input.cjs'), 'utf8');
+  assert.match(boundedReader, /REQUEST_TOO_LARGE: \{ status: 413/);
+  assert.match(boundedReader, /REQUEST_BODY_TIMEOUT: \{ status: 408/);
+  assert.match(boundedReader, /INVALID_JSON: \{ status: 400/);
+  assert.match(boundedReader, /if \(!response\) throw error/);
+  assert.match(boundedReader, /if \(!error \|\| error\[BODY_ERROR_MARKER\] !== true\) return null/);
+  assert.match(boundedReader, /res\.setHeader\('Connection', 'close'\)/);
+  assert.match(boundedReader, /res\.once\('finish', closeAfterResponse\)/);
   assert.equal(MAX_BODY_READ_MS, 15_000);
   assert.match(boundedReader, /MAX_BODY_READ_MS = 15 \* 1000/);
   assert.match(boundedReader, /totalBytes > maxBytes[\s\S]*?finish\(requestBodyError\('REQUEST_TOO_LARGE'/);
@@ -268,4 +281,102 @@ test('the five legacy Vibes event paths do not enter the R2 default body reader 
   const dispatcher = source.slice(source.indexOf('async function howdiDispatchAppRouteR2'), source.indexOf('// CORS', source.indexOf('async function howdiDispatchAppRouteR2')));
   assert.match(dispatcher, /if\(!route\) return false/);
   assert.match(dispatcher, /req\.body=await getBody\(req\)/);
+});
+
+function sendTestJson(res, status, body) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(body));
+}
+
+async function startBodyErrorTestServer(t, { timeoutMs = 35 } = {}) {
+  let markRequestStarted;
+  const requestStarted = new Promise(resolve => { markRequestStarted = resolve; });
+  let lastRequest = null;
+  let processed = false;
+  const server = http.createServer(async (req, res) => {
+    lastRequest = req;
+    markRequestStarted(req);
+    try {
+      if (req.url === '/unexpected') {
+        throw Object.assign(new Error('internal failure'), { code: 'INVALID_JSON', statusCode: 400 });
+      } else {
+        await readBoundedJsonBody(req, MAX_BODY_BYTES, { timeoutMs });
+        processed = true;
+        sendTestJson(res, 200, { ok: true });
+      }
+    } catch (error) {
+      try {
+        sendVibeCommerceBodyError(req, res, error, sendTestJson);
+      } catch {
+        if (!res.headersSent && !res.writableEnded) sendTestJson(res, 500, { status: 'error', code: 'SERVER_ERROR' });
+      }
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return { server, requestStarted, getLastRequest: () => lastRequest, wasProcessed: () => processed };
+}
+
+function issueTestRequest(server, pathname, { body, end = true } = {}) {
+  const address = server.address();
+  return new Promise((resolve, reject) => {
+    const request = http.request({ host: '127.0.0.1', port: address.port, method: 'POST', path: pathname }, response => {
+      const chunks = [];
+      response.on('data', chunk => chunks.push(chunk));
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    request.once('error', error => reject(error));
+    if (body !== undefined) request.write(body);
+    if (end) request.end();
+  });
+}
+
+test('in-process HTTP returns 413 for oversized chunked body and closes without waiting for end', async t => {
+  const fixture = await startBodyErrorTestServer(t);
+  const result = await issueTestRequest(fixture.server, '/oversize', { body: Buffer.alloc(MAX_BODY_BYTES + 1, 0x61), end: false });
+  assert.equal(result.status, 413);
+  assert.equal(result.headers.connection, 'close');
+  assert.match(result.body, /PAYLOAD_TOO_LARGE/);
+  assert.equal(fixture.wasProcessed(), false);
+});
+
+test('in-process HTTP returns 408 and disconnects a request that never finishes', async t => {
+  const fixture = await startBodyErrorTestServer(t, { timeoutMs: 35 });
+  const result = await issueTestRequest(fixture.server, '/never-end', { body: Buffer.from('{"partial":'), end: false });
+  assert.equal(result.status, 408);
+  assert.equal(result.headers.connection, 'close');
+  assert.match(result.body, /REQUEST_BODY_TIMEOUT/);
+  assert.equal(fixture.wasProcessed(), false);
+});
+
+test('in-process HTTP maps malformed JSON to 400 but does not map unmarked internal errors to 400', async t => {
+  const fixture = await startBodyErrorTestServer(t);
+  const malformed = await issueTestRequest(fixture.server, '/malformed', { body: Buffer.from('{broken') });
+  assert.equal(malformed.status, 400);
+  assert.match(malformed.body, /INVALID_JSON/);
+  const internal = await issueTestRequest(fixture.server, '/unexpected', { body: Buffer.from('{}') });
+  assert.equal(internal.status, 500);
+  assert.match(internal.body, /SERVER_ERROR/);
+  assert.equal(getVibeCommerceBodyErrorResponse(Object.assign(new Error('untrusted'), { code: 'INVALID_JSON', statusCode: 400 })), null);
+});
+
+test('client disconnect removes body listeners and never reaches route processing', async t => {
+  const fixture = await startBodyErrorTestServer(t, { timeoutMs: 1000 });
+  const started = fixture.requestStarted;
+  const address = fixture.server.address();
+  const client = http.request({ host: '127.0.0.1', port: address.port, method: 'POST', path: '/disconnect' });
+  client.on('error', () => {});
+  client.write('partial');
+  const serverRequest = await started;
+  const closed = new Promise(resolve => serverRequest.once('close', resolve));
+  client.destroy();
+  await closed;
+  assert.equal(fixture.wasProcessed(), false);
+  for (const event of ['data', 'end', 'error', 'aborted', 'close']) {
+    assert.equal(serverRequest.listenerCount(event), 0, `${event} body reader listener removed on disconnect`);
+  }
 });

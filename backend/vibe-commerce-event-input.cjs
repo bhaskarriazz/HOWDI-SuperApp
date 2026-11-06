@@ -5,6 +5,13 @@ const MAX_BODY_READ_MS = 15 * 1000;
 const MAX_METADATA_BYTES = 4 * 1024;
 const MAX_EVENT_AMOUNT = 1_000_000;
 const MAX_PLAYBACK_MS = 60 * 60 * 1000;
+const BODY_ERROR_MARKER = Symbol('vibe-commerce-body-error');
+const BODY_ERROR_RESPONSES = Object.freeze({
+  REQUEST_TOO_LARGE: { status: 413, code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds the 16 KiB limit.' },
+  REQUEST_BODY_TIMEOUT: { status: 408, code: 'REQUEST_BODY_TIMEOUT', message: 'Request body timed out.' },
+  INVALID_JSON: { status: 400, code: 'INVALID_JSON', message: 'Invalid request body.' },
+  REQUEST_BODY_READ_ERROR: { status: 400, code: 'REQUEST_BODY_ERROR', message: 'Invalid request body.' },
+});
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EVENT_TYPES = Object.freeze({
@@ -38,7 +45,46 @@ function requestBodyError(code, message, statusCode) {
   const error = new Error(message);
   error.code = code;
   error.statusCode = statusCode;
+  Object.defineProperty(error, BODY_ERROR_MARKER, { value: true });
   return error;
+}
+
+function getVibeCommerceBodyErrorResponse(error) {
+  if (!error || error[BODY_ERROR_MARKER] !== true) return null;
+  if (error.code === 'REQUEST_ABORTED' && error.statusCode === 400) return { aborted: true };
+  const response = BODY_ERROR_RESPONSES[error.code];
+  if (!response || error.statusCode !== response.status) return null;
+  return response;
+}
+
+function sendVibeCommerceBodyError(req, res, error, sendJSON) {
+  const response = getVibeCommerceBodyErrorResponse(error);
+  if (!response) throw error;
+  if (response.aborted) return { ok: false };
+
+  const socket = req.socket || res.socket;
+  if (!socket || socket.destroyed || res.destroyed || res.writableEnded) return { ok: false };
+  if (res.headersSent) {
+    socket.destroy();
+    return { ok: false };
+  }
+
+  let closeTimer;
+  const closeAfterResponse = () => {
+    clearTimeout(closeTimer);
+    if (!socket.destroyed) socket.destroy();
+  };
+  res.shouldKeepAlive = false;
+  res.setHeader('Connection', 'close');
+  res.once('finish', closeAfterResponse);
+  res.once('close', closeAfterResponse);
+  closeTimer = setTimeout(closeAfterResponse, 1000);
+  try {
+    sendJSON(res, response.status, { status: 'error', code: response.code, message: response.message });
+  } catch {
+    closeAfterResponse();
+  }
+  return { ok: false };
 }
 
 // Route-scoped body reader for the five Vibes event endpoints. It has a fixed
@@ -278,4 +324,12 @@ function parseVibeCommerceEvent(kind, body, viewerId = null) {
   return result;
 }
 
-module.exports = { MAX_BODY_BYTES, MAX_BODY_READ_MS, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody };
+module.exports = {
+  MAX_BODY_BYTES,
+  MAX_BODY_READ_MS,
+  MAX_METADATA_BYTES,
+  getVibeCommerceBodyErrorResponse,
+  parseVibeCommerceEvent,
+  readBoundedJsonBody,
+  sendVibeCommerceBodyError,
+};

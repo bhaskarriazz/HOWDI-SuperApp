@@ -53,8 +53,13 @@ async function routeLead(db, ctx, input) {
     if (['won', 'lost'].includes(l.stage)) throw new OrgError(409, 'BAD_TRANSITION', 'A closed lead cannot be moved.');
     let assignee = l.assigned_user_id;
     if (assignee == null && input.auto_assign !== false) {
-      const pick = (await q.query(`SELECT s.user_id FROM ${T}crm_territory_sellers s JOIN ${T}memberships m ON m.tenant_id = s.tenant_id AND m.user_id = s.user_id AND m.status = 'active'
-        WHERE s.territory_id = $1 AND s.active GROUP BY s.user_id, s.id ORDER BY (SELECT count(*) FROM ${T}crm_leads x WHERE x.tenant_id = $2 AND x.assigned_user_id = s.user_id AND x.stage NOT IN ('won','lost')), s.id LIMIT 1`, [t.id, ctx.tenantId])).rows[0];
+      const pick = (await q.query(`SELECT s.user_id FROM ${T}crm_territory_sellers s
+        JOIN ${T}memberships m ON m.tenant_id = s.tenant_id AND m.user_id = s.user_id AND m.status = 'active'
+        JOIN ${T}role_bundles b ON b.id = m.bundle_id
+        JOIN ${T}bundle_capabilities c ON c.bundle_id = b.id AND c.capability = 'crm.sell'
+        WHERE s.tenant_id = $2 AND s.territory_id = $1 AND s.active
+        GROUP BY s.user_id, s.id
+        ORDER BY (SELECT count(*) FROM ${T}crm_leads x WHERE x.tenant_id = $2 AND x.assigned_user_id = s.user_id AND x.stage NOT IN ('won','lost')), s.id LIMIT 1`, [t.id, ctx.tenantId])).rows[0];
       if (pick) assignee = pick.user_id;
     }
     await q.query(`UPDATE ${T}crm_leads SET territory_id = $3, assigned_user_id = $4 WHERE tenant_id = $1 AND id = $2`, [ctx.tenantId, l.id, t.id, assignee]);

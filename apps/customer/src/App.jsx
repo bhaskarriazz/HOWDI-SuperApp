@@ -20484,7 +20484,7 @@ const removeNotification = async (notificationId) => {
                 {connectView==="creator-v2" && <CreatorV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenSpaces={()=>setConnectView("spaces-v2")} onOpenStudio={()=>setConnectView("create-v2")} onOpenSticker={()=>setConnectView("sticker-v2")} />}
                 {connectView==="sticker-v2" && <ClipStickerV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} onBack={()=>setConnectView("creator-v2")} onRequireLogin={openLogin} />}
-                {connectView==="spaces-v2" && <SpacesV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                {connectView==="spaces-v2" && <SpacesV2 sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
                 {connectView==="dashboard" && <ConnectHomeV2 sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}

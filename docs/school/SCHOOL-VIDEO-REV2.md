@@ -131,8 +131,8 @@ Environment: `SCHOOL_VIDEO_TOKEN_SECRET` (32+ characters, secret store), `SCHOOL
 | # | Decision | Owner | Effect if unresolved |
 |---|---|---|---|
 | D1 | Integration line: baseline `86a17a7` and re-application of this work as a new commit | Claude Main | No integration |
-| D2 | Migration number (provisional `0036`; `0034` not used) | Claude Main with Codex Main | Version clash if not settled |
-| D3 | Map Gemini's `can_audit_school` (SC10) to an existing capability or define one | Claude Main | SC10 has no authority |
+| D2 | Migration number. Ledger checked on 6 Nov across all 86 remote branches: `0034` is `org_web_studio_drafts` and `0035` is `org_web_theme_submissions` (Codex Q-012-C branches). `0036` to `0040` are unclaimed on every remote branch; `0072` is `admin_staff_audit_owner` on a Claude Main branch. `0036` stays provisional until Codex confirms unpushed local work. | Claude Main with Codex Main | Version clash if not settled |
+| D3 | Map Gemini's `can_audit_school` (SC10). It exists nowhere (baseline or any remote branch). Closest real capability: `audit.view` (migration 0003; held by principal and owner in the School-core grants). Freeze and suspend actions need a new capability: not invented here. | Claude Main | SC10 has no authority |
 | D4 | Add the `video_progress` consent scope (core migration on the School-core consent CHECK) | Claude Main | Guardian access stays closed (fail-closed by design) |
 | D5 | Homework link (join table, not a column on the homework table) | Claude Main | Video is not linked to homework |
 | D6 | Route prefix `/api/v8/school/video` | Claude Main | None expected |
@@ -172,3 +172,14 @@ Note: one School-core test (`R4 expired invitation`) needs the superuser URL; wi
 - Stream tokens travel in the URL path (log redaction required; see the original handback).
 - No transcoding, no malware scan, no sweeper for expired uploads, no rate limits (unchanged from the MVP).
 - Students must be activated through the School-core invitation flow in production; the suites activate them with test-only SQL and say so.
+
+## 13. Migration ledger snapshot (6 Nov, read-only)
+
+Method: a disposable clone of HOWDI-SuperApp; every remote branch (86) scanned for `backend/migrations/NNNN_*.up.sql`.
+- Baseline `86a17a7`: `0001`–`0033` only.
+- `0034_org_web_studio_drafts` and `0035_org_web_theme_submissions`: on Codex Q-012-C branches (`codex/q012-c-*`, `codex/q012c-*`, `codex/q012c5-crm-live-capability-20261106`).
+- `0072_admin_staff_audit_owner`: on `claude-main/staff-audit-owner`.
+- No remote branch contains `0036`–`0040`. No number is used under two different names on any remote branch.
+- Local, unpublished: this branch's `0036_school_video_mvp`.
+
+`can_audit_school`: 0 occurrences in the baseline and on every remote branch. `video_progress`: 0 occurrences in the baseline.

@@ -211,8 +211,14 @@ async function respondInvite(db, userId, input) {
     if (!locked) throw new OrgError(404, 'NOT_FOUND', 'No event with that code.');
     const ex = (await q.query(`SELECT id FROM ${T}event_registrations WHERE event_id = $1 AND user_id = $2 AND status = 'invited' FOR UPDATE`, [e.id, String(userId)])).rows[0];
     if (!ex) throw new OrgError(404, 'NOT_FOUND', 'You have no open invitation to that event.');
-    if (input.accept === false) { await q.query(`UPDATE ${T}event_registrations SET status='declined', updated_at=now() WHERE id=$1`, [ex.id]); return { code: e.public_code, status: 'declined' }; }
-    return { code: e.public_code, ...(await registerCore(q, e.tenant_id, e.id, userId)) };
+    if (input.accept === false) {
+      await q.query(`UPDATE ${T}event_registrations SET status='declined', updated_at=now() WHERE id=$1`, [ex.id]);
+      await audit(q, synth(e, userId), 'event.invitation_declined', e.public_code, { via: 'invitation_code' }, 'system');
+      return { code: e.public_code, status: 'declined' };
+    }
+    const result = await registerCore(q, e.tenant_id, e.id, userId);
+    await audit(q, synth(e, userId), 'event.invitation_accepted', e.public_code, { via: 'invitation_code', status: result.status }, 'system');
+    return { code: e.public_code, ...result };
   }));
 }
 async function mine(db, userId) {

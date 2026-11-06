@@ -63,6 +63,7 @@
     const fs = require("fs");
     const path = require("path");
     const crypto = require("crypto");
+    const uiPreferences = require("./ui-preferences.cjs"); // P-02: versioned account UI preference document
     const securityBatch1 = require("./security-batch1.cjs");
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
@@ -52289,7 +52290,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 `,[userId]);
               }
 
-              return sendJSON(res,200,{status:"success",preferences:k5eOmitUserId(preferences.rows[0])});
+              const responsePreferences=k5eOmitUserId(preferences.rows[0]);
+              Object.assign(responsePreferences,uiPreferences.uiView(preferences.rows[0]));
+              return sendJSON(res,200,{status:"success",preferences:responsePreferences});
             }
 
             if(req.method==="PUT" && pathname==="/api/preferences/me"){
@@ -52297,6 +52300,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
               const body=await getBody(req);
+
+              // P-02 account UI document uses its own compare-and-swap version. Legacy
+              // preference requests that omit ui_preferences continue through the existing
+              // update below and never overwrite this document.
+              if(body && Object.hasOwn(body,"ui_preferences")){
+                try{
+                  const saved=await uiPreferences.saveUiPreferences(pool,userId,body.ui_preferences_version,body.ui_preferences);
+                  if(!saved.saved) return sendJSON(res,409,{status:"error",code:"UI_PREFERENCES_CONFLICT",message:"Your UI preferences changed on another device. Reload and try again.",preferences:{ui_preferences:saved.ui_preferences,ui_preferences_version:saved.ui_preferences_version}});
+                  return sendJSON(res,200,{status:"success",message:"Your UI preferences have been saved.",preferences:{ui_preferences:saved.ui_preferences,ui_preferences_version:saved.ui_preferences_version}});
+                }catch(error){
+                  if(error?.code==="INVALID_UI_PREFERENCES") return sendJSON(res,400,{status:"error",code:error.code,message:error.message});
+                  throw error;
+                }
+              }
 
               const currentResult=await pool.query(`
                 SELECT * FROM user_preferences WHERE user_id=$1

@@ -9,7 +9,8 @@
     "check": "node --check server.js",
     "test:s3-gate": "node tests/s3-closure-gate.cjs",
     "migrate:org": "node scripts/migrate.cjs",
-    "test:org": "node tests/org-pg/run.cjs"
+    "test:org": "node tests/org-pg/run.cjs",
+    "test:school-video": "node tests/school-video-pg/run.cjs"
   },
   "dependencies": {
     "dotenv": "^17.2.2",

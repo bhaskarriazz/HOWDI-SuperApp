@@ -1,0 +1,48 @@
+{
+  "_note": "Sample lesson for School video (rev 2). Metadata and captions only. No video file is included: supply your own licensed short MP4 or WebM (200 MB max); keep it out of git. Sections, classes, years, subjects and students are School-core records created by the School-core routes, not by this slice.",
+  "school_setup": {
+    "school_core_steps": [
+      "POST /api/v8/school/years and activate",
+      "POST /api/v8/school/classes (Class 8)",
+      "POST /api/v8/school/sections (class Class 8, name A, class_teacher)",
+      "POST /api/v8/school/subjects (MATH) and /subjects/teacher",
+      "POST /api/v8/school/imports (roster) and invitation claim"
+    ],
+    "teacher": "a teacher who teaches MATH in Class 8 A",
+    "student": "an active student of Class 8 A"
+  },
+  "lesson": {
+    "year": "2027-28",
+    "subject": "MATH",
+    "title": "Fractions: halves and quarters",
+    "description": "Equal parts of a whole, with everyday examples.",
+    "board": "State Board",
+    "chapter": "Fractions",
+    "topic": "Halves and quarters",
+    "language": "en"
+  },
+  "media": {
+    "video": {
+      "kind": "video",
+      "mime": "video/mp4",
+      "file": "<supply-your-own>.mp4"
+    },
+    "captions": {
+      "kind": "caption",
+      "mime": "text/vtt",
+      "language": "en",
+      "file": "captions-en.vtt"
+    }
+  },
+  "flow": [
+    "teacher: POST /api/v8/school/video/lessons",
+    "teacher: POST /api/v8/school/video/lessons/{LSN}/uploads (video), then PUT /api/v8/school/video/uploads/{token}",
+    "teacher: POST /api/v8/school/video/lessons/{LSN}/uploads (caption), then PUT /api/v8/school/video/uploads/{token}",
+    "teacher: POST /api/v8/school/video/lessons/{LSN}/submit",
+    "reviewer (other teacher of the year): POST /api/v8/school/video/lessons/{LSN}/review {\"decision\":\"approve\"}",
+    "principal: POST /api/v8/school/video/lessons/{LSN}/publish",
+    "teacher of the section: POST /api/v8/school/video/lessons/{LSN}/assignments {\"year\":\"2027-28\",\"class\":\"Class 8\",\"section\":\"A\"}",
+    "student of the section: GET /api/v8/school/video/lessons/{LSN}/playback, then GET stream_path",
+    "student: POST /api/v8/school/video/lessons/{LSN}/progress {\"position_s\":30,\"duration_s\":120}"
+  ]
+}

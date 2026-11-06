@@ -69,10 +69,26 @@ async function linkRequestIsAtomic() {
   assert.equal(success.calls.includes('ROLLBACK'), false);
 }
 
+async function linkClientFailureIsGeneric() {
+  const pool = {
+    query: async (sql) => sql.includes('FROM users') ? { rows: [{ id: 8 }] } : { rows: [] },
+    connect: async () => { throw new Error('pool unavailable'); }
+  };
+  const cap = responseCapture();
+  await handle({ method: 'POST' }, {}, '/api/me/identity/link-requests', {
+    pool, sendJSON: cap.sendJSON, getBody: async () => ({ phone: '9999999999', note: 'n' }),
+    requireSelf: async () => 7
+  });
+  assert.equal(cap.out.status, 503);
+  assert.equal(cap.out.body.code, 'IDENTITY_AUDIT_UNAVAILABLE');
+  assert.equal('request' in cap.out.body, false);
+}
+
 async function main() {
   await duplicateCheckAuditFailure();
   await duplicateCheckAuditSuccess();
   await linkRequestIsAtomic();
+  await linkClientFailureIsGeneric();
   console.log('identity-audit-contract: 8/8 PASS');
 }
 

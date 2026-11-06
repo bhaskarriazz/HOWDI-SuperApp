@@ -30,6 +30,12 @@ async function main() {
     logger: { error(...args) { diagnostics.push(args); } }
   });
   assert.deepEqual(unknown, { ok: false, code: 'DB_ERROR' });
+  const loggerFailure = await bestEffortAuditWrite({
+    label: 'vibe-safety-preferences',
+    write: async () => { throw new Error('db down'); },
+    logger: { error() { throw new Error('logger down'); } }
+  });
+  assert.deepEqual(loggerFailure, { ok: false, code: 'DB_ERROR' });
   assert.equal(safeErrorCode({ code: 'secret-token-shaped-code' }), 'DB_ERROR');
   assert.equal(safeErrorCode({ code: '42P01' }), 'SCHEMA_MISSING');
   await assert.rejects(() => bestEffortAuditWrite({ label: 'x' }), /write must be a function/);

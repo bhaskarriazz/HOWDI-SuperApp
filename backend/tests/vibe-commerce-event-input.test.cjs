@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { MAX_BODY_BYTES, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody } = require('../vibe-commerce-event-input.cjs');
+const { MAX_BODY_BYTES, MAX_BODY_READ_MS, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody } = require('../vibe-commerce-event-input.cjs');
 
 const vibeId = '3d000000-0000-4000-8000-000000000001';
 const linkId = '3d000000-0000-4000-8000-000000000002';
@@ -100,38 +100,93 @@ test('enforces metadata and whole-request size limits', () => {
   assert.equal(parseVibeCommerceEvent('commerce', valid('commerce', { entityId: 'x'.repeat(MAX_BODY_BYTES) }), null).ok, false);
 });
 
-test('route-scoped JSON reader accepts the byte limit and valid JSON', async () => {
+function mockRequest() {
   const request = new EventEmitter();
+  request.paused = false;
+  request.resumed = false;
+  request.destroyedByReader = false;
+  request.pause = () => { request.paused = true; };
+  request.resume = () => { request.resumed = true; };
+  request.destroy = () => { request.destroyedByReader = true; };
+  return request;
+}
+
+function assertReaderListenersRemoved(request) {
+  for (const event of ['data', 'end', 'aborted']) assert.equal(request.listenerCount(event), 0, `${event} reader listener removed`);
+}
+
+test('route-scoped JSON reader accepts exact-limit JSON and removes stream listeners', async () => {
+  const request = mockRequest();
   const body = `{"x":"${'x'.repeat(MAX_BODY_BYTES - 8)}"}`;
   assert.equal(Buffer.byteLength(body), MAX_BODY_BYTES);
   const result = readBoundedJsonBody(request, MAX_BODY_BYTES);
+  assert.equal(request.resumed, true);
   request.emit('data', Buffer.from(body));
   request.emit('end');
   assert.equal((await result).x.length, MAX_BODY_BYTES - 8);
+  assertReaderListenersRemoved(request);
+  assert.equal(request.listenerCount('error'), 0);
+  assert.equal(request.listenerCount('close'), 0);
 });
 
-test('route-scoped JSON reader rejects over-limit bodies as 413 without destroying the request', async () => {
-  const request = new EventEmitter();
-  let destroyed = false;
-  request.destroy = () => { destroyed = true; };
+test('oversized chunked body stops at the boundary, pauses input, releases listeners and never destroys the socket in the reader', async () => {
+  const request = mockRequest();
   const result = readBoundedJsonBody(request, MAX_BODY_BYTES);
-  const drained = new Promise(resolve => request.once('end', resolve));
   const rejected = assert.rejects(result, error => error.code === 'REQUEST_TOO_LARGE' && error.statusCode === 413);
   request.emit('data', Buffer.from(`{"x":"${'x'.repeat(MAX_BODY_BYTES - 8)}"}`));
   request.emit('data', Buffer.from('!'));
-  request.emit('data', Buffer.from('additional bytes are discarded'));
-  request.emit('end');
   await rejected;
-  await drained;
-  assert.equal(destroyed, false, 'request remains available for the route to send its 413 response');
+  request.emit('data', Buffer.from('must not be processed'));
+  assertReaderListenersRemoved(request);
+  assert.equal(request.paused, true);
+  assert.equal(request.destroyedByReader, false, 'the HTTP layer closes after writing the 413 response');
+  assert.equal(request.listenerCount('error'), 1, 'a temporary sink consumes late stream errors until close');
+  request.emit('error', new Error('late socket error'));
+  request.emit('close');
+  assert.equal(request.listenerCount('error'), 0);
+  assert.equal(request.listenerCount('close'), 0);
 });
 
-test('route-scoped JSON reader keeps malformed JSON distinct from an oversized body', async () => {
-  const request = new EventEmitter();
+test('never-ending and slow request streams terminate at the fixed absolute deadline', async () => {
+  const request = mockRequest();
+  const started = Date.now();
+  const result = readBoundedJsonBody(request, MAX_BODY_BYTES, { timeoutMs: 30 });
+  const rejected = assert.rejects(result, error => error.code === 'REQUEST_BODY_TIMEOUT' && error.statusCode === 408);
+  setTimeout(() => request.emit('data', Buffer.from('{"partial":')), 10);
+  await rejected;
+  assert.ok(Date.now() - started < 250, 'the deadline is absolute and not extended by incoming chunks');
+  assert.equal(request.paused, true);
+  assertReaderListenersRemoved(request);
+  assert.equal(request.listenerCount('error'), 1);
+  request.emit('close');
+  assert.equal(request.listenerCount('error'), 0);
+});
+
+test('malformed JSON is a scoped 400 error and reader listeners are removed', async () => {
+  const request = mockRequest();
   const result = readBoundedJsonBody(request, 64);
   request.emit('data', Buffer.from('{broken'));
   request.emit('end');
-  await assert.rejects(result, error => error.code === 'INVALID_JSON' && error.code !== 'REQUEST_TOO_LARGE');
+  await assert.rejects(result, error => error.code === 'INVALID_JSON' && error.statusCode === 400);
+  assertReaderListenersRemoved(request);
+  assert.equal(request.listenerCount('error'), 1, 'late error sink remains until the request closes');
+  request.emit('close');
+  assert.equal(request.listenerCount('error'), 0);
+  assert.equal(request.listenerCount('close'), 0);
+});
+
+test('request stream errors are caught and late errors are consumed until close', async () => {
+  const request = mockRequest();
+  const result = readBoundedJsonBody(request, MAX_BODY_BYTES);
+  const rejected = assert.rejects(result, error => error.code === 'REQUEST_BODY_READ_ERROR' && error.statusCode === 400);
+  request.emit('error', new Error('synthetic stream failure'));
+  await rejected;
+  assertReaderListenersRemoved(request);
+  assert.equal(request.listenerCount('error'), 1);
+  request.emit('error', new Error('late stream failure'));
+  request.emit('close');
+  assert.equal(request.listenerCount('error'), 0);
+  assert.equal(request.listenerCount('close'), 0);
 });
 
 test('rejects invalid event types, IDs, strings and numeric ranges before persistence', () => {
@@ -177,14 +232,26 @@ test('all five server writers use the bounded parser before their INSERT', () =>
     assert.notEqual(routeAt, -1, `route marker exists: ${route}`);
     const snippet = source.slice(routeAt, routeAt + 1800);
     const boundedRead = snippet.indexOf('readVibeCommerceEventBody(req,res)');
+    const stopOnReadError = snippet.indexOf('if(!bodyRead.ok)return');
     const validate = snippet.indexOf(parser);
     const insert = snippet.indexOf('INSERT INTO');
-    assert.ok(boundedRead >= 0 && validate > boundedRead && insert > validate, `bounded validation precedes insert: ${route}`);
+    assert.ok(boundedRead >= 0 && stopOnReadError > boundedRead && validate > stopOnReadError && insert > validate, `bounded read failure stops before validation and insert: ${route}`);
     assert.ok(snippet.indexOf('INVALID_EVENT_PAYLOAD', validate) < insert, `invalid payload is rejected before insert: ${route}`);
   }
-  const routeReader = source.slice(source.indexOf('async function readVibeCommerceEventBody'), source.indexOf('async function readVibeCommerceEventBody') + 1200);
-  assert.match(routeReader, /error\.code==='REQUEST_TOO_LARGE'[\s\S]*?sendJSON\(res,413/);
+  const routeReader = source.slice(source.indexOf('async function readVibeCommerceEventBody'), source.indexOf('async function readVibeCommerceEventBody') + 900);
+  assert.match(source, /function sendVibeCommerceBodyError[\s\S]*?status===413[\s\S]*?status===408[\s\S]*?res\.setHeader\('Connection','close'\)/);
+  assert.match(source, /if\(res\.writableEnded\)return \{ok:false\}/);
+  assert.match(source, /if\(res\.headersSent\)\{socket\.destroy\(\);return \{ok:false\};\}/);
+  assert.match(source, /res\.once\('finish',closeAfterResponse\)/);
+  assert.match(routeReader, /error\);/);
   assert.match(routeReader, /readBoundedJsonBody\(req,vibeCommerceEventInput\.MAX_BODY_BYTES\)/);
+  const boundedReader = fs.readFileSync(path.resolve(__dirname, '../vibe-commerce-event-input.cjs'), 'utf8');
+  assert.equal(MAX_BODY_READ_MS, 15_000);
+  assert.match(boundedReader, /MAX_BODY_READ_MS = 15 \* 1000/);
+  assert.match(boundedReader, /totalBytes > maxBytes[\s\S]*?finish\(requestBodyError\('REQUEST_TOO_LARGE'/);
+  assert.match(boundedReader, /setTimeout\(\(\) => finish\(requestBodyError\('REQUEST_BODY_TIMEOUT'/);
+  assert.match(boundedReader, /chunks\.length = 0/);
+  assert.doesNotMatch(boundedReader, /req\.destroy\(/);
 });
 
 test('the five legacy Vibes event paths do not enter the R2 default body reader first', () => {

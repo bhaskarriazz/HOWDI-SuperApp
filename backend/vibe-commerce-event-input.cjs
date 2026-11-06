@@ -1,6 +1,7 @@
 'use strict';
 
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_READ_MS = 15 * 1000;
 const MAX_METADATA_BYTES = 4 * 1024;
 const MAX_EVENT_AMOUNT = 1_000_000;
 const MAX_PLAYBACK_MS = 60 * 60 * 1000;
@@ -33,54 +34,91 @@ function invalid() {
   return { ok: false, code: 'INVALID_EVENT_PAYLOAD' };
 }
 
-function requestTooLargeError() {
-  const error = new Error('Request too large');
-  error.code = 'REQUEST_TOO_LARGE';
-  error.statusCode = 413;
+function requestBodyError(code, message, statusCode) {
+  const error = new Error(message);
+  error.code = code;
+  error.statusCode = statusCode;
   return error;
 }
 
-// Route-scoped body reader for the five Vibes event endpoints. Unlike the
-// legacy global reader, it drains an oversized request without destroying the
-// socket so the route can return an HTTP 413 response. It never retains bytes
-// after the configured limit is crossed.
-function readBoundedJsonBody(req, maxBytes = MAX_BODY_BYTES) {
+// Route-scoped body reader for the five Vibes event endpoints. It has a fixed
+// absolute deadline and stops reading immediately on overflow; the route then
+// sends the appropriate error response and closes the connection.
+function readBoundedJsonBody(req, maxBytes = MAX_BODY_BYTES, { timeoutMs = MAX_BODY_READ_MS } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new TypeError('maxBytes must be a positive safe integer');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw new TypeError('timeoutMs must be a positive safe integer');
   return new Promise((resolve, reject) => {
     let totalBytes = 0;
-    let tooLarge = false;
     let settled = false;
+    let ended = false;
+    let timer;
     const chunks = [];
 
-    req.on('data', (chunk) => {
-      if (tooLarge) return;
+    const onData = (chunk) => {
+      if (settled) return;
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       totalBytes += bytes.length;
       if (totalBytes > maxBytes) {
-        tooLarge = true;
-        chunks.length = 0;
-        settled = true;
-        reject(requestTooLargeError());
+        finish(requestBodyError('REQUEST_TOO_LARGE', 'Request too large', 413));
         return;
       }
       chunks.push(bytes);
-    });
+    };
 
-    req.on('end', () => {
-      if (tooLarge) return;
+    const onEnd = () => {
+      ended = true;
+      if (settled) return;
       try {
         const raw = Buffer.concat(chunks).toString('utf8');
-        resolve(raw ? JSON.parse(raw) : {});
+        finish(null, raw ? JSON.parse(raw) : {});
       } catch {
-        const error = new Error('Invalid JSON');
-        error.code = 'INVALID_JSON';
-        reject(error);
+        finish(requestBodyError('INVALID_JSON', 'Invalid JSON', 400));
       }
-    });
+    };
 
-    req.on('error', (error) => {
-      if (!settled) reject(error);
-    });
+    const lateErrorGuard = () => {};
+    const removeLateErrorGuard = () => req.removeListener('error', lateErrorGuard);
+    const onError = () => finish(requestBodyError('REQUEST_BODY_READ_ERROR', 'Unable to read request body', 400));
+    const onAborted = () => finish(requestBodyError('REQUEST_ABORTED', 'Request aborted', 400));
+    const onClose = () => {
+      if (!ended) onAborted();
+      removeLateErrorGuard();
+    };
+    function cleanupReaderListeners() {
+      clearTimeout(timer);
+      req.removeListener('data', onData);
+      req.removeListener('end', onEnd);
+      req.removeListener('error', onError);
+      req.removeListener('aborted', onAborted);
+      req.removeListener('close', onClose);
+    }
+    function finish(error, value) {
+      if (settled) return;
+      settled = true;
+      cleanupReaderListeners();
+      chunks.length = 0;
+      if (error) {
+        if (typeof req.pause === 'function') req.pause();
+        // A failed read is followed by a route response and socket close. Keep
+        // one temporary error sink until that close so late socket errors are
+        // consumed after the body listeners have been removed.
+        if (typeof req.once === 'function') {
+          req.once('error', lateErrorGuard);
+          req.once('close', removeLateErrorGuard);
+        }
+        reject(error);
+      } else {
+        resolve(value);
+      }
+    }
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
+    req.on('close', onClose);
+    timer = setTimeout(() => finish(requestBodyError('REQUEST_BODY_TIMEOUT', 'Request body timed out', 408)), timeoutMs);
+    if (typeof req.resume === 'function') req.resume();
   });
 }
 
@@ -240,4 +278,4 @@ function parseVibeCommerceEvent(kind, body, viewerId = null) {
   return result;
 }
 
-module.exports = { MAX_BODY_BYTES, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody };
+module.exports = { MAX_BODY_BYTES, MAX_BODY_READ_MS, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody };

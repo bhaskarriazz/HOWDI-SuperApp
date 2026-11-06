@@ -8635,6 +8635,31 @@
       );
     }
 
+    function sendVibeCommerceBodyError(req,res,error){
+      if(error&&error.code==='REQUEST_ABORTED')return {ok:false};
+      const socket=req.socket||res.socket;
+      if(!socket||socket.destroyed||res.destroyed)return {ok:false};
+      if(res.writableEnded)return {ok:false};
+      if(res.headersSent){socket.destroy();return {ok:false};}
+
+      const status=error&&Number.isInteger(error.statusCode)?error.statusCode:400;
+      const code=error&&error.code==='REQUEST_TOO_LARGE'?'PAYLOAD_TOO_LARGE':
+        error&&error.code==='REQUEST_BODY_TIMEOUT'?'REQUEST_BODY_TIMEOUT':
+        error&&error.code==='INVALID_JSON'?'INVALID_JSON':'REQUEST_BODY_ERROR';
+      const message=status===413?'Request body exceeds the 16 KiB limit.':
+        status===408?'Request body timed out.':'Invalid request body.';
+      let closeTimer;
+      const closeAfterResponse=()=>{clearTimeout(closeTimer);if(!socket.destroyed)socket.destroy();};
+      res.shouldKeepAlive=false;
+      res.setHeader('Connection','close');
+      res.once('finish',closeAfterResponse);
+      res.once('close',closeAfterResponse);
+      closeTimer=setTimeout(closeAfterResponse,1000);
+      try{sendJSON(res,status,{status:'error',code,message});}
+      catch{closeAfterResponse();}
+      return {ok:false};
+    }
+
     async function readVibeCommerceEventBody(req,res){
       try{
         const body=req.__howdiBodyP
@@ -8642,11 +8667,7 @@
           : k5eNormaliseBody(req,await vibeCommerceEventInput.readBoundedJsonBody(req,vibeCommerceEventInput.MAX_BODY_BYTES));
         return {ok:true,body};
       }catch(error){
-        if(error&&error.code==='REQUEST_TOO_LARGE'){
-          sendJSON(res,413,{status:'error',code:'PAYLOAD_TOO_LARGE',message:'Request body exceeds the 16 KiB limit.'});
-          return {ok:false};
-        }
-        throw error;
+        return sendVibeCommerceBodyError(req,res,error);
       }
     }
 

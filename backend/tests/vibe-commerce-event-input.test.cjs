@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PassThrough } = require('node:stream');
+const { EventEmitter } = require('node:events');
 const { MAX_BODY_BYTES, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody } = require('../vibe-commerce-event-input.cjs');
 
 const vibeId = '3d000000-0000-4000-8000-000000000001';
@@ -101,26 +101,36 @@ test('enforces metadata and whole-request size limits', () => {
 });
 
 test('route-scoped JSON reader accepts the byte limit and valid JSON', async () => {
-  const request = new PassThrough();
+  const request = new EventEmitter();
   const body = `{"x":"${'x'.repeat(MAX_BODY_BYTES - 8)}"}`;
   assert.equal(Buffer.byteLength(body), MAX_BODY_BYTES);
   const result = readBoundedJsonBody(request, MAX_BODY_BYTES);
-  request.end(body);
+  request.emit('data', Buffer.from(body));
+  request.emit('end');
   assert.equal((await result).x.length, MAX_BODY_BYTES - 8);
 });
 
 test('route-scoped JSON reader rejects over-limit bodies as 413 without destroying the request', async () => {
-  const request = new PassThrough();
+  const request = new EventEmitter();
+  let destroyed = false;
+  request.destroy = () => { destroyed = true; };
   const result = readBoundedJsonBody(request, MAX_BODY_BYTES);
-  request.end(JSON.stringify({ x: 'x'.repeat(MAX_BODY_BYTES) }));
-  await assert.rejects(result, error => error.code === 'REQUEST_TOO_LARGE' && error.statusCode === 413);
-  assert.equal(request.destroyed, false, 'request remains available for the route to send its 413 response');
+  const drained = new Promise(resolve => request.once('end', resolve));
+  const rejected = assert.rejects(result, error => error.code === 'REQUEST_TOO_LARGE' && error.statusCode === 413);
+  request.emit('data', Buffer.from(`{"x":"${'x'.repeat(MAX_BODY_BYTES - 8)}"}`));
+  request.emit('data', Buffer.from('!'));
+  request.emit('data', Buffer.from('additional bytes are discarded'));
+  request.emit('end');
+  await rejected;
+  await drained;
+  assert.equal(destroyed, false, 'request remains available for the route to send its 413 response');
 });
 
 test('route-scoped JSON reader keeps malformed JSON distinct from an oversized body', async () => {
-  const request = new PassThrough();
+  const request = new EventEmitter();
   const result = readBoundedJsonBody(request, 64);
-  request.end('{broken');
+  request.emit('data', Buffer.from('{broken'));
+  request.emit('end');
   await assert.rejects(result, error => error.code === 'INVALID_JSON' && error.code !== 'REQUEST_TOO_LARGE');
 });
 

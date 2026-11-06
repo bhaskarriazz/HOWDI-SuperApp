@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { MAX_BODY_BYTES, MAX_METADATA_BYTES, parseVibeCommerceEvent } = require('../vibe-commerce-event-input.cjs');
+const { PassThrough } = require('node:stream');
+const { MAX_BODY_BYTES, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody } = require('../vibe-commerce-event-input.cjs');
 
 const vibeId = '3d000000-0000-4000-8000-000000000001';
 const linkId = '3d000000-0000-4000-8000-000000000002';
@@ -99,6 +100,30 @@ test('enforces metadata and whole-request size limits', () => {
   assert.equal(parseVibeCommerceEvent('commerce', valid('commerce', { entityId: 'x'.repeat(MAX_BODY_BYTES) }), null).ok, false);
 });
 
+test('route-scoped JSON reader accepts the byte limit and valid JSON', async () => {
+  const request = new PassThrough();
+  const body = `{"x":"${'x'.repeat(MAX_BODY_BYTES - 8)}"}`;
+  assert.equal(Buffer.byteLength(body), MAX_BODY_BYTES);
+  const result = readBoundedJsonBody(request, MAX_BODY_BYTES);
+  request.end(body);
+  assert.equal((await result).x.length, MAX_BODY_BYTES - 8);
+});
+
+test('route-scoped JSON reader rejects over-limit bodies as 413 without destroying the request', async () => {
+  const request = new PassThrough();
+  const result = readBoundedJsonBody(request, MAX_BODY_BYTES);
+  request.end(JSON.stringify({ x: 'x'.repeat(MAX_BODY_BYTES) }));
+  await assert.rejects(result, error => error.code === 'REQUEST_TOO_LARGE' && error.statusCode === 413);
+  assert.equal(request.destroyed, false, 'request remains available for the route to send its 413 response');
+});
+
+test('route-scoped JSON reader keeps malformed JSON distinct from an oversized body', async () => {
+  const request = new PassThrough();
+  const result = readBoundedJsonBody(request, 64);
+  request.end('{broken');
+  await assert.rejects(result, error => error.code === 'INVALID_JSON' && error.code !== 'REQUEST_TOO_LARGE');
+});
+
 test('rejects invalid event types, IDs, strings and numeric ranges before persistence', () => {
   const invalidCases = [
     ['bundle', { eventType: 'admin_override' }],
@@ -141,10 +166,13 @@ test('all five server writers use the bounded parser before their INSERT', () =>
     const routeAt = source.indexOf(route);
     assert.notEqual(routeAt, -1, `route marker exists: ${route}`);
     const snippet = source.slice(routeAt, routeAt + 1800);
-    const boundedRead = snippet.indexOf('getBody(req,vibeCommerceEventInput.MAX_BODY_BYTES)');
+    const boundedRead = snippet.indexOf('readVibeCommerceEventBody(req,res)');
     const validate = snippet.indexOf(parser);
     const insert = snippet.indexOf('INSERT INTO');
     assert.ok(boundedRead >= 0 && validate > boundedRead && insert > validate, `bounded validation precedes insert: ${route}`);
     assert.ok(snippet.indexOf('INVALID_EVENT_PAYLOAD', validate) < insert, `invalid payload is rejected before insert: ${route}`);
   }
+  const routeReader = source.slice(source.indexOf('async function readVibeCommerceEventBody'), source.indexOf('async function readVibeCommerceEventBody') + 1200);
+  assert.match(routeReader, /error\.code==='REQUEST_TOO_LARGE'[\s\S]*?sendJSON\(res,413/);
+  assert.match(routeReader, /readBoundedJsonBody\(req,vibeCommerceEventInput\.MAX_BODY_BYTES\)/);
 });

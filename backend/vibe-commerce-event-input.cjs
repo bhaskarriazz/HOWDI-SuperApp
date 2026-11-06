@@ -33,6 +33,57 @@ function invalid() {
   return { ok: false, code: 'INVALID_EVENT_PAYLOAD' };
 }
 
+function requestTooLargeError() {
+  const error = new Error('Request too large');
+  error.code = 'REQUEST_TOO_LARGE';
+  error.statusCode = 413;
+  return error;
+}
+
+// Route-scoped body reader for the five Vibes event endpoints. Unlike the
+// legacy global reader, it drains an oversized request without destroying the
+// socket so the route can return an HTTP 413 response. It never retains bytes
+// after the configured limit is crossed.
+function readBoundedJsonBody(req, maxBytes = MAX_BODY_BYTES) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new TypeError('maxBytes must be a positive safe integer');
+  return new Promise((resolve, reject) => {
+    let totalBytes = 0;
+    let tooLarge = false;
+    let settled = false;
+    const chunks = [];
+
+    req.on('data', (chunk) => {
+      if (tooLarge) return;
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += bytes.length;
+      if (totalBytes > maxBytes) {
+        tooLarge = true;
+        chunks.length = 0;
+        settled = true;
+        reject(requestTooLargeError());
+        return;
+      }
+      chunks.push(bytes);
+    });
+
+    req.on('end', () => {
+      if (tooLarge) return;
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        const error = new Error('Invalid JSON');
+        error.code = 'INVALID_JSON';
+        reject(error);
+      }
+    });
+
+    req.on('error', (error) => {
+      if (!settled) reject(error);
+    });
+  });
+}
+
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) &&
     (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -189,4 +240,4 @@ function parseVibeCommerceEvent(kind, body, viewerId = null) {
   return result;
 }
 
-module.exports = { MAX_BODY_BYTES, MAX_METADATA_BYTES, parseVibeCommerceEvent };
+module.exports = { MAX_BODY_BYTES, MAX_METADATA_BYTES, parseVibeCommerceEvent, readBoundedJsonBody };

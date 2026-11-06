@@ -8635,6 +8635,21 @@
       );
     }
 
+    async function readVibeCommerceEventBody(req,res){
+      try{
+        const body=req.__howdiBodyP
+          ? await getBody(req,vibeCommerceEventInput.MAX_BODY_BYTES)
+          : k5eNormaliseBody(req,await vibeCommerceEventInput.readBoundedJsonBody(req,vibeCommerceEventInput.MAX_BODY_BYTES));
+        return {ok:true,body};
+      }catch(error){
+        if(error&&error.code==='REQUEST_TOO_LARGE'){
+          sendJSON(res,413,{status:'error',code:'PAYLOAD_TOO_LARGE',message:'Request body exceeds the 16 KiB limit.'});
+          return {ok:false};
+        }
+        throw error;
+      }
+    }
+
 
     // =====================================================
     // URL HELPER
@@ -23312,7 +23327,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==='POST' && pathname==='/api/v1/vibes/commerce/bundle-event'){
-              const body=await getBody(req,vibeCommerceEventInput.MAX_BODY_BYTES),viewer=await getVibeViewer(req);
+              const bodyRead=await readVibeCommerceEventBody(req,res);if(!bodyRead.ok)return;
+              const body=bodyRead.body,viewer=await getVibeViewer(req);
               const event=vibeCommerceEventInput.parseVibeCommerceEvent('bundle',body,viewer?.id);
               if(!event.ok)return sendJSON(res,400,{status:'error',code:event.code,message:'Invalid event payload.'});
               await pool.query(`INSERT INTO vibe_commerce_bundle_events(viewer_user_id,bundle_id,source_vibe_id,event_type,cart_value,metadata)
@@ -23353,7 +23369,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==='POST' && pathname==='/api/v1/vibes/commerce/recommendation-event'){
-              const body=await getBody(req,vibeCommerceEventInput.MAX_BODY_BYTES),viewer=await getVibeViewer(req);
+              const bodyRead=await readVibeCommerceEventBody(req,res);if(!bodyRead.ok)return;
+              const body=bodyRead.body,viewer=await getVibeViewer(req);
               const event=vibeCommerceEventInput.parseVibeCommerceEvent('recommendation',body,viewer?.id);
               if(!event.ok)return sendJSON(res,400,{status:'error',code:event.code,message:'Invalid event payload.'});
               await pool.query(`
@@ -23645,7 +23662,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==='POST' && pathname==='/api/v1/vibes/commerce/conversion'){
-              const body=await getBody(req,vibeCommerceEventInput.MAX_BODY_BYTES),viewer=await getVibeViewer(req);
+              const bodyRead=await readVibeCommerceEventBody(req,res);if(!bodyRead.ok)return;
+              const body=bodyRead.body,viewer=await getVibeViewer(req);
               const event=vibeCommerceEventInput.parseVibeCommerceEvent('conversion',body,viewer?.id);
               if(!event.ok)return sendJSON(res,400,{status:'error',code:event.code,message:'Invalid event payload.'});
               let creatorUserId=null;
@@ -23818,7 +23836,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             const pinEventMatch=pathname.match(/^\/api\/v1\/vibes\/([0-9a-f-]+)\/commerce-pin-event\/?$/i);
             if(req.method==='POST' && pinEventMatch){
-              const body=await getBody(req,vibeCommerceEventInput.MAX_BODY_BYTES),viewer=await getVibeViewer(req);
+              const bodyRead=await readVibeCommerceEventBody(req,res);if(!bodyRead.ok)return;
+              const body=bodyRead.body,viewer=await getVibeViewer(req);
               const event=vibeCommerceEventInput.parseVibeCommerceEvent('pin',body,viewer?.id);
               if(!event.ok)return sendJSON(res,400,{status:'error',code:event.code,message:'Invalid event payload.'});
               await pool.query(`INSERT INTO vibe_commerce_pin_events(vibe_id,link_id,viewer_user_id,event_type,playback_ms,metadata)
@@ -23829,7 +23848,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             const vibeCommerceEventMatch=pathname.match(/^\/api\/v1\/vibes\/([0-9a-f-]+)\/commerce-event\/?$/i);
             if(req.method==='POST' && vibeCommerceEventMatch){
-              const body=await getBody(req,vibeCommerceEventInput.MAX_BODY_BYTES),viewer=await getVibeViewer(req),vibeId=vibeCommerceEventMatch[1];
+              const bodyRead=await readVibeCommerceEventBody(req,res);if(!bodyRead.ok)return;
+              const body=bodyRead.body,viewer=await getVibeViewer(req),vibeId=vibeCommerceEventMatch[1];
               const event=vibeCommerceEventInput.parseVibeCommerceEvent('commerce',body,viewer?.id);
               if(!event.ok)return sendJSON(res,400,{status:'error',code:event.code,message:'Invalid event payload.'});
               await pool.query(`INSERT INTO vibe_commerce_events(vibe_id,link_id,viewer_user_id,event_type,entity_type,entity_id,session_id,quantity,amount,order_reference,metadata)

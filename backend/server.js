@@ -52291,7 +52291,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               }
 
               const responsePreferences=k5eOmitUserId(preferences.rows[0]);
-              Object.assign(responsePreferences,uiPreferences.uiView(preferences.rows[0]));
+              // SELECT * may include partially provisioned P-02 columns. Keep them out
+              // unless the full additive contract has passed the catalog check below.
+              delete responsePreferences.ui_preferences;
+              delete responsePreferences.ui_preferences_version;
+              // Do not advertise P-02 until the additive schema is present and verified.
+              // A failed catalog check preserves the legacy GET contract.
+              try{
+                if(await uiPreferences.schemaReady(pool)) Object.assign(responsePreferences,uiPreferences.uiView(preferences.rows[0]));
+              }catch(_){ /* optional P-02 schema is unavailable; retain legacy response */ }
               return sendJSON(res,200,{status:"success",preferences:responsePreferences});
             }
 
@@ -52305,6 +52313,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // preference requests that omit ui_preferences continue through the existing
               // update below and never overwrite this document.
               if(body && Object.hasOwn(body,"ui_preferences")){
+                let uiSchemaReady=false;
+                try{
+                  uiSchemaReady=await uiPreferences.schemaReady(pool);
+                }catch(_){
+                  return sendJSON(res,503,{status:"error",code:"UI_PREFERENCES_UNAVAILABLE",message:"UI preferences are temporarily unavailable."});
+                }
+                if(!uiSchemaReady) return sendJSON(res,503,{status:"error",code:"UI_PREFERENCES_UNAVAILABLE",message:"UI preferences are temporarily unavailable."});
                 try{
                   const saved=await uiPreferences.saveUiPreferences(pool,userId,body.ui_preferences_version,body.ui_preferences);
                   if(!saved.saved) return sendJSON(res,409,{status:"error",code:"UI_PREFERENCES_CONFLICT",message:"Your UI preferences changed on another device. Reload and try again.",preferences:{ui_preferences:saved.ui_preferences,ui_preferences_version:saved.ui_preferences_version}});

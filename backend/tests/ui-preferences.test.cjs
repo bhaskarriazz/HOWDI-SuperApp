@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const ui = require('../ui-preferences.cjs');
 
 const doc = (patch = {}) => ({ schema: 1, a11y: { bold: true }, ...patch });
@@ -41,8 +42,48 @@ test('UI preference validation allowlists schema sections and checks nested type
   for (const invalid of [
     null, [], { ...doc(), blocked: [] }, { schema: 2 }, doc({ a11y: { bold: 'yes' } }),
     doc({ appearance: { theme: 'sepia' } }), doc({ lang: { read: 'hi' } }),
+    doc({ appearance: { textScale: 79 } }), doc({ appearance: { textScale: 201 } }),
+    doc({ appearance: { textScale: 100.5 } }), doc({ appearance: { reducedMotion: 1 } }),
     doc({ auto: { photos: [true, false] } }), doc({ data: { photoQ: 'ultra' } }),
   ]) assert.throws(() => ui.validateDocument(invalid), { code: 'INVALID_UI_PREFERENCES' });
+});
+
+test('P-02 accepts the document mapped from the actual customer preference defaults', async () => {
+  const clientPath = path.resolve(__dirname, '../../apps/customer/src/howdiNewPrefs.js');
+  const clientPrefs = await import(pathToFileURL(clientPath).href);
+  const v8Source = fs.readFileSync(path.resolve(__dirname, '../../apps/customer/src/v8/V8System.jsx'), 'utf8');
+  const match = v8Source.match(/export const V8_DEFAULT_PREFS = (\{[^\n]*\});/);
+  assert.ok(match, 'actual V8_DEFAULT_PREFS declaration must remain discoverable');
+  const v8Defaults = JSON.parse(match[1].replace(/([{,]\s*)([A-Za-z_$][\w$]*)(\s*:)/g, '$1"$2"$3'));
+  const actualClientDocument = {
+    schema: 1,
+    appearance: {
+      theme: v8Defaults.theme,
+      textScale: v8Defaults.textScale,
+      reducedMotion: v8Defaults.reducedMotion,
+      highContrast: v8Defaults.highContrast,
+      captions: v8Defaults.captions,
+    },
+    a11y: clientPrefs.DEFAULTS.a11y,
+    lang: {
+      translateChats: clientPrefs.DEFAULTS.lang.translateChats,
+      translateListings: clientPrefs.DEFAULTS.lang.translateListings,
+      readAloud: clientPrefs.DEFAULTS.lang.readAloud,
+    },
+    data: clientPrefs.DEFAULTS.data,
+    auto: clientPrefs.DEFAULTS.auto,
+  };
+  assert.deepEqual(ui.validateDocument(actualClientDocument), actualClientDocument);
+  const changedAppearance = {
+    ...actualClientDocument,
+    appearance: { theme: 'dark', textScale: 115, reducedMotion: true, highContrast: true, captions: false },
+  };
+  assert.deepEqual(ui.validateDocument(changedAppearance), changedAppearance);
+  // Language codes, device-local notification/blocking state, and V8 language stay on
+  // their existing contracts; they are not silently folded into this account document.
+  assert.equal(Object.hasOwn(actualClientDocument.lang, 'read'), false);
+  assert.equal(Object.hasOwn(actualClientDocument, 'notif'), false);
+  assert.equal(Object.hasOwn(changedAppearance.appearance, 'language'), false);
 });
 
 test('UI preference document enforces the 8 KB UTF-8 limit', () => {
@@ -53,6 +94,19 @@ test('UI preference document enforces the 8 KB UTF-8 limit', () => {
 test('GET view distinguishes an unsaved document (empty object, version zero)', () => {
   assert.deepEqual(ui.uiView(null), { ui_preferences: {}, ui_preferences_version: 0 });
   assert.deepEqual(ui.uiView({ ui_preferences: { schema: 1 }, ui_preferences_version: '4' }), { ui_preferences: { schema: 1 }, ui_preferences_version: 4 });
+});
+
+test('schema readiness is a read-only public catalog check and fails closed when columns are absent', async () => {
+  for (const ready of [true, false]) {
+    const calls = [];
+    const pool = { async query(sql) { calls.push(sql); return { rows: [{ ready }] }; } };
+    assert.equal(await ui.schemaReady(pool), ready);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /to_regclass\('public\.user_preferences'\)/);
+    assert.match(calls[0], /ui_preferences_version/);
+    assert.doesNotMatch(calls[0], /\b(?:ALTER|CREATE|INSERT|UPDATE|DELETE|DROP)\b/i);
+  }
+  await assert.rejects(ui.schemaReady({ async query() { throw new Error('catalog unavailable'); } }), /catalog unavailable/);
 });
 
 test('first-save races use a single atomic version-0 insert and only one request wins', async () => {
@@ -82,6 +136,8 @@ test('concurrent device saves compare-and-swap the observed version and return H
   const conflict = results.find((x) => !x.saved);
   assert.equal(conflict.ui_preferences_version, 2);
   assert.equal(pool.rows.get('101').ui_preferences_version, 2);
+  assert.deepEqual(conflict.ui_preferences, pool.rows.get('101').ui_preferences,
+    'stale writer receives the current copy belonging to its session-derived account');
 });
 
 test('session-derived account identities remain isolated and body identity cannot select another account', async () => {
@@ -107,6 +163,20 @@ test('existing preference PUT without ui_preferences leaves the UI document colu
   assert.doesNotMatch(route, /body\.(?:user_id|userId)/);
   assert.match(route, /UI_PREFERENCES_CONFLICT/);
   assert.match(route, /sendJSON\(res,409/);
+  assert.match(route, /schemaReady\(pool\)/);
+  const p02Start = route.indexOf('if(body && Object.hasOwn(body,"ui_preferences"))');
+  const readiness = route.indexOf('uiSchemaReady=await uiPreferences.schemaReady(pool)', p02Start);
+  const p02Save = route.indexOf('uiPreferences.saveUiPreferences(pool,userId', p02Start);
+  assert.ok(p02Start >= 0 && readiness > p02Start && p02Save > readiness);
+  const p02Block = route.slice(p02Start, route.indexOf('const currentResult=', p02Start));
+  assert.match(p02Block, /UI_PREFERENCES_UNAVAILABLE/);
+  assert.match(p02Block, /sendJSON\(res,503/);
+  assert.match(p02Block, /catch\(_\)[\s\S]*?sendJSON\(res,503/);
+  assert.match(p02Block, /UI_PREFERENCES_CONFLICT[\s\S]*?preferences:\{ui_preferences:saved\.ui_preferences,ui_preferences_version:saved\.ui_preferences_version\}/);
+  const getStart = source.indexOf('if(req.method==="GET" && pathname==="/api/preferences/me")');
+  const getRoute = source.slice(getStart, source.indexOf('if(req.method==="PUT" && pathname==="/api/preferences/me")', getStart));
+  assert.match(getRoute, /delete responsePreferences\.ui_preferences;[\s\S]*?delete responsePreferences\.ui_preferences_version;/);
+  assert.match(getRoute, /if\(await uiPreferences\.schemaReady\(pool\)\) Object\.assign\(responsePreferences,uiPreferences\.uiView/);
 });
 
 test('unauthorized version inputs fail before any preference SQL', async () => {

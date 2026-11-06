@@ -3,7 +3,13 @@
 const MAX_BYTES = 8 * 1024;
 const TOP_LEVEL = new Set(['schema', 'appearance', 'a11y', 'lang', 'data', 'auto']);
 const SHAPES = Object.freeze({
-  appearance: { theme: (v) => ['light', 'dark', 'system'].includes(v) },
+  appearance: {
+    theme: (v) => ['light', 'dark', 'system'].includes(v),
+    textScale: (v) => Number.isInteger(v) && v >= 80 && v <= 200,
+    reducedMotion: bool,
+    highContrast: bool,
+    captions: bool,
+  },
   a11y: { bold: bool, colourblind: bool, largeTargets: bool, vibration: bool, captions: bool, describe: bool },
   lang: { translateChats: bool, translateListings: bool, readAloud: bool },
   data: { saver: bool, lowCalls: bool, photoQ: quality, videoQ: quality },
@@ -41,6 +47,41 @@ function uiView(row) {
   return { ui_preferences: row?.ui_preferences || {}, ui_preferences_version: Number(row?.ui_preferences_version || 0) };
 }
 
+// P-02 is advertised only when the expected additive schema and its constraints exist.
+// This catalog-only check is read-only and does not create or alter any database object.
+async function schemaReady(pool) {
+  const result = await pool.query(`
+    WITH target AS (SELECT pg_catalog.to_regclass('public.user_preferences')::oid AS oid)
+    SELECT (target.oid IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid = target.oid AND a.attname = 'ui_preferences'
+          AND a.atttypid = 'pg_catalog.jsonb'::pg_catalog.regtype
+          AND NOT a.attnotnull AND NOT a.attisdropped
+      )
+      AND EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute a
+        JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+        WHERE a.attrelid = target.oid AND a.attname = 'ui_preferences_version'
+          AND a.atttypid = 'pg_catalog.int4'::pg_catalog.regtype
+          AND a.attnotnull AND NOT a.attisdropped
+          AND pg_catalog.pg_get_expr(d.adbin, d.adrelid) = '0'
+      )
+      AND EXISTS (
+        SELECT 1 FROM pg_catalog.pg_constraint c
+        WHERE c.conrelid = target.oid AND c.conname = 'user_preferences_ui_version_ck'
+          AND c.contype = 'c' AND c.convalidated
+      )
+      AND EXISTS (
+        SELECT 1 FROM pg_catalog.pg_constraint c
+        WHERE c.conrelid = target.oid AND c.conname = 'user_preferences_ui_document_ck'
+          AND c.contype = 'c' AND c.convalidated
+      )) AS ready
+    FROM target
+  `);
+  return result.rows[0]?.ready === true;
+}
+
 // The existing row is compare-and-swapped first. A first-save insert is attempted only
 // for version 0; ON CONFLICT DO NOTHING makes concurrent first writers fail closed.
 async function saveUiPreferences(pool, userId, version, document) {
@@ -70,4 +111,4 @@ async function saveUiPreferences(pool, userId, version, document) {
   return { saved: false, ...uiView(current.rows[0]) };
 }
 
-module.exports = { MAX_BYTES, validateDocument, expectedVersion, uiView, saveUiPreferences };
+module.exports = { MAX_BYTES, validateDocument, expectedVersion, uiView, schemaReady, saveUiPreferences };

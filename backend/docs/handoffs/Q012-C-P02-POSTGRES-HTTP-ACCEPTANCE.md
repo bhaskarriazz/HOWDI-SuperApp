@@ -14,7 +14,8 @@ Status: prepared test contract; not executed. Use only an explicitly authorized 
 
 | Case | Setup/request | Expected result | Database assertion |
 |---|---|---|---|
-| Legacy read | GET `/api/preferences/me` with user A's valid session before any UI document | 200; `ui_preferences: {}` and version `0`; no `user_id` disclosure | Existing preference row and legacy values are unchanged except the endpoint's pre-existing lazy row creation if needed. |
+| Pre-migration compatibility | Start with the canonical legacy table but without the P-02 columns/constraints; GET and PUT with an explicit P-02 body | GET keeps the legacy response and omits both `ui_preferences` fields; P-02 PUT returns generic 503 `UI_PREFERENCES_UNAVAILABLE` | No P-02 SQL/write is attempted; legacy row and audit/business state remain unchanged. Repeat with a catalog-check error to prove fail-closed behavior. |
+| First UI read after migration | GET `/api/preferences/me` with user A's valid session and no saved UI document | 200; `ui_preferences: {}` and version `0`; no `user_id` disclosure | Existing preference row and legacy values are unchanged except the endpoint's pre-existing lazy row creation if needed. |
 | First save | A PUTs a valid schema-1 document with `ui_preferences_version: 0` | 200, version `1` | Only A's row gains document/version; legacy fields unchanged. |
 | Existing-row first-save race | Two independent A sessions concurrently PUT different documents at version `0` | Exactly one 200 and one 409; conflict returns current document/version | A version is exactly `1`, not `2`; one winning document persists. |
 | Versioned update | A PUTs at current version `1` | 200, version `2` | Document updated once; version increments once. |

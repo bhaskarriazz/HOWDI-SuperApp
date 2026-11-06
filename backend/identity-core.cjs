@@ -57,35 +57,76 @@ async function ensureSchema(pool) {
     decided_by VARCHAR(80), decided_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), CHECK (requested_by_user_id <> other_user_id))`);
 }
 
+const { safeErrorCode } = require('./audit-write-contract.cjs');
 const writeIdentityAudit = (db, userId, action, actor, detail = {}) => db.query(
   `INSERT INTO identity_audit (user_id, action, actor, detail) VALUES ($1, $2, $3, $4::jsonb)`,
   [userId, action, actor, JSON.stringify(detail)]
 );
 const genericAuditUnavailable = () => ({ status: 'error', code: 'IDENTITY_AUDIT_UNAVAILABLE', message: 'Identity verification is temporarily unavailable.' });
 
-async function createLinkRequest(pool, { userId, otherUserId, matchedOn, note, actor }) {
-  const client = await pool.connect();
+class IdentityOperationError extends Error {
+  constructor(stage, cause) {
+    super('Identity operation failed');
+    this.name = 'IdentityOperationError';
+    this.auditStage = stage;
+    this.cause = cause;
+  }
+}
+
+function reportIdentityFailure(stage, error, logger = console) {
+  const allowedStages = new Set(['lookup', 'audit_write', 'transaction_begin', 'transaction_sql', 'transaction_commit', 'transaction_rollback', 'client']);
+  const safeStage = allowedStages.has(stage) ? stage : 'transaction_sql';
+  const category = safeErrorCode(error);
   try {
-    await client.query('BEGIN');
+    if (logger && typeof logger.error === 'function') logger.error(`[identity-audit-failed] ${safeStage}`, category);
+  } catch (_) {
+    // Diagnostics are best effort and cannot alter the generic response contract.
+  }
+  return { stage: safeStage, category };
+}
+const connectionFatal = (error) => safeErrorCode(error) === 'CONNECTION';
+
+async function createLinkRequest(pool, { userId, otherUserId, matchedOn, note, actor }) {
+  let client = null;
+  let begun = false;
+  let commitAttempted = false;
+  let destroyClient = false;
+  try {
+    try { client = await pool.connect(); } catch (error) { throw new IdentityOperationError('client', error); }
+    try { await client.query('BEGIN'); begun = true; } catch (error) { destroyClient = connectionFatal(error); throw new IdentityOperationError('transaction_begin', error); }
     // Serialize requests from this identity so the existing pending-request
     // replay behavior remains deterministic under concurrent submissions.
-    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
-    const open = (await client.query(`SELECT public_code FROM identity_link_requests WHERE requested_by_user_id = $1 AND other_user_id = $2 AND status = 'pending' FOR UPDATE`, [userId, otherUserId])).rows[0];
+    let open;
+    try {
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      open = (await client.query(`SELECT public_code FROM identity_link_requests WHERE requested_by_user_id = $1 AND other_user_id = $2 AND status = 'pending' FOR UPDATE`, [userId, otherUserId])).rows[0];
+    } catch (error) { destroyClient = connectionFatal(error); throw new IdentityOperationError('transaction_sql', error); }
     if (open) {
-      await client.query('COMMIT');
+      commitAttempted = true;
+      try { await client.query('COMMIT'); } catch (error) { destroyClient = true; throw new IdentityOperationError('transaction_commit', error); }
       return { replayed: true, request: open.public_code };
     }
     const code = newCode();
-    await client.query(`INSERT INTO identity_link_requests (public_code, requested_by_user_id, other_user_id, matched_on, note) VALUES ($1, $2, $3, $4, $5)`, [code, userId, otherUserId, matchedOn, note || null]);
+    try {
+      await client.query(`INSERT INTO identity_link_requests (public_code, requested_by_user_id, other_user_id, matched_on, note) VALUES ($1, $2, $3, $4, $5)`, [code, userId, otherUserId, matchedOn, note || null]);
+    } catch (error) { destroyClient = connectionFatal(error); throw new IdentityOperationError('transaction_sql', error); }
     // Required audit: the request and its audit row share this transaction.
-    await writeIdentityAudit(client, userId, 'LINK_REQUESTED', actor, { request: code, matched_on: matchedOn });
-    await client.query('COMMIT');
+    try {
+      await writeIdentityAudit(client, userId, 'LINK_REQUESTED', actor, { request: code, matched_on: matchedOn });
+    } catch (error) { destroyClient = connectionFatal(error); throw new IdentityOperationError('audit_write', error); }
+    commitAttempted = true;
+    try { await client.query('COMMIT'); } catch (error) { destroyClient = true; throw new IdentityOperationError('transaction_commit', error); }
     return { replayed: false, request: code };
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw error;
+    let failure = error instanceof IdentityOperationError ? error : new IdentityOperationError('transaction_sql', error);
+    if (client && begun && !commitAttempted) {
+      try { await client.query('ROLLBACK'); }
+      catch (rollbackError) { destroyClient = true; failure = new IdentityOperationError('transaction_rollback', rollbackError); }
+    }
+    failure.destroyClient = destroyClient;
+    throw failure;
   } finally {
-    client.release();
+    if (client) client.release(destroyClient);
   }
 }
 const newCode = () => 'ILR-' + Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
@@ -187,10 +228,12 @@ async function handle(req, res, pathname, deps) {
   if (req.method === 'POST' && pathname === '/api/me/identity/duplicates/check') {
     const body = (await getBody(req)) || {};
     let d;
+    try { d = await findDuplicate(pool, userId, body); }
+    catch (error) { reportIdentityFailure('lookup', error); return send(503, genericAuditUnavailable()); }
     try {
-      d = await findDuplicate(pool, userId, body);
       await writeIdentityAudit(pool, userId, 'DUPLICATE_CHECK', actor, { phone: !!d.phone, email: !!d.email, found: !!((d.phone && d.phone.duplicate) || (d.email && d.email.duplicate)) });
-    } catch (_) {
+    } catch (error) {
+      reportIdentityFailure('audit_write', error);
       // Do not disclose whether a matching account was found when required audit fails.
       return send(503, genericAuditUnavailable());
     }
@@ -199,14 +242,17 @@ async function handle(req, res, pathname, deps) {
   }
   if (req.method === 'POST' && pathname === '/api/me/identity/link-requests') {
     const body = (await getBody(req)) || {};
-    const d = await findDuplicate(pool, userId, body);
+    let d;
+    try { d = await findDuplicate(pool, userId, body); }
+    catch (error) { reportIdentityFailure('lookup', error); return send(503, genericAuditUnavailable()); }
     const hit = d.phone && d.phone.duplicate ? ['phone', d.phone.other] : d.email && d.email.duplicate ? ['email', d.email.other] : null;
     if (!hit) return send(404, { status: 'error', code: 'NO_DUPLICATE', message: 'No other HOWDI account holds that phone or e-mail.' });
     try {
       const result = await createLinkRequest(pool, { userId, otherUserId: hit[1], matchedOn: hit[0], note: String(body.note || '').slice(0, 300), actor });
       if (result.replayed) return send(200, { status: 'success', request: result.request, state: 'pending', replayed: true });
       return send(201, { status: 'success', request: result.request, state: 'pending', note: 'A reviewer will check both accounts. Nothing is merged or moved until then.' });
-    } catch (_) {
+    } catch (error) {
+      reportIdentityFailure(error.auditStage || 'transaction_sql', error.cause || error);
       return send(503, genericAuditUnavailable());
     }
   }
@@ -217,4 +263,4 @@ async function handle(req, res, pathname, deps) {
   return send(404, { status: 'error', message: 'Not found.' });
 }
 
-module.exports = { ensureSchema, handle, identityView, addPersona, findDuplicate, createLinkRequest, writeIdentityAudit, PERSONAS, PERSONA_CATALOGUE, RULES };
+module.exports = { ensureSchema, handle, identityView, addPersona, findDuplicate, createLinkRequest, writeIdentityAudit, reportIdentityFailure, PERSONAS, PERSONA_CATALOGUE, RULES };

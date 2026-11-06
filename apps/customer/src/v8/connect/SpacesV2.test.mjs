@@ -1,14 +1,38 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
 const vite = await createServer({ root: fileURLToPath(new URL("../../..", import.meta.url)), server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
 after(() => vite.close());
-const { loadSpaceRows, loadCommunityRows, spaceFailureKind } = await vite.ssrLoadModule("/src/v8/connect/SpacesV2.jsx");
+const { default: SpacesV2, loadSpaceRows, loadCommunityRows, spaceFailureKind, spacesSessionState, spacesRequestGate } = await vite.ssrLoadModule("/src/v8/connect/SpacesV2.jsx");
 
 const response = (bootstrap, social) => (path) => Promise.resolve(path.endsWith("bootstrap") ? bootstrap : social);
 const httpError = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
+
+test("signed-in Spaces waits for the host boundary before rendering account data", () => {
+  const markup = renderToStaticMarkup(React.createElement(SpacesV2, { user: { public_username: "ada" }, sessionBoundary: null }));
+  assert.match(markup, /Checking your session before loading Spaces/);
+  assert.doesNotMatch(markup, /Your Spaces|Create a community/);
+});
+
+test("account switch changes the Spaces render key even for the same username", () => {
+  const accountA = spacesSessionState({ public_username: "ada" }, "session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  const accountB = spacesSessionState({ public_username: "ada" }, "session-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  assert.equal(accountA.ready, true);
+  assert.equal(accountB.ready, true);
+  assert.notEqual(accountA.key, accountB.key);
+  assert.equal(spacesSessionState({ public_username: "ada" }, null).ready, false);
+  assert.equal(spacesSessionState(null, null).key, "guest");
+});
+
+test("stale account component cannot start a request under the next host session", () => {
+  assert.equal(spacesRequestGate({ instanceKey: "session:session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", currentKey: "session:session-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", signedIn: true, boundary: "session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }), "STALE_SESSION");
+  assert.equal(spacesRequestGate({ instanceKey: "unvalidated", currentKey: "unvalidated", signedIn: true, boundary: null }), "NO_SESSION");
+  assert.equal(spacesRequestGate({ instanceKey: "session:session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", currentKey: "session:session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", signedIn: true, boundary: "session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }), null);
+});
 
 test("genuine empty Spaces response remains an empty result", async () => {
   assert.deepEqual(await loadSpaceRows(response({ status: "success", communities: [] }, { status: "success", spaces: [] })), []);

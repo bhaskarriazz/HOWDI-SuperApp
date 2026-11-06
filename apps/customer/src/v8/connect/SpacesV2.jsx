@@ -9,6 +9,7 @@
 // which is the post composer; there is no approved space-creation screen).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
+import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 import "./spaces-v2.css";
 
 const sv = (d, o = {}) => <svg width={o.s || 22} height={o.s || 22} viewBox="0 0 24 24" fill="none" stroke={o.stroke || "currentColor"} strokeWidth={o.w || 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -38,12 +39,30 @@ const fromSocial = (s) => ({ key: `s${s.id}`, sys: "social", id: s.id, kind: s.s
 const fromCommunity = (c) => ({ key: `c${c.id}`, sys: "community", id: c.id, kind: "COMMUNITY", name: c.name, description: c.description || "", category: c.category || "", privacy: c.privacy || "PUBLIC",
   members: Number(c.member_count || 0), joined: Boolean(c.joined), pending: false, role: "", owner: c.owner_name, ownerHandle: c.owner_username, area: c.topic || "", tags: c.tags || "", cover: c.live_thumbnail_data || "" });
 
-function useApi(apiBase, getAuthHeaders) {
+export function spacesSessionState(user, sessionBoundary) {
+  const signedIn = Boolean(user);
+  const boundary = boundaryOf(sessionBoundary);
+  return { signedIn, boundary, ready: !signedIn || boundary !== null, key: signedIn ? (boundary ? `session:${boundary}` : "unvalidated") : "guest" };
+}
+
+export function spacesRequestGate({ instanceKey, currentKey, signedIn, boundary }) {
+  if (instanceKey !== currentKey) return REQUEST_GATE.STALE;
+  if (!mayStartRequest({ signedIn, boundary })) return REQUEST_GATE.NO_SESSION;
+  return null;
+}
+
+function useApi(apiBase, getAuthHeaders, sessionState, activeScopeRef) {
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
-  return useCallback(async (path, opts = {}) => {
-    const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
-    const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; throw e; } return d;
-  }, [apiBase]);
+  const { key: instanceKey, signedIn, boundary } = sessionState;
+  return useCallback((path, opts = {}) => {
+    const currentKey = activeScopeRef.current;
+    const blocked = spacesRequestGate({ instanceKey, currentKey, signedIn, boundary });
+    if (blocked) return Promise.reject(gateError(blocked));
+    return settleIfCurrent(instanceKey, () => activeScopeRef.current, (async () => {
+      const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
+      const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
+    })());
+  }, [apiBase, instanceKey, signedIn, boundary, activeScopeRef]);
 }
 
 // A successful response with no rows is different from a failed or malformed response.
@@ -65,8 +84,24 @@ export async function loadCommunityRows(api, id, resource) {
 
 export const spaceFailureKind = (error) => error?.status === 401 ? "auth" : error?.status === 403 ? "denied" : "error";
 
-export default function SpacesV2({ apiBase = "", getAuthHeaders = () => ({}), user, me, onBack, onRequireLogin, onOpenChat }) {
-  const api = useApi(apiBase, getAuthHeaders); const top = useZenPageTop(true);
+export default function SpacesV2(props) {
+  const sessionState = spacesSessionState(props.user, props.sessionBoundary);
+  const activeScopeRef = useRef(sessionState.key);
+  activeScopeRef.current = sessionState.key;
+  const top = useZenPageTop(true);
+  if (!sessionState.ready) return (
+    <div className="sp2 page" role="region" aria-label="Spaces" style={{ top }}>
+      <main className="sp2-in"><div className="sp2-head"><button className="sp2-ib" aria-label="Back" onClick={props.onBack}>{I.back}</button><h1>Spaces</h1></div>
+        <p className="sp2-note" role="status">Checking your session before loading Spaces…</p>
+        <button type="button" className="sp2-link" onClick={() => props.onRequireLogin?.()}>Sign in again</button>
+      </main>
+    </div>
+  );
+  return <SpacesSession key={sessionState.key} {...props} sessionState={sessionState} activeScopeRef={activeScopeRef} top={top} />;
+}
+
+function SpacesSession({ apiBase = "", getAuthHeaders = () => ({}), user, me, onBack, onRequireLogin, onOpenChat, sessionState, activeScopeRef, top }) {
+  const api = useApi(apiBase, getAuthHeaders, sessionState, activeScopeRef);
   const [tab, setTab] = useState("COMMUNITY"); const [rows, setRows] = useState(null); const [err, setErr] = useState(""); const [facet, setFacet] = useState("");
   const [open, setOpen] = useState(null); const [create, setCreate] = useState(false); const [toast, setToast] = useState("");
   const [loadState, setLoadState] = useState(() => user ? "loading" : "auth");
@@ -98,7 +133,7 @@ export default function SpacesV2({ apiBase = "", getAuthHeaders = () => ({}), us
   const join = async (r) => { if (!user) return onRequireLogin?.();
     try { const d = r.sys === "social" ? await api(`/api/connect/groups-channels/${r.id}/join`, { method: "POST", body: "{}" }) : await api(`/api/connect/communities/${r.id}/join`, { method: "POST", body: "{}" });
       setToast(d.membershipStatus === "PENDING" ? "Request sent — the owner will approve it" : `Joined ${r.name}`); await load({ preserve: true }); } catch (e) { setToast(e.message || "Unable to join."); } };
-  if (open && user && loadState === "ready") return <CommunityV2 api={api} row={rows?.find((r) => r.key === open) || null} onBack={() => { setOpen(null); load(); }} onJoin={join} user={user} onRequireLogin={onRequireLogin} onOpenChat={onOpenChat} setToast={setToast} toast={toast} reload={load} />;
+  if (open && user && loadState === "ready") return <CommunityV2 key={`${sessionState.key}:${open}`} api={api} row={rows?.find((r) => r.key === open) || null} onBack={() => { setOpen(null); load(); }} onJoin={join} user={user} onRequireLogin={onRequireLogin} onOpenChat={onOpenChat} setToast={setToast} toast={toast} reload={load} />;
   return (
     <div className="sp2 page" role="region" aria-label="Spaces" style={{ top }}>
       <main className="sp2-in">

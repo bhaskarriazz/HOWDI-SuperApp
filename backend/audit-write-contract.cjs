@@ -5,10 +5,13 @@
 // This helper deliberately logs only a stable label and database error code;
 // SQL text, values, tokens and error messages are never emitted.
 function safeErrorCode(error) {
-  const code = error && typeof error.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(error.code)
-    ? error.code
-    : 'DB_ERROR';
-  return code;
+  const code = error && typeof error.code === 'string' ? error.code : '';
+  const categories = new Map([
+    ['23502', 'CONSTRAINT'], ['23503', 'CONSTRAINT'], ['23505', 'CONSTRAINT'],
+    ['42501', 'PERMISSION'], ['42P01', 'SCHEMA_MISSING'], ['42703', 'SCHEMA_MISMATCH'],
+    ['57014', 'TIMEOUT'], ['08000', 'CONNECTION'], ['08003', 'CONNECTION'], ['08006', 'CONNECTION']
+  ]);
+  return categories.get(code) || 'DB_ERROR';
 }
 
 async function bestEffortAuditWrite({ write, label, logger = console }) {

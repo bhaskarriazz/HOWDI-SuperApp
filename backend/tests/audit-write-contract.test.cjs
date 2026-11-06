@@ -19,9 +19,9 @@ async function main() {
     write: async () => { throw Object.assign(new Error('secret-token-should-not-leak'), { code: '23505', detail: 'token=secret-token-should-not-leak' }); },
     logger: { error(...args) { diagnostics.push(args); } }
   });
-  assert.deepEqual(failure, { ok: false, code: '23505' });
+  assert.deepEqual(failure, { ok: false, code: 'CONSTRAINT' });
   assert.equal(diagnostics.length, 1);
-  assert.deepEqual(diagnostics[0], ['[audit-write-best-effort-failed] vibe-safety-preferences', '23505']);
+  assert.deepEqual(diagnostics[0], ['[audit-write-best-effort-failed] vibe-safety-preferences', 'CONSTRAINT']);
   assert.doesNotMatch(JSON.stringify(diagnostics), /secret-token|token=/i);
 
   const unknown = await bestEffortAuditWrite({
@@ -30,8 +30,8 @@ async function main() {
     logger: { error(...args) { diagnostics.push(args); } }
   });
   assert.deepEqual(unknown, { ok: false, code: 'DB_ERROR' });
-  assert.equal(safeErrorCode({ code: 'bad code' }), 'DB_ERROR');
-  assert.equal(safeErrorCode({ code: '42P01' }), '42P01');
+  assert.equal(safeErrorCode({ code: 'secret-token-shaped-code' }), 'DB_ERROR');
+  assert.equal(safeErrorCode({ code: '42P01' }), 'SCHEMA_MISSING');
   await assert.rejects(() => bestEffortAuditWrite({ label: 'x' }), /write must be a function/);
 
   console.log('audit-write-contract: 5/5 PASS');

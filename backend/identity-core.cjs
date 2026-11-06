@@ -66,6 +66,37 @@ const audit = (pool, userId, action, actor, detail = {}) => bestEffortAuditWrite
   label: 'identity-audit',
   write: () => pool.query(`INSERT INTO identity_audit (user_id, action, actor, detail) VALUES ($1, $2, $3, $4::jsonb)`, [userId, action, actor, JSON.stringify(detail)])
 });
+const writeIdentityAudit = (db, userId, action, actor, detail = {}) => db.query(
+  `INSERT INTO identity_audit (user_id, action, actor, detail) VALUES ($1, $2, $3, $4::jsonb)`,
+  [userId, action, actor, JSON.stringify(detail)]
+);
+const genericAuditUnavailable = () => ({ status: 'error', code: 'IDENTITY_AUDIT_UNAVAILABLE', message: 'Identity verification is temporarily unavailable.' });
+
+async function createLinkRequest(pool, { userId, otherUserId, matchedOn, note, actor }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Serialize requests from this identity so the existing pending-request
+    // replay behavior remains deterministic under concurrent submissions.
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const open = (await client.query(`SELECT public_code FROM identity_link_requests WHERE requested_by_user_id = $1 AND other_user_id = $2 AND status = 'pending' FOR UPDATE`, [userId, otherUserId])).rows[0];
+    if (open) {
+      await client.query('COMMIT');
+      return { replayed: true, request: open.public_code };
+    }
+    const code = newCode();
+    await client.query(`INSERT INTO identity_link_requests (public_code, requested_by_user_id, other_user_id, matched_on, note) VALUES ($1, $2, $3, $4, $5)`, [code, userId, otherUserId, matchedOn, note || null]);
+    // Required audit: the request and its audit row share this transaction.
+    await writeIdentityAudit(client, userId, 'LINK_REQUESTED', actor, { request: code, matched_on: matchedOn });
+    await client.query('COMMIT');
+    return { replayed: false, request: code };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 const newCode = () => 'ILR-' + Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
 const exists = async (pool, t) => (await pool.query(`SELECT to_regclass($1) IS NOT NULL AS ok`, [`public.${t}`])).rows[0].ok;
 
@@ -164,8 +195,14 @@ async function handle(req, res, pathname, deps) {
   }
   if (req.method === 'POST' && pathname === '/api/me/identity/duplicates/check') {
     const body = (await getBody(req)) || {};
-    const d = await findDuplicate(pool, userId, body);
-    await audit(pool, userId, 'DUPLICATE_CHECK', actor, { phone: !!d.phone, email: !!d.email, found: !!((d.phone && d.phone.duplicate) || (d.email && d.email.duplicate)) });
+    let d;
+    try {
+      d = await findDuplicate(pool, userId, body);
+      await writeIdentityAudit(pool, userId, 'DUPLICATE_CHECK', actor, { phone: !!d.phone, email: !!d.email, found: !!((d.phone && d.phone.duplicate) || (d.email && d.email.duplicate)) });
+    } catch (_) {
+      // Do not disclose whether a matching account was found when required audit fails.
+      return send(503, genericAuditUnavailable());
+    }
     // The other account's id never leaves the server; only whether a duplicate exists.
     return send(200, { status: 'success', phone: d.phone ? { duplicate: d.phone.duplicate } : null, email: d.email ? { duplicate: d.email.duplicate } : null, note: 'Identities are never merged automatically. Ask for a review with a link request.' });
   }
@@ -174,12 +211,13 @@ async function handle(req, res, pathname, deps) {
     const d = await findDuplicate(pool, userId, body);
     const hit = d.phone && d.phone.duplicate ? ['phone', d.phone.other] : d.email && d.email.duplicate ? ['email', d.email.other] : null;
     if (!hit) return send(404, { status: 'error', code: 'NO_DUPLICATE', message: 'No other HOWDI account holds that phone or e-mail.' });
-    const open = (await pool.query(`SELECT public_code FROM identity_link_requests WHERE requested_by_user_id = $1 AND other_user_id = $2 AND status = 'pending'`, [userId, hit[1]])).rows[0];
-    if (open) return send(200, { status: 'success', request: open.public_code, state: 'pending', replayed: true });
-    const code = newCode();
-    await pool.query(`INSERT INTO identity_link_requests (public_code, requested_by_user_id, other_user_id, matched_on, note) VALUES ($1, $2, $3, $4, $5)`, [code, userId, hit[1], hit[0], String(body.note || '').slice(0, 300) || null]);
-    await audit(pool, userId, 'LINK_REQUESTED', actor, { request: code, matched_on: hit[0] });
-    return send(201, { status: 'success', request: code, state: 'pending', note: 'A reviewer will check both accounts. Nothing is merged or moved until then.' });
+    try {
+      const result = await createLinkRequest(pool, { userId, otherUserId: hit[1], matchedOn: hit[0], note: String(body.note || '').slice(0, 300), actor });
+      if (result.replayed) return send(200, { status: 'success', request: result.request, state: 'pending', replayed: true });
+      return send(201, { status: 'success', request: result.request, state: 'pending', note: 'A reviewer will check both accounts. Nothing is merged or moved until then.' });
+    } catch (_) {
+      return send(503, genericAuditUnavailable());
+    }
   }
   if (req.method === 'GET' && pathname === '/api/me/identity/link-requests') {
     const rows = (await pool.query(`SELECT public_code, matched_on, status, created_at, decided_at FROM identity_link_requests WHERE requested_by_user_id = $1 ORDER BY id DESC LIMIT 20`, [userId])).rows;
@@ -188,4 +226,4 @@ async function handle(req, res, pathname, deps) {
   return send(404, { status: 'error', message: 'Not found.' });
 }
 
-module.exports = { ensureSchema, handle, identityView, addPersona, findDuplicate, PERSONAS, PERSONA_CATALOGUE, RULES };
+module.exports = { ensureSchema, handle, identityView, addPersona, findDuplicate, createLinkRequest, writeIdentityAudit, PERSONAS, PERSONA_CATALOGUE, RULES };

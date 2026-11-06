@@ -80,6 +80,50 @@ test('anonymous purchase-shaped events remain telemetry but lose account, order,
   assert.equal(bundle.cartValue, null);
 });
 
+test('authenticated client purchase reports stay unverified and discard caller money, quantity and order references', () => {
+  const reported = parseVibeCommerceEvent('conversion', valid('conversion', {
+    quantity: 99, grossAmount: 999999, netAmount: 888888, orderReference: 'REAL-ORDER-CLAIM',
+  }), 'session-user-42');
+  assert.equal(reported.ok, true);
+  assert.equal(reported.viewerUserId, 'session-user-42', 'identity remains derived from the authenticated session');
+  assert.equal(reported.conversionType, 'purchase_unverified');
+  assert.equal(reported.quantity, null);
+  assert.equal(reported.grossAmount, null);
+  assert.equal(reported.netAmount, null);
+  assert.equal(reported.orderReference, null);
+  assert.equal(reported.metadata._howdi.commerce_verified, false);
+  assert.equal(parseVibeCommerceEvent('conversion', valid('conversion', { conversionType: 'purchase_unverified' }), 'session-user-42').ok, false,
+    'clients cannot submit the server-side unverified classification as an input event type');
+});
+
+test('authenticated bundle and commerce purchase events cannot retain caller cart or money fields', () => {
+  const bundle = parseVibeCommerceEvent('bundle', valid('bundle', { eventType: 'purchase', cartValue: 250 }), 'session-user-42');
+  assert.equal(bundle.ok, true);
+  assert.equal(bundle.eventType, 'purchase_unverified');
+  assert.equal(bundle.cartValue, null);
+  assert.equal(bundle.viewerUserId, 'session-user-42');
+
+  const commerce = parseVibeCommerceEvent('commerce', valid('commerce', {
+    eventType: 'purchase', quantity: 7, amount: 75000, orderReference: 'forged-order',
+  }), 'session-user-42');
+  assert.equal(commerce.ok, true);
+  assert.equal(commerce.eventType, 'purchase_unverified');
+  assert.equal(commerce.quantity, null);
+  assert.equal(commerce.amount, null);
+  assert.equal(commerce.orderReference, null);
+  assert.equal(commerce.viewerUserId, 'session-user-42');
+});
+
+test('non-purchase conversion funnel events keep their existing event and identity behavior', () => {
+  const lead = parseVibeCommerceEvent('conversion', valid('conversion', {
+    conversionType: 'lead', quantity: 2, grossAmount: 30, netAmount: 25, orderReference: 'lead-ref',
+  }), 'session-user-42');
+  assert.equal(lead.ok, true);
+  assert.equal(lead.conversionType, 'lead');
+  assert.equal(lead.viewerUserId, 'session-user-42');
+  assert.equal(lead.grossAmount, 30);
+});
+
 test('authenticated identity is always supplied by the session argument, never body metadata', () => {
   const result = parseVibeCommerceEvent('commerce', valid('commerce', {
     metadata: { source: 'client', viewer_user_id: 'attacker-chosen' },

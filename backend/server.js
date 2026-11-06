@@ -65,6 +65,7 @@
     const crypto = require("crypto");
     const uiPreferences = require("./ui-preferences.cjs"); // P-02: versioned account UI preference document
     const vibeCommerceEventInput = require("./vibe-commerce-event-input.cjs"); // bounded, untrusted client analytics payloads
+    const vibeCommerceAttributionMetrics = require("./vibe-commerce-attribution-metrics.cjs"); // verified order-item revenue metrics
     const securityBatch1 = require("./security-batch1.cjs");
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
@@ -16577,11 +16578,17 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
         WITH perf AS (
           SELECT entity_id,
             COUNT(*) FILTER(WHERE event_type='open')::numeric AS opens,
-            COUNT(*) FILTER(WHERE event_type='add_to_cart')::numeric AS carts,
-            COUNT(*) FILTER(WHERE event_type='purchase')::numeric AS purchases
+            COUNT(*) FILTER(WHERE event_type='add_to_cart')::numeric AS carts
           FROM vibe_commerce_events
           WHERE entity_type='product' AND created_at>=NOW()-INTERVAL '90 days'
           GROUP BY entity_id
+        ),
+        verified_sales AS (
+          SELECT a.product_id::text AS entity_id,
+                 COUNT(DISTINCT a.order_item_id)::numeric AS purchases
+          FROM vibe_order_attribution a
+          WHERE a.product_id IS NOT NULL AND ${vibeCommerceAttributionMetrics.VERIFIED_ORDER_STATE_SQL}
+          GROUP BY a.product_id
         ),
         recent AS (
           SELECT product_id,seen_count,opened_count,cart_count FROM vibe_commerce_recent_products WHERE viewer_user_id=$1
@@ -16590,11 +16597,12 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
           CASE WHEN p.vendor_profile_id=$2 THEN 18 ELSE 0 END +
           CASE WHEN LOWER(COALESCE(p.category,''))=LOWER(COALESCE($3,'')) THEN 24 ELSE 0 END +
           CASE WHEN LOWER(COALESCE(p.subcategory,''))=LOWER(COALESCE($4,'')) THEN 30 ELSE 0 END +
-          LEAST(COALESCE(perf.carts,0)*2,20) + LEAST(COALESCE(perf.purchases,0)*5,30) +
+          LEAST(COALESCE(perf.carts,0)*2,20) + LEAST(COALESCE(verified_sales.purchases,0)*5,30) +
           CASE WHEN recent.cart_count>0 THEN 10 WHEN recent.opened_count>0 THEN 5 ELSE 0 END AS growth_score
         FROM vendor_products p
         LEFT JOIN vendor_profiles vp ON vp.id=p.vendor_profile_id
         LEFT JOIN perf ON perf.entity_id=p.id::text
+        LEFT JOIN verified_sales ON verified_sales.entity_id=p.id::text
         LEFT JOIN recent ON recent.product_id=p.id::text
         WHERE p.status IN ('published','active') AND p.id::text<>$5 AND COALESCE(p.stock,0)>0
         ORDER BY growth_score DESC,p.updated_at DESC
@@ -23683,33 +23691,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in required.'});
               const creator=String(viewer.id);
               const summary=(await pool.query(`
-                SELECT COUNT(*) FILTER(WHERE conversion_type='purchase')::int AS purchases,
-                       COALESCE(SUM(gross_amount) FILTER(WHERE conversion_type='purchase'),0)::numeric AS gross_revenue,
-                       COALESCE(SUM(net_amount) FILTER(WHERE conversion_type='purchase'),0)::numeric AS net_revenue,
-                       COUNT(DISTINCT viewer_user_id) FILTER(WHERE conversion_type='purchase')::int AS buyers
-                FROM vibe_commerce_conversion_events WHERE creator_user_id=$1`,[creator])).rows[0];
+                ${vibeCommerceAttributionMetrics.SUMMARY_QUERY}
+              `,[creator])).rows[0];
 
               const bestVibes=(await pool.query(`
-                SELECT v.id,v.caption,v.cover_url,
-                       COUNT(e.id) FILTER(WHERE e.conversion_type='purchase')::int AS purchases,
-                       COALESCE(SUM(e.gross_amount) FILTER(WHERE e.conversion_type='purchase'),0)::numeric AS revenue,
-                       COALESCE(vs.views,0)::int AS views
-                FROM vibes v
-                LEFT JOIN vibe_commerce_conversion_events e ON e.vibe_id=v.id
-                LEFT JOIN vibe_stats vs ON vs.vibe_id=v.id
-                WHERE v.creator_user_id=$1
-                GROUP BY v.id,vs.views
-                ORDER BY revenue DESC,purchases DESC LIMIT 10`,[creator])).rows;
+                ${vibeCommerceAttributionMetrics.BEST_VIBES_QUERY}
+              `,[creator])).rows;
 
               const bestProducts=(await pool.query(`
-                SELECT e.entity_id,
-                       MAX(p.name) AS name,MAX(p.image_urls) AS image_urls,
-                       COUNT(e.id) FILTER(WHERE e.conversion_type='purchase')::int AS purchases,
-                       COALESCE(SUM(e.gross_amount) FILTER(WHERE e.conversion_type='purchase'),0)::numeric AS revenue
-                FROM vibe_commerce_conversion_events e
-                LEFT JOIN vendor_products p ON e.entity_type='product' AND p.id::text=e.entity_id
-                WHERE e.creator_user_id=$1 AND e.entity_type='product'
-                GROUP BY e.entity_id ORDER BY revenue DESC,purchases DESC LIMIT 10`,[creator])).rows;
+                ${vibeCommerceAttributionMetrics.BEST_PRODUCTS_QUERY}
+              `,[creator])).rows;
 
               const traffic=(await pool.query(`SELECT COUNT(*)::int AS storefront_visits FROM vibe_storefront_visits WHERE creator_user_id=$1`,[creator])).rows[0];
 
@@ -23865,8 +23856,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==='GET' && pathname==='/api/v1/vibes/commerce/creator-analytics'){
               const viewer=await getVibeViewer(req);
               if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in required.'});
-              const q=await pool.query(`SELECT event_type,COUNT(*)::int AS count,COALESCE(SUM(amount),0)::numeric AS amount FROM vibe_commerce_events e JOIN vibes v ON v.id=e.vibe_id WHERE v.creator_user_id=$1 GROUP BY event_type`,[String(viewer.id)]);
-              return sendJSON(res,200,{status:'success',metrics:q.rows});
+              const q=await pool.query(`SELECT CASE WHEN event_type='purchase' THEN 'purchase_unverified' ELSE event_type END AS event_type,
+                  COUNT(*)::int AS count,0::numeric AS amount
+                FROM vibe_commerce_events e JOIN vibes v ON v.id=e.vibe_id
+                WHERE v.creator_user_id=$1 GROUP BY CASE WHEN event_type='purchase' THEN 'purchase_unverified' ELSE event_type END`,[String(viewer.id)]);
+              const verified=(await pool.query(`
+                ${vibeCommerceAttributionMetrics.SUMMARY_QUERY}
+              `,[String(viewer.id)])).rows[0];
+              return sendJSON(res,200,{status:'success',metrics:[...q.rows,{
+                event_type:'purchase',count:Number(verified.purchases||0),amount:Number(verified.net_revenue||0),
+                gross_revenue:Number(verified.gross_revenue||0),net_revenue:Number(verified.net_revenue||0),
+              }]});
             }
 
             // HOWDI V16.6K1 — VIBE RUNTIME + PUBLIC IDENTITY REPAIR

@@ -249,8 +249,9 @@ function parseVibeCommerceEvent(kind, body, viewerId = null) {
     result.bundleId = bundleId.value;
     result.vibeId = vibeId.value;
     result.eventType = eventType || 'impression';
-    result.cartValue = viewerUserId ? cartValue.value : null;
-    if (!viewerUserId && result.eventType === 'purchase') result.eventType = 'purchase_unverified';
+    const clientReportedPurchase = result.eventType === 'purchase';
+    if (clientReportedPurchase) result.eventType = 'purchase_unverified';
+    result.cartValue = viewerUserId && !clientReportedPurchase ? cartValue.value : null;
   } else if (kind === 'recommendation') {
     const sessionId = optionalString(body.sessionId, 180);
     const vibeId = optionalString(body.vibeId, 36, { uuid: true });
@@ -287,11 +288,12 @@ function parseVibeCommerceEvent(kind, body, viewerId = null) {
     result.linkId = linkId.value;
     result.entityType = entityType;
     result.entityId = entityId.value || '';
-    result.conversionType = !viewerUserId && conversionType === 'purchase' ? 'purchase_unverified' : conversionType;
-    result.quantity = viewerUserId ? quantity.value : null;
-    result.grossAmount = viewerUserId ? grossAmount.value : null;
-    result.netAmount = viewerUserId ? netAmount.value : null;
-    result.orderReference = viewerUserId ? orderReference.value : null;
+    const clientReportedPurchase = conversionType === 'purchase';
+    result.conversionType = clientReportedPurchase ? 'purchase_unverified' : conversionType;
+    result.quantity = viewerUserId && !clientReportedPurchase ? quantity.value : null;
+    result.grossAmount = viewerUserId && !clientReportedPurchase ? grossAmount.value : null;
+    result.netAmount = viewerUserId && !clientReportedPurchase ? netAmount.value : null;
+    result.orderReference = viewerUserId && !clientReportedPurchase ? orderReference.value : null;
   } else if (kind === 'pin') {
     const linkId = optionalString(body.linkId, 36, { uuid: true });
     const playbackMs = optionalNumber(body.playbackMs, 0, MAX_PLAYBACK_MS, { integer: true });
@@ -312,13 +314,14 @@ function parseVibeCommerceEvent(kind, body, viewerId = null) {
       !quantity.ok || !amount.ok || !orderReference.ok || !playbackMs.ok) return invalid();
     result.linkId = linkId.value;
     result.eventType = eventType === 'buy_now' ? 'open' : (eventType || 'open');
-    if (!viewerUserId && result.eventType === 'purchase') result.eventType = 'purchase_unverified';
+    const clientReportedPurchase = result.eventType === 'purchase';
+    if (clientReportedPurchase) result.eventType = 'purchase_unverified';
     result.entityType = entityType;
     result.entityId = entityId.value || '';
     result.sessionId = sessionId.value;
-    result.quantity = !viewerUserId && result.eventType === 'purchase_unverified' ? null : quantity.value;
-    result.amount = viewerUserId ? amount.value : null;
-    result.orderReference = viewerUserId ? orderReference.value : null;
+    result.quantity = viewerUserId && !clientReportedPurchase ? quantity.value : null;
+    result.amount = viewerUserId && !clientReportedPurchase ? amount.value : null;
+    result.orderReference = viewerUserId && !clientReportedPurchase ? orderReference.value : null;
   }
 
   return result;

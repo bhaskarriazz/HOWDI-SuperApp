@@ -213,18 +213,67 @@ function clientAddress(req, trustedHops = 0) {
 
 const keyHash = (scope, key) => crypto.createHash('sha256').update(`howdi-auth-throttle:${scope}:${String(key || '').trim().toLowerCase()}`).digest('hex');
 
+function throttleSchemaError() {
+  const error = new Error('SR-02 throttle schema is missing or incompatible');
+  error.code = 'SR02_THROTTLE_SCHEMA_INVALID';
+  return error;
+}
+
+const THROTTLE_SCHEMA_COLUMNS = Object.freeze([
+  { column_name: 'scope', data_type: 'character varying', character_maximum_length: 20, is_nullable: 'NO' },
+  { column_name: 'key_hash', data_type: 'character', character_maximum_length: 64, is_nullable: 'NO' },
+  { column_name: 'attempts', data_type: 'integer', character_maximum_length: null, is_nullable: 'NO' },
+  { column_name: 'window_start', data_type: 'timestamp with time zone', character_maximum_length: null, is_nullable: 'NO' },
+  { column_name: 'locked_until', data_type: 'timestamp with time zone', character_maximum_length: null, is_nullable: 'YES' },
+  { column_name: 'updated_at', data_type: 'timestamp with time zone', character_maximum_length: null, is_nullable: 'NO' },
+]);
+
+const normaliseIndexDefinition = (value) => String(value || '').toLowerCase().replace(/"/g, '').replace(/\s+/g, ' ').trim();
+
+// Read-only startup/request readiness check. Schema creation belongs to the separately operated owner bootstrap.
+async function verifyAuthThrottleSchema(pool) {
+  // This probe also proves the serving role can SELECT the exact public relation and resolve every required column.
+  await pool.query('SELECT scope,key_hash,attempts,window_start,locked_until,updated_at FROM public.howdi_auth_throttle LIMIT 0');
+
+  const columns = await pool.query(`
+    SELECT column_name, data_type, character_maximum_length, is_nullable
+    FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='howdi_auth_throttle'
+    ORDER BY ordinal_position`);
+  const actualColumns = (columns.rows || []).map(({ column_name, data_type, character_maximum_length, is_nullable }) => ({
+    column_name, data_type, character_maximum_length, is_nullable,
+  }));
+  if (JSON.stringify(actualColumns) !== JSON.stringify(THROTTLE_SCHEMA_COLUMNS)) throw throttleSchemaError();
+
+  const primaryKey = await pool.query(`
+    SELECT kcu.column_name, tc.is_deferrable, tc.initially_deferred
+    FROM information_schema.table_constraints tc
+    JOIN information_schema.key_column_usage kcu
+      ON kcu.constraint_catalog=tc.constraint_catalog
+      AND kcu.constraint_schema=tc.constraint_schema
+      AND kcu.constraint_name=tc.constraint_name
+      AND kcu.table_schema=tc.table_schema
+      AND kcu.table_name=tc.table_name
+    WHERE tc.table_schema='public' AND tc.table_name='howdi_auth_throttle'
+      AND tc.constraint_type='PRIMARY KEY'
+    ORDER BY kcu.ordinal_position`);
+  if (JSON.stringify((primaryKey.rows || []).map((r) => [r.column_name, r.is_deferrable, r.initially_deferred])) !==
+      JSON.stringify([['scope', 'NO', 'NO'], ['key_hash', 'NO', 'NO']])) throw throttleSchemaError();
+
+  const indexes = await pool.query(`
+    SELECT indexdef FROM pg_indexes
+    WHERE schemaname='public' AND tablename='howdi_auth_throttle'
+      AND indexname='howdi_auth_throttle_updated_idx'`);
+  const expectedIndex = 'create index howdi_auth_throttle_updated_idx on public.howdi_auth_throttle using btree (updated_at)';
+  if ((indexes.rows || []).length !== 1 || normaliseIndexDefinition(indexes.rows[0].indexdef) !== expectedIndex) throw throttleSchemaError();
+}
+
 function createAuthThrottle(pool, { now = () => Date.now() } = {}) {
   let ready = null;
-  const ensure = () => (ready = ready || pool.query(`
-    CREATE TABLE IF NOT EXISTS howdi_auth_throttle (
-      scope VARCHAR(20) NOT NULL,
-      key_hash CHAR(64) NOT NULL,
-      attempts INTEGER NOT NULL DEFAULT 0,
-      window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      locked_until TIMESTAMPTZ,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (scope, key_hash)
-    )`).then(() => pool.query('CREATE INDEX IF NOT EXISTS howdi_auth_throttle_updated_idx ON howdi_auth_throttle(updated_at)')).catch((e) => { ready = null; throw e; }));
+  const ensure = () => {
+    if (!ready) ready = verifyAuthThrottleSchema(pool).catch((error) => { ready = null; throw error; });
+    return ready;
+  };
 
   // Atomically records one attempt for each (scope,key). Returns { blocked, retryAfterSec }.
   async function attempt(entries) {
@@ -234,16 +283,16 @@ function createAuthThrottle(pool, { now = () => Date.now() } = {}) {
       if (key === undefined || key === null || key === '') continue;
       const L = THROTTLE_LIMITS[scope];
       const row = (await pool.query(`
-        INSERT INTO howdi_auth_throttle(scope,key_hash,attempts,window_start,locked_until,updated_at)
+        INSERT INTO public.howdi_auth_throttle AS throttle(scope,key_hash,attempts,window_start,locked_until,updated_at)
         VALUES($1,$2,1,NOW(),NULL,NOW())
         ON CONFLICT(scope,key_hash) DO UPDATE SET
-          attempts = CASE WHEN howdi_auth_throttle.locked_until IS NOT NULL AND howdi_auth_throttle.locked_until > NOW() THEN howdi_auth_throttle.attempts
-                          WHEN howdi_auth_throttle.window_start < NOW() - ($3::int * INTERVAL '1 millisecond') THEN 1
-                          ELSE howdi_auth_throttle.attempts + 1 END,
-          window_start = CASE WHEN (howdi_auth_throttle.locked_until IS NULL OR howdi_auth_throttle.locked_until <= NOW())
-                               AND howdi_auth_throttle.window_start < NOW() - ($3::int * INTERVAL '1 millisecond') THEN NOW() ELSE howdi_auth_throttle.window_start END,
-          locked_until = CASE WHEN howdi_auth_throttle.locked_until IS NOT NULL AND howdi_auth_throttle.locked_until > NOW() THEN howdi_auth_throttle.locked_until
-                              WHEN howdi_auth_throttle.window_start >= NOW() - ($3::int * INTERVAL '1 millisecond') AND howdi_auth_throttle.attempts + 1 > $4::int
+          attempts = CASE WHEN throttle.locked_until IS NOT NULL AND throttle.locked_until > NOW() THEN throttle.attempts
+                          WHEN throttle.window_start < NOW() - ($3::int * INTERVAL '1 millisecond') THEN 1
+                          ELSE throttle.attempts + 1 END,
+          window_start = CASE WHEN (throttle.locked_until IS NULL OR throttle.locked_until <= NOW())
+                               AND throttle.window_start < NOW() - ($3::int * INTERVAL '1 millisecond') THEN NOW() ELSE throttle.window_start END,
+          locked_until = CASE WHEN throttle.locked_until IS NOT NULL AND throttle.locked_until > NOW() THEN throttle.locked_until
+                              WHEN throttle.window_start >= NOW() - ($3::int * INTERVAL '1 millisecond') AND throttle.attempts + 1 > $4::int
                                 THEN NOW() + ($5::int * INTERVAL '1 millisecond')
                               ELSE NULL END,
           updated_at = NOW()
@@ -252,7 +301,7 @@ function createAuthThrottle(pool, { now = () => Date.now() } = {}) {
       const locked = row.locked_until && row.retry > 0;
       if (locked || row.attempts > L.max) { blocked = true; retry = Math.max(retry, row.retry || Math.ceil(L.lockMs / 1000)); }
     }
-    if (Math.random() < 0.01) pool.query(`DELETE FROM howdi_auth_throttle WHERE updated_at < NOW() - INTERVAL '1 day' AND (locked_until IS NULL OR locked_until < NOW())`).catch(() => {});
+    if (Math.random() < 0.01) pool.query(`DELETE FROM public.howdi_auth_throttle WHERE updated_at < NOW() - INTERVAL '1 day' AND (locked_until IS NULL OR locked_until < NOW())`).catch(() => {});
     return { blocked, retryAfterSec: retry };
   }
   // Successful sign-in: clear the identifier counters, give one network-address attempt back.
@@ -261,15 +310,14 @@ function createAuthThrottle(pool, { now = () => Date.now() } = {}) {
     for (const { scope, key } of entries) {
       if (key === undefined || key === null || key === '') continue;
       if (scope === 'ip' || scope === 'admin_ip') {
-        await pool.query(`UPDATE howdi_auth_throttle SET attempts=GREATEST(attempts-1,0),updated_at=NOW() WHERE scope=$1 AND key_hash=$2 AND (locked_until IS NULL OR locked_until<=NOW())`, [scope, keyHash(scope, key)]);
+        await pool.query(`UPDATE public.howdi_auth_throttle SET attempts=GREATEST(attempts-1,0),updated_at=NOW() WHERE scope=$1 AND key_hash=$2 AND (locked_until IS NULL OR locked_until<=NOW())`, [scope, keyHash(scope, key)]);
       } else {
-        await pool.query(`DELETE FROM howdi_auth_throttle WHERE scope=$1 AND key_hash=$2 AND (locked_until IS NULL OR locked_until<=NOW())`, [scope, keyHash(scope, key)]);
+        await pool.query(`DELETE FROM public.howdi_auth_throttle WHERE scope=$1 AND key_hash=$2 AND (locked_until IS NULL OR locked_until<=NOW())`, [scope, keyHash(scope, key)]);
       }
     }
   }
   return { ensure, attempt, success, keyHash };
 }
-
 // ---------------------------------------------------------------- A
 // Shapes of bearer secrets this server issues: shared/staff admin sessions and customer sessions.
 const SESSION_TOKEN_RE = /howdi-(admin-[0-9a-f]{32,}|session-[A-Za-z0-9_-]{24,})/g;

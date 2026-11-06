@@ -84,7 +84,15 @@ function reportIdentityFailure(stage, error, logger = console) {
   }
   return { stage: safeStage, category };
 }
-const connectionFatal = (error) => safeErrorCode(error) === 'CONNECTION';
+// Only this explicit SQLSTATE allowlist is considered safe to return to the
+// reusable pool after a successful rollback. Unknown/codeless driver errors
+// are treated as connection-fatal and the client is destroyed conservatively.
+const ROLLBACK_SAFE_CODES = new Set(['23502', '23503', '23505', '40001', '40P01', '42501', '42P01', '42703', '55P03', '57014']);
+const CONNECTION_FATAL_CODES = new Set(['08000', '08001', '08003', '08004', '08006', '08P01', '57P01', '57P03', 'ECONNRESET', 'ECONNREFUSED', 'EPIPE']);
+const connectionFatal = (error) => {
+  const code = error && typeof error.code === 'string' ? error.code : '';
+  return !code || CONNECTION_FATAL_CODES.has(code) || !ROLLBACK_SAFE_CODES.has(code);
+};
 
 async function createLinkRequest(pool, { userId, otherUserId, matchedOn, note, actor }) {
   let client = null;

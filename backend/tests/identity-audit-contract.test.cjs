@@ -52,7 +52,7 @@ function txClient({ failAt = null, pending = false, failRollback = false } = {})
     async query(sql) {
       calls.push(sql);
       if (sql === 'BEGIN' && failAt === 'begin') throw Object.assign(new Error('begin failed'), { code: '08006' });
-      if (sql === 'COMMIT' && failAt === 'commit') throw Object.assign(new Error('commit failed'), { code: '08006' });
+      if (sql === 'COMMIT' && (failAt === 'commit' || failAt === 'commit-replay')) throw Object.assign(new Error('commit failed'), { code: failAt === 'commit-replay' ? '57P03' : '08006' });
       if (sql === 'ROLLBACK' && failRollback) throw Object.assign(new Error('rollback failed'), { code: '08006' });
       if (sql.includes('SELECT id FROM users')) return { rows: [{ id: 7 }] };
       if (sql.includes('SELECT public_code')) return { rows: pending ? [{ public_code: 'ILR-REPLAY' }] : [] };
@@ -82,6 +82,11 @@ async function linkRequestFailureModes() {
   assert.equal(commitFailed.calls.includes('ROLLBACK'), false);
   assert.deepEqual(commitFailed.calls.at(-1), ['RELEASE', true]);
 
+  const replayCommitFailed = txClient({ failAt: 'commit-replay', pending: true });
+  await assert.rejects(() => createLinkRequest(replayCommitFailed.pool, linkArgs), (e) => e.auditStage === 'transaction_commit');
+  assert.equal(replayCommitFailed.calls.includes('ROLLBACK'), false);
+  assert.deepEqual(replayCommitFailed.calls.at(-1), ['RELEASE', true]);
+
   const rollbackFailed = txClient({ failAt: 'audit', failRollback: true });
   await assert.rejects(() => createLinkRequest(rollbackFailed.pool, { ...linkArgs, note: 'rollback' }), (e) => e.auditStage === 'transaction_rollback');
   assert.deepEqual(rollbackFailed.calls.at(-1), ['RELEASE', true]);
@@ -89,6 +94,19 @@ async function linkRequestFailureModes() {
   const uniqueFailed = txClient({ failAt: 'unique' });
   await assert.rejects(() => createLinkRequest(uniqueFailed.pool, linkArgs), (e) => e.auditStage === 'transaction_sql');
   assert.deepEqual(uniqueFailed.calls.at(-1), ['RELEASE', false]);
+
+  const unknownDriver = txClient({ failAt: 'audit' });
+  unknownDriver.client.query = async function (sql) {
+    unknownDriver.calls.push(sql);
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+    if (sql.includes('SELECT id FROM users')) return { rows: [{ id: 7 }] };
+    if (sql.includes('SELECT public_code')) return { rows: [] };
+    if (sql.includes('INSERT INTO identity_link_requests')) return { rows: [] };
+    if (sql.includes('INSERT INTO identity_audit')) throw new Error('driver lost without a code');
+    return { rows: [] };
+  };
+  await assert.rejects(() => createLinkRequest(unknownDriver.pool, linkArgs), (e) => e.auditStage === 'audit_write');
+  assert.deepEqual(unknownDriver.calls.at(-1), ['RELEASE', true]);
 }
 
 async function linkRequestSuccessAndReplay() {
@@ -102,6 +120,9 @@ async function linkRequestSuccessAndReplay() {
   const replayed = await createLinkRequest(replay.pool, linkArgs);
   assert.deepEqual(replayed, { replayed: true, request: 'ILR-REPLAY' });
   assert.equal(replay.calls.some((x) => String(x).includes('INSERT INTO identity_link_requests')), false);
+
+  const acquisition = { pool: { connect: async () => { throw Object.assign(new Error('pool unavailable'), { code: '57P01' }); } } };
+  await assert.rejects(() => createLinkRequest(acquisition.pool, linkArgs), (e) => e.auditStage === 'client');
 }
 
 async function linkLookupFailureAndUnauthenticated() {

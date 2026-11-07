@@ -20443,7 +20443,7 @@ const removeNotification = async (notificationId) => {
 
               <div className="hc2-scroll">
                 {connectNotice && <div className="howdi-connect-status" role="status"><span>{connectNotice}</span><button type="button" aria-label="Dismiss Connect message" onClick={()=>setConnectNotice("")}>×</button></div>}
-                {connectView!=="hpay"&&<section className="howdi-connect-access" aria-label="Connect features">
+                {connectView!=="hpay"&&<section className="howdi-connect-access" aria-label="Connect features" inert={connectView==="spaces-v2"}>
                   <nav aria-label="Connect profile and publishing">
                     <button type="button" className={connectView==="profile"?"active":""} onClick={()=>{setConnectView("profile");setConnectProfileTab("posts");loadConnectBootstrap();loadConnectProfileContent();}}>My Connect Profile</button>
                     <button type="button" className={connectView==="social"?"active":""} onClick={openConnectSocial}>Network & Privacy</button>

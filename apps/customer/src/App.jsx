@@ -9834,6 +9834,9 @@ return () => window.clearInterval(timer);
     localStorage.setItem("howdiUser", JSON.stringify(data.user));
     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
     setCurrentUser(data.user);
+    // R1: a freshly completed signup establishes a new Connect session boundary (same as OTP/register), so responses
+    // tagged with any earlier boundary cannot commit against the new account.
+    dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "register" });
     setTimeout(() => {
       setLoginMessage("");
       setLoginName("");

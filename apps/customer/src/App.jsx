@@ -57,6 +57,7 @@ import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
 import { authReducer, createOpaqueSessionId, initialAuthState, selectBoundary } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
+import { mayStartRequest, settleIfCurrent } from "./v8/connect/connect-request-gate.mjs"; // R1: stale bootstrap responses never settle
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
 import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
 import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
@@ -3609,6 +3610,15 @@ function App() {
   const [connectSearchQuery, setConnectSearchQuery] = useState("");
   const [connectIdentityVerified] = useState(true);
   const [connectBootstrap,setConnectBootstrap]=useState({people:[],communities:[],profile:null,membership:null,unread_notifications:0});
+  // R1: the bootstrap is account-scoped. Its current boundary is read through a ref so a response that arrives after
+  // a rotation, sign-out or rejection is dropped (settleIfCurrent) instead of committing into the new session.
+  const connectBoundaryRef=useRef(connectSessionBoundary); connectBoundaryRef.current=connectSessionBoundary;
+  // R1: when the boundary changes (rotation, rejection, sign-out) clear every account-scoped Connect bootstrap value.
+  useEffect(()=>{
+    setConnectBootstrap({people:[],communities:[],profile:null,membership:null,unread_notifications:0});
+    setConnectSavedPosts({});
+    setConnectFollowing({});
+  },[connectSessionBoundary]);
   const [connectSearchResults,setConnectSearchResults]=useState({people:[],posts:[],communities:[]});
   const [connectSearchLoading,setConnectSearchLoading]=useState(false);
   const [connectConversations,setConnectConversations]=useState([]);
@@ -4341,8 +4351,10 @@ function App() {
   const respondConnectFollowRequest=async(person,accept)=>{if(!person?.public_username)return;try{await connectApi(`/api/connect/profile/username/${encodeURIComponent(person.public_username)}/respond-follow-request`,{method:"PATCH",body:JSON.stringify({accept})});await loadConnectSocialGraph("requests");}catch(e){setConnectNotice(e.message||"Unable to respond to request.");}};
   const saveConnectSocialSettings=async()=>{try{await connectApi('/api/connect/social-profile',{method:'PATCH',body:JSON.stringify({...connectSocialSettings})});setConnectNotice("Profile & privacy saved.");await loadConnectSocialSummary();}catch(e){setConnectNotice(e.message||"Unable to save profile privacy.");}};
   const loadConnectBootstrap=async()=>{
+    const scope=connectBoundaryRef.current;
+    if(!mayStartRequest({signedIn:Boolean(currentUser),boundary:scope}))return;
     if(!currentUser)return;
-    try{const d=await connectApi(`/api/connect/bootstrap`);setConnectBootstrap(d);
+    try{const d=await settleIfCurrent(scope,()=>connectBoundaryRef.current,connectApi(`/api/connect/bootstrap`));setConnectBootstrap(d);
       const saved={};(d.saved_post_ids||[]).forEach(id=>saved[String(id)]=true);setConnectSavedPosts(saved);
       const following={};(d.people||[]).forEach(p=>{if(p.public_username)following[String(p.public_username)]=Boolean(p.following);});setConnectFollowing(following);
       if(d.profile){setConnectProfilePrivate(Boolean(d.profile.private_profile));setConnectActivityVisible(d.profile.activity_visible!==false);setConnectStoryAudience(d.profile.story_audience||"Everyone");setConnectMessageMode(d.profile.message_mode||"Keep");}

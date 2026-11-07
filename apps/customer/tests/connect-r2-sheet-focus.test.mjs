@@ -41,3 +41,9 @@ test("ZSheet keeps its dialog name and Escape behaviour", () => {
 test("Connect background access section is inert while Spaces is open", () => {
   assert.match(app, /className="howdi-connect-access" aria-label="Connect features" inert=\{connectView==="spaces-v2"\}/);
 });
+
+test("App.jsx returns focus to the Spaces opener, or the More Connect tools summary, when Spaces closes", () => {
+  assert.match(app, /connectSpacesOpenerRef\.current = document\.activeElement/);
+  assert.match(app, /document\.querySelector\("\.howdi-connect-access details > summary"\)/);
+  assert.match(app, /opener\.isConnected && !opener\.closest\("\[inert\]"\)/);
+});

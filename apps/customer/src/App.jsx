@@ -3311,6 +3311,22 @@ function App() {
   const [connectCommentText, setConnectCommentText] = useState("");
   const [connectCommentsLoading, setConnectCommentsLoading] = useState(false);
   const [connectView, setConnectView] = useState("dashboard");
+  // R2: while Spaces is open the Connect body is inert. Remember the control that opened Spaces and return focus to it on
+  // close; if it is gone, fall back to the "More Connect tools" summary (inside the access section, once it is active again).
+  const connectSpacesOpenerRef = useRef(null);
+  const connectWasSpacesRef = useRef(false);
+  useEffect(() => {
+    if (connectView === "spaces-v2") {
+      if (!connectWasSpacesRef.current) { connectWasSpacesRef.current = true; connectSpacesOpenerRef.current = document.activeElement; }
+      return;
+    }
+    if (!connectWasSpacesRef.current) return;
+    connectWasSpacesRef.current = false;
+    const opener = connectSpacesOpenerRef.current; connectSpacesOpenerRef.current = null;
+    const summary = document.querySelector(".howdi-connect-access details > summary");
+    const target = opener && opener.isConnected && !opener.closest("[inert]") ? opener : summary;
+    target?.focus?.({ preventScroll: true });
+  }, [connectView]);
   // ---- K5A CONNECT HOME SHELL state ----
   const [connectHomeSections, setConnectHomeSections] = useState({});
   const [connectHomeLoading, setConnectHomeLoading] = useState({});

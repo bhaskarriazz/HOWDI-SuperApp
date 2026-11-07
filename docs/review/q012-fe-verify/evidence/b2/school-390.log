@@ -1,0 +1,76 @@
+PASS  [390] CA04 signed out: 'Sign in to continue', records tied to the account
+PASS  [390] no page errors
+PASS  [390] CA04 503: 'School features aren't switched on in this environment yet' + 'Not connected yet' (honest, nothing saved)
+PASS  [390] no page errors
+PASS  [390] CA04 not in a school: 'You're not part of a school yet', schools are invited by HOWDI, 'I have a code'
+PASS  [390] 'I have a code' opens SC05 Join with a code
+PASS  [390] no page errors
+PASS  [390] CA04 ready: school name + role, attendance %, fees open, students, results waiting, guardians not confirmed, quick actions, 'Records only'
+PASS  [390] every school call carried X-HOWDI-Space = the chosen school code (selector only)  — SCH-ZPHS-WGL
+PASS  [390] reading the console sends no school write
+PASS  [390] CA04 has no horizontal page scroll
+PASS  [390] no page errors
+PASS  [390] CA04 two schools: chips for both, first chosen by default
+PASS  [390] switching school re-reads with the other X-HOWDI-Space and shows the guardian role
+PASS  [390] no page errors
+PASS  [390] CA08 student Today: name/class/admission no, attendance pill, timetable period, subject, homework, note, notice, device-only tick note
+PASS  [390] CA08 has no horizontal page scroll
+PASS  [390] no page errors
+PASS  [390] CA01 opened by a non-student: 'This is the student view' (no error, no fake day)
+PASS  [390] no page errors
+PASS  [390] CA03: QR/live classes honestly 'not available', four rows (attendance, homework, notes, timetable)
+PASS  [390] Mark attendance → SC02 with the teacher's one class pre-selected and today's roll (not marked yet)
+PASS  [390] SC02 carries the PROPOSAL banner (pending founder visual acceptance)
+PASS  [390] no page errors
+PASS  [390] SC02 with no classes of your own: 'No classes are yours yet' (no roll invented)
+PASS  [390] no page errors
+PASS  [390] CA07 guardian: child card, attendance 95% this month, homework count, notice, 3 of 5 permissions, withheld marks/fees named, fee records hidden
+PASS  [390] CA07 has no horizontal page scroll
+PASS  [390] no page errors
+PASS  [390] CA07 with no linked child: honest empty state
+PASS  [390] no page errors
+PASS  [390] SC05 signed out: 'Sign in first' (a code joins your own account)
+PASS  [390] no page errors
+PASS  [390] SC05 'Check the code' disabled until 12 valid characters
+PASS  [390] SC05 uppercases the code and enables the check
+PASS  [390] SC05 preview: school name, guardian invitation for Arjun, five consent scopes, 'Confirm it is you'
+PASS  [390] SC05 Join disabled until the mobile code is typed
+PASS  [390] SC05 'Send me a code' posts /invites/contact-code and offers 'Send a new code'
+PASS  [390] SC05 claim posts code + scopes + contact_code and lands on 'You're in' as a parent or guardian, no password issued
+PASS  [390] 'Open my school' for a guardian opens CA07
+PASS  [390] no page errors
+PASS  [390] SC05 unknown code: server message shown, no join offered
+PASS  [390] no page errors
+PASS  [390] CAHUB: student/faculty/guardian/school rows, live classes marked preview, 'New proposals' row
+PASS  [390] SCX00 lists proposals with honest Live / Not available yet labels
+PASS  [390] no page errors
+PASS  [390] L09 Live class: Preview banner, sample class, Raise hand is not live
+PASS  [390] L09 Raise hand sends nothing
+PASS  [390] no page errors
+PASS  [390] EDU004 (live, pending visual): PROPOSAL banner, active year row, add-year form, one-active-year note
+PASS  [390] no page errors
+PASS  [390] ENR005 (not built): PROPOSAL banner + 'isn't available here yet' — nothing created, saved or sent
+PASS  [390] no page errors
+PASS  [390] INS003 timetable builder: class chip, Monday period from the server, editable text with the line format
+PASS  [390] no page errors
+PASS  [390] STU007 study notes: note listed with exam-prep tag and Withdraw, publish form
+PASS  [390] no page errors
+PASS  [390] INS008 reports: attendance report rendered from server fields only
+PASS  [390] no page errors
+PASS  [390] EDU018 report cards: staff lookup form + 'nothing is estimated' note; own card absent for non-students
+PASS  [390] no page errors
+PASS  [390] SC01 students: two rows with status words, guardian-confirm rule, Import a list
+PASS  [390] SC01 search filters the roster locally
+PASS  [390] no page errors
+PASS  [390] SC03 results: four stage tabs, empty state, two-person rule
+PASS  [390] no page errors
+PASS  [390] SC04 notices: compose form (Publish disabled without a title), audience segment, published notice, no SMS note
+PASS  [390] no page errors
+PASS  [390] CA05 admissions: public page 'Not built yet', Admissions 2026-27, no applications, Record one
+PASS  [390] no page errors
+PASS  [390] CA06 fees: recorded ₹18,000 / open ₹4,500, MONEY note (no money moves), Open/Paid offline/Waived tabs
+PASS  [390] no page errors
+PASS  [390] CA09 set-up: five steps, year done, 1 class, add class/subject forms, no-password rule
+PASS  [390] no page errors
+
+74/74 passed

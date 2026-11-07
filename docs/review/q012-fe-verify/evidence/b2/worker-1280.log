@@ -1,0 +1,32 @@
+PASS  [1280] W09 signed out: asks to sign in, applies nothing
+PASS  [1280] no page errors
+PASS  [1280] W09 without a @handle: 'Choose your @username first', never your phone number
+PASS  [1280] W09 without a @handle offers 'Open my profile' and sends no application write
+PASS  [1280] no page errors
+PASS  [1280] W09 shows the five approved steps and starts on Skills
+PASS  [1280] W09 lists the server's service options and the part-time note
+PASS  [1280] W09 Continue with no skill: 'Pick at least one skill.' and nothing sent
+PASS  [1280] W09 one skill + Continue saves the draft (PUT /application) and opens Identity
+PASS  [1280] W09 Identity step says only the last 4 digits are stored and documents stay with HOWDI verification
+PASS  [1280] W09 has no horizontal page scroll
+PASS  [1280] no page errors
+PASS  [1280] W09 submitted: 'with HOWDI' note, Continue disabled, no write
+PASS  [1280] no page errors
+PASS  [1280] W09 already a worker: 'verified HOWDI worker' with Open worker desk
+PASS  [1280] Open worker desk lands on W10
+PASS  [1280] no page errors
+PASS  [1280] W10 not a worker: honest empty state with 'Become a worker'
+PASS  [1280] 'Become a worker' opens W09
+PASS  [1280] no page errors
+PASS  [1280] W10 pending worker: 'Verification is pending' note, Offline, no offers
+PASS  [1280] W10 toggle Online: POST /worker/status sent, server refusal shown, stays Offline (fails closed)
+PASS  [1280] W10 has no horizontal page scroll
+PASS  [1280] no page errors
+PASS  [1280] W10 live worker online: offer listed with summary/area, 'Address shown after you accept', Accept and Decline
+PASS  [1280] W10 reading the desk sends no booking write
+PASS  [1280] no page errors
+PASS  [1280] W12 renders Earnings & payouts from the real earnings contract
+PASS  [1280] W12 Statements is Preview copy; no payout write is ever sent (MONEY_DISABLED)
+PASS  [1280] no page errors
+
+30/30 passed

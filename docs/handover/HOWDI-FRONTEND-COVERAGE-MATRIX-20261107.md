@@ -105,3 +105,11 @@ Note on the first attempt: running four Chromium suites concurrently in the cont
 | DEMO-F1 / OCT22-11 | L08 / L06 | public certificate verification and passport discovery | founder decisions pending |
 | DEP-032 | CFG001–010 | org setup screens have no backend | Codex Main / backend |
 | WORK-DUAL-01 | `v8/works/BecomeWorker.jsx` (legacy) and `v8/zen/work/ZenWorkWorker.jsx` (Zen W09) | two worker-onboarding forms exist; Zen routing default-denies to W09 but the legacy file is still shipped | confirm legacy file is dead code before removal (reservation needed) |
+
+## 12. Batch 2 (7 Nov 2026, test-only) — journey verification added
+| Suite (new, mocked API) | 390 | 768 | 1280 | 1440 | Rows it moves to "browser-verified against mocked API" |
+|---|---|---|---|---|---|
+| `zen-worker-journey.browser.mjs` | 30/30 | 30/30 | 30/30 | 30/30 | W09, W10 (W12 honesty only; money blocked) · JOURNEY-WORKER onboarding half |
+| `zen-move-journey.browser.mjs` | 36/36 | 36/36 | 36/36 | 36/36 | M01, M02 (quote only), M07, M08, M09, M10, M12 · MOVE-NOTE-01 `NEED_HANDLE` asserted · JOURNEY-DRIVER onboarding half |
+| `zen-school-journey.browser.mjs` | 74/74 | 74/74 | 78/78 | 78/78 | CA01, CA03, CA04, CA05, CA06, CA07, CA08, CA09, CAD1, CAHUB, L09, SC01–SC05, SCX00, EDU004, EDU018, ENR005, INS003, INS008, STU007 · JOURNEY-TEACHER invite/claim half |
+Classification and limits: `docs/review/q012-fe-verify/BATCH2-EVIDENCE.md`. The Organisation rows (86 IMPLEMENTED-UNVERIFIED, corrected from "78") are planned, not verified: `HOWDI-ORG-VERIFICATION-PLAN-20261107.md`.

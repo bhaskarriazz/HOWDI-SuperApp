@@ -1,0 +1,38 @@
+PASS  [390] M01 signed out: 'Sign in to use Move', nothing loaded
+PASS  [390] no page errors
+PASS  [390] M01 without a @handle: server 409 NEED_HANDLE is shown verbatim with Retry, no ride operation sent
+PASS  [390] no page errors
+PASS  [390] M01 approved home: zone kicker, greeting, 'Where to?', recents note, Women Special honest, Drive with HOWDI
+PASS  [390] M01 Ride / Send items segment present (page header)
+PASS  [390] M01 has no horizontal page scroll
+PASS  [390] no page errors
+PASS  [390] M02 shows the destination, quotes for Auto and Cab, disabled classes marked, fixed-fare rule
+PASS  [390] M02 asked the server for quotes only; no booking was sent
+PASS  [390] M02 Book button exists (not pressed by this suite)
+PASS  [390] no page errors
+PASS  [390] M01 no enabled class: 'Rides aren't open for booking right now'
+PASS  [390] M08 unavailable state: 'Move is coming to Warangal preview soon', Notify me is preview (no write)
+PASS  [390] M08 Notify me sends nothing
+PASS  [390] no page errors
+PASS  [390] M07 Send items: Preview banner, nothing requested, priced or charged
+PASS  [390] M07 Book sends no request (no /send contract exists)
+PASS  [390] M07 has no horizontal page scroll
+PASS  [390] no page errors
+PASS  [390] M09 fresh: four steps, Auto/Cab chips, five document rows, '0 of 5 done', bank payouts 'Not available yet', Women Special partner not open
+PASS  [390] M09 Continue opens Vehicle details (synthetic test details only); nothing sent until Save draft
+PASS  [390] no page errors
+PASS  [390] M09 submitted: 'Status: submitted · Warangal preview', 2 of 5 documents 'In review'
+PASS  [390] M09 Continue while submitted only reports staff review; no write
+PASS  [390] no page errors
+PASS  [390] M10 without application: 'Driver onboarding required' → Become a Move partner
+PASS  [390] goes to M09
+PASS  [390] no page errors
+PASS  [390] M10 approved offline: 'DRIVER DESK · AUTO', Offline, 'can go online in this preview pilot', No active offers, Earned today '—' settlement only
+PASS  [390] M10 SOS/Share trip are preview (112 guidance), no write; this suite never toggles availability
+PASS  [390] M10 has no horizontal page scroll
+PASS  [390] no page errors
+PASS  [390] M12: Preview banner 'payouts aren't connected', fares of completed rides shown (₹78), not money received
+PASS  [390] M12 reads only; nothing written
+PASS  [390] no page errors
+
+36/36 passed

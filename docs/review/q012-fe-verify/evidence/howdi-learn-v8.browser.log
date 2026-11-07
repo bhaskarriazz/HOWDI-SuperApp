@@ -1,0 +1,38 @@
+FAIL  [390] learner workspace title uses first name
+FAIL  [390] KPI row: Active course · Next live class · Course progress · Completed
+PASS  [390] active course + 68% progress from /api/v8/learn/me
+FAIL  [390] Join class shown only because a class is scheduled
+PASS  [390] no ids, codes, PINs or phones
+PASS  [390] no horizontal overflow or clipped cards  — {"sw":390,"vw":390,"clipped":false}
+PASS  [390] Learn stays the active dock pillar
+PASS  [390] Continue learning opens the active course (L04)
+PASS  [390] no page errors
+FAIL  [768] learner workspace title uses first name
+FAIL  [768] KPI row: Active course · Next live class · Course progress · Completed
+PASS  [768] active course + 68% progress from /api/v8/learn/me
+FAIL  [768] Join class shown only because a class is scheduled
+PASS  [768] no ids, codes, PINs or phones
+PASS  [768] no horizontal overflow or clipped cards  — {"sw":768,"vw":768,"clipped":false}
+PASS  [768] Learn stays the active dock pillar
+PASS  [768] Continue learning opens the active course (L04)
+PASS  [768] no page errors
+FAIL  [1280] learner workspace title uses first name
+FAIL  [1280] KPI row: Active course · Next live class · Course progress · Completed
+PASS  [1280] active course + 68% progress from /api/v8/learn/me
+FAIL  [1280] Join class shown only because a class is scheduled
+PASS  [1280] no ids, codes, PINs or phones
+PASS  [1280] no horizontal overflow or clipped cards  — {"sw":1280,"vw":1280,"clipped":false}
+PASS  [1280] Learn stays the active dock pillar
+PASS  [1280] Continue learning opens the active course (L04)
+PASS  [1280] no page errors
+FAIL  [1440] learner workspace title uses first name
+FAIL  [1440] KPI row: Active course · Next live class · Course progress · Completed
+PASS  [1440] active course + 68% progress from /api/v8/learn/me
+FAIL  [1440] Join class shown only because a class is scheduled
+PASS  [1440] no ids, codes, PINs or phones
+PASS  [1440] no horizontal overflow or clipped cards  — {"sw":1440,"vw":1440,"clipped":false}
+PASS  [1440] Learn stays the active dock pillar
+PASS  [1440] Continue learning opens the active course (L04)
+PASS  [1440] no page errors
+
+24/36 passed

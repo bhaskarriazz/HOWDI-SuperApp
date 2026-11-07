@@ -1,0 +1,46 @@
+PASS  [390] SH06 'Cancel order' link still opens R03 (navigation stays)
+PASS  [390] R03 shows the order summary and says cancelling is temporarily unavailable
+PASS  [390] R03 has no Cancel order button, no reasons, no refund chooser
+PASS  [390] R03 sends no order-mutation request
+PASS  [390] no page errors
+PASS  [390] R03 paid order: read-only, no Cancel button, nothing sent
+PASS  [390] no page errors
+PASS  [390] R03 shipped order: says it can't be cancelled, no Cancel button
+PASS  [390] R03 signed out: sign-in state
+PASS  [390] SH06 open delivery issue card still opens R04 (navigation stays)
+PASS  [390] R04 shows the issue, the safety line and says changing delivery is temporarily unavailable
+PASS  [390] R04 has no action buttons (reschedule / address / replacement / refund)
+PASS  [390] R04 sends no order-mutation request
+PASS  [390] no page errors
+PASS  [390] R04 with no open issue: honest empty state
+PASS  [390] SH07 renders read-only; any return request is temporarily unavailable or nothing is returnable
+PASS  [390] SH07 has no 'Request return' button and sends no order-mutation request
+PASS  [390] no page errors
+PASS  [390] M03 with no eligible driver redirects to R07
+PASS  [390] R07 shows the area, the fare, 'not charged', the cooldown and other classes
+PASS  [390] R07 'Try again' is inactive during the cooldown
+PASS  [390] R07 other-class fares come from the real quote call
+PASS  [390] R07 'Cancel request' confirms in a sheet, then posts the free cancellation
+PASS  [390] no page errors
+PASS  [390] M06 expired instant request redirects to R07 (no 'Cancel request' link once it ended)
+PASS  [390] M05 'Trip receipt' opens R08
+PASS  [390] R08 shows real places, driver, base + service fare, total and the paid pill
+PASS  [390] R08 never invents distance or duration
+PASS  [390] R08 'Download receipt' hands over a text receipt built from the ride record
+PASS  [390] R08 issue report opens a real support case
+PASS  [390] no page errors
+PASS  [390] R12 (newest finished course) shows title, teacher, certificate tile and what's next
+PASS  [390] R12 certificate tile opens L08 with the real certificate code
+PASS  [390] no page errors
+PASS  [390] R11 shows the lesson, progress, honest 'not available yet' and the stream option
+PASS  [390] R11 'Stream instead' opens the lesson (L03)
+PASS  [390] no page errors
+PASS  [390] R11 without a lesson: honest empty state
+PASS  [390] R01 shows the kept draft, 62%, honest Wi-Fi-later row and both actions
+PASS  [390] no page errors
+PASS  [390] R01 with no draft on this phone: honest empty state
+PASS  [390] R02 shows the live Vibe, audience, Share, inactive Edit caption / Undo post, Back to Connect, Boost
+PASS  [390] R02 Share records the share on the server
+PASS  [390] no page errors
+
+44/44 passed

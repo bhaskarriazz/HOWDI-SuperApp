@@ -1,0 +1,56 @@
+PASS  [390] W03 lists plumbers with next open slot and fixed-visit price
+PASS  [390] W03 subtitle carries service · when · area
+PASS  [390] request sheet: tomorrow-morning slots pre-selected, saved Home address prefilled, pay-after-job wording
+PASS  [390] request sheet: address input prefilled from /api/addresses/me
+PASS  [390] POST /api/v8/works/bookings sent once → booking stored, method after_job, private address kept out of the public fields
+PASS  [390] lands on W04 'Request sent' for the new booking with the chosen slot
+PASS  [390] no page errors in the booking flow
+PASS  [390] network drop after send → plain-words 'couldn't confirm' note, sheet stays open
+PASS  [390] retry reuses the idempotency key → exactly one booking exists
+PASS  [390] slot taken → 'pick another open time' in plain words, nothing booked
+PASS  [390] phone number in the problem → refused locally, no POST
+PASS  [390] guest: Book opens the request sheet (draft preparation allowed), no request sent
+PASS  [390] guest: nothing stored before the guest asks to send
+PASS  [390] guest: Send → sign-in prompt, no booking created, draft kept in sessionStorage (not localStorage)
+PASS  [390] guest: draft never holds the idempotency key or any token
+PASS  [390] after sign-in: request sheet reopens with the guest's address restored
+PASS  [390] after sign-in: one booking created for the signed-in customer, draft cleared
+PASS  [390] W03 ref/pick: Meena loaded from GET /workers/{ref}, listed first and selected; CTA says Book Meena
+PASS  [390] R09 shows the real booking (Suresh · Verified plumber · Tomorrow, 10–11 am · summary) and no fee
+PASS  [390] cancel → POST …/cancel {reason:'Fixed it myself'}, booking cancelled, success state
+PASS  [390] W04 shows the late row for a 15-min-late on-the-way booking
+PASS  [390] R10: late headline, booked range, real 'On the way 9:41 am', honest 'Not shared' location, Preview call
+PASS  [390] R10 → Cancel free → cancelled with the no-show reason
+PASS  [390] no late row on a booking that is not late
+PASS  [390] WBK without a code → 'No booking selected'
+PASS  [390] an in-progress booking opened from W01 resolves to W06 (screenForBooking)
+PASS  [390] T01 gate opens TA01 as a Zen screen (no legacy page)
+PASS  [390] step 1 CTA disabled until the required fields are filled
+PASS  [390] step 1 saved with PUT and moves to Subjects
+PASS  [390] Proof step says ID/certificates aren't collected in-app
+PASS  [390] Submit step: button disabled until the declaration is ticked
+PASS  [390] POST …/submit → application submitted and the screen locks with the review note
+PASS  [390] no page errors in TA01
+PASS  [768] W03 lists plumbers with next open slot and fixed-visit price
+PASS  [768] W03 subtitle carries service · when · area
+PASS  [768] request sheet: tomorrow-morning slots pre-selected, saved Home address prefilled, pay-after-job wording
+PASS  [768] request sheet: address input prefilled from /api/addresses/me
+PASS  [768] POST /api/v8/works/bookings sent once → booking stored, method after_job, private address kept out of the public fields
+PASS  [768] lands on W04 'Request sent' for the new booking with the chosen slot
+PASS  [768] no page errors in the booking flow
+PASS  [1280] W03 lists plumbers with next open slot and fixed-visit price
+PASS  [1280] W03 subtitle carries service · when · area
+PASS  [1280] request sheet: tomorrow-morning slots pre-selected, saved Home address prefilled, pay-after-job wording
+PASS  [1280] request sheet: address input prefilled from /api/addresses/me
+PASS  [1280] POST /api/v8/works/bookings sent once → booking stored, method after_job, private address kept out of the public fields
+PASS  [1280] lands on W04 'Request sent' for the new booking with the chosen slot
+PASS  [1280] no page errors in the booking flow
+PASS  [1440] W03 lists plumbers with next open slot and fixed-visit price
+PASS  [1440] W03 subtitle carries service · when · area
+PASS  [1440] request sheet: tomorrow-morning slots pre-selected, saved Home address prefilled, pay-after-job wording
+PASS  [1440] request sheet: address input prefilled from /api/addresses/me
+PASS  [1440] POST /api/v8/works/bookings sent once → booking stored, method after_job, private address kept out of the public fields
+PASS  [1440] lands on W04 'Request sent' for the new booking with the chosen slot
+PASS  [1440] no page errors in the booking flow
+
+54 passed, 0 failed

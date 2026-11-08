@@ -39,7 +39,7 @@ Using the extracted `getBodyRaw` function with synthetic EventEmitter requests:
 | 65-byte body with 64-byte limit | Rejected `Request too large`; `destroy()` called |
 | Malformed JSON | Rejected `Invalid JSON`; no response data exposed |
 | Truncated stream/socket error | Rejected with the transport error; no response data exposed |
-| Never-ending/slow stream | Not allowed to run indefinitely; no timeout is present in source |
+| Never-ending/slow stream | `Promise.race` remained `pending-after-50ms`; no timeout is present in source |
 
 ## Offline test evidence
 

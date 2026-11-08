@@ -1,9 +1,9 @@
 Base SHA: 441041f325956f3073808812a3e0268508676b74
-Final branch HEAD SHA: 806ef7a430304717b557114a45395a07fa89a3e7
+Final branch HEAD SHA: see the published Git ref; this manifest is included in the final branch tip.
 Bundle-covered evidence HEAD SHA: 5cecc9311d3f522445a457936a7dc04b202ba0b7
 Bundle: Q004-F5-evidence.bundle (12175 bytes) SHA-256 FCF081B11BCD1E44EA59E6410F11063E1481BA20E7B0D36BAA29817179D1FBD2
 Patch: Q004-F5-evidence.patch (36535 bytes) SHA-256 D1ADF3B4F5739F1D2D561EE065F79E57801BF2B5C21E9EE450679E01D2EAE595
 Reconstruction: git fetch Q004-F5-evidence.bundle HEAD; git diff 441041f325956f3073808812a3e0268508676b74..5cecc9311d3f522445a457936a7dc04b202ba0b7
-Scope: evidence report, raw runtime logs, manifests; no backend production source changes. Packaging commit 4c602a7 adds only this bundle, patch and manifest.
+Scope: evidence report, raw runtime logs, manifests; no backend production source changes. Packaging commits add only evidence artifacts.
 R1 correction bundle: Q004-F5-R1-correction.bundle (3778 bytes) SHA-256 AD270DDACD634A858FF9769212A0B265E1BA3A3B3D27523F71DBDAE15D258209
 R1 correction patch: Q004-F5-R1-correction.patch (18054 bytes) SHA-256 7B3D59F5F1E1998AF652DDD0580301349EDA015D267D7599A6961C982D361BB0

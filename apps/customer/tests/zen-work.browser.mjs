@@ -181,6 +181,20 @@ for (const W of WIDTHS) {
     await ctx.close(); }
 }
 
+// ---- 8. inline area validation: an empty area is flagged next to the field, linked to it, and clears when fixed
+for (const W of WIDTHS) {
+  const db = makeDb({ now: NOW, user: USER }); const { ctx, page, errs } = await open(W, { db });
+  await describeJob(page); await btn(page, "Book Suresh").click(); await page.locator('[data-testid="W03-request"]').waitFor(); await page.waitForTimeout(600);
+  const areaInput = page.locator('[data-testid="W03-request"] input[aria-required="true"]').first();
+  await areaInput.fill(""); await btn(page, "Send request to Suresh").click(); await page.waitForTimeout(300);
+  const err = page.locator("#zw-req-area-err");
+  ok(W, "inline area error shown next to the field after a refused send", (await err.count()) === 1 && /Add your area/.test(await err.innerText()) && (await areaInput.getAttribute("aria-invalid")) === "true" && (await areaInput.getAttribute("aria-describedby")) === "zw-req-area-err");
+  await areaInput.fill("Nayeem Nagar"); await page.waitForTimeout(200);
+  ok(W, "inline area error clears once the area is valid", (await page.locator("#zw-req-area-err").count()) === 0 && (await areaInput.getAttribute("aria-invalid")) !== "true");
+  ok(W, "no page errors in the inline-validation check", errs.length === 0, errs.join(" | "));
+  await ctx.close();
+}
+
 // ---- 7. mock area picker (only in a build made with VITE_WORK_MOCK_LOCATION=1, run with MOCK_PICKER=1)
 // Default builds must not show the picker at all; flag builds must show it on the request sheet, with mock-only data and no coordinates.
 if (process.env.MOCK_PICKER === "1") for (const W of WIDTHS) {

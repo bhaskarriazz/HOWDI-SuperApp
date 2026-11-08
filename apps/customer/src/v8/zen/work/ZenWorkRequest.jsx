@@ -16,9 +16,10 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
   const restored = useRef(loadDraft(worker.ref)).current; // WRK-DRAFT-001: a draft saved just before sign-in for THIS worker
   const [service, setService] = useState(() => restored?.service || B.pickServiceCode(worker, svcName));
   const [slot, setSlot] = useState(restored?.slot || "");
-  const [summary, setSummary] = useState(summaryIn || restored?.summary || ""); const [area, setArea] = useState(areaIn || restored?.area || "");
-  const [address, setAddress] = useState(restored?.address || ""); const [pick, setPick] = useState(""); // pick = id of the saved address in use ("" = typed by hand)
-  const [extra, setExtra] = useState({ landmark: restored?.landmark || "", pincode: restored?.pincode || "" });
+  // Draft restore brings back only service, slot and area (policy). Problem, address, landmark and pincode are always typed again.
+  const [summary, setSummary] = useState(summaryIn || ""); const [area, setArea] = useState(areaIn || restored?.area || "");
+  const [address, setAddress] = useState(""); const [pick, setPick] = useState(""); // pick = id of the saved address in use ("" = typed by hand)
+  const [extra, setExtra] = useState({ landmark: "", pincode: "" });
   const [problem, setProblem] = useState(null); const [sending, setSending] = useState(false);
   const key = useRef(B.newKey()); // one key per opened sheet: pressing Send again after an unconfirmed attempt can never create a second booking
   const inflight = useRef(false);
@@ -36,6 +37,8 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
   const services = Array.isArray(worker.services) ? worker.services : [];
   const price = worker.price_from;
   const issue = B.requestProblem({ area, summary, address, startsAt: slotIso, service });
+  // Inline messages appear only after a send attempt has been refused, and clear as soon as the field is fixed.
+  const areaErr = problem && String(area || "").trim().length < 3 ? "Add your area, for example “Nayeem Nagar, Hanamkonda”." : "";
 
   const useSaved = (id) => {
     if (id === "new") { setPick(""); setAddress(""); setExtra({ landmark: "", pincode: "" }); return; }
@@ -77,7 +80,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
             {!picked.exact && whenKey && whenKey !== "now" && <ZNote kind="info">No open time in “{B.WHEN_LABEL[whenKey]}”. These are the next open times.</ZNote>}
             <div role="group" aria-labelledby="zw-req-time"><ZChips items={shown.map((s) => [s.iso, B.slotLabel(s.ms, now)])} value={slotIso} onChange={setSlot} /></div></>}
         </div>
-        <ZField label="Your area" hint="Shown to the worker before they accept."><ZInput value={area} maxLength={80} placeholder="e.g. Nayeem Nagar, Hanamkonda" autoComplete="off" aria-required="true" onChange={(e) => setArea(e.target.value)} /></ZField>
+        <ZField label="Your area" hint="Shown to the worker before they accept."><ZInput value={area} maxLength={80} placeholder="e.g. Nayeem Nagar, Hanamkonda" autoComplete="off" aria-required="true" aria-invalid={Boolean(areaErr)} aria-describedby={areaErr ? "zw-req-area-err" : undefined} onChange={(e) => setArea(e.target.value)} />{areaErr && <p id="zw-req-area-err" className="zw-field-err" role="alert">{areaErr}</p>}</ZField>
         {MOCK_AREA_PICKER && <details className="zw-req-areapick"><summary>Choose your area from a list</summary><LocationPicker initialArea={area} onResolve={(r) => setArea(r.areaText)} /></details>}
         <div className="zw" style={{ gap: 8 }}>
           {saved.length > 0 && <ZChips items={[...saved.map((a) => [String(a.id), a.label || "Saved address"]), ["new", "Another address"]]} value={pick || "new"} onChange={useSaved} />}

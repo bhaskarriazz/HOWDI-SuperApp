@@ -27,9 +27,9 @@ The cluster was stopped with `pg_ctl ... -m fast -w`; the temporary HBA was remo
 | `backend/tests/customer-safety-pg/run.cjs` | **40 passed / 0 failed** | Cross-account safety/report/block flows and authenticated HTTP. |
 | `backend/tests/shop-s3-closure-pg/run.cjs` | **14 passed / 0 failed** | Shop closure profile; payment-disabled behavior. |
 | `backend/tests/sr04-pg/run.cjs` | **62 passed / 0 failed** | Session/OTP/security lifecycle and webhook denial paths. |
-| `backend/tests/adm-routes-pg/run.cjs` | **82 passed / 3 failed** | Failures are stale expectations for legacy shared-session access; current server correctly returns `SHARED_IDENTITY_NOT_AUTHORISED`. |
-| `backend/tests/sr02-pg/run.cjs` | **125 passed / 3 failed** | Same stale shared-session assumptions; one fixture note reports missing historical `pending_referrals`, and the audit probe intentionally hit append-only protection. |
-| `backend/tests/sr01-closeout-pg/run.cjs` | **1 passed / 2 failed** | Startup passed after owner bootstrap; runner then attempted obsolete shared-session founder bootstrap and received `SHARED_IDENTITY_NOT_AUTHORISED`. |
+| `backend/tests/adm-routes-pg/run.cjs` | **85 passed / 0 failed (corrected)** | Shared-session expectations now match central `SHARED_IDENTITY_NOT_AUTHORISED` ordering. |
+| `backend/tests/sr02-pg/run.cjs` | **137 passed / 0 failed (corrected)** | Shared-session ordering and append-only audit behavior are asserted; `pending_referrals` remains a non-failing historical note. |
+| `backend/tests/sr01-closeout-pg/run.cjs` | **84 passed / 0 failed (corrected)** | Founder fixture now uses disposable operator seeding plus an MFA-verified individual session. |
 
 The successful suites exercised authenticated HTTP, RBAC/MFA, session revocation, cross-account denial, money-disabled paths, and webhook handling. No provider call or live payment operation was made.
 
@@ -52,10 +52,9 @@ Corrected reruns: Admin routes **85/85**, SR-02 **137/137**, SR-01 **84/84**. Th
 
 ## Remaining blockers
 
-1. The three suites with legacy shared-session assumptions require test-owner updates to individual staff/MFA fixtures before they can be used as acceptance evidence.
-2. `pending_referrals` is a historical fixture/schema compatibility gap noted by SR-02 and needs owner triage; it was not changed here.
-3. Restricted-role full-server acceptance remains blocked until owner-bootstrap ownership, grants and the complete production schema ledger are approved.
-4. Cashfree native adapter provenance/contract remains unverified; `backend/hpay-cashfree-v8.cjs` is absent from this candidate.
+1. `pending_referrals` is a historical fixture/schema compatibility gap noted by SR-02 and needs owner triage; it was not changed here.
+2. Restricted-role full-server acceptance remains blocked until owner-bootstrap ownership, grants and the complete production schema ledger are approved.
+3. Cashfree native adapter provenance/contract remains unverified; `backend/hpay-cashfree-v8.cjs` is absent from this candidate.
 
 ## Evidence
 

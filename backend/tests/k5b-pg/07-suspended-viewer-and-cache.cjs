@@ -23,11 +23,13 @@ const L = require('./lib.cjs');
   });
   await L.follow(inactiveFollower, privateOwner);
 
-  const stillActiveSession = (await L.pool.query(
-    `SELECT 1 FROM user_sessions WHERE session_token=$1 AND is_active=TRUE LIMIT 1`,
+  const revokedSuspendedSession = (await L.pool.query(
+    `SELECT is_active, revoked_reason FROM user_sessions WHERE session_token=$1 LIMIT 1`,
     [suspendedFollower.token],
-  )).rows.length === 1;
-  L.check('suspended fixture retains a live session for defense-in-depth regression', stillActiveSession);
+  )).rows[0];
+  L.check('suspending an account revokes its existing session',
+    revokedSuspendedSession?.is_active === false && revokedSuspendedSession?.revoked_reason === 'ACCOUNT_SUSPENDED',
+    revokedSuspendedSession);
 
   let r = await L.searchPeople('k5b27_private_owner', { token: activeFollower.token });
   L.check('active accepted follower can find private profile', r.status === 200 &&

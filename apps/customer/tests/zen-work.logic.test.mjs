@@ -120,6 +120,8 @@ test("requestProblem mirrors the server checks in plain words", () => {
   assert.match(L.requestProblem({ ...ok, summary: "call 9876543210 now" }), /phone number/i);
   assert.match(L.requestProblem({ ...ok, area: "Near 9876543210" }), /phone number/i);
   assert.match(L.requestProblem({ ...ok, address: "short" }), /exact address/i);
+  assert.match(L.requestProblem({ ...ok, summary: "" }), /describe the problem/i);
+  assert.match(L.requestProblem({ ...ok, summary: "  a " }), /describe the problem/i);
 });
 
 test("booking errors: offline / unconfirmed / server codes", () => {

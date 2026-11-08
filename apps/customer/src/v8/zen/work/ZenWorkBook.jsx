@@ -7,6 +7,7 @@ import { API, Scr, useLoad, useNow, useBook, NeedBooking, Skeleton, ErrorCard, E
 import { RequestSheet } from "./ZenWorkRequest.jsx";
 import * as B from "./bookLogic.mjs";
 import { loadDraft } from "./bookDraft.mjs";
+import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 
 const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase]];
 
@@ -60,7 +61,7 @@ export function W02({ go, back, replace, say, params }) {
       <small style={{ color: "var(--z-muted)", fontSize: 12.5, marginTop: -6 }}>You always see a quote before any work starts.</small>
       <ZBtn disabled={summary.trim().length < 3} onClick={() => { replace("W02", { ...params, summary: summary.trim(), area, when: whenK, price }); go("W03", { svcName: params.svcName, q: params.svcName ? "" : summary.trim(), summary: summary.trim(), when: whenK, price, area }); }}>See workers</ZBtn>
       {summary.trim().length < 3 && <small style={{ color: "var(--z-muted)", fontSize: 12.5, textAlign: "center" }}>Describe the job in a few words to continue.</small>}
-      {sheet && <ZSheet title="Your area" sub="Only the area is used to find workers. Your address is shared later, with your consent." onClose={() => setSheet(false)}><ZInput value={draft} maxLength={80} autoFocus placeholder="e.g. Nayeem Nagar, Hanamkonda" onChange={(e) => setDraft(e.target.value)} /><ZBtn onClick={() => { setArea(draft.trim()); setSheet(false); }}>Save area</ZBtn></ZSheet>}
+      {sheet && <ZSheet title="Your area" sub="Only the area is used to find workers. Your address is shared later, with your consent." onClose={() => setSheet(false)}><ZInput value={draft} maxLength={80} autoFocus placeholder="e.g. Nayeem Nagar, Hanamkonda" onChange={(e) => setDraft(e.target.value)} /><ZBtn onClick={() => { setArea(draft.trim()); setSheet(false); }}>Save area</ZBtn>{MOCK_AREA_PICKER && <LocationPicker initialArea={draft} onResolve={(r) => { setArea(r.areaText); setSheet(false); }} />}</ZSheet>}
     </Scr>
   );
 }

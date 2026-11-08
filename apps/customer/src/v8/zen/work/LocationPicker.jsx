@@ -12,6 +12,9 @@ const MESSAGES = {
   [L.STATES.TIMEOUT]: "Finding your location took too long. Choose an area below or type it.",
 };
 
+// Mock picker is shown only in builds made with VITE_WORK_MOCK_LOCATION=1 (test/preview builds). Default production builds hide it.
+export const MOCK_AREA_PICKER = import.meta.env.VITE_WORK_MOCK_LOCATION === "1";
+
 export function LocationPicker({ onResolve, initialArea = "", mockScenario = "granted" }) {
   const [state, dispatch] = useReducer(L.reduce, L.STATES.IDLE);
   const [suggested, setSuggested] = useState(null); // { areaId, accuracyM } — display only, never returned upward
@@ -29,8 +32,7 @@ export function LocationPicker({ onResolve, initialArea = "", mockScenario = "gr
     if (!alive.current) return;
     dispatch({ type: L.EVENTS.RESULT, status: r.status });
     if (r.status === "granted") {
-      setSuggested({ areaId: r.areaId, accuracyM: r.accuracyM });
-      setSelected(r.areaId);
+      setSuggested({ areaId: r.areaId, accuracyM: r.accuracyM }); // suggestion only: the person confirms by choosing the area
     }
   };
 

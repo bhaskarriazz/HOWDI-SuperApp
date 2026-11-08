@@ -7,6 +7,7 @@
 import { useRef, useState } from "react";
 import { saveDraft, loadDraft, clearDraft } from "./bookDraft.mjs";
 import { ZSheet, ZChips, ZField, ZInput, ZArea, ZBtn, ZNote, ZKeyVal } from "../ZenKit.jsx";
+import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 import { API, useLoad, rupee, first, wname } from "./work-shared.jsx";
 import * as B from "./bookLogic.mjs";
 
@@ -45,8 +46,8 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
     if (sending || inflight.current) return;
     if (issue) { setProblem({ kind: "other", text: issue }); return; }
     if (!ctx.user) { // guests prepare the request freely; sign-in is needed only to send it
-      saveDraft(worker.ref, { service, summary, area, address, landmark: extra.landmark, pincode: extra.pincode, slot: slotIso });
-      setProblem({ kind: "info", text: "Sign in to send your request. Your details are kept for this session and filled back in after you sign in." }); ctx.requireLogin?.(); return;
+      saveDraft(worker.ref, { service, area, slot: slotIso }); // policy: only service, time and general area are kept
+      setProblem({ kind: "info", text: "Sign in to send your request. We keep your service, time and area for this session. After you sign in, type your exact address and the problem again." }); ctx.requireLogin?.(); return;
     }
     setSending(true); setProblem(null); inflight.current = true;
     try {
@@ -66,7 +67,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
       <div className="zw zw-req" data-testid="W03-request">
         <ZKeyVal rows={[["Worker", wname(worker)], ...(services.length === 1 ? [["Service", services[0].name]] : []), ...(summaryIn ? [["Problem", summaryIn.length > 70 ? `${summaryIn.slice(0, 69)}…` : summaryIn]] : []), ["Price", price != null ? `${rupee(price)} · fixed visit` : "Not set"], ["Payment", "After the job"]]} />
         {services.length > 1 && <ZField label="Service"><ZChips items={services.map((s) => [s.code, s.name])} value={service} onChange={setService} /></ZField>}
-        {!summaryIn && <ZField label="What's the problem?"><ZArea rows={2} maxLength={600} value={summary} placeholder="e.g. Kitchen tap is leaking at the base" onChange={(e) => setSummary(e.target.value)} /></ZField>}
+        {!summaryIn && <ZField label="What's the problem?"><ZArea rows={2} maxLength={600} value={summary} aria-required="true" aria-invalid={Boolean(problem) && summary.trim().length < 3} placeholder="e.g. Kitchen tap is leaking at the base" onChange={(e) => setSummary(e.target.value)} /></ZField>}
         <div className="zw" style={{ gap: 8 }}>
           <span className="zk-fl" id="zw-req-time">Pick a time</span>
           {sl.status === "loading" && <div className="zk-card" style={{ height: 44, opacity: 0.55 }} aria-busy="true" />}
@@ -77,6 +78,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
             <div role="group" aria-labelledby="zw-req-time"><ZChips items={shown.map((s) => [s.iso, B.slotLabel(s.ms, now)])} value={slotIso} onChange={setSlot} /></div></>}
         </div>
         <ZField label="Your area" hint="Shown to the worker before they accept."><ZInput value={area} maxLength={80} placeholder="e.g. Nayeem Nagar, Hanamkonda" autoComplete="off" aria-required="true" onChange={(e) => setArea(e.target.value)} /></ZField>
+        {MOCK_AREA_PICKER && <details className="zw-req-areapick"><summary>Choose your area from a list</summary><LocationPicker initialArea={area} onResolve={(r) => setArea(r.areaText)} /></details>}
         <div className="zw" style={{ gap: 8 }}>
           {saved.length > 0 && <ZChips items={[...saved.map((a) => [String(a.id), a.label || "Saved address"]), ["new", "Another address"]]} value={pick || "new"} onChange={useSaved} />}
           <ZField label="Exact address" hint="Private. Only shared after you confirm the worker."><ZArea rows={2} maxLength={300} value={address} placeholder="House / flat number, street, landmark" autoComplete="street-address" aria-required="true" onChange={(e) => { setAddress(e.target.value); setPick(""); }} /></ZField>

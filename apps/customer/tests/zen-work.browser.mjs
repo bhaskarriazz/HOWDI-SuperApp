@@ -57,6 +57,7 @@ for (const W of WIDTHS) {
     ok(W, "request sheet: tomorrow-morning slots pre-selected, saved Home address prefilled, pay-after-job wording", /Tomorrow, 9–10 am/.test(sheet) && /Gandhi Street/.test(await page.locator('[data-testid="W03-request"] textarea').first().inputValue()) && /pay Suresh after the job/i.test(sheet) && /nothing is charged/i.test(sheet));
     ok(W, "request sheet: address input prefilled from /api/addresses/me", /Nayeem Nagar, Hanamkonda/.test(await page.locator('[data-testid="W03-request"] input').first().inputValue()));
     await shot(page, `W03S-${W}`);
+    ok(W, `mock area picker ${process.env.MOCK_PICKER === "1" ? "present (flag build)" : "hidden (default build)"}`, (await page.locator('[data-testid="location-picker"]').count()) === (process.env.MOCK_PICKER === "1" ? 1 : 0));
     await btn(page, "Send request to Suresh").click(); await page.locator('[data-testid="W04"]').waitFor({ timeout: 10000 }); await page.waitForTimeout(600);
     const post = db.writes.filter((x) => x === "POST /api/v8/works/bookings");
     const created = [...db.bookings.values()].find((b) => b.state === "requested");
@@ -97,21 +98,22 @@ for (const W of WIDTHS) {
     await zen(page, "work", "W01"); await page.getByText("Plumber", { exact: true }).first().click(); await page.locator("#zw-prob").fill("Kitchen tap leaking"); await btn(page, "See workers").click(); await page.locator('[data-testid="W03"]').waitFor(); await page.waitForTimeout(900);
     await btn(page, "Book Suresh").click(); await page.locator('[data-testid="W03-request"]').waitFor({ timeout: 8000 }).catch(() => {}); await page.waitForTimeout(500);
     ok(390, "guest: Book opens the request sheet (draft preparation allowed), no request sent", (await on(page, "W03-request")) && !db.writes.includes("POST /api/v8/works/bookings"));
-    ok(390, "guest: nothing stored before the guest asks to send", (await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v1"))) === null);
+    ok(390, "guest: nothing stored before the guest asks to send", (await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v2"))) === null);
     await page.locator('[data-testid="W03-request"] input[aria-required="true"]').first().fill("Nayeem Nagar, Hanamkonda");
     await page.locator('[data-testid="W03-request"] textarea').first().fill("Flat 4B, Gandhi Street, Hanamkonda"); await page.waitForTimeout(300);
     await btn(page, "Send request to Suresh").click(); await page.waitForTimeout(700);
-    const sd = await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v1")); const dj = safeJson(sd) || {};
-    ok(390, "guest: Send → sign-in prompt, no booking created, draft kept in sessionStorage (not localStorage)", !db.writes.includes("POST /api/v8/works/bookings") && /Gandhi Street/.test(dj.address || "") && dj.ref === "HW-SUR001" && !(await page.evaluate(() => Object.keys(localStorage).some((k) => /bookdraft/.test(k)))));
+    const sd = await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v2")); const dj = safeJson(sd) || {};
+    ok(390, "guest: Send → sign-in prompt, no booking created, draft kept in sessionStorage (not localStorage)", !db.writes.includes("POST /api/v8/works/bookings") && !/Gandhi|Flat 4B/.test(sd || "") && !("address" in dj) && dj.area !== undefined && dj.ref === "HW-SUR001" && !(await page.evaluate(() => Object.keys(localStorage).some((k) => /bookdraft/.test(k)))));
     ok(390, "guest: draft never holds the idempotency key or any token", !Object.keys(dj).some((k) => /^(key|idempotency.*|token.*|pin|password)$/i.test(k)));
     // sign in (full reload = the strictest case: the sheet's own state is gone), then the draft must come back
     st.user = USER; db.user = USER; await page.evaluate((u) => { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); }, USER);
     await page.reload(); await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
     await describeJob(page); await page.locator('[data-testid="W03-request"]').waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForTimeout(900);
-    ok(390, "after sign-in: request sheet reopens with the guest's address restored", (await on(page, "W03-request")) && /Gandhi Street/.test(await page.locator('[data-testid="W03-request"] textarea').first().inputValue()));
+    ok(390, "after sign-in: sheet reopens; the guest's typed address (Flat 4B) is NOT restored from the draft", (await on(page, "W03-request")) && !/Flat 4B/.test(await page.locator('[data-testid="W03-request"] textarea').first().inputValue()));
+    await page.locator('[data-testid="W03-request"] textarea').first().fill("Flat 4B, Gandhi Street, Hanamkonda"); await page.waitForTimeout(200);
     await btn(page, "Send request to Suresh").click(); await page.locator('[data-testid="W04"]').waitFor({ timeout: 10000 }).catch(() => {}); await page.waitForTimeout(600);
     const mine = [...db.bookings.values()].find((b) => b.state === "requested");
-    ok(390, "after sign-in: one booking created for the signed-in customer, draft cleared", db.writes.filter((x) => x === "POST /api/v8/works/bookings").length === 1 && Boolean(mine) && (await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v1"))) === null);
+    ok(390, "after sign-in: one booking created for the signed-in customer, draft cleared", db.writes.filter((x) => x === "POST /api/v8/works/bookings").length === 1 && Boolean(mine) && (await page.evaluate(() => sessionStorage.getItem("howdi.work.bookdraft.v2"))) === null);
     await ctx.close(); }
 
   // ---- 6. params.ref: a painter is preselected on a plumber list (via saved worker row → W03 {pick})
@@ -177,6 +179,29 @@ for (const W of WIDTHS) {
     ok(390, "POST …/submit → application submitted and the screen locks with the review note", db.teacher.app?.status === "submitted" && db.writes.includes("POST /api/v8/roles/teacher/application/submit") && /With HOWDI/.test(await page.locator('.zen-host[data-zen-screen="TA01"]').innerText()) && /can't change the application/.test(await page.locator('[data-testid="TA01"]').innerText()));
     ok(390, "no page errors in TA01", errs.length === 0, errs.join(" | "));
     await ctx.close(); }
+}
+
+// ---- 7. mock area picker (only in a build made with VITE_WORK_MOCK_LOCATION=1, run with MOCK_PICKER=1)
+// Default builds must not show the picker at all; flag builds must show it on the request sheet, with mock-only data and no coordinates.
+if (process.env.MOCK_PICKER === "1") for (const W of WIDTHS) {
+  const db = makeDb({ now: NOW, user: USER }); const { ctx, page, errs } = await open(W, { db });
+  await describeJob(page); await btn(page, "Book Suresh").click(); await page.locator('[data-testid="W03-request"]').waitFor(); await page.waitForTimeout(600);
+  const areaInput = page.locator('[data-testid="W03-request"] input[aria-required="true"]').first();
+  const before = await areaInput.inputValue();
+  await page.getByText("Choose your area from a list").click(); await page.locator('[data-testid="location-picker"]').waitFor({ timeout: 5000 });
+  ok(W, "picker: mock-only label, list of areas, no coordinates shown", /MOCK DATA/.test(await page.locator('[data-testid="location-picker"]').innerText()) && !/\d{1,3}\.\d{3,}/.test(await page.locator('[data-testid="location-picker"]').innerText()));
+  await shot(page, `PICK-list-${W}`);
+  await btn(page, "Use my location (mock)").click(); await page.waitForTimeout(400);
+  const radio = page.locator('input[name="zw-area"]').first(); await radio.check({ force: true }); await page.waitForTimeout(300);
+  const chosen = await areaInput.inputValue();
+  ok(W, "picker: choosing a mock area fills the Your area field", chosen !== "" && chosen !== before && !/MOCK/.test(chosen), chosen);
+  await page.getByText("Type my area instead").click(); await page.locator("#zw-locpick-text").fill("ab"); await btn(page, "Use this area").click(); await page.waitForTimeout(200);
+  ok(W, "picker: manual area too short → clear alert, field unchanged", (await page.locator('[data-testid="location-picker"] [role="alert"]').innerText().catch(() => "")) !== "" && (await areaInput.inputValue()) === chosen);
+  await shot(page, `PICK-manual-${W}`);
+  await page.locator("#zw-locpick-text").fill("Sample Nagar, Sample City"); await btn(page, "Use this area").click(); await page.waitForTimeout(200);
+  ok(W, "picker: valid manual area fills the Your area field", (await areaInput.inputValue()) === "Sample Nagar, Sample City");
+  ok(W, "no page errors in the picker flow", errs.length === 0, errs.join(" | "));
+  await ctx.close();
 }
 
 await browser.close(); await server.close();

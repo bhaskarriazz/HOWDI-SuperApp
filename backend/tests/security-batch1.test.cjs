@@ -180,6 +180,44 @@ test('HPay webhook rejects unsigned/bad signatures and provider event replay is 
   assert.doesNotMatch(route, /signatureStatus/);
 });
 
+test('HPay webhook masks internal failures and keeps diagnostics bounded and secret-free', async () => {
+  const route = between('app.post("/api/hpay/v164b/webhooks/:provider"', '\n\napp.get("/api/hpay/v164b/merchant/:merchantId/dashboard"');
+  let handler;
+  const secret = 'db-password=super-secret token=abc123';
+  const logs = [];
+  vm.runInNewContext(route, {
+    app: { post: (_path, fn) => { handler = fn; } },
+    pool: { query: async () => { throw Object.assign(new Error(secret), { code: 'XX999' }); } },
+    process: { env: { HPAY_WEBHOOK_SECRET: 'test-secret' } },
+    securityBatch1: security,
+    console: { error: (...args) => logs.push(args.join(' ')) },
+  });
+  const raw = Buffer.from('{"providerEventId":"evt-failure"}');
+  const signature = crypto.createHmac('sha256', 'test-secret').update(raw).digest('hex');
+  const res = { statusCode: 200, body: null, status(n) { this.statusCode = n; return this; }, json(body) { this.body = body; return this; } };
+  await handler({ body: { providerEventId: 'evt-failure' }, rawBody: raw, headers: { 'x-hpay-signature': signature }, params: { provider: 'cashfree' } }, res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.error, 'Unable to process webhook');
+  assert.doesNotMatch(JSON.stringify(res.body), /super-secret|abc123|XX999/);
+  assert.equal(logs.length, 1);
+  assert.doesNotMatch(logs[0], /super-secret|abc123|XX999|password|token/i);
+  assert.match(logs[0], /internal/);
+});
+
+test('payment webhook routes use a bounded body limit and generic adapter failures do not expose driver messages', () => {
+  assert.match(source, /const HOWDI_PAYMENT_WEBHOOK_MAX_BYTES = 256 \* 1024/);
+  assert.match(source, /howdiRouteBodyLimitR2\(pathname\)/);
+  assert.match(source, /\/api\/payments\/adapter\/events/);
+  assert.match(source, /\/api\/orders\/payment-provider-event/);
+  const adapter = between('if(req.method==="POST" && pathname==="\/api\/payments\/adapter\/events")', 'const devPayMatch=');
+  assert.doesNotMatch(adapter, /detail:error\.message/);
+  assert.match(adapter, /Unable to process verified payment event/);
+  const hpay = between('app.post("\/api\/hpay\/v164b\/webhooks\/:provider"', '\n\napp.get("\/api\/hpay\/v164b\/merchant\/:merchantId\/dashboard"');
+  assert.doesNotMatch(hpay, /error:e\.message/);
+  assert.match(hpay, /Unable to process webhook/);
+});
+
 test('vendor registration adds a pending application/role to an existing account, never active vendor privilege', () => {
   const register = between('if(req.method==="POST" && pathname==="/api/vendor/auth/register"){', 'if(req.method==="POST" && pathname==="/api/vendor/auth/login"){');
   // PTO-D11 H2 / SR-01 DEP-002: the public vendor route no longer creates accounts (unverified-phone binding).

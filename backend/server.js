@@ -8566,6 +8566,14 @@
     // REQUEST BODY
     // =====================================================
 
+    const HOWDI_PAYMENT_WEBHOOK_MAX_BYTES = 256 * 1024;
+    function howdiRouteBodyLimitR2(pathname) {
+      const p = String(pathname || '');
+      if (/^\/api\/hpay\/v164b\/webhooks\/[^/]+\/?$/i.test(p)) return HOWDI_PAYMENT_WEBHOOK_MAX_BYTES;
+      if (p === '/api/payments/adapter/events' || p === '/api/orders/payment-provider-event') return HOWDI_PAYMENT_WEBHOOK_MAX_BYTES;
+      return 12 * 1024 * 1024;
+    }
+
     function getBody(req, maxBytes = 12 * 1024 * 1024) {
       // ADM-SEC-002 B3: parse once per request so the admin route gate can inspect the body (tenant ids) and the handler still reads it.
       if(!req.__howdiBodyP) req.__howdiBodyP=getBodyRaw(req,maxBytes);
@@ -21650,7 +21658,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       req.query=Object.fromEntries(u.searchParams.entries());
 
       if(["POST","PUT","PATCH","DELETE"].includes(req.method)){
-        try{ req.body=await getBody(req); }
+        try{ req.body=await getBody(req, howdiRouteBodyLimitR2(pathname)); }
         catch(e){
           howdiEnhanceResponseR2(res);
           res.status(400).json({ok:false,error:"Invalid request body"});
@@ -40946,8 +40954,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 return sendJSON(res,200,{status:"success",event:finalEvent,activation});
               }catch(error){
                 try{await client.query("ROLLBACK")}catch{}
-                console.error("V19.3I payment adapter event error:",error);
-                return sendJSON(res,500,{status:"error",message:"Unable to process verified payment event",detail:error.message||null});
+                const diagnostic = error && error.code === "23505" ? "duplicate" : error && error.code === "40001" ? "serialization" : error && error.code === "40P01" ? "deadlock" : "internal";
+                console.error("V19.3I payment adapter event failure", diagnostic);
+                return sendJSON(res,500,{status:"error",message:"Unable to process verified payment event"});
               }finally{client.release();}
             }
 
@@ -60982,7 +60991,11 @@ app.post("/api/hpay/v164b/webhooks/:provider",async(req,res)=>{
   if(r.rows[0])return res.json({ok:true,event:r.rows[0],duplicate:false});
   const existing=(await pool.query(`SELECT id,provider,provider_event_id,event_type,signature_status,processed,created_at FROM howdi_hpay_webhook_events_v164b WHERE provider=$1 AND provider_event_id=$2`,[provider,providerEventId])).rows[0];
   return res.json({ok:true,event:existing||null,duplicate:true});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+ }catch(e){
+  const diagnostic = e && e.code === "23505" ? "duplicate" : e && e.code === "40001" ? "serialization" : e && e.code === "40P01" ? "deadlock" : "internal";
+  console.error("HPAY webhook processing failure", diagnostic);
+  res.status(500).json({ok:false,error:"Unable to process webhook"});
+ }
 });
 
 app.get("/api/hpay/v164b/merchant/:merchantId/dashboard",async(req,res)=>{

@@ -8567,16 +8567,23 @@
     // =====================================================
 
     const HOWDI_PAYMENT_WEBHOOK_MAX_BYTES = 256 * 1024;
+    const HOWDI_PAYMENT_WEBHOOK_TIMEOUT_MS = Math.max(1000, Math.min(30000, Number(process.env.HOWDI_PAYMENT_WEBHOOK_TIMEOUT_MS || 10000) || 10000));
     function howdiRouteBodyLimitR2(pathname) {
       const p = String(pathname || '');
       if (/^\/api\/hpay\/v164b\/webhooks\/[^/]+\/?$/i.test(p)) return HOWDI_PAYMENT_WEBHOOK_MAX_BYTES;
       if (p === '/api/payments/adapter/events' || p === '/api/orders/payment-provider-event') return HOWDI_PAYMENT_WEBHOOK_MAX_BYTES;
       return 12 * 1024 * 1024;
     }
+    function howdiRouteBodyTimeoutR2(pathname) {
+      const p = String(pathname || '');
+      if (/^\/api\/hpay\/v164b\/webhooks\/[^/]+\/?$/i.test(p)) return HOWDI_PAYMENT_WEBHOOK_TIMEOUT_MS;
+      if (p === '/api/payments/adapter/events' || p === '/api/orders/payment-provider-event') return HOWDI_PAYMENT_WEBHOOK_TIMEOUT_MS;
+      return 0;
+    }
 
-    function getBody(req, maxBytes = 12 * 1024 * 1024) {
+    function getBody(req, maxBytes = 12 * 1024 * 1024, timeoutMs = 0) {
       // ADM-SEC-002 B3: parse once per request so the admin route gate can inspect the body (tenant ids) and the handler still reads it.
-      if(!req.__howdiBodyP) req.__howdiBodyP=getBodyRaw(req,maxBytes);
+      if(!req.__howdiBodyP) req.__howdiBodyP=getBodyRaw(req,maxBytes,timeoutMs);
       return req.__howdiBodyP.then(body=>{
         if(req.rawBody&&req.rawBody.length>maxBytes){
           const error=new Error("Request too large");error.code="REQUEST_TOO_LARGE";throw error;
@@ -8584,65 +8591,71 @@
         return body;
       });
     }
-    function getBodyRaw(req, maxBytes = 12 * 1024 * 1024) {
-      return new Promise(
-        (
-          resolve,
-          reject
-        ) => {
-          const chunks = [];
-          let bodyBytes = 0;
+    function getBodyRaw(req, maxBytes = 12 * 1024 * 1024, timeoutMs = 0) {
+      return new Promise((resolve, reject) => {
+        const chunks = [];
+        let bodyBytes = 0;
+        let settled = false;
+        let ended = false;
+        let timer = null;
+        const off = (event, listener) => {
+          if (typeof req.removeListener === 'function') req.removeListener(event, listener);
+        };
+        const cleanup = () => {
+          if (timer) clearTimeout(timer);
+          timer = null;
+          off('data', onData); off('end', onEnd); off('error', onError); off('aborted', onAborted); off('close', onClose);
+        };
+        const finish = (error, destroy = false) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          if (destroy && typeof req.destroy === 'function') req.destroy();
+          if (error) reject(error); else resolve();
+        };
+        const fail = (message, code, destroy = false) => {
+          const error = new Error(message);
+          error.code = code;
+          finish(error, destroy);
+        };
+        const onData = (chunk) => {
+          if (settled) return;
+          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          if (bodyBytes + bytes.length > maxBytes) {
+            fail('Request too large', 'REQUEST_TOO_LARGE', true);
+            return;
+          }
+          chunks.push(bytes);
+          bodyBytes += bytes.length;
+        };
+        const onEnd = () => {
+          if (settled) return;
+          ended = true;
+          try {
+            const rawBody = Buffer.concat(chunks);
+            req.rawBody = rawBody;
+            const body = rawBody.toString('utf8');
+            const parsed = body ? JSON.parse(body) : {};
+            settled = true;
+            cleanup();
+            resolve(k5eNormaliseBody(req, parsed));
+          } catch {
+            fail('Invalid JSON', 'INVALID_JSON');
+          }
+        };
+        const onError = (error) => finish(error || Object.assign(new Error('Request stream failed'), { code: 'REQUEST_STREAM_ERROR' }));
+        const onAborted = () => fail('Request aborted', 'REQUEST_ABORTED');
+        const onClose = () => { if (!ended && !settled) fail('Request aborted', 'REQUEST_ABORTED'); };
 
-          req.on(
-            "data",
-            (chunk) => {
-              const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-              chunks.push(bytes);
-              bodyBytes += bytes.length;
-
-              if (bodyBytes > maxBytes) {
-                req.destroy();
-
-                reject(
-                  new Error(
-                    "Request too large"
-                  )
-                );
-              }
-            }
-          );
-
-          req.on(
-            "end",
-            () => {
-              try {
-                const rawBody = Buffer.concat(chunks);
-                req.rawBody = rawBody;
-                const body = rawBody.toString("utf8");
-                resolve(
-                  k5eNormaliseBody(
-                    req,
-                    body
-                      ? JSON.parse(body)
-                      : {}
-                  )
-                );
-              } catch {
-                reject(
-                  new Error(
-                    "Invalid JSON"
-                  )
-                );
-              }
-            }
-          );
-
-          req.on(
-            "error",
-            reject
-          );
+        req.on('data', onData);
+        req.on('end', onEnd);
+        req.on('error', onError);
+        if (typeof req.on === 'function') {
+          req.on('aborted', onAborted);
+          req.on('close', onClose);
         }
-      );
+        if (Number(timeoutMs) > 0) timer = setTimeout(() => fail('Request body timeout', 'REQUEST_TIMEOUT', true), Number(timeoutMs));
+      });
     }
 
     function sendVibeCommerceBodyError(req,res,error){
@@ -21658,10 +21671,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       req.query=Object.fromEntries(u.searchParams.entries());
 
       if(["POST","PUT","PATCH","DELETE"].includes(req.method)){
-        try{ req.body=await getBody(req, howdiRouteBodyLimitR2(pathname)); }
+        try{ req.body=await getBody(req, howdiRouteBodyLimitR2(pathname), howdiRouteBodyTimeoutR2(pathname)); }
         catch(e){
           howdiEnhanceResponseR2(res);
-          res.status(400).json({ok:false,error:"Invalid request body"});
+          const status = e && e.code === 'REQUEST_TOO_LARGE' ? 413 : e && e.code === 'REQUEST_TIMEOUT' ? 408 : 400;
+          const error = status === 413 ? 'Request too large' : status === 408 ? 'Request body timeout' : 'Invalid request body';
+          res.status(status).json({ok:false,error});
           return true;
         }
       }else req.body=req.body||{};

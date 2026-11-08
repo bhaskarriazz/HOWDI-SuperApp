@@ -1,0 +1,598 @@
+From f0747d4c27725383194dde2be0e67bde823e5861 Mon Sep 17 00:00:00 2001
+From: Codex Main <codex-main@localhost>
+Date: Sun, 8 Nov 2026 22:33:05 +0530
+Subject: [PATCH 1/2] evidence: record F5 backend runtime acceptance
+
+---
+ ...-F5-BACKEND-RUNTIME-ACCEPTANCE-20261108.md |  47 +++
+ .../Q004-F5-EVIDENCE-MANIFEST-20261108.txt    |   8 +
+ .../q004-f5-20261108/f5-adm-routes.log        |   4 +
+ .../q004-f5-20261108/f5-adm-staff.log         |   1 +
+ docs/evidence/q004-f5-20261108/f5-safety.log  |   1 +
+ .../q004-f5-20261108/f5-server-probe2.log     | 398 ++++++++++++++++++
+ docs/evidence/q004-f5-20261108/f5-shop-s3.log |   1 +
+ docs/evidence/q004-f5-20261108/f5-sr01.log    |   5 +
+ docs/evidence/q004-f5-20261108/f5-sr02.log    |  18 +
+ docs/evidence/q004-f5-20261108/f5-sr04.log    |   2 +
+ 10 files changed, 485 insertions(+)
+ create mode 100644 docs/Q004-F5-BACKEND-RUNTIME-ACCEPTANCE-20261108.md
+ create mode 100644 docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-adm-routes.log
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-adm-staff.log
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-safety.log
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-server-probe2.log
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-shop-s3.log
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-sr01.log
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-sr02.log
+ create mode 100644 docs/evidence/q004-f5-20261108/f5-sr04.log
+
+diff --git a/docs/Q004-F5-BACKEND-RUNTIME-ACCEPTANCE-20261108.md b/docs/Q004-F5-BACKEND-RUNTIME-ACCEPTANCE-20261108.md
+new file mode 100644
+index 0000000..1d8fc7c
+--- /dev/null
++++ b/docs/Q004-F5-BACKEND-RUNTIME-ACCEPTANCE-20261108.md
+@@ -0,0 +1,47 @@
++# Q-004-F5 Backend Runtime Acceptance
++
++Status: runtime evidence collected; independent acceptance pending. Q-004 remains NO-GO.
++
++## Candidate
++
++- Branch: `codex/q004-f5-backend-runtime-acceptance`
++- Base/F4: `441041f325956f3073808812a3e0268508676b74`
++- F5 source changes: none; this commit contains evidence only.
++- PostgreSQL target: disposable PG16, `127.0.0.1:55433`
++- Data directory: `C:\Users\Temp\AppData\Local\Temp\howdi-b0-pg16-0f321db5c71e49ca8ce1cc17a7bf20f6`
++- System identifier: `7705692563323162328`
++- Synthetic role: `howdi_b0_dba`; no production credentials used.
++- Existing listeners on `5432` and `55432` were observed but never contacted or modified.
++
++## Safety and startup findings
++
++The disposable cluster was started only after identity and port checks, using a temporary loopback-only trust HBA outside the repository. The first server startup against an empty database failed closed because `public.howdi_auth_throttle` was absent (`42P01` from `verifyAuthThrottleSchema`); no HTTP listener opened. The required throttle table/index were then owner-created only in the disposable cluster/template, after which startup succeeded. The serving path did not create schema objects.
++
++The cluster was stopped with `pg_ctl ... -m fast -w`; the temporary HBA was removed. Test-created databases were dropped and a final catalog query returned no `f5_*` or `sr02_*` databases.
++
++## Runtime results
++
++| Suite | Result | Notes |
++|---|---:|---|
++| `backend/tests/adm-staff-pg/run.cjs` | **96 passed / 0 failed** | Individual staff identity, MFA, suspension/revocation and actor attribution over real HTTP/SQL. |
++| `backend/tests/customer-safety-pg/run.cjs` | **40 passed / 0 failed** | Cross-account safety/report/block flows and authenticated HTTP. |
++| `backend/tests/shop-s3-closure-pg/run.cjs` | **14 passed / 0 failed** | Shop closure profile; payment-disabled behavior. |
++| `backend/tests/sr04-pg/run.cjs` | **62 passed / 0 failed** | Session/OTP/security lifecycle and webhook denial paths. |
++| `backend/tests/adm-routes-pg/run.cjs` | **82 passed / 3 failed** | Failures are stale expectations for legacy shared-session access; current server correctly returns `SHARED_IDENTITY_NOT_AUTHORISED`. |
++| `backend/tests/sr02-pg/run.cjs` | **125 passed / 3 failed** | Same stale shared-session assumptions; one fixture note reports missing historical `pending_referrals`, and the audit probe intentionally hit append-only protection. |
++| `backend/tests/sr01-closeout-pg/run.cjs` | **1 passed / 2 failed** | Startup passed after owner bootstrap; runner then attempted obsolete shared-session founder bootstrap and received `SHARED_IDENTITY_NOT_AUTHORISED`. |
++
++The successful suites exercised authenticated HTTP, RBAC/MFA, session revocation, cross-account denial, money-disabled paths, and webhook handling. No provider call or live payment operation was made.
++
++## Remaining blockers
++
++1. The three suites with legacy shared-session assumptions require test-owner updates to individual staff/MFA fixtures before they can be used as acceptance evidence.
++2. `pending_referrals` is a historical fixture/schema compatibility gap noted by SR-02 and needs owner triage; it was not changed here.
++3. Restricted-role full-server acceptance remains blocked until owner-bootstrap ownership, grants and the complete production schema ledger are approved.
++4. Cashfree native adapter provenance/contract remains unverified; `backend/hpay-cashfree-v8.cjs` is absent from this candidate.
++
++## Evidence
++
++Raw logs are in `docs/evidence/q004-f5-20261108/`. Their SHA-256 values are recorded in `Q004-F5-EVIDENCE-MANIFEST-20261108.txt`.
++
++This package is runtime evidence, not release acceptance. No merge, migration, deployment, production database access or payment activation occurred.
+diff --git a/docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt b/docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt
+new file mode 100644
+index 0000000..52b7218
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt
+@@ -0,0 +1,8 @@
++f5-adm-routes.log 04635C433C744BED59ACCC5ABF70835E380F88322B31F86054659BD990230342
++f5-adm-staff.log 61409FFEA2F3E90CFCD4641BF75360D737123D2A50A79D19A0865C730A69A0EC
++f5-safety.log C0C408AA37BAEF6EBBBBAA3B03351043F1BDC06591F7F987A09B2AB38DE8D503
++f5-server-probe2.log EAE58B6183DACC322A5A5A3FD525C49295FE5CB11E668863084A64895769DA03
++f5-shop-s3.log E4287BEA91EC7D655A3CA3E94D5CD3E5D4587A7F7B27FFA3E745F4AC8A6BDE34
++f5-sr01.log 7318CD64A592D69796BBC19872B4C9DF270A12AE99096AE1EEEEF9359CEAF58B
++f5-sr02.log 8DA96BFCFC54E991F42670ABCF8E18CE1C6E191EB82AADB0A6885FC3425044EA
++f5-sr04.log ACB3E1E1034A50478341789DDB869000F2A36E3766A4DC84F2019A4439621414
+diff --git a/docs/evidence/q004-f5-20261108/f5-adm-routes.log b/docs/evidence/q004-f5-20261108/f5-adm-routes.log
+new file mode 100644
+index 0000000..34ca2dc
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-adm-routes.log
+@@ -0,0 +1,4 @@
++FAIL unclassified GET refused for shared [403,"SHARED_IDENTITY_NOT_AUTHORISED"]
++FAIL unclassified POST refused for shared [403,"SHARED_IDENTITY_NOT_AUTHORISED"]
++FAIL all 28 money routes (and alternates) blocked for founder and shared sessions [["S","POST","/api/admin/commercial/platform-charges",403,"SHARED_IDENTITY_NOT_AUTHORISED"],["S","POST","/api/admin/hpay/adjustments",403,"SHARED_IDENTITY_NOT_AUTHORISED"],["S","PUT","/api/admin/hpay/settings",403,"SHARED_IDENTITY_NOT_AUTHORISED"],["S","POST","/api/admin/hpay/payout-batches",403,"SH
++adm-routes-pg: 82 passed, 3 failed
+diff --git a/docs/evidence/q004-f5-20261108/f5-adm-staff.log b/docs/evidence/q004-f5-20261108/f5-adm-staff.log
+new file mode 100644
+index 0000000..789e725
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-adm-staff.log
+@@ -0,0 +1 @@
++adm-staff-pg: 96 passed, 0 failed
+diff --git a/docs/evidence/q004-f5-20261108/f5-safety.log b/docs/evidence/q004-f5-20261108/f5-safety.log
+new file mode 100644
+index 0000000..0e21a6f
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-safety.log
+@@ -0,0 +1 @@
++customer-safety-pg: 40 passed, 0 failed
+diff --git a/docs/evidence/q004-f5-20261108/f5-server-probe2.log b/docs/evidence/q004-f5-20261108/f5-server-probe2.log
+new file mode 100644
+index 0000000..06d80fb
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-server-probe2.log
+@@ -0,0 +1,398 @@
++◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
++[K5A home] HOWDI_HOME_CURSOR_KEY not set: using a random per-process development key (cursors reset on restart).
++✅ HOWDI Works V16.1C active — booking lifecycle + reschedule + invoice foundation
++✅ HOWDI Backend V37 active — booking SQL/trigger diagnostics enabled
++✅ HOWDI Backend V38 loaded — root booking fix active
++✅ HOWDI Backend V39 loaded — Worker Connect live
++✅ HOWDI Backend V40 loaded — single header + Connect health
++✅ HOWDI Backend V41 loaded — Worker Profile + Availability Transparency
++✅ HOWDI Connect V16.0F loaded — Connect Home Final Completion
++[HOWDI] V16.1D Works Worker-Side Completion active
++[HOWDI] V16.1E Works 30+ Feature Completion Pack active (48 features)
++[HOWDI] V16.1F Works Professional Marketplace 50+ Pack active
++[HOWDI] V16.2A Shop Discovery + Product Experience 50+ Pack active
++[HOWDI] V16.2B Shop Checkout + Order Journey 60+ Pack active
++[HOWDI] V16.2C Shop Seller/Vendor + Inventory 60+ Pack active
++[HOWDI] V16.2D Shop Final Functional Completion 60+ Pack active
++[HOWDI] V16.3A Learn & Earn Core Learning Experience 60+ Pack active
++[HOWDI] V16.3B Teacher/Creator + Course Studio 60+ Pack active
++[HOWDI] V16.3C Learn & Earn Live + Community + Monetization 60+ Pack active
++[HOWDI] V16.4A HPay Core Wallet + Unified Payments 60+ Pack active
++[HOWDI] V16.4B HPay Advanced Merchant + Settlement + Security 60+ Pack active
++[HOWDI] V16.5A Cross-Pillar Integration 60+ Pack active
++[HOWDI] V16.5B Unified Customer Journey + My HOWDI 60+ Pack active
++[HOWDI] V16.5C Platform Admin + Operations Control Center 60+ Pack active
++[HOWDI] V16.6A Integration Repair + Canonical Schema Reconciliation active
++[HOWDI] V16.6B Database + API Integrity Audit & Repair active
++[HOWDI] V16.6C Auth + RBAC + Public-ID Security Audit & Repair active
++[HOWDI] V16.6D Runtime Stability + Web Security Hardening active
++[HOWDI] V16.6E Frontend/API Wiring + Blank-Screen Prevention active
++[HOWDI] V16.6F API Contract + Fetch Reliability active
++[HOWDI] V16.6G Database Performance + Pagination + Cache Foundation active
++[HOWDI] V16.6H Production Health active
++[HOWDI] V16.6I Validation + Upload Safety active
++[HOWDI] V16.6J Integration Freeze active — broad foundation phase closed
++✅ PostgreSQL connected successfully
++✅ HOWDI V16.6K4 — core identity tables ready (fresh-database bootstrap guard)
++🔧 V20.07.4 full Learn & Earn schema bootstrap starting...
++✅ V20.07.4 schema bootstrap complete: {
++  cases: 'learning_teacher_statement_cases',
++  templates: 'learning_teacher_statement_templates',
++  followups: 'learning_teacher_statement_case_followups',
++  opportunity_match_score: true
++}
++🔧 V20.07.3 Learn & Earn runtime compatibility preflight starting...
++✅ V20.07.3 compatibility preflight complete: {
++  statement_cases: 'learning_teacher_statement_cases',
++  opportunity_match_score: true
++}
++✅ V17.0.3 Universal HPay schema + Vendor bridge ready
++✅ HOWDI Identity + RBAC Foundation ready
++✅ SR-04 session tokens: mode compat; hashes backfilled for 0 existing session(s); ⚠️ HOWDI_OTP_SECRET not set — OTP codes use a per-process key (invalid after restart)
++✅ HOWDI Security Foundation ready
++✅ HOWDI Address Book PostgreSQL Foundation ready
++✅ HOWDI Orders PostgreSQL Foundation ready
++✅ HOWDI Wishlist PostgreSQL Foundation ready
++✅ HOWDI Payments PostgreSQL Foundation ready
++✅ HOWDI Wallet + Cashback + Rewards PostgreSQL Foundation ready
++✅ HOWDI Notification Preferences PostgreSQL Foundation ready
++✅ HOWDI Support Center + Ticket Tracking PostgreSQL Foundation ready
++✅ HOWDI Privacy Controls PostgreSQL Foundation ready
++✅ HOWDI Referral Program + Invite & Earn PostgreSQL Foundation ready
++✅ HOWDI Gift Cards + Store Credit PostgreSQL Foundation ready
++✅ HOWDI Membership / Subscription Center PostgreSQL Foundation ready
++✅ HOWDI Learning Center PostgreSQL Foundation ready
++✅ HOWDI Messages & Notifications PostgreSQL Foundation ready
++✅ HOWDI Rewards & Loyalty PostgreSQL Foundation ready
++✅ HOWDI Wallet & Cashback PostgreSQL Foundation ready
++✅ HOWDI Subscription & Membership PostgreSQL Foundation ready
++✅ HOWDI Learning & Style Guides PostgreSQL Foundation ready
++✅ HOWDI Account Preferences PostgreSQL Foundation ready
++✅ HOWDI Customer Support PostgreSQL Foundation ready
++✅ HOWDI Notifications PostgreSQL Foundation ready
++✅ HOWDI Account Activity & Security PostgreSQL Foundation ready
++✅ HOWDI Referral & Invite Friends PostgreSQL Foundation ready
++✅ HOWDI Customer Feedback & Ratings PostgreSQL Foundation ready
++✅ HOWDI Customer Preferences PostgreSQL Foundation ready
++✅ HOWDI Help Center & Support Tickets PostgreSQL Foundation ready
++✅ HOWDI Customer Wallet & Credits PostgreSQL Foundation ready
++✅ HOWDI Customer Notifications PostgreSQL Foundation ready
++✅ HOWDI Messages + Notifications PostgreSQL Foundation ready
++✅ HOWDI Learning + Courses + Progress + Certificates PostgreSQL Foundation ready
++✅ V19.0 Learn & Earn Course Studio database ready
++✅ V19.1 Teacher Portal Foundation database ready
++✅ V19.2A Live Learning Scheduling database ready
++✅ V17.3 Learn & Earn bridged to Universal HPay
++✅ HOWDI Subscription + Membership + Billing History PostgreSQL Foundation ready
++✅ HOWDI Help & Support + Support Tickets PostgreSQL Foundation ready
++✅ HOWDI Customer Profile + Account Settings PostgreSQL Foundation ready
++✅ HOWDI Connect + Community PostgreSQL Foundation ready
++✅ HOWDI Referrals + Invite & Earn PostgreSQL Foundation ready
++✅ HOWDI Offers + Promotions PostgreSQL Foundation ready
++✅ Users table ready
++✅ HOWDI Identity Foundation compatibility ready
++✅ HOWDI critical portal tables verified/created
++✅ V17.1 Worker Services bridged to Universal HPay
++✅ HOWDI Works stale DB triggers/rules cleared
++✅ HOWDI Worker availability transparency ledger ready
++✅ HOWDI Works Worker Availability foundation ready
++✅ HOWDI Works Connect worker community ready
++✅ HOWDI Works customer Phase-1 tables ready
++✅ HOWDI Works legacy Open bookings repaired to Offered where applicable
++✅ HPay PostgreSQL foundation ready
++✅ HOWDI V14.0E Engagement + Social Core schema ready — comments, collections, blocks and notifications active
++✅ HOWDI V14.0F Discovery + Learn + Search schema ready
++✅ HOWDI V14.0G Watch Intelligence + Ranking Signals schema ready
++✅ HOWDI V14.0H AI Ranking Engine V1 schema ready
++✅ HOWDI V14.0I Quantum Discovery Engine schema ready
++✅ HOWDI V14.0J Content Controls + Safety + Moderation schema ready
++✅ HOWDI V14.0K Admin Vibe Control Center schema ready
++✅ HOWDI V14.0L QA + Performance + Integrity schema ready
++✅ HOWDI V15.0A Vibe Commerce Foundation ready
++✅ HOWDI V15.0B Shoppable Vibe Studio + Product Pins ready
++✅ HOWDI V15.0C Live Shoppable Viewer + Product Timeline ready
++✅ HOWDI V15.0D Creator Storefront + Commerce Conversion ready
++✅ HOWDI V15.0E Full Order Attribution + Commerce Analytics ready
++✅ HOWDI V15.0F Commerce Integrity + Admin Control Center ready
++✅ HOWDI V15.0G Vibe Commerce Growth Engine ready
++✅ HOWDI V15.0H AI Merchandising + Bundles ready
++✅ HOWDI V15.0I Cart Intelligence + Recovery Engine ready
++✅ HOWDI V15.0J Checkout Intelligence + Post-Purchase Loop ready
++✅ HOWDI V15.0K Purchase Experience + My Orders Integration ready
++✅ HOWDI V15.0L Creator Earnings + Commission Engine ready
++✅ HOWDI V15.0M Monetization + Finance Settlement Control Center ready
++✅ HOWDI V15.0N Creator Growth + Levels + Rewards Engine ready
++✅ HOWDI V15.0O Creator Campaign Marketplace + Collaboration Engine ready
++✅ HOWDI V15.0P Campaign Performance + Brand ROI Intelligence ready
++✅ HOWDI V15.0Q Creator Audience Intelligence + Community Graph ready
++✅ HOWDI V15.0R Social Commerce Personalization + Fan Relationship Engine ready
++✅ HOWDI V15.0S Fan Loyalty + Creator Membership Engine ready
++✅ HOWDI V15.0T Exclusive Content + Creator Club Experience ready
++✅ HOWDI V15.0U Creator Live + Interactive Shopping Events ready
++✅ HOWDI V15.0V Live Commerce Conversion + Flash Drop Engine ready
++✅ HOWDI V15.0W Creator Messaging + Community Inbox Engine ready
++✅ HOWDI V15.0X Community Groups + Creator Fan Clubs Social Layer ready
++✅ HOWDI V15.0Y Community Reputation + Gamification + Trust Engine ready
++✅ HOWDI V15.0Z Community Discovery + Interest Graph + Social Recommendation Engine ready
++✅ HOWDI V15.1 Full Vibe Ecosystem Hardening + Integration Audit ready
++✅ HOWDI V15.1B Security + Ownership + Schema Compatibility Hardening ready
++✅ HOWDI V15.1C Route-by-Route Security + Internal-ID Privacy ready
++✅ HOWDI V15.1D Commerce + Payment + Settlement Integrity Hardening ready
++✅ HOWDI V15.1E Earnings + Commission + Payout Reconciliation Enforcement ready
++✅ HOWDI V15.1F Finance Ledger Unification + Legacy Earnings Migration ready
++✅ HOWDI V15.1G End-to-End Commerce Transaction Enforcement ready
++✅ HOWDI V15.1H Inventory + Variant + Vendor Fulfillment Enforcement ready
++✅ HOWDI V15.1I Order Lifecycle + Cancellation + Return + Refund Stock Reconciliation ready
++✅ HOWDI V15.1J Refund + Commission Reversal + Creator Clawback Automation ready
++✅ HOWDI V15.1K Payment Webhook + Idempotency + Order-State Reconciliation Hardening ready
++✅ HOWDI V15.1L Commerce Integrity Consolidation + Production Readiness ready
++✅ HOWDI V15.2A Real Vibe Commerce Experience Integration ready
++✅ HOWDI V15.2B Live Cart + Buy Now + Variant Selector Integration ready
++✅ HOWDI V15.2C Direct Secure Checkout + Attribution Preservation ready
++✅ HOWDI V15.2D Authoritative Order Hook + Vibe Attribution Finalization ready
++✅ HOWDI V15.2E Payment Conversion + Creator Revenue Pipeline ready
++✅ HOWDI V15.2F Creator Commerce Analytics + Conversion Revenue Dashboard ready
++✅ HOWDI V15.2G Vibe Product Performance + Content Commerce Intelligence ready
++✅ HOWDI V15.2H Commerce Recommendation + Creator Optimization Engine ready
++✅ HOWDI V15.2I Creator Commerce Action Center + Review Workflow ready
++✅ HOWDI V15.2J Vendor Consent Inbox + Decision + Creator Notification ready
++✅ HOWDI V15.2K Campaign Draft + Vendor Final Confirmation + Controlled Activation ready
++✅ HOWDI V15.2L Active Campaign Checkout Snapshot + Attribution Enforcement ready
++✅ HOWDI V15.2M Authoritative Campaign Pricing + Funding Commercial Reconciliation ready
++✅ HOWDI V15.2N Structured BOGO + Usage + Budget Cap Enforcement ready
++✅ HOWDI V15.2O Campaign Reservation + Concurrency + Reversal ready
++✅ HOWDI V15.2P Reservation Expiry Recovery + Ledger Integrity Audit ready
++✅ HOWDI V15.2Q PostgreSQL Order Cancellation + Inventory/Campaign Reversal ready
++✅ HOWDI V15.2R Paid Cancellation + Refund Orchestration + Finalization ready
++✅ HOWDI V15.2S Partial Refund + Campaign Funding Reversal + Settlement Exposure ready
++✅ HOWDI V15.2T Item-Level Returns + Partial Inventory/Campaign Adjustment ready
++✅ HOWDI V15.2U Return QC + Item Refund Ledger + Reconciliation ready
++✅ HOWDI V15.2V Return Dispute + Refund Recovery + Inventory Disposition + Exception Center ready
++✅ HOWDI V15.2W Customer Return Timeline + Eligibility Read Model ready
++✅ HOWDI V15.2Z Cancellation Recovery + Timeline + My Orders Actions ready
++✅ HOWDI V15.3A Order Lifecycle Consolidation + Finance Integrity ready
++✅ HOWDI V15.3B Server-Authoritative Pricing + Checkout Tamper Protection ready
++✅ HOWDI V15.3C Authoritative Coupon + Shipping + Tax/GST Engine ready
++✅ HOWDI V15.3E Checkout Idempotency + Quote Lock + Payment Binding ready
++✅ HOWDI V15.3F Payment Attempt State + Confirmation Gate ready
++✅ HOWDI V15.3H Cancellation Refund Recovery + Retry + Review ready
++✅ HOWDI V15.3I Return Policy + Quantity + Idempotency + Safe Timeline ready
++✅ HOWDI V15.3J Refund Amount Integrity + Allocation + Cap ready
++✅ HOWDI V15.3K Return Refund Failure Recovery + Retry + Finance Resolution ready
++✅ HOWDI V15.3L Coupon Lifecycle Reversal + Usage Restoration ready
++✅ HOWDI V15.3M Campaign-Aware Final Checkout + Quote Reconfirmation ready
++✅ HOWDI V15.3N Payment Retry + Expiry + Reservation Release ready
++✅ HOWDI V15.3O Multi-Vendor Shipping + Delivery Promise ready
++✅ HOWDI V15.3P GST Jurisdiction + HSN/SAC + Invoice Tax Snapshot ready
++✅ HOWDI V15.3Q Seller-wise Invoice + Credit Note foundation ready
++✅ HOWDI V15.3R Invoice UI + Refund Credit + Reconciliation ready
++✅ HOWDI V15.3S Secure Document Center + Versioning + Export Token ready
++✅ HOWDI V15.3T Fulfillment Control + SLA + Split Shipment Timeline ready
++✅ HOWDI V15.3U Delivery Exception + NDR/RTO + Customer Resolution ready
++✅ HOWDI V15.3V Zero-Charge Replacement Order Engine ready
++✅ HOWDI V15.3W Replacement Fulfillment + Recovery + Reconciliation ready
++✅ HOWDI V15.3X Repeat-Failure Decision + Lifetime Limits + Resolution Center ready
++✅ HOWDI V15.3Y Final Refund Resolution Bridge + Chain Cap + Finance Approval ready
++✅ HOWDI shipment backfill complete — 0 shipment(s), 0 item link(s) created
++✅ HOWDI database initialization completed before accepting requests
++✅ HOWDI Works Customer + Admin Separation V31 loaded
++✅ HOWDI Works Shared Cancellation Ledger V34 loaded
++✅ HOWDI Works Booking + Availability Fix V35 loaded
++🔔 Shiprocket webhook: /api/webhooks/shiprocket (dev/open until SHIPROCKET_WEBHOOK_TOKEN is set)
++✅ V14.11.1 Delivery Exceptions API active: /api/admin/logistics/exceptions
++ℹ️ Shiprocket tracking reconciler schedule is OFF (manual Admin reconcile remains available)
++✅ V14.14.1 Delivery Control Center API active: /api/admin/logistics/health
++✅ V16.0.1 Vendor Settlement API active: /api/admin/settlements
++✅ V16.1.1 Settlement Rule API active: /api/admin/settlements/rule
++✅ V16.2 Commercial Agreement Engine active: /api/admin/commercial
++✅ V16.2.2 Commercial Negotiation Center active: /api/admin/commercial/negotiations
++✅ V16.3 Commercial Billing Engine active: /api/admin/commercial/billing/health
++✅ V16.3.1 Commercial Billing column hotfix active
++✅ V16.4 Commercial Reconciliation active: /api/admin/commercial/reconciliation/health
++✅ V16.5 Vendor Payout Batch Control active: /api/admin/payout-batches
++✅ V16.5.1 Payout Batch API active: /api/admin/payout-batches
++✅ V16.5.2 Payout eligible bank join hotfix active
++✅ V17.0 Universal HPay active: /api/admin/hpay/overview
++✅ V17.0.1 Legacy HPay compatibility migration active
++✅ V17.0.2 HPay legacy user_id compatibility hotfix active
++✅ V17.0.3 Universal HPay clean foundation active: /api/admin/hpay/overview
++✅ V17.1 Worker Services HPay LIVE: /api/worker/hpay/summary
++✅ V17.3 Learn & Earn HPay foundation active: /api/admin/hpay/learn-earn/overview
++✅ V17.4 Universal Settlement + Payout Control active: /api/admin/hpay/payout-control
++✅ V17.5 HPay Reconciliation active: /api/admin/hpay/reconciliation
++✅ V17.6 HPay Finance Close active: /api/admin/hpay/finance-close
++✅ V17.7 HPay Finance Exception Control active: /api/admin/hpay/exceptions
++✅ V17.8 HPay Period Lock + Adjustment Journal active: /api/admin/hpay/adjustments
++✅ V17.9 HPay Finance Statements active: /api/admin/hpay/finance-statements
++✅ V18.0 HPay Participant 360 active: /api/admin/hpay/participants
++✅ V18.0.1 HPay Overview resilience hotfix active
++✅ V18.2 Payments ↔ HPay traceability active: /api/admin/payments/hpay-trace
++✅ V18.3 Payment Transaction Ledger active: /api/admin/payments/transactions
++✅ V18.4 Payment Refund Control active: /api/admin/payments/transactions/:id/refunds
++✅ V18.5 Payment ↔ HPay Finance Integrity active: /api/admin/hpay/payment-integrity
++✅ V19.0 Learn & Earn Course Studio active: /api/admin/learn-earn/courses
++✅ V19.3H Learning Commerce Control active: /api/admin/learn-earn/commerce
++✅ V19.3I Payment Adapter Foundation active: /api/learning/payment-provider/status
++✅ V19.3J Razorpay Checkout active: /api/learning/razorpay/status
++✅ V19.4B Skill Passport + Verified Proof active
++✅ V19.4C Skill Assessment + Certificate Engine active
++✅ V19.5A AI Studio governance foundation active
++✅ V19.5C AI generation adapter active · OpenAI not configured · gpt-5.6-luna
++✅ V19.5D AI Studio admin review control active
++✅ V19.5E Approved AI → Course Studio bridge active
++✅ V19.6 Opportunity Bridge active
++✅ V19.7 Learning Access Plans + Entitlement Control active
++✅ V19.8 HOWDI Market Intelligence active
++✅ V19.9 Opportunity Pipeline + Outcome Governance active
++✅ V19.10 Community / SHG / Institution Bridge active
++✅ V19.11 AI Vision Assist active · OpenAI not configured
++✅ V19.12 HPay Learn & Earn Economy Control active
++✅ V19.13 Learning Access Expiry + Reconciliation active
++✅ V19.14 Learn & Earn Admin Session Security active
++✅ V19.15 Learner Identity Security active
++✅ V19.16 Teacher Assessment Review Completion active
++✅ V19.17 Teacher Delivery Validation + Earnings active
++✅ V19.18 Teacher Settlement Control active
++✅ V19.19 Teacher Payout Batch Control active
++✅ V19.20 Teacher Payout Reconciliation + Finance Integrity active
++✅ V19.21 Teacher Earnings Statements + Payout Advice active
++✅ V19.22 Teacher Statement Acknowledgement + Dispute Control active
++✅ V19.23 Teacher Dispute → Governed Finance Adjustment Bridge active
++✅ V19.24 Teacher Statement Adjustment Supplement active
++✅ V19.25 Teacher Dispute SLA + Ownership Control active
++✅ V19.26 Teacher Dispute Immutable Timeline active
++✅ V19.27 Teacher Dispute SLA Escalation Engine active
++✅ V19.28 Teacher Dispute Aging + Resolution Analytics active
++✅ V19.29 Teacher/Admin Dispute Conversation Thread active
++✅ V19.30 Dispute Taxonomy + Root Cause active
++✅ V19.31 Conversation Read Receipts active
++✅ V19.32 Admin Reply / Resolution Templates active
++✅ V19.33 Teacher Resolution Feedback + Quality active
++✅ V19.34 Teacher Dispute Evidence References active
++✅ V19.35 Resolution Checklist + Closure Gate active
++✅ V19.36 Case Audit Pack Export active
++✅ V19.37 Duplicate Dispute Detection active
++✅ V19.38 Duplicate Resolution + Primary Case Linking active
++✅ V19.39 Case Follow-up Reminder Scheduling active
++✅ V19.40 Finance Correction Impact Preview active
++✅ V19.41 Teacher Case Summary Export active
++✅ V19.42 Follow-up Queue + Due Alerts active
++✅ V19.43 Teacher Reopen Request Workflow active
++✅ V19.44 Case Collaborators / Watchers active
++✅ V19.45 High-Impact Closure Approval Gate active
++✅ V19.46 Case Risk Score + Attention Queue active
++✅ V19.47 Resolution Knowledge Library active
++✅ V19.48 Governed Case Handoff active
++✅ V19.49 Teacher Resolution Confirmation active
++✅ V19.50 Risk Action Governance active
++✅ V19.51 Resolution Knowledge Recommendation Engine active
++✅ V19.52 Handoff Acceptance Control active
++✅ V19.53 Resolution Acceptance Analytics active
++✅ V19.54 Resolution Effectiveness Scoring active
++✅ V19.55 Knowledge Approval + Version Governance active
++✅ V19.56 Case Dependency / Blocker Control active
++✅ V19.57 Teacher Case Transparency Snapshot active
++✅ V19.58 Root Cause Intelligence active
++✅ V19.59 Preventive Action / CAPA Control active
++✅ V19.60 Recurrence Monitoring active
++✅ V19.61 Teacher Resolution Health Center active
++✅ V19.62 CAPA Effectiveness Verification active
++✅ V19.63 Recurrence Alert Engine active
++✅ V19.64 Root Cause Prevention Playbooks active
++✅ V19.65 Teacher Case Closure Digest active
++✅ V19.66 Prevention Effectiveness Analytics active
++✅ V19.67 CAPA SLA / Overdue Escalation active
++✅ V19.68 Prevention Playbook Application Bridge active
++✅ V19.69 Repeat-Case Similarity Watch active
++✅ V19.70 Teacher Case Experience Score active
++✅ V19.71 Weekly Case Operations Digest active
++✅ V19.72 Closure Archive Governance active
++✅ V19.73 Governance Integrity Health Check active
++✅ V19.74 Dispute Command Center active
++✅ V19.75 Learn & Earn Readiness Audit active
++✅ V19.76 Readiness Gap Registry active
++✅ V19.77 Launch Blocker Queue active
++✅ V19.78 Policy Exception Governance active
++✅ V19.79 Sensitive Action Dual-Control active
++✅ V19.80 Teacher Trust Index active
++✅ V19.81 Earnings Integrity Summary active
++✅ V19.82 Settlement Exception Desk active
++✅ V19.83 Learner Outcome Integrity active
++✅ V19.84 Learn & Earn Executive Scorecard active
++✅ V19.85 90% Completion Gate active
++✅ V19.86 Completion Gate History active
++✅ V19.87 Readiness Gap Resolution Workflow active
++✅ V19.88 Launch Blocker Clearance Workflow active
++✅ V19.89 Policy Exception Review Workflow active
++✅ V19.90 Dual-Control Queue Dashboard active
++✅ V19.91 Settlement Exception Resolution active
++✅ V19.92 Teacher Trust Trend History active
++✅ V19.93 Executive Risk Heatmap active
++✅ V19.94 Learn & Earn Recap Readiness Pack active
++✅ V19.95 Learn & Earn 90% Freeze Marker active
++✅ V19.96 Freeze History active
++✅ V19.97 Recap Pack History active
++✅ V19.98 Final Open-Item Register active
++✅ V19.99 Ownership Closure Matrix active
++✅ V20.00 Learn & Earn Final Scorecard active
++✅ V20.01 Data Integrity Self-Check active
++✅ V20.02 Route / Capability Inventory active
++✅ V20.03 Manual QA Checklist active
++✅ V20.04 Production Readiness Decision active
++✅ V20.05 Learn & Earn Completion Seal active
++✅ V20.06 Teacher Compensation Engine active
++✅ V20.07 Teacher HOWDI Connect active
++✅ V20.07.1 Opportunity Pipeline match-score schema fix active
++✅ V20.07.2 Teacher Statements schema compatibility fix active
++✅ V20.07.3 Learn & Earn runtime DB repair active
++✅ V20.07.4 Full Teacher Statement/Dispute schema bootstrap active
++✅ V20.07.5 Opportunity Pipeline created_at schema fix active
++✅ V20.10 Learn & Earn feature-completion layer active
++✅ V20.12 Access Health + Teacher HOWDI Connect runtime fix active
++✅ V20.13 HOWDI Connect resilience fix active
++✅ V20.17 Compensation → governed earning bridge active
++✅ V20.19 Teacher Ask HOWDI active
++✅ V20.20 Ask HOWDI route-order fix active
++✅ V20.22 Batch attendance compatibility repair active
++✅ V20.23 Batch attendance status compatibility fix active
++✅ V20.24 Class-state + compensation delivery bridge fix active
++✅ V20.27 Compensation agreement acceptance repair active
++✅ V20.28 Compensation decision parameter type fix active
++✅ V20.29 Teacher delivery nullable-join lock fix active
++✅ V20.30 Opportunity Bridge status parameter type fix active
++✅ V14.0D1 HOWDI Vibe Creator Identity active: public usernames + private internal HOWDI identity
++✅ V14.0A HOWDI Vibe Core API active: /api/v1/vibes
++✅ V19.29.2 Teacher Statement Cases Resilience Fix active
++✅ V19.29.1 Teacher Statement Resilience Fix active
++✅ V19.2G.1 WebRTC Handshake Fix active: READY race fixed + ICE queue + chat POST fix
++⚠️ SR-03 review: unpaid paid-entitlements — connect subscriptions 0, connect earnings rows 0, memberships 0, subscriptions 0. Nothing was changed; list with scripts/sr03-paid-entitlement-report.cjs
++✅ SR-03 client address: no trusted proxies (X-Forwarded-For ignored)
++C:\Users\Temp\Documents\Codex\q004-f2-hpay-adapter-security\backend\node_modules\pg-pool\index.js:45
++    Error.captureStackTrace(err)
++          ^
++
++error: relation "public.howdi_auth_throttle" does not exist
++    at C:\Users\Temp\Documents\Codex\q004-f2-hpay-adapter-security\backend\node_modules\pg-pool\index.js:45:11
++    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
++    at async verifyAuthThrottleSchema (C:\Users\Temp\Documents\Codex\q004-f2-hpay-adapter-security\backend\security-sr02.cjs:236:3)
++    at async startHowdiServer (C:\Users\Temp\Documents\Codex\q004-f2-hpay-adapter-security\backend\server.js:58704:5) {
++  length: 125,
++  severity: 'ERROR',
++  code: '42P01',
++  detail: undefined,
++  hint: undefined,
++  position: '74',
++  internalPosition: undefined,
++  internalQuery: undefined,
++  where: undefined,
++  schema: undefined,
++  table: undefined,
++  column: undefined,
++  dataType: undefined,
++  constraint: undefined,
++  file: 'parse_relation.c',
++  line: '1431',
++  routine: 'parserOpenTable'
++}
++
++Node.js v24.21.0
+diff --git a/docs/evidence/q004-f5-20261108/f5-shop-s3.log b/docs/evidence/q004-f5-20261108/f5-shop-s3.log
+new file mode 100644
+index 0000000..3d4cd49
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-shop-s3.log
+@@ -0,0 +1 @@
++PASS  01-closure-profile.cjs  shop-s3 closure profile: 14 passed, 0 failed
+diff --git a/docs/evidence/q004-f5-20261108/f5-sr01.log b/docs/evidence/q004-f5-20261108/f5-sr01.log
+new file mode 100644
+index 0000000..d1b89a0
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-sr01.log
+@@ -0,0 +1,5 @@
++FAIL founder staff invited "{\"status\":\"error\",\"code\":\"SHARED_IDENTITY_NOT_AUTHORISED\",\"message\":\"You do not have permission for this action.\"}"
++EXC TypeError: Cannot read properties of undefined (reading 'id')
++    at C:\Users\Temp\Documents\Codex\q004-f2-hpay-adapter-security\backend\tests\sr01-closeout-pg\run.cjs:49:36
++    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
++sr01-closeout-pg: 1 passed, 2 failed
+diff --git a/docs/evidence/q004-f5-20261108/f5-sr02.log b/docs/evidence/q004-f5-20261108/f5-sr02.log
+new file mode 100644
+index 0000000..faed423
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-sr02.log
+@@ -0,0 +1,18 @@
++FAIL shared session cannot assign the Founder role (S2.2) "{\"status\":\"error\",\"code\":\"SHARED_IDENTITY_NOT_AUTHORISED\",\"message\":\"You do not have permission for this action.\"}"
++  NOTE /api/referrals/invite on the created schema: 500 {"status":"error","message":"column \"pending_referrals\" does not exist"}
++FAIL F3 shared admin: payout-request -> PAID refused (MONEY_DISABLED) [403,"{\"status\":\"error\",\"code\":\"SHARED_IDENTITY_NOT_AUTHORISED\",\"message\":\"You do not have permission for this action.\"}"]
++  F5 route matrix: 43 reviewed financial write routes may run, 12 held:
++    held      POST /api/hpay/v164b/mandates
++    held      POST /api/hpay/v164b/merchants
++    held      POST /api/hpay/v164b/payment-intents/x/splits
++    held      POST /api/hpay/v164b/payment-links
++    held      POST /api/hpay/v164b/qr-intents
++    held      POST /api/orders/payment-provider-event
++    held      POST /api/referrals/7/complete
++    held      POST /api/v1/vibes/commerce/cart-checkout-start
++    held      POST /api/v1/vibes/commerce/checkout-journey/complete
++    held      POST /api/v1/vibes/commerce/checkout-journey/start
++    held      POST /api/v1/vibes/commerce/direct-checkout/issue
++    held      POST /api/v1/vibes/commerce/direct-checkout/link-order
++CRASH in section A - howdi_admin_security_audit is append-only
++sr02-containment: 125 passed, 3 failed (database sr02_3e8659ed)
+diff --git a/docs/evidence/q004-f5-20261108/f5-sr04.log b/docs/evidence/q004-f5-20261108/f5-sr04.log
+new file mode 100644
+index 0000000..64fe18c
+--- /dev/null
++++ b/docs/evidence/q004-f5-20261108/f5-sr04.log
+@@ -0,0 +1,2 @@
++  info: 60 wrong guesses → {"401":2,"429":58}
++sr04-remediation: 62 passed, 0 failed (database sr04r_08b5780d)
+-- 
+2.56.0.windows.1
+
+
+From 5cecc9311d3f522445a457936a7dc04b202ba0b7 Mon Sep 17 00:00:00 2001
+From: Codex Main <codex-main@localhost>
+Date: Sun, 8 Nov 2026 22:35:10 +0530
+Subject: [PATCH 2/2] evidence: include runtime report checksum
+
+---
+ .../q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt      | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt b/docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt
+index 52b7218..04585b6 100644
+--- a/docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt
++++ b/docs/evidence/q004-f5-20261108/Q004-F5-EVIDENCE-MANIFEST-20261108.txt
+@@ -1,3 +1,4 @@
++Q004-F5-BACKEND-RUNTIME-ACCEPTANCE-20261108.md E84F228A77DC1C64D41D9C6A1F8137E5ABB01BE09C73AB418565DBD13348ECD4
+ f5-adm-routes.log 04635C433C744BED59ACCC5ABF70835E380F88322B31F86054659BD990230342
+ f5-adm-staff.log 61409FFEA2F3E90CFCD4641BF75360D737123D2A50A79D19A0865C730A69A0EC
+ f5-safety.log C0C408AA37BAEF6EBBBBAA3B03351043F1BDC06591F7F987A09B2AB38DE8D503
+-- 
+2.56.0.windows.1
+

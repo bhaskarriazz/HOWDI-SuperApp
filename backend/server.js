@@ -731,6 +731,11 @@
       }
     }
 
+    // Referral compatibility is a mandatory bootstrap contract. Keep its
+    // failures distinguishable from legacy best-effort initialization so an
+    // incompatible referral schema cannot leave the HTTP listener serving.
+    let howdiReferralSchemaError = false;
+
     async function initializeDatabase() {
       // =====================================================
       // HOWDI V17.0.3 — UNIVERSAL HPAY FOUNDATION (CLEAN)
@@ -3760,6 +3765,44 @@
           ON user_referrals(referrer_user_id,created_at DESC);
         `);
 
+        // Referral schema compatibility: older databases may have been created by the
+        // first profile definition above, which predates pending_referrals and status
+        // compatibility fields. Make the additive shape explicit before opening HTTP.
+        // Invalid existing values fail startup rather than being silently rewritten.
+        howdiReferralSchemaError = true;
+        const referralProfileColumns = await pool.query(`
+          SELECT column_name,data_type,is_nullable,column_default
+          FROM information_schema.columns
+          WHERE table_schema='public' AND table_name='user_referral_profiles'
+        `);
+        const profileColumns = new Map(referralProfileColumns.rows.map((r) => [r.column_name, r]));
+        if (!profileColumns.has('pending_referrals')) {
+          await pool.query(`ALTER TABLE public.user_referral_profiles ADD COLUMN pending_referrals INTEGER NOT NULL DEFAULT 0`);
+        } else if (profileColumns.get('pending_referrals').data_type !== 'integer') {
+          await pool.query(`
+            ALTER TABLE public.user_referral_profiles
+            ALTER COLUMN pending_referrals DROP DEFAULT,
+            ALTER COLUMN pending_referrals TYPE INTEGER
+            USING CASE
+              WHEN NULLIF(BTRIM(pending_referrals::text),'') IS NULL THEN 0
+              WHEN pending_referrals::text ~ '^[0-9]+$' THEN pending_referrals::integer
+              ELSE NULL
+            END
+          `);
+          await pool.query(`ALTER TABLE public.user_referral_profiles ALTER COLUMN pending_referrals SET DEFAULT 0, ALTER COLUMN pending_referrals SET NOT NULL`);
+        }
+        if (!profileColumns.has('total_rewards')) {
+          await pool.query(`ALTER TABLE public.user_referral_profiles ADD COLUMN total_rewards NUMERIC(12,2) NOT NULL DEFAULT 0`);
+        }
+        const referralColumns = await pool.query(`
+          SELECT column_name FROM information_schema.columns
+          WHERE table_schema='public' AND table_name='user_referrals'
+        `);
+        if (!referralColumns.rows.some((r) => r.column_name === 'status')) {
+          await pool.query(`ALTER TABLE public.user_referrals ADD COLUMN status VARCHAR(30) NOT NULL DEFAULT 'INVITED'`);
+        }
+        howdiReferralSchemaError = false;
+
         console.log("✅ HOWDI Referral & Invite Friends PostgreSQL Foundation ready");
 
         // =====================================================
@@ -6483,6 +6526,7 @@
         console.log("✅ HOWDI Identity Foundation compatibility ready");
 
       } catch (error) {
+        if (howdiReferralSchemaError) throw error;
         console.error(
           "❌ Database initialization failed:",
           error.message
@@ -52600,32 +52644,41 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 return sendJSON(res,400,{status:"error",message:"Valid friend name and email are required"});
               }
 
-              let profile=await pool.query(`SELECT * FROM user_referral_profiles WHERE user_id=$1`,[userId]);
-              if(!profile.rows[0]){
-                const code=`HOWDI${userId}${Math.random().toString(36).slice(2,7).toUpperCase()}`.slice(0,40);
-                profile=await pool.query(`
-                  INSERT INTO user_referral_profiles(user_id,referral_code)
-                  VALUES($1,$2)
-                  ON CONFLICT (user_id) DO UPDATE SET user_id=EXCLUDED.user_id
+              const client=await pool.connect();
+              try{
+                await client.query('BEGIN');
+                let profile=await client.query(`SELECT * FROM user_referral_profiles WHERE user_id=$1 FOR UPDATE`,[userId]);
+                if(!profile.rows[0]){
+                  const code=`HOWDI${userId}${Math.random().toString(36).slice(2,7).toUpperCase()}`.slice(0,40);
+                  profile=await client.query(`
+                    INSERT INTO user_referral_profiles(user_id,referral_code)
+                    VALUES($1,$2)
+                    ON CONFLICT (user_id) DO UPDATE SET user_id=EXCLUDED.user_id
+                    RETURNING *
+                  `,[userId,code]);
+                }
+
+                const referralCode=profile.rows[0].referral_code;
+                const created=await client.query(`
+                  INSERT INTO user_referrals(referrer_user_id,referral_code,referred_name,referred_email)
+                  VALUES($1,$2,$3,$4)
                   RETURNING *
-                `,[userId,code]);
-              }
+                `,[userId,referralCode,referredName,referredEmail]);
 
-              const referralCode=profile.rows[0].referral_code;
-              const created=await pool.query(`
-                INSERT INTO user_referrals(referrer_user_id,referral_code,referred_name,referred_email)
-                VALUES($1,$2,$3,$4)
-                RETURNING *
-              `,[userId,referralCode,referredName,referredEmail]);
+                await client.query(`
+                  UPDATE user_referral_profiles
+                  SET total_invites=total_invites+1,pending_referrals=pending_referrals+1,updated_at=NOW()
+                  WHERE user_id=$1
+                `,[userId]);
+                await client.query('COMMIT');
 
-              await pool.query(`
-                UPDATE user_referral_profiles
-                SET total_invites=total_invites+1,pending_referrals=pending_referrals+1,updated_at=NOW()
-                WHERE user_id=$1
-              `,[userId]);
-
-              // STAGE 2B SECURITY FIX: strip referrer_user_id FK from response body (response-leak fix)
-              return sendJSON(res,201,{status:"success",message:"Referral invite created",referral:k5eOmitUserId(created.rows[0])});
+                // STAGE 2B SECURITY FIX: strip referrer_user_id FK from response body (response-leak fix)
+                return sendJSON(res,201,{status:"success",message:"Referral invite created",referral:k5eOmitUserId(created.rows[0])});
+              }catch(error){
+                try{await client.query('ROLLBACK');}catch{}
+                console.error('[REFERRAL_INVITE_FAILED]', { stage:'invite_transaction', code:String(error?.code||'UNKNOWN').slice(0,32) });
+                return sendJSON(res,503,{status:"error",message:"Referral invite is temporarily unavailable"});
+              }finally{client.release();}
             }
 
             if(req.method==="POST" && /^\/api\/referrals\/\d+\/complete\/?$/.test(pathname)){
@@ -54144,22 +54197,31 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const referredName=clean(body.referred_name ?? body.referredName ?? "").trim().slice(0,180);
               const referredEmail=clean(body.referred_email ?? body.referredEmail ?? "").trim().toLowerCase().slice(0,255);
               if(!referredName&&!referredEmail) return sendJSON(res,400,{status:"error",message:"Enter at least a name or email for the invite"});
-              let profile=await pool.query(`SELECT referral_code FROM user_referral_profiles WHERE user_id=$1`,[userId]);
-              if(!profile.rows.length){
-                const created=await pool.query(`INSERT INTO user_referral_profiles(user_id,referral_code) VALUES($1,$2) RETURNING referral_code`,[userId,createHowdiReferralCode(userId)]);
-                profile=created;
-              }
-              if(referredEmail){
-                const existing=await pool.query(`SELECT id FROM user_referrals WHERE referrer_user_id=$1 AND LOWER(COALESCE(referred_email,''))=LOWER($2) AND status<>'EXPIRED' LIMIT 1`,[userId,referredEmail]);
-                if(existing.rows.length) return sendJSON(res,409,{status:"error",message:"An active invitation already exists for this email"});
-              }
-              const result=await pool.query(`
-                INSERT INTO user_referrals(referrer_user_id,referral_code,referred_name,referred_email,status)
-                VALUES($1,$2,$3,$4,'INVITED') RETURNING *
-              `,[userId,profile.rows[0].referral_code,referredName||null,referredEmail||null]);
-              await pool.query(`UPDATE user_referral_profiles SET total_invites=total_invites+1,updated_at=NOW() WHERE user_id=$1`,[userId]);
-              // STAGE 2B SECURITY FIX: strip referrer_user_id FK from response body (response-leak fix)
-              return sendJSON(res,201,{status:"success",message:"Referral invitation created successfully",referral:k5eOmitUserId(result.rows[0]),referral_code:profile.rows[0].referral_code});
+              const client=await pool.connect();
+              try{
+                await client.query('BEGIN');
+                let profile=await client.query(`SELECT referral_code FROM user_referral_profiles WHERE user_id=$1 FOR UPDATE`,[userId]);
+                if(!profile.rows.length){
+                  const created=await client.query(`INSERT INTO user_referral_profiles(user_id,referral_code) VALUES($1,$2) RETURNING referral_code`,[userId,createHowdiReferralCode(userId)]);
+                  profile=created;
+                }
+                if(referredEmail){
+                  const existing=await client.query(`SELECT id FROM user_referrals WHERE referrer_user_id=$1 AND LOWER(COALESCE(referred_email,''))=LOWER($2) AND status<>'EXPIRED' LIMIT 1`,[userId,referredEmail]);
+                  if(existing.rows.length){await client.query('ROLLBACK');return sendJSON(res,409,{status:"error",message:"An active invitation already exists for this email"});}
+                }
+                const result=await client.query(`
+                  INSERT INTO user_referrals(referrer_user_id,referral_code,referred_name,referred_email,status)
+                  VALUES($1,$2,$3,$4,'INVITED') RETURNING *
+                `,[userId,profile.rows[0].referral_code,referredName||null,referredEmail||null]);
+                await client.query(`UPDATE user_referral_profiles SET total_invites=total_invites+1,updated_at=NOW() WHERE user_id=$1`,[userId]);
+                await client.query('COMMIT');
+                // STAGE 2B SECURITY FIX: strip referrer_user_id FK from response body (response-leak fix)
+                return sendJSON(res,201,{status:"success",message:"Referral invitation created successfully",referral:k5eOmitUserId(result.rows[0]),referral_code:profile.rows[0].referral_code});
+              }catch(error){
+                try{await client.query('ROLLBACK');}catch{}
+                console.error('[REFERRAL_INVITES_FAILED]', { stage:'invites_transaction', code:String(error?.code||'UNKNOWN').slice(0,32) });
+                return sendJSON(res,503,{status:"error",message:"Referral invitation is temporarily unavailable"});
+              }finally{client.release();}
             }
 
             // =====================================================

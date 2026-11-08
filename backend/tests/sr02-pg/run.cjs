@@ -208,11 +208,25 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
     const ref = await mk('ref'); const other = await mk('ref-other'); const G = await mk('gift'); const H = await mk('gift-other');
     const vcreator = await mk('vibe-creator'); const u = await mk('money'); const host = await mk('money-host');
     for (const x of [ref, other, G, H, vcreator, u, host]) await api('GET', '/api/wallet/me', { tok: x.token });
-    // The public invite route fails on the created schema (pre-existing defect: user_referral_profiles has no pending_referrals
-    // column), so the synthetic referral is inserted directly into the disposable database.
     const inv = await api('POST', '/api/referrals/invite', { tok: ref.token, body: { referred_name: 'Friend', referred_email: `friend.${seq}@example.test` } });
-    console.log(`  NOTE /api/referrals/invite on the created schema: ${inv.status} ${inv.text.slice(0, 100)}`);
-    await pool.query(`INSERT INTO user_referrals(referrer_user_id,referral_code,referred_name,referred_email) VALUES($1,$2,'Friend',$3)`, [ref.id, 'SR02REF' + ref.id, `friend.${seq}@example.test`]);
+    t('F1 invite route succeeds on the fresh schema', inv.status === 201 && !/column .* does not exist|syntax error|database/i.test(inv.text), inv.text.slice(0, 160));
+    const profileAfterInvite = (await pool.query('SELECT total_invites,pending_referrals FROM user_referral_profiles WHERE user_id=$1', [ref.id])).rows[0];
+    t('F1 invite atomically increments profile counters', profileAfterInvite && Number(profileAfterInvite.total_invites) === 1 && Number(profileAfterInvite.pending_referrals) === 1, profileAfterInvite);
+    const concurrentInvites = await Promise.all(Array.from({ length: 4 }, (_, n) => api('POST', '/api/referrals/invite', {
+      tok: ref.token,
+      body: { referred_name: `Concurrent ${n + 1}`, referred_email: `concurrent.${seq}.${n + 1}@example.test` }
+    })));
+    t('F1 concurrent invites all commit without lost updates', concurrentInvites.every((r) => r.status === 201), concurrentInvites.map((r) => r.status));
+    const profileAfterConcurrent = (await pool.query('SELECT total_invites,pending_referrals FROM user_referral_profiles WHERE user_id=$1', [ref.id])).rows[0];
+    t('F1 concurrent invite counters remain exact', Number(profileAfterConcurrent?.total_invites) === 5 && Number(profileAfterConcurrent?.pending_referrals) === 5, profileAfterConcurrent);
+    await pool.query(`CREATE OR REPLACE FUNCTION sr02_fail_referral_profile_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic referral update failure'; END; $$`);
+    await pool.query(`CREATE TRIGGER sr02_fail_referral_profile_update BEFORE UPDATE ON user_referral_profiles FOR EACH ROW EXECUTE FUNCTION sr02_fail_referral_profile_update()`);
+    const beforeInviteFailure = Number((await pool.query('SELECT count(*)::int n FROM user_referrals WHERE referrer_user_id=$1', [ref.id])).rows[0].n);
+    const failedInvite = await api('POST', '/api/referrals/invite', { tok: ref.token, body: { referred_name: 'Rollback', referred_email: `rollback.${seq}@example.test` } });
+    t('F1 injected profile-update failure is generic 503', failedInvite.status === 503 && !/synthetic|database|column|SQL/i.test(failedInvite.text), failedInvite.text.slice(0, 160));
+    t('F1 injected failure rolls back referral insert', Number((await pool.query('SELECT count(*)::int n FROM user_referrals WHERE referrer_user_id=$1', [ref.id])).rows[0].n) === beforeInviteFailure);
+    await pool.query('DROP TRIGGER sr02_fail_referral_profile_update ON user_referral_profiles');
+    await pool.query('DROP FUNCTION sr02_fail_referral_profile_update()');
     const refRow = (await pool.query('SELECT * FROM user_referrals WHERE referrer_user_id=$1 ORDER BY id DESC LIMIT 1', [ref.id])).rows[0];
     t('F1 fixture: a referral exists', !!refRow);
     const before1 = await snap();

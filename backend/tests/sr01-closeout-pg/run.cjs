@@ -7,6 +7,7 @@
 // switching, generic sign-in errors, and closed financial write paths (dev add-money, HPay webhook) with env switches ON.
 // The server runs with a preload that refuses every non-loopback HTTP(S) request (no provider can be reached).
 const {Pool}=require('pg');const {spawn}=require('node:child_process');const crypto=require('node:crypto');const net=require('node:net');const path=require('node:path');const fs=require('node:fs');
+const {CATALOG,TEMPLATES}=require('../../admin-authz.cjs');
 const base0=process.env.SR01X_PG_URL;if(!base0){console.error('SR01X_PG_URL required');process.exit(2);}
 const withDb=(n)=>{const u=new URL(base0);u.pathname='/'+n;return u.toString();};
 const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
@@ -42,11 +43,11 @@ const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
       const id=Number((await pool.query('SELECT id FROM users WHERE phone=$1',[phone])).rows[0].id);return users[name]={id,email,phone,password,token:r.json.token};};
     const login=async(u,pw)=>api('POST','/api/auth/login',{body:{email:u.email,password:pw||u.password}});
     for(const n of ['susp','block','del','inact','sqlpath','orgu','orgowner','legacy','legacy2','money']) await mk(n);
-    // staff: bootstrap a founder through the shared transition session, then use a real staff session
-    const sh=(await api('POST','/api/admin/login',{body:{username:AU,password:AP}})).json.token;
-    const fr=await api('POST','/api/admin/staff',{admin:sh,body:{email:'sr01x.founder@example.test',display_name:'SR01X Founder',role:'founder'}});
-    t('founder staff invited',fr.status===201,fr.text.slice(0,160));
-    const Fid=Number(fr.json.staff.id);await pool.query(`UPDATE howdi_staff SET status='active' WHERE id=$1`,[Fid]);
+    // The approved contract rejects shared sessions centrally. Seed the founder through the
+    // disposable operator path, then exercise the real MFA-verified staff session.
+    const Fid=Number((await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status) VALUES('STF-SR01F001','sr01x.founder@example.test','SR01X Founder','founder','active') RETURNING id`)).rows[0].id);
+    for(const action of TEMPLATES.founder.actions.filter((a)=>!CATALOG[a].money)) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id) VALUES($1,$2,NULL) ON CONFLICT DO NOTHING`,[Fid,action]);
+    t('founder staff seeded through disposable operator path',Fid>0,Fid);
     const raw='howdi-admin-'+crypto.randomBytes(16).toString('hex');await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,staff_id,auth_method,mfa_verified_at) VALUES('x',$1,NOW()+INTERVAL '1 hour',$2,'staff',NOW())`,[sha(raw),Fid]);
     const F=raw;
     const setStatus=(u,status,reason)=>api('PUT',`/api/admin/users/${u.id}/status`,{admin:F,body:{account_status:status,reason:reason||'SR-01 closeout test decision'}});

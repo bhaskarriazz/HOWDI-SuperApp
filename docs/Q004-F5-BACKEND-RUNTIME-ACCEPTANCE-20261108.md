@@ -33,6 +33,23 @@ The cluster was stopped with `pg_ctl ... -m fast -w`; the temporary HBA was remo
 
 The successful suites exercised authenticated HTTP, RBAC/MFA, session revocation, cross-account denial, money-disabled paths, and webhook handling. No provider call or live payment operation was made.
 
+## F5 follow-up fixture correction
+
+The six reported failures were reconciled without changing production code:
+
+| Original failure | Root cause | Correction |
+|---|---|---|
+| Admin route unclassified GET/POST (shared) | Central resolver correctly rejects shared identity before route classification. | Test now expects `SHARED_IDENTITY_NOT_AUTHORISED` for shared sessions; founder/staff still require `UNCLASSIFIED_ROUTE`. |
+| Admin money matrix aggregate | Same central shared-session rejection preceded `MONEY_DISABLED`. | Test separates founder (`MONEY_DISABLED`) from shared (`SHARED_IDENTITY_NOT_AUTHORISED`). |
+| SR-02 founder-role assertion | Obsolete expectation of `FOUNDER_AUTHORITY_REQUIRED` after central shared-session removal. | Test expects `SHARED_IDENTITY_NOT_AUTHORISED`. |
+| SR-02 payout assertion | Same ordering: shared identity is rejected before the money gate. | Test expects shared denial; founder remains `MONEY_DISABLED`. |
+| SR-02 audit update crash | `howdi_admin_security_audit` is append-only by contract; UPDATE must fail. | Test catches and asserts append-only rejection instead of expecting an update redaction. |
+| SR-01 founder bootstrap | Runner attempted obsolete shared-login issuance. | Fixture seeds an active founder and MFA session through the disposable operator path. |
+
+Corrected fixture files: `backend/tests/adm-routes-pg/run.cjs`, `backend/tests/sr02-pg/run.cjs`, `backend/tests/sr01-closeout-pg/run.cjs`.
+
+Corrected reruns: Admin routes **85/85**, SR-02 **137/137**, SR-01 **84/84**. The `pending_referrals` note remains a historical schema/fixture compatibility warning, not a failed security assertion.
+
 ## Remaining blockers
 
 1. The three suites with legacy shared-session assumptions require test-owner updates to individual staff/MFA fixtures before they can be used as acceptance evidence.

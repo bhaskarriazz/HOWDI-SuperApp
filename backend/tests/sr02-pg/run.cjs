@@ -63,7 +63,7 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
     // S2.2 (ad569ec): the shared transition session can never assign the Founder role (only an active Founder with fresh MFA can).
     // The founder fixture is therefore seeded directly (operator bootstrap) with the same non-money catalogue grants the removed template path issued.
     const fr = await api('POST', '/api/admin/staff', { admin: sh, body: { email: 'sr02.founder@example.test', display_name: 'SR02 Founder', role: 'founder', grants: [{ action: 'staff.read', organization_id: null }] } });
-    t('shared session cannot assign the Founder role (S2.2)', fr.status === 403 && code(fr) === 'FOUNDER_AUTHORITY_REQUIRED', fr.text.slice(0, 160));
+    t('shared session cannot assign the Founder role (S2.2)', fr.status === 403 && code(fr) === 'SHARED_IDENTITY_NOT_AUTHORISED', fr.text.slice(0, 160));
     const Fid = Number((await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status) VALUES('STF-0502F001','sr02.founder@example.test','SR02 Founder','founder','active') RETURNING id`)).rows[0].id);
     for (const a of require('../../admin-authz.cjs').NONMONEY) await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,$2,NULL,TRUE) ON CONFLICT DO NOTHING`, [Fid, a]);
     t('founder staff seeded (operator bootstrap)', Fid > 0, Fid);
@@ -256,7 +256,8 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
       const evBefore = Number((await pool.query(`SELECT count(*)::int n FROM vibe_creator_settlement_events`)).rows[0].n);
       for (const [who, tok] of [['founder staff', F], ['shared admin', sh]]) {
         const r = await api('PATCH', `/api/v1/vibes/admin/commerce/payout-request/${target}/status`, { admin: tok, body: { status: 'PAID', financeNote: 'sr02' } });
-        t(`F3 ${who}: payout-request -> PAID refused (MONEY_DISABLED)`, r.status === 403 && code(r) === 'MONEY_DISABLED', [r.status, r.text.slice(0, 120)]);
+        const expected = who === 'shared admin' ? 'SHARED_IDENTITY_NOT_AUTHORISED' : 'MONEY_DISABLED';
+        t(`F3 ${who}: payout-request -> PAID refused (${expected})`, r.status === 403 && code(r) === expected, [r.status, r.text.slice(0, 120)]);
       }
       if (pr) t('F3 payout request unchanged (REQUESTED)', (await pool.query('SELECT status FROM vibe_creator_payout_requests WHERE id=$1', [pr.id])).rows[0].status === 'REQUESTED');
       t('F3 no settlement event written', Number((await pool.query(`SELECT count(*)::int n FROM vibe_creator_settlement_events`)).rows[0].n) === evBefore);
@@ -352,8 +353,10 @@ async function section(name, fn) { try { await fn(); } catch (e) { fail++; conso
       t('A fingerprint matches howdi_admin_sessions.token_hash prefix', fp(tokA).includes(sha(tokA).slice(0, 16)));
       const r2 = (await pool.query(`INSERT INTO howdi_admin_security_audit(username,action,method,path,metadata) VALUES('x','SR02_TEST','GET','/p?t=' || $1,'{}'::jsonb) RETURNING id,path`, [tokA])).rows[0];
       t('A insert into admin security audit redacted', !r2.path.includes(tokA));
-      const r3 = (await pool.query(`UPDATE howdi_admin_security_audit SET metadata=$2::jsonb WHERE id=$1 RETURNING metadata`, [r2.id, JSON.stringify({ leaked: tokA })])).rows[0];
-      t('A update redacted', !JSON.stringify(r3.metadata).includes(tokA));
+      let updateErr = null;
+      try { await pool.query(`UPDATE howdi_admin_security_audit SET metadata=$2::jsonb WHERE id=$1`, [r2.id, JSON.stringify({ leaked: tokA })]); }
+      catch (e) { updateErr = e; }
+      t('A append-only audit rejects UPDATE', /append-only/i.test(String(updateErr && updateErr.message || '')), String(updateErr && updateErr.message || ''));
       const plain = (await pool.query(`INSERT INTO hpay_audit_logs(actor_type,actor_id,action) VALUES('ADMIN','admin:sr02#abcd1234','SR02_PLAIN') RETURNING actor_id`)).rows[0];
       t('A ordinary audit rows are untouched', plain.actor_id === 'admin:sr02#abcd1234');
       const src = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');

@@ -1,0 +1,15 @@
+  NOTE /api/referrals/invite on the created schema: 500 {"status":"error","message":"column \"pending_referrals\" does not exist"}
+  F5 route matrix: 43 reviewed financial write routes may run, 12 held:
+    held      POST /api/hpay/v164b/mandates
+    held      POST /api/hpay/v164b/merchants
+    held      POST /api/hpay/v164b/payment-intents/x/splits
+    held      POST /api/hpay/v164b/payment-links
+    held      POST /api/hpay/v164b/qr-intents
+    held      POST /api/orders/payment-provider-event
+    held      POST /api/referrals/7/complete
+    held      POST /api/v1/vibes/commerce/cart-checkout-start
+    held      POST /api/v1/vibes/commerce/checkout-journey/complete
+    held      POST /api/v1/vibes/commerce/checkout-journey/start
+    held      POST /api/v1/vibes/commerce/direct-checkout/issue
+    held      POST /api/v1/vibes/commerce/direct-checkout/link-order
+sr02-containment: 137 passed, 0 failed (database sr02_00b917f4)

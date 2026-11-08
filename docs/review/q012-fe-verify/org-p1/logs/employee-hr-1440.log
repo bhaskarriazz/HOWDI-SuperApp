@@ -1,0 +1,39 @@
+PASS  [1440] EMP006 My shifts (self.work): 2026-11-10 09:00–17:00 at MAIN listed; reading writes nothing
+PASS  [1440] EMP006 has no horizontal page scroll
+PASS  [1440] EMP007 My tasks: 'Count the tea shelf' open, due 2026-11-09, Done link present
+PASS  [1440] EMP007 Done posts /hr2/tasks/finish {code} and renders 'Marked done.'
+PASS  [1440] EMP011 Policies: Leave policy v2 unacknowledged shows 'I have read this'; Dress code v1 shows 'Acknowledged ✓'
+PASS  [1440] EMP011 acknowledging posts /hr2/policies/ack {code} → 'Acknowledged.'
+PASS  [1440] EMP012 My documents: Employee handbook (company) listed; audit-trail shield note; 'Open a document' form
+PASS  [1440] EMP012 reading DC1 shows its body from GET /hr2/document (self.work)
+PASS  [1440] every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [1440] no page errors
+PASS  [1440] HRM002 Job requisition: Cashier (RQ1) open · 2 to hire · 1 candidates; Filled/Close actions; 'New requisition' form
+PASS  [1440] HRM002 Close posts /hr2/requisitions/status {code,status:closed} → 'Closed.'
+PASS  [1440] HRM005 Applicant tracking: Kiran (CN1) at Screening with Reject action; 'Add a candidate' form
+PASS  [1440] HRM006 Interviews: IV1 scheduled with Cancel; schedule and record-result forms
+PASS  [1440] HRM007 Offers: Kiran · Cashier draft with Send/Withdraw; no-pay shield
+PASS  [1440] HRM008 Onboarding: 'Collect ID card' for @kiran open with 'Mark done'
+PASS  [1440] HRM010 Shift roster: @ravi 2026-11-10 09:00–17:00 with Cancel; 'Add a shift' and 'Assign a task' forms
+PASS  [1440] HRM010 has no horizontal page scroll
+PASS  [1440] HRM013 Performance review: @ravi · Q3 2026 draft with Submit; 'Nobody can review themselves' shield
+PASS  [1440] HRM014 Exit requests: @ravi last day 2026-12-31 requested, Approve/Cancel; 'Final settlement, pay and dues are not available'
+PASS  [1440] HRM014 Approve posts /hr2/exits/approve {code} → 'Approved.' (record only; nothing is settled)
+PASS  [1440] no page errors
+PASS  [1440] HRM002 hr.view only: requisition list reads (hr.recruit OR hr.view)
+PASS  [1440] HRM002 hr.view only pressing Close: 403 NOT_ALLOWED in words (status change needs hr.recruit)
+PASS  [1440] HRM005 hr.view only: candidates read is refused → 'Your role here doesn't include candidates' (hr.recruit only)
+PASS  [1440] EMP006 hr.view only (no self.work): 'Your role here doesn't include your shifts'
+PASS  [1440] HRM014 hr.view only: exits read refused (hr.review OR self.work) → 'doesn't include exit requests'
+PASS  [1440] no page errors
+PASS  [1440] HRM010 self.work only: roster read refused (hr.roster OR hr.view) → 'doesn't include the roster'
+PASS  [1440] HRM013 self.work: reviews read allowed (hr.review OR self.work); Submit refused when pressed
+PASS  [1440] HRM013 self.work pressing Submit: 403 in words (submit needs hr.review)
+PASS  [1440] no page errors
+PASS  [1440] EMP007 not a member (403 NOT_A_MEMBER): shown as a role refusal, no retry loop
+PASS  [1440] no page errors
+PASS  [1440] account switch A→B: A's task (Count the tea shelf) is gone; B's task (Prepare room 204) is shown
+PASS  [1440] after the switch every Space-scoped call carries B's code
+PASS  [1440] no page errors
+
+37/37 passed

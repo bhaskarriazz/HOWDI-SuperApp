@@ -1,0 +1,32 @@
+PASS  [1280] MED002 pharm.view: Paracetamol (PARA-500) 120 in stock and Amoxicillin marked prescription-only listed; branch 'Pharmacy stock view is on'
+PASS  [1280] MED002 honesty: shield 'stock and catalogue view only … dispensing, sales and payments are not available'; no sell/dispense/pay control among the buttons
+PASS  [1280] MED002 pharm.view pressing 'Turn off': 403 NOT_ALLOWED in words (settings change needs pharm.manage), one refused write
+PASS  [1280] MED002 has no horizontal page scroll
+PASS  [1280] MED003 detail for PARA-500: 500 mg · Sample Pharma · Room temperature, stock MAIN 120, batch B1 expires 2027-03-01, 'Selling this medicine is not available.'
+PASS  [1280] MED011 expiry within 90 days: Amoxicillin · B7 · 30 left · expires 2026-12-15; 'Stock comes from Store Operations'
+PASS  [1280] MED011 read asked /pharmacy/expiry with within_days=90
+PASS  [1280] every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [1280] no page errors
+PASS  [1280] MED002 pharm.manage 'Turn off': POST /pharmacy/settings {branch, enabled:false} → 'Saved.'; 'Add or update a medicine' form present
+PASS  [1280] no page errors
+PASS  [1280] MED002 without pharm.view: 403 → 'Your role here doesn't include medicines'
+PASS  [1280] no page errors
+PASS  [1280] WEB002 web.view: 'Sample Stores site (S1)' shop · shop-front · light · 2 pages · 1 versions · draft; NoPublish shield
+PASS  [1280] WEB002 honesty: no publish/go-live/domain/premium control among the buttons
+PASS  [1280] WEB002 has no horizontal page scroll
+PASS  [1280] WEB016 preview of S1 (code upper-cased): Home · Welcome · 'Family-run since 1998.'; 'Internal preview of a draft (shop-front, light). Not published.'
+PASS  [1280] WEB010 pages of S1: Home (/home) In menu · 1 sections; About (/about) Not in menu with Remove; 'Add a page' form
+PASS  [1280] WEB010 web.view pressing 'Hide from menu': 403 NOT_ALLOWED in words (web.edit needed), one refused write
+PASS  [1280] WEB017 versions of S1: 'Version 1 · First draft' with Restore; 'Save a version' form; publishing-off shield; no publish control
+PASS  [1280] every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [1280] no page errors
+PASS  [1280] WEB010 web.edit 'Hide from menu': POST /web/pages/update {code:S1, slug:home, in_menu:false} → 'Saved.'
+PASS  [1280] WEB004 template and theme form (free ones only) with NoPublish shield; Save disabled until the site code is typed
+PASS  [1280] WEB009 'Add a section to a page' form (plain text only) with NoPublish shield
+PASS  [1280] WEB015 'Search and sharing text' form; Save disabled until the site code is typed
+PASS  [1280] WEB015 has no horizontal page scroll
+PASS  [1280] no page errors
+PASS  [1280] WEB002 without web.view: 403 → 'Your role here doesn't include sites'
+PASS  [1280] no page errors
+
+30/30 passed

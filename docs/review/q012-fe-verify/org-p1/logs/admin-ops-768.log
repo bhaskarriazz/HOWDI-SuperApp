@@ -1,0 +1,59 @@
+PASS  [768] OAD008 signed out: 'Sign in to see your organisation', and no org request is made
+PASS  [768] no page errors
+PASS  [768] OAD008 with 503 ORG_NOT_READY on /spaces: the UI shows the no-organisation copy (recorded as the base behaviour, not an acceptance of it)
+PASS  [768] no page errors
+PASS  [768] OAD008 with no Spaces: 'You don't belong to an organisation yet'
+PASS  [768] no page errors
+PASS  [768] OAD008 not a member (403 NOT_A_MEMBER on the read): shown as 'Your role here doesn't include organisation settings', no retry loop
+PASS  [768] not-a-member read sends no write
+PASS  [768] no page errors
+PASS  [768] OAD008 viewer (structure.view only): settings rows render (city Warangal) with 'Only roles that manage the organisation structure can edit' and no Edit form
+PASS  [768] OAD008 shows the Proposal pill and footer (pending visual acceptance, not approved)
+PASS  [768] OAD008 has no horizontal page scroll
+PASS  [768] ORG014 viewer: catalogue lists Haircut (SV1) active and 'Old service' archived, list-price honesty note present
+PASS  [768] ORG014 viewer pressing Archive: server 403 NOT_ALLOWED shown in words ('Your role cannot do this.'), one refused write, nothing marked done
+PASS  [768] every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [768] no page errors
+PASS  [768] OAD008 manager (structure.manage): 'Edit details' form present; name/type change note; reading sends no write
+PASS  [768] ORG014 manager: 'Add a service' form present; reading sends no write
+PASS  [768] no page errors
+PASS  [768] OAD008 neither capability: 403 → 'Your role here doesn't include organisation settings'
+PASS  [768] ORG014 neither capability: 403 → 'Your role here doesn't include the service catalogue'
+PASS  [768] no page errors
+PASS  [768] EMP008 self.work: shield 'A claim is a record only' (no reimbursement), 'My claims' lists EX1 ₹450 travel, claim form present
+PASS  [768] EMP008 self.work: 'Claims waiting for review' is hidden when /ops/expenses is refused (403) and nothing is written
+PASS  [768] EMP008 has no horizontal page scroll
+PASS  [768] no page errors
+PASS  [768] EMP008 hr.manage: 'Claims waiting for review' shows @ravi ₹1,200 supplies
+PASS  [768] EMP008 Approve posts /ops/expenses/decide {code, decision:approve} and renders 'Approved (record only).'
+PASS  [768] no page errors
+PASS  [768] STR009 viewer: two labels render from the server (Tea 250 g, Rice 5 kg) with a barcode image each; 'Nothing is changed on the item'
+PASS  [768] STRPO1 viewer: PO1 Draft and PO2 Ordered listed with received/ordered counts; no-payment shield note
+PASS  [768] STRPO1 viewer pressing 'Mark as ordered': refused 403 in words, one refused write
+PASS  [768] STRPO1 has no horizontal page scroll
+PASS  [768] no page errors
+PASS  [768] GRORET1 viewer: Waiting/Approved/Received/Rejected chips, RT1 for order GO-55 (damaged, 2 units), 'No refund is ever issued here'
+PASS  [768] GRORET1 detail opens: RT1 · Requested, Rice 5 kg asked 2, Approve/Reject links (exact 'Approve', not the 'Approved' chip)
+PASS  [768] GRORET1 viewer pressing Approve: 403 shown in words; reading sent no write before that
+PASS  [768] HOTHK1 viewer (hot.view): Room 204 urgent clean and Room 301 inspect listed; 'Tasks never change a room's reservation status'
+PASS  [768] HOTHK1 viewer pressing Cancel: 403 NOT_ALLOWED shown
+PASS  [768] no page errors
+PASS  [768] HOTHK1 front-only (hot.front): Start succeeds ('Started.')
+PASS  [768] HOTHK1 front-only pressing Cancel: refused 403 (cancel needs hot.manage, COR-2), shown in words
+PASS  [768] no page errors
+PASS  [768] HOTHK1 housekeep-only (hot.housekeep): Done succeeds
+PASS  [768] HOTHK1 housekeep-only pressing Cancel: refused 403 (COR-2)
+PASS  [768] no page errors
+PASS  [768] HOTHK1 manager (hot.manage): Cancel succeeds ('Cancelled.') with POST /hospitality/housekeeping/cancel {code}
+PASS  [768] HOTHK1 manager: 'Add a task' and 'Assign a task to a staff member' forms present
+PASS  [768] HOTRS1: only room-service orders in flight are listed (RS1 Ready; dine-in RS2 hidden), 'Send to kitchen' disabled until filled, 'No payment is taken'
+PASS  [768] HOTRS1 has no horizontal page scroll
+PASS  [768] no page errors
+PASS  [768] account switch A→B in one context: A saw Sample Stores/Warangal; B sees Sample Residency/Khammam and nothing of A
+PASS  [768] after the switch every Space-scoped call carries B's code and /spaces was re-fetched
+PASS  [768] no page errors
+PASS  [768] two Spaces: picker chips for both and 'Choose an organisation above.' until one is chosen
+PASS  [768] stale response discarded: after switching to Sample Residency the late Sample Stores answer (Warangal) is not rendered; Khammam is
+PASS  [768] no page errors
+
+57/57 passed

@@ -1,0 +1,13 @@
+admin-ops 390 exit=0 57/57 passed; FAIL=0
+admin-ops 768 exit=0 57/57 passed; FAIL=0
+admin-ops 1280 exit=0 57/57 passed; FAIL=0
+admin-ops 1440 exit=0 57/57 passed; FAIL=0
+employee-hr 390 exit=0 37/37 passed; FAIL=0
+employee-hr 768 exit=0 37/37 passed; FAIL=0
+employee-hr 1280 exit=0 37/37 passed; FAIL=0
+employee-hr 1440 exit=0 37/37 passed; FAIL=0
+pharmacy-web 390 exit=0 30/30 passed; FAIL=0
+pharmacy-web 768 exit=0 30/30 passed; FAIL=0
+pharmacy-web 1280 exit=0 30/30 passed; FAIL=0
+pharmacy-web 1440 exit=0 30/30 passed; FAIL=0
+DONE

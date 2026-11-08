@@ -22,10 +22,13 @@ The route-specific limit is 256 KiB for:
 - `/api/payments/adapter/events`
 - `/api/orders/payment-provider-event`
 
-The existing parser destroys the request when the limit is exceeded. The source
-contains no slow-stream deadline; a client that never emits `end` or `error` can
-remain pending. This is a remaining runtime hardening blocker, not silently
-accepted as fixed by F2.
+The existing parser destroys the request when the limit is exceeded, but it
+appends the incoming chunk before checking its size. A single oversized chunk
+can therefore be buffered in full before rejection; this is bounded by the
+chunk size, not the configured limit. The source also contains no slow-stream
+deadline, so a client that never emits `end` or `error` can remain pending.
+These are remaining runtime hardening blockers, not silently accepted as fixed
+by F2.
 
 ## Inert stream evidence
 

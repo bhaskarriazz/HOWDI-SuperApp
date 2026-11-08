@@ -6,12 +6,12 @@ Status: READY FOR INDEPENDENT RETEST after source-custody and environment checks
 
 - Repository: `bhaskarriazz/HOWDI-SuperApp`
 - Local branch: `codex/q004-f5-backend-runtime-acceptance`
-- Tip: `a2e26f91acaab9e387f27410bce22ed41c908e43`
+- Tip: `66a5640afd87c0051feea360cc59275f95118309`
 - F5 base: `441041f325956f3073808812a3e0268508676b74`
 - Fixture correction: `806ef7a430304717b557114a45395a07fa89a3e7`
 - Complete reachable-history bundle: `HOWDI-Q004-F5-R2-full-history.bundle`
-- Bundle SHA-256: `F17D3AE61D32B691AC777F1890C1786D118157818406E6279220DF6615D186EF`
-- Bundle size: 25,341,600 bytes
+- Bundle SHA-256: `58CBFDF36422CAAE3A9E225E91628082F3F74D9E63525643D1DA70C23024FE0D`
+- Bundle size: 25,344,936 bytes
 - `git bundle verify`: complete history; ref `HEAD` resolves to the tip above.
 
 The bundle is a complete reachable history for this custody branch, not a manually reconstructed source tree. The connected GitHub remote still has no matching F5 branch; independent review must use the bundle or Drive artifact.

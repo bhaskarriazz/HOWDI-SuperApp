@@ -52,10 +52,11 @@ operation was performed.
 ## Cashfree provenance
 
 `backend/hpay-cashfree-v8.cjs` is absent from the F2 tree, all local worktrees,
-local Git objects and the visible remote branch-name inventory. No Cashfree
-specific branch, commit or blob could be identified. The generic adapter must
-not be described as Cashfree-native verification. Provider-native signature,
-timestamp tolerance and replay rules remain NOT VERIFIED.
+local Git objects and the inspected remote branch-name inventory. No Cashfree
+specific branch, commit or blob could be identified without fetching every
+remote branch's tree. The generic adapter must not be described as
+Cashfree-native verification. Provider-native signature, timestamp tolerance
+and replay rules remain NOT VERIFIED.
 
 ## Release disposition
 

@@ -1,6 +1,7 @@
 Base SHA: 441041f325956f3073808812a3e0268508676b74
-HEAD SHA: 5cecc9311d3f522445a457936a7dc04b202ba0b7
+Final branch HEAD SHA: 4c602a733a5ebaf8c63635b353ddb0e5f812aecf
+Bundle-covered evidence HEAD SHA: 5cecc9311d3f522445a457936a7dc04b202ba0b7
 Bundle: Q004-F5-evidence.bundle (12175 bytes) SHA-256 FCF081B11BCD1E44EA59E6410F11063E1481BA20E7B0D36BAA29817179D1FBD2
 Patch: Q004-F5-evidence.patch (36535 bytes) SHA-256 D1ADF3B4F5739F1D2D561EE065F79E57801BF2B5C21E9EE450679E01D2EAE595
 Reconstruction: git fetch Q004-F5-evidence.bundle HEAD; git diff 441041f325956f3073808812a3e0268508676b74..5cecc9311d3f522445a457936a7dc04b202ba0b7
-Scope: evidence report, raw runtime logs, manifests; no backend production source changes.
+Scope: evidence report, raw runtime logs, manifests; no backend production source changes. Packaging commit 4c602a7 adds only this bundle, patch and manifest.

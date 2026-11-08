@@ -1,0 +1,5 @@
+FAIL founder staff invited "{\"status\":\"error\",\"code\":\"SHARED_IDENTITY_NOT_AUTHORISED\",\"message\":\"You do not have permission for this action.\"}"
+EXC TypeError: Cannot read properties of undefined (reading 'id')
+    at C:\Users\Temp\Documents\Codex\q004-f2-hpay-adapter-security\backend\tests\sr01-closeout-pg\run.cjs:49:36
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+sr01-closeout-pg: 1 passed, 2 failed

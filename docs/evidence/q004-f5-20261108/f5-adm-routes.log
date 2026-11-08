@@ -1,0 +1,4 @@
+FAIL unclassified GET refused for shared [403,"SHARED_IDENTITY_NOT_AUTHORISED"]
+FAIL unclassified POST refused for shared [403,"SHARED_IDENTITY_NOT_AUTHORISED"]
+FAIL all 28 money routes (and alternates) blocked for founder and shared sessions [["S","POST","/api/admin/commercial/platform-charges",403,"SHARED_IDENTITY_NOT_AUTHORISED"],["S","POST","/api/admin/hpay/adjustments",403,"SHARED_IDENTITY_NOT_AUTHORISED"],["S","PUT","/api/admin/hpay/settings",403,"SHARED_IDENTITY_NOT_AUTHORISED"],["S","POST","/api/admin/hpay/payout-batches",403,"SH
+adm-routes-pg: 82 passed, 3 failed

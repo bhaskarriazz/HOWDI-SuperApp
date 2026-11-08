@@ -112,7 +112,7 @@ async function api(method, pathname, body, token) {
     await pool.query(`UPDATE public.user_referral_profiles SET pending_referrals='not-a-number'`);
     await pool.query(`ALTER TABLE public.user_referral_profiles ALTER COLUMN pending_referrals DROP NOT NULL`);
     const invalidBoot = await boot();
-    check('invalid legacy referral value blocks startup', invalidBoot === false && /pending_referrals|invalid input|null value/i.test(log), log.slice(-700));
+    check('invalid legacy referral value blocks startup', invalidBoot === false && /REFERRAL_SCHEMA_PENDING_VALUES_INVALID|pending_referrals|invalid input|null value/i.test(log), log.slice(-700));
     await stop();
     await pool.query(`UPDATE public.user_referral_profiles SET pending_referrals='0'`);
   } finally {

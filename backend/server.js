@@ -735,6 +735,7 @@
     // failures distinguishable from legacy best-effort initialization so an
     // incompatible referral schema cannot leave the HTTP listener serving.
     let howdiReferralSchemaError = false;
+    let howdiReferralBootstrapReady = false;
 
     async function initializeDatabase() {
       // =====================================================
@@ -3770,38 +3771,100 @@
         // compatibility fields. Make the additive shape explicit before opening HTTP.
         // Invalid existing values fail startup rather than being silently rewritten.
         howdiReferralSchemaError = true;
-        const referralProfileColumns = await pool.query(`
-          SELECT column_name,data_type,is_nullable,column_default
-          FROM information_schema.columns
-          WHERE table_schema='public' AND table_name='user_referral_profiles'
-        `);
-        const profileColumns = new Map(referralProfileColumns.rows.map((r) => [r.column_name, r]));
-        if (!profileColumns.has('pending_referrals')) {
-          await pool.query(`ALTER TABLE public.user_referral_profiles ADD COLUMN pending_referrals INTEGER NOT NULL DEFAULT 0`);
-        } else if (profileColumns.get('pending_referrals').data_type !== 'integer') {
-          await pool.query(`
-            ALTER TABLE public.user_referral_profiles
-            ALTER COLUMN pending_referrals DROP DEFAULT,
-            ALTER COLUMN pending_referrals TYPE INTEGER
-            USING CASE
-              WHEN NULLIF(BTRIM(pending_referrals::text),'') IS NULL THEN 0
-              WHEN pending_referrals::text ~ '^[0-9]+$' THEN pending_referrals::integer
-              ELSE NULL
-            END
+        let referralClient = null;
+        try {
+          referralClient = await pool.connect();
+          await referralClient.query('BEGIN');
+          const referralProfileColumns = await referralClient.query(`
+            SELECT column_name,data_type,is_nullable,column_default,numeric_precision,numeric_scale,character_maximum_length
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='user_referral_profiles'
           `);
-          await pool.query(`ALTER TABLE public.user_referral_profiles ALTER COLUMN pending_referrals SET DEFAULT 0, ALTER COLUMN pending_referrals SET NOT NULL`);
+          const profileColumns = new Map(referralProfileColumns.rows.map((r) => [r.column_name, r]));
+          if (!profileColumns.has('pending_referrals')) {
+            await referralClient.query(`ALTER TABLE public.user_referral_profiles ADD COLUMN pending_referrals INTEGER NOT NULL DEFAULT 0`);
+          } else if (profileColumns.get('pending_referrals').data_type !== 'integer') {
+            const invalid = await referralClient.query(`
+              SELECT COUNT(*)::int AS n FROM public.user_referral_profiles
+              WHERE pending_referrals IS NOT NULL AND BTRIM(pending_referrals::text) !~ '^[0-9]+$'
+            `);
+            if (Number(invalid.rows[0]?.n || 0) > 0) throw Object.assign(new Error('REFERRAL_SCHEMA_PENDING_VALUES_INVALID'), { code: 'REFERRAL_SCHEMA_PENDING_VALUES_INVALID' });
+            await referralClient.query(`
+              ALTER TABLE public.user_referral_profiles
+              ALTER COLUMN pending_referrals DROP DEFAULT,
+              ALTER COLUMN pending_referrals TYPE INTEGER USING COALESCE(NULLIF(BTRIM(pending_referrals::text),'')::integer,0),
+              ALTER COLUMN pending_referrals SET DEFAULT 0,
+              ALTER COLUMN pending_referrals SET NOT NULL
+            `);
+          }
+          if (!profileColumns.has('total_rewards')) {
+            await referralClient.query(`ALTER TABLE public.user_referral_profiles ADD COLUMN total_rewards NUMERIC(12,2) NOT NULL DEFAULT 0`);
+          }
+
+          const profileContract = await referralClient.query(`
+            SELECT column_name,data_type,is_nullable,column_default,numeric_precision,numeric_scale
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='user_referral_profiles'
+              AND column_name IN ('total_invites','successful_referrals','pending_referrals','total_rewards','earned_rewards')
+          `);
+          const profileContractMap = new Map(profileContract.rows.map((r) => [r.column_name, r]));
+          const integerCounters = ['total_invites', 'successful_referrals', 'pending_referrals'];
+          for (const name of integerCounters) {
+            const col = profileContractMap.get(name);
+            if (!col || col.data_type !== 'integer' || col.is_nullable !== 'NO' || !/0/.test(String(col.column_default || ''))) {
+              throw Object.assign(new Error(`REFERRAL_SCHEMA_PROFILE_CONTRACT_${name}`), { code: 'REFERRAL_SCHEMA_PROFILE_CONTRACT' });
+            }
+          }
+          for (const name of ['total_rewards', 'earned_rewards']) {
+            const col = profileContractMap.get(name);
+            if (!col || col.data_type !== 'numeric' || col.is_nullable !== 'NO' || !/0/.test(String(col.column_default || ''))) {
+              throw Object.assign(new Error(`REFERRAL_SCHEMA_REWARD_CONTRACT_${name}`), { code: 'REFERRAL_SCHEMA_REWARD_CONTRACT' });
+            }
+          }
+
+          const referralColumns = await referralClient.query(`
+            SELECT column_name,data_type,is_nullable,column_default,numeric_precision,numeric_scale,character_maximum_length
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='user_referrals'
+          `);
+          const referralColumnMap = new Map(referralColumns.rows.map((r) => [r.column_name, r]));
+          if (!referralColumnMap.has('status')) {
+            await referralClient.query(`ALTER TABLE public.user_referrals ADD COLUMN status VARCHAR(30) NOT NULL DEFAULT 'INVITED'`);
+          }
+          const status = (await referralClient.query(`
+            SELECT column_name,data_type,is_nullable,column_default,character_maximum_length
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='user_referrals' AND column_name='status'
+          `)).rows[0];
+          if (!status || status.data_type !== 'character varying' || Number(status.character_maximum_length || 0) < 30 || status.is_nullable !== 'NO' || !/INVITED/i.test(String(status.column_default || ''))) {
+            throw Object.assign(new Error('REFERRAL_SCHEMA_STATUS_CONTRACT'), { code: 'REFERRAL_SCHEMA_STATUS_CONTRACT' });
+          }
+          const reward = (await referralClient.query(`
+            SELECT column_name,data_type,is_nullable,column_default,numeric_precision,numeric_scale
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='user_referrals' AND column_name='reward_amount'
+          `)).rows[0];
+          if (!reward || reward.data_type !== 'numeric' || reward.is_nullable !== 'NO' || !/0/.test(String(reward.column_default || ''))) {
+            throw Object.assign(new Error('REFERRAL_SCHEMA_REWARD_AMOUNT_CONTRACT'), { code: 'REFERRAL_SCHEMA_REWARD_AMOUNT_CONTRACT' });
+          }
+          const statusChecks = await referralClient.query(`
+            SELECT pg_get_constraintdef(oid) AS definition
+            FROM pg_constraint
+            WHERE conrelid='public.user_referrals'::regclass AND contype='c'
+          `);
+          const hasStatusDomain = statusChecks.rows.some((r) => /status/i.test(r.definition) && /INVITED/i.test(r.definition) && /EXPIRED/i.test(r.definition));
+          if (!hasStatusDomain) {
+            await referralClient.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK (status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED'))`);
+          }
+          await referralClient.query('COMMIT');
+          howdiReferralSchemaError = false;
+          howdiReferralBootstrapReady = true;
+        } catch (error) {
+          try { if (referralClient) await referralClient.query('ROLLBACK'); } catch {}
+          throw error;
+        } finally {
+          if (referralClient) referralClient.release();
         }
-        if (!profileColumns.has('total_rewards')) {
-          await pool.query(`ALTER TABLE public.user_referral_profiles ADD COLUMN total_rewards NUMERIC(12,2) NOT NULL DEFAULT 0`);
-        }
-        const referralColumns = await pool.query(`
-          SELECT column_name FROM information_schema.columns
-          WHERE table_schema='public' AND table_name='user_referrals'
-        `);
-        if (!referralColumns.rows.some((r) => r.column_name === 'status')) {
-          await pool.query(`ALTER TABLE public.user_referrals ADD COLUMN status VARCHAR(30) NOT NULL DEFAULT 'INVITED'`);
-        }
-        howdiReferralSchemaError = false;
 
         console.log("✅ HOWDI Referral & Invite Friends PostgreSQL Foundation ready");
 
@@ -52644,8 +52707,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 return sendJSON(res,400,{status:"error",message:"Valid friend name and email are required"});
               }
 
-              const client=await pool.connect();
+              let client=null;
               try{
+                client=await pool.connect();
                 await client.query('BEGIN');
                 let profile=await client.query(`SELECT * FROM user_referral_profiles WHERE user_id=$1 FOR UPDATE`,[userId]);
                 if(!profile.rows[0]){
@@ -52678,7 +52742,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 try{await client.query('ROLLBACK');}catch{}
                 console.error('[REFERRAL_INVITE_FAILED]', { stage:'invite_transaction', code:String(error?.code||'UNKNOWN').slice(0,32) });
                 return sendJSON(res,503,{status:"error",message:"Referral invite is temporarily unavailable"});
-              }finally{client.release();}
+              }finally{if(client) client.release();}
             }
 
             if(req.method==="POST" && /^\/api\/referrals\/\d+\/complete\/?$/.test(pathname)){
@@ -54197,12 +54261,18 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const referredName=clean(body.referred_name ?? body.referredName ?? "").trim().slice(0,180);
               const referredEmail=clean(body.referred_email ?? body.referredEmail ?? "").trim().toLowerCase().slice(0,255);
               if(!referredName&&!referredEmail) return sendJSON(res,400,{status:"error",message:"Enter at least a name or email for the invite"});
-              const client=await pool.connect();
+              let client=null;
               try{
+                client=await pool.connect();
                 await client.query('BEGIN');
                 let profile=await client.query(`SELECT referral_code FROM user_referral_profiles WHERE user_id=$1 FOR UPDATE`,[userId]);
                 if(!profile.rows.length){
-                  const created=await client.query(`INSERT INTO user_referral_profiles(user_id,referral_code) VALUES($1,$2) RETURNING referral_code`,[userId,createHowdiReferralCode(userId)]);
+                  const created=await client.query(`
+                    INSERT INTO user_referral_profiles(user_id,referral_code)
+                    VALUES($1,$2)
+                    ON CONFLICT (user_id) DO UPDATE SET user_id=EXCLUDED.user_id
+                    RETURNING referral_code
+                  `,[userId,createHowdiReferralCode(userId)]);
                   profile=created;
                 }
                 if(referredEmail){
@@ -54221,7 +54291,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 try{await client.query('ROLLBACK');}catch{}
                 console.error('[REFERRAL_INVITES_FAILED]', { stage:'invites_transaction', code:String(error?.code||'UNKNOWN').slice(0,32) });
                 return sendJSON(res,503,{status:"error",message:"Referral invitation is temporarily unavailable"});
-              }finally{client.release();}
+              }finally{if(client) client.release();}
             }
 
             // =====================================================
@@ -58769,6 +58839,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       console.log(`✅ SR-02 audit token redaction on ${a.tables.length} audit table(s)` + (a.redacted.length ? `; redacted rows: ${a.redacted.join(", ")}` : "") + (a.failed.length ? `; NOT rewritten (review): ${a.failed.join(" | ")}` : ""));
       // Audit tables created lazily after start-up are covered by a second pass.
       setTimeout(() => { sr02.installAuditTokenRedaction(pool).catch((e) => console.error("SR-02 audit redaction re-pass failed:", e.message)); }, 5 * 60 * 1000).unref();
+    }
+    if (!howdiReferralBootstrapReady) {
+      console.error('❌ Referral schema readiness unavailable; HTTP listener remains closed');
+      process.exitCode = 1;
+      return;
     }
     server.listen(
         PORT,

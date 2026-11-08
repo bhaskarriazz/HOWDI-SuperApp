@@ -2,7 +2,7 @@
 // Real: first name (ctx.user), product lookups in Ask (GET /api/search, same endpoint as Ask HOWDI/global search), "Download my data" (GET /api/v8/me/export).
 // Preview only (no Spark assistant / voice / vision / life-moments / privacy-preference APIs exist): sample plan, voice, snap, review, toggles.
 import { useEffect, useRef, useState } from "react";
-import { streamMessage, errorText, BASE as SPARK } from "./sparkChat.mjs";
+import { streamMessage, errorText, cancelStream, parseStructuredActions, BASE as SPARK } from "./sparkChat.mjs";
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
@@ -23,7 +23,7 @@ export function SP01({ go, ctx, say, back, depth }) {
         <button type="button" className="zsp-sq" aria-label="Voice" onClick={() => go("SP03")}>{ZI.mic}</button>
         <button type="button" className="zsp-sq" aria-label="Snap a photo" onClick={() => go("SP04")}>{ZI.camera}</button>
       </form>
-      <ZChips items={["Plan a birthday", "Explain this bill", "Find a plumber", "Learn a stitch"]} onChange={ask} />
+      <ZChips items={["Book an auto", "Find an electrician", "Buy organic vegetables", "Learn a stitch", "Share a vibe"]} onChange={ask} />
       <section className="zk-sec">
         <div className="zk-sec-h"><h2>Coming up</h2><span className="rowf"><ZPreview /><button className="zk-link" onClick={() => go("SP05")}>Life moments</button></span></div>
         <ZList>
@@ -105,7 +105,7 @@ export function SP02({ back, go, params, ctx }) {
       <form className="zsp-follow" onSubmit={send}>
         <button type="button" aria-label="Voice (not available yet)" onClick={() => go("SP03")}>{ZI.mic}</button>
         <input value={t} maxLength={2000} disabled={Boolean(off || out) || !ctx.user} onChange={(e) => setT(e.target.value)} placeholder={ctx.user ? "Ask a follow-up…" : "Sign in to ask"} aria-label="Ask a follow-up" />
-        {busy ? <button className="go" type="button" aria-label="Stop" onClick={() => ctl.current?.abort()}>{ZI.close || "■"}</button>
+        {busy ? <button className="go" type="button" aria-label="Stop" onClick={() => { ctl.current?.abort(); if (code.current) cancelStream({ apiBase: ctx.apiBase, headers: ctx.headers?.(), code: code.current }); }}>{ZI.close || "■"}</button>
           : <button className="go" type="submit" aria-label="Send" disabled={!t.trim() || Boolean(off || out)}>{ZI.send}</button>}
       </form>
     </Scr>

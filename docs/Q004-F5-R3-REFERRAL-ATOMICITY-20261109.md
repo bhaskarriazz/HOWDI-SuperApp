@@ -5,7 +5,8 @@ Status: isolated implementation complete; independent review pending. Q-004 rema
 ## Source
 
 - Branch: `codex/q004-f5-r3-referral-atomicity`
-- Base: `4079595b3a3be2abbfa211414aef11bae9db8628`
+- Ancestry base: `4079595b3a3be2abbfa211414aef11bae9db8628`
+- Immediate parent: `bcd443924ade7ea3c862bb2e095bc458ea5200f1`
 - New commit: recorded in the final handoff receipt
 - Changed source/test files:
   - `backend/server.js`

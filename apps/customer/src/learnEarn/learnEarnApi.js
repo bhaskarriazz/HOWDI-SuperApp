@@ -1,7 +1,15 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000").replace(/\/+$/, "");
+﻿const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000").replace(/\/+$/, "");
 
-function sessionHeaders(extra = {}) {
-  const token = localStorage.getItem("howdiSessionToken") || "";
+function readStorageValue(key) {
+  try {
+    return window?.localStorage?.getItem?.(key) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function sessionHeaders(extra = {}) {
+  const token = readStorageValue("howdiSessionToken");
   return {
     ...extra,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -71,8 +79,8 @@ export function normalizeCourse(course) {
   const price = Number(course?.sale_price ?? course?.price ?? 0);
   const durationMinutes = Number(course?.duration_minutes || 0);
   return {
-    id: course?.id,
-    slug: course?.id,
+    id: course?.id || course?.course_id || "",
+    slug: course?.id || course?.course_id || "",
     title: course?.title || "HOWDI course",
     description: course?.description || course?.tagline || "",
     teacher: course?.teacher_name || "HOWDI Learning",

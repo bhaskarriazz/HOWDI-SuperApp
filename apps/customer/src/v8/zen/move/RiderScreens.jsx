@@ -1,9 +1,9 @@
 // MOVE rider screens: M01 Home · M02 Choose · M07 Send items · M08 Unavailable
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRadio, ZInput, ZField, ZChips, ZPreviewBanner, ZMap, ZPill, useZen } from "../ZenKit.jsx";
+import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRadio, ZInput, ZField, ZChips, ZPreviewBanner, ZPill, useZen } from "../ZenKit.jsx";
 import { groupCustomerRides, recentDestinations, savedAddressText } from "../../move/rideHome.mjs";
 import { mapAddressesToPlaces } from "../../move/movePlaces.mjs";
-import { Screen, RouteMap, useMove, BASE, rup, shortPlace, PREVIEW_MSG, VEH_ICON, VEH_SUB, payLabel } from "./moveCore.jsx";
+import { Screen, RouteMap, MoveMap, useMove, BASE, rup, shortPlace, PREVIEW_MSG, VEH_ICON, VEH_SUB, payLabel } from "./moveCore.jsx";
 
 const approvedApp = (data) => (data?.applications || []).find((a) => a.state === "approved");
 
@@ -11,9 +11,21 @@ export function M01({ go, say, ctx }) {
   const { config, data, draft, setDraft } = useMove();
   const [dest, setDest] = useState(""); const [sheet, setSheet] = useState(false); const [pk, setPk] = useState(draft.pickup);
   const [places, setPlaces] = useState({ items: [], loading: true, error: "" });
-  useEffect(() => { let off = false; if (!ctx.user) return undefined;
-    ctx.api("/api/addresses/me").then((j) => !off && setPlaces({ items: mapAddressesToPlaces(j), loading: false, error: "" })).catch((e) => !off && setPlaces({ items: [], loading: false, error: e?.message || "Saved addresses could not be loaded." }));
-    return () => { off = true; }; }, [ctx.user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const userId = ctx.user ? (ctx.user.public_username || ctx.user.id || "") : "";
+  useEffect(() => {
+    let off = false;
+    if (!userId) {
+      setPlaces({ items: [], loading: false, error: "" });
+      return undefined;
+    }
+    setPlaces({ items: [], loading: true, error: "" });
+    ctx.api("/api/addresses/me")
+      .then((j) => !off && setPlaces({ items: mapAddressesToPlaces(j), loading: false, error: "" }))
+      .catch((e) => !off && setPlaces({ items: [], loading: false, error: e?.message || "Saved addresses could not be loaded." }));
+    return () => { off = true; };
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const zone = config?.zone || "your area";
   const pickup = draft.pickup || `Current location · ${zone}`;
   const first = String(ctx.user?.name || ctx.user?.username || "").trim().split(/\s+/)[0];
@@ -30,7 +42,7 @@ export function M01({ go, say, ctx }) {
   return <Screen id="M01" kicker={`MOVE · ${zone.toUpperCase()}`} title={first ? `Hi ${first}` : "Hi there"} right={<ZSeg className="zmv-seg" value="ride" items={[["ride", "Ride"], ["send", "Send items"]]} onChange={(k) => k === "send" && go("M07")} />}>{() => <>
     {noService && <ZCard className="zmv-empty"><h2>Rides aren’t open for booking right now</h2><p>No vehicle class is enabled in {zone} at the moment.</p><ZBtn kind="sec" full={false} onClick={() => go("M08")}>See availability</ZBtn></ZCard>}
     {cur && <ZCard onClick={() => go(cur.state === "in_trip" ? "M04" : "M03", { code: cur.code })}><div className="zmv-ttl"><span className="zk-ric tile">{ZI.car}</span><span className="zk-rt"><b>{groups.current.length > 1 ? `${groups.current.length} current rides` : "Current ride"}</b><small>{cur.quote?.vehicle_class} · {String(cur.state).replace("_", " ")} · View</small></span><span className="zk-rch">{ZI.chev}</span></div></ZCard>}
-    <ZMap label="Map preview"><i className="zmv-dot" style={{ left: "50%", top: "50%" }} /><button type="button" className="zmv-mappill" style={{ left: 12, bottom: 12 }} onClick={() => { setPk(draft.pickup); setSheet(true); }} aria-label="Change pickup"><i />{pickup}</button></ZMap>
+    <MoveMap label="Map preview"><i className="zmv-dot" style={{ left: "50%", top: "50%" }} /><button type="button" className="zmv-mappill" style={{ left: 12, bottom: 12 }} onClick={() => { setPk(draft.pickup); setSheet(true); }} aria-label="Change pickup"><i />{pickup}</button></MoveMap>
     <ZSearch value={dest} onChange={setDest} onSubmit={choose} placeholder="Where to?" />
     <div className="zmv-quick">{quick.map(([label, ic, p]) => <button key={label} type="button" onClick={() => (p ? choose(savedAddressText(p)) : ctx.openAccount?.("addresses"))}>{ic}{label}</button>)}</div>
     {places.error && <ZNote kind="err">{places.error}</ZNote>}
@@ -48,35 +60,46 @@ export function M02({ go, replace, back, ctx }) {
   const { config, draft, setDraft, act, refresh } = useMove();
   const [quotes, setQuotes] = useState({}); const [loading, setLoading] = useState(true); const [payOpen, setPayOpen] = useState(false);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [nonce, setNonce] = useState(0);
-  const key = useRef(crypto.randomUUID());
-  const zone = config?.zone || ""; const pickup = draft.pickup || `Current location · ${zone}`;
-  const modes = config?.modes || [];
+  const pickup = draft.pickup || `Current location · ${config?.zone || "your area"}`;
+  const dest = draft.destination;
+  const modes = (config?.modes || []).filter((m) => m.enabled);
+
   useEffect(() => {
-    if (!config || !draft.destination) return undefined; let off = false; setLoading(true); setErr(""); key.current = crypto.randomUUID();
-    Promise.all(modes.filter((m) => m.enabled).map(async (m) => {
-      const r = await act("/quote", { mode: "instant", zone: config.zone, pickup, destination: draft.destination, vehicle_class: m.name, accessibility: "none", payment: draft.payment });
-      return [m.name, r.ok ? { q: r.json } : { error: r.error }];
-    })).then((rows) => { if (off) return; const o = Object.fromEntries(rows); setQuotes(o);
-      const okNames = Object.keys(o).filter((k) => o[k].q); if (okNames.length && !okNames.includes(draft.vehicle)) setDraft({ vehicle: okNames[0] }); setLoading(false); });
+    if (!dest) { replace("M01"); return undefined; }
+    let off = false; setLoading(true); setErr("");
+    Promise.all(modes.map(async (m) => {
+      const q = await act("/quote", { mode: "instant", zone: config.zone, pickup, destination: dest, vehicle_class: m.name, accessibility: "none", payment: draft.payment || "hpay_test" });
+      return [m.name, q.ok ? { quote: q.json } : { error: q.error }];
+    })).then((rows) => {
+      if (off) return;
+      setQuotes(Object.fromEntries(rows)); setLoading(false);
+    });
     return () => { off = true; };
-  }, [config, draft.destination, draft.payment, pickup, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sel = quotes[draft.vehicle]; const q = sel?.q;
+  }, [dest, pickup, config?.zone, draft.payment, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sel = quotes[draft.vehicle] || {};
+  const q = sel.quote;
   const book = async () => {
-    if (!q || busy) return; setErr("");
-    if (Date.parse(q.expires_at) <= Date.now()) { setNonce((n) => n + 1); setErr("That fare expired — fares refreshed. Review and book again."); return; }
-    setBusy(true); const r = await act("/bookings", { quote_code: q.code, request_key: key.current }); setBusy(false);
-    if (!r.ok) { setErr(r.error); return; }
-    await refresh(true); replace("M03", { code: r.json?.ride?.code });
+    if (!q?.code) return;
+    setBusy(true); setErr("");
+    const b = await act("/bookings", { quote_code: q.code, request_key: crypto.randomUUID() });
+    setBusy(false);
+    if (!b.ok) { setErr(b.error); setNonce((n) => n + 1); return; }
+    await refresh(true);
+    replace("M03", { code: b.json?.ride?.code });
   };
-  if (!draft.destination) return <Screen id="M02" title="Choose a ride" onBack={back} needsData={false}>{() => <ZCard className="zmv-empty"><h2>Where to?</h2><p>Pick a destination first.</p><ZBtn full={false} onClick={back}>Back to Move</ZBtn></ZCard>}</Screen>;
-  return <Screen id="M02" title={`To ${shortPlace(draft.destination, 28)}`} onBack={back}>{() => <>
-    <RouteMap from={pickup} to={draft.destination} />
-    <ZCard pad={false} className="zmv-vl" aria-busy={loading}>{modes.map((m) => { const s = quotes[m.name]; const on = draft.vehicle === m.name;
-      return <button key={m.name} type="button" disabled={!m.enabled || !s?.q} aria-pressed={on} className={`zmv-vo${on ? " on" : ""}`} onClick={() => setDraft({ vehicle: m.name })}>
-        <span className="ic">{VEH_ICON[m.name] || ZI.car}</span><span className="tx"><b>{m.name}</b><small>{m.enabled ? (s?.error ? "Fare unavailable" : VEH_SUB[m.name] || "") : "Unavailable in this pilot"}</small></span>
-        <span className="pr">{m.enabled ? (loading ? "…" : s?.q ? rup(s.q.fare?.total) : "—") : "—"}</span></button>; })}
-      {!modes.length && <p className="zmv-fine" style={{ padding: 12 }}>No vehicle classes are configured.</p>}</ZCard>
-    <div className="zmv-fixrow"><span>{ZI.lock}Fare is fixed — no surge surprises</span><button type="button" className="zmv-paychip" onClick={() => setPayOpen(true)}>{ZI.card}{draft.payment === "cash" ? "Cash" : "HPay"}{ZI.down}</button></div>
+
+  return <Screen id="M02" title="Choose a ride" onBack={back}>{() => <>
+    <RouteMap from={pickup} to={dest} dotted pill="Fixed fare · Preview" />
+    <ZCard pad={false}><div className="zmv-vl">{modes.map((m) => {
+      const row = quotes[m.name]; const on = draft.vehicle === m.name;
+      return <button key={m.name} type="button" className={`zmv-vo${on ? " on" : ""}`} disabled={row?.error} onClick={() => setDraft({ vehicle: m.name })}>
+        <span className="ic">{VEH_ICON[m.name] || ZI.car}</span>
+        <span className="tx"><b>{m.name}</b><small>{VEH_SUB[m.name] || m.detail || ""}</small></span>
+        <span className="pr">{row?.quote ? rup(row.quote.fare?.total) : row?.error ? "Unavailable" : "…"}</span></button>;
+    })}</div></ZCard>
+    <div className="zmv-fixrow"><span>{ZI.shield}Fixed fare — no surge or meter</span>
+      <button type="button" className="zmv-paychip" onClick={() => setPayOpen(true)}>{payLabel(draft.payment)} {ZI.chev}</button></div>
     {sel?.error && <ZNote kind="err">{sel.error}</ZNote>}{err && <ZNote kind="err">{err}</ZNote>}
     {q && <p className="zmv-fine">{q.cancellation} Quote expires {new Date(q.expires_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.</p>}
     <ZBtn disabled={!q || busy || loading} onClick={book}>{busy ? "Booking…" : q ? `Book ${draft.vehicle} · ${rup(q.fare?.total)}` : loading ? "Checking fares…" : "No fare available"}</ZBtn>
@@ -108,7 +131,7 @@ export function M08({ back, say, ctx }) {
   const zone = config?.zone || "your area";
   return <Screen id="M08" kicker="MOVE" title="Rides & Send items" needsData={false}>{() => <>
     <ZPill className="zmv-zonepill">{ZI.pin} {zone}</ZPill>
-    <ZCard><ZMap label="Map preview"><span className="zmv-mappill" style={{ left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 64, height: 64, borderRadius: "50%", justifyContent: "center", color: "var(--z-cobalt)" }}>{ZI.clock}</span></ZMap>
+    <ZCard><MoveMap label="Map preview"><span className="zmv-mappill" style={{ left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 64, height: 64, borderRadius: "50%", justifyContent: "center", color: "var(--z-cobalt)" }}>{ZI.clock}</span></MoveMap>
       <div style={{ textAlign: "center", padding: "14px 4px 4px" }}><h2 className="zmv-h3" style={{ fontSize: 21 }}>Move is coming to {zone} soon</h2><p className="zmv-fine" style={{ fontSize: 14, marginTop: 8 }}>Rides and Send items are not open in your area yet. We’ll tell you the day they start.</p></div></ZCard>
     <ZBtn icon={ZI.bell} onClick={() => say(PREVIEW_MSG + " — alerts can’t be saved yet")}>Notify me</ZBtn>
     <ZLink style={{ textAlign: "center" }} onClick={() => ctx.openArea?.("work")}>Use Work for local transport help {ZI.chev}</ZLink>

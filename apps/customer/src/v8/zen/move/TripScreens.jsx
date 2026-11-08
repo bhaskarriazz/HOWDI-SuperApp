@@ -1,7 +1,7 @@
 // MOVE rider trip screens: M03 Assigned · M04 On trip · M05 Pay/rate · M06 Cancel / re-search
 import { useEffect, useState } from "react";
 import { ZI, ZCard, ZBtn, ZLink, ZNote, ZKeyVal, ZChips, ZPill, ZPreview, ZCheck, ZAvatar, ZProgress, ZSheet, ZField, ZArea, useZen } from "../ZenKit.jsx";
-import { Screen, RouteMap, PinBoxes, useMove, useRide, usePoll, useTick, rup, shortPlace, PREVIEW_MSG, SAFETY_MSG, payLabel } from "./moveCore.jsx";
+import { Screen, RouteMap, MoveProgress, PinBoxes, useMove, useRide, usePoll, useTick, rup, shortPlace, PREVIEW_MSG, SAFETY_MSG, payLabel } from "./moveCore.jsx";
 
 const when = (v) => new Date(v).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" });
 const NoRide = ({ id, title, go, back, text }) => <Screen id={id} title={title} onBack={back}>{() => <ZCard className="zmv-empty"><h2>No ride here</h2><p>{text}</p><NoRideBook /></ZCard>}</Screen>;
@@ -91,7 +91,7 @@ export function M06({ go, back, replace, home, say, params }) {
     <div className="zmv-upd"><span className="ic">{live ? ZI.refresh : ZI.check}</span>
       <h2>{live ? (r.state === "requested" ? "Finding a driver" : "Driver assigned") : r.state === "expired" ? "No driver accepted in time" : "This ride was cancelled"}</h2>
       <p>{live ? `Same fare, no charge to you. ${r.quote?.vehicle_class} · ${rup(r.quote?.fare?.total)} to ${shortPlace(r.destination, 30)}.` : `No charge was made. ${r.reason || ""}`}</p>
-      {live && <><ZProgress pct={r.state === "requested" ? 40 : 80} /><small className="zmv-fine">{r.matching === "no_eligible_driver" ? "No eligible driver right now — you can keep waiting." : "Checking for the best driver — status refreshes automatically."}</small></>}</div>
+      {live && <><MoveProgress label="Driver search progress" pct={r.state === "requested" ? 40 : 80} /><small className="zmv-fine">{r.matching === "no_eligible_driver" ? "No eligible driver right now — you can keep waiting." : "Checking for the best driver — status refreshes automatically."}</small></>}</div>
     {err && <ZNote kind="err">{err}</ZNote>}
     {live ? <><ZBtn onClick={() => { refresh(true); back(); }}>Keep searching</ZBtn><ZBtn kind="sec" disabled={busy} onClick={cancel}>{busy ? "Cancelling…" : "Cancel without fee"}</ZBtn></>
       : <><ZBtn onClick={home}>Book another ride</ZBtn><ZBtn kind="sec" onClick={home}>Done</ZBtn></>}

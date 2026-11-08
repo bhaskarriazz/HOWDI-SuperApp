@@ -81,3 +81,10 @@
 .zmv .zmv-wk .tot{background:var(--z-tealsoft);color:var(--z-teal);border-radius:14px;padding:6px 14px;font-weight:800;font-size:22px}
 .zmv .zmv-pad{padding:2px 0}
 .zmv .zmv-ttl{display:flex;align-items:center;gap:8px}
+
+
+.zmv .zmv-mapimg{position:absolute;inset:0}
+
+/* A11Y — FD-MOVE-M10-A11Y-001 (founder-approved Option A): the two small M10 labels were #0E7C86 on #E0F4F5 = 4.34:1 (< 4.5:1).
+   They now use the existing --z-muted token (no new colour). Teal card, number, spacing, type and layout are unchanged. */
+.zmv .zmv-teal small{color:var(--z-muted)}

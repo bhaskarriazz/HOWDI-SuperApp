@@ -1,0 +1,927 @@
+{
+  "candidateBeforeBlob": "b128280c80e7cab2c2e57e9984237fe77fb89e8c",
+  "candidateAfterBlob": "c8ef03e7ed1c6614a4ed97ce5424ea094ca06b9f",
+  "productionAfterBlob": "d4049ff481ad10f22196de0626f325b5b365260d",
+  "componentIdentical": true,
+  "otherExportsUnchanged": true,
+  "totals": [
+    {
+      "mode": "candidate-before",
+      "pass": 12,
+      "fail": 36
+    },
+    {
+      "mode": "candidate-corrected",
+      "pass": 48,
+      "fail": 0
+    },
+    {
+      "mode": "production",
+      "pass": 48,
+      "fail": 0
+    }
+  ],
+  "pageErrors": [],
+  "results": [
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "parent initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "child initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "child forward wrap",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "programmatic background containment",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "live child opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "disabled child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "removed child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "parent forward wrap after child close",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "final page opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 390,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "parent initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "child initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "child forward wrap",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "programmatic background containment",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "live child opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "disabled child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "removed child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "parent forward wrap after child close",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "final page opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 768,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "parent initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "child initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "child forward wrap",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "programmatic background containment",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "live child opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "disabled child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "removed child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "parent forward wrap after child close",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "final page opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1280,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "parent initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "child initial focus",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "child forward wrap",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "programmatic background containment",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "live child opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "disabled child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "removed child opener fallback",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "parent forward wrap after child close",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "final page opener restored",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(await fn())\n"
+    },
+    {
+      "mode": "candidate-before",
+      "width": 1440,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 390,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 768,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1280,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "candidate-corrected",
+      "width": 1440,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1280,
+      "name": "focus listener released after final close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "parent initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "child initial focus",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "child forward wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "child reverse wrap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "programmatic background containment",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "Escape closes child only",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "live child opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "disabled child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "removed child opener fallback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "parent forward wrap after child close",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "final page opener restored",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 1440,
+      "name": "focus listener released after final close",
+      "pass": true
+    }
+  ]
+}

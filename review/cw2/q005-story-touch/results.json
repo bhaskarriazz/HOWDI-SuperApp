@@ -1,0 +1,693 @@
+{
+  "beforeBlob": "ad27bd5f527ae3eff5a5f996308348952f45ed9a",
+  "productionBlob": "e631a32a6f2aa631ff4228327bb2dedb1577bc00",
+  "totals": [
+    {
+      "mode": "before",
+      "pass": 24,
+      "fail": 4
+    },
+    {
+      "mode": "production",
+      "pass": 32,
+      "fail": 0
+    }
+  ],
+  "pageErrors": [],
+  "measurements": [
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 38,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 38,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 38,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 38,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 38,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 44,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 44,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 44,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "controls": [
+        {
+          "text": "Share",
+          "width": 73.71875,
+          "height": 44,
+          "fontSize": "14px",
+          "fontWeight": "700",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Share",
+          "width": 86.90625,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        },
+        {
+          "text": "Block fixture",
+          "width": 128.109375,
+          "height": 44,
+          "fontSize": "13px",
+          "fontWeight": "500",
+          "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "name": "all released targets at least 44px",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(rects.length===3&&rects.every(x=>x.width>=44&&x.height>=44))\n"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "name": "all released targets at least 44px",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(rects.length===3&&rects.every(x=>x.width>=44&&x.height>=44))\n"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "name": "all released targets at least 44px",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(rects.length===3&&rects.every(x=>x.width>=44&&x.height>=44))\n"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "name": "all released targets at least 44px",
+      "pass": false,
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(rects.length===3&&rects.every(x=>x.width>=44&&x.height>=44))\n"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": "all released targets at least 44px",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": "all released targets at least 44px",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": "all released targets at least 44px",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": "all released targets at least 44px",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": "no horizontal clipping or control overlap",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-stats .hsv-btn touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child keyboard Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": ".hsv-options button:first-child touch Share callback",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": "correct synthetic story passed to Share",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "light",
+      "name": "typography unchanged from before",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 390,
+      "theme": "dark",
+      "name": "typography unchanged from before",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "light",
+      "name": "typography unchanged from before",
+      "pass": true
+    },
+    {
+      "mode": "production",
+      "width": 768,
+      "theme": "dark",
+      "name": "typography unchanged from before",
+      "pass": true
+    }
+  ]
+}

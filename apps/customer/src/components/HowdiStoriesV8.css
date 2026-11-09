@@ -53,7 +53,7 @@ html body .hsv-picker button { width: 36px; height: 36px; border: 0; border-radi
 html body .hsv-stats b { font: 700 15px var(--v8-font); color: var(--v8-ink); }
 html body .hsv-stats small { font: 400 11px var(--v8-font); color: var(--v8-muted); }
 .hsv-stats .hsv-btn { margin-left: auto; }
-html body .hsv-btn { height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--v8-primary); background: var(--v8-surface); color: var(--v8-primary); font: 700 14px var(--v8-font); white-space: nowrap; }
+html body .hsv-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--v8-primary); background: var(--v8-surface); color: var(--v8-primary); font: 700 14px var(--v8-font); white-space: nowrap; }
 html body .hsv-btn.primary { background: var(--v8-primary); color: #fff; }
 .hsv-block { display: grid; gap: 8px; border-top: 1px solid var(--v8-line); padding-top: 12px; }
 html body .hsv-block h3 { margin: 0; font: 700 14px var(--v8-font); color: var(--v8-ink); }
@@ -62,7 +62,7 @@ html body .hsv-seg button { display: grid; justify-items: center; gap: 4px; padd
 html body .hsv-seg button.on { border-color: var(--v8-primary); background: var(--v8-primary-soft); color: var(--v8-primary); font-weight: 700; }
 .hsv-seg button:disabled { opacity: .6; cursor: default; }
 .hsv-options { display: flex; gap: 10px; flex-wrap: wrap; }
-html body .hsv-options button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid var(--v8-line); border-radius: 10px; background: var(--v8-surface); color: var(--v8-ink-2); font: 500 13px var(--v8-font); }
+html body .hsv-options button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--v8-line); border-radius: 10px; background: var(--v8-surface); color: var(--v8-ink-2); font: 500 13px var(--v8-font); }
 html body .hsv-options button.danger { color: #c4320a; }
 .hsv-create { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 html body .hsv-create button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border: 0; border-radius: 12px; background: var(--v8-primary-soft); color: var(--v8-primary); font: 700 14px var(--v8-font); }

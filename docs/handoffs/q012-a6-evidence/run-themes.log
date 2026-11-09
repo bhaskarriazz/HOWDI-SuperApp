@@ -1,0 +1,50 @@
+PASS | WBD-007 empty state: 'You have not submitted a theme in this organisation yet.' and 'New theme submission'
+PASS | WBD-007 honesty note: text description only, no file upload, nothing published, listed, sold or paid for, rights not checked by HOWDI, review outcome not shown
+PASS | WBD-007 reading the screen sends no write
+PASS | WBD-007 has no file input, no price and no buy/publish/pay control
+PASS | empty form: every required field is marked in words and 'Check the marked fields. Nothing was sent.'; no request leaves the browser
+PASS | invalid fields are exposed to assistive technology (aria-invalid on name, category, description)
+PASS | licensed without details: 'Name who holds the rights.' and 'Add the https:// address of the licence or source.'; nothing sent
+PASS | non-HTTPS source address: 'Use a full https:// address.'; nothing sent
+PASS | markup in the name is refused locally ('Use plain text without < or >.'); nothing sent
+PASS | the description stays on one line (a typed line break becomes a space, as the server refuses control characters)
+PASS | valid licensed submission: one POST to /theme-submissions; 'Submitted. It is waiting for review.'; the list shows 'Market Day' Retail · revision 1 · 'Waiting for review'
+PASS | the request body carries only the documented fields (the double refuses any other key) and no user, tenant or author identity
+PASS | the form closes after a confirmed submission and the 'New theme submission' button is back
+PASS | Details: description, 'Licensed from someone else · rights holder: Studio Nila · source: https://example.org/licence', 'declared by you, not verified by HOWDI', 'free, no payment', the reference code, and a one-entry history
+PASS | dropped connection after sending: the screen says it cannot confirm and does NOT show the submission as saved; the form and what was typed stay
+PASS | pressing submit again sends the SAME request key, the server answers idempotently, and exactly one 'Farm Gate' record exists ('That was already recorded. Nothing was sent twice.')
+PASS | after a 503 the typed details are kept; changing them before the retry uses a NEW request key (no 409 key-reuse refusal) and records one new submission
+PASS | Revise pre-fills the details (name, category, licence basis, holder, source) but NOT the rights declaration, and says a revision is a new record
+PASS | while a form is open the other cards' Revise and Withdraw are disabled
+PASS | a revision without re-confirming the rights is stopped locally; nothing sent
+PASS | revision: POST /theme-submissions/revise with the latest code; 'Revision 2 submitted…'; the card now reads 'Market Day Plus' revision 2 of 2; the first record is unchanged on the server
+PASS | history lists both revisions, newest first
+PASS | revising from a stale record: 409 REVISION_CONFLICT in words 'A newer revision of this theme exists. Reload your submissions and revise the latest one.'; no fourth revision is recorded
+PASS | Withdraw asks first: 'This cannot be undone, and a withdrawn theme cannot be revised. The history is kept.'; nothing is sent until confirmed
+PASS | 'Keep it' sends nothing and the theme stays
+PASS | confirmed withdrawal: POST /theme-submissions/withdraw {code}; the card shows 'Withdrawn' and offers neither Revise nor Withdraw; the record itself still exists
+PASS | switching to account B (another organisation) while A's form is open: B sees an empty list, no open form, and nothing A typed or submitted
+PASS | B's new form starts empty
+PASS | B's submission is recorded for B in organisation S-B
+PASS | stale response: A's slow list answer arriving after the switch back to B is discarded — B sees only 'Hostel Welcome'
+PASS | back as A: A's three series are listed and B's 'Hostel Welcome' is not
+PASS | account C (same organisation, web.view only): only C's own submissions are listed — none of A's
+PASS | C submitting: 403 NOT_ALLOWED in words 'Your role in this organisation cannot submit or change themes.'; nothing is recorded and what C typed stays
+PASS | account D (no website role): 'Your role in this organisation does not include website work, so theme submissions are not shown.'; no form or submit control is offered
+PASS | routes not installed on the server (404): 'Theme submission is not available on this server yet. Nothing can be sent or saved from this screen.'; no form, no submit control, no pretended list
+PASS | list read fails with 500: plain words and 'Try again'; no internal detail (table or driver text) is shown
+PASS | 'Try again' recovers the list
+PASS | expired session on the list read: 'Your session has ended. Sign in again to continue.'
+PASS | signed out: 'Sign in to submit a theme for review…' with a Sign in button; no list, no form, no API call
+PASS | nothing was written to localStorage or sessionStorage by this screen
+PASS | list with details open at 390px: no horizontal scroll, the long source address wraps, no action button under 32 px tall | overflow=0 small=0
+PASS | list with details open at 768px: no horizontal scroll, the long source address wraps, no action button under 32 px tall | overflow=0 small=0
+PASS | list with details open at 1280px: no horizontal scroll, the long source address wraps, no action button under 32 px tall | overflow=0 small=0
+PASS | list with details open at 1440px: no horizontal scroll, the long source address wraps, no action button under 32 px tall | overflow=0 small=0
+PASS | open form at 390px: no horizontal scroll | overflow=0
+PASS | open form at 768px: no horizontal scroll | overflow=0
+PASS | open form at 1280px: no horizontal scroll | overflow=0
+PASS | open form at 1440px: no horizontal scroll | overflow=0
+PASS | no page errors
+RESULT: 49/49 passed

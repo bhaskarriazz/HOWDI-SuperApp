@@ -1,4 +1,4 @@
-// Zen V2 remaining Website and Website-builder screens (Q-012-A5): WEB-009..018 and WBD-003..009.
+// Zen V2 remaining Website and Website-builder screens (Q-012-A5): WEB-009..018 and WBD-003..009 (WBD-007 lives in ThemeSubmissions.jsx, Q-012-A6).
 // Website Studio drafts use the Studio contract only (the legacy /web/* mutation routes refuse Studio drafts with 409 STUDIO_EDITOR_REQUIRED).
 // Anything the contract does not support is an honest unavailable state: no publishing, no domain search or purchase, no DNS, no payments,
 // no analytics, no SEO fields. Screens are Zen V2 proposals pending visual review.
@@ -11,6 +11,7 @@ import { useStudioSpace, OrgPicker, SignInGate, DraftText, when } from "./SiteSt
 import { useStudioDraft } from "./studioDraftHook.jsx";
 import { MiniPage } from "./SiteStudioTheme.jsx";
 import { PENDING_VISUAL } from "./extModel.mjs";
+import { WBD007 } from "./ThemeSubmissions.jsx";
 
 const Pending = () => <ZNote kind="info"><span>{PENDING_VISUAL}</span></ZNote>;
 const Off = ({ children }) => <ZBtn kind="sec" full={false} disabled>{children}</ZBtn>;
@@ -240,17 +241,7 @@ export const WBD006 = ({ back, go }) => (
   </Page>
 );
 
-// ---------------------------------------------------------------- WBD-007 Theme developer studio (hub of the creator proposals)
-export const WBD007 = ({ back, go }) => (
-  <Page id="WBD007" bare>
-    <Head title="Theme developer studio" onBack={back} pill={<ZPill>Proposal</ZPill>} />
-    <Pending />
-    <ZNote kind="info"><span>Creator tools are proposals. Creator registration and theme submission are not connected yet.</span></ZNote>
-    <ZList>{[["EXT-0019", "Creator registration"], ["EXT-0021", "Theme upload validation"], ["EXT-0022", "Schema linter"], ["EXT-0023", "Licence declaration"], ["EXT-0027", "Release notes"], ["EXT-0028", "Buyer support"]].map(([id, t]) => (
-      <ZRow key={id} icon={ZI.doc} title={t} sub={id} right={<ZBtn kind="sec" full={false} onClick={() => go(id, {})}>Open</ZBtn>} />
-    ))}</ZList>
-  </Page>
-);
+// ---------------------------------------------------------------- WBD-007 Theme developer studio: server-backed creator submissions (ThemeSubmissions.jsx)
 
 // ---------------------------------------------------------------- WBD-008 / WBD-009 staff-only review screens (site owners cannot use them)
 export const WBD008 = ({ back }) => (

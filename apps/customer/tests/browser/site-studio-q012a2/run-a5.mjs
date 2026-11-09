@@ -88,7 +88,7 @@ await go("WBD004", {});
 await page.getByRole("button", { name: "Open" }).first().click();
 ok("WBD-004 opens the domain screens and changes nothing", (await page.getByRole("heading", { name: "Choose your domain" }).count()) === 1);
 
-// WBD-006 apps, WBD-007 developer studio hub, WBD-008/009 staff-only
+// WBD-006 apps, WBD-007 developer studio (still lists the six creator proposals), WBD-008/009 staff-only
 await go("WBD006", {});
 ok("WBD-006 says no apps or integrations can be connected", (await page.getByText(/No apps or integrations can be connected/).count()) === 1);
 await go("WBD007", {});
@@ -98,7 +98,8 @@ ok("WBD-008 is staff-only and offers no review queue", (await page.getByText(/do
 await go("WBD009", {});
 ok("WBD-009 is staff-only and offers no reports", (await page.getByText(/Abuse review is done by HOWDI staff/).count()) === 1);
 const hubCallsBefore = await page.evaluate(() => window.__apiCalls || 0);
-for (const id of ["WEB011", "WEB012", "WEB014", "WEB018", "WBD005", "WBD006", "WBD007", "WBD008", "WBD009"]) await go(id, {});
+// WBD007 left this list in Q-012-A6: it is now server-backed (theme submissions) and is covered by run-themes.mjs.
+for (const id of ["WEB011", "WEB012", "WEB014", "WEB018", "WBD005", "WBD006", "WBD008", "WBD009"]) await go(id, {});
 ok("unavailable screens make zero backend calls", (await page.evaluate(() => window.__apiCalls || 0)) === hubCallsBefore);
 
 // STR-001 Branches (Business OS, existing branch contract via the shared Branches body)

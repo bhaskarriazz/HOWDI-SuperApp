@@ -100,7 +100,8 @@ against a database here. Studio evidence is the Studio contract double only.
 | WEB-001 my website, WEB-002 start, WEB-004 | SiteStudioHub.jsx | same | `run.mjs`, `run-a4.mjs` |
 | WEB-007 theme customiser, WBD-002 theme store | SiteStudioTheme.jsx | same (two saved looks only) | `run.mjs`, `run-a4.mjs` |
 | WBD-001 desktop | SiteStudioDesktop.jsx | same | `run-a4.mjs` |
-| WEB-009–018, WBD-003–009 | WebRemaining.jsx | same, where a contract exists | `run-a4.mjs`, `run-a5.mjs` |
+| WEB-009–018, WBD-003–006, WBD-008, WBD-009 | WebRemaining.jsx | same, where a contract exists | `run-a4.mjs`, `run-a5.mjs` |
+| WBD-007 theme developer studio (creator theme submissions) | ThemeSubmissions.jsx, themeSubmissionApi.mjs | `/web/studio/theme-submissions` list, create, revise, withdraw, versions (Codex `9d60474`; not on this branch) | `run-themes.mjs` (49), `themeSubmissionApi.test.mjs` (13) |
 | EXT-0019–0044 (proposals) | SparkExtensions.jsx | none; labelled synthetic examples | `run-a4.mjs` (subset by id) |
 
 ## 3. Deliberately unavailable actions (no backend contract)

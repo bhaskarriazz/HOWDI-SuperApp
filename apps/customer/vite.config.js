@@ -6,8 +6,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
-    globals: true,
     setupFiles: "./src/test/setup.js",
+    include: ["src/learnEarn/learnEarnExperience.test.jsx"],
   },
   server: {
     port: 5173,

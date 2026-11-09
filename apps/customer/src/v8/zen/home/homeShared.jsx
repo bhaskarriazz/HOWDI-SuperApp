@@ -1,5 +1,7 @@
-// Shared helpers for the Zen V2 Home / Global module (G01, G03–G19).
+// Shared helpers for the Zen V2 Home / Global module (G01, G03–G19 and the ZEN-Z account/activity screens).
+import { useCallback, useEffect, useState } from "react";
 import { ZPage, ZI } from "../ZenKit.jsx";
+import { accountKeyOf } from "../sessionEnded.js";
 import "./home.css";
 
 // Wrap a ZPage so every screen root carries data-testid="<ID>" and the module-scope class .zh.
@@ -49,3 +51,32 @@ export const clock = (iso) => { const t = Date.parse(iso || ""); if (!Number.isF
 export const isToday = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) && new Date(t).toDateString() === new Date().toDateString(); };
 
 export function Skel({ w = "100%", h = 14, r = 10, style }) { return <div className="zh-skel" style={{ width: w, height: h, borderRadius: r, ...style }} aria-hidden="true" />; }
+
+// Account-data loader for signed-in screens: load() -> promise. status "guest" when no account is signed in (the caller shows its own sign-in prompt).
+// R1: every result is stamped with the account it was loaded for. Another account's data is never returned, not even in the first frame after a switch.
+export function useApi(ctx, load, deps = []) {
+  // Q-012B: sign-in responses carry no id and a new account has no public handle yet, so the key falls back to the fields the server sends.
+  const key = signedIn(ctx) ? accountKeyOf(ctx.user) : "";
+  const [st, setSt] = useState({ key: null, status: "loading", data: null, error: null });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!key) { setSt({ key: "", status: "guest", data: null, error: null }); return undefined; }
+    let live = true;
+    setSt((s) => ({ key, status: "loading", data: s.key === key ? s.data : null, error: null })); // a reload keeps its own account's data only
+    Promise.resolve().then(load).then((data) => { if (live) setSt({ key, status: "ready", data, error: null }); }).catch((error) => { if (live) setSt({ key, status: "error", data: null, error }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ctx, tick, ...deps]);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
+  if (!key) return { status: "guest", data: null, error: null, reload };
+  if (st.key !== key) return { status: "loading", data: null, error: null, reload };
+  return { status: st.status, data: st.data, error: st.error, reload };
+}
+
+// Honest error copy: offline, timeout, the server's own message, or a plain fallback. Never implies a save that did not happen.
+export function errText(e, fallback = "Something went wrong. Try again.") {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "You're offline. Check your connection and try again.";
+  if (e?.timedOut) return "This is taking too long. Check your connection and try again.";
+  if (e?.sent && !e?.status) return "We couldn't confirm this. Reload to check before trying again.";
+  return e?.message || fallback;
+}

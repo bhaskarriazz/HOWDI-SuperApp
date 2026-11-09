@@ -52,7 +52,7 @@ import HowdiHome from "./components/HowdiHome.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
-import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
+import ConnectHomeForAccount from "./v8/connect/ConnectHomeForAccount.jsx"; // Zen v2 C01 Connect Home + C02 Post, remounted per signed-in account (Q-012B)
 import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
 import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
 import ArticleV2 from "./v8/connect/ArticleV2.jsx"; // Zen v2 C10 Article
@@ -61,7 +61,7 @@ import CreatorV2 from "./v8/connect/CreatorV2.jsx"; // Zen v2 C15 Creator worksp
 import ClipStickerV2 from "./v8/connect/ClipStickerV2.jsx"; // Zen v2 C17 Clip2Sticker
 import ReportSheetV2 from "./v8/connect/ReportSheetV2.jsx";
 import ZenHost, { ZenHashHost } from "./v8/zen/ZenHost.jsx";
-import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
+import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication, returnableZenScreen } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
 import { bag as zenBag, useBag as useZenBag, bagCount as zenBagCount } from "./v8/zen/shop/bag.js"; // ZEN-Z1: old cart lines are handed to the Zen bag (SH04)
 import { zenActiveArea, zenPushInActive, zenGuardLeave, zenAppBack } from "./v8/zen/ZenKit.jsx"; // Zen v2 C18 Report
 import { buildContinueItems } from "./components/howdiContinue";
@@ -2741,7 +2741,8 @@ function App() {
   useEffect(() => {
     if (!currentUser || showLogin || howdiOnboardingPending || !authReturnRef.current) return;
     const target = authReturnRef.current; authReturnRef.current = null;
-    openNavigationOSArea(target.area, target.subview);
+    if (target.zen?.screen) openZen(target.zen.area, target.zen.screen, target.zen.params);
+    else openNavigationOSArea(target.area, target.subview);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, showLogin, howdiOnboardingPending]);
 
@@ -10167,10 +10168,27 @@ return () => window.clearInterval(timer);
   navBackRef.current=navBack;
   const exitZen=()=>{navBack();};
   // Mount props for one Zen module: entry / resume only when zenNav targets this module; exit only while the return stack has somewhere to go.
+  // Q-012-B1: the Zen screen a guest was on when sign-in was requested. Only a screen ID and up to 8 primitive params are kept.
+  // Nothing is stored for account data, and the return is opened only after authentication (see the authReturnRef effect).
+  const zenReturnTarget=(area,dest)=>{
+    if(!dest||typeof dest!=="object")return null;
+    const screen=returnableZenScreen(area,dest.screen);
+    if(!screen)return null;
+    const params={};
+    Object.entries(dest.params&&typeof dest.params==="object"?dest.params:{}).slice(0,8).forEach(([k,v])=>{if(/^[A-Za-z0-9_]{1,24}$/.test(k)&&(typeof v==="string"||typeof v==="number"||typeof v==="boolean"))params[k]=typeof v==="string"?v.slice(0,200):v;});
+    return {area,screen,params};
+  };
+  // Q-012-B1: sign-in requested from a Zen module (either the pillar host or the deep-link host). The module area and screen are
+  // recorded only when they pass the allowlist; otherwise the person returns to the area's home.
+  const openLoginFromZen=(zenArea,dest)=>{
+    if(!zenArea){openLogin();return;} // no module named: plain sign-in, no return destination
+    const area=String(zenArea);
+    openLogin({area:APP_AREA_OF[area]||area,zen:zenReturnTarget(area,dest)});
+  };
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:(dest)=>openLoginFromZen(area,dest),signOut:()=>setLogoutConfirmOpen(true),openZen,
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
@@ -10427,7 +10445,12 @@ return () => window.clearInterval(timer);
   // OPEN LOGIN
   // ==============================
 
-  const openLogin = () => {
+  const openLogin = (target) => {
+    // Q-012-B1: an optional destination ({area}) is remembered so the existing completion effect (authReturnRef) restores it.
+    // Event objects from onClick handlers have no string `area`, so they are ignored. Only area names are stored, never screen data.
+    if (target && typeof target === "object" && typeof target.area === "string" && target.area) {
+      authReturnRef.current = { area: target.area, subview: "home", zen: target.zen && typeof target.zen === "object" ? target.zen : null };
+    }
     closeHeaderPanels();
     setAuthMode("login");
     setLoginMessage("");
@@ -11161,6 +11184,7 @@ return () => window.clearInterval(timer);
   // mounted account data and pending UI state before another customer signs in.
   const handleLogout = async () => {
     if (logoutBusy) return;
+    authReturnRef.current = null; // Q-012-B1: a pending destination never survives logout
     setLogoutBusy(true);
     setLogoutNotice("");
     try {
@@ -20356,7 +20380,7 @@ const removeNotification = async (notificationId) => {
                 {connectView==="spaces-v2" && <SpacesV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
-                {connectView==="dashboard" && <ConnectHomeV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                {connectView==="dashboard" && <ConnectHomeForAccount apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})} onRequireLogin={openLogin}
                   onCreateStory={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
                   onCreatePost={()=>setConnectView("create-v2")} openStoryKey={connectOpenStoryKey}
@@ -21522,7 +21546,7 @@ const removeNotification = async (notificationId) => {
 
         {classroomIssueOpen&&activeClassroom&&<div className="classroom-issue-overlay"><div className="classroom-issue-modal"><button className="close" onClick={()=>setClassroomIssueOpen(false)}>×</button><small>HOWDI CLASSROOM SUPPORT</small><h3>Report a classroom issue</h3><p>This creates a tracked HOWDI incident linked to this class.</p><div className="issue-grid"><button onClick={()=>reportLearnerIssue("TEACHER_NOT_VISIBLE","Teacher video/audio is not available")}>Teacher not visible</button><button onClick={()=>reportLearnerIssue("AUDIO_VIDEO_PROBLEM","Audio or video problem")}>Audio / video problem</button><button onClick={()=>reportLearnerIssue("TEACHER_DISCONNECTED","Teacher disconnected")}>Teacher disconnected</button><button onClick={()=>reportLearnerIssue("DIRECT_PAYMENT_REQUEST","Teacher requested direct payment")}>Direct payment request</button><button onClick={()=>reportLearnerIssue("CLASS_QUALITY_ISSUE","Class quality issue")}>Class quality issue</button><button onClick={()=>reportLearnerIssue("OTHER_CLASSROOM_ISSUE","Other classroom issue")}>Other</button></div></div></div>}
 
-        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={openLogin} />
+        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={(dest)=>openLoginFromZen(dest?.area,dest)} />
         {zenMove && <ZenHost key={zenKey("move")} {...zenHostProps("move")} />}
         {zenSpark && <ZenHost key={zenKey("spark")} {...zenHostProps("spark")} />}
         {zenRoles && <ZenHost key={zenKey("roles")} {...zenHostProps("roles")} />}

@@ -230,3 +230,17 @@ export function W08({ go, back, replace, ctx, say, params, setDirty }) {
       </Scr>);
   }}</NeedBooking>;
 }
+
+// WBK — a booking code (BKG-…) opened from a link, a notification or a search. Loads the booking and replaces itself with the Zen screen
+// for its current state (W04 booked · W06 progress · W07 done), so there is one source of truth for what each state shows.
+export function WBK({ replace, back, ctx, params }) {
+  const code = String(params?.code || "");
+  const L = useBook(ctx, code, 0);
+  const target = L.status === "ready" && L.data ? screenForBooking(L.data) : null;
+  useEffect(() => { if (target) replace(target, { code }); }, [target, code]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ctx.user) return <Scr id="WBK" title="Booking" onBack={back}><SignIn ctx={ctx} what="Sign in to open this booking." /></Scr>;
+  if (!code) return <Scr id="WBK" title="Booking" onBack={back}><EmptyCard title="No booking code">Open a booking from your Work list.</EmptyCard></Scr>;
+  if (L.status === "error") return <Scr id="WBK" title="Booking" onBack={back}><ErrorCard message={L.error} onRetry={L.reload} title="This booking didn't load" /></Scr>;
+  if (L.status === "ready" && !L.data) return <Scr id="WBK" title="Booking" onBack={back}><EmptyCard title="Booking not found">Check the code, or find the booking in your Work list.</EmptyCard></Scr>;
+  return <Scr id="WBK" title="Booking" onBack={back}><Skeleton h={120} /></Scr>;
+}

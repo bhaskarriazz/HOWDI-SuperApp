@@ -170,3 +170,20 @@ export function routeApplication(type) {
 // App-area name (navigationOSArea) ⇄ Zen module name.
 export const ZEN_AREA_OF_APP = { howdihome: "home", shop: "shop", move: "move", works: "work", learn: "learn", spark: "spark", roles: "roles" };
 export const APP_AREA_OF_ZEN = { home: "howdihome", shop: "shop", move: "move", work: "works", learn: "learn", spark: "spark", roles: "roles" };
+
+// Q-012-B1: the Zen screens a sign-in may return to. Built from the screens the routing table names (see the test that
+// checks each one is registered). A screen outside this list is never reopened after sign-in: the person lands on the area's home.
+export const ZEN_RETURNABLE = {
+  home: ["ADR1", "G04", "G05", "G06", "G07", "G12", "G14", "G20", "G21", "G22", "G23", "G25", "RW01"],
+  move: ["M01", "M03", "M07", "M09", "M10"],
+  learn: ["CA09", "L01", "L02", "L03", "L04", "L06", "L07", "L08", "L09"],
+  roles: ["BZ01", "BZ02", "ST01"],
+  work: ["T01", "T02", "TA01", "W01", "W03", "W09", "W10", "W12", "WBK"],
+  shop: ["SH01", "SH02", "SH03", "SH04", "SH05", "SH06", "SH09"],
+  spark: ["H01", "H02", "H03", "H07", "H08", "H09", "H12", "P04"],
+};
+// Returns the screen to reopen after sign-in, or null when the screen is not returnable (the caller then opens the area's home).
+export function returnableZenScreen(area, screen) {
+  const list = ZEN_RETURNABLE[area];
+  return list && typeof screen === "string" && list.includes(screen) ? screen : null;
+}

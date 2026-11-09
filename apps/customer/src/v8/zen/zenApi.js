@@ -3,8 +3,10 @@
 //  - Anything else (write): no timeout of our own, never retried. A network failure after sending is tagged `sent = true`
 //    (the server may have executed it -> callers say "unconfirmed"). If the browser is already offline the request is NOT attempted at all:
 //    the error is tagged `requestAttempted = false` / `sent = false` / `offlineBeforeSend = true` (the only definitive "not saved").
+//  - A READ refused with 401 starts the one-time session check in sessionEnded.js (Q-012B); the error is still returned to the caller.
 import { reportRequest } from "../lifecycle/connection.js";
 import { TIMING } from "../lifecycle/messages.js";
+import { endSessionIfRefused } from "./sessionEnded.js";
 
 export async function zenApi({ apiBase, getAuthHeaders, fetchImpl }, path, opts = {}) {
   const f = fetchImpl || ((...a) => fetch(...a));
@@ -34,7 +36,14 @@ export async function zenApi({ apiBase, getAuthHeaders, fetchImpl }, path, opts 
       if (isRead && (timedOut || (err && err.name === "AbortError"))) throw tag(err, { isRead, timedOut: true, offlineBeforeSend });
       if (!isRead && err && err.name === "TypeError" && !/JSON|Unexpected|end of/i.test(String(err.message))) throw tag(err, { isRead, timedOut: false, offlineBeforeSend });
     }
-    if (!r.ok) { const e = new Error(j?.error || j?.message || `Request failed (${r.status})`); e.status = r.status; e.code = j?.code; throw e; }
+    if (!r.ok) {
+      const e = new Error(j?.error || j?.message || `Request failed (${r.status})`); e.status = r.status; e.code = j?.code;
+      // Q-012B: a refused READ may mean the session ended on the server while the app was open. sessionEnded.js asks the server once;
+      // only if the session itself is refused does the app sign out (token, member and account caches removed, reload to sign-in).
+      // Writes never trigger it: a refused write keeps its form and message on screen so nothing typed disappears without notice.
+      if (isRead && r.status === 401) endSessionIfRefused(e, { apiBase, env: fetchImpl ? { fetch: fetchImpl } : undefined }).catch(() => {});
+      throw e;
+    }
     return j;
   } finally { if (timer) clearTimeout(timer); }
 }

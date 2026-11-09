@@ -28,7 +28,14 @@ test('R5 repairs status checks to a deterministic enforceable domain', () => {
   assert.match(section, /user_referrals_status_contract_ck/);
   assert.match(section, /DROP CONSTRAINT IF EXISTS/);
   assert.match(section, /status IN \('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED'\)/);
+  assert.match(section, /OR\|AND\|TRUE\|FALSE/);
   assert.match(section, /CANCELLED\|REJECTED/);
+});
+
+test('R6 rejects canonical-name boolean-widened status checks', () => {
+  assert.match(section, /Boolean[\s\S]{0,180}OR TRUE/);
+  assert.match(section, /compact\.includes\('STATUS'\)/);
+  assert.match(section, /\/OR\|AND\|TRUE\|FALSE/);
 });
 
 test('R5 retains transactional rollback and startup fail-closed behavior', () => {
@@ -37,4 +44,3 @@ test('R5 retains transactional rollback and startup fail-closed behavior', () =>
   assert.match(section, /await referralClient\.query\('ROLLBACK'\)/);
   assert.match(source, /if \(!howdiReferralBootstrapReady\)/);
 });
-

@@ -3877,7 +3877,12 @@
           const isExactStatusConstraint = (row) => {
             if (!row?.convalidated) return false;
             const definition = String(row.definition || '').toUpperCase();
-            if (!definition.includes('STATUS') || (!definition.includes(' ANY ') && !definition.includes(' IN '))) return false;
+            const compact = definition.replace(/\s+/g, '');
+            // Only PostgreSQL's canonical IN/ANY form is accepted. Boolean
+            // wideners (OR TRUE, AND TRUE, NULL allowances, NOT clauses and
+            // alternate operators) are deliberately treated as incompatible.
+            if (!compact.includes('STATUS') || (!compact.includes('ANY') && !compact.includes('IN'))) return false;
+            if (/OR|AND|TRUE|FALSE|NOT|ISNULL|ISNOTNULL|<>|!=|LIKE/.test(compact)) return false;
             const quoted = [...definition.matchAll(/[\"']([A-Z_]+)[\"']/g)].map((match) => match[1]);
             return quoted.length === approvedStatuses.size && new Set(quoted).size === approvedStatuses.size && quoted.every((value) => approvedStatuses.has(value)) && !/NOT|CANCELLED|REJECTED|DELETED|DISABLED/.test(definition);
           };

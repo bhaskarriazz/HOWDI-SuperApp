@@ -54,8 +54,8 @@ async function main() {
     await pool.query(`ALTER TABLE public.user_referral_profiles ALTER COLUMN total_invites SET DEFAULT 0`);
 
     await pool.query(`ALTER TABLE public.user_referrals DROP CONSTRAINT IF EXISTS user_referrals_status_contract_ck`);
-    await pool.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_permissive_ck CHECK (status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED','CANCELLED'))`);
-    check('permissive status schema is repaired at startup', await boot(), output.slice(-500));
+    await pool.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK ((status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED') OR TRUE))`);
+    check('canonical-name OR TRUE status schema is repaired at startup', await boot(), output.slice(-500));
     await stop();
     const checks = (await pool.query(`SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.user_referrals'::regclass AND contype='c'`)).rows;
     check('deterministic status constraint present', checks.some((row) => row.conname === 'user_referrals_status_contract_ck' && !/CANCELLED/.test(row.definition)), checks);

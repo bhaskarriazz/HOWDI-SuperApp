@@ -67,6 +67,16 @@ export function parseDraftItem(item) {
   return { code: item.code, revision, draft: d };
 }
 
+// A checkpoint note as the backend accepts it (plain(), 1–120 characters, no < or >). Empty means "no note": the server then labels the
+// version itself. Returns { note } to send (undefined when empty) or { error } in words; nothing is cut silently.
+export function checkpointNote(value) {
+  const t = typeof value === 'string' ? value.trim() : '';
+  if (!t) return { note: undefined };
+  if (t.length > STUDIO_NOTE_MAX) return { error: `Keep the note to ${STUDIO_NOTE_MAX} characters.` };
+  if (/[<>]/.test(t)) return { error: 'Use plain text in the note, without < or >.' };
+  return { note: t };
+}
+
 // Gallery rows from the server catalogue, normalised to what the screen shows. Only free starter entries are kept.
 export function galleryEntries(rows) {
   return (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r.template_id === 'string' && Number(r.price_paise || 0) === 0)

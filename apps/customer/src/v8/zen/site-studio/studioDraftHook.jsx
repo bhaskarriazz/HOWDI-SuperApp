@@ -79,16 +79,22 @@ export function useStudioDraft({ ctx, space, code, user }) {
     }
   };
 
-  const checkpoint = async () => {
-    if (view.status !== "ready" || view.dirty || view.busy) return;
+  // Saves a version of the saved draft. `noteText` is optional; a note the server would refuse is reported and nothing is sent.
+  // Resolves true only when the server confirmed the checkpoint.
+  const checkpoint = async (noteText) => {
+    if (view.status !== "ready" || view.dirty || view.busy) return false;
     const s = scope;
+    const n = S.checkpointNote(typeof noteText === "string" ? noteText : "");
+    if (n.error) { setSt((p) => (p.scope === s ? { ...p, error: n.error, note: "" } : p)); return false; }
     setSt((p) => (p.scope === s ? { ...p, busy: true, error: "", note: "" } : p));
     try {
-      await S.apiCheckpoint(apiRef.current, space, { code });
-      setSt((p) => (p.scope === s ? { ...p, busy: false, note: "Checkpoint saved to version history." } : p));
+      await S.apiCheckpoint(apiRef.current, space, { code, note: n.note });
+      setSt((p) => (p.scope === s ? { ...p, busy: false, note: n.note ? `Checkpoint “${n.note}” saved to version history.` : "Checkpoint saved to version history." } : p));
       loadVersions();
+      return true;
     } catch (e) {
       setSt((p) => (p.scope === s ? { ...p, busy: false, error: S.messageFor(e) } : p));
+      return false;
     }
   };
 

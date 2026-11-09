@@ -129,3 +129,21 @@ test('hub helpers: categories with counts, lookup, preview sections and draft ca
   assert.equal(api.draftCapacity(5).full, true);
   assert.equal(api.draftCapacity(-3).used, 0);
 });
+
+test('checkpoint note follows the backend rule: optional, trimmed, up to 120 characters, no < or >', () => {
+  assert.deepEqual(api.checkpointNote(''), { note: undefined });
+  assert.deepEqual(api.checkpointNote('   '), { note: undefined });
+  assert.deepEqual(api.checkpointNote(undefined), { note: undefined });
+  assert.deepEqual(api.checkpointNote('  New opening hours  '), { note: 'New opening hours' });
+  assert.deepEqual(api.checkpointNote('x'.repeat(120)), { note: 'x'.repeat(120) });
+  assert.match(api.checkpointNote('x'.repeat(121)).error, /120 characters/);
+  assert.match(api.checkpointNote('before <b>sale</b>').error, /without < or >/);
+  assert.equal(api.checkpointNote('x'.repeat(121)).note, undefined, 'an over-long note is refused, never cut');
+});
+
+test('apiCheckpoint sends the note only when there is one', async () => {
+  const calls = []; const fake = async (path, opts) => { calls.push(opts.body); return { item: { code: 'S1', number: 1 } }; };
+  await api.apiCheckpoint(fake, 'S-A', { code: 'S1', note: api.checkpointNote('  Before the sale ').note });
+  await api.apiCheckpoint(fake, 'S-A', { code: 'S1', note: api.checkpointNote('').note });
+  assert.deepEqual(calls, [{ code: 'S1', note: 'Before the sale' }, { code: 'S1' }]);
+});

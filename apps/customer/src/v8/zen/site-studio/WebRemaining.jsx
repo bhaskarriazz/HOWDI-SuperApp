@@ -7,7 +7,7 @@ import { ZI, ZBtn, ZCard, ZField, ZList, ZRow, ZNote, ZSection, ZPill, ZChips, u
 import { Page, Head, Skel } from "../home/homeShared.jsx";
 import { SECTION_LABELS, THEME_LABELS, editorRows, addSectionOptions } from "./siteStudioView.mjs";
 import * as S from "./siteStudioApi.mjs";
-import { useStudioSpace, OrgPicker, SignInGate, DraftText, when } from "./SiteStudio.jsx";
+import { useStudioSpace, OrgPicker, SignInGate, DraftText, CheckpointControl, when } from "./SiteStudio.jsx";
 import { useStudioDraft } from "./studioDraftHook.jsx";
 import { MiniPage } from "./SiteStudioTheme.jsx";
 import { PENDING_VISUAL } from "./extModel.mjs";
@@ -163,7 +163,7 @@ export const WEB017 = (p) => (
       <>
         <Unavailable text="Publishing is not available yet. Nothing is published, and this site is not visible to anyone outside your organisation." />
         <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <ZBtn kind="sec" full={false} disabled={view.dirty || view.busy} onClick={d.checkpoint}>Save checkpoint</ZBtn>
+          <CheckpointControl d={d} disabled={view.dirty || view.busy} />
           <ZBtn kind="sec" full={false} onClick={() => { d.setShowHistory(true); d.loadVersions(); }}>{d.showHistory ? "Refresh versions" : "Show versions"}</ZBtn>
         </span>
         {view.dirty && <p><small>Save your changes before making a checkpoint.</small></p>}

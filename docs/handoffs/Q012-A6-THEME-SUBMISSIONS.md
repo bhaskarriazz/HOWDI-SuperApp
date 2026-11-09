@@ -52,3 +52,14 @@ and the history of a series was not re-read after a revision.
 5. **Visuals** are Zen V2 proposals pending founder review ("Proposal" pill kept); screenshots are sanity captures, not approved-frame comparisons.
 
 Gates unchanged: Q-004 NO-GO · Q-005 HOLD · Q-007 HOLD · M0.1-C BLOCKED · MONEY_DISABLED=true. No merge, deploy, migration or payment change.
+
+## Addendum — checkpoint notes for version management (WEB-008, WEB-017)
+The Studio contract accepts an optional note on a checkpoint (`POST studio/versions`, `plain()` 1–120 characters, no `<` or `>`), but no screen sent one, so every
+version in the history read "Studio draft checkpoint" and versions could not be told apart before restoring.
+- `siteStudioApi.mjs` `checkpointNote()` applies the backend rule locally (trimmed; empty means no note; over 120 or containing `<` `>` is refused in words, never cut).
+- `studioDraftHook.jsx` `checkpoint(note)` sends the note, reports a refused note without sending, and resolves `true` only on a confirmed checkpoint.
+- `SiteStudio.jsx` `CheckpointControl` (note field + "Save checkpoint") is used by the page editor (WEB-008) and Publish & versions (WEB-017). The typed note stays on
+  screen until the server confirms.
+- Tests: 2 unit tests added (`siteStudioApi.test.mjs`, 63/63 in the folder); 3 browser checks added to `run-a5.mjs` (28/28). Regression: `run` 47/47, `run-a4` 24/24,
+  `run-themes` 49/49. Contract double only.
+Not possible with the current contract: previewing a version before restoring it (the versions list returns number, note and time only).

@@ -71,6 +71,14 @@ await page.getByRole("button", { name: "Save checkpoint", exact: true }).click()
 await page.getByText("Checkpoint saved to version history.").waitFor({ timeout: 5000 });
 await page.getByRole("button", { name: "Show versions", exact: true }).click();
 ok("WEB-017 creates a real checkpoint and lists it", (await page.getByText("Version 1").count()) >= 1);
+// Q-012-A6: optional checkpoint note (backend: plain text, up to 120 characters, no < or >)
+const versionsOf = (c) => page.evaluate((k) => window.__studioDb.versions[k].map((v) => v.note), code);
+await page.getByLabel("Checkpoint note (optional)").fill("Before <b>sale</b>"); await page.getByRole("button", { name: "Save checkpoint", exact: true }).click();
+ok("WEB-017 a note with markup is refused in words ('Use plain text in the note, without < or >.'), nothing is sent and the typed note stays", (await page.getByText("Use plain text in the note, without < or >.").count()) === 1 && (await versionsOf(code)).length === 1 && (await page.getByLabel("Checkpoint note (optional)").inputValue()) === "Before <b>sale</b>");
+await page.getByLabel("Checkpoint note (optional)").fill("  Before the festival sale  "); await page.getByRole("button", { name: "Save checkpoint", exact: true }).click();
+await page.getByText("Checkpoint “Before the festival sale” saved to version history.").waitFor({ timeout: 5000 });
+ok("WEB-017 a checkpoint with a note is stored with that note (trimmed), listed as 'Version 2' with the note, and the note field is cleared", (await versionsOf(code))[1] === "Before the festival sale" && (await page.getByText(/Before the festival sale ·/).count()) === 1 && (await page.getByLabel("Checkpoint note (optional)").inputValue()) === "");
+ok("WEB-017 a checkpoint without a note still uses the server's own label", (await versionsOf(code))[0] === "Studio draft checkpoint");
 ok("WEB-017 publish is disabled and says nothing is published", (await page.getByRole("button", { name: "Publish site (not available yet)" }).isDisabled()) && (await page.getByText(/Nothing is published/).count()) === 1);
 
 // WEB-018 / WBD-005 analytics: unavailable, zero calls

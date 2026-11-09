@@ -174,6 +174,19 @@ export function DraftText({ label, value, onCommit }) {
   );
 }
 
+// Checkpoint with an optional note, shared by the page editor (WEB-008) and Publish & versions (WEB-017). The note is kept on screen
+// until the server confirms the checkpoint, so a refusal or a dropped connection does not lose it.
+export function CheckpointControl({ d, disabled }) {
+  const [text, setText] = useState("");
+  const save = async () => { if (await d.checkpoint(text)) setText(""); };
+  return (
+    <>
+      <ZField label="Checkpoint note (optional)"><ZInput value={text} maxLength={S.STUDIO_NOTE_MAX} placeholder="What changed, for example: new opening hours" onChange={(e) => setText(e.target.value)} /></ZField>
+      <ZBtn kind="sec" full={false} disabled={disabled} onClick={save}>Save checkpoint</ZBtn>
+    </>
+  );
+}
+
 export const when = (v) => { const t = Date.parse(v || ""); return Number.isFinite(t) ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
 
 // ---------------------------------------------------------------- WEB-008 structured page editor (server-backed)
@@ -265,7 +278,7 @@ export const WEB008 = ({ back, go, params = {}, ctx = {} }) => {
       <ZSection title="Version history">
         <ZCard>
           <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <ZBtn kind="sec" full={false} disabled={dirty || busy || !online} onClick={d.checkpoint}>Save checkpoint</ZBtn>
+            <CheckpointControl d={d} disabled={dirty || busy || !online} />
             <ZBtn kind="sec" full={false} disabled={busy} onClick={() => { setShowHistory(true); d.loadVersions(); }}>{showHistory ? "Refresh history" : "Show history"}</ZBtn>
           </span>
           {dirty && <p><small>Save your changes before making a checkpoint or restoring a version.</small></p>}

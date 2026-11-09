@@ -109,6 +109,19 @@ function createWorksV8(deps) {
   }
   async function myWorker(vid) { return (await pool.query(`SELECT w.*, (${WORKER_OK}) live FROM works_workers w JOIN users wu ON wu.id=w.user_id WHERE w.user_id=$1 ORDER BY w.id DESC LIMIT 1`, [vid])).rows[0] || null; }
 
+  const statusRequestHash = (status, expectedVersion) => crypto.createHash('sha256')
+    .update(JSON.stringify({ status, expected_version: expectedVersion }))
+    .digest('hex');
+  const statusMessage = (status) => status === 'online'
+    ? 'You’re online. Customers can book your open slots.'
+    : status === 'busy'
+      ? 'You’re busy. You stay visible but show as busy.'
+      : 'You’re offline. You won’t appear in “available now”.';
+  const statusSchemaUnavailable = (err) => {
+    const code = String(err && err.code || '');
+    return code === '42P01' || code === '42703' || code === '42883';
+  };
+
   // ------------------------------------------------------------ hours & slots (WRK-004 / WKR-004)
   const DEFAULT_HOURS = [1, 2, 3, 4, 5, 6].map((d) => ({ weekday: d, start_min: 9 * 60, end_min: 18 * 60 }));
   async function hoursOf(wid) { const r = (await pool.query(`SELECT weekday, start_min, end_min FROM howdi_v8_works_hours WHERE worker_id=$1 ORDER BY weekday`, [wid])).rows; return r.length ? r.filter((x) => Number(x.end_min) > Number(x.start_min)).map((x) => ({ weekday: Number(x.weekday), start_min: Number(x.start_min), end_min: Number(x.end_min) })) : DEFAULT_HOURS; }
@@ -444,8 +457,53 @@ function createWorksV8(deps) {
         const b = (await getBody(req)) || {}; const st = ['online', 'busy', 'offline'].includes(b.status) ? b.status : null;
         if (!st) { fail(res, 400, 'VALIDATION', 'Choose Online, Busy or Offline.'); return true; }
         if (st === 'online' && me.live !== true) { fail(res, 409, 'NOT_VERIFIED', 'You can go online once your verification is approved.'); return true; }
-        await pool.query(`UPDATE works_workers SET availability_status=$2, availability=$2, availability_updated_at=NOW(), updated_at=NOW() WHERE id=$1`, [me.id, st]);
-        ok(res, { status: st, message: st === 'online' ? 'You’re online. Customers can book your open slots.' : st === 'busy' ? 'You’re busy. You stay visible but show as busy.' : 'You’re offline. You won’t appear in “available now”.' }); return true;
+        const expectedVersion = Number.isSafeInteger(b.expected_version) ? b.expected_version : Number(b.expected_version);
+        const requestKey = typeof b.idempotency_key === 'string' && /^[A-Za-z0-9._:-]{8,80}$/.test(b.idempotency_key) ? b.idempotency_key : null;
+        if (!requestKey) { fail(res, 400, 'IDEMPOTENCY_KEY_REQUIRED', 'A status request key is required.'); return true; }
+        if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) { fail(res, 400, 'INVALID_VERSION', 'Refresh your worker status and try again.'); return true; }
+        const requestHash = statusRequestHash(st, expectedVersion);
+        let client;
+        try {
+          client = await pool.connect();
+          await client.query('BEGIN');
+          const row = (await client.query(`SELECT w.id, w.user_id, w.availability_status, w.status_version,
+              wu.is_active, wu.account_status
+            FROM works_workers w JOIN users wu ON wu.id=w.user_id
+            WHERE w.id=$1 AND w.user_id=$2 FOR UPDATE`, [me.id, vid])).rows[0];
+          if (!row || row.is_active !== true || String(row.account_status || '').trim().toUpperCase() !== 'ACTIVE') {
+            await client.query('ROLLBACK'); fail(res, 403, 'NOT_ALLOWED', 'This worker account cannot change availability.'); return true;
+          }
+          const currentVersion = Number(row.status_version);
+          const replay = (await client.query(`SELECT request_hash, response_json
+            FROM howdi_v8_works_status_idempotency WHERE worker_id=$1 AND request_key=$2`, [me.id, requestKey])).rows[0];
+          if (replay) {
+            await client.query('ROLLBACK');
+            if (replay.request_hash !== requestHash) { fail(res, 409, 'IDEMPOTENCY_CONFLICT', 'That request key was already used for different status data.'); return true; }
+            const cached = replay.response_json && typeof replay.response_json === 'object' ? replay.response_json : { status: row.availability_status, version: currentVersion, message: statusMessage(row.availability_status) };
+            ok(res, { ...cached, replayed: true }); return true;
+          }
+          if (expectedVersion !== currentVersion) {
+            await client.query('ROLLBACK');
+            fail(res, 409, 'STALE_STATUS', 'Your worker status changed elsewhere. Refresh and retry your latest choice.'); return true;
+          }
+          const updated = (await client.query(`UPDATE works_workers
+            SET availability_status=$2, availability=$2, status_version=status_version+1,
+                availability_updated_at=NOW(), updated_at=NOW()
+            WHERE id=$1 AND user_id=$3 AND status_version=$4
+            RETURNING availability_status, status_version`, [me.id, st, vid, expectedVersion])).rows[0];
+          if (!updated) { await client.query('ROLLBACK'); fail(res, 409, 'STALE_STATUS', 'Your worker status changed elsewhere. Refresh and retry your latest choice.'); return true; }
+          await client.query(`UPDATE works_worker_availability_events SET ended_at=NOW() WHERE worker_id=$1 AND ended_at IS NULL`, [me.id]);
+          await client.query(`INSERT INTO works_worker_availability_events(worker_id,status,started_at) VALUES($1,$2,NOW())`, [me.id, st]);
+          const response = { status: st, version: Number(updated.status_version), message: statusMessage(st) };
+          await client.query(`INSERT INTO howdi_v8_works_status_idempotency(worker_id,request_key,request_hash,response_json)
+            VALUES($1,$2,$3,$4::jsonb)`, [me.id, requestKey, requestHash, JSON.stringify(response)]);
+          await client.query('COMMIT');
+          ok(res, response); return true;
+        } catch (err) {
+          if (client) await client.query('ROLLBACK').catch(() => {});
+          if (statusSchemaUnavailable(err)) { fail(res, 503, 'WORKER_STATUS_UNAVAILABLE', 'Worker availability is temporarily unavailable.'); return true; }
+          throw err;
+        } finally { if (client) client.release(); }
       }
       if (p === '/api/v8/works/worker/hours') {
         if (req.method === 'GET') { ok(res, { hours: await hoursOf(me.id), timeoff: (await pool.query(`SELECT day::text d FROM howdi_v8_works_timeoff WHERE worker_id=$1 AND day>=CURRENT_DATE ORDER BY day`, [me.id])).rows.map((x) => x.d), timezone: 'Asia/Kolkata (IST)' }); return true; }

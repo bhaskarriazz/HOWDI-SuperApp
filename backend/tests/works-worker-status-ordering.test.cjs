@@ -6,10 +6,13 @@ const fs = require('node:fs');
 
 const source = fs.readFileSync(require.resolve('../works-v8.cjs'), 'utf8');
 
-test('current worker status route has no server-side ordering predicate (mocked source evidence)', () => {
+test('worker status route now has a server-side ordering predicate', () => {
   const route = source.slice(source.indexOf("if (p === '/api/v8/works/worker/status'"), source.indexOf("if (p === '/api/v8/works/worker/hours'"));
-  assert.match(route, /UPDATE works_workers SET availability_status=\$2/);
-  assert.doesNotMatch(route, /status_revision|expected_version|idempotency_key|FOR UPDATE/);
+  assert.match(route, /UPDATE works_workers\s+SET availability_status=\$2/);
+  assert.match(route, /status_version=status_version\+1/);
+  assert.match(route, /expected_version/);
+  assert.match(route, /idempotency_key/);
+  assert.match(route, /FOR UPDATE/);
 });
 
 test('mocked opposite-arrival fixture demonstrates stale last-writer-wins behavior', () => {

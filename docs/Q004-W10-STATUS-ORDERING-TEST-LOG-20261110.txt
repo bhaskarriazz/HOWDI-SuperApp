@@ -1,0 +1,28 @@
+Q-004 W10 status-ordering implementation evidence
+
+Branch: codex/q004-w10-status-ordering-impl-20261110
+Base: 3808d2fd670cb12ada0c82fa23510cf1400d3956
+Runtime: offline Node.js only; PostgreSQL 16 and authenticated HTTP NOT RUN by authorization.
+
+Commands:
+1. node --check backend/works-v8.cjs
+   PASS (syntax check; exit 0)
+2. node --test backend/tests/works-worker-status-ordering-contract.test.cjs backend/tests/works-worker-status-ordering.test.cjs
+   PASS — 9 tests, 9 passed, 0 failed.
+3. git diff --check
+   PASS — no whitespace errors.
+
+Coverage:
+- server-authoritative worker/account lookup and ACTIVE status revalidation
+- row lock and expected-version compare-and-swap
+- stale opposite-arrival rejection
+- exact idempotency replay and conflicting-key rejection
+- cross-account denial
+- rollback model covering worker state, version, history and idempotency
+- fail-closed missing-schema mapping
+- existing design regression updated to assert the corrected ordering contract
+
+Limitations:
+- No PostgreSQL migration or schema installation was executed.
+- No authenticated HTTP server was started.
+- Runtime concurrency, transaction isolation, ACLs and listener readiness remain independent acceptance gates.

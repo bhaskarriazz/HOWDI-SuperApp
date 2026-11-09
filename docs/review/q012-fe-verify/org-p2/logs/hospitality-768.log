@@ -1,0 +1,106 @@
+PASS  [768] HOT014 hot.view dashboard: arrivals 1, departures 1, in house 1, rooms '2 (1 out of service)', kitchen '1 placed · 1 ready', table bookings 2, open bills 1; 11 'Open' links
+PASS  [768] HOT014 honesty: no pay/refund/settle/publish control among the buttons
+PASS  [768] HOT014 has no horizontal page scroll
+PASS  [768] HOT002 properties: 'Lake View (HTL)' Hotel on · restaurant on · online bookings off; 'Annexe (ANX)' restaurant off
+PASS  [768] HOT002 room types and rooms: 'Deluxe (DLX)' HTL · sleeps 2 · 2 rooms ₹3,500; 'Room 101' HTL · DLX · occupied with 'Take out of service'; 'Room 102' with 'Back in service'
+PASS  [768] HOT002 hours and honesty: 'No hours yet — customers see no online table times until you save them.'; 'Nothing is published to travellers. Public listing isn't built yet.'
+PASS  [768] HOT002 hot.view pressing 'Online bookings': 403 NOT_ALLOWED in words, one refused write
+PASS  [768] HOT002 hot.view pressing 'Take out of service': refused, one refused write
+PASS  [768] HOT002 hot.view pressing 'Save hours': refused, one refused write
+PASS  [768] HOT002 has no horizontal page scroll
+PASS  [768] HOT003: 'Check' disabled until branch and both dates are given
+PASS  [768] HOT003 availability (branch upper-cased in the request): 'Deluxe (DLX)' Sleeps 2 · ₹3,500 per night, '1 of 2 free'
+PASS  [768] HOT003 has no horizontal page scroll
+PASS  [768] HOT004 reservations: 'Anil Kumar · Room 102' RV1 · 2026-11-12 → 2026-11-14 · 2 nights with Cancel / No-show; shield 'A room is never double-booked.'
+PASS  [768] HOT004 hot.view pressing 'Cancel': refused in words (hot.front needed), one refused write
+PASS  [768] HOT004 has no horizontal page scroll
+PASS  [768] HOT005 hot.view pressing 'Check in': refused, one refused write; note 'ID capture isn't built yet.'
+PASS  [768] HOT006 in-house stays: 'Divya Rao · Room 101' RV2 with 'Check out'; note 'Checking out opens a bill record for the stay. Nothing is charged.'
+PASS  [768] HOT006 hot.view pressing 'Check out': refused, one refused write
+PASS  [768] HOT007 hotel bills: only the room bill 'HB1 · ₹7,000' Open is listed (restaurant bill HB2 is not); note 'Bills here are records. No payment is collected and no refund or settlement happens.'
+PASS  [768] HOT007 'Open' HB1: 'HB1 · Open' For Divya Rao, 'Room 101 × 2' ₹7,000, Total ₹7,000 with Add charge / Finalise / Void
+PASS  [768] HOT007 hot.view pressing 'Finalise': refused in words (hot.manage needed), one refused write; no pay control among the buttons
+PASS  [768] HOT007 has no horizontal page scroll
+PASS  [768] HOT012 restaurant bills: only 'HB2 · ₹240' Final is listed (room bill HB1 is not); form 'Bill a served or collected order'
+PASS  [768] HOT009 menu and tables: 'Masala dosa (DOSA)' HTL · Breakfast ₹120 'Mark sold out'; 'Tea (TEA)' 'Back on'; 'Table T1' HTL · 4 seats Occupied; 'Table T2' HTL · 2 seats
+PASS  [768] HOT009 today's bookings: 'Table T1 · 3 guests' TB1 · Booked · Anil Kumar with Seat / Cancel / No-show; 'Table T2 · 2 guests' TB2 · Seated with Done
+PASS  [768] HOT009 hot.view pressing 'Mark sold out': refused, one refused write
+PASS  [768] HOT009 hot.view pressing 'Seat': refused, one refused write
+PASS  [768] HOT009 has no horizontal page scroll
+PASS  [768] HOT013 kitchen: open orders only — 'HO1 · Table T1' 2 × Masala dosa · Placed (Start / Cancel), 'HO2 · Takeaway Ramesh' Ready (Collected), 'HO3 · Room service' Preparing (Ready); served HO4 is not listed
+PASS  [768] HOT013 hot.view pressing 'Start': refused in words (hot.kitchen needed), one refused write
+PASS  [768] HOT013 has no horizontal page scroll
+PASS  [768] HOT010: 'Dine-in order' form, 'Send to kitchen' disabled until branch, table and items are given; note 'No payment is collected…'
+PASS  [768] every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [768] no page errors
+PASS  [768] HOT004 hot.front: POST /hospitality/reservations {branch:HTL, type:DLX, guest:C1, from:2026-11-20, to:2026-11-22, guests:1 (default)} → 'Reserved. A room was assigned.'
+PASS  [768] HOT004 hot.front 'No-show': POST /hospitality/reservations/no-show {number:RV1} → 'Marked no-show.'
+PASS  [768] HOT005 hot.front 'Check in': POST /hospitality/reservations/check-in {number:RV1} → 'Checked in.'
+PASS  [768] HOT005 has no horizontal page scroll
+PASS  [768] HOT006 hot.front 'Check out': POST /hospitality/reservations/check-out {number:RV2} → 'Checked out. A bill record was opened.'
+PASS  [768] HOT006 has no horizontal page scroll
+PASS  [768] HOT007 hot.front 'Add charge' (Laundry, ₹150): POST /hospitality/bills/charge {code:HB1, description:Laundry, unit_paise:15000} → 'Charge added.'
+PASS  [768] HOT007 hot.front pressing 'Finalise': refused in words (hot.manage needed), one refused write
+PASS  [768] HOT007 hot.front: POST /hospitality/bills/room {number:RV3} → 'Bill record created.'
+PASS  [768] HOT012 hot.front: POST /hospitality/bills/order {number:HO4} → 'Bill record created.'
+PASS  [768] HOT012 has no horizontal page scroll
+PASS  [768] HOT009 hot.front: POST /hospitality/table-bookings {branch:HTL, table:T2, party:2, starts_at:'2026-11-12T19:30:00+05:30', minutes:90 (default)} → 'Table booked.'
+PASS  [768] HOT009 hot.front 'Seat': POST /hospitality/table-bookings/seat {number:TB1} → 'Seated.'
+PASS  [768] HOT009 hot.front pressing 'Mark sold out': refused in words (hot.manage or hot.kitchen needed)
+PASS  [768] HOT010 malformed line 'DOSA': 'Write each line as CODE quantity, e.g. DOSA 2.' and no request is sent
+PASS  [768] HOT010 hot.front: POST /hospitality/orders {kind:dine_in, branch:HTL, table:T1, lines:[DOSA×2]} → 'Order HO9 sent to the kitchen, ₹240. Nothing has been paid.'
+PASS  [768] HOT010 has no horizontal page scroll
+PASS  [768] HOT011: 'Send to kitchen' stays disabled until a pickup name or a guest code is given
+PASS  [768] HOT011 hot.front: POST /hospitality/orders {kind:takeaway, branch:HTL, pickup_name:Ramesh, lines:[TEA×1], no table} → 'Order HO9 sent to the kitchen…Nothing has been paid.'
+PASS  [768] HOT011 has no horizontal page scroll
+PASS  [768] HOT013 hot.front pressing 'Start': refused in words (hot.kitchen needed)
+PASS  [768] HOT013 hot.front 'Collected': POST /hospitality/orders/collect {number:HO2} → 'Collected.'
+PASS  [768] HOT013 hot.front 'Cancel' with a reason: POST /hospitality/orders/cancel {number:HO1, reason:'Guest left'} → 'Cancelled.'
+PASS  [768] no page errors
+PASS  [768] HOT013 hot.kitchen: orders are readable without hot.view; 'Start' → POST /hospitality/orders/start {number:HO1} → 'Preparing.'
+PASS  [768] HOT013 hot.kitchen 'Ready': POST /hospitality/orders/ready {number:HO3} → 'Ready.'
+PASS  [768] HOT013 hot.kitchen pressing 'Collected' on a takeaway: refused in words (hot.front needed)
+PASS  [768] HOT013 has no horizontal page scroll
+PASS  [768] HOT014 hot.kitchen without hot.view: 403 → 'Your role here doesn't include the dashboard'
+PASS  [768] HOT009 hot.kitchen without hot.view: menu, tables and bookings are each refused in words
+PASS  [768] no page errors
+PASS  [768] HOT002 hot.manage 'Online bookings': POST /hospitality/settings {branch:HTL, hotel:true, restaurant:true, online_bookings:true} → 'Saved.'
+PASS  [768] HOT002 hot.manage: POST /hospitality/room-types {branch:HTL, code:STE, name:Suite, capacity:3, rate_paise:420000} → 'Room type added.'
+PASS  [768] HOT002 hot.manage 'Take out of service': POST /hospitality/rooms/status {branch:HTL, number:101, status:out_of_service}
+PASS  [768] HOT002 hours: closing before opening (Monday 12:00–11:00) disables 'Save hours'
+PASS  [768] HOT002 hot.manage 'Save hours': POST /hospitality/hours {branch:HTL, slot_minutes:90, slot_step:30, days[1]:{weekday:1, opens:12:00, closes:22:30}, other days closed} → 'Hours saved.'
+PASS  [768] HOT002 has no horizontal page scroll
+PASS  [768] HOT007 hot.manage 'Finalise': POST /hospitality/bills/finalise {code:HB1} → 'Bill finalised.'
+PASS  [768] HOT007 hot.manage 'Void' with a reason: POST /hospitality/bills/void {code:HB1, reason:'Raised by mistake'} → 'Bill voided.'
+PASS  [768] HOT009 hot.manage: POST /hospitality/menu {branch:HTL, code:IDLI, name:Idli, price_paise:6000} → 'Menu item added.'
+PASS  [768] HOT009 hot.manage 'Mark sold out': POST /hospitality/menu/availability {branch:HTL, code:DOSA, available:false} → 'Saved.'
+PASS  [768] HOT009 hot.manage pressing 'Seat': refused in words (seating is a hot.front right; managing does not include it)
+PASS  [768] no page errors
+PASS  [768] HOT002 without hot.view: properties, room types, rooms and hours are each refused in words
+PASS  [768] HOT013 without hot.view or hot.kitchen: 403 → 'Your role here doesn't include orders'
+PASS  [768] no page errors
+PASS  [768] HOT004 when the server answers 403 NOT_A_MEMBER: no reservation of the Space is rendered
+PASS  [768] no page errors
+PASS  [768] account switch A→B in one context: A saw '2 (1 out of service)'; B sees '30 (0 out of service)' and nothing of A
+PASS  [768] after the switch /spaces was re-fetched and every Space-scoped call carries B's code
+PASS  [768] no page errors
+PASS  [768] stale response discarded: after switching to Sample Residency the late Sample Stores dashboard is not rendered; Sample Residency's is
+PASS  [768] no page errors
+PASS  [768] BOOKHOS1 signed out: 'Sign in to book.' with a Sign in button, no property code field, and no /guest call is made
+PASS  [768] BOOKHOS1 honesty copy: 'No payment is taken in the app and properties are not listed publicly: you need the property's code.'; 'Proposal' pill; 'awaiting final visual acceptance'
+PASS  [768] BOOKHOS1 has no horizontal page scroll
+PASS  [768] no page errors
+PASS  [768] BOOKHOS1 unknown or not-bookable property code: 404 in words 'No property with that code is taking bookings.'; no branch or booking form is shown
+PASS  [768] BOOKHOS1 property ORG-AAA111 (code upper-cased): 'Lake View', branch chooser, Room / Table tabs, 'My bookings here' → 'No bookings yet.'
+PASS  [768] BOOKHOS1 'See rooms': only room types with a free room are offered ('Deluxe · ₹3,500/night · 1 left'); the sold-out Standard is not
+PASS  [768] BOOKHOS1 consent gate: 'Book' stays disabled until 'I agree to share my name with this property for this booking.' is ticked
+PASS  [768] BOOKHOS1 'Book': POST /guest/rooms/book {space:ORG-AAA111, branch:HTL, type:DLX, guests:1, name:'Asha Rao', consent:true} → 'Booked: RV7. No payment is taken here.'; the booking appears under 'My bookings here' with 'Cancel booking'
+PASS  [768] BOOKHOS1 honesty: no pay/refund/publish control among the buttons
+PASS  [768] BOOKHOS1 has no horizontal page scroll
+PASS  [768] BOOKHOS1 table tab: 'See times' offers 19:00 / 19:30; booking 19:00 → POST /guest/tables/book {space, branch:HTL, starts_at:<slot>, party:2, consent:true} → 'Booked: TB9. No payment is taken here.'
+PASS  [768] BOOKHOS1 family (b): every /guest call was sent WITHOUT an X-HOWDI-Space header (the property is named in the query or body), and /spaces was never needed
+PASS  [768] BOOKHOS1 account switch A→B in one context: B sees 'No bookings yet.' at the same property and nothing of A's booking RV7; the code field started empty
+PASS  [768] BOOKHOS1 back as A: own booking RV7 is listed; 'Cancel booking' → POST /guest/rooms/cancel {space:ORG-AAA111, number:RV7} → the list re-reads to 'No bookings yet.'
+PASS  [768] no page errors
+
+104/104 passed

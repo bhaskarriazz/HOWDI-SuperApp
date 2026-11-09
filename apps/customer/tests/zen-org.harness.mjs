@@ -45,6 +45,38 @@ export const CONTRACT = {
   "POST /web/sections": ["web.edit"], "GET /web/preview": ["web.view"], "GET /web/versions": ["web.view"], "POST /web/versions": ["web.edit"], "POST /web/versions/restore": ["web.edit"],
 };
 
+// P2 extension (Sales, Grocery, Store, POS, Hospitality). Same any-of rule. Each entry is the base need() call in backend/org/org-{crm,crm2,grocery,store,pos,hospitality}.cjs.
+Object.assign(CONTRACT, {
+  "GET /crm/leads": ["crm.view","crm.manage","crm.sell"], "POST /crm/leads": ["crm.manage","crm.sell"], "POST /crm/leads/import": ["crm.manage"], "GET /crm/lead": ["crm.view","crm.manage","crm.sell"],
+  "POST /crm/leads/assign": ["crm.manage"], "POST /crm/leads/stage": ["crm.manage","crm.sell"], "POST /crm/leads/activity": ["crm.manage","crm.sell"], "POST /crm/leads/convert": ["crm.manage"],
+  "GET /crm/followups": ["crm.view","crm.manage","crm.sell"], "POST /crm/followups": ["crm.manage","crm.sell"], "POST /crm/followups/close": ["crm.manage","crm.sell"],
+  "GET /crm/customers": ["crm.view","crm.manage"], "POST /crm/customers": ["crm.manage"],
+  "GET /crm/quotes": ["crm.view","crm.manage","crm.sell"], "GET /crm/quote": ["crm.view","crm.manage","crm.sell"], "POST /crm/quotes": ["crm.manage","crm.sell"], "POST /crm/quotes/status": ["crm.manage","crm.sell"],
+  "GET /crm/orders": ["crm.view","crm.manage"], "POST /crm/orders": ["crm.manage"], "POST /crm/orders/cancel": ["crm.manage"], "GET /crm/report": ["crm.view","crm.manage"],
+  "GET /crm2/territories": ["crm.view","crm.manage","crm.sell"], "POST /crm2/territories": ["crm.manage"], "POST /crm2/territories/close": ["crm.manage"], "POST /crm2/territories/seller": ["crm.manage"], "POST /crm2/territories/route": ["crm.manage"],
+  "GET /crm2/territory-report": ["crm.view","crm.manage"], "GET /crm2/targets": ["crm.view","crm.manage","crm.sell"], "POST /crm2/targets": ["crm.manage"], "POST /crm2/targets/cancel": ["crm.manage"],
+  "GET /grocery/config": ["gro.view"], "POST /grocery/config": ["gro.manage"], "GET /grocery/categories": ["gro.view"], "POST /grocery/categories": ["gro.manage"], "POST /grocery/detail": ["gro.manage"],
+  "GET /grocery/catalog": ["gro.view"], "GET /grocery/baskets": ["gro.view"], "POST /grocery/baskets": ["gro.manage","gro.order"], "GET /grocery/slots": ["gro.view"], "POST /grocery/slots": ["gro.manage"], "POST /grocery/slots/close": ["gro.manage"],
+  "GET /grocery/orders": ["gro.view"], "GET /grocery/order": ["gro.view"], "POST /grocery/orders": ["gro.order"], "POST /grocery/orders/pick-start": ["gro.pick"], "POST /grocery/orders/pick": ["gro.pick"], "POST /grocery/orders/substitute": ["gro.pick"], "POST /grocery/orders/pack": ["gro.pick"],
+  "POST /grocery/orders/ready": ["gro.deliver"], "POST /grocery/orders/collected": ["gro.deliver"], "POST /grocery/orders/dispatch": ["gro.deliver"], "POST /grocery/orders/delivered": ["gro.deliver"], "POST /grocery/orders/cancel": ["gro.order","gro.manage"],
+  "GET /store/items": ["stock.view"], "POST /store/items": ["stock.manage"], "POST /store/items/archive": ["stock.manage"], "GET /store/suppliers": ["stock.view"], "POST /store/suppliers": ["stock.manage"],
+  "GET /store/stock": ["stock.view"], "GET /store/low": ["stock.view"], "POST /store/reorder": ["stock.manage"], "POST /store/inward": ["stock.manage"], "POST /store/transfer": ["stock.manage"], "POST /store/adjust": ["stock.manage"],
+  "GET /store/ledger": ["stock.view"], "GET /store/batches": ["stock.view"],
+  "GET /pos/counters": ["pos.view"], "POST /pos/counters": ["pos.manage"], "GET /pos/assignments": ["pos.manage"], "POST /pos/assignments": ["pos.manage"], "GET /pos/my-counters": ["pos.sell"],
+  "GET /pos/shift": ["pos.sell"], "POST /pos/shift/open": ["pos.sell"], "POST /pos/shift/close": ["pos.sell"], "GET /pos/shifts": ["pos.view"], "GET /pos/lookup": ["pos.sell"],
+  "GET /pos/bill": ["pos.view","pos.sell"], "GET /pos/bills": ["pos.view","pos.sell"], "GET /pos/batches": ["pos.sell"], "POST /pos/bill/new": ["pos.sell"], "POST /pos/bill/line": ["pos.sell"], "POST /pos/bill/line/remove": ["pos.sell"],
+  "POST /pos/bill/hold": ["pos.sell"], "POST /pos/bill/discount": ["pos.sell"], "POST /pos/bill/finalise": ["pos.sell"], "POST /pos/bill/abandon": ["pos.sell"],
+  "GET /pos/discounts": ["pos.approve"], "POST /pos/bill/discount/decide": ["pos.approve"], "POST /pos/bill/void": ["pos.approve"], "POST /pos/bill/return": ["pos.approve"], "GET /pos/summary": ["pos.view"],
+  "GET /hospitality/settings": ["hot.view"], "POST /hospitality/settings": ["hot.manage"], "GET /hospitality/room-types": ["hot.view"], "POST /hospitality/room-types": ["hot.manage"], "GET /hospitality/rooms": ["hot.view"], "POST /hospitality/rooms": ["hot.manage"], "POST /hospitality/rooms/status": ["hot.manage"],
+  "GET /hospitality/hours": ["hot.view"], "POST /hospitality/hours": ["hot.manage"], "GET /hospitality/availability": ["hot.view"], "GET /hospitality/reservations": ["hot.view"],
+  "POST /hospitality/reservations": ["hot.front"], "POST /hospitality/reservations/cancel": ["hot.front"], "POST /hospitality/reservations/no-show": ["hot.front"], "POST /hospitality/reservations/check-in": ["hot.front"], "POST /hospitality/reservations/check-out": ["hot.front"],
+  "GET /hospitality/bill": ["hot.view"], "GET /hospitality/bills": ["hot.view"], "POST /hospitality/bills/order": ["hot.front"], "POST /hospitality/bills/room": ["hot.front"], "POST /hospitality/bills/charge": ["hot.front"], "POST /hospitality/bills/finalise": ["hot.manage"], "POST /hospitality/bills/void": ["hot.manage"],
+  "GET /hospitality/menu": ["hot.view"], "POST /hospitality/menu": ["hot.manage"], "POST /hospitality/menu/availability": ["hot.manage","hot.kitchen"], "GET /hospitality/tables": ["hot.view"], "POST /hospitality/tables": ["hot.manage"],
+  "GET /hospitality/table-bookings": ["hot.view"], "POST /hospitality/table-bookings": ["hot.front"], "POST /hospitality/table-bookings/seat": ["hot.front"], "POST /hospitality/table-bookings/cancel": ["hot.front"], "POST /hospitality/table-bookings/no-show": ["hot.front"], "POST /hospitality/table-bookings/complete": ["hot.front"],
+  "GET /hospitality/orders": ["hot.view","hot.kitchen"], "POST /hospitality/orders": ["hot.front"], "POST /hospitality/orders/start": ["hot.kitchen"], "POST /hospitality/orders/ready": ["hot.kitchen"], "POST /hospitality/orders/serve": ["hot.front","hot.kitchen"], "POST /hospitality/orders/collect": ["hot.front"], "POST /hospitality/orders/cancel": ["hot.front"],
+  "GET /hospitality/dashboard": ["hot.view"],
+});
+
 const NOT_ALLOWED = () => err(403, "NOT_ALLOWED", "Your role cannot do this.");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -95,3 +127,16 @@ export const switchAccount = async (page, user) => {
 export const pickSpace = async (page, name) => { await page.locator(".zh-chips button", { hasText: name }).first().click(); await page.waitForTimeout(400); };
 export const link = (page, id, label, exact = false) => page.locator(`[data-testid="${id}"]`).getByRole("button", { name: label, exact }).first();
 export const rupeesText = (paise) => "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0 });
+
+// P2 helpers (additive). scr = the screen root; fld = the input/select/textarea under the field whose label is exactly `label` (n-th such field
+// inside `scope`); formOf = the <form> whose text contains `title`; row = the list row containing `txt`; press = click a button by name inside a locator.
+const exactly = (s) => new RegExp("^\\s*" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$");
+export const scr = (page, id) => page.locator(`[data-testid="${id}"]`);
+export const fld = (scope, label, n = 0) => scope.locator("label.zk-field").filter({ has: scope.page().locator(".zk-fl", { hasText: exactly(label) }) }).nth(n).locator("input, select, textarea").first();
+export const formOf = (page, id, title) => scr(page, id).locator("form", { hasText: title }).first();
+export const row = (page, id, txt) => scr(page, id).locator(".zk-row", { hasText: txt }).first();
+export const press = async (scope, name, wait = 500) => { await scope.getByRole("button", { name, exact: true }).first().click(); await scope.page().waitForTimeout(wait); };
+export const fill = async (scope, pairs) => { for (const [label, value] of pairs) { const f = fld(scope, label); if ((await f.evaluate((e) => e.tagName)) === "SELECT") await f.selectOption(value); else await f.fill(value); } };
+// Open a home-extra screen by deep link. zen-journey's deep() waits for the screen root to be VISIBLE, which never happens for these roots (the Page wrapper
+// has no box of its own), so every navigation costs its full 15 s allowance. Waiting for the root to be ATTACHED gives the same result in about a second.
+export const openScreen = async (page, id) => { await page.evaluate((h) => { window.location.hash = h; }, `zenmod=home&zen=${id}`); await scr(page, id).first().waitFor({ state: "attached", timeout: 15000 }).catch(() => {}); await page.waitForTimeout(1000); };

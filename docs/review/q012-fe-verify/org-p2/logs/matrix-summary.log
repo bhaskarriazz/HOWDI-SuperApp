@@ -1,0 +1,17 @@
+sales 390 exit=0 75/75 passed; FAIL=0; secs=64
+sales 768 exit=0 75/75 passed; FAIL=0; secs=62
+sales 1280 exit=0 75/75 passed; FAIL=0; secs=64
+sales 1440 exit=0 75/75 passed; FAIL=0; secs=63
+grocery 390 exit=0 71/71 passed; FAIL=0; secs=63
+grocery 768 exit=0 71/71 passed; FAIL=0; secs=62
+grocery 1280 exit=0 71/71 passed; FAIL=0; secs=63
+grocery 1440 exit=0 71/71 passed; FAIL=0; secs=64
+store-pos 390 exit=0 110/110 passed; FAIL=0; secs=89
+store-pos 768 exit=0 110/110 passed; FAIL=0; secs=90
+store-pos 1280 exit=0 110/110 passed; FAIL=0; secs=91
+store-pos 1440 exit=0 110/110 passed; FAIL=0; secs=90
+hospitality 390 exit=0 104/104 passed; FAIL=0; secs=85
+hospitality 768 exit=0 104/104 passed; FAIL=0; secs=85
+hospitality 1280 exit=0 104/104 passed; FAIL=0; secs=86
+hospitality 1440 exit=0 104/104 passed; FAIL=0; secs=85
+DONE

@@ -1,0 +1,77 @@
+PASS  [1280] CRM001 crm.view: follow-ups due (Kiran Traders · Call, 2026-11-10 · Price list, Overdue), Pipeline New 2 / Won 1, 12 'Open' links
+PASS  [1280] CRM001 has no horizontal page scroll
+PASS  [1280] CRM016 report: by seller '@ravi 2 leads · 1 won', open follow-ups '2 (1 overdue)', quotations '1 draft · 1 accepted', confirmed orders '1 · ₹4,500', activity '3 call'
+PASS  [1280] CRM016 honesty: no pay/refund/commission control among the buttons
+PASS  [1280] CRM016 has no horizontal page scroll
+PASS  [1280] CRM005 pipeline: 'Kiran Traders · L1' New · @ravi with Contacted/Qualified; 'Meena Mart · L2' Proposal with Qualified/Won
+PASS  [1280] CRM005 crm.view pressing 'Contacted': 403 NOT_ALLOWED in words, one refused write
+PASS  [1280] CRM005 has no horizontal page scroll
+PASS  [1280] CRM010 quotations: 'Q1 · Kiran Traders' Draft · ₹1,200 with 'Sent'; Q2 Accepted · ₹4,500; note 'No payment is collected here…'
+PASS  [1280] CRM010 crm.view pressing 'Sent': refused in words, one refused write; no pay control among the buttons
+PASS  [1280] CRM011: accepted quotation Q2 ₹4,500 with 'Confirm order'; sales order 'SO1 · Meena Mart' Confirmed · ₹4,500 · from Q2
+PASS  [1280] CRM011 crm.view pressing 'Confirm order': refused in words (crm.manage needed), one refused write
+PASS  [1280] CRM011 has no horizontal page scroll
+PASS  [1280] CRM006 customers: Kiran Traders 'C1 · 9000000001'; shield 'your organisation's own records … aren't linked to anyone's HOWDI account'
+PASS  [1280] CRM013 territories: 'North (T1)' Active · 1 sellers (@ravi) · 2 leads · 1 won; by territory '2 leads · 1 open · 1 won · 0 unassigned · ₹4,500 confirmed orders'
+PASS  [1280] CRM013 crm.view pressing 'Close': refused in words, one refused write
+PASS  [1280] CRM013 has no horizontal page scroll
+PASS  [1280] CRM014 targets: '@ravi · Leads won' 1 of 4 (25%) · 2026-11-01 → 2026-11-30; shield 'Commissions and incentives are not available and nothing is paid out'
+PASS  [1280] CRM014 crm.view pressing 'Cancel': refused in words, one refused write
+PASS  [1280] CRM014 has no horizontal page scroll
+PASS  [1280] every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [1280] no page errors
+PASS  [1280] CRM001 crm.sell: follow-ups are shown; the Pipeline card is absent because /crm/report is refused (no stage counts rendered)
+PASS  [1280] CRM016 crm.sell: 403 → 'Your role here doesn't include the sales report'
+PASS  [1280] CRM006 crm.sell: 403 → 'Your role here doesn't include customers'
+PASS  [1280] CRM011 crm.sell: quotations readable, sales orders 403 → 'doesn't include sales orders'
+PASS  [1280] CRM002: 'Save' disabled until the name is typed
+PASS  [1280] CRM002 crm.sell: POST /crm/leads {name, phone} → 'Lead saved.'
+PASS  [1280] CRM002 has no horizontal page scroll
+PASS  [1280] CRM005 crm.sell 'Contacted': POST /crm/leads/stage {number:L1, stage:contacted} → 'Moved to contacted.'
+PASS  [1280] CRM007 crm.sell: POST /crm/leads/activity {number:L1, kind:call} → 'Logged.'
+PASS  [1280] CRM007 history of L1 (number upper-cased): 'Kiran Traders · New' @ravi; Call · 2026-11-05 · Asked for a price list
+PASS  [1280] CRM007 has no horizontal page scroll
+PASS  [1280] CRM009 crm.sell: POST /crm/leads/activity {kind:demo} → 'Logged.'
+PASS  [1280] CRM008 visit planning: only visit follow-ups (Meena Mart · Visit); the call follow-up is filtered out; no 'Type' chooser in the form
+PASS  [1280] CRM008 crm.sell 'Done': POST /crm/followups/close {code:F2} → 'Marked done.'
+PASS  [1280] CRM012 scheduler: both follow-ups with Done/Cancel, Overdue pill on Kiran Traders, 'Schedule one' form with a Type chooser
+PASS  [1280] CRM012 crm.sell: POST /crm/followups {number:L1, due_on:2026-11-20, kind:call (default)} → 'Scheduled.'
+PASS  [1280] CRM012 has no horizontal page scroll
+PASS  [1280] CRM010 malformed line 'WIDGET': 'Write each line as SKU quantity, e.g. WIDGET 4.' and no request is sent
+PASS  [1280] CRM010 crm.sell: POST /crm/quotes {number:L1, lines:[{sku:WIDGET, qty:4}]} → 'Quotation Q3 drafted, ₹800 at today's catalogue prices.'
+PASS  [1280] CRM010 has no horizontal page scroll
+PASS  [1280] CRM003 crm.sell 'Import': refused in words (crm.manage needed), one refused write
+PASS  [1280] CRM004 crm.sell 'Assign a lead': refused in words (crm.manage needed), one refused write
+PASS  [1280] CRM013 crm.sell: territories readable; the territory report 403 → 'doesn't include the territory report'
+PASS  [1280] no page errors
+PASS  [1280] CRM003 crm.manage: POST /crm/leads/import {rows:[3], source:import} → '2 added, 1 skipped (row 3: Check the name.).'; 'File upload isn't built yet.'
+PASS  [1280] CRM003 has no horizontal page scroll
+PASS  [1280] CRM004: leads listed with the assignee, 'Meena Mart · L2' Proposal · Unassigned
+PASS  [1280] CRM004 crm.manage: POST /crm/leads/assign {number:L2, handle:@ravi} → 'Lead assigned.'
+PASS  [1280] CRM004 has no horizontal page scroll
+PASS  [1280] CRM005 crm.manage 'Mark a lead lost': POST /crm/leads/stage {stage:lost, reason} → 'Lead marked lost.'
+PASS  [1280] CRM006 crm.manage: POST /crm/leads/convert {number:L1} → 'Customer record linked.'
+PASS  [1280] CRM006 has no horizontal page scroll
+PASS  [1280] CRM011 crm.manage 'Confirm order': POST /crm/orders {code:Q2} → 'Sales order confirmed.'
+PASS  [1280] CRM011 crm.manage 'Cancel' on SO1: POST /crm/orders/cancel {code:SO1} → 'Order cancelled.'
+PASS  [1280] CRM013 crm.manage: POST /crm2/territories {name:South} → 'Territory added.'
+PASS  [1280] CRM013 crm.manage route a lead: POST /crm2/territories/route {number:L2, territory:T1} (upper-cased) → 'Lead routed.'
+PASS  [1280] OBS-ORG-02 CRM014 'Set a target' with the Measure chooser left on its shown default: the request carries no metric and the base rule answers 400 'Choose what the target measures.' (recorded base behaviour, not an acceptance of it)  — {"handle":"@ravi","goal":5,"from":"2026-12-01","to":"2026-12-31"}
+PASS  [1280] CRM014 crm.manage after choosing 'Leads won': POST /crm2/targets {handle:@ravi, metric:leads_won, goal:5, from, to} → 'Target set.'
+PASS  [1280] CRM014 has no horizontal page scroll
+PASS  [1280] no page errors
+PASS  [1280] CRM005 without any crm capability: 403 → 'Your role here doesn't include the pipeline'
+PASS  [1280] CRM014 without any crm capability: 403 → 'Your role here doesn't include targets'
+PASS  [1280] no page errors
+PASS  [1280] CRM005 when the server answers 403 NOT_A_MEMBER: no lead of the Space is rendered (the screen shows the role-refusal copy)
+PASS  [1280] no page errors
+PASS  [1280] CRM001 with 503 ORG_NOT_READY on /spaces: no sales data is rendered; the UI shows the no-organisation copy (OBS-ORG-01, recorded base behaviour)
+PASS  [1280] no page errors
+PASS  [1280] account switch A→B in one context: A saw Kiran Traders/Meena Mart; B sees Lakshmi Foods (L9) and nothing of A
+PASS  [1280] after the switch /spaces was re-fetched and every Space-scoped call carries B's code
+PASS  [1280] no page errors
+PASS  [1280] two Spaces: picker chips for both and 'Choose an organisation above.' until one is chosen
+PASS  [1280] stale response discarded: after switching to Sample Residency the late Sample Stores leads (Kiran Traders) are not rendered; Lakshmi Foods is
+PASS  [1280] no page errors
+
+75/75 passed

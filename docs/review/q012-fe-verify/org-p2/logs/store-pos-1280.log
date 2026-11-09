@@ -1,0 +1,112 @@
+PASS  [1280] STR004 stock.view: Agro Traders (AGRO); Old Mills (OLD) with an Archived pill; shield 'No bank or payment details are kept for suppliers.'
+PASS  [1280] STR004 stock.view saving a supplier: 403 NOT_ALLOWED in words, one refused write
+PASS  [1280] STR004 has no horizontal page scroll
+PASS  [1280] STR007 low stock: Rice 25 kg 'MAIN · reorder at 10' with 4 on hand
+PASS  [1280] STR007 stock.view saving a reorder level: refused in words, one refused write
+PASS  [1280] STR007 has no horizontal page scroll
+PASS  [1280] STR008 batches: 'Milk 1 L · B7' MAIN · expires 2026-11-20 (40); 'Salt 1 kg · S2' MAIN · no expiry set (9)
+PASS  [1280] STR008 'Expiring within' accepts digits only (30x → 30) and re-reads /store/batches?within_days=30
+PASS  [1280] STR008 has no horizontal page scroll
+PASS  [1280] STR010 ledger: 'Inward · Rice 25 kg' +20 with ref INV-9; 'Adjust · Rice 25 kg' -1 with note 'Damaged bag'; the screen has no edit or delete control
+PASS  [1280] STR010 has no horizontal page scroll
+PASS  [1280] STR003 stock.view recording inward: refused in words, one refused write; note 'cannot be edited later; correct mistakes with an adjustment'
+PASS  [1280] STR005 stock.view recording a transfer: refused in words, one refused write
+PASS  [1280] STR006 stock.view recording an adjustment: refused in words, one refused write; note 'Stock can't go below zero. The reason and your name go into the audit trail.'
+PASS  [1280] store: every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [1280] no page errors
+PASS  [1280] STR003: 'Save' disabled until SKU, branch and quantity are typed
+PASS  [1280] STR003 stock.manage: POST /store/inward {sku:MILK-1, branch:MAIN, qty:24, supplier:AGRO, batch:B8, expiry_on:2026-12-01} → 'Stock recorded.'
+PASS  [1280] STR003 has no horizontal page scroll
+PASS  [1280] STR004 stock.manage: POST /store/suppliers {code:DAIRY, name} → 'Supplier added.'
+PASS  [1280] STR005 stock.manage: POST /store/transfer {sku:RICE1, from:MAIN, to:EAST, qty:2} → 'Transfer recorded.'
+PASS  [1280] STR005 has no horizontal page scroll
+PASS  [1280] STR006 stock.manage: POST /store/adjust {sku:RICE1, branch:MAIN, delta:-3, reason} → 'Adjustment recorded.'
+PASS  [1280] STR006 has no horizontal page scroll
+PASS  [1280] STR007 stock.manage: POST /store/reorder {sku:RICE1, branch:MAIN, level:12} → 'Reorder level saved.'
+PASS  [1280] no page errors
+PASS  [1280] STR004 without stock.view: 403 → 'Your role here doesn't include suppliers'
+PASS  [1280] STR010 without stock.view: 403 → 'Your role here doesn't include the ledger'
+PASS  [1280] no page errors
+PASS  [1280] POS001 pos.view: 'Front counter (C1)' MAIN · 2 cashiers · shift open; 'Back counter (C2)' MAIN · 1 cashier with a Closed pill; 'Your counters' 403 → 'doesn't include your counters'; note 'a separate cashier PIN isn't built yet'
+PASS  [1280] POS001 pos.view saving a counter: refused in words (pos.manage needed), one refused write
+PASS  [1280] POS001 has no horizontal page scroll
+PASS  [1280] POS014 summary: '3 bills · ₹1,320' with 1 voided · 1 held · 2 unit(s) returned; shifts 'C1 · @ravi' open, 'C2 · @sita' Counted ₹990 vs expected ₹1,000 with a ₹-10 pill
+PASS  [1280] POS014 honesty: no pay/refund/settle/bank control among the buttons
+PASS  [1280] POS014 has no horizontal page scroll
+PASS  [1280] POS008 pos.view: receipts of every cashier are listed (R-9 · ₹60 from C2, R-8 · ₹1,200 from C1)
+PASS  [1280] POS008 pos.view 'View' on another cashier's bill B9: bill shown ('B9 · Finalised', Milk 1 L × 1, Total ₹60, Receipt R-9 · paid by cash)
+PASS  [1280] POS008 has no horizontal page scroll
+PASS  [1280] POS003 pos.view without pos.sell: 403 → 'Your role here doesn't include your shift'
+PASS  [1280] POS006 pos.view without pos.approve: the privileged list is refused, 403 → 'Your role here doesn't include discount requests'
+PASS  [1280] POS004 pos.view pressing 'New bill': refused in words (pos.sell needed), one refused write
+PASS  [1280] POS010 pos.view voiding a bill: refused in words (pos.approve needed), one refused write
+PASS  [1280] POS009 pos.view recording a return: refused in words (pos.approve needed), one refused write
+PASS  [1280] POS: every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [1280] no page errors
+PASS  [1280] POS001 pos.sell: counters list 403 → 'doesn't include counters'; 'Your counters' shows Front counter 'MAIN · no shift open' with 'Open shift'
+PASS  [1280] POS014 pos.sell without pos.view: 403 → 'doesn't include today's summary' and 'doesn't include shifts'
+PASS  [1280] POS004 cashier without an open shift pressing 'New bill': 409 NO_OPEN_SHIFT in words 'Open a shift first.'
+PASS  [1280] POS005 cashier without an open shift searching: 'Open a shift first.' and no result list
+PASS  [1280] POS013 cashier without an open shift closing: 'Open a shift first.'; note 'Held and draft bills must be finished first. Nothing is banked or settled.'
+PASS  [1280] POS003 pos.sell: POST /pos/shift/open {counter:C1, opening_float_paise:50000} → the screen re-reads and shows 'Shift open on C1' MAIN · float ₹500 with 'Start selling'
+PASS  [1280] POS003 has no horizontal page scroll
+PASS  [1280] no page errors
+PASS  [1280] POS007 with no bill in hand: 'No bill is open. Start one on the New sale screen.'
+PASS  [1280] POS004 'New bill': POST /pos/bill/new → 'B12 · Draft', Total ₹0; note 'HOWDI does not collect money here. Tender is only a record…returns restore stock without issuing a refund.'
+PASS  [1280] POS004 adding RICE1: POST /pos/bill/line {number:B12, sku:RICE1, qty:1} → '1. Rice 25 kg × 1' ₹1,200, Total ₹1,200
+PASS  [1280] POS004 adding a batch-tracked item: 409 'Choose a batch' opens the batch chooser — 'Batch B7' 40 in stock · expires 2026-11-20 with 'Sell from this batch'; expired 'Batch B1' shows an Expired pill and no sell link
+PASS  [1280] POS004 has no horizontal page scroll
+PASS  [1280] POS004 'Sell from this batch': POST /pos/bill/line {sku:MILK-1, batch:B7} → '2. Milk 1 L × 1 (batch B7)', Total ₹1,260
+PASS  [1280] POS004 'Ask for approval': POST /pos/bill/discount {number:B12, discount_paise:5000, reason} → 'Discount ₹50 · Pending'; the total is unchanged (₹1,260) while pending
+PASS  [1280] POS004 honesty: no pay/refund/charge control among the buttons
+PASS  [1280] POS005 search: Rice 25 kg 'RICE1 · ₹1,200 · 16 in stock' with Add; Milk 1 L '… · batch item' with a 'Not sellable yet' pill and no Add
+PASS  [1280] POS005 'Add' while bill B12 is in hand: POST /pos/bill/line {number:B12, sku:RICE1, qty:1} → 'Added to B12.'
+PASS  [1280] POS005 has no horizontal page scroll
+PASS  [1280] POS007: the bill in hand (B12 · Draft, 3 lines) with 'How did the customer pay?' CASH / UPI / CARD
+PASS  [1280] POS007 tender while the discount is still pending: 409 DISCOUNT_NOT_APPROVED in words 'The discount needs approval first, or remove it.'; no receipt
+PASS  [1280] POS007 'UPI' once nothing is pending: POST /pos/bill/finalise {number:B12, tender:upi} → 'B12 · Finalised', 'Receipt R-12 · paid by upi', 'Receipt recorded.' — a tender label, not a payment
+PASS  [1280] POS007 honesty: no pay/refund/charge control among the buttons
+PASS  [1280] POS007 has no horizontal page scroll
+PASS  [1280] POS008 pos.sell: only the cashier's own receipts are listed (R-8); another cashier's R-9 is not
+PASS  [1280] POS011 pos.sell: only the cashier's own held bill (B14) is listed; another cashier's B11 is not
+PASS  [1280] POS011 'Resume': POST /pos/bill/hold {number:B14, resume:true} → 'Resumed. Continue it on New sale.'
+PASS  [1280] POS011 'Cancel': POST /pos/bill/abandon {number:B14, reason:'Abandoned from held list'} → 'Bill cancelled.'
+PASS  [1280] POS011 has no horizontal page scroll
+PASS  [1280] POS013 close shift: POST /pos/shift/close {counted_cash_paise:169000} → 'Shift closed' Expected ₹1,700 · counted ₹1,690 · difference ₹-10
+PASS  [1280] POS013 has no horizontal page scroll
+PASS  [1280] POS006 pos.sell without pos.approve: 403 → 'doesn't include discount requests'
+PASS  [1280] no page errors
+PASS  [1280] POS011 pos.view + pos.sell: every held bill is listed, including another cashier's B11
+PASS  [1280] POS011 'Resume' on another cashier's bill: 403 NOT_YOUR_BILL in words 'This bill belongs to another cashier.'
+PASS  [1280] POS011 'Cancel' on another cashier's bill: 403 NOT_YOUR_BILL in words
+PASS  [1280] POS011 has no horizontal page scroll
+PASS  [1280] no page errors
+PASS  [1280] POS006 pos.approve: 'B10 · ₹50 off' Damaged pack and 'B13 · ₹20 off' Regular customer, each with Approve / Reject; shield 'You can't approve a discount on your own bill.'
+PASS  [1280] POS006 'Approve' on B10: POST /pos/bill/discount/decide {number:B10, approve:true} → 'Approved.'
+PASS  [1280] POS006 'Reject' on B10: POST /pos/bill/discount/decide {number:B10, approve:false} → 'Rejected.'
+PASS  [1280] POS006 'Approve' on the approver's own bill B13: 403 SELF_APPROVAL in words 'Someone else must approve a discount on your own bill.'
+PASS  [1280] POS006 has no horizontal page scroll
+PASS  [1280] POS010 pos.approve: POST /pos/bill/void {number:B9, reason} → 'Bill voided and stock restored.'; shield 'Voiding does not refund anyone.'
+PASS  [1280] POS010 voiding the approver's own bill B8: 403 SELF_APPROVAL in words 'Someone else must approve a void on your own bill.'
+PASS  [1280] POS010 voiding a held bill B11: 409 BILL_NOT_FINAL in words 'Only a finalised bill needs a void with approval.'
+PASS  [1280] POS010 has no horizontal page scroll
+PASS  [1280] POS009 pos.approve: POST /pos/bill/return {number:B9, sku:MILK-1, qty:1, batch:B7, reason} → 'Return recorded. No refund has been issued.'; shield 'Needs approval rights, and not on your own bill.'
+PASS  [1280] POS009 return on the approver's own bill B8: 403 SELF_APPROVAL in words 'Someone else must approve a return on your own bill.'
+PASS  [1280] POS009 honesty: no pay/refund-now/charge control among the buttons
+PASS  [1280] POS009 has no horizontal page scroll
+PASS  [1280] no page errors
+PASS  [1280] POS001 pos.manage: POST /pos/counters {code:C3, name, branch:MAIN} → 'Counter added.'
+PASS  [1280] POS001 pos.manage: POST /pos/assignments {counter:C3, handle:@ravi} → 'Cashier assigned.'
+PASS  [1280] no page errors
+PASS  [1280] POS001 without any pos capability: 'doesn't include counters' and 'doesn't include your counters'
+PASS  [1280] POS008 without any pos capability: 403 → 'Your role here doesn't include receipts'
+PASS  [1280] no page errors
+PASS  [1280] POS014 when the server answers 403 NOT_A_MEMBER: no summary or shift of the Space is rendered
+PASS  [1280] no page errors
+PASS  [1280] account switch A→B in one context: A saw Agro Traders/Old Mills; B sees Linen House and nothing of A
+PASS  [1280] after the switch /spaces was re-fetched and every Space-scoped call carries B's code
+PASS  [1280] no page errors
+PASS  [1280] stale response discarded: after switching to Sample Residency the late Sample Stores ledger (Rice 25 kg) is not rendered; Bath towels is
+PASS  [1280] no page errors
+
+110/110 passed

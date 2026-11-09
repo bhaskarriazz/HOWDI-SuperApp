@@ -1,0 +1,73 @@
+PASS  [768] GRO002 gro.view: 'Main shop (MAIN)' Orders on · delivery on · pickup off; 'East shop (EAST)' Orders off; 8 grocery screen links; note 'nothing is paid or dispatched automatically'
+PASS  [768] GRO002 gro.view pressing 'Stop orders': 403 NOT_ALLOWED in words, one refused write
+PASS  [768] GRO002 has no horizontal page scroll
+PASS  [768] GRO003 categories: Vegetables 'VEG · 2 items', Dairy 'DAIRY · 1 item' (singular)
+PASS  [768] GRO005 produce: Tomato 'TOM-1 · VEG · Madanapalle · 5 days shelf life · Organic' ₹40/kg · 12000 g; Milk 1 L 'MILK-1 · DAIRY' ₹60 · 40
+PASS  [768] GRO005 honesty: no pay/checkout/courier control among the buttons
+PASS  [768] GRO005 has no horizontal page scroll
+PASS  [768] GRO006 baskets of C1 (code upper-cased in the request): 'Weekly' Tomato 1000, Milk 1 L 2; shield 'Customers are your organisation's CRM records'
+PASS  [768] GRO006 gro.view saving a basket line: refused in words (gro.manage or gro.order needed), one refused write
+PASS  [768] GRO006 has no horizontal page scroll
+PASS  [768] GRO007 slots: '2026-11-12 · 10:00–12:00' MAIN · Delivery · 1/8 booked · slot 11 with Close; the 16:00 pickup slot shows a Closed pill and no Close link
+PASS  [768] GRO007 gro.view pressing 'Close': refused in words, one refused write
+PASS  [768] GRO007 has no horizontal page scroll
+PASS  [768] GRO009 picking: only placed and picking orders (G1 · C1 Placed · Delivery; G2 · C2 Picking · Pickup · picker @ravi); packed G3 is not listed; note 'no courier is booked and no payment is taken'
+PASS  [768] GRO009 'Show lines' on G2: '1. Tomato × 1000 g' Pending, '2. Milk 1 L × 2' Picked · picked 2, Total ₹160, Substitutions: Allow
+PASS  [768] GRO009 gro.view pressing 'Start picking': refused in words (gro.pick needed), one refused write
+PASS  [768] GRO009 has no horizontal page scroll
+PASS  [768] GRO010 handover: packed, ready, out-for-delivery and delivered orders (G3–G6) are listed; placed G1 is not; delivered G6 has no action beyond 'Show lines'
+PASS  [768] GRO010 gro.view pressing 'Out for delivery': refused in words (gro.deliver needed), one refused write
+PASS  [768] GRO010 honesty: no pay/refund/courier control among the buttons
+PASS  [768] GRO010 has no horizontal page scroll
+PASS  [768] every Space-scoped call carried X-HOWDI-Space = ORG-AAA111; /spaces carried none
+PASS  [768] no page errors
+PASS  [768] GRO002 gro.manage 'Stop orders': POST /grocery/config {branch:MAIN, accepts_orders:false, delivery:true, pickup:false} → 'Saved.'
+PASS  [768] GRO003 gro.manage: POST /grocery/categories {code:FRUIT, name:Fruit} → 'Category added.'
+PASS  [768] GRO003 has no horizontal page scroll
+PASS  [768] GRO004: 'Save' disabled until the SKU is typed; note 'The item must already exist in Store Operations; stock and price are managed there.'
+PASS  [768] GRO004 gro.manage: POST /grocery/detail {sku:TOM-1, sell_by:weight, weight_step_g:250, organic:true, substitutable:true} → 'Saved.'
+PASS  [768] GRO004 has no horizontal page scroll
+PASS  [768] GRO007 gro.manage: POST /grocery/slots {branch:MAIN, day:2026-11-13, starts_at:10:00, ends_at:12:00, mode:delivery (default), capacity:6} → 'Slot added.'
+PASS  [768] GRO007 gro.manage 'Close': POST /grocery/slots/close {slot:11} → 'Slot closed.'
+PASS  [768] GRO008 gro.manage pressing 'Place order': refused in words (placing needs gro.order; managing does not include it), one refused write
+PASS  [768] GRO009 gro.manage 'Cancel' with a reason: POST /grocery/orders/cancel {number:G1, reason} → 'Order cancelled.'
+PASS  [768] GRO009 'Cancel' with the reason prompt dismissed: no second cancel request is sent
+PASS  [768] no page errors
+PASS  [768] GRO008: 'Place order' disabled until customer, branch, slot and items (or a basket) are given; note 'No payment is collected here…'
+PASS  [768] GRO008 malformed line 'TOM-1': 'Write each line as SKU quantity.' and no request is sent
+PASS  [768] GRO008 gro.order: POST /grocery/orders {customer:C1, branch:MAIN, slot:11, substitution:call, lines:[TOM-1×500, MILK-1×2]} → 'Order G7 placed, ₹140. Nothing has been paid.'
+PASS  [768] GRO008 honesty: no pay/checkout/courier control among the buttons
+PASS  [768] GRO008 has no horizontal page scroll
+PASS  [768] GRO006 gro.order: POST /grocery/baskets {customer:C1, name:Weekly, sku:MILK-1, qty:3} → 'Basket saved.'
+PASS  [768] GRO007 gro.order pressing 'Close': refused in words (gro.manage needed)
+PASS  [768] GRO009 gro.order pressing 'Start picking': refused in words (gro.pick needed)
+PASS  [768] no page errors
+PASS  [768] GRO009 gro.pick 'Start picking': POST /grocery/orders/pick-start {number:G1} → 'Picking started.'
+PASS  [768] GRO009 gro.pick 'Picked' with 900 typed on line 1: POST /grocery/orders/pick {number:G2, position:1, picked_qty:900} → 'Line updated.'
+PASS  [768] OBS-ORG-03 GRO009 after a successful line action the order list reloads and the opened lines collapse: the card shows 'Show lines' again and the pick inputs are gone (recorded base behaviour, not an acceptance of it)
+PASS  [768] GRO009 gro.pick 'Substitute' (order allows substitutes, so no customer question): POST /grocery/orders/substitute {number:G2, position:1, substitute_sku:TOM-2} → 'Substituted.'
+PASS  [768] GRO009 gro.pick 'Pack': POST /grocery/orders/pack {number:G2} → 'Packed. Stock updated.'
+PASS  [768] GRO009 has no horizontal page scroll
+PASS  [768] GRO010 gro.pick pressing 'Collected': refused in words (gro.deliver needed)
+PASS  [768] no page errors
+PASS  [768] GRO009 a picker packing an order another picker holds: 403 NOT_YOUR_ORDER shown in words 'Another picker has this order.'
+PASS  [768] no page errors
+PASS  [768] GRO010 gro.deliver 'Out for delivery': POST /grocery/orders/dispatch {number:G3} → 'Marked out for delivery.'
+PASS  [768] GRO010 gro.deliver 'Collected': POST /grocery/orders/collected {number:G4} → 'Marked collected.'
+PASS  [768] GRO010 gro.deliver 'Delivered': POST /grocery/orders/delivered {number:G5} → 'Marked delivered.'
+PASS  [768] GRO010 has no horizontal page scroll
+PASS  [768] GRO009 gro.deliver pressing 'Pack': refused in words (gro.pick needed)
+PASS  [768] no page errors
+PASS  [768] GRO002 without gro.view: 403 → 'Your role here doesn't include branches'
+PASS  [768] GRO005 without gro.view: 403 → 'Your role here doesn't include the catalogue'
+PASS  [768] GRO009 without gro.view: 403 → 'Your role here doesn't include orders to pick'
+PASS  [768] no page errors
+PASS  [768] GRO010 when the server answers 403 NOT_A_MEMBER: no order of the Space is rendered
+PASS  [768] no page errors
+PASS  [768] account switch A→B in one context: A saw Tomato/Milk; B sees Idli batter and nothing of A
+PASS  [768] after the switch /spaces was re-fetched and every Space-scoped call carries B's code
+PASS  [768] no page errors
+PASS  [768] stale response discarded: after switching to Sample Residency the late Sample Stores catalogue (Tomato) is not rendered; Idli batter is
+PASS  [768] no page errors
+
+71/71 passed

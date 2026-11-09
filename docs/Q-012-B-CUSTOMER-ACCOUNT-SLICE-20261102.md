@@ -103,7 +103,9 @@ Found and fixed (unprotected files only):
 - **Loader account key** (`home/homeShared.jsx` `useApi`): keyed on fields the server actually sends. Before, two new accounts
   with no handle were both `"signed-in"`.
 - **G16 Account recovery** (`home/HomeSettings.jsx`): a signed-in member is no longer offered a second sign-in, which switched
-  accounts without the sign-out that clears the device. G16 offers Sign out instead.
+  accounts without the sign-out that clears the device. The control is simply absent in that state. The first version of this fix
+  (`4c0bd2e`) also added a note and a Sign out button to G16; that is new UI on an approved screen with no tracker approval, so it was
+  withdrawn in `4ce5749` (R3 below). Another account is reached the approved way, through My HOWDI > Sign out.
 
 Journey fixtures (`tests/q012b-regression/run-journeys.mjs`, 390 and 1280 px): **201/201 passed**. They cover sign-up and the
 four-digit code returning to the original screen, My HOWDI and persona (My roles, turning a role on), wrong password, logout, A→B,
@@ -123,3 +125,17 @@ Open, recorded as KNOWN in the fixtures (they do not change the exit code; any n
 
 Exact-file release requests with patches and scratch-worktree proof (all three applied: 201/201, 9 known → fixed, R1 server
 shape 11/11): `docs/handoffs/Q012B-R2-EXACT-FILE-RELEASE-REQUESTS-20261110.md`.
+
+## R3 · both lineages measured, and the beta-lineage port (10 Nov 2026)
+
+Commits: `4ce5749` (G16 reduced to the security fix), `2ff0b96` (one journey runner for both sign-in lineages, plus J12 guest bag →
+Checkout → sign-in → back on the bag, and J13 first-run answers not handed to the next account), `58836f2` · `bddc5b3` · `3d88de4` ·
+`2f6e5e2` · `7b04dc0` · `a2291d4` (harness corrections), `8dd11f7` · `c6a70fa` · `a1a0bd1` (the handoff record).
+
+The journeys existed only for this branch's older single-card sign-in. The approved Auth & Onboarding V2 is on the beta candidate
+lineage, which carries none of the Q-012-B behaviours, so the runner now drives either sign-in through one adapter and measures
+whichever build it is given. Results at 390 and 1280 px: this branch **211/211** (7 known defects open), beta candidate `72bda7f`
+**186/224**, beta candidate with the port applied in a local scratch worktree **224/224**.
+
+Full record, the port's files and the decisions the founder owns:
+`docs/handoffs/Q012B-LINEAGE-GAP-AND-BETA-PORT-20261110.md`.

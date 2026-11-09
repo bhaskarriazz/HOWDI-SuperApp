@@ -8,8 +8,8 @@
 
 const KEY = "howdi.zen.school.space.v1";
 
-export const readSpace = () => { try { return localStorage.getItem(KEY) || null; } catch { return null; } };
-export const writeSpace = (code) => { try { if (code) localStorage.setItem(KEY, code); else localStorage.removeItem(KEY); } catch { /* storage blocked */ } };
+export const readSpace = (userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; return localStorage.getItem(k) || (!userId ? localStorage.getItem(KEY) : null); } catch { return null; } };
+export const writeSpace = (code, userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; if (code) { localStorage.setItem(k, code); } else { localStorage.removeItem(k); if (userId) localStorage.removeItem(KEY); } } catch { /* storage blocked */ } };
 
 /** The schools this account belongs to (Spaces of kind "school"), newest answer always from the server. */
 export async function listSchools(ctx) {

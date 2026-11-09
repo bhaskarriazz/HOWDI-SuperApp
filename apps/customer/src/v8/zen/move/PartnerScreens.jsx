@@ -1,8 +1,9 @@
 // MOVE partner screens: M09 Become a partner · M10 Driver desk
 import { useState } from "react";
 import { ZI, ZSteps, ZSection, ZList, ZRow, ZCard, ZBtn, ZNote, ZSheet, ZField, ZInput, ZChips, ZCheck, ZToggle, ZLink, useZen } from "../ZenKit.jsx";
-import { driverAvailability, driverOfferStatus } from "../../move/driverMove.mjs";
+import { driverAvailabilityControlState, driverOfferStatus } from "../../move/driverMove.mjs";
 import { Screen, useMove, usePoll, useTick, rup, PREVIEW_MSG, SAFETY_MSG } from "./moveCore.jsx";
+import { useOnline } from "../zr/zrKit.jsx";
 
 const DOCS = [["Driving licence", "licence"], ["RC (registration)", "registration"], ["Insurance", "insurance"], ["Photo", "identity"], ["Bank for payouts", null]];
 const EDITABLE = ["draft", "info_requested", "rejected", "expired"];
@@ -49,18 +50,18 @@ export function M09({ go, back, say }) {
 }
 
 export function M10({ go, back, say, ctx }) {
-  const { data, act, refresh } = useMove(); usePoll(8000); const now = useTick();
+  const { data, act, refresh } = useMove(); usePoll(8000); const now = useTick(); const online = useOnline();
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const z = useZen();
   const first = String(ctx.user?.name || ctx.user?.username || "").trim().split(/\s+/)[0];
   const apps = data?.applications || []; const a = apps.find((x) => x.state === "approved") || apps[0];
-  const st = a ? driverAvailability(a) : null;
-  const toggle = async () => { if (!st?.canToggle) return; setBusy("tog"); setErr(""); const r = await act(`/applications/${a.code}/availability`, { available: !a.available }); setBusy(""); if (!r.ok) setErr(r.error); else refresh(true); };
+  const st = a ? driverAvailabilityControlState(a, online) : null;
+  const toggle = async () => { if (!st?.canToggle || !online || busy === "tog") return; setBusy("tog"); setErr(""); const r = await act(`/applications/${a.code}/availability`, { available: !a.available }); setBusy(""); if (!r.ok) setErr(r.error); else refresh(true); };
   const offers = (data?.offers || []).filter((o) => driverOfferStatus(o, now) === "active");
   const trips = (data?.rides || []).filter((r) => r.side === "driver");
   const live = trips.filter((r) => ["accepted", "in_trip"].includes(r.state));
   const respond = async (o, accept) => { setBusy(o.code); setErr(""); const r = await act(`/${o.code}/${accept ? "accept" : "decline"}`, {}); setBusy(""); if (!r.ok) { setErr(r.error); refresh(true); return; } await refresh(true); if (accept) go("M11", { code: o.code }); };
   return <Screen id="M10" kicker={`DRIVER DESK${a ? ` · ${String(a.vehicle_class).toUpperCase()}` : ""}`} title={first ? `Hi ${first}` : "Driver desk"} rootBack={z.depth === 1 && ctx.hasExit ? back : undefined}
-    right={st && <span className="zmv-online">{a.available ? "Online" : "Offline"}<ZToggle on={a.available} disabled={!st.canToggle || busy === "tog"} onChange={toggle} label="Online for rides" /></span>}>{() => <>
+    right={st && <span className="zmv-online">{a.available ? "Online" : "Offline"}<ZToggle on={a.available} disabled={st.disabled || busy === "tog"} onChange={toggle} label="Online for rides" /></span>}>{() => <>
     {!a && <ZCard className="zmv-empty"><h2>Driver onboarding required</h2><p>Start an Auto or Cab application before going online.</p><ZBtn full={false} onClick={() => go("M09")}>Become a Move partner</ZBtn></ZCard>}
     {a && !st.canToggle && <ZNote kind="info">{st.title}. {st.detail} <button type="button" className="zk-link" onClick={() => go("M09")}>Open application</button></ZNote>}
     {a && st.canToggle && <ZNote kind="info">{st.detail}</ZNote>}

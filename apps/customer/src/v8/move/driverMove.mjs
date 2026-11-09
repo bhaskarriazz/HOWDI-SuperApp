@@ -9,6 +9,15 @@ export function driverAvailability(application) {
     : { tone: 'notice', title: 'Offline', detail: `${application.vehicle_class} is approved and can go online in this preview pilot.`, canToggle: true };
 }
 
+export function driverAvailabilityControlState(application, online) {
+  const state = driverAvailability(application);
+  const connected = online !== false;
+  const detail = connected || !state.canToggle
+    ? state.detail
+    : `You're offline. Your last confirmed availability remains ${application.available ? 'Online' : 'Offline'}. Reconnect to change it.`;
+  return { ...state, detail, disabled: !connected || !state.canToggle };
+}
+
 export function driverOfferStatus(ride, now = Date.now()) {
   if (!ride?.offer_expires_at || Date.parse(ride.offer_expires_at) <= now) return 'expired';
   return 'active';

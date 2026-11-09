@@ -121,7 +121,7 @@ WITH required_columns AS (
         UNION
         SELECT nspowner FROM pg_namespace WHERE nspname='public'
       ) owners
-      WHERE pg_has_role($1, owners.owner_oid, 'SET')
+      WHERE pg_has_role((SELECT oid FROM pg_roles WHERE rolname=$1), owners.owner_oid, 'SET')
     ) AND
     NOT EXISTS (
       SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace

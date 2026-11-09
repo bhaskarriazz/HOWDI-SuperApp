@@ -47,7 +47,7 @@ test('attestation is read-only and requires all four serving DML privileges', as
   assert.doesNotMatch(STRUCTURE_SQL, /indkey\[2\]|indoption\[2\]/);
   assert.match(STRUCTURE_SQL, /default_check/);
   assert.match(STRUCTURE_SQL, /counter_constraints_check/);
-  assert.match(STRUCTURE_SQL, /pg_has_role\(\$1, owners\.owner_oid, 'SET'\)/);
+  assert.match(STRUCTURE_SQL, /pg_has_role\(\(SELECT oid FROM pg_roles WHERE rolname=\$1\), owners\.owner_oid, 'SET'\)/);
   const calls = [];
   const pool = { query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ ready: true, columns_ok: true, defaults_ok: true, constraints_ok: true, relations_ok: true, indexes_ok: true, privileges_ok: true, role_membership_ok: true }] }; } };
   const result = await attestReferralSchema(pool, { servingRole: 'howdi_sr02_serving' });

@@ -16,11 +16,11 @@ The down script is intentionally non-destructive: it refuses when either referra
 
 ## Serving-role contract
 
-`backend/referral-schema-attestation.cjs` is read-only. It checks exact required columns, relation kind, validated status constraint, index readiness and serving-role SELECT/INSERT/UPDATE/DELETE privileges, while requiring the serving role to lack `CREATE` on `public`. Query errors and any failed predicate return `ready: false`; no fallback or DDL is attempted. This is a proposed contract and is not wired into the unchanged R7 startup path.
+`backend/referral-schema-attestation.cjs` is read-only. It checks exact required columns and defaults, both relation kinds, the validated five-value status constraint, all three non-negative counter constraints, and the exact two-key btree index using PostgreSQL `int2vector` subscripts `[0]` and `[1]` (with the second key DESC). It verifies serving-role SELECT/INSERT/UPDATE/DELETE privileges, rejects TRUNCATE/TRIGGER/REFERENCES and grant options, rejects PUBLIC DML, ownership, elevated attributes and any direct/transitive `SET ROLE` path to the relation or `public` schema owner. Query errors and any failed predicate return `ready: false`; no fallback or DDL is attempted. This is a proposed contract and is not wired into the unchanged R7 startup path.
 
 ## Tests
 
-`backend/tests/q004-referral-schema-attestation.test.cjs` runs offline with Node's built-in test runner. It checks transaction/timeouts, no row-rewrite behavior, fail-closed rollback, exact status values, read-only attestation and query-failure behavior. PostgreSQL execution, role creation and startup/listener tests are intentionally not run under this authorization.
+`backend/tests/q004-referral-schema-attestation.test.cjs` runs offline with Node's built-in test runner. It checks transaction/timeouts, no row-rewrite behavior, fail-closed rollback, exact status values, catalog-subscript/index predicates, defaults, counter constraints, ACL/owner escalation predicates, read-only attestation and query-failure behavior. PostgreSQL execution, role creation and startup/listener tests are intentionally not run under this authorization.
 
 ## Required independent acceptance
 

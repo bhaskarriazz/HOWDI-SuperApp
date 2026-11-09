@@ -1,0 +1,2063 @@
+{
+  "parent": "cfa4f35a2cfc07d79bf8385ce0dce0fdc7b6a2cc",
+  "beforeCSSBlob": "cd01661661da49bc10be18979c6d1f5884134647",
+  "afterCSSBlob": "a2b248d313a3802bf502da3439ce332029d80730",
+  "totals": [
+    {
+      "mode": "before",
+      "pass": 72,
+      "fail": 24
+    },
+    {
+      "mode": "corrected",
+      "pass": 96,
+      "fail": 0
+    }
+  ],
+  "pageErrors": [],
+  "unexpectedRequests": [],
+  "measurements": [
+    {
+      "mode": "before",
+      "width": 312,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 358,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 320,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 312,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 358,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 320,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 658,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 720,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 466.625,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 658,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 720,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 466.625,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 1010,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 1072,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 818.625,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 1010,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 1072,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 818.625,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 1010,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 1072,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 818.625,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(211, 221, 239)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 1.3672982056994145
+    },
+    {
+      "mode": "before",
+      "width": 1010,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 1072,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "before",
+      "width": 818.625,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(45, 64, 112)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 1.6384178625646733
+    },
+    {
+      "mode": "corrected",
+      "width": 312,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 358,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 320,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 312,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 358,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 320,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 658,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 720,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 466.625,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 658,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 720,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 466.625,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 1010,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 1072,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 818.625,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 1010,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 1072,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 818.625,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 1010,
+      "theme": "light",
+      "screen": "help",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 1072,
+      "theme": "light",
+      "screen": "faq",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 54,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 818.625,
+      "theme": "light",
+      "screen": "assistant",
+      "border": "rgb(90, 103, 132)",
+      "fill": "rgb(255, 255, 255)",
+      "height": 88,
+      "ratio": 5.663400444174842
+    },
+    {
+      "mode": "corrected",
+      "width": 1010,
+      "theme": "dark",
+      "screen": "help",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 1072,
+      "theme": "dark",
+      "screen": "faq",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 54,
+      "ratio": 6.552005674447751
+    },
+    {
+      "mode": "corrected",
+      "width": 818.625,
+      "theme": "dark",
+      "screen": "assistant",
+      "border": "rgb(147, 163, 200)",
+      "fill": "rgb(18, 29, 61)",
+      "height": 88,
+      "ratio": 6.552005674447751
+    }
+  ],
+  "results": [
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":312,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":358,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":320,\"height\":88,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":312,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":358,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":320,\"height\":88,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":658,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":720,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":466.625,\"height\":88,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":658,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":720,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":466.625,\"height\":88,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":1010,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":1072,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":818.625,\"height\":88,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":1010,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":1072,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":818.625,\"height\":88,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":1010,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":1072,\"height\":54,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(211, 221, 239)\",\"fill\":\"rgb(255, 255, 255)\",\"width\":818.625,\"height\":88,\"ratio\":1.3672982056994145}"
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":1010,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":1072,\"height\":54,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": false,
+      "error": "{\"border\":\"rgb(45, 64, 112)\",\"fill\":\"rgb(18, 29, 61)\",\"width\":818.625,\"height\":88,\"ratio\":1.6384178625646733}"
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "before",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 390,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 768,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1280,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "light",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "help",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "faq",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "default boundary contrast >=3:1",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "no horizontal overflow or clipped control",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "keyboard reachability and focus contrast preserved",
+      "pass": true
+    },
+    {
+      "mode": "corrected",
+      "width": 1440,
+      "theme": "dark",
+      "screen": "assistant",
+      "name": "existing guest guidance interaction and no storage writes",
+      "pass": true
+    }
+  ]
+}

@@ -88,3 +88,37 @@ Regression: `apps/customer/tests/zen-harness/account_switch_test.py` (harness in
 Also run after the fix: the 34-check functional suite (390 px and 1280 px) 34/34; `zen-routes.test.mjs` 21/21; the other Node suites pass; `move-render-isolation` 9/9; `vite build` exit 0.
 
 Not covered by a browser test: the write guard that refuses requests from a stale context (code path only).
+
+## R2 · customer journeys, ended sessions and account isolation (10 Nov 2026)
+
+Commits: `4c0bd2e` (fix), `d7cb09a` (journey fixtures), and this note with the harness update. Fixture browser only; the
+backend is a stateful in-memory mock. This is not authenticated HTTP or PostgreSQL evidence.
+
+Found and fixed (unprotected files only):
+- **Ended session while the app is open.** The app checked the session only at start-up. A member whose session was revoked
+  or expired stayed "signed in" with "Session expired · Try again" on every screen. Now `v8/zen/sessionEnded.js`, started by
+  the shared transport `zenApi.js` for a READ refused with 401, asks the server once. Only if the session itself is refused does
+  it sign out: token, member and account caches are removed and the app reloads onto sign-in. A single refused endpoint, a
+  server error or being offline never signs anyone out. Writes never start it.
+- **Loader account key** (`home/homeShared.jsx` `useApi`): keyed on fields the server actually sends. Before, two new accounts
+  with no handle were both `"signed-in"`.
+- **G16 Account recovery** (`home/HomeSettings.jsx`): a signed-in member is no longer offered a second sign-in, which switched
+  accounts without the sign-out that clears the device. G16 offers Sign out instead.
+
+Journey fixtures (`tests/q012b-regression/run-journeys.mjs`, 390 and 1280 px): **185/185 passed**. They cover sign-up and the
+four-digit code returning to the original screen, My HOWDI, wrong password, logout, A→B, start-up and mid-session expiry, the
+bearer token on every authenticated request, A→B isolation of destinations and data, and the six-pillar dock. Unit tests:
+`tests/zen-session-ended.test.mjs` 18/18. Regressions unchanged: R1 harness 11/11, return harness 24/24, default Zen route 61/61,
+Connect stale 7/7, Node suites pass. The three `src/globalSearchK5B*` suites fail identically on the untouched baseline
+(pre-existing). The legacy-Home browser suites (`howdi-auth`, `howdi-myhowdi`) wait for the legacy Home that the default Zen
+route no longer shows; this is also pre-existing.
+
+The R1 harness gains `SHAPE=server` (accounts without `id`, as sign-in responses send them). Under it R1 is 8/11: ZenHost's
+boundary keys on `user.id`, which the server never sends.
+
+Open, recorded as KNOWN in the fixtures (they do not change the exit code; any new failure does):
+- **Q012B-D2** (App.jsx, protected): a sign-in abandoned by navigating away keeps its destination.
+- **Q012B-D3** (Q-005 D1 `404b5b9`, held): the address cache and the device-wide Zen Shop bag survive sign-out, so B sees A's bag.
+
+Exact-file release requests with patches and scratch-worktree proof (all three applied: 185/185, 9 known → fixed, R1 server
+shape 11/11): `docs/handoffs/Q012B-R2-EXACT-FILE-RELEASE-REQUESTS-20261110.md`.

@@ -3,6 +3,7 @@
 Run (from apps/customer, with the Vite dev server on ZEN_BASE and Playwright's Chromium installed):
     npx vite --host 127.0.0.1 --port 5174 --strictPort &
     ZEN_BASE=http://127.0.0.1:5174 python3 tests/zen-harness/account_switch_test.py
+    SHAPE=server ZEN_BASE=http://127.0.0.1:5174 python3 tests/zen-harness/account_switch_test.py   # accounts without an id, as the server sends them
 
 Every /api/* call is answered by an account-aware fixture server: the account is read from the X-Test-User header the
 harness sends, exactly as a session-scoped backend would. Requests can be held open to model slow or stale responses.
@@ -11,6 +12,8 @@ import json, os, re, sys
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("ZEN_BASE", "http://127.0.0.1:5174")
+# SHAPE=server: accounts reach ZenHost without an internal id, exactly as sign-in responses send them (Q-012B). Default: harness ids.
+SHAPE = os.environ.get("SHAPE", "")
 DATA = {
     "u-a": {
         "sessions": [{"id": "s-a", "device_name": "A-laptop", "device_type": "DESKTOP", "browser": "Chrome", "os": "Windows", "is_current": True, "is_active": True}],
@@ -84,7 +87,7 @@ def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  [{detail}]"))
 
 def open_page(page, module, screen, account="A", params=None):
-    q = f"?m={module}&s={screen}&u={account}" + (f"&p={json.dumps(params)}" if params else "")
+    q = f"?m={module}&s={screen}&u={account}" + (f"&p={json.dumps(params)}" if params else "") + ("&shape=server" if SHAPE == "server" else "")
     page.goto(f"{BASE}/tests/zen-harness/harness.html{q}", wait_until="domcontentloaded")
     page.wait_for_selector(f'[data-testid="{screen}"]', state="attached", timeout=20000)
 

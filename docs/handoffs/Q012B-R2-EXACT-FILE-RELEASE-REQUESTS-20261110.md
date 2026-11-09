@@ -1,7 +1,7 @@
 # Q-012-B R2 — exact-file release requests (10 Nov 2026)
 
 Requested by: Claude Main (session `session_017vFyPNmWCmV37bt8h3AhKo`), Q-012-B customer frontend.
-Branch: `q012-b/customer-journey-20261102`, base for these requests `d7cb09acd5414174de1df529dd1008653fead6ac`.
+Branch: `q012-b/customer-journey-20261102`, base for these requests `d7cb09acd5414174de1df529dd1008653fead6ac` (numbers re-run with the final journey runner, which adds J11).
 Nothing below is applied to a protected file on any branch. Each change was proved only in a local scratch worktree
 (`scratch/q012b-release-verify`, not pushed). Fixture browser evidence only, not authenticated HTTP or PostgreSQL evidence.
 No merge, deployment, migration or payment change. Q-004 NO-GO · Q-005 HOLD · Q-007 HOLD · M0.1-C BLOCKED · MONEY_DISABLED=true.
@@ -18,7 +18,7 @@ Combined result in the scratch worktree with R-1, R-2 and R-3 applied:
 
 | Suite | Before (branch `d7cb09a`) | After (R-1 + R-2 + R-3) |
 |---|---|---|
-| `tests/q012b-regression/run-journeys.mjs` (390 + 1280 px) | 185/185, known defects 9 open | 185/185, known defects 0 open, 9 fixed |
+| `tests/q012b-regression/run-journeys.mjs` (390 + 1280 px) | 201/201, known defects 9 open | 201/201, known defects 0 open, 9 fixed |
 | `tests/zen-harness/account_switch_test.py` (harness ids) | 11/11 | 11/11 |
 | `tests/zen-harness/account_switch_test.py` `SHAPE=server` (no id, as the server sends) | 8/11 | 11/11 |
 | `tests/zen-harness/app_return_test.py` | 24/24 | 24/24 |

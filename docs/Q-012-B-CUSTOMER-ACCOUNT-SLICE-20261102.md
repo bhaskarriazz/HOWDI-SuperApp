@@ -105,9 +105,10 @@ Found and fixed (unprotected files only):
 - **G16 Account recovery** (`home/HomeSettings.jsx`): a signed-in member is no longer offered a second sign-in, which switched
   accounts without the sign-out that clears the device. G16 offers Sign out instead.
 
-Journey fixtures (`tests/q012b-regression/run-journeys.mjs`, 390 and 1280 px): **185/185 passed**. They cover sign-up and the
-four-digit code returning to the original screen, My HOWDI, wrong password, logout, A→B, start-up and mid-session expiry, the
-bearer token on every authenticated request, A→B isolation of destinations and data, and the six-pillar dock. Unit tests:
+Journey fixtures (`tests/q012b-regression/run-journeys.mjs`, 390 and 1280 px): **201/201 passed**. They cover sign-up and the
+four-digit code returning to the original screen, My HOWDI and persona (My roles, turning a role on), wrong password, logout, A→B,
+start-up and mid-session expiry, the bearer token on every authenticated request, A→B isolation of destinations and data, and the
+six-pillar dock. Unit tests:
 `tests/zen-session-ended.test.mjs` 18/18. Regressions unchanged: R1 harness 11/11, return harness 24/24, default Zen route 61/61,
 Connect stale 7/7, Node suites pass. The three `src/globalSearchK5B*` suites fail identically on the untouched baseline
 (pre-existing). The legacy-Home browser suites (`howdi-auth`, `howdi-myhowdi`) wait for the legacy Home that the default Zen
@@ -120,5 +121,5 @@ Open, recorded as KNOWN in the fixtures (they do not change the exit code; any n
 - **Q012B-D2** (App.jsx, protected): a sign-in abandoned by navigating away keeps its destination.
 - **Q012B-D3** (Q-005 D1 `404b5b9`, held): the address cache and the device-wide Zen Shop bag survive sign-out, so B sees A's bag.
 
-Exact-file release requests with patches and scratch-worktree proof (all three applied: 185/185, 9 known → fixed, R1 server
+Exact-file release requests with patches and scratch-worktree proof (all three applied: 201/201, 9 known → fixed, R1 server
 shape 11/11): `docs/handoffs/Q012B-R2-EXACT-FILE-RELEASE-REQUESTS-20261110.md`.

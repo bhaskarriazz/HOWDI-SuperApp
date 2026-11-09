@@ -37,12 +37,13 @@ function fixture() {
   const mk = (token, user, extra = {}) => { const a = { token, user, addresses: [], sessions: [], ...extra }; S.tokens.set(token, a); if (user.phone) S.phones.set(user.phone, a); return a; };
   S.A = mk("t-A", { full_name: "Asha Rao", name: "Asha Rao", email: "a@example.com", phone: "9000000011", public_username: "asha_a", role: "customer" },
     { addresses: [{ id: 11, label: "Home", full_name: "Asha Rao", phone: "9000000011", address_line1: "11 Alpha Street", city: "Mysuru", state: "Karnataka", pincode: "570001", country: "India", is_default: true }],
-      sessions: [{ id: "sa", device_name: "Asha Pixel", device_type: "mobile", is_current: true, is_active: true }] });
+      sessions: [{ id: "sa", device_name: "Asha Pixel", device_type: "mobile", is_current: true, is_active: true }],
+      roles: [{ code: "CREATOR", status: "ACTIVE" }, { code: "VENDOR", status: "PENDING" }] });
   S.B = mk("t-B", { full_name: "Bilal Khan", name: "Bilal Khan", email: "b@example.com", phone: "9000000022", public_username: "bilal_b", role: "customer" },
     { addresses: [{ id: 22, label: "Work", full_name: "Bilal Khan", phone: "9000000022", address_line1: "22 Bravo Road", city: "Kochi", state: "Kerala", pincode: "682001", country: "India", is_default: true }],
       sessions: [{ id: "sb", device_name: "Bilal ThinkPad", device_type: "desktop", is_current: true, is_active: true }] });
   S.handle = (route) => {
-    const req = route.request(); const url = new URL(req.url()); const p = url.pathname; const m = req.method();
+    const req = route.request(); const url = new URL(req.url()); const p = url.pathname; const m = req.method(); const method = m;
     let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch { /* not JSON */ }
     const bearer = (/^Bearer (.+)$/.exec(req.headers().authorization || "") || [])[1] || "";
     S.log.push({ m, p, bearer, body, at: Date.now() });
@@ -80,6 +81,10 @@ function fixture() {
     if (p === "/api/profile/me") return acct ? json({ status: "success", user: acct.user, profile: acct.user }) : json({ status: "error", message: "Session expired" }, 401);
     if (p === "/api/addresses/me") return acct ? json({ status: "success", addresses: acct.addresses }) : json({ status: "error", message: "Sign in required" }, 401);
     if (p === "/api/security/sessions/me") return acct ? json({ status: "success", sessions: acct.sessions }) : json({ status: "error", message: "Sign in required" }, 401);
+    if (p === "/api/my-howdi/roles") return acct ? json({ status: "success", roles: acct.roles || [] }) : json({ status: "error", message: "Sign in required" }, 401);
+    { const m = /^\/api\/my-howdi\/roles\/([A-Z]+)\/activate$/.exec(p);
+      if (m && method === "POST") { if (!acct) return json({ status: "error", message: "Sign in required" }, 401);
+        acct.roles = [...(acct.roles || []).filter((r) => r.code !== m[1]), { code: m[1], status: "ACTIVE" }]; return json({ status: "success", message: "Creator is on." }); } }
     if (bearer && !acct) return json({ status: "error", message: "Session expired" }, 401);
     return json({ status: "success", items: [], addresses: [], sessions: [], posts: [], products: [], sections: {}, stories: [], notifications: [], events: [], orders: [] });
   };
@@ -443,6 +448,32 @@ for (const w of WIDTHS) {
     await dock(page, "Open Shop"); await zen(page, "SH01"); await page.waitForTimeout(500);
     known(w, "J10", "after A signs out, B's Zen Shop bag is empty (A's bag never reaches B)", /Bag, 0 items/.test(String(await bagLabel())), "Q012B-D3");
     ok(w, "J10", "no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
+    await ctx.close();
+  }
+
+  // ---- J11 persona: My roles (G07) and turning a role on (G09) belong to the signed-in account only -------------------------------
+  if (want("J11")) {
+    const S = fixture(); const { ctx, page, errs } = await open(browser, w, S);
+    const roleStatus = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-role]")].map((e) => [e.dataset.role, e.dataset.roleStatus])));
+    await headerAccount(page); S.expect = "t-A"; await passwordSignIn(page, "a@example.com");
+    await hash(page, "#zenmod=home&zen=G07"); await zen(page, "G07"); await page.waitForTimeout(600);
+    let rs = await roleStatus();
+    ok(w, "J11", "My roles (G07) shows A's roles: Creator active, Seller in review", rs.creator === "ACTIVE" && rs.seller === "PENDING", JSON.stringify(rs));
+    ok(w, "J5", "A's roles are requested with A's token", S.log.some((x) => x.p === "/api/my-howdi/roles" && x.bearer === "t-A"));
+    await hash(page, ""); await logout(page); S.expect = "";
+    if (!(await authOpen(page))) await headerAccount(page);
+    S.expect = "t-B"; const tB = Date.now(); await passwordSignIn(page, "b@example.com");
+    await hash(page, "#zenmod=home&zen=G07"); await zen(page, "G07"); await page.waitForTimeout(600);
+    rs = await roleStatus();
+    ok(w, "J11", "after A signs out, B's G07 shows none of A's roles (no Creator or Seller status)", rs.creator !== "ACTIVE" && rs.seller !== "PENDING" && !/in review|Active/i.test(await page.locator('[data-testid="G07"] .zh-strip').innerText()), JSON.stringify(rs));
+    await page.locator('[data-testid="G07"] [data-role="creator"]').click(); await zen(page, "G09");
+    await page.getByRole("button", { name: "Turn on Creator" }).click(); await page.waitForTimeout(900);
+    const act = S.log.filter((x) => x.p === "/api/my-howdi/roles/CREATOR/activate");
+    ok(w, "J11", "B turns Creator on from G09: one activation request with B's token", act.length === 1 && act[0].m === "POST" && act[0].bearer === "t-B", JSON.stringify(act.map((x) => [x.m, x.bearer])));
+    ok(w, "J11", "G09 then says the role is active on B's account", /This role is active on your account\./.test(await bodyText(page)));
+    ok(w, "J11", "A's roles are unchanged on the server by B's activation", JSON.stringify(S.A.roles) === JSON.stringify([{ code: "CREATOR", status: "ACTIVE" }, { code: "VENDOR", status: "PENDING" }]));
+    ok(w, "J5", "B's requests carry B's token only", S.authed(tB).length > 0 && S.authed(tB).every((x) => x.bearer === "t-B") && S.violations.length === 0, S.violations.slice(0, 2).join("; "));
+    ok(w, "J11", "no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
     await ctx.close();
   }
 }

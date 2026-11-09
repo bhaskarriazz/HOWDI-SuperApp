@@ -13,7 +13,7 @@ function dbFixture() {
           const text = String(sql).trim();
           queries.push({ text, params });
           if (text.includes('FROM howdi_org.howdi_org_crm_leads WHERE')) {
-            return { rows: [{ id: 11, code: 'L11', tenant_id: ctx.tenantId, assigned_user_id: 7, customer_id: 91, stage: 'new' }] };
+            return { rows: [{ id: 11, code: 'L11', tenant_id: ctx.tenantId, assigned_user_id: ctx.assignedUserId ?? 7, customer_id: 91, stage: 'new' }] };
           }
           if (text.includes('LEFT JOIN howdi_org.howdi_org_crm_customers')) {
             // A deliberately malformed cross-tenant customer_id must not hydrate PII.
@@ -53,4 +53,19 @@ test('CRM denies unauthorised context before tenant queries', async () => {
   const ctx = { tenantId: 101, userId: 9, can: () => false };
   await assert.rejects(listLeads(f.db, ctx, {}), (e) => e.http === 403 && e.code === 'NOT_ALLOWED');
   assert.equal(f.queries.length, 0);
+});
+
+test('CRM seller cannot read or change an unassigned lead', async () => {
+  const f = dbFixture();
+  const seller = { tenantId: 101, userId: 7, assignedUserId: 88, can: (cap) => cap === 'crm.sell' };
+  await assert.rejects(require('../org/org-crm.cjs').leadDetail(f.db, seller, { number: 'L11' }), (e) => e.http === 404 && e.code === 'NOT_FOUND');
+  await assert.rejects(require('../org/org-crm.cjs').moveStage(f.db, seller, { number: 'L11', stage: 'contacted' }), (e) => e.http === 404 && e.code === 'NOT_FOUND');
+});
+
+test('CRM tenant scope rejects a suspended membership before any query', async () => {
+  const queries = [];
+  const db = { async asTenant(_ctx, _fn) { throw Object.assign(new Error('membership suspended'), { http: 403, code: 'NOT_ALLOWED' }); } };
+  const ctx = { tenantId: 101, userId: 7, can: (cap) => cap === 'crm.view' };
+  await assert.rejects(listLeads(db, ctx, {}), (e) => e.http === 403 && e.code === 'NOT_ALLOWED');
+  assert.deepEqual(queries, []);
 });

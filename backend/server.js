@@ -3808,18 +3808,39 @@
               AND column_name IN ('total_invites','successful_referrals','pending_referrals','total_rewards','earned_rewards')
           `);
           const profileContractMap = new Map(profileContract.rows.map((r) => [r.column_name, r]));
+          const isExactZeroDefault = (value) => {
+            let normalized = String(value ?? '').trim().replace(/\s+/g, ' ');
+            let previous = null;
+            while (normalized !== previous && normalized.startsWith('(') && normalized.endsWith(')')) {
+              previous = normalized;
+              normalized = normalized.slice(1, -1).trim();
+            }
+            normalized = normalized.replace(/\s+/g, '');
+            return /^(?:0(?:\.0+)?)(?:::(?:smallint|integer|bigint|numeric|decimal|real|doubleprecision))?$/i.test(normalized);
+          };
           const integerCounters = ['total_invites', 'successful_referrals', 'pending_referrals'];
           for (const name of integerCounters) {
             const col = profileContractMap.get(name);
-            if (!col || col.data_type !== 'integer' || col.is_nullable !== 'NO' || !/0/.test(String(col.column_default || ''))) {
+            if (!col || col.data_type !== 'integer' || col.is_nullable !== 'NO' || !isExactZeroDefault(col.column_default)) {
               throw Object.assign(new Error(`REFERRAL_SCHEMA_PROFILE_CONTRACT_${name}`), { code: 'REFERRAL_SCHEMA_PROFILE_CONTRACT' });
             }
           }
           for (const name of ['total_rewards', 'earned_rewards']) {
             const col = profileContractMap.get(name);
-            if (!col || col.data_type !== 'numeric' || col.is_nullable !== 'NO' || !/0/.test(String(col.column_default || ''))) {
+            if (!col || col.data_type !== 'numeric' || col.is_nullable !== 'NO' || !isExactZeroDefault(col.column_default)) {
               throw Object.assign(new Error(`REFERRAL_SCHEMA_REWARD_CONTRACT_${name}`), { code: 'REFERRAL_SCHEMA_REWARD_CONTRACT' });
             }
+          }
+          const negativeCounters = await referralClient.query(`
+            SELECT
+              COUNT(*) FILTER (WHERE total_invites < 0)::int AS total_invites_negative,
+              COUNT(*) FILTER (WHERE successful_referrals < 0)::int AS successful_referrals_negative,
+              COUNT(*) FILTER (WHERE pending_referrals < 0)::int AS pending_referrals_negative
+            FROM public.user_referral_profiles
+          `);
+          const negative = negativeCounters.rows[0] || {};
+          if ([negative.total_invites_negative, negative.successful_referrals_negative, negative.pending_referrals_negative].some((value) => Number(value || 0) > 0)) {
+            throw Object.assign(new Error('REFERRAL_SCHEMA_NEGATIVE_COUNTER_DATA'), { code: 'REFERRAL_SCHEMA_NEGATIVE_COUNTER_DATA' });
           }
 
           const referralColumns = await referralClient.query(`
@@ -3844,16 +3865,29 @@
             FROM information_schema.columns
             WHERE table_schema='public' AND table_name='user_referrals' AND column_name='reward_amount'
           `)).rows[0];
-          if (!reward || reward.data_type !== 'numeric' || reward.is_nullable !== 'NO' || !/0/.test(String(reward.column_default || ''))) {
+          if (!reward || reward.data_type !== 'numeric' || reward.is_nullable !== 'NO' || !isExactZeroDefault(reward.column_default)) {
             throw Object.assign(new Error('REFERRAL_SCHEMA_REWARD_AMOUNT_CONTRACT'), { code: 'REFERRAL_SCHEMA_REWARD_AMOUNT_CONTRACT' });
           }
           const statusChecks = await referralClient.query(`
-            SELECT pg_get_constraintdef(oid) AS definition
+            SELECT conname, convalidated, pg_get_constraintdef(oid) AS definition
             FROM pg_constraint
             WHERE conrelid='public.user_referrals'::regclass AND contype='c'
           `);
-          const hasStatusDomain = statusChecks.rows.some((r) => /status/i.test(r.definition) && /INVITED/i.test(r.definition) && /EXPIRED/i.test(r.definition));
-          if (!hasStatusDomain) {
+          const approvedStatuses = new Set(['INVITED', 'REGISTERED', 'QUALIFIED', 'REWARDED', 'EXPIRED']);
+          const isExactStatusConstraint = (row) => {
+            if (!row?.convalidated) return false;
+            const definition = String(row.definition || '').toUpperCase();
+            if (!definition.includes('STATUS') || (!definition.includes(' ANY ') && !definition.includes(' IN '))) return false;
+            const quoted = [...definition.matchAll(/[\"']([A-Z_]+)[\"']/g)].map((match) => match[1]);
+            return quoted.length === approvedStatuses.size && new Set(quoted).size === approvedStatuses.size && quoted.every((value) => approvedStatuses.has(value)) && !/NOT|CANCELLED|REJECTED|DELETED|DISABLED/.test(definition);
+          };
+          const statusConstraints = statusChecks.rows.filter((row) => /\bSTATUS\b/i.test(String(row.definition || '')));
+          const exactStatusConstraint = statusConstraints.length === 1 && statusConstraints[0].conname === 'user_referrals_status_contract_ck' && isExactStatusConstraint(statusConstraints[0]);
+          if (!exactStatusConstraint) {
+            for (const row of statusConstraints) {
+              const quotedConstraint = `"${String(row.conname).replace(/"/g, '""')}"`;
+              await referralClient.query(`ALTER TABLE public.user_referrals DROP CONSTRAINT IF EXISTS ${quotedConstraint}`);
+            }
             await referralClient.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK (status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED'))`);
           }
           await referralClient.query('COMMIT');

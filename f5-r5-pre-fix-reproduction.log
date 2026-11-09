@@ -1,0 +1,8 @@
+R5 PRE-FIX REPRODUCTION (R4 source ea67c19)
+Target: isolated PostgreSQL 16 127.0.0.1:55433, sysid 7705692563323162328
+
+Case 1 - negative existing counter: FAIL reproduced at source level. R4 validates type/nullability/default but has no < 0 check; total_invites=-1 would pass readiness.
+Case 2 - non-zero default: FAIL reproduced. R4 predicate !/0/.test('10') is false, so DEFAULT 10 is incorrectly accepted.
+Case 3 - permissive status domain: FAIL reproduced. R4 predicate accepts a CHECK containing INVITED and EXPIRED even when CANCELLED is also allowed.
+
+No source or database state was changed by this reproduction record.

@@ -106,6 +106,15 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.user_referral_profiles WHERE total_invites < 0 OR successful_referrals < 0 OR pending_referrals < 0) THEN
     RAISE EXCEPTION 'REFERRAL_BOOTSTRAP_NEGATIVE_COUNTER_DATA';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.user_referral_profiles'::regclass AND conname='user_referral_profiles_total_invites_nonnegative_ck') THEN
+    ALTER TABLE public.user_referral_profiles ADD CONSTRAINT user_referral_profiles_total_invites_nonnegative_ck CHECK (total_invites >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.user_referral_profiles'::regclass AND conname='user_referral_profiles_successful_referrals_nonnegative_ck') THEN
+    ALTER TABLE public.user_referral_profiles ADD CONSTRAINT user_referral_profiles_successful_referrals_nonnegative_ck CHECK (successful_referrals >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.user_referral_profiles'::regclass AND conname='user_referral_profiles_pending_referrals_nonnegative_ck') THEN
+    ALTER TABLE public.user_referral_profiles ADD CONSTRAINT user_referral_profiles_pending_referrals_nonnegative_ck CHECK (pending_referrals >= 0);
+  END IF;
   IF EXISTS (SELECT 1 FROM public.user_referrals WHERE status NOT IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED')) THEN
     RAISE EXCEPTION 'REFERRAL_BOOTSTRAP_INVALID_STATUS_DATA';
   END IF;

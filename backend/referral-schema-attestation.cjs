@@ -29,6 +29,25 @@ WITH required_columns AS (
     AND
     (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relname='user_referrals' AND c.relkind IN ('r','p')) = 1 AS ok
+), default_check AS (
+  SELECT bool_and(
+    CASE v.column_name
+      WHEN 'status' THEN regexp_replace(coalesce(c.column_default,''), '[[:space:]]+', '', 'g') ~* '^''INVITED''::character varying$'
+      WHEN 'total_invites' THEN regexp_replace(replace(coalesce(c.column_default,''),'(0)','0'), '[[:space:]]+', '', 'g') ~ '^0(?:::(integer|numeric))?$'
+      WHEN 'successful_referrals' THEN regexp_replace(replace(coalesce(c.column_default,''),'(0)','0'), '[[:space:]]+', '', 'g') ~ '^0(?:::(integer|numeric))?$'
+      WHEN 'pending_referrals' THEN regexp_replace(replace(coalesce(c.column_default,''),'(0)','0'), '[[:space:]]+', '', 'g') ~ '^0(?:::(integer|numeric))?$'
+      WHEN 'total_rewards' THEN regexp_replace(replace(coalesce(c.column_default,''),'(0)','0'), '[[:space:]]+', '', 'g') ~ '^0(?:::(integer|numeric))?$'
+      WHEN 'reward_amount' THEN regexp_replace(replace(coalesce(c.column_default,''),'(0)','0'), '[[:space:]]+', '', 'g') ~ '^0(?:::(integer|numeric))?$'
+      ELSE false
+    END
+  ) AS ok
+  FROM (VALUES
+    ('user_referral_profiles','total_invites'),('user_referral_profiles','successful_referrals'),
+    ('user_referral_profiles','pending_referrals'),('user_referral_profiles','total_rewards'),
+    ('user_referrals','status'),('user_referrals','reward_amount')
+  ) AS v(table_name,column_name)
+  JOIN information_schema.columns c
+    ON c.table_schema='public' AND c.table_name=v.table_name AND c.column_name=v.column_name
 ), constraints_check AS (
   SELECT bool_and(
     con.convalidated IS TRUE
@@ -42,6 +61,17 @@ WITH required_columns AS (
   JOIN pg_namespace ns ON ns.oid=rel.relnamespace
   WHERE ns.nspname='public' AND rel.relname='user_referrals'
     AND con.conname='user_referrals_status_contract_ck'
+), counter_constraints_check AS (
+  SELECT count(*)=3 AND bool_and(con.convalidated IS TRUE) AS ok
+  FROM pg_constraint con
+  JOIN pg_class rel ON rel.oid=con.conrelid
+  JOIN pg_namespace ns ON ns.oid=rel.relnamespace
+  WHERE ns.nspname='public' AND rel.relname='user_referral_profiles'
+    AND con.conname IN (
+      'user_referral_profiles_total_invites_nonnegative_ck',
+      'user_referral_profiles_successful_referrals_nonnegative_ck',
+      'user_referral_profiles_pending_referrals_nonnegative_ck'
+    )
 ), index_check AS (
   SELECT count(*)=1 AND bool_and(
     i.indisvalid AND i.indisready AND i.indislive
@@ -50,7 +80,7 @@ WITH required_columns AS (
     AND am.amname='btree'
     AND idx.relowner=tbl.relowner
     AND a1.attname='referrer_user_id' AND a2.attname='created_at'
-    AND (i.indoption[1] & 1)=0 AND (i.indoption[2] & 1)=1
+    AND (i.indoption[0] & 1)=0 AND (i.indoption[1] & 1)=1
     AND regexp_replace(lower(pg_get_indexdef(i.indexrelid)), '[[:space:]]+', '', 'g') ~
       '^createindexuser_referrals_referrer_created_idxon(public\\.)?user_referralsusingbtree\\(referrer_user_id,created_atdesc\\)$'
   ) AS ok
@@ -59,8 +89,8 @@ WITH required_columns AS (
   JOIN pg_class tbl ON tbl.oid=i.indrelid
   JOIN pg_namespace ns ON ns.oid=tbl.relnamespace
   JOIN pg_am am ON am.oid=idx.relam
-  JOIN pg_attribute a1 ON a1.attrelid=tbl.oid AND a1.attnum=i.indkey[1]
-  JOIN pg_attribute a2 ON a2.attrelid=tbl.oid AND a2.attnum=i.indkey[2]
+  JOIN pg_attribute a1 ON a1.attrelid=tbl.oid AND a1.attnum=i.indkey[0]
+  JOIN pg_attribute a2 ON a2.attrelid=tbl.oid AND a2.attnum=i.indkey[1]
   WHERE ns.nspname='public' AND tbl.relname='user_referrals'
     AND idx.relname='user_referrals_referrer_created_idx'
 ), privilege_check AS (
@@ -84,6 +114,15 @@ WITH required_columns AS (
     NOT EXISTS (SELECT 1 FROM pg_roles sr WHERE sr.rolname=$1 AND (sr.rolsuper OR sr.rolcreaterole OR sr.rolcreatedb OR sr.rolreplication OR sr.rolbypassrls)) AND
     NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles sr ON sr.rolname=$1
       WHERE n.nspname='public' AND c.relname IN ('user_referral_profiles','user_referrals') AND c.relowner=sr.oid) AND
+    NOT EXISTS (
+      SELECT 1 FROM (
+        SELECT c.relowner AS owner_oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname='public' AND c.relname IN ('user_referral_profiles','user_referrals')
+        UNION
+        SELECT nspowner FROM pg_namespace WHERE nspname='public'
+      ) owners
+      WHERE pg_has_role($1, owners.owner_oid, 'SET')
+    ) AND
     NOT EXISTS (
       SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) acl
@@ -109,13 +148,17 @@ WITH required_columns AS (
   ) AS ok
 )
 SELECT COALESCE((SELECT ok FROM column_check),false)
+  AND COALESCE((SELECT ok FROM default_check),false)
   AND COALESCE((SELECT ok FROM constraints_check),false)
+  AND COALESCE((SELECT ok FROM counter_constraints_check),false)
   AND COALESCE((SELECT ok FROM relation_check),false)
   AND COALESCE((SELECT ok FROM index_check),false)
   AND COALESCE((SELECT ok FROM privilege_check),false)
   AND COALESCE((SELECT ok FROM role_membership_check),false) AS ready,
   (SELECT ok FROM column_check) AS columns_ok,
+  (SELECT ok FROM default_check) AS defaults_ok,
   (SELECT ok FROM constraints_check) AS constraints_ok,
+  (SELECT ok FROM counter_constraints_check) AS counter_constraints_ok,
   (SELECT ok FROM relation_check) AS relations_ok,
   (SELECT ok FROM index_check) AS indexes_ok,
   (SELECT ok FROM privilege_check) AS privileges_ok,
@@ -132,7 +175,9 @@ async function attestReferralSchema(pool, { servingRole }) {
       ready: row.ready === true,
       checks: {
         columns: row.columns_ok === true,
+        defaults: row.defaults_ok === true,
         constraints: row.constraints_ok === true,
+        counterConstraints: row.counter_constraints_ok === true,
         relations: row.relations_ok === true,
         indexes: row.indexes_ok === true,
         privileges: row.privileges_ok === true,

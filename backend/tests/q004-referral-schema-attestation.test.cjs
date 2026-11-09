@@ -40,8 +40,16 @@ test('attestation is read-only and requires all four serving DML privileges', as
   assert.match(STRUCTURE_SQL, /TRIGGER/);
   assert.match(STRUCTURE_SQL, /grantable/);
   assert.match(STRUCTURE_SQL, /role_members/);
+  assert.match(STRUCTURE_SQL, /indkey\[0\]/);
+  assert.match(STRUCTURE_SQL, /indkey\[1\]/);
+  assert.match(STRUCTURE_SQL, /indoption\[0\]/);
+  assert.match(STRUCTURE_SQL, /indoption\[1\]/);
+  assert.doesNotMatch(STRUCTURE_SQL, /indkey\[2\]|indoption\[2\]/);
+  assert.match(STRUCTURE_SQL, /default_check/);
+  assert.match(STRUCTURE_SQL, /counter_constraints_check/);
+  assert.match(STRUCTURE_SQL, /pg_has_role\(\$1, owners\.owner_oid, 'SET'\)/);
   const calls = [];
-  const pool = { query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ ready: true, columns_ok: true, constraints_ok: true, relations_ok: true, indexes_ok: true, privileges_ok: true, role_membership_ok: true }] }; } };
+  const pool = { query: async (sql, params) => { calls.push({ sql, params }); return { rows: [{ ready: true, columns_ok: true, defaults_ok: true, constraints_ok: true, relations_ok: true, indexes_ok: true, privileges_ok: true, role_membership_ok: true }] }; } };
   const result = await attestReferralSchema(pool, { servingRole: 'howdi_sr02_serving' });
   assert.equal(result.ready, true);
   assert.equal(result.checks.roleMembership, true);
@@ -80,18 +88,36 @@ test('wrong index order, partial index or ownership mismatch fails closed', asyn
   assert.equal(result.checks.indexes, false);
   assert.match(STRUCTURE_SQL, /indpred IS NULL/);
   assert.match(STRUCTURE_SQL, /indoption\[1\]/);
-  assert.match(STRUCTURE_SQL, /indoption\[2\]/);
+  assert.doesNotMatch(STRUCTURE_SQL, /indoption\[2\]/);
   assert.match(STRUCTURE_SQL, /relowner=tbl\.relowner/);
 });
 
 test('serving-role ownership, ACL and escalation failures fail closed', async () => {
-  const pool = { query: async () => ({ rows: [{ ready: false, columns_ok: true, constraints_ok: true, relations_ok: true, indexes_ok: true, privileges_ok: false, role_membership_ok: false }] }) };
+  const pool = { query: async () => ({ rows: [{ ready: false, columns_ok: true, defaults_ok: true, constraints_ok: true, relations_ok: true, indexes_ok: true, privileges_ok: false, role_membership_ok: false }] }) };
   const result = await attestReferralSchema(pool, { servingRole: 'howdi_sr02_serving' });
   assert.equal(result.checks.privileges, false);
   assert.equal(result.checks.roleMembership, false);
   assert.match(STRUCTURE_SQL, /has_schema_privilege\(\$1,'public','CREATE'\)/);
   assert.match(STRUCTURE_SQL, /c\.relowner=sr\.oid/);
   assert.match(STRUCTURE_SQL, /acl\.is_grantable/);
+});
+
+test('default mismatch is an independent readiness failure', async () => {
+  const pool = { query: async () => ({ rows: [{ ready: false, columns_ok: true, defaults_ok: false, constraints_ok: true, relations_ok: true, indexes_ok: true, privileges_ok: true, role_membership_ok: true }] }) };
+  const result = await attestReferralSchema(pool, { servingRole: 'howdi_sr02_serving' });
+  assert.equal(result.ready, false);
+  assert.equal(result.checks.defaults, false);
+  assert.match(STRUCTURE_SQL, /total_invites/);
+  assert.match(STRUCTURE_SQL, /reward_amount/);
+});
+
+test('missing or unvalidated counter constraints fail closed', async () => {
+  const pool = { query: async () => ({ rows: [{ ready: false, columns_ok: true, defaults_ok: true, constraints_ok: true, counter_constraints_ok: false, relations_ok: true, indexes_ok: true, privileges_ok: true, role_membership_ok: true }] }) };
+  const result = await attestReferralSchema(pool, { servingRole: 'howdi_sr02_serving' });
+  assert.equal(result.ready, false);
+  assert.equal(result.checks.counterConstraints, false);
+  assert.match(STRUCTURE_SQL, /convalidated IS TRUE/);
+  assert.match(STRUCTURE_SQL, /user_referral_profiles_pending_referrals_nonnegative_ck/);
 });
 
 test('status domain is exact and immutable in the contract', () => {

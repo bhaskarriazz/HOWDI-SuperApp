@@ -53,14 +53,44 @@ async function main() {
     check('non-zero default preserved', /10/.test(String(nonzero)), nonzero);
     await pool.query(`ALTER TABLE public.user_referral_profiles ALTER COLUMN total_invites SET DEFAULT 0`);
 
+    await pool.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_fixture_marker_ck CHECK (id > 0)`);
+    // The first legacy table definition owns this older status constraint.
+    // Remove it only in the disposable fixture so each adversarial expression
+    // exercises the R7 application-owned constraint directly.
+    await pool.query(`ALTER TABLE public.user_referrals DROP CONSTRAINT IF EXISTS user_referrals_status_check`);
+    const incompatibleFixtures = [
+      ['relational', `status <> 'CANCELLED'`],
+      ['any', `status = ANY (ARRAY['INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED'])`],
+      ['case-null', `CASE WHEN status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED') THEN TRUE ELSE NULL END`],
+      ['upper-transform', `UPPER(status) IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED')`],
+      ['trim-transform', `BTRIM(status) IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED')`],
+      ['like', `status LIKE 'INVITED%'`],
+      ['regex-null', `(status ~ '^(INVITED|REGISTERED|QUALIFIED|REWARDED|EXPIRED)$') OR status IS NULL`],
+      ['concatenated-pattern', `status IN ('INV' || 'ITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED')`],
+    ];
+    for (const [name, expression] of incompatibleFixtures) {
+      await pool.query(`ALTER TABLE public.user_referrals DROP CONSTRAINT IF EXISTS user_referrals_status_contract_ck`);
+      await pool.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK (${expression})`);
+      check(`${name} incompatible status constraint is repaired at startup`, await boot(), output.slice(-500));
+      await stop();
+      const checks = (await pool.query(`SELECT conname, convalidated, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.user_referrals'::regclass AND contype='c'`)).rows;
+      const canonical = checks.find((row) => row.conname === 'user_referrals_status_contract_ck');
+      const canonicalDefinition = String(canonical?.definition || '').toUpperCase();
+      const approvedValuesPresent = ['INVITED', 'REGISTERED', 'QUALIFIED', 'REWARDED', 'EXPIRED'].every((value) => canonicalDefinition.includes(`'${value}'`));
+      const noWidening = !/\bOR\b|\bCASE\b|\bUPPER\b|\bBTRIM\b|\bLIKE\b|~|\bNULL\b|<>|!=/.test(canonicalDefinition);
+      check(`${name} canonical identity and unrelated check preserved`, Boolean(canonical && canonical.convalidated && approvedValuesPresent && noWidening && checks.some((row) => row.conname === 'user_referrals_fixture_marker_ck')), checks);
+      let rejected = false;
+      try { await pool.query(`INSERT INTO public.user_referrals(referrer_user_id,referral_code,status) VALUES ($1,$2,'CANCELLED')`, [seededUser, `F5R5-${name}-${dbName}`]); } catch (error) { rejected = error.code === '23514'; }
+      check(`${name} unapproved status rejected`, rejected);
+    }
+
     await pool.query(`ALTER TABLE public.user_referrals DROP CONSTRAINT IF EXISTS user_referrals_status_contract_ck`);
-    await pool.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK ((status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED') OR TRUE))`);
-    check('canonical-name OR TRUE status schema is repaired at startup', await boot(), output.slice(-500));
+    await pool.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK (status IS NOT NULL OR TRUE)`);
+    await pool.query(`INSERT INTO public.user_referrals(referrer_user_id,referral_code,status) VALUES ($1,$2,'CANCELLED')`, [seededUser, `F5R5-INVALID-${dbName}`]);
+    check('invalid existing status blocks startup', !(await boot()), output.slice(-500));
     await stop();
-    const checks = (await pool.query(`SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.user_referrals'::regclass AND contype='c'`)).rows;
-    check('deterministic status constraint present', checks.some((row) => row.conname === 'user_referrals_status_contract_ck' && !/CANCELLED/.test(row.definition)), checks);
-    let rejected = false; try { await pool.query(`INSERT INTO public.user_referrals(referrer_user_id,referral_code,status) VALUES ($1,$2,'CANCELLED')`, [seededUser, `F5R5-CANCEL-${dbName}`]); } catch (error) { rejected = error.code === '23514'; }
-    check('unapproved status rejected', rejected);
+    const preserved = (await pool.query(`SELECT status FROM public.user_referrals WHERE referral_code=$1`, [`F5R5-INVALID-${dbName}`])).rows[0]?.status;
+    check('invalid existing status preserved after rollback', preserved === 'CANCELLED', preserved);
   } finally {
     await stop(); await pool.end(); await admin.query(`DROP DATABASE IF EXISTS "${dbName}"`); await admin.end();
   }

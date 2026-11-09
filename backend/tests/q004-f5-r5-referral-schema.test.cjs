@@ -24,18 +24,17 @@ test('R5 validates semantic zero defaults instead of substring matching', () => 
 });
 
 test('R5 repairs status checks to a deterministic enforceable domain', () => {
-  assert.match(section, /SELECT conname, convalidated, pg_get_constraintdef/);
   assert.match(section, /user_referrals_status_contract_ck/);
   assert.match(section, /DROP CONSTRAINT IF EXISTS/);
   assert.match(section, /status IN \('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED'\)/);
-  assert.match(section, /OR\|AND\|TRUE\|FALSE/);
-  assert.match(section, /CANCELLED\|REJECTED/);
+  assert.match(section, /application-owned contract/);
+  assert.doesNotMatch(section, /isExactStatusConstraint/);
 });
 
-test('R6 rejects canonical-name boolean-widened status checks', () => {
-  assert.match(section, /Boolean[\s\S]{0,180}OR TRUE/);
-  assert.match(section, /compact\.includes\('STATUS'\)/);
-  assert.match(section, /\/OR\|AND\|TRUE\|FALSE/);
+test('R7 does not accept rendered CHECK expressions by blacklist inference', () => {
+  assert.doesNotMatch(section, /statusChecks/);
+  assert.doesNotMatch(section, /quotedConstraint/);
+  assert.match(section, /Existing invalid rows make ADD CONSTRAINT fail/);
 });
 
 test('R5 retains transactional rollback and startup fail-closed behavior', () => {

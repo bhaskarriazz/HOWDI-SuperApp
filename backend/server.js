@@ -3868,33 +3868,16 @@
           if (!reward || reward.data_type !== 'numeric' || reward.is_nullable !== 'NO' || !isExactZeroDefault(reward.column_default)) {
             throw Object.assign(new Error('REFERRAL_SCHEMA_REWARD_AMOUNT_CONTRACT'), { code: 'REFERRAL_SCHEMA_REWARD_AMOUNT_CONTRACT' });
           }
-          const statusChecks = await referralClient.query(`
-            SELECT conname, convalidated, pg_get_constraintdef(oid) AS definition
-            FROM pg_constraint
-            WHERE conrelid='public.user_referrals'::regclass AND contype='c'
-          `);
-          const approvedStatuses = new Set(['INVITED', 'REGISTERED', 'QUALIFIED', 'REWARDED', 'EXPIRED']);
-          const isExactStatusConstraint = (row) => {
-            if (!row?.convalidated) return false;
-            const definition = String(row.definition || '').toUpperCase();
-            const compact = definition.replace(/\s+/g, '');
-            // Only PostgreSQL's canonical IN/ANY form is accepted. Boolean
-            // wideners (OR TRUE, AND TRUE, NULL allowances, NOT clauses and
-            // alternate operators) are deliberately treated as incompatible.
-            if (!compact.includes('STATUS') || (!compact.includes('ANY') && !compact.includes('IN'))) return false;
-            if (/OR|AND|TRUE|FALSE|NOT|ISNULL|ISNOTNULL|<>|!=|LIKE/.test(compact)) return false;
-            const quoted = [...definition.matchAll(/[\"']([A-Z_]+)[\"']/g)].map((match) => match[1]);
-            return quoted.length === approvedStatuses.size && new Set(quoted).size === approvedStatuses.size && quoted.every((value) => approvedStatuses.has(value)) && !/NOT|CANCELLED|REJECTED|DELETED|DISABLED/.test(definition);
-          };
-          const statusConstraints = statusChecks.rows.filter((row) => /\bSTATUS\b/i.test(String(row.definition || '')));
-          const exactStatusConstraint = statusConstraints.length === 1 && statusConstraints[0].conname === 'user_referrals_status_contract_ck' && isExactStatusConstraint(statusConstraints[0]);
-          if (!exactStatusConstraint) {
-            for (const row of statusConstraints) {
-              const quotedConstraint = `"${String(row.conname).replace(/"/g, '""')}"`;
-              await referralClient.query(`ALTER TABLE public.user_referrals DROP CONSTRAINT IF EXISTS ${quotedConstraint}`);
-            }
-            await referralClient.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK (status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED'))`);
-          }
+          // This is an application-owned contract. Never infer arbitrary
+          // legacy CHECK semantics from its rendered expression: PostgreSQL
+          // predicates can be widened with NULL, operators, functions or
+          // boolean expressions that look superficially similar. Reinstall
+          // only the named application constraint inside the existing
+          // transaction. Existing invalid rows make ADD CONSTRAINT fail and
+          // roll the transaction back; unrelated CHECK constraints remain
+          // untouched.
+          await referralClient.query(`ALTER TABLE public.user_referrals DROP CONSTRAINT IF EXISTS user_referrals_status_contract_ck`);
+          await referralClient.query(`ALTER TABLE public.user_referrals ADD CONSTRAINT user_referrals_status_contract_ck CHECK (status IN ('INVITED','REGISTERED','QUALIFIED','REWARDED','EXPIRED'))`);
           await referralClient.query('COMMIT');
           howdiReferralSchemaError = false;
           howdiReferralBootstrapReady = true;

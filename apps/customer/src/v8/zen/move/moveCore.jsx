@@ -3,6 +3,7 @@
 // POST /:code/{consent,cancel,start,complete,cash,rating}, PUT /application, POST /applications/:code/{document,submit,availability}.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ZPage, ZI, ZMap, ZCard, ZBtn, ZNote, money } from "../ZenKit.jsx";
+import { createSessionBoundary } from "../../move/movePlaces.mjs";
 import "../zen-kit.css";
 import "./zen-move.css";
 
@@ -15,40 +16,89 @@ export const SAFETY_MSG = "Preview — SOS isn't connected yet. In danger call 1
 const MoveCtx = createContext(null);
 export const useMove = () => useContext(MoveCtx);
 
+const INITIAL_DRAFT = { pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test" };
+const EMPTY_SNAPSHOT = { sessionKey: null, config: null, data: null, status: "loading", error: "", stale: false };
+function SessionScope({ children }) { return children; }
+
 export function MoveProvider({ ctx, children }) {
   const cref = useRef(ctx); cref.current = ctx;
-  const [config, setConfig] = useState(null);
-  const [data, setData] = useState(null);
-  const [status, setStatus] = useState("loading");
-  const [error, setError] = useState("");
-  const [stale, setStale] = useState(false);
-  const [draft, setDraftState] = useState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test" });
-  const setDraft = useCallback((p) => setDraftState((d) => ({ ...d, ...p })), []);
+  const headersRef = useRef(ctx.headers); headersRef.current = ctx.headers;
+  const sessionBoundary = useMemo(() => createSessionBoundary(() => (headersRef.current ? headersRef.current() : {})), []);
+  const sessionKey = ctx.user ? sessionBoundary() : null;
+  const sessionKeyRef = useRef(sessionKey); sessionKeyRef.current = sessionKey;
+  const [storageVersion, setStorageVersion] = useState(0);
+  const [snapshot, setSnapshot] = useState(EMPTY_SNAPSHOT);
+  const [draftState, setDraftState] = useState({ sessionKey: null, value: INITIAL_DRAFT });
+  const requestId = useRef(0);
   const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key && event.key !== "howdiSessionToken" && event.key !== "howdiUser") return;
+      if (sessionBoundary() !== sessionKeyRef.current) setStorageVersion((n) => n + 1);
+    };
+    if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
+    return () => { if (typeof window !== "undefined") window.removeEventListener("storage", onStorage); };
+  }, [sessionBoundary]);
+
   const refresh = useCallback(async (quiet = false) => {
-    if (!cref.current.user) { setStatus("guest"); return; }
-    if (!quiet) setStatus((s) => (s === "ok" ? s : "loading"));
+    const owner = sessionKey;
+    if (owner !== sessionKeyRef.current) return;
+    if (!cref.current.user) {
+      if (alive.current) setSnapshot({ ...EMPTY_SNAPSHOT, status: "guest" });
+      return;
+    }
+    if (!owner) {
+      if (alive.current) setSnapshot({ ...EMPTY_SNAPSHOT, status: "error", error: "Sign in again to use Move." });
+      return;
+    }
+    const id = ++requestId.current;
+    if (!quiet) setSnapshot((s) => {
+      const current = s.sessionKey === owner ? s : EMPTY_SNAPSHOT;
+      return { ...current, sessionKey: owner, status: current.status === "ok" ? "ok" : "loading" };
+    });
     try {
       const [c, d] = await Promise.all([cref.current.api(`${BASE}/config`), cref.current.api(BASE)]);
-      if (!alive.current) return;
-      setConfig(c); setData(d); setStatus("ok"); setError(""); setStale(false);
+      if (!alive.current || id !== requestId.current || owner !== sessionKeyRef.current) return;
+      setSnapshot({ sessionKey: owner, config: c, data: d, status: "ok", error: "", stale: false });
     } catch (e) {
-      if (!alive.current) return;
-      setError(e?.message || "Could not load Move."); setStale(true); setStatus((s) => (s === "ok" ? "ok" : "error"));
+      if (!alive.current || id !== requestId.current || owner !== sessionKeyRef.current) return;
+      setSnapshot((s) => {
+        const current = s.sessionKey === owner ? s : EMPTY_SNAPSHOT;
+        return { ...current, sessionKey: owner, error: e?.message || "Could not load Move.", stale: true, status: current.status === "ok" ? "ok" : "error" };
+      });
     }
-  }, []);
-  const userKey = ctx.user ? "in" : "out";
-  useEffect(() => { refresh(); }, [refresh, userKey]);
+  }, [sessionKey]);
+  useEffect(() => { refresh(); }, [refresh, sessionKey, Boolean(ctx.user)]);
 
   // act(): one server action, never throws. Resolves {ok,json} or {ok:false,error}.
   const act = useCallback(async (path, body, method = "POST") => {
-    try { const json = await cref.current.api(`${BASE}${path}`, { method, body: body ?? {} }); return { ok: true, json }; }
-    catch (e) { return { ok: false, error: e?.message || "Request failed. Please retry.", status: e?.status }; }
-  }, []);
+    const owner = sessionKey;
+    if (!owner || owner !== sessionKeyRef.current || !cref.current.user) return { ok: false, error: "Sign in again to use Move." };
+    try {
+      const json = await cref.current.api(`${BASE}${path}`, { method, body: body ?? {} });
+      if (owner !== sessionKeyRef.current) return { ok: false, error: "Session changed. Please retry." };
+      return { ok: true, json };
+    }
+    catch (e) {
+      if (owner !== sessionKeyRef.current) return { ok: false, error: "Session changed. Please retry." };
+      return { ok: false, error: e?.message || "Request failed. Please retry.", status: e?.status };
+    }
+  }, [sessionKey]);
 
-  const value = useMemo(() => ({ ctx, config, data, status, error, stale, refresh, act, draft, setDraft }), [ctx, config, data, status, error, stale, refresh, act, draft, setDraft]);
-  return <MoveCtx.Provider value={value}>{children}</MoveCtx.Provider>;
+  const current = snapshot.sessionKey === sessionKey ? snapshot : { ...EMPTY_SNAPSHOT, sessionKey, status: ctx.user ? "loading" : "guest" };
+  const draft = draftState.sessionKey === sessionKey ? draftState.value : INITIAL_DRAFT;
+  const setDraft = useCallback((patch) => {
+    const owner = sessionKey;
+    if (!owner || owner !== sessionKeyRef.current) return;
+    setDraftState((s) => {
+      const value = s.sessionKey === owner ? s.value : INITIAL_DRAFT;
+      return { sessionKey: owner, value: { ...value, ...patch } };
+    });
+  }, [sessionKey]);
+  const value = useMemo(() => ({ ctx, config: current.config, data: current.data, status: current.status, error: current.error, stale: current.stale, refresh, act, draft, setDraft }), [ctx, current, refresh, act, draft, setDraft, storageVersion]);
+  const scopeKey = sessionKey || (ctx.user ? "signed-in-without-session" : "guest");
+  return <MoveCtx.Provider value={value}><SessionScope key={scopeKey}>{children}</SessionScope></MoveCtx.Provider>;
 }
 
 export function usePoll(ms = 8000) {

@@ -121,6 +121,10 @@ function createWorksV8(deps) {
     const code = String(err && err.code || '');
     return code === '42P01' || code === '42703' || code === '42883';
   };
+  const validStatusReplay = (value) => value && typeof value === 'object' && !Array.isArray(value)
+    && ['online', 'busy', 'offline'].includes(value.status)
+    && Number.isSafeInteger(Number(value.version)) && Number(value.version) >= 0
+    && typeof value.message === 'string' && value.message.length > 0 && value.message.length <= 200;
 
   // ------------------------------------------------------------ hours & slots (WRK-004 / WKR-004)
   const DEFAULT_HOURS = [1, 2, 3, 4, 5, 6].map((d) => ({ weekday: d, start_min: 9 * 60, end_min: 18 * 60 }));
@@ -450,7 +454,7 @@ function createWorksV8(deps) {
         const earn = await earnings(me);
         const offers = Number((await pool.query(`SELECT COUNT(*) n FROM howdi_v8_works_bookings WHERE worker_id=$1 AND state='REQUESTED' AND requested_at>NOW()-interval '${REQUEST_TTL_MIN} minutes'`, [me.id])).rows[0].n);
         const active = Number((await pool.query(`SELECT COUNT(*) n FROM howdi_v8_works_bookings WHERE worker_id=$1 AND state IN ('ACCEPTED','CONFIRMED','EN_ROUTE','ARRIVED','IN_PROGRESS','COMPLETED')`, [me.id])).rows[0].n);
-        ok(res, { worker: { ...(r ? workerCard(r) : {}), live: me.live === true, status: { kyc: String(me.kyc_status || '').toLowerCase(), skill: String(me.skill_status || '').toLowerCase(), account: String(me.account_status || '').toLowerCase() } }, counts: { offers, active }, earnings: earn.summary }); return true;
+        ok(res, { worker: { ...(r ? workerCard(r) : {}), live: me.live === true, status: { kyc: String(me.kyc_status || '').toLowerCase(), skill: String(me.skill_status || '').toLowerCase(), account: String(me.account_status || '').toLowerCase(), version: Number(me.status_version) } }, counts: { offers, active }, earnings: earn.summary }); return true;
       }
       if (!me) { fail(res, 403, 'NOT_A_WORKER', 'This is for verified HOWDI workers. Apply from “Become a Worker”.'); return true; }
       if (p === '/api/v8/works/worker/status' && req.method === 'POST') {
@@ -467,11 +471,20 @@ function createWorksV8(deps) {
           client = await pool.connect();
           await client.query('BEGIN');
           const row = (await client.query(`SELECT w.id, w.user_id, w.availability_status, w.status_version,
-              wu.is_active, wu.account_status
+              w.kyc_status, w.skill_status, w.account_status AS worker_account_status, COALESCE(w.active, TRUE) AS worker_active,
+              wu.is_active, wu.account_status,
+              EXISTS(SELECT 1 FROM howdi_connect_profiles wp WHERE wp.user_id=w.user_id AND COALESCE(wp.public_username,'')<>'') AS has_public_profile
             FROM works_workers w JOIN users wu ON wu.id=w.user_id
             WHERE w.id=$1 AND w.user_id=$2 FOR UPDATE`, [me.id, vid])).rows[0];
           if (!row || row.is_active !== true || String(row.account_status || '').trim().toUpperCase() !== 'ACTIVE') {
             await client.query('ROLLBACK'); fail(res, 403, 'NOT_ALLOWED', 'This worker account cannot change availability.'); return true;
+          }
+          const workerEligible = String(row.kyc_status || '').trim().toLowerCase() === 'verified'
+            && String(row.skill_status || '').trim().toLowerCase() === 'verified'
+            && String(row.worker_account_status || '').trim().toLowerCase() === 'active'
+            && row.worker_active === true && row.has_public_profile === true;
+          if (st === 'online' && !workerEligible) {
+            await client.query('ROLLBACK'); fail(res, 409, 'NOT_VERIFIED', 'You can go online once your verification is approved.'); return true;
           }
           const currentVersion = Number(row.status_version);
           const replay = (await client.query(`SELECT request_hash, response_json
@@ -479,8 +492,8 @@ function createWorksV8(deps) {
           if (replay) {
             await client.query('ROLLBACK');
             if (replay.request_hash !== requestHash) { fail(res, 409, 'IDEMPOTENCY_CONFLICT', 'That request key was already used for different status data.'); return true; }
-            const cached = replay.response_json && typeof replay.response_json === 'object' ? replay.response_json : { status: row.availability_status, version: currentVersion, message: statusMessage(row.availability_status) };
-            ok(res, { ...cached, replayed: true }); return true;
+            if (!validStatusReplay(replay.response_json)) { fail(res, 503, 'WORKER_STATUS_UNAVAILABLE', 'Worker availability is temporarily unavailable.'); return true; }
+            ok(res, { ...replay.response_json, replayed: true }); return true;
           }
           if (expectedVersion !== currentVersion) {
             await client.query('ROLLBACK');

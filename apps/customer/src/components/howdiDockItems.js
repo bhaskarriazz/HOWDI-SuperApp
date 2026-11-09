@@ -28,7 +28,8 @@ export function readDockItems(raw) {
     if (!Array.isArray(saved) || saved.length !== 6) return DEFAULT_DOCK_ITEMS;
     const sparkCount = saved.filter((item) => item?.key === 'spark').length;
     if (sparkCount !== 1 || saved[2]?.key !== 'spark') return DEFAULT_DOCK_ITEMS;
-    if (saved.some((item) => !DESTINATIONS[item?.key])) return DEFAULT_DOCK_ITEMS;
+    const keys = Array.from(saved, (item) => item?.key);
+    if (new Set(keys).size !== 6 || keys.some((key) => typeof key !== 'string' || !Object.hasOwn(DESTINATIONS, key))) return DEFAULT_DOCK_ITEMS;
     return saved.map((item) => ({
       key: item.key,
       label: item.key === 'spark'

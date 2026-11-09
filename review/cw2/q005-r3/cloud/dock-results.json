@@ -1,0 +1,591 @@
+{
+  "parent": "4bf905b4c7f4cb5a80d30bdd86ecda801ce861c2",
+  "unit": {
+    "before": {
+      "pass": 18,
+      "fail": 6
+    },
+    "production": {
+      "pass": 24,
+      "fail": 0
+    }
+  },
+  "browser": {
+    "before": {
+      "mode": "baseline override",
+      "sourceBlob": "384163929bc197786e72e4058f6dfb4476ca8d7d",
+      "totals": [
+        {
+          "width": 390,
+          "pass": 17,
+          "fail": 5
+        },
+        {
+          "width": 768,
+          "pass": 17,
+          "fail": 5
+        }
+      ],
+      "pageErrors": [],
+      "results": [
+        {
+          "width": 390,
+          "scenario": "defaults",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "defaults",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "defaults",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "rendered destinations",
+          "pass": false,
+          "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    'connect',\n+   'connect',\n-   'shop',\n    'spark',\n    'move',\n    'work',\n    'learn'\n  ]\n"
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "six unique keys and centered Spark",
+          "pass": false,
+          "error": "Expected values to be strictly equal:\n\n5 !== 6\n"
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "persisted result matches normalized configuration",
+          "pass": false,
+          "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    'connect',\n+   'connect',\n-   'shop',\n    'spark',\n    'move',\n    'work',\n    'learn'\n  ]\n"
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "Shop keyboard navigation",
+          "pass": false,
+          "error": "locator.focus: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('navigation', { name: 'HOWDI quick access' }).locator('[data-destination=\"shop\"]')\u001b[22m\n"
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "Shop touch navigation",
+          "pass": false,
+          "error": "locator.tap: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('navigation', { name: 'HOWDI quick access' }).locator('[data-destination=\"shop\"]')\u001b[22m\n"
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "visible touch targets at least 44px and no horizontal clipping",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "Spark opens its dialog",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unknown key",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unknown key",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unknown key",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "invalid JSON",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "invalid JSON",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "invalid JSON",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "personalized order and label",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "personalized order and label",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "personalized order and label",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unique optional destinations",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unique optional destinations",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unique optional destinations",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "defaults",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "defaults",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "defaults",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "rendered destinations",
+          "pass": false,
+          "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    'connect',\n+   'connect',\n-   'shop',\n    'spark',\n    'move',\n    'work',\n    'learn'\n  ]\n"
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "six unique keys and centered Spark",
+          "pass": false,
+          "error": "Expected values to be strictly equal:\n\n5 !== 6\n"
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "persisted result matches normalized configuration",
+          "pass": false,
+          "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    'connect',\n+   'connect',\n-   'shop',\n    'spark',\n    'move',\n    'work',\n    'learn'\n  ]\n"
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "Shop keyboard navigation",
+          "pass": false,
+          "error": "locator.focus: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('navigation', { name: 'HOWDI quick access' }).locator('[data-destination=\"shop\"]')\u001b[22m\n"
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "Shop touch navigation",
+          "pass": false,
+          "error": "locator.tap: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('navigation', { name: 'HOWDI quick access' }).locator('[data-destination=\"shop\"]')\u001b[22m\n"
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "visible touch targets at least 44px and no horizontal clipping",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "Spark opens its dialog",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unknown key",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unknown key",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unknown key",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "invalid JSON",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "invalid JSON",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "invalid JSON",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "personalized order and label",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "personalized order and label",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "personalized order and label",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unique optional destinations",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unique optional destinations",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unique optional destinations",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        }
+      ]
+    },
+    "production": {
+      "mode": "production",
+      "sourceBlob": "57b55c9adfbecf2054d76406389baa79221a6e78",
+      "totals": [
+        {
+          "width": 390,
+          "pass": 22,
+          "fail": 0
+        },
+        {
+          "width": 768,
+          "pass": 22,
+          "fail": 0
+        }
+      ],
+      "pageErrors": [],
+      "results": [
+        {
+          "width": 390,
+          "scenario": "defaults",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "defaults",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "defaults",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "Shop keyboard navigation",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "Shop touch navigation",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "visible touch targets at least 44px and no horizontal clipping",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "duplicate Connect",
+          "name": "Spark opens its dialog",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unknown key",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unknown key",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unknown key",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "invalid JSON",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "invalid JSON",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "invalid JSON",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "personalized order and label",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "personalized order and label",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "personalized order and label",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unique optional destinations",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unique optional destinations",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 390,
+          "scenario": "unique optional destinations",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "defaults",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "defaults",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "defaults",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "Shop keyboard navigation",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "Shop touch navigation",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "visible touch targets at least 44px and no horizontal clipping",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "duplicate Connect",
+          "name": "Spark opens its dialog",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unknown key",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unknown key",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unknown key",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "invalid JSON",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "invalid JSON",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "invalid JSON",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "personalized order and label",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "personalized order and label",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "personalized order and label",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unique optional destinations",
+          "name": "rendered destinations",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unique optional destinations",
+          "name": "six unique keys and centered Spark",
+          "pass": true
+        },
+        {
+          "width": 768,
+          "scenario": "unique optional destinations",
+          "name": "persisted result matches normalized configuration",
+          "pass": true
+        }
+      ]
+    }
+  }
+}

@@ -388,7 +388,9 @@ for (const w of WIDTHS) {
     ok(w, "J3", "password sign-in as A closes the sign-in screen", !(await authOpen(page)));
     await headerAccount(page); ok(w, "J3", "the header account opens My HOWDI (G06) with A's name", (await zen(page, "G06")) && /Asha/.test(await bodyText(page)));
     const onG05 = await tapTo(page, page.locator('[data-testid="G06"] .zh-mh').first(), "G05");
-    ok(w, "J3", "My HOWDI opens the profile (G05) for A", onG05 && /Asha/.test(await bodyText(page)));
+    // The profile loads A's name after the screen opens, so the name is waited for rather than read the instant the screen appears.
+    const nameOnG05 = onG05 && await page.locator('[data-testid="G05"]').first().getByText(/Asha/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+    ok(w, "J3", "My HOWDI opens the profile (G05) for A", onG05 && nameOnG05, onG05 ? "" : "the profile screen did not open");
     await hash(page, "#zenmod=home&zen=G08");
     ok(w, "J3", "Personal vs organisation (G08) opens and shows the Personal space", (await zen(page, "G08")) && /Personal/.test(await bodyText(page)));
     await hash(page, "#zenmod=home&zen=G20"); await page.getByText("Asha Pixel").first().waitFor({ timeout: 6000 }).catch(() => {});

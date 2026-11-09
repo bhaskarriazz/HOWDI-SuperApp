@@ -2,7 +2,7 @@
 // Real data: /application (GET/PUT), /worker/me, /worker/status, /worker/jobs, /bookings/{code} actions (accept/decline/stage/pin/complete), /worker/earnings.
 // Real reschedule requests on W11 (accept/decline via /bookings/{code}/reschedule/*).
 // Preview-only: sending a quote (no API), SOS (no API — shows 112 guidance), payout request & statements (HPay HOLD), ID/training/go-live steps (continue in full application).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ZSteps, ZChips, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZToggle, ZKeyVal, ZPreview, ZPreviewBanner, ZPill, ZSection, ZCheck, useDirtyGuard } from "../ZenKit.jsx";
 import * as B from "./bookLogic.mjs";
 import { API, Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, STATE_TEXT } from "./work-shared.jsx";
@@ -109,19 +109,36 @@ export function W09({ go, back, ctx, say, setDirty }) {
 
 // ------------------------------------------------------------------------------------------------------------------------------------ W10
 const dayKey = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-export function W10({ go, back, ctx, say }) {
+export function W10(props) {
+  return <W10Desk key={props.ctx.user?.id ?? "signed-out"} {...props} />;
+}
+
+function W10Desk({ go, back, ctx, say }) {
   const me = useLoad(() => ctx.api(`${API}/worker/me`), [ctx.user?.id], { enabled: Boolean(ctx.user) });
   const offers = useLoad(() => ctx.api(`${API}/worker/jobs?tab=offers`).then((j) => j.items || []), [ctx.user?.id], { enabled: Boolean(me.data?.worker), poll: 8000 });
   const active = useLoad(() => ctx.api(`${API}/worker/jobs?tab=active`).then((j) => j.items || []), [ctx.user?.id], { enabled: Boolean(me.data?.worker), poll: 8000 });
   const [pres, setPres] = useState(null); const [day, setDay] = useState(null); const [busy, setBusy] = useState("");
+  const alive = useRef(false); const statusRevision = useRef(0); const confirmedPresence = useRef(null);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => { const d = new Date(Date.now() + i * 864e5); return { k: dayKey(d), dow: d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short" }), n: d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric" }) }; }), []);
   if (!ctx.user) return <Scr id="W10" title="Worker desk" onBack={back}><SignIn ctx={ctx} /></Scr>;
   if (me.status === "loading") return <Scr id="W10" title="Worker desk" onBack={back}><Skeleton h={70} /><Skeleton h={200} /></Scr>;
   if (me.status === "error") return <Scr id="W10" title="Worker desk" onBack={back}><ErrorCard title="Couldn't load your desk" message={me.error} onRetry={me.reload} /></Scr>;
   const w = me.data.worker;
   if (!w) return <Scr id="W10" title="Worker desk" onBack={back}><EmptyCard title="You're not a HOWDI worker yet" action="Become a worker" onAction={() => go("W09")}>Apply to offer your services. HOWDI verifies your identity and skills first.</EmptyCard></Scr>;
-  const online = (pres || w.presence) === "online"; const e = me.data.earnings || {};
-  const toggle = async (on) => { const s = on ? "online" : "offline"; setPres(s); try { await ctx.api(`${API}/worker/status`, { method: "POST", body: { status: s } }); say(on ? "You're online" : "You're offline"); } catch (x) { setPres(null); say(errMsg(x)); } };
+  const online = (pres ?? w.presence) === "online"; const e = me.data.earnings || {};
+  const toggle = async (on) => {
+    const s = on ? "online" : "offline"; const revision = ++statusRevision.current;
+    setPres(s);
+    try {
+      await ctx.api(`${API}/worker/status`, { method: "POST", body: { status: s } });
+      if (!alive.current || revision !== statusRevision.current) return;
+      confirmedPresence.current = s; say(on ? "You're online" : "You're offline");
+    } catch (x) {
+      if (!alive.current || revision !== statusRevision.current) return;
+      setPres(confirmedPresence.current ?? w.presence); say(errMsg(x));
+    }
+  };
   const filt = (arr) => (day ? arr.filter((b) => dayKey(b.starts_at) === day) : arr);
   const act = async (b, sub, body, msg) => { setBusy(b.public_key); try { await postBooking(ctx, b.public_key, sub, body); say(msg); offers.reload(true); active.reload(true); } catch (x) { say(errMsg(x)); } setBusy(""); };
   const o = filt(offers.data || []); const ac = filt(active.data || []);

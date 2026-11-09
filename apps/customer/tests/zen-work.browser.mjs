@@ -348,6 +348,25 @@ for (const W of WIDTHS) {
     ok(W, "no page errors during interrupted migration", errs.length === 0, errs.join(" | "));
     await ctx.close();
   }
+
+  // ---- 11. W09 worker application: requirements are human-readable and edits clear stale validation.
+  { const db = makeDb({ now: NOW, user: { full_name: "Ravi Rao", public_username: "ravi" } }); const { ctx, page, errs } = await open(390, { db, user: { full_name: "Ravi Rao", public_username: "ravi" } });
+    await zen(page, "work", "W09"); await page.waitForTimeout(500);
+    await page.getByText("Plumber", { exact: true }).first().click(); await btn(page, "Continue").click(); await page.getByText("Your name (as on your ID)").waitFor();
+    await page.getByLabel("Last 4 digits of the ID").fill("1234");
+    await page.getByText("Aadhaar", { exact: true }).click(); await page.getByText("I am 18 or older.", { exact: true }).click();
+    await btn(page, "Continue").click(); await page.getByText("Review & submit").waitFor();
+    let missing = await page.locator('[data-testid="W09"]').innerText();
+    ok(390, "W09 missing requirements use readable labels and omit saved age, ID details, skills and hours", /ID photo, selfie/.test(missing) && !/id_details|id_photo|services|hours|age/.test(missing));
+    await btn(page, "Submit for verification").click();
+    ok(390, "W09 validation error is shown for an unchecked declaration", /Tick the declaration to submit/.test(await page.locator('[data-testid="W09"]').innerText()));
+    await page.getByLabel("Starting price per visit (₹)").fill("150");
+    ok(390, "editing W09 input clears the stale validation error and removes the satisfied price requirement", !/Tick the declaration to submit/.test(await page.locator('[data-testid="W09"]').innerText()) && !/starting price/.test(await page.locator('[data-testid="W09"]').innerText()));
+    await page.getByText("I confirm these details are true and I may be asked for proof.", { exact: true }).click();
+    missing = await page.locator('[data-testid="W09"]').innerText();
+    ok(390, "W09 missing note omits declaration after it is checked", /ID photo, selfie/.test(missing) && !/declaration/.test(missing));
+    ok(390, "no page errors in W09", errs.length === 0, errs.join(" | "));
+    await ctx.close(); }
 }
 
 await browser.close(); await server.close();

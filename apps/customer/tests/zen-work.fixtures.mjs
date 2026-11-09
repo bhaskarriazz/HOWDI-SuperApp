@@ -178,7 +178,21 @@ export function handle(db, { method, path, query, body }) {
     }
     if (path === "/api/v8/works/application") {
       if (method === "GET") return J({ application: db.application, already_worker: false, handle: db.user.public_username || null, prefill: { name: db.user.full_name || null }, options: { services: SERVICES.slice(0, 6).map(([code, name]) => ({ code, name })), id_types: [{ key: "aadhaar", label: "Aadhaar" }], languages: LANGS } });
-      db.application = { ...(db.application || {}), status: "draft", editable: true, services: body?.services || [], city: body?.city || null, pin_code: body?.pincode || null, radius_km: body?.radius_km || 5, hours: body?.hours || [], languages: body?.languages || [], missing: ["id_photo", "selfie"] };
+      if (method === "PUT") {
+        const application = { ...(db.application || {}), ...body, status: "draft", editable: true, services: body?.services || [], city: body?.city || null, pin_code: body?.pincode || null, radius_km: body?.radius_km || 5, hours: body?.hours || [], languages: body?.languages || [] };
+        application.missing = [
+          ...(!application.age_confirmed ? ["age"] : []),
+          ...(!application.id_type || !/^\d{4}$/.test(application.id_last4 || "") ? ["id_details"] : []),
+          ...(!application.has_id_photo ? ["id_photo"] : []),
+          ...(!application.has_selfie ? ["selfie"] : []),
+          ...(!application.services.length ? ["services"] : []),
+          ...(Number(application.price) < 50 ? ["price"] : []),
+          ...(!application.hours.length ? ["hours"] : []),
+          ...(!application.consent ? ["declaration"] : []),
+        ];
+        db.application = application;
+        db.writes.push("PUT /api/v8/works/application");
+      }
       return J({ application: db.application });
     }
   }

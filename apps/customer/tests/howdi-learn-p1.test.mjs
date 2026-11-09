@@ -140,7 +140,7 @@ test("P1 zenApi GET over real HTTP: headers sent, body never finishes => deadlin
   const s = await serve((req, rsp) => { rsp.writeHead(200, { "content-type": "application/json" }); rsp.write('{"items":['); /* never ends */ });
   try {
     const p = zenApi({ apiBase: s.base }, "/api/v8/learn/courses").then(() => null, (e) => e);
-    await new Promise((r) => setTimeout(r, 150)); t.fire();
+    const start1 = Date.now(); while (s.hits.n === 0 && Date.now() - start1 < 2000) { await new Promise((r) => setTimeout(r, 10)); } t.fire();
     const e = await p; assert.ok(e, "rejected"); assert.equal(e.timedOut, true);
     assert.equal(E.keyForError(e), "timeout");
     assert.equal(s.hits.n, 1, "not replayed");
@@ -152,7 +152,7 @@ test("P1 zenApi GET over real HTTP: a body that would complete after the deadlin
   const s = await serve((req, rsp) => { rsp.writeHead(200, { "content-type": "application/json" }); rsp.write('{"items":'); setTimeout(() => { try { rsp.end("[]}"); } catch {} }, 400); });
   try {
     const p = zenApi({ apiBase: s.base }, "/api/v8/learn/courses").then((v) => ({ v }), (e) => ({ e }));
-    await new Promise((r) => setTimeout(r, 100)); t.fire();
+    const start2 = Date.now(); while (s.hits.n === 0 && Date.now() - start2 < 2000) { await new Promise((r) => setTimeout(r, 10)); } t.fire();
     const r = await p; assert.ok(r.e && r.e.timedOut, "timeout, not data");
   } finally { t.restore(); await close(s.srv); }
 });

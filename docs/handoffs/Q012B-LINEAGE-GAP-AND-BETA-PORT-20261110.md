@@ -92,8 +92,10 @@ The seven App.jsx changes are the same as on `q012-b`: import `returnableZenScre
 pending destination is cleared on logout. One addition for this lineage: `openLoginFromZen` records nothing while somebody is already
 signed in, because that path is an account switch and belongs to sign-out.
 
-Whole-port patch SHA-256 `170705a3093467bb042c3e5562ad38d397531ee0b925990a6afd2349ce3fcad6` (6 files, +80 −12). It is held in this
-session and applied to no branch.
+Whole-port patch SHA-256 `f223a52ebbc3127b11edd1b4e071b84c33e224882e84bbd17c1de981b1770bed` (9 files, +231 −13, 33,954 bytes),
+uploaded to the Drive folder in §6 as `Q012B-beta-lineage-port.patch`. It is applied to no branch. An earlier copy of this patch,
+SHA-256 `170705a3…`, was generated before the two new files existed in the worktree index and therefore omitted
+`v8/zen/sessionEnded.js`, `tests/zen-session-ended.test.mjs` and the two added cases in `tests/zen-routes.test.mjs`; use the SHA above.
 
 ```
 # how the port was proved (local only)

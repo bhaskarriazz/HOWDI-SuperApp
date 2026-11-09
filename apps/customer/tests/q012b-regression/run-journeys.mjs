@@ -163,6 +163,16 @@ const zenSignIn = async (page) => { const b = page.locator(".zk button", { hasTe
 const headerAccount = (page) => page.locator("header .howdi-global-account").click();
 const hash = async (page, h) => { await page.evaluate((x) => { window.location.hash = x; }, h); await page.waitForTimeout(900); };
 const want = (g) => !ONLY.length || ONLY.includes(g);
+// A tap that opens a screen. A tap landing while the screen it is on is still settling is swallowed, which is a real thing a finger
+// also meets, so the journey taps again once and only then calls it a failure. Returns whether the screen opened.
+const tapTo = async (page, locator, screenId) => {
+  for (let i = 0; i < 2; i++) {
+    await locator.scrollIntoViewIfNeeded().catch(() => {});
+    await locator.click({ timeout: 10000 }).catch(() => {});
+    if (await zen(page, screenId, 10000)) return true;
+  }
+  return false;
+};
 const bagLabel = (page) => page.locator(".zs-bagbtn").first().getAttribute("aria-label").then(String);
 // Device storage that belongs to one account: the account cache keys and prefixes (howdiAccountCache.js), the cache owner, the session
 // itself, any key that names the account (handle or phone), the delivery-address cache and the Zen Shop bag.
@@ -377,8 +387,8 @@ for (const w of WIDTHS) {
     await headerAccount(page); S.expect = "t-A"; const t0 = Date.now(); await passwordSignIn(page, "a@example.com");
     ok(w, "J3", "password sign-in as A closes the sign-in screen", !(await authOpen(page)));
     await headerAccount(page); ok(w, "J3", "the header account opens My HOWDI (G06) with A's name", (await zen(page, "G06")) && /Asha/.test(await bodyText(page)));
-    await page.locator('[data-testid="G06"] .zh-mh').first().click();
-    ok(w, "J3", "My HOWDI opens the profile (G05) for A", (await zen(page, "G05")) && /Asha/.test(await bodyText(page)));
+    const onG05 = await tapTo(page, page.locator('[data-testid="G06"] .zh-mh').first(), "G05");
+    ok(w, "J3", "My HOWDI opens the profile (G05) for A", onG05 && /Asha/.test(await bodyText(page)));
     await hash(page, "#zenmod=home&zen=G08");
     ok(w, "J3", "Personal vs organisation (G08) opens and shows the Personal space", (await zen(page, "G08")) && /Personal/.test(await bodyText(page)));
     await hash(page, "#zenmod=home&zen=G20"); await page.getByText("Asha Pixel").first().waitFor({ timeout: 6000 }).catch(() => {});

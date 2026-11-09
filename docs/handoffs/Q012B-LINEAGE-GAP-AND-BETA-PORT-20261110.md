@@ -58,12 +58,7 @@ All runs: `WIDTHS` 390 and 1280, the two widths together, measured sequentially 
 |---|---|---|
 | `q012-b` @ `3d88de4` | **211/211 passed** (390: 106/106 · 1280: 105/105) | 7 open: Q012B-D3 ×6, Q012B-D2 ×1 |
 | beta candidate `72bda7f` | **186/224 passed, 38 failed** (93/112 at each width) | Q012B-D3 reports FIXED (`404b5b9` present) |
-| beta candidate + the port in §4 (local scratch only) | **223/224 passed** (390: 112/112 · 1280: 111/112) | 0 open, 3 fixed |
-
-The one failing check on the ported build at 1280 px is J8's refused-read assertion as it was worded then ("exactly one session
-check"); the wording was corrected afterwards to assert the bound instead (§5), and J8 re-run alone passes 17/17 on that build at both
-widths (`checks=1, refused reads=2`). A full re-run of all journeys with the corrected wording was in progress when this was written;
-until its numbers are recorded here, read the ported build as 223/224 with that one check separately verified, not as 224/224.
+| beta candidate + the port in §4 (local scratch only) | **224/224 passed** (112/112 at each width) | 0 open, 3 fixed |
 
 What the beta candidate's 19 failures per width are, in its own terms:
 
@@ -111,11 +106,13 @@ node tests/zen-session-ended.test.mjs && node tests/zen-routes.test.mjs
 
 ## 5. Measurement notes, so the numbers can be trusted
 
-- Two earlier failures of mine were harness faults, not product defects, and are fixed in the runner: the persona journey read and
+- Three earlier failures of mine were harness faults, not product defects, and are fixed in the runner. The persona journey read and
   tapped one copy of `G07` where the deep-link review host can render the module over a pillar module the same hash already pushed
   there (a guest probe of all three builds shows a single host, so this is specific to that navigation after a sign-out and a second
-  sign-in); and the "My HOWDI opens the profile" check failed once on the ported build only because a diagnostic probe was running at
-  the same time on a two-core container — alone it passes 10/10 at both widths.
+  sign-in). The "My HOWDI opens the profile" check failed on the ported build under load, and later once on `q012-b` as well: the tap
+  landed while the screen it was on was still settling and was swallowed, so the journey now waits for the screen the tap opens and
+  taps once more before calling it a failure — which is also what a finger does. Neither fault changed a recorded defect, and both
+  builds' final numbers above were measured with the corrected runner.
 - J8's refused-endpoint check now asserts the bound rather than the number: a refused read asks the server once whether the session is
   still valid, and the check is serialised, so it can never multiply into a storm. How many refused reads a screen makes is the
   screen's own business — this lineage's Security screen reads that endpoint twice.

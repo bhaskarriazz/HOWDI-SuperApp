@@ -1,0 +1,11 @@
+Q-004 W10 R1 correction evidence
+Source correction: 9ee60e2bb95383d42cc61ab7bdd05b8a3a7be755
+Parent: 5e04e6448b3371765fdb77f6ee24736d927998c9
+
+Commands:
+- node --check backend/works-v8.cjs — PASS
+- node --test backend/tests/works-worker-status-handler-contract.test.cjs backend/tests/works-worker-status-ordering-contract.test.cjs backend/tests/works-worker-status-ordering.test.cjs backend/tests/m09-rider-document-contract.test.cjs — 18/18 PASS
+- git diff --check — PASS
+
+The handler tests instantiate createWorksV8 with controlled pool/client dependencies and exercise worker/me version reads, locked eligibility, malformed replay, schema failure rollback and successful commit. They are offline controlled-dependency tests, not PostgreSQL or authenticated HTTP acceptance.
+Protected backend/server.js was not changed. PostgreSQL 16, migrations and runtime HTTP were not run.

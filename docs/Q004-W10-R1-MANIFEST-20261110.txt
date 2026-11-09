@@ -1,0 +1,14 @@
+Q-004 W10 R1 manifest
+Source correction SHA: 9ee60e2bb95383d42cc61ab7bdd05b8a3a7be755
+Branch: codex/q004-w10-status-ordering-impl-20261110
+
+SHA-256  backend/works-v8.cjs
+1c663d67c031a4efdfc566b6187aed3ae5338f986c6c305a8eac5e00d85165cf
+SHA-256  backend/tests/works-worker-status-handler-contract.test.cjs
+513be9d72ebd9c7e10209e105f168f1b13519de30b1e19014b321d7d823ed16b
+SHA-256  docs/Q004-W10-AVAILABILITY-HISTORY-VERSION-DESIGN-20261110.md
+ee8cbcca353c2669b885ee05a7a09315cf358370468ed3f8c624b8ff58624a3e
+SHA-256  docs/Q004-W10-PROTECTED-SERVERJS-LEASE-REQUEST-20261110.md
+fac8ffeacc30f08d64f64a7a7ae07972f3d248c8d9883a940b71d9702cdcee37
+
+Runtime status: PostgreSQL/authenticated HTTP NOT RUN. Protected server.js unchanged; migrations unnumbered/unexecuted.

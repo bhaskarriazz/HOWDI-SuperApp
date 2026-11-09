@@ -591,11 +591,13 @@ for (const w of WIDTHS) {
     S.expect = "t-B"; const tB = Date.now(); await passwordSignIn(page, "b@example.com");
     await hash(page, "#zenmod=home&zen=G07"); await zen(page, "G07"); await page.waitForTimeout(600);
     rs = await roleStatus();
-    // Every role strip on the screen is read (one lineage groups the roles into several strips).
+    // Read every copy of the screen. Reached by #zenmod=, the deep-link review host can render the module over a pillar module that
+    // the same hash already pushed to G07, so the screen may be in the page more than once. Checking all copies is the stricter test;
+    // the tap goes to the first one.
     const strips = (await page.locator('[data-testid="G07"] .zh-strip').allInnerTexts()).join("\n");
     ok(w, "J11", "after A signs out, B's G07 shows none of A's roles (no Creator or Seller status)", rs.creator !== "ACTIVE" && rs.seller !== "PENDING" && !/in review|Active/i.test(strips), JSON.stringify(rs));
-    await page.locator('[data-testid="G07"] [data-role="creator"]').click(); await zen(page, "G09");
-    await page.getByRole("button", { name: "Turn on Creator" }).click(); await page.waitForTimeout(900);
+    await page.locator('[data-testid="G07"] [data-role="creator"]').first().click(); await zen(page, "G09");
+    await page.getByRole("button", { name: "Turn on Creator" }).first().click(); await page.waitForTimeout(900);
     const act = S.calls("/api/my-howdi/roles/CREATOR/activate");
     ok(w, "J11", "B turns Creator on from G09: one activation request with B's token", act.length === 1 && act[0].m === "POST" && act[0].bearer === "t-B", JSON.stringify(act.map((x) => [x.m, x.bearer])));
     ok(w, "J11", "G09 then says the role is active on B's account", /This role is active on your account\./.test(await bodyText(page)));

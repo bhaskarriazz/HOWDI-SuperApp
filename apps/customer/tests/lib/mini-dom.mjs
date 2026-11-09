@@ -64,6 +64,8 @@ class MiniElement extends MiniNode {
   set innerHTML(v) { this.textContent = ''; if (v) this.appendChild(this.ownerDocument.createTextNode(String(v))); }
   focus() { this.ownerDocument.activeElement = this; } blur() { if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = null; }
   getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+  getClientRects() { return [{ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 1, height: 1 }]; }
+  querySelectorAll(sel) { return []; }
   get outerHTML() { return serialize(this); }
 }
 class MiniDocument extends MiniNode {

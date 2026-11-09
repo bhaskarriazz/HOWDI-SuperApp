@@ -1,0 +1,21 @@
+Q-004 W10 status-ordering implementation manifest
+Branch: codex/q004-w10-status-ordering-impl-20261110
+Implementation commit: b898acaac0c02a0ba8920d51fd38904b906391c7
+Parent: 3808d2fd670cb12ada0c82fa23510cf1400d3956
+Tree: 0648a90afea63346dda03cb5654d3c29e8182fe4
+
+SHA-256  backend/works-v8.cjs
+8530a51d0732f525cb56e8b511a697cc3927dc591841f8ddd04564d534a3914c
+SHA-256  backend/tests/works-worker-status-ordering.test.cjs
+c156b651b74f0a2bed26783a9b281e620b9708fe236f2c3dae9de86f8592d38c
+SHA-256  backend/tests/works-worker-status-ordering-contract.test.cjs
+42d80a6916130030841ab2cca1c8a25d576cdac0920d6ca72ef8777583e60af6
+SHA-256  docs/Q004-W10-STATUS-ORDERING-API-CONTRACT-20261110.md
+37a4390e618ec9deb0285f9c1a3774306aea20f5a1d6f7b12587d25853d2edad
+SHA-256  docs/Q004-W10-STATUS-ORDERING-MIGRATION-PROPOSAL-UNNUMBERED-20261110.md
+f3ec8858c07e3489d03323e6eddedddfba6ef6e0a3141bd930328dcf7ef4205c
+SHA-256  docs/Q004-W10-STATUS-ORDERING-TEST-LOG-20261110.txt
+d2dad4985314a5bbaafa2e9b31d602e686ea8872bd2c4d97ef43ff219eb5c76b
+
+Drive parent: 1tDvdJSLnB15wnpNZxhjeVsejwzI4gHLY
+Runtime status: PostgreSQL 16 and authenticated HTTP not run; fixture remains stopped and runtime authorization is pending.

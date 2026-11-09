@@ -3,3 +3,7 @@ node_modules/
 backend/.dev-otp-log.jsonl
 backend/data/
 backend/private_uploads/
+
+dist/
+apps/*/dist/
+

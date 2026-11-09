@@ -1,0 +1,31 @@
+# Q-004 referral owner bootstrap and read-only attestation
+
+## Scope
+
+This isolated package moves the referral schema prerequisite out of ordinary HTTP startup. It does not change `backend/server.js`, runtime routing, payment state or the immutable R7 referral commit (`fed9ce067fd8e44be3cd1a6bdacae57f0af1ae75`).
+
+## Migration number
+
+The checkout contains migrations `0001` through `0035`; no `0036` file exists. The shared ledger describes School Video `0036` as provisional, not reserved. This package therefore uses `0036_referral_schema_bootstrap` as the next unused repository identifier, but it must be reconciled with the canonical integration ledger before any merge or execution.
+
+## Owner migration
+
+`0036_referral_schema_bootstrap.up.sql` is transactional, takes a transaction-scoped advisory lock, and sets bounded lock/statement timeouts. Fresh tables are created with exact columns, defaults, foreign keys, non-negative counter checks, the exact five-value status constraint and the required referrer/created index. Existing tables are admitted only when relation kind, required columns, types, nullability, defaults, data values, named status constraint and index are compatible. Existing rows are never rewritten. Incompatible data or schema raises and rolls back.
+
+The down script is intentionally non-destructive: it refuses when either referral relation exists. Historical referral objects and counters require a separate retention decision before any destructive rollback.
+
+## Serving-role contract
+
+`backend/referral-schema-attestation.cjs` is read-only. It checks exact required columns, relation kind, validated status constraint, index readiness and serving-role SELECT/INSERT/UPDATE/DELETE privileges, while requiring the serving role to lack `CREATE` on `public`. Query errors and any failed predicate return `ready: false`; no fallback or DDL is attempted. This is a proposed contract and is not wired into the unchanged R7 startup path.
+
+## Tests
+
+`backend/tests/q004-referral-schema-attestation.test.cjs` runs offline with Node's built-in test runner. It checks transaction/timeouts, no row-rewrite behavior, fail-closed rollback, exact status values, read-only attestation and query-failure behavior. PostgreSQL execution, role creation and startup/listener tests are intentionally not run under this authorization.
+
+## Required independent acceptance
+
+1. Reconstruct the branch and verify the full commit/tree and five file hashes.
+2. Review the migration against the canonical migration ledger and resolve the provisional School Video `0036` collision before merge.
+3. Execute the owner migration and attestation only on an independently identified disposable PostgreSQL 16 cluster.
+4. Verify fresh and matching-existing admission, incompatible schema refusal, live-row preservation, rollback, concurrent bootstrap, cold-start attestation and restricted serving-role DDL denial.
+5. Keep Q-004 NO-GO until independent runtime and architecture acceptance are complete.

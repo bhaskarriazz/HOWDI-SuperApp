@@ -170,13 +170,16 @@ const FOCUSABLE_SEL = 'a[href], button:not([disabled]), input:not([disabled]):no
 export function ZSheet({ title, sub, onClose, children }) {
   // R3-B: registered in SHEETS so Escape and the shell Back close only the top-most sheet (one layer per key/gesture).
   const closeRef = useRef(onClose); closeRef.current = onClose;
+  const FOCUSABLE_SEL = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const sectionRef = useRef(null);
   useEffect(() => {
-    const me = { close: () => closeRef.current?.() };
+    const usable = (el) => el?.isConnected && !el.matches?.(':disabled') && !el.closest?.('[inert], [hidden], [aria-hidden="true"]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+    const focusables = () => Array.from(sectionRef.current?.querySelectorAll(FOCUSABLE_SEL) || []).filter(usable);
+    const focusInside = () => (focusables()[0] || sectionRef.current)?.focus?.({ preventScroll: true });
+    const me = { close: () => closeRef.current?.(), section: () => sectionRef.current, focusInside };
     // R2: remember the opener, move focus into the sheet, and restore it on close (only if it is still in the document).
     const opener = typeof document !== "undefined" ? document.activeElement : null;
     SHEETS.push(me);
-    const focusables = () => Array.from(sectionRef.current?.querySelectorAll(FOCUSABLE_SEL) || []).filter((el) => !el.disabled && el.getAttribute("aria-hidden") !== "true");
     const first = focusables()[0] || sectionRef.current;
     if (first && !sectionRef.current?.contains(document.activeElement)) first.focus?.({ preventScroll: true });
     const k = (e) => {
@@ -191,11 +194,23 @@ export function ZSheet({ title, sub, onClose, children }) {
       if (outside || (e.shiftKey && idx <= 0)) { e.preventDefault(); list[list.length - 1].focus(); }
       else if (!e.shiftKey && idx === list.length - 1) { e.preventDefault(); list[0].focus(); }
     };
+    let redirecting = false;
+    const containFocus = (e) => {
+      if (redirecting || SHEETS[SHEETS.length - 1] !== me || !sectionRef.current || sectionRef.current.contains(e.target)) return;
+      redirecting = true;
+      try { focusInside(); } finally { redirecting = false; }
+    };
+    document.addEventListener("focusin", containFocus);
     window.addEventListener("keydown", k);
     return () => {
+      document.removeEventListener("focusin", containFocus);
       window.removeEventListener("keydown", k);
+      const wasTop = SHEETS[SHEETS.length - 1] === me;
       const i = SHEETS.indexOf(me); if (i >= 0) SHEETS.splice(i, 1);
-      if (opener && opener.isConnected && typeof opener.focus === "function" && !opener.closest?.('[inert], [aria-hidden="true"]')) opener.focus({ preventScroll: true });
+      if (!wasTop) return;
+      const parent = SHEETS[SHEETS.length - 1];
+      if (usable(opener) && typeof opener.focus === "function" && (!parent || parent.section()?.contains(opener))) opener.focus({ preventScroll: true });
+      if (parent && !parent.section()?.contains(document.activeElement)) parent.focusInside();
     };
   }, []);
   return createPortal(<div className="zk zk-sheet-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}><section ref={sectionRef} tabIndex={-1} className="zk-sheet" role="dialog" aria-modal="true" aria-label={title}><i className="zk-grab" /><div className="zk-sheet-h"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><button className="zk-ib" aria-label="Close" onClick={onClose}>{ZI.x}</button></div>{children}</section></div>, document.body);

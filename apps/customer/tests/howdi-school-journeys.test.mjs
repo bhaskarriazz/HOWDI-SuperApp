@@ -96,3 +96,93 @@ test("Privacy invariant: school client methods never pass numeric internal user 
     assert.doesNotMatch(c.url, /user_id=\d+|master_id=\d+/, "URL contains no internal database ID");
   }
 });
+
+test("Teacher Attendance client: myClasses, attendance query, and markAttendance payload integrity", async () => {
+  const { school } = await import("../src/v8/zen/learn/schoolApi.js");
+  const calls = [];
+  const fakeCtx = {
+    api: async (url, opts = {}) => {
+      calls.push({ url, opts });
+      if (url === "/api/v8/school/me/classes") {
+        return {
+          classes: [{ class: "Class 8", section: "A", year: "2026-27", is_class_teacher: true, students: 25 }],
+          subjects: [{ class: "Class 8", section: "A", subject: "MATH" }]
+        };
+      }
+      if (url.startsWith("/api/v8/school/attendance?")) {
+        return {
+          year: "2026-27", class: "Class 8", section: "A", date: "2026-11-10", period: 0,
+          summary: { students: 1, marked: 1, present: 1, percent: 100 },
+          students: [{ admission_no: "ADM-101", name: "Asha Rao", status: "present" }]
+        };
+      }
+      if (url === "/api/v8/school/attendance" && opts.method === "POST") {
+        return { year: "2026-27", class: "Class 8", section: "A", date: "2026-11-10", period: 0, saved: 2, unknown: [] };
+      }
+      return {};
+    },
+  };
+
+  const client = school(fakeCtx, "SCH-WARANGAL-01");
+
+  // 1. myClasses call
+  const myClasses = await client.myClasses();
+  assert.equal(calls[0].url, "/api/v8/school/me/classes");
+  assert.equal(calls[0].opts.headers["X-HOWDI-Space"], "SCH-WARANGAL-01");
+  assert.equal(myClasses.classes[0].class, "Class 8");
+
+  // 2. Attendance query call
+  const roll = await client.attendance({ class: "Class 8", section: "A", date: "2026-11-10" });
+  assert.equal(calls[1].url, "/api/v8/school/attendance?class=Class+8&section=A&date=2026-11-10");
+  assert.equal(calls[1].opts.headers["X-HOWDI-Space"], "SCH-WARANGAL-01");
+  assert.equal(roll.summary.present, 1);
+
+  // 3. Mark attendance mutation
+  const markRes = await client.markAttendance({
+    class: "Class 8",
+    section: "A",
+    date: "2026-11-10",
+    marks: [
+      { student: "ADM-101", status: "present" },
+      { student: "ADM-102", status: "absent" }
+    ]
+  });
+  assert.equal(calls[2].url, "/api/v8/school/attendance");
+  assert.equal(calls[2].opts.method, "POST");
+  assert.equal(calls[2].opts.headers["X-HOWDI-Space"], "SCH-WARANGAL-01");
+  assert.equal(markRes.saved, 2);
+
+  // Privacy check on mark payload: marks array MUST use admission numbers, never database user IDs
+  const sentMarks = calls[2].opts.body.marks;
+  assert.deepEqual(sentMarks, [
+    { student: "ADM-101", status: "present" },
+    { student: "ADM-102", status: "absent" }
+  ]);
+  assert.doesNotMatch(JSON.stringify(calls[2].opts.body), /user_id|master_id/, "Mark payload has no internal IDs");
+});
+
+test("Teacher Gradebook & Assessments: URL path parameter encoding and space binding", async () => {
+  const { school } = await import("../src/v8/zen/learn/schoolApi.js");
+  const calls = [];
+  const fakeCtx = {
+    api: async (url, opts = {}) => {
+      calls.push({ url, opts });
+      return { ok: true };
+    },
+  };
+
+  const client = school(fakeCtx, "SCH-SPACE-99");
+  await client.marks("ASM/2026/01#MATH");
+  assert.equal(calls[0].url, "/api/v8/school/assessments/ASM%2F2026%2F01%23MATH/marks");
+  assert.equal(calls[0].opts.headers["X-HOWDI-Space"], "SCH-SPACE-99");
+
+  await client.submitMarks("ASM/2026/01#MATH");
+  assert.equal(calls[1].url, "/api/v8/school/assessments/ASM%2F2026%2F01%23MATH/submit");
+  assert.equal(calls[1].opts.method, "POST");
+  assert.equal(calls[1].opts.headers["X-HOWDI-Space"], "SCH-SPACE-99");
+
+  await client.reviewMarks("ASM/2026/01#MATH", "approve");
+  assert.equal(calls[2].url, "/api/v8/school/assessments/ASM%2F2026%2F01%23MATH/review");
+  assert.equal(calls[2].opts.method, "POST");
+  assert.deepEqual(calls[2].opts.body, { decision: "approve" });
+});

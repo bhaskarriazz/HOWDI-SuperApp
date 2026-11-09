@@ -73,25 +73,25 @@ export function school(ctx, space) {
 
     assessments: (o) => call(`/assessments${q(o)}`),
     createAssessment: (body) => call("/assessments", { method: "POST", body }),
-    marks: (code) => call(`/assessments/${code}/marks`),
-    enterMarks: (code, body) => call(`/assessments/${code}/marks`, { method: "POST", body }),
-    submitMarks: (code) => call(`/assessments/${code}/submit`, { method: "POST" }),
-    reviewMarks: (code, decision) => call(`/assessments/${code}/review`, { method: "POST", body: { decision } }),
-    approveMarks: (code) => call(`/assessments/${code}/approve`, { method: "POST" }),
-    publishMarks: (code) => call(`/assessments/${code}/publish`, { method: "POST" }),
+    marks: (code) => call(`/assessments/${encodeURIComponent(code)}/marks`),
+    enterMarks: (code, body) => call(`/assessments/${encodeURIComponent(code)}/marks`, { method: "POST", body }),
+    submitMarks: (code) => call(`/assessments/${encodeURIComponent(code)}/submit`, { method: "POST" }),
+    reviewMarks: (code, decision) => call(`/assessments/${encodeURIComponent(code)}/review`, { method: "POST", body: { decision } }),
+    approveMarks: (code) => call(`/assessments/${encodeURIComponent(code)}/approve`, { method: "POST" }),
+    publishMarks: (code) => call(`/assessments/${encodeURIComponent(code)}/publish`, { method: "POST" }),
 
     fees: (o) => call(`/fees${q(o)}`),
     issueFee: (body) => call("/fees", { method: "POST", body }),
-    recordFee: (code, as) => call(`/fees/${code}/record`, { method: "POST", body: { as } }),
+    recordFee: (code, as) => call(`/fees/${encodeURIComponent(code)}/record`, { method: "POST", body: { as } }),
 
     admissions: (o) => call(`/admissions${q(o)}`),
     recordAdmission: (body) => call("/admissions", { method: "POST", body }),
-    decideAdmission: (code, body) => call(`/admissions/${code}/decide`, { method: "POST", body }),
+    decideAdmission: (code, body) => call(`/admissions/${encodeURIComponent(code)}/decide`, { method: "POST", body }),
 
     myClasses: () => call("/me/classes"),
     myToday: (date) => call(`/me/today${q({ date })}`),
     myChildren: () => call("/me/children"),
-    child: (code, date) => call(`/me/children/${code}${q({ date })}`),
+    child: (code, date) => call(`/me/children/${encodeURIComponent(code)}${q({ date })}`),
   };
 }
 

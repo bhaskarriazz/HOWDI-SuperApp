@@ -29,3 +29,14 @@ The down script is intentionally non-destructive: it refuses when either referra
 3. Execute the owner migration and attestation only on an independently identified disposable PostgreSQL 16 cluster.
 4. Verify fresh and matching-existing admission, incompatible schema refusal, live-row preservation, rollback, concurrent bootstrap, cold-start attestation and restricted serving-role DDL denial.
 5. Keep Q-004 NO-GO until independent runtime and architecture acceptance are complete.
+
+## DEP-010 / DEP-012 commit comparison
+
+The exact accessible comparison is the frozen integration baseline `5f3af8c` versus the SR-01 protection commit `40074f62e968b9b4af7efbdbb5ae0b0a1031a71a`, with the current referral candidate descended from the protected line. This is a source comparison only; it is not runtime acceptance.
+
+| Finding | Baseline (`5f3af8c`) | Protected line (`40074f6`) | Missing protection in baseline |
+|---|---|---|---|
+| DEP-010 stale sessions | `backend/server.js:9260-9275` queries `user_sessions` for token, `is_active` and expiry only, then returns `u.*`. It does not require `users.is_active IS TRUE`, does not require normalized `account_status='ACTIVE'`, and does not call `sr01.accountMayAct`. | `backend/server.js:9330-9351` adds both user-status predicates and the redundant `sr01.accountMayAct` check before returning the session. | A session issued before suspension/inactivation could remain accepted until session state was independently revoked; the baseline resolver itself was not fail-closed on current account state. |
+| DEP-012 wallet credit | `backend/server.js:52249` authenticates the caller with `k5eRequireSelf`, then continues into arbitrary positive `amount`/credit transaction handling. A signed-in client could create a credit transaction for its own wallet. | `backend/server.js:52548-52556` keeps self-session resolution but immediately returns `403` with `sr01.CLIENT_CREDIT_CLOSED`; the former credit path is unreachable. | The baseline lacked the code-closed financial boundary. Authentication alone did not prevent client-created wallet value. |
+
+The current R7 branch retains the protected behavior in its inherited source history; this referral package does not modify `backend/server.js`.

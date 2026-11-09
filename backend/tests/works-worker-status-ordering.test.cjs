@@ -47,5 +47,6 @@ test('proposed CAS contract rejects stale replay and makes retries idempotent', 
   assert.deepEqual(apply({ status: 'offline', expectedVersion: 4, key: 'b' }), { http: 409, current: { status: 'online', version: 5 } });
   assert.deepEqual(apply({ status: 'online', expectedVersion: 4, key: 'a' }), { http: 200, status: 'online', version: 5, replay: true });
   assert.deepEqual(apply({ status: 'offline', expectedVersion: 4, key: 'a' }), { http: 409, code: 'IDEMPOTENCY_CONFLICT' });
+  assert.deepEqual(apply({ status: 'online', expectedVersion: 5, key: 'a' }), { http: 409, code: 'IDEMPOTENCY_CONFLICT' });
   assert.equal(writes, 1, 'replay and conflicting reuse never create another write or history event');
 });

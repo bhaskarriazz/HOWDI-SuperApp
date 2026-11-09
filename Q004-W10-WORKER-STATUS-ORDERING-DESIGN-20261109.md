@@ -10,7 +10,7 @@ The existing `works_workers` bootstrap in `backend/server.js` owns `availability
 
 `backend/tests/works-worker-status-ordering.test.cjs` contains a mocked source check and an opposite-arrival fixture: a newer Offline request is persisted first, then an older Online request overwrites it. This establishes the current last-writer-wins gap only; it is not PostgreSQL runtime evidence.
 
-The same fixture now verifies payload-sensitive idempotency: an identical `(status, expected_version)` replay returns the stored response without another write or history event, while reusing the key with a different status/version returns `409 IDEMPOTENCY_CONFLICT`.
+The same fixture now verifies payload-sensitive idempotency: an identical `(status, expected_version)` replay returns the stored response without another write or history event, while reusing the key with either a different status or a different expected version returns `409 IDEMPOTENCY_CONFLICT`.
 
 ## Smallest safe contract proposal
 

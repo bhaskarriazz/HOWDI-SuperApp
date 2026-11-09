@@ -68,14 +68,14 @@ async function listLeads(db, ctx, input) {
   need(ctx, 'crm.view', 'crm.manage', 'crm.sell');
   const stage = Object.keys(NEXT).includes(input && input.stage) ? input.stage : null, mine = !seeAll(ctx) || (input && input.mine === 'true');
   return db.asTenant(ctx, async (q) => (await q.query(
-    `SELECT ${LEAD_COLS} FROM howdi_org.howdi_org_crm_leads l LEFT JOIN howdi_org.howdi_org_crm_customers c ON c.id = l.customer_id
+    `SELECT ${LEAD_COLS} FROM howdi_org.howdi_org_crm_leads l LEFT JOIN howdi_org.howdi_org_crm_customers c ON c.id = l.customer_id AND c.tenant_id = l.tenant_id
      WHERE l.tenant_id = $1 AND ($2::text IS NULL OR l.stage = $2) AND (NOT $3 OR l.assigned_user_id = $4) ORDER BY l.id DESC LIMIT 200`, [ctx.tenantId, stage, mine, ctx.userId])).rows);
 }
 async function leadDetail(db, ctx, input) {
   need(ctx, 'crm.view', 'crm.manage', 'crm.sell');
   return db.asTenant(ctx, async (q) => {
     const l = await leadRow(q, ctx, input.number);
-    const head = (await q.query(`SELECT ${LEAD_COLS} FROM howdi_org.howdi_org_crm_leads l LEFT JOIN howdi_org.howdi_org_crm_customers c ON c.id = l.customer_id WHERE l.tenant_id = $1 AND l.id = $2`, [ctx.tenantId, l.id])).rows[0];
+    const head = (await q.query(`SELECT ${LEAD_COLS} FROM howdi_org.howdi_org_crm_leads l LEFT JOIN howdi_org.howdi_org_crm_customers c ON c.id = l.customer_id AND c.tenant_id = l.tenant_id WHERE l.tenant_id = $1 AND l.id = $2`, [ctx.tenantId, l.id])).rows[0];
     const activities = (await q.query(`SELECT kind, summary, happened_on::text AS happened_on, by_user_id FROM howdi_org.howdi_org_crm_activities WHERE tenant_id = $1 AND lead_id = $2 ORDER BY id DESC LIMIT 100`, [ctx.tenantId, l.id])).rows;
     const followups = (await q.query(`SELECT 'F' || id AS code, due_on::text AS due_on, kind, note, status, assigned_user_id FROM howdi_org.howdi_org_crm_followups WHERE tenant_id = $1 AND lead_id = $2 ORDER BY due_on DESC LIMIT 50`, [ctx.tenantId, l.id])).rows;
     const quotes = (await q.query(`SELECT code, status FROM howdi_org.howdi_org_crm_quotes WHERE tenant_id = $1 AND lead_id = $2 ORDER BY id DESC`, [ctx.tenantId, l.id])).rows;

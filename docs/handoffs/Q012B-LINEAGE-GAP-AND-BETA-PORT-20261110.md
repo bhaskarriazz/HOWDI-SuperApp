@@ -1,7 +1,7 @@
 # Q-012-B — two customer lineages, one set of journeys (10 Nov 2026)
 
 Author: Claude Main (session `session_017vFyPNmWCmV37bt8h3AhKo`), Q-012-B customer authentication, onboarding and My HOWDI.
-Working branch: `q012-b/customer-journey-20261102`.
+Working branch: `q012-b/customer-journey-20261102` @ `a2291d4f4219cf19a19d70b0270e94fe016bed80`.
 Beta candidate read only: `beta/unified-beta-candidate-20261109` @ `72bda7f486e7f8fe530ceebd27765c19037de4eb` (Gemini-owned, Q-007 HOLD).
 Nothing was written to that branch and no branch was published from it; the port below exists only in a local scratch worktree.
 
@@ -18,7 +18,7 @@ single-card sign-in (`HowdiAuthScreen.jsx`, 7 Oct). The approved **Auth & Onboar
 founder board 23 Oct) — the four-digit create-account code, and the handle → role → area first run — is on the **beta candidate
 lineage**, which carries **none** of the Q-012-B behaviours. Neither lineage has both today.
 
-| | `q012-b` (`3d88de4`) | beta candidate `72bda7f` |
+| | `q012-b` | beta candidate `72bda7f` |
 |---|---|---|
 | Sign-in and account creation | single card, 7 Oct; create account has no code step | **approved Auth V2**: phone → four-digit code → password |
 | First run | interests only | **approved**: handle → role → area → interests |
@@ -56,7 +56,7 @@ All runs: `WIDTHS` 390 and 1280, the two widths together, measured sequentially 
 
 | Build | Result | Known defects |
 |---|---|---|
-| `q012-b` @ `3d88de4` | **211/211 passed** (390: 106/106 · 1280: 105/105) | 7 open: Q012B-D3 ×6, Q012B-D2 ×1 |
+| `q012-b` | **211/211 passed** (390: 106/106 · 1280: 105/105) | 7 open: Q012B-D3 ×6, Q012B-D2 ×1 |
 | beta candidate `72bda7f` | **186/224 passed, 38 failed** (93/112 at each width) | Q012B-D3 reports FIXED (`404b5b9` present) |
 | beta candidate + the port in §4 (local scratch only) | **224/224 passed** (112/112 at each width) | 0 open, 3 fixed |
 
@@ -109,13 +109,13 @@ node tests/zen-session-ended.test.mjs && node tests/zen-routes.test.mjs
 - Three earlier failures of mine were harness faults, not product defects, and are fixed in the runner. The persona journey read and
   tapped one copy of `G07` where the deep-link review host can render the module over a pillar module the same hash already pushed
   there (a guest probe of all three builds shows a single host, so this is specific to that navigation after a sign-out and a second
-  sign-in). The "My HOWDI opens the profile" check failed on the ported build under load, and later once on `q012-b` as well: the tap
-  landed while the screen it was on was still settling and was swallowed, so the journey now waits for the screen the tap opens and
-  taps once more before calling it a failure — which is also what a finger does. Neither fault changed a recorded defect, and both
-  builds' final numbers above were measured with the corrected runner.
+  sign-in). The "My HOWDI opens the profile" check failed intermittently on both lineages: the tap could land while the screen it was
+  on was still settling, and the profile loads the member's name after it opens, so the journey now waits for the screen the tap opens,
+  taps once more before failing, and waits for the name — four consecutive runs clean afterwards, against one failure in three before.
+  Neither fault changed a recorded defect, and the final numbers above were measured with the corrected runner.
 - J8's refused-endpoint check now asserts the bound rather than the number: a refused read asks the server once whether the session is
   still valid, and the check is serialised, so it can never multiply into a storm. How many refused reads a screen makes is the
-  screen's own business — this lineage's Security screen reads that endpoint twice.
+  screen's own business — the beta lineage's Security screen reads that endpoint twice.
 - `ZenHashHost` (`#zenmod=`) is the review and test host. The product paths (dock, header, My HOWDI) are what the journeys use for
   taps; the hash is used only to reach a screen quickly.
 
@@ -125,4 +125,6 @@ node tests/zen-session-ended.test.mjs && node tests/zen-routes.test.mjs
 2. **Who applies the protected-file changes on that lineage** (`App.jsx`, `ZenKit.jsx`, `ZenHost.jsx`), given Q-005 HOLD and that
    Gemini is the sole writer of the beta candidate. I have not touched either protected file on any branch.
 3. The `q012-b` exact-file releases R-1, R-2 and R-3 (`docs/handoffs/Q012B-R2-EXACT-FILE-RELEASE-REQUESTS-20261110.md`).
-4. Which Drive folder Q-012-B deliverables belong in: no Q-012-B or customer folder exists under `AI-Agent-Evidence`.
+4. Whether the Drive folder I created is where Q-012-B deliverables belong: none existed, so this document and the release
+   requests were uploaded to `AI-Agent-Evidence / Q-012-B-Customer-Auth-Onboarding` (`1AAuz5CgUJfO-9oXvEWPW5PnLzbdFsaR7`). No sharing
+   permission was changed.

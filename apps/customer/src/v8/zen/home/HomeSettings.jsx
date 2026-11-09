@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSeg, ZTabs, ZToggle, ZField, ZInput, ZChips, ZSheet, ZLink, ZPhoto, ZPreview, ZPreviewBanner, ZSteps } from "../ZenKit.jsx";
 import { INTERESTS, loadInterests, saveInterests, toggleInterest } from "../../../howdiInterests.js";
 import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
-import { Page, Head, HOME_SECTION_DEFS, HOME_LAYOUT_KEY, loadHomeLayout, lsSet, signedIn, Skel } from "./homeShared.jsx";
+import { Page, Head, HOME_SECTION_DEFS, HOME_LAYOUT_KEY, loadHomeLayout, lsSet, signedIn, Skel, firstName } from "./homeShared.jsx";
 
 // ---------------------------------------------------------------- G10 Customise Home
 export function G10({ back }) {
@@ -175,13 +175,18 @@ export function G15({ back, ctx, say }) {
 // ---------------------------------------------------------------- G16 Account recovery
 // Recovery without the phone has no backend route (no email or PIN reset in backend/server.js), so none is shown as a step.
 // The only connected action is the approved phone-code sign-in, for people who can still reach their phone.
+// Q-012B: a member who is already signed in is not offered that sign-in. Signing in on top of an open account switches accounts
+// without the sign-out that clears this device, so another account is reached only through Sign out (which reloads the app).
 export function G16({ ctx, back, go, say }) {
+  const member = signedIn(ctx); const who = firstName(ctx);
   return (
     <Page id="G16" bare>
       <div className="zk-head"><button type="button" className="zk-ib" aria-label="Back" onClick={back} style={{ border: 0, background: "none" }}>{ZI.back}</button><span className="zh-wm">HOWDI<b>.</b></span></div>
       <div><span className="zk-kick">ACCOUNT RECOVERY</span><h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.02em" }}>Lost your phone?</h1><p style={{ color: "var(--z-muted)", fontSize: 15, marginTop: 8, lineHeight: 1.4 }}>If you can still reach your phone, sign in with a phone code. Recovery without your phone isn't available in the app yet.</p></div>
       <ZPreviewBanner>Recovery without your phone isn't connected yet.</ZPreviewBanner>
-      <ZBtn onClick={() => (ctx?.requireLogin ? ctx.requireLogin() : say("Sign-in isn't available here yet"))}>Sign in with phone code</ZBtn>
+      {member
+        ? <><ZNote kind="info">{`You're signed in on this device${who ? ` as ${who}` : ""}. To use another account, sign out first.`}</ZNote>{ctx.signOut && <ZBtn kind="sec" onClick={() => ctx.signOut()}>Sign out</ZBtn>}</>
+        : <ZBtn onClick={() => (ctx?.requireLogin ? ctx.requireLogin() : say("Sign-in isn't available here yet"))}>Sign in with phone code</ZBtn>}
       <div className="zh-lockc"><span className="i">{ZI.lock}</span><span><b>Your HPay is locked until you're back in.</b><small>No one can send money from it.</small></span></div>
       <ZLink onClick={() => go("G15")} style={{ textAlign: "left", fontSize: 14 }}>Can't reach your phone? Get help</ZLink>
     </Page>

@@ -1,6 +1,7 @@
 // Shared helpers for the Zen V2 Home / Global module (G01, G03–G19 and the ZEN-Z account/activity screens).
 import { useCallback, useEffect, useState } from "react";
 import { ZPage, ZI } from "../ZenKit.jsx";
+import { accountKeyOf } from "../sessionEnded.js";
 import "./home.css";
 
 // Wrap a ZPage so every screen root carries data-testid="<ID>" and the module-scope class .zh.
@@ -54,7 +55,8 @@ export function Skel({ w = "100%", h = 14, r = 10, style }) { return <div classN
 // Account-data loader for signed-in screens: load() -> promise. status "guest" when no account is signed in (the caller shows its own sign-in prompt).
 // R1: every result is stamped with the account it was loaded for. Another account's data is never returned, not even in the first frame after a switch.
 export function useApi(ctx, load, deps = []) {
-  const key = signedIn(ctx) ? String(ctx.user.id ?? ctx.user.public_username ?? "signed-in") : "";
+  // Q-012B: sign-in responses carry no id and a new account has no public handle yet, so the key falls back to the fields the server sends.
+  const key = signedIn(ctx) ? accountKeyOf(ctx.user) : "";
   const [st, setSt] = useState({ key: null, status: "loading", data: null, error: null });
   const [tick, setTick] = useState(0);
   useEffect(() => {

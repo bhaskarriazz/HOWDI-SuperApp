@@ -27,15 +27,25 @@ test('mocked opposite-arrival fixture demonstrates stale last-writer-wins behavi
 test('proposed CAS contract rejects stale replay and makes retries idempotent', () => {
   let row = { status: 'offline', version: 4 };
   const seen = new Map();
+  let writes = 0;
+  const hash = ({ status, expectedVersion }) => JSON.stringify({ expectedVersion, status });
   const apply = ({ status, expectedVersion, key }) => {
-    if (seen.has(key)) return { ...seen.get(key), replay: true };
+    const requestHash = hash({ status, expectedVersion });
+    if (seen.has(key)) {
+      const prior = seen.get(key);
+      if (prior.requestHash !== requestHash) return { http: 409, code: 'IDEMPOTENCY_CONFLICT' };
+      return { ...prior.result, replay: true };
+    }
     if (expectedVersion !== row.version) return { http: 409, current: { ...row } };
     row = { status, version: row.version + 1 };
+    writes += 1;
     const result = { http: 200, ...row };
-    seen.set(key, result);
+    seen.set(key, { requestHash, result });
     return result;
   };
   assert.deepEqual(apply({ status: 'online', expectedVersion: 4, key: 'a' }), { http: 200, status: 'online', version: 5 });
   assert.deepEqual(apply({ status: 'offline', expectedVersion: 4, key: 'b' }), { http: 409, current: { status: 'online', version: 5 } });
   assert.deepEqual(apply({ status: 'online', expectedVersion: 4, key: 'a' }), { http: 200, status: 'online', version: 5, replay: true });
+  assert.deepEqual(apply({ status: 'offline', expectedVersion: 4, key: 'a' }), { http: 409, code: 'IDEMPOTENCY_CONFLICT' });
+  assert.equal(writes, 1, 'replay and conflicting reuse never create another write or history event');
 });

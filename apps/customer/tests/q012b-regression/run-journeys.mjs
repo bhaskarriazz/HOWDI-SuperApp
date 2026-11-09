@@ -591,7 +591,9 @@ for (const w of WIDTHS) {
     S.expect = "t-B"; const tB = Date.now(); await passwordSignIn(page, "b@example.com");
     await hash(page, "#zenmod=home&zen=G07"); await zen(page, "G07"); await page.waitForTimeout(600);
     rs = await roleStatus();
-    ok(w, "J11", "after A signs out, B's G07 shows none of A's roles (no Creator or Seller status)", rs.creator !== "ACTIVE" && rs.seller !== "PENDING" && !/in review|Active/i.test(await page.locator('[data-testid="G07"] .zh-strip').innerText()), JSON.stringify(rs));
+    // Every role strip on the screen is read (one lineage groups the roles into several strips).
+    const strips = (await page.locator('[data-testid="G07"] .zh-strip').allInnerTexts()).join("\n");
+    ok(w, "J11", "after A signs out, B's G07 shows none of A's roles (no Creator or Seller status)", rs.creator !== "ACTIVE" && rs.seller !== "PENDING" && !/in review|Active/i.test(strips), JSON.stringify(rs));
     await page.locator('[data-testid="G07"] [data-role="creator"]').click(); await zen(page, "G09");
     await page.getByRole("button", { name: "Turn on Creator" }).click(); await page.waitForTimeout(900);
     const act = S.calls("/api/my-howdi/roles/CREATOR/activate");

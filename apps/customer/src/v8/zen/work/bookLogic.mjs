@@ -82,6 +82,7 @@ export function requestProblem({ area, summary, address, startsAt, service }) {
   if (!service) return "Choose which service you need.";
   if (!startsAt) return "Pick a time.";
   if (String(area || "").trim().length < 3) return "Add your area, for example “Nayeem Nagar, Hanamkonda”.";
+  if (String(summary || "").trim().length < 3) return "Describe the problem in a few words, for example “Kitchen tap is leaking”.";
   if (PHONE.test(`${area} ${summary}`)) return "Don't put a phone number in the area or the problem — the worker sees those before they accept. Numbers stay hidden in HOWDI.";
   if (String(address || "").trim().length < 6) return "Add the exact address. It stays private until you confirm the worker.";
   return "";

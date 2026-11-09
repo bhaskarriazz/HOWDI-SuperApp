@@ -112,3 +112,24 @@
 .zw .zw-up{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border:1.5px dashed var(--z-line2);border-radius:16px;color:var(--z-ctext);font-weight:700;font-size:13px;cursor:pointer}
 .zw .zw-up.on{border-style:solid;border-color:var(--z-cobalt);background:var(--z-soft)}.zw .zw-up input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .zw .zw-acts .zw-danger{color:var(--z-rtext)}
+
+/* Mock area picker (flag builds only). Work-owned selectors; tokens from the Zen V2 palette. */
+.zw-locpick{display:flex;flex-direction:column;gap:10px;margin-top:8px;padding:14px;border:1px solid var(--z-line);border-radius:14px;background:var(--z-card);color:var(--z-ink);font-size:14px;min-width:0}
+.zw-locpick-mock{margin:0;font-size:12px;font-weight:800;letter-spacing:.02em;color:var(--z-muted)}
+.zw-locpick-note{margin:0;font-size:13px;line-height:1.45;color:var(--z-muted)}
+.zw-locpick .zw-mini{border:0;background:var(--z-tile);color:var(--z-ctext);font-weight:800;font-size:14px;border-radius:999px;padding:10px 18px;cursor:pointer}
+.zw-locpick .zw-mini:disabled{opacity:.55;cursor:default}
+.zw-locpick .zw-mini:focus-visible,.zw-locpick-opt:focus-within{outline:none;box-shadow:0 0 0 3px rgba(31,90,246,.18)}
+.zw-locpick-list{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.zw-locpick-list legend{font-weight:800;font-size:13px;color:var(--z-ink);padding:0;margin-bottom:6px}
+.zw-locpick-opt{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 10px;padding:10px 12px;border-radius:12px;background:var(--z-soft);color:var(--z-ink);cursor:pointer;line-height:1.35;min-width:0;overflow-wrap:anywhere;word-break:break-word}.zw-locpick-opt span{min-width:0;word-break:break-word;flex:1 1 auto}.zw-locpick-opt small{color:var(--z-muted);white-space:nowrap}
+.zw-locpick-opt input{margin-top:3px;accent-color:var(--z-cobalt);width:18px;height:18px;flex:none}
+.zw-locpick-opt small{color:var(--z-muted)}
+.zw-locpick-manual{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.zw-locpick-manual .zw-mini{align-self:flex-start}
+.zw-locpick input[type="text"]{width:100%;box-sizing:border-box;border:1px solid var(--z-line);background:var(--z-card);color:var(--z-ink);border-radius:14px;padding:12px 14px;font:inherit;font-size:15px;outline:none}
+.zw-locpick input[type="text"]:focus{border-color:var(--z-cobalt);box-shadow:0 0 0 3px rgba(31,90,246,.18)}
+.zw-locpick [role="alert"]{margin:0;padding:8px 12px;border-radius:12px;background:var(--z-redsoft);color:var(--z-rtext);font-size:13px;line-height:1.4}
+.zw-req-areapick{margin-top:8px}
+.zw-req-areapick>summary{cursor:pointer;font-weight:800;font-size:14px;color:var(--z-ctext);padding:6px 0}
+.zw-field-err{margin:6px 0 0;font-size:13px;line-height:1.4;color:var(--z-rtext)}

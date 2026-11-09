@@ -12,6 +12,8 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const toMin = (s) => { const [h, m] = String(s).split(":").map(Number); return h * 60 + (m || 0); };
 const h12 = (m) => { const h = Math.floor(m / 60), mi = m % 60; return `${h % 12 || 12}${mi ? `:${String(mi).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`; };
+// The server reports what is still missing with machine keys; show them as people would say them.
+const MISSING_LABEL = { age: "age confirmation", id_details: "ID type and last 4 digits", id_photo: "ID photo", selfie: "selfie", services: "skills", price: "starting price", hours: "working hours", declaration: "declaration" };
 function hoursSummary(hours) {
   const on = hours.filter((h) => h.on); if (!on.length) return "No working days set";
   const days = on.map((h) => h.weekday); const mon = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d));
@@ -28,7 +30,7 @@ export function W09({ go, back, ctx, say, setDirty }) {
   const d = L.data; const a = d?.application;
   const form = useMemo(() => (d ? { name: a?.name || d.prefill?.name || "", age_confirmed: a?.age_confirmed || false, city: a?.city || "", pincode: a?.pin_code || "", radius_km: a?.radius_km || 5, languages: a?.languages || [], id_type: a?.id_type || "", id_last4: a?.id_last4 || "", services: a?.services || [],
     experience_years: a?.experience_years ?? "", price: a?.price ?? "", bio: a?.bio || "", hours: DAYS.map((_, i) => { const h = (a?.hours || []).find((x) => x.weekday === i); return { weekday: i, on: Boolean(h) || (!a?.hours?.length && i >= 1 && i <= 6), start: hm(h ? h.start_min : 540), end: hm(h ? h.end_min : 1080) }; }), declaration: a?.consent || false } : null), [d]); // eslint-disable-line
-  const cur = f || form; const set = (k, v) => setF({ ...(f || form), [k]: v });
+  const cur = f || form; const set = (k, v) => { setErr(""); setF({ ...(f || form), [k]: v }); };
   if (!ctx.user) return <Scr id="W09" title="Become a worker" onBack={back}><SignIn ctx={ctx} what="Sign in to apply as a worker." /></Scr>;
   if (L.status === "loading") return <Scr id="W09" title="Become a worker" onBack={back}><Skeleton h={50} /><Skeleton h={160} /></Scr>;
   if (L.status === "error") return <Scr id="W09" title="Become a worker" onBack={back}><ErrorCard title="Couldn't load your application" message={L.error} onRetry={L.reload} /></Scr>;
@@ -40,16 +42,18 @@ export function W09({ go, back, ctx, say, setDirty }) {
   const cont = async () => {
     if (!cur.services.length) { setErr("Pick at least one skill."); return; }
     setBusy(true); setErr("");
-    try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); say("Skills saved"); setDirty?.(false); setF(null); setStep(2); } catch (e) { setErr(errMsg(e)); }
+    try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); say("Skills saved"); setDirty?.(false); setF(null); setStep(2); L.reload(true); } catch (e) { setErr(errMsg(e)); }
     setBusy(false);
   };
   // NO APPROVED FRAME for the steps after Skills (ID, Review & submit): Zen-consistent proposal, founder visual approval pending.
   const upload = (kind) => (e) => { const file = e.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { setErr("Photo must be under 5 MB."); return; }
-    const rd = new FileReader(); rd.onload = async () => { setBusy(true); setErr(""); try { await ctx.api(`${API}/application/document`, { method: "POST", body: { kind, imageData: rd.result } }); setDocs((x) => ({ ...x, [kind]: true })); say(kind === "id" ? "ID photo uploaded" : "Selfie uploaded"); } catch (x) { setErr(errMsg(x)); } setBusy(false); }; rd.readAsDataURL(file); };
+    const rd = new FileReader(); rd.onload = async () => { setBusy(true); setErr(""); try { await ctx.api(`${API}/application/document`, { method: "POST", body: { kind, imageData: rd.result } }); setDocs((x) => ({ ...x, [kind]: true })); say(kind === "id" ? "ID photo uploaded" : "Selfie uploaded"); L.reload(true); } catch (x) { setErr(errMsg(x)); } setBusy(false); }; rd.readAsDataURL(file); };
   const saveId = async () => { if (!cur.id_type || !/^\d{4}$/.test(cur.id_last4)) { setErr("Choose the ID type and enter its last 4 digits."); return; } if (!cur.age_confirmed) { setErr("Confirm that you are 18 or older."); return; }
-    setBusy(true); setErr(""); try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); setDirty?.(false); setF(null); setStep(3); } catch (e) { setErr(errMsg(e)); } setBusy(false); };
+    setBusy(true); setErr(""); try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); setDirty?.(false); setF(null); setStep(3); L.reload(true); } catch (e) { setErr(errMsg(e)); } setBusy(false); };
   const submit = async () => { if (!cur.declaration) { setErr("Tick the declaration to submit."); return; } if (cur.price === "" || Number(cur.price) < 50) { setErr("Set your starting price (₹50 or more)."); return; }
     setBusy(true); setErr(""); try { await ctx.api(`${API}/application`, { method: "PUT", body: body() }); await ctx.api(`${API}/application/submit`, { method: "POST" }); setDirty?.(false); setF(null); say("Sent to HOWDI for review"); L.reload(true); } catch (e) { setErr(errMsg(e)); } setBusy(false); };
+  // What the server said was missing, minus what the person has already filled in on this screen (price, declaration) but not yet saved.
+  const stillNeeded = (a?.missing || []).filter((m) => !(m === "price" && Number(cur.price) >= 50) && !(m === "declaration" && cur.declaration) && !(m === "age" && cur.age_confirmed));
   const hasDoc = (k) => docs[k] || Boolean(k === "id" ? a?.has_id_photo : a?.has_selfie);
   const toggleSvc = (code) => set("services", cur.services.includes(code) ? cur.services.filter((x) => x !== code) : cur.services.length < 5 ? [...cur.services, code] : cur.services);
   return (
@@ -79,7 +83,7 @@ export function W09({ go, back, ctx, say, setDirty }) {
           <ZKeyVal rows={[["Skills", (d.options?.services || []).filter((x) => cur.services.includes(x.code)).map((x) => x.name).join(", ") || "—"], ["Area", cur.city ? `${cur.city} · ${cur.radius_km} km` : "—"], ["Hours", hoursSummary(cur.hours)], ["ID", cur.id_type ? `${cur.id_type} ····${cur.id_last4}` : "—"], ["Photos", `${hasDoc("id") ? "ID" : "no ID"} · ${hasDoc("selfie") ? "selfie" : "no selfie"}`]]} />
           <ZCheck checked={cur.declaration} onChange={(v) => set("declaration", v)}>I confirm these details are true and I may be asked for proof.</ZCheck>
         </div></ZCard>
-        {(a?.missing || []).length > 0 && <ZNote kind="info">Still needed: {a.missing.join(", ")}.</ZNote>}
+        {stillNeeded.length > 0 && <ZNote kind="info">Still needed: {stillNeeded.map((m) => MISSING_LABEL[m] || String(m).replace(/_/g, " ")).join(", ")}.</ZNote>}
         {err && <ZNote kind="err">{err}</ZNote>}
         <ZBtn disabled={busy} onClick={submit}>{busy ? "Sending…" : "Submit for verification"}</ZBtn>
         <ZBtn kind="ghost" disabled={busy} onClick={() => setStep(2)}>Back</ZBtn>
@@ -210,7 +214,7 @@ export function W12({ go, back, ctx, say }) {
         {H.status === "ready" && (recent.length ? <ZList>{recent.map((b) => <ZRow key={b.public_key} title={`${b.service} · ${cust(b)}`} sub={`${dayOf(b.starts_at)} · ${b.area || ""}`} right={<b style={{ fontSize: 16 }}>{rupee(earnedOf(b))}</b>} onClick={() => go("W11", { code: b.public_key })} />)}</ZList> : <EmptyCard title="No finished jobs yet">Your completed jobs will show here.</EmptyCard>)}
       </ZSection>
       <ZCard><div className="zw" style={{ gap: 12 }}>
-        <ZRow icon={ZI.wallet} title="Payout account" sub="No bank linked yet" right={<b style={{ fontSize: 15 }}>{rupee(s.available)}</b>} />
+        <ZRow icon={ZI.wallet} title="Payout account" sub={L.data.sandbox ? "No bank linked yet · test wallet, not payable" : "No bank linked yet"} right={L.data.sandbox ? <ZPreview>Test {rupee(s.available)}</ZPreview> : <b style={{ fontSize: 15 }}>{rupee(s.available)}</b>} />{/* the server's preview wallet is a sandbox balance, not earnings — never show it as available money */}
         <ZKeyVal rows={[["Pending settlement", rupee(s.pending)], ["Paid to you directly", rupee(s.paid_directly)]]} />
         <ZBtn disabled aria-disabled="true">Request payout</ZBtn><small className="zw-fine">Payouts are off: the payment gateway is not connected yet. Nothing can be transferred.</small></div></ZCard>
     </Scr>

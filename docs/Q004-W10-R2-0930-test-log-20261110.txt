@@ -1,0 +1,30 @@
+Q-004 / Q-012-C W10 R2 sprint receipt
+
+Branch: codex/q004-w10-status-ordering-impl-20261110
+Source baseline: 2b5cd3ffa8335f22a74a37a2b36cc21e34d86e8e
+Evidence HEAD: 7c3014a58f6eeadb65eafda2e7a6eeedc900ced9
+New receipt commit: f7bfcf11ec827634bf5ac362ce0bd870abf14928
+
+Commands:
+  node --check backend/works-v8.cjs
+  node --test backend/tests/works-worker-status-handler-contract.test.cjs
+  git diff --check
+
+Results:
+  node --check: PASS
+  focused handler suite: 8/8 PASS
+  git diff --check: PASS
+
+Coverage added in this receipt:
+  Stored replay version null: 503 WORKER_STATUS_UNAVAILABLE; no worker/event/idempotency write.
+  Stored replay version false: 503 WORKER_STATUS_UNAVAILABLE; no worker/event/idempotency write.
+  Stored replay version "": 503 WORKER_STATUS_UNAVAILABLE; no worker/event/idempotency write.
+  Stored replay version []: 503 WORKER_STATUS_UNAVAILABLE; no worker/event/idempotency write.
+  Stored replay version "7": 503 WORKER_STATUS_UNAVAILABLE; no worker/event/idempotency write.
+  Stored replay version 8: 200 exact replay; no worker/event/idempotency write.
+
+Runtime limits:
+  PostgreSQL 16: NOT RUN (fixture stopped; no runtime authorization in sprint).
+  Authenticated HTTP: NOT RUN.
+  No protected server.js, migration, provider, merge or deployment changes.
+  MONEY_DISABLED=true preserved.

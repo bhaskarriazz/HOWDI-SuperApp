@@ -1,0 +1,13 @@
+Q-004 W10 R2 malformed replay-version correction
+
+Source correction: 2b5cd3ffa8335f22a74a37a2b36cc21e34d86e8e
+Parent: da12d108d5ed61055159fd4495b3eefa3cea390b
+
+Commands:
+- node --check backend/works-v8.cjs — PASS
+- node --test backend/tests/works-worker-status-handler-contract.test.cjs — 6/6 PASS
+- git diff --check — PASS
+
+The real createWorksV8 handler now requires replay.version to be an actual non-negative safe integer. Numeric strings, booleans, null and other coercible values fail closed with WORKER_STATUS_UNAVAILABLE. A valid stored response is returned exactly with replayed:true and no worker/history write.
+
+No PostgreSQL, authenticated HTTP, migration, server.js edit, merge or deployment was performed.

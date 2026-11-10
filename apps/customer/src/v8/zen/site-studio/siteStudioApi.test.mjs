@@ -147,3 +147,30 @@ test('apiCheckpoint sends the note only when there is one', async () => {
   await api.apiCheckpoint(fake, 'S-A', { code: 'S1', note: api.checkpointNote('').note });
   assert.deepEqual(calls, [{ code: 'S1', note: 'Before the sale' }, { code: 'S1' }]);
 });
+
+const LABELS = { 'zen-blue-light': 'Light (Zen blue)', 'zen-blue-dark': 'Dark (Zen blue)' };
+test('catalogue looks: only tokens the app can draw are listed; others are counted, never invented', () => {
+  assert.deepEqual(api.catalogueLooks({ themes: ['zen-blue-dark', 'zen-green', 'zen-blue-dark', 7, ''] }, LABELS), { looks: [{ token: 'zen-blue-dark', label: 'Dark (Zen blue)' }], unsupported: 1 });
+  assert.deepEqual(api.catalogueLooks({ themes: ['constructor', 'toString'] }, LABELS), { looks: [], unsupported: 2 }, 'prototype names are not looks');
+  assert.deepEqual(api.catalogueLooks(null, LABELS), { looks: [], unsupported: 0 });
+  assert.deepEqual(api.catalogueLooks({ themes: 'zen-blue-light' }, LABELS), { looks: [], unsupported: 0 });
+});
+test('premium and publishing are available only on the exact server word', () => {
+  assert.equal(api.premiumAvailable({ premium: 'available' }), true);
+  for (const v of [{ premium: 'not_available' }, { premium: true }, {}, null]) assert.equal(api.premiumAvailable(v), false);
+  assert.equal(api.publishingAvailable({ publishing: 'not_available' }), false);
+});
+test('drafts are split by the look they use; malformed rows are ignored', () => {
+  const rows = [{ code: 'S1', title: 'Shop', theme: 'zen-blue-dark' }, { code: 'S2', title: '', theme: 'zen-blue-light' }, { title: 'no code', theme: 'zen-blue-dark' }, null];
+  assert.deepEqual(api.draftsUsingLook(rows, 'zen-blue-dark'), [{ code: 'S1', title: 'Shop' }]);
+  assert.deepEqual(api.draftsNotUsingLook(rows, 'zen-blue-dark'), [{ code: 'S2', title: 'Untitled site' }]);
+  assert.deepEqual(api.draftsUsingLook(undefined, 'zen-blue-dark'), []);
+});
+test('a failed catalogue read is described honestly', () => {
+  assert.equal(api.catalogueFailure({ status: 404 }).kind, 'unavailable');
+  assert.equal(api.catalogueFailure({ status: 404, code: 'NOT_FOUND' }).kind, 'error', 'a recognised not-found is not "routes missing"');
+  assert.equal(api.catalogueFailure({ status: 403, code: 'NOT_ALLOWED' }).kind, 'denied');
+  assert.match(api.catalogueFailure({ status: 403, code: 'NOT_A_MEMBER' }).text, /not a member/);
+  assert.equal(api.catalogueFailure({ status: 503 }).kind, 'error');
+  assert.doesNotMatch(api.catalogueFailure({ status: 500, message: 'pg: relation missing' }).text, /pg:|relation/);
+});

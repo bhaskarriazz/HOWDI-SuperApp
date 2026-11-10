@@ -199,23 +199,7 @@ export const WBD005 = ({ back }) => (
   </Page>
 );
 
-// ---------------------------------------------------------------- WBD-003 Theme detail & licence (free looks)
-export const WBD003 = ({ back, params = {}, go }) => {
-  const token = typeof params.theme === "string" && THEME_LABELS[params.theme] ? params.theme : "zen-blue-light";
-  return (
-    <Page id="WBD003" bare>
-      <Head title={THEME_LABELS[token]} onBack={back} pill={<ZPill>Free</ZPill>} />
-      <Pending />
-      <ZSection title="Preview"><MiniPage token={token} title="Your site" headings={["Welcome", "About us"]} /></ZSection>
-      <ZCard>
-        <p><b>Licence:</b> HOWDI starter draft licence (free)</p>
-        <p><b>Price:</b> free. No payment is taken.</p>
-        <p><small>Premium themes and their licences are not available yet.</small></p>
-      </ZCard>
-      <ZBtn kind="sec" full={false} onClick={() => go("WBD002", params.space ? { space: params.space } : {})}>Back to theme store</ZBtn>
-    </Page>
-  );
-};
+// ---------------------------------------------------------------- WBD-003 Theme detail: server-backed, in SiteStudioTheme.jsx (Q-012-A7)
 
 // ---------------------------------------------------------------- WBD-004 Domain manager (hub of the domain screens; changes nothing)
 export const WBD004 = ({ back, go }) => (
@@ -261,5 +245,5 @@ export const WBD009 = ({ back }) => (
 
 export const WEB_REST_SCREENS = {
   WEB009, WEB010, WEB011, WEB012, WEB013, WEB014, WEB015, WEB016, WEB017, WEB018,
-  WBD003, WBD004, WBD005, WBD006, WBD007, WBD008, WBD009,
+  WBD004, WBD005, WBD006, WBD007, WBD008, WBD009,
 };

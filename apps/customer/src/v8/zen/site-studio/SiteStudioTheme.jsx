@@ -107,57 +107,131 @@ export const WEB007 = ({ back, go, params = {}, ctx = {} }) => {
   );
 };
 
-// ---------------------------------------------------------------- WBD-002 Theme store (free looks only)
-export const WBD002 = ({ back, go, params = {}, ctx = {} }) => {
-  const sp = useStudioSpace(ctx, params);
+// ---------------------------------------------------------------- WBD-002 Theme store and WBD-003 Theme detail (Q-012-A7)
+// Both read the organisation's Studio catalogue (GET studio/catalogue, needs web.view) and its drafts (GET studio/drafts). Looks are the
+// tokens the server offers; nothing is listed from a local table. State is keyed by account + organisation, so a switch shows nothing
+// from the previous one and a late answer is discarded. Premium themes are offered only if the server says so (it does not).
+function useThemeStore(ctx, sp) {
   const apiRef = useRef(ctx.api); apiRef.current = ctx.api;
   const scope = sp.user && sp.space ? `${sp.user.id}|${sp.space}` : null;
-  const [cat, setCat] = useState({ scope: null, status: "idle", data: null, error: "" });
+  const [st, setSt] = useState({ scope: null, status: "idle", item: null, failure: null, drafts: null });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!scope) return undefined;
     let live = true;
-    setCat({ scope, status: "loading", data: null, error: "" });
-    S.apiCatalogue(apiRef.current, sp.space).then((data) => { if (live) setCat({ scope, status: "ready", data, error: "" }); },
-      (e) => { if (live) setCat({ scope, status: "error", data: null, error: S.messageFor(e) }); });
+    setSt({ scope, status: "loading", item: null, failure: null, drafts: null });
+    S.apiCatalogue(apiRef.current, sp.space).then((item) => {
+      if (!live) return;
+      setSt({ scope, status: "ready", item, failure: null, drafts: null });
+      // Drafts only add "used by" facts. If they cannot be read the looks are still shown, and usage is stated as unknown.
+      S.apiListDrafts(apiRef.current, sp.space).then((rows) => { if (live) setSt((p) => (p.scope === scope ? { ...p, drafts: { status: "ready", rows } } : p)); },
+        () => { if (live) setSt((p) => (p.scope === scope ? { ...p, drafts: { status: "error", rows: [] } } : p)); });
+    }, (e) => { if (live) { const f = S.catalogueFailure(e); setSt({ scope, status: f.kind, item: null, failure: f, drafts: null }); } });
     return () => { live = false; };
   }, [scope, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const view = cat.scope === scope ? cat : { status: scope ? "loading" : "idle", data: null, error: "" };
-  const themes = (view.data && Array.isArray(view.data.themes) ? view.data.themes : []).filter((t) => THEME_LABELS[t]);
-  const premiumOff = !view.data || view.data.premium !== "available";
+  const view = st.scope === scope ? st : { status: scope ? "loading" : "idle", item: null, failure: null, drafts: null };
+  return { ...view, ...S.catalogueLooks(view.item, THEME_LABELS), premium: S.premiumAvailable(view.item), retry: () => setTick((n) => n + 1) };
+}
+const usageText = (drafts, token) => {
+  if (!drafts) return "Checking your drafts…";
+  if (drafts.status === "error") return "Could not check which drafts use it";
+  const n = S.draftsUsingLook(drafts.rows, token).length;
+  return n === 0 ? "Not used by a draft yet" : `Used by ${n} of your ${drafts.rows.length} draft${drafts.rows.length === 1 ? "" : "s"}`;
+};
+function StoreFailure({ store }) {
+  if (store.status === "error") return <ZCard><p role="alert">{store.failure.text}</p><ZBtn kind="sec" full={false} onClick={store.retry}>Try again</ZBtn></ZCard>;
+  return <ZNote kind={store.status === "denied" ? "info" : "err"} icon={store.status === "denied" ? ZI.lock : ZI.alert}><span role="alert">{store.failure.text}</span></ZNote>;
+}
+function SpaceGate({ sp, go, to, params }) {
+  if (sp.status === "loading" || sp.status === "idle") return <Skel h={64} />;
+  if (sp.status === "error") return <ZCard><p role="alert">We couldn't load your organisations. Try again later.</p></ZCard>;
+  if (sp.status === "none") return <ZCard><p>You need an organisation to browse looks for websites.</p></ZCard>;
+  if (!sp.space) return <OrgPicker spaces={sp.spaces} go={go} to={to} params={params} />;
+  return null;
+}
 
+export const WBD002 = ({ back, go, params = {}, ctx = {} }) => {
+  const sp = useStudioSpace(ctx, params);
+  const store = useThemeStore(ctx, sp);
   if (!sp.user) return <SignInGate ctx={ctx} back={back} id="WBD002" title="Theme store" text="Sign in to browse looks for your organisation's websites." />;
-
   return (
     <Page id="WBD002" bare>
       <Head title="Theme store" onBack={back} pill={<ZPill>Free</ZPill>} />
       <ZNote kind="info"><span>Free looks you can use on any starter site. Nothing is bought or charged here.</span></ZNote>
-      {sp.status === "loading" || sp.status === "idle" ? <Skel h={64} /> : null}
-      {sp.status === "error" && <ZCard><p>We couldn't load your organisations. Try again later.</p></ZCard>}
-      {sp.status === "none" && <ZCard><p>You need an organisation to browse looks for websites.</p></ZCard>}
-      {sp.status === "ready" && !sp.space && <OrgPicker spaces={sp.spaces} go={go} to="WBD002" params={{}} />}
+      <SpaceGate sp={sp} go={go} to="WBD002" params={{}} />
       {sp.space && (
         <>
           <ZSection title="Free looks">
-            {view.status === "loading" && <Skel h={96} />}
-            {view.status === "error" && <ZCard><p role="alert">{view.error}</p><ZBtn kind="sec" full={false} onClick={() => setTick((n) => n + 1)}>Try again</ZBtn></ZCard>}
-            {view.status === "ready" && (themes.length ? (
-              <ZList>{themes.map((t) => (
-                <ZRow key={t} icon={ZI.doc} title={THEME_LABELS[t]} sub="Free · Zen V2 look"
-                  right={<ZBtn kind="sec" full={false} onClick={() => go("WEB003", { space: sp.space })}>Choose a template</ZBtn>} />
-              ))}</ZList>
+            {store.status === "loading" && <Skel h={96} />}
+            {["error", "denied", "unavailable"].includes(store.status) && <StoreFailure store={store} />}
+            {store.status === "ready" && (store.looks.length ? (
+              // One card per look with its actions underneath: beside the title they leave it no room at phone width.
+              <div style={{ display: "grid", gap: 10 }}>{store.looks.map((l) => (
+                <ZCard key={l.token}>
+                  <div className="zk-rt"><b>{l.label}</b><small>Free · Zen V2 look · {usageText(store.drafts, l.token)}</small></div>
+                  <span style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    <ZBtn kind="sec" full={false} aria-label={`Details of ${l.label}`} onClick={() => go("WBD003", { theme: l.token, space: sp.space })}>Details</ZBtn>
+                    <ZBtn kind="sec" full={false} onClick={() => go("WEB003", { space: sp.space })}>Choose a template</ZBtn>
+                  </span>
+                </ZCard>
+              ))}</div>
             ) : <ZCard><p>No free looks are available right now.</p></ZCard>)}
+            {store.status === "ready" && store.unsupported > 0 && <p><small>{store.unsupported} more look{store.unsupported === 1 ? " is" : "s are"} offered by the server but cannot be shown by this version of the app.</small></p>}
           </ZSection>
-          <ZSection title="Premium themes">
+          {store.status === "ready" && <ZSection title="Premium themes">
             <ZCard>
-              <p>{premiumOff ? "Premium themes are not available yet. Nothing is sold, bought or charged in this app." : "Premium themes are listed by the server."}</p>
+              <p>{store.premium ? "Premium themes are listed by the server, but buying is not available in this app." : "Premium themes are not available yet. Nothing is sold, bought or charged in this app."}</p>
               <ZBtn kind="sec" full={false} disabled>Buy premium theme (not available)</ZBtn>
             </ZCard>
-          </ZSection>
+          </ZSection>}
         </>
       )}
     </Page>
   );
 };
 
-export const THEME_SCREENS = { WEB007, WBD002 };
+export const WBD003 = ({ back, go, params = {}, ctx = {} }) => {
+  const sp = useStudioSpace(ctx, params);
+  const store = useThemeStore(ctx, sp);
+  const token = typeof params.theme === "string" ? params.theme : "";
+  const look = store.looks.find((l) => l.token === token) || null;
+  const title = look ? look.label : "Theme detail";
+  if (!sp.user) return <SignInGate ctx={ctx} back={back} id="WBD003" title="Theme detail" text="Sign in to see the looks offered to your organisation." />;
+  const using = look && store.drafts && store.drafts.status === "ready" ? S.draftsUsingLook(store.drafts.rows, token) : [];
+  const others = look && store.drafts && store.drafts.status === "ready" ? S.draftsNotUsingLook(store.drafts.rows, token) : [];
+  return (
+    <Page id="WBD003" bare>
+      <Head title={title} onBack={back} pill={<ZPill>{look ? "Free" : "Look"}</ZPill>} />
+      <ZNote kind="info"><span>Zen V2 proposal, pending visual review.</span></ZNote>
+      <SpaceGate sp={sp} go={go} to="WBD003" params={{ theme: token }} />
+      {sp.space && store.status === "loading" && <Skel h={160} />}
+      {sp.space && ["error", "denied", "unavailable"].includes(store.status) && <StoreFailure store={store} />}
+      {sp.space && store.status === "ready" && !look && <ZCard><p role="alert">{token ? "That look is not offered to this organisation." : "Choose a look from the theme store."}</p></ZCard>}
+      {sp.space && store.status === "ready" && look && (
+        <>
+          <ZSection title="Preview"><MiniPage token={token} title="Your site" headings={["Welcome", "About us"]} /></ZSection>
+          <ZCard>
+            <p><b>Licence:</b> HOWDI starter draft licence (free)</p>
+            <p><b>Price:</b> free. No payment is taken.</p>
+            <p><small>{store.premium ? "Premium themes are listed by the server, but buying is not available in this app." : "Premium themes and their licences are not available yet."}</small></p>
+          </ZCard>
+          <ZSection title="Your drafts">
+            {!store.drafts && <Skel h={48} />}
+            {store.drafts && store.drafts.status === "error" && <ZCard><p role="alert">We couldn't check your drafts. The look itself is available.</p><ZBtn kind="sec" full={false} onClick={store.retry}>Try again</ZBtn></ZCard>}
+            {store.drafts && store.drafts.status === "ready" && !store.drafts.rows.length && <ZCard><p>This organisation has no site drafts yet.</p><ZBtn kind="sec" full={false} onClick={() => go("WEB003", { space: sp.space })}>Choose a template</ZBtn></ZCard>}
+            {store.drafts && store.drafts.status === "ready" && store.drafts.rows.length > 0 && (
+              <ZList>
+                {using.map((d) => <ZRow key={d.code} icon={ZI.doc} title={d.title} sub="Uses this look" right={<ZBtn kind="sec" full={false} aria-label={`Open ${d.title} in the theme customiser`} onClick={() => go("WEB007", { code: d.code, space: sp.space })}>Open customiser</ZBtn>} />)}
+                {others.map((d) => <ZRow key={d.code} icon={ZI.doc} title={d.title} sub="Uses another look" right={<ZBtn kind="sec" full={false} aria-label={`Change the look of ${d.title}`} onClick={() => go("WEB007", { code: d.code, space: sp.space })}>Change look</ZBtn>} />)}
+              </ZList>
+            )}
+            {store.drafts && store.drafts.status === "ready" && store.drafts.rows.length > 0 && <p><small>A look is changed and saved in the theme customiser. Nothing changes from this screen.</small></p>}
+          </ZSection>
+        </>
+      )}
+      <ZBtn kind="sec" full={false} onClick={() => go("WBD002", sp.space ? { space: sp.space } : {})}>Back to theme store</ZBtn>
+    </Page>
+  );
+};
+
+export const THEME_SCREENS = { WEB007, WBD002, WBD003 };

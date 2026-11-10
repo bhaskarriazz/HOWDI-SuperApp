@@ -1,0 +1,37 @@
+PASS | WBD-002 lists the looks the server offers this organisation (Light and Dark), each 'Free · Zen V2 look', with how many of the organisation's drafts use it ('Used by 1 of your 2 drafts')
+PASS | WBD-002 says premium is not available and nothing is sold; the only buy control is disabled; no price is shown
+PASS | 'Details' opens WBD-003 for that look: heading 'Dark (Zen blue)', preview, free licence, 'Price: free. No payment is taken.'
+PASS | WBD-003 'Your drafts': the draft saved with the dark look is listed as 'Uses this look' (Open customiser); the other as 'Uses another look' (Change look); 'Nothing changes from this screen.'
+PASS | 'Change look' opens the theme customiser for that draft (the change is made and saved there); the draft is unchanged until then
+PASS | WBD-003 for a look the server does not offer this organisation: 'That look is not offered to this organisation.'; no preview, licence or price is shown
+PASS | WBD-003 without a look: 'Choose a look from the theme store.' and a way back
+PASS | WBD-002 while the catalogue read is pending: a placeholder only — no look, no premium statement and no buy control is rendered early
+PASS | WBD-002 when the catalogue read fails with 500: plain words and 'Try again'; no internal detail; no look listed
+PASS | 'Try again' recovers the list
+PASS | WBD-003 when only the drafts read fails: the look, licence and price are still shown; usage is stated as unknown with 'Try again', not as zero
+PASS | WBD-002 when the drafts read fails: looks are listed and usage reads 'Could not check which drafts use it' (never '0')
+PASS | the list follows the server: when the catalogue offers only the light look, the dark look is not listed
+PASS | an empty catalogue: 'No free looks are available right now.'
+PASS | Studio routes not installed (404): 'The theme store is not available on this server yet. No looks can be listed.'; no look, no premium card, no buy control
+PASS | WBD-003 with the routes not installed: the same honest statement; no preview, licence or price
+PASS | account D (member without web.view): 403 in words 'Your role in this organisation does not include website work, so looks are not shown.'; no look or buy control
+PASS | account C (web.view only, same organisation): the looks and the organisation's draft usage are readable
+PASS | account B (another organisation): only that organisation's catalogue is shown — Light only; the dark look and A's draft usage are gone; 'Not used by a draft yet'
+PASS | a look the server offers but this app cannot draw is counted, not invented: '1 more look is offered by the server but cannot be shown by this version of the app.'
+PASS | WBD-003 as B for the dark look (offered to A's organisation only): 'That look is not offered to this organisation.'
+PASS | WBD-003 as B with no drafts: 'This organisation has no site drafts yet.' with 'Choose a template'; none of A's drafts is listed
+PASS | stale answer: A's slow catalogue arriving after the switch to B is discarded — B still sees Light only
+PASS | signed out: WBD-002 asks to sign in; no look is shown and no API call is made
+PASS | signed out: WBD-003 asks to sign in; no preview or licence
+PASS | read-only: across every journey above no draft changed and no write was sent from the store or detail screens
+PASS | nothing was written to localStorage or sessionStorage
+PASS | WBD-002 at 390px: each look's name has room and is fully visible (not squeezed by its actions) | 328,328
+PASS | WBD-002 and WBD-003 at 390px: no horizontal scroll; no action button under 32 px tall | store=0 detail=0 small=0
+PASS | WBD-002 at 768px: each look's name has room and is fully visible (not squeezed by its actions) | 538,538
+PASS | WBD-002 and WBD-003 at 768px: no horizontal scroll; no action button under 32 px tall | store=0 detail=0 small=0
+PASS | WBD-002 at 1280px: each look's name has room and is fully visible (not squeezed by its actions) | 698,698
+PASS | WBD-002 and WBD-003 at 1280px: no horizontal scroll; no action button under 32 px tall | store=0 detail=0 small=0
+PASS | WBD-002 at 1440px: each look's name has room and is fully visible (not squeezed by its actions) | 698,698
+PASS | WBD-002 and WBD-003 at 1440px: no horizontal scroll; no action button under 32 px tall | store=0 detail=0 small=0
+PASS | no page errors
+RESULT: 36/36 passed

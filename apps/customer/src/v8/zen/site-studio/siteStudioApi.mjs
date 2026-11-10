@@ -167,3 +167,30 @@ export function draftCapacity(count) {
   const used = Math.max(0, Number(count) || 0);
   return { used, limit: DRAFT_LIMIT, full: used >= DRAFT_LIMIT, left: Math.max(0, DRAFT_LIMIT - used) };
 }
+
+// ---- Q-012-A7 theme store helpers (WBD-002 Theme store, WBD-003 Theme detail) -----------------------------------------------------
+// The catalogue item is { templates, themes: [token…], premium, publishing } (studioCatalogue, Codex 0194dcd). `labels` maps the tokens this
+// app can draw to their names. A token the server offers but this app cannot draw is counted, never shown as a look and never guessed at.
+export function catalogueLooks(item, labels = {}) {
+  const tokens = item && Array.isArray(item.themes) ? [...new Set(item.themes.filter((t) => typeof t === 'string' && t))] : [];
+  const known = tokens.filter((t) => Object.hasOwn(labels, t));
+  return { looks: known.map((token) => ({ token, label: labels[token] })), unsupported: tokens.length - known.length };
+}
+// Premium is offered only when the server says exactly 'available'. Anything else, including a missing field, is "not available".
+export const premiumAvailable = (item) => Boolean(item) && item.premium === 'available';
+export const publishingAvailable = (item) => Boolean(item) && item.publishing === 'available';
+// The organisation's drafts (rows of GET studio/drafts) that currently use a look. Malformed rows are ignored.
+export function draftsUsingLook(rows, token) {
+  return (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r.code === 'string' && r.code && r.theme === token)
+    .map((r) => ({ code: r.code, title: typeof r.title === 'string' && r.title ? r.title : 'Untitled site' }));
+}
+export function draftsNotUsingLook(rows, token) {
+  return (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r.code === 'string' && r.code && r.theme !== token)
+    .map((r) => ({ code: r.code, title: typeof r.title === 'string' && r.title ? r.title : 'Untitled site' }));
+}
+// How a failed catalogue read is described. 404 with no recognised code means the Studio routes are not on this server.
+export function catalogueFailure(err) {
+  if (err && err.status === 404 && !MESSAGES[err.code]) return { kind: 'unavailable', text: 'The theme store is not available on this server yet. No looks can be listed.' };
+  if (err && err.status === 403) return { kind: 'denied', text: err.code === 'NOT_A_MEMBER' ? 'You are not a member of this organisation.' : 'Your role in this organisation does not include website work, so looks are not shown.' };
+  return { kind: 'error', text: messageFor(err) };
+}

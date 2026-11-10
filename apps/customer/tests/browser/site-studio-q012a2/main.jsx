@@ -108,7 +108,18 @@ function serverApi(getUser) {
     if (!mine.includes(space)) throw fail(403, "NOT_ALLOWED", "Your role cannot do this.");
     const own = (code) => { const d = db.drafts[code]; return d && d.space === space ? d : null; };
     const get = (code) => { const d = own(String(code || "")); if (!d) throw fail(404, "NOT_FOUND", "There is no site with that code."); return d; };
-    if (method === "GET" && p.endsWith("/catalogue")) return { space, item: { templates: TEMPLATES, themes: ["zen-blue-light", "zen-blue-dark"], premium: "not_available", publishing: "not_available" } };
+    // Q-012-A7: the catalogue and draft list need web.view (studioCatalogue / listStudioDrafts). window.__store lets a runner fail, delay or
+    // switch off the catalogue, fail the draft list, or change what the server offers.
+    const store = window.__store || (window.__store = { off: false, failNext: null, delay: 0, draftsFail: false, themes: null });
+    if (method === "GET" && (p.endsWith("/catalogue") || p.endsWith("/drafts")) && !(WEB_CAPS[user.id] || []).includes("web.view")) throw fail(403, "NOT_ALLOWED", "Your role cannot do this.");
+    if (method === "GET" && p.endsWith("/catalogue")) {
+      if (store.off) throw fail(404, undefined, "Not found");
+      if (store.failNext) { const f = store.failNext; store.failNext = null; throw fail(f.status, f.code, f.message || "failed"); }
+      if (store.delay) { const ms = store.delay; store.delay = 0; await new Promise((r) => setTimeout(r, ms)); }
+      const themes = store.themes || (space === "S-B" ? ["zen-blue-light", "zen-green-2027"] : ["zen-blue-light", "zen-blue-dark"]);
+      return { space, item: { templates: TEMPLATES, themes, premium: "not_available", publishing: "not_available" } };
+    }
+    if (method === "GET" && p.endsWith("/drafts") && store.draftsFail) throw fail(503, "UNAVAILABLE", "unavailable");
     if (method === "GET" && p.endsWith("/drafts")) return { space, rows: Object.values(db.drafts).filter((d) => d.space === space).map(summary) };
     if (method === "GET" && p.endsWith("/draft")) return { space, item: view(get(url.searchParams.get("code"))) };
     if (method === "GET" && p.endsWith("/versions")) { const d = get(url.searchParams.get("code")); return { space, rows: (db.versions[d.code] || []).slice().reverse().map(({ number, note, created_at }) => ({ number, note, created_at })) }; }

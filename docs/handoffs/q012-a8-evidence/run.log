@@ -1,0 +1,55 @@
+PASS | gallery loads the 15-template catalogue from the server contract | count=15
+PASS | create opens the editor on the new draft with the template name
+PASS | title field does not cut text silently (no maxlength attribute)
+PASS | 81-character title is refused with the 80-character message and the typed text is kept | len=81 alert="Use plain text of 1–80 characters, without < > or control ch"
+PASS | save persists the title and bumps the server revision | [{"code":"S1","title":"Studio Test Page","rev":2}]
+PASS | account B never renders account A's draft text (every DOM mutation checked)
+PASS | account B sees a refusal instead of A's draft
+PASS | account A reopens the saved draft from the server
+PASS | conflict is shown and the local text is kept
+PASS | reload shows the latest server version after a conflict
+PASS | checkpoint appears in version history
+PASS | restore is blocked while there are unsaved edits
+PASS | restore brings back the checkpointed title
+PASS | offline shows a notice and disables saving
+PASS | offline keeps the typed text on screen
+PASS | back online, the saved draft reaches the server
+PASS | no browser storage keys were written | keys=0
+PASS | no page errors during the functional flow
+PASS | WEB-001 shows an empty draft list for the account
+PASS | WEB-002 lists the catalogue's categories | count=8
+PASS | WEB-002 category opens the gallery filtered to that category | gallery=2 category=2
+PASS | WEB-004 shows the template's layout preview
+PASS | WEB-004 'Use this template' opens the editor on a new draft
+PASS | WEB-001 lists the new draft and counts it
+PASS | WEB-001 each draft states its starter, its look from the server ('Light (Zen blue)') and when it was saved
+PASS | WEB-001 a look this app does not know is stated as 'look not recognised by this app', not shown as the default look
+PASS | WEB-001 'Theme customiser' opens WEB007 for that draft (loaded, not the 'Choose a site draft first' state)
+PASS | WEB-001 'Preview on devices' opens WEB016 for that draft (loaded, not the 'Choose a site draft first' state)
+PASS | WEB-001 'Publish & versions' opens WEB017 for that draft (loaded, not the 'Choose a site draft first' state)
+PASS | WEB-001 at 390px: the draft's name is fully visible beside nothing, four actions wrap beneath, no horizontal scroll | name=328 overflow=0
+PASS | WEB-001 at 1280px: the draft's name is fully visible beside nothing, four actions wrap beneath, no horizontal scroll | name=698 overflow=0
+PASS | WEB-001 at five drafts disables 'Start a new website' and explains the limit
+PASS | account B's My website shows its own (empty) drafts, not account A's
+PASS | no page errors in the hub flow
+PASS | gallery has no horizontal scroll at 390px | overflow=0
+PASS | editor has no horizontal scroll at 390px | overflow=0
+PASS | no page errors at 390px
+PASS | WEB-001 has no horizontal scroll at 390px | overflow=0
+PASS | WEB-002 has no horizontal scroll at 390px | overflow=0
+PASS | gallery has no horizontal scroll at 768px | overflow=0
+PASS | editor has no horizontal scroll at 768px | overflow=0
+PASS | no page errors at 768px
+PASS | WEB-001 has no horizontal scroll at 768px | overflow=0
+PASS | WEB-002 has no horizontal scroll at 768px | overflow=0
+PASS | gallery has no horizontal scroll at 1280px | overflow=0
+PASS | editor has no horizontal scroll at 1280px | overflow=0
+PASS | no page errors at 1280px
+PASS | WEB-001 has no horizontal scroll at 1280px | overflow=0
+PASS | WEB-002 has no horizontal scroll at 1280px | overflow=0
+PASS | gallery has no horizontal scroll at 1440px | overflow=0
+PASS | editor has no horizontal scroll at 1440px | overflow=0
+PASS | no page errors at 1440px
+PASS | WEB-001 has no horizontal scroll at 1440px | overflow=0
+PASS | WEB-002 has no horizontal scroll at 1440px | overflow=0
+RESULT: 54/54 passed

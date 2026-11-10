@@ -49,3 +49,13 @@ Evidence: `docs/handoffs/q012-a7-evidence/` (12 screenshots, runner log).
 5. Visuals are Zen V2 proposals pending founder review.
 
 Gates unchanged: Q-004 NO-GO · Q-005 HOLD · Q-007 HOLD · M0.1-C BLOCKED · MONEY_DISABLED=true. No merge, deploy, migration or payment change.
+
+## Addendum Q-012-A8 — My website (WEB-001) states each draft's look and reaches its screens
+Verified missing first: the draft list showed only the starter id and save time, and offered only "Edit", although `GET studio/drafts` returns each draft's
+`theme` and the customiser (WEB-007), device preview (WEB-016) and versions (WEB-017) all need a draft code that only this list has.
+- `siteStudioApi.mjs` `draftSummaryLine()`: starter, look and save time; a token the app does not know reads "look not recognised by this app" (no default).
+- `SiteStudioHub.jsx`: one card per draft with Edit, Look, Preview and Versions beneath, each named for the draft (`aria-label`). Nothing is changed from the list.
+- Already implemented, so left alone: the five-draft limit message and disabled "Start a new website".
+- Tests: 1 unit test (68/68 in the folder); 7 checks added to `run.mjs` (54/54), including 390 and 1280 px. Regression: `run-a4` 24/24, `run-a5` 28/28,
+  `run-themes` 49/49, `run-store` 36/36. Contract double only. Evidence: `docs/handoffs/q012-a8-evidence/`.
+- The first runs failed on two test mistakes (a harness button also named "Edit…", an upper-case starter id); no product defect was found.

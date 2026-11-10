@@ -194,3 +194,12 @@ export function catalogueFailure(err) {
   if (err && err.status === 403) return { kind: 'denied', text: err.code === 'NOT_A_MEMBER' ? 'You are not a member of this organisation.' : 'Your role in this organisation does not include website work, so looks are not shown.' };
   return { kind: 'error', text: messageFor(err) };
 }
+
+// ---- Q-012-A8 My website (WEB-001): what one row of GET studio/drafts says about a draft. The look is named only when the app knows the
+// token; an unknown or missing token is stated as such, never replaced by a default.
+export function draftSummaryLine(row, labels = {}, whenText = '') {
+  const r = row || {};
+  const look = typeof r.theme === 'string' && Object.hasOwn(labels, r.theme) ? labels[r.theme] : 'look not recognised by this app';
+  const starter = typeof r.template_id === 'string' && r.template_id ? `Starter ${r.template_id}` : 'Starter not recorded';
+  return `${starter} · ${look} · last saved ${whenText || 'recently'}`;
+}

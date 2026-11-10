@@ -126,7 +126,23 @@ await hp.getByLabel("Page title").waitFor({ state: "visible", timeout: 8000 });
 ok("WEB-004 'Use this template' opens the editor on a new draft", (await hp.getByLabel("Page title").inputValue()).length > 0);
 await hp.locator("#goto-web001").click();
 await hp.getByText("Drafts · 1 of 5 used").waitFor({ timeout: 8000 });
-ok("WEB-001 lists the new draft and counts it", (await hp.getByRole("button", { name: "Edit", exact: true }).count()) === 1);
+const hub = hp.locator('[data-testid="WEB001"]');
+ok("WEB-001 lists the new draft and counts it", (await hub.getByRole("button", { name: /^Edit / }).count()) === 1);
+// Q-012-A8: each draft states its look and reaches the customiser, device preview and versions directly
+ok("WEB-001 each draft states its starter, its look from the server ('Light (Zen blue)') and when it was saved", /Starter \S+ · Light \(Zen blue\) · last saved /.test(await hub.innerText()));
+await hp.evaluate(() => { Object.values(window.__studioDb.drafts)[0].draft.theme = "zen-green-2027"; }); await hp.getByRole("button", { name: "Refresh list", exact: true }).click(); await hub.getByText(/look not recognised by this app/).waitFor({ timeout: 5000 });
+ok("WEB-001 a look this app does not know is stated as 'look not recognised by this app', not shown as the default look", !/Light \(Zen blue\)/.test(await hub.innerText()));
+await hp.evaluate(() => { Object.values(window.__studioDb.drafts)[0].draft.theme = "zen-blue-light"; }); await hp.getByRole("button", { name: "Refresh list", exact: true }).click(); await hub.getByText(/Light \(Zen blue\)/).waitFor({ timeout: 5000 });
+for (const [label, id, heading] of [[/^Change the look of /, "WEB007", "Theme customiser"], [/^Preview .* on devices$/, "WEB016", "Preview on devices"], [/^Versions of /, "WEB017", "Publish & versions"]]) {
+  await hub.getByRole("button", { name: label }).click(); await hp.getByRole("heading", { name: heading }).waitFor({ timeout: 8000 });
+  ok(`WEB-001 '${heading}' opens ${id} for that draft (loaded, not the 'Choose a site draft first' state)`, (await hp.locator(`[data-testid="${id}"]`).count()) === 1 && (await hp.getByText("Choose a site draft first.").count()) === 0);
+  await hp.locator("#goto-web001").click(); await hp.getByText("Drafts · 1 of 5 used").waitFor({ timeout: 8000 });
+}
+for (const width of [390, 1280]) { await hp.setViewportSize({ width, height: 900 }); await hp.waitForTimeout(150);
+  const nameW = await hub.locator(".zk-rt b").first().evaluate((e) => Math.round(e.getBoundingClientRect().width)); const over = await hp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  ok(`WEB-001 at ${width}px: the draft's name is fully visible beside nothing, four actions wrap beneath, no horizontal scroll`, nameW >= 100 && over <= 0, `name=${nameW} overflow=${over}`);
+  if (process.env.SHOTS) await hp.screenshot({ path: `${process.env.SHOTS}/WEB001-${width}.png`, fullPage: true }); }
+await hp.setViewportSize({ width: 1280, height: 900 });
 await hp.evaluate(() => { const d = window.__studioDb; const first = Object.values(d.drafts)[0]; for (let i = 0; i < 4; i += 1) { const code = `S${100 + i}`; d.drafts[code] = { ...first, code, revision: 1, draft: { ...first.draft, title: `Extra ${i}` } }; } });
 await hp.getByRole("button", { name: "Refresh list", exact: true }).click();
 await hp.getByText("Drafts · 5 of 5 used").waitFor({ timeout: 8000 });

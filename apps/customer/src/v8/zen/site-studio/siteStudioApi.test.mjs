@@ -174,3 +174,10 @@ test('a failed catalogue read is described honestly', () => {
   assert.equal(api.catalogueFailure({ status: 503 }).kind, 'error');
   assert.doesNotMatch(api.catalogueFailure({ status: 500, message: 'pg: relation missing' }).text, /pg:|relation/);
 });
+
+test('a draft row states its starter, its look and when it was saved; an unknown look is said, not defaulted', () => {
+  assert.equal(api.draftSummaryLine({ template_id: 'retail-01', theme: 'zen-blue-dark' }, LABELS, '9 Nov, 9:51 pm'), 'Starter retail-01 · Dark (Zen blue) · last saved 9 Nov, 9:51 pm');
+  assert.equal(api.draftSummaryLine({ template_id: 'retail-01', theme: 'zen-green' }, LABELS, ''), 'Starter retail-01 · look not recognised by this app · last saved recently');
+  assert.match(api.draftSummaryLine({ theme: 'constructor' }, LABELS), /Starter not recorded · look not recognised/);
+  assert.match(api.draftSummaryLine(null, LABELS), /look not recognised/);
+});

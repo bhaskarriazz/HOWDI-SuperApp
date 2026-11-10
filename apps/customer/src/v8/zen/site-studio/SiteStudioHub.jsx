@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZList, ZRow, ZNote, ZSection, ZPill } from "../ZenKit.jsx";
 import { Page, Head, Skel } from "../home/homeShared.jsx";
-import { CATEGORY_LABELS, SECTION_LABELS } from "./siteStudioView.mjs";
+import { CATEGORY_LABELS, SECTION_LABELS, THEME_LABELS } from "./siteStudioView.mjs";
 import * as S from "./siteStudioApi.mjs";
 import { useStudioSpace, OrgPicker, SignInGate } from "./SiteStudio.jsx";
 
@@ -64,10 +64,18 @@ export const WEB001 = ({ back, go, params = {}, ctx = {} }) => {
             {view.status === "loading" && <Skel h={72} />}
             {view.status === "error" && <ZCard><p role="alert">{view.error}</p><ZBtn kind="sec" full={false} onClick={() => setTick((n) => n + 1)}>Try again</ZBtn></ZCard>}
             {view.status === "ready" && (view.rows.length ? (
-              <ZList>{view.rows.map((d) => (
-                <ZRow key={d.code} icon={ZI.doc} title={d.title || "Untitled draft"} sub={`Starter ${d.template_id} · last saved ${when(d.updated_at) || "recently"}`}
-                  right={<ZBtn kind="sec" full={false} onClick={() => go("WEB008", { code: d.code, space })}>Edit</ZBtn>} />
-              ))}</ZList>
+              // One card per draft with its actions beneath (beside the title they leave it no room at phone width). Each action opens
+              // an existing screen for that draft; nothing is changed from this list.
+              <div style={{ display: "grid", gap: 10 }}>{view.rows.map((d) => { const name = d.title || "Untitled draft"; const to = { code: d.code, space }; return (
+                <ZCard key={d.code}>
+                  <div className="zk-rt"><b>{name}</b><small>{S.draftSummaryLine(d, THEME_LABELS, when(d.updated_at))}</small></div>
+                  <span style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    <ZBtn kind="sec" full={false} aria-label={`Edit ${name}`} onClick={() => go("WEB008", to)}>Edit</ZBtn>
+                    <ZBtn kind="sec" full={false} aria-label={`Change the look of ${name}`} onClick={() => go("WEB007", to)}>Look</ZBtn>
+                    <ZBtn kind="sec" full={false} aria-label={`Preview ${name} on devices`} onClick={() => go("WEB016", to)}>Preview</ZBtn>
+                    <ZBtn kind="sec" full={false} aria-label={`Versions of ${name}`} onClick={() => go("WEB017", to)}>Versions</ZBtn>
+                  </span>
+                </ZCard>); })}</div>
             ) : <ZCard><p>You have no website drafts yet. Start with a question about what kind of site you need.</p></ZCard>)}
           </ZSection>
           <ZBtn disabled={cap.full || view.status !== "ready"} onClick={() => go("WEB002", { space })}>Start a new website</ZBtn>

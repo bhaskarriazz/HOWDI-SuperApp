@@ -10278,9 +10278,11 @@ return () => window.clearInterval(timer);
   // Mount props for one Zen module: entry / resume only when zenNav targets this module; exit only while the return stack has somewhere to go.
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
+    const isInvalidAuth = connectAuth.reason === "invalid_session_id" || connectAuth.reason === "missing_token" || connectAuth.reason === "expired" || (currentUser && (!currentUser.public_username || typeof currentUser.public_username !== "string"));
+    const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
       apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,signOut:()=>handleLogout(),
-      authPhase:connectAuth.phase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,
+      authPhase:authoritativePhase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,authReason:connectAuth.reason,
       isCurrentBoundary:(b)=>isCurrentBoundary(connectAuth,b),
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };

@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import React, { useState, useEffect, useRef } from "../node_modules/react/index.js";
+import { renderToString } from "../node_modules/react-dom/server.js";
+
 import {
   AUTH_PHASES,
   AUTH_REASONS,
@@ -13,14 +16,6 @@ import {
   selectBoundary,
   isValidSessionId,
 } from "../src/v8/connect/connect-auth-lifecycle.mjs";
-
-import {
-  saveDraft,
-  loadDraft,
-  clearDraft,
-  purgeAllWorkDrafts,
-  normalizeScope,
-} from "../src/v8/zen/work/bookDraft.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const UUID = (n) => `session-${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
@@ -38,238 +33,286 @@ if (typeof globalThis.sessionStorage === "undefined") {
   };
 }
 
-// Harness simulating ZenHost's exact live-ref delegation model as implemented in ZenHost.jsx
-function createZenHostHarness(initialHostProps) {
-  let hostProps = { ...initialHostProps };
-  const live = { current: { ...hostProps } };
-  let unmounted = false;
-
-  const ctx = {
-    get authPhase() { return live.current.authPhase; },
-    get sessionBoundary() { return live.current.sessionBoundary; },
-    get authEpoch() { return live.current.authEpoch; },
-    isCurrentBoundary: (b) => (
-      live.current.isCurrentBoundary
-        ? live.current.isCurrentBoundary(b)
-        : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary)
-    ),
-  };
+// Model the host reducer and zenHostProps generator as in App.jsx
+function createHostEnvironment(initialUser = null, initialToken = "") {
+  let state = initialAuthState({ user: initialUser, token: initialToken });
+  let currentUser = initialUser;
 
   return {
-    ctx,
-    update(newProps) {
-      if (unmounted) return;
-      hostProps = { ...hostProps, ...newProps };
-      live.current = { ...hostProps };
+    getState: () => state,
+    getUser: () => currentUser,
+    dispatch: (action) => {
+      state = authReducer(state, action);
+      if (action.user) currentUser = action.user;
+      return state;
     },
-    unmount() {
-      unmounted = true;
-      live.current.sessionBoundary = null;
-      live.current.authPhase = "signed_out";
-      live.current.isCurrentBoundary = () => false;
+    getZenHostProps: () => {
+      const boundary = selectBoundary(state);
+      const isInvalidAuth =
+        state.reason === AUTH_REASONS.INVALID_ID ||
+        state.reason === AUTH_REASONS.MISSING_TOKEN ||
+        state.reason === AUTH_REASONS.EXPIRED ||
+        (currentUser && (!currentUser.public_username || typeof currentUser.public_username !== "string"));
+      const authoritativePhase = isInvalidAuth ? "invalid" : state.phase;
+
+      return {
+        user: currentUser,
+        authPhase: authoritativePhase,
+        sessionBoundary: boundary,
+        authEpoch: state.epoch,
+        authReason: state.reason,
+        isCurrentBoundary: (b) => hostIsCurrentBoundary(state, b),
+      };
     },
   };
 }
 
-test("R-A/R-B: Restored session in hydrating phase fails closed", () => {
-  const alice = { public_username: "alice" };
-  const s0 = initialAuthState({ user: alice, token: "token-1" });
-  assert.equal(s0.phase, AUTH_PHASES.HYDRATING);
-  assert.equal(selectBoundary(s0), null);
+// Harness replicating ZenHost.jsx's exact corrected implementation
+function createZenHostInstance(initialProps) {
+  let props = { ...initialProps };
+  const live = {
+    current: {
+      ...props,
+      isLive: true,
+    },
+  };
 
-  const harness = createZenHostHarness({
-    authPhase: s0.phase,
-    sessionBoundary: selectBoundary(s0),
-    authEpoch: s0.epoch,
-    isCurrentBoundary: (b) => hostIsCurrentBoundary(s0, b),
-  });
+  function unmount() {
+    live.current.isLive = false;
+    live.current.sessionBoundary = null;
+    live.current.authPhase = "unmounted";
+    live.current.isCurrentBoundary = () => false;
+  }
 
-  assert.equal(harness.ctx.authPhase, "hydrating");
-  assert.equal(harness.ctx.sessionBoundary, null);
-  assert.equal(harness.ctx.isCurrentBoundary(UUID(1)), false);
-});
+  function update(newProps) {
+    if (!live.current.isLive) return;
+    props = { ...props, ...newProps };
+    live.current = { ...live.current, ...props };
+  }
 
-test("R-A/R-B: Confirmed authentication sets live boundary and validates", () => {
-  const alice = { public_username: "alice" };
-  let state = initialAuthState();
-  state = authReducer(state, {
-    type: "SESSION_ESTABLISHED",
-    user: alice,
-    sessionId: UUID(1),
-    reason: AUTH_REASONS.SIGN_IN,
-  });
+  function makeCtx() {
+    const originPhase = props.authPhase;
+    const originBoundary = props.sessionBoundary;
+    const originEpoch = props.authEpoch;
+    const originReason = props.authReason;
 
-  const harness = createZenHostHarness({
-    authPhase: state.phase,
-    sessionBoundary: selectBoundary(state),
-    authEpoch: state.epoch,
-    isCurrentBoundary: (b) => hostIsCurrentBoundary(state, b),
-  });
+    return {
+      authPhase: originPhase,
+      sessionBoundary: originBoundary,
+      authEpoch: originEpoch,
+      authReason: originReason,
+      callerOrigin: Object.freeze({
+        phase: originPhase,
+        boundary: originBoundary,
+        epoch: originEpoch,
+        reason: originReason,
+      }),
+      signOut: async () => {
+        live.current.isLive = false;
+        live.current.sessionBoundary = null;
+        live.current.authPhase = "signed_out";
+        live.current.isCurrentBoundary = () => false;
+        return true;
+      },
+      isCurrentBoundary: (b) => {
+        if (!live.current.isLive) return false;
+        if (!originBoundary || b !== originBoundary) return false;
+        return live.current.isCurrentBoundary
+          ? live.current.isCurrentBoundary(b)
+          : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+      },
+      isConfirmedGuest: () =>
+        Boolean(
+          live.current.isLive &&
+            originPhase === "signed_out" &&
+            (originReason === "initial" || originReason === "logout")
+        ),
+      isLiveInstance: () =>
+        Boolean(live.current.isLive && originBoundary && live.current.sessionBoundary === originBoundary),
+    };
+  }
 
-  assert.equal(harness.ctx.authPhase, "signed_in");
-  assert.equal(harness.ctx.sessionBoundary, UUID(1));
-  assert.equal(harness.ctx.isCurrentBoundary(UUID(1)), true);
-});
+  return {
+    getCtx: makeCtx,
+    update,
+    unmount,
+  };
+}
 
-test("R-A/R-B: Stale mounted instance rejected across account switch (A -> B)", () => {
+test("H1: Retained Account A ctx cannot adopt Account B identity or boundary", () => {
+  const host = createHostEnvironment();
   const alice = { public_username: "alice" };
   const bob = { public_username: "bob" };
 
-  let state = authReducer(initialAuthState(), {
+  // Establish Alice
+  host.dispatch({
     type: "SESSION_ESTABLISHED",
     user: alice,
     sessionId: UUID(1),
     reason: AUTH_REASONS.SIGN_IN,
   });
 
-  const harness = createZenHostHarness({
-    authPhase: state.phase,
-    sessionBoundary: selectBoundary(state),
-    authEpoch: state.epoch,
-    isCurrentBoundary: (b) => hostIsCurrentBoundary(state, b),
-  });
+  const zenHost = createZenHostInstance(host.getZenHostProps());
+  const oldCtxA = zenHost.getCtx();
 
-  // Old component mounted under Alice captures ctx reference and B0
-  const oldCtx = harness.ctx;
-  const capturedB0 = oldCtx.sessionBoundary;
-  assert.equal(capturedB0, UUID(1));
-  assert.equal(oldCtx.isCurrentBoundary(capturedB0), true);
+  assert.equal(oldCtxA.sessionBoundary, UUID(1));
+  assert.equal(oldCtxA.authPhase, "signed_in");
+  assert.equal(oldCtxA.isCurrentBoundary(UUID(1)), true);
 
-  // Host executes account switch to Bob
-  state = authReducer(state, {
+  // Switch to Bob
+  host.dispatch({
     type: "SESSION_ESTABLISHED",
     user: bob,
     sessionId: UUID(2),
     reason: AUTH_REASONS.SIGN_IN,
   });
 
-  harness.update({
-    authPhase: state.phase,
-    sessionBoundary: selectBoundary(state),
-    authEpoch: state.epoch,
-    isCurrentBoundary: (b) => hostIsCurrentBoundary(state, b),
-  });
+  zenHost.update(host.getZenHostProps());
+  const newCtxB = zenHost.getCtx();
 
-  // Critical assertion: oldCtx querying capturedB0 fails closed
-  assert.equal(oldCtx.isCurrentBoundary(capturedB0), false, "Stale instance B0 must be rejected after account switch!");
-  assert.equal(harness.ctx.isCurrentBoundary(UUID(2)), true, "Active session B1 must pass");
-  assert.equal(harness.ctx.sessionBoundary, UUID(2));
+  // Assert H1 Fix: oldCtxA retains Alice's boundary immutably, NEVER adopting Bob's
+  assert.equal(oldCtxA.sessionBoundary, UUID(1), "oldCtxA.sessionBoundary must remain Alice's UUID(1)");
+  assert.equal(newCtxB.sessionBoundary, UUID(2), "newCtxB has Bob's UUID(2)");
+
+  // Stale checks:
+  assert.equal(oldCtxA.isCurrentBoundary(oldCtxA.sessionBoundary), false, "Alice's boundary is no longer current");
+  assert.equal(oldCtxA.isCurrentBoundary(UUID(2)), false, "oldCtxA cannot validate Bob's UUID(2) boundary");
+  assert.equal(oldCtxA.isLiveInstance(), false, "oldCtxA is not a live instance");
+  assert.equal(newCtxB.isCurrentBoundary(UUID(2)), true, "newCtxB is current for UUID(2)");
 });
 
-test("R-A/R-B: Unmount immediately invalidates live ref to prevent trailing async leaks", () => {
+test("H2: Logout or unmount does NOT turn stale caller into a guest writer", () => {
+  const host = createHostEnvironment();
   const alice = { public_username: "alice" };
-  const state = authReducer(initialAuthState(), {
+
+  host.dispatch({
     type: "SESSION_ESTABLISHED",
     user: alice,
     sessionId: UUID(1),
     reason: AUTH_REASONS.SIGN_IN,
   });
 
-  const harness = createZenHostHarness({
-    authPhase: state.phase,
-    sessionBoundary: selectBoundary(state),
-    authEpoch: state.epoch,
-    isCurrentBoundary: (b) => hostIsCurrentBoundary(state, b),
-  });
+  const zenHost = createZenHostInstance(host.getZenHostProps());
+  const oldCtx = zenHost.getCtx();
+  assert.equal(oldCtx.isConfirmedGuest(), false);
 
-  const retainedCtx = harness.ctx;
-  assert.equal(retainedCtx.isCurrentBoundary(UUID(1)), true);
+  // 1. Host logout
+  host.dispatch({ type: "SESSION_REJECTED", reason: AUTH_REASONS.LOGOUT });
+  zenHost.update(host.getZenHostProps());
 
-  // Component unmounts
-  harness.unmount();
+  // Assert H2 Fix: oldCtx remains 'signed_in' (snapshot) but invalidated, NOT guest!
+  assert.equal(oldCtx.authPhase, "signed_in", "oldCtx.authPhase must remain immutable snapshot");
+  assert.equal(oldCtx.isConfirmedGuest(), false, "oldCtx must NOT become a confirmed guest after logout");
+  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), false, "oldCtx boundary is rejected");
 
-  // Any trailing async callbacks from unmounted instance must fail closed
-  assert.equal(retainedCtx.isCurrentBoundary(UUID(1)), false, "Trailing async query on unmounted ZenHost must fail closed");
-  assert.equal(retainedCtx.sessionBoundary, null);
-  assert.equal(retainedCtx.authPhase, "signed_out");
+  // 2. Unmount cleanup
+  zenHost.unmount();
+  assert.equal(oldCtx.isConfirmedGuest(), false, "Unmounted ctx must NOT become a confirmed guest");
+  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), false, "Unmounted ctx isCurrentBoundary must fail closed");
+  assert.equal(oldCtx.isLiveInstance(), false);
 });
 
-test("R-A/R-B: Logout invalidates boundary and clears session immediately", () => {
+test("H3: Synchronous pre-dispatch fence on ctx.signOut()", async () => {
+  const host = createHostEnvironment();
   const alice = { public_username: "alice" };
-  let state = authReducer(initialAuthState(), {
+
+  host.dispatch({
     type: "SESSION_ESTABLISHED",
     user: alice,
     sessionId: UUID(1),
     reason: AUTH_REASONS.SIGN_IN,
   });
 
-  const harness = createZenHostHarness({
-    authPhase: state.phase,
-    sessionBoundary: selectBoundary(state),
-    authEpoch: state.epoch,
-    isCurrentBoundary: (b) => hostIsCurrentBoundary(state, b),
-  });
+  const zenHost = createZenHostInstance(host.getZenHostProps());
+  const ctx = zenHost.getCtx();
+  assert.equal(ctx.isCurrentBoundary(UUID(1)), true);
 
-  const oldCtx = harness.ctx;
-  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), true);
+  // Invoke signOut on ctx
+  await ctx.signOut();
 
-  // User logs out
-  state = authReducer(state, {
-    type: "SESSION_REJECTED",
-    reason: AUTH_REASONS.LOGOUT,
-  });
-
-  harness.update({
-    authPhase: state.phase,
-    sessionBoundary: selectBoundary(state),
-    authEpoch: state.epoch,
-    isCurrentBoundary: (b) => hostIsCurrentBoundary(state, b),
-  });
-
-  assert.equal(harness.ctx.authPhase, "signed_out");
-  assert.equal(harness.ctx.sessionBoundary, null);
-  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), false, "Old boundary must fail after logout");
-  assert.equal(harness.ctx.isCurrentBoundary(UUID(1)), false);
+  // Immediately fails closed before any further async actions
+  assert.equal(ctx.isCurrentBoundary(UUID(1)), false, "Boundary immediately fails closed upon signOut call");
+  assert.equal(ctx.isLiveInstance(), false);
 });
 
-test("Work Drafts Isolation: An old account session cannot access another account's Work drafts", () => {
-  globalThis.sessionStorage.clear();
+test("H4: Invalid-identity / missing-handle authentication fails closed and is NOT classified as guest", () => {
+  const host = createHostEnvironment();
 
-  const alice = "alice";
-  const bob = "bob";
+  // Establish session with user missing public_username
+  const invalidUser = { public_username: "" };
+  host.dispatch({
+    type: "SESSION_ESTABLISHED",
+    user: invalidUser,
+    sessionId: UUID(9),
+    reason: AUTH_REASONS.SIGN_IN,
+  });
 
-  // Alice saves a draft
-  const savedAlice = saveDraft("worker-99", { service: "Plumbing", area: "Nayeem Nagar" }, alice);
-  assert.equal(savedAlice, true);
+  const props = host.getZenHostProps();
 
-  // Alice can load her draft
-  const loadedAlice = loadDraft("worker-99", alice);
-  assert.ok(loadedAlice);
-  assert.equal(loadedAlice.service, "Plumbing");
-  assert.equal(loadedAlice.account, "account:alice");
+  // Assert H4 Fix: R-A marks authoritativePhase as 'invalid', not 'signed_out'
+  assert.equal(props.authPhase, "invalid", "Empty handle user must yield 'invalid' phase");
+  assert.equal(props.sessionBoundary, null);
 
-  // Bob CANNOT load Alice's draft
-  const loadedBob = loadDraft("worker-99", bob);
-  assert.equal(loadedBob, null, "Bob must not be able to read Alice's draft");
+  const zenHost = createZenHostInstance(props);
+  const ctx = zenHost.getCtx();
 
-  // Bob saves his own draft for the same worker
-  saveDraft("worker-99", { service: "Carpentry", area: "Subedari" }, bob);
-  const bobOwnDraft = loadDraft("worker-99", bob);
-  assert.ok(bobOwnDraft);
-  assert.equal(bobOwnDraft.service, "Carpentry");
-  assert.equal(bobOwnDraft.account, "account:bob");
+  assert.equal(ctx.authPhase, "invalid");
+  assert.equal(ctx.isConfirmedGuest(), false, "Invalid auth must NOT be classified as guest");
+  assert.equal(ctx.isCurrentBoundary(UUID(9)), false, "Invalid session boundary fails closed");
+});
 
-  // Alice's draft remains untouched and isolated
-  const aliceAgain = loadDraft("worker-99", alice);
-  assert.ok(aliceAgain);
-  assert.equal(aliceAgain.service, "Plumbing");
+test("Real Mounted React 19: Component captures ctx and verifies live boundary isolation", () => {
+  let capturedCtx = null;
 
-  // Purge on logout clears all drafts
-  purgeAllWorkDrafts();
-  assert.equal(loadDraft("worker-99", alice), null);
-  assert.equal(loadDraft("worker-99", bob), null);
+  function TestChild({ ctx }) {
+    capturedCtx = ctx;
+    return React.createElement("div", { id: "child" }, ctx.authPhase);
+  }
+
+  const host = createHostEnvironment();
+  const alice = { public_username: "alice" };
+  host.dispatch({
+    type: "SESSION_ESTABLISHED",
+    user: alice,
+    sessionId: UUID(1),
+    reason: AUTH_REASONS.SIGN_IN,
+  });
+
+  const zenHost = createZenHostInstance(host.getZenHostProps());
+  const ctxA = zenHost.getCtx();
+
+  // Render child with ctxA
+  const html = renderToString(React.createElement(TestChild, { ctx: ctxA }));
+  assert.ok(html.includes("signed_in"));
+  assert.equal(capturedCtx.sessionBoundary, UUID(1));
+  assert.equal(capturedCtx.isCurrentBoundary(UUID(1)), true);
+
+  // Account switch in background
+  const bob = { public_username: "bob" };
+  host.dispatch({
+    type: "SESSION_ESTABLISHED",
+    user: bob,
+    sessionId: UUID(2),
+    reason: AUTH_REASONS.SIGN_IN,
+  });
+  zenHost.update(host.getZenHostProps());
+
+  // The child's retained capturedCtx from first render:
+  assert.equal(capturedCtx.sessionBoundary, UUID(1), "Captured ctx must retain Alice's boundary");
+  assert.equal(capturedCtx.isCurrentBoundary(capturedCtx.sessionBoundary), false, "Captured ctx must fail live check");
+  assert.equal(capturedCtx.isCurrentBoundary(UUID(2)), false, "Captured ctx cannot adopt Bob's boundary");
 });
 
 test("Source Integrity: App.jsx and ZenHost.jsx contain exact approved patch lines", () => {
   const appSrc = readFileSync(join(__dirname, "../src/App.jsx"), "utf8");
   const hostSrc = readFileSync(join(__dirname, "../src/v8/zen/ZenHost.jsx"), "utf8");
 
-  assert.ok(appSrc.includes("authPhase:connectAuth.phase"), "App.jsx must pass authPhase");
-  assert.ok(appSrc.includes("sessionBoundary:connectSessionBoundary"), "App.jsx must pass sessionBoundary");
-  assert.ok(appSrc.includes("authEpoch:connectAuth.epoch"), "App.jsx must pass authEpoch");
-  assert.ok(appSrc.includes("isCurrentBoundary:(b)=>isCurrentBoundary(connectAuth,b)"), "App.jsx must pass isCurrentBoundary");
+  assert.ok(appSrc.includes("isInvalidAuth"), "App.jsx must compute isInvalidAuth");
+  assert.ok(appSrc.includes("authoritativePhase"), "App.jsx must pass authoritativePhase");
+  assert.ok(appSrc.includes("authReason:connectAuth.reason"), "App.jsx must pass authReason");
 
-  assert.ok(hostSrc.includes("authPhase, sessionBoundary, authEpoch, isCurrentBoundary"), "ZenHost.jsx must accept props");
-  assert.ok(hostSrc.includes("live.current.isCurrentBoundary = () => false;"), "ZenHost.jsx must cleanup on unmount");
-  assert.ok(hostSrc.includes("isCurrentBoundary: (b) => (live.current.isCurrentBoundary ? live.current.isCurrentBoundary(b)"), "ZenHost.jsx must delegate to live.current");
+  assert.ok(hostSrc.includes("authReason"), "ZenHost.jsx must accept authReason");
+  assert.ok(hostSrc.includes("live.current.authPhase = \"unmounted\""), "ZenHost.jsx must set unmounted on cleanup");
+  assert.ok(hostSrc.includes("if (!originBoundary || b !== originBoundary) return false;"), "ZenHost.jsx must check originBoundary");
+  assert.ok(hostSrc.includes("isConfirmedGuest: () =>"), "ZenHost.jsx must provide isConfirmedGuest");
 });

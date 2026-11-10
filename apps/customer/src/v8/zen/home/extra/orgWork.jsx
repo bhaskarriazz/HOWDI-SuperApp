@@ -17,9 +17,13 @@ const time = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(
 
 export function Make({ title, fields, run, ok, done }) {
   const [v, setV] = useState({}); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
+  // OBS-ORG-02: a choice field shows its first option as selected from the start, but nothing was recorded until the person changed
+  // it, so an untouched choice was left out of the request and the server refused it (CRM014 "Set a target" sent no metric).
+  // What the person can see on the screen is now what is sent: the shown default is filled in before the request is built.
+  const shown = (vals) => fields.reduce((o, f) => (f.options && !String(o[f.k] ?? "").trim() ? { ...o, [f.k]: f.options[0][0] } : o), vals);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    try { await run(v); setV({}); setMsg({ ok: true, t: ok }); done(); } catch (er) { setMsg({ ok: false, t: say(er) }); }
+    try { await run(shown(v)); setV({}); setMsg({ ok: true, t: ok }); done(); } catch (er) { setMsg({ ok: false, t: say(er) }); }
     setBusy(false);
   };
   return <ZCard><form onSubmit={submit} style={{ display: "grid", gap: 10 }}><b>{title}</b>

@@ -170,7 +170,10 @@ function OrderCard({ o, run, ctx, space }) {
 }
 const Orders2 = (statuses, what) => function O({ space, ctx }) {
   const [st, retry] = useGet(G + "/orders", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
-  return <><Read st={st} retry={retry} what={what}>{(d) => { const r = d.rows.filter((o) => statuses.includes(o.status)); return r.length ? r.map((o) => <OrderCard key={o.code + o.status} o={o} run={run} ctx={ctx} space={space} />) : <None t="Nothing here right now." />; }}</Read>{note}
+  return <><Read st={st} retry={retry} what={what}>{(d) => { const r = d.rows.filter((o) => statuses.includes(o.status)); // OBS-ORG-03: the key is the order, not the order plus its status. Picking a line reloads the list and the status moves on
+    // (placed -> picking), which replaced the card and silently closed the lines the picker had opened, with the quantities they had
+    // typed. Keyed by the order alone, the same card updates in place and what is open stays open.
+    return r.length ? r.map((o) => <OrderCard key={o.code} o={o} run={run} ctx={ctx} space={space} />) : <None t="Nothing here right now." />; }}</Read>{note}
     <ZNote kind="info"><span>Stock leaves the shelf only when an order is packed. "Out for delivery" and "Delivered" are recorded by staff; no courier is booked and no payment is taken.</span></ZNote></>;
 };
 

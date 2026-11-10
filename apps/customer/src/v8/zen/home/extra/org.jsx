@@ -34,7 +34,9 @@ export function useGet(path, space, deps) {
   const ref = useRef(null); ref.current = { path, space };
   useEffect(() => {
     if (!space) return undefined;
-    let live = true; setSt({ status: "loading", data: null, error: null });
+    // OBS-ORG-03: a reload keeps what is already loaded on screen. Dropping it put the whole view back to its skeleton for a moment,
+    // which rebuilt every row and silently closed what the person had open (a picker's order lines, with the quantities typed in them).
+    let live = true; setSt((prev) => ({ status: "loading", data: prev.data, error: null }));
     deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
     return () => { live = false; };
   }, [path, space, tick, deps.ctx]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,6 +76,7 @@ export function Frame({ id, title, ctx, params, back, children }) {
 
 // Shows one read: loading, "your role can't see this", failure with retry, or the ready view.
 export function Read({ st, retry, what, children }) {
+  if (st.status === "loading" && st.data) return children(st.data); // a reload shows what is loaded until the new answer arrives
   if (st.status === "idle" || st.status === "loading") return <div className="zk-card zk-list" aria-hidden="true">{[0, 1, 2].map((i) => <div key={i} className="zk-row"><Skel w={40} h={40} r={13} /><Skel w="55%" /></div>)}</div>;
   if (st.status === "error") {
     if (st.error?.status === 403) return <ZNote kind="info" icon={ZI.lock}><span>Your role here doesn't include {what}.</span></ZNote>;

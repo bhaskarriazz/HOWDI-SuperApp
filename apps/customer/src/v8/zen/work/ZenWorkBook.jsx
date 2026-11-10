@@ -6,7 +6,7 @@ import { ZSearch, ZChips, ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSheet,
 import { API, Scr, useLoad, useNow, useBook, NeedBooking, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, LateNote, Av, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, screenForBooking, STATE_TEXT } from "./work-shared.jsx";
 import { RequestSheet } from "./ZenWorkRequest.jsx";
 import * as B from "./bookLogic.mjs";
-import { loadDraft, openDraftSession } from "./bookDraft.mjs";
+import { loadDraft } from "./bookDraft.mjs";
 import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 
 const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase]];
@@ -93,10 +93,9 @@ export function W03({ go, back, ctx, params }) {
   const loading = L.status === "loading" || P.status === "loading";
   // WRK-DRAFT-001: after sign-in, reopen the sheet with the request the guest had prepared (draft lives in sessionStorage; see bookDraft.mjs)
   const resumed = useRef(false);
-  const draft = useRef(openDraftSession(ctx)).current; // WRK-DRAFT-003: origin pinned at mount; the guest->login claim is this same instance signing in
   useEffect(() => {
     if (resumed.current || !ctx.user || loading || !cur || sheet) return;
-    const d = loadDraft(undefined, draft); if (!d) return; resumed.current = true;
+    const d = loadDraft(undefined, ctx); if (!d) return; resumed.current = true; // WRK-DRAFT-003: current ctx (authenticated after sign-in) claims the guest draft once
     const w = items.find((x) => x.ref === d.ref); if (!w) return;
     setSel(w.ref); setSheet(true);
   }, [ctx.user?.id, loading, cur?.ref, items.length]); // eslint-disable-line react-hooks/exhaustive-deps

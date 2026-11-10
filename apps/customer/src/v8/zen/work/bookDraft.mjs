@@ -7,26 +7,30 @@
 // The one-time idempotency key is NOT stored; a restored sheet gets a fresh one.
 // v2 key: drafts written by the earlier build (v1) may hold a private address, so v1 is removed whenever storage is touched.
 //
-// WRK-DRAFT-003 + corrections (CW2 Issue #72 6765460166, founder Issue #63 6765610860) — credential-free, stale-caller-safe adapter:
-// Ownership is bound to the host-owned Auth V2 lifecycle, NOT to any bearer credential, AND to an IMMUTABLE caller-origin captured
-// once when the draft session opens. The earlier version derived identity live from whatever ctx reference the caller still held
-// (draftAuthFromCtx(ctx) read live getters), so a retained Account-A caller could adopt Account B (H1) or become a guest writer after
-// logout/unmount (H2). The corrected model:
-//   openDraftSession(ctx) captures the caller ORIGIN exactly once (kind + boundary + epoch), and keeps a live reader over the SAME ctx.
-//   Every save/load/claim runs bindOp(): the operation is permitted only when the live host still reports the SAME confirmed identity
-//   as the origin AND the live host-owned isCurrentBoundary() fence affirms the origin boundary. A caller whose live host identity has
-//   moved to another account, to guest, to hydrating, or to unmounted/absent is REVOKED — it is denied and never reclassified.
-// H4: the lifecycle collapses a missing-handle / invalid-identity establish into phase "signed_out", which the four-field contract
-// cannot tell apart from an authoritative logged-out guest. So a bare signed_out is treated as AMBIGUOUS -> fail closed. A confirmed
-// guest (and the guest->login claim) is enabled only when the host additionally asserts ctx.authConfirmedGuest === true (the required
-// host addition, see REQUIRED-HOST-ADDITION below); under today's four-field host that flag is absent, so guest drafting stays dormant.
+// WRK-DRAFT-003 integration (CW2 Issue #72 6765460166, founder Issue #63 6765610860 + master #78) — reconciled to the ACTUAL Auth V2
+// host contract shipped by Gemini on gemini/auth-v2-boundary-20261110 @ 0017de0e. The host now gives each Zen ctx an IMMUTABLE
+// caller-origin and live, instance-bound methods; the adapter consumes the CURRENT ctx on every operation and trusts the host's own
+// origin + live fences (the host re-creates ctx on any identity change, so the current ctx always reflects the live caller):
+//   ctx.callerOrigin      — frozen { phase, boundary, epoch, reason } captured once by the host for THIS ctx (immutable)
+//   ctx.isCurrentBoundary(b) — live: true only while b is this instance's origin boundary AND still the live host boundary
+//   ctx.isLiveInstance()  — live: true only while this instance's origin boundary is still the live host boundary
+//   ctx.isConfirmedGuest()— live-ish: true for a live instance whose FROZEN origin is signed_out with reason "initial" | "logout".
+//                           Per CW2 6767275609 this is stale-UNSAFE (stays true on a retained guest ctx after sign-in) and also true
+//                           for a null-currentUser invalid establish that collapses to signed_out/"initial" — so it is necessary, not
+//                           sufficient, and NOT safe to alias on its own.
+//   ctx.isLiveGuest()     — REQUIRED-HOST-ADDITION: stale-safe live guest fence, true only while the host is live AND currently
+//                           signed_out AND the live epoch still equals this caller's origin epoch (false after any transition).
+// Readiness (authoritative; never token presence, never a cache marker, never a raw boolean field):
+//   confirmed authenticated → isLiveInstance() AND isCurrentBoundary(origin.boundary) ; owner = origin.boundary+epoch
+//   confirmed guest         → isConfirmedGuest() AND isLiveGuest()  (both; the live fence makes it stale-safe and excludes invalid auth)
+//   unknown → fail closed   — hydrating, invalid, expired, unmounted, account-switched, any stale retained ctx, OR a guest with no live
+//                             fence yet (current host) — so guest writes stay fail-closed until isLiveGuest() ships (H1/H2/H4)
+// H1/H2: a retained Account-A ctx after a switch/logout/unmount fails isCurrentBoundary/isLiveInstance (host sets isLive=false on
+// unmount and the live boundary moves on a switch), so it can neither read/write as A nor fall back to guest.
+// The one-time guest->login claim is driven by the host RE-CREATING ctx with an authenticated origin after sign-in: a guest-guard
+// draft read under an authenticated current ctx is claimed exactly once to that account (W1-safe write+readback).
 // The BLOB stores only ref/ts + service/slot/area — never a token, identity, boundary, epoch or PII. Ownership lives in a separate,
 // versioned guard key (opaque boundary+epoch, or an explicit guest marker). There is NO raw-credential copy anywhere in this module.
-//
-// REQUIRED-HOST-ADDITION (documented for Gemini R-A/R-B; NOT a protected edit here): to re-enable confirmed-guest and guest->login
-// claiming, the host must expose an authoritative confirmed-guest signal on ctx — `authConfirmedGuest: boolean`, true ONLY for an
-// authoritative logged-out/never-authenticated state and false for a failed/handle-less establish. Until then this adapter fails closed
-// for every signed_out state. An opaque session id is a session/instance epoch, not an immutable account id.
 export const DRAFT_KEY = "howdi.work.bookdraft.v2";
 const LEGACY_DRAFT_KEY = "howdi.work.bookdraft.v1";
 const OWNER_KEY = "howdi.work.bookdraft.owner"; // sessionStorage guard; never holds a bearer credential
@@ -35,79 +39,36 @@ export const DRAFT_FIELDS = Object.freeze(["service", "slot", "area"]); // the a
 
 const GUEST_GUARD = "bd2:guest";
 const ACCT_PREFIX = "bd2:acct:";
-// Mirrors the host contract's session-id shape (connect-auth-lifecycle.mjs SESSION_ID_RE). Defensive only; the authority is isCurrent().
+// Mirrors the host contract's session-id shape (connect-auth-lifecycle.mjs SESSION_ID_RE). Defensive only; the authority is the host fences.
 const BOUNDARY_RE = /^session-[a-f0-9-]{32,36}$/;
 
 const store = () => { try { return typeof sessionStorage === "undefined" ? null : sessionStorage; } catch { return null; } };
 function purgeLegacy(s) { try { s.removeItem(LEGACY_DRAFT_KEY); } catch { /* storage blocked */ } }
 function isValidBoundary(b) { return typeof b === "string" && BOUNDARY_RE.test(b); }
+function callBool(fn) { try { return fn() === true; } catch { return false; } } // host methods are untrusted at the boundary: never throw out
 
-// Build the auth VIEW from a ctx (live getters). Internal: callers must never derive identity per-operation from a retained ctx —
-// they go through openDraftSession()/bindOp(), which pin the origin. Exported only for host-contract tests.
-export function draftAuthFromCtx(ctx) {
-  if (!ctx || typeof ctx !== "object") return null;
-  const isCurrent = typeof ctx.isCurrentBoundary === "function"
-    ? (b) => { try { return ctx.isCurrentBoundary(b) === true; } catch { return false; } }
-    : () => false;
-  return {
-    phase: typeof ctx.authPhase === "string" ? ctx.authPhase : undefined,
-    boundary: typeof ctx.sessionBoundary === "string" ? ctx.sessionBoundary : null,
-    epoch: Number.isFinite(ctx.authEpoch) ? ctx.authEpoch : 0,
-    confirmedGuest: ctx.authConfirmedGuest === true, // REQUIRED-HOST-ADDITION; absent under the current four-field host
-    isCurrent,
-  };
-}
-
-// Readiness from a view: the authoritative classification used both to snapshot the origin and to read the live state.
-//   { kind:"auth", boundary, epoch } | { kind:"guest" } | { kind:"ambiguous" } | { kind:"unknown" }
-function readiness(view) {
-  if (!view || typeof view.isCurrent !== "function") return { kind: "unknown" };
-  if (view.phase === "signed_in" && isValidBoundary(view.boundary) && view.isCurrent(view.boundary) === true) {
-    return { kind: "auth", boundary: view.boundary, epoch: String(Number(view.epoch) || 0) };
+// Readiness derived from the host ctx's own immutable origin + live methods (current ctx, evaluated per operation).
+//   { kind:"auth", boundary, epoch } | { kind:"guest" } | { kind:"unknown" }
+export function draftReadiness(ctx) {
+  if (!ctx || typeof ctx !== "object") return { kind: "unknown" };
+  const origin = ctx.callerOrigin && typeof ctx.callerOrigin === "object" ? ctx.callerOrigin : null;
+  const liveInstance = typeof ctx.isLiveInstance === "function" && callBool(() => ctx.isLiveInstance());
+  const fence = (b) => typeof ctx.isCurrentBoundary === "function" && callBool(() => ctx.isCurrentBoundary(b));
+  if (origin && isValidBoundary(origin.boundary) && liveInstance && fence(origin.boundary)) {
+    return { kind: "auth", boundary: origin.boundary, epoch: String(Number(origin.epoch) || 0) };
   }
-  if (view.phase === "signed_out") return view.confirmedGuest ? { kind: "guest" } : { kind: "ambiguous" }; // H4: bare signed_out is ambiguous
-  return { kind: "unknown" }; // hydrating, malformed, or no live boundary
+  // H4 (CW2 Issue #72 6767275609): isConfirmedGuest() is NECESSARY-BUT-NOT-SUFFICIENT. On the published host it is stale-true on a
+  // retained guest ctx after sign-in (it tests the frozen origin reason + isLive, not the live phase/epoch), and a null-currentUser
+  // invalid establish collapses to signed_out/"initial" and so also reports true. A guest is therefore granted ONLY when it is also
+  // affirmed by the stale-safe LIVE guest fence isLiveGuest()/authLiveGuest (REQUIRED-HOST-ADDITION), which is false after any epoch
+  // transition. Absent that fence — the current host — every signed_out state is unknown, so guest writes fail closed (no unsafe alias).
+  const confirmedGuest = typeof ctx.isConfirmedGuest === "function" && callBool(() => ctx.isConfirmedGuest());
+  const liveGuest = typeof ctx.isLiveGuest === "function" ? callBool(() => ctx.isLiveGuest()) : ctx.authLiveGuest === true;
+  if (confirmedGuest && liveGuest) return { kind: "guest" };
+  return { kind: "unknown" }; // hydrating / invalid / expired / unmounted / switched / stale / fenceless-guest -> fail closed
 }
 
-// Open a draft session for a mounted caller. Capture the ORIGIN exactly once; keep a live reader over the SAME ctx reference.
-export function openDraftSession(ctx) {
-  const read = () => draftAuthFromCtx(ctx);
-  const r0 = readiness(read());
-  let origin;
-  if (r0.kind === "auth") origin = { kind: "auth", boundary: r0.boundary, epoch: r0.epoch };
-  else if (r0.kind === "guest") origin = { kind: "guest" };
-  else origin = { kind: "blocked" }; // ambiguous (H4) or unknown -> fail closed for the life of this caller
-  return { origin, read };
-}
-
-function liveFence(session, boundary) {
-  const view = session.read();
-  return !!view && typeof view.isCurrent === "function" && view.isCurrent(boundary) === true;
-}
-
-// Decide what this caller may do RIGHT NOW: it must still match its immutable origin and pass the live host fence.
-//   { kind:"auth", boundary, epoch } | { kind:"claim", boundary, epoch } | { kind:"guest" } | { kind:"deny" }
-function bindOp(session) {
-  if (!session || !session.origin || typeof session.read !== "function") return { kind: "deny" };
-  const o = session.origin;
-  if (o.kind === "blocked") return { kind: "deny" }; // ambiguous/unknown origin never acts (H4)
-  const v = readiness(session.read()); // live
-  if (o.kind === "auth") {
-    // H1/H2: the caller may act only while the live host still reports its ORIGIN account and the live fence affirms it. A move to
-    // account B, to guest (logout), to hydrating, or to unmounted/absent all fail this and are denied — the caller is never rebound.
-    if (v.kind === "auth" && v.boundary === o.boundary && v.epoch === o.epoch && liveFence(session, o.boundary)) {
-      return { kind: "auth", boundary: o.boundary, epoch: o.epoch };
-    }
-    return { kind: "deny" };
-  }
-  // o.kind === "guest": a confirmed-guest caller. If it is still a confirmed guest, it acts as guest; if the SAME instance has since
-  // signed in (live auth), that is the legitimate guest->login claim; anything else (ambiguous/unknown) is denied.
-  if (v.kind === "guest") return { kind: "guest" };
-  if (v.kind === "auth" && liveFence(session, v.boundary)) return { kind: "claim", boundary: v.boundary, epoch: v.epoch };
-  return { kind: "deny" };
-}
-
-function acctGuard(b) { return `${ACCT_PREFIX}${b.epoch}:${b.boundary}`; }
+function acctGuard(r) { return `${ACCT_PREFIX}${r.epoch}:${r.boundary}`; }
 function parseAcct(guard) {
   if (typeof guard !== "string" || !guard.startsWith(ACCT_PREFIX)) return null;
   const rest = guard.slice(ACCT_PREFIX.length);
@@ -124,21 +85,19 @@ export function clearDraft() {
   purgeLegacy(s);
 }
 
-// Write blob + guard and read BOTH back inside ONE try/catch (W1: no readback getItem outside the catch). Returns true only on a
-// coherent committed+verified write; on any throw or mismatch it removes both keys and returns false.
+// Write blob + guard and read BOTH back inside ONE try/catch (W1: no readback getItem outside the catch). True only on a coherent
+// committed+verified write; any throw or mismatch removes both keys and returns false.
 function commitDraft(s, blob, guard) {
   try {
-    s.setItem(DRAFT_KEY, blob);
-    s.setItem(OWNER_KEY, guard);
+    s.setItem(DRAFT_KEY, blob); s.setItem(OWNER_KEY, guard);
     if (String(s.getItem(DRAFT_KEY) || "") !== blob || String(s.getItem(OWNER_KEY) || "") !== guard) {
-      try { s.removeItem(DRAFT_KEY); s.removeItem(OWNER_KEY); } catch { /* storage blocked */ }
-      return false;
+      try { s.removeItem(DRAFT_KEY); s.removeItem(OWNER_KEY); } catch { /* storage blocked */ } return false;
     }
     return true;
   } catch { try { s.removeItem(DRAFT_KEY); s.removeItem(OWNER_KEY); } catch { /* storage blocked */ } return false; }
 }
 
-// Re-stamp ownership during a guest->login claim: write the guard and read it back, the ENTIRE set+getItem sequence inside ONE
+// Re-stamp ownership during a one-time guest->login claim: the ENTIRE guard write+readback (setItem AND getItem) is inside ONE
 // try/catch (W1). On any throw or mismatch, deny and clean up both keys; never leave a partial claim behind.
 function reguardClaim(s, guard) {
   try {
@@ -148,23 +107,23 @@ function reguardClaim(s, guard) {
   } catch { try { s.removeItem(DRAFT_KEY); s.removeItem(OWNER_KEY); } catch { /* blocked */ } return false; }
 }
 
-// saveDraft(ref, data, session, { now }). Only a caller that still matches its immutable origin under the live host fence may write;
-// everything else fails closed and clears any existing draft. The blob never contains a token, boundary, epoch or identity.
-export function saveDraft(ref, data, session, opts = {}) {
+// saveDraft(ref, data, ctx, { now }). Pass the CURRENT ctx. Only a live authenticated instance or a confirmed guest may write; every
+// other state fails closed and clears any existing draft. The blob never contains a token, boundary, epoch or identity.
+export function saveDraft(ref, data, ctx, opts = {}) {
   const { now = Date.now() } = opts;
   const s = store(); if (!s || !ref) return false;
   purgeLegacy(s);
-  const b = bindOp(session);
-  if (b.kind === "deny") { clearDraft(); return false; } // revoked/stale/ambiguous -> never persist (H1/H2/H4)
-  const guard = b.kind === "guest" ? GUEST_GUARD : acctGuard(b); // "auth" and "claim" both own as the live account
+  const r = draftReadiness(ctx);
+  if (r.kind === "unknown") { clearDraft(); return false; } // revoked / stale / invalid / hydrating -> never persist (H1/H2/H4)
+  const guard = r.kind === "guest" ? GUEST_GUARD : acctGuard(r);
   const d = { ref: String(ref), ts: now }; for (const k of DRAFT_FIELDS) d[k] = String(data?.[k] ?? "").slice(0, 600);
   return commitDraft(s, JSON.stringify(d), guard);
 }
 
-// loadDraft(ref, session, { now }). Returns only allow-listed fields, and only to a caller that proves a live, same-origin right to the
-// draft. A draft owned by an account is readable only by that same live account caller; a guest draft is readable only by a confirmed
-// guest, or claimed once by the SAME instance that has since signed in. Anything else fails closed and clears the owned data.
-export function loadDraft(ref, session, opts = {}) {
+// loadDraft(ref, ctx, { now }). Pass the CURRENT ctx. Returns only allow-listed fields, and only to a caller that proves a live right to
+// the draft. An account-owned draft is readable only by that same live account; a guest draft is readable by a confirmed guest, or
+// claimed exactly once by the live authenticated instance the host re-created after sign-in.
+export function loadDraft(ref, ctx, opts = {}) {
   const { now = Date.now() } = opts;
   const s = store(); if (!s) return null;
   purgeLegacy(s);
@@ -175,22 +134,21 @@ export function loadDraft(ref, session, opts = {}) {
   }
   let guard;
   try { guard = String(s.getItem(OWNER_KEY) || ""); } catch { clearDraft(); return null; } // unreadable guard -> fail closed
-  const b = bindOp(session);
+  const r = draftReadiness(ctx);
   const owned = parseAcct(guard);
 
   if (owned) {
-    // Owned draft: readable only by the same live, same-origin account caller (same boundary AND epoch). A switch to B, a logout to
-    // guest, an unmounted/revoked caller, or any denial clears it and returns nothing (H1/H2).
-    if (!(b.kind === "auth" && owned.boundary === b.boundary && owned.epoch === b.epoch)) { clearDraft(); return null; }
+    // Owned draft: readable only by the same live account (same boundary AND epoch). A switch to B, a logout, an unmounted/revoked or
+    // stale caller, or an unknown reader all clear it and return nothing (H1/H2).
+    if (!(r.kind === "auth" && owned.boundary === r.boundary && owned.epoch === r.epoch)) { clearDraft(); return null; }
   } else if (guard === GUEST_GUARD) {
-    if (b.kind === "claim") {
-      // guest->login: the same instance signed in; claim once, with the whole guard write+readback exception-guarded (W1).
-      if (!reguardClaim(s, acctGuard(b))) { return null; } // reguardClaim already cleaned up on failure
-    } else if (b.kind !== "guest") {
-      // ambiguous/unknown/auth-origin reader of a guest draft -> fail closed (H4; also blocks stale-caller guest adoption, H2).
-      clearDraft(); return null;
+    if (r.kind === "auth") {
+      // guest->login: the host re-created ctx with an authenticated origin after sign-in; claim once (W1-safe) then surface.
+      if (!reguardClaim(s, acctGuard(r))) return null; // reguardClaim cleaned up on failure
+    } else if (r.kind !== "guest") {
+      clearDraft(); return null; // unknown/invalid/stale reader of a guest draft -> fail closed (H4; blocks stale-caller adoption, H2)
     }
-    // b.kind === "guest": a confirmed guest reads its own guest draft (only possible once the host asserts authConfirmedGuest).
+    // r.kind === "guest": a confirmed guest reads its own guest draft.
   } else {
     clearDraft(); return null; // present blob with a missing/garbage guard is AMBIGUOUS, never a verified guest draft
   }

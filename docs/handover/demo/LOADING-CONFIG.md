@@ -30,17 +30,25 @@ matching `VITE_API_BASE_URL` sends every `/api` request to `localhost:5000`, whe
 > checkout; it is NOT portable and is not used here. Start the backend with the explicit command in step 2 instead.
 
 ## Run (local only; loopback; no deployment)
+> Steps run top to bottom. If step 1 fails to bootstrap (it currently does, on migration 0036), STOP — do not run steps 2–4.
 ```
 REPO=$(pwd)                                   # repo root of this checkout
 npm install --prefix backend                  # once: pg + dotenv
 
 # 1. Disposable PostgreSQL 16 (own data dir, 127.0.0.1:54340, *_preview database). Writes URLs to /tmp/howdi-school-rt/env.sh (mode 600).
-bash backend/tests/school-pg/harness/pg-up.sh
-#   It applies org migrations 0001–0035 and then reports migration 0036_referral_schema_bootstrap FAILING with
-#   REFERRAL_BOOTSTRAP_USERS_TABLE_MISSING_OR_INVALID and exits non-zero (it expects a legacy public.users table the org migrator
-#   does not create). The PostgreSQL server stays running. This is a SEPARATE, known org dependency (Codex lane), not a loading
-#   fault: the pillars' legacy tables are created by the backend at startup, and 0036 is unrelated to the API-base/loading check.
-#   DO NOT bypass, re-run, rename or modify 0036. If ANY OTHER migration fails, STOP and report before continuing.
+bash backend/tests/school-pg/harness/pg-up.sh   # applies org migrations and bootstraps the schema
+#   UNCONDITIONAL STOP ON BOOTSTRAP FAILURE: if pg-up (or any migration/bootstrap step) exits non-zero, STOP here and report.
+#   Do NOT run the backend-startup commands below against a half-migrated database. Do NOT bypass, re-run, rename, modify or
+#   skip any migration to force the sequence forward.
+#
+#   KNOWN BLOCKER on the frozen beta: pg-up applies migrations 0001–0035 and then FAILS on
+#   0036_referral_schema_bootstrap (REFERRAL_BOOTSTRAP_USERS_TABLE_MISSING_OR_INVALID). 0036 depends on a legacy `public.users`
+#   table the Organisation-OS migrator does not create, and its ownership/numbering is an open migration-governance decision
+#   (Codex lane, Issue #74). Because of the unconditional-stop rule above, this runbook STOPS at step 1 until that governance
+#   decision lands; steps 2–4 are not run. 0036 is left exactly as published — not bypassed, renamed, executed or modified here.
+#
+#   NOTE ON THE FIX ITSELF: the API-base correction this package delivers (VITE_API_BASE_URL ↔ backend port) is independently
+#   proven in Issue #67 comment 6757870740 and does not depend on 0036; only this end-to-end local-demo bootstrap is blocked by it.
 
 # 2. Backend on DEMO_PORT against the disposable database (loopback, non-production, payments off, preview flags on for the demo).
 set -a; . /tmp/howdi-school-rt/env.sh; set +a         # DATABASE_URL, ORG_TEST_APP_URL (never printed)
@@ -71,11 +79,14 @@ generated passwords). The system PostgreSQL cluster is not touched. Keep `FRONTE
 ## Validated
 - Config fix (default API base ↔ backend port): accepted at source-review by CW2 (`6758098136`); runtime reproduction in Issue #67
   comment 6757870740 (corrected build all requests to the backend, 0 to localhost:5000; uncorrected build the reverse).
-- `validate-loading.mjs` R2 assertion (`checkPublicGet`): 8/8 focused checks with fake backends — accepts a 200 data body; rejects a
-  302 redirect, `/api/health`, a 500, a 200 non-data body, a 204, an unreachable backend, and a non-`/api` path.
-- `serve-static.cjs` R3 containment: 14/14 focused checks with a planted outside file — encoded-separator and deep encoded
-  traversal rejected (400), malformed percent-encoding and null bytes rejected, a plain `../` normalized to stay in root, legit
-  files and the SPA fallback served, and the planted outside bytes never returned.
+- `validate-loading.mjs` R2 assertion (`checkPublicGet`): 8/8 focused checks with fake backends — accepts a 200 body carrying a products array (empty allowed); rejects `{status:"success"}` without products, a 302
+  redirect, `/api/health`, a 500, a 204, an unreachable backend, and a non-`/api` path.
+- `serve-static.cjs` R3 containment: encoded-separator and deep encoded traversal rejected (400), malformed percent-encoding and
+  null bytes rejected, a plain `../` normalized to stay in root, and — via `fs.realpathSync` on the target and the SPA fallback — a
+  symlink inside dist pointing to a file outside dist rejected (403) with the outside bytes never served.
+- Committed focused self-test (no PG, no browser): `node docs/handover/demo/validate-loading.mjs --selftest` → 6/6, covering the two
+  boundary cases CW2 flagged (a `{status:"success"}` body without a products array is rejected; a symlink escape returns 403 and
+  never serves the outside marker) plus the in-root and encoded-traversal regressions.
 
 ## Not covered
 Authenticated end-to-end, tenant/RLS, CAS/replay, payments, external providers. This validates loading/connectivity only. No

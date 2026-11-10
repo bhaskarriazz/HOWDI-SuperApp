@@ -21,14 +21,50 @@ export async function checkPublicGet(backend, publicPath, fetchImpl = fetch) {
   if (r.status >= 300 && r.status < 400) return { ok: false, status: r.status, reason: "redirect not accepted" };
   if (r.status < 200 || r.status >= 300) return { ok: false, status: r.status, reason: "status not 2xx" };
   let body = null; try { body = await r.json(); } catch { body = null; }
-  const isData = body && typeof body === "object" && !Array.isArray(body) &&
-    (body.status === "success" || typeof body.total === "number" ||
-     ["products", "items", "rows", "categories", "courses", "catalogue"].some((k) => Array.isArray(body[k])));
-  return { ok: Boolean(isData), status: r.status, reason: isData ? "" : "2xx but not a recognised data body" };
+  // Endpoint-appropriate data: the catalogue endpoint must carry a products array (an empty array is legitimate). A bare
+  // {status:"success"} without the collection is rejected, as are non-object/array bodies. (CW2 R2.)
+  const isData = body && typeof body === "object" && !Array.isArray(body) && Array.isArray(body.products);
+  const reason = isData ? "" : (body && typeof body === "object" && body.status === "success" ? "2xx success but no products array" : "2xx but not a products data body");
+  return { ok: Boolean(isData), status: r.status, reason };
 }
 
 const isMain = import.meta.url === pathToFileURL(process.argv[1] || "").href;
-if (isMain) {
+
+// Focused, dependency-free self-test of the two boundary conditions CW2 flagged (R2 success-only rejection, R3 symlink escape).
+// No PostgreSQL, no real app, no browser. Run: `node validate-loading.mjs --selftest`.
+async function selftest() {
+  const http = await import("node:http"); const fs = await import("node:fs"); const os = await import("node:os");
+  const results = []; const ok = (n, c, x = "") => { results.push(c); console.log(`${c ? "PASS" : "FAIL"} | ${n}${x ? " | " + x : ""}`); };
+  const J = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
+  const fake = (route) => new Promise((r) => { const s = http.createServer((req, res) => route(res, new URL(req.url, "http://x"))); s.listen(0, "127.0.0.1", () => r({ base: `http://127.0.0.1:${s.address().port}`, close: () => s.close() })); });
+  const PUB = "/api/shop/catalogue/products?sort=newest&limit=1";
+  // R2a: 200 with an empty products array is accepted
+  let b = await fake((res, u) => u.pathname === "/api/shop/catalogue/products" ? J(res, 200, { status: "success", total: 0, products: [] }) : J(res, 404, {}));
+  let r = await checkPublicGet(b.base, PUB); ok("R2: 200 with empty products array → accepted", r.ok === true, `status ${r.status} ${r.reason}`); b.close();
+  // R2b: success-only (no products) is rejected
+  b = await fake((res, u) => u.pathname === "/api/shop/catalogue/products" ? J(res, 200, { status: "success" }) : J(res, 404, {}));
+  r = await checkPublicGet(b.base, PUB); ok("R2: {status:success} without products → rejected", r.ok === false && /no products array/.test(r.reason), r.reason); b.close();
+  // R3: a symlink inside dist pointing outside must never be served
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "howdi-demo-selftest-")); const dist = path.join(tmp, "dist"); fs.mkdirSync(dist);
+  fs.writeFileSync(path.join(dist, "index.html"), '<!doctype html><title>demo</title><div class="howdi-dock-v2"></div>');
+  fs.writeFileSync(path.join(dist, "app.js"), "console.log(1)");
+  const outside = path.join(tmp, "outside.txt"); fs.writeFileSync(outside, "SECRET-OUTSIDE-MARKER");
+  fs.symlinkSync(outside, path.join(dist, "link.txt"));            // dist/link.txt -> ../outside.txt (escape via symlink)
+  const { createStaticServer } = require("./serve-static.cjs");
+  const srv = createStaticServer(dist); await new Promise((res) => srv.listen(0, "127.0.0.1", res)); const base = `http://127.0.0.1:${srv.address().port}`;
+  const get = async (pth) => { const resp = await fetch(base + pth, { redirect: "manual" }); return { s: resp.status, t: await resp.text() }; };
+  let g = await get("/link.txt"); ok("R3: symlink inside dist to outside file → denied, outside bytes never served", g.s === 403 && !/SECRET-OUTSIDE-MARKER/.test(g.t), `status ${g.s}`);
+  g = await get("/app.js"); ok("R3: legitimate in-root file still served", g.s === 200 && /console/.test(g.t));
+  g = await get("/"); ok("R3: SPA index still served", g.s === 200 && /demo/.test(g.t));
+  g = await get("/..%2f..%2foutside.txt"); ok("R3: encoded traversal still rejected", g.s === 400 && !/SECRET-OUTSIDE-MARKER/.test(g.t));
+  srv.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  const failed = results.filter((c) => !c).length;
+  console.log(`\nSELFTEST RESULT: ${results.length - failed}/${results.length} passed`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+if (process.argv.includes("--selftest")) { await selftest(); }
+else if (isMain) {
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const DIST = arg("--dist"); const BACKEND = arg("--backend", "http://127.0.0.1:5066").replace(/\/+$/, "");
   const PUBLIC_GET = arg("--public-get", "/api/shop/catalogue/products?sort=newest&limit=1");

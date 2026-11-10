@@ -1,0 +1,10 @@
+# HOWDI Private Beta build artifacts — SHA256
+# candidate a41a9db  base 72bda7f + gemini 0017de0  generated 2026-11-10T12:56:26Z
+# --- apps/admin/dist ---
+a71659456fd38a8b25ce3455fcba90726e088bef0370596765799d6ab02c7ace  ./assets/index-CNmYBG_S.css
+8f6a264c94c05e3c6669068958d05abc2155fad81234fac279ff139a722e0223  ./assets/index-CVU_NwPz.js
+ce35d43cb4103e789e3465c07af4193f473139247dc1ce69805f91d993d3c97c  ./index.html
+# --- apps/customer/dist (index + entry assets) ---
+93d3eb0c1df76dcc44132c030e9980facdcd155a9e88f9a42aeeaf38131274d7  index.html
+246058e5b02ef1560aa5a4e24a71dd4be92c70bb765aa0639a827afc15ea29a1  assets/main-raNJlvql.css
+6fdc42b952b6608d201ff2b2b46f9e658bade8422f87258fa81c25f2412e267d  assets/main-sPadgyG4.js

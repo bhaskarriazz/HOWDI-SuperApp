@@ -78,11 +78,22 @@ test('locked online mutation revalidates current worker eligibility, not only th
 
 test('malformed stored replay fails closed instead of fabricating a response', async () => {
   const requestHash = crypto.createHash('sha256').update(JSON.stringify({ status: 'online', expected_version: 7 })).digest('hex');
-  const h = harness({ replay: { request_hash: requestHash, response_json: [] } });
+  const h = harness({ replay: { request_hash: requestHash, response_json: { status: 'online', version: '8', message: 'You’re online.' } } });
   const req = { method: 'POST', body: { status: 'online', expected_version: 7, idempotency_key: 'replay-777' } };
   await h.api.handle(req, {}, new URL('http://howdi/api/v8/works/worker/status'));
   assert.equal(h.result.status, 503);
   assert.equal(h.result.body.code, 'WORKER_STATUS_UNAVAILABLE');
+  assert.equal(h.calls.filter(([, sql]) => /UPDATE works_workers/.test(sql)).length, 0);
+});
+
+test('well-formed replay returns the stored response exactly without another write', async () => {
+  const requestHash = crypto.createHash('sha256').update(JSON.stringify({ status: 'online', expected_version: 7 })).digest('hex');
+  const replay = { status: 'online', version: 8, message: 'You’re online.' };
+  const h = harness({ replay: { request_hash: requestHash, response_json: replay } });
+  const req = { method: 'POST', body: { status: 'online', expected_version: 7, idempotency_key: 'replay-888' } };
+  await h.api.handle(req, {}, new URL('http://howdi/api/v8/works/worker/status'));
+  assert.equal(h.result.status, 200);
+  assert.deepEqual(h.result.body, { ...replay, replayed: true });
   assert.equal(h.calls.filter(([, sql]) => /UPDATE works_workers/.test(sql)).length, 0);
 });
 

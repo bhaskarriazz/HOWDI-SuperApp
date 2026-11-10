@@ -123,7 +123,7 @@ function createWorksV8(deps) {
   };
   const validStatusReplay = (value) => value && typeof value === 'object' && !Array.isArray(value)
     && ['online', 'busy', 'offline'].includes(value.status)
-    && Number.isSafeInteger(Number(value.version)) && Number(value.version) >= 0
+    && typeof value.version === 'number' && Number.isSafeInteger(value.version) && value.version >= 0
     && typeof value.message === 'string' && value.message.length > 0 && value.message.length <= 200;
 
   // ------------------------------------------------------------ hours & slots (WRK-004 / WKR-004)

@@ -1,5 +1,5 @@
 import { desiredLines, serverLinesToMap, planCartOps, applyCartOp, cartLineKey } from "./shopCartSync.js";
-import { Component, Fragment, useEffect, useReducer, useRef, useState } from "react";
+import { Component, Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./App.css";
 import HowdiAuthPortal from "./components/HowdiAuthPortal";
@@ -2809,7 +2809,7 @@ function App() {
   // Host-owned Connect auth lifecycle (shared by ConnectHomeV2 and MessagesV2). A pure reducer owns the epoch and
   // boundary; every auth transition below dispatches exactly one action. The boundary is read from state, never
   // minted or mutated during render. A restored session has no usable boundary until the server validates it.
-  const [connectAuth, dispatchConnectAuth] = useReducer(authReducer, null, () => {
+  const [connectAuth, dispatchConnectAuthRaw] = useReducer(authReducer, null, () => {
     try {
       const savedUser = JSON.parse(localStorage.getItem("howdiUser")) || null;
       return initialAuthState({ user: savedUser, token: localStorage.getItem("howdiSessionToken") || "" });
@@ -2817,7 +2817,25 @@ function App() {
       return initialAuthState();
     }
   });
+  const authFenceRef = useRef({
+    revokedBoundaries: new Set(),
+    pendingLogout: false,
+    activeBoundary: null,
+  });
   const connectSessionBoundary = selectBoundary(connectAuth);
+  if (connectSessionBoundary && authFenceRef.current.activeBoundary !== connectSessionBoundary) {
+    authFenceRef.current.activeBoundary = connectSessionBoundary;
+    authFenceRef.current.pendingLogout = false;
+  }
+  const dispatchConnectAuth = useCallback((action) => {
+    if (authFenceRef.current.activeBoundary) {
+      authFenceRef.current.revokedBoundaries.add(authFenceRef.current.activeBoundary);
+    }
+    if (action?.type === "SESSION_REJECTED" && (action?.reason === "logout" || action?.reason === "expired")) {
+      authFenceRef.current.pendingLogout = true;
+    }
+    dispatchConnectAuthRaw(action);
+  }, []);
 
   // FB-1: return to the intended destination after sign-in (password, code, or new account after onboarding).
   useEffect(() => {
@@ -10280,10 +10298,15 @@ return () => window.clearInterval(timer);
     const nav=zenNav&&zenNav.area===area?zenNav:null;
     const isInvalidAuth = connectAuth.reason === "invalid_session_id" || connectAuth.reason === "missing_token" || connectAuth.reason === "expired" || (currentUser && (!currentUser.public_username || typeof currentUser.public_username !== "string"));
     const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
+    const authoritativeReason = isInvalidAuth ? (connectAuth.reason || "invalid_session_id") : connectAuth.reason;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
       apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,signOut:()=>handleLogout(),
-      authPhase:authoritativePhase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,authReason:connectAuth.reason,
-      isCurrentBoundary:(b)=>isCurrentBoundary(connectAuth,b),
+      authPhase:authoritativePhase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,authReason:authoritativeReason,
+      isCurrentBoundary:(b)=>{
+        if (authFenceRef.current.pendingLogout) return false;
+        if (authFenceRef.current.revokedBoundaries.has(b)) return false;
+        return isCurrentBoundary(connectAuth,b);
+      },
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;

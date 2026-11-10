@@ -17,7 +17,26 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
   const M = MODS[name];
   // ctx identity must be STABLE across App re-renders: screens key their data effects on `ctx`, and App.jsx re-creates its
   // navigation callbacks every render. Callbacks are delegated through a ref; ctx only changes when the account or API base changes.
-  const live = useRef({}); live.current = { getAuthHeaders, openArea, openAccount, requireLogin, openZen, openRoute, signOut, exit, authPhase, sessionBoundary, authEpoch, authReason, isCurrentBoundary, isLive: true };
+  const live = useRef({
+    pendingLogoutEpoch: null,
+    revokedBoundaries: new Set(),
+  });
+
+  // Pending logout fence: if a signOut() occurred for this authEpoch, do not revive isLive:true on parent rerender
+  const isRevoked = live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === authEpoch;
+  const isLive = !isRevoked;
+
+  live.current = {
+    ...live.current,
+    getAuthHeaders, openArea, openAccount, requireLogin, openZen, openRoute, signOut, exit,
+    authPhase: isRevoked ? "signed_out" : authPhase,
+    sessionBoundary: isRevoked ? null : sessionBoundary,
+    authEpoch,
+    authReason,
+    isCurrentBoundary,
+    isLive,
+  };
+
   useEffect(() => {
     return () => {
       live.current.isLive = false;
@@ -26,6 +45,7 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
       live.current.isCurrentBoundary = () => false;
     };
   }, []);
+
   const ctx = useMemo(() => {
     const originPhase = authPhase;
     const originBoundary = sessionBoundary;
@@ -42,6 +62,8 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
       api: (path, opts = {}) => zenApi({ apiBase, getAuthHeaders: live.current.getAuthHeaders }, path, opts),
       // Synchronous pre-dispatch fence on signOut: immediately invalidates live instance before async revocation
       signOut: async () => {
+        live.current.pendingLogoutEpoch = originEpoch;
+        if (originBoundary) live.current.revokedBoundaries.add(originBoundary);
         live.current.isLive = false;
         live.current.sessionBoundary = null;
         live.current.authPhase = "signed_out";
@@ -57,13 +79,55 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
       // Live host-backed validation: verifies that THIS ctx's origin boundary is STILL the live host boundary
       isCurrentBoundary: (b) => {
         if (!live.current.isLive) return false;
+        if (live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === originEpoch) return false;
         if (!originBoundary || b !== originBoundary) return false;
+        if (live.current.revokedBoundaries.has(b)) return false;
         return live.current.isCurrentBoundary
           ? live.current.isCurrentBoundary(b)
           : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
       },
-      isConfirmedGuest: () => Boolean(live.current.isLive && originPhase === "signed_out" && (originReason === "initial" || originReason === "logout")),
-      isLiveInstance: () => Boolean(live.current.isLive && originBoundary && live.current.sessionBoundary === originBoundary),
+      isConfirmedGuest: () => Boolean(
+        live.current.isLive &&
+        (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
+        originPhase === "signed_out" &&
+        (originReason === "initial" || originReason === "logout") &&
+        originPhase !== "invalid"
+      ),
+      isLiveGuest: () => Boolean(
+        live.current.isLive &&
+        live.current.pendingLogoutEpoch === null &&
+        originPhase === "signed_out" &&
+        live.current.authPhase === "signed_out" &&
+        live.current.authEpoch === originEpoch &&
+        (live.current.authReason === "initial" || live.current.authReason === "logout")
+      ),
+      get authConfirmedGuest() {
+        return Boolean(
+          live.current.isLive &&
+          (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
+          originPhase === "signed_out" &&
+          (originReason === "initial" || originReason === "logout") &&
+          originPhase !== "invalid"
+        );
+      },
+      get authLiveGuest() {
+        return Boolean(
+          live.current.isLive &&
+          live.current.pendingLogoutEpoch === null &&
+          originPhase === "signed_out" &&
+          live.current.authPhase === "signed_out" &&
+          live.current.authEpoch === originEpoch &&
+          (live.current.authReason === "initial" || live.current.authReason === "logout")
+        );
+      },
+      isLiveInstance: () => Boolean(
+        live.current.isLive &&
+        (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
+        originBoundary &&
+        !live.current.revokedBoundaries.has(originBoundary) &&
+        live.current.sessionBoundary === originBoundary &&
+        live.current.authPhase === "signed_in"
+      ),
     };
   }, [apiBase, user, entry, resume, name, Boolean(exit), sessionBoundary, authEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!M) return null;

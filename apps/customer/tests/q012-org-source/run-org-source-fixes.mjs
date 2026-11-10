@@ -17,6 +17,9 @@ const BASE = server.resolvedUrls.local[0].replace(/\/$/, "");
 const WIDTHS = (process.env.WIDTHS || "390,1280").split(",").map(Number);
 const results = [];
 const ok = (w, group, name, cond, extra = "") => { results.push(!!cond); console.log(`${cond ? "PASS" : "FAIL"} | ${w} | ${group} | ${name}${extra ? " | " + String(extra).slice(0, 220) : ""}`); };
+// A step the build will not allow (a control that never appears because of the defect) is recorded and the run carries on, so one
+// run on an unfixed build shows every check these defects touch instead of stopping at the first one.
+const journey = async (w, group, ctx, body) => { try { await body(); } catch (e) { ok(w, group, "the journey ran to the end", false, String(e.message).split("\n")[0]); } finally { await ctx.close(); } };
 
 // ---- mock organisation backend ---------------------------------------------------------------------------------------------------
 function fixture() {
@@ -38,7 +41,7 @@ function fixture() {
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b) });
     if (m === "OPTIONS") return route.fulfill({ status: 204 });
     if (p === "/api/profile/me") return json({ status: "success", user, profile: user });
-    if (p === "/api/v8/org/spaces") return json({ status: "success", spaces: [{ code: "ACME", name: "Acme Foods", role: "owner" }] });
+    if (p === "/api/v8/org/spaces") return S.spacesStatus ? json({ status: "error", message: "Organisations are unavailable" }, S.spacesStatus) : json({ status: "success", spaces: [{ code: "ACME", name: "Acme Foods", role: "owner" }] });
     // CRM014 targets
     if (p === "/api/v8/org/crm2/targets" && m === "GET") return json({ status: "success", rows: S.targets });
     if (p === "/api/v8/org/crm2/targets" && m === "POST") {
@@ -86,6 +89,7 @@ for (const w of WIDTHS) {
   // ---- OBS-ORG-02 · CRM014: the Measure on screen is the Measure that is sent --------------------------------------------------
   {
     const S = fixture(); const { ctx, page, errs } = await open(browser, w, S, "#zenmod=home&zen=CRM014&space=ACME");
+    await journey(w, "OBS-ORG-02", ctx, async () => {
     await onScreen(page, "CRM014");
     const form = page.locator(".zk-card", { hasText: "Set a target" }).first();
     await form.waitFor({ timeout: 10000 });
@@ -113,12 +117,13 @@ for (const w of WIDTHS) {
     const second = S.posts("/api/v8/org/crm2/targets")[1];
     ok(w, "OBS-ORG-02", "a Measure the person chooses is sent unchanged, and a count is not turned into paise", second?.body.metric === "leads_won" && second?.body.goal === 12, JSON.stringify(second?.body || {}));
     ok(w, "OBS-ORG-02", "no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
-    await ctx.close();
+    });
   }
 
   // ---- OBS-ORG-03 · GRO009: picking a line keeps the opened lines open ----------------------------------------------------------
   {
     const S = fixture(); const { ctx, page, errs } = await open(browser, w, S, "#zenmod=home&zen=GRO009&space=ACME");
+    await journey(w, "OBS-ORG-03", ctx, async () => {
     await onScreen(page, "GRO009");
     const card = (code) => page.locator(".zk-card", { hasText: code }).first();
     await card("GO-1").waitFor({ timeout: 10000 });
@@ -148,7 +153,27 @@ for (const w of WIDTHS) {
     ok(w, "OBS-ORG-03", "the line now reads as picked and the lines are still open", /picked 1/.test(after) && /Milk 1 L/.test(after), after.match(/picked[^\n]*/)?.[0] || "");
     ok(w, "OBS-ORG-03", "the quantity typed on the line not yet picked is still there", (await card("GO-1").locator("input[placeholder='qty']").nth(1).inputValue()) === "2");
     ok(w, "OBS-ORG-03", "no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
-    await ctx.close();
+    });
+  }
+
+  // ---- OBS-ORG-01 · an organisations service that is down is not an empty list ---------------------------------------------------
+  for (const [status, kind] of [[503, "down"], [404, "absent"]]) {
+    const S = fixture(); S.spacesStatus = status;
+    const { ctx, page, errs } = await open(browser, w, S, "#zenmod=home&zen=CRM014&space=ACME");
+    await journey(w, "OBS-ORG-01", ctx, async () => {
+    await onScreen(page, "CRM014");
+    await page.waitForTimeout(1200);
+    const t = await page.locator('[data-testid="CRM014"]').first().innerText();
+    const failed = /didn't load/.test(t) && (await page.getByText("Try again").count()) >= 1;
+    const empty = /don't belong to an organisation yet/.test(t);
+    if (status === 503) {
+      ok(w, "OBS-ORG-01", "an organisations service that is down says so and offers a retry", failed, t.split("\n").slice(0, 4).join(" / "));
+      ok(w, "OBS-ORG-01", "a service that is down never tells the person they belong to no organisation", !empty, t.split("\n").slice(0, 4).join(" / "));
+    } else {
+      ok(w, "OBS-ORG-01", `a server without the feature (${status}) still shows the empty state, not a failure`, empty && !failed, t.split("\n").slice(0, 4).join(" / "));
+    }
+    ok(w, "OBS-ORG-01", `no page errors (${kind})`, errs.length === 0, errs.slice(0, 2).join(" | "));
+    });
   }
 }
 await browser.close(); await server.close();

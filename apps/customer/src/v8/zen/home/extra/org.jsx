@@ -51,7 +51,10 @@ function useSpace(ctx, params) {
   useEffect(() => {
     if (!user) return undefined; let live = true;
     ctx.api("/api/v8/org/spaces").then((d) => { if (!live) return; const spaces = Array.isArray(d?.spaces) ? d.spaces : []; setSp({ status: "ready", spaces }); setCode((c) => c || (() => { const g = lsGet("howdi.zen.space", "personal"); const pick = g && g !== "personal" && spaces.some((s) => s.code === g.code) ? g.code : spaces.length === 1 ? spaces[0].code : null; return pick; })()); },
-      (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "none" : "error", spaces: [] }));
+      // OBS-ORG-01: 404 and 501 mean this server has no organisations feature, which is honestly "you don't belong to one yet".
+      // 503 means the feature exists and is temporarily down, so saying the person has no organisation would be telling them their
+      // own memberships are gone. That is a failure with a retry, like any other.
+      (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 ? "none" : "error", spaces: [] }));
     return () => { live = false; };
   }, [ctx, user]);
   const space = sp.spaces.find((s) => s.code === code) || null;
@@ -289,7 +292,7 @@ function Mine({ id, title, back, ctx, go }) {
   const [sp, setSp] = useState({ status: user ? "loading" : "idle", spaces: [] });
   useEffect(() => {
     if (!user) return undefined; let live = true;
-    ctx.api("/api/v8/org/spaces").then((d) => live && setSp({ status: "ready", spaces: Array.isArray(d?.spaces) ? d.spaces : [] }), (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "ready" : "error", spaces: [] }));
+    ctx.api("/api/v8/org/spaces").then((d) => live && setSp({ status: "ready", spaces: Array.isArray(d?.spaces) ? d.spaces : [] }), (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 ? "ready" : "error", spaces: [] })); // OBS-ORG-01: 503 is a failure to retry, not an empty list
     return () => { live = false; };
   }, [ctx, user]);
   return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>Proposal</ZPill>} />

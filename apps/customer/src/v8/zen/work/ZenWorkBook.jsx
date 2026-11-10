@@ -6,7 +6,7 @@ import { ZSearch, ZChips, ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSheet,
 import { API, Scr, useLoad, useNow, useBook, NeedBooking, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, LateNote, Av, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, screenForBooking, STATE_TEXT } from "./work-shared.jsx";
 import { RequestSheet } from "./ZenWorkRequest.jsx";
 import * as B from "./bookLogic.mjs";
-import { loadDraft, purgeAllWorkDrafts } from "./bookDraft.mjs";
+import { loadDraft } from "./bookDraft.mjs";
 import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 
 const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase]];
@@ -97,15 +97,13 @@ export function W03({ go, back, ctx, params }) {
   const prevUser = useRef(userId);
   useEffect(() => {
     if (prevUser.current !== userId) {
-      if (prevUser.current) {
-        purgeAllWorkDrafts();
-      }
+      // WRK-DRAFT-003: no blanket purge; the credential-free adapter clears a draft only when its live owner no longer matches.
       setSheet(false);
       resumed.current = false;
       prevUser.current = userId;
     }
     if (resumed.current || !ctx.user || loading || !cur || sheet) return;
-    const d = loadDraft(undefined, userId); if (!d) return; resumed.current = true;
+    const d = loadDraft(undefined, ctx); if (!d) return; resumed.current = true; // current ctx (authenticated after sign-in) claims the guest draft once
     const w = items.find((x) => x.ref === d.ref); if (!w) return;
     setSel(w.ref); setSheet(true);
   }, [userId, loading, cur?.ref, items.length]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -5,7 +5,7 @@
 // The exact address is private: the worker only sees it after they accept and the person chooses to share it (W04 consent step).
 // Payment: always "pay after the job" — nothing is charged by the app (HPay / the payment gateway is not connected yet).
 import { useEffect, useRef, useState } from "react";
-import { saveDraft, loadDraft, clearDraft, purgeAllWorkDrafts } from "./bookDraft.mjs";
+import { saveDraft, loadDraft, clearDraft } from "./bookDraft.mjs";
 import { ZSheet, ZChips, ZField, ZInput, ZArea, ZBtn, ZNote, ZKeyVal } from "../ZenKit.jsx";
 import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 import { API, useLoad, rupee, first, wname } from "./work-shared.jsx";
@@ -13,17 +13,14 @@ import * as B from "./bookLogic.mjs";
 
 export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: areaIn, svcName, now, onClose, onDone, onSlotsChanged }) {
   const nm = first(wname(worker));
-  const userId = ctx.user ? (ctx.user.public_username || ctx.user.id || "") : "";
-  const userScope = userId || "guest";
-  const restored = useRef(loadDraft(worker.ref, userScope)).current; // WRK-DRAFT-001: a draft saved just before sign-in for THIS worker
+  const userId = ctx.user ? (ctx.user.public_username || ctx.user.id || "") : ""; // UI change-detection + sheet key only; NOT draft ownership
+  const restored = useRef(loadDraft(worker.ref, ctx)).current; // WRK-DRAFT-001/003: ownership is the host ctx origin, not a mutable handle
   const sessionGenRef = useRef(0);
   const prevUser = useRef(userId);
   useEffect(() => {
     if (prevUser.current !== userId) {
       sessionGenRef.current += 1;
-      if (prevUser.current) {
-        purgeAllWorkDrafts();
-      }
+      // WRK-DRAFT-003: no blanket purge — the credential-free adapter clears a draft only when its live owner no longer matches.
       setAddress("");
       setPick("");
       setExtra({ landmark: "", pincode: "" });
@@ -91,7 +88,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
     if (sending || inflight.current) return;
     if (issue) { setProblem({ kind: "other", text: issue }); return; }
     if (!ctx.user) { // guests prepare the request freely; sign-in is needed only to send it
-      saveDraft(worker.ref, { service, area, slot: slotIso }, "guest"); // policy: only service, time and general area are kept
+      saveDraft(worker.ref, { service, area, slot: slotIso }, ctx); // policy: only service, time and general area are kept
       setAddress("");
       setPick("");
       setExtra({ landmark: "", pincode: "" });
@@ -102,7 +99,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
       const j = await ctx.api(`${API}/bookings`, { method: "POST", body: B.buildBookingBody({ worker, service, startsAt: slotIso, area, summary, address, landmark: extra.landmark, pincode: extra.pincode, key: key.current }) });
       const code = j?.booking?.public_key;
       if (!code) { setProblem({ kind: "unconfirmed", text: "The server didn't return a booking code, so we can't tell if it was saved. Check your bookings in Work before trying again." }); setSending(false); inflight.current = false; return; }
-      clearDraft(userScope); onDone(code);
+      clearDraft(); onDone(code);
     } catch (e) {
       const p = B.bookingError(e, nm); setProblem(p); setSending(false); inflight.current = false;
       if (p.kind === "slot") { setSlot(""); await sl.reload(true); onSlotsChanged?.(); }
@@ -111,7 +108,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
   };
 
   return (
-    <ZSheet title={`Request ${nm}`} sub={`${nm} sees the service, area, time and price — not your address or phone.`} onClose={() => { if (!sending) { clearDraft(userScope); onClose(); } }}>
+    <ZSheet title={`Request ${nm}`} sub={`${nm} sees the service, area, time and price — not your address or phone.`} onClose={() => { if (!sending) { clearDraft(); onClose(); } }}>
       <div className="zw zw-req" data-testid="W03-request">
         <ZKeyVal rows={[["Worker", wname(worker)], ...(services.length === 1 ? [["Service", services[0].name]] : []), ...(summaryIn ? [["Problem", summaryIn.length > 70 ? `${summaryIn.slice(0, 69)}…` : summaryIn]] : []), ["Price", price != null ? `${rupee(price)} · fixed visit` : "Not set"], ["Payment", "After the job"]]} />
         {services.length > 1 && <ZField label="Service"><ZChips items={services.map((s) => [s.code, s.name])} value={service} onChange={setService} /></ZField>}

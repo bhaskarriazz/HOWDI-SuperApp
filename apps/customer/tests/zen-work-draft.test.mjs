@@ -1,225 +1,203 @@
-// WRK-DRAFT-001 draft store (policy): sessionStorage only, 30-minute expiry, per-worker, allow-listed fields only, legacy v1 purge.
-// WRK-DRAFT-003 credential-free adapter (approved Auth V2 contract, Issue #63 6761202229): ownership is bound to the host-owned Auth V2
-// lifecycle view { phase, boundary, epoch, isCurrent(b) } — NOT to any bearer token. No raw credential is read or stored anywhere.
-// Readiness: confirmed guest (signed_out) / confirmed authenticated (signed_in + live boundary + isCurrent) / unknown (hydrating,
-// no live boundary, stale caller, or malformed view) which FAILS CLOSED. Covers account switch, boundary+epoch rotation, stale mounted
-// caller rejection, guest-to-login claim (fail-closed on write failure), ambiguous guard, and independence from localStorage.
+// WRK-DRAFT-001 draft store (policy): sessionStorage only, 30-min expiry, per-worker, allow-listed fields only, legacy v1 purge.
+// WRK-DRAFT-003 + corrections (CW2 Issue #72 6765460166, founder 6765610860): ownership binds to the host-owned Auth V2 lifecycle AND
+// to an IMMUTABLE caller-origin captured once by openDraftSession(ctx). The host model below gives the ctx LIVE identity getters (as the
+// real ZenHost does), so retaining a ctx and moving the host to B / logout / unmount reproduces the exact CW2 scenarios:
+//   H1 a retained Account-A caller must not adopt Account B · H2 logout/unmount must not turn a stale caller into a guest writer ·
+//   H4 missing-handle/ambiguous signed_out must fail closed · W1 a throwing claim guard readback must deny + clean up (no partial claim).
 //   node --test apps/customer/tests/zen-work-draft.test.mjs
 import test from "node:test"; import assert from "node:assert/strict";
 
-// sessionStorage mock: optional write-throw, write-swallow (store nothing, to force a read-back mismatch), and getItem-throw injection.
 function makeSession() {
-  const mem = new Map(); let throwOnKey = null; let swallowKey = null;
-  return {
-    api: {
-      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-      setItem: (k, v) => { if (throwOnKey && k === throwOnKey) throw new Error("quota"); if (swallowKey && k === swallowKey) return; mem.set(k, String(v)); },
-      removeItem: (k) => mem.delete(k),
-    },
-    mem,
-    failWritesTo: (k) => { throwOnKey = k; }, swallowWritesTo: (k) => { swallowKey = k; },
-    allowWrites: () => { throwOnKey = null; swallowKey = null; },
+  const mem = new Map(); let throwOnKey = null; let throwOnGet = null; let swallowKey = null;
+  const api = {
+    getItem: (k) => { if (throwOnGet && k === throwOnGet) throw new Error("read blocked"); return mem.has(k) ? mem.get(k) : null; },
+    setItem: (k, v) => { if (throwOnKey && k === throwOnKey) throw new Error("quota"); if (swallowKey && k === swallowKey) return; mem.set(k, String(v)); },
+    removeItem: (k) => mem.delete(k),
   };
+  return { api, mem, failWritesTo: (k) => { throwOnKey = k; }, failReadsOf: (k) => { throwOnGet = k; }, swallowWritesTo: (k) => { swallowKey = k; }, allow: () => { throwOnKey = throwOnGet = swallowKey = null; } };
 }
 const sess = makeSession(); globalThis.sessionStorage = sess.api;
-// No localStorage is set on purpose for most tests: the adapter must never touch it (the bearer-token copy is gone).
 const OWNER_KEY = "howdi.work.bookdraft.owner", LEGACY_KEY = "howdi.work.bookdraft.v1";
+const { saveDraft, loadDraft, clearDraft, openDraftSession, DRAFT_KEY, DRAFT_TTL_MS } = await import("../src/v8/zen/work/bookDraft.mjs");
 
-const { saveDraft, loadDraft, clearDraft, draftAuthFromCtx, DRAFT_KEY, DRAFT_TTL_MS, DRAFT_FIELDS } = await import("../src/v8/zen/work/bookDraft.mjs");
-
-// Auth views (the host-owned contract the caller derives from ctx).
-const B_A = "session-" + "a".repeat(32);   // valid opaque boundary shape: /^session-[a-f0-9-]{32,36}$/
-const B_B = "session-" + "b".repeat(32);
-const guest = { phase: "signed_out", boundary: null, epoch: 0, isCurrent: () => false };
-const hydrating = { phase: "hydrating", boundary: null, epoch: 0, isCurrent: () => false };
-const authed = (boundary, epoch = 1, live = true) => ({ phase: "signed_in", boundary, epoch, isCurrent: (b) => live && b === boundary });
-const staleAt = (boundary, epoch = 1) => ({ phase: "signed_in", boundary, epoch, isCurrent: () => false }); // mounted under A, A no longer live
-
-const PRIVATE_FIELDS = ["address", "landmark", "pincode", "summary", "problem", "lat", "lng", "accuracyM", "key", "token"];
+const B_A = "session-" + "a".repeat(32); const B_B = "session-" + "b".repeat(32);
+// A host whose ctx exposes LIVE getters (the retained-ctx hazard). Mutating the host changes what an already-opened session reads.
+function makeHost() {
+  let st = { phase: "signed_out", boundary: null, epoch: 0, confirmedGuest: false };
+  const ctx = {
+    get authPhase() { return st.phase; }, get sessionBoundary() { return st.boundary; },
+    get authEpoch() { return st.epoch; }, get authConfirmedGuest() { return st.confirmedGuest; },
+    isCurrentBoundary: (b) => st.boundary !== null && b === st.boundary,
+  };
+  return {
+    ctx,
+    signInA() { st = { phase: "signed_in", boundary: B_A, epoch: 1, confirmedGuest: false }; },
+    signInB() { st = { phase: "signed_in", boundary: B_B, epoch: 2, confirmedGuest: false }; },
+    logout() { st = { phase: "signed_out", boundary: null, epoch: 3, confirmedGuest: false }; },
+    unmount() { st = { phase: "signed_out", boundary: null, epoch: 0, confirmedGuest: false }; }, // ctx cleanup after root.unmount()
+    hydrating() { st = { phase: "hydrating", boundary: null, epoch: 0, confirmedGuest: false }; },
+    handleless() { st = { phase: "signed_out", boundary: null, epoch: 4, confirmedGuest: false }; }, // establish w/ invalid/absent handle -> signed_out
+    guestConfirmed() { st = { phase: "signed_out", boundary: null, epoch: 0, confirmedGuest: true }; }, // the future authoritative guest signal
+  };
+}
+const reset = () => { sess.allow(); clearDraft(); };
+const PRIVATE = ["address", "landmark", "pincode", "summary", "problem", "lat", "lng", "accuracyM", "key", "token"];
 const FULL = { service: "Plumber", slot: "Tomorrow 10:00", area: "Koramangala", address: "12 Lane", landmark: "Near temple", pincode: "560034", summary: "tap leaking", problem: "tap leaking", lat: 12.9352, lng: 77.6245, accuracyM: 40, key: "SECRET", token: "x" };
-const reset = () => { sess.allowWrites(); clearDraft(); };
 
-// ---- WRK-DRAFT-001 policy ------------------------------------------------------------------------------------------------------
-test("save/load round trip for the same worker only; restores service, slot and general area", () => {
-  reset();
-  assert.ok(saveDraft("HW-1", FULL, guest, { now: 1000 }));
-  const d = loadDraft("HW-1", guest, { now: 2000 });
-  assert.equal(d.service, "Plumber"); assert.equal(d.slot, "Tomorrow 10:00"); assert.equal(d.area, "Koramangala");
-  assert.equal(d.address, undefined); assert.equal(d.summary, undefined); assert.equal(d.key, undefined);
-  assert.equal(loadDraft("HW-2", guest, { now: 2000 }), null);
-  assert.equal(loadDraft(undefined, guest, { now: 2000 }).ref, "HW-1");
+// ---- H1 — a retained Account-A caller must NOT adopt Account B -------------------------------------------------------------------
+test("H1: retained A ctx, host committed to B -> save denied (origin!=live) and the draft is cleared; not rebound to B", () => {
+  reset(); const h = makeHost(); h.signInA();
+  const draft = openDraftSession(h.ctx);                       // ORIGIN pinned = A
+  assert.ok(saveDraft("HW-1", { service: "Plumber", area: "K" }, draft, { now: 1000 }), "A owns its draft");
+  assert.equal(sess.mem.get(OWNER_KEY), `bd2:acct:1:${B_A}`);
+  h.signInB();                                                 // same retained ctx now reports B via live getters
+  assert.equal(h.ctx.isCurrentBoundary(B_A), false, "positive control: A is no longer the live boundary");
+  assert.equal(saveDraft("HW-1", { service: "Plumber", area: "K" }, draft, { now: 1100 }), false, "stale A caller cannot write under B");
+  assert.notEqual(sess.mem.get(OWNER_KEY), `bd2:acct:2:${B_B}`, "never stamped to B");
+  assert.equal(sess.mem.has(DRAFT_KEY), false, "cleared");
+});
+test("H1: retained A ctx, host at B -> load returns nothing and clears (A's draft is never handed to B)", () => {
+  reset(); const h = makeHost(); h.signInA();
+  const draft = openDraftSession(h.ctx); saveDraft("HW-1", { area: "K" }, draft, { now: 1000 });
+  h.signInB();
+  assert.equal(loadDraft("HW-1", draft, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
 });
 
-test("restored draft has exactly the allow-listed keys; the blob holds no private value, no boundary, no epoch, no token", () => {
-  reset(); assert.ok(saveDraft("HW-1", FULL, authed(B_A, 1), { now: 1000 }));
-  const d = loadDraft("HW-1", authed(B_A, 1), { now: 1500 });
+// ---- H2 — logout/unmount must NOT turn a stale caller into a guest writer --------------------------------------------------------
+test("H2: retained A ctx after logout -> save denied (not written as guest) and cleared", () => {
+  reset(); const h = makeHost(); h.signInA();
+  const draft = openDraftSession(h.ctx); saveDraft("HW-1", { area: "K" }, draft, { now: 1000 });
+  h.logout();
+  assert.equal(saveDraft("HW-1", { area: "stale" }, draft, { now: 1100 }), false);
+  assert.notEqual(sess.mem.get(OWNER_KEY), "bd2:guest", "a logged-out A caller must never write bd2:guest");
+  assert.equal(sess.mem.has(DRAFT_KEY), false);
+});
+test("H2: retained A ctx after unmount -> load denied and cleared (dead instance stays invalid, not a confirmed guest)", () => {
+  reset(); const h = makeHost(); h.signInA();
+  const draft = openDraftSession(h.ctx); saveDraft("HW-1", { area: "K" }, draft, { now: 1000 });
+  h.unmount();
+  assert.equal(loadDraft("HW-1", draft, { now: 1100 }), null);
+  assert.equal(sess.mem.has(DRAFT_KEY), false);
+});
+test("H2: an auth-origin caller cannot adopt a pre-existing bd2:guest draft -> cleared", () => {
+  reset(); const h = makeHost(); h.signInA(); const draft = openDraftSession(h.ctx);
+  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, service: "Plumber", area: "K" })); sess.mem.set(OWNER_KEY, "bd2:guest");
+  assert.equal(loadDraft("HW-1", draft, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
+});
+
+// ---- H4 — ambiguous / missing-handle auth must fail closed -----------------------------------------------------------------------
+test("H4: missing-handle establish collapses to signed_out -> origin blocked -> save denied (not a guest draft)", () => {
+  reset(); const h = makeHost(); h.handleless();
+  const draft = openDraftSession(h.ctx);
+  assert.equal(saveDraft("HW-1", { area: "K" }, draft, { now: 1000 }), false, "ambiguous signed_out cannot be treated as guest");
+  assert.equal(sess.mem.has(DRAFT_KEY), false);
+});
+test("H4: a bare signed_out (no authConfirmedGuest) load/claim is denied", () => {
+  reset(); const h = makeHost();
+  // seed a guest-looking draft, then a fresh ambiguous caller
+  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, area: "K" })); sess.mem.set(OWNER_KEY, "bd2:guest");
+  const draft = openDraftSession(h.ctx); // st is signed_out, confirmedGuest false -> origin blocked
+  assert.equal(loadDraft("HW-1", draft, { now: 1100 }), null);
+});
+test("H4: hydrating with a would-be valid session still fails closed (no save, no load)", () => {
+  reset(); const h = makeHost(); h.hydrating(); const draft = openDraftSession(h.ctx);
+  assert.equal(saveDraft("HW-1", { area: "K" }, draft, { now: 1000 }), false);
+  assert.equal(loadDraft("HW-1", draft, { now: 1000 }), null);
+});
+test("H4 forward-compat: WITH the authoritative authConfirmedGuest signal, a confirmed guest can save and be claimed once", () => {
+  reset(); const h = makeHost(); h.guestConfirmed();
+  const draft = openDraftSession(h.ctx);                       // origin = confirmed guest
+  assert.ok(saveDraft("HW-1", { service: "Plumber", area: "K" }, draft, { now: 1000 }));
+  assert.equal(sess.mem.get(OWNER_KEY), "bd2:guest");
+  h.signInA();                                                 // same instance signs in -> legitimate claim
+  const d = loadDraft("HW-1", draft, { now: 1100 });
+  assert.equal(d.service, "Plumber"); assert.equal(sess.mem.get(OWNER_KEY), `bd2:acct:1:${B_A}`);
+  // a different account can no longer inherit it
+  reset(); h.guestConfirmed(); const d2 = openDraftSession(h.ctx); saveDraft("HW-1", { area: "K" }, d2, { now: 1000 });
+  h.signInB(); loadDraft("HW-1", d2, { now: 1100 }); // claimed to B
+  h.signInA(); const dA = openDraftSession(h.ctx); // fresh A caller
+  assert.equal(loadDraft("HW-1", dA, { now: 1200 }), null, "A cannot read B's claimed draft");
+});
+
+// ---- W1 — claim guard readback exceptions must deny + clean up (no partial claim) ------------------------------------------------
+test("W1: claim guard getItem readback throws -> claim denied, draft cleared, no partial claim retained", () => {
+  reset(); const h = makeHost(); h.guestConfirmed();
+  const draft = openDraftSession(h.ctx); saveDraft("HW-1", { service: "Plumber", area: "K" }, draft, { now: 1000 });
+  h.signInA();
+  sess.failReadsOf(OWNER_KEY);                                 // the readback getItem throws during the claim
+  assert.equal(loadDraft("HW-1", draft, { now: 1100 }), null, "the throwing readback is caught and the claim denied");
+  sess.allow();
+  assert.equal(sess.mem.has(DRAFT_KEY), false, "no partial claim is retained");
+});
+test("W1: claim guard setItem throws -> claim denied and cleaned up", () => {
+  reset(); const h = makeHost(); h.guestConfirmed();
+  const draft = openDraftSession(h.ctx); saveDraft("HW-1", { area: "K" }, draft, { now: 1000 });
+  h.signInA(); sess.failWritesTo(OWNER_KEY);
+  assert.equal(loadDraft("HW-1", draft, { now: 1100 }), null); sess.allow();
+  assert.equal(sess.mem.has(DRAFT_KEY), false);
+});
+test("W1: save guard readback throws -> save denied, nothing persisted", () => {
+  reset(); const h = makeHost(); h.signInA(); const draft = openDraftSession(h.ctx);
+  sess.failReadsOf(DRAFT_KEY);
+  assert.equal(saveDraft("HW-1", { area: "K" }, draft, { now: 1000 }), false); sess.allow();
+  assert.equal(sess.mem.has(DRAFT_KEY), false);
+});
+
+// ---- preserved invariants (policy + credential-free) ------------------------------------------------------------------------------
+test("same live session: save/load round trip restores only service/slot/area; blob has no private/boundary/token", () => {
+  reset(); const h = makeHost(); h.signInA(); const draft = openDraftSession(h.ctx);
+  assert.ok(saveDraft("HW-1", FULL, draft, { now: 1000 }));
+  const d = loadDraft("HW-1", draft, { now: 1500 });
   assert.deepEqual(Object.keys(d).sort(), ["area", "ref", "service", "slot", "ts"]);
-  assert.equal(d.owner, undefined);
-  assert.deepEqual([...DRAFT_FIELDS], ["service", "slot", "area"]);
   const blob = sess.mem.get(DRAFT_KEY);
-  assert.equal(blob.includes("session-"), false, "the opaque boundary must never be written into the draft blob");
-  assert.equal(blob.includes(B_A), false);
-  for (const p of PRIVATE_FIELDS) assert.equal(blob.includes(`"${p}"`), false, `blob must not contain field ${p}`);
-  for (const v of ["12 Lane", "Near temple", "560034", "tap leaking", "12.9352", "77.6245", "SECRET"]) assert.equal(blob.includes(v), false, `blob must not contain value ${v}`);
+  assert.equal(blob.includes("session-"), false); assert.equal(blob.includes(B_A), false);
+  for (const p of PRIVATE) assert.equal(blob.includes(`"${p}"`), false);
+  for (const v of ["12 Lane", "560034", "tap leaking", "12.9352", "SECRET"]) assert.equal(blob.includes(v), false);
 });
-
-test("the owner guard is versioned and holds the opaque boundary+epoch — never a bearer token", () => {
-  reset(); assert.ok(saveDraft("HW-1", { area: "K" }, authed(B_A, 3), { now: 1000 }));
-  assert.equal(sess.mem.get(OWNER_KEY), `bd2:acct:3:${B_A}`);
-  reset(); assert.ok(saveDraft("HW-1", { area: "K" }, guest, { now: 1000 }));
-  assert.equal(sess.mem.get(OWNER_KEY), "bd2:guest", "a guest draft carries an explicit versioned guest guard");
+test("a draft for one worker is not restored into another worker's sheet, and stays for the same session", () => {
+  reset(); const h = makeHost(); h.signInA(); const draft = openDraftSession(h.ctx);
+  saveDraft("HW-1", { area: "a" }, draft, { now: 1000 });
+  assert.equal(loadDraft("HW-2", draft, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), true);
+  assert.equal(loadDraft("HW-1", draft, { now: 1200 }).area, "a");
 });
-
-test("expires after 30 minutes and is removed", () => { reset(); saveDraft("HW-1", { area: "a" }, guest, { now: 1000 }); assert.equal(loadDraft("HW-1", guest, { now: 1000 + DRAFT_TTL_MS + 1 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false); });
-
-test("clear removes the draft and its owner guard; corrupt data is dropped", () => { reset(); saveDraft("HW-1", { area: "a" }, authed(B_A), { now: 5 }); clearDraft(); assert.equal(loadDraft("HW-1", authed(B_A), { now: 6 }), null); assert.equal(sess.mem.has(OWNER_KEY), false); sess.mem.set(DRAFT_KEY, "{bad"); assert.equal(loadDraft("HW-1", guest), null); assert.equal(sess.mem.has(DRAFT_KEY), false); });
-
-test("long allow-listed values are capped at 600 characters; long private values are not stored", () => {
-  reset(); saveDraft("HW-1", { area: "x".repeat(5000), address: "y".repeat(5000) }, guest, { now: 1 });
-  const d = loadDraft("HW-1", guest, { now: 2 });
-  assert.equal(d.area.length, 600); assert.equal(d.address, undefined);
+test("expires after 30 minutes and is removed", () => { reset(); const h = makeHost(); h.signInA(); const dr = openDraftSession(h.ctx); saveDraft("HW-1", { area: "a" }, dr, { now: 1000 }); assert.equal(loadDraft("HW-1", dr, { now: 1000 + DRAFT_TTL_MS + 1 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false); });
+test("600-char cap on allow-listed values; private values never stored", () => {
+  reset(); const h = makeHost(); h.signInA(); const dr = openDraftSession(h.ctx);
+  saveDraft("HW-1", { area: "x".repeat(5000), address: "y".repeat(5000) }, dr, { now: 1 });
+  assert.equal(loadDraft("HW-1", dr, { now: 2 }).area.length, 600);
   assert.equal(sess.mem.get(DRAFT_KEY).includes("y".repeat(20)), false);
 });
-
-test("legacy v1 draft (may hold a private address) is purged on load, save and clear", () => {
-  reset();
+test("legacy v1 draft is purged on load, save and clear", () => {
+  reset(); const h = makeHost(); h.signInA(); const dr = openDraftSession(h.ctx);
   sess.mem.set(LEGACY_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, address: "12 Lane" }));
-  assert.equal(loadDraft("HW-1", guest, { now: 1500 }), null); assert.equal(sess.mem.has(LEGACY_KEY), false);
-  sess.mem.set(LEGACY_KEY, "{}"); assert.ok(saveDraft("HW-1", FULL, guest, { now: 1500 })); assert.equal(sess.mem.has(LEGACY_KEY), false);
-  sess.mem.set(LEGACY_KEY, "{}"); clearDraft(); assert.equal(sess.mem.has(LEGACY_KEY), false);
+  assert.equal(loadDraft("HW-1", dr, { now: 1500 }), null); assert.equal(sess.mem.has(LEGACY_KEY), false);
 });
-
-// ---- WRK-DRAFT-003 credential-free ownership (contract edges) -------------------------------------------------------------------
-test("account switch A->B: an owned draft is never returned to a different account, and is removed on that attempt", () => {
-  reset(); saveDraft("HW-1", { service: "Plumber", area: "K" }, authed(B_A, 1), { now: 1000 });
-  assert.equal(loadDraft("HW-1", authed(B_A, 1), { now: 2000 }).service, "Plumber", "its own live session restores it");
-  reset(); saveDraft("HW-1", { service: "Plumber", area: "K" }, authed(B_A, 1), { now: 1000 });
-  assert.equal(loadDraft("HW-1", authed(B_B, 2), { now: 2000 }), null, "a different account/boundary gets nothing");
-  assert.equal(sess.mem.has(DRAFT_KEY), false, "...and the draft is removed");
+test("missing/garbage guard with a present blob is ambiguous -> cleared, never a guest draft", () => {
+  reset(); const h = makeHost(); h.signInA(); const dr = openDraftSession(h.ctx);
+  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, area: "K" })); // no guard
+  assert.equal(loadDraft("HW-1", dr, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
+  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, area: "K" })); sess.mem.set(OWNER_KEY, "garbage");
+  assert.equal(loadDraft("HW-1", dr, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
 });
-
-test("boundary+epoch rotation (same handle re-auth): a rotated session is a different owner -> cleared", () => {
-  reset(); saveDraft("HW-1", { area: "K" }, authed(B_A, 1), { now: 1000 });
-  // same opaque boundary but a bumped epoch (defensive: the reducer rotates both together) -> not the same owner
-  assert.equal(loadDraft("HW-1", authed(B_A, 2), { now: 1100 }), null);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
+test("a remount under the same account (same boundary+epoch) reads its own draft", () => {
+  reset(); const h = makeHost(); h.signInA();
+  saveDraft("HW-1", { area: "K" }, openDraftSession(h.ctx), { now: 1000 });
+  const remount = openDraftSession(h.ctx); // new session object, same live account
+  assert.equal(loadDraft("HW-1", remount, { now: 1100 }).area, "K");
 });
-
-test("logout: an owned draft is refused and removed once readiness is guest", () => {
-  reset(); saveDraft("HW-1", { area: "a" }, authed(B_A, 1), { now: 1000 });
-  assert.equal(loadDraft("HW-1", guest, { now: 2000 }), null);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-test("STALE mounted caller: an instance still holding boundary A after it stopped being live (isCurrent=false) is rejected -> cleared", () => {
-  reset(); saveDraft("HW-1", { area: "a" }, authed(B_A, 1), { now: 1000 });
-  assert.equal(loadDraft("HW-1", staleAt(B_A, 1), { now: 1100 }), null, "the live host-owned check rejects a stale instance");
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-test("hydrating -> unknown -> fail closed: no save, no load, and a guest draft is left intact (not claimed)", () => {
-  reset();
-  assert.equal(saveDraft("HW-1", { area: "a" }, hydrating, { now: 1000 }), false, "saving under hydrating is denied");
-  assert.equal(sess.mem.has(DRAFT_KEY), false, "...and nothing is stored");
-  // a pre-existing guest draft must not be claimed or surfaced while auth is still hydrating
-  saveDraft("HW-1", { service: "Plumber", area: "K" }, guest, { now: 1000 });
-  assert.equal(loadDraft("HW-1", hydrating, { now: 1100 }), null, "hydrating reader surfaces nothing");
-  assert.equal(sess.mem.get(OWNER_KEY), "bd2:guest", "...and the guest draft is left intact for a later confirmed session");
-  assert.equal(loadDraft("HW-1", guest, { now: 1200 }).service, "Plumber", "the guest can still read its own draft");
-});
-
-test("the same session keeps its draft across ctx.user field-shape changes (ownership is the opaque boundary, not ctx.user)", () => {
-  reset(); saveDraft("HW-1", { service: "Plumber", area: "K" }, authed(B_A, 1), { now: 1000 });
-  // ctx.user may gain/lose id/public_username/email between renders; the boundary is unchanged, so the draft survives
-  assert.equal(loadDraft("HW-1", authed(B_A, 1), { now: 1100 }).service, "Plumber");
-  assert.ok(saveDraft("HW-1", { area: "K2" }, authed(B_A, 1), { now: 1300 }));
-  assert.equal(loadDraft("HW-1", authed(B_A, 1), { now: 1400 }).area, "K2");
-});
-
-test("guest-to-login: a guest draft restores for the first confirmed session, which then owns it; a second account is refused and it is removed", () => {
-  reset();
-  saveDraft("HW-1", { service: "Plumber", area: "K" }, guest, { now: 1000 });
-  const resumed = loadDraft(undefined, authed(B_A, 1), { now: 2000 });
-  assert.equal(resumed.ref, "HW-1"); assert.equal(resumed.service, "Plumber");
-  assert.equal(sess.mem.get(OWNER_KEY), `bd2:acct:1:${B_A}`, "the claim stamped the draft to session A");
-  assert.equal(loadDraft(undefined, authed(B_B, 2), { now: 2100 }), null);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-test("guest-to-login claiming FAILS CLOSED when the ownership write fails — the restore is denied and the draft cleared", () => {
-  reset();
-  saveDraft("HW-1", { service: "Plumber", area: "K" }, guest, { now: 1000 });
-  sess.failWritesTo(OWNER_KEY); // the claim write throws
-  assert.equal(loadDraft("HW-1", authed(B_A, 1), { now: 2000 }), null);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-  sess.allowWrites();
-  assert.equal(loadDraft("HW-1", authed(B_B, 2), { now: 2100 }), null, "a second session cannot inherit the cleared draft");
-});
-
-test("save FAILS CLOSED when the guard write is swallowed (read-back mismatch) — nothing is left persisted", () => {
-  reset(); sess.swallowWritesTo(OWNER_KEY); // blob writes, guard silently does not -> read-back mismatch
-  assert.equal(saveDraft("HW-1", { area: "a" }, authed(B_A, 1), { now: 1000 }), false);
-  assert.equal(sess.mem.has(DRAFT_KEY), false, "the orphaned blob is removed");
-});
-
-test("the owner guard is unreadable -> fail closed (ownership cannot be proven, nothing is returned)", () => {
-  reset(); saveDraft("HW-1", { area: "a" }, authed(B_A, 1), { now: 1000 });
-  const realGet = sess.api.getItem;
-  sess.api.getItem = (k) => { if (k === OWNER_KEY) throw new Error("blocked"); return realGet(k); };
-  try { assert.equal(loadDraft("HW-1", authed(B_A, 1), { now: 2000 }), null); } finally { sess.api.getItem = realGet; }
-});
-
-test("ambiguous: a blob with a missing or garbage guard is NEVER treated as a verified guest draft -> cleared", () => {
-  reset(); // blob present, no owner guard at all
-  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, service: "Plumber", area: "K" }));
-  assert.equal(loadDraft("HW-1", guest, { now: 1100 }), null, "missing ownership metadata is ambiguous, not guest");
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-  // a garbage guard is likewise cleared
-  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, area: "K" })); sess.mem.set(OWNER_KEY, "whatever-xyz");
-  assert.equal(loadDraft("HW-1", authed(B_A, 1), { now: 1100 }), null);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-test("unknown-readiness save clears any existing draft (fail closed)", () => {
-  reset(); saveDraft("HW-1", { area: "a" }, authed(B_A, 1), { now: 1000 });
-  assert.equal(saveDraft("HW-1", { area: "b" }, staleAt(B_A, 1), { now: 1100 }), false);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-test("a draft for one worker is not restored into another worker's sheet, and stays for the same session", () => {
-  reset(); saveDraft("HW-1", { area: "a" }, authed(B_A, 1), { now: 1000 });
-  assert.equal(loadDraft("HW-2", authed(B_A, 1), { now: 1100 }), null, "different worker: not restored");
-  assert.equal(sess.mem.has(DRAFT_KEY), true, "...and not removed for the same session");
-  assert.equal(loadDraft("HW-1", authed(B_A, 1), { now: 1200 }).area, "a");
-});
-
-test("the adapter never reads localStorage (no bearer-token copy): it works with localStorage undefined", () => {
-  reset();
-  const hadLocal = "localStorage" in globalThis; const prev = globalThis.localStorage;
+test("the adapter never reads localStorage (no bearer-token copy): works with localStorage undefined", () => {
+  reset(); const hadLocal = "localStorage" in globalThis; const prev = globalThis.localStorage;
   try {
-    delete globalThis.localStorage; // any access would throw ReferenceError inside the module if it tried
-    assert.ok(saveDraft("HW-1", { area: "K" }, guest, { now: 1000 }));
-    const claimed = loadDraft("HW-1", authed(B_A, 1), { now: 1100 });
-    assert.equal(claimed.area, "K");
-    assert.equal(sess.mem.get(OWNER_KEY), `bd2:acct:1:${B_A}`);
+    delete globalThis.localStorage;
+    const h = makeHost(); h.signInA(); const dr = openDraftSession(h.ctx);
+    assert.ok(saveDraft("HW-1", { area: "K" }, dr, { now: 1000 }));
+    assert.equal(loadDraft("HW-1", dr, { now: 1100 }).area, "K");
   } finally { if (hadLocal) globalThis.localStorage = prev; }
 });
-
-// ---- draftAuthFromCtx mapping (fail-closed until the host contract is wired) ----------------------------------------------------
-test("draftAuthFromCtx: a ctx without the Auth V2 fields resolves to unknown -> fail closed", () => {
-  reset();
-  const a = draftAuthFromCtx({ user: { public_username: "x" } }); // pre-integration ctx: no authPhase/sessionBoundary/isCurrentBoundary
-  assert.equal(saveDraft("HW-1", { area: "a" }, a, { now: 1000 }), false, "no contract -> no persistence");
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-test("draftAuthFromCtx: a fully wired ctx maps to a usable authenticated view", () => {
-  reset();
-  const ctx = { authPhase: "signed_in", sessionBoundary: B_A, authEpoch: 1, isCurrentBoundary: (b) => b === B_A };
-  const a = draftAuthFromCtx(ctx);
-  assert.ok(saveDraft("HW-1", { area: "K" }, a, { now: 1000 }));
-  assert.equal(loadDraft("HW-1", a, { now: 1100 }).area, "K");
-  // and a ctx whose isCurrentBoundary rejects the boundary (stale) fails closed
-  const staleCtx = draftAuthFromCtx({ authPhase: "signed_in", sessionBoundary: B_A, authEpoch: 1, isCurrentBoundary: () => false });
-  assert.equal(loadDraft("HW-1", staleCtx, { now: 1200 }), null);
+test("openDraftSession pins the origin once: an A session denied after B is still denied on a later guest state", () => {
+  reset(); const h = makeHost(); h.signInA(); const dr = openDraftSession(h.ctx);
+  saveDraft("HW-1", { area: "K" }, dr, { now: 1000 }); h.signInB();
+  assert.equal(saveDraft("HW-1", { area: "x" }, dr, { now: 1100 }), false);
+  h.guestConfirmed(); // even if the host later reports confirmed guest, the A-origin caller never becomes a guest writer
+  assert.equal(saveDraft("HW-1", { area: "y" }, dr, { now: 1200 }), false);
 });

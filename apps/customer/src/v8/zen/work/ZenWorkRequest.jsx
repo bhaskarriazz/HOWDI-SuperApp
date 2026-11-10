@@ -5,7 +5,7 @@
 // The exact address is private: the worker only sees it after they accept and the person chooses to share it (W04 consent step).
 // Payment: always "pay after the job" — nothing is charged by the app (HPay / the payment gateway is not connected yet).
 import { useRef, useState } from "react";
-import { saveDraft, loadDraft, clearDraft, draftAuthFromCtx } from "./bookDraft.mjs";
+import { saveDraft, loadDraft, clearDraft, openDraftSession } from "./bookDraft.mjs";
 import { ZSheet, ZChips, ZField, ZInput, ZArea, ZBtn, ZNote, ZKeyVal } from "../ZenKit.jsx";
 import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 import { API, useLoad, rupee, first, wname } from "./work-shared.jsx";
@@ -13,7 +13,9 @@ import * as B from "./bookLogic.mjs";
 
 export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: areaIn, svcName, now, onClose, onDone, onSlotsChanged }) {
   const nm = first(wname(worker));
-  const restored = useRef(loadDraft(worker.ref, draftAuthFromCtx(ctx))).current; // WRK-DRAFT-001: a draft saved just before sign-in for THIS worker
+  // WRK-DRAFT-003: pin the caller ORIGIN once at mount; never re-derive identity from a retained ctx per operation (H1/H2).
+  const draft = useRef(openDraftSession(ctx)).current;
+  const restored = useRef(loadDraft(worker.ref, draft)).current; // WRK-DRAFT-001: a draft saved just before sign-in for THIS worker
   const [service, setService] = useState(() => restored?.service || B.pickServiceCode(worker, svcName));
   const [slot, setSlot] = useState(restored?.slot || "");
   // Draft restore brings back only service, slot and area (policy). Problem, address, landmark and pincode are always typed again.
@@ -49,7 +51,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
     if (sending || inflight.current) return;
     if (issue) { setProblem({ kind: "other", text: issue }); return; }
     if (!ctx.user) { // guests prepare the request freely; sign-in is needed only to send it
-      saveDraft(worker.ref, { service, area, slot: slotIso }, draftAuthFromCtx(ctx)); // policy: only service, time and general area are kept
+      saveDraft(worker.ref, { service, area, slot: slotIso }, draft); // policy: only service, time and general area are kept
       setProblem({ kind: "info", text: "Sign in to send your request. We keep your service, time and area for this session. After you sign in, type your exact address and the problem again." }); ctx.requireLogin?.(); return;
     }
     setSending(true); setProblem(null); inflight.current = true;

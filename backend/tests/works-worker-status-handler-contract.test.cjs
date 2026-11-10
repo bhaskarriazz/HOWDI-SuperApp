@@ -97,6 +97,34 @@ test('well-formed replay returns the stored response exactly without another wri
   assert.equal(h.calls.filter(([, sql]) => /UPDATE works_workers/.test(sql)).length, 0);
 });
 
+test('invalid stored replay versions fail closed without replay or worker/event mutation', async () => {
+  const requestHash = crypto.createHash('sha256').update(JSON.stringify({ status: 'online', expected_version: 7 })).digest('hex');
+  const invalidVersions = [null, false, '', [], '7'];
+  for (const version of invalidVersions) {
+    const h = harness({ replay: { request_hash: requestHash, response_json: { status: 'online', version, message: 'You’re online.' } } });
+    const req = { method: 'POST', body: { status: 'online', expected_version: 7, idempotency_key: `replay-invalid-${String(version)}` } };
+    await h.api.handle(req, {}, new URL('http://howdi/api/v8/works/worker/status'));
+    assert.equal(h.result.status, 503, `version ${JSON.stringify(version)} must fail closed`);
+    assert.equal(h.result.body.code, 'WORKER_STATUS_UNAVAILABLE');
+    assert.equal(h.calls.filter(([, sql]) => /UPDATE works_workers/.test(sql)).length, 0);
+    assert.equal(h.calls.filter(([, sql]) => /INSERT INTO howdi_v8_works_status_idempotency/.test(sql)).length, 0);
+    assert.equal(h.calls.filter(([, sql]) => /INSERT INTO works_worker_availability_events/.test(sql)).length, 0);
+  }
+});
+
+test('numeric stored replay version remains a valid positive control after invalid-version rejection', async () => {
+  const requestHash = crypto.createHash('sha256').update(JSON.stringify({ status: 'online', expected_version: 7 })).digest('hex');
+  const replay = { status: 'online', version: 8, message: 'You’re online.' };
+  const h = harness({ replay: { request_hash: requestHash, response_json: replay } });
+  const req = { method: 'POST', body: { status: 'online', expected_version: 7, idempotency_key: 'replay-valid-positive-control' } };
+  await h.api.handle(req, {}, new URL('http://howdi/api/v8/works/worker/status'));
+  assert.equal(h.result.status, 200);
+  assert.deepEqual(h.result.body, { ...replay, replayed: true });
+  assert.equal(h.calls.filter(([, sql]) => /UPDATE works_workers/.test(sql)).length, 0);
+  assert.equal(h.calls.filter(([, sql]) => /INSERT INTO howdi_v8_works_status_idempotency/.test(sql)).length, 0);
+  assert.equal(h.calls.filter(([, sql]) => /INSERT INTO works_worker_availability_events/.test(sql)).length, 0);
+});
+
 test('missing ordering schema returns 503 and rolls back through the real handler', async () => {
   const h = harness({ schemaError: '42P01' });
   const req = { method: 'POST', body: { status: 'offline', expected_version: 7, idempotency_key: 'schema-777' } };

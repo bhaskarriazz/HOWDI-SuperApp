@@ -6,7 +6,7 @@ import { ZSearch, ZChips, ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSheet,
 import { API, Scr, useLoad, useNow, useBook, NeedBooking, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, LateNote, Av, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, screenForBooking, STATE_TEXT } from "./work-shared.jsx";
 import { RequestSheet } from "./ZenWorkRequest.jsx";
 import * as B from "./bookLogic.mjs";
-import { loadDraft } from "./bookDraft.mjs";
+import { loadDraft, draftAuthFromCtx } from "./bookDraft.mjs";
 import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 
 const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase]];
@@ -95,7 +95,7 @@ export function W03({ go, back, ctx, params }) {
   const resumed = useRef(false);
   useEffect(() => {
     if (resumed.current || !ctx.user || loading || !cur || sheet) return;
-    const d = loadDraft(); if (!d) return; resumed.current = true;
+    const d = loadDraft(undefined, draftAuthFromCtx(ctx)); if (!d) return; resumed.current = true;
     const w = items.find((x) => x.ref === d.ref); if (!w) return;
     setSel(w.ref); setSheet(true);
   }, [ctx.user?.id, loading, cur?.ref, items.length]); // eslint-disable-line react-hooks/exhaustive-deps

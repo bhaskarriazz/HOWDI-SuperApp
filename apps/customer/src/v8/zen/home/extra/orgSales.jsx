@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
+import { accountOf } from "./orgAccount.js";
 import { Make, useDo, frame } from "./orgWork.jsx";
 
 export const LIVE = new Set(["CRM001", "CRM002", "CRM003", "CRM004", "CRM005", "CRM006", "CRM007", "CRM008", "CRM009", "CRM010", "CRM011", "CRM012", "CRM016", "GRO002", "GRO003", "GRO004", "GRO005", "GRO006", "GRO007", "GRO008", "GRO009", "GRO010"]);
@@ -170,10 +171,13 @@ function OrderCard({ o, run, ctx, space }) {
 }
 const Orders2 = (statuses, what) => function O({ space, ctx }) {
   const [st, retry] = useGet(G + "/orders", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  const who = accountOf(ctx?.user);
   return <><Read st={st} retry={retry} what={what}>{(d) => { const r = d.rows.filter((o) => statuses.includes(o.status)); // OBS-ORG-03: the key is the order, not the order plus its status. Picking a line reloads the list and the status moves on
     // (placed -> picking), which replaced the card and silently closed the lines the picker had opened, with the quantities they had
     // typed. Keyed by the order alone, the same card updates in place and what is open stays open.
-    return r.length ? r.map((o) => <OrderCard key={o.code} o={o} run={run} ctx={ctx} space={space} />) : <None t="Nothing here right now." />; }}</Read>{note}
+    // The card holds working state of its own: which lines are open, and quantities typed but not yet sent. That belongs to the
+    // account that typed it, so the key carries the account too and a different account (or signing out) starts from a clean card.
+    return r.length ? r.map((o) => <OrderCard key={`${who}:${o.code}`} o={o} run={run} ctx={ctx} space={space} />) : <None t="Nothing here right now." />; }}</Read>{note}
     <ZNote kind="info"><span>Stock leaves the shelf only when an order is packed. "Out for delivery" and "Delivered" are recorded by staff; no courier is booked and no payment is taken.</span></ZNote></>;
 };
 

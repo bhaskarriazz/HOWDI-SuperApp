@@ -23,6 +23,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsGet } from "../homeShared.jsx";
+import { accountOf, readKeyOf, retain } from "./orgAccount.js"; // whose answer is on screen (OBS-ORG-03)
 
 export const human = (s) => { const t = String(s || "").toLowerCase().replace(/[._]/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
 export const when = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
@@ -36,8 +37,10 @@ export function useGet(path, space, deps) {
     if (!space) return undefined;
     // OBS-ORG-03: a reload keeps what is already loaded on screen. Dropping it put the whole view back to its skeleton for a moment,
     // which rebuilt every row and silently closed what the person had open (a picker's order lines, with the quantities typed in them).
-    let live = true; setSt((prev) => ({ status: "loading", data: prev.data, error: null }));
-    deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
+    // It is kept only for the same account, path and organisation: another account never sees the answer loaded for the previous one.
+    const key = readKeyOf(accountOf(deps.ctx?.user), path, space);
+    let live = true; setSt((prev) => ({ status: "loading", data: retain(prev, key), error: null, key }));
+    deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => live && setSt({ status: "ready", data, error: null, key }), (error) => live && setSt({ status: "error", data: null, error, key }));
     return () => { live = false; };
   }, [path, space, tick, deps.ctx]); // eslint-disable-line react-hooks/exhaustive-deps
   return [st, () => setTick((n) => n + 1)];

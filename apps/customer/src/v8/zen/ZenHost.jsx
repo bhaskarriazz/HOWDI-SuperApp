@@ -1,6 +1,6 @@
 // Lazy host for Zen V2 modules. Each module file default-exports a component taking { ctx } and rendering <ZenModule .../>.
 // ctx = { apiBase, headers(), user, openArea(area, sub), openAccount(tab), requireLogin(), api(path, opts) }
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { zenApi } from "./zenApi.js";
 import { zenGuardLeave } from "./ZenKit.jsx";
 const MODS = {
@@ -12,6 +12,26 @@ const MODS = {
   spark: lazy(() => import("./spark/ZenSpark.jsx")),
   roles: lazy(() => import("./roles/ZenRoles.jsx")),
 };
+
+class MoveModuleBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <main role="alert" aria-live="assertive" className="zen-host" data-zen-area="move">
+      <section className="zen-host-error">
+        <h1>Move couldn’t load</h1>
+        <p>Your session is unchanged. Reload the page to try loading Move again.</p>
+        <button type="button" onClick={() => window.location.reload()}>Reload Move</button>
+      </section>
+    </main>;
+  }
+}
+
+function MoveModuleLoading() {
+  return <main role="status" aria-live="polite" className="zen-host" data-zen-area="move">Loading Move…</main>;
+}
 export const ZEN_MODULES = Object.keys(MODS);
 export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openRoute, signOut, entry, entryParams, resume, exit, authPhase, sessionBoundary, authEpoch, authReason, isCurrentBoundary, isGuestRevoked }) {
   const M = MODS[name];
@@ -145,7 +165,8 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
     };
   }, [apiBase, user, entry, resume, name, Boolean(exit), sessionBoundary, authEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!M) return null;
-  return <Suspense fallback={null}><M ctx={ctx} /></Suspense>;
+  const module = <Suspense fallback={name === "move" ? <MoveModuleLoading /> : null}><M ctx={ctx} /></Suspense>;
+  return name === "move" ? <MoveModuleBoundary>{module}</MoveModuleBoundary> : module;
 }
 
 // Deep-link host: `#zenmod=shop&zen=SH03` renders that module over the current page (used for review + tests).

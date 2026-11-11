@@ -178,6 +178,10 @@ test("MoveProvider act(): routes cancel and support calls to exact backend endpo
   const calls = [];
   const fakeCtx = {
     user: { public_username: "rider1" },
+    sessionBoundary: "sb-rider1",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "sb-rider1",
+    isLiveInstance: () => true,
     api: async (url, opts) => {
       calls.push({ url, opts });
       if (url.includes("/cancel")) return { status: "cancelled", code: "R100" };
@@ -842,4 +846,399 @@ test("Mounted React: older refresh in same session completing after newer refres
   // State must NOT be overwritten by Request 1
   assert.equal(captured.status, "ok");
   assert.equal(captured.data.rides[0].code, "RIDE_NEW_2", "Older refresh must not overwrite newer refresh");
+});
+
+test("Scenario 7(a): Retained Account A action after Account B login fails synchronously with zero network write", async () => {
+  const dispatches = [];
+  let ctx = {
+    user: { public_username: "user_a", id: "ua1" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-boundary-A",
+    isLiveInstance: () => true,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Zone A" };
+      if (url === BASE) return { rides: [] };
+      if (url.includes("/bookings")) return { status: "booked", id: "BK1" };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  // Retain Account A's act callback
+  const oldAct = captured.act;
+
+  // Switch mounted provider to Account B
+  ctx = {
+    ...ctx,
+    user: { public_username: "user_b", id: "ub1" },
+    sessionBoundary: "session-boundary-B",
+    authEpoch: 2,
+    isCurrentBoundary: (b) => b === "session-boundary-B",
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  dispatches.length = 0;
+
+  // Invoke retained Account A action
+  const res = await oldAct("/bookings", { quote_code: "SYNTHETIC_ACCOUNT_A_QUOTE", request_key: "SYNTHETIC_ONLY" });
+
+  assert.equal(dispatches.length, 0, "Retained A action must NEVER dispatch a POST after Account B signs in");
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "Session expired or changed.");
+});
+
+test("Scenario 7(b): Retained action fails synchronously with zero network write when B live headers are current before rerender", async () => {
+  const dispatches = [];
+  let isBoundaryLive = true;
+  const ctx = {
+    user: { public_username: "user_a", id: "ua1" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => isBoundaryLive && b === "session-boundary-A",
+    isLiveInstance: () => isBoundaryLive,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Zone A" };
+      if (url === BASE) return { rides: [] };
+      return {};
+    }
+  };
+
+  let captured;
+  function Harness() {
+    return h(MoveProvider, { ctx }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  const oldAct = captured.act;
+  dispatches.length = 0;
+
+  // Revoke boundary before React rerenders (e.g. host credentials switched to B)
+  isBoundaryLive = false;
+
+  const res = await oldAct("/bookings", { quote_code: "SYNTHETIC_ACCOUNT_A_QUOTE" });
+
+  assert.equal(dispatches.length, 0, "Old action must NEVER dispatch when origin boundary is revoked before rerender");
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "Session expired or changed.");
+});
+
+test("Scenario 7(c): Retained action fails synchronously with zero network write during pending logout before rerender", async () => {
+  const dispatches = [];
+  let isLive = true;
+  const ctx = {
+    user: { public_username: "user_a", id: "ua1" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => isLive && b === "session-boundary-A",
+    isLiveInstance: () => isLive,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Zone A" };
+      if (url === BASE) return { rides: [] };
+      return {};
+    }
+  };
+
+  let captured;
+  function Harness() {
+    return h(MoveProvider, { ctx }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  const oldAct = captured.act;
+  dispatches.length = 0;
+
+  // User calls signOut(): host immediately invalidates live status before React unmounts/rerenders
+  isLive = false;
+
+  const res = await oldAct("/bookings", { quote_code: "SYNTHETIC_ACCOUNT_A_QUOTE" });
+
+  assert.equal(dispatches.length, 0, "Old action must NEVER dispatch during pending logout");
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "Session expired or changed.");
+});
+
+test("Scenario 7(d): Retained action fails synchronously with zero network write after logout completed", async () => {
+  const dispatches = [];
+  let ctx = {
+    user: { public_username: "user_a", id: "ua1" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-boundary-A",
+    isLiveInstance: () => true,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Zone A" };
+      if (url === BASE) return { rides: [] };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  const oldAct = captured.act;
+
+  // Logout completed: provider receives user=null, sessionBoundary=null
+  ctx = {
+    user: null,
+    sessionBoundary: null,
+    authEpoch: 2,
+    isCurrentBoundary: () => false,
+    isLiveInstance: () => false,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      return {};
+    }
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  dispatches.length = 0;
+
+  const res = await oldAct("/bookings", { quote_code: "SYNTHETIC_ACCOUNT_A_QUOTE" });
+
+  assert.equal(dispatches.length, 0, "Old action must NEVER dispatch after logout completed");
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "Session expired or changed.");
+});
+
+test("Scenario 7(e): Retained action fails synchronously with zero network write after unmount", async () => {
+  const dispatches = [];
+  const ctx = {
+    user: { public_username: "user_a", id: "ua1" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-boundary-A",
+    isLiveInstance: () => true,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Zone A" };
+      if (url === BASE) return { rides: [] };
+      return {};
+    }
+  };
+
+  let captured;
+  function Harness() {
+    return h(MoveProvider, { ctx }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  const oldAct = captured.act;
+  dispatches.length = 0;
+
+  // Unmount component
+  await act(async () => {
+    root.unmount();
+  });
+
+  const res = await oldAct("/bookings", { quote_code: "SYNTHETIC_ACCOUNT_A_QUOTE" });
+
+  assert.equal(dispatches.length, 0, "Old action must NEVER dispatch after component unmount");
+  assert.equal(res.ok, false);
+  assert.match(res.error, /Component unmounted|Session expired or changed/);
+});
+
+test("Scenario 7(f): Current Account B action succeeds and dispatches exactly one POST", async () => {
+  const dispatches = [];
+  let ctx = {
+    user: { public_username: "user_a", id: "ua1" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-boundary-A",
+    isLiveInstance: () => true,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Zone A" };
+      if (url === BASE) return { rides: [] };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  // Switch to Account B
+  ctx = {
+    user: { public_username: "user_b", id: "ub1" },
+    sessionBoundary: "session-boundary-B",
+    authEpoch: 2,
+    isCurrentBoundary: (b) => b === "session-boundary-B",
+    isLiveInstance: () => true,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Zone B" };
+      if (url === BASE) return { rides: [] };
+      if (url.includes("/bookings")) return { status: "booked", code: "BK-B1" };
+      return {};
+    }
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  dispatches.length = 0;
+
+  // Current Account B action
+  const res = await captured.act("/bookings", { quote_code: "SYNTHETIC_ACCOUNT_B_QUOTE" });
+
+  assert.equal(dispatches.length, 1, "Current Account B action must dispatch exactly one POST");
+  assert.equal(dispatches[0].url, `${BASE}/bookings`);
+  assert.equal(dispatches[0].opts.method, "POST");
+  assert.deepEqual(dispatches[0].opts.body, { quote_code: "SYNTHETIC_ACCOUNT_B_QUOTE" });
+  assert.equal(res.ok, true);
+  assert.equal(res.json.status, "booked");
+  assert.equal(res.json.code, "BK-B1");
+});
+
+test("Scenario 7(g): Same account token refresh with unchanged boundary preserves action dispatch", async () => {
+  const dispatches = [];
+  let ctx = {
+    user: { public_username: "user_alice", id: "ua_live" },
+    sessionBoundary: "session-alice-live",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-alice-live",
+    isLiveInstance: () => true,
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") dispatches.push({ url, opts });
+      if (url === `${BASE}/config`) return { zone: "Bengaluru" };
+      if (url === BASE) return { rides: [] };
+      if (url.includes("/bookings")) return { status: "booked", code: "BK-ALICE-REFRESH" };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  const oldAct = captured.act;
+
+  // Token refreshed on the same session: boundary and epoch preserved
+  ctx = {
+    ...ctx,
+    token: "new-access-token-456",
+    sessionBoundary: "session-alice-live",
+    authEpoch: 1,
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  dispatches.length = 0;
+
+  // Action dispatched via either callback proceeds and succeeds
+  const res = await oldAct("/bookings", { quote_code: "SYNTHETIC_ALICE_QUOTE" });
+
+  assert.equal(dispatches.length, 1, "Action must dispatch successfully after token refresh on same boundary");
+  assert.equal(dispatches[0].url, `${BASE}/bookings`);
+  assert.equal(res.ok, true);
+  assert.equal(res.json.status, "booked");
+  assert.equal(res.json.code, "BK-ALICE-REFRESH");
 });

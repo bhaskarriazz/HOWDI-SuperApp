@@ -218,23 +218,64 @@ export function MoveProvider({ ctx, children }) {
     }
   }, [sessionKey, ctx.user, refresh]);
 
+  const originCtx = ctx;
+  const originBoundary = ctx?.sessionBoundary;
+  const originEpoch = ctx?.authEpoch;
+  const originSessionKey = sessionKey;
+
+  const isActionCurrent = useCallback(() => {
+    if (!alive.current) return false;
+    if (!originCtx?.user) return false;
+    if (!originBoundary) return false;
+    if (typeof originCtx.isLiveInstance === "function" && !originCtx.isLiveInstance()) {
+      return false;
+    }
+    if (typeof originCtx.isCurrentBoundary === "function" && !originCtx.isCurrentBoundary(originBoundary)) {
+      return false;
+    }
+    const liveCtx = cref.current;
+    if (!liveCtx?.user) return false;
+    if (liveCtx.sessionBoundary !== originBoundary) return false;
+    if (originEpoch !== undefined && liveCtx.authEpoch !== undefined && liveCtx.authEpoch !== originEpoch) {
+      return false;
+    }
+    if (typeof liveCtx.isCurrentBoundary === "function" && !liveCtx.isCurrentBoundary(originBoundary)) {
+      return false;
+    }
+    if (typeof liveCtx.isLiveInstance === "function" && !liveCtx.isLiveInstance()) {
+      return false;
+    }
+    if (originSessionKey && getMoveSessionKey(liveCtx) !== originSessionKey) {
+      return false;
+    }
+    return true;
+  }, [originCtx, originBoundary, originEpoch, originSessionKey]);
+
   const act = useCallback(async (path, body, method = "POST") => {
-    const curCtx = cref.current;
-    if (!curCtx?.user) return { ok: false, error: "Sign in required." };
-    const originBoundary = curCtx.sessionBoundary;
+    if (!alive.current) return { ok: false, error: "Component unmounted." };
+    if (!originCtx?.user) return { ok: false, error: "Sign in required." };
+    if (!originBoundary) return { ok: false, error: "Session expired or changed." };
+    if (typeof originCtx?.api !== "function") return { ok: false, error: "API unavailable." };
+
+    // Synchronous pre-dispatch fence: reject stale, unmounted, or revoked origins before any network write
+    if (!isActionCurrent()) {
+      return { ok: false, error: "Session expired or changed." };
+    }
+
     try {
-      const json = await curCtx.api(`${BASE}${path}`, { method, body: body ?? {} });
-      if (originBoundary && typeof curCtx.isCurrentBoundary === "function" && !curCtx.isCurrentBoundary(originBoundary)) {
+      const json = await originCtx.api(`${BASE}${path}`, { method, body: body ?? {} });
+      // Post-response fence: verify session has not rotated during asynchronous fetch
+      if (!isActionCurrent()) {
         return { ok: false, error: "Session expired or changed." };
       }
       return { ok: true, json };
     } catch (e) {
-      if (originBoundary && typeof curCtx.isCurrentBoundary === "function" && !curCtx.isCurrentBoundary(originBoundary)) {
+      if (!isActionCurrent()) {
         return { ok: false, error: "Session expired or changed." };
       }
       return { ok: false, error: e?.message || "Request failed. Please retry.", status: e?.status };
     }
-  }, []);
+  }, [originCtx, originBoundary, isActionCurrent]);
 
   const value = useMemo(() => ({ ctx, config, data, status, error, stale, refresh, act, draft, setDraft }), [ctx, config, data, status, error, stale, refresh, act, draft, setDraft]);
   return <MoveCtx.Provider value={value}>{children}</MoveCtx.Provider>;

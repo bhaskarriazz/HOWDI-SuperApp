@@ -56,7 +56,7 @@ import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
-import { accountKey, authReducer, createOpaqueSessionId, initialAuthState, selectBoundary, AUTH_PHASES, AUTH_REASONS } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
+import { accountKey, isSameAccountIdentity, authReducer, createOpaqueSessionId, initialAuthState, selectBoundary, AUTH_PHASES, AUTH_REASONS } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
 import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
 import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
@@ -2853,11 +2853,11 @@ function App() {
     // and SESSION_REVALIDATED for the same authenticated account without revoking active boundary.
     const isSameAccountNoOp =
       action?.type === "TOKEN_REFRESHED" ||
-      (action?.type === "PROFILE_UPDATED" && connectAuth.phase === AUTH_PHASES.SIGNED_IN) ||
+      (action?.type === "PROFILE_UPDATED" && connectAuth.phase === AUTH_PHASES.SIGNED_IN && (accountKey(action?.user) === connectAuth.account || isSameAccountIdentity(connectAuth, action?.user))) ||
       (action?.type === "SESSION_REVALIDATED" &&
         connectAuth.phase === AUTH_PHASES.SIGNED_IN &&
         connectAuth.account &&
-        accountKey(action?.user) === connectAuth.account);
+        (accountKey(action?.user) === connectAuth.account || isSameAccountIdentity(connectAuth, action?.user)));
 
     if (!isSameAccountNoOp) {
       if (authFenceRef.current.activeBoundary) {

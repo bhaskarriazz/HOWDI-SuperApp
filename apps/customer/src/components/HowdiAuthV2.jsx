@@ -134,14 +134,20 @@ export default function HowdiAuthV2({
     if (clean && i < codeLength - 1) boxes.current[i + 1]?.focus();
   };
   // 06 · Create account → 08 · Set password → existing registration
-  const signupNext = (e) => {
-    e?.preventDefault?.();
+  const signupNext = async (e) => {
+    e.preventDefault();
     if (!name.trim()) return setNotice("Enter your full name.");
     if (onlyDigits(phone).length !== 10) return setNotice("Enter a valid 10-digit mobile number.");
     if (!agree) return setNotice("Please agree to the Terms and Privacy Policy to continue.");
     setNotice("");
-    setSignupMode(false);
-    go("newpass");
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/start`, { body: { phone: onlyDigits(phone) } }, signal));
+    if (!res.ok) return;
+    const data = res.json;
+    const len = Number(data.code_length) || DEFAULT_CODE_LENGTH;
+    try { sessionStorage.setItem("howdiSignupToken", data.signup_token); } catch { }
+    setSignupToken(data.signup_token); setSignupMode(true);
+    setOtpPhone(onlyDigits(phone)); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(Number(data.resend_after_seconds) || 60);
+    go("code"); setTimeout(() => boxes.current[0]?.focus(), 30);
   };
   const resendSignup = async () => {
     const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/resend`, { body: { signup_token: signupToken } }, signal));
@@ -178,11 +184,9 @@ export default function HowdiAuthV2({
   const completeSignup = async (passwordless = false) => {
     if (!name.trim()) { go("signup"); return setNotice("Enter your full name to finish creating your account."); }
     setNotice("");
-    if (!signupMode || passwordless) {
-      setNotice(""); setLoginName?.(name.trim()); setLoginPhone?.(onlyDigits(phone)); setLoginPassword?.(passwordless ? "Zen2Synthetic9" : np1); setRegistering(true);
-      return;
-    }
-    const body = { signup_token: signupToken, name: name.trim(), password: np1 };
+    const body = passwordless
+      ? { signup_token: signupToken, name: name.trim(), passwordless: true }
+      : { signup_token: signupToken, name: name.trim(), password: np1 };
     const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/complete`, { body }, signal));
     if (!res.ok) return; // the shared status line shows why, with retry where it is safe
     try { sessionStorage.removeItem("howdiSignupToken"); } catch { }

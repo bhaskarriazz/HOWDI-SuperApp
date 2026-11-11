@@ -178,3 +178,59 @@ test("App.jsx: login dispatches one sign_in transition and registration dispatch
   assert.equal(count(register, est), 1, "registration must establish exactly once");
   assert.equal(count(register, /reason: "register"/g), 1);
 });
+
+test("registration with phone-only fallback establishes session, onboarding handle claim preserves boundary", () => {
+  const newUser = { full_name: "Kisan User", phone: "9876543210", public_username: null };
+  const s0 = initialAuthState();
+  const s1 = authReducer(s0, { type: "SESSION_ESTABLISHED", user: newUser, sessionId: UUID(20), reason: AUTH_REASONS.REGISTER });
+  assert.equal(s1.phase, AUTH_PHASES.SIGNED_IN);
+  assert.equal(s1.account, "9876543210");
+  assert.equal(selectBoundary(s1), UUID(20));
+
+  // Onboarding Step 1: user claims @kisan handle with matching phone
+  const withHandle = { ...newUser, public_username: "@kisan" };
+  const s2 = authReducer(s1, { type: "PROFILE_UPDATED", user: withHandle });
+  assert.equal(s2.phase, AUTH_PHASES.SIGNED_IN);
+  assert.equal(s2.account, "@kisan");
+  assert.equal(selectBoundary(s2), UUID(20), "boundary must not rotate on onboarding handle claim");
+  assert.equal(s2.epoch, s1.epoch, "epoch must not change on onboarding handle claim");
+});
+
+test("cross-account isolation: profile update with a different account signs out immediately", () => {
+  const aliceAcc = { phone: "9876543210", public_username: "@alice" };
+  const bobAcc = { phone: "9123456789", public_username: "@bob" };
+  const s1 = authReducer(initialAuthState(), { type: "SESSION_ESTABLISHED", user: aliceAcc, sessionId: UUID(25), reason: AUTH_REASONS.SIGN_IN });
+  assert.equal(s1.phase, AUTH_PHASES.SIGNED_IN);
+  assert.equal(selectBoundary(s1), UUID(25));
+
+  // Attacker attempts to inject bob's identity into alice's session
+  const s2 = authReducer(s1, { type: "PROFILE_UPDATED", user: bobAcc });
+  assert.equal(s2.phase, AUTH_PHASES.SIGNED_OUT);
+  assert.equal(selectBoundary(s2), null, "boundary must be revoked immediately");
+  assert.equal(s2.reason, AUTH_REASONS.INVALID_ID);
+});
+
+test("cross-account tampering: handle mismatch with spoofed phone is rejected", () => {
+  const aliceAcc = { phone: "9876543210", public_username: "@alice" };
+  const spoofedBob = { phone: "9876543210", public_username: "@bob" };
+  const s1 = authReducer(initialAuthState(), { type: "SESSION_ESTABLISHED", user: aliceAcc, sessionId: UUID(30), reason: AUTH_REASONS.SIGN_IN });
+
+  const s2 = authReducer(s1, { type: "PROFILE_UPDATED", user: spoofedBob });
+  assert.equal(s2.phase, AUTH_PHASES.SIGNED_OUT);
+  assert.equal(selectBoundary(s2), null);
+  assert.equal(s2.reason, AUTH_REASONS.INVALID_ID);
+});
+
+test("rehydration with phone fallback revalidates into canonical handle without boundary disruption", () => {
+  const phoneOnly = { phone: "9876543210", public_username: null };
+  const s0 = initialAuthState({ user: phoneOnly, token: "saved_token" });
+  assert.equal(s0.phase, AUTH_PHASES.HYDRATING);
+  assert.equal(s0.account, "9876543210");
+
+  const validatedWithHandle = { phone: "9876543210", public_username: "@kisan" };
+  const s1 = authReducer(s0, { type: "SESSION_REVALIDATED", user: validatedWithHandle, sessionId: UUID(40) });
+  assert.equal(s1.phase, AUTH_PHASES.SIGNED_IN);
+  assert.equal(s1.account, "@kisan");
+  assert.equal(selectBoundary(s1), UUID(40));
+  assert.equal(s1.epoch, s0.epoch);
+});

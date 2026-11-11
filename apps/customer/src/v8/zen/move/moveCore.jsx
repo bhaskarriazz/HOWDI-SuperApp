@@ -57,8 +57,23 @@ export function MoveProvider({ ctx, children }) {
       setConfig(c); setData(d); setStatus("ok"); setError(""); setStale(false);
     } catch (e) {
       if (!alive.current) return;
-      setConfig((prev) => prev || FALLBACK_CONFIG);
-      setData((prev) => prev || FALLBACK_DATA);
+      if (e?.status === 401 || e?.status === 403) {
+        // Failed authorization must never be displayed as successful live availability
+        setStatus("error");
+        setError("Sign in again to use Move. Your session could not be authorized.");
+        setData(null);
+        return;
+      }
+      if (e?.status >= 500) {
+        // Backend server errors must not be swallowed or displayed as successful live availability
+        setStatus("error");
+        setError(e?.message || "Move service is temporarily unavailable (server error). Please retry later.");
+        setData(null);
+        return;
+      }
+      // Explicit preview/demo state when live endpoint returns 404 (PREVIEW_DISABLED) or is unconfigured
+      setConfig({ ...FALLBACK_CONFIG, isDemo: true, previewReason: e?.message || "Preview mode — live matching disabled" });
+      setData(FALLBACK_DATA);
       setError("");
       setStale(false);
       setStatus("ok");
@@ -114,13 +129,13 @@ export function useRide(params, side, pred, allowed, here, replace) {
 
 // Screen frame: ZPage + testid body + guest / loading / error handling. `children` is a render function (runs only once data exists).
 export function Screen({ id, title, kicker, sub, onBack, rootBack, right, bare, dark, needsData = true, children }) {
-  const mv = useMove(); const { ctx, data, status, error, stale, refresh } = mv;
+  const mv = useMove(); const { ctx, data, config, status, error, stale, refresh } = mv;
   let body;
   if (!ctx.user) body = <ZCard className="zmv-empty"><span className="zk-ric tile">{ZI.lock}</span><h2>Sign in to use Move</h2><p>Rides, deliveries and the driver desk use your HOWDI account.</p><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></ZCard>;
   else if (needsData && !data) body = status === "error"
     ? <><ZNote kind="err">{error || "Could not load Move."}</ZNote><ZBtn kind="sec" onClick={() => refresh()}>Retry</ZBtn></>
     : <ZCard aria-busy="true"><div className="zmv-skel" /></ZCard>;
-  else body = <>{stale && data && <ZNote kind="err">Ride status could not be refreshed — showing the last confirmed state. <button type="button" className="zk-link" onClick={() => refresh()}>Retry</button></ZNote>}{children()}</>;
+  else body = <>{status === "error" && <ZNote kind="err">{error || "Could not refresh Move state."}</ZNote>}{config?.isDemo && <ZNote kind="warn">Preview Demo Mode — Live ride matching and bookings are unavailable on this host.</ZNote>}{stale && data && <ZNote kind="err">Ride status could not be refreshed — showing the last confirmed state. <button type="button" className="zk-link" onClick={() => refresh()}>Retry</button></ZNote>}{children()}</>;
   return <ZPage title={title} kicker={kicker} sub={sub} onBack={onBack} rootBack={rootBack} right={right} bare={bare} dark={dark} className="zmv"><div data-testid={id} className="zmv-body">{body}</div></ZPage>;
 }
 

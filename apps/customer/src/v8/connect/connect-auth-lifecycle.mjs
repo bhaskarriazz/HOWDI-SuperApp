@@ -46,6 +46,27 @@ export function accountKey(user) {
   return "";
 }
 
+// Same-account identity verification: determines whether a next user state represents the same
+// underlying account (e.g. during onboarding handle selection or profile refresh) versus a
+// cross-account identity switch.
+export function isSameAccountIdentity(state, nextUser) {
+  if (!state?.user || !nextUser) return false;
+  const prevHandle = (state.user.public_username || state.user.username || "").trim().toLowerCase();
+  const nextHandle = (nextUser.public_username || nextUser.username || "").trim().toLowerCase();
+  if (prevHandle && nextHandle) {
+    // Both have handles: handles must match identically. Cross-account handles never match.
+    return prevHandle === nextHandle;
+  }
+  // Transitioning to or from handle (e.g. onboarding handle claim): verify verified phone or email matches.
+  const prevPhone = String(state.user.phone || "").replace(/\D/g, "").slice(-10);
+  const nextPhone = String(nextUser.phone || "").replace(/\D/g, "").slice(-10);
+  if (prevPhone && nextPhone && prevPhone === nextPhone) return true;
+  const prevEmail = String(state.user.email || "").trim().toLowerCase();
+  const nextEmail = String(nextUser.email || "").trim().toLowerCase();
+  if (prevEmail && nextEmail && prevEmail === nextEmail) return true;
+  return false;
+}
+
 // Opaque, random, session-scoped ID. Called by the host at dispatch time (never inside the reducer).
 export function createOpaqueSessionId() {
   const cryptoApi = globalThis.crypto;
@@ -103,24 +124,26 @@ export function authReducer(state, action) {
       // A late validation after sign-out must not revive the session.
       if (state.phase === AUTH_PHASES.SIGNED_OUT) return state;
       if (!account) return signedOut(state, AUTH_REASONS.INVALID_ID);
-      if (state.phase === AUTH_PHASES.HYDRATING && account === state.account) {
+      const isSame = account === state.account || isSameAccountIdentity(state, action.user);
+      if (state.phase === AUTH_PHASES.HYDRATING && isSame) {
         // Ordinary hydration: first validation mints the initial boundary, with no epoch change and no rotation.
         const boundary = isValidSessionId(action.sessionId) ? action.sessionId : null;
-        return { ...state, phase: AUTH_PHASES.SIGNED_IN, user: action.user, boundary, reason: AUTH_REASONS.HYDRATE };
+        return { ...state, phase: AUTH_PHASES.SIGNED_IN, account, user: action.user, boundary, reason: AUTH_REASONS.HYDRATE };
       }
-      if (account !== state.account) {
+      if (!isSame) {
         // Restored or live session belongs to a different account: account switch rotates.
         return establish(state, action.user, action.sessionId, AUTH_REASONS.ACCOUNT_SWITCH);
       }
       // Same account, already signed in: idempotent, no rotation.
-      return state.user === action.user ? state : { ...state, user: action.user };
+      return state.user === action.user && state.account === account ? state : { ...state, account, user: action.user };
     }
 
     case "PROFILE_UPDATED": {
       if (state.phase !== AUTH_PHASES.SIGNED_IN) return state;
       const account = accountKey(action.user);
-      if (account !== state.account) return signedOut(state, AUTH_REASONS.INVALID_ID);
-      return { ...state, user: action.user, reason: AUTH_REASONS.PROFILE };
+      const isSame = account === state.account || isSameAccountIdentity(state, action.user);
+      if (!isSame) return signedOut(state, AUTH_REASONS.INVALID_ID);
+      return { ...state, account, user: action.user, reason: AUTH_REASONS.PROFILE };
     }
 
     case "TOKEN_REFRESHED":

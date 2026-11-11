@@ -11,6 +11,7 @@ import {
   AUTH_PHASES,
   AUTH_REASONS,
   accountKey,
+  isSameAccountIdentity,
   authReducer,
   initialAuthState,
   isCurrentBoundary as hostIsCurrentBoundary,
@@ -50,11 +51,11 @@ function createHostEnvironment(initialUser = null, initialToken = "") {
     // and SESSION_REVALIDATED for the same authenticated account without revoking active boundary.
     const isSameAccountNoOp =
       action?.type === "TOKEN_REFRESHED" ||
-      (action?.type === "PROFILE_UPDATED" && state.phase === AUTH_PHASES.SIGNED_IN) ||
+      (action?.type === "PROFILE_UPDATED" && state.phase === AUTH_PHASES.SIGNED_IN && (accountKey(action?.user) === state.account || isSameAccountIdentity(state, action?.user))) ||
       (action?.type === "SESSION_REVALIDATED" &&
         state.phase === AUTH_PHASES.SIGNED_IN &&
         state.account &&
-        accountKey(action?.user) === state.account);
+        (accountKey(action?.user) === state.account || isSameAccountIdentity(state, action?.user)));
 
     if (!isSameAccountNoOp) {
       if (authFence.activeBoundary) {
@@ -91,7 +92,7 @@ function createHostEnvironment(initialUser = null, initialToken = "") {
       state.reason === AUTH_REASONS.INVALID_ID ||
       state.reason === AUTH_REASONS.MISSING_TOKEN ||
       state.reason === AUTH_REASONS.EXPIRED ||
-      (currentUser && (!currentUser.public_username || typeof currentUser.public_username !== "string"));
+      (currentUser && !currentUser.public_username && !currentUser.username && !currentUser.phone && !currentUser.email);
     const authoritativePhase = isInvalidAuth ? "invalid" : state.phase;
     const authoritativeReason = isInvalidAuth ? (state.reason || "invalid_session_id") : state.reason;
 

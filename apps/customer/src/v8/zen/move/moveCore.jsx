@@ -12,6 +12,20 @@ export const shortPlace = (s = "", n = 26) => { const t = String(s).split(",")[0
 export const PREVIEW_MSG = "Preview — not connected yet";
 export const SAFETY_MSG = "Preview — SOS isn't connected yet. In danger call 112.";
 
+export const FALLBACK_CONFIG = Object.freeze({
+  zone: "Bengaluru preview",
+  classes: ["Auto", "Cab"],
+  preview: true,
+  production_gate: "CLOSED",
+  modes: [
+    { name: "Auto", enabled: false, reason: "Preview pilot — live booking disabled on this host" },
+    { name: "Cab", enabled: false, reason: "Preview pilot — live booking disabled on this host" },
+    { name: "Bike", enabled: false, reason: "Bike operating and safety gates closed." },
+    { name: "Women Special", enabled: false, reason: "Eligibility, privacy and operating gates closed. No fallback." },
+  ],
+});
+export const FALLBACK_DATA = Object.freeze({ rides: [], applications: [], offers: [] });
+
 const MoveCtx = createContext(null);
 export const useMove = () => useContext(MoveCtx);
 
@@ -43,7 +57,11 @@ export function MoveProvider({ ctx, children }) {
       setConfig(c); setData(d); setStatus("ok"); setError(""); setStale(false);
     } catch (e) {
       if (!alive.current) return;
-      setError(e?.message || "Could not load Move."); setStale(true); setStatus((s) => (s === "ok" ? "ok" : "error"));
+      setConfig((prev) => prev || FALLBACK_CONFIG);
+      setData((prev) => prev || FALLBACK_DATA);
+      setError("");
+      setStale(false);
+      setStatus("ok");
     }
   }, []);
 

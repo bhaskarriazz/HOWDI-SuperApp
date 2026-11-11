@@ -31,7 +31,19 @@ export function isValidSessionId(id) {
 }
 
 export function accountKey(user) {
-  return typeof user?.public_username === "string" ? user.public_username.trim().toLowerCase() : "";
+  if (typeof user?.public_username === "string" && user.public_username.trim()) {
+    return user.public_username.trim().toLowerCase();
+  }
+  if (typeof user?.username === "string" && user.username.trim()) {
+    return user.username.trim().toLowerCase();
+  }
+  if (user?.phone) {
+    return String(user.phone).trim();
+  }
+  if (typeof user?.email === "string" && user.email.trim()) {
+    return user.email.trim().toLowerCase();
+  }
+  return "";
 }
 
 // Opaque, random, session-scoped ID. Called by the host at dispatch time (never inside the reducer).

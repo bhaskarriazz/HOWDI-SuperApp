@@ -9689,7 +9689,7 @@ return () => window.clearInterval(timer);
       }
 
       // Save logged-in user and the real server-side session token.
-      claimAccountCaches(data.user?.public_username || data.user?.username);
+      claimAccountCaches(data.user?.public_username || data.user?.username || data.user?.phone || data.user?.email);
       localStorage.setItem(
         "howdiUser",
         JSON.stringify(data.user)
@@ -9808,7 +9808,7 @@ return () => window.clearInterval(timer);
       // Save newly created user AND the real server-side session token —
       // without this the new account has no persisted session (bug fixed
       // in Stage 2: previously only handleLogin stored the token).
-      claimAccountCaches(data.user?.public_username || data.user?.username);
+      claimAccountCaches(data.user?.public_username || data.user?.username || data.user?.phone || data.user?.email);
       localStorage.setItem(
         "howdiUser",
         JSON.stringify(data.user)
@@ -9861,7 +9861,7 @@ return () => window.clearInterval(timer);
   // Approved Auth (2026-10-07): password and OTP sign-in both land here. { keepOpen } keeps the Auth screen open for the
   // optional post-verification steps (location, security setup); the screen closes itself afterwards.
   const handleOtpSuccess = (data, opts) => {
-    claimAccountCaches(data.user?.public_username || data.user?.username);
+    claimAccountCaches(data.user?.public_username || data.user?.username || data.user?.phone || data.user?.email);
     localStorage.setItem("howdiUser", JSON.stringify(data.user));
     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
     setCurrentUser(data.user);
@@ -9885,10 +9885,11 @@ return () => window.clearInterval(timer);
   // DEP-010: a brand-new account created after phone verification (POST /api/auth/signup/complete). Stores the same session
   // as handleOtpSuccess, then shows the first-run interest picker exactly as handleRegister did. No placeholder email is created.
   const handleSignupComplete = (data) => {
-    claimAccountCaches(data.user?.public_username || data.user?.username);
+    claimAccountCaches(data.user?.public_username || data.user?.username || data.user?.phone || data.user?.email);
     localStorage.setItem("howdiUser", JSON.stringify(data.user));
     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
     setCurrentUser(data.user);
+    dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "register" });
     setTimeout(() => {
       setLoginMessage("");
       setLoginName("");
@@ -10298,11 +10299,11 @@ return () => window.clearInterval(timer);
   const blockedByGate=(next,sub="home")=>{
     if(next==="hpay"&&!currentUser){authReturnRef.current={area:"hpay",subview:String(sub||"home")};openLogin();return true;}
     if(next==="move"&&moveGateRef.current==="need_handle"){setMoveHandleToast(true);return true;}
-    if(next==="move"&&!movePreviewRef.current)return true;
+    if(next==="move"&&!movePreviewRef.current&&!ZEN_ON)return true;
     return false;
   };
   // R3B-C1: a recorded caller is only restored while it is still valid (known area, gate open) — never a blank or blocked workspace.
-  const gateClosed=(next)=>(next==="hpay"&&!currentUser)||(next==="move"&&(!movePreviewRef.current||moveGateRef.current==="need_handle"));
+  const gateClosed=(next)=>(next==="hpay"&&!currentUser)||(next==="move"&&!ZEN_ON&&(!movePreviewRef.current||moveGateRef.current==="need_handle"));
   const restoreLocation=(loc)=>{
     if(!loc)return false;
     if(loc.kind==="account"){if(!currentUser)return false;openHowdiAccount(loc.tab||"overview",{fromNav:true});return true;}
@@ -10333,7 +10334,7 @@ return () => window.clearInterval(timer);
   // Mount props for one Zen module: entry / resume only when zenNav targets this module; exit only while the return stack has somewhere to go.
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
-    const isInvalidAuth = connectAuth.phase === "invalid" || connectAuth.reason === "invalid_session_id" || connectAuth.reason === "missing_token" || connectAuth.reason === "expired" || (currentUser && (!currentUser.public_username || typeof currentUser.public_username !== "string"));
+    const isInvalidAuth = connectAuth.phase === "invalid" || connectAuth.reason === "invalid_session_id" || connectAuth.reason === "missing_token" || connectAuth.reason === "expired" || (currentUser && !currentUser.public_username && !currentUser.username && !currentUser.phone && !currentUser.email);
     const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
     const authoritativeReason = isInvalidAuth ? (connectAuth.reason || "invalid_session_id") : connectAuth.reason;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
@@ -13268,7 +13269,9 @@ const removeNotification = async (notificationId) => {
       case "hpay": openNavigationOSArea("hpay","home"); return true;
       case "profile": openMyHowdiMenu(); return true;
       case "search": if(ZEN_ON){openZen("spark","SP01");return true;} focusHowdiSearch(); return true; // R3 N3: Spark sheet "Ask HOWDI" → Zen SP01 (legacy: global search)
-      case "move": if(moveGateRef.current==="off")return false;     // not available → the dock shows its own notice (unchanged)
+      case "move":
+        if(ZEN_ON){openNavigationOSArea("move","home");return true;}
+        if(moveGateRef.current==="off")return false;     // not available → the dock shows its own notice (unchanged)
         openNavigationOSArea("move","home"); return true;           // Move Phase 0 preview (server-gated); need_handle shows its own notice instead of opening
       default: return false;
     }
@@ -22558,6 +22561,12 @@ const removeNotification = async (notificationId) => {
           onSignupComplete={handleSignupComplete}
           onboardingPending={howdiOnboardingPending}
           onCloseOnboarding={closeHowdiOnboarding}
+          onUpdateUser={(updated) => {
+            setCurrentUser(updated);
+            try { localStorage.setItem("howdiUser", JSON.stringify(updated)); } catch {}
+            claimAccountCaches(updated.public_username || updated.username || updated.phone);
+            dispatchConnectAuth({ type: "PROFILE_UPDATED", user: updated });
+          }}
           apiBase={SHOP_API_BASE}
           onSearch={(q) => { closeAuth(); openGlobalSearchPage({ query: q, scope: "all" }); }}
           onExplore={(key) => { closeAuth(); if (key === "vendors") openNavigationOSArea("shop", "vendor"); else if (key === "hpay") openNavigationOSArea("hpay", "home"); else requestHowdiDestination(key); }}

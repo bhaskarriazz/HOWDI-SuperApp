@@ -99,7 +99,7 @@ function InterestPicker({ onDone }) {
 // (InterestPicker above) → 12 Home. The step is saved per account so an interrupted onboarding resumes where it stopped.
 function kisanAuthHeaders() { try { const t = localStorage.getItem("howdiSessionToken") || ""; return t ? { Authorization: `Bearer ${t}` } : {}; } catch { return {}; } }
 
-function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
+function OnboardingFlow({ apiBase, user, onRequestLocation, onDone, onUpdateUser }) {
   const who = onboardingWho(user);
   const [step, setStep] = React.useState(() => savedOnboardingStep(who) || "handle");
   React.useEffect(() => { saveOnboardingStep(who, step); }, [who, step]);
@@ -114,7 +114,15 @@ function OnboardingFlow({ apiBase, user, onRequestLocation, onDone }) {
     const res = await kisanLife.run((signal) => jsonWrite(`${apiBase}/api/kisan/profile`, { method: "PUT", headers: kisanAuthHeaders(), body: { location_text: area || null } }, signal));
     if (res.ok) finish(null, { kisan: true });
   };
-  if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={() => setStep("role")} />, document.body);
+  const onHandleDone = (res) => {
+    if (res?.handle) {
+      const updated = { ...(user || {}), public_username: res.handle };
+      try { localStorage.setItem("howdiUser", JSON.stringify(updated)); } catch {}
+      onUpdateUser && onUpdateUser(updated);
+    }
+    setStep("role");
+  };
+  if (step === "handle") return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={onHandleDone} />, document.body);
   // Organisation: the persona is saved by the role step; onboarding ends on organisation registration (opts.organisation).
   if (step === "role") return createPortal(<RoleSelectStep apiBase={apiBase} onBack={() => setStep("handle")} onNext={() => (isOrganisationRoleSelected() ? finish(null, { organisation: true }) : setStep(isKisanRoleSelected() ? "kisan-language" : "area"))} />, document.body);
   if (step === "kisan-language") return createPortal(<KisanLanguageStep apiBase={apiBase} onBack={() => setStep("role")} onNext={() => setStep("area")} />, document.body);
@@ -131,11 +139,11 @@ export default function HowdiAuthPortal({
   loginPassword, setLoginPassword,
   loginLoading, loginMessage, onRegister,
   onOtpSuccess, onSignupComplete,
-  onboardingPending, onCloseOnboarding, user,
+  onboardingPending, onCloseOnboarding, onUpdateUser, user,
   apiBase, onRequestLocation,
 }) {
   if (!open) return null;
-  if (onboardingPending) return <OnboardingFlow apiBase={apiBase} user={user} onRequestLocation={onRequestLocation} onDone={(list, opts) => onCloseOnboarding && onCloseOnboarding(list, opts)} />;
+  if (onboardingPending) return <OnboardingFlow apiBase={apiBase} user={user} onRequestLocation={onRequestLocation} onDone={(list, opts) => onCloseOnboarding && onCloseOnboarding(list, opts)} onUpdateUser={onUpdateUser} />;
 
   return createPortal(
     <HowdiAuthV2

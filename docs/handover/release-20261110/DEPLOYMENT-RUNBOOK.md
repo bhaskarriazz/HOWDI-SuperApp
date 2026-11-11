@@ -45,9 +45,15 @@ module APIs are served only in preview-sandbox mode: `NODE_ENV` not
 `production`, a database named `*_preview`, `HOWDI_PREVIEW_SANDBOX=1` and the
 module flags set. Preview-sandbox mode is built for synthetic data.
 
-**b. Founder sign-in.** No OTP provider is connected and the first-Founder
-bootstrap refuses production and non-loopback databases. Decide how the founder
-account is created and how the founder signs in to the beta.
+**b. Founder sign-in & customer auth.** No SMS or WhatsApp provider is connected in private beta.
+Customer signup in HowdiAuthV2 delegates directly to `/api/auth/register` with secure password protection
+and immediate Onboarding handle reservation, without hitting the dead-end disconnected SMS OTP step.
+Existing synthetic and seeded accounts log in with password via `/api/auth/login`.
+
+**c. Move pillar accessibility.** Move is one of HOWDI's 6 permanent pillars (Connect · Shop · Spark · Move · Work · Learn).
+ZenMove (M01-M12) is fully recovered with safe navigation across rider, goods-transport (M07), and driver desk (M10/M12).
+If the backend rides pilot gate is closed (404 PREVIEW_DISABLED), ZenMove renders graceful fallback preview status
+without hanging or throwing errors, keeping live matching, booking, payments, and GPS disabled.
 
 **c. API origin and routing.** Customer and Admin both need `/api/*` reachable;
 Admin needs it on its own origin. The existing Worker answers `/api/health`

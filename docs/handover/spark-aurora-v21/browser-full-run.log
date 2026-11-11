@@ -1,0 +1,33 @@
+Customer app 390px dark locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: 'Find a product' }).getByRole('button', { name: 'Close action preview' })[22m
+
+    at /workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:47:81
+    at async check (/workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:18:146)
+    at async file:///workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:29:86
+Customer app 390px light PASS
+Customer app 768px dark PASS
+Customer app 768px light PASS
+Customer app 1280px dark PASS
+Customer app 1280px light PASS
+Customer app 1440px dark PASS
+Customer app 1440px light PASS
+Work and Learn owning-pillar routes; no mutation PASS
+Guest is allowed; hydrating is not treated as guest PASS
+Account switch clears prompt, draft and open review PASS
+Pre-render revocation rejects prepared Continue PASS
+Same-boundary refresh preserves draft and review PASS
+Navigation error remains truthful and retryable PASS
+Voice, Snap, Plan, Privacy and chat entry survive PASS
+{
+  "pass": 14,
+  "fail": [
+    {
+      "name": "Customer app 390px dark",
+      "pass": false,
+      "error": "locator.evaluate: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog', { name: 'Find a product' }).getByRole('button', { name: 'Close action preview' })\u001b[22m\n\n    at /workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:47:81\n    at async check (/workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:18:146)\n    at async file:///workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:29:86"
+    }
+  ],
+  "pageErrors": [],
+  "mutations": []
+}

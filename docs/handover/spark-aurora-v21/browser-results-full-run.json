@@ -1,0 +1,382 @@
+{
+  "rows": [
+    {
+      "name": "Customer app 390px dark",
+      "pass": false,
+      "error": "locator.evaluate: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog', { name: 'Find a product' }).getByRole('button', { name: 'Close action preview' })\u001b[22m\n\n    at /workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:47:81\n    at async check (/workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:18:146)\n    at async file:///workspace/work/spark-aurora-v21/apps/customer/tests/spark-aurora-browser.mjs:29:86"
+    },
+    {
+      "name": "Customer app 390px light",
+      "pass": true,
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "pageWidth": 390,
+        "scrollWidth": 390,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 12,
+            "right": 190,
+            "width": 178,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 200,
+            "right": 378,
+            "width": 178,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 12,
+            "right": 190,
+            "width": 178,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 200,
+            "right": 378,
+            "width": 178,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 0,
+        "y": 502.40625,
+        "width": 390,
+        "height": 497.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-390-light.png"
+    },
+    {
+      "name": "Customer app 768px dark",
+      "pass": true,
+      "layout": {
+        "width": 768,
+        "documentWidth": 768,
+        "pageWidth": 768,
+        "scrollWidth": 768,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 46,
+            "right": 221.890625,
+            "width": 175.890625,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 230.890625,
+            "right": 406.796875,
+            "width": 175.90625,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 46,
+            "right": 221.890625,
+            "width": 175.890625,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 230.890625,
+            "right": 406.796875,
+            "width": 175.90625,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 154,
+        "y": 400.703125,
+        "width": 460,
+        "height": 448.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-768-dark.png"
+    },
+    {
+      "name": "Customer app 768px light",
+      "pass": true,
+      "layout": {
+        "width": 768,
+        "documentWidth": 768,
+        "pageWidth": 768,
+        "scrollWidth": 768,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 46,
+            "right": 221.890625,
+            "width": 175.890625,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 230.890625,
+            "right": 406.796875,
+            "width": 175.90625,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 46,
+            "right": 221.890625,
+            "width": 175.890625,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 230.890625,
+            "right": 406.796875,
+            "width": 175.90625,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 154,
+        "y": 400.703125,
+        "width": 460,
+        "height": 448.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-768-light.png"
+    },
+    {
+      "name": "Customer app 1280px dark",
+      "pass": true,
+      "layout": {
+        "width": 1280,
+        "documentWidth": 1280,
+        "pageWidth": 1280,
+        "scrollWidth": 1280,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 281,
+            "right": 633.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 646.5,
+            "right": 999,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 281,
+            "right": 633.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 646.5,
+            "right": 999,
+            "width": 352.5,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 410,
+        "y": 400.703125,
+        "width": 460,
+        "height": 448.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-1280-dark.png"
+    },
+    {
+      "name": "Customer app 1280px light",
+      "pass": true,
+      "layout": {
+        "width": 1280,
+        "documentWidth": 1280,
+        "pageWidth": 1280,
+        "scrollWidth": 1280,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 281,
+            "right": 633.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 646.5,
+            "right": 999,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 281,
+            "right": 633.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 646.5,
+            "right": 999,
+            "width": 352.5,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 410,
+        "y": 400.703125,
+        "width": 460,
+        "height": 448.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-1280-light.png"
+    },
+    {
+      "name": "Customer app 1440px dark",
+      "pass": true,
+      "layout": {
+        "width": 1440,
+        "documentWidth": 1440,
+        "pageWidth": 1440,
+        "scrollWidth": 1440,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 361,
+            "right": 713.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 726.5,
+            "right": 1079,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 361,
+            "right": 713.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 726.5,
+            "right": 1079,
+            "width": 352.5,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 490,
+        "y": 400.703125,
+        "width": 460,
+        "height": 448.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-1440-dark.png"
+    },
+    {
+      "name": "Customer app 1440px light",
+      "pass": true,
+      "layout": {
+        "width": 1440,
+        "documentWidth": 1440,
+        "pageWidth": 1440,
+        "scrollWidth": 1440,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 361,
+            "right": 713.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 726.5,
+            "right": 1079,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 361,
+            "right": 713.5,
+            "width": 352.5,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 726.5,
+            "right": 1079,
+            "width": 352.5,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 490,
+        "y": 400.703125,
+        "width": 460,
+        "height": 448.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-1440-light.png"
+    },
+    {
+      "name": "Work and Learn owning-pillar routes; no mutation",
+      "pass": true
+    },
+    {
+      "name": "Guest is allowed; hydrating is not treated as guest",
+      "pass": true
+    },
+    {
+      "name": "Account switch clears prompt, draft and open review",
+      "pass": true
+    },
+    {
+      "name": "Pre-render revocation rejects prepared Continue",
+      "pass": true
+    },
+    {
+      "name": "Same-boundary refresh preserves draft and review",
+      "pass": true
+    },
+    {
+      "name": "Navigation error remains truthful and retryable",
+      "pass": true
+    },
+    {
+      "name": "Voice, Snap, Plan, Privacy and chat entry survive",
+      "pass": true
+    }
+  ],
+  "pageErrors": [],
+  "mutations": []
+}

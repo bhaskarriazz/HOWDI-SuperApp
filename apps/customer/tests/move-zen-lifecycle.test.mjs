@@ -397,6 +397,53 @@ test("Strict preview-disabled classification: contradictory error code NOT_FOUND
   assert.match(classified.message, /endpoint not found/i);
 });
 
+test("Mounted React: same-session user object refresh does not supersede pending Ride reads", async () => {
+  const pending = [];
+  const sessionBoundary = "session-alice-stable";
+  let ctx = {
+    user: { id: "alice-1", phone: "9000000002", public_username: "preview_alice" },
+    sessionBoundary,
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === sessionBoundary,
+    api: (url) => new Promise((resolve) => pending.push({ url, resolve })),
+  };
+  let captured;
+  let updateCtx;
+  function TestChild() { captured = useMove(); return h("div"); }
+  function Harness() {
+    const [liveCtx, setLiveCtx] = useState(ctx);
+    updateCtx = setLiveCtx;
+    return h(MoveProvider, { ctx: liveCtx }, h(TestChild));
+  }
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () => { root.render(h(Harness)); });
+  assert.equal(pending.length, 2, "one config and one Ride read start for the signed-in session");
+  assert.equal(captured.status, "loading");
+
+  // Host rerenders can replace the user object while preserving the same
+  // authenticated identity, boundary, and auth epoch.
+  for (let i = 0; i < 3; i++) {
+    ctx = { ...ctx, user: { ...ctx.user } };
+    await act(async () => { updateCtx(ctx); });
+  }
+
+  assert.equal(pending.length, 2, "same-session object replacement does not supersede the active GET pair");
+  await act(async () => { await captured.refresh(true); });
+  assert.equal(pending.length, 2, "the poll tick does not supersede pending GETs");
+  // Settle the active authorized pair; an empty Ride response is a successful
+  // state and must reach the screen instead of leaving its loading skeleton.
+  await act(async () => {
+    for (const request of pending) {
+      if (request.url === `${BASE}/config`) request.resolve({ zone: "Bengaluru preview" });
+      else request.resolve({ applications: [], rides: [], offers: [], notices: [] });
+    }
+  });
+  assert.equal(captured.status, "ok");
+  assert.deepEqual(captured.data.rides, []);
+  await act(async () => root.unmount());
+});
+
 test("Mounted React: delayed Account A success after Account B signs in is ignored", async () => {
   let resolveA;
   const deferA = new Promise((res) => { resolveA = res; });

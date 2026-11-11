@@ -133,6 +133,7 @@ export function MoveProvider({ ctx, children }) {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const reqGenRef = useRef(0);
+  const inFlightRef = useRef(null);
   const sessionKey = getMoveSessionKey(ctx);
   const prevSessionKey = useRef(sessionKey);
 
@@ -145,7 +146,15 @@ export function MoveProvider({ ctx, children }) {
       return;
     }
 
+    const requestSessionKey = getMoveSessionKey(curCtx);
+    // Polls and same-session context refreshes must not supersede the GET pair
+    // already responsible for leaving the loading state. A different session
+    // still starts immediately and fences the prior generation below.
+    if (quiet && requestSessionKey && inFlightRef.current?.sessionKey === requestSessionKey) return;
+
     const reqGen = ++reqGenRef.current;
+    const requestRef = { sessionKey: requestSessionKey, generation: reqGen };
+    inFlightRef.current = requestRef;
     const originBoundary = curCtx.sessionBoundary;
     const originEpoch = curCtx.authEpoch;
 
@@ -197,6 +206,8 @@ export function MoveProvider({ ctx, children }) {
       setError(classified.message);
       setStale(false);
       setStatus("error");
+    } finally {
+      if (inFlightRef.current === requestRef) inFlightRef.current = null;
     }
   }, []);
 
@@ -216,7 +227,7 @@ export function MoveProvider({ ctx, children }) {
     } else {
       refresh();
     }
-  }, [sessionKey, ctx.user, refresh]);
+  }, [sessionKey, refresh]); // sessionKey tracks the authenticated identity; user-object replacement alone is not a new session.
 
   const originCtx = ctx;
   const originBoundary = ctx?.sessionBoundary;

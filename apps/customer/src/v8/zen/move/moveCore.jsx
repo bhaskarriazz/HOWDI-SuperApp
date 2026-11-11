@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ZPage, ZI, ZMap, ZCard, ZBtn, ZNote, money } from "../ZenKit.jsx";
 import "../zen-kit.css";
 import "./zen-move.css";
+import { classifyMoveFailure } from "./moveFailure.mjs";
 
 export const BASE = "/api/v8/rides";
 export const rup = (paise) => money((Number(paise) || 0) / 100);
@@ -57,26 +58,22 @@ export function MoveProvider({ ctx, children }) {
       setConfig(c); setData(d); setStatus("ok"); setError(""); setStale(false);
     } catch (e) {
       if (!alive.current) return;
-      if (e?.status === 401 || e?.status === 403) {
-        // Failed authorization must never be displayed as successful live availability
-        setStatus("error");
-        setError("Sign in again to use Move. Your session could not be authorized.");
+      const failure = classifyMoveFailure(e);
+      if (failure.kind === "demo") {
+        // Only an explicit backend preview-disabled/unconfigured signal permits a demo.
+        setConfig({ ...FALLBACK_CONFIG, isDemo: true, previewReason: failure.message });
+        setData(FALLBACK_DATA);
+        setStatus("demo");
+        setError("");
+      } else {
+        // Unknown 404, 400/429, network and 5xx failures are not successful demos.
+        // Discard previously loaded ride data so it cannot be shown as live/confirmed.
+        setConfig(null);
         setData(null);
-        return;
-      }
-      if (e?.status >= 500) {
-        // Backend server errors must not be swallowed or displayed as successful live availability
         setStatus("error");
-        setError(e?.message || "Move service is temporarily unavailable (server error). Please retry later.");
-        setData(null);
-        return;
+        setError(failure.message);
       }
-      // Explicit preview/demo state when live endpoint returns 404 (PREVIEW_DISABLED) or is unconfigured
-      setConfig({ ...FALLBACK_CONFIG, isDemo: true, previewReason: e?.message || "Preview mode — live matching disabled" });
-      setData(FALLBACK_DATA);
-      setError("");
       setStale(false);
-      setStatus("ok");
     }
   }, []);
 
@@ -132,10 +129,9 @@ export function Screen({ id, title, kicker, sub, onBack, rootBack, right, bare, 
   const mv = useMove(); const { ctx, data, config, status, error, stale, refresh } = mv;
   let body;
   if (!ctx.user) body = <ZCard className="zmv-empty"><span className="zk-ric tile">{ZI.lock}</span><h2>Sign in to use Move</h2><p>Rides, deliveries and the driver desk use your HOWDI account.</p><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></ZCard>;
-  else if (needsData && !data) body = status === "error"
-    ? <><ZNote kind="err">{error || "Could not load Move."}</ZNote><ZBtn kind="sec" onClick={() => refresh()}>Retry</ZBtn></>
-    : <ZCard aria-busy="true"><div className="zmv-skel" /></ZCard>;
-  else body = <>{status === "error" && <ZNote kind="err">{error || "Could not refresh Move state."}</ZNote>}{config?.isDemo && <ZNote kind="warn">Preview Demo Mode — Live ride matching and bookings are unavailable on this host.</ZNote>}{stale && data && <ZNote kind="err">Ride status could not be refreshed — showing the last confirmed state. <button type="button" className="zk-link" onClick={() => refresh()}>Retry</button></ZNote>}{children()}</>;
+  else if (status === "error") body = <><ZNote kind="err">{error || "Move is currently unavailable."}</ZNote><ZBtn kind="sec" onClick={() => refresh()}>Retry</ZBtn></>;
+  else if (needsData && !data) body = <ZCard aria-busy="true"><div className="zmv-skel" /></ZCard>;
+  else body = <>{config?.isDemo && <ZNote kind="warn">Preview Demo Mode — Live ride matching and bookings are unavailable on this host.</ZNote>}{stale && data && <ZNote kind="err">Ride status could not be refreshed — showing the last confirmed state. <button type="button" className="zk-link" onClick={() => refresh()}>Retry</button></ZNote>}{children()}</>;
   return <ZPage title={title} kicker={kicker} sub={sub} onBack={onBack} rootBack={rootBack} right={right} bare={bare} dark={dark} className="zmv"><div data-testid={id} className="zmv-body">{body}</div></ZPage>;
 }
 

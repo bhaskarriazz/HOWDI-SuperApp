@@ -1,27 +1,20 @@
-# HOWDI Private Beta — Canonical Integration Manifest (03-CLAUDE-INTEGRATION)
+# HOWDI Private Beta — Canonical Integration Manifest
 
-**Owner:** Claude Main (integration only). **Deploy owner:** Codex Main. **Verifier:** CW2.
-**Date:** 2026-11-11. **Governance:** Issue #78, reconciliation comment 6771761215; founder decision 10 Nov 21:38 IST.
+**Owner:** Gemini Antigravity (Canonical Integration Owner per Founder Directive 11 Nov 2026).
+**Deploy owner:** Codex Main. **Verifier:** CW2.
+**Date:** 2026-11-11. **Governance:** Issue #78.
 **Status:** canonical release candidate assembled, built and author-tested.
-**Integration accepted: NO. Deployed: NO.** Payments stay off (section 7).
-
-This file supersedes every earlier Claude Main manifest (candidate A `8a3627a`,
-candidate B `c9128ff`, provisional `4ac1b44`, release candidate `e620a6b`, and the
-Drive-root `HOWDI-BETA-INTEGRATION-MANIFEST-20261110.md`).
+**Integration accepted: PENDING CW2. Deployed: NO.** Payments stay off (section 7).
 
 ## 1. Identity
 
-The canonical candidate is **the commit that contains this file**, on branch
-`claude-main/q78-canonical-final-20261111`. Its exact SHA cannot be written inside
-itself; it is recorded in `RELEASE-RECEIPT.md` and `SHA256SUMS.txt` in Drive
-`03-CLAUDE-INTEGRATION`, in every artifact file name, and on Issue #78.
+The canonical candidate branch is `gemini/q78-canonical-integration-20261111` (origin `https://github.com/bhaskarriazz/HOWDI-SuperApp.git`).
+Its exact SHA is recorded in `RELEASE-RECEIPT.md` and `SHA256SUMS.txt` in Drive `03-CLAUDE-INTEGRATION`, in every artifact file name, and on Issue #78.
 
-It is built from a merge with two parents (founder decision, 10 Nov 2026 21:38 IST):
-
-| Parent | Ref | What it contributes |
-|---|---|---|
-| Docs/config base | `claude-main/q78-canonical-rc-20261110` = `e620a6b` | Release documentation and configuration, and the Work implementation of candidate B `c9128ff` (Work R4 adapter `7412bd4`, 4 Work-owned files) on the frozen beta `72bda7f` |
-| Gemini Auth correction | `gemini/auth-v2-boundary-20261110` = `eb4db8c` | Host files only: `App.jsx`, `ZenHost.jsx`, `connect-auth-lifecycle.mjs`, `tests/zen-host-auth-ctx.test.mjs` |
+Lineage:
+- Canonical recovery baseline: `d31f1e1fb037294030f4b1f87c931b6e54861bc9` (holding all completed Claude work, six pillars, Work adapter `c9128ff`)
+- Auth V2 4-correction release: `43ee1d1d2678891ce41e5317db5686fce8b651f6` (closing H3/H4 guest fencing, same-account continuity, and post-logout drafting)
+- Integration fixes: Localhost API fallback prevention, `<HowdiAuthPortal ...>` `apiBase` wiring, and clean-install test resolution.
 
 Provenance was checked file by file: the four host files are byte-identical to
 `eb4db8c`; the four Work-owned files are byte-identical to `c9128ff`; outside

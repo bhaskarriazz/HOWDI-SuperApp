@@ -1,8 +1,8 @@
 # HOWDI Private Beta — Deployment Runbook (for Codex Main)
 
-Prepared by Claude Main. **Codex Main alone owns hosting, DNS, Cloudflare,
-environment and deployment.** This runbook states what the candidate needs; it
-makes no infrastructure change and claims no deployment.
+Prepared by Gemini Antigravity (Canonical Integration Owner).
+**Codex Main alone owns hosting, DNS, Cloudflare, environment and deployment.**
+This runbook states what the candidate needs; it makes no infrastructure change and claims no deployment.
 
 ## 0. Preconditions (blocking)
 
@@ -16,7 +16,7 @@ makes no infrastructure change and claims no deployment.
 ## 1. Fetch and verify
 
 ```bash
-git fetch <remote> claude-main/q78-canonical-final-20261111
+git fetch origin gemini/q78-canonical-integration-20261111
 git checkout <canonical SHA from RELEASE-RECEIPT.md>
 sha256sum -c SHA256SUMS.txt        # in the folder holding the downloaded Drive files
 ```

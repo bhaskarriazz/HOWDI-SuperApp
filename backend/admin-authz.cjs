@@ -71,20 +71,16 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
     } catch { return { ok: false, reason: "ORG_VALIDATION_UNAVAILABLE" }; }
   }
   const enforced = () => String(env.HOWDI_ADMIN_REQUIRE_STAFF || "") === "1";
-  async function ensureSchema() {
-    await pool.query(`ALTER TABLE howdi_staff ADD COLUMN IF NOT EXISTS organization_id BIGINT`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff_grants (
-      id BIGSERIAL PRIMARY KEY, staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), action VARCHAR(80) NOT NULL, organization_id BIGINT,
-      granted_by_staff_id BIGINT, granted_by_shared BOOLEAN NOT NULL DEFAULT FALSE, granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      revoked_at TIMESTAMPTZ, revoked_by_staff_id BIGINT)`);
-    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS howdi_staff_grants_active_uidx ON howdi_staff_grants(staff_id,action,COALESCE(organization_id,0)) WHERE revoked_at IS NULL`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_admin_approvals (
-      id BIGSERIAL PRIMARY KEY, action VARCHAR(80) NOT NULL, organization_id BIGINT, payload JSONB NOT NULL DEFAULT '{}'::jsonb, payload_hash VARCHAR(64) NOT NULL,
-      status VARCHAR(10) NOT NULL DEFAULT 'pending', maker_staff_id BIGINT NOT NULL REFERENCES howdi_staff(id), maker_session_id UUID,
-      checker_staff_id BIGINT REFERENCES howdi_staff(id), checker_session_id UUID, decided_at TIMESTAMPTZ, decision_note VARCHAR(300),
-      expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      CONSTRAINT howdi_admin_approvals_status_chk CHECK (status IN ('pending','approved','rejected','cancelled','expired')),
-      CONSTRAINT howdi_admin_approvals_distinct_chk CHECK (checker_staff_id IS NULL OR checker_staff_id<>maker_staff_id))`);
+  // Serving-role startup is read-only: schema installation belongs to an owner/bootstrap path.
+  // Callers may inject an independently verified attestation function; no request-time DDL is permitted.
+  async function ensureSchema({ attest } = {}) {
+    if (typeof attest === "function") {
+      const result = await attest();
+      if (result && result.ok === true) return result;
+    }
+    const error = new Error("ADMIN_SCHEMA_BOOTSTRAP_REQUIRED");
+    error.code = "ADMIN_SCHEMA_BOOTSTRAP_REQUIRED";
+    throw error;
   }
   // can(session, action, {organizationId}) -> {allowed, reason}
   async function can(session, action, { organizationId = null } = {}) {

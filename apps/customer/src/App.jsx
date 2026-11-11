@@ -98,6 +98,20 @@ try {
 // Navigation OS: one source for the desktop rail, the mobile bottom bar and the mobile section strip.
 // Connect (default Home) -> Shop -> Works -> Learn & Earn; HPay, Notifications and My HOWDI stay global utilities.
 // ------------------------------------------------------------------
+const resolveCustomerApiBase = () => {
+  const envVal = typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL;
+  if (typeof envVal === "string" && envVal.trim() !== "") {
+    return envVal.trim().replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    const h = window.location.hostname;
+    if (h.includes("howdi.in")) {
+      return window.location.origin;
+    }
+  }
+  return "http://localhost:5000";
+};
+
 const OS_PILLARS = [
   { area: "home", view: "home", label: "Home", short: "Home" },
   { area: "connect", view: "home", label: "Connect", short: "Connect" },
@@ -422,7 +436,7 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
   const normalizeVibeVariants=(rows)=>Array.isArray(rows)?rows.map((v,i)=>({raw:v,id:String(v?.id??v?.variant_id??v?.value??v?.sku??v?.name??v?.label??i),label:String(v?.label??v?.name??v?.value??v?.sku??`Option ${i+1}`)})):[];
   const openVibeShopSheet=async(vibe,link)=>{const productId=link?.product?.id??link?.product?.product_id??link?.entityId;if(!productId)return;setVibeShopBusy(true);setVibeShopNotice("");try{const r=await fetch(`${API}/api/v1/vibes/commerce/product/${encodeURIComponent(productId)}/sheet-v2`,{headers:authHeaders(),cache:"no-store"}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Product unavailable");const variants=normalizeVibeVariants(d.product?.variants);setVibeShopSheet({product:d.product,vibe,link,quantity:1,variants,variantId:variants.length===1?variants[0].id:""});}catch(e){setVibeShopNotice(e.message)}finally{setVibeShopBusy(false)}};
   const commitVibeShopSelection=async(mode)=>{const x=vibeShopSheet;if(!x?.product)return;if(x.variants.length&&!x.variantId){setVibeShopNotice("Please select a variant.");return;}setVibeShopBusy(true);setVibeShopNotice("");try{const idem=`v152b-${x.vibe?.id||"v"}-${x.product.id}-${x.variantId||"base"}-${x.quantity}-${mode}`;const r=await fetch(`${API}/api/v1/vibes/commerce/selection/validate`,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({vibeId:x.vibe?.id||null,productId:x.product.id,variantId:x.variantId||null,quantity:x.quantity,mode,idempotencyKey:idem})}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Unable to validate product");const product={...x.product,product_id:x.product.id,image:x.product.images?.[0]||"",image_urls:x.product.images,selectedVariantId:x.variantId||null,selectedVariantSku:x.variants.find(v=>v.id===x.variantId)?.raw?.sku||"",vibeAttribution:{vibeId:x.vibe?.id||null,linkId:x.link?.id||null,sessionId:sessionIdRef.current,sourceType:"vibe_shop_v152b"}};if(mode==="BUY_NOW"){const tr=await fetch(`${API}/api/v1/vibes/commerce/direct-checkout/issue`,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({selectionId:d.selection?.id})}),td=await tr.json().catch(()=>({}));if(!tr.ok)throw new Error(td.message||"Unable to secure direct checkout");if(onDirectCheckoutToken)onDirectCheckoutToken(td.checkout_token);if(onBuyNow)onBuyNow(product,x.quantity);else if(onAddToCart)onAddToCart(product,x.quantity);}else if(onAddToCart)onAddToCart(product,x.quantity);if(mode!=="BUY_NOW")fetch(`${API}/api/v1/vibes/commerce/selection/consume`,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({selectionId:d.selection?.id})}).catch(()=>{});recordCommerceEvent(x.vibe,x.link,mode==="BUY_NOW"?"buy_now":"add_to_cart",{quantity:x.quantity,amount:x.product.price});setVibeShopSheet(null);}catch(e){setVibeShopNotice(e.message)}finally{setVibeShopBusy(false)}};
-  const API=(import.meta.env.VITE_API_BASE_URL||"http://localhost:5000").replace(/\/+$/,'');
+  const API=resolveCustomerApiBase();
   const API_BASE = API;
   const [feed,setFeed]=useState('for-you');
   const [items,setItems]=useState([]);
@@ -1821,7 +1835,7 @@ function App() {
   // Uses V11 public shop APIs. Existing static products remain
   // as a safe fallback if the backend is unavailable or empty.
   // ==========================================================
-  const SHOP_API_BASE=(import.meta.env.VITE_API_BASE_URL||"http://localhost:5000").replace(/\/+$/,"");
+  const SHOP_API_BASE=resolveCustomerApiBase();
   // Shared customer API alias used by Orders/Documents/Payments flows.
   const API_BASE = SHOP_API_BASE;
   const [liveShopProducts,setLiveShopProducts]=useState([]);
@@ -2146,7 +2160,7 @@ function App() {
     }finally{setApplySubmitting(false);}
   }
 
-  const WORKS_API_BASE=(import.meta.env.VITE_API_BASE_URL||"http://localhost:5000").replace(/\/+$/,"");
+  const WORKS_API_BASE=resolveCustomerApiBase();
   const [liveWorkCategories,setLiveWorkCategories]=useState(fallbackWorkCategories);
   const [liveWorkers,setLiveWorkers]=useState(fallbackWorkWorkers);
   const [worksProfileOpen,setWorksProfileOpen]=useState(false);
@@ -11062,7 +11076,7 @@ return () => window.clearInterval(timer);
   const [returnRequestBusy,setReturnRequestBusy]=useState(false);
   const returnIdempotencyRef=useRef("");
   const customerSessionHeaders=()=>{try{const t=localStorage.getItem("howdiSessionToken")||"";return t?{Authorization:`Bearer ${t}`}:{}}catch{return {}}};
-  const HPAY_API_BASE=(import.meta.env.VITE_API_BASE_URL||"http://localhost:5000").replace(/\/+$/,"");
+  const HPAY_API_BASE=resolveCustomerApiBase();
   async function loadHpayDashboard(){
     if(!currentUser){setHpayAccount(null);setHpayRequests([]);setHpayBanks([]);setHpayError("Sign in to use HPay.");return;}
     setHpayLoading(true);setHpayError("");
@@ -22524,6 +22538,7 @@ const removeNotification = async (notificationId) => {
 
         {showWelcome && !currentUser && <WelcomeIntro onDone={() => { setShowWelcome(false); setAuthMode("login"); setShowLogin(true); }} />}
         <HowdiAuthPortal
+          apiBase={SHOP_API_BASE}
           user={currentUser}
           open={showLogin || howdiOnboardingPending}
           onClose={closeAuth}

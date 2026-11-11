@@ -20,7 +20,7 @@ import HowdiIcon from "./HowdiIcon.jsx";
 import "./GlobalSearchK5B.css";
 import "./GlobalSearchResultsK5B.v8.css";
 
-const API_BASE=(import.meta.env.VITE_API_BASE_URL||"http://localhost:5000").replace(/\/+$/,"");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ? import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, "") : (typeof window !== "undefined" && window.location?.hostname?.includes("howdi.in") ? window.location.origin : "http://localhost:5000"));
 // Approved V8 slide 4: underline tabs All · People · Posts · Shop · Works · Learn, sections named by pillar.
 // "Groups & Channels" is not a slide-4 tab; its scope stays valid for shared /search?scope= links.
 const TAB_LABELS=Object.freeze({all:"All",people:"People",content:"Posts",shop:"Shop",works:"Works",learn:"Learn"});

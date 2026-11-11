@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import React, { useState, useEffect, useRef } from "../node_modules/react/index.js";
-import { renderToString } from "../node_modules/react-dom/server.js";
+import React, { useState, useEffect, useRef } from "react";
+import { renderToString } from "react-dom/server";
 
 import {
   AUTH_PHASES,

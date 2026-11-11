@@ -7,7 +7,7 @@ const React = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { loadModule } = await import("./lib/load-jsx.mjs");
 
-const { MoveProvider, useMove, MoveMap, MoveProgress, BASE, rup, shortPlace } = await loadModule("./src/v8/zen/move/moveCore.jsx");
+const { MoveProvider, useMove, MoveMap, MoveProgress, BASE, rup, shortPlace, isMovePreviewDisabled, classifyMoveRefreshError, FALLBACK_CONFIG } = await loadModule("./src/v8/zen/move/moveCore.jsx");
 const { act, createElement: h, useState } = React;
 
 test("MoveProvider: guest status by default, no API calls sent", async () => {
@@ -226,4 +226,156 @@ test("rup and shortPlace pure formatters", () => {
   assert.equal(rup(123456), "₹1,234.56");
   assert.equal(shortPlace("Indiranagar, Bengaluru, Karnataka"), "Indiranagar");
   assert.equal(shortPlace("Very Long Address Without Comma That Exceeds Limit", 15), "Very Long Addr…");
+});
+
+test("classifyMoveRefreshError: correctly isolates safe preview demo from auth and error states", () => {
+  // 1. Explicit preview-disabled -> safe demo
+  assert.equal(isMovePreviewDisabled({ status: 404, code: "PREVIEW_DISABLED" }), true);
+  assert.equal(isMovePreviewDisabled({ status: 404, body: { code: "PREVIEW_DISABLED" } }), true);
+  assert.equal(isMovePreviewDisabled({ status: 404, message: "Rides preview is unavailable." }), true);
+  const p1 = classifyMoveRefreshError({ status: 404, code: "PREVIEW_DISABLED" });
+  assert.equal(p1.kind, "preview_disabled");
+
+  // 2. Auth failures (401, 403) -> auth_error (never safe demo)
+  const a1 = classifyMoveRefreshError({ status: 401, code: "SIGN_IN_REQUIRED" });
+  assert.equal(a1.kind, "auth_error");
+  assert.match(a1.message, /sign in/i);
+
+  const a2 = classifyMoveRefreshError({ status: 403, code: "NEED_HANDLE", message: "Choose your public @handle first." });
+  assert.equal(a2.kind, "auth_error");
+  assert.equal(a2.message, "Choose your public @handle first.");
+
+  // 3. Unexpected 404 (not PREVIEW_DISABLED) -> error (never safe demo)
+  assert.equal(isMovePreviewDisabled({ status: 404, code: "NOT_FOUND" }), false);
+  const u404 = classifyMoveRefreshError({ status: 404, code: "NOT_FOUND" });
+  assert.equal(u404.kind, "error");
+  assert.equal(u404.status, 404);
+
+  // 4. Bad request (400) -> error (never safe demo)
+  const e400 = classifyMoveRefreshError({ status: 400, message: "Invalid parameters" });
+  assert.equal(e400.kind, "error");
+  assert.equal(e400.status, 400);
+
+  // 5. Rate limit (429) -> error (never safe demo)
+  const e429 = classifyMoveRefreshError({ status: 429 });
+  assert.equal(e429.kind, "error");
+  assert.equal(e429.status, 429);
+  assert.match(e429.message, /too many requests/i);
+
+  // 6. Server error (5xx) -> error (never safe demo)
+  const e500 = classifyMoveRefreshError({ status: 500, message: "Database connection failed" });
+  assert.equal(e500.kind, "error");
+  assert.equal(e500.status, 500);
+
+  // 7. Network / timeout error -> error (never safe demo)
+  const netErr = classifyMoveRefreshError(new TypeError("Failed to fetch"));
+  assert.equal(netErr.kind, "error");
+  assert.equal(netErr.status, 0);
+  assert.match(netErr.message, /network error/i);
+
+  const timeErr = classifyMoveRefreshError(Object.assign(new Error("Timeout"), { timedOut: true }));
+  assert.equal(timeErr.kind, "error");
+  assert.match(timeErr.message, /timed out/i);
+});
+
+test("MoveProvider: explicit 404 PREVIEW_DISABLED activates safe demo fallback", async () => {
+  const fakeCtx = {
+    user: { public_username: "user_p", id: "up1" },
+    api: async () => {
+      const err = new Error("Rides preview is unavailable.");
+      err.status = 404;
+      err.code = "PREVIEW_DISABLED";
+      throw err;
+    }
+  };
+
+  let captured;
+  function TestChild() {
+    captured = useMove();
+    return h("div", null, captured.status);
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: fakeCtx }, h(TestChild)));
+  });
+
+  assert.equal(captured.status, "ok", "Safe demo fallback sets status=ok");
+  assert.equal(captured.config.isDemo, true);
+  assert.equal(captured.config.zone, "Bengaluru preview");
+  assert.equal(captured.error, "");
+});
+
+test("MoveProvider: 401/403 authorization failure does not activate demo and shows auth error", async () => {
+  const fakeCtx = {
+    user: { public_username: "user_auth", id: "uauth1" },
+    api: async () => {
+      const err = new Error("Unauthorized");
+      err.status = 401;
+      err.code = "SIGN_IN_REQUIRED";
+      throw err;
+    }
+  };
+
+  let captured;
+  function TestChild() {
+    captured = useMove();
+    return h("div", null, captured.status);
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: fakeCtx }, h(TestChild)));
+  });
+
+  assert.equal(captured.status, "error");
+  assert.equal(captured.config, null, "Must not set demo config on auth failure");
+  assert.equal(captured.data, null);
+  assert.match(captured.error, /sign in again/i);
+});
+
+test("MoveProvider: 400, 429, unexpected 404, 5xx, and network errors show truthful errors (never demo)", async () => {
+  const testCases = [
+    { status: 400, message: "Bad Request" },
+    { status: 429, message: "Too many requests" },
+    { status: 404, message: "Not found", code: "UNKNOWN_ROUTE" },
+    { status: 500, message: "Internal server error" },
+    { status: 0, message: "Network error", isTypeErr: true },
+  ];
+
+  for (const tc of testCases) {
+    const fakeCtx = {
+      user: { public_username: "user_test", id: "utest" },
+      api: async () => {
+        const err = tc.isTypeErr ? new TypeError("Failed to fetch") : new Error(tc.message);
+        if (!tc.isTypeErr) {
+          err.status = tc.status;
+          if (tc.code) err.code = tc.code;
+        }
+        throw err;
+      }
+    };
+
+    let captured;
+    function TestChild() {
+      captured = useMove();
+      return h("div");
+    }
+
+    const container = document.createElement("div");
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(h(MoveProvider, { ctx: fakeCtx }, h(TestChild)));
+    });
+
+    assert.equal(captured.status, "error", `Status ${tc.status} must yield status=error`);
+    assert.equal(captured.config, null, `Status ${tc.status} must NOT activate demo config`);
+    assert.equal(captured.data, null, `Status ${tc.status} must have data=null`);
+    assert.ok(captured.error.length > 0, `Status ${tc.status} must set truthful error message`);
+  }
 });

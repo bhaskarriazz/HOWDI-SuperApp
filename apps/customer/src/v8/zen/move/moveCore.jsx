@@ -26,6 +26,77 @@ export const FALLBACK_CONFIG = Object.freeze({
 });
 export const FALLBACK_DATA = Object.freeze({ rides: [], applications: [], offers: [] });
 
+// Identifies explicitly recognized backend preview-disabled / unconfigured conditions.
+export function isMovePreviewDisabled(e) {
+  if (!e || Number(e.status) !== 404) return false;
+  const code = e.code || e.body?.code;
+  if (code === "PREVIEW_DISABLED" || code === "MOVE_PREVIEW_DISABLED") return true;
+  const msg = String(e.message || "");
+  return /rides preview is unavailable|preview_disabled/i.test(msg);
+}
+
+// Pure classifier for Move refresh errors. Distinguishes:
+//   - "preview_disabled": explicitly recognized 404 PREVIEW_DISABLED (activates safe demo fallback)
+//   - "auth_error": 401/403 authorization failure (prompts re-login)
+//   - "error": 400, 429, unexpected 404, network errors, and 5xx (truthful error state with retry)
+export function classifyMoveRefreshError(e) {
+  if (!e) return { kind: "error", status: 0, message: "Unknown error occurred" };
+  const status = Number(e.status) || 0;
+  if (status === 401 || status === 403) {
+    return {
+      kind: "auth_error",
+      status,
+      message: e.message && (status === 403 || e.code === "NEED_HANDLE")
+        ? e.message
+        : "Sign in again to use Move. Your session could not be authorized."
+    };
+  }
+  if (isMovePreviewDisabled(e)) {
+    return {
+      kind: "preview_disabled",
+      status: 404,
+      reason: e.message || "Preview pilot — live booking disabled on this host"
+    };
+  }
+  if (status === 404) {
+    return {
+      kind: "error",
+      status: 404,
+      message: e.message || "Move service endpoint not found (404)."
+    };
+  }
+  if (status === 400) {
+    return {
+      kind: "error",
+      status: 400,
+      message: e.message || "Move request was invalid (400). Please retry."
+    };
+  }
+  if (status === 429) {
+    return {
+      kind: "error",
+      status: 429,
+      message: e.message || "Too many requests. Please wait a moment and retry."
+    };
+  }
+  if (status >= 500) {
+    return {
+      kind: "error",
+      status,
+      message: e.message || "Move service is temporarily unavailable (server error). Please retry later."
+    };
+  }
+  // Network / fetch / timeout error (status 0 / undefined)
+  const isNetwork = !status || e instanceof TypeError || e?.name === "TypeError" || /fetch/i.test(e?.message || "");
+  return {
+    kind: "error",
+    status: 0,
+    message: e.timedOut
+      ? "Move request timed out. Please check your connection and retry."
+      : (isNetwork ? `Network error: ${e.message || "Could not reach Move service. Please retry."}` : (e.message || "Network error: Could not reach Move service. Please retry."))
+  };
+}
+
 const MoveCtx = createContext(null);
 export const useMove = () => useContext(MoveCtx);
 
@@ -57,26 +128,23 @@ export function MoveProvider({ ctx, children }) {
       setConfig(c); setData(d); setStatus("ok"); setError(""); setStale(false);
     } catch (e) {
       if (!alive.current) return;
-      if (e?.status === 401 || e?.status === 403) {
-        // Failed authorization must never be displayed as successful live availability
-        setStatus("error");
-        setError("Sign in again to use Move. Your session could not be authorized.");
-        setData(null);
+      const classified = classifyMoveRefreshError(e);
+      if (classified.kind === "preview_disabled") {
+        // Only explicitly recognized preview-disabled/unconfigured conditions activate the safe demo fallback
+        setConfig({ ...FALLBACK_CONFIG, isDemo: true, previewReason: classified.reason });
+        setData(FALLBACK_DATA);
+        setError("");
+        setStale(false);
+        setStatus("ok");
         return;
       }
-      if (e?.status >= 500) {
-        // Backend server errors must not be swallowed or displayed as successful live availability
-        setStatus("error");
-        setError(e?.message || "Move service is temporarily unavailable (server error). Please retry later.");
-        setData(null);
-        return;
-      }
-      // Explicit preview/demo state when live endpoint returns 404 (PREVIEW_DISABLED) or is unconfigured
-      setConfig({ ...FALLBACK_CONFIG, isDemo: true, previewReason: e?.message || "Preview mode — live matching disabled" });
-      setData(FALLBACK_DATA);
-      setError("");
+      // 401/403 (authorization failure), 400, 429, unexpected 404, network errors, and 5xx
+      // Truthful error state with retry. Never silently converted to successful demo availability.
+      setConfig(null);
+      setData(null);
+      setError(classified.message);
       setStale(false);
-      setStatus("ok");
+      setStatus("error");
     }
   }, []);
 

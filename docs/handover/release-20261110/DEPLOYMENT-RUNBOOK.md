@@ -7,7 +7,7 @@ makes no infrastructure change and claims no deployment.
 ## 0. Preconditions (blocking)
 
 1. CW2 has posted a result for the canonical SHA to `05-CW2-FOCUSED-VERIFICATION`.
-2. Until Gemini ships a host fix and CW2 passes H3/H4: synthetic data only, no
+2. Until CW2 passes H1–H4/W1 on the canonical SHA: synthetic data only, no
    real founder or customer credentials or data on a reachable host.
 3. Admin privileged routes stay closed until Admin RBAC / restricted DB role
    evidence is in `04-CODEX-ADMIN-BACKEND`.
@@ -16,13 +16,13 @@ makes no infrastructure change and claims no deployment.
 ## 1. Fetch and verify
 
 ```bash
-git fetch <remote> claude-main/q78-canonical-rc-20261110
+git fetch <remote> claude-main/q78-canonical-final-20261111
 git checkout <canonical SHA from RELEASE-RECEIPT.md>
 sha256sum -c SHA256SUMS.txt        # in the folder holding the downloaded Drive files
 ```
 
 Deploy only artifacts whose file name carries the canonical SHA. Archives named
-`*-a41a9db*` are superseded and must not be deployed.
+`*-a41a9db*`, `*-4ac1b44*` or `*-e620a6b*` are superseded and must not be deployed.
 
 ## 2. Build (or use the published archives)
 

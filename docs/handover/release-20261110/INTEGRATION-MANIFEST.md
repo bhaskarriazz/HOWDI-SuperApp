@@ -1,53 +1,85 @@
 # HOWDI Private Beta — Canonical Integration Manifest (03-CLAUDE-INTEGRATION)
 
 **Owner:** Claude Main (integration only). **Deploy owner:** Codex Main. **Verifier:** CW2.
-**Date:** 2026-11-10. **Governance:** Issue #78, reconciliation comment 6771761215.
+**Date:** 2026-11-11. **Governance:** Issue #78, reconciliation comment 6771761215; founder decision 10 Nov 21:38 IST.
 **Status:** canonical release candidate assembled, built and author-tested.
 **Integration accepted: NO. Deployed: NO.** Payments stay off (section 7).
 
-This file supersedes both earlier Claude Main manifests (candidate A
-`8a3627a`, candidate B `c9128ff` / Drive-root `HOWDI-BETA-INTEGRATION-MANIFEST-20261110.md`).
+This file supersedes every earlier Claude Main manifest (candidate A `8a3627a`,
+candidate B `c9128ff`, provisional `4ac1b44`, release candidate `e620a6b`, and the
+Drive-root `HOWDI-BETA-INTEGRATION-MANIFEST-20261110.md`).
 
 ## 1. Identity
 
 The canonical candidate is **the commit that contains this file**, on branch
-`claude-main/q78-canonical-rc-20261110`. Its exact SHA cannot be written inside
+`claude-main/q78-canonical-final-20261111`. Its exact SHA cannot be written inside
 itself; it is recorded in `RELEASE-RECEIPT.md` and `SHA256SUMS.txt` in Drive
 `03-CLAUDE-INTEGRATION`, in every artifact file name, and on Issue #78.
 
-It is a merge commit with two parents:
+It is built from a merge with two parents (founder decision, 10 Nov 2026 21:38 IST):
 
 | Parent | Ref | What it contributes |
 |---|---|---|
-| Candidate B | `integration/q78-beta-assembly-20261110` = `c9128ff85d41527cb542a4b9f7d09ba4f322bea9` | **All code.** Frozen beta `72bda7f` + Gemini Auth V2 host `0017de0e` + Work R4 adapter (`7412bd4`, 4 Work-owned files) |
-| Candidate A | `claude/integration-beta-20261110` = `8a3627a86d9b96cf56f16616c4a52ea4729d75e6` | Release-doc lineage only (A's code is an ancestor state of B: frozen beta + `0017de0e`) |
+| Docs/config base | `claude-main/q78-canonical-rc-20261110` = `e620a6b` | Release documentation and configuration, and the Work implementation of candidate B `c9128ff` (Work R4 adapter `7412bd4`, 4 Work-owned files) on the frozen beta `72bda7f` |
+| Gemini Auth correction | `gemini/auth-v2-boundary-20261110` = `eb4db8c` | Host files only: `App.jsx`, `ZenHost.jsx`, `connect-auth-lifecycle.mjs`, `tests/zen-host-auth-ctx.test.mjs` |
 
-The code tree of the canonical commit is **byte-identical to `c9128ff`** outside
-`docs/handover/release-20261110/`. Nothing from the frozen beta, Customer,
-Admin, backend or the six pillars was dropped or edited in the reconciliation.
+Provenance was checked file by file: the four host files are byte-identical to
+`eb4db8c`; the four Work-owned files are byte-identical to `c9128ff`; outside
+those and `docs/handover/release-20261110/` the tree equals `e620a6b`. The
+merge had no conflicts. Nothing from the frozen beta, Customer, Admin, backend
+or the six pillars was dropped or edited.
 
-## 2. Gemini authentication correction — NOT available, NOT integrated
+`4ac1b44`, `c9128ff`, `e620a6b` and `8a3627a` are **historical reference only**
+and must not be deployed.
 
-At assembly time `gemini/auth-v2-boundary-20261110` was still `0017de0e` and no
-later commit touching `App.jsx`, `ZenHost.jsx` or `connect-auth-lifecycle.mjs`
-existed on any remote branch. `0017de0e` is the same commit CW2 found defective
-for H3/H4 in the mounted reproduction. Therefore:
+## 2. Gemini authentication correction `eb4db8c` — integrated
 
-- The canonical candidate carries the **existing** Gemini host `0017de0e`.
-- **H3 and H4 host defects remain open** in this candidate. Its unit suite
-  passing (6/6) is a modelled contract, not CW2's mounted result.
-- The host does not implement `isLiveGuest()`. The Work adapter requires
-  `isConfirmedGuest()` **and** `isLiveGuest()` for a guest write, so **guest
-  drafting of Work requests is intentionally fail-closed** in this candidate.
-  Signed-in drafting is unaffected.
-- When Gemini publishes a new host SHA, re-assembly is: merge that SHA into this
-  branch (host files only), rerun section 4, rebuild, re-issue artifacts under
-  a new SHA. No Work-file change is expected if Gemini ships `isLiveGuest()`.
+`eb4db8c` adds a pre-dispatch fence in `App.jsx`, a pending-logout re-render
+guard in `ZenHost.jsx`, invalid-identity provenance in the lifecycle reducer,
+and the stale-safe `isLiveGuest()` contract the Work adapter requires. No
+Work-file change was needed: the adapter already consumed `callerOrigin`,
+`isLiveInstance()`, `isCurrentBoundary()`, `isConfirmedGuest()` and
+`isLiveGuest()`. Guest drafting of Work requests is therefore **live** in this
+candidate (it was fail-closed on `0017de0e`).
+
+Besides the unit suites (section 4), Claude Main ran a combined check of the
+**real** `ZenHost.jsx`, the real lifecycle reducer and the real Work adapter in
+Chromium with React 19 (pillar screens stubbed to capture `ctx`; `App.jsx`'s
+Auth V2 wiring copied verbatim into a wrapper, because the whole `App.jsx` is
+not mountable in isolation). It is an author check, not CW2's verification.
+
+Held on the real host:
+
+- H1/H3: after an A→B switch the retained A `ctx` is denied save and load
+  **in the same synchronous tick as the dispatch** and after re-render.
+- H2/H3: after `ctx.signOut()` the retained `ctx` is denied before re-render
+  and stays denied after unrelated parent re-renders; it never writes a guest draft.
+- H4: a handle-less identity is neither guest nor authenticated; save denied.
+- Unmount: a retained `ctx` is denied.
+- Guest → login: a genuine guest saves a draft; after sign-in the new
+  authenticated `ctx` claims it once; a second account cannot inherit it.
+- Re-login after an in-app logout: authenticated save/load work.
+
+Two host-side observations, both for Gemini (no protected file was edited):
+
+1. **Guest → sign-in, before React re-renders.** In the synchronous tick between
+   the sign-in dispatch and the re-render, a retained guest `ctx` still passes
+   `isLiveGuest()` and can write a guest draft. `App.jsx`'s fence revokes
+   boundaries, and a guest has none. The window closes on re-render. Exposure is
+   limited: the writer is the same person who is signing in, the blob holds only
+   service/slot/area, and the draft is then claimable only by the account that
+   just signed in. It is still a retained-guest write and is recorded as open.
+2. **Guest drafting after an in-app logout.** `ZenHost` sets
+   `pendingLogoutEpoch` in `ctx.signOut()` and never resets it, and
+   `isLiveGuest()` requires it to be `null`. On a `ZenHost` instance that stays
+   mounted across a logout, the post-logout guest is `isConfirmedGuest()=true`
+   but `isLiveGuest()=false`, so guest drafting is fail-closed until that
+   instance remounts (for example a page reload). Safe, but a functional gap.
 
 ## 3. Reproducible install and build (verified on this tree)
 
 ```bash
-git fetch <remote> claude-main/q78-canonical-rc-20261110
+git fetch <remote> claude-main/q78-canonical-final-20261111
 git checkout <canonical SHA>
 npm ci                                   # root; lockfile = package-lock.json; 54 packages, exit 0
 
@@ -85,13 +117,19 @@ is Codex Main's call (backend owner); it is not changed here.
 | Check | Result |
 |---|---|
 | `zen-work-draft.test.mjs` (Work adapter: H1, H2, H4 field reconciliation, stale-safe fence, fenceless guest fail-closed, W1) | 21/21 pass |
-| `zen-host-auth-ctx.test.mjs` (Gemini host contract) | 6/6 pass |
+| `zen-host-auth-ctx.test.mjs` (Gemini host contract at `eb4db8c`; drives a harness that replicates `ZenHost`, not the component) | 8/8 pass (needs `react` resolvable under `apps/customer/node_modules`; see note) |
+| Combined real `ZenHost` + lifecycle + Work adapter in Chromium (author check, section 2) | 32 checks: 27 held; 5 trace to the two host observations in section 2 |
 | `connect-auth-lifecycle.test.mjs` | 21/21 pass |
 | `work-request-session-boundary`, `connect-session-boundary-host`, `move-session-boundary` | 2/2, 3/3, 1/1 pass |
 | `howdi-nav-freeze`, `howdi-dock-spark-label`, `howdi-account-cache` | pass |
-| Whole Customer unit suite `apps/customer/tests/*.test.mjs` | 428 tests: 424 pass, 3 skipped, **1 fail** |
+| Whole Customer unit suite `apps/customer/tests/*.test.mjs`, run from the repository root | 430 tests: 426 pass, 3 skipped, **1 fail** |
 | `node --check backend/server.js` | pass |
 | Customer build, Admin build | exit 0, exit 0 |
+
+**Note on `zen-host-auth-ctx.test.mjs`.** It imports `../node_modules/react/index.js`, but the
+workspace install hoists `react` to the repository root, so on a clean `npm ci` the file fails to
+load (`ERR_MODULE_NOT_FOUND`). The 8/8 above was obtained with temporary, uncommitted links
+`apps/customer/node_modules/{react,react-dom}` → root. The test file is Gemini's and was not edited.
 
 **Recorded failure, not waived:** `howdi-search-contract.test.mjs`. The test
 requires the header search to send `types=`; `apps/customer/src/globalSearchK5B.js`
@@ -100,8 +138,8 @@ contract. Test and source are byte-identical to the frozen beta `72bda7f`
 (source last changed 2026-10-25), so the failure is inherited, not introduced
 here. Owner: Spark/search (Codex lane). The test was not edited.
 
-**Not run by Claude Main:** mounted/browser H1–H4 and W1, guest-to-login claim
-in a real browser, any authenticated runtime flow, backend start-up against
+**Not run by Claude Main:** the full `App.jsx` mounted in a browser, any
+authenticated runtime flow against a backend, backend start-up against
 PostgreSQL, Admin against a backend, any deployed-host check. Those are CW2's
 and Codex Main's gates.
 
@@ -175,9 +213,10 @@ Customer build made without `VITE_HOWDI_CHECKOUT_OPEN`. See `env.example`.
 ## 9. Hand-off
 
 - **CW2:** verify the canonical SHA only. H1/H2/H3/H4/W1 mounted, guest-to-login,
-  A→B, logout/unmount, narrow Customer/Admin/API smoke. Expect H3/H4 host
-  findings to persist until Gemini ships a new host SHA.
+  A→B, logout/unmount, narrow Customer/Admin/API smoke. Please confirm or refute
+  the two host observations in section 2 on the full app.
 - **Codex Main:** fetch the canonical SHA, check `SHA256SUMS.txt`, read section 5
   before choosing the backend mode, follow `DEPLOYMENT-RUNBOOK.md`.
-- **Gemini:** new host SHA after `0017de0e` with H3 fence, H4 provenance and
-  `isLiveGuest()`; Claude Main then re-assembles.
+- **Gemini:** the two host observations in section 2 (guest pre-re-render window;
+  `pendingLogoutEpoch` never reset). If a further host SHA is published, Claude
+  Main merges it the same way (host files only) and re-issues artifacts.

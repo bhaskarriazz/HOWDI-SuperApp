@@ -1,7 +1,7 @@
 # HOWDI Private Beta — Release Inventory (feature register)
 
-**Owner:** Claude Main. **Date:** 2026-11-10. **Source:** the canonical candidate
-(the commit containing this file; code identical to `c9128ff`).
+**Owner:** Claude Main. **Date:** 2026-11-11. **Source:** the canonical candidate
+(the commit containing this file: `e620a6b` + Gemini Auth correction `eb4db8c`).
 Merges and supersedes candidate A's `RELEASE-INVENTORY.md` and candidate B's
 `HOWDI-FEATURE-COMPLETENESS-MATRIX-20261110.md`.
 
@@ -33,14 +33,14 @@ separate (`howdi-nav-freeze`, `howdi-dock-spark-label` tests pass).
 | Shop | `v8/shop/*`, `v8/zen/shop/*` | legacy Shop catalogue API, `commerce-foundation.cjs` | Integrated, **catalogue only** | `/api/v8/shop` and `/api/v8/vendor` always 404; cart/wishlist/address writes, checkout, orders, returns, refunds, vendor activation closed by policy. Owner: Codex Main. Next: none for beta |
 | Spark (center) | `v8/zen/spark/*`, `globalSearchK5B*.js` | `spark-gateway.cjs`, `global-search-k5b.cjs` | Integrated, **mock provider** | No real AI provider implemented. Header search has an open `type=`/`types=` contract mismatch (failing test, inherited). Owner: Spark/search (Codex lane). Next: decide the contract, fix source or test |
 | Move (rides, delivery status) | `v8/move/*`, `v8/zen/move/*`, `v8/works/Rides.jsx` | `rides-v8.cjs` | Integrated, **preview-gated** | Server routes exist only in preview-sandbox mode; 404 otherwise. Owner: Codex Main (backend mode) |
-| Work (booking, request, worker desk, become worker) | `v8/works/*`, `v8/zen/work/*` | `works-v8*.cjs`, `vendor-activation.cjs` | Integrated, **preview-gated**; guest drafting **Blocked** | Work R4 adapter included (21/21 unit). Guest drafting fail-closed until host ships `isLiveGuest()`. Wallet is sandbox-only. Owners: Gemini (host fence), CW2 (mounted H4/W1), Codex Main (backend mode) |
+| Work (booking, request, worker desk, become worker) | `v8/works/*`, `v8/zen/work/*` | `works-v8*.cjs`, `vendor-activation.cjs` | Integrated, **preview-gated**; guest drafting live, with two open host observations | Work R4 adapter included (21/21 unit). Host `eb4db8c` ships `isLiveGuest()`, so guest drafting and the one-time guest→login claim work on the real host; guest drafting is fail-closed after an in-app logout until `ZenHost` remounts, and a retained guest `ctx` can write in the pre-re-render tick of a sign-in (INTEGRATION-MANIFEST section 2). Wallet is sandbox-only. Owners: Gemini (host fence), CW2 (mounted H4/W1), Codex Main (backend mode) |
 | Learn (learner, teacher, school, classes, attendance, homework, notices, results) | `v8/learn/*`, `v8/zen/learn/*`, `learnEarn/*` | `learn-v8.cjs`, `learn-teach-v8.cjs`, `teacher-*.cjs`, `backend/school/*` | Integrated, **preview-gated** | `/api/v8/learn/*` only in preview-sandbox mode. Paid actions answer 503 (no provider). Owner: Codex Main (backend mode) |
 
 ## B. Customer platform
 
 | Feature | Source | State | Limits, owner, next action |
 |---|---|---|---|
-| Session / account isolation (Auth V2 host) | `connect-auth-lifecycle.mjs`, `App.jsx`, `v8/zen/ZenHost.jsx` | **Blocked** | Host is Gemini `0017de0e`; CW2 found H3 (transition / pending-logout re-render) and H4 (invalid-auth vs guest provenance) failing when mounted. No newer host commit exists. Owner: Gemini. Until fixed and CW2-passed: synthetic data only |
+| Session / account isolation (Auth V2 host) | `connect-auth-lifecycle.mjs`, `App.jsx`, `v8/zen/ZenHost.jsx` | Integrated, **awaiting CW2** | Host is Gemini `eb4db8c` (pre-dispatch fence, pending-logout re-render guard, invalid-identity provenance, `isLiveGuest()`). Claude Main's real-`ZenHost` author check held H1/H2/H3/H4 for authenticated callers; two guest-path observations are open for Gemini. Not independently verified. Until CW2 passes: synthetic data only |
 | Sign-up / sign-in / password | `identity-core.cjs`, `signup-flow.cjs`, `password-add.cjs`, `password-reset.cjs` | Implemented, not integrated | Not brought up against a database here. Owner: Codex Main |
 | OTP | `otp-delivery.cjs` | **Blocked** | No SMS/WhatsApp provider connected; in production mode codes are issued and delivered nowhere. Owner: Codex Main + founder (provider held). Next: decide the founder sign-in path for the beta |
 | First-Founder bootstrap | `first-founder-bootstrap.cjs`, `founder-bootstrap-operator-auth.cjs` | Implemented, not integrated | Refuses `NODE_ENV=production` and non-loopback databases. Owner: Codex Main |
@@ -98,7 +98,7 @@ separate (`howdi-nav-freeze`, `howdi-dock-spark-label` tests pass).
 
 | # | Item | Owner | Next action |
 |---|---|---|---|
-| 1 | H3/H4 host defects on `0017de0e`; `isLiveGuest()` missing | Gemini | New host SHA; hand to Claude Main |
+| 1 | Two guest-path host observations on `eb4db8c` (pre-re-render guest write on sign-in; `pendingLogoutEpoch` never reset) | Gemini | Decide and, if changed, publish a host SHA; Claude Main re-merges |
 | 2 | Mounted verification of the canonical SHA | CW2 | Run focused set; PASS/FAIL to `05` |
 | 3 | Founder sign-in path (OTP undeliverable) and backend mode (preview-gated pillars) | Codex Main | Decide and record |
 | 4 | Admin RBAC / restricted DB role evidence | Codex Main | Publish to `04` |

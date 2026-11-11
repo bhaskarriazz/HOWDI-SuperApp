@@ -2,7 +2,7 @@
 
 ## What this release changed
 
-Nothing outside the branch `claude-main/q78-canonical-rc-20261110`. Claude
+Nothing outside the branch `claude-main/q78-canonical-final-20261111`. Claude
 Main changed no DNS, Cloudflare, hosting, database or protected branch. The
 public `howdi.in` landing and `support@howdi.in` mail are untouched, so there
 is nothing of theirs to roll back.
@@ -17,8 +17,10 @@ beside the new one so the previous artifact can be redeployed by file.
 ## Source
 
 Stop deploying the canonical SHA. Its parents remain intact and independently
-checkoutable: `c9128ff` (candidate B) and `8a3627a` (candidate A); below them
-Gemini host `0017de0e` and the frozen beta `72bda7f`. No history was rewritten.
+checkoutable: `e620a6b` (docs/config base with the Work adapter) and `eb4db8c`
+(Gemini Auth correction); below them `c9128ff`, `8a3627a`, Gemini host
+`0017de0e` and the frozen beta `72bda7f`. None of those is a deployable
+release. No history was rewritten.
 
 ## Backend and database
 

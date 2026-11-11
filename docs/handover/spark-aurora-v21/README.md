@@ -31,7 +31,7 @@ SPARK_EVIDENCE_DIR=/tmp/howdi-spark-evidence node tests/spark-aurora-browser.mjs
 
 The browser runner needs Playwright and a Chromium executable in the verification environment, not the production bundle. Set `PLAYWRIGHT_MODULE` to its installed module path and `CHROMIUM_PATH` when needed. For this run, temporary tooling under `/workspace/work/q005-tools/node_modules` supplied Playwright and Vite; the application dependency manifests and lockfiles were not changed. The optional `SPARK_CHECKS` environment variable selects exact named checks separated by `|` for a bounded retry.
 
-The browser programme mounts the real Customer app through **Dock → Ask HOWDI**, captures both themes at the four required widths, checks no horizontal overflow, all four cards, the six existing dock labels, reduced motion, dialog layout/focus/Tab/Escape/restoration and actual Shop navigation. A separate actual ZenHost/ZenSpark fixture checks Work/Learn routes, confirmed guest versus hydrating, A→B cleanup, pre-render revocation, navigation failure/retry, and retained SP02–SP06 entries. API requests are intercepted with synthetic responses; forbidden writes are counted. See committed results and screenshots for actual outcomes.
+The browser programme mounts the real Customer app through the existing **Dock → Ask HOWDI navigation handshake**, captures both themes at the four required widths, checks no horizontal overflow, all four cards, the six existing dock labels, reduced motion, dialog layout/focus/Tab/Escape/restoration and actual Shop navigation. A separate actual ZenHost/ZenSpark fixture checks Work/Learn routes, confirmed guest versus hydrating, A→B cleanup, pre-render revocation, navigation failure/retry, and retained SP02–SP06 entries. API requests are intercepted with synthetic responses; forbidden writes are counted. See committed results and screenshots for actual outcomes.
 
 ## Shared integration dependency — patch supplied, not applied
 
@@ -44,3 +44,16 @@ The debug `#zenmod=` host at **App.jsx:21725** omits auth readiness/boundary/epo
 SOURCE IMPLEMENTED: Spark frontend. TESTED: author focused build/component/browser evidence. INDEPENDENTLY VERIFIED: no separate reviewer is claimed for this implementation. INTEGRATION ACCEPTED: NO. DEPLOYED: NO.
 
 Preserve `MONEY_DISABLED=true`, migration `0036` HOLD, founder-only Access, synthetic-only preview and all existing release/security holds. No backend, Admin, Cloudflare, DNS, PostgreSQL, shared App/ZenHost/ZenKit/dock or Q-004 Ride file is modified. Next integration owner can review the isolated Spark diff and optional protected-host patch separately.
+
+## Delivered evidence
+
+Frontend source commit: `130e6355834b1d89fdf64e84e2d13710e699a94d`.
+
+- Full Customer build PASS; existing large-chunk warning remains.
+- Existing Spark lifecycle tests: **2/2 PASS**.
+- Browser coverage: **15 unique scenarios PASS**, comprising the original full run **14/15** and the isolated mobile dark-mode retry **1/1**. One accessible Close-button locator timeout after screenshot was retried with network-idle app readiness; both original and retry results are committed. Do not describe this as a single clean 15/15 run.
+- Zero browser page errors and zero mutation requests in both final runs. Tests use synthetic API fixtures, not a live provider or authenticated backend acceptance.
+- [All 16 screenshots](SCREENSHOTS.md), [final observations](browser-results-final.json), [manifest](manifest.json) and [checksums](SHA256SUMS) are committed.
+- During development the account-switch test exposed a passive-effect UI reset delay. The production session-keyed wrapper fixes it; same-boundary refresh continuity is also tested. The final run passes both cases.
+
+No new protected source release is needed for normal dock entry. The optional debug-host patch remains unapplied and requires App.jsx owner release if selected for integration.

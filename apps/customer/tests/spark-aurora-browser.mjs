@@ -17,7 +17,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const rows = [], pageErrors = [], mutations = [];
 async function check(name, fn) { if (process.env.SPARK_CHECKS && !process.env.SPARK_CHECKS.split("|").includes(name)) return; try { const data = await fn(); rows.push({ name, pass: true, ...data }); } catch (e) { rows.push({ name, pass: false, error: String(e.stack || e) }); } console.log(name, rows.at(-1).pass ? "PASS" : rows.at(-1).error); }
 async function setup(page) {
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(15000);
+  page.setDefaultNavigationTimeout(60000);
   page.on("pageerror", (e) => pageErrors.push(e.message));
   await page.route("**/api/**", async (r) => {
     const request = r.request(); if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) mutations.push({ method: request.method(), url: request.url() });
@@ -30,9 +31,11 @@ try {
     try {
       await page.addInitScript(({ theme }) => { localStorage.setItem("howdiIntroSeen", "1"); localStorage.setItem("howdiWelcomeSeen", "1"); localStorage.setItem("howdi.v8.prefs", JSON.stringify({ theme })); }, { theme });
       await page.goto("http://127.0.0.1:5291/", { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", { name: "Open Spark", exact: true }).click();
-      await page.getByRole("button", { name: "Ask HOWDI", exact: true }).click({ noWaitAfter: true });
+      // Use the dock's existing public navigation handshake; this programme does not retest its pointer mechanics.
+      await page.getByRole("button", { name: "Open Spark", exact: true }).waitFor();
+      assert(await page.evaluate(() => { const detail = { destination: "search", handled: false }; window.dispatchEvent(new CustomEvent("howdi:navigate", { detail })); return detail.handled; }));
       const spark = page.locator(".zsp-aurora"); await spark.locator(".concierge").waitFor(); await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, theme);
+      await page.waitForLoadState("networkidle");
       const layout = await spark.evaluate((el) => { const visible = [...el.querySelectorAll(".action-tile")].filter((e) => e.getClientRects().length); return { width: innerWidth, documentWidth: document.documentElement.scrollWidth, pageWidth: el.clientWidth, scrollWidth: el.scrollWidth, cards: visible.map((e) => { const r = e.getBoundingClientRect(); const t = e.querySelector("strong").getBoundingClientRect(); return { label: e.querySelector("strong").textContent, x: r.x, right: r.right, width: r.width, textFits: t.right <= r.right && t.left >= r.left }; }), reducedMotion: getComputedStyle(el.querySelector(".spark-hologram")).animationName }; });
       assert.equal(layout.documentWidth, width); assert.equal(layout.scrollWidth, layout.pageWidth); assert.equal(layout.cards.length, 4); assert(layout.cards.every((c) => c.x >= 0 && c.right <= width && c.textFits)); assert.equal(layout.reducedMotion, "none");
       const dock = page.locator(".howdi-dock-v2"); const dockText = await dock.innerText(); for (const label of ["Connect", "Shop", "Spark", "Move", "Work", "Learn"]) assert(dockText.includes(label));

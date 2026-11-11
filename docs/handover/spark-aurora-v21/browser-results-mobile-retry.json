@@ -1,0 +1,55 @@
+{
+  "rows": [
+    {
+      "name": "Customer app 390px dark",
+      "pass": true,
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "pageWidth": 390,
+        "scrollWidth": 390,
+        "cards": [
+          {
+            "label": "Ask HOWDI",
+            "x": 12,
+            "right": 190,
+            "width": 178,
+            "textFits": true
+          },
+          {
+            "label": "Find a product",
+            "x": 200,
+            "right": 378,
+            "width": 178,
+            "textFits": true
+          },
+          {
+            "label": "Find a service",
+            "x": 12,
+            "right": 190,
+            "width": 178,
+            "textFits": true
+          },
+          {
+            "label": "Find a class",
+            "x": 200,
+            "right": 378,
+            "width": 178,
+            "textFits": true
+          }
+        ],
+        "reducedMotion": "none"
+      },
+      "dialog": {
+        "x": 0,
+        "y": 502.40625,
+        "width": 390,
+        "height": 497.59375
+      },
+      "guestShopNavigation": "SH02",
+      "screenshot": "spark-390-dark.png"
+    }
+  ],
+  "pageErrors": [],
+  "mutations": []
+}

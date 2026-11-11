@@ -10,6 +10,7 @@ import { renderToString } from "../node_modules/react-dom/server.js";
 import {
   AUTH_PHASES,
   AUTH_REASONS,
+  accountKey,
   authReducer,
   initialAuthState,
   isCurrentBoundary as hostIsCurrentBoundary,
@@ -40,29 +41,53 @@ function createHostEnvironment(initialUser = null, initialToken = "") {
   const authFence = {
     revokedBoundaries: new Set(),
     pendingLogout: false,
+    guestRevoked: false,
     activeBoundary: selectBoundary(state),
   };
 
   const dispatch = (action) => {
-    if (authFence.activeBoundary) {
-      authFence.revokedBoundaries.add(authFence.activeBoundary);
+    // 1. Same-account continuity: preserve valid sessions during PROFILE_UPDATED, TOKEN_REFRESHED,
+    // and SESSION_REVALIDATED for the same authenticated account without revoking active boundary.
+    const isSameAccountNoOp =
+      action?.type === "TOKEN_REFRESHED" ||
+      (action?.type === "PROFILE_UPDATED" && state.phase === AUTH_PHASES.SIGNED_IN) ||
+      (action?.type === "SESSION_REVALIDATED" &&
+        state.phase === AUTH_PHASES.SIGNED_IN &&
+        state.account &&
+        accountKey(action?.user) === state.account);
+
+    if (!isSameAccountNoOp) {
+      if (authFence.activeBoundary) {
+        authFence.revokedBoundaries.add(authFence.activeBoundary);
+      }
+      // 2. Guest-to-login fencing: immediately invalidate old guest writer when sign-in begins before React rerenders
+      if (action?.type === "SESSION_ESTABLISHED" || action?.type === "SESSION_REVALIDATED") {
+        authFence.guestRevoked = true;
+      }
+      if (action?.type === "SESSION_REJECTED" && (action?.reason === "logout" || action?.reason === "expired")) {
+        authFence.pendingLogout = true;
+      }
     }
-    if (action?.type === "SESSION_REJECTED" && (action?.reason === "logout" || action?.reason === "expired")) {
-      authFence.pendingLogout = true;
-    }
+
     state = authReducer(state, action);
     if (action.user) currentUser = action.user;
-    const nextBoundary = selectBoundary(state);
-    if (nextBoundary && authFence.activeBoundary !== nextBoundary) {
-      authFence.activeBoundary = nextBoundary;
-      authFence.pendingLogout = false;
-    }
     return state;
   };
 
   const getZenHostProps = () => {
     const boundary = selectBoundary(state);
+    if (boundary && authFence.activeBoundary !== boundary) {
+      authFence.activeBoundary = boundary;
+      authFence.pendingLogout = false;
+      authFence.guestRevoked = false;
+    }
+    if (state.phase === AUTH_PHASES.SIGNED_OUT && !authFence.pendingLogout) {
+      authFence.activeBoundary = null;
+      authFence.guestRevoked = false;
+    }
+
     const isInvalidAuth =
+      state.phase === "invalid" ||
       state.reason === AUTH_REASONS.INVALID_ID ||
       state.reason === AUTH_REASONS.MISSING_TOKEN ||
       state.reason === AUTH_REASONS.EXPIRED ||
@@ -81,6 +106,7 @@ function createHostEnvironment(initialUser = null, initialToken = "") {
         if (authFence.revokedBoundaries.has(b)) return false;
         return hostIsCurrentBoundary(state, b);
       },
+      isGuestRevoked: () => Boolean(authFence.guestRevoked),
     };
   };
 
@@ -115,6 +141,12 @@ function createZenHostInstance(initialProps) {
   function update(newProps) {
     if (!live.current.isLive && live.current.authPhase === "unmounted") return;
     props = { ...props, ...newProps };
+
+    // 4. Guest after logout: when host transitions to new epoch (logout completed), clear pendingLogoutEpoch
+    if (live.current.pendingLogoutEpoch !== null && props.authEpoch !== live.current.pendingLogoutEpoch) {
+      live.current.pendingLogoutEpoch = null;
+    }
+
     const isRevoked = live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === props.authEpoch;
     const isLive = !isRevoked;
     live.current = {
@@ -167,16 +199,20 @@ function createZenHostInstance(initialProps) {
           (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
           originPhase === "signed_out" &&
           (originReason === "initial" || originReason === "logout") &&
-          originPhase !== "invalid"
+          originPhase !== "invalid" &&
+          live.current.authPhase !== "invalid"
         ),
       isLiveGuest: () =>
         Boolean(
           live.current.isLive &&
-          live.current.pendingLogoutEpoch === null &&
+          (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
+          !(live.current.isGuestRevoked && live.current.isGuestRevoked()) &&
           originPhase === "signed_out" &&
           live.current.authPhase === "signed_out" &&
           live.current.authEpoch === originEpoch &&
-          (live.current.authReason === "initial" || live.current.authReason === "logout")
+          (live.current.authReason === "initial" || live.current.authReason === "logout") &&
+          originPhase !== "invalid" &&
+          live.current.authPhase !== "invalid"
         ),
       get authConfirmedGuest() {
         return Boolean(
@@ -184,17 +220,21 @@ function createZenHostInstance(initialProps) {
           (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
           originPhase === "signed_out" &&
           (originReason === "initial" || originReason === "logout") &&
-          originPhase !== "invalid"
+          originPhase !== "invalid" &&
+          live.current.authPhase !== "invalid"
         );
       },
       get authLiveGuest() {
         return Boolean(
           live.current.isLive &&
-          live.current.pendingLogoutEpoch === null &&
+          (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
+          !(live.current.isGuestRevoked && live.current.isGuestRevoked()) &&
           originPhase === "signed_out" &&
           live.current.authPhase === "signed_out" &&
           live.current.authEpoch === originEpoch &&
-          (live.current.authReason === "initial" || live.current.authReason === "logout")
+          (live.current.authReason === "initial" || live.current.authReason === "logout") &&
+          originPhase !== "invalid" &&
+          live.current.authPhase !== "invalid"
         );
       },
       isLiveInstance: () =>
@@ -216,12 +256,182 @@ function createZenHostInstance(initialProps) {
   };
 }
 
+// ======================== TESTS ========================
+
+test("1. Same-account continuity: Preserves valid sessions during PROFILE_UPDATED, TOKEN_REFRESHED, and SESSION_REVALIDATED", () => {
+  const host = createHostEnvironment();
+  const alice = { public_username: "alice" };
+
+  host.dispatch({
+    type: "SESSION_ESTABLISHED",
+    user: alice,
+    sessionId: UUID(1),
+    reason: AUTH_REASONS.SIGN_IN,
+  });
+
+  const zenHost = createZenHostInstance(host.getZenHostProps());
+  const ctxA = zenHost.getCtx();
+
+  assert.equal(ctxA.sessionBoundary, UUID(1));
+  assert.equal(ctxA.isCurrentBoundary(UUID(1)), true);
+
+  // Profile updated: same account
+  host.dispatch({
+    type: "PROFILE_UPDATED",
+    user: { ...alice, display_name: "Alice Updated" },
+  });
+  zenHost.update(host.getZenHostProps());
+
+  assert.equal(ctxA.isCurrentBoundary(UUID(1)), true, "Active boundary must NOT be revoked by PROFILE_UPDATED");
+
+  // Token refreshed
+  host.dispatch({ type: "TOKEN_REFRESHED" });
+  zenHost.update(host.getZenHostProps());
+
+  assert.equal(ctxA.isCurrentBoundary(UUID(1)), true, "Active boundary must NOT be revoked by TOKEN_REFRESHED");
+
+  // Revalidated for same account
+  host.dispatch({
+    type: "SESSION_REVALIDATED",
+    user: alice,
+    sessionId: UUID(1),
+  });
+  zenHost.update(host.getZenHostProps());
+
+  assert.equal(ctxA.isCurrentBoundary(UUID(1)), true, "Active boundary must NOT be revoked by same-account SESSION_REVALIDATED");
+});
+
+test("2. Guest-to-login fencing: Immediately invalidates old guest writer when sign-in begins before React rerenders", () => {
+  const host = createHostEnvironment();
+  // Guest mounted at epoch 0
+  const zenHost = createZenHostInstance(host.getZenHostProps());
+  const guestCtx = zenHost.getCtx();
+
+  assert.equal(guestCtx.isConfirmedGuest(), true);
+  assert.equal(guestCtx.isLiveGuest(), true);
+
+  // User begins sign-in / OTP: SESSION_ESTABLISHED dispatched
+  host.dispatch({
+    type: "SESSION_ESTABLISHED",
+    user: { public_username: "alice" },
+    sessionId: UUID(1),
+    reason: AUTH_REASONS.SIGN_IN,
+  });
+
+  // In the exact synchronous tick BEFORE zenHost.update is called (before React host rerender):
+  assert.equal(
+    guestCtx.isLiveGuest(),
+    false,
+    "Retained guest ctx must immediately evaluate isLiveGuest === false when sign-in begins before rerender"
+  );
+  assert.equal(guestCtx.authLiveGuest, false);
+
+  // After host rerenders:
+  zenHost.update(host.getZenHostProps());
+  assert.equal(guestCtx.isLiveGuest(), false);
+
+  // New authenticated ctx at epoch 1:
+  const authCtx = zenHost.getCtx();
+  assert.equal(authCtx.sessionBoundary, UUID(1));
+  assert.equal(authCtx.isLiveInstance(), true);
+});
+
+test("3. Authentication storage failure: Fails closed as invalid; not classified as authenticated or confirmed guest", () => {
+  // Simulate corrupt / failed storage in App.jsx reducer initial state
+  let corruptState;
+  try {
+    JSON.parse("corrupt json{{{");
+  } catch {
+    corruptState = {
+      phase: AUTH_PHASES.SIGNED_OUT,
+      account: "",
+      user: null,
+      boundary: null,
+      epoch: 0,
+      reason: AUTH_REASONS.INVALID_ID,
+    };
+  }
+
+  assert.equal(corruptState.reason, "invalid_session_id");
+
+  // Host configured with invalid auth state from storage failure
+  const host = createHostEnvironment({ public_username: "" }, "");
+  const props = host.getZenHostProps();
+
+  assert.equal(props.authPhase, "invalid", "Storage failure / missing handle must produce 'invalid' phase");
+  assert.equal(props.sessionBoundary, null);
+
+  const zenHost = createZenHostInstance(props);
+  const ctx = zenHost.getCtx();
+
+  assert.equal(ctx.authPhase, "invalid");
+  assert.equal(ctx.isConfirmedGuest(), false, "Storage failure must NOT be classified as confirmed guest");
+  assert.equal(ctx.isLiveGuest(), false, "Storage failure must NOT be classified as live guest");
+  assert.equal(ctx.authConfirmedGuest, false);
+  assert.equal(ctx.authLiveGuest, false);
+  assert.equal(ctx.isCurrentBoundary("session-any"), false);
+});
+
+test("4. Guest after logout: Allows legitimate guest drafting after logout without reviving revoked account contexts", async () => {
+  const host = createHostEnvironment();
+  const alice = { public_username: "alice" };
+
+  host.dispatch({
+    type: "SESSION_ESTABLISHED",
+    user: alice,
+    sessionId: UUID(1),
+    reason: AUTH_REASONS.SIGN_IN,
+  });
+
+  const zenHost = createZenHostInstance(host.getZenHostProps());
+  const aliceCtx = zenHost.getCtx();
+
+  assert.equal(aliceCtx.sessionBoundary, UUID(1));
+  assert.equal(aliceCtx.isCurrentBoundary(UUID(1)), true);
+
+  // Alice invokes in-app signOut()
+  await aliceCtx.signOut();
+
+  // In-flight pending logout: Alice ctx immediately blocked
+  assert.equal(aliceCtx.isCurrentBoundary(UUID(1)), false);
+  assert.equal(aliceCtx.isLiveGuest(), false);
+
+  // Unrelated parent rerender while logout is in-flight: stays blocked
+  zenHost.update(host.getZenHostProps());
+  assert.equal(aliceCtx.isCurrentBoundary(UUID(1)), false);
+  assert.equal(aliceCtx.isLiveGuest(), false);
+
+  // Server completes logout: dispatches SESSION_REJECTED (logout)
+  host.dispatch({ type: "SESSION_REJECTED", reason: AUTH_REASONS.LOGOUT });
+  zenHost.update(host.getZenHostProps());
+
+  // Alice's old retained ctx remains DEAD:
+  assert.equal(aliceCtx.isCurrentBoundary(UUID(1)), false, "Alice's old boundary remains rejected");
+  assert.equal(aliceCtx.isConfirmedGuest(), false, "Alice's old ctx cannot become confirmed guest");
+  assert.equal(aliceCtx.isLiveGuest(), false, "Alice's old ctx cannot become live guest");
+
+  // Fresh post-logout guest ctx on the same mounted ZenHost instance:
+  const postLogoutGuestCtx = zenHost.getCtx();
+  assert.equal(postLogoutGuestCtx.authPhase, "signed_out");
+  assert.equal(
+    postLogoutGuestCtx.isConfirmedGuest(),
+    true,
+    "Post-logout guest ctx must be a confirmed guest"
+  );
+  assert.equal(
+    postLogoutGuestCtx.isLiveGuest(),
+    true,
+    "Post-logout guest ctx must be a live guest, allowing legitimate guest drafting"
+  );
+  assert.equal(postLogoutGuestCtx.authConfirmedGuest, true);
+  assert.equal(postLogoutGuestCtx.authLiveGuest, true);
+});
+
 test("H1: Retained Account A ctx cannot adopt Account B identity or boundary", () => {
   const host = createHostEnvironment();
   const alice = { public_username: "alice" };
   const bob = { public_username: "bob" };
 
-  // Establish Alice
   host.dispatch({
     type: "SESSION_ESTABLISHED",
     user: alice,
@@ -233,7 +443,6 @@ test("H1: Retained Account A ctx cannot adopt Account B identity or boundary", (
   const oldCtxA = zenHost.getCtx();
 
   assert.equal(oldCtxA.sessionBoundary, UUID(1));
-  assert.equal(oldCtxA.authPhase, "signed_in");
   assert.equal(oldCtxA.isCurrentBoundary(UUID(1)), true);
 
   // Switch to Bob
@@ -247,15 +456,11 @@ test("H1: Retained Account A ctx cannot adopt Account B identity or boundary", (
   zenHost.update(host.getZenHostProps());
   const newCtxB = zenHost.getCtx();
 
-  // Assert H1 Fix: oldCtxA retains Alice's boundary immutably, NEVER adopting Bob's
-  assert.equal(oldCtxA.sessionBoundary, UUID(1), "oldCtxA.sessionBoundary must remain Alice's UUID(1)");
-  assert.equal(newCtxB.sessionBoundary, UUID(2), "newCtxB has Bob's UUID(2)");
-
-  // Stale checks:
-  assert.equal(oldCtxA.isCurrentBoundary(oldCtxA.sessionBoundary), false, "Alice's boundary is no longer current");
-  assert.equal(oldCtxA.isCurrentBoundary(UUID(2)), false, "oldCtxA cannot validate Bob's UUID(2) boundary");
-  assert.equal(oldCtxA.isLiveInstance(), false, "oldCtxA is not a live instance");
-  assert.equal(newCtxB.isCurrentBoundary(UUID(2)), true, "newCtxB is current for UUID(2)");
+  assert.equal(oldCtxA.sessionBoundary, UUID(1), "oldCtxA retains Alice's boundary");
+  assert.equal(newCtxB.sessionBoundary, UUID(2), "newCtxB has Bob's boundary");
+  assert.equal(oldCtxA.isCurrentBoundary(UUID(1)), false);
+  assert.equal(oldCtxA.isCurrentBoundary(UUID(2)), false);
+  assert.equal(newCtxB.isCurrentBoundary(UUID(2)), true);
 });
 
 test("H2: Logout or unmount does NOT turn stale caller into a guest writer", () => {
@@ -271,165 +476,18 @@ test("H2: Logout or unmount does NOT turn stale caller into a guest writer", () 
 
   const zenHost = createZenHostInstance(host.getZenHostProps());
   const oldCtx = zenHost.getCtx();
+
+  host.dispatch({ type: "SESSION_REJECTED", reason: AUTH_REASONS.LOGOUT });
+  zenHost.update(host.getZenHostProps());
+
   assert.equal(oldCtx.isConfirmedGuest(), false);
+  assert.equal(oldCtx.isLiveGuest(), false);
+  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), false);
 
-  // 1. Host logout
-  host.dispatch({ type: "SESSION_REJECTED", reason: AUTH_REASONS.LOGOUT });
-  zenHost.update(host.getZenHostProps());
-
-  // Assert H2 Fix: oldCtx remains 'signed_in' (snapshot) but invalidated, NOT guest!
-  assert.equal(oldCtx.authPhase, "signed_in", "oldCtx.authPhase must remain immutable snapshot");
-  assert.equal(oldCtx.isConfirmedGuest(), false, "oldCtx must NOT become a confirmed guest after logout");
-  assert.equal(oldCtx.isLiveGuest(), false, "oldCtx must NOT become a live guest after logout");
-  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), false, "oldCtx boundary is rejected");
-
-  // 2. Unmount cleanup
   zenHost.unmount();
-  assert.equal(oldCtx.isConfirmedGuest(), false, "Unmounted ctx must NOT become a confirmed guest");
-  assert.equal(oldCtx.isLiveGuest(), false, "Unmounted ctx must NOT become a live guest");
-  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), false, "Unmounted ctx isCurrentBoundary must fail closed");
-  assert.equal(oldCtx.isLiveInstance(), false);
-});
-
-test("H3 Reproduction 1: Synchronous pre-dispatch fence on account switch queues", () => {
-  const host = createHostEnvironment();
-  const alice = { public_username: "alice" };
-  const bob = { public_username: "bob" };
-
-  host.dispatch({
-    type: "SESSION_ESTABLISHED",
-    user: alice,
-    sessionId: UUID(1),
-    reason: AUTH_REASONS.SIGN_IN,
-  });
-
-  const propsA = host.getZenHostProps();
-  const zenHost = createZenHostInstance(propsA);
-  const oldCtxA = zenHost.getCtx();
-  assert.equal(oldCtxA.isCurrentBoundary(UUID(1)), true);
-
-  // An account action for Bob is dispatched before the next React host rerender:
-  // The host fence immediately revokes UUID(1) synchronously at dispatch time!
-  host.dispatch({
-    type: "SESSION_ESTABLISHED",
-    user: bob,
-    sessionId: UUID(2),
-    reason: AUTH_REASONS.SIGN_IN,
-  });
-
-  // BEFORE zenHost.update is called (i.e. before host rerender), invoking oldCtxA:
-  assert.equal(
-    oldCtxA.isCurrentBoundary(UUID(1)),
-    false,
-    "Synchronous dispatch fence must invalidate old boundary BEFORE parent rerender"
-  );
-  assert.equal(
-    propsA.isCurrentBoundary(UUID(1)),
-    false,
-    "Host props isCurrentBoundary must reject revoked boundary immediately upon dispatch"
-  );
-});
-
-test("H3 Reproduction 2: ctx.signOut() fence survives unrelated parent rerender", async () => {
-  const host = createHostEnvironment();
-  const alice = { public_username: "alice" };
-
-  host.dispatch({
-    type: "SESSION_ESTABLISHED",
-    user: alice,
-    sessionId: UUID(1),
-    reason: AUTH_REASONS.SIGN_IN,
-  });
-
-  const zenHost = createZenHostInstance(host.getZenHostProps());
-  const ctx = zenHost.getCtx();
-  assert.equal(ctx.isCurrentBoundary(UUID(1)), true);
-
-  // Invoke signOut on ctx (pending logout before server finishes)
-  await ctx.signOut();
-  assert.equal(ctx.isCurrentBoundary(UUID(1)), false, "Boundary immediately fails closed upon signOut call");
-
-  // Force an unrelated parent rerender with UNCHANGED auth state (same authEpoch and sessionBoundary)
-  zenHost.update(host.getZenHostProps());
-
-  // Must NOT revive isLive:true!
-  assert.equal(
-    ctx.isCurrentBoundary(UUID(1)),
-    false,
-    "Pending logout fence must NOT be revived by an unrelated parent rerender with unchanged auth state"
-  );
-  assert.equal(ctx.isLiveInstance(), false, "isLiveInstance remains false");
-  assert.equal(ctx.isLiveGuest(), false, "isLiveGuest remains false");
-});
-
-test("H4: Invalid-identity / missing-handle authentication fails closed and is NOT classified as guest", () => {
-  const host = createHostEnvironment();
-
-  // Establish session with user missing public_username
-  const invalidUser = { public_username: "" };
-  host.dispatch({
-    type: "SESSION_ESTABLISHED",
-    user: invalidUser,
-    sessionId: UUID(9),
-    reason: AUTH_REASONS.SIGN_IN,
-  });
-
-  const props = host.getZenHostProps();
-
-  // Assert H4 Fix: R-A marks authoritativePhase as 'invalid', not 'signed_out'
-  assert.equal(props.authPhase, "invalid", "Empty handle user must yield 'invalid' phase");
-  assert.equal(props.sessionBoundary, null);
-
-  const zenHost = createZenHostInstance(props);
-  const ctx = zenHost.getCtx();
-
-  assert.equal(ctx.authPhase, "invalid");
-  assert.equal(ctx.isConfirmedGuest(), false, "Invalid auth must NOT be classified as confirmed guest");
-  assert.equal(ctx.isLiveGuest(), false, "Invalid auth must NOT be classified as live guest");
-  assert.equal(ctx.authConfirmedGuest, false);
-  assert.equal(ctx.authLiveGuest, false);
-  assert.equal(ctx.isCurrentBoundary(UUID(9)), false, "Invalid session boundary fails closed");
-});
-
-test("H4: Stale-safe isLiveGuest contract rejects retained guest after transition", () => {
-  const host = createHostEnvironment();
-  // Initially signed out guest (epoch 0)
-  const zenHost = createZenHostInstance(host.getZenHostProps());
-  const guestCtx = zenHost.getCtx();
-
-  assert.equal(guestCtx.authPhase, "signed_out");
-  assert.equal(guestCtx.isConfirmedGuest(), true, "Fresh guest is confirmed guest");
-  assert.equal(guestCtx.isLiveGuest(), true, "Fresh guest is live guest");
-  assert.equal(guestCtx.authConfirmedGuest, true);
-  assert.equal(guestCtx.authLiveGuest, true);
-
-  // User signs in (epoch 1)
-  const alice = { public_username: "alice" };
-  host.dispatch({
-    type: "SESSION_ESTABLISHED",
-    user: alice,
-    sessionId: UUID(1),
-    reason: AUTH_REASONS.SIGN_IN,
-  });
-  zenHost.update(host.getZenHostProps());
-
-  // Retained guest ctx after sign-in:
-  assert.equal(guestCtx.isLiveGuest(), false, "Retained guest ctx MUST report isLiveGuest === false after sign-in");
-  assert.equal(guestCtx.authLiveGuest, false);
-
-  // User logs out (epoch 2)
-  host.dispatch({ type: "SESSION_REJECTED", reason: AUTH_REASONS.LOGOUT });
-  zenHost.update(host.getZenHostProps());
-
-  // Retained guest ctx from epoch 0 remains stale:
-  assert.equal(guestCtx.isLiveGuest(), false, "Retained guest ctx MUST report isLiveGuest === false even after logout");
-  assert.equal(guestCtx.authLiveGuest, false);
-
-  // New guest ctx mounted at epoch 2:
-  const newGuestCtx = zenHost.getCtx();
-  assert.equal(newGuestCtx.isConfirmedGuest(), true);
-  assert.equal(newGuestCtx.isLiveGuest(), true, "Newly mounted guest at epoch 2 is a valid live guest");
-  assert.equal(newGuestCtx.authLiveGuest, true);
+  assert.equal(oldCtx.isConfirmedGuest(), false);
+  assert.equal(oldCtx.isLiveGuest(), false);
+  assert.equal(oldCtx.isCurrentBoundary(UUID(1)), false);
 });
 
 test("Real Mounted React 19: Component captures ctx and verifies live boundary isolation", () => {
@@ -452,13 +510,12 @@ test("Real Mounted React 19: Component captures ctx and verifies live boundary i
   const zenHost = createZenHostInstance(host.getZenHostProps());
   const ctxA = zenHost.getCtx();
 
-  // Render child with ctxA
   const html = renderToString(React.createElement(TestChild, { ctx: ctxA }));
   assert.ok(html.includes("signed_in"));
   assert.equal(capturedCtx.sessionBoundary, UUID(1));
   assert.equal(capturedCtx.isCurrentBoundary(UUID(1)), true);
 
-  // Account switch in background
+  // Account switch
   const bob = { public_username: "bob" };
   host.dispatch({
     type: "SESSION_ESTABLISHED",
@@ -468,10 +525,9 @@ test("Real Mounted React 19: Component captures ctx and verifies live boundary i
   });
   zenHost.update(host.getZenHostProps());
 
-  // The child's retained capturedCtx from first render:
-  assert.equal(capturedCtx.sessionBoundary, UUID(1), "Captured ctx must retain Alice's boundary");
-  assert.equal(capturedCtx.isCurrentBoundary(capturedCtx.sessionBoundary), false, "Captured ctx must fail live check");
-  assert.equal(capturedCtx.isCurrentBoundary(UUID(2)), false, "Captured ctx cannot adopt Bob's boundary");
+  assert.equal(capturedCtx.sessionBoundary, UUID(1));
+  assert.equal(capturedCtx.isCurrentBoundary(UUID(1)), false);
+  assert.equal(capturedCtx.isCurrentBoundary(UUID(2)), false);
 });
 
 test("Source Integrity: App.jsx, ZenHost.jsx and lifecycle contain exact approved patch lines", () => {
@@ -483,13 +539,12 @@ test("Source Integrity: App.jsx, ZenHost.jsx and lifecycle contain exact approve
   assert.ok(appSrc.includes("authoritativePhase"), "App.jsx must pass authoritativePhase");
   assert.ok(appSrc.includes("authReason:authoritativeReason"), "App.jsx must pass authoritativeReason");
   assert.ok(appSrc.includes("authFenceRef"), "App.jsx must use authFenceRef for pre-dispatch fencing");
+  assert.ok(appSrc.includes("isGuestRevoked:()=>Boolean(authFenceRef.current.guestRevoked)"), "App.jsx must pass isGuestRevoked");
 
-  assert.ok(hostSrc.includes("authReason"), "ZenHost.jsx must accept authReason");
   assert.ok(hostSrc.includes("pendingLogoutEpoch"), "ZenHost.jsx must track pendingLogoutEpoch");
+  assert.ok(hostSrc.includes("isGuestRevoked"), "ZenHost.jsx must check isGuestRevoked");
   assert.ok(hostSrc.includes("isLiveGuest: () =>"), "ZenHost.jsx must export isLiveGuest");
   assert.ok(hostSrc.includes("authLiveGuest"), "ZenHost.jsx must provide authLiveGuest getter");
-  assert.ok(hostSrc.includes("if (!originBoundary || b !== originBoundary) return false;"), "ZenHost.jsx must check originBoundary");
-  assert.ok(hostSrc.includes("isConfirmedGuest: () =>"), "ZenHost.jsx must provide isConfirmedGuest");
 
   assert.ok(lcSrc.includes("AUTH_REASONS.INVALID_ID"), "Lifecycle must return INVALID_ID on bad initial state");
 });

@@ -13,30 +13,7 @@ const SAMPLE_PLAN = [
   { id: "m", t: "Midnight wish", s: "Connect · you approve the text", p: 0 },
 ];
 
-export function SP01({ go, ctx, say, back, depth }) {
-  const [q, setQ] = useState(""); const name = firstName(ctx.user);
-  const ask = (t) => { const v = String(t ?? q).trim(); if (v) go("SP02", { q: v }); };
-  return (
-    <Scr id="SP01" kicker="SPARK · YOUR PERSONAL AI" title={name ? `What can I do for you, ${name}?` : "What can I do for you?"} rootBack={depth === 1 && ctx.hasExit ? back : undefined}>
-      <form className="zsp-ask" onSubmit={(e) => { e.preventDefault(); ask(); }}>
-        <label><span>Ask anything</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Plan, explain, find or learn…" aria-label="Ask anything" /></label>
-        <button type="button" className="zsp-sq" aria-label="Voice" onClick={() => go("SP03")}>{ZI.mic}</button>
-        <button type="button" className="zsp-sq" aria-label="Snap a photo" onClick={() => go("SP04")}>{ZI.camera}</button>
-      </form>
-      <ZChips items={["Book an auto", "Find an electrician", "Buy organic vegetables", "Learn a stitch", "Share a vibe"]} onChange={ask} />
-      <section className="zk-sec">
-        <div className="zk-sec-h"><h2>Coming up</h2><span className="rowf"><ZPreview /><button className="zk-link" onClick={() => go("SP05")}>Life moments</button></span></div>
-        <ZList>
-          <ZRow icon={ZI.heart} title="Ravi's birthday" sub="Tomorrow · a plan is ready to review" chev onClick={() => go("SP05")} />
-          <ZRow icon={ZI.book} title="Arjun's science test" sub="Friday · 15-minute revision together" chev onClick={() => say("Preview — revision plans aren't connected yet")} />
-        </ZList>
-        <small className="zsp-muted">Sample moments — Spark doesn't read your contacts or calendar yet.</small>
-      </section>
-      <ZRow className="zk-card" icon={ZI.globe} title="Open SmartView" sub="Search the web inside HOWDI" chev onClick={() => say("SmartView isn't available here yet.")} />{/* R3-B R1: no blank navigation — SmartView is not in this build */}
-      <ZLink onClick={() => go("SP06")} className="zsp-uses"><span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{ZI.shield}What Spark uses — you're in control</span></ZLink>
-    </Scr>
-  );
-}
+export { default as SP01 } from "./SparkAurora.jsx";
 
 export function SP02({ back, go, params, ctx }) {
   const [msgs, setMsgs] = useState([]); const [t, setT] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");

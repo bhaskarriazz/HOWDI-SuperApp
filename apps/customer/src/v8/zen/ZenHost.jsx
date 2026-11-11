@@ -13,7 +13,7 @@ const MODS = {
   roles: lazy(() => import("./roles/ZenRoles.jsx")),
 };
 export const ZEN_MODULES = Object.keys(MODS);
-export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openRoute, signOut, entry, entryParams, resume, exit, authPhase, sessionBoundary, authEpoch, authReason, isCurrentBoundary }) {
+export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openRoute, signOut, entry, entryParams, resume, exit, authPhase, sessionBoundary, authEpoch, authReason, isCurrentBoundary, isGuestRevoked }) {
   const M = MODS[name];
   // ctx identity must be STABLE across App re-renders: screens key their data effects on `ctx`, and App.jsx re-creates its
   // navigation callbacks every render. Callbacks are delegated through a ref; ctx only changes when the account or API base changes.
@@ -21,6 +21,11 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
     pendingLogoutEpoch: null,
     revokedBoundaries: new Set(),
   });
+
+  // 4. Guest after logout: when host transitions to a new epoch (logout completed), clear pendingLogoutEpoch
+  if (live.current.pendingLogoutEpoch !== null && authEpoch !== live.current.pendingLogoutEpoch) {
+    live.current.pendingLogoutEpoch = null;
+  }
 
   // Pending logout fence: if a signOut() occurred for this authEpoch, do not revive isLive:true on parent rerender
   const isRevoked = live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === authEpoch;
@@ -34,6 +39,7 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
     authEpoch,
     authReason,
     isCurrentBoundary,
+    isGuestRevoked,
     isLive,
   };
 
@@ -91,15 +97,19 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
         (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
         originPhase === "signed_out" &&
         (originReason === "initial" || originReason === "logout") &&
-        originPhase !== "invalid"
+        originPhase !== "invalid" &&
+        live.current.authPhase !== "invalid"
       ),
       isLiveGuest: () => Boolean(
         live.current.isLive &&
-        live.current.pendingLogoutEpoch === null &&
+        (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
+        !(live.current.isGuestRevoked && live.current.isGuestRevoked()) &&
         originPhase === "signed_out" &&
         live.current.authPhase === "signed_out" &&
         live.current.authEpoch === originEpoch &&
-        (live.current.authReason === "initial" || live.current.authReason === "logout")
+        (live.current.authReason === "initial" || live.current.authReason === "logout") &&
+        originPhase !== "invalid" &&
+        live.current.authPhase !== "invalid"
       ),
       get authConfirmedGuest() {
         return Boolean(
@@ -107,17 +117,21 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
           (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
           originPhase === "signed_out" &&
           (originReason === "initial" || originReason === "logout") &&
-          originPhase !== "invalid"
+          originPhase !== "invalid" &&
+          live.current.authPhase !== "invalid"
         );
       },
       get authLiveGuest() {
         return Boolean(
           live.current.isLive &&
-          live.current.pendingLogoutEpoch === null &&
+          (live.current.pendingLogoutEpoch === null || live.current.pendingLogoutEpoch !== originEpoch) &&
+          !(live.current.isGuestRevoked && live.current.isGuestRevoked()) &&
           originPhase === "signed_out" &&
           live.current.authPhase === "signed_out" &&
           live.current.authEpoch === originEpoch &&
-          (live.current.authReason === "initial" || live.current.authReason === "logout")
+          (live.current.authReason === "initial" || live.current.authReason === "logout") &&
+          originPhase !== "invalid" &&
+          live.current.authPhase !== "invalid"
         );
       },
       isLiveInstance: () => Boolean(

@@ -232,9 +232,13 @@ test("classifyMoveRefreshError: correctly isolates safe preview demo from auth a
   // 1. Explicit preview-disabled -> safe demo
   assert.equal(isMovePreviewDisabled({ status: 404, code: "PREVIEW_DISABLED" }), true);
   assert.equal(isMovePreviewDisabled({ status: 404, body: { code: "PREVIEW_DISABLED" } }), true);
-  assert.equal(isMovePreviewDisabled({ status: 404, message: "Rides preview is unavailable." }), true);
+  assert.equal(isMovePreviewDisabled({ status: 404, code: "MOVE_PREVIEW_DISABLED" }), true);
+  assert.equal(isMovePreviewDisabled({ status: 404, code: "MOVE_PREVIEW_UNCONFIGURED" }), true);
   const p1 = classifyMoveRefreshError({ status: 404, code: "PREVIEW_DISABLED" });
   assert.equal(p1.kind, "preview_disabled");
+
+  // Contradictory error code with preview message must NEVER enter demo
+  assert.equal(isMovePreviewDisabled({ status: 404, code: "NOT_FOUND", message: "Rides preview is unavailable." }), false);
 
   // 2. Auth failures (401, 403) -> auth_error (never safe demo)
   const a1 = classifyMoveRefreshError({ status: 401, code: "SIGN_IN_REQUIRED" });
@@ -378,4 +382,464 @@ test("MoveProvider: 400, 429, unexpected 404, 5xx, and network errors show truth
     assert.equal(captured.data, null, `Status ${tc.status} must have data=null`);
     assert.ok(captured.error.length > 0, `Status ${tc.status} must set truthful error message`);
   }
+});
+
+test("Strict preview-disabled classification: contradictory error code NOT_FOUND never enters demo", () => {
+  const contradictory = { status: 404, code: "NOT_FOUND", message: "Rides preview is unavailable." };
+  assert.equal(isMovePreviewDisabled(contradictory), false, "Must not trust free-text message over code=NOT_FOUND");
+  const classified = classifyMoveRefreshError(contradictory);
+  assert.equal(classified.kind, "error");
+  assert.equal(classified.status, 404);
+  assert.match(classified.message, /endpoint not found/i);
+});
+
+test("Mounted React: delayed Account A success after Account B signs in is ignored", async () => {
+  let resolveA;
+  const deferA = new Promise((res) => { resolveA = res; });
+
+  let ctx = {
+    user: { public_username: "user_a", id: "ua1" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === ctx.sessionBoundary,
+    api: async (url) => {
+      if (ctx.sessionBoundary === "session-boundary-A") {
+        await deferA;
+        if (url === `${BASE}/config`) return { zone: "Zone A" };
+        if (url === BASE) return { rides: [{ code: "RIDE_A", side: "customer" }] };
+      }
+      if (ctx.sessionBoundary === "session-boundary-B") {
+        if (url === `${BASE}/config`) return { zone: "Zone B" };
+        if (url === BASE) return { rides: [{ code: "RIDE_B", side: "customer" }] };
+      }
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  // User A is loading (deferA is pending)
+  assert.equal(captured.status, "loading");
+
+  // Account switch to B before A resolves
+  ctx = {
+    ...ctx,
+    user: { public_username: "user_b", id: "ub1" },
+    sessionBoundary: "session-boundary-B",
+    authEpoch: 2,
+    isCurrentBoundary: (b) => b === "session-boundary-B",
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  // B loaded successfully
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_B");
+
+  // Now resolve late response for A
+  await act(async () => {
+    resolveA();
+  });
+
+  // Account B's state MUST NOT be overwritten by delayed A response
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_B", "Stale A success must not overwrite B data");
+});
+
+test("Mounted React: delayed Account A 401 after Account B signs in is ignored", async () => {
+  let rejectA;
+  const deferA = new Promise((_, rej) => { rejectA = rej; });
+
+  let ctx = {
+    user: { public_username: "user_a" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === ctx.sessionBoundary,
+    api: async (url) => {
+      if (ctx.sessionBoundary === "session-boundary-A") {
+        await deferA;
+      }
+      if (ctx.sessionBoundary === "session-boundary-B") {
+        if (url === `${BASE}/config`) return { zone: "Zone B" };
+        if (url === BASE) return { rides: [{ code: "RIDE_B" }] };
+      }
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  // Switch to B before A rejects
+  ctx = {
+    ...ctx,
+    user: { public_username: "user_b" },
+    sessionBoundary: "session-boundary-B",
+    authEpoch: 2,
+    isCurrentBoundary: (b) => b === "session-boundary-B",
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_B");
+
+  // Reject late A request with 401
+  await act(async () => {
+    const err = new Error("Session expired");
+    err.status = 401;
+    err.code = "SIGN_IN_REQUIRED";
+    rejectA(err);
+  });
+
+  // B must NOT be flipped to error by stale A 401
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_B", "Stale A 401 must not pollute B status");
+});
+
+test("Mounted React: delayed Account A success after logout is ignored", async () => {
+  let resolveA;
+  const deferA = new Promise((res) => { resolveA = res; });
+
+  let ctx = {
+    user: { public_username: "user_a" },
+    sessionBoundary: "session-boundary-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === ctx.sessionBoundary,
+    api: async (url) => {
+      await deferA;
+      if (url === `${BASE}/config`) return { zone: "Zone A" };
+      if (url === BASE) return { rides: [{ code: "RIDE_A" }] };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  // User logs out while request is in flight
+  ctx = {
+    ...ctx,
+    user: null,
+    sessionBoundary: null,
+    authEpoch: 2,
+    isCurrentBoundary: () => false,
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  assert.equal(captured.status, "guest");
+  assert.equal(captured.data, null);
+
+  // Late response for A arrives
+  await act(async () => {
+    resolveA();
+  });
+
+  // Logged-out state must remain guest with data=null
+  assert.equal(captured.status, "guest");
+  assert.equal(captured.data, null, "Late response after logout must not revive data");
+});
+
+test("Mounted React: two different phone-only accounts are isolated and reset drafts", async () => {
+  let ctx = {
+    user: { phone: "9876543210" },
+    sessionBoundary: "session-phone-A",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === ctx.sessionBoundary,
+    api: async (url) => {
+      if (url === `${BASE}/config`) return { zone: "Bengaluru" };
+      if (url === BASE) return { rides: [{ code: "RIDE_PHONE_A" }] };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_PHONE_A");
+
+  // Phone A sets a draft
+  act(() => {
+    captured.setDraft({ pickup: "Phone A Secret Pickup", destination: "Phone A Secret Drop" });
+  });
+
+  assert.equal(captured.draft.pickup, "Phone A Secret Pickup");
+
+  // Switch to Phone-only Account B
+  ctx = {
+    user: { phone: "9123456789" },
+    sessionBoundary: "session-phone-B",
+    authEpoch: 2,
+    isCurrentBoundary: (b) => b === "session-phone-B",
+    api: async (url) => {
+      if (url === `${BASE}/config`) return { zone: "Bengaluru" };
+      if (url === BASE) return { rides: [{ code: "RIDE_PHONE_B" }] };
+      return {};
+    }
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  // Phone B must NOT inherit Phone A's drafts or rides
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.draft.pickup, "", "Phone A pickup must be wiped for Phone B");
+  assert.equal(captured.draft.destination, "", "Phone A destination must be wiped for Phone B");
+  assert.equal(captured.data.rides[0].code, "RIDE_PHONE_B");
+});
+
+test("Mounted React: same handle with new session boundary resets draft and data cleanly", async () => {
+  let ctx = {
+    user: { public_username: "user_alice" },
+    sessionBoundary: "session-alice-1",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === ctx.sessionBoundary,
+    api: async (url) => {
+      if (url === `${BASE}/config`) return { zone: "Bengaluru" };
+      if (url === BASE) return { rides: [{ code: "RIDE_ALICE_S1" }] };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_ALICE_S1");
+
+  act(() => {
+    captured.setDraft({ pickup: "Session 1 Airport", destination: "Session 1 Hotel" });
+  });
+
+  assert.equal(captured.draft.pickup, "Session 1 Airport");
+
+  // Alice re-authenticates: fresh session boundary minted for same handle
+  ctx = {
+    ...ctx,
+    sessionBoundary: "session-alice-2",
+    authEpoch: 2,
+    isCurrentBoundary: (b) => b === "session-alice-2",
+    api: async (url) => {
+      if (url === `${BASE}/config`) return { zone: "Bengaluru" };
+      if (url === BASE) return { rides: [{ code: "RIDE_ALICE_S2" }] };
+      return {};
+    }
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  // Drafts must be reset cleanly on new session boundary
+  assert.equal(captured.draft.pickup, "", "Fresh session boundary must reset pickup draft");
+  assert.equal(captured.draft.destination, "", "Fresh session boundary must reset destination draft");
+  assert.equal(captured.data.rides[0].code, "RIDE_ALICE_S2");
+});
+
+test("Mounted React: same-account token refresh preserves draft and state without boundary reset", async () => {
+  let ctx = {
+    user: { public_username: "user_alice" },
+    sessionBoundary: "session-alice-live",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-alice-live",
+    api: async (url) => {
+      if (url === `${BASE}/config`) return { zone: "Bengaluru" };
+      if (url === BASE) return { rides: [{ code: "RIDE_ALICE_LIVE" }] };
+      return {};
+    }
+  };
+
+  let captured;
+  let updateCtx;
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  act(() => {
+    captured.setDraft({ pickup: "Draft Pickup", destination: "Draft Drop" });
+  });
+
+  assert.equal(captured.draft.pickup, "Draft Pickup");
+
+  // Token refreshed on the same session: sessionBoundary remains unchanged
+  ctx = {
+    ...ctx,
+    // new token object, but SAME sessionBoundary and authEpoch
+    sessionBoundary: "session-alice-live",
+    authEpoch: 1,
+  };
+
+  await act(async () => {
+    updateCtx(ctx);
+  });
+
+  // Draft and data must be preserved!
+  assert.equal(captured.draft.pickup, "Draft Pickup", "Token refresh must preserve draft");
+  assert.equal(captured.draft.destination, "Draft Drop", "Token refresh must preserve drop");
+  assert.equal(captured.data.rides[0].code, "RIDE_ALICE_LIVE");
+});
+
+test("Mounted React: older refresh in same session completing after newer refresh is discarded", async () => {
+  let resolve1;
+  const defer1 = new Promise((res) => { resolve1 = res; });
+
+  let callCount = 0;
+  const ctx = {
+    user: { public_username: "user_alice" },
+    sessionBoundary: "session-alice",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-alice",
+    api: async (url) => {
+      callCount++;
+      const currentCall = callCount;
+      if (currentCall <= 2) {
+        // Request 1
+        await defer1;
+        if (url === `${BASE}/config`) return { zone: "Zone 1" };
+        if (url === BASE) return { rides: [{ code: "RIDE_OLD_1" }] };
+      } else {
+        // Request 2
+        if (url === `${BASE}/config`) return { zone: "Zone 2" };
+        if (url === BASE) return { rides: [{ code: "RIDE_NEW_2" }] };
+      }
+      return {};
+    }
+  };
+
+  let captured;
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx }, h(TestChild)));
+  });
+
+  // Request 1 is pending
+  assert.equal(captured.status, "loading");
+
+  // Trigger Request 2 (e.g. user retries)
+  await act(async () => {
+    captured.refresh();
+  });
+
+  // Request 2 resolved immediately
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_NEW_2");
+
+  // Now resolve Request 1 late
+  await act(async () => {
+    resolve1();
+  });
+
+  // State must NOT be overwritten by Request 1
+  assert.equal(captured.status, "ok");
+  assert.equal(captured.data.rides[0].code, "RIDE_NEW_2", "Older refresh must not overwrite newer refresh");
 });

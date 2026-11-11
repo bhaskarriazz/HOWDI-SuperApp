@@ -26,13 +26,20 @@ export const FALLBACK_CONFIG = Object.freeze({
 });
 export const FALLBACK_DATA = Object.freeze({ rides: [], applications: [], offers: [] });
 
-// Identifies explicitly recognized backend preview-disabled / unconfigured conditions.
+const PREVIEW_DISABLED_CODES = new Set(["PREVIEW_DISABLED", "MOVE_PREVIEW_DISABLED", "MOVE_PREVIEW_UNCONFIGURED"]);
+
+// Strictly identifies explicitly recognized backend machine-readable preview-disabled conditions.
+// A response with a contradictory code (e.g. 404 NOT_FOUND) must NEVER enter demo mode even if
+// free-text message mentions preview.
 export function isMovePreviewDisabled(e) {
   if (!e || Number(e.status) !== 404) return false;
-  const code = e.code || e.body?.code;
-  if (code === "PREVIEW_DISABLED" || code === "MOVE_PREVIEW_DISABLED") return true;
-  const msg = String(e.message || "");
-  return /rides preview is unavailable|preview_disabled/i.test(msg);
+  const rawCode = e.code ?? e.body?.code ?? e.json?.code;
+  const code = typeof rawCode === "string" ? rawCode.trim() : "";
+  if (code) {
+    return PREVIEW_DISABLED_CODES.has(code);
+  }
+  const msg = String(e.message || "").trim();
+  return msg === "PREVIEW_DISABLED" || msg === "MOVE_PREVIEW_DISABLED";
 }
 
 // Pure classifier for Move refresh errors. Distinguishes:
@@ -62,7 +69,7 @@ export function classifyMoveRefreshError(e) {
     return {
       kind: "error",
       status: 404,
-      message: e.message || "Move service endpoint not found (404)."
+      message: e.code ? `Move service endpoint not found (404 ${e.code}).` : (e.message || "Move service endpoint not found (404).")
     };
   }
   if (status === 400) {
@@ -97,6 +104,19 @@ export function classifyMoveRefreshError(e) {
   };
 }
 
+export function getMoveSessionKey(ctx) {
+  if (!ctx?.user) return "";
+  if (ctx.sessionBoundary) return `boundary:${ctx.sessionBoundary}`;
+  const user = ctx.user;
+  const parts = [];
+  if (user.phone) parts.push(`phone:${String(user.phone).trim()}`);
+  if (user.email) parts.push(`email:${String(user.email).trim().toLowerCase()}`);
+  if (user.public_username) parts.push(`handle:${String(user.public_username).trim().toLowerCase()}`);
+  if (user.id) parts.push(`id:${user.id}`);
+  if (ctx.authEpoch !== undefined) parts.push(`epoch:${ctx.authEpoch}`);
+  return parts.length ? parts.join(";") : "";
+}
+
 const MoveCtx = createContext(null);
 export const useMove = () => useContext(MoveCtx);
 
@@ -109,28 +129,62 @@ export function MoveProvider({ ctx, children }) {
   const [stale, setStale] = useState(false);
   const [draft, setDraftState] = useState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test" });
   const setDraft = useCallback((p) => setDraftState((d) => ({ ...d, ...p })), []);
-  const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  // Account-scoped identity tracking to guarantee strict boundary isolation across logout/switch
-  const userId = ctx.user ? (ctx.user.public_username || ctx.user.id || "auth") : "";
-  const prevUserRef = useRef(userId);
+  const reqGenRef = useRef(0);
+  const sessionKey = getMoveSessionKey(ctx);
+  const prevSessionKey = useRef(sessionKey);
 
   const refresh = useCallback(async (quiet = false) => {
-    if (!cref.current.user) {
+    const curCtx = cref.current;
+    if (!curCtx?.user) {
       setData(null);
+      setConfig(null);
       setStatus("guest");
       return;
     }
+
+    const reqGen = ++reqGenRef.current;
+    const originBoundary = curCtx.sessionBoundary;
+    const originEpoch = curCtx.authEpoch;
+
     if (!quiet) setStatus((s) => (s === "ok" ? s : "loading"));
+
+    const isRequestCurrent = () => {
+      if (!alive.current) return false;
+      if (reqGen !== reqGenRef.current) return false;
+      if (!cref.current.user) return false;
+      if (originBoundary) {
+        if (typeof cref.current.isCurrentBoundary === "function") {
+          if (!cref.current.isCurrentBoundary(originBoundary)) return false;
+        } else if (cref.current.sessionBoundary !== originBoundary) {
+          return false;
+        }
+      }
+      if (originEpoch !== undefined && cref.current.authEpoch !== undefined) {
+        if (cref.current.authEpoch !== originEpoch) return false;
+      }
+      if (typeof cref.current.isLiveInstance === "function") {
+        if (!cref.current.isLiveInstance()) return false;
+      }
+      return true;
+    };
+
     try {
-      const [c, d] = await Promise.all([cref.current.api(`${BASE}/config`), cref.current.api(BASE)]);
-      if (!alive.current) return;
-      setConfig(c); setData(d); setStatus("ok"); setError(""); setStale(false);
+      const [c, d] = await Promise.all([curCtx.api(`${BASE}/config`), curCtx.api(BASE)]);
+      if (!isRequestCurrent()) return;
+
+      setConfig(c);
+      setData(d);
+      setStatus("ok");
+      setError("");
+      setStale(false);
     } catch (e) {
-      if (!alive.current) return;
+      if (!isRequestCurrent()) return;
+
       const classified = classifyMoveRefreshError(e);
       if (classified.kind === "preview_disabled") {
-        // Only explicitly recognized preview-disabled/unconfigured conditions activate the safe demo fallback
         setConfig({ ...FALLBACK_CONFIG, isDemo: true, previewReason: classified.reason });
         setData(FALLBACK_DATA);
         setError("");
@@ -138,8 +192,6 @@ export function MoveProvider({ ctx, children }) {
         setStatus("ok");
         return;
       }
-      // 401/403 (authorization failure), 400, 429, unexpected 404, network errors, and 5xx
-      // Truthful error state with retry. Never silently converted to successful demo availability.
       setConfig(null);
       setData(null);
       setError(classified.message);
@@ -149,25 +201,39 @@ export function MoveProvider({ ctx, children }) {
   }, []);
 
   useEffect(() => {
-    if (prevUserRef.current !== userId) {
-      prevUserRef.current = userId;
+    if (prevSessionKey.current !== sessionKey) {
+      prevSessionKey.current = sessionKey;
+      setConfig(null);
       setData(null);
       setError("");
       setStale(false);
       setDraftState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test" });
     }
-    if (!userId) {
+    if (!sessionKey || !ctx.user) {
       setData(null);
+      setConfig(null);
       setStatus("guest");
     } else {
       refresh();
     }
-  }, [userId, refresh]);
+  }, [sessionKey, ctx.user, refresh]);
 
-  // act(): one server action, never throws. Resolves {ok,json} or {ok:false,error}.
   const act = useCallback(async (path, body, method = "POST") => {
-    try { const json = await cref.current.api(`${BASE}${path}`, { method, body: body ?? {} }); return { ok: true, json }; }
-    catch (e) { return { ok: false, error: e?.message || "Request failed. Please retry.", status: e?.status }; }
+    const curCtx = cref.current;
+    if (!curCtx?.user) return { ok: false, error: "Sign in required." };
+    const originBoundary = curCtx.sessionBoundary;
+    try {
+      const json = await curCtx.api(`${BASE}${path}`, { method, body: body ?? {} });
+      if (originBoundary && typeof curCtx.isCurrentBoundary === "function" && !curCtx.isCurrentBoundary(originBoundary)) {
+        return { ok: false, error: "Session expired or changed." };
+      }
+      return { ok: true, json };
+    } catch (e) {
+      if (originBoundary && typeof curCtx.isCurrentBoundary === "function" && !curCtx.isCurrentBoundary(originBoundary)) {
+        return { ok: false, error: "Session expired or changed." };
+      }
+      return { ok: false, error: e?.message || "Request failed. Please retry.", status: e?.status };
+    }
   }, []);
 
   const value = useMemo(() => ({ ctx, config, data, status, error, stale, refresh, act, draft, setDraft }), [ctx, config, data, status, error, stale, refresh, act, draft, setDraft]);

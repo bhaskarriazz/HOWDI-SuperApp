@@ -56,7 +56,7 @@ import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
-import { authReducer, createOpaqueSessionId, initialAuthState, selectBoundary } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
+import { accountKey, authReducer, createOpaqueSessionId, initialAuthState, selectBoundary, AUTH_PHASES, AUTH_REASONS } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
 import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
 import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
@@ -2814,28 +2814,51 @@ function App() {
       const savedUser = JSON.parse(localStorage.getItem("howdiUser")) || null;
       return initialAuthState({ user: savedUser, token: localStorage.getItem("howdiSessionToken") || "" });
     } catch {
-      return initialAuthState();
+      // 3. Storage failure: when session restoration or JSON parse fails, fail closed as invalid (never clean guest)
+      return { phase: AUTH_PHASES.SIGNED_OUT, account: "", user: null, boundary: null, epoch: 0, reason: AUTH_REASONS.INVALID_ID };
     }
   });
   const authFenceRef = useRef({
     revokedBoundaries: new Set(),
     pendingLogout: false,
+    guestRevoked: false,
     activeBoundary: null,
   });
   const connectSessionBoundary = selectBoundary(connectAuth);
   if (connectSessionBoundary && authFenceRef.current.activeBoundary !== connectSessionBoundary) {
     authFenceRef.current.activeBoundary = connectSessionBoundary;
     authFenceRef.current.pendingLogout = false;
+    authFenceRef.current.guestRevoked = false;
+  }
+  if (connectAuth.phase === AUTH_PHASES.SIGNED_OUT && !authFenceRef.current.pendingLogout) {
+    authFenceRef.current.activeBoundary = null;
+    authFenceRef.current.guestRevoked = false;
   }
   const dispatchConnectAuth = useCallback((action) => {
-    if (authFenceRef.current.activeBoundary) {
-      authFenceRef.current.revokedBoundaries.add(authFenceRef.current.activeBoundary);
-    }
-    if (action?.type === "SESSION_REJECTED" && (action?.reason === "logout" || action?.reason === "expired")) {
-      authFenceRef.current.pendingLogout = true;
+    // 1. Same-account continuity: preserve valid sessions during PROFILE_UPDATED, TOKEN_REFRESHED,
+    // and SESSION_REVALIDATED for the same authenticated account without revoking active boundary.
+    const isSameAccountNoOp =
+      action?.type === "TOKEN_REFRESHED" ||
+      (action?.type === "PROFILE_UPDATED" && connectAuth.phase === AUTH_PHASES.SIGNED_IN) ||
+      (action?.type === "SESSION_REVALIDATED" &&
+        connectAuth.phase === AUTH_PHASES.SIGNED_IN &&
+        connectAuth.account &&
+        accountKey(action?.user) === connectAuth.account);
+
+    if (!isSameAccountNoOp) {
+      if (authFenceRef.current.activeBoundary) {
+        authFenceRef.current.revokedBoundaries.add(authFenceRef.current.activeBoundary);
+      }
+      // 2. Guest-to-login fencing: immediately invalidate old guest writer when sign-in begins before React rerenders
+      if (action?.type === "SESSION_ESTABLISHED" || action?.type === "SESSION_REVALIDATED") {
+        authFenceRef.current.guestRevoked = true;
+      }
+      if (action?.type === "SESSION_REJECTED" && (action?.reason === "logout" || action?.reason === "expired")) {
+        authFenceRef.current.pendingLogout = true;
+      }
     }
     dispatchConnectAuthRaw(action);
-  }, []);
+  }, [connectAuth]);
 
   // FB-1: return to the intended destination after sign-in (password, code, or new account after onboarding).
   useEffect(() => {
@@ -10296,7 +10319,7 @@ return () => window.clearInterval(timer);
   // Mount props for one Zen module: entry / resume only when zenNav targets this module; exit only while the return stack has somewhere to go.
   const zenHostProps=(area)=>{
     const nav=zenNav&&zenNav.area===area?zenNav:null;
-    const isInvalidAuth = connectAuth.reason === "invalid_session_id" || connectAuth.reason === "missing_token" || connectAuth.reason === "expired" || (currentUser && (!currentUser.public_username || typeof currentUser.public_username !== "string"));
+    const isInvalidAuth = connectAuth.phase === "invalid" || connectAuth.reason === "invalid_session_id" || connectAuth.reason === "missing_token" || connectAuth.reason === "expired" || (currentUser && (!currentUser.public_username || typeof currentUser.public_username !== "string"));
     const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
     const authoritativeReason = isInvalidAuth ? (connectAuth.reason || "invalid_session_id") : connectAuth.reason;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
@@ -10307,6 +10330,7 @@ return () => window.clearInterval(timer);
         if (authFenceRef.current.revokedBoundaries.has(b)) return false;
         return isCurrentBoundary(connectAuth,b);
       },
+      isGuestRevoked:()=>Boolean(authFenceRef.current.guestRevoked),
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;

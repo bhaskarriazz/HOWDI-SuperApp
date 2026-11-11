@@ -50,6 +50,9 @@ export function initialAuthState({ user = null, token = "" } = {}) {
   if (user && token && account) {
     return { phase: AUTH_PHASES.HYDRATING, account, user, boundary: null, epoch: 0, reason: AUTH_REASONS.HYDRATE };
   }
+  if (user || token) {
+    return { phase: AUTH_PHASES.SIGNED_OUT, account: "", user: null, boundary: null, epoch: 0, reason: AUTH_REASONS.INVALID_ID };
+  }
   return { phase: AUTH_PHASES.SIGNED_OUT, account: "", user: null, boundary: null, epoch: 0, reason: "initial" };
 }
 
@@ -65,7 +68,7 @@ export function isCurrentBoundary(state, boundary) {
 }
 
 function signedOut(state, reason) {
-  if (state.phase === AUTH_PHASES.SIGNED_OUT) return state;
+  if (state.phase === AUTH_PHASES.SIGNED_OUT && state.reason === reason) return state;
   return { phase: AUTH_PHASES.SIGNED_OUT, account: "", user: null, boundary: null, epoch: state.epoch + 1, reason };
 }
 

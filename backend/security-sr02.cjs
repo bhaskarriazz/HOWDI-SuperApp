@@ -215,16 +215,13 @@ const keyHash = (scope, key) => crypto.createHash('sha256').update(`howdi-auth-t
 
 function createAuthThrottle(pool, { now = () => Date.now() } = {}) {
   let ready = null;
-  const ensure = () => (ready = ready || pool.query(`
-    CREATE TABLE IF NOT EXISTS howdi_auth_throttle (
-      scope VARCHAR(20) NOT NULL,
-      key_hash CHAR(64) NOT NULL,
-      attempts INTEGER NOT NULL DEFAULT 0,
-      window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      locked_until TIMESTAMPTZ,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (scope, key_hash)
-    )`).then(() => pool.query('CREATE INDEX IF NOT EXISTS howdi_auth_throttle_updated_idx ON howdi_auth_throttle(updated_at)')).catch((e) => { ready = null; throw e; }));
+  // The application role is deliberately denied CREATE on public. Provision
+  // this table and index through the preview DBA setup, then let runtime only
+  // verify the grant it needs. Startup DDL here made every sign-in fail closed
+  // with 503 under the correctly restricted role.
+  const ensure = () => (ready = ready || pool.query('SELECT 1 FROM howdi_auth_throttle LIMIT 0')
+    .then(() => true)
+    .catch((e) => { ready = null; throw e; }));
 
   // Atomically records one attempt for each (scope,key). Returns { blocked, retryAfterSec }.
   async function attempt(entries) {

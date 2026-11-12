@@ -1,0 +1,194 @@
+[
+  {
+    "width": 390,
+    "module": "mandi",
+    "test": "actual K02 uses provider contract, explicit date/staleness and unit; no sample price fallback",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "module": "mandi",
+    "test": "history uses source response and no invented daily trend",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "module": "mandi",
+    "test": "stale A price action before B rerender sends zero requests",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "module": "mandi",
+    "test": "new account resets filters and responsive layout is unclipped",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "module": "news",
+    "test": "actual News view shows outage/retry and metadata link only, no copied article/image",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "module": "news",
+    "test": "retained A/B search is fenced before request dispatch",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "module": "news",
+    "test": "account reset discards prior query; responsive layout unclipped",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "module": "both",
+    "test": "hydrating readiness fails closed; zero page errors",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "mandi",
+    "test": "actual K02 uses provider contract, explicit date/staleness and unit; no sample price fallback",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "mandi",
+    "test": "history uses source response and no invented daily trend",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "mandi",
+    "test": "stale A price action before B rerender sends zero requests",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "mandi",
+    "test": "new account resets filters and responsive layout is unclipped",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "news",
+    "test": "actual News view shows outage/retry and metadata link only, no copied article/image",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "news",
+    "test": "retained A/B search is fenced before request dispatch",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "news",
+    "test": "account reset discards prior query; responsive layout unclipped",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "module": "both",
+    "test": "hydrating readiness fails closed; zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "mandi",
+    "test": "actual K02 uses provider contract, explicit date/staleness and unit; no sample price fallback",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "mandi",
+    "test": "history uses source response and no invented daily trend",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "mandi",
+    "test": "stale A price action before B rerender sends zero requests",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "mandi",
+    "test": "new account resets filters and responsive layout is unclipped",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "news",
+    "test": "actual News view shows outage/retry and metadata link only, no copied article/image",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "news",
+    "test": "retained A/B search is fenced before request dispatch",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "news",
+    "test": "account reset discards prior query; responsive layout unclipped",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "module": "both",
+    "test": "hydrating readiness fails closed; zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "mandi",
+    "test": "actual K02 uses provider contract, explicit date/staleness and unit; no sample price fallback",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "mandi",
+    "test": "history uses source response and no invented daily trend",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "mandi",
+    "test": "stale A price action before B rerender sends zero requests",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "mandi",
+    "test": "new account resets filters and responsive layout is unclipped",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "news",
+    "test": "actual News view shows outage/retry and metadata link only, no copied article/image",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "news",
+    "test": "retained A/B search is fenced before request dispatch",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "news",
+    "test": "account reset discards prior query; responsive layout unclipped",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "module": "both",
+    "test": "hydrating readiness fails closed; zero page errors",
+    "pass": true
+  }
+]

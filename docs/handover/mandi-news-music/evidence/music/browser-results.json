@@ -1,0 +1,310 @@
+[
+  {
+    "width": 390,
+    "test": "real CC BY4 Carefree MP3 decoded and native playback advanced",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "native pause/resume/seek/volume",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "second licensed recording, next queue track and real Cipher playback",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "search/filter/empty state reflects real curated metadata",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "favourite and playlist readback through actual client with fixture backend",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "retained A save after B credentials live before React: zero unauthorized PUT",
+    "pass": true,
+    "puts": 0
+  },
+  {
+    "width": 390,
+    "test": "B has isolated favourites/playlists",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "pending logout fences and clears native audio",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "voice contract uses mounted host/controller and real native audio",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "unavailable voice language does not invent results",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "responsive player and catalogue without horizontal clipping",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "actual Story picker previews bounded licensed clip and returns canonical reference",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "actual Story playback resolves persisted-format reference with adaptation credit",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "hydrating is not guest playback; old player unmounts",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "zero browser page errors; real media requests observed",
+    "pass": true,
+    "mediaRequests": 8
+  },
+  {
+    "width": 768,
+    "test": "real CC BY4 Carefree MP3 decoded and native playback advanced",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "native pause/resume/seek/volume",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "second licensed recording, next queue track and real Cipher playback",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "search/filter/empty state reflects real curated metadata",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "favourite and playlist readback through actual client with fixture backend",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "retained A save after B credentials live before React: zero unauthorized PUT",
+    "pass": true,
+    "puts": 0
+  },
+  {
+    "width": 768,
+    "test": "B has isolated favourites/playlists",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "pending logout fences and clears native audio",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "voice contract uses mounted host/controller and real native audio",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "unavailable voice language does not invent results",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "responsive player and catalogue without horizontal clipping",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "actual Story picker previews bounded licensed clip and returns canonical reference",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "actual Story playback resolves persisted-format reference with adaptation credit",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "hydrating is not guest playback; old player unmounts",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "zero browser page errors; real media requests observed",
+    "pass": true,
+    "mediaRequests": 8
+  },
+  {
+    "width": 1280,
+    "test": "real CC BY4 Carefree MP3 decoded and native playback advanced",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "native pause/resume/seek/volume",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "second licensed recording, next queue track and real Cipher playback",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "search/filter/empty state reflects real curated metadata",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "favourite and playlist readback through actual client with fixture backend",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "retained A save after B credentials live before React: zero unauthorized PUT",
+    "pass": true,
+    "puts": 0
+  },
+  {
+    "width": 1280,
+    "test": "B has isolated favourites/playlists",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "pending logout fences and clears native audio",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "voice contract uses mounted host/controller and real native audio",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "unavailable voice language does not invent results",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "responsive player and catalogue without horizontal clipping",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "actual Story picker previews bounded licensed clip and returns canonical reference",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "actual Story playback resolves persisted-format reference with adaptation credit",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "hydrating is not guest playback; old player unmounts",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "zero browser page errors; real media requests observed",
+    "pass": true,
+    "mediaRequests": 8
+  },
+  {
+    "width": 1440,
+    "test": "real CC BY4 Carefree MP3 decoded and native playback advanced",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "native pause/resume/seek/volume",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "second licensed recording, next queue track and real Cipher playback",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "search/filter/empty state reflects real curated metadata",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "favourite and playlist readback through actual client with fixture backend",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "retained A save after B credentials live before React: zero unauthorized PUT",
+    "pass": true,
+    "puts": 0
+  },
+  {
+    "width": 1440,
+    "test": "B has isolated favourites/playlists",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "pending logout fences and clears native audio",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "voice contract uses mounted host/controller and real native audio",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "unavailable voice language does not invent results",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "responsive player and catalogue without horizontal clipping",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "actual Story picker previews bounded licensed clip and returns canonical reference",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "actual Story playback resolves persisted-format reference with adaptation credit",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "hydrating is not guest playback; old player unmounts",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "zero browser page errors; real media requests observed",
+    "pass": true,
+    "mediaRequests": 8
+  }
+]

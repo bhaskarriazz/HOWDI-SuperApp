@@ -1,0 +1,34 @@
+✔ actual library adapter saves only IDs/data and queues writes against confirmed versions (16.66961ms)
+✔ retained A library action after B becomes live dispatches zero PUT (2.116902ms)
+✔ unmount invalidates queued mutations before network dispatch (0.645879ms)
+✔ guest and hydrating states cannot read/write private library (1.036356ms)
+✔ late A read cannot expose the old library after boundary changes (0.729828ms)
+✔ three real MP3 assets match reviewed hashes, durations and canonical source (110.834586ms)
+✔ song/artist/collection/genre search and unsupported language/album are truthful (1.517792ms)
+✔ uncleared recording/composition, NC/ND, missing proof, territory and revoked records fail closed (0.8037ms)
+✔ playback permission alone never grants Story synchronization (0.655357ms)
+✔ Story reference roundtrips in existing 120-character label, with attribution and excerpt (0.796532ms)
+✔ malformed, unlicensed, external URL and out-of-bounds Story references reject (0.613741ms)
+✔ play/pause/resume/seek/volume and next/previous use the selected queue (3.263094ms)
+✔ stale callbacks and logout produce zero playback dispatches (0.658329ms)
+✔ account transition tears down active audio and unmount removes timer (0.44922ms)
+✔ blocked autoplay and real media errors are explicit (0.849055ms)
+✔ out-of-order play completion cannot replace the current track (0.724498ms)
+✔ Story preview stops at excerpt end and seek stays within the excerpt (0.395829ms)
+✔ required voice commands map to bounded music actions and no invented languages (3.370818ms)
+✔ background restriction pauses on actual visibility events and disposes the listener (0.757591ms)
+✔ resume reloads a native failed source even if a late pause event follows the error (3.938884ms)
+✔ canonical library whitelist rejects malformed, oversized and uncleared input (24.499579ms)
+✔ actual handler with fixture auth/pool: guests denied and actors cannot address another library (1.973186ms)
+✔ actual handler guarded update: stale version cannot overwrite confirmed library (2.597206ms)
+✔ actual handler public catalogue supports search without actor identity disclosure (2.475058ms)
+✔ missing schema and denied runtime grants return truthful 503 without runtime DDL (1.432484ms)
+✔ existing Story label preserves legacy labels and accepts only rights-cleared references (4.518726ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 329.488117

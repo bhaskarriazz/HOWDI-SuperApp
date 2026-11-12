@@ -7,9 +7,13 @@ export function TRACK01(props) {
   return <PreviewTracking key={`${ctx.sessionBoundary || "guest"}:${props.params?.provider ? "provider" : "customer"}:${props.params?.code || "list"}`} {...props} />;
 }
 function PreviewTracking({ go, back, params, say }) {
-  const { act } = useMove();
+  const { act, ctx } = useMove();
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = () => {
+    try { return mounted.current && ctx.isCurrentBoundary?.(ctx.sessionBoundary) === true && ctx.isLiveInstance?.() === true; }
+    catch { return false; }
+  };
   const [record, setRecord] = useState(null), [rows, setRows] = useState([]);
   const [error, setError] = useState(""), [loading, setLoading] = useState(true), [revision, retry] = useState(0);
   const [pin, setPin] = useState("");
@@ -17,7 +21,7 @@ function PreviewTracking({ go, back, params, say }) {
   useEffect(() => {
     let live = true; setLoading(true); setError("");
     act(path, undefined, "GET").then(r => {
-      if (!live) return;
+      if (!live || !isCurrent()) return;
       if (!r.ok) { setError(r.error); setRecord(null); setRows([]); }
       else { setRecord(r.json.request || null); setRows(r.json.requests || []); }
       setLoading(false);
@@ -26,12 +30,12 @@ function PreviewTracking({ go, back, params, say }) {
   }, [act, path, revision]);
   const cancel = async () => {
     const r = await act(`${path}/cancel`, { synthetic_preview: true });
-    if (!mounted.current) return;
+    if (!isCurrent()) return;
     if (!r.ok) setError(r.error); else retry(n => n + 1);
   };
   const providerAction = async (code, action) => {
     const r = await act(`/api/v8/move/requests/${encodeURIComponent(code)}/${action}`, { synthetic_preview:true, pickup_pin:pin, delivery_pin:pin });
-    if (!mounted.current) return;
+    if (!isCurrent()) return;
     if (!r.ok) setError(r.error); else { setPin(""); go("TRACK01", {code,provider:true}); }
   };
   return <Screen id="TRACK01" kicker="MOVE · PREVIEW REQUESTS" title="Active Services" onBack={back} needsData={false}>{() => <>

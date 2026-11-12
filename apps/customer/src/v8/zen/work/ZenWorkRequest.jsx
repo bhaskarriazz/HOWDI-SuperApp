@@ -4,8 +4,8 @@
 // the area, "when" and the price; the backend also needs one concrete open time and the exact address, so those are collected here.
 // The exact address is private: the worker only sees it after they accept and the person chooses to share it (W04 consent step).
 // Payment: always "pay after the job" — nothing is charged by the app (HPay / the payment gateway is not connected yet).
-import { useRef, useState } from "react";
-import { saveDraft, loadDraft, clearDraft } from "./bookDraft.mjs";
+import { useEffect, useRef, useState } from "react";
+import { saveDraft, loadDraft, clearDraft, purgeAllWorkDrafts } from "./bookDraft.mjs";
 import { ZSheet, ZChips, ZField, ZInput, ZArea, ZBtn, ZNote, ZKeyVal } from "../ZenKit.jsx";
 import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 import { API, useLoad, rupee, first, wname } from "./work-shared.jsx";
@@ -13,8 +13,24 @@ import * as B from "./bookLogic.mjs";
 
 export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: areaIn, svcName, now, onClose, onDone, onSlotsChanged }) {
   const nm = first(wname(worker));
-  // WRK-DRAFT-003: identity comes from the host ctx's own immutable origin + live fences; pass the CURRENT ctx per op (H1/H2/H4).
-  const restored = useRef(loadDraft(worker.ref, ctx)).current; // WRK-DRAFT-001: a draft saved just before sign-in for THIS worker
+  const userId = ctx.user ? (ctx.user.public_username || ctx.user.id || "") : "";
+  const userScope = userId || "guest";
+  const restored = useRef(loadDraft(worker.ref, userScope)).current; // WRK-DRAFT-001: a draft saved just before sign-in for THIS worker
+  const sessionGenRef = useRef(0);
+  const prevUser = useRef(userId);
+  useEffect(() => {
+    if (prevUser.current !== userId) {
+      sessionGenRef.current += 1;
+      if (prevUser.current) {
+        purgeAllWorkDrafts();
+      }
+      setAddress("");
+      setPick("");
+      setExtra({ landmark: "", pincode: "" });
+      setProblem(null);
+      prevUser.current = userId;
+    }
+  }, [userId]);
   const [service, setService] = useState(() => restored?.service || B.pickServiceCode(worker, svcName));
   const [slot, setSlot] = useState(restored?.slot || "");
   // Draft restore brings back only service, slot and area (policy). Problem, address, landmark and pincode are always typed again.
@@ -26,11 +42,36 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
   const inflight = useRef(false);
   const sl = useLoad(() => ctx.api(`${API}/workers/${encodeURIComponent(worker.ref)}/slots?days=7`), [worker.ref]);
   const ad = useLoad(async () => {
+    const activeGen = ++sessionGenRef.current;
+    const reqUser = userId;
+    if (!ctx.user) {
+      setPick("");
+      setAddress("");
+      setExtra({ landmark: "", pincode: "" });
+      return [];
+    }
     const list = await ctx.api("/api/addresses/me").then((j) => (Array.isArray(j?.addresses) ? j.addresses : [])).catch(() => []); // best effort: typing by hand always works
+    
+    // W4-R2: Session/generation validation before committing private address state.
+    // If account switched or session generation bumped while request was in-flight, discard immediately!
+    const curUser = ctx.user ? (ctx.user.public_username || ctx.user.id || "") : "";
+    if (activeGen !== sessionGenRef.current || reqUser !== curUser || !ctx.user) {
+      return [];
+    }
+
     const home = B.pickHome(list);
-    if (home) { setPick(String(home.id)); setAddress((a) => a || B.addressText(home)); setArea((a) => a || B.areaFromAddress(home)); setExtra({ landmark: home.landmark || "", pincode: /^\d{6}$/.test(String(home.pincode || "")) ? String(home.pincode) : "" }); }
+    if (home) {
+      setPick(String(home.id));
+      setAddress(B.addressText(home));
+      setArea((a) => a || B.areaFromAddress(home));
+      setExtra({ landmark: home.landmark || "", pincode: /^\d{6}$/.test(String(home.pincode || "")) ? String(home.pincode) : "" });
+    } else {
+      setPick("");
+      setAddress("");
+      setExtra({ landmark: "", pincode: "" });
+    }
     return list;
-  }, [ctx.user?.id], { enabled: Boolean(ctx.user) });
+  }, [userId], { enabled: Boolean(ctx.user) });
   const saved = ad.data || [];
   const picked = B.pickSlots(sl.data, whenKey, now);
   const shown = (picked.exact ? picked.inWindow : picked.all).slice(0, 8);
@@ -50,7 +91,10 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
     if (sending || inflight.current) return;
     if (issue) { setProblem({ kind: "other", text: issue }); return; }
     if (!ctx.user) { // guests prepare the request freely; sign-in is needed only to send it
-      saveDraft(worker.ref, { service, area, slot: slotIso }, ctx); // policy: only service, time and general area are kept
+      saveDraft(worker.ref, { service, area, slot: slotIso }, "guest"); // policy: only service, time and general area are kept
+      setAddress("");
+      setPick("");
+      setExtra({ landmark: "", pincode: "" });
       setProblem({ kind: "info", text: "Sign in to send your request. We keep your service, time and area for this session. After you sign in, type your exact address and the problem again." }); ctx.requireLogin?.(); return;
     }
     setSending(true); setProblem(null); inflight.current = true;
@@ -58,7 +102,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
       const j = await ctx.api(`${API}/bookings`, { method: "POST", body: B.buildBookingBody({ worker, service, startsAt: slotIso, area, summary, address, landmark: extra.landmark, pincode: extra.pincode, key: key.current }) });
       const code = j?.booking?.public_key;
       if (!code) { setProblem({ kind: "unconfirmed", text: "The server didn't return a booking code, so we can't tell if it was saved. Check your bookings in Work before trying again." }); setSending(false); inflight.current = false; return; }
-      clearDraft(); onDone(code);
+      clearDraft(userScope); onDone(code);
     } catch (e) {
       const p = B.bookingError(e, nm); setProblem(p); setSending(false); inflight.current = false;
       if (p.kind === "slot") { setSlot(""); await sl.reload(true); onSlotsChanged?.(); }
@@ -67,7 +111,7 @@ export function RequestSheet({ ctx, worker, summary: summaryIn, whenKey, area: a
   };
 
   return (
-    <ZSheet title={`Request ${nm}`} sub={`${nm} sees the service, area, time and price — not your address or phone.`} onClose={() => { if (!sending) { clearDraft(); onClose(); } }}>
+    <ZSheet title={`Request ${nm}`} sub={`${nm} sees the service, area, time and price — not your address or phone.`} onClose={() => { if (!sending) { clearDraft(userScope); onClose(); } }}>
       <div className="zw zw-req" data-testid="W03-request">
         <ZKeyVal rows={[["Worker", wname(worker)], ...(services.length === 1 ? [["Service", services[0].name]] : []), ...(summaryIn ? [["Problem", summaryIn.length > 70 ? `${summaryIn.slice(0, 69)}…` : summaryIn]] : []), ["Price", price != null ? `${rupee(price)} · fixed visit` : "Not set"], ["Payment", "After the job"]]} />
         {services.length > 1 && <ZField label="Service"><ZChips items={services.map((s) => [s.code, s.name])} value={service} onChange={setService} /></ZField>}

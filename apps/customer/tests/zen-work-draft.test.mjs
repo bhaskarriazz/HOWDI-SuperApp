@@ -1,197 +1,436 @@
-// WRK-DRAFT-001 policy + WRK-DRAFT-003 integration against the ACTUAL Auth V2 host contract (Gemini 0017de0e) + CW2 corrections
-// (Issue #72 6767275609). The adapter consumes the CURRENT ctx's host-owned origin + live methods — callerOrigin, isCurrentBoundary(b),
-// isLiveInstance(), isConfirmedGuest() — and, for a guest WRITE, the stale-safe live fence isLiveGuest() (the required host addition).
-// The host RE-CREATES ctx on identity change; moving the live state under a previously-returned ctx reproduces a stale retained caller.
-// Covers H1 (A cannot adopt B), H2 (logout/unmount not guest), H4 (invalid/expired/fenceless-guest fail closed; method is not aliased),
-// W1 (claim readback throw), the one-time guest->login claim, stale-safe guest writes, and the preserved policy invariants.
-//   node --test apps/customer/tests/zen-work-draft.test.mjs
-import test from "node:test"; import assert from "node:assert/strict";
+// WRK-DRAFT-001 / Work R4 draft store (policy-enforced):
+// sessionStorage only, 30-minute expiry, per-worker, allow-listed fields only,
+// account-isolated scoping, shared-device draft protection, and legacy v1 purge.
+// node --test apps/customer/tests/zen-work-draft.test.mjs
 
-function makeSession() {
-  const mem = new Map(); let throwSet = null; let throwGet = null; let swallow = null;
-  const api = {
-    getItem: (k) => { if (throwGet && k === throwGet) throw new Error("read blocked"); return mem.has(k) ? mem.get(k) : null; },
-    setItem: (k, v) => { if (throwSet && k === throwSet) throw new Error("quota"); if (swallow && k === swallow) return; mem.set(k, String(v)); },
-    removeItem: (k) => mem.delete(k),
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const mem = new Map();
+globalThis.sessionStorage = {
+  getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+  setItem: (k, v) => mem.set(k, String(v)),
+  removeItem: (k) => mem.delete(k),
+  clear: () => mem.clear(),
+  get length() { return mem.size; },
+  key: (i) => Array.from(mem.keys())[i] || null,
+};
+
+const {
+  saveDraft,
+  loadDraft,
+  clearDraft,
+  purgeLegacy,
+  purgeAllWorkDrafts,
+  normalizeScope,
+  getDraftKey,
+  DRAFT_KEY_PREFIX,
+  DRAFT_KEY,
+  DRAFT_TTL_MS,
+  DRAFT_FIELDS,
+} = await import("../src/v8/zen/work/bookDraft.mjs");
+
+const LEGACY_V1_KEY = "howdi.work.bookdraft.v1";
+
+// Private values that must never be persisted or restored (founder policy 2026-11-08).
+const PRIVATE_FIELDS = ["address", "landmark", "pincode", "summary", "problem", "lat", "lng", "accuracyM", "key", "token"];
+const FULL = {
+  service: "Plumber",
+  slot: "Tomorrow 10:00",
+  area: "Koramangala",
+  address: "12 Lane",
+  landmark: "Near temple",
+  pincode: "560034",
+  summary: "tap leaking",
+  problem: "tap leaking",
+  lat: 12.9352,
+  lng: 77.6245,
+  accuracyM: 40,
+  key: "SECRET",
+  token: "x",
+};
+
+test("save/load round trip for the same worker only; restores service, slot and general area", () => {
+  clearDraft();
+  assert.ok(saveDraft("HW-1", FULL, 1000));
+  const d = loadDraft("HW-1", 2000);
+  assert.equal(d.service, "Plumber");
+  assert.equal(d.slot, "Tomorrow 10:00");
+  assert.equal(d.area, "Koramangala");
+  assert.equal(d.address, undefined);
+  assert.equal(d.summary, undefined);
+  assert.equal(d.key, undefined);
+  assert.equal(d.token, undefined);
+  assert.equal(loadDraft("HW-2", 2000), null);
+  assert.equal(loadDraft(undefined, 2000).ref, "HW-1");
+});
+
+test("restored draft has exactly the allow-listed keys and stored JSON holds no private value", () => {
+  clearDraft();
+  saveDraft("HW-1", FULL, 1000);
+  const d = loadDraft("HW-1", 1500);
+  assert.deepEqual(Object.keys(d).sort(), ["account", "area", "ref", "service", "slot", "ts"]);
+  assert.deepEqual([...DRAFT_FIELDS], ["service", "slot", "area"]);
+  const stored = mem.get(getDraftKey("guest"));
+  for (const p of PRIVATE_FIELDS) {
+    assert.equal(stored.includes(`"${p}"`), false, `stored draft must not contain field ${p}`);
+  }
+  for (const v of ["12 Lane", "Near temple", "560034", "tap leaking", "12.9352", "77.6245", "SECRET"]) {
+    assert.equal(stored.includes(v), false, `stored draft must not contain value ${v}`);
+  }
+});
+
+test("expires after 30 minutes and is removed", () => {
+  clearDraft();
+  saveDraft("HW-1", { area: "a" }, 1000);
+  assert.equal(loadDraft("HW-1", 1000 + DRAFT_TTL_MS + 1), null);
+  assert.equal(mem.has(getDraftKey("guest")), false);
+});
+
+test("clear removes it; corrupt data is dropped", () => {
+  saveDraft("HW-1", { area: "a" }, 5);
+  clearDraft();
+  assert.equal(loadDraft("HW-1", 6), null);
+  mem.set(getDraftKey("guest"), "{bad");
+  assert.equal(loadDraft("HW-1"), null);
+  assert.equal(mem.has(getDraftKey("guest")), false);
+});
+
+test("long allow-listed values are capped at 600 characters; long private values are not stored", () => {
+  clearDraft();
+  saveDraft("HW-1", { area: "x".repeat(5000), address: "y".repeat(5000) }, 1);
+  const d = loadDraft("HW-1", 2);
+  assert.equal(d.area.length, 600);
+  assert.equal(d.address, undefined);
+  assert.equal(mem.get(getDraftKey("guest")).includes("y".repeat(20)), false);
+});
+
+test("legacy v1 draft (may hold a private address) is purged on load, save and clear", () => {
+  clearDraft();
+  mem.set(LEGACY_V1_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, address: "12 Lane" }));
+  assert.equal(loadDraft("HW-1", 1500), null);
+  assert.equal(mem.has(LEGACY_V1_KEY), false);
+
+  mem.set(LEGACY_V1_KEY, "{}");
+  assert.ok(saveDraft("HW-1", FULL, 1500));
+  assert.equal(mem.has(LEGACY_V1_KEY), false);
+
+  mem.set(LEGACY_V1_KEY, "{}");
+  clearDraft();
+  assert.equal(mem.has(LEGACY_V1_KEY), false);
+});
+
+// Work R4 Explicit Protection Tests
+test("Work R4: account-isolated draft persistence binds draft to user identity", () => {
+  purgeAllWorkDrafts();
+  assert.ok(saveDraft("HW-1", { service: "Plumber", area: "Khammam" }, "usr_alpha", 1000));
+  
+  // User Alpha can read own draft
+  const dAlpha = loadDraft("HW-1", "usr_alpha", 1500);
+  assert.ok(dAlpha);
+  assert.equal(dAlpha.area, "Khammam");
+  assert.equal(dAlpha.account, "account:usr_alpha");
+
+  // User Beta cannot read User Alpha's draft
+  const dBeta = loadDraft("HW-1", "usr_beta", 1500);
+  assert.equal(dBeta, null, "User Beta must not read User Alpha's draft");
+
+  // Guest cannot read User Alpha's draft
+  const dGuest = loadDraft("HW-1", "guest", 1500);
+  assert.equal(dGuest, null, "Guest must not read User Alpha's draft");
+});
+
+test("Work R4: safe guest-to-authenticated-user transition migrates and deletes guest draft", () => {
+  purgeAllWorkDrafts();
+  // Guest prepares draft
+  assert.ok(saveDraft("HW-9", { service: "Electrician", slot: "10am", area: "Hanamkonda" }, "guest", 1000));
+  assert.equal(mem.has(getDraftKey("guest")), true);
+
+  // User Alpha signs in and loads draft
+  const migrated = loadDraft("HW-9", "usr_alpha", 1500);
+  assert.ok(migrated);
+  assert.equal(migrated.service, "Electrician");
+  assert.equal(migrated.area, "Hanamkonda");
+  assert.equal(migrated.account, "account:usr_alpha");
+
+  // Crucial check: guest draft key must be immediately purged
+  assert.equal(mem.has(getDraftKey("guest")), false, "Guest draft must be purged after migrating to User Alpha");
+  assert.equal(mem.has(DRAFT_KEY), false, "Guest legacy mirror must be purged after migrating to User Alpha");
+
+  // User Beta signs in next: must not see the migrated guest draft
+  const dBeta = loadDraft("HW-9", "usr_beta", 1600);
+  assert.equal(dBeta, null, "User Beta must not see previous guest draft migrated to User Alpha");
+});
+
+test("Work R4: purgeAllWorkDrafts clears all user and guest drafts on sign-out", () => {
+  purgeAllWorkDrafts();
+  saveDraft("HW-1", { area: "Area1" }, "usr_alpha", 1000);
+  saveDraft("HW-2", { area: "Area2" }, "usr_beta", 1000);
+  saveDraft("HW-3", { area: "Area3" }, "guest", 1000);
+  assert.ok(mem.size >= 3);
+
+  // Sign out triggers purgeAllWorkDrafts
+  purgeAllWorkDrafts();
+  assert.equal(loadDraft("HW-1", "usr_alpha", 1500), null);
+  assert.equal(loadDraft("HW-2", "usr_beta", 1500), null);
+  assert.equal(loadDraft("HW-3", "guest", 1500), null);
+  assert.equal(mem.has(DRAFT_KEY), false);
+});
+
+test("Work R4: post-logout detection purges all drafts on touch", () => {
+  purgeAllWorkDrafts();
+  saveDraft("HW-1", { area: "Area1" }, "usr_alpha", 1000);
+  assert.ok(loadDraft("HW-1", "usr_alpha", 1200));
+
+  // Simulate logout flag set by auth handler
+  mem.set("howdiPostLogout", "1");
+
+  // Any subsequent load or save must immediately purge and reject
+  assert.equal(loadDraft("HW-1", "usr_alpha", 1300), null);
+  assert.equal(mem.has(getDraftKey("usr_alpha")), false);
+  assert.equal(mem.has(DRAFT_KEY), false);
+});
+
+// Work R4 Deterministic Negative Regression Tests
+test("Work R4 Negative 1: Account A -> logout -> Account B strict address and draft isolation", () => {
+  purgeAllWorkDrafts();
+  saveDraft("HW-1", { service: "Plumber", area: "AreaA" }, "usr_alpha", 1000);
+  assert.ok(loadDraft("HW-1", "usr_alpha", 1100));
+
+  // Account switch or logout purges all drafts
+  purgeAllWorkDrafts();
+
+  // User B cannot read User A's draft
+  assert.equal(loadDraft("HW-1", "usr_beta", 1200), null);
+  assert.equal(mem.has(getDraftKey("usr_alpha")), false);
+  assert.equal(mem.has(getDraftKey("usr_beta")), false);
+
+  // Even if User A saves another draft without logout flag, User B is completely isolated
+  saveDraft("HW-1", { service: "Plumber", area: "AreaA2" }, "usr_alpha", 1300);
+  assert.equal(loadDraft("HW-1", "usr_beta", 1400), null);
+  assert.equal(loadDraft("HW-1", "guest", 1400), null);
+});
+
+test("Work R4 Negative 2: Guest migration with injected private fields strictly sanitizes storage", () => {
+  purgeAllWorkDrafts();
+  // Manually construct a guest draft with malicious / injected private fields
+  const injected = {
+    ref: "HW-99",
+    account: "guest",
+    ts: 1000,
+    service: "Electrician",
+    slot: "Tomorrow 10am",
+    area: "Hanamkonda",
+    address: "Flat 4B, 12 Secret Lane",
+    landmark: "Opposite Private Bank",
+    pincode: "507001",
+    problem: "Confidential leak",
+    token: "bearer_stolen_token_xyz",
+    key: "secret_idempotency_key",
+    lat: 17.247,
+    lng: 80.151,
   };
-  return { api, mem, failWritesTo: (k) => { throwSet = k; }, failReadsOf: (k) => { throwGet = k; }, swallowWritesTo: (k) => { swallow = k; }, allow: () => { throwSet = throwGet = swallow = null; } };
-}
-const sess = makeSession(); globalThis.sessionStorage = sess.api;
-const OWNER_KEY = "howdi.work.bookdraft.owner", LEGACY_KEY = "howdi.work.bookdraft.v1";
-const { saveDraft, loadDraft, clearDraft, draftReadiness, DRAFT_KEY, DRAFT_TTL_MS } = await import("../src/v8/zen/work/bookDraft.mjs");
+  mem.set(getDraftKey("guest"), JSON.stringify(injected));
 
-const B_A = "session-" + "a".repeat(32); const B_B = "session-" + "b".repeat(32);
-// Faithful model of Gemini's host (ZenHost.jsx 0017de0e): one mount with a shared live state; ctxFor() mints a ctx with a FROZEN
-// origin and live, instance-bound methods. `withLiveGuest` adds the REQUIRED-HOST-ADDITION isLiveGuest() (stale-safe, epoch-bound);
-// the DEFAULT host omits it, reproducing today's real host where guest drafting is fail-closed.
-function makeHost({ withLiveGuest = false } = {}) {
-  let liveBoundary = null; let livePhase = "signed_out"; let liveEpoch = 0; let isLive = true;
-  const ctxFor = (origin) => {
-    const o = Object.freeze({ ...origin });
-    const ctx = {
-      user: o.phase === "signed_in" ? { boundary: o.boundary } : null,
-      callerOrigin: o,
-      isCurrentBoundary: (b) => isLive && !!o.boundary && b === o.boundary && b === liveBoundary,
-      isLiveInstance: () => isLive && !!o.boundary && liveBoundary === o.boundary,
-      isConfirmedGuest: () => isLive && o.phase === "signed_out" && (o.reason === "initial" || o.reason === "logout"), // stale-UNSAFE (origin-based)
-    };
-    // The stale-safe live guest fence: live, currently signed_out, and the live epoch still equals this caller's origin epoch.
-    if (withLiveGuest) ctx.isLiveGuest = () => isLive && livePhase === "signed_out" && liveEpoch === o.epoch;
-    return ctx;
+  // User Alpha logs in and migrates the draft
+  const migrated = loadDraft("HW-99", "usr_alpha", 1500);
+  assert.ok(migrated);
+  assert.equal(migrated.ref, "HW-99");
+  assert.equal(migrated.account, "account:usr_alpha");
+  assert.equal(migrated.service, "Electrician");
+  assert.equal(migrated.area, "Hanamkonda");
+  assert.equal(migrated.address, undefined);
+  assert.equal(migrated.landmark, undefined);
+  assert.equal(migrated.token, undefined);
+
+  // Crucial check: verify the actual stored JSON in sessionStorage for User Alpha
+  const storedJson = mem.get(getDraftKey("usr_alpha"));
+  assert.ok(storedJson, "Migrated draft must be stored for usr_alpha");
+  assert.equal(storedJson.includes("Flat 4B"), false, "Private address must never be written to storage");
+  assert.equal(storedJson.includes("12 Secret Lane"), false);
+  assert.equal(storedJson.includes("Opposite Private Bank"), false);
+  assert.equal(storedJson.includes("507001"), false);
+  assert.equal(storedJson.includes("bearer_stolen_token"), false);
+  assert.equal(storedJson.includes("secret_idempotency_key"), false);
+  assert.equal(storedJson.includes("Confidential leak"), false);
+
+  const storedObj = JSON.parse(storedJson);
+  assert.deepEqual(Object.keys(storedObj).sort(), ["account", "area", "ref", "service", "slot", "ts"]);
+});
+
+test("Work R4 Negative 3: Migration preserves original draft timestamp and does not extend 30-min TTL", () => {
+  purgeAllWorkDrafts();
+  const T0 = 10000;
+  // Guest prepares draft at T0
+  saveDraft("HW-1", { service: "Plumber", area: "Khammam" }, "guest", T0);
+
+  // User logs in 25 minutes later: migration happens at T0 + 25m
+  const T_MIGRATE = T0 + 25 * 60 * 1000;
+  const migrated = loadDraft("HW-1", "usr_alpha", T_MIGRATE);
+  assert.ok(migrated, "Draft must be migrated before expiry");
+  assert.equal(migrated.ts, T0, "Migrated draft must retain original creation timestamp");
+
+  // At 29 minutes after creation: still valid (1 minute remaining)
+  const T_VALID = T0 + 29 * 60 * 1000;
+  assert.ok(loadDraft("HW-1", "usr_alpha", T_VALID), "Draft should remain valid within original 30m window");
+
+  // At 31 minutes after creation (which is only 6 minutes after migration!): MUST BE EXPIRED!
+  const T_EXPIRED = T0 + 31 * 60 * 1000;
+  assert.equal(loadDraft("HW-1", "usr_alpha", T_EXPIRED), null, "Draft must expire 30m from creation, NOT migration time");
+  assert.equal(mem.has(getDraftKey("usr_alpha")), false, "Expired draft must be purged");
+
+  // Also test: if guest draft is already expired at migration time, migration fails closed
+  purgeAllWorkDrafts();
+  saveDraft("HW-2", { service: "Plumber", area: "Khammam" }, "guest", 1000);
+  const T_LATE = 1000 + 35 * 60 * 1000;
+  assert.equal(loadDraft("HW-2", "usr_alpha", T_LATE), null, "Already-expired guest draft must never be migrated");
+  assert.equal(mem.has(getDraftKey("guest")), false);
+});
+
+test("Work R4 Negative 4: Failed or interrupted migration cannot replay", () => {
+  purgeAllWorkDrafts();
+  // Guest draft prepared
+  saveDraft("HW-1", { service: "Plumber", area: "Khammam" }, "guest", 1000);
+  assert.ok(mem.has(getDraftKey("guest")));
+
+  // Simulate a write failure (e.g. QuotaExceededError) when writing the migrated draft
+  const origSetItem = globalThis.sessionStorage.setItem;
+  let callCount = 0;
+  globalThis.sessionStorage.setItem = (k, v) => {
+    callCount++;
+    if (k.includes("usr_alpha")) {
+      throw new Error("QuotaExceededError: Storage quota exceeded");
+    }
+    return origSetItem(k, v);
   };
-  const set = (b, p, e) => { liveBoundary = b; livePhase = p; liveEpoch = e; isLive = true; };
-  return {
-    authA: () => { set(B_A, "signed_in", 1); return ctxFor({ phase: "signed_in", boundary: B_A, epoch: 1, reason: "sign_in" }); },
-    authB: () => { set(B_B, "signed_in", 2); return ctxFor({ phase: "signed_in", boundary: B_B, epoch: 2, reason: "account_switch" }); },
-    guestInitial: () => { set(null, "signed_out", 0); return ctxFor({ phase: "signed_out", boundary: null, epoch: 0, reason: "initial" }); },
-    guestLogout: () => { set(null, "signed_out", 3); return ctxFor({ phase: "signed_out", boundary: null, epoch: 3, reason: "logout" }); },
-    // CW2: a null-currentUser invalid establish collapses to signed_out/"initial" on the real host (isConfirmedGuest()=true).
-    invalidAsGuest: () => { set(null, "signed_out", 4); return ctxFor({ phase: "signed_out", boundary: null, epoch: 4, reason: "initial" }); },
-    expired: () => { set(null, "signed_out", 5); return ctxFor({ phase: "signed_out", boundary: null, epoch: 5, reason: "expired" }); },
-    hydrating: () => { set(null, "hydrating", 0); return ctxFor({ phase: "hydrating", boundary: null, epoch: 0, reason: "hydrate" }); },
-    moveLiveToB: () => { set(B_B, "signed_in", 2); }, moveLiveToGuest: () => { set(null, "signed_out", 9); }, unmount: () => { isLive = false; },
-  };
-}
-const reset = () => { sess.allow(); clearDraft(); };
-const PRIVATE = ["address", "landmark", "pincode", "summary", "problem", "lat", "lng", "accuracyM", "key", "token"];
-const FULL = { service: "Plumber", slot: "Tomorrow 10:00", area: "Koramangala", address: "12 Lane", landmark: "Near temple", pincode: "560034", summary: "tap leaking", problem: "tap leaking", lat: 12.9352, lng: 77.6245, accuracyM: 40, key: "SECRET", token: "x" };
 
-// ---- H4 host-contract reconciliation (boolean -> method, no unsafe alias) --------------------------------------------------------
-test("draftReadiness reconciles to host methods; a method-only guest WITHOUT the live fence is fail-closed (current host)", () => {
-  const cur = makeHost();                                      // current real host: no isLiveGuest
-  assert.deepEqual(draftReadiness(cur.authA()), { kind: "auth", boundary: B_A, epoch: "1" });
-  assert.equal(draftReadiness(cur.guestInitial()).kind, "unknown", "isConfirmedGuest() alone is NOT aliased to guest (CW2)");
-  assert.equal(draftReadiness(cur.invalidAsGuest()).kind, "unknown", "null-currentUser invalid-as-signed_out is not a guest (H4)");
-  assert.equal(draftReadiness(cur.expired()).kind, "unknown");
-  assert.equal(draftReadiness(cur.hydrating()).kind, "unknown");
-  assert.equal(draftReadiness({ authConfirmedGuest: true, callerOrigin: { phase: "signed_out" } }).kind, "unknown", "old boolean field is not honored");
-  const fenced = makeHost({ withLiveGuest: true });            // host with the required addition
-  assert.equal(draftReadiness(fenced.guestInitial()).kind, "guest", "with the live fence, a genuine guest is recognized");
-  assert.equal(draftReadiness(fenced.invalidAsGuest()).kind, "guest", "NOTE: the live fence alone still admits the reducer-provenance case -> Gemini lifecycle fix still required");
-});
-
-// ---- H1 — a retained Account-A caller must NOT adopt Account B -------------------------------------------------------------------
-test("H1: retained A ctx after the live boundary moves to B -> save denied + cleared; never stamped to B", () => {
-  reset(); const h = makeHost(); const ctxA = h.authA();
-  assert.ok(saveDraft("HW-1", { service: "Plumber", area: "K" }, ctxA, { now: 1000 }));
-  assert.equal(sess.mem.get(OWNER_KEY), `bd2:acct:1:${B_A}`);
-  h.moveLiveToB();
-  assert.equal(ctxA.isCurrentBoundary(B_A), false, "positive control: A no longer live");
-  assert.equal(saveDraft("HW-1", { area: "K" }, ctxA, { now: 1100 }), false);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("H1: a live B ctx cannot read A's owned draft -> cleared", () => {
-  reset(); const h = makeHost(); saveDraft("HW-1", { area: "K" }, h.authA(), { now: 1000 });
-  assert.equal(loadDraft("HW-1", h.authB(), { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-// ---- H2 — logout/unmount must NOT turn a stale caller into a guest writer --------------------------------------------------------
-test("H2: retained A ctx after unmount -> save/load denied (dead instance, not a guest)", () => {
-  reset(); const h = makeHost(); const ctxA = h.authA(); saveDraft("HW-1", { area: "K" }, ctxA, { now: 1000 });
-  h.unmount();
-  assert.equal(saveDraft("HW-1", { area: "stale" }, ctxA, { now: 1100 }), false);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("H2: retained A ctx after logout (live moved to guest) is not a confirmed guest -> denied", () => {
-  reset(); const h = makeHost({ withLiveGuest: true }); const ctxA = h.authA(); saveDraft("HW-1", { area: "K" }, ctxA, { now: 1000 });
-  h.moveLiveToGuest();
-  assert.equal(draftReadiness(ctxA).kind, "unknown", "origin was signed_in -> never a guest, even with a live guest fence present");
-  assert.equal(saveDraft("HW-1", { area: "x" }, ctxA, { now: 1100 }), false); assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("H2: the post-logout confirmed-guest ctx cannot read the previous account's owned draft -> cleared", () => {
-  reset(); const h = makeHost({ withLiveGuest: true }); saveDraft("HW-1", { area: "K" }, h.authA(), { now: 1000 });
-  assert.equal(loadDraft("HW-1", h.guestLogout(), { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-// ---- H4 — fenceless guest / invalid / expired fail closed; stale-safe guest writes ----------------------------------------------
-test("H4: on the current host (no live fence) a genuine guest mount cannot write -> fail closed, no draft", () => {
-  reset(); const h = makeHost();
-  assert.equal(saveDraft("HW-1", { area: "K" }, h.guestInitial(), { now: 1000 }), false);
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("H4: invalid-auth collapsed to signed_out cannot write as guest (no unsafe alias) -> fail closed", () => {
-  reset(); const h = makeHost();
-  assert.equal(saveDraft("HW-1", { area: "K" }, h.invalidAsGuest(), { now: 1000 }), false); assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("H4 stale-safe: with the live fence, a RETAINED guest ctx cannot write after the live state transitions", () => {
-  reset(); const h = makeHost({ withLiveGuest: true }); const g = h.guestInitial();
-  assert.ok(saveDraft("HW-1", { area: "K" }, g, { now: 1000 }), "a genuine live guest can write");
-  assert.equal(g.isConfirmedGuest(), true, "positive control: the stale method is still true on the retained ctx");
-  h.moveLiveToB();                                             // the journey signs in; the retained guest ctx is now stale
-  assert.equal(saveDraft("HW-1", { area: "stale" }, g, { now: 1100 }), false, "the live fence (epoch) denies the stale guest write");
-});
-
-// ---- guest -> login one-time claim (host re-creates ctx with an auth origin) -----------------------------------------------------
-test("confirmed guest saves, then the journey signs in: the auth ctx claims the draft once; a second account cannot inherit it", () => {
-  reset(); const h = makeHost({ withLiveGuest: true });
-  assert.ok(saveDraft("HW-1", { service: "Plumber", area: "K" }, h.guestInitial(), { now: 1000 }));
-  assert.equal(sess.mem.get(OWNER_KEY), "bd2:guest");
-  const d = loadDraft("HW-1", h.authA(), { now: 1100 });
-  assert.equal(d.service, "Plumber"); assert.equal(sess.mem.get(OWNER_KEY), `bd2:acct:1:${B_A}`);
-  assert.equal(loadDraft("HW-1", h.authB(), { now: 1200 }), null, "a different account cannot inherit the claimed draft");
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-// ---- W1 — claim guard readback exceptions deny + clean up ------------------------------------------------------------------------
-test("W1: claim guard getItem readback throws -> claim denied, no partial claim retained", () => {
-  reset(); const h = makeHost({ withLiveGuest: true }); saveDraft("HW-1", { service: "Plumber", area: "K" }, h.guestInitial(), { now: 1000 });
-  sess.failReadsOf(OWNER_KEY);
-  assert.equal(loadDraft("HW-1", h.authA(), { now: 1100 }), null); sess.allow();
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("W1: claim guard setItem throws -> claim denied and cleaned up", () => {
-  reset(); const h = makeHost({ withLiveGuest: true }); saveDraft("HW-1", { area: "K" }, h.guestInitial(), { now: 1000 });
-  sess.failWritesTo(OWNER_KEY);
-  assert.equal(loadDraft("HW-1", h.authA(), { now: 1100 }), null); sess.allow();
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("W1: save guard readback mismatch (swallowed guard write) -> save denied, nothing persisted", () => {
-  reset(); const h = makeHost(); sess.swallowWritesTo(OWNER_KEY);
-  assert.equal(saveDraft("HW-1", { area: "K" }, h.authA(), { now: 1000 }), false); sess.allow();
-  assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-
-// ---- preserved policy + credential-free invariants -------------------------------------------------------------------------------
-test("same live session round trip restores only service/slot/area; blob has no private/boundary/token", () => {
-  reset(); const h = makeHost(); const ctxA = h.authA();
-  assert.ok(saveDraft("HW-1", FULL, ctxA, { now: 1000 }));
-  const d = loadDraft("HW-1", ctxA, { now: 1500 });
-  assert.deepEqual(Object.keys(d).sort(), ["area", "ref", "service", "slot", "ts"]);
-  const blob = sess.mem.get(DRAFT_KEY);
-  assert.equal(blob.includes("session-"), false); assert.equal(blob.includes(B_A), false);
-  for (const p of PRIVATE) assert.equal(blob.includes(`"${p}"`), false);
-  for (const v of ["12 Lane", "560034", "tap leaking", "12.9352", "SECRET"]) assert.equal(blob.includes(v), false);
-});
-test("a draft for one worker is not restored into another worker's sheet, and stays for the same session", () => {
-  reset(); const h = makeHost(); const ctxA = h.authA(); saveDraft("HW-1", { area: "a" }, ctxA, { now: 1000 });
-  assert.equal(loadDraft("HW-2", ctxA, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), true);
-  assert.equal(loadDraft("HW-1", ctxA, { now: 1200 }).area, "a");
-});
-test("expires after 30 minutes and is removed", () => { reset(); const h = makeHost(); const c = h.authA(); saveDraft("HW-1", { area: "a" }, c, { now: 1000 }); assert.equal(loadDraft("HW-1", c, { now: 1000 + DRAFT_TTL_MS + 1 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false); });
-test("600-char cap on allow-listed values; private values never stored", () => {
-  reset(); const h = makeHost(); const c = h.authA(); saveDraft("HW-1", { area: "x".repeat(5000), address: "y".repeat(5000) }, c, { now: 1 });
-  assert.equal(loadDraft("HW-1", c, { now: 2 }).area.length, 600); assert.equal(sess.mem.get(DRAFT_KEY).includes("y".repeat(20)), false);
-});
-test("legacy v1 draft is purged on load", () => {
-  reset(); const h = makeHost(); sess.mem.set(LEGACY_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, address: "12 Lane" }));
-  assert.equal(loadDraft("HW-1", h.authA(), { now: 1500 }), null); assert.equal(sess.mem.has(LEGACY_KEY), false);
-});
-test("missing/garbage guard with a present blob is ambiguous -> cleared, never a guest draft", () => {
-  reset(); const h = makeHost(); const c = h.authA();
-  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, area: "K" }));
-  assert.equal(loadDraft("HW-1", c, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
-  sess.mem.set(DRAFT_KEY, JSON.stringify({ ref: "HW-1", ts: 1000, area: "K" })); sess.mem.set(OWNER_KEY, "garbage");
-  assert.equal(loadDraft("HW-1", c, { now: 1100 }), null); assert.equal(sess.mem.has(DRAFT_KEY), false);
-});
-test("a remount under the same live account reads its own draft", () => {
-  reset(); const h = makeHost(); saveDraft("HW-1", { area: "K" }, h.authA(), { now: 1000 });
-  assert.equal(loadDraft("HW-1", h.authA(), { now: 1100 }).area, "K");
-});
-test("the adapter never reads localStorage (no bearer-token copy): works with localStorage undefined", () => {
-  reset(); const hadLocal = "localStorage" in globalThis; const prev = globalThis.localStorage;
   try {
-    delete globalThis.localStorage; const h = makeHost(); const c = h.authA();
-    assert.ok(saveDraft("HW-1", { area: "K" }, c, { now: 1000 }));
-    assert.equal(loadDraft("HW-1", c, { now: 1100 }).area, "K");
-  } finally { if (hadLocal) globalThis.localStorage = prev; }
+    // Migration fails closed: returns null
+    const result = loadDraft("HW-1", "usr_alpha", 1500);
+    assert.equal(result, null, "Migration must fail closed on write error");
+
+    // The guest draft must have been removed so it cannot replay
+    assert.equal(mem.has(getDraftKey("guest")), false, "Guest draft must not survive failed migration");
+    assert.equal(mem.has(DRAFT_KEY), false);
+
+    // Restore normal storage
+    globalThis.sessionStorage.setItem = origSetItem;
+
+    // Subsequent load call must NOT replay the failed guest draft
+    const secondAttempt = loadDraft("HW-1", "usr_alpha", 1600);
+    assert.equal(secondAttempt, null, "Failed migration must not replay on subsequent calls");
+  } finally {
+    globalThis.sessionStorage.setItem = origSetItem;
+  }
+});
+
+test("Work R4 Negative 5: Alien or unverified legacy account data is never relabelled into another account", () => {
+  purgeAllWorkDrafts();
+
+  // Case A: Legacy draft belongs to another user (usr_victim)
+  mem.set(DRAFT_KEY, JSON.stringify({
+    ref: "HW-1",
+    account: "account:usr_victim",
+    service: "Plumber",
+    ts: 1000,
+  }));
+
+  // Attacker signs in
+  const attackerLoad = loadDraft("HW-1", "usr_attacker", 1500);
+  assert.equal(attackerLoad, null, "Victim draft must not be adopted or relabelled to usr_attacker");
+  assert.equal(mem.has(DRAFT_KEY), false, "Alien legacy draft must be purged");
+
+  // Case B: Legacy draft has no account field (unverified legacy blob)
+  mem.set(DRAFT_KEY, JSON.stringify({
+    ref: "HW-1",
+    service: "Plumber",
+    ts: 1000,
+  }));
+  const unverifiedLoad = loadDraft("HW-1", "usr_attacker", 1500);
+  assert.equal(unverifiedLoad, null, "Unverified legacy draft without guest scope must not be relabelled");
+  assert.equal(mem.has(DRAFT_KEY), false);
+});
+
+test("Work R4 Negative 6: Storage denial (SecurityError / QuotaExceededError) fails closed safely", () => {
+  const origStorage = globalThis.sessionStorage;
+  const throwingStorage = {
+    getItem: () => { throw new Error("SecurityError: Access is denied"); },
+    setItem: () => { throw new Error("SecurityError: Access is denied"); },
+    removeItem: () => { throw new Error("SecurityError: Access is denied"); },
+    clear: () => { throw new Error("SecurityError: Access is denied"); },
+    get length() { throw new Error("SecurityError: Access is denied"); },
+    key: () => { throw new Error("SecurityError: Access is denied"); },
+  };
+
+  try {
+    globalThis.sessionStorage = throwingStorage;
+
+    // All operations must fail closed without uncaught exceptions
+    assert.equal(saveDraft("HW-1", FULL, "guest"), false, "saveDraft must return false under storage denial");
+    assert.equal(loadDraft("HW-1", "guest"), null, "loadDraft must return null under storage denial");
+    assert.doesNotThrow(() => clearDraft("guest"), "clearDraft must not throw under storage denial");
+    assert.doesNotThrow(() => purgeAllWorkDrafts(), "purgeAllWorkDrafts must not throw under storage denial");
+    assert.doesNotThrow(() => purgeLegacy(), "purgeLegacy must not throw under storage denial");
+  } finally {
+    globalThis.sessionStorage = origStorage;
+  }
+});
+
+
+test("Work R4 Negative 7 (W4-R1): removeItem denial during guest migration fails closed and prevents dual migration into Account A and Account B", () => {
+  purgeAllWorkDrafts();
+
+  // 1. Guest prepares a draft
+  assert.ok(saveDraft("HW-1", FULL, "guest", 1000));
+  assert.ok(mem.has(getDraftKey("guest")));
+
+  // 2. Account A attempts to migrate the draft, but sessionStorage.removeItem denies deletion of guest key
+  const origRemoveItem = globalThis.sessionStorage.removeItem;
+  try {
+    globalThis.sessionStorage.removeItem = (k) => {
+      if (k === getDraftKey("guest") || k === DRAFT_KEY || k === DRAFT_KEY_PREFIX) {
+        throw new Error("SecurityError: removeItem permission denied");
+      }
+      return origRemoveItem(k);
+    };
+
+    // Account A tries to load/migrate draft
+    const accountALoad = loadDraft("HW-1", "usr_account_A", 1500);
+    assert.equal(accountALoad, null, "Migration must FAIL CLOSED if guest draft deletion is denied");
+    assert.equal(mem.has(getDraftKey("usr_account_A")), false, "Draft must NOT be written under Account A key");
+
+    // 3. Account B subsequently attempts to load/migrate draft while deletion is still denied
+    const accountBLoad = loadDraft("HW-1", "usr_account_B", 1600);
+    assert.equal(accountBLoad, null, "Draft must NOT migrate into Account B either when cleanup cannot be confirmed");
+    assert.equal(mem.has(getDraftKey("usr_account_B")), false, "Draft must NOT be written under Account B key");
+  } finally {
+    globalThis.sessionStorage.removeItem = origRemoveItem;
+  }
+});
+
+test("Work R4 Negative 8 (W4-R1): readback failure after guest draft deletion fails closed and prevents migration", () => {
+  purgeAllWorkDrafts();
+
+  // 1. Guest prepares a draft
+  assert.ok(saveDraft("HW-1", FULL, "guest", 1000));
+  assert.ok(mem.has(getDraftKey("guest")));
+
+  // 2. Storage simulation where removeItem is a silent no-op (readback failure: key still exists)
+  const origRemoveItem = globalThis.sessionStorage.removeItem;
+  try {
+    globalThis.sessionStorage.removeItem = (k) => {
+      if (k === getDraftKey("guest") || k === DRAFT_KEY || k === DRAFT_KEY_PREFIX) {
+        // Silent failure: does not delete from mem
+        return;
+      }
+      return origRemoveItem(k);
+    };
+
+    // Account A tries to load/migrate draft
+    const accountALoad = loadDraft("HW-1", "usr_account_A", 1500);
+    assert.equal(accountALoad, null, "Migration must FAIL CLOSED if readback reveals guest draft still exists");
+    assert.equal(mem.has(getDraftKey("usr_account_A")), false, "Unconsumed draft must NOT be written to Account A");
+  } finally {
+    globalThis.sessionStorage.removeItem = origRemoveItem;
+  }
 });

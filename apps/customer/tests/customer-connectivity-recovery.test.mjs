@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { resolveCustomerApiBase } from "../src/customerApiBase.js";
 
 test("Connectivity Recovery: resolveCustomerApiBase respects HTTPS and custom preview origins", () => {
@@ -63,4 +65,17 @@ test("Connectivity Recovery: resolveCustomerApiBase respects HTTPS and custom pr
   } finally {
     globalThis.window = originalWindow;
   }
+});
+
+test("Connect public profile database failures return a sanitized controlled response", () => {
+  const serverPath = fileURLToPath(new URL("../../../backend/server.js", import.meta.url));
+  const source = readFileSync(serverPath, "utf8");
+  const start = source.indexOf("async function loadConnectPublicProfileResponse(res,target,viewer)");
+  const end = source.indexOf("async function loadConnectPublicProfileResponseUnsafe", start);
+  assert.ok(start >= 0 && end > start, "profile response wrapper exists");
+  const wrapper = source.slice(start, end);
+  assert.match(wrapper, /catch\s*\(error\)/);
+  assert.match(wrapper, /sqlState===\"42501\"\?503:500/);
+  assert.match(wrapper, /PROFILE_UNAVAILABLE/);
+  assert.doesNotMatch(wrapper, /error\.message/);
 });

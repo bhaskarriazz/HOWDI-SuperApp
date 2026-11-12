@@ -61,28 +61,15 @@ Following the Founder's live observation that the hosted application renders scr
 
 ## 3. REQUIRED ACTIONS FOR CODEX MAIN (BACKEND & DATABASE)
 
-### A. Apply Database ACL Migration
-We have prepared additive, fully reversible SQL scripts in `backend/schema/preview/`:
+### A. Database ACL Review Status
+The submitted ACL file was narrowed before integration: existing Connect profile/social-space SELECT grants are no longer re-granted or revoked, and HPay write grants are excluded because `/api/hpay/me` mutates account and wallet rows on GET while `MONEY_DISABLED=true`. The remaining ACL script requires a fresh owner-side privilege/sequence audit and route-by-route authorization review; it has **not** been applied. Migration 0036 remains HOLD.
+
+Reviewed SQL scripts are in `backend/schema/preview/`:
 - **UP:** `backend/schema/preview/q004-customer-ecosystem-acl.up.sql`
 - **DOWN:** `backend/schema/preview/q004-customer-ecosystem-acl.down.sql`
 
-To apply as `howdi_b0_dba`:
-```bash
-psql -h 127.0.0.1 -p 55433 -U howdi_b0_dba -d howdi_b0_preview -f backend/schema/preview/q004-customer-ecosystem-acl.up.sql
-```
-
-### B. Patch Unhandled Rejection in `server.js`
-In `backend/server.js`, wrap `loadConnectPublicProfileResponse` subqueries in a `try / catch` so that optional profile sections fail gracefully to empty arrays rather than throwing `42501` and crashing the Node.js process:
-```javascript
-// backend/server.js around line 49060
-let featured = [];
-try {
-  featured = noUser((await pool.query(`SELECT * FROM howdi_connect_profile_featured WHERE user_id=$1 ORDER BY sort_order,id LIMIT 12`,[target])).rows);
-} catch (err) {
-  // Graceful degradation when table ungranted or unconfigured
-  featured = [];
-}
-```
+### B. Public Profile Failure Containment
+The integrated backend wraps the public-profile loader. A PostgreSQL `42501` now logs only its SQLSTATE and returns a sanitized HTTP 503 `PROFILE_UNAVAILABLE`; other unexpected failures return sanitized HTTP 500. Raw database messages are not returned, and the request rejection is contained. This does not replace correcting the underlying ACL through the authorized DBA procedure.
 
 ---
 
@@ -98,3 +85,9 @@ try {
   - `MONEY_DISABLED=true` preserved.
   - Migration `0036` strictly on HOLD.
   - No database passwords or secrets committed.
+
+## 5. Codex Integration Addendum (12 November 2026)
+
+- The original ACL apply instruction above is superseded. The reviewed SQL was narrowed: do not use HPay write grants while `MONEY_DISABLED=true`; Connect profile and social-space SELECT permissions were already present in the reviewed ACL snapshot. The remaining ACL SQL has not been applied and requires a fresh DBA owner/sequence/route audit.
+- `loadConnectPublicProfileResponse` is now wrapped in a failure boundary. SQLSTATE `42501` returns sanitized HTTP 503 `PROFILE_UNAVAILABLE`; other failures return sanitized HTTP 500. Database error text is not exposed.
+- The DBA launcher was rejected by the host PowerShell execution policy in this session. No policy bypass was attempted and no grants were changed.

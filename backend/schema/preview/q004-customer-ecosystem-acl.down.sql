@@ -14,31 +14,24 @@ BEGIN
 END
 $guard$;
 
-REVOKE SELECT ON TABLE
-  howdi_connect_profile_featured,
-  howdi_connect_profile_projects,
-  howdi_connect_profile_experience,
-  howdi_connect_profile_education,
-  howdi_connect_profile_skills,
-  howdi_connect_profile_badges,
-  howdi_connect_profile_verification_requests
-FROM howdi_b0_runtime;
-
 REVOKE SELECT, INSERT, UPDATE ON TABLE works_job_journeys FROM howdi_b0_runtime;
-
-REVOKE SELECT, INSERT, UPDATE ON TABLE hpay_accounts FROM howdi_b0_runtime;
-REVOKE SELECT, INSERT ON TABLE hpay_transactions FROM howdi_b0_runtime;
-REVOKE SELECT, INSERT, UPDATE ON TABLE hpay_payment_requests FROM howdi_b0_runtime;
-REVOKE SELECT, INSERT, UPDATE ON TABLE user_wallets FROM howdi_b0_runtime;
+DO $$ BEGIN
+  IF to_regclass('public.works_job_journeys_id_seq') IS NOT NULL THEN
+    EXECUTE 'REVOKE USAGE ON SEQUENCE works_job_journeys_id_seq FROM howdi_b0_runtime';
+  END IF;
+END $$;
 
 REVOKE SELECT ON TABLE vibe_categories FROM howdi_b0_runtime;
-REVOKE SELECT ON TABLE howdi_connect_social_spaces FROM howdi_b0_runtime;
-
 REVOKE SELECT ON TABLE user_subscriptions FROM howdi_b0_runtime;
 REVOKE SELECT, INSERT, UPDATE ON TABLE user_privacy_preferences FROM howdi_b0_runtime;
 
 REVOKE SELECT ON TABLE howdi_referral_codes FROM howdi_b0_runtime;
 REVOKE SELECT, INSERT, UPDATE ON TABLE support_tickets FROM howdi_b0_runtime;
+DO $$ BEGIN
+  IF to_regclass('public.support_tickets_id_seq') IS NOT NULL THEN
+    EXECUTE 'REVOKE USAGE ON SEQUENCE support_tickets_id_seq FROM howdi_b0_runtime';
+  END IF;
+END $$;
 REVOKE SELECT ON TABLE user_rewards_wallet FROM howdi_b0_runtime;
 
 COMMIT;

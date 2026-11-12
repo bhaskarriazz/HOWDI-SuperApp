@@ -49014,6 +49014,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             async function loadConnectPublicProfileResponse(res,target,viewer){
+              try {
+                return await loadConnectPublicProfileResponseUnsafe(res,target,viewer);
+              } catch (error) {
+                const sqlState=typeof error?.code==="string"&&/^[0-9A-Z]{5}$/.test(error.code)?error.code:"unknown";
+                // A profile read must never turn a PostgreSQL denial into an unhandled
+                // rejection that terminates the API process. Keep SQL details private.
+                console.error(`[connect] public profile read failed sqlstate=${sqlState}`);
+                if (res.headersSent) return;
+                return sendJSON(res,sqlState==="42501"?503:500,{status:"error",code:"PROFILE_UNAVAILABLE",message:"Profile is temporarily unavailable. Please try again."});
+              }
+            }
+
+            async function loadConnectPublicProfileResponseUnsafe(res,target,viewer){
               const profile=(await pool.query(`
                 SELECT ${connectProfileOwnColumns("cp")},u.full_name,COALESCE(ps.profile_image,'') profile_image,
                   CASE WHEN COALESCE(cp.activity_visible,TRUE) THEN pr.presence_status ELSE 'HIDDEN' END presence_status,

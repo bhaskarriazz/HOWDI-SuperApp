@@ -2,6 +2,8 @@
 -- Restores authenticated customer connectivity for Profile, Works, HPay, Vibes,
 -- Social Spaces, Subscriptions, Preferences, Referrals, Support, and Learning.
 -- ACL-only, additive, reversible. Does not create/alter/drop schema objects.
+-- HPay write grants are intentionally excluded: MONEY_DISABLED=true and the GET
+-- handler currently performs account/wallet writes, so it is not a safe read-only probe.
 -- Apply only to howdi_b0_preview as howdi_b0_dba. Do not pass through the
 -- numbered Org migration runner. Migration 0036 remains HOLD.
 BEGIN;
@@ -19,20 +21,8 @@ BEGIN
   ) THEN RAISE EXCEPTION 'howdi_b0_runtime is missing or has unsafe role attributes'; END IF;
   SELECT string_agg(x.name, ', ') INTO missing
   FROM unnest(ARRAY[
-    'public.howdi_connect_profile_featured',
-    'public.howdi_connect_profile_projects',
-    'public.howdi_connect_profile_experience',
-    'public.howdi_connect_profile_education',
-    'public.howdi_connect_profile_skills',
-    'public.howdi_connect_profile_badges',
-    'public.howdi_connect_profile_verification_requests',
     'public.works_job_journeys',
-    'public.hpay_accounts',
-    'public.hpay_transactions',
-    'public.hpay_payment_requests',
-    'public.user_wallets',
     'public.vibe_categories',
-    'public.howdi_connect_social_spaces',
     'public.user_subscriptions',
     'public.user_privacy_preferences',
     'public.howdi_referral_codes',
@@ -44,18 +34,7 @@ BEGIN
 END
 $guard$;
 
--- 1. Connect Profile Extended Sections (Resolves unhandled rejection & 500s)
-GRANT SELECT ON TABLE
-  howdi_connect_profile_featured,
-  howdi_connect_profile_projects,
-  howdi_connect_profile_experience,
-  howdi_connect_profile_education,
-  howdi_connect_profile_skills,
-  howdi_connect_profile_badges,
-  howdi_connect_profile_verification_requests
-TO howdi_b0_runtime;
-
--- 2. Works Customer Bookings & Tasks
+-- 1. Works Customer Bookings & Tasks
 GRANT SELECT, INSERT, UPDATE ON TABLE works_job_journeys TO howdi_b0_runtime;
 DO $$ BEGIN
   IF to_regclass('public.works_job_journeys_id_seq') IS NOT NULL THEN
@@ -63,34 +42,14 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- 3. HPay Read & Non-Financial State (MONEY_DISABLED=true preserved)
-GRANT SELECT, INSERT, UPDATE ON TABLE hpay_accounts TO howdi_b0_runtime;
-GRANT SELECT, INSERT ON TABLE hpay_transactions TO howdi_b0_runtime;
-GRANT SELECT, INSERT, UPDATE ON TABLE hpay_payment_requests TO howdi_b0_runtime;
-GRANT SELECT, INSERT, UPDATE ON TABLE user_wallets TO howdi_b0_runtime;
-DO $$ BEGIN
-  IF to_regclass('public.hpay_accounts_id_seq') IS NOT NULL THEN
-    EXECUTE 'GRANT USAGE ON SEQUENCE hpay_accounts_id_seq TO howdi_b0_runtime';
-  END IF;
-  IF to_regclass('public.hpay_payment_requests_id_seq') IS NOT NULL THEN
-    EXECUTE 'GRANT USAGE ON SEQUENCE hpay_payment_requests_id_seq TO howdi_b0_runtime';
-  END IF;
-  IF to_regclass('public.user_wallets_id_seq') IS NOT NULL THEN
-    EXECUTE 'GRANT USAGE ON SEQUENCE user_wallets_id_seq TO howdi_b0_runtime';
-  END IF;
-END $$;
-
--- 4. Vibes & Discovery
+-- 2. Vibes & Discovery
 GRANT SELECT ON TABLE vibe_categories TO howdi_b0_runtime;
 
--- 5. Social Spaces
-GRANT SELECT ON TABLE howdi_connect_social_spaces TO howdi_b0_runtime;
-
--- 6. User Subscriptions & Preferences
+-- 3. User Subscriptions & Preferences
 GRANT SELECT ON TABLE user_subscriptions TO howdi_b0_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE user_privacy_preferences TO howdi_b0_runtime;
 
--- 7. Referrals, Support & Rewards
+-- 4. Referrals, Support & Rewards
 GRANT SELECT ON TABLE howdi_referral_codes TO howdi_b0_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE support_tickets TO howdi_b0_runtime;
 DO $$ BEGIN

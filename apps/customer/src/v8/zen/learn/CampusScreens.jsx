@@ -14,12 +14,18 @@ export function CAHUB({ go, back }) {
       </ZList></ZSection>
       <ZSection title="Faculty"><ZList><ZRow icon={ZI.qr} title="Teaching tools" sub="Attendance, homework, notes, timetable" chev onClick={() => go("CA03")} /></ZList></ZSection>
       <ZSection title="Guardian"><ZList><ZRow icon={ZI.users} title="School today" sub="Attendance, notices, fees" chev onClick={() => go("CA07")} /></ZList></ZSection>
-      <ZSection title="School"><ZList>
+      <ZSection title="School & K-12"><ZList>
         <ZRow icon={ZI.cap} title="School console" sub="Approvals, notices, quick actions" chev onClick={() => go("CA04")} />
         <ZRow icon={ZI.globe} title="Desktop console" sub="Wide-screen view" chev onClick={() => go("CAD1")} />
         <ZRow icon={ZI.settings} title="Set up your school" sub="Staff and student bulk upload" chev onClick={() => go("CA09")} />
       </ZList></ZSection>
-      <ZSection title="More school screens"><ZList><ZRow icon={ZI.cap} title="New proposals" sub="Years, classes, subjects, student records and more" chev onClick={() => go("SCX00")} /></ZList></ZSection>
+      <ZSection title="College & Higher Education"><ZList>
+        <ZRow icon={ZI.cap} title="College & Institute console" sub="Departments, semesters, faculty & placements" chev onClick={() => go("COL01")} />
+        <ZRow icon={ZI.layers || ZI.cap} title="Departments & programmes" sub="Academic divisions & degrees" chev onClick={() => go("COL02")} />
+        <ZRow icon={ZI.calendar} title="Batches & lecture schedules" sub="Lecture hall timetable & divisions" chev onClick={() => go("COL03")} />
+        <ZRow icon={ZI.briefcase} title="Campus placements (HOWDI Work)" sub="Recruitment drives & verified profiles" chev onClick={() => go("COL04")} />
+      </ZList></ZSection>
+      <ZSection title="More institution screens"><ZList><ZRow icon={ZI.cap} title="New proposals" sub="Years, classes, subjects, student records and more" chev onClick={() => go("SCX00")} /></ZList></ZSection>
     </S>
   );
 }

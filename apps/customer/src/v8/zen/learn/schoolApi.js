@@ -11,11 +11,13 @@ const KEY = "howdi.zen.school.space.v1";
 export const readSpace = (userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; return localStorage.getItem(k) || (!userId ? localStorage.getItem(KEY) : null); } catch { return null; } };
 export const writeSpace = (code, userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; if (code) { localStorage.setItem(k, code); } else { localStorage.removeItem(k); if (userId) localStorage.removeItem(KEY); } } catch { /* storage blocked */ } };
 
-/** The schools this account belongs to (Spaces of kind "school"), newest answer always from the server. */
+export const EDUCATION_KINDS = new Set(["school", "college", "university", "coaching_institute", "training_institute"]);
+
+/** The educational institutions (schools, colleges, institutes) this account belongs to, newest answer always from the server. */
 export async function listSchools(ctx) {
   const r = await ctx.api("/api/v8/org/spaces");
   const all = (r && r.spaces) || [];
-  return all.filter((s) => s.kind === "school");
+  return all.filter((s) => EDUCATION_KINDS.has(s.kind) || s.kind === "school");
 }
 
 /** A client bound to one school. Every method returns the server's payload, or throws an Error carrying .code and .status. */
@@ -39,6 +41,18 @@ export function school(ctx, space) {
     subjects: (year) => call(`/subjects${q({ year })}`),
     createSubject: (body) => call("/subjects", { method: "POST", body }),
     assignSubject: (body) => call("/subjects/teacher", { method: "POST", body }),
+
+    // Higher-Ed Aliases
+    departments: (year) => call(`/departments${q({ year })}`),
+    createDepartment: (body) => call("/departments", { method: "POST", body }),
+    programmes: (year) => call(`/programmes${q({ year })}`),
+    createProgramme: (body) => call("/programmes", { method: "POST", body }),
+    courses: (year) => call(`/courses${q({ year })}`),
+    createCourse: (body) => call("/courses", { method: "POST", body }),
+    batches: (year) => call(`/batches${q({ year })}`),
+    createBatch: (body) => call("/batches", { method: "POST", body }),
+    transcripts: (student) => call(`/transcripts${q({ student })}`),
+    myTranscript: () => call("/me/transcript"),
 
     createImport: (body) => call("/imports", { method: "POST", body }),
     getImport: (code, cursor) => call(`/imports/${code}${q({ cursor })}`),

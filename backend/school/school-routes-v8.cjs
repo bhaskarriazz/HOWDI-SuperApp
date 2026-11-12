@@ -44,6 +44,18 @@ function createSchoolV8(deps) {
     ['POST', '/subjects', true, (ctx, b) => S.createSubject(db, ctx, b)],
     ['POST', '/subjects/teacher', true, (ctx, b) => S.assignSubjectTeacher(db, ctx, b)],
 
+    // Higher-education semantic aliases (College, University, Institute)
+    ['GET', '/departments', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['POST', '/departments', true, (ctx, b) => S.createClass(db, ctx, b)],
+    ['GET', '/programmes', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['POST', '/programmes', true, (ctx, b) => S.createClass(db, ctx, b)],
+    ['GET', '/courses', true, (ctx, b, url) => S.listSubjects(db, ctx, { year: url.searchParams.get('year') })],
+    ['POST', '/courses', true, (ctx, b) => S.createSubject(db, ctx, b)],
+    ['GET', '/batches', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['POST', '/batches', true, (ctx, b) => S.createSection(db, ctx, b)],
+    ['GET', '/transcripts', true, (ctx, b, url) => R.reportCard(db, ctx, { student: url.searchParams.get('student') })],
+    ['GET', '/me/transcript', true, (ctx) => R.myReportCard(db, ctx)],
+
     ['POST', '/imports', true, (ctx, b) => P.createImport(db, ctx, b)],
     ['GET', '/imports/:code', true, (ctx, b, url, p) => P.getImport(db, ctx, p.code, { cursor: url.searchParams.get('cursor') })],
     ['POST', '/imports/:code/rows/:row', true, (ctx, b, url, p) => P.updateImportRow(db, ctx, p.code, p.row, b)],
@@ -121,14 +133,17 @@ function createSchoolV8(deps) {
 
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
-    if (p !== BASE && !p.startsWith(`${BASE}/`)) return false;
+    const isSchool = p === BASE || p.startsWith(`${BASE}/`);
+    const isInst = p === '/api/v8/institution' || p.startsWith('/api/v8/institution/');
+    if (!isSchool && !isInst) return false;
+    const basePrefix = isInst ? '/api/v8/institution' : BASE;
     try {
       const r = await ready();
-      if (!r.ok) { fail(res, 503, 'ORG_NOT_READY', 'School features are not available yet.'); return true; }
+      if (!r.ok) { fail(res, 503, 'ORG_NOT_READY', 'School and institution features are not available yet.'); return true; }
       const v = await viewer(req);
       if (!v || !v.id) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
 
-      const sub = p.slice(BASE.length) || '/';
+      const sub = p.slice(basePrefix.length) || '/';
       const match = ROUTES.map((route) => ({ route, params: matchPath(route[0], route[1], req.method, sub) })).find((m) => m.params);
       if (!match) { fail(res, 404, 'NOT_FOUND', 'Not found.'); return true; }
       const [, , needsSpace, run] = match.route;

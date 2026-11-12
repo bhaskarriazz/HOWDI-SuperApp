@@ -33,6 +33,7 @@ export function L01({ go, ctx, say }) {
       </ZSection>
       <ZSection title="More from Learn">
         <ZList>
+          <ZRow icon={ZI.book} title="Teacher workspace" sub="Courses, learner work and questions" chev onClick={() => go("LNT01")} />
           <ZRow icon={ZI.award} title="Skill Passport" sub="Your skills and certificates" chev onClick={() => go("L06")} />
           <ZRow icon={ZI.play} title="Live class" sub="Ask questions live" right={<ZPreview />} chev onClick={() => go("L09")} />
           <ZRow icon={ZI.cap} title="Campus & school" sub="Timetable, attendance, school console" right={<ZPreview />} chev onClick={() => go("CAHUB")} />

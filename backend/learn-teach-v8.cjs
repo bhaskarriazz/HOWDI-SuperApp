@@ -68,7 +68,7 @@ function createTeach(deps) {
   }
   const workId = async (ref) => (RE.WRK.test(String(ref)) ? key(ref, 'LWRK') : null);
   const workDto = (r) => ({ status: r.status, score: r.status === 'APPROVED' || r.status === 'CHANGES_REQUIRED' || r.status === 'REJECTED' ? r.score : null, feedback: r.teacher_feedback || null, note: r.learner_note || null, file_name: r.evidence_original_name || null, submitted_at: iso(r.submitted_at), reviewed_at: iso(r.reviewed_at) });
-  const audit = (uid, action, type, ref, detail) => pool.query(`INSERT INTO learning_v8_teach_events(actor_user_id,action,subject_type,subject_ref,detail) VALUES($1,$2,$3,$4,$5::jsonb)`, [uid, action, type, String(ref), JSON.stringify(detail || {})]);
+  const audit = (uid, action, type, ref, detail, db = pool) => db.query(`INSERT INTO learning_v8_teach_events(actor_user_id,action,subject_type,subject_ref,detail) VALUES($1,$2,$3,$4,$5::jsonb)`, [uid, action, type, String(ref), JSON.stringify(detail || {})]);
   const bad = (m, c = 'INVALID_INPUT', s = 400) => { throw new Bad(s, c, m); };
   const must = (v, f, min, max) => { const t = line(v, max + 1); if (t.length < min || t.length > max) bad(`Check ${f}.`); return t; };
   const body = (v, f, min, max) => { const t = text(v, max + 1); if (t.length < min || t.length > max) bad(`Check ${f}.`); return t; };
@@ -250,9 +250,10 @@ function createTeach(deps) {
           ON CONFLICT(user_id,evidence_type,evidence_ref) DO UPDATE SET title=EXCLUDED.title, skill_label=EXCLUDED.skill_label, score=EXCLUDED.score, verification_status='VERIFIED', verified_by=EXCLUDED.verified_by, verified_at=NOW(), metadata=EXCLUDED.metadata`,
           [sub.user_id, sub.course_id, ref, line(`Practice · ${sub.title}`, 200), line(sub.title, 120), score, tp.id, JSON.stringify({ feedback: fb || null })]);
         else await client.query(`UPDATE learning_skill_passport_evidence SET verification_status='REVOKED' WHERE evidence_type='PRACTICE' AND evidence_ref=$1`, [ref]);
+        // Status, verified/revoked passport evidence and its audit must commit together.
+        await audit(uid, 'work.' + decision.toLowerCase(), 'work', b.ref, { score }, client);
         await client.query('COMMIT');
       } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
-      await audit(uid, 'work.' + decision.toLowerCase(), 'work', b.ref, { score });
       await notify(Number(sub.user_id), 'LEARN_WORK_REVIEWED', decision === 'APPROVED' ? 'Your work was approved' : decision === 'CHANGES_REQUIRED' ? 'Your teacher asked for changes' : 'Your teacher reviewed your work', line(sub.title, 120), '/learn/work', null);
       return ok(res, { status: decision }), true;
     }

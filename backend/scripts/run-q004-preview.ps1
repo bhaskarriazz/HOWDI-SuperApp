@@ -57,8 +57,8 @@ $env:HOWDI_PUBLIC_API_URL = "https://api-preview.howdi.in"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 Set-Location $backendDir
 try {
-  & node.exe server.js *>> $logPath
-  exit $LASTEXITCODE
+  $backend = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList 'server.js' -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'q004-preview-backend.stdout.log') -RedirectStandardError (Join-Path $logDir 'q004-preview-backend.stderr.log') -PassThru -Wait
+  exit $backend.ExitCode
 } finally {
   Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
 }

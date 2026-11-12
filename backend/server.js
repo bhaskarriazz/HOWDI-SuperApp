@@ -61,6 +61,13 @@
       });
     }
     const fs = require("fs");
+    function q004PreviewError(pathname, error) {
+      if (process.env.HOWDI_PREVIEW_SANDBOX !== "1" || !process.env.LOCALAPPDATA) return;
+      const path = require("path");
+      const file = path.join(process.env.LOCALAPPDATA, "HOWDI", "logs", "q004-errors.jsonl");
+      const permission = /^permission denied for (?:table|sequence|schema) [a-zA-Z0-9_]+$/.test(error.message || "") ? error.message : undefined;
+      try { fs.appendFileSync(file, JSON.stringify({time:new Date().toISOString(),pathname,code:error.code,table:error.table,permission}) + "\n"); } catch { /* logging must not alter response handling */ }
+    }
     const path = require("path");
     const crypto = require("crypto");
     const securityBatch1 = require("./security-batch1.cjs");
@@ -33946,6 +33953,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         }
 
         console.error("❌ Customer register error:", error);
+        q004PreviewError("/api/auth/register", error);
 
         return sendJSON(res, 500, {
           status: "error",
@@ -47639,7 +47647,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const viewer=sessionUser?Number(sessionUser.id):0;
               const row=(await pool.query(`SELECT user_id FROM howdi_connect_profiles WHERE LOWER(public_username)=LOWER($1) LIMIT 1`,[username])).rows[0];
               if(!row)return sendJSON(res,404,{status:"error",message:"Profile not found"});
-              return loadConnectPublicProfileResponse(res,Number(row.user_id),viewer);
+              return await loadConnectPublicProfileResponse(res,Number(row.user_id),viewer);
             }
             if(req.method==="POST"&&/^\/api\/connect\/profile\/username\/[^\/?]+\/follow\/?$/.test(pathname)){
               const username=decodeURIComponent((pathname.match(/profile\/username\/([^\/?]+)\/follow/)||[])[1]||"");
@@ -49056,7 +49064,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // K5A CLOSURE FIX: viewer identity must come from the authenticated session, never a client-supplied ?viewerId
               const sessionUser=await getSessionUserFromRequest(req);
               const viewer=sessionUser?Number(sessionUser.id):0;
-              return loadConnectPublicProfileResponse(res,target,viewer);
+              return await loadConnectPublicProfileResponse(res,target,viewer);
             }
 
             if(req.method==="GET"&&pathname==="/api/connect/profile-categories"){
@@ -57389,6 +57397,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               "SERVER ROUTE ERROR:",
               error
             );
+            q004PreviewError(pathname, error);
 
             // WORKER_PORTAL_ERROR_SANITIZATION
             // Every /api/worker/* failure returns a fixed message. SQL text, table/column/constraint names, values and stack

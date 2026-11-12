@@ -30,7 +30,7 @@ New PG tests require explicit owner and restricted-runtime URLs identifying the 
 
 Actual HTTP fixture: set `WORKER_PG_URL`, `TEST_RUNTIME_DATABASE_URL`, `TEST_SERVER_FILE=<checkout>/backend/tests/shop-reviews-server.cjs`, `HOWDI_PREVIEW_SCHEMA_READY=1`, `MONEY_DISABLED=true`, then `node backend/tests/shop-reviews-http.cjs`.
 
-Browser: run the locked Customer Vite server on loopback, open `/tests/browser/shop-learn/`; run `apps/customer/tests/shop-learn-mounted.browser.mjs` with `MODULE_TARGET=shop`, `FIXTURE_BASE`, `EVIDENCE_DIR`, optional `PLAYWRIGHT_MODULE`/`CHROMIUM_PATH`. Browser responses are explicit synthetic fixtures; actual HTTP/PG evidence is separate. Filters `FOCUS_CASE`/`FOCUS_WIDTH` rerun only affected cases. Playwright used 1.63.0; Chromium version is in the handoff manifest.
+Browser: run the locked Customer Vite server on loopback, open `/tests/browser/shop-learn/`; run `apps/customer/tests/shop-learn-mounted.browser.mjs` with `MODULE_TARGET=shop`, `FIXTURE_BASE`, `EVIDENCE_DIR`, optional `PLAYWRIGHT_MODULE`/`CHROMIUM_PATH`. Browser responses are explicit synthetic fixtures; actual HTTP/PG evidence is separate. Filters `FOCUS_CASE`/`FOCUS_WIDTH` rerun only affected cases. Playwright used 1.65.0; Chromium version is in the handoff manifest.
 
 ## Preserved operational holds
 

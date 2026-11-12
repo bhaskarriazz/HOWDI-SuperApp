@@ -30,7 +30,7 @@ The active Aurora/recognition owner connects its approved transcript/action disp
 
 ## Database and runtime dependencies
 
-Only Music's private library needs a new table: `docs/handover/free-music/music-library.UNNUMBERED.sql`. Main owns canonical numbering/bootstrap, identified runtime grants and any PostgreSQL acceptance. No SQL from this package was executed. No0036, schema bootstrap, new role/grant or production database operation. API statements bind the server-authenticated user; version checks prevent stale overwrites, with honest409 refresh and503 missing-schema responses. Private library fixture tests are not PostgreSQL/RLS/authenticated backend acceptance.
+Only Music's private library needs a new table: `docs/handover/free-music/music-library.UNNUMBERED.sql`. Main owns canonical numbering/bootstrap, identified runtime grants and any PostgreSQL acceptance. No SQL from this package was executed. No0036, schema bootstrap, new role/grant or production database operation. API statements bind the server-authenticated user; version checks prevent stale overwrites, with honest409 refresh and503 missing-schema responses. Ambiguous dispatched write failures require readback before another save; the client queue is bounded and saving controls do not claim optimistic success. Private library fixture tests are not PostgreSQL/RLS/authenticated backend acceptance.
 
 Mandi/News are read-only and need no database, secrets or paid service. Upstreams receive only fixed-origin public queries/Accept; HOWDI auth headers/cookies are not forwarded. Main must reconcile rate budgets if deploying multiple replicas on a shared IP. See PROVIDERS.md for licences, quotas, known stale coverage and the GDELT availability blocker.
 

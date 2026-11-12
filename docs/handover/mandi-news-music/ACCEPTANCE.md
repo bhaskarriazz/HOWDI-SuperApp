@@ -16,7 +16,7 @@ This is CW2-authored implementation evidence, not independent review or deployme
 
 ## Test accounting
 
-- **38 focused Node tests PASS,0 FAIL**: Music/player/rights15, Music library6, Music actual handler with fixture actor/pool6, public-info11. No actual PostgreSQL execution in this lane.
+- **39 focused Node tests PASS,0 FAIL**: Music/player/rights15, Music library7, Music actual handler with fixture actor/pool6, public-info11. No actual PostgreSQL execution in this lane.
 - **Music82 mounted cases PASS**: primary60, error/refresh/offline/guest delta10, title/control layout4, actual Story frame/mobile binding4, guarded Story field4. Library/auth HTTP fixtures are explicitly synthetic; media files/native playback are real.
 - **Mandi/News32 mounted fixture cases PASS** at390/768/1280/1440. Actual live-provider checks are recorded separately; they do not turn fixture tests into hosted/authenticated acceptance.
 - Actual live Mandi state/price/history retrieval and K02 display PASS; GDELT live upstream502/unavailable with correct error rendering. Hidden-tab background test NOT RUN.

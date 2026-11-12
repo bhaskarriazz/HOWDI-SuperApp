@@ -22,7 +22,7 @@ function createMandi(options={}){
   else if(kind==='commodities'){if(x.data.some(s=>typeof s!=='string'))throw fault(502,'INVALID_PROVIDER_DATA','Invalid crop list.');rows=x.data.map(s=>clean(s)).slice(0,300);}
   else if(kind==='markets')rows=x.data.slice(0,500).map(m=>({market:clean(m.market),district:clean(m.district)}));
   else if(kind==='prices')rows=normalisePrices(x.data);
-  else rows=x.data.slice(0,500).map(r=>{const day=date(String(r.date||r.arrival_date||'')),price=priceValue(r.avg_modal_price??r.average_modal_price??r.modal_price);if(!Number.isFinite(price)||price<0)throw fault(502,'INVALID_PROVIDER_DATA','Invalid market history.');return {date:day,modal_price:price,unit:'INR/quintal'}});
+  else rows=x.data.slice(0,500).map(r=>{const day=date(String(r.date||r.arrival_date||'')),price=priceValue(r.avg_modal_price??r.average_modal_price??r.modal_price);if(!Number.isFinite(price)||price<0)throw fault(502,'INVALID_PROVIDER_DATA','Invalid market history.');return {date:day,modal_price:price,aggregation:(r.avg_modal_price!=null||r.average_modal_price!=null)?'average_modal':'modal',unit:'INR/quintal'}});
   return {provider:'Mandi Price API',source:'data.gov.in market data via Mandi Price API',sourceUrl:'https://www.data.gov.in/',licence:'GODL-India (government data)',licenceUrl:'https://data.gov.in/Godl',fetchedAt:result.fetchedAt,cached:result.cached,providerFetchedAt:x.meta?.latest_fetched_at || null,coverage:STATES,rows};
  }};
 }

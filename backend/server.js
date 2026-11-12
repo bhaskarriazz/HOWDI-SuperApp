@@ -49364,7 +49364,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",room,summary:{...summary,peak_viewers:peak,share_count:Number(room.live_share_count||0)}});
             }
             if(req.method==="GET"&&pathname==="/api/connect/live-discovery"){
-              const uid=Number(url.searchParams.get("userId")||0),format=clean(url.searchParams.get("format")||"").toUpperCase(),language=clean(url.searchParams.get("language")||"");
+              const sessionUser=await getSessionUserFromRequest(req);
+              const uid=Number(sessionUser?.id||0),format=clean(url.searchParams.get("format")||"").toUpperCase(),language=clean(url.searchParams.get("language")||"");
               const rows=(await pool.query(`SELECT ${connectCommunityPublicColumns("c")},u.full_name owner_name,cp.public_username owner_username,COALESCE(cp.avatar_data,ps.profile_image,'') owner_image,
                 (SELECT COUNT(*)::int FROM howdi_connect_realtime_participants p WHERE p.community_id=c.id AND p.left_at IS NULL) active_viewers,
                 (SELECT COUNT(*)::int FROM howdi_connect_live_reminders r WHERE r.community_id=c.id) reminder_count,

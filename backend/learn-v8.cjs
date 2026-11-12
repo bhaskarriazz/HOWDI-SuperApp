@@ -279,10 +279,39 @@ function createLearnV8(deps) {
         for (const [k, max] of Object.entries(F.fields)) if (b[k] !== undefined && b[k] !== null) f[k] = line(String(b[k]), max);
         const err = validate(role, f, false); if (err) { fail(res, 400, 'INVALID_FIELD', err); return true; }
         if (!a || a.status === 'rejected' || reopen) a = (await pool.query(`INSERT INTO howdi_v8_role_apps(user_id,role,fields,declaration) VALUES($1,$2,$3::jsonb,$4) RETURNING *`, [uid, role, JSON.stringify({ ...(a?.fields || {}), ...f }), b.declaration === true])).rows[0];
-        else a = (await pool.query(`UPDATE howdi_v8_role_apps SET fields=fields||$2::jsonb, declaration=$3, updated_at=NOW() WHERE id=$1 RETURNING *`, [a.id, JSON.stringify(f), b.declaration === true])).rows[0];
+        else {
+          a = (await pool.query(`UPDATE howdi_v8_role_apps SET fields=fields||$2::jsonb, declaration=$3, updated_at=NOW() WHERE id=$1${role === 'teacher' ? " AND status IN ('draft','info_requested')" : ''} RETURNING *`, [a.id, JSON.stringify(f), b.declaration === true])).rows[0];
+          if (!a) { fail(res, 409, 'INVALID_STATE', 'Your application changed. Refresh before editing.'); return true; }
+        }
         ok(res, { application: await appDto(a, false), form: formMeta(role) }); return true;
       }
       if (m[2] === 'submit' && req.method === 'POST') {
+        // Teacher submission is one durable state transition. A failed event/role write
+        // must not strand an unreviewable submitted application. Other role owners' flows are unchanged.
+        if (role === 'teacher') {
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            const locked = a && (await client.query(`SELECT * FROM howdi_v8_role_apps WHERE id=$1 AND user_id=$2 FOR UPDATE`, [a.id, uid])).rows[0];
+            if (!locked || !['draft', 'info_requested'].includes(locked.status)) {
+              await client.query('ROLLBACK'); fail(res, 409, 'INVALID_STATE', 'Nothing to submit.'); return true;
+            }
+            const miss = missing(role, locked);
+            if (miss.length) { await client.query('ROLLBACK'); fail(res, 400, 'INCOMPLETE', `Add ${miss.join(', ')}.`); return true; }
+            await client.query(`UPDATE howdi_v8_role_apps SET status='submitted', submitted_at=NOW(), review_note=NULL, updated_at=NOW() WHERE id=$1`, [locked.id]);
+            await client.query(`INSERT INTO howdi_v8_role_app_events(app_id,actor,action) VALUES($1,'member',$2)`, [locked.id, locked.status === 'info_requested' ? 'resubmitted' : 'submitted']);
+            const roleWrite = await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,onboarding_state,rejection_reason)
+              SELECT $1,id,FALSE,'PENDING',NOW(),'SUBMITTED',NULL FROM roles WHERE code='TEACHER'
+              ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=CASE WHEN user_roles.role_status='ACTIVE' THEN 'ACTIVE' ELSE 'PENDING' END,
+                onboarding_state='SUBMITTED', rejection_reason=NULL, requested_at=NOW(), updated_at=NOW()`, [uid]);
+            if (roleWrite.rowCount !== 1) throw new Error('Teacher role bootstrap dependency is unavailable');
+            await client.query('COMMIT');
+          } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; }
+          finally { client.release(); }
+          // Notification delivery must not turn a committed submission into a false API failure.
+          await notify(uid, 'ROLE_APP_SUBMITTED', `${F.label} application received`, 'HOWDI usually reviews within 2 working days.', `/me/apply/${role}`, null).catch(() => {});
+          ok(res, { application: await appDto((await pool.query(`SELECT * FROM howdi_v8_role_apps WHERE id=$1 AND user_id=$2`, [a.id, uid])).rows[0], false) }); return true;
+        }
         if (!a || !['draft', 'info_requested'].includes(a.status)) { fail(res, 409, 'INVALID_STATE', 'Nothing to submit.'); return true; }
         const miss = missing(role, a); if (miss.length) { fail(res, 400, 'INCOMPLETE', `Add ${miss.join(', ')}.`); return true; }
         await pool.query(`UPDATE howdi_v8_role_apps SET status='submitted', submitted_at=NOW(), review_note=NULL, updated_at=NOW() WHERE id=$1`, [a.id]);

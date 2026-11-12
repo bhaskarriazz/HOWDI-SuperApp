@@ -16,7 +16,7 @@ export function BZ01({ go, back, replace, say, ctx }) {
   const set = (k) => (e) => { setSaved(false); setTouched(true); setF((x) => ({ ...x, [k]: e.target.value })); };
   useDirtyGuard(touched && !saved && !done);
   useEffect(() => { if (!ctx.user) return; let live = true;
-    ctx.api("/api/onboarding/vendor/draft").then((d) => { const dr = d.draft; if (!live || !dr?.updatedAt) return; setF((x) => ({ ...x, ...(dr.fields || {}), consent: false })); setStep(Math.max(0, Math.min(3, Number(dr.step || 1) - 1))); setSaved(true); }).catch(() => {});
+    ctx.api("/api/onboarding/vendor/draft").then((d) => { const dr = d.draft; if (!live || !dr?.updatedAt) return; setF((x) => ({ ...x, ...(dr.fields || {}), pickup: dr.fields?.pickup || String(dr.fields?.productSummary || "").replace(/^Pickup: /, ""), consent: false })); setStep(Math.max(0, Math.min(3, Number(dr.step || 1) - 1))); setSaved(true); }).catch(() => {});
     return () => { live = false; }; }, [ctx]);
   const titles = ["Tell us about your shop", "Where do orders leave from?", "How you get paid", "Review and send"];
   const valid = [f.businessName.trim() && f.ownerName.trim() && f.phone.trim() && f.city.trim(), f.pickup.trim().length > 5, true, f.consent][step];
@@ -73,7 +73,7 @@ function Home({ v, go, say, ctx }) {
   const list = o.data || [];
   const newN = list.filter((x) => orderStage(x) === "new").length;
   const pack = list.filter((x) => (x.items || []).some((i) => String(i.status).toUpperCase() === "ACCEPTED")).length;
-  const rows = [[ZI.plus, "Add product", "BZ04"], [RI.box, "Orders", "BZ05"], [ZI.store, "Store design", "BZ06"], [RI.tag, "Offers", "BZ08"], [RI.chart, "Analytics", "BZ10"]];
+  const rows = [[ZI.store, "Seller profile", "BZ13"], [RI.truck, "Delivery settings", "BZ14"], [ZI.plus, "Add product", "BZ04"], [RI.box, "Orders", "BZ05"], [ZI.store, "Store design", "BZ06"], [RI.tag, "Offers", "BZ08"], [RI.chart, "Analytics", "BZ10"]];
   return <>
     <div><span className="kick">BUSINESS OS</span><h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.02em", margin: "4px 0 10px" }}>{v.businessName}</h1><span className="live">Store {String(v.storeStatus || v.status || "—").toLowerCase()}</span></div>
     {o.err && <ErrorBox msg={o.err} onRetry={o.reload} />}
@@ -84,7 +84,7 @@ function Home({ v, go, say, ctx }) {
     </div>
     <ZTeal kick="NEXT PAYOUT" value="—" sub="Payouts to HPay aren't connected yet" onClick={() => say("Payouts — preview, not connected yet")} />
     <ZSection title="Run your store">
-      <ZList>{rows.map(([ic, t, to]) => <ZRow key={t} icon={ic} title={t} chev onClick={() => go(to)} />)}</ZList>
+      <ZList>{rows.map(([ic, t, to]) => <ZRow key={t} icon={ic} title={t} chev onClick={() => (to === "BZ13" || to === "BZ14") && ctx.area !== "shop" ? ctx.openZen?.("shop",to) : go(to)} />)}</ZList>
     </ZSection>
     <ZSection title="More">
       <ZList>
@@ -131,12 +131,30 @@ function Studio({ back, say, ctx, edit }) {
   const [f, setF] = useState({ name: edit?.name || "", desc: edit?.description || "", price: edit ? String(edit.price) : "", stock: edit ? String(edit.stock) : "", colors: edit?.variantOptions?.colors || [], mto: false });
   const [newC, setNewC] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState(false);
   const [adv, setAdv] = useState(!!edit); // proof: Name/Description stay hidden until Edit (or when editing an existing product)
-  const photos = edit?.imageUrls || [];
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const initial = useRef(JSON.stringify(f)); useDirtyGuard(!ok && JSON.stringify(f) !== initial.current); // R3-B R8: unpublished product edits
-  const publish = async () => {
+  const [photos, setPhotos] = useState(edit?.imageUrls || []);
+  const [uploading, setUploading] = useState(false);
+  const photoInput = useRef(null);
+  const upload = async (event) => {
+    const file = event.target.files?.[0]; event.target.value = "";
+    if (!file) return;
     setErr("");
-    if (!f.name.trim()) { setAdv(true); return setErr("Add a product name first."); } const price = Number(f.price); if (!(price > 0)) return setErr("Enter a price.");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) return setErr("Choose a JPG, PNG or WEBP image under 5 MB.");
+    if (photos.length >= 12) return setErr("A product can have up to 12 photos.");
+    setUploading(true);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(new Error("Could not read this image.")); r.readAsDataURL(file); });
+      const result = await ctx.api("/api/vendor/product-media", { method: "POST", body: { file: { name: file.name, dataUrl } } });
+      if (typeof result.url !== "string" || !/^https?:\/\//i.test(result.url)) throw new Error("The image upload did not return a usable URL.");
+      setPhotos(x => [...x, result.url]);
+    } catch (e) { setErr(e.message || "Could not upload this image. Try again."); } finally { setUploading(false); }
+  };
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const initial = useRef(JSON.stringify({f,photos})); useDirtyGuard(!ok && JSON.stringify({f,photos}) !== initial.current); // R3-B R8: unpublished product edits
+  const publish = async () => {
+    if (uploading || busy) return;
+    setErr("");
+    if (!f.name.trim()) { setAdv(true); return setErr("Add a product name first."); } const price = Number(f.price); if (!Number.isFinite(price) || !(price > 0)) return setErr("Enter a price.");
+    if (!Number.isSafeInteger(Number(f.stock || 0)) || Number(f.stock || 0) < 0) return setErr("Enter a whole, non-negative stock quantity.");
     setBusy(true);
     try {
       const body = { name: f.name.trim(), description: f.desc.trim(), price, mrp: price, stock: Math.max(0, Math.floor(Number(f.stock || 0))), status: "published", variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: edit?.category };
@@ -146,7 +164,7 @@ function Studio({ back, say, ctx, edit }) {
   };
   if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{edit ? "Saved" : "Published"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">It's in your catalog now.</p></div></ZCard><ZBtn onClick={back}>Back to catalog</ZBtn></>;
   return <>
-    <div className="photo-row">{[0, 1, 2].map((i) => <ZPhoto key={i} ratio="1" src={photos[i]} label={`Photo ${i + 1}`} />)}<button type="button" className="addtile" onClick={() => say("Photo upload — preview, not connected yet")}>{ZI.plus}Add</button></div>
+    <div className="photo-row">{[0, 1, 2].map((i) => <ZPhoto key={i} ratio="1" src={photos[i]} label={`Photo ${i + 1}`} />)}<button type="button" className="addtile" disabled={uploading || busy || photos.length >= 12} onClick={() => photoInput.current?.click()}>{ZI.plus}{uploading ? "Uploading…" : "Add"}</button><input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo" hidden onChange={upload} /></div>
     <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <span className="sugg-k">{ZI.spark}SPARK SUGGESTS · FROM YOUR PHOTOS <PreviewTag /></span>
       <b style={{ fontSize: 18 }}>{SUGGEST.name}</b><p className="muted" style={{ fontSize: 14, color: "var(--z-ink2)" }}>{SUGGEST.desc}</p>
@@ -169,7 +187,7 @@ function Studio({ back, say, ctx, edit }) {
       <div className="tog"><span><b>Made to order</b><small>Buyers can order when stock runs out</small></span><ZToggle on={f.mto} onChange={(v) => { setF((x) => ({ ...x, mto: v })); say("Made to order — preview, not saved yet"); }} label="Made to order" /></div>
     </div></ZCard>
     {err && <ZNote kind="err">{err}</ZNote>}
-    <ZBtn disabled={busy} onClick={publish}>{busy ? "Publishing…" : edit ? "Save changes" : "Publish"}</ZBtn>
+    <ZBtn disabled={busy || uploading} onClick={publish}>{busy ? "Publishing…" : edit ? "Save changes" : "Publish"}</ZBtn>
   </>;
 }
 

@@ -1,0 +1,91 @@
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -9938,10 +9938,10 @@
+     function vendorPayload(row){
+       if(!row)return null;
+       return {
+-        id:row.id,userId:row.user_id,vendorCode:row.vendor_code,businessName:row.business_name,ownerName:row.owner_name,
++        vendorCode:row.vendor_code,businessName:row.business_name,ownerName:row.owner_name,
+         category:row.category,city:row.city,state:row.state,pincode:row.pincode,businessType:row.business_type,gstin:row.gstin,address:row.address,serviceArea:row.service_area,description:row.description,
+         kycStatus:row.kyc_status,payoutStatus:row.payout_status,storeStatus:row.store_status,status:row.status,
+-        rating:Number(row.rating||0),howdiId:row.howdi_id,email:row.email,phone:row.phone,accountStatus:row.account_status
++        rating:Number(row.rating||0),email:row.email,phone:row.phone,accountStatus:row.account_status
+       };
+     }
+ 
+@@ -29753,9 +29753,9 @@
+         vendorOfferStart:dateOrNull(body.vendorOfferStart),vendorOfferEnd:dateOrNull(body.vendorOfferEnd),offerStock:numOrNull(body.offerStock)
+       };
+     }
+-    async function saveVendorStudioFields(productId,vendorId,body){
++    async function saveVendorStudioFields(productId,vendorId,body,db=pool){
+       const s=vendorStudioFields(body);
+-      await pool.query(`UPDATE vendor_products SET
++      await db.query(`UPDATE vendor_products SET
+         product_type=$1,short_description=$2,highlights=$3::jsonb,materials=$4::jsonb,specifications=$5::jsonb,size_chart=$6::jsonb,
+         care_instructions=$7,personalisation_enabled=$8,personalisation_details=$9,processing_days=$10,
+         campaign_permission=$11,howdi_funded_permission=$12,max_campaign_discount=$13,min_vendor_settlement=$14,campaign_types=$15::jsonb,
+@@ -29793,6 +29793,9 @@
+       })).filter(v=>v.sku);
+     }
+     async function replaceVendorVariantMatrix(client,productId,vendorId,body){
++      if(body.variantMatrix===undefined)return; // Ordinary edits preserve existing variant inventory.
++      const invalid=require("./shop-product-input.cjs").validateProductMutation(body);
++      if(invalid)throw Object.assign(new Error(invalid),{statusCode:400});
+       const variants=normalizeVendorVariantMatrix(body);
+       const seen=new Set();
+       for(const v of variants){if(seen.has(v.sku))throw Object.assign(new Error(`Duplicate variant SKU: ${v.sku}`),{statusCode:400});seen.add(v.sku);}
+@@ -33525,14 +33528,21 @@
+       try{
+         const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});
+         const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
+-        const body=await getBody(req);const name=clean(body.name).slice(0,220);const sku=clean(body.sku).toUpperCase().replace(/\s+/g,"-").slice(0,80);const category=clean(body.category)||"Crochet & Handmade";const subcategory=clean(body.subcategory).slice(0,120);const description=clean(body.description).slice(0,5000);const mrp=Number(body.mrp||0);const price=Number(body.price||0);const stock=Math.max(0,Math.floor(Number(body.stock||0)));const lowStock=Math.max(0,Math.floor(Number(body.lowStockThreshold??5)));const status=["draft","published"].includes(clean(body.status).toLowerCase())?clean(body.status).toLowerCase():"draft";const colors=normalizeStringArray(body.variantOptions?.colors);const sizes=normalizeStringArray(body.variantOptions?.sizes);const imageUrls=normalizeImageUrls(body.imageUrls,12);const videoUrl=clean(body.videoUrl).slice(0,1000);
++        const body=await getBody(req);const invalid=require("./shop-product-input.cjs").validateProductMutation(body);if(invalid)return sendJSON(res,400,{status:"error",message:invalid});const name=clean(body.name).slice(0,220);const sku=clean(body.sku).toUpperCase().replace(/\s+/g,"-").slice(0,80);const category=clean(body.category)||"Crochet & Handmade";const subcategory=clean(body.subcategory).slice(0,120);const description=clean(body.description).slice(0,5000);const mrp=Number(body.mrp||0);const price=Number(body.price||0);const stock=Math.max(0,Math.floor(Number(body.stock||0)));const lowStock=Math.max(0,Math.floor(Number(body.lowStockThreshold??5)));const status=["draft","published"].includes(clean(body.status).toLowerCase())?clean(body.status).toLowerCase():"draft";const colors=normalizeStringArray(body.variantOptions?.colors);const sizes=normalizeStringArray(body.variantOptions?.sizes);const imageUrls=normalizeImageUrls(body.imageUrls,12);const videoUrl=clean(body.videoUrl).slice(0,1000);
+         if(!name||!sku)return sendJSON(res,400,{status:"error",message:"Product name and SKU are required"});if(!Number.isFinite(price)||price<0||!Number.isFinite(mrp)||mrp<0)return sendJSON(res,400,{status:"error",message:"Enter valid product prices"});if(mrp>0&&price>mrp)return sendJSON(res,400,{status:"error",message:"Selling price cannot be higher than MRP"});
+-        const q=await pool.query(`INSERT INTO vendor_products(vendor_profile_id,name,sku,category,subcategory,description,mrp,price,stock,low_stock_threshold,variant_options,image_urls,video_url,status,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14::varchar,CASE WHEN $14::varchar='published' THEN NOW() ELSE NULL END) RETURNING *`,[vendor.id,name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status]);
+-        await saveVendorStudioFields(q.rows[0].id,vendor.id,body);
+-        await replaceVendorVariantMatrix(pool,q.rows[0].id,vendor.id,body);
+-        const created=(await pool.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2`,[q.rows[0].id,vendor.id])).rows[0];
++        let created;
++        const client=await pool.connect();
++        try {
++          await client.query('BEGIN');
++        const q=await client.query(`INSERT INTO vendor_products(vendor_profile_id,name,sku,category,subcategory,description,mrp,price,stock,low_stock_threshold,variant_options,image_urls,video_url,status,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14::varchar,CASE WHEN $14::varchar='published' THEN NOW() ELSE NULL END) RETURNING *`,[vendor.id,name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status]);
++        await saveVendorStudioFields(q.rows[0].id,vendor.id,body,client);
++        await replaceVendorVariantMatrix(client,q.rows[0].id,vendor.id,body);
++        created=(await client.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2`,[q.rows[0].id,vendor.id])).rows[0];
++          await client.query('COMMIT');
++        }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
++        finally{client.release();}
+         await attachVendorVariants([created]);
+-        await logSecurityEvent({userId:user.id,eventType:"VENDOR_PRODUCT_CREATED",eventMessage:"Vendor product created",req,metadata:{vendor_code:vendor.vendor_code,product_id:q.rows[0].id,sku}}).catch(()=>{});
++        await logSecurityEvent({userId:user.id,eventType:"VENDOR_PRODUCT_CREATED",eventMessage:"Vendor product created",req,metadata:{vendor_code:vendor.vendor_code,product_id:created.id,sku}}).catch(()=>{});
+         return sendJSON(res,201,{status:"success",message:"Product created successfully",product:vendorProductPayload(created)});
+       }catch(error){if(String(error?.code)==="23505")return sendJSON(res,409,{status:"error",message:"This SKU already exists in your catalogue"});console.error("❌ Vendor product create error:",error);return sendJSON(res,500,{status:"error",message:error?.message||"Unable to create product"});}
+     }
+@@ -33541,13 +33551,20 @@
+     if(vendorProductId && (req.method==="PUT" || req.method==="PATCH")){
+       try{
+         const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
+-        const existing=(await pool.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 LIMIT 1`,[vendorProductId,vendor.id])).rows[0];if(!existing)return sendJSON(res,404,{status:"error",message:"Product not found"});const body=await getBody(req);
++        const existing=(await pool.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 LIMIT 1`,[vendorProductId,vendor.id])).rows[0];if(!existing)return sendJSON(res,404,{status:"error",message:"Product not found"});const body=await getBody(req);const invalid=require("./shop-product-input.cjs").validateProductMutation(body);if(invalid)return sendJSON(res,400,{status:"error",message:invalid});
+         const name=clean(body.name??existing.name).slice(0,220);const sku=clean(body.sku??existing.sku).toUpperCase().replace(/\s+/g,"-").slice(0,80);const category=clean(body.category??existing.category)||"Crochet & Handmade";const subcategory=clean(body.subcategory??existing.subcategory).slice(0,120);const description=clean(body.description??existing.description).slice(0,5000);const mrp=Number(body.mrp??existing.mrp);const price=Number(body.price??existing.price);const stock=Math.max(0,Math.floor(Number(body.stock??existing.stock)));const lowStock=Math.max(0,Math.floor(Number(body.lowStockThreshold??existing.low_stock_threshold)));const status=["draft","published"].includes(clean(body.status??existing.status).toLowerCase())?clean(body.status??existing.status).toLowerCase():"draft";const colors=body.variantOptions?normalizeStringArray(body.variantOptions.colors):(existing.variant_options?.colors||[]);const sizes=body.variantOptions?normalizeStringArray(body.variantOptions.sizes):(existing.variant_options?.sizes||[]);const imageUrls=Array.isArray(body.imageUrls)?normalizeStringArray(body.imageUrls,10).filter(v=>/^https?:\/\//i.test(v)):(existing.image_urls||[]);const videoUrl=clean(body.videoUrl??existing.video_url).slice(0,1000);
+         if(!name||!sku)return sendJSON(res,400,{status:"error",message:"Product name and SKU are required"});if(mrp>0&&price>mrp)return sendJSON(res,400,{status:"error",message:"Selling price cannot be higher than MRP"});
+-        const q=await pool.query(`UPDATE vendor_products SET name=$1,sku=$2,category=$3,subcategory=$4,description=$5,mrp=$6,price=$7,stock=$8,low_stock_threshold=$9,variant_options=$10::jsonb,image_urls=$11::jsonb,video_url=$12,status=$13::varchar,published_at=CASE WHEN $13::varchar='published' THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$14 AND vendor_profile_id=$15 RETURNING *`,[name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status,vendorProductId,vendor.id]);
+-        await saveVendorStudioFields(vendorProductId,vendor.id,body);
+-        await replaceVendorVariantMatrix(pool,vendorProductId,vendor.id,body);
+-        const updated=(await pool.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2`,[vendorProductId,vendor.id])).rows[0];
++        let updated;
++        const client=await pool.connect();
++        try {
++          await client.query('BEGIN');
++        const q=await client.query(`UPDATE vendor_products SET name=$1,sku=$2,category=$3,subcategory=$4,description=$5,mrp=$6,price=$7,stock=$8,low_stock_threshold=$9,variant_options=$10::jsonb,image_urls=$11::jsonb,video_url=$12,status=$13::varchar,published_at=CASE WHEN $13::varchar='published' THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$14 AND vendor_profile_id=$15 RETURNING *`,[name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status,vendorProductId,vendor.id]);
++        await saveVendorStudioFields(vendorProductId,vendor.id,body,client);
++        await replaceVendorVariantMatrix(client,vendorProductId,vendor.id,body);
++        updated=(await client.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2`,[vendorProductId,vendor.id])).rows[0];
++          await client.query('COMMIT');
++        }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
++        finally{client.release();}
+         await attachVendorVariants([updated]);
+         return sendJSON(res,200,{status:"success",message:"Product updated successfully",product:vendorProductPayload(updated)});
+       }catch(error){if(String(error?.code)==="23505")return sendJSON(res,409,{status:"error",message:"This SKU already exists in your catalogue"});console.error("❌ Vendor product update error:",error);return sendJSON(res,500,{status:"error",message:error?.message||"Unable to update product"});}

@@ -1,0 +1,16 @@
+✔ retained staff A action sends zero calls after B becomes authoritative (2.321044ms)
+✔ logout and unmount send zero calls (0.647089ms)
+✔ current staff sends exactly one call and preserves decision payload (2.315338ms)
+✔ old success and old 401 settle as stale without applying old data (0.826041ms)
+✔ missing or throwing authoritative boundary fails closed (1.029732ms)
+✔ actual patched transport: retained A cannot dispatch with B live header (1.532209ms)
+✔ actual pending logout fences immediately while dispatch uses original session (0.363818ms)
+✔ old 401 cannot expire a new staff session in actual transport (0.213246ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 327.482737

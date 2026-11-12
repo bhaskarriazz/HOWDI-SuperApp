@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';import fs from 'node:fs/promises';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright');const out=process.env.EVIDENCE_DIR || '/tmp/cw2-shop-learn-browser';await fs.mkdir(out,{recursive:true});
+const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']}),results=[];
+try{for(const width of [390,768,1280,1440]){
+ const page=await browser.newPage({viewport:{width,height:950}}),errors=[],writes=[];let uploadFail=false,profile={businessName:'Synthetic seller',ownerName:'Synthetic owner',city:'Khammam',kycStatus:'submitted'},preferences={default_delivery_method:'ask_each_order',allow_order_override:true};
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/api/**',async route=>{const req=route.request(),p=new URL(req.url()).pathname;let data={status:'success'},status=200;
+ if(['POST','PUT','DELETE'].includes(req.method()))writes.push({p,method:req.method(),body:req.postDataJSON(),authorization:req.headers().authorization});
+ if(p==='/api/vendor/me')data.vendor={businessName:'Synthetic seller',status:'active'};
+ if(p==='/api/vendor/products')data.products=[];
+ if(p==='/api/vendor/business-profile'){if(req.method()==='PUT')profile={...profile,...req.postDataJSON()};data.vendor=profile;}
+ if(p==='/api/vendor/delivery-preferences'){if(req.method()==='PUT'){const b=req.postDataJSON();preferences={default_delivery_method:b.defaultDeliveryMethod,allow_order_override:b.allowOrderOverride,pickup_ready:b.pickupReady,apply_scope:'all_products'};}data.preferences=preferences;}
+ if(p==='/api/vendor/product-media'){if(uploadFail){status=503;data={message:'Synthetic upload outage'};}else data.url='https://example.test/synthetic.png';}
+ if(p==='/api/onboarding/vendor/draft')data.draft={updatedAt:'2026-11-12',step:2,fields:{businessName:'Synthetic shop',ownerName:'Synthetic Owner',phone:'9999999999',city:'Khammam',productSummary:'Pickup: Synthetic pickup street 123'}};
+ if(p==='/api/addresses/me')data.addresses=[{id:'synthetic-address',full_name:'Synthetic Buyer',address_line1:'Synthetic street',city:'Khammam',is_default:true}];
+ await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+ });
+ await page.goto('http://127.0.0.1:5213/apps/customer/tests/browser/shop-learn/');
+ await page.waitForFunction(()=>Boolean(window.fixture));await page.evaluate(()=>fixture.show('shop','BZ04'));
+ await page.locator('[data-testid="BZ04"]').waitFor();await page.getByLabel('Product photo').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+ await page.waitForFunction(()=>document.querySelector('[data-testid="BZ04"] img[src="https://example.test/synthetic.png"]'));
+ assert.equal(writes.filter(x=>x.p==='/api/vendor/product-media').length,1);results.push({width,test:'existing product photo upload API connected',pass:true,posts:1});
+ await page.getByRole('button',{name:'Edit',exact:true}).click();await page.locator('#bz04-name').fill('Synthetic mug');
+ await page.getByText('Price',{exact:true}).locator('..').locator('input').fill('100');await page.getByText('Stock',{exact:true}).locator('..').locator('input').fill('-1');
+ await page.getByRole('button',{name:'Publish',exact:true}).click();await page.getByText('Enter a whole, non-negative stock quantity.').waitFor();assert.equal(writes.filter(x=>x.p==='/api/vendor/products').length,0);
+ await page.getByText('Stock',{exact:true}).locator('..').locator('input').fill('5');await page.screenshot({path:`${out}/vendor-product-${width}.png`,fullPage:true});
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.getByRole('button',{name:'Publish',exact:true}).click();await page.getByText("It's in your catalog now.").waitFor();const posted=writes.find(x=>x.p==='/api/vendor/products');assert.deepEqual(posted.body.imageUrls,['https://example.test/synthetic.png']);assert.equal(posted.body.stock,5);results.push({width,test:'product payload persists image/stock; invalid stock sends zero writes; no clipping',pass:true});
+ await page.evaluate(()=>fixture.switch('b'));await page.evaluate(()=>{fixture.show('shop','SH01');fixture.show('shop','BZ04')});await page.getByLabel('Product photo').waitFor({state:'attached'});
+ const before=writes.filter(x=>x.p==='/api/vendor/product-media').length;
+ await page.evaluate(()=>{const input=document.querySelector('input[type="file"]'),props=input[Object.keys(input).find(k=>k.startsWith('__reactProps$'))];props.onChange({target:{files:[new File(['synthetic'],'stale.png',{type:'image/png'})],value:''}});fixture.switch('c',{commit:false});});await page.waitForTimeout(150);
+ assert.equal(writes.filter(x=>x.p==='/api/vendor/product-media').length,before);results.push({width,test:'account switch during FileReader blocks stale upload before dispatch',pass:true,unauthorizedPosts:0});
+ await page.evaluate(()=>fixture.switch('c'));await page.evaluate(()=>{fixture.show('shop','SH01');fixture.show('shop','BZ04')});uploadFail=true;await page.getByLabel('Product photo').setInputFiles({name:'retry.png',mimeType:'image/png',buffer:Buffer.from('synthetic')});await page.getByText('Synthetic upload outage').waitFor();uploadFail=false;await page.getByLabel('Product photo').setInputFiles({name:'retry.png',mimeType:'image/png',buffer:Buffer.from('synthetic')});await page.waitForFunction(()=>document.querySelector('[data-testid="BZ04"] img[src="https://example.test/synthetic.png"]'));results.push({width,test:'failed upload is visible and retry succeeds',pass:true});
+ await page.evaluate(()=>fixture.show('shop','BZ01'));await page.getByPlaceholder('House, street, area, pincode').waitFor();assert.equal(await page.getByPlaceholder('House, street, area, pincode').inputValue(),'Synthetic pickup street 123');results.push({width,test:'saved pickup restored from existing draft productSummary',pass:true});
+ await page.evaluate(()=>fixture.show('shop','BZ13'));await page.getByLabel('Business name',{exact:true}).fill('Synthetic saved shop');await page.getByRole('button',{name:'Save seller profile',exact:true}).click();await page.getByText('Seller profile saved.',{exact:true}).waitFor();assert.equal(profile.businessName,'Synthetic saved shop');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:`${out}/seller-profile-${width}.png`,fullPage:true});results.push({width,test:'Seller profile save/readback and responsive form',pass:true});
+ await page.evaluate(()=>fixture.show('shop','BZ14'));await page.getByRole('radio',{name:'Own delivery',exact:true}).check();await page.getByRole('button',{name:'Save delivery settings',exact:true}).click();await page.getByText('Delivery settings saved. No shipment was created.',{exact:true}).waitFor();assert.equal(preferences.default_delivery_method,'own_delivery');results.push({width,test:'Delivery preference save/readback without shipment action',pass:true});
+ await page.evaluate(()=>fixture.show('shop','SH05'));await page.getByText('Deliver to Synthetic',{exact:true}).waitFor();await page.getByText('Total',{exact:false}).filter({hasText:'₹40'}).first().waitFor();results.push({width,test:'checkout preview includes disclosed delivery fee',pass:true});
+ assert.deepEqual(errors,[]);results.push({width,test:'zero page errors',pass:true});await page.close();
+}}finally{await browser.close();await fs.writeFile(`${out}/customer-results.json`,JSON.stringify(results,null,2));}console.log(JSON.stringify({pass:results.filter(x=>x.pass).length,fail:results.filter(x=>!x.pass).length}));

@@ -1,0 +1,44 @@
+'use strict';
+require('./disposable-shop-learn.cjs')(process.env.WORKER_PG_URL,process.env.TEST_RUNTIME_DATABASE_URL);
+const K=require('./v8-customer-pg/lib.cjs'),{check,pool}=K;
+K.run('Teacher application atomic submission',async()=>{
+ const started=await K.startWith({HOWDI_V8_CUSTOMER_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',NODE_ENV:'development'});check('restricted actual preview starts',started,K.serverLog().slice(-500));if(!started)return;
+ const a=await K.member('Synthetic Teacher Applicant','cw2_teacher_application_a'),b=await K.member('Synthetic Other Applicant','cw2_teacher_application_b'),route='/api/v8/roles/teacher/application';
+ const draft=await K.api('PUT',route,{token:a.token,body:{skill:'Pottery',experience_years:'3',languages:'English',bio:'Synthetic teacher application for focused testing.',declaration:true}});check('draft persisted via authenticated API',draft.status===200,draft.text);
+ const id=(await pool.query("SELECT id FROM howdi_v8_role_apps WHERE user_id=$1 AND role='teacher'",[a.id])).rows[0].id;
+ await pool.query(`CREATE FUNCTION cw2_fail_teacher_app_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.app_id=${Number(id)} AND NEW.action='submitted' THEN RAISE EXCEPTION 'CW2 synthetic event fault'; END IF; RETURN NEW; END $$`);
+ await pool.query(`CREATE TRIGGER cw2_fail_teacher_app_event BEFORE INSERT ON howdi_v8_role_app_events FOR EACH ROW EXECUTE FUNCTION cw2_fail_teacher_app_event()`);
+ const fail=await K.api('POST',route+'/submit',{token:a.token,body:{}});check('injected audit failure returns 500',fail.status===500,fail.text);
+ check('failed submission keeps draft editable',(await pool.query('SELECT status FROM howdi_v8_role_apps WHERE id=$1',[id])).rows[0].status==='draft');
+ check('failed submission has no pending role',(await pool.query("SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER'",[a.id])).rowCount===0);
+ check('failed submission leaves no audit event',(await pool.query('SELECT 1 FROM howdi_v8_role_app_events WHERE app_id=$1',[id])).rowCount===0);
+ await pool.query('DROP TRIGGER cw2_fail_teacher_app_event ON howdi_v8_role_app_events');await pool.query('DROP FUNCTION cw2_fail_teacher_app_event()');
+ const other=await K.api('POST',route+'/submit',{token:b.token,body:{application_id:id}});check('B cannot submit A draft',other.status===409,other.text);
+ const concurrent=await Promise.all([1,2].map(()=>K.api('POST',route+'/submit',{token:a.token,body:{}})));check('one concurrent submission accepted',concurrent.filter(x=>x.status===200).length===1,concurrent.map(x=>x.status).join(','));check('second submission conflicts',concurrent.filter(x=>x.status===409).length===1);
+ check('one submitted event persists',(await pool.query("SELECT 1 FROM howdi_v8_role_app_events WHERE app_id=$1 AND action='submitted'",[id])).rowCount===1);
+ check('pending role persists atomically',(await pool.query("SELECT role_status FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER'",[a.id])).rows[0]?.role_status==='PENDING');
+ const mine=await K.api('GET',route,{token:a.token});check('A status readback submitted',mine.status===200&&mine.json.application.status==='submitted');check('B readback excludes A',(await K.api('GET',route,{token:b.token})).json.application===null);
+ check('pending Teacher cannot author courses',(await K.api('POST','/api/v8/learn/teach/courses',{token:a.token,body:{title:'Not approved'}})).status===403);
+ const crypto=require('node:crypto');
+ const staff=async({global=true,mfa=true,grant=true}={})=>{
+  const tag=crypto.randomBytes(4).toString('hex'),u=(await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status,mfa_enrolled_at) VALUES($1,$2,'Synthetic role reviewer','operations','active',now()) RETURNING id`,['STF-CW2'+tag,tag+'@example.test'])).rows[0];
+  if(grant)await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,'roles.review',$2,true)`,[u.id,global?null:456]);
+  const token='SYNTHETIC-'+crypto.randomBytes(20).toString('hex');
+  await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,staff_id,auth_method,mfa_verified_at,is_active) VALUES('synthetic',$1,now()+interval '1 hour',$2,'staff',$3,true)`,[crypto.createHash('sha256').update(token).digest('hex'),u.id,mfa?new Date():null]);return token;
+ };
+ const queue='/api/admin/v8/roles/applications?status=submitted',staffCall=(t,method='GET',path=queue,body)=>K.api(method,path,{headers:{'x-howdi-admin-token':t},body});
+ check('customer cannot read staff Teacher queue',(await K.api('GET',queue,{token:a.token})).status===401);
+ check('staff missing MFA rejected',(await staffCall(await staff({mfa:false}))).status===401);
+ check('org-scoped reviewer cannot use platform Teacher queue',(await staffCall(await staff({global:false}))).status===403);
+ check('staff without roles.review rejected',(await staffCall(await staff({grant:false}))).status===403);
+ const moderator=await staff(),q=await staffCall(moderator);check('authorized staff sees submitted Teacher application',q.status===200&&q.json.items.some(x=>x.public_key===mine.json.application.public_key),q.text);
+ const decided=await staffCall(moderator,'POST',`/api/admin/v8/roles/applications/${mine.json.application.public_key}/decide`,{decision:'approve',reason:'Synthetic verified application.'});
+ check('real staff approval succeeds',decided.status===200,decided.text);
+ check('Teacher role now ACTIVE',(await pool.query("SELECT role_status FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 AND r.code='TEACHER'",[a.id])).rows[0]?.role_status==='ACTIVE');
+ check('legacy Teacher profile bridged APPROVED',(await pool.query('SELECT application_status FROM learning_teacher_profiles WHERE user_id=$1',[a.id])).rows[0]?.application_status==='APPROVED');
+ const course=await K.api('POST','/api/v8/learn/teach/courses',{token:a.token,body:{title:'Synthetic approved course',description:'Focused approval integration.',category:'Crochet & Handmade',level:'beginner',language:'English',duration:30,lessons:[{title:'Synthetic lesson',body:'Synthetic lesson text.',minutes:5}]}});
+ check('approved Teacher can create a course',course.status===200||course.status===201,course.text);
+ check('unapproved B cannot author',(await K.api('POST','/api/v8/learn/teach/courses',{token:b.token,body:{title:'Blocked'}})).status===403);
+ check('submitted application cannot be edited after staff decision',(await K.api('PUT',route,{token:a.token,body:{bio:'Changed after approval'}})).status===409);
+
+});

@@ -1,0 +1,2 @@
+FAIL approved Teacher can create a course :: {"status":"error","code":"INVALID_COURSE","message":"Add at least one lesson with text."}
+Teacher application atomic submission: 24 passed, 1 failed

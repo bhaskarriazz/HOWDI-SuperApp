@@ -1,0 +1,16 @@
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -30787,11 +30787,9 @@
+         const offset=Math.max(0,Math.floor(Number(url.searchParams.get("offset")||0)));
+         const clauses=[]; const params=[];
+         const add=(sql,val)=>{params.push(val);clauses.push(sql.replace("?",`$${params.length}`));};
+-        if(q)add(`AND (p.name ILIKE ? OR p.short_description ILIKE ? OR p.description ILIKE ? OR p.sku ILIKE ?)`,null);
+-        // q uses four params, so handle separately.
++        // Allocate placeholders from the actual bound parameter count. No phantom q parameter.
+         if(q){
+-          clauses.pop();
+-          const i=params.length; params.pop();
++          const i=params.length;
+           params.push(`%${q}%`,`%${q}%`,`%${q}%`,`%${q}%`);
+           clauses.push(`AND (p.name ILIKE $${i+1} OR p.short_description ILIKE $${i+2} OR p.description ILIKE $${i+3} OR p.sku ILIKE $${i+4})`);
+         }

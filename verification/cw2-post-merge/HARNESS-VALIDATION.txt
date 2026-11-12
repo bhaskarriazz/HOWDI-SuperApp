@@ -1,0 +1,13 @@
+✔ staging defaults to NOT RUN for every gate and performs no runtime checks (147.937903ms)
+✔ reject partial SHA, embedded credentials and unapproved hosts before execution (157.199142ms)
+✔ ledger absence cannot substitute for an exact bounded execution receipt (6.11562ms)
+✔ combiner cannot turn local fixture results into hosted acceptance (2.516708ms)
+✔ public identity scan preserves public handles/content IDs and refuses nested internal identities (2.144712ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 571.243808

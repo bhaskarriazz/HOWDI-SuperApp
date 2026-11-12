@@ -1,0 +1,15 @@
+{
+  "candidateSha": "REPLACE_WITH_MAIN_FULL_40_CHARACTER_CONSOLIDATED_SHA",
+  "candidateDir": "/absolute/path/to/Main-exact-candidate-checkout",
+  "apiOrigin": "https://beta.howdi.in",
+  "hostedOrigin": "https://beta.howdi.in",
+  "databaseName": "MAIN_MUST_IDENTIFY_THE_ACTUAL_DATABASE",
+  "syntheticOnly": true,
+  "moneyDisabled": true,
+  "migration0036Hold": true,
+  "allowSyntheticApiWrites": false,
+  "allowLocalFaultInjection": false,
+  "authSource": "apps/customer/src/App.jsx",
+  "offlineEngineSource": null,
+  "replayObservationMs": 1500
+}

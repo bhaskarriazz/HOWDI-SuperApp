@@ -1,0 +1,125 @@
+{
+  "protocol": "cw2-post-merge-v1",
+  "profile": null,
+  "mode": "STAGED",
+  "candidateSha": null,
+  "verdict": "NOT RUN",
+  "deployed": false,
+  "scope": "Only new consolidated gates; no historical closed suites invoked",
+  "results": [
+    {
+      "id": "candidate.identity",
+      "status": "NOT RUN",
+      "sourceRefs": [],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "shop.search",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "backend/server.js"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "shop.rbac.persistence",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "backend/shop-reviews.cjs",
+        "backend/admin-route-policy.cjs"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "db.runtime",
+      "status": "NOT RUN",
+      "sourceRefs": [],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "db.ledger",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "backend/scripts/migrate.cjs"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "db.no0036.execution",
+      "status": "NOT RUN",
+      "sourceRefs": [],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "learn.education.api",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "backend/learn-v8.cjs",
+        "backend/school/school-routes-v8.cjs"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "learn.rollback",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "backend/learn-teach-v8.cjs"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "component.route.coexistence",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "apps/customer/src/v8/zen/learn/ZenLearn.jsx",
+        "apps/customer/src/v8/zen/learn/TeacherHub.jsx",
+        "apps/customer/src/v8/zen/learn/CollegeScreens.jsx"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "component.request.snapshot",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "apps/customer/src/v8/zen/sessionRequest.mjs",
+        "apps/customer/src/v8/zen/ZenHost.jsx"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "component.settlement",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "apps/customer/src/v8/connect/connect-request-gate.mjs"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "component.timer.teardown",
+      "status": "NOT RUN",
+      "sourceRefs": [
+        "apps/customer/src/v8/connect/ConnectHomeV2.jsx",
+        "apps/customer/src/v8/connect/MessagesV2.jsx"
+      ],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "hosted.release.identity",
+      "status": "NOT RUN",
+      "sourceRefs": [],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "hosted.auth.boundaries",
+      "status": "NOT RUN",
+      "sourceRefs": [],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    },
+    {
+      "id": "hosted.offline.replay",
+      "status": "NOT RUN",
+      "sourceRefs": [],
+      "reason": "STAGED ONLY — no candidate/runtime execution requested"
+    }
+  ]
+}

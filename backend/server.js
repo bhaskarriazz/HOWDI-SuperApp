@@ -47361,7 +47361,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 GROUP BY c.id,u.full_name,ocp.public_username ORDER BY c.created_at DESC LIMIT 60`,[viewerId])).rows;
               const saved=viewerId>0?(await pool.query(`SELECT post_id FROM howdi_connect_post_saves WHERE user_id=$1`,[viewerId])).rows.map(r=>String(r.post_id)):[];
               const unread=viewerId>0?await countConnectUnreadNotifications(viewerId):0;
-              const membership=viewerId>0?((await pool.query(`
+              // Preview keeps financial services disabled; do not read billing/subscription state
+              // for the Connect shell when MONEY_DISABLED is active. The UI treats null as no membership.
+              const membership=viewerId>0&&!howdiMoneyDisabled()?((await pool.query(`
                 SELECT us.id subscription_id,us.status,us.started_at,us.ends_at,us.auto_renew,
                        mp.plan_code,mp.name plan_name,mp.price,mp.billing_cycle,mp.benefits
                 FROM user_subscriptions us

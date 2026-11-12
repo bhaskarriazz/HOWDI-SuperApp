@@ -1,3 +1,4 @@
+import ContentReport from "../ContentReport.jsx";
 import ProductReviews from "./ProductReviews.jsx";
 import { WishlistAction } from "./ShopWishlist.jsx";
 // SH01 Home · SH02 Search results · SH03 Product — Zen V2. Data: GET /api/shop/catalogue/products(/:id), POST /api/shop/cart/validate.
@@ -131,6 +132,7 @@ function SH03Inner({ go, back, ctx, say, params }) {
         </div>
         <WishlistAction ctx={ctx} productId={p.id} />
         <ProductReviews ctx={ctx} productId={p.id} />
+        <ContentReport ctx={ctx} entityType="PRODUCT" entityId={p.id} label="product" />
         <ZLink onClick={() => go("SH10", { product: { id: p.id, name: p.name, price, image: p.images?.[0] || "" }, maker: makerName(p), username })} style={{ alignSelf: "flex-start" }}>Ask {makerName(p) || "the maker"} for a custom one</ZLink>
       </>}
     </Screen>

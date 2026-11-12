@@ -35,3 +35,9 @@ Browser: run the locked Customer Vite server on loopback, open `/tests/browser/s
 ## Preserved operational holds
 
 `MONEY_DISABLED=true`; checkout/order creation, returns/cancellation financial paths remain closed. This branch does not enable real orders, charges, payouts or refund processing. Known inherited legacy `GET /api/shop/products?q=...` returns 500; new Zen discovery uses the verified catalogue API. Shared-server owner must resolve the legacy route separately. Hosted verification and integration acceptance are not claimed.
+
+## Existing reporting integration completed
+
+The shared ContentReport control now connects products/courses to the existing `/api/connect/trust-moderation/report` endpoint and the existing Admin moderation queue. It reuses approved `REPORT_REASONS`, normalizes the self-harm label to the accepted `SELF_HARM` wire format, never supplies a reporter identity and uses the module's live session fence. Confirmed, error/retry, guest and pending-logout states are explicit. Reports do not promise automatic content removal. Labels have a minimum 44px target and the existing ZSheet contains focus.
+
+Authenticated restricted-PG HTTP: 14/14 PASS, including spoofed reporter ignored, retry deduplication, product/course persistence, revoked session refusal and visibility in the existing individual-MFA/global-grant Admin queue. Mounted browser: seven new report cases per module (four widths, two stale-dispatch boundaries, error/retry), zero page errors. No shared handler, schema or Admin source was modified. Remaining Admin dependencies concern new Shop review intake/UI and privileged Teacher approval/course enforcement, rather than the already working report queue.

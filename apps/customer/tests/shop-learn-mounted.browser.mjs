@@ -15,6 +15,7 @@ async function fresh(name,run,width=390) {
  await p.route('**/api/**',async r=>{
   const req=r.request(),path=new URL(req.url()).pathname,who=req.headers().authorization?.endsWith('-b')?'b':'a';
   if(req.method()!=='GET')dispatch.push({path,method:req.method(),account:who,body:req.postDataJSON()});
+  if(mode==='write-error' && req.method()!=='GET')return r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({status:'error',message:'Synthetic report unavailable'})});
   if(mode==='error' && req.method()==='GET')return r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({status:'error',message:'Synthetic recoverable outage'})});
   if(mode==='slow' && req.method()==='GET')await new Promise(resolve=>setTimeout(resolve,700));
   let data={status:'success'};
@@ -34,13 +35,14 @@ async function fresh(name,run,width=390) {
   else if(path.endsWith('/teach/doubts'))data.doubts=[{public_key:'DBT-ABCDEF',question:'How do I start?',learner:{public_username:'synthetic_learner'},course:{title:'Pottery'},status:'open'}];
   else if(path.endsWith('/teach/doubts/DBT-ABCDEF'))data.doubt={public_key:'DBT-ABCDEF',question:'How do I start?',thread:[{from:'learner',body:'Can you explain?'}]};
   else if(path.endsWith('/teach/batches'))data.batches=[{public_key:'BCH-ABCDEF',title:'Synthetic scheduled pottery',status:'open',capacity:10,enrolled:1,start_date:'2026-11-15',start_time:'16:00',minutes:45}];
+  else if(path===`/api/v8/learn/courses/${crs}`)data.course={public_key:crs,title:'Synthetic pottery',free:true,enrolled:false,modules:[],category:'Cooking',language:'English',learners:0};
   else if(path.endsWith('/courses'))Object.assign(data,{items:mode==='empty'?[]:[{public_key:crs,title:'Synthetic pottery',free:true,lessons:1,teacher:{public_username:'synthetic_teacher'}}],categories:[]});
   return r.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });
  try{await p.goto(base+'/tests/browser/shop-learn/',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.fixture);await p.locator('[data-testid="SH01"]').waitFor({state:'attached'});await run(p,dispatch,v=>mode=v);rows.push({name,result:'PASS',width});console.log('PASS '+name+' '+width);}
  catch(e){rows.push({name,result:'FAIL',width,error:e.message});console.log('FAIL '+name+' '+width+' '+e.message);}finally{await p.close();}
 }
-async function show(p,screen){await p.evaluate(({target,screen,order})=>fixture.show(target,screen,{id:'987654',orderId:order}),{target,screen,order});await p.locator(`[data-testid="${screen}"]`).waitFor({state:"attached"});}
+async function show(p,screen){await p.evaluate(({target,screen,order,crs})=>fixture.show(target,screen,{id:'987654',orderId:order,code:crs}),{target,screen,order,crs});await p.locator(`[data-testid="${screen}"]`).waitFor({state:"attached"});}
 async function readyReview(p){await show(p,'SH08');await p.getByRole('radio',{name:'5 stars',exact:true}).click();await p.getByRole('textbox',{name:'Your review'}).fill('A useful synthetic mug.');}
 const writes=d=>d.filter(x=>x.path!=='/api/shop/cart/validate');
 if(target==='shop') {
@@ -99,6 +101,22 @@ await fresh('Private entry snapshot is discarded across accounts',async p=>{
  else await show(p,'LNT01');
  await p.evaluate(()=>fixture.switch('b'));await p.locator(`[data-testid="${target==='shop'?'SH01':'L01'}"]`).waitFor({state:'attached'});
  assert(!(await p.locator('body').innerText()).includes('A PRIVATE INVENTORY SEED'));assert.equal(await p.locator('input').evaluateAll(ns=>ns.filter(n=>n.value==='A PRIVATE INVENTORY SEED').length),0);
+});
+for(const width of [390,768,1280,1440])await fresh('Report dialog, approved reasons and responsive submission',async(p,d)=>{
+ await show(p,target==='shop'?'SH03':'L04');const reportLink=p.getByRole('button',{name:`Report ${target==='shop'?'product':'course'}`,exact:true});assert(await reportLink.evaluate(el=>el.getBoundingClientRect().height>=44));await reportLink.click();
+ await p.getByRole('radio',{name:'Self-harm or suicide',exact:true}).check();assert(await p.getByRole('radio',{name:'Self-harm or suicide',exact:true}).evaluate(el=>el.closest('label').getBoundingClientRect().height>=44));await p.getByRole('textbox',{name:'Report details'}).fill('Synthetic private report details.');
+ await p.screenshot({path:`${out}/${target}-report-${width}.png`,fullPage:true});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await p.getByRole('button',{name:'Submit report',exact:true}).click();await p.getByRole('dialog',{name:'Report received',exact:true}).waitFor();
+ assert.equal(writes(d).length,1);assert.equal(writes(d)[0].body.reason,'SELF_HARM');assert.equal(writes(d)[0].body.entityType,target==='shop'?'PRODUCT':'COURSE');assert(!('userId' in writes(d)[0].body));
+},width);
+for(const transition of ['before-render','pending-logout'])await fresh('Report stale dispatch boundary '+transition,async(p,d)=>{
+ await show(p,target==='shop'?'SH03':'L04');await p.getByRole('button',{name:`Report ${target==='shop'?'product':'course'}`,exact:true}).click();await p.getByRole('radio',{name:'Spam or misleading',exact:true}).check();
+ await p.evaluate(()=>window.retained=fixture.handler('Submit report'));await p.evaluate(t=>t==='pending-logout'?fixture.pendingLogout():fixture.switch('b',{commit:false}),transition);await p.evaluate(()=>retained());assert.equal(writes(d).length,0);
+});
+await fresh('Report failure remains truthful and can retry',async(p,d,setMode)=>{
+ await show(p,target==='shop'?'SH03':'L04');await p.getByRole('button',{name:`Report ${target==='shop'?'product':'course'}`,exact:true}).click();await p.getByRole('radio',{name:'Spam or misleading',exact:true}).check();
+ setMode('write-error');await p.getByRole('button',{name:'Submit report',exact:true}).click();await p.getByText('Synthetic report unavailable',{exact:true}).waitFor();assert.equal(await p.getByRole('dialog',{name:'Report received',exact:true}).count(),0);
+ setMode('ok');await p.getByRole('button',{name:'Submit report',exact:true}).click();await p.getByRole('dialog',{name:'Report received',exact:true}).waitFor();assert.equal(writes(d).length,2);
 });
 await fresh('Hydration never uses guest access',async(p,d)=>{if(target==='learn')await show(p,'L01');await p.evaluate(()=>fixture.hydrate());await p.getByText('Restoring your session…',{exact:true}).waitFor();assert.equal(writes(d).length,0);});
 await fresh('Recoverable outage, retry, loading and empty state',async(p,d,setMode)=>{

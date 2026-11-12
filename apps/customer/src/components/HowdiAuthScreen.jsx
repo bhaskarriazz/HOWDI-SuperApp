@@ -45,7 +45,7 @@ function detectCountry() {
 const Logo = () => <span className="hauth-logo" aria-label="HOWDI">HOWD<span>i</span></span>;
 
 export default function HowdiAuthScreen({
-  apiBase = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || (typeof window !== "undefined" && window.location?.hostname?.includes("howdi.in") ? window.location.origin : "http://localhost:5000"), authMode, setAuthMode,
+  apiBase = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || (typeof window !== "undefined" && (window.location?.protocol === "https:" || window.location?.hostname?.includes("howdi.in") || (window.location?.hostname && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1")) ? window.location.origin : "http://localhost:5000"), authMode, setAuthMode,
   loginName, setLoginName, loginPhone, setLoginPhone, loginPassword, setLoginPassword,
   loginLoading, loginMessage, onRegister, onSession, onClose, onSearch, onExplore, onRequestLocation, onChooseLocation,
 }) {

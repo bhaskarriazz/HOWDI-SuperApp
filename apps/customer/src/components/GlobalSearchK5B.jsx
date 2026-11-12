@@ -17,7 +17,7 @@ import {
 import "./GlobalSearchK5B.css";
 import HowdiIcon from "./HowdiIcon.jsx";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ? import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, "") : (typeof window !== "undefined" && window.location?.hostname?.includes("howdi.in") ? window.location.origin : "http://localhost:5000"));
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ? import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, "") : (typeof window !== "undefined" && (window.location?.protocol === "https:" || window.location?.hostname?.includes("howdi.in") || (window.location?.hostname && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1")) ? window.location.origin : "http://localhost:5000"));
 const EMPTY_RESPONSE=Object.freeze({query:"",scope:"all",results:[],failed_types:[],requested_types:[],unsupported_types:[]});
 
 // Drop-in for the approved header search form: the root element *is* the existing

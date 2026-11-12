@@ -1,4 +1,5 @@
 import { desiredLines, serverLinesToMap, planCartOps, applyCartOp, cartLineKey } from "./shopCartSync.js";
+import { resolveCustomerApiBase } from "./customerApiBase.js";
 import { Component, Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./App.css";
@@ -99,19 +100,7 @@ try {
 // Navigation OS: one source for the desktop rail, the mobile bottom bar and the mobile section strip.
 // Connect (default Home) -> Shop -> Works -> Learn & Earn; HPay, Notifications and My HOWDI stay global utilities.
 // ------------------------------------------------------------------
-const resolveCustomerApiBase = () => {
-  const envVal = typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL;
-  if (typeof envVal === "string" && envVal.trim() !== "") {
-    return envVal.trim().replace(/\/+$/, "");
-  }
-  if (typeof window !== "undefined" && window.location?.hostname) {
-    const h = window.location.hostname;
-    if (h.includes("howdi.in")) {
-      return window.location.origin;
-    }
-  }
-  return "http://localhost:5000";
-};
+export { resolveCustomerApiBase };
 
 const OS_PILLARS = [
   { area: "home", view: "home", label: "Home", short: "Home" },
@@ -23428,7 +23417,9 @@ export class HowdiAppErrorBoundaryV166E extends Component {
 export async function howdiFrontendBootCheckV166E(){
   const started=Date.now();
   try{
-    const r=await fetch("/api/platform/v166e/frontend-health",{
+    const base=typeof resolveCustomerApiBase==="function"?resolveCustomerApiBase():"";
+    const endpoint=`${base}/api/platform/v166e/frontend-health`;
+    const r=await fetch(endpoint,{
       method:"GET",headers:{"Accept":"application/json"}
     });
     const type=String(r.headers.get("content-type")||"");

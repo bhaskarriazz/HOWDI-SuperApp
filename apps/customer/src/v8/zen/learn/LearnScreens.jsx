@@ -1,3 +1,4 @@
+import ContentReport from "../ContentReport.jsx";
 // Learn screens L01–L08 (real data from /api/v8/learn/*; passport is built from the learner's own courses/certificates).
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet } from "../ZenKit.jsx";
@@ -33,6 +34,7 @@ export function L01({ go, ctx, say }) {
       </ZSection>
       <ZSection title="More from Learn">
         <ZList>
+          <ZRow icon={ZI.book} title="Teacher workspace" sub="Courses, learner work and questions" chev onClick={() => go("LNT01")} />
           <ZRow icon={ZI.award} title="Skill Passport" sub="Your skills and certificates" chev onClick={() => go("L06")} />
           <ZRow icon={ZI.play} title="Live class" sub="Ask questions live" right={<ZPreview />} chev onClick={() => go("L09")} />
           <ZRow icon={ZI.cap} title="Campus & school" sub="Timetable, attendance, school console" right={<ZPreview />} chev onClick={() => go("CAHUB")} />
@@ -143,6 +145,7 @@ export function L04({ go, back, ctx, say, params }) {
               <span className="zk-rt"><b style={{ fontWeight: 600, color: l.done ? "var(--z-muted)" : undefined }}>{i + 1} · {l.title}</b></span><span className="zk-rr" style={{ fontWeight: now ? 800 : 500, color: now ? "var(--z-cobalt)" : "var(--z-muted)" }}>{now ? "Now" : `${l.minutes} min`}</span></button>); })}
           {!all && lessons.length > 6 && <button type="button" className="zk-link" style={{ padding: "8px 14px 14px" }} onClick={() => setAll(true)}>+{lessons.length - 6} more</button>}
         </ZCard>
+        <ContentReport ctx={ctx} entityType="COURSE" entityId={code} label="course" />
         {c.free && <ZNote kind="shield">Free forever — no fees, no lock-in, selling is your choice</ZNote>}
         {c.enrolled && !c.is_mine && <ZRow icon={ZI.book} title="Practice, batches and doubts" sub="Quizzes, join a batch, ask your teacher" chev onClick={() => go("LNX01", { code })} className="zk-card" />}
         {c.certificate ? <ZRow icon={ZI.award} title={`Certificate ${c.certificate.code}`} sub="Course completed" chev onClick={() => go("L08", { code: c.certificate.code })} className="zk-card" />

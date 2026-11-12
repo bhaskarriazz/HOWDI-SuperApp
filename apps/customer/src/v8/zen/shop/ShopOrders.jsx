@@ -1,4 +1,4 @@
-// SH06 Order tracking · SH07 Return or refund · SH08 Write a review (review = preview, no endpoint).
+// SH06 Order tracking · SH07 Return or refund · SH08 Write a purchase-bound review (moderation required).
 // Data: GET /api/orders/me, GET /api/orders/:id/returns/status, POST /api/orders/:id/returns/items.
 import { useRef, useState } from "react";
 import { ZI, ZTimeline, ZBtn, ZLink, ZChips, ZRadio, ZCard, ZRow, ZNote, ZPill, ZToggle, ZArea, ZPreview, ZPreviewBanner, money, useDirtyGuard } from "../ZenKit.jsx";
@@ -81,23 +81,47 @@ export function SH07({ go, back, replace, ctx, say, params, setDirty }) {
 }
 
 export function SH08({ back, ctx, say, params }) {
-  const { orders } = useOrders(ctx);
-  const o = orders.find((x) => String(x.id) === String(params.orderId)) || orders[0];
+  const { orders, status, error, reload } = useOrders(ctx);
+  const o = orders.find((x) => String(x.id) === String(params.orderId));
+  const items = (o?.items || []).filter((i) => String(i.fulfillment_status).toUpperCase() === "DELIVERED");
+  const [itemId, setItemId] = useState("");
+  const selected = items.find((i) => String(i.id) === itemId) || items[0];
   const [stars, setStars] = useState(0); const [tags, setTags] = useState([]); const [text, setText] = useState(""); const [thank, setThank] = useState(true);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [done, setDone] = useState(false);
+  const request = useRef(null);
+  useDirtyGuard(!done && Boolean(stars || tags.length || text));
   const maker = makerOf(o);
+  async function post() {
+    if (busy || done || !selected || !stars || !text.trim()) return;
+    const payload = { order_item_id: selected.id, rating: stars, text: text.trim(), tags, thank_maker: thank };
+    const fingerprint = JSON.stringify(payload);
+    if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: globalThis.crypto.randomUUID() };
+    setBusy(true); setErr("");
+    try {
+      await ctx.api("/api/shop/reviews", { method: "POST", body: { ...payload, idempotency_key: request.current.key } });
+      setDone(true);
+    } catch (e) { setErr(e?.message || "Unable to confirm your review. Try again with the same details."); }
+    finally { setBusy(false); }
+  }
   return (
     <Screen id="SH08" title="Write a review" onBack={back}>
-      <ZPreviewBanner>Preview — reviews aren't connected yet. Nothing you write here is posted.</ZPreviewBanner>
-      {o && <p style={{ color: "var(--z-muted)", fontSize: 13.5 }}>{itemName(o.items?.[0])}{maker ? ` · by ${maker}` : ""}</p>}
-      <div className="zs-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} className={n <= stars ? "on" : ""} onClick={() => setStars(n)}>{ZI.star}</button>)}</div>
-      <ZChips multi items={["Beautiful finish", "Warm", "Fast delivery"]} value={tags} onChange={(t) => setTags(tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t])} />
+      {status === "loading" ? <Loading label="Loading your purchase…" /> : status === "error" ? <ErrorBox msg={error} onRetry={reload} />
+        : !selected ? <Empty title="No delivered items to review" sub="Open a delivered order to write a review." action="Back to orders" onAction={back} />
+        : done ? <><ZNote kind="info">Review received for moderation. It will appear publicly only after approval.</ZNote><ZBtn onClick={back}>Back to your order</ZBtn></> : <>
+      <ZNote kind="info">Only delivered purchases can be reviewed. Reviews are checked before publication.</ZNote>
+      {items.length > 1 && <label>Item<select aria-label="Item to review" value={selected.id} disabled={busy} onChange={(e) => setItemId(e.target.value)}>{items.map((i) => <option key={i.id} value={i.id}>{itemName(i)}</option>)}</select></label>}
+      <p style={{ color: "var(--z-muted)", fontSize: 13.5 }}>{itemName(selected)}{maker ? ` · by ${maker}` : ""}</p>
+      <div className="zs-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" disabled={busy} role="radio" aria-checked={stars === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} className={n <= stars ? "on" : ""} onClick={() => setStars(n)}>{ZI.star}</button>)}</div>
+      <ZChips multi items={["Beautiful finish", "Warm", "Fast delivery"]} value={tags} onChange={(t) => !busy && setTags(tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t])} />
       <b style={{ fontSize: 16 }}>Your words</b>
-      <ZArea value={text} onChange={(e) => setText(e.target.value)} placeholder="What did you love about it?" rows={4} />
+      <ZArea aria-label="Your review" maxLength={2000} disabled={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder="What did you love about it?" rows={4} />
       <div className="zk-card zk-list">
-        <ZRow icon={ZI.camera} title="Add a photo" right={ZI.plus} onClick={() => say("Preview — photo upload isn't connected yet")} />
-        <ZRow tile={false} title={`Thank ${maker || "the maker"}`} sub="Sends a short note with your review" right={<ZToggle on={thank} onChange={setThank} label="Thank the maker" />} />
+        <ZRow icon={ZI.camera} title="Add a photo" right="Unavailable" />
+        <ZRow tile={false} title={`Thank ${maker || "the maker"}`} sub="Include thanks with your review" right={<ZToggle on={thank} onChange={(v) => !busy && setThank(v)} label="Thank the maker" />} />
       </div>
-      <ZBtn onClick={() => say("Preview — reviews aren't connected yet. Nothing was posted.")}>Post review</ZBtn>
+      {err && <ZNote kind="err">{err}</ZNote>}
+      <ZBtn disabled={busy || !stars || !text.trim()} onClick={post}>{busy ? "Posting…" : "Post review"}</ZBtn>
+      </>}
     </Screen>
   );
 }

@@ -1,0 +1,29 @@
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -33581,6 +33581,16 @@
+         pool, sendJSON, getBody, requireSelf: k5eRequireSelf,
+       })) return;
+     }
++
++    const shopReviews = require("./shop-reviews.cjs").createShopReviews({ pool, getUser: getSessionUserFromRequest, getBody, sendJSON,
++      getPublicProduct: async id => /^\d{1,18}$/.test(id) && (await loadShopS1Rows({id})).rows.some(r => String(r.id)===id && shopS1RowVisible(r)),
++      authorizeModeration: async (request, action) => {
++        const session = await getAdminSessionFromRequest(request);
++        if (!session || session.auth_method!=="staff" || !session.mfa_verified_at) return null;
++        const grant = await adminAuthzInst.can(session,action,{organizationId:null});
++        return grant.allowed && grant.reason==="GLOBAL_GRANT" ? {staff_id:session.staff_id,scope_kind:"global"} : null;
++      } });
++    if (await shopReviews.handle(req, res, new URL(req.url, "http://localhost"))) return;
+
+     // CUSTOMER REGISTER
+     // Identity-aware PostgreSQL registration
+--- a/backend/admin-route-policy.cjs
++++ b/backend/admin-route-policy.cjs
+@@ -9,6 +9,7 @@
+ const strip = (p) => String(p || "").split("?")[0].replace(/\/+$/, "") || "/";
+ const R = (re, o) => ({ re, ...o });
+ const RULES = [
++  R(/^\/api\/admin\/shop\/reviews(?:\/|$)/, { kind: "action", action: "shop.moderate", readAction: "shop.moderate", platformOnly: true, staffOnly: true }),
+   R(/^\/api\/admin\/login$/, { kind: "self" }),
+   R(/^\/api\/admin\/(staff|authz)(\/|$)/, { kind: "self" }),
+   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------

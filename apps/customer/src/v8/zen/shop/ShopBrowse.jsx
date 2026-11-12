@@ -1,8 +1,11 @@
+import ContentReport from "../ContentReport.jsx";
+import ProductReviews from "./ProductReviews.jsx";
+import { WishlistAction } from "./ShopWishlist.jsx";
 // SH01 Home · SH02 Search results · SH03 Product — Zen V2. Data: GET /api/shop/catalogue/products(/:id), POST /api/shop/cart/validate.
 import { useMemo, useState } from "react";
 import { ZI, ZSection, ZSearch, ZChips, ZCard, ZBtn, ZLink, ZPill, ZPreview, ZSheet, ZRadio, ZInput, ZField, ZRow, ZAvatar, ZNote, money } from "../ZenKit.jsx";
 import { Screen, BagButton, useLoad, Loading, ErrorBox, Empty, Tile, makerName } from "./shared.jsx";
-import { bag } from "./bag.js";
+import { sessionBag } from "./sessionBag.mjs";
 
 const CATS = ["Handmade", "Crochet", "Handloom", "Home", "Gifts"];
 const COLOURS = ["Cream", "Indigo", "Sky", "Black", "White", "Red", "Green", "Yellow"];
@@ -33,6 +36,8 @@ export function SH01({ go, ctx, say }) {
       <ZCard onClick={() => say("Preview — makers you follow isn't connected yet")}>
         <ZRow avatar={<ZAvatar name="M" size={40} />} title="Makers you follow" sub={<>New pieces from makers you follow <ZPreview /></>} chev tile={false} />
       </ZCard>
+    <ZLink onClick={() => go("SH13")}>Your wishlist</ZLink>
+      <ZLink onClick={() => go("BZ02")}>Seller workspace</ZLink>
     </Screen>
   );
 }
@@ -49,6 +54,7 @@ export function SH02({ go, back, replace, ctx, say, params }) {
   const priceOn = f.minPrice || f.maxPrice;
   return (
     <Screen id="SH02" title={params.title || (f.q ? `“${f.q}”` : "All handmade")} onBack={back} right={<BagButton go={go} />}>
+      <ZLink onClick={() => go("SH13")}>Your wishlist</ZLink>
       <div className="zs-filters" role="group" aria-label="Filters">
         <button type="button" className={priceOn ? "on" : ""} onClick={() => { setDraft(f); setSheet("price"); }}>Price {ZI.down}</button>
         <button type="button" className={f.colour ? "on" : ""} onClick={() => { setDraft(f); setSheet("colour"); }}>{f.colour || "Colour"} {ZI.down}</button>
@@ -74,6 +80,7 @@ export function SH02({ go, back, replace, ctx, say, params }) {
 }
 
 function SH03Inner({ go, back, ctx, say, params }) {
+  const bag = useMemo(() => sessionBag(ctx), [ctx]);
   const res = useLoad(() => ctx.api(`/api/shop/catalogue/products/${encodeURIComponent(params.id)}`), [ctx, params.id]);
   const [colour, setColour] = useState(""); const [size, setSize] = useState(""); const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
   const p = res.data?.product;
@@ -92,7 +99,8 @@ function SH03Inner({ go, back, ctx, say, params }) {
     try {
       const d = await ctx.api("/api/shop/cart/validate", { method: "POST", body: { items: [{ productId: String(p.id), variantId: variant ? String(variant.id) : null, quantity: 1 }] } });
       const l = d?.lines?.[0]; if (!l || l.status !== "ok") throw new Error(l?.message || "This item can't be added right now.");
-      bag.add({ productId: String(p.id), variantId: variant ? String(variant.id) : null, name: p.name, maker: makerName(p), option: [variant?.colour, variant?.size].filter(Boolean).join(" · "), price: l.unitPrice ?? price, image: variant?.images?.[0] || p.images?.[0] || "", quantity: 1 });
+      const added = bag.add({ productId: String(p.id), variantId: variant ? String(variant.id) : null, name: p.name, maker: makerName(p), option: [variant?.colour, variant?.size].filter(Boolean).join(" · "), price: l.unitPrice ?? price, image: variant?.images?.[0] || p.images?.[0] || "", quantity: 1 });
+      if (!added) throw new Error("Your session changed. Open this product again.");
       if (buy) go("SH04"); else say("Added to your bag");
     } catch (e) { setErr(e.message || "We couldn't add this item."); } finally { setBusy(""); }
   };
@@ -105,7 +113,7 @@ function SH03Inner({ go, back, ctx, say, params }) {
           <button type="button" className="zk-btn sec" style={{ position: "relative", minHeight: 36, padding: "7px 14px", fontSize: 13, background: "var(--z-card)", border: 0, color: "var(--z-cobalt)" }} onClick={() => say("Preview — maker videos aren't connected yet")}>{ZI.play}Watch it being made</button>
         </div>
         <div className="zs-priceline"><span className="big">{money(price)}</span>
-          <span className="zs-rate">{p.reviews?.count > 0 ? <>{ZI.star}<b>{Number(p.reviews.average).toFixed(1)}</b> · {p.reviews.count} review{p.reviews.count === 1 ? "" : "s"}</> : "No reviews yet"}</span></div>
+</div>
         {colours.length > 0 && <ZChips items={colours} value={aColour} onChange={(c) => { setColour(c); setSize(""); }} />}
         {sizes.length > 0 && <ZChips items={sizes} value={aSize} onChange={setSize} />}
         {needsChoice && <ZNote>Choose {colours.length && !aColour ? "a colour" : "a size"} to continue.</ZNote>}
@@ -122,6 +130,9 @@ function SH03Inner({ go, back, ctx, say, params }) {
           <ZBtn kind="sec" disabled={needsChoice || soldOut || Boolean(busy)} onClick={() => add(false)}>{busy === "add" ? "Adding…" : "Add to bag"}</ZBtn>
           <ZBtn disabled={needsChoice || soldOut || Boolean(busy)} onClick={() => add(true)}>{busy === "buy" ? "Please wait…" : "Buy now"}</ZBtn>
         </div>
+        <WishlistAction ctx={ctx} productId={p.id} />
+        <ProductReviews ctx={ctx} productId={p.id} />
+        <ContentReport ctx={ctx} entityType="PRODUCT" entityId={p.id} label="product" />
         <ZLink onClick={() => go("SH10", { product: { id: p.id, name: p.name, price, image: p.images?.[0] || "" }, maker: makerName(p), username })} style={{ alignSelf: "flex-start" }}>Ask {makerName(p) || "the maker"} for a custom one</ZLink>
       </>}
     </Screen>

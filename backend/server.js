@@ -21995,6 +21995,29 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             return;
           }
 
+          // Shop reviews: customer writes are tied to a delivered owned order item; moderation is
+          // restricted by the central staff/MFA/platform RBAC guard and the adapter's global-grant check.
+          if (pathname === "/api/shop/reviews" || pathname === "/api/shop/reviews/mine" ||
+              /^\/api\/shop\/products\/[^/]+\/reviews$/.test(pathname) || /^\/api\/admin\/shop\/reviews(?:\/|$)/.test(pathname)) {
+            const shopReviews = require("./shop-reviews.cjs").createShopReviews({
+              pool,
+              getUser: getSessionUserFromRequest,
+              getBody,
+              sendJSON,
+              getPublicProduct: async (id) => /^\d{1,18}$/.test(id) &&
+                (await loadShopS1Rows({ id })).rows.some((row) => String(row.id) === id && shopS1RowVisible(row)),
+              authorizeModeration: async (request, action) => {
+                const session = await getAdminSessionFromRequest(request);
+                if (!session || session.auth_method !== "staff" || !session.mfa_verified_at) return null;
+                const grant = await adminAuthzInst.can(session, action, { organizationId: null });
+                return grant.allowed && grant.reason === "GLOBAL_GRANT"
+                  ? { staff_id: session.staff_id, scope_kind: "global" }
+                  : null;
+              },
+            });
+            if (await shopReviews.handle(req, res, url)) return;
+          }
+
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
           try {
@@ -29943,7 +29966,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           ${withModeration?`AND COALESCE(UPPER(${SHOP_S1_MODERATION_SQL}),'APPROVED')='APPROVED'`:""}
           ${whereSql}
         ORDER BY p.published_at DESC NULLS LAST,p.updated_at DESC
-        LIMIT $${params.length+1} OFFSET $${params.length+2}
+        LIMIT $${params.length+1}::integer OFFSET $${params.length+2}::integer
       `;
       let q;
       try{q=await pool.query(build(true),[...params,limit,offset]);}

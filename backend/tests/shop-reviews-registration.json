@@ -1,0 +1,6 @@
+{
+  "server_marker": "    // CUSTOMER REGISTER",
+  "server_addition": "    const shopReviews = require(\"./shop-reviews.cjs\").createShopReviews({ pool, getUser: getSessionUserFromRequest, getBody, sendJSON,\n      getPublicProduct: async id => /^\\d{1,18}$/.test(id) && (await loadShopS1Rows({id})).rows.some(r => String(r.id)===id && shopS1RowVisible(r)),\n      authorizeModeration: async (request, action) => {\n        const session = await getAdminSessionFromRequest(request);\n        if (!session || session.auth_method!==\"staff\" || !session.mfa_verified_at) return null;\n        const grant = await adminAuthzInst.can(session,action,{organizationId:null});\n        return grant.allowed && grant.reason===\"GLOBAL_GRANT\" ? {staff_id:session.staff_id,scope_kind:\"global\"} : null;\n      } });\n    if (await shopReviews.handle(req, res, new URL(req.url, \"http://localhost\"))) return;\n\n",
+  "policy_marker": "const RULES = [\n",
+  "policy_addition": "const RULES = [\n  R(/^\\/api\\/admin\\/shop\\/reviews(?:\\/|$)/, { kind: \"action\", action: \"shop.moderate\", readAction: \"shop.moderate\", platformOnly: true, staffOnly: true }),\n"
+}

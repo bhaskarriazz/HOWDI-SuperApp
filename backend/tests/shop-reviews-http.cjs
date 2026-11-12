@@ -1,0 +1,53 @@
+'use strict';
+require('./disposable-shop-learn.cjs')(process.env.WORKER_PG_URL,process.env.TEST_RUNTIME_DATABASE_URL);
+// Uses actual server authentication and a restricted DB serving role. Proposed registration is test-only until Main integrates it.
+const K=require('./v8-customer-pg/lib.cjs');const {check,pool}=K;
+K.run('CW2 Shop reviews authenticated HTTP',async()=>{
+ const started=await K.startWith({HOWDI_V8_CUSTOMER_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',NODE_ENV:'development'});
+ check('restricted real server starts',started,K.serverLog().slice(-1000));if(!started)return;
+ const a=await K.member('Synthetic Reviewer A','cw2_review_a'),b=await K.member('Synthetic Reviewer B','cw2_review_b');
+ const v=(await pool.query(`INSERT INTO vendor_profiles(user_id,business_name,owner_name,status) VALUES($1,'Synthetic review store','Synthetic owner','active') RETURNING id`,[b.id])).rows[0];
+ const p=(await pool.query(`INSERT INTO vendor_products(vendor_profile_id,name,sku,category,price,stock,status,published_at) VALUES($1,'Synthetic reviewed mug','CW2-REVIEW-MUG','Crochet & Handmade',100,5,'published',now()) RETURNING id`,[v.id])).rows[0];
+ const o=(await pool.query(`INSERT INTO orders(user_id,order_number,status) VALUES($1,'CW2-HTTP-REV','delivered') RETURNING id`,[a.id])).rows[0];
+ const item=(await pool.query(`INSERT INTO order_items(order_id,product_id,product_name,quantity,unit_price,line_total,fulfillment_status) VALUES($1,$2,'Synthetic HTTP mug',1,100,100,'DELIVERED') RETURNING id`,[o.id,String(p.id)])).rows[0];
+ const body={order_item_id:item.id,rating:5,text:'A synthetic review.',idempotency_key:'cw2-http-review-original'};
+ const post=token=>K.api('POST','/api/shop/reviews',{token,body});
+ check('guest 401',(await post()).status===401);
+ check('B cannot review A item',(await post(b.token)).status===404);
+ const first=await post(a.token);check('A submits pending review',first.status===200&&first.json.review.status==='PENDING',first.text);
+ const replay=await post(a.token);check('same key replays same review',replay.status===200&&replay.json.replay&&replay.json.review.code===first.json.review.code);
+ const conflict=await K.api('POST','/api/shop/reviews',{token:a.token,body:{...body,rating:4}});check('changed payload 409',conflict.status===409);
+ const mineA=await K.api('GET','/api/shop/reviews/mine',{token:a.token}),mineB=await K.api('GET','/api/shop/reviews/mine',{token:b.token});
+ check('A sees own review',mineA.status===200&&mineA.json.reviews.length===1);check('B sees no A review',mineB.status===200&&mineB.json.reviews.length===0);
+ check('DTO hides private keys',!/(?:user_id|order_item_id|idempotency_key|fingerprint|email|phone)/.test(mineA.text));
+ check('exactly one review persisted',Number((await pool.query('SELECT count(*) n FROM howdi_shop_reviews')).rows[0].n)===1);
+ check('exactly one submission audit persisted',Number((await pool.query('SELECT count(*) n FROM howdi_shop_review_events')).rows[0].n)===1);
+ const publicPath=`/api/shop/products/${p.id}/reviews`;
+ const hidden=await K.api('GET',publicPath);check('pending review is hidden on real catalogue route',hidden.status===200&&hidden.json.count===0,hidden.text);
+ // Owner-created approved row is a public-read fixture, not authenticated Admin acceptance.
+ await pool.query("UPDATE howdi_shop_reviews SET status='APPROVED' WHERE code=$1",[first.json.review.code]);
+ const visible=await K.api('GET',publicPath);check('published product exposes approved reviews',visible.status===200&&visible.json.count===1&&visible.json.reviews[0].author==='@cw2_review_a',visible.text);
+ await pool.query("UPDATE vendor_products SET status='draft' WHERE id=$1",[p.id]);
+ check('hidden product reviews fail closed',(await K.api('GET',publicPath)).status===404);
+ const admin=async({global=true,mfa=true,shared=false}={})=>{
+   const crypto=require('node:crypto'),tag=crypto.randomBytes(4).toString('hex');
+   const staff=(await pool.query(`INSERT INTO howdi_staff(staff_code,email,display_name,role,status,mfa_enrolled_at) VALUES($1,$2,'Synthetic Shop moderator','operations','active',now()) RETURNING id`,['STF-CW2'+tag,tag+'@example.test'])).rows[0];
+   await pool.query(`INSERT INTO howdi_staff_grants(staff_id,action,organization_id,granted_by_shared) VALUES($1,'shop.moderate',$2,true)`,[staff.id,global?null:456]);
+   const token='SYNTHETIC-STAFF-'+crypto.randomBytes(20).toString('hex');
+   await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,staff_id,auth_method,mfa_verified_at,is_active) VALUES('synthetic',$1,now()+interval '1 hour',$2,$3,$4,true)`,[crypto.createHash('sha256').update(token).digest('hex'),staff.id,shared?'shared':'staff',mfa?new Date():null]);return token;
+ };
+ const queue='/api/admin/shop/reviews',staffCall=(token,method='GET',path=queue,body)=>K.api(method,path,{headers:{'x-howdi-admin-token':token},body});
+ check('customer bearer cannot moderate',(await K.api('GET',queue,{token:b.token})).status===401);
+ check('staff without MFA refuses',(await staffCall(await admin({mfa:false}))).status===401);
+ check('shared identity refuses',(await staffCall(await admin({shared:true}))).status>=400);
+ check('organisation grant cannot reach platform queue',(await staffCall(await admin({global:false}))).status===403);
+ const moderator=await admin();
+ check('individual MFA global grant reads queue',(await staffCall(moderator)).status===200);
+ await pool.query("UPDATE howdi_shop_reviews SET status='PENDING' WHERE code=$1",[first.json.review.code]);
+ const decision=await staffCall(moderator,'POST',`${queue}/${first.json.review.code}/decision`,{status:'APPROVED',note:'Synthetic actual staff acceptance.'});
+ check('actual individual staff moderates',decision.status===200,decision.text);
+ check('decision audit bound to staff',(await pool.query("SELECT 1 FROM howdi_shop_review_events WHERE review_code=$1 AND actor_kind='STAFF' AND action='APPROVED'",[first.json.review.code])).rowCount===1);
+ await pool.query('UPDATE user_sessions SET is_active=false WHERE user_id=$1',[a.id]);
+ check('revoked session cannot read private reviews',(await K.api('GET','/api/shop/reviews/mine',{token:a.token})).status===401);
+ check('revoked session cannot submit',(await post(a.token)).status===401);
+});

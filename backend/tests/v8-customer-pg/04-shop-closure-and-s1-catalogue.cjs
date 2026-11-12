@@ -109,10 +109,8 @@ K.run(LABEL, async () => {
   check('GET /api/shop/catalogue 200 with categories', tree.status === 200 && tree.json && Array.isArray(tree.json.categories), tree.text.slice(0, 120));
   const legacyList = await call('GET', '/api/shop/products');
   check('GET /api/shop/products 200 (unfiltered)', legacyList.status === 200 && legacyList.json && legacyList.json.status === 'success' && Array.isArray(legacyList.json.products), `${legacyList.status} ${legacyList.text.slice(0, 120)}`);
-  // KNOWN PRE-EXISTING (baseline 50508ce, untouched by this branch): a filtered call binds LIMIT as text in getCustomerProductRows
-  // (PostgreSQL 42804) and answers 500. Recorded, not fixed and not masked — the route is outside the authorised change set.
   const filtered = await call('GET', '/api/shop/products?q=s3test');
-  console.log(`INFO known pre-existing: GET /api/shop/products?q=... → ${filtered.status} ${(filtered.json && filtered.json.message) || ''}`);
+  check('GET /api/shop/products?q=... 200 (filtered search)', filtered.status === 200 && filtered.json && filtered.json.status === 'success' && Array.isArray(filtered.json.products), `${filtered.status} ${filtered.text.slice(0, 120)}`);
   const most = await call('GET', '/api/products/most-purchased');
   check('GET /api/products/most-purchased 200', most.status === 200 && most.json && most.json.status !== 'error', `${most.status} ${most.text.slice(0, 120)}`);
 

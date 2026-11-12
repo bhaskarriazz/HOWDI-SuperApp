@@ -1,12 +1,14 @@
 // SH04 Bag · SH05 Checkout (preview — HPay HOLD: no payment, no order is created).
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ZI, ZPhoto, ZBtn, ZToggle, ZInput, ZChips, ZRow, ZCard, ZRadio, ZPill, ZPreview, ZSheet, ZNote, money } from "../ZenKit.jsx";
 import { Screen, useLoad, Loading, ErrorBox, Empty } from "./shared.jsx";
-import { bag, useBag, bagCount, bagSubtotal } from "./bag.js";
+import { useBag, bagCount, bagSubtotal } from "./bag.js";
+import { sessionBag } from "./sessionBag.mjs";
 
 // Preview delivery fee per the approved SH04 proof (flat sample; real delivery pricing is set at checkout, which stays preview/HOLD).
 const DELIVERY = 40;
 export function SH04({ go, back, ctx, say }) {
+  const bag = useMemo(() => sessionBag(ctx), [ctx]);
   const b = useBag(); const n = bagCount(b); const sub = bagSubtotal(b);
   const [checks, setChecks] = useState({}); const [vErr, setVErr] = useState("");
   const sig = JSON.stringify(b.lines.map((l) => [l.productId, l.variantId, l.quantity]));

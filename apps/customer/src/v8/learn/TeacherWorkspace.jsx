@@ -1,5 +1,6 @@
 // Teacher Workspace: Courses, Builder, Learner Work, Classes & Doubts (Zen V2 TCH004/005/007/012/TCHWK1)
-import React, { useState } from "react";
+import React, { useState, useRef, useId } from "react";
+import { ZSheet } from "../zen/ZenKit.jsx";
 import { V8Icon, V8State } from "../V8Shell";
 import { Skel, Sheet } from "../connect/common";
 import { dayFormat, inrFormat } from "./learnApi";
@@ -16,8 +17,10 @@ export function TeacherWorkspace({
   onPublishToggle,
   onReviewWork,
   onReplyDoubt,
+  inbox, inboxLoading = false, inboxError = "", onReloadInbox,
 }) {
   const [activeTab, setActiveTab] = useState("courses");
+  const tabsRef = useRef(null); const tabsId = useId();
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({
     title: "",
@@ -31,36 +34,14 @@ export function TeacherWorkspace({
   const [formErr, setFormErr] = useState("");
   const [formBusy, setFormBusy] = useState(false);
 
-  // Doubts mock/live state
-  const [doubts, setDoubts] = useState([
-    {
-      public_key: "DBT-1",
-      question: "My tension is too tight on the foundation chain. How do I keep it loose?",
-      course: { title: "Crochet Basics for Beginners" },
-      learner: { public_username: "ananya_c" },
-      status: "open",
-      thread: [
-        { from: "learner", body: "I am using a 4mm hook with DK yarn, but my chain curls up." },
-      ],
-    },
-  ]);
+  const doubts = inbox?.doubts || [];
+  const workItems = inbox?.work || [];
+  const batches = inbox?.batches || [];
+  const [actionError, setActionError] = useState("");
+  const [actionBusy, setActionBusy] = useState("");
   const [selectedDoubt, setSelectedDoubt] = useState(null);
   const [replyText, setReplyText] = useState("");
 
-  // Learner Work Submissions state (TCHWK1 / Batch 21)
-  const [workItems, setWorkItems] = useState([
-    {
-      ref: "WRK-001",
-      lesson: { title: "Lesson 2: Single Crochet Swatch" },
-      learner: { public_username: "priya_k", display_name: "Priya K." },
-      note: "Finished a 10x10 stitch swatch. Took about 20 minutes.",
-      status: "SUBMITTED",
-      has_file: true,
-      file_name: "swatch_sample.jpg",
-      feedback: "",
-      score: null,
-    },
-  ]);
   const [workFeedback, setWorkFeedback] = useState({});
   const [workScore, setWorkScore] = useState({});
 
@@ -78,6 +59,8 @@ export function TeacherWorkspace({
       />
     );
   }
+
+  if (error) return <V8State icon="learn" title="Unable to load teaching records" message={error} actionLabel="Try again" onAction={onReloadInbox} />;
 
   const courses = data?.items || [];
   const categories = data?.categories || ["Crochet & Handmade", "Tailoring & Textiles", "Cooking", "Digital skills"];
@@ -101,7 +84,9 @@ export function TeacherWorkspace({
   };
 
   const handleSubmitCourse = async (publish = false) => {
+    if (formBusy) return;
     setFormBusy(true);
+    try {
     setFormErr("");
     const outcomesArr = form.outcomes.split("\n").map((s) => s.trim()).filter(Boolean);
     const res = await onCreateCourse({
@@ -127,36 +112,28 @@ export function TeacherWorkspace({
     }
     setCreateOpen(false);
     setForm({ title: "", category: categories[0], level: "beginner", price: 0, tagline: "", outcomes: "", lessons: [blankLesson()] });
+    } catch (e) { setFormErr(e?.message || "Unable to confirm the course. Check your course list before retrying."); } finally { setFormBusy(false); }
   };
 
-  const handleWorkDecision = (ref, decision) => {
-    const fb = workFeedback[ref] || "";
-    const sc = workScore[ref] ? Number(workScore[ref]) : null;
-    setWorkItems((prev) =>
-      prev.map((item) =>
-        item.ref === ref
-          ? { ...item, status: decision, feedback: fb, score: sc }
-          : item
-      )
-    );
-    onReviewWork?.({ ref, decision, feedback: fb, score: sc });
+  const act = async (key, run) => {
+    if (actionBusy) return;
+    setActionBusy(key); setActionError("");
+    try {
+      if (typeof run !== "function") throw new Error("This action is unavailable. Nothing was sent.");
+      const result = await run();
+      if (result?.ok === false) throw new Error(result.message || result.error || "Unable to confirm this change.");
+      await onReloadInbox?.();
+      return true;
+    } catch (e) { setActionError(e?.message || "Unable to confirm this change. Try again."); return false; }
+    finally { setActionBusy(""); }
   };
-
-  const handleReplyDoubt = (dKey) => {
+  const handleWorkDecision = (ref, decision) => act(ref, onReviewWork && (() => onReviewWork({
+    ref, decision, feedback: workFeedback[ref] || "",
+    score: workScore[ref] === "" || workScore[ref] == null ? null : Number(workScore[ref]),
+  })));
+  const handleReplyDoubt = async (dKey) => {
     if (!replyText.trim()) return;
-    setDoubts((prev) =>
-      prev.map((d) =>
-        d.public_key === dKey
-          ? {
-              ...d,
-              status: "answered",
-              thread: [...d.thread, { from: "teacher", body: replyText.trim() }],
-            }
-          : d
-      )
-    );
-    onReplyDoubt?.(dKey, replyText.trim());
-    setReplyText("");
+    if (await act(dKey, onReplyDoubt && (() => onReplyDoubt(dKey, replyText.trim())))) setReplyText("");
   };
 
   return (
@@ -172,11 +149,17 @@ export function TeacherWorkspace({
       </header>
 
       {/* Workspace Tabs */}
-      <div className="v8l-chips" role="tablist" aria-label="Teacher workspace tabs">
+      <div ref={tabsRef} className="v8l-chips" role="tablist" aria-label="Teacher workspace tabs" onKeyDown={(e) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        e.preventDefault(); const tabs = [...tabsRef.current.querySelectorAll('[role="tab"]')]; const i = tabs.indexOf(e.target);
+        const n = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[n]?.focus(); tabs[n]?.click();
+      }}>
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === "courses"}
+          id={`${tabsId}-courses`} aria-controls={`${tabsId}-courses-panel`} tabIndex={activeTab === "courses" ? 0 : -1}
           className={activeTab === "courses" ? "on" : ""}
           onClick={() => setActiveTab("courses")}
         >
@@ -186,6 +169,7 @@ export function TeacherWorkspace({
           type="button"
           role="tab"
           aria-selected={activeTab === "work"}
+          id={`${tabsId}-work`} aria-controls={`${tabsId}-work-panel`} tabIndex={activeTab === "work" ? 0 : -1}
           className={activeTab === "work" ? "on" : ""}
           onClick={() => setActiveTab("work")}
         >
@@ -195,6 +179,7 @@ export function TeacherWorkspace({
           type="button"
           role="tab"
           aria-selected={activeTab === "doubts"}
+          id={`${tabsId}-doubts`} aria-controls={`${tabsId}-doubts-panel`} tabIndex={activeTab === "doubts" ? 0 : -1}
           className={activeTab === "doubts" ? "on" : ""}
           onClick={() => setActiveTab("doubts")}
         >
@@ -204,6 +189,7 @@ export function TeacherWorkspace({
           type="button"
           role="tab"
           aria-selected={activeTab === "schedule"}
+          id={`${tabsId}-schedule`} aria-controls={`${tabsId}-schedule-panel`} tabIndex={activeTab === "schedule" ? 0 : -1}
           className={activeTab === "schedule" ? "on" : ""}
           onClick={() => setActiveTab("schedule")}
         >
@@ -213,7 +199,7 @@ export function TeacherWorkspace({
 
       {/* Tab 1: My Courses */}
       {activeTab === "courses" && (
-        <section className="v8l-tab-panel">
+        <section role="tabpanel" id={`${tabsId}-courses-panel`} aria-labelledby={`${tabsId}-courses`} className="v8l-tab-panel">
           {!courses.length ? (
             <V8State
               icon="learn"
@@ -264,9 +250,12 @@ export function TeacherWorkspace({
         </section>
       )}
 
+      {actionError && <p role="alert">{actionError}</p>}
+      {inboxError && <div role="alert">{inboxError}{onReloadInbox && <button type="button" onClick={onReloadInbox}>Try again</button>}</div>}
+      {inboxLoading && <p role="status">Loading teaching records…</p>}
       {/* Tab 2: Learner Practice Review (TCHWK1 / Batch 21) */}
       {activeTab === "work" && (
-        <section className="v8l-tab-panel">
+        <section role="tabpanel" id={`${tabsId}-work-panel`} aria-labelledby={`${tabsId}-work`} className="v8l-tab-panel">
           <div className="v8-card v8l-sub-banner">
             <h3>Learner Work &amp; Evidence Review</h3>
             <p className="v8c-muted">
@@ -275,6 +264,7 @@ export function TeacherWorkspace({
           </div>
 
           <div className="v8l-work-review-list">
+            {!inboxLoading && !inboxError && !workItems.length && <p>{inbox ? "No learner work to review." : "Teaching records are unavailable in this view. Open the Teacher workspace in Learn."}</p>}
             {workItems.map((w) => (
               <div key={w.ref} className="v8-card v8l-work-item">
                 <div className="v8l-work-head">
@@ -293,7 +283,7 @@ export function TeacherWorkspace({
                   <div className="v8l-file-attachment">
                     <V8Icon name="doc" size={18} />
                     <span>{w.file_name}</span>
-                    <span className="v8c-muted">(Attached sample)</span>
+                    <span className="v8c-muted">Attachment recorded; file viewing is unavailable here.</span>
                   </div>
                 )}
 
@@ -302,7 +292,9 @@ export function TeacherWorkspace({
                     <span>Teacher feedback to learner</span>
                     <textarea
                       rows={2}
-                      value={workFeedback[w.ref] ?? w.feedback}
+                      disabled={Boolean(actionBusy)}
+                      maxLength={800}
+                      value={workFeedback[w.ref] ?? w.feedback ?? ""}
                       onChange={(e) => setWorkFeedback((prev) => ({ ...prev, [w.ref]: e.target.value }))}
                       placeholder="e.g. Excellent tension consistency. Ready for advanced stitch."
                     />
@@ -314,7 +306,8 @@ export function TeacherWorkspace({
                       type="number"
                       min={0}
                       max={100}
-                      value={workScore[w.ref] ?? (w.score || "")}
+                      disabled={Boolean(actionBusy)}
+                      value={workScore[w.ref] ?? (w.score ?? "")}
                       onChange={(e) => setWorkScore((prev) => ({ ...prev, [w.ref]: e.target.value }))}
                       placeholder="95"
                     />
@@ -324,6 +317,7 @@ export function TeacherWorkspace({
                     <button
                       type="button"
                       className="v8-btn v8-btn-primary"
+                      disabled={Boolean(actionBusy) || !onReviewWork}
                       onClick={() => handleWorkDecision(w.ref, "APPROVED")}
                     >
                       ✓ Approve (Write to Skill Passport)
@@ -331,6 +325,7 @@ export function TeacherWorkspace({
                     <button
                       type="button"
                       className="v8-btn v8-btn-outline"
+                      disabled={Boolean(actionBusy) || !onReviewWork}
                       onClick={() => handleWorkDecision(w.ref, "CHANGES_REQUIRED")}
                     >
                       Request Changes
@@ -338,6 +333,7 @@ export function TeacherWorkspace({
                     <button
                       type="button"
                       className="v8-btn v8-btn-outline"
+                      disabled={Boolean(actionBusy) || !onReviewWork}
                       onClick={() => handleWorkDecision(w.ref, "REJECTED")}
                     >
                       Decline
@@ -352,13 +348,14 @@ export function TeacherWorkspace({
 
       {/* Tab 3: Doubts Inbox (TCH012) */}
       {activeTab === "doubts" && (
-        <section className="v8l-tab-panel">
+        <section role="tabpanel" id={`${tabsId}-doubts-panel`} aria-labelledby={`${tabsId}-doubts`} className="v8l-tab-panel">
           <div className="v8-card v8l-sub-banner">
             <h3>Student Doubts &amp; Mentorship</h3>
             <p className="v8c-muted">Answer learner questions regarding your courses and lessons.</p>
           </div>
 
           <div className="v8l-doubts-list">
+            {!inboxLoading && !inboxError && !doubts.length && <p>{inbox ? "No learner questions yet." : "Teaching records are unavailable in this view. Open the Teacher workspace in Learn."}</p>}
             {doubts.map((d) => (
               <div key={d.public_key} className="v8-card v8l-doubt-card">
                 <div className="v8l-doubt-head">
@@ -368,7 +365,7 @@ export function TeacherWorkspace({
                 <h4>{d.question}</h4>
 
                 <div className="v8l-doubt-thread">
-                  {d.thread.map((msg, i) => (
+                  {(d.thread || []).map((msg, i) => (
                     <div key={i} className={`v8l-msg-bubble ${msg.from === "teacher" ? "teacher-msg" : "learner-msg"}`}>
                       <b>{msg.from === "teacher" ? "You" : `@${d.learner.public_username}`}:</b> {msg.body}
                     </div>
@@ -377,6 +374,9 @@ export function TeacherWorkspace({
 
                 <div className="v8l-reply-box">
                   <input
+                    aria-label={`Reply to ${d.learner.public_username || "learner"}`}
+                    maxLength={1200}
+                    disabled={Boolean(actionBusy)}
                     value={selectedDoubt === d.public_key ? replyText : ""}
                     onFocus={() => setSelectedDoubt(d.public_key)}
                     onChange={(e) => setReplyText(e.target.value)}
@@ -385,7 +385,7 @@ export function TeacherWorkspace({
                   <button
                     type="button"
                     className="v8-btn v8-btn-primary"
-                    disabled={!replyText.trim() || selectedDoubt !== d.public_key}
+                    disabled={Boolean(actionBusy) || !onReplyDoubt || !replyText.trim() || selectedDoubt !== d.public_key}
                     onClick={() => handleReplyDoubt(d.public_key)}
                   >
                     Reply
@@ -399,52 +399,29 @@ export function TeacherWorkspace({
 
       {/* Tab 4: Live Classes & Schedule (TCH007) */}
       {activeTab === "schedule" && (
-        <section className="v8l-tab-panel">
+        <section role="tabpanel" id={`${tabsId}-schedule-panel`} aria-labelledby={`${tabsId}-schedule`} className="v8l-tab-panel">
           <div className="v8-card v8l-sub-banner">
             <h3>Live Batches &amp; Timetable</h3>
             <p className="v8c-muted">Group classes and 1:1 demonstration sessions with students.</p>
           </div>
 
           <div className="v8l-grid">
-            <div className="v8-card v8l-batch-card">
-              <span className="v8l-batch-badge">SCHEDULED LIVE CLASS</span>
-              <h3>Crochet Basics — Live Hands Demo</h3>
-              <p className="v8c-muted">Mon, Wed, Fri · 6:00 PM – 7:00 PM</p>
-              <div className="v8l-batch-meta">
-                <span><b>12 / 15</b> enrolled</span>
-                <span>Language: <b>Telugu / English</b></span>
-              </div>
-              <button type="button" className="v8-btn v8-btn-primary" onClick={() => onNavigate("/learn/live")}>
-                Open Live Class Room
-              </button>
-            </div>
-
-            <div className="v8-card v8l-batch-card">
-              <span className="v8l-batch-badge">1:1 DOUBT SURGERY</span>
-              <h3>Stitch Tension &amp; Edge Alignment</h3>
-              <p className="v8c-muted">Thursday · 4:00 PM – 4:30 PM</p>
-              <div className="v8l-batch-meta">
-                <span>Learner: <b>@meena_r</b></span>
-                <span>Confirmed</span>
-              </div>
-              <button type="button" className="v8-btn v8-btn-outline" onClick={() => onNavigate("/learn/live")}>
-                View Details
-              </button>
-            </div>
+            {!inboxLoading && !inboxError && !batches.length && <p>{inbox ? "No scheduled batches." : "Teaching records are unavailable in this view. Open the Teacher workspace in Learn."}</p>}
+            {batches.map((b) => <div key={b.public_key} className="v8-card v8l-batch-card">
+              <span className="v8l-batch-badge">{b.status}</span><h3>{b.title}</h3>
+              <p className="v8c-muted">{b.start_date} · {b.start_time} · {b.minutes} minutes</p>
+              <p>{b.enrolled ?? 0} enrolled · {b.capacity} seats</p>
+              <p className="v8c-muted">Video calling is unavailable. This is your saved class schedule.</p>
+            </div>)}
           </div>
         </section>
       )}
 
       {/* Create Course Modal */}
       {createOpen && (
-        <div className="v8l-modal-backdrop" onClick={() => setCreateOpen(false)}>
-          <div className="v8l-modal v8l-modal-wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Create new course">
-            <header className="v8l-modal-head">
-              <h2>Create New Course</h2>
-              <button type="button" className="v8-btn v8-btn-icon" onClick={() => setCreateOpen(false)}>×</button>
-            </header>
+        <ZSheet title="Create a course" onClose={() => !formBusy && setCreateOpen(false)}>
+          <div className="v8l-modal-body">
 
-            <div className="v8l-modal-body">
               <label className="v8c-field">
                 <span>Course Title *</span>
                 <input
@@ -562,7 +539,7 @@ export function TeacherWorkspace({
             </div>
 
             <footer className="v8l-modal-foot">
-              <button type="button" className="v8-btn" onClick={() => setCreateOpen(false)}>Cancel</button>
+              <button type="button" className="v8-btn" disabled={formBusy} onClick={() => setCreateOpen(false)}>Cancel</button>
               <button type="button" className="v8-btn" disabled={formBusy} onClick={() => handleSubmitCourse(false)}>
                 Save as Draft
               </button>
@@ -570,8 +547,7 @@ export function TeacherWorkspace({
                 {formBusy ? "Creating…" : "Publish Course"}
               </button>
             </footer>
-          </div>
-        </div>
+        </ZSheet>
       )}
     </div>
   );

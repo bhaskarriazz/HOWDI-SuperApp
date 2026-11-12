@@ -9,6 +9,7 @@
 const strip = (p) => String(p || "").split("?")[0].replace(/\/+$/, "") || "/";
 const R = (re, o) => ({ re, ...o });
 const RULES = [
+  R(/^\/api\/admin\/shop\/reviews(?:\/|$)/, { kind: "action", action: "shop.moderate", readAction: "shop.moderate", platformOnly: true, staffOnly: true }),
   R(/^\/api\/admin\/login$/, { kind: "self" }),
   R(/^\/api\/admin\/(staff|authz)(\/|$)/, { kind: "self" }),
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------

@@ -192,10 +192,10 @@ function createZenHostInstance(initialProps) {
         if (live.current.revokedBoundaries.has(b)) return false;
         try {
           return typeof live.current.isCurrentBoundary === "function"
-            ? live.current.isCurrentBoundary(b)
+            ? Boolean(live.current.isCurrentBoundary(b))
             : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
         } catch {
-          return Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+          return false;
         }
       },
       isConfirmedGuest: () =>
@@ -557,7 +557,7 @@ test("Source Integrity: App.jsx, ZenHost.jsx and lifecycle contain exact approve
   assert.ok(lcSrc.includes("AUTH_REASONS.INVALID_ID"), "Lifecycle must return INVALID_ID on bad initial state");
 });
 
-test("ZenHost: isCurrentBoundary handles throwing host callback gracefully with fallback", () => {
+test("ZenHost: isCurrentBoundary fails closed (returns false) when host callback throws", () => {
   const hostProps = {
     user: { public_username: "alice" },
     authPhase: "signed_in",
@@ -572,10 +572,10 @@ test("ZenHost: isCurrentBoundary handles throwing host callback gracefully with 
   const zenHost = createZenHostInstance(hostProps);
   const ctx = zenHost.getCtx();
 
-  // Must not throw ReferenceError, should safely fall back to matching boundary
+  // Must not throw, and MUST fail closed (false) rather than assuming valid
   assert.doesNotThrow(() => {
     const valid = ctx.isCurrentBoundary(UUID(1));
-    assert.equal(valid, true, "Valid current boundary matches fallback check");
+    assert.equal(valid, false, "Must fail closed (false) when authoritative callback throws");
   });
 
   assert.doesNotThrow(() => {
@@ -583,4 +583,5 @@ test("ZenHost: isCurrentBoundary handles throwing host callback gracefully with 
     assert.equal(invalid, false, "Different boundary rejected");
   });
 });
+
 

@@ -169,7 +169,7 @@ export function MoveProvider({ ctx, children }) {
           try {
             if (!cref.current.isCurrentBoundary(originBoundary)) return false;
           } catch {
-            if (cref.current.sessionBoundary !== originBoundary) return false;
+            return false;
           }
         } else if (cref.current.sessionBoundary !== originBoundary) {
           return false;
@@ -182,7 +182,7 @@ export function MoveProvider({ ctx, children }) {
         try {
           if (!cref.current.isLiveInstance()) return false;
         } catch {
-          // fallback if throws
+          return false;
         }
       }
       return true;
@@ -250,14 +250,14 @@ export function MoveProvider({ ctx, children }) {
       try {
         if (!originCtx.isLiveInstance()) return false;
       } catch {
-        // fallback
+        return false;
       }
     }
     if (typeof originCtx.isCurrentBoundary === "function") {
       try {
         if (!originCtx.isCurrentBoundary(originBoundary)) return false;
       } catch {
-        if (originCtx.sessionBoundary !== originBoundary) return false;
+        return false;
       }
     }
     const liveCtx = cref.current;
@@ -270,14 +270,14 @@ export function MoveProvider({ ctx, children }) {
       try {
         if (!liveCtx.isCurrentBoundary(originBoundary)) return false;
       } catch {
-        if (liveCtx.sessionBoundary !== originBoundary) return false;
+        return false;
       }
     }
     if (typeof liveCtx.isLiveInstance === "function") {
       try {
         if (!liveCtx.isLiveInstance()) return false;
       } catch {
-        // fallback
+        return false;
       }
     }
     if (originSessionKey && getMoveSessionKey(liveCtx) !== originSessionKey) {

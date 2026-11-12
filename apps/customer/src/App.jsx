@@ -10343,8 +10343,12 @@ return () => window.clearInterval(timer);
       isCurrentBoundary:(b)=>{
         if (authFenceRef.current.pendingLogout) return false;
         if (authFenceRef.current.revokedBoundaries.has(b)) return false;
-        if (typeof isCurrentBoundary === "function") return isCurrentBoundary(connectAuth,b);
-        return Boolean(connectAuth.sessionBoundary && connectAuth.sessionBoundary === b && connectAuth.phase !== "invalid");
+        try {
+          if (typeof isCurrentBoundary === "function") return Boolean(isCurrentBoundary(connectAuth,b));
+          return false;
+        } catch {
+          return false;
+        }
       },
       isGuestRevoked:()=>Boolean(authFenceRef.current.guestRevoked),
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};

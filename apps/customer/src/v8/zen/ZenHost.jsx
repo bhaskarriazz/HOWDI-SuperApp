@@ -110,10 +110,10 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
         if (live.current.revokedBoundaries.has(b)) return false;
         try {
           return typeof live.current.isCurrentBoundary === "function"
-            ? live.current.isCurrentBoundary(b)
+            ? Boolean(live.current.isCurrentBoundary(b))
             : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
         } catch {
-          return Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+          return false;
         }
       },
       isConfirmedGuest: () => Boolean(

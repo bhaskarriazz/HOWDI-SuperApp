@@ -1,0 +1,20 @@
+--- a/apps/customer/src/App.jsx
++++ b/apps/customer/src/App.jsx
+@@ -10348,6 +10348,8 @@
+       isGuestRevoked:()=>Boolean(authFenceRef.current.guestRevoked),
+       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
+   };
++  // Optional debug-host wiring: reuse the authoritative host props, preserving the hash-selected module.
++  const zenHashProps=()=>{const {name,...props}=zenHostProps("");return props;};
+   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
+   const zenProps=()=>({apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:openNavigationOSArea,openAccount:openHowdiAccount,requireLogin:openLogin,openZen});
+   // R6: what a pillar switch closes. Never calls history.back() (R7) — URLs are replaced, so Back can't re-open what was left.
+@@ -21722,7 +21724,7 @@
+
+         {classroomIssueOpen&&activeClassroom&&<div className="classroom-issue-overlay"><div className="classroom-issue-modal"><button className="close" onClick={()=>setClassroomIssueOpen(false)}>×</button><small>HOWDI CLASSROOM SUPPORT</small><h3>Report a classroom issue</h3><p>This creates a tracked HOWDI incident linked to this class.</p><div className="issue-grid"><button onClick={()=>reportLearnerIssue("TEACHER_NOT_VISIBLE","Teacher video/audio is not available")}>Teacher not visible</button><button onClick={()=>reportLearnerIssue("AUDIO_VIDEO_PROBLEM","Audio or video problem")}>Audio / video problem</button><button onClick={()=>reportLearnerIssue("TEACHER_DISCONNECTED","Teacher disconnected")}>Teacher disconnected</button><button onClick={()=>reportLearnerIssue("DIRECT_PAYMENT_REQUEST","Teacher requested direct payment")}>Direct payment request</button><button onClick={()=>reportLearnerIssue("CLASS_QUALITY_ISSUE","Class quality issue")}>Class quality issue</button><button onClick={()=>reportLearnerIssue("OTHER_CLASSROOM_ISSUE","Other classroom issue")}>Other</button></div></div></div>}
+
+-        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={openLogin} signOut={()=>handleLogout()} />
++        <ZenHashHost {...zenHashProps()} />
+         {zenMove && <ZenHost key={zenKey("move")} {...zenHostProps("move")} />}
+         {zenSpark && <ZenHost key={zenKey("spark")} {...zenHostProps("spark")} />}
+         {zenRoles && <ZenHost key={zenKey("roles")} {...zenHostProps("roles")} />}

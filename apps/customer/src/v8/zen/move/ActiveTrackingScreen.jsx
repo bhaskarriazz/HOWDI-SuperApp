@@ -1,113 +1,45 @@
-// HOWDI Zen V2 — MOVE: TRACK01 (M18) Unified Active Service & Delivery Tracking
-import { useState } from "react";
-import { ZI, ZCard, ZRow, ZBtn, ZSteps, ZNote, ZPill, ZPreviewBanner } from "../ZenKit.jsx";
-import { RI } from "../roles/rolesShared.jsx";
-import { Screen, RouteMap, PinBoxes, useMove, SAFETY_MSG, rup } from "./moveCore.jsx";
+import { useEffect, useState } from "react";
+import { ZCard, ZBtn, ZNote, ZSteps, ZPreviewBanner } from "../ZenKit.jsx";
+import { Screen, RouteMap, PinBoxes, SAFETY_MSG, useMove } from "./moveCore.jsx";
 
-const SERVICE_LABELS = {
-  ride: "Passenger Ride",
-  parcel: "Send Items / Courier",
-  goods: "Goods & Freight",
-  crop: "Crop & Produce Transport",
-  machinery: "Machinery Flatbed Carrier",
-  medical: "Medical Patient Transfer",
-};
-
-export function TRACK01({ go, back, say, params }) {
-  const { draft } = useMove();
-  const [step, setStep] = useState(2); // 0: Requested, 1: Assigned, 2: On the way, 3: In transit, 4: Completed
-  const [sosSheet, setSosSheet] = useState(false);
-
-  const serviceType = params?.serviceType || "ride";
-  const title = params?.title || SERVICE_LABELS[serviceType] || "Active Service";
-  const from = params?.from || draft.pickup || "Pickup point";
-  const to = params?.to || draft.destination || "Destination";
-  const vehicle = params?.vehicle || "Assigned partner";
-  const pin = params?.pin || "4821";
-
-  const steps = ["Requested", "Assigned", "On way", "In transit", "Complete"];
-
-  return (
-    <Screen id="TRACK01" kicker="MOVE · ACTIVE SERVICE" title={title} onBack={back} needsData={false}>
-      {() => (
-        <>
-          <ZPreviewBanner>Preview — Active service tracking demo. Driver positions and status updates are simulated preview events.</ZPreviewBanner>
-
-          <ZCard pad={false}>
-            <div className="zmv-active-status-bar">
-              <span className="zmv-service-pill">{SERVICE_LABELS[serviceType] || "Active transport"}</span>
-              <ZPill tone="green">SIMULATED PREVIEW</ZPill>
-            </div>
-            <div style={{ padding: "10px 14px 14px" }}>
-              <ZSteps steps={steps} current={step} />
-            </div>
-          </ZCard>
-
-          <RouteMap from={from} to={to} dotted pill="In progress · Preview" />
-
-          {/* Verification PIN card */}
-          <ZCard className="zmv-pincard">
-            <span className="zmv-kick">SAMPLE PIN — NOT VALID FOR PICKUP</span>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
-              <div>
-                <b style={{ fontSize: 16 }}>Start PIN</b>
-                <small className="muted" style={{ display: "block" }}>Demonstration only. No pickup is arranged.</small>
-              </div>
-              <PinBoxes value={pin} />
-            </div>
-          </ZCard>
-
-          {/* Partner & Vehicle details */}
-          <ZCard pad={false}>
-            <div className="zmv-vl" style={{ padding: "12px 14px" }}>
-              <div className="zmv-who">
-                <span className="ic" style={{ width: 44, height: 44, borderRadius: 14, background: "var(--z-tile)", display: "grid", placeItems: "center" }}>
-                  {serviceType === "crop" || serviceType === "machinery" ? RI.tractor : serviceType === "goods" ? RI.truck : ZI.car}
-                </span>
-                <div className="n">
-                  <b>{vehicle}</b>
-                  <small>Sample partner and vehicle — no driver is assigned</small>
-                </div>
-              </div>
-              {params?.scheduled && (
-                <div style={{ marginTop: 10, fontSize: 13, color: "var(--z-ink2)" }}>
-                  {ZI.clock} <b>Scheduled for:</b> {new Date(params.scheduled).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
-                </div>
-              )}
-            </div>
-            <div style={{ borderTop: "1px solid var(--z-line)", padding: "10px 14px" }}>
-              <ZRow tile={false} icon={ZI.pin} title={from} sub="Pickup location" />
-              <ZRow tile={false} icon={ZI.nav} title={to} sub="Destination" />
-            </div>
-          </ZCard>
-
-          {/* Safety and contact actions */}
-          <div className="zmv-safe">
-            <button type="button" className="sos" onClick={() => say(SAFETY_MSG)}>
-              {ZI.shield}
-              <span>Emergency SOS</span>
-            </button>
-            <button type="button" onClick={() => say("Share trip — simulated link copied")}>
-              {ZI.share}
-              <span>Share Status</span>
-            </button>
-            <button type="button" onClick={() => say("Call driver — preview dialer not connected")}>
-              {ZI.phone}
-              <span>Call Partner</span>
-            </button>
-          </div>
-
-          <ZBtn kind="sec" onClick={() => { say("Simulating status advance..."); setStep((s) => Math.min(4, s + 1)); }}>
-            Simulate Next Status Step ({steps[Math.min(4, step + 1)]})
-          </ZBtn>
-
-          <ZBtn kind="ghost" onClick={back}>
-            Return to Move Home
-          </ZBtn>
-        </>
-      )}
-    </Screen>
-  );
+export function TRACK01(props) {
+  const { ctx } = useMove();
+  return <PreviewTracking key={`${ctx.sessionBoundary || "guest"}:${props.params?.code || "list"}`} {...props} />;
 }
-
+function PreviewTracking({ go, back, params, say }) {
+  const { act } = useMove();
+  const [record, setRecord] = useState(null), [rows, setRows] = useState([]);
+  const [error, setError] = useState(""), [loading, setLoading] = useState(true), [revision, retry] = useState(0);
+  const path = "/api/v8/move/requests" + (params?.code ? `/${encodeURIComponent(params.code)}` : "");
+  useEffect(() => {
+    let live = true; setLoading(true); setError("");
+    act(path, undefined, "GET").then(r => {
+      if (!live) return;
+      if (!r.ok) { setError(r.error); setRecord(null); setRows([]); }
+      else { setRecord(r.json.request || null); setRows(r.json.requests || []); }
+      setLoading(false);
+    });
+    return () => { live = false; };
+  }, [act, path, revision]);
+  const cancel = async () => {
+    const r = await act(`${path}/cancel`, { synthetic_preview: true });
+    if (!r.ok) setError(r.error); else retry(n => n + 1);
+  };
+  return <Screen id="TRACK01" kicker="MOVE · PREVIEW REQUESTS" title="Active Services" onBack={back} needsData={false}>{() => <>
+    <ZPreviewBanner>Synthetic internal test workflow. No real driver, delivery, dispatch, payment or live GPS is arranged.</ZPreviewBanner>
+    {loading && <ZCard aria-busy="true">Loading preview requests…</ZCard>}
+    {error && <ZNote kind="err">{error}</ZNote>}
+    <ZBtn kind="sec" onClick={() => retry(n => n + 1)}>Refresh status</ZBtn>
+    {record ? <>
+      <ZSteps steps={["requested", "assigned", "in_transit", "completed"]} current={Math.max(0, ["requested", "assigned", "in_transit", "completed"].indexOf(record.state))} />
+      <ZCard><h2>{record.category} · {record.state}</h2><p>{record.code}</p>{record.scheduled_at && <p>Scheduled test: {new Date(record.scheduled_at).toLocaleString()}</p>}</ZCard>
+      <RouteMap from={record.pickup} to={record.destination} pill="Synthetic preview" />
+      {record.pickup_pin && <ZCard><p>Synthetic pickup verification PIN</p><PinBoxes value={record.pickup_pin} /></ZCard>}
+      <ZBtn kind="sec" onClick={() => say(SAFETY_MSG)}>Emergency SOS</ZBtn>
+      <ZBtn kind="sec" onClick={() => say("Sharing private preview request tracking is unavailable.")}>Share Status</ZBtn>
+      <ZCard><h3>Confirmed test events</h3>{(record.events || []).map((event,i) => <p key={i}>{event.state} · {new Date(event.at).toLocaleString()}</p>)}</ZCard>
+      {!["completed","cancelled"].includes(record.state) && <ZBtn kind="sec" onClick={cancel}>Cancel synthetic request</ZBtn>}
+    </> : !loading && !error && <ZCard>{rows.length ? rows.map(r => <ZBtn key={r.code} kind="sec" onClick={() => go("TRACK01", { code:r.code })}>{r.category} · {r.state}</ZBtn>) : <p>No active preview requests. Create a synthetic request from a Move transport form.</p>}</ZCard>}
+  </>}</Screen>;
+}
 export const M18 = TRACK01;

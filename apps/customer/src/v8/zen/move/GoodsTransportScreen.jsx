@@ -1,3 +1,4 @@
+import { usePreviewRequest } from "./previewRequests.jsx";
 // HOWDI Zen V2 — MOVE: GOODS01 (M14) Goods & Freight Transportation
 import { useState } from "react";
 import { ZI, ZCard, ZRow, ZBtn, ZChips, ZField, ZInput, ZRadio, ZNote, ZPreviewBanner, ZToggle } from "../ZenKit.jsx";
@@ -33,6 +34,7 @@ const whenDefault = () => {
 };
 
 export function GOODS01({ go, back, say }) {
+  const requestPreview = usePreviewRequest(go, say);
   const { config, draft } = useMove();
   const [veh, setVeh] = useState("mini");
   const [cat, setCat] = useState("furniture");
@@ -52,8 +54,9 @@ export function GOODS01({ go, back, say }) {
       say("Enter a delivery address of at least 4 characters.");
       return;
     }
-    go("TRACK01", {
+    requestPreview({
       serviceType: "goods",
+      payload: { vehicle_type: veh, helper_count: helper === "two" ? 2 : helper === "one" ? 1 : 0, has_lift: hasLift },
       title: `Freight · ${selectedVeh.name}`,
       vehicle: selectedVeh.name,
       from,

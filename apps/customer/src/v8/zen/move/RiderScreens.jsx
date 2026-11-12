@@ -1,3 +1,4 @@
+import { usePreviewRequest } from "./previewRequests.jsx";
 // MOVE rider screens: M01 Home · M02 Choose · M07 Send items · M08 Unavailable
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRadio, ZInput, ZField, ZChips, ZToggle, ZPreviewBanner, ZPill, useZen } from "../ZenKit.jsx";
@@ -275,7 +276,7 @@ export function M01({ go, say, ctx }) {
                 />
               </ZField>
               <ZNote icon={ZI.clock}>
-                Rider matching begins 20 minutes before your scheduled departure time. Free cancellation up to 15 minutes before pickup.
+                Scheduling records a synthetic preview time only. No driver matching or real dispatch is arranged.
               </ZNote>
               <div className="zmv-btn-row">
                 <ZBtn
@@ -305,7 +306,9 @@ export function M01({ go, say, ctx }) {
   );
 }
 
-export function M02({ go, replace, back, ctx }) {
+export function M02({ go, replace, back, ctx, say }) {
+  const requestPreview = usePreviewRequest(go, say);
+  const [testVehicle, setTestVehicle] = useState("Auto");
   const { config, draft, setDraft, act, refresh } = useMove();
   const [quotes, setQuotes] = useState({}); const [loading, setLoading] = useState(true); const [payOpen, setPayOpen] = useState(false);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [nonce, setNonce] = useState(0);
@@ -351,6 +354,13 @@ export function M02({ go, replace, back, ctx }) {
     replace("M03", { code: b.json?.ride?.code });
   };
 
+  if (!modes.length && config?.preview) return <Screen id="M02" title="Synthetic Ride Test" onBack={back}>{() => <>
+    <ZPreviewBanner>Internal synthetic workflow only. No real matching, driver, dispatch or payment is arranged. Bike and Women Special operational safety gates remain closed.</ZPreviewBanner>
+    <RouteMap from={pickup} to={dest} dotted pill="Synthetic preview" />
+    <ZRadio value={testVehicle} onChange={setTestVehicle} items={["Auto", "Cab", "Bike", "Women Special"].map(v => [v, v, "Synthetic records only; unavailable for real dispatch"])} />
+    {draft.scheduled_at && <ZNote>Scheduled test: {new Date(draft.scheduled_at).toLocaleString()}</ZNote>}
+    <ZBtn disabled={!dest} onClick={() => requestPreview({ serviceType:"ride", from:pickup, to:dest, scheduled:draft.scheduled_at, payload:{vehicle_class:testVehicle} })}>Create synthetic ride request</ZBtn>
+  </>}</Screen>;
   return <Screen id="M02" title="Choose a ride" onBack={back}>{() => <>
     <RouteMap from={pickup} to={dest} dotted pill={draft.scheduled_at ? "Scheduled · Fixed fare" : "Fixed fare · Preview"} />
 
@@ -391,6 +401,7 @@ export function M02({ go, replace, back, ctx }) {
 }
 
 export function M07({ go, back, say, ctx }) {
+  const requestPreview = usePreviewRequest(go, say);
   const { config, draft } = useMove();
   const [to, setTo] = useState("");
   const [kind, setKind] = useState("parcel");
@@ -406,8 +417,9 @@ export function M07({ go, back, say, ctx }) {
       say("Enter a delivery destination of at least 4 characters.");
       return;
     }
-    go("TRACK01", {
+    requestPreview({
       serviceType: "parcel",
+      payload: { package_kind: kind },
       title: `Courier · ${kind === "docs" ? "Documents" : kind === "food" ? "Food" : "Parcel (up to 10kg)"}`,
       vehicle: "Bike Courier",
       from: pickup,

@@ -24,10 +24,12 @@ function useViewport() {
 }
 
 // Check both the immutable caller and the live host before using delegated navigation.
-function isCurrent(origin, live) {
+export function isCurrent(origin, live) {
+  try {
   if (origin.sessionBoundary !== live.sessionBoundary || origin.authEpoch !== live.authEpoch) return false;
   if (origin.user) return Boolean(origin.sessionBoundary && origin.isLiveInstance?.() && origin.isCurrentBoundary?.(origin.sessionBoundary));
   return Boolean(origin.isLiveGuest?.());
+  } catch { return false; }
 }
 
 export default function SparkAurora({ go, ctx, back, depth }) {

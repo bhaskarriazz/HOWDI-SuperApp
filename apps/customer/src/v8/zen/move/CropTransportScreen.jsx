@@ -1,3 +1,4 @@
+import { usePreviewRequest } from "./previewRequests.jsx";
 // HOWDI Zen V2 — MOVE: CROP01 (AG08 / M15) Farmer & Kisan Crop Transport
 // Ported from approved AG08 foundation (claude-temp/agri-field-k03:366c119).
 // Work owns machinery hiring and labour; Move owns produce and crop transportation (FD-A1).
@@ -34,6 +35,7 @@ const whenDefault = () => {
 };
 
 export function CROP01({ go, back, say, ctx }) {
+  const requestPreview = usePreviewRequest(go, say);
   const { draft } = useMove();
   const [crop, setCrop] = useState("Paddy");
   const [qty, setQty] = useState("");
@@ -53,8 +55,9 @@ export function CROP01({ go, back, say, ctx }) {
       say("Enter a Mandi or storage destination.");
       return;
     }
-    go("TRACK01", {
+    requestPreview({
       serviceType: "crop",
+      payload: { crop, quantity: Number(qty || 10), unit, vehicle_type: veh },
       title: `Crop Transport · ${crop}`,
       vehicle: veh === "van" ? "Pickup Van (1.5t)" : veh === "mini" ? "Mini Truck (4t)" : "Heavy Truck",
       crop,

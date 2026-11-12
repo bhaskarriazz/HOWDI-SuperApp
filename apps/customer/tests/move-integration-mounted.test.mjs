@@ -18,7 +18,7 @@ for (const entry of ['M01','M02','M07','METRO01','GOODS01','CROP01','MACH01','AM
   await React.act(async()=>{ root.render(React.createElement(Move,{ctx:{...ctx,entry}}));await new Promise(r=>setTimeout(r,0)); });
   const expected = entry === "M02" ? "M01" : entry; // Choose-ride correctly returns home without a destination.
   assert.ok(serialize(el).includes(`data-testid="${expected}"`),`${entry} real screen rendered or prerequisite guard applied`);
-  if(entry==='TRACK01'){assert.ok(!el.textContent.includes('LIVE TRACKING'));assert.ok(el.textContent.includes('SIMULATED PREVIEW'));}
+  if(entry==='TRACK01'){assert.ok(!el.textContent.includes('LIVE TRACKING'));assert.ok(el.textContent.includes('Synthetic internal test workflow'));assert.ok(!el.textContent.includes('Driver:'));}
   if(entry==='AMB01'){assert.ok(find(el,n=>n.getAttribute?.('href')==='tel:108'));assert.ok(!el.textContent.includes('Driver:'));}
   await React.act(async()=>root.unmount());document.body.removeChild(el);console.log('PASS mounted '+entry);
 }

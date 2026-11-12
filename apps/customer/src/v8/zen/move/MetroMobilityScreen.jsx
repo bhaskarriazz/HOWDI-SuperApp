@@ -38,7 +38,7 @@ export function METRO01({ go, back, say }) {
     <Screen id="METRO01" kicker="MOVE · METRO & TRANSIT" title="Metro Mobility" onBack={back} needsData={false}>
       {() => (
         <>
-          <ZPreviewBanner>Preview — Metro timetables, lines and ticket preview. Automatic gate tap requires smart card or mobile QR integration.</ZPreviewBanner>
+          <ZPreviewBanner>Sample Metro routes, timetables and departures. No live transit feed is connected. Tickets and smart card integration are unavailable.</ZPreviewBanner>
 
           <ZCard pad={false}>
             <div className="zmv-multimodal-banner">
@@ -104,7 +104,7 @@ export function METRO01({ go, back, say }) {
                       <span className="zmv-metro-badge big">M</span>
                       <div className="n">
                         <b>{selectedStation.name}</b>
-                        <small>Distance: {selectedStation.dist} from current location</small>
+                        <small>Sample distance: {selectedStation.dist}</small>
                       </div>
                     </div>
                     <div className="zmv-btn-row">
@@ -128,12 +128,12 @@ export function METRO01({ go, back, say }) {
                   <div className="zmv-line-card" style={{ borderLeft: `6px solid ${l.color}` }}>
                     <div className="zmv-line-h">
                       <span className="zmv-line-title" style={{ color: l.color }}>{l.name}</span>
-                      <ZPill tone={l.status.includes("Normal") ? "green" : "ink"}>{l.status}</ZPill>
+                      <ZPill tone={l.status.includes("Normal") ? "green" : "ink"}>Sample: {l.status}</ZPill>
                     </div>
                     <div className="zmv-line-route">{l.route}</div>
                     <div className="zmv-line-meta">
-                      <span>Frequency: <b>{l.freq}</b></span>
-                      {l.next !== "—" && <span>Next train: <b>{l.next}</b></span>}
+                      <span>Sample frequency: <b>{l.freq}</b></span>
+                      {l.next !== "—" && <span>Sample next train: <b>{l.next}</b></span>}
                     </div>
                   </div>
                 </ZCard>

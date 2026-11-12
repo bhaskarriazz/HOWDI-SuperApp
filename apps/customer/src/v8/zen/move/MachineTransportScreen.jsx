@@ -1,3 +1,4 @@
+import { usePreviewRequest } from "./previewRequests.jsx";
 // HOWDI Zen V2 — MOVE: MACH01 (AG09 / M16) Tractor & Agricultural Machinery Transportation
 // Ported from approved AG09 foundation (claude-temp/agri-field-k03:366c119).
 // Move carries machines on flatbed carriers; Work manages machinery hiring and operators (FD-A1).
@@ -30,6 +31,7 @@ const whenDefault = () => {
 };
 
 export function MACH01({ go, back, say, ctx }) {
+  const requestPreview = usePreviewRequest(go, say);
   const { draft } = useMove();
   const [kind, setKind] = useState("tractor");
   const [weight, setWeight] = useState("");
@@ -49,8 +51,9 @@ export function MACH01({ go, back, say, ctx }) {
       return;
     }
     const machLabel = MACHINES.find((m) => m[0] === kind)?.[1] || "Machine";
-    go("TRACK01", {
+    requestPreview({
       serviceType: "machinery",
+      payload: { machine_kind: kind, weight_kg: Number(weight || 1000), loading_method: load },
       title: `Carrier · ${machLabel}`,
       vehicle: "Flatbed Heavy Carrier",
       machine: machLabel,

@@ -304,7 +304,7 @@ export function MoveProvider({ ctx, children }) {
     }
 
     try {
-      const json = await originCtx.api(`${BASE}${path}`, { method, body: body ?? {} });
+      const json = await originCtx.api(path.startsWith("/api/v8/move/") ? path : `${BASE}${path}`, { method, body: method === "GET" ? undefined : body ?? {} });
       // Post-response fence: verify session has not rotated during asynchronous fetch
       if (!isActionCurrent()) {
         return { ok: false, error: "Session expired or changed." };

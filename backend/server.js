@@ -46831,7 +46831,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             if (req.method === "GET" && pathname === "/api/connect/feed") {
               // Route-local schema reconciliation for legacy HOWDI databases.
-              const viewerId = Number(url.searchParams.get("userId") || 0);
+              // Never let a caller select whose private/follower-scoped feed is evaluated.
+              // Public feed reads remain available without a session as viewer 0.
+              const sessionUser = await getSessionUserFromRequest(req);
+              const viewerId = Number(sessionUser?.id || 0);
               const typeFilter=clean(url.searchParams.get("type")||"").toUpperCase();
               const knowledgeFilter=clean(url.searchParams.get("knowledge")||"").toUpperCase();
               const audienceFilter=clean(url.searchParams.get("audience")||"").toUpperCase();

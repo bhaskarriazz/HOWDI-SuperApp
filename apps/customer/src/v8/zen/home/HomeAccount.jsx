@@ -1,12 +1,20 @@
 // G05 Profile · G06 My HOWDI · G07 Roles · G08 Spaces · G09 Role activate — Zen V2.
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
+import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet, ZField, ZInput } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
 
 // ---------------------------------------------------------------- G05 Profile
 export function G05({ ctx, back, say }) {
   const [st, setSt] = useState({ status: "loading", p: null, posts: [] });
   const [tab, setTab] = useState("posts"); const [tick, setTick] = useState(0);
+  const [editing, setEditing] = useState(() => Boolean(ctx.entryParams?.editHandle));
+  const [formName, setFormName] = useState("");
+  const [formHandle, setFormHandle] = useState("");
+  const [formBio, setFormBio] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
   useEffect(() => {
     if (!signedIn(ctx)) { setSt({ status: "guest", p: null, posts: [] }); return undefined; }
     let live = true; setSt((s) => ({ ...s, status: "loading" }));
@@ -33,6 +41,89 @@ export function G05({ ctx, back, say }) {
     const url = `${window.location.origin}/@${handle}`;
     try { if (navigator.share) { await navigator.share({ title: name, url }); return; } await navigator.clipboard.writeText(url); say("Profile link copied"); } catch { /* cancelled */ }
   };
+
+  const openEditor = () => {
+    setFormName(name);
+    setFormHandle(handle ? `@${handle.replace(/^@+/, "")}` : "");
+    setFormBio(bio);
+    setSaveErr("");
+    setSaveSuccess(false);
+    setEditing(true);
+  };
+
+  const saveProfile = async () => {
+    setSaveErr("");
+    const trimmedName = String(formName || "").trim();
+    if (!trimmedName) {
+      setSaveErr("Full name is required.");
+      return;
+    }
+    const cleanHandle = String(formHandle || "").trim().toLowerCase().replace(/^@+/, "");
+    if (cleanHandle && !/^[a-z0-9._]{3,30}$/.test(cleanHandle)) {
+      setSaveErr("Public username must be 3–30 characters using letters, numbers, dot or underscore.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const putRes = await ctx.api("/api/profile/me", {
+        method: "PUT",
+        body: {
+          full_name: trimmedName,
+          public_username: cleanHandle || null,
+          headline: formBio.trim(),
+          about: formBio.trim(),
+        }
+      });
+      if (putRes?.status === "error") {
+        throw new Error(putRes.message || "Failed to update profile.");
+      }
+
+      if (cleanHandle) {
+        await ctx.api("/api/connect/social-profile", {
+          method: "PATCH",
+          body: { publicUsername: cleanHandle }
+        }).catch(() => {});
+      }
+
+      try {
+        const u = JSON.parse(localStorage.getItem("howdiUser") || "{}");
+        const updated = {
+          ...u,
+          name: trimmedName,
+          full_name: trimmedName,
+          public_username: cleanHandle || u.public_username,
+          username: cleanHandle || u.username,
+        };
+        localStorage.setItem("howdiUser", JSON.stringify(updated));
+      } catch { /* storage unavailable */ }
+
+      if (ctx.user) {
+        ctx.user.full_name = trimmedName;
+        ctx.user.name = trimmedName;
+        if (cleanHandle) {
+          ctx.user.public_username = cleanHandle;
+          ctx.user.username = cleanHandle;
+        }
+      }
+
+      setSaveSuccess(true);
+      say?.("Profile updated successfully. ✓");
+      setTick((n) => n + 1);
+      setTimeout(() => {
+        setEditing(false);
+        setSaveSuccess(false);
+        if (ctx.entryParams?.returnTo === "move" || ctx.entryParams?.returnTo === "ride") {
+          back?.();
+        }
+      }, 500);
+    } catch (e) {
+      setSaveErr(e?.message || "Unable to save profile. Please retry.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Page id="G05" bare>
       <Head title="Profile" onBack={back} />
@@ -40,17 +131,66 @@ export function G05({ ctx, back, say }) {
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>Your profile didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
       {st.status === "loading" && <div className="rowf" style={{ gap: 16 }}><Skel w={90} h={90} r={45} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="50%" h={20} /><Skel w="40%" /></div></div>}
       {st.status === "ready" && <>
+        {(ctx.entryParams?.returnTo === "move" || ctx.entryParams?.returnTo === "ride") && (
+          <div style={{ marginBottom: 12 }}>
+            <ZBtn kind="sec" onClick={back} style={{ fontSize: 13, gap: 6 }}>
+              {ZI.chev ? <span style={{ transform: "rotate(180deg)", display: "inline-block" }}>{ZI.chev}</span> : "←"} Return to Ride
+            </ZBtn>
+          </div>
+        )}
         <div className="zh-pbadge"><ZAvatar name={name} size={90} src={safeImg(p.avatar_url || p.profile_image_url, ctx.apiBase)} /><div><h2 style={{ fontSize: 22, fontWeight: 800 }}>{name}</h2><small style={{ color: "var(--z-muted)", fontSize: 14 }}>{[handle && `@${handle}`, p.city || p.location].filter(Boolean).join(" · ")}</small></div></div>
         {/* A1 G05: bio line per the proof; when the profile has no bio, a muted prompt to add one (no invented text). */}
         <p style={{ fontSize: 15, lineHeight: 1.45, color: bio ? undefined : "var(--z-muted)" }}>{bio || "Add a short bio from Edit profile."}</p>
         <div className="zh-pstats">{stats.map(([n, l], i) => <span key={l}>{i > 0 && " · "}<b style={{ color: "var(--z-ink)" }}>{n}</b> {l}</span>)}</div>
-        <div className="zh-two"><ZBtn kind="sec" className="" onClick={() => ctx.openArea("connect", "profile")} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Edit profile</ZBtn><ZBtn kind="sec" icon={ZI.share} onClick={share} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Share</ZBtn></div>
+        <div className="zh-two"><ZBtn kind="sec" className="" onClick={openEditor} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Edit profile</ZBtn><ZBtn kind="sec" icon={ZI.share} onClick={share} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Share</ZBtn></div>
         <div className="zh-tabs3"><ZTabs items={[["posts", "Posts"], ["vibe", "Vibe"], ["tagged", "Tagged"]]} value={tab} onChange={setTab} /></div>
         {tab === "posts" && (st.posts.length ? <div className="zh-grid3">{st.posts.slice(0, 12).map((x, i) => (
           <button type="button" key={x.id ?? i} style={{ all: "unset", cursor: "pointer" }} onClick={() => ctx.openArea("connect", "profile")}><ZPhoto src={safeImg(x.image_url || x.media_url || x.media?.[0]?.url, ctx.apiBase)} label={String(x.title || x.article_title || x.content || x.text || "Post").slice(0, 24)}>{(x.pinned || x.is_featured) && <span className="pin">Pinned</span>}</ZPhoto></button>))}</div>
           : <div className="zh-center"><div className="zh-ico-c">{ZI.photo}</div><h2>No posts yet</h2><p>Share your first post from Connect.</p><ZBtn onClick={() => ctx.openArea("connect")}>Open Connect</ZBtn></div>)}
         {tab !== "posts" && <div className="zh-center"><div className="zh-ico-c">{tab === "vibe" ? ZI.play : ZI.users}</div><h2>Nothing here yet</h2><p>{tab === "vibe" ? "Your Vibe clips will appear here." : "Posts you're tagged in will appear here."}</p></div>}
       </>}
+
+      {editing && (
+        <ZSheet title="Edit Profile" sub="Update your public name, @username and bio." onClose={() => !saving && setEditing(false)}>
+          <div className="zv-sheetbody" data-testid="G05-edit-profile-sheet" style={{ display: "grid", gap: 14 }}>
+            {saveErr && <ZNote kind="err">{saveErr}</ZNote>}
+            {saveSuccess && <ZNote kind="ok">Profile saved successfully! ✓</ZNote>}
+            <ZField label="Full Name">
+              <ZInput
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder="Your full name"
+                disabled={saving}
+                autoComplete="name"
+              />
+            </ZField>
+            <ZField label="Public @username" hint="Used for Move rides, driver communications and your public profile.">
+              <ZInput
+                value={formHandle}
+                onChange={(e) => setFormHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ""))}
+                placeholder="@yourhandle"
+                disabled={saving}
+                autoComplete="username"
+              />
+            </ZField>
+            <ZField label="Bio / Headline" hint="A short line about you.">
+              <ZInput
+                value={formBio}
+                onChange={(e) => setFormBio(e.target.value)}
+                placeholder="Add a short bio"
+                maxLength={120}
+                disabled={saving}
+              />
+            </ZField>
+            <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
+              <ZBtn onClick={saveProfile} disabled={saving}>
+                {saving ? "Saving profile…" : "Save profile"}
+              </ZBtn>
+              <ZBtn kind="sec" onClick={() => setEditing(false)} disabled={saving}>Cancel</ZBtn>
+            </div>
+          </div>
+        </ZSheet>
+      )}
     </Page>
   );
 }

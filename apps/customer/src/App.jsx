@@ -2792,11 +2792,20 @@ function App() {
     await kisanRestore.run(async (signal) => {
       const headers = { Authorization: `Bearer ${token}` };
       const st = await fetch(`${API_BASE}/api/onboarding/state`, { headers, signal });
-      if (!st.ok) return { ok: false, status: st.status, json: await st.json().catch(() => ({})) };
+      if (!st.ok) {
+        // Optional preview capability: unconfigured or 404/401/403 endpoints treat as non-Kisan cleanly
+        if (st.status === 404 || st.status === 401 || st.status === 403) {
+          return { ok: true, status: 200, json: { done: false, key } };
+        }
+        return { ok: false, status: st.status, json: await st.json().catch(() => ({})) };
+      }
       const sd = (await st.json()).state;
       if (sd?.primary_persona !== "KISAN") return { ok: true, status: 200, json: { done: false, key } };
       const pr = await fetch(`${API_BASE}/api/kisan/profile`, { headers, signal });
-      if (!pr.ok) return { ok: false, status: pr.status, json: await pr.json().catch(() => ({})) };
+      if (!pr.ok) {
+        if (pr.status === 404) return { ok: true, status: 200, json: { done: false, key } };
+        return { ok: false, status: pr.status, json: await pr.json().catch(() => ({})) };
+      }
       const pd = (await pr.json()).profile;
       return { ok: true, status: 200, json: { done: pd?.onboarding_step === "DONE", key } };
     });
@@ -2884,12 +2893,12 @@ function App() {
 
   // One single customer identity source for header, welcome and My HOWDI.
   useEffect(() => {
-    if(currentUser){
+    if(currentUser && (navigationOSArea === "works" || worksExperienceOpen)){
       loadCustomerWorksBookings();
     }else{
       setWorksCustomerBookings([]);
     }
-  }, [currentUser]);
+  }, [currentUser, navigationOSArea, worksExperienceOpen]);
 
   const customerDisplayName = String(
     currentUser?.full_name ||
@@ -4140,6 +4149,13 @@ function App() {
     setWalletLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/wallet/user/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) {
+        // Optional preview service unconfigured on this host
+        setWalletBalance(0);
+        setWalletTransactions([]);
+        setWalletMessage("");
+        return;
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load wallet.");
       setWalletBalance(Number(data.wallet?.balance || 0));
@@ -4157,7 +4173,11 @@ function App() {
     } finally { setWalletLoading(false); }
   };
 
-  useEffect(() => { loadWalletData(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "wallet" || profileTab === "cashback" || navigationOSArea === "hpay" || navigationOSArea === "spark") {
+      loadWalletData();
+    }
+  }, [currentUser, profileTab, navigationOSArea]);
 
 
   const formatCommunicationDate = (value) => {
@@ -4172,6 +4192,7 @@ function App() {
     setCommunicationsLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/communications/user/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) return;
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load messages.");
       setMessages((data.messages || []).map((x) => ({
@@ -4188,7 +4209,11 @@ function App() {
     } finally { setCommunicationsLoading(false); }
   };
 
-  useEffect(() => { loadCommunications(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "communications" || notificationOpen) {
+      loadCommunications();
+    }
+  }, [currentUser, profileTab, notificationOpen]);
 
 
   useEffect(() => {
@@ -7576,7 +7601,11 @@ function App() {
     finally { setLearningLoading(false); }
   };
 
-  useEffect(()=>{ loadLearningData(); loadLearnerHome(); },[currentUser]);
+  useEffect(()=>{
+    if (navigationOSArea === "learn" || profileTab === "learning") {
+      loadLearningData(); loadLearnerHome();
+    }
+  },[currentUser, navigationOSArea, profileTab]);
 
   const openLearningCatalog = () => {
     setLearningNotice("");
@@ -7628,6 +7657,12 @@ function App() {
     setSubscriptionLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/subscription/user/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) {
+        // Optional preview service unconfigured on this host
+        setSubscriptionPlan("free");
+        setSubscriptionNotice("");
+        return;
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load subscription.");
       const subscription = data.subscription || {};
@@ -7647,7 +7682,11 @@ function App() {
     }
   };
 
-  useEffect(() => { loadSubscriptionData(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "subscription" || navigationOSArea === "spark") {
+      loadSubscriptionData();
+    }
+  }, [currentUser, profileTab, navigationOSArea]);
 
   const saveSubscription = async ({ plan = subscriptionPlan, billing = subscriptionBilling, payment = subscriptionPayment, autoRenew = subscriptionAutoRenew, action } = {}) => {
     if (!currentUser) throw new Error("Please login again.");
@@ -7765,7 +7804,11 @@ function App() {
     }
   };
 
-  useEffect(() => { loadCustomerNotifications(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "notifications" || notificationOpen) {
+      loadCustomerNotifications();
+    }
+  }, [currentUser, profileTab, notificationOpen]);
 
   const updateNotificationReadState = async (notificationId, read) => {
     if (!currentUser) return;
@@ -7783,11 +7826,17 @@ function App() {
     }
   };
 
-  useEffect(() => { loadWalletCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "wallet" || profileTab === "cashback") {
+      loadWalletCenter();
+    }
+  }, [currentUser, profileTab]);
 
   useEffect(() => {
-    loadSupportTickets();
-  }, [currentUser]);
+    if (profileTab === "support") {
+      loadSupportTickets();
+    }
+  }, [currentUser, profileTab]);
 
   const filteredSupportFaqs = supportFaqs.filter((faq) => {
     const categoryMatch = supportCategory === "all" || faq.category === supportCategory;
@@ -7923,6 +7972,11 @@ const deleteNotification = async (id) => {
     setPaymentsLoading(true);
     try {
       const response=await fetch(`${SHOP_API_BASE}/api/payments/user/me`,{cache:"no-store",headers:customerSessionHeaders()});
+      if (response.status === 404) {
+        setPaymentMethods([]);
+        setPaymentsLoading(false);
+        return;
+      }
       const data=await response.json().catch(()=>({}));
       if(!response.ok||data.status!=="success") throw new Error(data.message||"Unable to load saved payments.");
       const methods=(data.payments||[]).map((p)=>({
@@ -7936,7 +7990,11 @@ const deleteNotification = async (id) => {
     } finally { setPaymentsLoading(false); }
   };
 
-  useEffect(()=>{ loadPaymentMethods(); },[currentUser]);
+  useEffect(()=>{
+    if (profileTab === "payments" || checkoutOpen) {
+      loadPaymentMethods();
+    }
+  },[currentUser, profileTab, checkoutOpen]);
 
   const resetPaymentForm = () => {
     setPaymentValue(""); setPaymentHolder(""); setPaymentExpiry(""); setPaymentMessage("");
@@ -11497,7 +11555,8 @@ return () => window.clearInterval(timer);
       if (requested === "connect") { openNavigationOSArea("connect", "home"); return; }
       const zr = routeAccountTab(requested);
       closeHeaderPanels(); setAccountMenuOpen(false); setMyHowdiDrawer(null);
-      openZen(zr.zen.area, zr.zen.screen, zr.zen.params); return;
+      const extraParams = accountOpts && typeof accountOpts === "object" && !accountOpts.fromNav ? (accountOpts.params || accountOpts) : {};
+      openZen(zr.zen.area, zr.zen.screen, { ...(zr.zen.params || {}), ...extraParams }); return;
     }
     if (target === "profile") { openMyHowdiProfileDrawer(); return; }
     if (["learning", "my-learning"].includes(target)) { openNavigationOSArea("learn", "my-learning"); return; }
@@ -12163,7 +12222,11 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadReferralCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "referrals") {
+      loadReferralCenter();
+    }
+  }, [currentUser, profileTab]);
 
   const createReferralCenterInvite = async (event) => {
     event?.preventDefault?.();
@@ -12214,7 +12277,11 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadSecurityCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "security" || profileTab === "privacy") {
+      loadSecurityCenter();
+    }
+  }, [currentUser, profileTab]);
 
   const endDeviceSession = async (sessionId) => {
     // STAGE 2B SECURITY FIX: see loadWalletData above — gate on the signed-in object, not .id.
@@ -12250,7 +12317,11 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadNotifications(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "notifications" || notificationOpen) {
+      loadNotifications();
+    }
+  }, [currentUser, profileTab, notificationOpen]);
 
   const changeNotificationReadState = async (notification, makeRead) => {
     if (!currentUser) return;
@@ -12303,7 +12374,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadSupportCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "support") {
+      loadSupportCenter();
+    }
+  }, [currentUser, profileTab]);
 
   const submitSupportTicket = async (event) => {
     event.preventDefault();
@@ -12364,6 +12439,7 @@ const removeNotification = async (notificationId) => {
     setPreferencesLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/preferences/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) { setAccountPreferences(null); return; }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load account preferences.");
       setAccountPreferences(data.preferences || null);
@@ -12374,7 +12450,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadAccountPreferences(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "preferences" || profileTab === "settings" || profileTab === "security") {
+      loadAccountPreferences();
+    }
+  }, [currentUser, profileTab]);
 
   const saveAccountPreferences = async (changes) => {
     if (!currentUser) return;
@@ -12401,7 +12481,11 @@ const removeNotification = async (notificationId) => {
     saveAccountPreferences({ [key]: !accountPreferences[key] });
   };
 
-  useEffect(() => { loadLearningCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (navigationOSArea === "learn" || profileTab === "learning") {
+      loadLearningCenter();
+    }
+  }, [currentUser, navigationOSArea, profileTab]);
 
   const toggleSavedGuide = async (guide) => {
     setLearningActionLoading(`save-${guide.id}`);
@@ -12448,7 +12532,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadMembershipCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "membership" || profileTab === "subscription" || navigationOSArea === "spark") {
+      loadMembershipCenter();
+    }
+  }, [currentUser, profileTab, navigationOSArea]);
 
   const activateMembership = async (planCode) => {
     if (!planCode) return;
@@ -12494,6 +12582,7 @@ const removeNotification = async (notificationId) => {
     setWalletLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/wallet/user/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) { setWalletData(null); setWalletCenterTransactions([]); return; }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load HOWDI wallet.");
       setWalletData(data.wallet || null);
@@ -12505,7 +12594,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadWalletCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "wallet" || profileTab === "cashback" || navigationOSArea === "hpay" || navigationOSArea === "spark") {
+      loadWalletCenter();
+    }
+  }, [currentUser, profileTab, navigationOSArea]);
 
   const debitWalletBalance = async () => {
     const amount = Number(walletDebitAmount);
@@ -12544,6 +12637,11 @@ const removeNotification = async (notificationId) => {
         fetch(`${SHOP_API_BASE}/api/rewards/wallet/me`, { cache: "no-store", headers: customerSessionHeaders() }),
         fetch(`${SHOP_API_BASE}/api/rewards/tiers`, { cache: "no-store" }),
       ]);
+      if (walletResponse.status === 404 || tiersResponse.status === 404) {
+        setRewardsWallet(null);
+        setRewardsTier(null);
+        return;
+      }
       const walletData = await walletResponse.json().catch(() => ({}));
       const tiersData = await tiersResponse.json().catch(() => ({}));
       if (!walletResponse.ok || walletData.status !== "success") throw new Error(walletData.message || "Unable to load rewards wallet.");
@@ -12560,7 +12658,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadRewardsCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "rewards" || profileTab === "benefits" || profileTab === "cashback") {
+      loadRewardsCenter();
+    }
+  }, [currentUser, profileTab]);
 
   const redeemRewardPoints = async () => {
     const points = Number(rewardRedeemPoints);
@@ -12595,6 +12697,11 @@ const removeNotification = async (notificationId) => {
         fetch(`${SHOP_API_BASE}/api/notifications/me`, { cache: "no-store", headers: customerSessionHeaders() }),
         fetch(`${SHOP_API_BASE}/api/messages/me`, { cache: "no-store", headers: customerSessionHeaders() }),
       ]);
+      if (notificationResponse.status === 404 && messagesResponse.status === 404) {
+        setNotifications([]);
+        setSupportMessages([]);
+        return;
+      }
       const notificationData = await notificationResponse.json().catch(() => ({}));
       const messagesData = await messagesResponse.json().catch(() => ({}));
       if (!notificationResponse.ok || notificationData.status !== "success") throw new Error(notificationData.message || "Unable to load notifications.");
@@ -12609,7 +12716,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadMessagesCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "messages" || profileTab === "notifications" || notificationOpen) {
+      loadMessagesCenter();
+    }
+  }, [currentUser, profileTab, notificationOpen]);
 
   const markNotificationRead = async (notificationId) => {
     setMessageActionLoading(`notification-${notificationId}`);
@@ -12678,6 +12789,11 @@ const removeNotification = async (notificationId) => {
         learningFetch("http://localhost:5000/api/learning/content", { cache: "no-store" }),
         learningFetch("http://localhost:5000/api/learning/me/progress", { cache: "no-store", headers: customerSessionHeaders() }),
       ]);
+      if (contentResponse.status === 404 && progressResponse.status === 404) {
+        setLearningContent([]);
+        setLearningProgress([]);
+        return;
+      }
       const contentData = await contentResponse.json().catch(() => ({}));
       const progressData = await progressResponse.json().catch(() => ({}));
       if (!contentResponse.ok || contentData.status !== "success") throw new Error(contentData.message || "Unable to load learning content.");
@@ -12691,7 +12807,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadLearningCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (navigationOSArea === "learn" || profileTab === "learning") {
+      loadLearningCenter();
+    }
+  }, [currentUser, navigationOSArea, profileTab]);
 
   const getLearningProgress = (contentId) => {
     return learningProgress.find((item) => Number(item.content_id) === Number(contentId)) || null;
@@ -12748,6 +12868,11 @@ const removeNotification = async (notificationId) => {
         fetch(`${SHOP_API_BASE}/api/memberships/plans`, { cache: "no-store" }),
         fetch(`${SHOP_API_BASE}/api/memberships/user/me`, { cache: "no-store", headers: customerSessionHeaders() }),
       ]);
+      if (plansResponse.status === 404 || membershipResponse.status === 404) {
+        setMembershipPlans([]);
+        setMembershipData({ membership: null, activity: [] });
+        return;
+      }
       const plansData = await plansResponse.json().catch(() => ({}));
       const membershipResult = await membershipResponse.json().catch(() => ({}));
       if (!plansResponse.ok || plansData.status !== "success") throw new Error(plansData.message || "Unable to load membership plans.");
@@ -12761,7 +12886,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadMembershipCenter(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "membership" || profileTab === "subscription" || navigationOSArea === "spark") {
+      loadMembershipCenter();
+    }
+  }, [currentUser, profileTab, navigationOSArea]);
 
   const subscribeMembership = async (planCode) => {
     if (!currentUser) return;
@@ -12832,6 +12961,10 @@ const removeNotification = async (notificationId) => {
     setGiftLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/gifts/wallet/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) {
+        setGiftWallet({ store_credit: null, gift_cards: [], transactions: [] });
+        return;
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load gift balance.");
       setGiftWallet({
@@ -12846,7 +12979,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadGiftWallet(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "gifts" || profileTab === "wallet") {
+      loadGiftWallet();
+    }
+  }, [currentUser, profileTab]);
 
   const redeemGiftCard = async () => {
     if (!currentUser || !giftCodeInput.trim()) {
@@ -12878,6 +13015,10 @@ const removeNotification = async (notificationId) => {
     setReferralLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/referrals/profile/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) {
+        setReferralData({ profile: null, referrals: [], stats: null });
+        return;
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load referral program.");
       setReferralData({ profile: data.profile || null, referrals: Array.isArray(data.referrals) ? data.referrals : [], stats: data.stats || null });
@@ -12888,7 +13029,11 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadReferralProgram(); }, [currentUser]);
+  useEffect(() => {
+    if (profileTab === "referrals" || profileTab === "referral") {
+      loadReferralProgram();
+    }
+  }, [currentUser, profileTab]);
 
   const copyReferralCode = async () => {
     const code = referralData.profile?.referral_code;
@@ -12923,6 +13068,7 @@ const removeNotification = async (notificationId) => {
     setPrivacyLoading(true);
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/privacy/preferences/me`, { cache: "no-store", headers: customerSessionHeaders() });
+      if (response.status === 404) return;
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load privacy preferences.");
       if (data.preferences) setPrivacyPreferences((old) => ({ ...old, ...data.preferences }));
@@ -12934,8 +13080,10 @@ const removeNotification = async (notificationId) => {
   };
 
   useEffect(() => {
-    loadPrivacyPreferences();
-  }, [currentUser]);
+    if (profileTab === "privacy" || profileTab === "security") {
+      loadPrivacyPreferences();
+    }
+  }, [currentUser, profileTab]);
 
   const savePrivacyPreferences = async () => {
     if (!currentUser) return;
@@ -12967,6 +13115,10 @@ const removeNotification = async (notificationId) => {
         `${SHOP_API_BASE}/api/auth/sessions/me`,
         { cache: "no-store", headers: customerSessionHeaders() }
       );
+      if (response.status === 404) {
+        setSecuritySessions([]);
+        return;
+      }
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
@@ -12999,6 +13151,10 @@ const removeNotification = async (notificationId) => {
         `${SHOP_API_BASE}/api/auth/security-history/me`,
         { cache: "no-store", headers: customerSessionHeaders() }
       );
+      if (response.status === 404) {
+        setSecurityHistory([]);
+        return;
+      }
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
@@ -13113,11 +13269,11 @@ const removeNotification = async (notificationId) => {
   }, [securityAlerts, currentUser]);
 
   useEffect(() => {
-    if (currentUser) {
+    if (currentUser && (profileTab === "security" || profileTab === "privacy")) {
       loadSecuritySessions();
       loadSecurityHistory();
     }
-  }, [currentUser]);
+  }, [currentUser, profileTab]);
 
   const closeProfile = () => {
     if (addressFormOpen) {
@@ -13679,7 +13835,7 @@ const removeNotification = async (notificationId) => {
 
   return (
     <div className="howdi-app" data-active-pillar={navigationOSArea} style={{ "--howdi-header-bottom": `${headerBottom}px`, "--howdi-location-right": `${locationRight}px` }}>
-      {kisanRestoreKey && <div className="kisan-restore-status" role="presentation" style={{ position: "relative", zIndex: 2147483000 }}><LifecycleStatus state={kisanRestoreKey} variant="banner" method="GET" onRetry={kisanRestore.retry} /></div>}
+      {kisanRestoreKey && (navigationOSArea === "roles" || currentZenArea() === "roles") && <div className="kisan-restore-status" role="presentation" style={{ position: "relative", zIndex: 2147483000 }}><LifecycleStatus state={kisanRestoreKey} variant="banner" method="GET" onRetry={kisanRestore.retry} /></div>}
       <button
         type="button"
         className="howdi-sticky-home-logo"
@@ -14277,10 +14433,18 @@ const removeNotification = async (notificationId) => {
           <div className="shop-v8-added-body">
             <strong>Public @username required</strong>
             <div className="shop-v8-added-line">
-              <span>Move needs a public @username on your HOWDI profile. Set one in Connect to continue.</span>
+              <span>Move needs a public @username on your HOWDI profile. Set one to continue.</span>
             </div>
           </div>
-          <button type="button" className="shop-v8-link" onClick={() => { setMoveHandleToast(false); openNavigationOSArea("connect","social"); openConnectSocial(); }}>Set @username</button>
+          <button type="button" className="shop-v8-link" onClick={() => {
+            setMoveHandleToast(false);
+            if (ZEN_ON) {
+              pushNav({ kind: "zen", area: "move" });
+              openZen("home", "G05", { editHandle: true, returnTo: "move" });
+            } else {
+              openHowdiAccount("profile");
+            }
+          }}>Set @username</button>
           <button type="button" className="shop-v8-added-close" aria-label="Dismiss" onClick={() => setMoveHandleToast(false)}>×</button>
         </div>
       )}

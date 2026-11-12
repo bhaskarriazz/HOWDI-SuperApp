@@ -49,8 +49,12 @@ function need(ctx, capability) {
     throw new OrgError(403, 'NOT_ALLOWED', 'Your role in this school cannot do this.');
   }
 }
+const EDUCATION_KINDS = ['school', 'college', 'university', 'coaching_institute', 'training_institute'];
+
 function needSchool(ctx) {
-  if (!ctx || ctx.kind !== 'school') throw new OrgError(400, 'NOT_A_SCHOOL', 'This Space is not a school.');
+  if (!ctx || !EDUCATION_KINDS.includes(ctx.kind)) {
+    throw new OrgError(400, 'NOT_A_SCHOOL', 'This Space is not an educational institution.');
+  }
 }
 
 // ---------------------------------------------------------------- input validation (every message is written for a person to read)
@@ -111,6 +115,7 @@ const rupees = (paise) => Number(paise || 0) / 100;
 const toPaise = (rupeeAmount) => Math.round(amount(rupeeAmount) * 100);
 
 module.exports = {
+  EDUCATION_KINDS,
   PREFIX, newCode, isCode, codeRe, newInviteCode, normaliseInviteCode, inviteHash, normalisePhone, contactHash,
   studentRef, need, needSchool, text, oneOf, date, wholeNumber, amount, page, cursorAfter, encodeCursor, decodeCursor, PAGE,
   rupees, toPaise, OrgError,

@@ -251,6 +251,7 @@ export function CA07({ back, depth, ctx, go }) {
 function Guardian({ api, back, depth }) {
   const [childCode, setChild] = useState(null);
   const [sheet, setSheet] = useState(false);
+  useEffect(() => { setChild(null); }, [api.space]);
   const kids = useAsk(() => api.myChildren(), [api.space]);
   const code = childCode || kids.data?.children?.[0]?.link || null;
   const day = useAsk(() => api.child(code), [api.space, code], { enabled: Boolean(code) });
@@ -393,13 +394,16 @@ function StudentDay({ api, back, depth }) {
         </ZList></ZSection>
       ) : null}
 
-      <ZSection title="Homework" action={d.homework?.length ? `${d.homework.length} to do` : "nothing due"} onAction={() => {}}>
+      <ZSection title="Homework" action={d.homework?.length ? `${d.homework.length} to do` : "nothing due"} onAction={() => go("STU002")}>
         {d.homework?.length ? <ZCard pad={false}>
           {d.homework.map((hw, i) => (
             <div key={`${hw.subject}-${i}`} className="zl-hw">
               {/* ticking is a private reminder on this device; the school does not collect it */}
               <ZCheck checked={!!done[i]} onChange={(v) => setDone((x) => ({ ...x, [i]: v }))}>{hw.subject} · {hw.title}</ZCheck>
-              <span className="zl-muted">{hw.due_on}</span>
+              <div className="rowf" style={{ gap: 8 }}>
+                <span className="zl-muted">{hw.due_on}</span>
+                {hw.code && <button type="button" className="zk-link" style={{ fontSize: 13, fontWeight: 700 }} onClick={() => go("STU002", { code: hw.code, subject: hw.subject, title: hw.title })}>Submit</button>}
+              </div>
             </div>
           ))}
         </ZCard> : <Empty icon={ZI.book} title="Nothing due" text="No homework is waiting for you right now." />}

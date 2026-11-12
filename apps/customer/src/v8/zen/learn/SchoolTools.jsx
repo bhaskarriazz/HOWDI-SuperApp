@@ -226,16 +226,32 @@ function Attendance({ api }) {
   const [busy, setBusy] = useState(false);
   const mine = useAsk(() => api.myClasses(), [api.space]);
   const roll = useAsk(() => api.attendance({ class: sel?.class, section: sel?.section, date }), [api.space, sel?.class, sel?.section, date], { enabled: Boolean(sel) });
+  // Reset tenant-scoped selections and in-flight marks when space switches
+  useEffect(() => {
+    setSel(null);
+    setMarks({});
+    setMsg(null);
+  }, [api.space]);
+
   // one class only: no need to make the teacher choose it every morning
   const only = mine.data?.classes?.length === 1 ? mine.data.classes[0] : null;
   useEffect(() => { if (only && !sel) setSel({ class: only.class, section: only.section }); }, [only, sel]);
+
+  // Clear selection if current sel is not present in newly loaded classes
+  useEffect(() => {
+    if (sel && mine.data?.classes?.length && !mine.data.classes.some((c) => c.class === sel.class && c.section === sel.section)) {
+      setSel(null);
+      setMarks({});
+      setMsg(null);
+    }
+  }, [mine.data, sel]);
 
   const save = async () => {
     setBusy(true); setMsg(null);
     try {
       const body = { class: sel.class, section: sel.section, date, marks: Object.entries(marks).map(([student, status]) => ({ student, status })) };
       const out = await api.markAttendance(body);
-      setMsg(`Saved for ${out.saved} student${out.saved === 1 ? "" : "s"}.`);
+      setMsg(`Saved for ${out.saved} student${out.saved === 1 ? "" : "s"}${out.unknown?.length ? ` (${out.unknown.length} not found)` : ""}.`);
       setMarks({}); roll.reload();
     } catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
   };
@@ -306,6 +322,11 @@ function Results({ api }) {
     try { await fn(); list.reload(); }
     catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
   };
+
+  useEffect(() => {
+    setOpen(null);
+    setMsg(null);
+  }, [api.space]);
   return (
     <>
       <ZSeg items={[["all", "All"], ["submitted", "To review"], ["hod_approved", "To approve"], ["principal_approved", "To publish"]]} value={tab} onChange={setTab} />

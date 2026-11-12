@@ -162,13 +162,16 @@ function ReportCard({ api }) {
 }
 function ChildCard({ api, code }) { const st = useAsk(() => api.childReportCard(code), [api, code]); return <Rows st={st}>{(d) => <Data d={d} />}</Rows>; }
 export const EDU018 = (p) => <Screen id="EDU018" title="Report cards" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <ReportCard api={api} />}</Screen>;
-function Submit({ api }) {
-  const [c, setC] = useState(""); const [t, setT] = useState(""); const [msg, setMsg] = useState(null);
-  return <ZCard><form style={{ display: "grid", gap: 8 }} onSubmit={async (e) => { e.preventDefault(); setMsg(null); try { const r = await api.submitHomework(c.trim().toUpperCase(), { body: t.trim() }); setMsg({ ok: true, t: r.late ? "Submitted (late)." : "Submitted." }); setT(""); } catch (er) { setMsg({ ok: false, t: reason(er) }); } }}>
-    <ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} /></ZField><ZField label="Your answer"><ZInput value={t} onChange={(e) => setT(e.target.value)} maxLength={4000} /></ZField>
-    <ZBtn type="submit" disabled={!c.trim() || !t.trim()}>Submit</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}</form></ZCard>;
+function Submit({ api, params, back }) {
+  const [c, setC] = useState(params?.code || ""); const [t, setT] = useState(""); const [msg, setMsg] = useState(null); const [busy, setBusy] = useState(false);
+  return <ZCard>
+    {params?.title && <p style={{ margin: "0 0 8px 0", color: "var(--z-muted)", fontSize: 13 }}>For: <b>{params.subject ? `${params.subject} · ` : ""}{params.title}</b></p>}
+    <form style={{ display: "grid", gap: 8 }} onSubmit={async (e) => { e.preventDefault(); setMsg(null); setBusy(true); try { const r = await api.submitHomework(c.trim().toUpperCase(), { body: t.trim() }); setMsg({ ok: true, t: r.late ? "Submitted (late)." : "Submitted successfully." }); setT(""); if (back) setTimeout(back, 1200); } catch (er) { setMsg({ ok: false, t: reason(er) }); } finally { setBusy(false); } }}>
+    <ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} placeholder="e.g. HW-ABC123" /></ZField>
+    <ZField label="Your answer or submission notes"><ZInput value={t} onChange={(e) => setT(e.target.value)} maxLength={4000} placeholder="Type your answer or paste link to completed assignment" /></ZField>
+    <ZBtn type="submit" disabled={busy || !c.trim() || !t.trim()}>{busy ? "Submitting…" : "Submit"}</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}</form></ZCard>;
 }
-export const STU002 = (p) => <Screen id="STU002" title="Assignment submission" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Submit api={api} />}</Screen>;
+export const STU002 = (p) => <Screen id="STU002" title="Assignment submission" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Submit api={api} params={p.params} back={p.back} />}</Screen>;
 function Reports({ api }) {
   const [k, setK] = useState("attendance"); const st = useAsk(() => api.report(k), [api, k]);
   return <><ZChips items={[["attendance", "Attendance"], ["marks", "Marks"], ["fees", "Fees"]]} value={k} onChange={setK} /><Rows st={st}>{(d) => <Data d={d} />}</Rows>{k === "fees" && <ZNote kind="info" icon={ZI.info}>Fee records only. The payment gateway isn't connected, so no money moves in HOWDI.</ZNote>}</>;

@@ -18,21 +18,22 @@ export const Proposal = () => <ZPreviewBanner>{PROPOSAL}</ZPreviewBanner>;
  * `state`: loading | signedout | unavailable | none | ready
  */
 export function useSchool(ctx) {
+  const userId = ctx.user?.id;
   const [st, setSt] = useState({ state: "loading", schools: [], space: null, err: null });
   const [n, setN] = useState(0);
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
   useEffect(() => {
     let alive = true;
-    if (!ctx.user) { setSt({ state: "signedout", schools: [], space: null, err: null }); return undefined; }
+    if (!userId) { setSt({ state: "signedout", schools: [], space: null, err: null }); return undefined; }
     setSt((s) => ({ ...s, state: "loading" }));
     listSchools(ctx)
       .then((schools) => {
         if (!alive) return;
         if (!schools.length) { setSt({ state: "none", schools, space: null, err: null }); return; }
-        const saved = readSpace();
+        const saved = readSpace(userId);
         const space = schools.some((s) => s.code === saved) ? saved : schools[0].code;
-        writeSpace(space);
+        writeSpace(space, userId);
         setSt({ state: "ready", schools, space, err: null });
       })
       .catch((e) => {
@@ -41,9 +42,9 @@ export function useSchool(ctx) {
         setSt({ state: e?.status === 503 || e?.code === "ORG_NOT_READY" ? "unavailable" : "error", schools: [], space: null, err: e });
       });
     return () => { alive = false; };
-  }, [ctx, n]);
+  }, [userId, n]);
 
-  const choose = useCallback((code) => { writeSpace(code); setSt((s) => ({ ...s, space: code })); }, []);
+  const choose = useCallback((code) => { writeSpace(code, userId); setSt((s) => ({ ...s, space: code })); }, [userId]);
   const api = st.space ? schoolClient(ctx, st.space) : null;
   const current = st.schools.find((s) => s.code === st.space) || null;
   return { ...st, api, current, choose, reload: () => setN((x) => x + 1) };

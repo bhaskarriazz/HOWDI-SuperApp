@@ -8,14 +8,16 @@
 
 const KEY = "howdi.zen.school.space.v1";
 
-export const readSpace = () => { try { return localStorage.getItem(KEY) || null; } catch { return null; } };
-export const writeSpace = (code) => { try { if (code) localStorage.setItem(KEY, code); else localStorage.removeItem(KEY); } catch { /* storage blocked */ } };
+export const readSpace = (userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; return localStorage.getItem(k) || (!userId ? localStorage.getItem(KEY) : null); } catch { return null; } };
+export const writeSpace = (code, userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; if (code) { localStorage.setItem(k, code); } else { localStorage.removeItem(k); if (userId) localStorage.removeItem(KEY); } } catch { /* storage blocked */ } };
 
-/** The schools this account belongs to (Spaces of kind "school"), newest answer always from the server. */
+export const EDUCATION_KINDS = new Set(["school", "college", "university", "coaching_institute", "training_institute"]);
+
+/** The educational institutions (schools, colleges, institutes) this account belongs to, newest answer always from the server. */
 export async function listSchools(ctx) {
   const r = await ctx.api("/api/v8/org/spaces");
   const all = (r && r.spaces) || [];
-  return all.filter((s) => s.kind === "school");
+  return all.filter((s) => EDUCATION_KINDS.has(s.kind) || s.kind === "school");
 }
 
 /** A client bound to one school. Every method returns the server's payload, or throws an Error carrying .code and .status. */
@@ -39,6 +41,18 @@ export function school(ctx, space) {
     subjects: (year) => call(`/subjects${q({ year })}`),
     createSubject: (body) => call("/subjects", { method: "POST", body }),
     assignSubject: (body) => call("/subjects/teacher", { method: "POST", body }),
+
+    // Higher-Ed Aliases
+    departments: (year) => call(`/departments${q({ year })}`),
+    createDepartment: (body) => call("/departments", { method: "POST", body }),
+    programmes: (year) => call(`/programmes${q({ year })}`),
+    createProgramme: (body) => call("/programmes", { method: "POST", body }),
+    courses: (year) => call(`/courses${q({ year })}`),
+    createCourse: (body) => call("/courses", { method: "POST", body }),
+    batches: (year) => call(`/batches${q({ year })}`),
+    createBatch: (body) => call("/batches", { method: "POST", body }),
+    transcripts: (student) => call(`/transcripts${q({ student })}`),
+    myTranscript: () => call("/me/transcript"),
 
     createImport: (body) => call("/imports", { method: "POST", body }),
     getImport: (code, cursor) => call(`/imports/${code}${q({ cursor })}`),
@@ -73,25 +87,25 @@ export function school(ctx, space) {
 
     assessments: (o) => call(`/assessments${q(o)}`),
     createAssessment: (body) => call("/assessments", { method: "POST", body }),
-    marks: (code) => call(`/assessments/${code}/marks`),
-    enterMarks: (code, body) => call(`/assessments/${code}/marks`, { method: "POST", body }),
-    submitMarks: (code) => call(`/assessments/${code}/submit`, { method: "POST" }),
-    reviewMarks: (code, decision) => call(`/assessments/${code}/review`, { method: "POST", body: { decision } }),
-    approveMarks: (code) => call(`/assessments/${code}/approve`, { method: "POST" }),
-    publishMarks: (code) => call(`/assessments/${code}/publish`, { method: "POST" }),
+    marks: (code) => call(`/assessments/${encodeURIComponent(code)}/marks`),
+    enterMarks: (code, body) => call(`/assessments/${encodeURIComponent(code)}/marks`, { method: "POST", body }),
+    submitMarks: (code) => call(`/assessments/${encodeURIComponent(code)}/submit`, { method: "POST" }),
+    reviewMarks: (code, decision) => call(`/assessments/${encodeURIComponent(code)}/review`, { method: "POST", body: { decision } }),
+    approveMarks: (code) => call(`/assessments/${encodeURIComponent(code)}/approve`, { method: "POST" }),
+    publishMarks: (code) => call(`/assessments/${encodeURIComponent(code)}/publish`, { method: "POST" }),
 
     fees: (o) => call(`/fees${q(o)}`),
     issueFee: (body) => call("/fees", { method: "POST", body }),
-    recordFee: (code, as) => call(`/fees/${code}/record`, { method: "POST", body: { as } }),
+    recordFee: (code, as) => call(`/fees/${encodeURIComponent(code)}/record`, { method: "POST", body: { as } }),
 
     admissions: (o) => call(`/admissions${q(o)}`),
     recordAdmission: (body) => call("/admissions", { method: "POST", body }),
-    decideAdmission: (code, body) => call(`/admissions/${code}/decide`, { method: "POST", body }),
+    decideAdmission: (code, body) => call(`/admissions/${encodeURIComponent(code)}/decide`, { method: "POST", body }),
 
     myClasses: () => call("/me/classes"),
     myToday: (date) => call(`/me/today${q({ date })}`),
     myChildren: () => call("/me/children"),
-    child: (code, date) => call(`/me/children/${code}${q({ date })}`),
+    child: (code, date) => call(`/me/children/${encodeURIComponent(code)}${q({ date })}`),
   };
 }
 

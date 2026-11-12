@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { useLive, PageHead, stateView, EmptyState, IconLock } from "../core.jsx";
-import { call } from "../live.js";
+import {useScopedQueue} from "../shop-learn/useScopedQueue.jsx";
 
-export default function RoleVerification() {
+export default function RoleVerification({createClient}) {
   const [tab, setTab] = useState("all");
   const [sel, setSel] = useState(null);
-  const st = useLive("/api/admin/v8/roles/applications?status=submitted");
+  const st = useScopedQueue("/api/admin/v8/roles/applications?status=submitted",createClient);
   const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
   const head = <PageHead kicker="ROLES · VERIFICATION QUEUE" title="Role verification" />;
   const sv = stateView(st, { what: "role applications", need: "roles.review" });
@@ -16,8 +16,10 @@ export default function RoleVerification() {
   const cur = list.find((a) => a.public_key === sel) || list[0];
   const decide = async (decision) => {
     if (decision !== "approve" && reason.trim().length < 5) { setMsg({ bad: true, t: "Give the applicant a clear reason (at least 5 characters)." }); return; }
+    if (!st.client?.current() || busy) return;
     setBusy(true); setMsg(null);
-    const r = await call(`/api/admin/v8/roles/applications/${cur.public_key}/decide`, { method: "POST", body: { decision, reason: reason.trim() } });
+    const r = await st.client.call(`/api/admin/v8/roles/applications/${cur.public_key}/decide`, { method: "POST", body: { decision, reason: reason.trim() } });
+    if (!st.client.current()) return;
     setBusy(false);
     if (r.ok) { setReason(""); setSel(null); setMsg({ t: "Decision recorded: " + decision.replace("_", " ") + "." }); st.reload(); }
     else setMsg({ bad: true, t: r.kind === "denied" ? "You don't have permission to decide role applications." : r.kind === "expired" ? "Your session ended." : r.message || "The decision wasn't recorded." });

@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRoute, href, PageHead, IconSearch, Denied } from "./core.jsx";
-import { call, setToken, hasToken, setOnExpired, holds } from "./live.js";
+import { call, setToken, hasToken, setOnExpired, holds, adminSessionBoundary, signOutStaff } from "./live.js";
 import SignIn from "./SignIn.jsx";
+import ShopReviews from './screens/ShopReviews.jsx';
+import {scopedAdminClient} from './shop-learn/scoped-client.mjs';
+const createShopLearnClient = () => scopedAdminClient({call,boundary:adminSessionBoundary});
 import Dashboard from "./screens/Dashboard.jsx";
 import Campaigns from "./screens/Campaigns.jsx";
 import RoleVerification from "./screens/RoleVerification.jsx";
@@ -15,6 +18,7 @@ import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
+  "x/shop": {label:"Shop",need:"shop.moderate",C:ShopReviews,search:"Search reviews"},
   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
   boost: { label: "Boost approvals", need: "boost.read", C: BoostApprovals, search: "Search campaign, owner or case ID" },
   campaigns: { label: "Campaigns", need: "boost.read", C: Campaigns, search: "Search campaign, owner or case ID" },
@@ -54,20 +58,22 @@ export default function App() {
   useEffect(() => { setMenuOpen(false); setUserMenu(false); }, [route.path]);
 
   const load = useCallback(async () => {
+    const origin = adminSessionBoundary();
     const [m, w] = await Promise.all([call("/api/admin/staff/me"), call("/api/admin/authz/whoami")]);
+    if (origin == null || origin !== adminSessionBoundary()) return;
     if (m.ok && m.data.identity && m.data.identity.type === "staff") setMe(m.data.identity);
     setGrants(w.ok ? w.data.grants || [] : []);
   }, []);
   useEffect(() => { if (authed) load(); }, [authed, load]);
 
-  const signOut = async () => { await call("/api/admin/staff/logout", { method: "POST" }); setToken(null); setAuthed(false); setMe(null); setGrants(null); setUserMenu(false); };
+  const signOut = async () => { const pending = signOutStaff(); setToken(null); setAuthed(false); setMe(null); setGrants(null); setUserMenu(false); await pending; };
 
   if (route.path === "activate" || !authed) {
     return <SignIn expired={expired} onSignedIn={(t) => { setToken(t); setExpired(false); setAuthed(true); window.location.hash = "#/"; }} route={route} />;
   }
 
   const entry = SCREENS[route.path];
-  const stub = NOT_RELEASE[route.path];
+  const stub = !entry && NOT_RELEASE[route.path];
   const isJourney = route.path.startsWith("disputes/");
   const base = isJourney ? "disputes" : route.path;
   const cur = SCREENS[base] || (stub ? { label: stub.label, search: "Search" } : SCREENS[""]);
@@ -118,7 +124,7 @@ export default function App() {
           {stub ? <NotInRelease item={stub} />
             : !loaded ? <div className="card stategrid" role="status"><div><div className="spinner" style={{ margin: "0 auto" }} /><div className="statetitle">Checking your access…</div></div></div>
               : !allowed ? <><PageHead kicker={"ADMIN · " + cur.label.toUpperCase()} title={cur.label} /><Denied need={need} /></>
-                : <Screen params={route.params} route={route.path} what={(SCREENS[base] || {}).what} grants={grants} me={me} />}
+                : <Screen createClient={createShopLearnClient} params={route.params} route={route.path} what={(SCREENS[base] || {}).what} grants={grants} me={me} />}
         </main>
       </div>
     </div>

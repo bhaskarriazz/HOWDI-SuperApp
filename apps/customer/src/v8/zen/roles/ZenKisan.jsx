@@ -81,7 +81,7 @@ const FARM = {
 const pad2 = (n) => String(n).padStart(2, "0");
 const whenDefault = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T07:00`; };
 const whenLabel = (v) => { const d = new Date(v); if (!v || isNaN(d)) return "Pick a time"; const day = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }); const h24 = d.getHours(), m = d.getMinutes(), h = h24 % 12 || 12; return `${day} · ${h}${m ? ":" + pad2(m) : ""} ${h24 >= 12 ? "pm" : "am"}`; };
-export function K03({ back, say, params }) {
+export function K03({ back, say, params, ctx }) {
   const [tab, setTab] = useState(FARM[params?.tab] ? params.tab : "Tractor"); const f = FARM[tab]; const [sel, setSel] = useState(0); const [n, setN] = useState(3); const [when, setWhen] = useState(whenDefault);
   const it = f.items[sel] || f.items[0]; const est = it[2] * n;
   return <S id="K03" title="Book for the field" sub="Near your field · sample listings" onBack={back}>
@@ -91,7 +91,16 @@ export function K03({ back, say, params }) {
     <ZCard pad={false}><div className="zk-row"><span style={{ color: "var(--z-muted)", display: "grid" }}>{ZI.calendar}</span><span className="zk-rt"><b>Date</b></span><label className="k3-chip">{whenLabel(when)}<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" /></label></div>
       <div className="zk-row" style={{ borderBottom: 0 }}><span style={{ color: "var(--z-muted)", display: "grid" }}>{ZI.clock}</span><span className="zk-rt"><b>{f.unit === "hr" ? "Hours" : f.unit === "day" ? "Days" : "Trips"}</b></span><span className="stepper"><button aria-label="Less" onClick={() => setN(Math.max(1, n - 1))}>{ZI.minus}</button><b>{n}</b><button aria-label="More" onClick={() => setN(n + 1)}>{ZI.plus}</button></span></div></ZCard>
     <ZNote icon={ZI.shield}><span><b style={{ display: "block", color: "var(--z-ink)", fontSize: 14 }}>Pay after work — verified owners</b>Estimate {rupee(est)} for {n} {f.unit === "hr" ? "hrs" : f.unit === "day" ? "days" : "trips"}. You confirm the final amount before paying.</span></ZNote>
-    <ZBtn onClick={() => say("Booking — preview, not connected yet")}>Book {tab.toLowerCase()}</ZBtn>
+    {tab === "Transport" && (
+      <div style={{ marginTop: 8, marginBottom: 8 }}>
+        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("move", "crops") : say("Opening Move crop transport..."))}>
+          Open Full Move Crop Transport →
+        </ZBtn>
+      </div>
+    )}
+    <ZBtn onClick={() => (tab === "Transport" && ctx?.openArea ? ctx.openArea("move", "crops") : say("Booking — preview, not connected yet"))}>
+      {tab === "Transport" ? "Request transport on Move" : `Book ${tab.toLowerCase()}`}
+    </ZBtn>
   </S>;
 }
 

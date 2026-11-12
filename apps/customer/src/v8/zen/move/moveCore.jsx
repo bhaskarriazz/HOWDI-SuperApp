@@ -3,6 +3,7 @@
 // POST /:code/{consent,cancel,start,complete,cash,rating}, PUT /application, POST /applications/:code/{document,submit,availability}.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ZPage, ZI, ZMap, ZCard, ZBtn, ZNote, money } from "../ZenKit.jsx";
+import { RI } from "../roles/rolesShared.jsx";
 import "../zen-kit.css";
 import "./zen-move.css";
 
@@ -14,7 +15,7 @@ export const SAFETY_MSG = "Preview — SOS isn't connected yet. In danger call 1
 
 export const FALLBACK_CONFIG = Object.freeze({
   zone: "Bengaluru preview",
-  classes: ["Auto", "Cab"],
+  classes: ["Auto", "Cab", "Mini Truck", "Pickup Van", "Crop Transport", "Machinery Carrier", "Patient Transfer"],
   preview: true,
   production_gate: "CLOSED",
   modes: [
@@ -22,6 +23,11 @@ export const FALLBACK_CONFIG = Object.freeze({
     { name: "Cab", enabled: false, reason: "Preview pilot — live booking disabled on this host" },
     { name: "Bike", enabled: false, reason: "Bike operating and safety gates closed." },
     { name: "Women Special", enabled: false, reason: "Eligibility, privacy and operating gates closed. No fallback." },
+    { name: "Mini Truck", enabled: false, reason: "Goods freight pilot — preview only." },
+    { name: "Pickup Van", enabled: false, reason: "Goods freight pilot — preview only." },
+    { name: "Crop Transport", enabled: false, reason: "Farm produce transit pilot — preview only." },
+    { name: "Machinery Carrier", enabled: false, reason: "Machinery transport carrier pilot — preview only." },
+    { name: "Patient Transfer", enabled: false, reason: "Medical transit pilot — call 108 for acute emergencies." },
   ],
 });
 export const FALLBACK_DATA = Object.freeze({ rides: [], applications: [], offers: [] });
@@ -127,7 +133,7 @@ export function MoveProvider({ ctx, children }) {
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
-  const [draft, setDraftState] = useState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test" });
+  const [draft, setDraftState] = useState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test", scheduled_at: null });
   const setDraft = useCallback((p) => setDraftState((d) => ({ ...d, ...p })), []);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -226,7 +232,7 @@ export function MoveProvider({ ctx, children }) {
       setData(null);
       setError("");
       setStale(false);
-      setDraftState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test" });
+      setDraftState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test", scheduled_at: null });
     }
     if (!sessionKey || !ctx.user) {
       setData(null);
@@ -384,7 +390,37 @@ export function RouteMap({ from, to, dotted, tall, pill, pillPos = "tr", childre
 
 export function PinBoxes({ value = "" }) { const d = String(value).padEnd(4, " ").slice(0, 4).split(""); return <div className="zmv-pin" aria-label={`Pickup PIN ${String(value).trim()}`}>{d.map((c, i) => <i key={i}>{c.trim()}</i>)}</div>; }
 
-export const VEH_ICON = { Bike: ZI.bike, Auto: ZI.car, Cab: ZI.car, "Women Special": ZI.shield };
-export const VEH_SUB = { Bike: "1 rider", Auto: "up to 3 riders", Cab: "up to 4 riders", "Women Special": "woman driver" };
+export const VEH_ICON = {
+  Bike: ZI.bike,
+  Auto: ZI.car,
+  Cab: ZI.car,
+  "Women Special": ZI.shield,
+  "Mini Truck": RI.truck,
+  "Pickup Van": RI.truck,
+  Canter: RI.truck,
+  "Crop Transport": RI.tractor,
+  "Machinery Carrier": RI.tractor,
+  "Patient Transfer": ZI.alert,
+};
+export const VEH_SUB = {
+  Bike: "1 rider",
+  Auto: "up to 3 riders",
+  Cab: "up to 4 riders",
+  "Women Special": "woman driver",
+  "Mini Truck": "up to 750 kg",
+  "Pickup Van": "up to 1.5 tonne",
+  Canter: "up to 3.5 tonne",
+  "Crop Transport": "produce to Mandi",
+  "Machinery Carrier": "flatbed heavy carrier",
+  "Patient Transfer": "non-emergency BLS",
+};
+export function isValidScheduleWindow(dateInput) {
+  const t = Date.parse(dateInput);
+  if (isNaN(t)) return false;
+  const now = Date.now();
+  const minTime = now + 25 * 60 * 1000; // ~30 mins
+  const maxTime = now + 7 * 24 * 60 * 60 * 1000 + 3600 * 1000; // 7 days
+  return t >= minTime && t <= maxTime;
+}
 export const initialOf = (s = "") => String(s).replace(/^@/, "").trim().slice(0, 1).toUpperCase() || "H";
 export const payLabel = (p) => (p === "cash" ? "Cash" : "HPay Test");

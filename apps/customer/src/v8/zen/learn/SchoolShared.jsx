@@ -18,36 +18,42 @@ export const Proposal = () => <ZPreviewBanner>{PROPOSAL}</ZPreviewBanner>;
  * `state`: loading | signedout | unavailable | none | ready
  */
 export function useSchool(ctx) {
-  const userId = ctx.user?.id;
-  const [st, setSt] = useState({ state: "loading", schools: [], space: null, err: null });
+  // Public Customer auth DTOs intentionally omit the database user id. Use the
+  // host's opaque session boundary as the local selection scope instead.
+  const viewerKey = typeof ctx.sessionBoundary === "string" && ctx.sessionBoundary
+    ? `session:${ctx.sessionBoundary}` : null;
+  const [st, setSt] = useState({ scope: null, state: "loading", schools: [], space: null, err: null });
   const [n, setN] = useState(0);
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
   useEffect(() => {
     let alive = true;
-    if (!userId) { setSt({ state: "signedout", schools: [], space: null, err: null }); return undefined; }
-    setSt((s) => ({ ...s, state: "loading" }));
+    if (!ctx.user || !viewerKey) { setSt({ scope: viewerKey, state: ctx.user ? "loading" : "signedout", schools: [], space: null, err: null }); return undefined; }
+    setSt((s) => ({ ...s, scope: viewerKey, state: "loading" }));
     listSchools(ctx)
       .then((schools) => {
         if (!alive) return;
-        if (!schools.length) { setSt({ state: "none", schools, space: null, err: null }); return; }
-        const saved = readSpace(userId);
+        if (!schools.length) { setSt({ scope: viewerKey, state: "none", schools, space: null, err: null }); return; }
+        const saved = readSpace(viewerKey);
         const space = schools.some((s) => s.code === saved) ? saved : schools[0].code;
-        writeSpace(space, userId);
-        setSt({ state: "ready", schools, space, err: null });
+        writeSpace(space, viewerKey);
+        setSt({ scope: viewerKey, state: "ready", schools, space, err: null });
       })
       .catch((e) => {
         if (!alive) return;
         // 503 is the honest "not switched on in this environment" answer, not a failure of the screen.
-        setSt({ state: e?.status === 503 || e?.code === "ORG_NOT_READY" ? "unavailable" : "error", schools: [], space: null, err: e });
+        setSt({ scope: viewerKey, state: e?.status === 503 || e?.code === "ORG_NOT_READY" ? "unavailable" : "error", schools: [], space: null, err: e });
       });
     return () => { alive = false; };
-  }, [userId, n]);
+  }, [ctx.user, viewerKey, n]);
 
-  const choose = useCallback((code) => { writeSpace(code, userId); setSt((s) => ({ ...s, space: code })); }, [userId]);
-  const api = st.space ? schoolClient(ctx, st.space) : null;
-  const current = st.schools.find((s) => s.code === st.space) || null;
-  return { ...st, api, current, choose, reload: () => setN((x) => x + 1) };
+  const choose = useCallback((code) => { if (!viewerKey) return; writeSpace(code, viewerKey); setSt((s) => s.scope === viewerKey ? { ...s, space: code } : s); }, [viewerKey]);
+  // Never render a previous account's resolved schools during a boundary swap,
+  // before React runs the new passive effect.
+  const scoped = st.scope === viewerKey ? st : { scope: viewerKey, state: ctx.user ? "loading" : "signedout", schools: [], space: null, err: null };
+  const api = scoped.space ? schoolClient(ctx, scoped.space) : null;
+  const current = scoped.schools.find((s) => s.code === scoped.space) || null;
+  return { ...scoped, api, current, choose, reload: () => setN((x) => x + 1) };
 }
 
 /** One call, with loading / error / empty handled the same way on every school screen. */

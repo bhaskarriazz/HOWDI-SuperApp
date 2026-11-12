@@ -8,8 +8,8 @@
 
 const KEY = "howdi.zen.school.space.v1";
 
-export const readSpace = (userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; return localStorage.getItem(k) || (!userId ? localStorage.getItem(KEY) : null); } catch { return null; } };
-export const writeSpace = (code, userId) => { try { const k = userId ? `${KEY}.${userId}` : KEY; if (code) { localStorage.setItem(k, code); } else { localStorage.removeItem(k); if (userId) localStorage.removeItem(KEY); } } catch { /* storage blocked */ } };
+export const readSpace = (viewerKey) => { try { const k = viewerKey ? `${KEY}.${viewerKey}` : KEY; return localStorage.getItem(k) || (!viewerKey ? localStorage.getItem(KEY) : null); } catch { return null; } };
+export const writeSpace = (code, viewerKey) => { try { const k = viewerKey ? `${KEY}.${viewerKey}` : KEY; if (code) { localStorage.setItem(k, code); } else { localStorage.removeItem(k); if (viewerKey) localStorage.removeItem(KEY); } } catch { /* storage blocked */ } };
 
 export const EDUCATION_KINDS = new Set(["school", "college", "university", "coaching_institute", "training_institute"]);
 

@@ -1289,3 +1289,75 @@ test("Scenario 7(g): Same account token refresh with unchanged boundary preserve
   assert.equal(res.json.status, "booked");
   assert.equal(res.json.code, "BK-ALICE-REFRESH");
 });
+
+test("MoveProvider: handles throwing isCurrentBoundary gracefully and settles to ok or error (no indefinite loading)", async () => {
+  let captured;
+  let dispatches = [];
+  const throwingCtx = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice-err",
+    authEpoch: 1,
+    isCurrentBoundary: () => {
+      throw new ReferenceError("isCurrentBoundary is not defined");
+    },
+    isLiveInstance: () => {
+      throw new Error("unexpected error in isLiveInstance");
+    },
+    api: async (url) => {
+      dispatches.push(url);
+      if (url === `${BASE}/config`) return { zone: "Bengaluru preview", modes: [{ name: "Auto", enabled: true }] };
+      if (url === BASE) return { rides: [{ code: "R1", state: "requested", side: "customer" }] };
+      return {};
+    },
+  };
+
+  function TestChild() {
+    captured = useMove();
+    return h("div", null, captured.status);
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: throwingCtx }, h(TestChild)));
+  });
+
+  assert.equal(captured.status, "ok", "Status must settle to ok despite throwing boundary callback");
+  assert.notEqual(captured.data, null, "Data must be populated");
+  assert.equal(captured.data.rides.length, 1);
+});
+
+test("MoveProvider: settles to honest error when backend throws, even if isCurrentBoundary throws", async () => {
+  let captured;
+  const failingCtx = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice-fail",
+    authEpoch: 1,
+    isCurrentBoundary: () => {
+      throw new ReferenceError("isCurrentBoundary is not defined");
+    },
+    api: async () => {
+      const err = new Error("Internal Server Error");
+      err.status = 500;
+      throw err;
+    },
+  };
+
+  function TestChild() {
+    captured = useMove();
+    return h("div", null, captured.status);
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: failingCtx }, h(TestChild)));
+  });
+
+  assert.equal(captured.status, "error", "Status must settle to error rather than remaining in loading");
+  assert.equal(captured.data, null);
+  assert.ok(captured.error.includes("Internal Server Error") || captured.error.includes("500"));
+});
+

@@ -108,9 +108,13 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
         if (live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === originEpoch) return false;
         if (!originBoundary || b !== originBoundary) return false;
         if (live.current.revokedBoundaries.has(b)) return false;
-        return live.current.isCurrentBoundary
-          ? live.current.isCurrentBoundary(b)
-          : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+        try {
+          return typeof live.current.isCurrentBoundary === "function"
+            ? live.current.isCurrentBoundary(b)
+            : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+        } catch {
+          return Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+        }
       },
       isConfirmedGuest: () => Boolean(
         live.current.isLive &&

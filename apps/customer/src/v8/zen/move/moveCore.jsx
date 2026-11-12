@@ -166,7 +166,11 @@ export function MoveProvider({ ctx, children }) {
       if (!cref.current.user) return false;
       if (originBoundary) {
         if (typeof cref.current.isCurrentBoundary === "function") {
-          if (!cref.current.isCurrentBoundary(originBoundary)) return false;
+          try {
+            if (!cref.current.isCurrentBoundary(originBoundary)) return false;
+          } catch {
+            if (cref.current.sessionBoundary !== originBoundary) return false;
+          }
         } else if (cref.current.sessionBoundary !== originBoundary) {
           return false;
         }
@@ -175,7 +179,11 @@ export function MoveProvider({ ctx, children }) {
         if (cref.current.authEpoch !== originEpoch) return false;
       }
       if (typeof cref.current.isLiveInstance === "function") {
-        if (!cref.current.isLiveInstance()) return false;
+        try {
+          if (!cref.current.isLiveInstance()) return false;
+        } catch {
+          // fallback if throws
+        }
       }
       return true;
     };
@@ -238,11 +246,19 @@ export function MoveProvider({ ctx, children }) {
     if (!alive.current) return false;
     if (!originCtx?.user) return false;
     if (!originBoundary) return false;
-    if (typeof originCtx.isLiveInstance === "function" && !originCtx.isLiveInstance()) {
-      return false;
+    if (typeof originCtx.isLiveInstance === "function") {
+      try {
+        if (!originCtx.isLiveInstance()) return false;
+      } catch {
+        // fallback
+      }
     }
-    if (typeof originCtx.isCurrentBoundary === "function" && !originCtx.isCurrentBoundary(originBoundary)) {
-      return false;
+    if (typeof originCtx.isCurrentBoundary === "function") {
+      try {
+        if (!originCtx.isCurrentBoundary(originBoundary)) return false;
+      } catch {
+        if (originCtx.sessionBoundary !== originBoundary) return false;
+      }
     }
     const liveCtx = cref.current;
     if (!liveCtx?.user) return false;
@@ -250,11 +266,19 @@ export function MoveProvider({ ctx, children }) {
     if (originEpoch !== undefined && liveCtx.authEpoch !== undefined && liveCtx.authEpoch !== originEpoch) {
       return false;
     }
-    if (typeof liveCtx.isCurrentBoundary === "function" && !liveCtx.isCurrentBoundary(originBoundary)) {
-      return false;
+    if (typeof liveCtx.isCurrentBoundary === "function") {
+      try {
+        if (!liveCtx.isCurrentBoundary(originBoundary)) return false;
+      } catch {
+        if (liveCtx.sessionBoundary !== originBoundary) return false;
+      }
     }
-    if (typeof liveCtx.isLiveInstance === "function" && !liveCtx.isLiveInstance()) {
-      return false;
+    if (typeof liveCtx.isLiveInstance === "function") {
+      try {
+        if (!liveCtx.isLiveInstance()) return false;
+      } catch {
+        // fallback
+      }
     }
     if (originSessionKey && getMoveSessionKey(liveCtx) !== originSessionKey) {
       return false;

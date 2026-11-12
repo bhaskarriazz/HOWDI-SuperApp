@@ -21507,6 +21507,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       delete:(p,h)=>howdiRegisterAppRouteR2("DELETE",p,h)
     };
 
+    // SmartView uses the existing app-route dispatcher and resolves identity
+    // from the same signed customer session used by the other private APIs.
+    require("./smartview/smartview-routes.cjs").registerSmartViewRoutes(app, { getSessionUserFromRequest });
+
     function howdiEnhanceResponseR2(res){
       if(res.__howdiEnhancedR2) return res;
       res.__howdiEnhancedR2=true;

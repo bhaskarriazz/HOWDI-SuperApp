@@ -57,6 +57,14 @@ export async function searchWeb(ctx, query, opts = {}) {
         "Web search is in preview mode. Configure a search provider key (BRAVE_SEARCH_API_KEY) in server environment to enable live results, or navigate directly to any web address.",
     };
   } catch (e) {
+    if (e?.status === 503 || e?.statusCode === 503 || e?.code === "SEARCH_NOT_CONFIGURED") {
+      return {
+        ok: false,
+        status: "unconfigured",
+        error: "SEARCH_NOT_CONFIGURED",
+        message: e?.message || "Live web search is not configured on this host. Direct URL navigation remains available.",
+      };
+    }
     return {
       ok: false,
       status: "unreachable",
@@ -99,29 +107,16 @@ export async function fetchReaderContent(ctx, url) {
       };
     }
 
-    // Default honest client-side reader scaffold
     return {
-      ok: true,
-      url: c.url,
-      title: c.host,
-      domain: c.host,
-      content: [
-        `This is a preview reader view for ${c.host}.`,
-        `The page at ${c.url} was verified on this device against local safety and SSRF boundaries.`,
-        "Tap 'Open in browser' at any time to view the complete interactive original page.",
-      ],
-      summary: `Verified source on ${c.host}. Direct web navigation is supported without third-party tracking.`,
-      citations: [formatCitation(c.url, c.host, c.host)],
+      ok: false,
+      error: json?.error || "NO_READABLE_CONTENT",
+      message: json?.message || "This page did not provide readable text. Open it in your external browser instead.",
     };
-  } catch {
+  } catch (e) {
     return {
-      ok: true,
-      url: c.url,
-      title: c.host,
-      domain: c.host,
-      content: [`Preview reader view for ${c.host}.`, `Source URL: ${c.url}`],
-      summary: `Verified on-device. Source: ${c.host}`,
-      citations: [formatCitation(c.url, c.host, c.host)],
+      ok: false,
+      error: e?.code || "READER_UNAVAILABLE",
+      message: "SmartView couldn't retrieve this page safely. Open it in your external browser instead.",
     };
   }
 }

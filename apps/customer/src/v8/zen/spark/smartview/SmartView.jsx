@@ -214,6 +214,10 @@ export function SV01({ go, back, ctx, say, params }) {
                 className="sv-search-card"
                 onClick={() => {
                   const item = classify(r.url);
+                  if (item.verdict !== "ok") {
+                    go(item.verdict === "unsupported" ? "SV10" : "SV09", { url: r.url });
+                    return;
+                  }
                   set((s) => addHistory(openTab(s, item), item));
                   go("SV02", { url: r.url, title: r.title });
                 }}
@@ -500,14 +504,13 @@ export function SV03({ go, back, say, params, ctx }) {
       <ZCard>
         <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--z-cobalt)", marginBottom: 6 }}>
           {ZI.spark}
-          <b style={{ fontSize: 16 }}>Spark Summary</b>
+          <b style={{ fontSize: 16 }}>Reader status</b>
         </div>
         <p style={{ margin: "0 0 8px", fontSize: 14.5, lineHeight: 1.45 }}>
-          {readerData?.summary ||
-            `Core takeaways extracted from ${c.host}. Citations verified against original source text.`}
+          {readerData?.ok ? readerData.summary : (readerData?.message || "No page summary is available until readable source text is retrieved.")}
         </p>
         <small style={{ color: "var(--z-muted)" }}>
-          Source citation: {formatCitation(c.url, readerData?.title, c.host)}
+          Requested source: {formatCitation(c.url, readerData?.title, c.host)}
         </small>
       </ZCard>
 
@@ -519,7 +522,9 @@ export function SV03({ go, back, say, params, ctx }) {
         {loading ? (
           <p>Extracting reader view…</p>
         ) : (
-          (readerData?.content || []).map((p, i) => <p key={i}>{p}</p>)
+          readerData?.ok
+            ? (readerData.content || []).map((p, i) => <p key={i}>{p}</p>)
+            : <p role="alert">{readerData?.message || "Readable text is unavailable."} Use “Open original in browser” to continue.</p>
         )}
       </div>
 
@@ -546,7 +551,7 @@ export function SV04({ back, params, ctx, say }) {
       <div className="zk-card sv-lens-card">
         <div className="zh-sec2">
           <small className="kick">SOURCE LENS</small>
-          <ZPill kind="ok">TLS Verified</ZPill>
+          <ZPill>{c.url.startsWith("https:") ? "HTTPS URL" : "HTTP URL"}</ZPill>
         </div>
         <h1 style={{ fontSize: 20, margin: "4px 0" }}>{c.host}</h1>
         <p style={{ color: "var(--z-muted)", fontSize: 13.5 }}>{domType.label}</p>
@@ -558,16 +563,16 @@ export function SV04({ back, params, ctx, say }) {
           <div className="zk-row">
             <span className="zk-rt">
               <b>Transport Security</b>
-              <small>Encrypted HTTPS with strict certificate validation</small>
+            <small>{c.url.startsWith("https:") ? "This address uses HTTPS; certificate verification occurs when the page is opened." : "This address uses HTTP and is not encrypted."}</small>
             </span>
-            <ZPill kind="ok">Secure</ZPill>
+            <ZPill kind={c.url.startsWith("https:") ? "ok" : "warn"}>{c.url.startsWith("https:") ? "HTTPS" : "Not encrypted"}</ZPill>
           </div>
           <div className="zk-row">
             <span className="zk-rt">
               <b>Network Policy</b>
-              <small>Public internet origin (private-network SSRF boundary passed)</small>
+            <small>Only the URL format was checked on this device. The server checks DNS and blocks private addresses when Reader is requested.</small>
             </span>
-            <ZPill kind="ok">Public</ZPill>
+            <ZPill>Pending server check</ZPill>
           </div>
           <div className="zk-row">
             <span className="zk-rt">
@@ -594,21 +599,20 @@ export function SV04({ back, params, ctx, say }) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ SV05 Read It Your Way
-export function SV05({ back, params, say }) {
+export function SV05({ back, params, say, ctx }) {
   const c = classify(params?.url);
-  const [lang, setLang] = useState("hi");
-  const [simple, setSimple] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [readerData, setReaderData] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const LANGS = [
-    ["hi", "Hindi (हिन्दी)"],
-    ["te", "Telugu (తెలుగు)"],
-    ["ta", "Tamil (தமிழ்)"],
-    ["mr", "Marathi (मराठी)"],
-    ["bn", "Bengali (বাংলা)"],
-    ["kn", "Kannada (ಕನ್ನಡ)"],
-    ["en", "English"],
-  ];
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    fetchReaderContent(ctx, c.url).then((result) => {
+      if (alive) { setReaderData(result); setLoading(false); }
+    });
+    return () => { alive = false; if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel(); };
+  }, [ctx?.sessionBoundary, c.url]);
 
   const handleTts = () => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -616,7 +620,8 @@ export function SV05({ back, params, say }) {
         window.speechSynthesis.cancel();
         setPlaying(false);
       } else {
-        const text = `Opening reading for ${c.host}. Translation set to ${lang}.`;
+        const text = readerData?.ok ? (readerData.content || []).join(" ").trim() : "";
+        if (!text) { say?.(readerData?.message || "Readable source text is not available yet."); return; }
         const utter = new SpeechSynthesisUtterance(text);
         utter.onend = () => setPlaying(false);
         utter.onerror = () => setPlaying(false);
@@ -634,31 +639,18 @@ export function SV05({ back, params, say }) {
       <Bar c={c} tabs={1} back={back} />
       <div className="zk-card">
         <h1 style={{ fontSize: 20 }}>Read It Your Way</h1>
-        <p className="muted">Translate, simplify language, and read aloud with local speech synthesis.</p>
-      </div>
-
-      <div className="zk-card">
-        <b style={{ fontSize: 16 }}>Choose Language</b>
-        <div style={{ marginTop: 8 }}>
-          <ZChips items={LANGS} value={lang} onChange={setLang} />
-        </div>
-        <div className="zk-row" style={{ marginTop: 12 }}>
-          <span className="zk-rt">
-            <b>Simplified language</b>
-            <small>Short sentences, everyday words</small>
-          </span>
-          <ZToggle on={simple} onChange={setSimple} label="Simple language" />
-        </div>
+        <p className="muted">Read aloud uses your device’s speech synthesis and the original page text. Translation and simplification are not connected yet.</p>
+        <p className="muted">{loading ? "Loading readable source text…" : readerData?.ok ? `${readerData.content.length} source text section(s) loaded.` : (readerData?.message || "Readable source text is unavailable.")}</p>
       </div>
 
       {/* Text to Speech Bar */}
       <div className="zk-card sv-tts-bar">
         <span className="zk-ric tile">{ZI.phone}</span>
         <div className="zk-rt">
-          <b>Read Aloud</b>
-          <small>{playing ? "Speaking original & translation" : "Listen to article audio"}</small>
+          <b>Read Original Aloud</b>
+          <small>{playing ? "Speaking source text" : "Local device speech synthesis"}</small>
         </div>
-        <ZBtn full={false} onClick={handleTts}>
+        <ZBtn full={false} disabled={loading || !readerData?.ok} onClick={handleTts}>
           {playing ? "Pause" : "Listen"}
         </ZBtn>
       </div>

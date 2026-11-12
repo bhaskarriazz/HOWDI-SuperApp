@@ -29,7 +29,9 @@ export function useSchool(ctx) {
   useEffect(() => {
     let alive = true;
     if (!ctx.user || !viewerKey) { setSt({ scope: viewerKey, state: ctx.user ? "loading" : "signedout", schools: [], space: null, err: null }); return undefined; }
-    setSt((s) => ({ ...s, scope: viewerKey, state: "loading" }));
+    setSt((s) => s.scope === viewerKey
+      ? { ...s, state: "loading", err: null }
+      : { scope: viewerKey, state: "loading", schools: [], space: null, err: null });
     listSchools(ctx)
       .then((schools) => {
         if (!alive) return;

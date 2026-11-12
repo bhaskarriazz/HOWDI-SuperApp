@@ -19,11 +19,12 @@ const { createElement: h, useLayoutEffect } = React;
 
 const calls = [];
 const commits = [];
+let resolveB;
 let ctx = {
   user: { public_username: "synthetic_a" },
   sessionBoundary: "opaque-session-a",
   authEpoch: 1,
-  api: async (path) => { calls.push({ path, session: ctx.sessionBoundary }); return { spaces: [] }; },
+  api: async (path) => { calls.push({ path, session: ctx.sessionBoundary }); return { spaces: [{ code: "ORG-A", name: "Synthetic A School", kind: "school" }] }; },
 };
 function Probe({ value }) {
   const state = useSchool(value);
@@ -36,7 +37,7 @@ document.body.appendChild(container);
 const root = createRoot(container);
 await React.act(async () => { root.render(h(Probe, { value: ctx })); await new Promise((resolve) => setTimeout(resolve, 0)); });
 assert.ok(calls.some((call) => call.path === "/api/v8/org/spaces"), "signed-in public Customer DTO queries its organization spaces");
-assert.match(container.textContent, /^none:/, "an account with no school receives the honest empty state, not signed out");
+assert.match(container.textContent, /^ready:ORG-A:ORG-A$/, "a public-identity account loads its school, not signed out");
 
 writeSpace("ORG-A", "session:opaque-session-a");
 writeSpace("ORG-B", "session:opaque-session-b");
@@ -48,10 +49,14 @@ ctx = {
   user: { public_username: "synthetic_b" },
   sessionBoundary: "opaque-session-b",
   authEpoch: 2,
-  api: async (path) => { calls.push({ path, session: ctx.sessionBoundary }); return { spaces: [{ code: "ORG-B", name: "Synthetic B School", kind: "school" }] }; },
+  api: async (path) => {
+    calls.push({ path, session: ctx.sessionBoundary });
+    return new Promise((resolve) => { resolveB = () => resolve({ spaces: [{ code: "ORG-B", name: "Synthetic B School", kind: "school" }] }); });
+  },
 };
 await React.act(async () => { root.render(h(Probe, { value: ctx })); await new Promise((resolve) => setTimeout(resolve, 0)); });
 assert.ok(commits.slice(oldCommitCount).every((text) => !text.includes("ORG-A")), "A's institution selection never reappears across the session boundary");
+await React.act(async () => { resolveB(); await new Promise((resolve) => setTimeout(resolve, 0)); });
 assert.match(container.textContent, /^ready:ORG-B:ORG-B$/, "B loads only B's institution selection");
 assert.ok(calls.some((call) => call.path === "/api/v8/org/spaces" && call.session === "opaque-session-b"));
 

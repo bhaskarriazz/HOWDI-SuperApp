@@ -6,10 +6,10 @@ import { ZSearch, ZChips, ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSheet,
 import { API, Scr, useLoad, useNow, useBook, NeedBooking, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, LateNote, Av, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, screenForBooking, STATE_TEXT } from "./work-shared.jsx";
 import { RequestSheet } from "./ZenWorkRequest.jsx";
 import * as B from "./bookLogic.mjs";
-import { loadDraft } from "./bookDraft.mjs";
+import { loadDraft, purgeAllWorkDrafts } from "./bookDraft.mjs";
 import { LocationPicker, MOCK_AREA_PICKER } from "./LocationPicker.jsx";
 
-const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase]];
+const CATS = [["Plumber", ZI.tool], ["Electrician", ZI.bolt], ["Painter", ZI.edit], ["Mason", ZI.home], ["Carpenter", ZI.tool], ["Cleaning", ZI.spark], ["Tent & catering", ZI.store], ["Equipment", ZI.briefcase], ["Farm labour", ZI.users], ["Tractor & machinery", ZI.tool]];
 
 // ------------------------------------------------------------------------------------------------------------------------------------ W01
 export function W01({ go, ctx, say }) {
@@ -93,12 +93,22 @@ export function W03({ go, back, ctx, params }) {
   const loading = L.status === "loading" || P.status === "loading";
   // WRK-DRAFT-001: after sign-in, reopen the sheet with the request the guest had prepared (draft lives in sessionStorage; see bookDraft.mjs)
   const resumed = useRef(false);
+  const userId = ctx.user ? (ctx.user.public_username || ctx.user.id || "") : "";
+  const prevUser = useRef(userId);
   useEffect(() => {
+    if (prevUser.current !== userId) {
+      if (prevUser.current) {
+        purgeAllWorkDrafts();
+      }
+      setSheet(false);
+      resumed.current = false;
+      prevUser.current = userId;
+    }
     if (resumed.current || !ctx.user || loading || !cur || sheet) return;
-    const d = loadDraft(undefined, ctx); if (!d) return; resumed.current = true; // WRK-DRAFT-003: current ctx (authenticated after sign-in) claims the guest draft once
+    const d = loadDraft(undefined, userId); if (!d) return; resumed.current = true;
     const w = items.find((x) => x.ref === d.ref); if (!w) return;
     setSel(w.ref); setSheet(true);
-  }, [ctx.user?.id, loading, cur?.ref, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [userId, loading, cur?.ref, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const wl = B.WHEN_LABEL[params.when]; const near = B.lastSegment(params.area); const svc = params.svcName || B.searchTerm(params.q) || "Any service";
   return (
     <Scr id="W03" title="Choose a worker" onBack={back} sub={[svc[0].toUpperCase() + svc.slice(1), wl, near ? `near ${near}` : ""].filter(Boolean).join(" · ")}>
@@ -115,7 +125,7 @@ export function W03({ go, back, ctx, params }) {
       {!loading && items.length > 0 && params.price === "hourly" && <ZNote kind="info">Hourly pricing isn't available yet — these workers charge a fixed price per visit.</ZNote>}
       {cur && <ZBtn onClick={() => setSheet(true)}>Book {first(wname(cur))}</ZBtn>}
       {cur && cur.price_from == null && <small className="zw-fine">{first(wname(cur))} hasn't set a price yet, so they can't be booked.</small>}
-      {sheet && cur && <RequestSheet ctx={ctx} worker={cur} summary={params.summary} whenKey={params.when} area={params.area} svcName={params.svcName} now={now} onClose={() => setSheet(false)} onSlotsChanged={() => S.reload(true)} onDone={(code) => { setSheet(false); go("W04", { code }); }} />}
+      {sheet && cur && <RequestSheet key={userId || "guest"} ctx={ctx} worker={cur} summary={params.summary} whenKey={params.when} area={params.area} svcName={params.svcName} now={now} onClose={() => setSheet(false)} onSlotsChanged={() => S.reload(true)} onDone={(code) => { setSheet(false); go("W04", { code }); }} />}
     </Scr>
   );
 }

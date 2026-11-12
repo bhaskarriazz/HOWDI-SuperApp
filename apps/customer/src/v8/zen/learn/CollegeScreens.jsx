@@ -212,12 +212,12 @@ export function COL04({ go, back, ctx }) {
 
   return (
     <SchoolGate id="COL04" title="Campus Placements & Career" onBack={back} s={s} ctx={ctx} go={go} proposal>
-      {({ api, current }) => <Placements api={api} current={current} go={go} isCollege={isCollege} />}
+      {({ api, current }) => <Placements api={api} current={current} go={go} isCollege={isCollege} ctx={ctx} />}
     </SchoolGate>
   );
 }
 
-function Placements({ api, current, go, isCollege }) {
+function Placements({ api, current, go, isCollege, ctx }) {
   const [tab, setTab] = useState("drives");
   const years = useAsk(() => api.years(), [api.space]);
   const activeYear = (years.data?.years || []).find((y) => y.status === "active")?.name || "Current";
@@ -263,7 +263,7 @@ function Placements({ api, current, go, isCollege }) {
             </ZNote>
           </ZCard>
           <ZSection title="Work Actions"><ZList>
-            <ZRow icon={ZI.briefcase} title="Explore Employer Roles" sub="Browse active vacancies in the HOWDI Work pillar" chev onClick={() => go("W01")} />
+            <ZRow icon={ZI.briefcase} title="Explore Employer Roles" sub="Browse active vacancies in the HOWDI Work pillar" chev onClick={() => (ctx?.openArea ? ctx.openArea("work") : go("W01"))} />
             <ZRow icon={ZI.award} title="Verified Candidate Passports" sub="Review Skill Passports endorsed by this institution" chev onClick={() => go("L06")} />
           </ZList></ZSection>
         </>

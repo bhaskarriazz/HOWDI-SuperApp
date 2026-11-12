@@ -40,6 +40,8 @@ function routeWork(raw, v) {
   if (v === "become" || v === "join" || v === "apply") return Z("work", "W09");
   if (v === "desk" || v === "my-work") return Z("work", "W10");
   if (v === "earnings") return Z("work", "W12");
+  if (/^(tractor|machin(e|ery)|equipment-hire)/.test(v)) return Z("work", "W02", { svcName: "Tractor & machinery hire", q: "tractor" });
+  if (/^(farm-labour|farm-worker|labour|field-team)/.test(v)) return Z("work", "W02", { svcName: "Farm labour", q: "farm labour" });
   let m = /^(BKG-[A-Za-z0-9-]+)$/.exec(raw); if (m) return Z("work", "WBK", { code: m[1] });
   m = /^workers?\/(.+)$/i.exec(raw); if (m) return Z("work", "W03", { ref: m[1] });
   return Z("work", "W01");

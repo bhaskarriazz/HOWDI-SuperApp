@@ -92,14 +92,36 @@ export function K03({ back, say, params, ctx }) {
       <div className="zk-row" style={{ borderBottom: 0 }}><span style={{ color: "var(--z-muted)", display: "grid" }}>{ZI.clock}</span><span className="zk-rt"><b>{f.unit === "hr" ? "Hours" : f.unit === "day" ? "Days" : "Trips"}</b></span><span className="stepper"><button aria-label="Less" onClick={() => setN(Math.max(1, n - 1))}>{ZI.minus}</button><b>{n}</b><button aria-label="More" onClick={() => setN(n + 1)}>{ZI.plus}</button></span></div></ZCard>
     <ZNote icon={ZI.shield}><span><b style={{ display: "block", color: "var(--z-ink)", fontSize: 14 }}>Pay after work — verified owners</b>Estimate {rupee(est)} for {n} {f.unit === "hr" ? "hrs" : f.unit === "day" ? "days" : "trips"}. You confirm the final amount before paying.</span></ZNote>
     {tab === "Transport" && (
-      <div style={{ marginTop: 8, marginBottom: 8 }}>
+      <div style={{ marginTop: 8, marginBottom: 8, display: "flex", flexDirection: "column", gap: 8 }}>
         <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("move", "crops") : say("Opening Move crop transport..."))}>
           Open Full Move Crop Transport →
         </ZBtn>
+        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("move", "machinery") : say("Opening Move machinery transport..."))}>
+          Transport Machinery on Move →
+        </ZBtn>
       </div>
     )}
-    <ZBtn onClick={() => (tab === "Transport" && ctx?.openArea ? ctx.openArea("move", "crops") : say("Booking — preview, not connected yet"))}>
-      {tab === "Transport" ? "Request transport on Move" : `Book ${tab.toLowerCase()}`}
+    {tab === "Tractor" && (
+      <div style={{ marginTop: 8, marginBottom: 8 }}>
+        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("work", "tractor") : say("Opening Work tractor hire..."))}>
+          Hire verified tractor & machinery on Work →
+        </ZBtn>
+      </div>
+    )}
+    {tab === "Labour" && (
+      <div style={{ marginTop: 8, marginBottom: 8 }}>
+        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("work", "farm-labour") : say("Opening Work farm labour..."))}>
+          Book verified farm workers on Work →
+        </ZBtn>
+      </div>
+    )}
+    <ZBtn onClick={() => {
+      if (tab === "Transport" && ctx?.openArea) return ctx.openArea("move", "crops");
+      if (tab === "Tractor" && ctx?.openArea) return ctx.openArea("work", "tractor");
+      if (tab === "Labour" && ctx?.openArea) return ctx.openArea("work", "farm-labour");
+      say("Booking — preview, not connected yet");
+    }}>
+      {tab === "Transport" ? "Request transport on Move" : tab === "Tractor" ? "Hire tractor on Work" : tab === "Labour" ? "Book labour on Work" : `Book ${tab.toLowerCase()}`}
     </ZBtn>
   </S>;
 }

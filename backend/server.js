@@ -128,6 +128,9 @@
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
     });
+    const HOWDI_PREVIEW_SCHEMA_READY = process.env.HOWDI_PREVIEW_SCHEMA_READY === "1";
+    const HOWDI_SCHEMA_BOOTSTRAP_ONLY = process.env.HOWDI_SCHEMA_BOOTSTRAP_ONLY === "1";
+    const runPreviewSchemaBootstrap = (run) => HOWDI_PREVIEW_SCHEMA_READY ? Promise.resolve() : run();
 
 
 
@@ -14282,8 +14285,14 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     function howdiPaymentProviderName(){
       return String(process.env.HOWDI_PAYMENT_PROVIDER||'').trim().toUpperCase();
     }
+    function howdiMoneyDisabled(){
+      return /^(1|true|yes|on)$/i.test(String(process.env.MONEY_DISABLED||''));
+    }
+    function howdiDevPaymentSimulationEnabled(){
+      return !howdiMoneyDisabled() && securityBatch1.devPaymentSimulationEnabled(process.env);
+    }
     function howdiPaymentAdapterEnabled(){
-      return Boolean(howdiPaymentProviderName() && String(process.env.HOWDI_PAYMENT_ADAPTER_SECRET||'').trim());
+      return !howdiMoneyDisabled() && Boolean(howdiPaymentProviderName() && String(process.env.HOWDI_PAYMENT_ADAPTER_SECRET||'').trim());
     }
     function howdiSafeEqualHex(a,b){
       try{
@@ -21669,7 +21678,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
       ridesSandboxOn = process.env.HOWDI_PREVIEW_SANDBOX === "1" && /_preview$/.test(dbName);
       if (ridesSandboxOn) console.log(`[Move preview] sandbox ON (database ${dbName}) — rides preview routes enabled, production gate CLOSED`);
-      await ridesV8.ensureSchema(); // creates howdi_ride_* only when HOWDI_RIDES_PREVIEW=1 on a *_preview database outside production
+      if (HOWDI_PREVIEW_SCHEMA_READY) ridesV8.markSchemaReady(dbName);
+      else await ridesV8.ensureSchema(); // schema is prepared separately when the runtime role is read-only
     }
 
     // =====================================================
@@ -21701,6 +21711,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       worksV8PreviewOn = process.env.HOWDI_WORKS_PREVIEW === "1" && process.env.HOWDI_PREVIEW_SANDBOX === "1" && process.env.NODE_ENV !== "production" && /_preview$/.test(dbName);
       if (!worksV8PreviewOn) return; // normal mode: no Works V8 schema, routes answer 404 WORKS_PREVIEW_DISABLED
       console.log(`[Works preview] sandbox ON (database ${dbName}) — Works V8 preview routes enabled; wallet is sandbox-only`);
+      if (HOWDI_PREVIEW_SCHEMA_READY) return;
       await worksV8Support.ensureSchema();
       await worksV8.ensureSchema();
       await worksV8Onboarding.ensureSchema();
@@ -21747,6 +21758,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       v8CustomerPreviewOn = v8CustomerGate.previewEnabled(process.env, dbName);
       if (!v8CustomerPreviewOn) return; // normal mode: no schema; Learn/roles answer 404 V8_CUSTOMER_PREVIEW_DISABLED
       console.log(`[V8 customer preview] ON (database ${dbName}) — Learn, role applications, My HOWDI profile/family/size enabled; payments switched off`);
+      if (HOWDI_PREVIEW_SCHEMA_READY) return;
       await v8CustomerSupport.ensureSchema();
       // NOTE: no ledger table here by design — the V8 customer preview has payments switched off (tests 02/03/04 assert no money tables).
       await learnV8.ensureSchema();
@@ -40620,7 +40632,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   access={entitled:Boolean(entitlement),enrolled:Boolean(enrollment),purchase};
                 }
                 const listPrice=Number(course.price||0),salePrice=course.sale_price==null?null:Number(course.sale_price),payable=Math.max(0,salePrice!=null?salePrice:listPrice);
-                return sendJSON(res,200,{status:"success",course:{...course,list_price:listPrice,payable_amount:payable,is_free:payable<=0||course.purchase_mode==='FREE'},modules,access,dev_payment_simulation:securityBatch1.devPaymentSimulationEnabled(process.env)});
+                return sendJSON(res,200,{status:"success",course:{...course,list_price:listPrice,payable_amount:payable,is_free:payable<=0||course.purchase_mode==='FREE'},modules,access,dev_payment_simulation:howdiDevPaymentSimulationEnabled()});
               }catch(error){console.error("Unable to load course details:", error);return sendJSON(res,500,{status:"error",message:"Unable to load course details"});}
             }
 
@@ -40679,7 +40691,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   enrollment=(await client.query(`INSERT INTO user_course_enrollments(user_id,course_id) VALUES($1,$2::uuid) ON CONFLICT(user_id,course_id) DO UPDATE SET updated_at=NOW() RETURNING *`,[userId,courseId])).rows[0];
                 }
                 await client.query("COMMIT");
-                return sendJSON(res,200,{status:"success",message:isFree?"Course unlocked and added to My Learning":"Checkout created. Complete payment to unlock the course.",purchase:k5eOmitUserId(purchase),entitlement:k5eOmitUserId(entitlement),enrollment:k5eOmitUserId(enrollment),requires_payment:!isFree,dev_payment_simulation:securityBatch1.devPaymentSimulationEnabled(process.env)});
+                return sendJSON(res,200,{status:"success",message:isFree?"Course unlocked and added to My Learning":"Checkout created. Complete payment to unlock the course.",purchase:k5eOmitUserId(purchase),entitlement:k5eOmitUserId(entitlement),enrollment:k5eOmitUserId(enrollment),requires_payment:!isFree,dev_payment_simulation:howdiDevPaymentSimulationEnabled()});
               }catch(error){
                 try{await client.query("ROLLBACK")}catch{}
                 console.error("V19.3F.2 course checkout error:",error);
@@ -40896,7 +40908,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             const devPayMatch=pathname.match(/^\/api\/learning\/course-purchases\/([0-9a-f-]+)\/dev-confirm\/?$/i);
             if(req.method==="POST" && devPayMatch){
-              if(!securityBatch1.devPaymentSimulationEnabled(process.env))return sendJSON(res,403,{status:"error",message:"Development payment simulation is disabled",code:"DEV_PAYMENT_SIMULATION_DISABLED"});
+              if(!howdiDevPaymentSimulationEnabled())return sendJSON(res,403,{status:"error",message:"Development payment simulation is disabled",code:"DEV_PAYMENT_SIMULATION_DISABLED"});
               const client=await pool.connect();
               try{
                 await getBody(req);
@@ -54343,7 +54355,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // otherwise credit any amount once NODE_ENV=development|test and HOWDI_DEV_PAYMENT_SIMULATION=true were set — an
               // environment setting must not be able to create value. Nothing below this line runs.
               return sendJSON(res,403,sr01.CLIENT_CREDIT_CLOSED);
-              if(!securityBatch1.devPaymentSimulationEnabled(process.env))return sendJSON(res,403,{status:"error",message:"Wallet simulation is disabled",code:"WALLET_SIMULATION_DISABLED"});
+              if(!howdiDevPaymentSimulationEnabled())return sendJSON(res,403,{status:"error",message:"Wallet simulation is disabled",code:"WALLET_SIMULATION_DISABLED"});
               // Development/test-only simulation. Production never reaches a wallet credit.
               const userId=await k5eRequireSelf(req,res);
               if(userId===null) return;
@@ -58252,6 +58264,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     async function startHowdiServer() {
+      if (HOWDI_PREVIEW_SCHEMA_READY) {
+        const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
+        if (process.env.NODE_ENV === "production" || !/_preview$/.test(dbName)) {
+          throw new Error("HOWDI_PREVIEW_SCHEMA_READY is permitted only for a non-production *_preview database");
+        }
+        console.log(`[Q004] schema bootstrap skipped for read-only runtime; connected preview database ${dbName}`);
+      }
       // HOWDI V16.6K4 — self-healing bootstrap retry.
       //
       // The schema bootstrap below is one long sequential chain of
@@ -58280,7 +58299,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       // error that is NOT a missing-relation error is treated as real
       // and fails fast, exactly as before.
       const HOWDI_BOOTSTRAP_MAX_ATTEMPTS = 40;
-      let howdiBootstrapDone = false;
+      let howdiBootstrapDone = HOWDI_PREVIEW_SCHEMA_READY;
       for (let howdiBootstrapAttempt = 1; howdiBootstrapAttempt <= HOWDI_BOOTSTRAP_MAX_ATTEMPTS && !howdiBootstrapDone; howdiBootstrapAttempt++) {
       try {
         // HOWDI V16.6K4 — fresh-database bootstrap order fix.
@@ -58438,9 +58457,25 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           continue;
         }
         console.error("❌ HOWDI database initialization failed:", error.message);
+        if (HOWDI_SCHEMA_BOOTSTRAP_ONLY) {
+          await pool.end().catch(() => {});
+          process.exit(1);
+        }
         process.exitCode = 1;
         return;
       }
+
+      if (HOWDI_SCHEMA_BOOTSTRAP_ONLY) {
+        console.log("[Q004] preview schema bootstrap completed; HTTP listener was not started");
+        await pool.end();
+        process.exit(0);
+      }
+      }
+
+      if (HOWDI_PREVIEW_SCHEMA_READY) {
+        await ensureRidesV8PreviewSchema();
+        await ensureWorksV8PreviewSchema();
+        await ensureV8CustomerPreviewSchema();
       }
 
       console.log("✅ HOWDI Works Booking + Availability Fix V35 loaded");
@@ -58634,8 +58669,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     } catch (e) { console.error("SR-03 entitlement report failed:", e.message); }
     console.log(`✅ SR-03 client address: ${SR03_TRUST.accepted.length ? "trusted proxies " + SR03_TRUST.accepted.join(", ") : "no trusted proxies (X-Forwarded-For ignored)"}${SR03_TRUST.rejected.length ? "; IGNORED invalid entries: " + SR03_TRUST.rejected.join(", ") : ""}`);
     // SR-02: sign-in throttle table, and session-token redaction on every audit table (existing rows included).
-    await sr02Throttle().ensure();
-    {
+    if (!HOWDI_PREVIEW_SCHEMA_READY) await sr02Throttle().ensure();
+    if (!HOWDI_PREVIEW_SCHEMA_READY) {
       const a = await sr02.installAuditTokenRedaction(pool);
       console.log(`✅ SR-02 audit token redaction on ${a.tables.length} audit table(s)` + (a.redacted.length ? `; redacted rows: ${a.redacted.join(", ")}` : "") + (a.failed.length ? `; NOT rewritten (review): ${a.failed.join(" | ")}` : ""));
       // Audit tables created lazily after start-up are covered by a second pass.
@@ -58796,7 +58831,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     console.log('✅ HOWDI Works V16.1C active — booking lifecycle + reschedule + invoice foundation');
 
     startHowdiServer().then(() => {
-      ensureWorksRescheduleV161C().catch(e=>console.error("[V16.1C] Works reschedule schema bootstrap failed:",e.message));
+      if (!HOWDI_PREVIEW_SCHEMA_READY && !HOWDI_SCHEMA_BOOTSTRAP_ONLY) ensureWorksRescheduleV161C().catch(e=>console.error("[V16.1C] Works reschedule schema bootstrap failed:",e.message));
     });
     console.log("✅ HOWDI Backend V37 active — booking SQL/trigger diagnostics enabled");
 
@@ -58852,7 +58887,7 @@ async function ensureWorksWorkerSideV161D() {
     );
   `);
 }
-ensureWorksWorkerSideV161D().catch((e) =>
+runPreviewSchemaBootstrap(() => ensureWorksWorkerSideV161D()).catch((e) =>
   console.error("[V16.1D] Works worker-side schema:", e.message)
 );
 
@@ -59028,7 +59063,7 @@ async function ensureWorksCompletionV161E() {
     );
   `);
 }
-ensureWorksCompletionV161E().catch(e=>console.error("[V16.1E] schema",e.message));
+runPreviewSchemaBootstrap(() => ensureWorksCompletionV161E()).catch(e=>console.error("[V16.1E] schema",e.message));
 
 app.get("/api/works/completion-pack", async (req,res)=>{
   res.json({ok:true,version:"16.1E",featureCount:48,modules:[
@@ -59311,7 +59346,7 @@ async function ensureWorksProfessionalV161F(){
   );
  `);
 }
-ensureWorksProfessionalV161F().catch(e=>console.error("[V16.1F] schema",e.message));
+runPreviewSchemaBootstrap(() => ensureWorksProfessionalV161F()).catch(e=>console.error("[V16.1F] schema",e.message));
 
 app.post("/api/works/quotes",async(req,res)=>{
  try{
@@ -59429,7 +59464,7 @@ async function ensureShopDiscoveryV162A(){
   );
  `);
 }
-ensureShopDiscoveryV162A().catch(e=>console.error("[V16.2A] shop schema",e.message));
+runPreviewSchemaBootstrap(() => ensureShopDiscoveryV162A()).catch(e=>console.error("[V16.2A] shop schema",e.message));
 
 app.get("/api/shop/v162a/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.2A",featureCount:59,areas:[
@@ -59582,7 +59617,7 @@ async function ensureShopCheckoutV162B(){
   );
  `);
 }
-ensureShopCheckoutV162B().catch(e=>console.error("[V16.2B] shop checkout schema",e.message));
+runPreviewSchemaBootstrap(() => ensureShopCheckoutV162B()).catch(e=>console.error("[V16.2B] shop checkout schema",e.message));
 
 app.get("/api/shop/v162b/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.2B",featureCount:65,areas:[
@@ -59732,7 +59767,7 @@ async function ensureShopSellerV162C(){
   );
  `);
 }
-ensureShopSellerV162C().catch(e=>console.error("[V16.2C] seller schema",e.message));
+runPreviewSchemaBootstrap(() => ensureShopSellerV162C()).catch(e=>console.error("[V16.2C] seller schema",e.message));
 
 app.get("/api/shop/v162c/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.2C",featureCount:63,areas:[
@@ -59894,7 +59929,7 @@ async function ensureShopFinalV162D(){
   );
  `);
 }
-ensureShopFinalV162D().catch(e=>console.error("[V16.2D] final shop schema",e.message));
+runPreviewSchemaBootstrap(() => ensureShopFinalV162D()).catch(e=>console.error("[V16.2D] final shop schema",e.message));
 
 app.get("/api/shop/v162d/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.2D",featureCount:62,shopFunctionallyComplete:true,areas:[
@@ -60046,7 +60081,7 @@ async function ensureLearnEarnV163A(){
   );
  `);
 }
-ensureLearnEarnV163A().catch(e=>console.error("[V16.3A] learning schema",e.message));
+runPreviewSchemaBootstrap(() => ensureLearnEarnV163A()).catch(e=>console.error("[V16.3A] learning schema",e.message));
 
 app.get("/api/learn/v163a/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.3A",featureCount:61,areas:[
@@ -60205,7 +60240,7 @@ async function ensureTeacherStudioV163B(){
   );
  `);
 }
-ensureTeacherStudioV163B().catch(e=>console.error("[V16.3B] teacher schema",e.message));
+runPreviewSchemaBootstrap(() => ensureTeacherStudioV163B()).catch(e=>console.error("[V16.3B] teacher schema",e.message));
 
 app.get("/api/learn/v163b/teacher/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.3B",featureCount:63,areas:[
@@ -60430,7 +60465,7 @@ async function ensureLearnEarnV163C(){
   );
  `);
 }
-ensureLearnEarnV163C().catch(e=>console.error("[V16.3C] learn schema",e.message));
+runPreviewSchemaBootstrap(() => ensureLearnEarnV163C()).catch(e=>console.error("[V16.3C] learn schema",e.message));
 
 app.get("/api/learn/v163c/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.3C",featureCount:65,learnEarnFunctionallyComplete:true,areas:[
@@ -60625,7 +60660,7 @@ async function ensureHPayV164A(){
   );
  `);
 }
-ensureHPayV164A().catch(e=>console.error("[V16.4A] HPay schema",e.message));
+runPreviewSchemaBootstrap(() => ensureHPayV164A()).catch(e=>console.error("[V16.4A] HPay schema",e.message));
 
 app.get("/api/hpay/v164a/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.4A",featureCount:65,functionallyIntegrated:true,areas:[
@@ -60805,7 +60840,7 @@ async function ensureHPayV164B(){
   );
  `);
 }
-ensureHPayV164B().catch(e=>console.error("[V16.4B] HPay advanced schema",e.message));
+runPreviewSchemaBootstrap(() => ensureHPayV164B()).catch(e=>console.error("[V16.4B] HPay advanced schema",e.message));
 
 app.get("/api/hpay/v164b/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.4B",featureCount:67,advancedFunctionallyComplete:true,areas:[
@@ -61033,7 +61068,7 @@ async function ensureCrossPillarV165A(){
     [c[0],c[1],JSON.stringify(c[2])]);
  }
 }
-ensureCrossPillarV165A().catch(e=>console.error("[V16.5A] integration schema",e.message));
+runPreviewSchemaBootstrap(() => ensureCrossPillarV165A()).catch(e=>console.error("[V16.5A] integration schema",e.message));
 
 app.get("/api/howdi/v165a/capabilities",async(req,res)=>{
  try{
@@ -61277,7 +61312,7 @@ async function ensureMyHowdiV165B(){
   );
  `);
 }
-ensureMyHowdiV165B().catch(e=>console.error("[V16.5B] My HOWDI schema",e.message));
+runPreviewSchemaBootstrap(() => ensureMyHowdiV165B()).catch(e=>console.error("[V16.5B] My HOWDI schema",e.message));
 
 app.get("/api/my-howdi/v165b/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.5B",featureCount:66,unifiedCustomerJourney:true,
@@ -61442,7 +61477,7 @@ async function ensureAdminOpsV165C(){
    VALUES($1) ON CONFLICT(module) DO NOTHING`,[m]);
  }
 }
-ensureAdminOpsV165C().catch(e=>console.error("[V16.5C] admin ops schema",e.message));
+runPreviewSchemaBootstrap(() => ensureAdminOpsV165C()).catch(e=>console.error("[V16.5C] admin ops schema",e.message));
 
 app.get("/api/admin/v165c/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.5C",featureCount:67,operationsFunctionallyComplete:true,areas:[
@@ -61625,7 +61660,7 @@ async function ensureIntegrationRepairV166A(){
     notes=EXCLUDED.notes,updated_at=NOW()`,a);
  }
 }
-ensureIntegrationRepairV166A().catch(e=>console.error("[V16.6A] repair schema",e.message));
+runPreviewSchemaBootstrap(() => ensureIntegrationRepairV166A()).catch(e=>console.error("[V16.6A] repair schema",e.message));
 
 async function howdiTableExistsV166A(tableName){
  const r=await pool.query(`SELECT EXISTS(
@@ -61814,7 +61849,7 @@ async function ensureIntegrityV166B(){
    [r[0],r[1],r[2],"Runtime DB/data migration validation still required before destructive cleanup"]);
  }
 }
-ensureIntegrityV166B().catch(e=>console.error("[V16.6B] integrity schema",e.message));
+runPreviewSchemaBootstrap(() => ensureIntegrityV166B()).catch(e=>console.error("[V16.6B] integrity schema",e.message));
 
 async function howdiRuntimeTableSetV166B(){
  const r=await pool.query(`SELECT table_name FROM information_schema.tables
@@ -62000,7 +62035,7 @@ async function ensureSecurityV166C(){
    [p[0],JSON.stringify(p[1]),JSON.stringify(p[2])]);
  }
 }
-ensureSecurityV166C().catch(e=>console.error("[V16.6C] security schema",e.message));
+runPreviewSchemaBootstrap(() => ensureSecurityV166C()).catch(e=>console.error("[V16.6C] security schema",e.message));
 
 app.get("/api/security/v166c/capabilities",(req,res)=>{
  res.json({ok:true,version:"16.6C",mode:"AUTH_RBAC_MIGRATION",
@@ -62155,7 +62190,7 @@ async function ensureHardeningV166D(){
    notes=EXCLUDED.notes,updated_at=NOW()`,[p[0],p[1],JSON.stringify(p[2]),p[3]]);
  }
 }
-ensureHardeningV166D().catch(e=>console.error("[V16.6D] hardening schema",e.message));
+runPreviewSchemaBootstrap(() => ensureHardeningV166D()).catch(e=>console.error("[V16.6D] hardening schema",e.message));
 
 app.get("/api/platform/v166d/hardening/capabilities",(req,res)=>{
  howdiSecurityHeadersV166D(res);
@@ -62305,7 +62340,7 @@ async function ensureApiContractV166F(){
   );
  `);
 }
-ensureApiContractV166F().catch(e=>console.error("[V16.6F] API contract schema",e.message));
+runPreviewSchemaBootstrap(() => ensureApiContractV166F()).catch(e=>console.error("[V16.6F] API contract schema",e.message));
 
 app.get("/api/platform/v166f/api-contract",(req,res)=>{
  const requestId=howdiRequestIdV166D(req);
@@ -62464,7 +62499,7 @@ async function ensurePerformanceV166G(){
    invalidation_event=EXCLUDED.invalidation_event,updated_at=NOW()`,p);
  }
 }
-ensurePerformanceV166G().catch(e=>console.error("[V16.6G] performance schema",e.message));
+runPreviewSchemaBootstrap(() => ensurePerformanceV166G()).catch(e=>console.error("[V16.6G] performance schema",e.message));
 
 app.get("/api/platform/v166g/performance/capabilities",(req,res)=>{
  howdiCacheControlV166G(res,{scope:"private",maxAge:30,staleWhileRevalidate:30});
@@ -62608,7 +62643,7 @@ async function ensureFinalFoundationV166HJ(){
    [p[0],p[1],JSON.stringify(p[2])]);
  }
 }
-ensureFinalFoundationV166HJ().catch(e=>console.error("[V16.6H-J] foundation schema",e.message));
+runPreviewSchemaBootstrap(() => ensureFinalFoundationV166HJ()).catch(e=>console.error("[V16.6H-J] foundation schema",e.message));
 
 // H — liveness: process only, no DB dependency
 app.get("/api/health/live",(req,res)=>{

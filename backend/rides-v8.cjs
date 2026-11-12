@@ -41,6 +41,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
     if (process.env.HOWDI_RIDES_PREVIEW === '1' && previewDb && process.env.NODE_ENV !== 'production')
       await pool.query(fs.readFileSync(path.join(__dirname, 'rides-v8.sql'), 'utf8'));
   }
+  function markSchemaReady(databaseName) { previewDb = /_preview$/.test(String(databaseName || '')); return previewDb; }
   async function tx(fn) { const db = await pool.connect(); try { await db.query('BEGIN'); const out = await fn(db); await db.query('COMMIT'); return out; } catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); } }
   const one = async (db, sql, args = []) => (await db.query(sql, args)).rows[0];
   const handleOf = async (db, uid) => (await one(db, 'SELECT public_username FROM howdi_connect_profiles WHERE user_id=$1', [uid]))?.public_username;
@@ -349,6 +350,6 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
     } catch (e) { if (e.status) fail(res, e.status, e.code, e.message); else throw e; }
     return true;
   }
-  return { ensureSchema, handle, enabled };
+  return { ensureSchema, markSchemaReady, handle, enabled };
 }
 module.exports = { createRidesV8, validAt, quote, FIELDS, CHECKS, PILOT_CHECKS };

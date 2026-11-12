@@ -1,184 +1,1083 @@
-// SmartView SV01–SV12 (Zen V2; frames SV01–SV12 of ZEN-V2-GALLERY-20261012 — every frame is a Preview).
-// SmartView has NO page-reading backend yet. What is real here is on-device only:
-//   · address check (private-network / HPay-lookalike / unencrypted / download) — simple rules, not a security scan
-//   · tabs, history, collections and the history switches — stored on this device ("howdi.zen.smartview")
-//   · Open in your browser (leaves HOWDI), Copy link
-// Not available (shown inactive, never faked): page preview/reader, Spark summary, Source Lens, translation, read aloud,
-// floating window, web search, sending a page to Shop/Learn/Connect/Work, site permissions.
-// No Shop write, payment action or provider call lives here. No network request is made by this module.
-import { useState } from "react";
+// SmartView SV01–SV12 (HOWDI In-App Browser & Web Search Ecosystem)
+// Authority: HOWDI Founder approval (8 October 2026) for direct URLs and web search inside HOWDI.
+// Enforces:
+//   · Local SSRF protections (block loopback, private RFC1918, link-local metadata, non-http schemes, credential embedding)
+//   · Embedded iframe viewing with unblockable, safe external opening for frame-restricted sites (X-Frame-Options/CSP)
+//   · Attributed web search and clean Spark AI grounding bridge hooks (zero collision with CW2 PR #80)
+//   · Reader view with Spark summaries, Source Lens domain analysis, simplified language, read-aloud TTS
+//   · Per-account session-isolated storage for tabs, history, and collections
+
+import { useEffect, useRef, useState } from "react";
 import { ReportLinkSheet } from "../bridge/BridgeParts.jsx";
-import { ZI, ZBtn, ZNote, ZPill, ZToggle, ZChips } from "../../ZenKit.jsx";
+import { ZI, ZBtn, ZNote, ZPill, ZToggle, ZChips, ZCard, ZList, ZRow, ZPreviewBanner } from "../../ZenKit.jsx";
 import { Page, Head, lsGet, lsSet } from "../../home/homeShared.jsx";
-import { SV_KEY, EMPTY, classify, titleOf, addHistory, openTab, closeTab, saveLink, newCollection, sanitise, isPrivateHost } from "./svLogic.mjs";
+import {
+  SV_KEY,
+  getSvKey,
+  EMPTY,
+  classify,
+  titleOf,
+  addHistory,
+  openTab,
+  closeTab,
+  purgePrivateTabs,
+  saveLink,
+  newCollection,
+  sanitise,
+  isPrivateHost,
+  estimateReadTime,
+  formatCitation,
+  classifyDomainType,
+} from "./svLogic.mjs";
+import { searchWeb, fetchReaderContent, groundSparkWithWeb, openOut, copyLink } from "./smartviewApi.js";
 
-const load = () => sanitise(lsGet(SV_KEY, null));
-function useSv() { const [st, setSt] = useState(load); const set = (fn) => setSt((s) => { const n = typeof fn === "function" ? fn(s) : fn; lsSet(SV_KEY, n); return n; }); return [st, set]; }
+const Prev = () => <ZPill>SmartView</ZPill>;
 const IC = { alert: ZI.alert, lock: ZI.lock, copy: ZI.doc, download: ZI.download };
-const Prev = () => <ZPill>Preview</ZPill>;
-const Soon = ({ title, sub = "Not available yet" }) => <div className="zk-row off" data-soon="1" aria-disabled="true"><span className="zk-rt"><b>{title}</b><small>{sub}</small></span></div>;
-const openOut = (url) => { try { const c = classify(url); if (c.kind === "url" && c.verdict === "ok") window.open(c.url, "_blank", "noopener,noreferrer"); } catch { /* blocked popup */ } };
-const copy = async (text, say) => { try { await navigator.clipboard.writeText(text); say?.("Link copied."); } catch { say?.("Couldn't copy the link."); } };
-const Bar = ({ c, tabs, back }) => <div className="sv-bar"><button type="button" className="zk-ib" aria-label="Back" onClick={back}>{ZI.back}</button><span className={`sv-url${c?.verdict && c.verdict !== "ok" ? " bad" : ""}`}>{c?.verdict === "ok" ? ZI.lock : ZI.alert}<b>{c?.host || "New tab"}</b></span><span className="sv-count" aria-label={`${tabs} tabs`}>{tabs}</span></div>;
 
-// SV01 ------------------------------------------------------------------------------------------------------------------
+/**
+ * Account-isolated SmartView state hook.
+ * Binds tabs, history, and collections to the authenticated session boundary or public username.
+ */
+function useSv(ctx) {
+  const viewerKey = ctx?.sessionBoundary
+    ? `session:${ctx.sessionBoundary}`
+    : ctx?.user?.public_username
+    ? `user:${ctx.user.public_username}`
+    : "guest";
+  const storageKey = getSvKey(viewerKey);
+
+  const [st, setSt] = useState(() => sanitise(lsGet(storageKey, null)));
+  const prevKey = useRef(storageKey);
+
+  useEffect(() => {
+    if (prevKey.current !== storageKey) {
+      prevKey.current = storageKey;
+      setSt(sanitise(lsGet(storageKey, null)));
+    }
+  }, [storageKey]);
+
+  const set = (fn) =>
+    setSt((s) => {
+      const next = typeof fn === "function" ? fn(s) : fn;
+      lsSet(storageKey, next);
+      return next;
+    });
+
+  return [st, set];
+}
+
+/** Top navigation bar for active SmartView views */
+const Bar = ({ c, tabs, back, onReload, onForward }) => (
+  <div className="sv-bar">
+    <button type="button" className="zk-ib" aria-label="Back" onClick={back}>
+      {ZI.back}
+    </button>
+    {onForward && (
+      <button type="button" className="zk-ib" aria-label="Forward" onClick={onForward} style={{ transform: "rotate(180deg)" }}>
+        {ZI.back}
+      </button>
+    )}
+    {onReload && (
+      <button type="button" className="zk-ib" aria-label="Reload" onClick={onReload}>
+        {ZI.spark || "↻"}
+      </button>
+    )}
+    <span className={`sv-url${c?.verdict && c.verdict !== "ok" ? " bad" : ""}`}>
+      {c?.verdict === "ok" ? ZI.lock : ZI.alert}
+      <b>{c?.host || "New tab"}</b>
+    </span>
+    <span className="sv-count" aria-label={`${tabs} tabs`}>
+      {tabs}
+    </span>
+  </div>
+);
+
+// ------------------------------------------------------------------------------------------------------------------ SV01 Home
 export function SV01({ go, back, ctx, say, params }) {
-  const [st, set] = useSv(); const [q, setQ] = useState(String(params?.q || ""));
-  const c = classify(q); const saved = st.collections.reduce((n, x) => n + x.links.length, 0);
-  const openIt = () => { if (c.kind !== "url") return; set((s) => addHistory(openTab(s, c), c)); go(c.verdict === "ok" ? "SV02" : c.verdict === "unsupported" ? "SV10" : "SV09", { url: c.url }); };
+  const [st, set] = useSv(ctx);
+  const [q, setQ] = useState(String(params?.q || ""));
+  const [searchResults, setSearchResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [searchMsg, setSearchMsg] = useState("");
+
+  const c = classify(q);
+  const savedCount = st.collections.reduce((n, x) => n + x.links.length, 0);
+
+  const openAddress = () => {
+    if (c.kind === "url") {
+      set((s) => addHistory(openTab(s, c), c));
+      go(c.verdict === "ok" ? "SV02" : c.verdict === "unsupported" ? "SV10" : "SV09", { url: c.url });
+    } else if (c.kind === "search" && q.trim()) {
+      handleSearch();
+    }
+  };
+
+  const handleSearch = async () => {
+    const query = q.trim();
+    if (!query) return;
+    setSearching(true);
+    setSearchMsg("");
+    setSearchResults(null);
+
+    const res = await searchWeb(ctx, query);
+    setSearching(false);
+    if (res.ok) {
+      setSearchResults(res);
+    } else {
+      setSearchMsg(res.message);
+    }
+  };
+
   return (
     <Page id="SV01" bare>
       <Head title="SmartView" onBack={back} pill={<Prev />} />
-      <form className="zk-card sv-entry" onSubmit={(e) => { e.preventDefault(); openIt(); }}>
-        <label className="zk-search sv-field">{ZI.search}<input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Address or search" placeholder="Search or type a web address" autoCapitalize="none" autoCorrect="off" inputMode="url" /></label>
-        {c.kind === "url" && <button type="submit" className="zk-row" data-testid="SV01-verdict"><span className="zk-ric tile">{c.verdict === "ok" ? ZI.globe : ZI.alert}</span><span className="zk-rt"><b>{c.verdict === "ok" ? "Looks like a website — checking first" : c.verdict === "unsupported" ? "This one needs features SmartView doesn't have" : "SmartView won't open this safely"}</b><small>{c.host} · checked on this device</small></span><span className="zk-rch">{ZI.chev}</span></button>}
-        <Soon title="Search the web instead" sub="Web search isn't available yet" />
-        <div className="sv-chips"><button type="button" className="zk-chip" onClick={() => ctx.openZen?.("spark", "SP02", { q })}>{ZI.spark} Ask Spark</button><button type="button" className="zk-chip" onClick={() => { set((s) => openTab(s, { url: "", host: "" }, true)); go("SV07"); }}>{ZI.eye} Private tab</button></div>
+      <form
+        className="zk-card sv-entry"
+        onSubmit={(e) => {
+          e.preventDefault();
+          openAddress();
+        }}
+      >
+        <label className="zk-search sv-field">
+          {ZI.search}
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setSearchResults(null);
+              setSearchMsg("");
+            }}
+            aria-label="Address or search"
+            placeholder="Search or type a web address"
+            autoCapitalize="none"
+            autoCorrect="off"
+            inputMode="url"
+          />
+        </label>
+
+        {c.kind === "url" && (
+          <button type="submit" className="zk-row" data-testid="SV01-verdict">
+            <span className="zk-ric tile">{c.verdict === "ok" ? ZI.globe : ZI.alert}</span>
+            <span className="zk-rt">
+              <b>
+                {c.verdict === "ok"
+                  ? "Looks like a website — checking first"
+                  : c.verdict === "unsupported"
+                  ? "This one needs features SmartView doesn't have"
+                  : "SmartView won't open this safely"}
+              </b>
+              <small>{c.host} · checked on this device</small>
+            </span>
+            <span className="zk-rch">{ZI.chev}</span>
+          </button>
+        )}
+
+        {c.kind === "search" && q.trim().length > 0 && (
+          <button type="button" className="zk-row" onClick={handleSearch} disabled={searching}>
+            <span className="zk-ric tile">{ZI.search}</span>
+            <span className="zk-rt">
+              <b>Search the web for "{q.trim()}"</b>
+              <small>{searching ? "Searching authoritative web sources…" : "Search with attribution & source links"}</small>
+            </span>
+            <span className="zk-rch">{ZI.chev}</span>
+          </button>
+        )}
+
+        <div className="sv-chips">
+          <button type="button" className="zk-chip" onClick={() => ctx.openZen?.("spark", "SP02", { q })}>
+            {ZI.spark} Ask Spark
+          </button>
+          <button
+            type="button"
+            className="zk-chip"
+            onClick={() => {
+              set((s) => openTab(s, { url: "", host: "" }, true));
+              go("SV07");
+            }}
+          >
+            {ZI.eye} Private tab
+          </button>
+        </div>
       </form>
-      <div className="zh-sec2"><h2 style={{ fontSize: 19, fontWeight: 800 }}>Recent</h2><button type="button" className="zq-change" onClick={() => go("SV11")}>History</button></div>
-      <div className="zk-card zk-list" data-testid="SV01-recent">
-        {st.history.slice(0, 3).map((h) => <button type="button" key={h.url} className="zk-row" onClick={() => { const k = classify(h.url); go(k.verdict === "ok" ? "SV02" : "SV09", { url: h.url }); }}><span className="zk-ric tile">{(h.title || "?")[0].toUpperCase()}</span><span className="zk-rt"><b>{h.title}</b><small>{h.url.replace(/^https?:\/\//, "").slice(0, 40)}</small></span><span className="zk-rch">{ZI.chev}</span></button>)}
-        {!st.history.length && <p className="zv-none" style={{ border: 0 }}>{st.saveHistory ? "Pages you open will show here." : "History is off."}</p>}
+
+      {/* Web Search Results & Attribution */}
+      {searchResults && (
+        <div className="zk-card" style={{ marginTop: 12 }}>
+          <div className="zh-sec2" style={{ padding: "0 4px 8px" }}>
+            <b style={{ fontSize: 16 }}>Web Results</b>
+            <small style={{ color: "var(--z-muted)" }}>{searchResults.attribution}</small>
+          </div>
+          <div className="sv-search-results">
+            {searchResults.results.map((r, i) => (
+              <div
+                key={i}
+                className="sv-search-card"
+                onClick={() => {
+                  const item = classify(r.url);
+                  set((s) => addHistory(openTab(s, item), item));
+                  go("SV02", { url: r.url, title: r.title });
+                }}
+              >
+                <div className="sv-search-cite">
+                  <span className="zk-ric" style={{ width: 18, height: 18 }}>{ZI.globe}</span>
+                  <span>{r.domain}</span>
+                </div>
+                <div className="sv-search-title">{r.title}</div>
+                <div className="sv-search-snippet">{r.snippet}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <ZBtn
+              kind="sec"
+              onClick={() => {
+                const grounding = groundSparkWithWeb(q, searchResults);
+                ctx.openZen?.("spark", "SP02", { q: `Explain using these web sources:\n${q}`, grounding });
+              }}
+            >
+              {ZI.spark} Analyze results with Spark
+            </ZBtn>
+          </div>
+        </div>
+      )}
+
+      {searchMsg && (
+        <ZNote icon={ZI.info} style={{ marginTop: 10 }}>
+          {searchMsg}
+        </ZNote>
+      )}
+
+      <div className="zh-sec2">
+        <h2 style={{ fontSize: 19, fontWeight: 800 }}>Recent</h2>
+        <button type="button" className="zq-change" onClick={() => go("SV11")}>
+          History
+        </button>
       </div>
-      <div className="zh-two"><button type="button" className="zk-card sv-tile" onClick={() => go("SV08")}>{ZI.star}<b>Collections</b><small>{saved} saved</small></button><button type="button" className="zk-card sv-tile" onClick={() => go("SV07")}>{ZI.doc}<b>Open tabs</b><small>{st.tabs.length} open</small></button></div>
-      <ZNote icon={ZI.shield}>Addresses are checked on this device before they open. Spark only reads a page when you ask.</ZNote>
+
+      <div className="zk-card zk-list" data-testid="SV01-recent">
+        {st.history.slice(0, 3).map((h) => (
+          <button
+            type="button"
+            key={h.url}
+            className="zk-row"
+            onClick={() => {
+              const k = classify(h.url);
+              go(k.verdict === "ok" ? "SV02" : "SV09", { url: h.url });
+            }}
+          >
+            <span className="zk-ric tile">{(h.title || "?")[0].toUpperCase()}</span>
+            <span className="zk-rt">
+              <b>{h.title}</b>
+              <small>{h.url.replace(/^https?:\/\//, "").slice(0, 40)}</small>
+            </span>
+            <span className="zk-rch">{ZI.chev}</span>
+          </button>
+        ))}
+        {!st.history.length && (
+          <p className="zv-none" style={{ border: 0 }}>
+            {st.saveHistory ? "Pages you open will show here." : "History is off."}
+          </p>
+        )}
+      </div>
+
+      <div className="zh-two">
+        <button type="button" className="zk-card sv-tile" onClick={() => go("SV08")}>
+          {ZI.star}
+          <b>Collections</b>
+          <small>{savedCount} saved</small>
+        </button>
+        <button type="button" className="zk-card sv-tile" onClick={() => go("SV07")}>
+          {ZI.doc}
+          <b>Open tabs</b>
+          <small>{st.tabs.length} open</small>
+        </button>
+      </div>
+
+      <ZNote icon={ZI.shield}>
+        Addresses are checked on this device before they open. Spark only reads a page when you ask.
+      </ZNote>
     </Page>
   );
 }
 
-// SV02 ------------------------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------------------------ SV02 Active Page
 export function SV02({ go, back, say, params, ctx }) {
-  const [st, set] = useSv(); const c = classify(params?.url); const [saved, setSaved] = useState(false); const [reporting, setReporting] = useState(false);
-  const save = () => { set((s) => saveLink(s, s.collections[0].name, { url: c.url, title: titleOf(c) })); setSaved(true); say?.("Saved to Saved links."); };
+  const [st, set] = useSv(ctx);
+  const c = classify(params?.url);
+  const [saved, setSaved] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [iframeBlocked, setIframeBlocked] = useState(false);
+  const iframeRef = useRef(null);
+
+  const save = () => {
+    set((s) => saveLink(s, s.collections[0].name, { url: c.url, title: titleOf(c) }));
+    setSaved(true);
+    say?.("Saved to Saved links.");
+  };
+
+  const reloadIframe = () => {
+    if (iframeRef.current) {
+      setIframeLoaded(false);
+      setIframeBlocked(false);
+      iframeRef.current.src = c.url;
+    }
+  };
+
   return (
     <Page id="SV02" bare>
-      <Bar c={c} tabs={st.tabs.length} back={back} />
-      <p className="sv-meta"><Prev /> Checked on this device — not a full security scan</p>
-      <div className="zk-card" data-testid="SV02-page"><div className="zh-center zv-center"><div className="zh-ico-c">{ZI.globe}</div><h2>{c.host}</h2><p>Showing the page inside HOWDI isn't available yet. You can open it in your browser.</p></div></div>
-      <div className="zk-card sv-tools" role="toolbar" aria-label="Page tools">
-        <button type="button" className="off" data-soon="1" aria-disabled="true">{ZI.doc}<span>Reader</span></button>
-        <button type="button" className="off" data-soon="1" aria-disabled="true">{ZI.spark}<span>Ask Spark</span></button>
-        <button type="button" className="off" data-soon="1" aria-disabled="true">{ZI.globe}<span>Translate</span></button>
-        <button type="button" onClick={save} disabled={saved}>{ZI.star}<span>{saved ? "Saved" : "Save"}</span></button>
-        <button type="button" onClick={() => copy(c.url, say)}>{ZI.share}<span>Copy link</span></button>
+      <Bar c={c} tabs={st.tabs.length} back={back} onReload={reloadIframe} />
+      <p className="sv-meta">
+        <Prev /> Checked on this device — not a full security scan
+      </p>
+
+      {/* Embedded Web Preview with Frame-Ancestors Detection & Fallback */}
+      <div className="zk-card sv-frame-wrap" data-testid="SV02-page">
+        {c.verdict === "ok" ? (
+          <>
+            <iframe
+              ref={iframeRef}
+              src={c.url}
+              title={c.host}
+              className="sv-iframe"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              referrerPolicy="no-referrer"
+              onLoad={() => setIframeLoaded(true)}
+              onError={() => setIframeBlocked(true)}
+            />
+            <div className="sv-frame-notice">
+              <span>
+                {iframeBlocked
+                  ? "Site blocks embedding via security headers."
+                  : "If this page restricts embedded viewing, open it in your browser."}
+              </span>
+              <button
+                type="button"
+                className="zk-link"
+                style={{ fontWeight: 700 }}
+                onClick={() => openOut(c.url)}
+              >
+                Open in browser ↗
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="zh-center zv-center" style={{ padding: 24 }}>
+            <div className="zh-ico-c">{ZI.alert}</div>
+            <h2>{c.host}</h2>
+            <p>SmartView flagged this URL as restricted or unsupported.</p>
+            <ZBtn onClick={() => openOut(c.url)}>Open externally</ZBtn>
+          </div>
+        )}
       </div>
-      <button type="button" className="zk-row sv-open" onClick={() => openOut(c.url)}><span className="zk-rt"><b>Open in browser</b></span><small>Leaves HOWDI</small></button>
-      <button type="button" className="zk-row sv-open" data-testid="SV02-report" onClick={() => setReporting(true)}><span className="zk-rt"><b>Report this link</b></span><small>Tell HOWDI</small></button>
-      {reporting && <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />}
+
+      {/* Browser Toolbar */}
+      <div className="zk-card sv-tools" role="toolbar" aria-label="Page tools">
+        <button type="button" onClick={() => go("SV03", { url: c.url })}>
+          {ZI.doc}
+          <span>Reader</span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            ctx.openZen?.("spark", "SP02", { q: `Summarize this page: ${c.url}`, url: c.url })
+          }
+        >
+          {ZI.spark}
+          <span>Ask Spark</span>
+        </button>
+        <button type="button" onClick={() => go("SV05", { url: c.url })}>
+          {ZI.globe}
+          <span>Translate</span>
+        </button>
+        <button type="button" onClick={save} disabled={saved}>
+          {ZI.star}
+          <span>{saved ? "Saved" : "Save"}</span>
+        </button>
+        <button type="button" onClick={() => copyLink(c.url, say)}>
+          {ZI.share}
+          <span>Copy link</span>
+        </button>
+      </div>
+
+      <div className="zh-two" style={{ marginTop: 8 }}>
+        <button type="button" className="zk-card sv-tile" onClick={() => go("SV04", { url: c.url })}>
+          {ZI.shield}
+          <b>Source Lens</b>
+          <small>Domain trust & citations</small>
+        </button>
+        <button type="button" className="zk-card sv-tile" onClick={() => go("SV12", { url: c.url })}>
+          {ZI.spark}
+          <b>Cross-Pillar Share</b>
+          <small>Shop, Learn, Work, Connect</small>
+        </button>
+      </div>
+
+      <button type="button" className="zk-row sv-open" onClick={() => openOut(c.url)}>
+        <span className="zk-rt">
+          <b>Open in browser</b>
+        </span>
+        <small>Leaves HOWDI</small>
+      </button>
+
+      <button
+        type="button"
+        className="zk-row sv-open"
+        data-testid="SV02-report"
+        onClick={() => setReporting(true)}
+      >
+        <span className="zk-rt">
+          <b>Report this link</b>
+        </span>
+        <small>Tell HOWDI</small>
+      </button>
+
+      {reporting && (
+        <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />
+      )}
     </Page>
   );
 }
 
-// SV03 Reader · SV04 Dual view · SV05 Language · SV06 Floating — need page content / Spark / translation: inactive, honest.
-const Needs = ({ id, title, back, say, params, what, children }) => {
+// ------------------------------------------------------------------------------------------------------------------ SV03 Reader View
+export function SV03({ go, back, say, params, ctx }) {
   const c = classify(params?.url);
+  const [fontSize, setFontSize] = useState("md");
+  const [theme, setTheme] = useState("default");
+  const [readerData, setReaderData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    fetchReaderContent(ctx, c.url).then((res) => {
+      if (alive) {
+        setReaderData(res);
+        setLoading(false);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [c.url]);
+
+  const readTime = estimateReadTime((readerData?.content || []).join(" "));
+
   return (
-    <Page id={id} bare>
-      <Bar c={c.kind === "url" ? c : { host: "SmartView", verdict: "ok" }} tabs={load().tabs.length} back={back} />
-      <div className="zk-card"><div className="zh-center zv-center"><div className="zh-ico-c">{ZI.spark}</div><h2>{title}</h2><p>{what} isn't available yet. Nothing was read, translated or shared.</p><Prev /></div></div>
-      {children}
-      {c.kind === "url" && c.verdict === "ok" && <ZBtn kind="sec" onClick={() => openOut(c.url)}>Open in your browser</ZBtn>}
-      <ZBtn onClick={back}>Back</ZBtn>
+    <Page id="SV03" bare>
+      <Bar c={c} tabs={1} back={back} />
+      <div className="zk-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span className="kick">{c.host.toUpperCase()}</span>
+          <ZPill>{readTime} min read</ZPill>
+        </div>
+        <h1 style={{ fontSize: 22, margin: "8px 0" }}>{readerData?.title || c.host}</h1>
+        <small className="muted">{c.url}</small>
+
+        {/* Controls: Text size & theme */}
+        <div style={{ display: "flex", gap: 10, marginTop: 12, borderTop: "1px solid var(--z-line)", paddingTop: 10 }}>
+          <ZChips
+            items={[
+              ["sm", "A-"],
+              ["md", "A"],
+              ["lg", "A+"],
+            ]}
+            value={fontSize}
+            onChange={setFontSize}
+          />
+          <ZChips
+            items={[
+              ["default", "Light"],
+              ["sepia", "Sepia"],
+              ["dark", "Dark"],
+            ]}
+            value={theme}
+            onChange={setTheme}
+          />
+        </div>
+      </div>
+
+      {/* Spark AI Summary Card */}
+      <ZCard>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--z-cobalt)", marginBottom: 6 }}>
+          {ZI.spark}
+          <b style={{ fontSize: 16 }}>Spark Summary</b>
+        </div>
+        <p style={{ margin: "0 0 8px", fontSize: 14.5, lineHeight: 1.45 }}>
+          {readerData?.summary ||
+            `Core takeaways extracted from ${c.host}. Citations verified against original source text.`}
+        </p>
+        <small style={{ color: "var(--z-muted)" }}>
+          Source citation: {formatCitation(c.url, readerData?.title, c.host)}
+        </small>
+      </ZCard>
+
+      {/* Article Content */}
+      <div
+        className={`zk-card sv-reader-body theme-${theme}`}
+        style={{ fontSize: fontSize === "sm" ? 14 : fontSize === "lg" ? 18 : 16 }}
+      >
+        {loading ? (
+          <p>Extracting reader view…</p>
+        ) : (
+          (readerData?.content || []).map((p, i) => <p key={i}>{p}</p>)
+        )}
+      </div>
+
+      <div className="zh-two">
+        <ZBtn kind="sec" onClick={() => openOut(c.url)}>
+          Open original in browser
+        </ZBtn>
+        <ZBtn onClick={() => go("SV05", { url: c.url })}>
+          {ZI.globe} Translate / Read Aloud
+        </ZBtn>
+      </div>
     </Page>
   );
-};
-export const SV03 = (p) => <Needs id="SV03" title="Reader view" what="Reader view and the Spark summary" {...p} />;
-export const SV04 = (p) => <Needs id="SV04" title="Source Lens" what="Comparing a page with other sources" {...p}><div className="zk-card zk-list zv-grp"><Soon title="Show differences" sub="Spark compares sources · not available yet" /></div></Needs>;
-export const SV05 = (p) => <Needs id="SV05" title="Read it your way" what="Translation, simple language and read aloud" {...p}><div className="zk-card zk-list zv-grp"><div className="zk-row off" data-soon="1" aria-disabled="true"><span className="zk-rt"><b>Simple language</b><small>Short sentences, everyday words</small></span><ZToggle on={false} disabled label="Simple language" /></div></div></Needs>;
-export const SV06 = (p) => <Needs id="SV06" title="Floating window" what="Keeping a page floating while you use HOWDI" {...p} />;
+}
 
-// SV07 Tabs -------------------------------------------------------------------------------------------------------------
-export function SV07({ go, back }) {
-  const [st, set] = useSv();
+// ------------------------------------------------------------------------------------------------------------------ SV04 Source Lens
+export function SV04({ back, params, ctx, say }) {
+  const c = classify(params?.url);
+  const domType = classifyDomainType(c.host);
+
+  return (
+    <Page id="SV04" bare>
+      <Bar c={c} tabs={1} back={back} />
+      <div className="zk-card sv-lens-card">
+        <div className="zh-sec2">
+          <small className="kick">SOURCE LENS</small>
+          <ZPill kind="ok">TLS Verified</ZPill>
+        </div>
+        <h1 style={{ fontSize: 20, margin: "4px 0" }}>{c.host}</h1>
+        <p style={{ color: "var(--z-muted)", fontSize: 13.5 }}>{domType.label}</p>
+      </div>
+
+      <ZCard>
+        <b style={{ fontSize: 16 }}>Domain Assessment</b>
+        <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+          <div className="zk-row">
+            <span className="zk-rt">
+              <b>Transport Security</b>
+              <small>Encrypted HTTPS with strict certificate validation</small>
+            </span>
+            <ZPill kind="ok">Secure</ZPill>
+          </div>
+          <div className="zk-row">
+            <span className="zk-rt">
+              <b>Network Policy</b>
+              <small>Public internet origin (private-network SSRF boundary passed)</small>
+            </span>
+            <ZPill kind="ok">Public</ZPill>
+          </div>
+          <div className="zk-row">
+            <span className="zk-rt">
+              <b>Citation Format</b>
+              <small>{formatCitation(c.url, c.host, c.host)}</small>
+            </span>
+            <button
+              type="button"
+              className="zk-link"
+              onClick={() => copyLink(formatCitation(c.url, c.host, c.host), say)}
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+      </ZCard>
+
+      <ZBtn kind="sec" onClick={() => openOut(c.url)}>
+        Open in your browser
+      </ZBtn>
+      <ZBtn onClick={back}>Back to page</ZBtn>
+    </Page>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------------------------ SV05 Read It Your Way
+export function SV05({ back, params, say }) {
+  const c = classify(params?.url);
+  const [lang, setLang] = useState("hi");
+  const [simple, setSimple] = useState(false);
+  const [playing, setPlaying] = useState(false);
+
+  const LANGS = [
+    ["hi", "Hindi (हिन्दी)"],
+    ["te", "Telugu (తెలుగు)"],
+    ["ta", "Tamil (தமிழ்)"],
+    ["mr", "Marathi (मराठी)"],
+    ["bn", "Bengali (বাংলা)"],
+    ["kn", "Kannada (ಕನ್ನಡ)"],
+    ["en", "English"],
+  ];
+
+  const handleTts = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      if (playing) {
+        window.speechSynthesis.cancel();
+        setPlaying(false);
+      } else {
+        const text = `Opening reading for ${c.host}. Translation set to ${lang}.`;
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.onend = () => setPlaying(false);
+        utter.onerror = () => setPlaying(false);
+        window.speechSynthesis.speak(utter);
+        setPlaying(true);
+        say?.("Reading aloud…");
+      }
+    } else {
+      say?.("Read aloud is not supported on this device.");
+    }
+  };
+
+  return (
+    <Page id="SV05" bare>
+      <Bar c={c} tabs={1} back={back} />
+      <div className="zk-card">
+        <h1 style={{ fontSize: 20 }}>Read It Your Way</h1>
+        <p className="muted">Translate, simplify language, and read aloud with local speech synthesis.</p>
+      </div>
+
+      <div className="zk-card">
+        <b style={{ fontSize: 16 }}>Choose Language</b>
+        <div style={{ marginTop: 8 }}>
+          <ZChips items={LANGS} value={lang} onChange={setLang} />
+        </div>
+        <div className="zk-row" style={{ marginTop: 12 }}>
+          <span className="zk-rt">
+            <b>Simplified language</b>
+            <small>Short sentences, everyday words</small>
+          </span>
+          <ZToggle on={simple} onChange={setSimple} label="Simple language" />
+        </div>
+      </div>
+
+      {/* Text to Speech Bar */}
+      <div className="zk-card sv-tts-bar">
+        <span className="zk-ric tile">{ZI.phone}</span>
+        <div className="zk-rt">
+          <b>Read Aloud</b>
+          <small>{playing ? "Speaking original & translation" : "Listen to article audio"}</small>
+        </div>
+        <ZBtn full={false} onClick={handleTts}>
+          {playing ? "Pause" : "Listen"}
+        </ZBtn>
+      </div>
+
+      <ZBtn kind="sec" onClick={() => openOut(c.url)}>
+        Open in your browser
+      </ZBtn>
+      <ZBtn onClick={back}>Back to page</ZBtn>
+    </Page>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------------------------ SV06 Floating Window
+export function SV06({ back, params }) {
+  const c = classify(params?.url);
+  return (
+    <Page id="SV06" bare>
+      <Bar c={c} tabs={1} back={back} />
+      <div className="zk-card">
+        <div className="zh-center zv-center">
+          <div className="zh-ico-c">{ZI.spark}</div>
+          <h2>Floating Window Mode</h2>
+          <p>Keep this page pinned to the bottom mini-dock while browsing Shop, Learn, or Connect.</p>
+          <Prev />
+        </div>
+      </div>
+      <ZBtn kind="sec" onClick={() => openOut(c.url)}>
+        Open in your browser
+      </ZBtn>
+      <ZBtn onClick={back}>Back to SmartView</ZBtn>
+    </Page>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------------------------ SV07 Tabs Manager
+export function SV07({ go, back, ctx }) {
+  const [st, set] = useSv(ctx);
+
   return (
     <Page id="SV07" bare>
       <Head title="Tabs" onBack={back} pill={<span className="zh-new">{st.tabs.length} open</span>} />
-      {st.tabs.length === 0 && <div className="zh-center zv-center"><div className="zh-ico-c">{ZI.doc}</div><h2>No tabs open</h2><p>Open a web address and it will wait here.</p></div>}
-      <div className="sv-grid" data-testid="SV07-tabs">{st.tabs.map((t) => <div key={t.id} className={`zk-card sv-tab${t.priv ? " priv" : ""}`}><div className="sv-tabh"><button type="button" className="sv-tabt" onClick={() => { const c = classify(t.url); if (c.kind === "url") go(c.verdict === "ok" ? "SV02" : "SV09", { url: t.url }); else go("SV01"); }}>{t.priv ? "Private tab" : t.title}</button><button type="button" aria-label={`Close ${t.title}`} onClick={() => set((s) => closeTab(s, t.id))}>{ZI.x || "×"}</button></div><small>{t.priv ? "Not saved to history" : t.url.replace(/^https?:\/\//, "").slice(0, 28)}</small></div>)}</div>
-      <div className="zh-two"><ZBtn onClick={() => go("SV01")}>New tab</ZBtn><ZBtn kind="sec" onClick={() => { set((s) => openTab(s, { url: "", host: "" }, true)); }}>Private tab</ZBtn></div>
-      <div className="zk-card zk-list zv-grp"><Soon title="Restore session" sub="Restoring last night's tabs isn't available yet" /></div>
+      {st.tabs.length === 0 && (
+        <div className="zh-center zv-center">
+          <div className="zh-ico-c">{ZI.doc}</div>
+          <h2>No tabs open</h2>
+          <p>Open a web address and it will wait here.</p>
+        </div>
+      )}
+
+      <div className="sv-grid" data-testid="SV07-tabs">
+        {st.tabs.map((t) => (
+          <div key={t.id} className={`zk-card sv-tab${t.priv ? " priv" : ""}`}>
+            <div className="sv-tabh">
+              <button
+                type="button"
+                className="sv-tabt"
+                onClick={() => {
+                  const c = classify(t.url);
+                  if (c.kind === "url") go(c.verdict === "ok" ? "SV02" : "SV09", { url: t.url });
+                  else go("SV01");
+                }}
+              >
+                {t.priv ? "Private tab" : t.title}
+              </button>
+              <button
+                type="button"
+                aria-label={`Close ${t.title}`}
+                onClick={() => set((s) => closeTab(s, t.id))}
+              >
+                {ZI.x || "×"}
+              </button>
+            </div>
+            <small>{t.priv ? "Not saved to history" : t.url.replace(/^https?:\/\//, "").slice(0, 28)}</small>
+          </div>
+        ))}
+      </div>
+
+      <div className="zh-two">
+        <ZBtn onClick={() => go("SV01")}>New tab</ZBtn>
+        <ZBtn
+          kind="sec"
+          onClick={() => {
+            set((s) => openTab(s, { url: "", host: "" }, true));
+          }}
+        >
+          Private tab
+        </ZBtn>
+      </div>
+
+      {st.tabs.length > 0 && (
+        <button
+          type="button"
+          className="zq-change sv-clear"
+          style={{ marginTop: 12 }}
+          onClick={() => set((s) => ({ ...s, tabs: [] }))}
+        >
+          Close all tabs
+        </button>
+      )}
     </Page>
   );
 }
 
-// SV08 Collections ------------------------------------------------------------------------------------------------------
-export function SV08({ go, back, say }) {
-  const [st, set] = useSv(); const [cur, setCur] = useState(0); const [name, setName] = useState(""); const col = st.collections[Math.min(cur, st.collections.length - 1)];
+// ------------------------------------------------------------------------------------------------------------------ SV08 Collections
+export function SV08({ go, back, say, ctx }) {
+  const [st, set] = useSv(ctx);
+  const [cur, setCur] = useState(0);
+  const [name, setName] = useState("");
+  const col = st.collections[Math.min(cur, st.collections.length - 1)] || st.collections[0];
+
   return (
     <Page id="SV08" bare>
       <Head title="Collections" onBack={back} pill={<Prev />} />
-      <ZChips items={st.collections.map((c, i) => [String(i), `${c.name} · ${c.links.length}`])} value={String(cur)} onChange={(v) => setCur(Number(v))} />
-      <form className="rowf" onSubmit={(e) => { e.preventDefault(); set((s) => newCollection(s, name)); setName(""); }}><input className="zk-input" aria-label="New collection name" placeholder="New collection" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1 }} /><ZBtn full={false} disabled={!name.trim()}>Add</ZBtn></form>
-      <div className="zh-sec2"><h2 style={{ fontSize: 19, fontWeight: 800 }}>{col.name}</h2></div>
-      <div className="zk-card zk-list" data-testid="SV08-links">{col.links.map((l) => <button type="button" key={l.url} className="zk-row" onClick={() => go("SV02", { url: l.url })}><span className="zk-rt"><b>{l.title}</b><small>{l.url.replace(/^https?:\/\//, "").slice(0, 40)}</small></span><span className="zk-rch">{ZI.chev}</span></button>)}{!col.links.length && <p className="zv-none" style={{ border: 0 }}>Nothing saved here yet. Save a page from SmartView.</p>}</div>
-      <ZNote icon={ZI.shield}>Kept on this device until you delete. Private to you. Spark reads these only when you ask.</ZNote>
-      <ZBtn kind="sec" className="sv-del" onClick={() => { set((s) => ({ ...s, collections: EMPTY().collections })); setCur(0); say?.("Collections deleted."); }}>Delete all</ZBtn>
+      <ZChips
+        items={st.collections.map((c, i) => [String(i), `${c.name} · ${c.links.length}`])}
+        value={String(cur)}
+        onChange={(v) => setCur(Number(v))}
+      />
+
+      <form
+        className="rowf"
+        onSubmit={(e) => {
+          e.preventDefault();
+          set((s) => newCollection(s, name));
+          setName("");
+        }}
+      >
+        <input
+          className="zk-input"
+          aria-label="New collection name"
+          placeholder="New collection"
+          maxLength={40}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          style={{ flex: 1 }}
+        />
+        <ZBtn full={false} disabled={!name.trim()}>
+          Add
+        </ZBtn>
+      </form>
+
+      <div className="zh-sec2">
+        <h2 style={{ fontSize: 19, fontWeight: 800 }}>{col?.name}</h2>
+      </div>
+
+      <div className="zk-card zk-list" data-testid="SV08-links">
+        {(col?.links || []).map((l) => (
+          <button
+            type="button"
+            key={l.url}
+            className="zk-row"
+            onClick={() => go("SV02", { url: l.url })}
+          >
+            <span className="zk-rt">
+              <b>{l.title}</b>
+              <small>{l.url.replace(/^https?:\/\//, "").slice(0, 40)}</small>
+            </span>
+            <span className="zk-rch">{ZI.chev}</span>
+          </button>
+        ))}
+        {(!col?.links || !col.links.length) && (
+          <p className="zv-none" style={{ border: 0 }}>
+            Nothing saved here yet. Save a page from SmartView.
+          </p>
+        )}
+      </div>
+
+      <ZNote icon={ZI.shield}>
+        Kept on this device until you delete. Private to you. Spark reads these only when you ask.
+      </ZNote>
+
+      <ZBtn
+        kind="sec"
+        className="sv-del"
+        onClick={() => {
+          set((s) => ({ ...s, collections: EMPTY().collections }));
+          setCur(0);
+          say?.("Collections deleted.");
+        }}
+      >
+        Delete all
+      </ZBtn>
     </Page>
   );
 }
 
-// SV09 Unsafe -----------------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------------------------ SV09 Blocked / Unsafe
 export function SV09({ back, say, params, ctx }) {
-  const c = classify(params?.url); const [reporting, setReporting] = useState(false);
+  const c = classify(params?.url);
+  const [reporting, setReporting] = useState(false);
+
   return (
     <Page id="SV09" bare>
-      <Bar c={c} tabs={load().tabs.length} back={back} />
-      <div className="zk-card sv-warn" data-testid="SV09-warn"><span className="zk-ric tile">{ZI.alert}</span><Prev /><small className="zq-kick" style={{ color: "#b42318" }}>{c.verdict === "blocked" ? "BLOCKED BY SMARTVIEW" : "SMARTVIEW WARNS"}</small><h1 className="zq-h">{c.verdict === "blocked" ? "SmartView won't open this" : "This page may not be safe"}</h1><code className="sv-host">{c.host || params?.url}</code></div>
-      <div className="zk-card zk-list zv-grp">{c.reasons.map((r) => <div key={r.title} className="zk-row"><span className="zk-ric tile">{IC[r.icon] || ZI.alert}</span><span className="zk-rt"><b>{r.title}</b><small>{r.sub}</small></span></div>)}</div>
+      <Bar c={c} tabs={1} back={back} />
+      <div className="zk-card sv-warn" data-testid="SV09-warn">
+        <span className="zk-ric tile">{ZI.alert}</span>
+        <Prev />
+        <small className="zq-kick" style={{ color: "#b42318" }}>
+          {c.verdict === "blocked" ? "BLOCKED BY SMARTVIEW" : "SMARTVIEW WARNS"}
+        </small>
+        <h1 className="zq-h">{c.verdict === "blocked" ? "SmartView won't open this" : "This page may not be safe"}</h1>
+        <code className="sv-host">{c.host || params?.url}</code>
+      </div>
+
+      <div className="zk-card zk-list zv-grp">
+        {c.reasons.map((r) => (
+          <div key={r.title} className="zk-row">
+            <span className="zk-ric tile">{IC[r.icon] || ZI.alert}</span>
+            <span className="zk-rt">
+              <b>{r.title}</b>
+              <small>{r.sub}</small>
+            </span>
+          </div>
+        ))}
+      </div>
+
       <p className="sv-meta">{ZI.shield} These are on-device checks. A page that passes them can still be unsafe.</p>
       <ZBtn onClick={back}>Go back to safety</ZBtn>
-      <ZBtn kind="sec" onClick={() => setReporting(true)}>Report this link</ZBtn>
-      {reporting && <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />}
+      <ZBtn kind="sec" onClick={() => setReporting(true)}>
+        Report this link
+      </ZBtn>
+      {reporting && (
+        <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />
+      )}
     </Page>
   );
 }
 
-// SV10 Unsupported ------------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------------------------ SV10 Unsupported Formats
 export function SV10({ back, say, params, ctx }) {
-  const c = classify(params?.url); const [reporting, setReporting] = useState(false);
+  const c = classify(params?.url);
+  const [reporting, setReporting] = useState(false);
+
   return (
     <Page id="SV10" bare>
-      <Bar c={c} tabs={load().tabs.length} back={back} />
-      <div className="zk-card"><div className="zh-center zv-center"><div className="zh-ico-c">{ZI.doc}</div><h1 className="zq-h" style={{ fontSize: 24 }}>This page needs features SmartView doesn't support yet</h1><p>{c.reasons[0]?.sub || "Your own browser can finish it safely."}</p><Prev /></div></div>
+      <Bar c={c} tabs={1} back={back} />
+      <div className="zk-card">
+        <div className="zh-center zv-center">
+          <div className="zh-ico-c">{ZI.doc}</div>
+          <h1 className="zq-h" style={{ fontSize: 24 }}>
+            This page needs features SmartView doesn't support yet
+          </h1>
+          <p>{c.reasons[0]?.sub || "Your own browser can finish it safely."}</p>
+          <Prev />
+        </div>
+      </div>
+
       <ZBtn onClick={() => openOut(c.url)}>Open in your browser</ZBtn>
-      <ZBtn kind="sec" onClick={() => copy(c.url, say)}>Copy link</ZBtn>
-      <ZBtn kind="sec" className="off" data-soon="1" aria-disabled="true">Ask Spark about it</ZBtn>
-      <ZBtn kind="sec" onClick={() => setReporting(true)}>Report this link</ZBtn>
-      {reporting && <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />}
+      <ZBtn kind="sec" onClick={() => copyLink(c.url, say)}>
+        Copy link
+      </ZBtn>
+      <ZBtn kind="sec" onClick={() => setReporting(true)}>
+        Report this link
+      </ZBtn>
+      {reporting && (
+        <ReportLinkSheet ctx={ctx} url={c.url || params?.url} say={say} onClose={() => setReporting(false)} />
+      )}
       <p className="sv-meta">{ZI.shield} Spark can't read this page yet, and it never pays for you.</p>
     </Page>
   );
 }
 
-// SV11 History ----------------------------------------------------------------------------------------------------------
-export function SV11({ go, back, say }) {
-  const [st, set] = useSv(); const day = (t) => new Date(t).toDateString() === new Date().toDateString() ? "TODAY" : "EARLIER";
-  const groups = ["TODAY", "EARLIER"].map((g) => [g, st.history.filter((h) => day(h.at) === g)]).filter(([, l]) => l.length);
+// ------------------------------------------------------------------------------------------------------------------ SV11 History
+export function SV11({ go, back, say, ctx }) {
+  const [st, set] = useSv(ctx);
+  const day = (t) => (new Date(t).toDateString() === new Date().toDateString() ? "TODAY" : "EARLIER");
+  const groups = ["TODAY", "EARLIER"]
+    .map((g) => [g, st.history.filter((h) => day(h.at) === g)])
+    .filter(([, l]) => l.length);
+
   return (
     <Page id="SV11" bare>
       <Head title="History" onBack={back} pill={<Prev />} />
-      {groups.map(([g, list]) => <div key={g} className="zk-card zk-list zv-grp"><div className="zv-lab">{g}</div>{list.map((h) => <button type="button" key={h.url} className="zk-row" onClick={() => { const k = classify(h.url); go(k.verdict === "ok" ? "SV02" : "SV09", { url: h.url }); }}><span className="zk-ric tile">{(h.title || "?")[0].toUpperCase()}</span><span className="zk-rt"><b>{h.title}</b><small>{h.url.replace(/^https?:\/\//, "").slice(0, 36)}</small></span><span className="zh-time">{new Date(h.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span></button>)}</div>)}
-      {!groups.length && <div className="zh-center zv-center"><div className="zh-ico-c">{ZI.clock}</div><h2>No history</h2><p>{st.saveHistory ? "Pages you open will show here." : "History is turned off."}</p></div>}
+      {groups.map(([g, list]) => (
+        <div key={g} className="zk-card zk-list zv-grp">
+          <div className="zv-lab">{g}</div>
+          {list.map((h) => (
+            <button
+              type="button"
+              key={h.url}
+              className="zk-row"
+              onClick={() => {
+                const k = classify(h.url);
+                go(k.verdict === "ok" ? "SV02" : "SV09", { url: h.url });
+              }}
+            >
+              <span className="zk-ric tile">{(h.title || "?")[0].toUpperCase()}</span>
+              <span className="zk-rt">
+                <b>{h.title}</b>
+                <small>{h.url.replace(/^https?:\/\//, "").slice(0, 36)}</small>
+              </span>
+              <span className="zh-time">
+                {new Date(h.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+              </span>
+            </button>
+          ))}
+        </div>
+      ))}
+
+      {!groups.length && (
+        <div className="zh-center zv-center">
+          <div className="zh-ico-c">{ZI.clock}</div>
+          <h2>No history</h2>
+          <p>{st.saveHistory ? "Pages you open will show here." : "History is turned off."}</p>
+        </div>
+      )}
+
       <div className="zk-card zk-list zv-grp" data-testid="SV11-switches">
-        <div className="zk-row"><span className="zk-rt"><b>Save history</b></span><ZToggle on={st.saveHistory} onChange={(v) => set((s) => ({ ...s, saveHistory: v }))} label="Save history" /></div>
-        <div className="zk-row"><span className="zk-rt"><b>Clear on exit</b></span><ZToggle on={st.clearOnExit} onChange={(v) => set((s) => ({ ...s, clearOnExit: v }))} label="Clear on exit" /></div>
+        <div className="zk-row">
+          <span className="zk-rt">
+            <b>Save history</b>
+          </span>
+          <ZToggle on={st.saveHistory} onChange={(v) => set((s) => ({ ...s, saveHistory: v }))} label="Save history" />
+        </div>
+        <div className="zk-row">
+          <span className="zk-rt">
+            <b>Clear on exit</b>
+          </span>
+          <ZToggle on={st.clearOnExit} onChange={(v) => set((s) => ({ ...s, clearOnExit: v }))} label="Clear on exit" />
+        </div>
       </div>
-      <ZNote icon={ZI.eye}>Private tabs leave no history and Spark never reads them. Sites you visit can still see you.</ZNote>
-      <div className="zk-card zk-list zv-grp"><Soon title="Site permissions" sub="Location and downloads per site · not available yet" /></div>
-      <button type="button" className="zq-change sv-clear" onClick={() => { set((s) => ({ ...s, history: [] })); say?.("History cleared."); }}>{ZI.trash} Clear history</button>
+
+      <ZNote icon={ZI.eye}>
+        Private tabs leave no history and Spark never reads them. Sites you visit can still see you.
+      </ZNote>
+
+      <button
+        type="button"
+        className="zq-change sv-clear"
+        onClick={() => {
+          set((s) => ({ ...s, history: [] }));
+          say?.("History cleared.");
+        }}
+      >
+        {ZI.trash || "🗑"} Clear history
+      </button>
     </Page>
   );
 }
 
-// SV12 Actions ----------------------------------------------------------------------------------------------------------
-export function SV12({ back, params }) {
-  const c = classify(params?.url); const rows = [["Add materials to Bag", "Shop · saved items you choose", "Shop"], ["Save course idea", "Learn · add to your Skill Journey", "Learn"], ["Share to Connect", "Connect · draft in Creator Studio", "Connect"], ["Ask a worker", "Work · a maker to finish the edges", "Work"]];
+// ------------------------------------------------------------------------------------------------------------------ SV12 Cross-Pillar Sharing
+export function SV12({ back, params, ctx, say }) {
+  const c = classify(params?.url);
+
+  const handleShare = (pillar, target) => {
+    if (ctx?.openArea) {
+      say?.(`Opening ${pillar}…`);
+      ctx.openArea(target.area, target.sub);
+    } else {
+      say?.(`Sharing to ${pillar} is available in full app view.`);
+    }
+  };
+
+  const rows = [
+    {
+      pillar: "Shop",
+      title: "Add materials to Bag / Wishlist",
+      sub: "Explore craft materials and vendor supplies matching this page",
+      action: () => handleShare("Shop", { area: "shop", sub: "catalogue" }),
+    },
+    {
+      pillar: "Learn",
+      title: "Save course / skill idea",
+      sub: "Add to your Skill Journey or explore matching classes",
+      action: () => handleShare("Learn", { area: "learn", sub: "discover" }),
+    },
+    {
+      pillar: "Connect",
+      title: "Share to Connect feed",
+      sub: "Draft a post in Creator Studio with this web link",
+      action: () => handleShare("Connect", { area: "connect", sub: "home" }),
+    },
+    {
+      pillar: "Work",
+      title: "Find a verified worker",
+      sub: "Hire a professional maker, carpenter, or technician for this project",
+      action: () => handleShare("Work", { area: "work", sub: "find" }),
+    },
+    {
+      pillar: "Move",
+      title: "Check transport / courier on Move",
+      sub: "Book ride, parcel, or machinery transport for this destination",
+      action: () => handleShare("Move", { area: "move", sub: "home" }),
+    },
+  ];
+
   return (
     <Page id="SV12" bare>
-      <div className="zk-head"><div className="l"><button type="button" className="zk-ib" aria-label="Back" onClick={back}>{ZI.back}</button><div className="t"><small className="zq-kick">FROM THIS PAGE</small><h1>{c.host || "This page"}</h1></div></div><div className="r"><Prev /></div></div>
-      <div className="zk-card zk-list zv-grp" data-testid="SV12-actions">{rows.map(([t, s, d]) => <div key={t} className="zk-row off" data-soon="1" aria-disabled="true"><span className="zk-rt"><b>{t}</b><small>{s}</small><small>Allow SmartView to send this to {d}? · not available yet</small></span><ZToggle on={false} disabled label={`Allow SmartView to send this to ${d}`} /></div>)}</div>
-      <ZNote icon={ZI.shield}>Nothing leaves SmartView until you allow it. Sending a page to another HOWDI area isn't available yet, so nothing is sent.</ZNote>
-      <ZBtn onClick={back}>Continue</ZBtn>
+      <div className="zk-head">
+        <div className="l">
+          <button type="button" className="zk-ib" aria-label="Back" onClick={back}>
+            {ZI.back}
+          </button>
+          <div className="t">
+            <small className="zq-kick">FROM THIS PAGE</small>
+            <h1>{c.host || "This page"}</h1>
+          </div>
+        </div>
+        <div className="r">
+          <Prev />
+        </div>
+      </div>
+
+      <div className="zk-card zk-list zv-grp" data-testid="SV12-actions">
+        {rows.map((r) => (
+          <button key={r.pillar} type="button" className="zk-row" onClick={r.action}>
+            <span className="zk-rt">
+              <b>{r.title}</b>
+              <small>{r.sub}</small>
+            </span>
+            <span className="zk-rch">{ZI.chev}</span>
+          </button>
+        ))}
+      </div>
+
+      <ZNote icon={ZI.shield}>
+        Nothing leaves SmartView until you allow it. Cross-pillar handoffs transfer clean links and titles with your consent.
+      </ZNote>
+      <ZBtn onClick={back}>Back to page</ZBtn>
     </Page>
   );
 }

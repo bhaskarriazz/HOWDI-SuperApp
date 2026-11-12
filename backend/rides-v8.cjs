@@ -19,6 +19,7 @@ function validAt(a, zone, cls, at = Date.now(), need = 'none') {
     (need === 'none' || a.details.accessibility === need);
 }
 function quote(body, zone, now = Date.now()) {
+  requireThat(body.mode !== 'scheduled' && !body.scheduled_at, 409, 'SCHEDULED_TRANSPORT_UNAVAILABLE', 'Scheduled transport is a frontend preview only. No booking or dispatch has been created.');
   requireThat(CLASSES.includes(body.vehicle_class) && body.zone === zone, 400, 'PILOT_ONLY', 'Choose Auto or Cab in the preview pilot area.');
   const mode = body.mode || 'scheduled';
   requireThat(['instant','scheduled'].includes(mode),400,'MODE_INVALID','Choose Book now or Schedule.');

@@ -74,7 +74,13 @@ function routeMove(raw, v) {
   if (v === "" || v === "home") return null;
   if (/^(partner|driver)\/(join|apply)/.test(v)) return Z("move", "M09");
   if (/^(partner|driver)/.test(v)) return Z("move", "M10");
-  if (/^send/.test(v)) return Z("move", "M07");
+  if (/^(send|parcel|courier)/.test(v)) return Z("move", "M07");
+  if (/^metro/.test(v)) return Z("move", "METRO01");
+  if (/^(goods|freight|cargo)/.test(v)) return Z("move", "GOODS01");
+  if (/^(crops?|produce|farm-transport)/.test(v)) return Z("move", "CROP01");
+  if (/^(machin(e|ery)|tractor-transport)/.test(v)) return Z("move", "MACH01");
+  if (/^(ambulance|medical|108|emergency)/.test(v)) return Z("move", "AMB01");
+  if (/^(track|active)/.test(v)) return Z("move", "TRACK01");
   let m = /^(?:rides?|trips?)\/(.+)$/i.exec(raw); if (m) return Z("move", "M03", { code: m[1] });
   m = /^([A-Za-z]{2,5}-[0-9A-Za-z]{6,})$/.exec(raw); if (m) return Z("move", "M03", { code: m[1] });
   return Z("move", "M01");

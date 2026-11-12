@@ -1,4 +1,5 @@
 'use strict';
+const { MOVE_CAPABILITIES } = require('./move-capabilities.cjs');
 const { mayAct: __mayAct } = require('./account-status.cjs');
 // Proposed Phase 0 extension. Never enables production passenger transport.
 const crypto = require('node:crypto');
@@ -123,7 +124,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
         await reconcile(db);
         if (p === '/api/v8/rides/config' && req.method === 'GET') {
           const gates = (await db.query('SELECT vehicle_class,paused,preview_checks FROM howdi_ride_zones WHERE zone=$1',[zone])).rows;
-          return { zone, classes: CLASSES, preview: true, production_gate: 'CLOSED', fields: FIELDS, modes: ['Bike','Auto','Cab','Women Special'].map(name=>{const gate=gates.find(g=>g.vehicle_class===name);const open=CLASSES.includes(name)&&gate&&!gate.paused&&PILOT_CHECKS.every(k=>gate.preview_checks[k]);return {name,enabled:!!open,reason:open?'Preview pilot enabled; no production permission':name==='Women Special'?'Eligibility, privacy and operating gates closed. No fallback.':name==='Bike'?'Bike operating and safety gates closed.':'Pilot checks incomplete or class paused.'};}) };
+          return { zone, classes: CLASSES, preview: true, production_gate: 'CLOSED', capabilities: MOVE_CAPABILITIES, fields: FIELDS, modes: ['Bike','Auto','Cab','Women Special'].map(name=>{const gate=gates.find(g=>g.vehicle_class===name);const open=CLASSES.includes(name)&&gate&&!gate.paused&&PILOT_CHECKS.every(k=>gate.preview_checks[k]);return {name,enabled:!!open,reason:open?'Preview pilot enabled; no production permission':name==='Women Special'?'Eligibility, privacy and operating gates closed. No fallback.':name==='Bike'?'Bike operating and safety gates closed.':'Pilot checks incomplete or class paused.'};}) };
         }
         if (p === '/api/v8/rides/quote' && req.method === 'POST') {
           const q = quote(b, zone), key = code('RQ');

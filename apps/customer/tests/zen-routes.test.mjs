@@ -49,7 +49,14 @@ t("learn unknown → Zen Learn home", () => { eq(routeLegacyArea("learn", "marke
 // ---- Move
 t("move", () => {
   eq(routeLegacyArea("move", ""), "null"); eq(routeLegacyArea("move", "home"), "null");
-  eq(routeLegacyArea("move", "partner"), "move:M10"); eq(routeLegacyArea("move", "partner/join"), "move:M09"); eq(routeLegacyArea("move", "send"), "move:M07");
+  eq(routeLegacyArea("move", "partner"), "move:M10"); eq(routeLegacyArea("move", "partner/join"), "move:M09");
+  eq(routeLegacyArea("move", "send"), "move:M07"); eq(routeLegacyArea("move", "parcel"), "move:M07");
+  eq(routeLegacyArea("move", "metro"), "move:METRO01");
+  eq(routeLegacyArea("move", "goods"), "move:GOODS01");
+  eq(routeLegacyArea("move", "crops"), "move:CROP01");
+  eq(routeLegacyArea("move", "machinery"), "move:MACH01");
+  eq(routeLegacyArea("move", "ambulance"), "move:AMB01");
+  eq(routeLegacyArea("move", "active"), "move:TRACK01");
   assert.deepEqual(routeLegacyArea("move", "rides/RDE-ABCDEF12").zen, { area: "move", screen: "M03", params: { code: "RDE-ABCDEF12" } });
   assert.deepEqual(routeLegacyArea("move", "RDE-ABCDEF12").zen, { area: "move", screen: "M03", params: { code: "RDE-ABCDEF12" } });
   eq(routeLegacyArea("move", "x/y/z"), "move:M01");
@@ -95,7 +102,7 @@ const registryText = {
 const registered = (area, id) => (registryText[area] || []).some((f) => new RegExp(`\\b${id}\\b`).test(read(f)));
 const produced = new Set();
 const note = (r) => { if (r && r.zen) produced.add(`${r.zen.area}:${r.zen.screen}`); };
-for (const [a, vs] of Object.entries({ shop: ["cart", "checkout", "vendor", "orders", "orders/X", "products/X", "stores/x", "crochet"], works: ["bookings", "saved", "classic", "safety", "become", "desk", "earnings", "BKG-AAAAAA", "workers/x", "zzz"], learn: ["my-learning", "journey", "earn", "live", "passport", "teach", "apply/teacher", "apply/institute", "apply/startup", "courses/CRS-X", "lessons/LSN-X", "certificates/ABCDEF", "teach/CRS-X", "zzz"], move: ["partner", "partner/join", "send", "rides/X", "zzz"], hpay: ["", "payments", "scan", "send", "refunds", "earnings", "security"] })) for (const v of vs) note(routeLegacyArea(a, v));
+for (const [a, vs] of Object.entries({ shop: ["cart", "checkout", "vendor", "orders", "orders/X", "products/X", "stores/x", "crochet"], works: ["bookings", "saved", "classic", "safety", "become", "desk", "earnings", "BKG-AAAAAA", "workers/x", "zzz"], learn: ["my-learning", "journey", "earn", "live", "passport", "teach", "apply/teacher", "apply/institute", "apply/startup", "courses/CRS-X", "lessons/LSN-X", "certificates/ABCDEF", "teach/CRS-X", "zzz"], move: ["partner", "partner/join", "send", "parcel", "metro", "goods", "crops", "machinery", "ambulance", "active", "rides/X", "zzz"], hpay: ["", "payments", "scan", "send", "refunds", "earnings", "security"] })) for (const v of vs) note(routeLegacyArea(a, v));
 for (const v of ["overview", "profile", "roles", "security", "privacy", "orders", "payments", "wallet", "shopping", "wishlist", "addresses", "rewards", "subscription", "settings", "support", "notifications", "learning", "activity", "x"]) note(routeAccountTab(v));
 for (const c of ["LEARNER", "WORKER", "VENDOR", "TEACHER", "X"]) note(routeRoleDestination(c));
 for (const ty of ["worker", "vendor", "teacher", "institute", "startup", "x"]) note(routeApplication(ty));

@@ -71,8 +71,15 @@ export function WelcomeIntro({ onDone }) {
 const authHeaders = () => { let t = ""; try { t = localStorage.getItem("howdiSessionToken") || ""; } catch { /* ignore */ } return t ? { Authorization: `Bearer ${t}` } : {}; };
 
 // 09 · Choose your handle
-export function HandleStep({ apiBase, user, onNext, onBack }) {
+export function HandleStep({ apiBase, user, onNext, onBack, isCurrent: boundaryCurrent }) {
   const trap = useModalFocus();
+  const sessionHeaders = useRef(authHeaders()).current;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = () => {
+    try { return mounted.current && (boundaryCurrent ? boundaryCurrent() === true : Boolean(sessionHeaders.Authorization) && authHeaders().Authorization === sessionHeaders.Authorization); }
+    catch { return false; }
+  };
   const mine = String(user?.public_username || "").toLowerCase();
   const [h, setH] = useState(mine);
   const [bio, setBio] = useState("");
@@ -83,28 +90,34 @@ export function HandleStep({ apiBase, user, onNext, onBack }) {
   const [err, setErr] = useState("");
   const valid = /^[a-z0-9._]{3,30}$/.test(h);
   useEffect(() => {
+    let active = true;
     if (!h) { setState("idle"); return undefined; }
     if (!valid) { setState("invalid"); return undefined; }
     if (h === mine) { setState("ok"); return undefined; }
     setState("wait");
     const t = setTimeout(async () => {
       try {
-        const r = await fetch(`${apiBase}/api/connect/public-profile/username/${encodeURIComponent(h)}`, { headers: authHeaders() });
+        if (!isCurrent()) return;
+        const r = await fetch(`${apiBase}/api/connect/public-profile/username/${encodeURIComponent(h)}`, { headers: sessionHeaders });
+        if (!active || !isCurrent()) return;
         setState(r.status === 404 ? "ok" : r.status >= 500 ? "error" : "taken");
-      } catch { setState("error"); }
+      } catch { if (active && isCurrent()) setState("error"); }
     }, 350);
-    return () => clearTimeout(t);
+    return () => { active = false; clearTimeout(t); };
   }, [h]); // eslint-disable-line react-hooks/exhaustive-deps
   // Handle + one line are two writes on the shared lifecycle. A failed or unconfirmed write stops here: no step is claimed as saved.
   const doSave = async () => {
+    if (!isCurrent()) return;
     setErr("");
     if (!valid) return setErr("Use 3–30 letters, numbers, dots or underscores.");
     if (h !== mine) {
-      const res = await save.run((signal) => jsonWrite(`${apiBase}/api/connect/social-profile`, { method: "PATCH", headers: authHeaders(), body: { publicUsername: h } }, signal));
+      const res = await save.run((signal) => isCurrent() ? jsonWrite(`${apiBase}/api/connect/social-profile`, { method: "PATCH", headers: sessionHeaders, body: { publicUsername: h } }, signal) : { ok: false, status: 0 });
+      if (!isCurrent()) return;
       if (!res.ok) { if (res.status === 409) setState("taken"); else if (res.status === 0 || res.status >= 500) setState("error"); return; }
     }
     if (bio.trim()) {
-      const res = await save.run((signal) => jsonWrite(`${apiBase}/api/connect/profile/me`, { method: "PUT", headers: authHeaders(), body: { headline: bio.trim().slice(0, 120) } }, signal));
+      const res = await save.run((signal) => isCurrent() ? jsonWrite(`${apiBase}/api/connect/profile/me`, { method: "PUT", headers: sessionHeaders, body: { headline: bio.trim().slice(0, 120) } }, signal) : { ok: false, status: 0 });
+      if (!isCurrent()) return;
       if (!res.ok) return;
     }
     onNext?.({ handle: h });

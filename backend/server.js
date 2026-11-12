@@ -21673,6 +21673,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     let ridesSandboxOn = false; // access-v8 rule: HOWDI_PREVIEW_SANDBOX=1 on a *_preview database only
     const ridesSandboxEnabled = () => ridesSandboxOn;
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
+    const movePreviewWorkflow = require("./move-preview-workflow.cjs").createMovePreviewWorkflow({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
     customerSafetyInst = require("./customer-safety.cjs").createCustomerSafety({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     connectPromptsInst = require("./connect-prompts.cjs").createConnectPrompts({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, clean: (v) => clean(v), storyVisibleSql: connectStoryVisibleSql, blockedBetweenSql: K5E_BLOCKED_BETWEEN_SQL, privateOkSql: k5ePrivateProfileOkSql }); // CB-01 A
@@ -21687,6 +21688,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if (ridesSandboxOn) console.log(`[Move preview] sandbox ON (database ${dbName}) — rides preview routes enabled, production gate CLOSED`);
       if (HOWDI_PREVIEW_SCHEMA_READY) ridesV8.markSchemaReady(dbName);
       else await ridesV8.ensureSchema(); // schema is prepared separately when the runtime role is read-only
+      await movePreviewWorkflow.initialize(dbName); // Read-only readiness check; DBA provisioning owns the schema.
     }
 
     // =====================================================
@@ -21997,6 +21999,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
           try {
             if (await ridesV8.handle(req, res, url)) return;
+            if (await movePreviewWorkflow.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Move preview]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });

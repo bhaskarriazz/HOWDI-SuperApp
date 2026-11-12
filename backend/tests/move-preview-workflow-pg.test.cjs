@@ -1,0 +1,43 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),http=require('node:http');
+const {Pool,Client}=require('pg');
+const {createMovePreviewWorkflow,CATEGORIES}=require('../move-preview-workflow.cjs');
+const ready=!!process.env.Q004_DSN&&!!process.env.Q004_RUNTIME_DSN;
+test('restricted-role PostgreSQL synthetic customer/provider lifecycle with real app sessions',{skip:!ready,timeout:90000},async()=>{
+  const admin=new Client({connectionString:process.env.Q004_DSN}),pool=new Pool({connectionString:process.env.Q004_RUNTIME_DSN,max:4});await admin.connect();
+  const actors=[],stamp=Date.now();let server;
+  const app=async(path,token,method='GET',body)=>{const r=await fetch('http://127.0.0.1:5050'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});return{status:r.status,j:await r.json()};};
+  try{
+    for(const name of ['customer_a','customer_b','provider']){const email=`q004_move_${name}_${stamp}@example.invalid`;const created=await app('/api/auth/register',null,'POST',{name:'Synthetic Move '+name,email,password:crypto.randomBytes(24).toString('base64url')});assert.equal(created.status,201);const token=created.j.token;actors.push({token});const handle=`mv_${name}_${stamp}`;assert.equal((await app('/api/connect/social-profile',token,'PATCH',{publicUsername:handle})).status,200);actors.at(-1).id=(await admin.query('SELECT id FROM users WHERE email=$1',[email])).rows[0].id;}
+    const [a,b,p]=actors;
+    await admin.query('INSERT INTO howdi_move_preview_providers(user_id,categories,approved) VALUES($1,$2,TRUE)',[p.id,CATEGORIES]);
+    const rights=(await pool.query("SELECT has_table_privilege(current_user,'howdi_move_preview_providers','INSERT') create_provider,has_table_privilege(current_user,'howdi_move_preview_providers','UPDATE') approve_provider,has_table_privilege(current_user,'howdi_move_preview_requests','DELETE') delete_request")).rows[0];assert.ok(Object.values(rights).every(v=>v===false));
+    process.env.HOWDI_RIDES_PREVIEW='1';process.env.NODE_ENV='development';process.env.MONEY_DISABLED='true';
+    const send=(res,status,j)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(j));};
+    const helpers={viewer:async req=>{const token=String(req.headers.authorization||'').replace(/^Bearer /,'');if(!token)return null;return(await pool.query("SELECT u.* FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.session_token_hash=$1 AND s.is_active=TRUE AND s.expires_at>NOW() AND u.is_active=TRUE AND u.account_status='ACTIVE'",[crypto.createHash('sha256').update(token).digest('hex')])).rows[0]||null;},ok:(res,j,status=200)=>send(res,status,{status:'success',...j}),fail:(res,status,code,message)=>send(res,status,{status:'error',code,message})};
+    const module=createMovePreviewWorkflow({pool,helpers,sandboxEnabled:()=>true,getBody:async req=>{let s='';for await(const c of req)s+=c;return JSON.parse(s||'{}');}});assert.equal(await module.initialize((await pool.query('SELECT current_database() db')).rows[0].db),true);
+    server=http.createServer(async(req,res)=>{if(!await module.handle(req,res,new URL(req.url,'http://localhost')))send(res,404,{});});await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`;
+    const call=async(path,who,method='GET',body)=>{const r=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',...(who?{Authorization:'Bearer '+who.token}:{})},body:body?JSON.stringify(body):undefined});return{status:r.status,j:await r.json()};};
+    assert.equal((await call('/api/v8/move/capabilities')).status,401);
+    assert.equal((await call('/api/v8/move/provider/requests',a)).status,403);
+    let checks=3;
+    for(const category of CATEGORIES){
+      const q=await call('/api/v8/move/quotes',a,'POST',{synthetic_preview:true,category,pickup:'Synthetic '+category+' origin',destination:'Synthetic '+category+' destination',mode:'instant'});assert.equal(q.status,200);assert.equal(q.j.quote.live_dispatch,false);
+      const body={synthetic_preview:true,quote_code:q.j.quote.code,request_key:crypto.randomBytes(18).toString('hex')};
+      const created=await call('/api/v8/move/requests',a,'POST',body);assert.equal(created.status,200);const r=created.j.request;assert.equal(r.state,'requested');assert.equal(r.live_dispatch,false);assert.ok(!/"(?:customer_id|provider_id|user_id)"/.test(JSON.stringify(r)));
+      const duplicate=await call('/api/v8/move/requests',a,'POST',body);assert.equal(duplicate.status,200);assert.equal(duplicate.j.request.code,r.code);assert.equal(duplicate.j.duplicate,true);
+      assert.equal((await call('/api/v8/move/requests/'+r.code,b)).status,404);
+      assert.equal((await call('/api/v8/move/requests/'+r.code+'/accept',b,'POST',{synthetic_preview:true})).status,404);
+      const offer=(await call('/api/v8/move/provider/requests',p)).j.requests.find(x=>x.code===r.code);assert.ok(offer);assert.ok(!offer.pickup&&!offer.quote&&!offer.pickup_pin&&!offer.delivery_pin);
+      const accepted=await call('/api/v8/move/requests/'+r.code+'/accept',p,'POST',{synthetic_preview:true});assert.equal(accepted.status,200);assert.equal(accepted.j.request.state,'assigned');assert.ok(!accepted.j.request.pickup_pin&&!accepted.j.request.delivery_pin);assert.ok(!JSON.stringify(accepted.j.request.quote).includes('pickup_pin'));
+      if(category==='parcel')assert.equal((await call('/api/v8/move/requests/'+r.code+'/start',p,'POST',{synthetic_preview:true,pickup_pin:'wrong'})).status,409);
+      const started=await call('/api/v8/move/requests/'+r.code+'/start',p,'POST',{synthetic_preview:true,pickup_pin:r.pickup_pin});assert.equal(started.status,200);assert.equal(started.j.request.state,'in_transit');
+      const done=await call('/api/v8/move/requests/'+r.code+'/complete',p,'POST',{synthetic_preview:true,delivery_pin:r.delivery_pin});assert.equal(done.status,200);assert.equal(done.j.request.state,'completed');assert.equal(done.j.request.events.length,4);assert.equal((await call('/api/v8/move/requests/'+r.code+'/cancel',a,'POST',{synthetic_preview:true})).status,409);checks+=14;
+    }
+    const scheduled=await call('/api/v8/move/quotes',a,'POST',{synthetic_preview:true,category:'goods',pickup:'Synthetic scheduled origin',destination:'Synthetic scheduled destination',mode:'scheduled',scheduled_at:new Date(Date.now()+60*60000).toISOString()});assert.equal(scheduled.status,200);const sch=(await call('/api/v8/move/requests',a,'POST',{synthetic_preview:true,quote_code:scheduled.j.quote.code,request_key:crypto.randomBytes(18).toString('hex')})).j.request;assert.equal((await call('/api/v8/move/requests/'+sch.code+'/accept',p,'POST',{synthetic_preview:true})).status,200);assert.equal((await call('/api/v8/move/requests/'+sch.code+'/start',p,'POST',{synthetic_preview:true})).status,409);assert.equal((await call('/api/v8/move/requests/'+sch.code+'/cancel',a,'POST',{synthetic_preview:true})).status,200);
+    const medical=await call('/api/v8/transport/medical/transfer',a,'POST',{synthetic_preview:true,medically_stable:true});assert.equal(medical.status,409);assert.match(medical.j.message,/108/);checks+=6;
+    const blockedQuote=(await call('/api/v8/move/quotes',a,'POST',{synthetic_preview:true,category:'goods',pickup:'Synthetic blocked origin',destination:'Synthetic blocked destination'})).j.quote;const blockedRequest=(await call('/api/v8/move/requests',a,'POST',{synthetic_preview:true,quote_code:blockedQuote.code,request_key:crypto.randomBytes(18).toString('hex')})).j.request;await admin.query('INSERT INTO howdi_connect_profile_blocks(blocker_user_id,blocked_user_id) VALUES(\u00241,\u00242)',[a.id,p.id]);assert.equal((await call('/api/v8/move/requests/'+blockedRequest.code+'/accept',p,'POST',{synthetic_preview:true})).status,404);assert.ok(!(await call('/api/v8/move/provider/requests',p)).j.requests.some(r=>r.code===blockedRequest.code));checks+=2;
+    assert.equal((await app('/api/auth/logout',a.token,'POST',{})).status,200);assert.equal((await call('/api/v8/move/requests',a)).status,401);checks+=2;
+    console.log(JSON.stringify({synthetic_runtime_checks:checks,categories:CATEGORIES,restricted_runtime:true,real_dispatch:false,financial_operations:false}));
+  }finally{if(server)await new Promise(r=>server.close(r));for(const a of actors){await app('/api/auth/logout',a.token,'POST',{}).catch(()=>{});if(a.id)await admin.query('UPDATE howdi_move_preview_providers SET approved=FALSE WHERE user_id=$1',[a.id]);}await pool.end();await admin.end();}
+});

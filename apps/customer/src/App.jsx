@@ -49,6 +49,7 @@ import { HowdiStoryMusicPrompt, HowdiStoryMusicPicker, HowdiStoryMusicField } fr
 import { trackLabel as storyTrackLabel } from "./components/storyMusic.js";
 import "./components/HowdiVibeV8.css";
 import HowdiHome from "./components/HowdiHome.jsx";
+import MoveHandleSetup from "./components/MoveHandleSetup.jsx";
 import { WelcomeIntro, welcomeSeen, savedOnboardingStep, onboardingWho } from "./components/HowdiOnboardingV2.jsx";
 import { zenForgetStacks } from "./v8/zen/ZenKit.jsx";
 import { useLifecycle } from "./v8/lifecycle/useLifecycle.js";
@@ -2884,12 +2885,12 @@ function App() {
 
   // One single customer identity source for header, welcome and My HOWDI.
   useEffect(() => {
-    if(currentUser){
+    if(currentUser && navigationOSArea === "works"){
       loadCustomerWorksBookings();
     }else{
       setWorksCustomerBookings([]);
     }
-  }, [currentUser]);
+  }, [currentUser, navigationOSArea]);
 
   const customerDisplayName = String(
     currentUser?.full_name ||
@@ -2909,6 +2910,8 @@ function App() {
   const [logoutNotice, setLogoutNotice] = useState("");
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [profileTab, setProfileTab] = useState("overview");
+  // Optional legacy account reads belong to their requested feature, not every authenticated shell mount.
+  const accountRead = (...tabs) => navigationOSArea === "myhowdi" && profileOpen && tabs.includes(profileTab);
   // HOWDI V16.6J — My Roles / Role Center
   const [roleCenter, setRoleCenter] = useState(null);
   const [roleCenterLoading, setRoleCenterLoading] = useState(false);
@@ -3950,9 +3953,7 @@ function App() {
     }
   };
 
-  useEffect(() => {
-    loadNotificationPreferences();
-  }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("notifications","settings","preferences")) loadNotificationPreferences(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const saveNotificationPreferences = async () => {
     if (!currentUser) return;
@@ -3997,8 +3998,8 @@ function App() {
   };
 
   useEffect(() => {
-    loadLiveOffers();
-  }, [currentUser]);
+    if (navigationOSArea === "shop" || accountRead("offers")) loadLiveOffers();
+  }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const trackOfferEvent = async (offerId, eventType) => {
     if (!currentUser) return;
@@ -4055,9 +4056,7 @@ function App() {
     }
   };
 
-  useEffect(() => {
-    loadReferralData();
-  }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("referrals")) loadReferralData(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const getReferralLink = () => {
     if (!referralData.referral_code) return "";
@@ -4157,7 +4156,7 @@ function App() {
     } finally { setWalletLoading(false); }
   };
 
-  useEffect(() => { loadWalletData(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("wallet","cashback")) loadWalletData(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
 
   const formatCommunicationDate = (value) => {
@@ -4188,7 +4187,7 @@ function App() {
     } finally { setCommunicationsLoading(false); }
   };
 
-  useEffect(() => { loadCommunications(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("settings","preferences")) loadCommunications(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
 
   useEffect(() => {
@@ -6515,8 +6514,8 @@ function App() {
   };
 
   useEffect(() => {
-    loadPublishedLearningCatalog();
-  }, []);
+    if (learningBrowseOpen) loadPublishedLearningCatalog();
+  }, [learningBrowseOpen]);
 
   const nextDateForDay=(day)=>{
     const now=new Date();
@@ -7576,7 +7575,7 @@ function App() {
     finally { setLearningLoading(false); }
   };
 
-  useEffect(()=>{ loadLearningData(); loadLearnerHome(); },[currentUser]);
+  useEffect(()=>{ if (learningBrowseOpen) { loadLearningData(); loadLearnerHome(); } },[currentUser, learningBrowseOpen]);
 
   const openLearningCatalog = () => {
     setLearningNotice("");
@@ -7647,7 +7646,7 @@ function App() {
     }
   };
 
-  useEffect(() => { loadSubscriptionData(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("subscription","membership")) loadSubscriptionData(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const saveSubscription = async ({ plan = subscriptionPlan, billing = subscriptionBilling, payment = subscriptionPayment, autoRenew = subscriptionAutoRenew, action } = {}) => {
     if (!currentUser) throw new Error("Please login again.");
@@ -7765,7 +7764,7 @@ function App() {
     }
   };
 
-  useEffect(() => { loadCustomerNotifications(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("notifications")) loadCustomerNotifications(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const updateNotificationReadState = async (notificationId, read) => {
     if (!currentUser) return;
@@ -7783,11 +7782,9 @@ function App() {
     }
   };
 
-  useEffect(() => { loadWalletCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("wallet")) loadWalletCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
-  useEffect(() => {
-    loadSupportTickets();
-  }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("support")) loadSupportTickets(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const filteredSupportFaqs = supportFaqs.filter((faq) => {
     const categoryMatch = supportCategory === "all" || faq.category === supportCategory;
@@ -7936,7 +7933,7 @@ const deleteNotification = async (id) => {
     } finally { setPaymentsLoading(false); }
   };
 
-  useEffect(()=>{ loadPaymentMethods(); },[currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("payments")) loadPaymentMethods(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const resetPaymentForm = () => {
     setPaymentValue(""); setPaymentHolder(""); setPaymentExpiry(""); setPaymentMessage("");
@@ -8081,6 +8078,9 @@ const [selectedCancellationOrder, setSelectedCancellationOrder] = useState(null)
   const [cartToast, setCartToast] = useState(null);
   // MOVE-409 correction: surfaces the existing public-@username requirement instead of a silent no-op.
   const [moveHandleToast, setMoveHandleToast] = useState(false);
+  const [moveHandleSetup, setMoveHandleSetup] = useState(null);
+  const moveHandleTarget = useRef("home");
+  useEffect(() => { setMoveHandleSetup(null); setMoveHandleToast(false); }, [connectSessionBoundary]);
 
   // Lock the page behind the cart/checkout drawer so only the drawer scrolls.
   useEffect(() => {
@@ -10251,6 +10251,7 @@ return () => window.clearInterval(timer);
   // Anything else (404 PREVIEW_DISABLED, errors, unexpected payloads) keeps Move unavailable, unchanged.
   const [v8MovePath,setV8MovePath]=useState("");
   const movePreviewRef=useRef(false);
+  const [moveGate, setMoveGate] = useState("off");
   const moveGateRef=useRef("off"); // "ok" | "signin" | "need_handle" | "off"
   useEffect(()=>{
     let alive=true;
@@ -10259,11 +10260,13 @@ return () => window.clearInterval(timer);
         const j=await r.json().catch(()=>({}));
         if(!alive)return;
         moveGateRef.current=classifyMoveGate(r,j);
+        setMoveGate(moveGateRef.current);
         movePreviewRef.current=moveGateRef.current==="ok"||moveGateRef.current==="signin";
       })
       .catch(()=>{if(alive){moveGateRef.current="off";movePreviewRef.current=false;}});
     return()=>{alive=false;};
   },[currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (navigationOSArea === "move" && moveGate === "need_handle") { moveHandleTarget.current = v8MovePath || "home"; setMoveHandleToast(true); } }, [navigationOSArea, moveGate, v8MovePath]);
   // Zen V2 screens replace the legacy pillar landings (append ?legacy=1 to the URL to compare with the old screens).
   const ZEN_ON=typeof window==="undefined"||!/[?&]legacy=1/.test(window.location.search);
   // R3 N1 / R3-B — Zen entry & navigation contract (plans/NAV-CONTRACT-R3B.md). zenNav = { area, screen, params, resume, n } describes
@@ -10298,7 +10301,7 @@ return () => window.clearInterval(timer);
   // R2: authorization / preview gates are checked BEFORE any navigation state changes. Returns true when the move is blocked.
   const blockedByGate=(next,sub="home")=>{
     if(next==="hpay"&&!currentUser){authReturnRef.current={area:"hpay",subview:String(sub||"home")};openLogin();return true;}
-    if(next==="move"&&moveGateRef.current==="need_handle"){setMoveHandleToast(true);return true;}
+    if(next==="move"&&moveGateRef.current==="need_handle"){moveHandleTarget.current=String(sub||"home");setMoveHandleToast(true);return true;}
     if(next==="move"&&!movePreviewRef.current&&!ZEN_ON)return true;
     return false;
   };
@@ -10693,8 +10696,8 @@ return () => window.clearInterval(timer);
       setAddressNotice("");
       return;
     }
-    loadAddresses();
-  }, [currentUser]);
+    if (accountRead("addresses")) loadAddresses();
+  }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const persistAddresses = (nextAddresses) => {
     setAddresses(nextAddresses);
@@ -10772,8 +10775,8 @@ return () => window.clearInterval(timer);
       setWishlistNotice("");
       return;
     }
-    loadWishlist();
-  }, [currentUser]);
+    if (navigationOSArea === "shop" || accountRead("wishlist", "shopping")) loadWishlist();
+  }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const toggleWishlist = async (product) => {
     if (!currentUser) {
@@ -10935,9 +10938,9 @@ return () => window.clearInterval(timer);
       return;
     }
 
-    loadCustomerOrders().catch(() => {});
+    if (accountRead("orders", "shopping")) loadCustomerOrders().catch(() => {});
     return () => { cancelled = true; };
-  }, [currentUser]);
+  }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
 
   useEffect(() => {
@@ -11538,15 +11541,15 @@ return () => window.clearInterval(timer);
   useEffect(() => {
     if (navigationOSArea !== "myhowdi" || !profileOpen || !currentUser) return;
     if (profileTab === "overview") loadMyV8Profile();
-    if (["overview", "shopping", "orders"].includes(profileTab)) loadCustomerOrders();
-    if (["overview", "shopping", "wishlist"].includes(profileTab)) loadWishlist();
-    if (["overview", "addresses"].includes(profileTab)) loadAddresses();
-    if (["overview", "payments", "subscription"].includes(profileTab)) loadPaymentMethods();
+    if (["shopping", "orders"].includes(profileTab)) loadCustomerOrders();
+    if (["shopping", "wishlist"].includes(profileTab)) loadWishlist();
+    if (["addresses"].includes(profileTab)) loadAddresses();
+    if (["payments", "subscription"].includes(profileTab)) loadPaymentMethods();
     if (profileTab === "overview") loadRoleCenter({silent:true});
-    if (["overview", "subscription", "membership"].includes(profileTab)) loadSubscriptionData();
-    if (["overview", "wallet", "cashback"].includes(profileTab)) loadWalletData();
+    if (["subscription", "membership"].includes(profileTab)) loadSubscriptionData();
+    if (["wallet", "cashback"].includes(profileTab)) loadWalletData();
     if (profileTab === "wallet") loadWalletCenter();
-    if (["overview", "rewards"].includes(profileTab)) loadRewardsCenter();
+    if (["rewards"].includes(profileTab)) loadRewardsCenter();
     if (profileTab === "security") loadSecurityCenter();
     if (["settings", "preferences"].includes(profileTab)) loadAccountPreferences();
     if (profileTab === "support") loadSupportTickets();
@@ -11973,7 +11976,7 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadSupportTickets(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("support")) loadSupportTickets(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const createSupportTicket = async (event) => {
     event?.preventDefault?.();
@@ -12043,9 +12046,7 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => {
-    loadCustomerPreferences();
-  }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("settings","preferences")) loadCustomerPreferences(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const updatePreferenceValue = (key, value) => {
     setCustomerPreferences((previous) => ({
@@ -12103,7 +12104,7 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadFeedbackCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("feedback")) loadFeedbackCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const submitFeedback = async (event) => {
     event?.preventDefault?.();
@@ -12163,7 +12164,7 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadReferralCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("referrals")) loadReferralCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const createReferralCenterInvite = async (event) => {
     event?.preventDefault?.();
@@ -12214,7 +12215,7 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadSecurityCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("security")) loadSecurityCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const endDeviceSession = async (sessionId) => {
     // STAGE 2B SECURITY FIX: see loadWalletData above — gate on the signed-in object, not .id.
@@ -12250,7 +12251,7 @@ const saveProfileDetails = async (event) => {
     }
   };
 
-  useEffect(() => { loadNotifications(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("notifications")) loadNotifications(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const changeNotificationReadState = async (notification, makeRead) => {
     if (!currentUser) return;
@@ -12303,7 +12304,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadSupportCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("support")) loadSupportCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const submitSupportTicket = async (event) => {
     event.preventDefault();
@@ -12374,7 +12375,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadAccountPreferences(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("settings","preferences")) loadAccountPreferences(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const saveAccountPreferences = async (changes) => {
     if (!currentUser) return;
@@ -12401,7 +12402,7 @@ const removeNotification = async (notificationId) => {
     saveAccountPreferences({ [key]: !accountPreferences[key] });
   };
 
-  useEffect(() => { loadLearningCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("learning")) loadLearningCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const toggleSavedGuide = async (guide) => {
     setLearningActionLoading(`save-${guide.id}`);
@@ -12448,7 +12449,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadMembershipCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("membership")) loadMembershipCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const activateMembership = async (planCode) => {
     if (!planCode) return;
@@ -12505,7 +12506,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadWalletCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("wallet")) loadWalletCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const debitWalletBalance = async () => {
     const amount = Number(walletDebitAmount);
@@ -12560,7 +12561,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadRewardsCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("rewards")) loadRewardsCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const redeemRewardPoints = async () => {
     const points = Number(rewardRedeemPoints);
@@ -12609,7 +12610,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadMessagesCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("messages")) loadMessagesCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const markNotificationRead = async (notificationId) => {
     setMessageActionLoading(`notification-${notificationId}`);
@@ -12691,7 +12692,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadLearningCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("learning")) loadLearningCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const getLearningProgress = (contentId) => {
     return learningProgress.find((item) => Number(item.content_id) === Number(contentId)) || null;
@@ -12761,7 +12762,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadMembershipCenter(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("membership")) loadMembershipCenter(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const subscribeMembership = async (planCode) => {
     if (!currentUser) return;
@@ -12846,7 +12847,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadGiftWallet(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("gifts")) loadGiftWallet(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const redeemGiftCard = async () => {
     if (!currentUser || !giftCodeInput.trim()) {
@@ -12888,7 +12889,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => { loadReferralProgram(); }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("referrals")) loadReferralProgram(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const copyReferralCode = async () => {
     const code = referralData.profile?.referral_code;
@@ -12933,9 +12934,7 @@ const removeNotification = async (notificationId) => {
     }
   };
 
-  useEffect(() => {
-    loadPrivacyPreferences();
-  }, [currentUser]);
+  useEffect(() => { if (!currentUser || accountRead("privacy")) loadPrivacyPreferences(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const savePrivacyPreferences = async () => {
     if (!currentUser) return;
@@ -13113,11 +13112,11 @@ const removeNotification = async (notificationId) => {
   }, [securityAlerts, currentUser]);
 
   useEffect(() => {
-    if (currentUser) {
+    if (currentUser && accountRead("security")) {
       loadSecuritySessions();
       loadSecurityHistory();
     }
-  }, [currentUser]);
+  }, [currentUser, navigationOSArea, profileOpen, profileTab]);
 
   const closeProfile = () => {
     if (addressFormOpen) {
@@ -13679,7 +13678,7 @@ const removeNotification = async (notificationId) => {
 
   return (
     <div className="howdi-app" data-active-pillar={navigationOSArea} style={{ "--howdi-header-bottom": `${headerBottom}px`, "--howdi-location-right": `${locationRight}px` }}>
-      {kisanRestoreKey && <div className="kisan-restore-status" role="presentation" style={{ position: "relative", zIndex: 2147483000 }}><LifecycleStatus state={kisanRestoreKey} variant="banner" method="GET" onRetry={kisanRestore.retry} /></div>}
+      {kisanRestoreKey && navigationOSArea === "roles" && /^K/.test(zenNav?.screen || "") && <div className="kisan-restore-status"><LifecycleStatus state={kisanRestoreKey} variant="inline" method="GET" onRetry={kisanRestore.retry} /></div>}
       <button
         type="button"
         className="howdi-sticky-home-logo"
@@ -14271,6 +14270,13 @@ const removeNotification = async (notificationId) => {
         </div>
       )}
 
+      {moveHandleSetup && moveHandleSetup.boundary === connectSessionBoundary && <MoveHandleSetup key={moveHandleSetup.boundary} apiBase={SHOP_API_BASE} user={currentUser}
+        isCurrent={() => !authFenceRef.current.pendingLogout && authFenceRef.current.activeBoundary === moveHandleSetup.boundary && !authFenceRef.current.revokedBoundaries.has(moveHandleSetup.boundary)}
+        onBack={() => setMoveHandleSetup(null)} onSaved={(updated) => {
+          if (authFenceRef.current.pendingLogout || authFenceRef.current.activeBoundary !== moveHandleSetup.boundary || authFenceRef.current.revokedBoundaries.has(moveHandleSetup.boundary)) return;
+          const target = moveHandleSetup.subview; setCurrentUser(updated); try { localStorage.setItem("howdiUser", JSON.stringify(updated)); } catch {} dispatchConnectAuth({ type: "PROFILE_UPDATED", user: updated });
+          moveGateRef.current = "ok"; movePreviewRef.current = true; setMoveGate("ok"); setMoveHandleSetup(null); openNavigationOSArea("move", target);
+        }} />}
       {moveHandleToast && (
         <div className="howdi-cart-toast shop-v8-added" role="status" aria-live="polite">
           <span className="shop-v8-added-check" aria-hidden="true">@</span>
@@ -14280,7 +14286,7 @@ const removeNotification = async (notificationId) => {
               <span>Move needs a public @username on your HOWDI profile. Set one in Connect to continue.</span>
             </div>
           </div>
-          <button type="button" className="shop-v8-link" onClick={() => { setMoveHandleToast(false); openNavigationOSArea("connect","social"); openConnectSocial(); }}>Set @username</button>
+          <button type="button" className="shop-v8-link" onClick={() => { if (!connectSessionBoundary) return; setMoveHandleToast(false); setMoveHandleSetup({ boundary: connectSessionBoundary, subview: moveHandleTarget.current }); }}>Set @username</button>
           <button type="button" className="shop-v8-added-close" aria-label="Dismiss" onClick={() => setMoveHandleToast(false)}>×</button>
         </div>
       )}
@@ -15165,7 +15171,7 @@ const removeNotification = async (notificationId) => {
                     action={profileTab === "addresses" ? { label: "Add", onClick: openNewAddress } : null}
                   />
                 )}
-                {walletMessage && ["overview", "wallet", "cashback"].includes(profileTab) && <p role="status">{walletMessage}</p>}
+                {walletMessage && ["wallet", "cashback"].includes(profileTab) && <p role="status">{walletMessage}</p>}
                 {profileTab === "overview" && (() => {
                   const handle = myV8Profile?.me?.public_username || currentUser?.public_username || currentUser?.username || String(customerDisplayName || "member").toLowerCase().replace(/\s+/g, ".");
                   const lastOrder = Array.isArray(orders) && orders.length ? orders[0] : null;

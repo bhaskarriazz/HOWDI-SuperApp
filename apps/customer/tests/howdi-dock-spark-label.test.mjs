@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_DOCK_ITEMS,
   moveDockItem,
@@ -17,6 +20,9 @@ const tampered = JSON.stringify([
 ]);
 
 const items = readDockItems(tampered);
+const dockSource = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/components/HowdiDockV2.jsx'), 'utf8');
+assert.match(dockSource, /if \(key === 'spark'\) \{[\s\S]*?requestHowdiDestination\('search'\)/,
+  'the centre Spark dock entry opens SP01/Aurora through the existing navigation bridge');
 assert.equal(items[2].key, 'spark');
 assert.equal(items[2].label, 'Spark', 'stored Spark label must not replace the canonical label');
 assert.equal(items[4].label, 'Jobs', 'a personal label on another shortcut still applies');

@@ -90,7 +90,9 @@ export default function HowdiDockV2() {
   const navigate = (key) => {
     if (editing || heldRef.current) { heldRef.current = false; return; }
     if (key === 'spark') {
-      setSparkOpen(true);
+      // The fixed centre button opens Aurora. The header Ask HOWDI control can
+      // continue to use the lightweight action sheet through howdi:spark-open.
+      if (!requestHowdiDestination('search')) flash('Spark isn’t available on this HOWDI build yet.');
       return;
     }
     if (!requestHowdiDestination(key)) flash(`${DESTINATIONS[key].label} isn’t available on HOWDI yet.`);

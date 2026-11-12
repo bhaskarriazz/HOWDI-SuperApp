@@ -126,7 +126,7 @@ test('public references are issued only after the visibility gates, never for fi
 });
 
 test('server.js: guard lets guests reach Home; module dispatched after the session guard; old handler removed', () => {
-  const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8').replace(/\r\n/g, '\n');
   const privateRe = server.slice(server.indexOf('const K5E_PRIVATE_GET_RE'), server.indexOf('async function k5eConnectGuard'));
   assert.ok(!/\(\?:home\|/.test(privateRe), 'home is no longer a sign-in-only read');
   const guard = server.indexOf('if (await k5eLegacyNotificationGuard(req, res, url)) return;');

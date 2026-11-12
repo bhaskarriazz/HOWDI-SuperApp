@@ -12389,29 +12389,41 @@ body:has(.howdi-os-learn) .howdi-connect-vibe{display:none!important}
 
 
 /* =========================================================
-   HOWDI FINAL HEADER LOCK
-   AI Voice → Location → Notifications → [Shop Cart] → HPay → My HOWDI
+   HOWDI HOME HEADER SIMPLIFICATION (BOUNDED ADDENDUM)
+   Founder UI Decision: Search & Location removed from Home header.
+   Balanced Clean Sequence: Logo/Home → [Shop Cart] → HPay → Notifications → @username Profile → Menu
    ========================================================= */
-.howdi-header-actions-minimal .howdi-global-voice{
-  order:10 !important;
+.header-inner{
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
 }
-.howdi-header-actions-minimal .location-button{
-  order:20 !important;
-}
-.howdi-header-actions-minimal .howdi-global-icon{
-  order:30 !important;
+.howdi-header-actions-minimal{
+  margin-left: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
 }
 .howdi-header-actions-minimal .howdi-global-cart-context{
-  order:40 !important;
+  order: 5 !important;
 }
 .howdi-header-actions-minimal .howdi-global-hpay:not(.howdi-global-cart-context){
-  order:50 !important;
+  order: 10 !important;
+}
+.howdi-header-actions-minimal .howdi-global-icon{
+  order: 20 !important;
 }
 .howdi-header-actions-minimal .howdi-global-account{
-  order:60 !important;
+  order: 30 !important;
 }
 .howdi-header-actions-minimal .menu-button{
-  order:70 !important;
+  order: 40 !important;
+}
+.howdi-header-actions-minimal .location-button,
+.howdi-header-actions-minimal .howdi-global-voice,
+.howdi-ai-header-search,
+.howdi-mobile-search-toggle{
+  display: none !important;
 }
 
 

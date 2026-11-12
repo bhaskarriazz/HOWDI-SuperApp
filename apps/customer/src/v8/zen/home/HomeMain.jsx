@@ -12,14 +12,20 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good 
 
 // ---------------------------------------------------------------- G01 Home
 export function G01({ go, ctx, say }) {
-  const [st, setSt] = useState({ status: "loading", s: {} });
+  const [st, setSt] = useState({ status: "loading", s: {}, error: null });
   const [tick, setTick] = useState(0);
   const layout = useMemo(loadHomeLayout, []);
   const on = (k) => !layout.off.includes(k);
   useEffect(() => {
-    let live = true; setSt((x) => ({ ...x, status: "loading" }));
-    ctx.api(`/api/connect/home?sections=${SECTIONS}`).then((b) => { if (!live) return; if (!b || b.status !== "success") throw new Error("home"); setSt({ status: "ready", s: b.sections || {} }); })
-      .catch(() => live && setSt({ status: "error", s: {} }));
+    let live = true; setSt((x) => ({ ...x, status: "loading", error: null }));
+    ctx.api(`/api/connect/home?sections=${SECTIONS}`).then((b) => { if (!live) return; if (!b || b.status !== "success") { const e = new Error("Home response was not successful"); e.code = b?.code; throw e; } setSt({ status: "ready", s: b.sections || {}, error: null }); })
+      .catch((error) => {
+        if (!live) return;
+        const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : null;
+        const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : null;
+        const reason = error?.timedOut ? "timeout" : typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : null;
+        setSt({ status: "error", s: {}, error: { code, status, reason } });
+      });
     return () => { live = false; };
   }, [ctx, tick]);
   const items = (k) => (st.s[k]?.state === "hidden" || st.s[k]?.state === "error" ? [] : st.s[k]?.items || []);
@@ -45,7 +51,8 @@ export function G01({ go, ctx, say }) {
       {on("quote") && (loading ? <Skel h={190} r={20} /> : quote ? (
         <div className="zh-quote"><span className="k">DAILY QUOTE</span><q>"{quote.text}"</q>
           <div className="f"><span>{quote.attribution || "HOWDI"}</span><button type="button" onClick={() => ctx.openArea("spark")}>Open</button></div></div>
-      ) : <ZNote>No daily quote today. Check back soon.</ZNote>)}
+      ) : st.s.dailyQuote?.state === "error" ? <ZNote kind="err" icon={ZI.alert}>Today’s quote couldn’t load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>
+        : <ZNote>No daily quote today. Check back soon.</ZNote>)}
       {loading ? <div className="zh-two"><Skel h={190} r={18} /><Skel h={190} r={18} /></div> : (post || worker) ? (
         <div className="zh-two">
           {post && <ZCard className="zh-tile" onClick={() => ctx.openArea("connect")}><ZPhoto ratio="4/3" src={safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)} label={post.content?.image_url ? "" : "Post"} /><span className="kk">FROM YOUR CIRCLE</span><b>{post.content?.title || post.content?.text_excerpt || post.author?.display_name || "New post"}</b></ZCard>}
@@ -63,7 +70,7 @@ export function G01({ go, ctx, say }) {
       </div>
       <div><div className="zh-date">{date}</div><h1 className="zh-greet">{signedIn(ctx) ? `${greeting()}${first ? `, ${first}` : ""}` : "Welcome to HOWDI"}</h1></div>
       {!signedIn(ctx) && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
-      {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>Home didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+      {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Home couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
       <div className="zh-cols">
         <div className="zh-colmain">{order.map((blk, i) => <Fragment key={i}>{blk}</Fragment>)}</div>
         <HomeWide ctx={ctx} go={go} />

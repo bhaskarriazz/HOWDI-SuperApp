@@ -156,6 +156,20 @@
 .zk .sv-tabh{display:flex;justify-content:space-between;gap:6px}.zk .sv-tabt{border:0;background:none;font:inherit;font-weight:700;color:inherit;text-align:left;cursor:pointer}
 .zk .sv-warn{padding:16px;background:#fdecea;display:grid;gap:8px}.zk .sv-host{color:#b42318;font-weight:700;word-break:break-all}
 .zk .sv-del,.zk .sv-clear{color:#b42318}.zk .sv-clear{display:flex;gap:8px;align-items:center}
+.zk .sv-frame-wrap{position:relative;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--z-line);background:var(--z-card,#fff);display:flex;flex-direction:column}
+.zk .sv-iframe{width:100%;height:460px;border:0;background:#fff}
+.zk .sv-frame-notice{padding:10px 14px;background:var(--z-tile,#f8fafc);border-top:1px solid var(--z-line);font-size:13px;color:var(--z-muted);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.zk .sv-search-results{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.zk .sv-search-card{padding:12px 14px;display:flex;flex-direction:column;gap:5px;text-align:left;background:var(--z-card,#fff);border:1px solid var(--z-line);border-radius:12px;cursor:pointer;transition:border-color .15s}
+.zk .sv-search-card:hover{border-color:var(--z-cobalt)}
+.zk .sv-search-title{font-size:15.5px;font-weight:700;color:var(--z-cobalt)}
+.zk .sv-search-snippet{font-size:13px;color:var(--z-ink);line-height:1.4}
+.zk .sv-search-cite{font-size:12px;color:var(--z-muted);display:flex;align-items:center;gap:6px}
+.zk .sv-reader-body{padding:16px;line-height:1.65;font-size:15.5px;color:var(--z-ink);border-radius:12px}
+.zk .sv-reader-body.theme-sepia{background:#fcf6ea;color:#3b2d18}
+.zk .sv-reader-body.theme-dark{background:#0f172a;color:#f1f5f9}
+.zk .sv-lens-card{padding:14px;display:flex;flex-direction:column;gap:6px}
+.zk .sv-tts-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--z-tile,#f8fafc);border-radius:12px}
 .zsp .zsp-ai{align-self:flex-start;max-width:90%;background:var(--z-card);border:1px solid var(--z-line2);border-radius:18px 18px 18px 4px;padding:12px 14px}
 .zsp .zsp-ai p{margin:6px 0 0;font-size:15px;line-height:1.45;color:var(--z-ink);white-space:pre-wrap;overflow-wrap:anywhere}
 .zsp .zsp-aihead{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--z-cobalt)}

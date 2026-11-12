@@ -101,6 +101,27 @@ function routeHpay(raw, v) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------- Spark & SmartView
+export function routeSpark(raw, v) {
+  const normRaw = String(raw == null ? "" : raw).trim();
+  const val = (v !== undefined ? v : normRaw).toLowerCase();
+  if (val === "" || val === "home") return null;
+  if (val === "smartview" || val === "browser" || /^sv\d+/i.test(val) || /^smartview\b/i.test(normRaw) || /^browser\b/i.test(normRaw)) {
+    const parts = normRaw.split(/\s+/);
+    let screenToken = "SV01";
+    let q = "";
+    if (/^sv\d+/i.test(parts[0])) {
+      screenToken = parts[0].toUpperCase();
+      q = parts.slice(1).join(" ");
+    } else if (parts.length > 1) {
+      q = parts.slice(1).join(" ");
+    }
+    return Z("spark", screenToken, screenToken === "SV03" ? { url: q } : { q });
+  }
+  if (val === "chat" || val === "ask") return Z("spark", "SP02", { q: normRaw });
+  return Z("spark", "SP01");
+}
+
 /** A legacy navigation request (`openNavigationOSArea(area, subview)`) → its Zen screen, or null when it is already native / not a Zen pillar. */
 export function routeLegacyArea(area, subview) {
   const a = low(area), raw = String(subview == null ? "" : subview).trim(), v = low(raw);
@@ -110,6 +131,7 @@ export function routeLegacyArea(area, subview) {
     case "learn": return routeLearn(raw, v);
     case "move": return routeMove(raw, v);
     case "hpay": return routeHpay(raw, v);
+    case "browser": case "smartview": return Z("spark", "SV01", { q: raw });
     default: return null;
   }
 }

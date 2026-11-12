@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Shop discovery/search | Existing SH01/02 catalogue; legacy q placeholder correction supplied | PR81 catalogue 110; new real HTTP search cases in 24/24 | IMPLEMENTED, TESTED; legacy server patch INTEGRATION PENDING |
 | Categories/filtering | Existing catalogue filters + combined legacy q/category/stock | PR81; new combined query | IMPLEMENTED, TESTED |
-| Product details/variants | Existing SH03 selectors; variant inventory preserved on ordinary seller edits | PR81; new Vendor 19/19 | IMPLEMENTED, TESTED; transaction patch INTEGRATION PENDING |
+| Product details/variants | Existing SH03 selectors; variant inventory preserved on ordinary seller edits, including omitted Studio settings | PR81; new Vendor 20/20 | IMPLEMENTED, TESTED; transaction patch INTEGRATION PENDING |
 | Wishlist | Existing authenticated SH13 PUT/DELETE + persistence | PR81 source/evidence preserved | IMPLEMENTED, previously TESTED |
 | Bag/quantities | Existing owner-scoped local device storage; authoritative cart validation | PR81; no rebuild, no cross-device cart-sync claim | IMPLEMENTED, previously TESTED |
 | Address selection | Existing authenticated address list + selection in checkout | PR81; new mounted checkout display | IMPLEMENTED, TESTED |
@@ -19,7 +19,7 @@
 | Vendor onboarding | Existing BZ01 actual application save/submit, restored pickup | New four-width draft restoration; PR81 existing API | IMPLEMENTED, TESTED; staff verification operational |
 | Seller profile/store | Existing storefront; new BZ13 profile edit/readback, verification status | New real API A/B persistence + mounted four widths | IMPLEMENTED, TESTED |
 | Product creation/edit/media | Existing BZ04 plus real media upload, strict inventory form | New media/create/readback API + mounted four widths | IMPLEMENTED, TESTED |
-| Inventory/variant mutation | Input validation; omitted matrix preserved, explicit [] clears; transaction rollback | New real PG 19/19 | IMPLEMENTED as exact patch, TESTED; INTEGRATION PENDING |
+| Inventory/variant mutation | Input validation; omitted matrix preserved, explicit [] clears; transaction rollback | New real PG 20/20 | IMPLEMENTED as exact patch, TESTED; INTEGRATION PENDING |
 | Vendor order processing | Existing BZ05 PACKED action; server's atomic transition/evidence enforcement unchanged | PR81; protected fulfilment source not edited | IMPLEMENTED, prior evidence preserved |
 | Shipment evidence/webhooks | Existing Main-owned routes and idempotency | Source unchanged; no artificial courier or replay acceptance | INTEGRATION/operational acceptance PENDING |
 | Returns/cancellations/refunds | Existing gated preview and backend policy retained | Financial gate remains closed in new API checks | BLOCKED by existing financial/provider policy; no fabricated success |

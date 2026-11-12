@@ -13,19 +13,22 @@
        };
      }
  
-@@ -29753,9 +29753,9 @@
+@@ -29753,9 +29753,11 @@
          vendorOfferStart:dateOrNull(body.vendorOfferStart),vendorOfferEnd:dateOrNull(body.vendorOfferEnd),offerStock:numOrNull(body.offerStock)
        };
      }
 -    async function saveVendorStudioFields(productId,vendorId,body){
-+    async function saveVendorStudioFields(productId,vendorId,body,db=pool){
-       const s=vendorStudioFields(body);
+-      const s=vendorStudioFields(body);
 -      await pool.query(`UPDATE vendor_products SET
++    async function saveVendorStudioFields(productId,vendorId,body,db=pool){
++      const existing=(await db.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 FOR UPDATE`,[productId,vendorId])).rows[0];
++      if(!existing)throw new Error("Product is unavailable");
++      const s=vendorStudioFields(require("./shop-product-input.cjs").mergeStudioFields(existing,body));
 +      await db.query(`UPDATE vendor_products SET
          product_type=$1,short_description=$2,highlights=$3::jsonb,materials=$4::jsonb,specifications=$5::jsonb,size_chart=$6::jsonb,
          care_instructions=$7,personalisation_enabled=$8,personalisation_details=$9,processing_days=$10,
          campaign_permission=$11,howdi_funded_permission=$12,max_campaign_discount=$13,min_vendor_settlement=$14,campaign_types=$15::jsonb,
-@@ -29793,6 +29793,9 @@
+@@ -29793,6 +29795,9 @@
        })).filter(v=>v.sku);
      }
      async function replaceVendorVariantMatrix(client,productId,vendorId,body){
@@ -35,7 +38,7 @@
        const variants=normalizeVendorVariantMatrix(body);
        const seen=new Set();
        for(const v of variants){if(seen.has(v.sku))throw Object.assign(new Error(`Duplicate variant SKU: ${v.sku}`),{statusCode:400});seen.add(v.sku);}
-@@ -33525,14 +33528,21 @@
+@@ -33525,14 +33530,21 @@
        try{
          const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});
          const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
@@ -63,7 +66,7 @@
          return sendJSON(res,201,{status:"success",message:"Product created successfully",product:vendorProductPayload(created)});
        }catch(error){if(String(error?.code)==="23505")return sendJSON(res,409,{status:"error",message:"This SKU already exists in your catalogue"});console.error("❌ Vendor product create error:",error);return sendJSON(res,500,{status:"error",message:error?.message||"Unable to create product"});}
      }
-@@ -33541,13 +33551,20 @@
+@@ -33541,13 +33553,20 @@
      if(vendorProductId && (req.method==="PUT" || req.method==="PATCH")){
        try{
          const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});

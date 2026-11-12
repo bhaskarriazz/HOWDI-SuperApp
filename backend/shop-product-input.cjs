@@ -20,3 +20,10 @@ function validateProductMutation(body) {
  return null;
 }
 module.exports={validateProductMutation};
+// Preserve omitted Studio settings on ordinary edits. Only known Studio fields
+// are projected from the locked row; no identity or credential is copied.
+function mergeStudioFields(row = {}, body = {}) {
+ const columns={productType:'product_type',shortDescription:'short_description',highlights:'highlights',materials:'materials',specifications:'specifications',sizeChart:'size_chart',careInstructions:'care_instructions',personalisationEnabled:'personalisation_enabled',personalisationDetails:'personalisation_details',processingDays:'processing_days',campaignPermission:'campaign_permission',howdiFundedPermission:'howdi_funded_permission',maxCampaignDiscount:'max_campaign_discount',minVendorSettlement:'min_vendor_settlement',campaignTypes:'campaign_types',vendorOfferEnabled:'vendor_offer_enabled',vendorOfferType:'vendor_offer_type',vendorOfferValue:'vendor_offer_value',vendorOfferStart:'vendor_offer_start',vendorOfferEnd:'vendor_offer_end',offerStock:'offer_stock'};
+ return {...Object.fromEntries(Object.entries(columns).map(([key,col])=>[key,row[col]])),...body};
+}
+module.exports.mergeStudioFields=mergeStudioFields;

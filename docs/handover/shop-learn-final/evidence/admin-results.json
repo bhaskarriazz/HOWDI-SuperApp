@@ -1,0 +1,162 @@
+[
+  {
+    "width": 390,
+    "test": "retained A before B rerender",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 390,
+    "test": "current B approves and empty queue readback, layout and touch target",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 390,
+    "test": "concurrent decision conflict is truthful and recoverable",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "pending/completed logout retained action",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 390,
+    "test": "existing Teacher role UI stale action is fenced",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 390,
+    "test": "current staff Teacher approval dispatch",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 390,
+    "test": "zero page errors",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "retained A before B rerender",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 768,
+    "test": "current B approves and empty queue readback, layout and touch target",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 768,
+    "test": "concurrent decision conflict is truthful and recoverable",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "pending/completed logout retained action",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 768,
+    "test": "existing Teacher role UI stale action is fenced",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 768,
+    "test": "current staff Teacher approval dispatch",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 768,
+    "test": "zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "retained A before B rerender",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 1280,
+    "test": "current B approves and empty queue readback, layout and touch target",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 1280,
+    "test": "concurrent decision conflict is truthful and recoverable",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "pending/completed logout retained action",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 1280,
+    "test": "existing Teacher role UI stale action is fenced",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 1280,
+    "test": "current staff Teacher approval dispatch",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 1280,
+    "test": "zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "retained A before B rerender",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 1440,
+    "test": "current B approves and empty queue readback, layout and touch target",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 1440,
+    "test": "concurrent decision conflict is truthful and recoverable",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "pending/completed logout retained action",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 1440,
+    "test": "existing Teacher role UI stale action is fenced",
+    "pass": true,
+    "posts": 0
+  },
+  {
+    "width": 1440,
+    "test": "current staff Teacher approval dispatch",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 1440,
+    "test": "zero page errors",
+    "pass": true
+  }
+]

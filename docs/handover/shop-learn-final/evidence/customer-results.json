@@ -1,0 +1,190 @@
+[
+  {
+    "width": 390,
+    "test": "existing product photo upload API connected",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 390,
+    "test": "product payload persists image/stock; invalid stock sends zero writes; no clipping",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "account switch during FileReader blocks stale upload before dispatch",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 390,
+    "test": "failed upload is visible and retry succeeds",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "saved pickup restored from existing draft productSummary",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "Seller profile save/readback and responsive form",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "Delivery preference save/readback without shipment action",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "checkout preview includes disclosed delivery fee",
+    "pass": true
+  },
+  {
+    "width": 390,
+    "test": "zero page errors",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "existing product photo upload API connected",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 768,
+    "test": "product payload persists image/stock; invalid stock sends zero writes; no clipping",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "account switch during FileReader blocks stale upload before dispatch",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 768,
+    "test": "failed upload is visible and retry succeeds",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "saved pickup restored from existing draft productSummary",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "Seller profile save/readback and responsive form",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "Delivery preference save/readback without shipment action",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "checkout preview includes disclosed delivery fee",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "existing product photo upload API connected",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 1280,
+    "test": "product payload persists image/stock; invalid stock sends zero writes; no clipping",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "account switch during FileReader blocks stale upload before dispatch",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 1280,
+    "test": "failed upload is visible and retry succeeds",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "saved pickup restored from existing draft productSummary",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "Seller profile save/readback and responsive form",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "Delivery preference save/readback without shipment action",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "checkout preview includes disclosed delivery fee",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "existing product photo upload API connected",
+    "pass": true,
+    "posts": 1
+  },
+  {
+    "width": 1440,
+    "test": "product payload persists image/stock; invalid stock sends zero writes; no clipping",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "account switch during FileReader blocks stale upload before dispatch",
+    "pass": true,
+    "unauthorizedPosts": 0
+  },
+  {
+    "width": 1440,
+    "test": "failed upload is visible and retry succeeds",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "saved pickup restored from existing draft productSummary",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "Seller profile save/readback and responsive form",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "Delivery preference save/readback without shipment action",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "checkout preview includes disclosed delivery fee",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "zero page errors",
+    "pass": true
+  }
+]

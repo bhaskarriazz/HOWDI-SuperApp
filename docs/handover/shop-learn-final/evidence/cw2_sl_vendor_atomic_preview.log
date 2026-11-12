@@ -1,0 +1,2 @@
+FAIL product and two variants created together :: {"status":"error","message":"q is not defined"}
+Vendor atomic catalogue mutation: 1 passed, 1 failed

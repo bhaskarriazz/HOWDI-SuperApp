@@ -74,7 +74,7 @@ export function SH05({ go, back, ctx, say }) {
       <ZChips scroll items={[["m", "Morning 10 am–1 pm"], ["a", "Afternoon 4–7 pm"], ["w", "Weekend"]]} value={slot} onChange={setSlot} />
       <b style={{ fontSize: 17 }}>Pay with</b>
       <ZRadio value={pay} onChange={setPay} items={[["hpay", "HPay balance", null, <ZPreview key="p" />], ["upi", "UPI"], ["cod", "Pay on delivery"]]} />
-      <div className="zs-total"><ZPill kind="">Preview — payments not live</ZPill><span>Total <b>{money(sub)}</b></span></div>
+      <div className="zs-total"><ZPill kind="">Preview — payments not live</ZPill><span>Total <b>{money(sub + DELIVERY + (b.gift ? 100 : 0))}</b></span></div>
       <ZBtn onClick={() => say("Preview — payments aren't live yet. Nothing was ordered.")}>Place order</ZBtn>
       <p className="zk-fh" style={{ display: "flex", gap: 6, alignItems: "center", color: "var(--z-muted)", fontSize: 12.5 }}>{ZI.shield}You confirm before you pay</p>
       {sheet && <ZSheet title="Deliver to" onClose={() => setSheet(false)}><ZRadio value={String(a?.id)} onChange={(k) => { setSel(k); setSheet(false); }} items={list.map((x) => [String(x.id), x.label || x.full_name || "Address", [x.address_line1, x.city, x.pincode].filter(Boolean).join(", ")])} /></ZSheet>}

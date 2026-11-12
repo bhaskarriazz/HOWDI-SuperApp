@@ -1,0 +1,6 @@
+FAIL failed submission keeps draft editable
+FAIL one concurrent submission accepted :: 409,409
+FAIL second submission conflicts
+FAIL one submitted event persists
+FAIL pending role persists atomically
+Teacher application atomic submission: 9 passed, 5 failed

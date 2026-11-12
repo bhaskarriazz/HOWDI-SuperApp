@@ -1,0 +1,125 @@
+--- a/apps/admin/src/live.js
++++ b/apps/admin/src/live.js
+@@ -2,21 +2,24 @@
+ // No fixtures, no simulated success: a call either returns server data or a typed failure the UI must show.
+ const KEY = "howdi-admin-session-v1";
+ let token = null;
++let sessionEpoch = 0;
+ try { token = sessionStorage.getItem(KEY) || null; } catch { /* storage unavailable: session lives in memory only */ }
+ let onExpired = () => {};
+ export const setOnExpired = (fn) => { onExpired = fn; };
+ export const hasToken = () => Boolean(token);
+-export function setToken(t) { token = t || null; try { if (t) sessionStorage.setItem(KEY, t); else sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
++export function setToken(t) { sessionEpoch++; token = t || null; try { if (t) sessionStorage.setItem(KEY, t); else sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
+ 
+ // -> { ok, status, kind, data, code, message }
+ //   kind: ok | denied (403 FORBIDDEN/UNCLASSIFIED) | money (403 MONEY_DISABLED) | expired (401) | unavailable (503/network) | invalid (400/404/409/422) | error
+ export async function call(path, { method = "GET", body, auth = true, headers: extra } = {}) {
++  const requestEpoch = sessionEpoch;
+   const headers = { "content-type": "application/json", ...(extra || {}) };
+   if (auth && token) headers["x-howdi-admin-token"] = token;
+   let res;
+   try { res = await fetch(path, { method, headers, body: method === "GET" ? undefined : JSON.stringify(body || {}) }); }
+   catch { return { ok: false, status: 0, kind: "unavailable", message: "The server could not be reached." }; }
+   let data = null; try { data = await res.json(); } catch { /* non-JSON */ }
++  if (auth && requestEpoch !== sessionEpoch) return {ok:false,status:0,kind:"expired",code:"STALE_ADMIN_SESSION",message:"Staff session changed."};
+   const code = data && data.code; const message = (data && (data.message || data.error)) || "";
+   if (res.ok) return { ok: true, status: res.status, kind: "ok", data };
+   if (res.status === 401 && auth) { onExpired(); return { ok: false, status: 401, kind: "expired", code, message }; }
+@@ -40,3 +43,11 @@
+   if (res.status === 401) { onExpired(); return { ok: false, kind: "expired" }; }
+   return { ok: false, kind: res.status === 403 ? "denied" : res.status === 503 ? "unavailable" : "invalid", message: (data && data.message) || "" };
+ }
++
++// Bound clients retain only an epoch. Credentials remain exclusively in this transport.
++export const adminSessionBoundary = () => token ? sessionEpoch : null;
++export function signOutStaff() {
++  const request = call('/api/admin/staff/logout', {method:'POST'});
++  setToken(null); // Fence synchronously, even while the logout request is pending.
++  return request;
++}
+--- a/apps/admin/src/App.jsx
++++ b/apps/admin/src/App.jsx
+@@ -1,7 +1,10 @@
+ import React, { useCallback, useEffect, useState } from "react";
+ import { useRoute, href, PageHead, IconSearch, Denied } from "./core.jsx";
+-import { call, setToken, hasToken, setOnExpired, holds } from "./live.js";
++import { call, setToken, hasToken, setOnExpired, holds, adminSessionBoundary, signOutStaff } from "./live.js";
+ import SignIn from "./SignIn.jsx";
++import ShopReviews from './screens/ShopReviews.jsx';
++import {scopedAdminClient} from './shop-learn/scoped-client.mjs';
++const createShopLearnClient = () => scopedAdminClient({call,boundary:adminSessionBoundary});
+ import Dashboard from "./screens/Dashboard.jsx";
+ import Campaigns from "./screens/Campaigns.jsx";
+ import RoleVerification from "./screens/RoleVerification.jsx";
+@@ -15,6 +18,7 @@
+ 
+ // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
+ const SCREENS = {
++  "x/shop": {label:"Shop",need:"shop.moderate",C:ShopReviews,search:"Search reviews"},
+   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
+   boost: { label: "Boost approvals", need: "boost.read", C: BoostApprovals, search: "Search campaign, owner or case ID" },
+   campaigns: { label: "Campaigns", need: "boost.read", C: Campaigns, search: "Search campaign, owner or case ID" },
+@@ -54,20 +58,22 @@
+   useEffect(() => { setMenuOpen(false); setUserMenu(false); }, [route.path]);
+ 
+   const load = useCallback(async () => {
++    const origin = adminSessionBoundary();
+     const [m, w] = await Promise.all([call("/api/admin/staff/me"), call("/api/admin/authz/whoami")]);
++    if (origin == null || origin !== adminSessionBoundary()) return;
+     if (m.ok && m.data.identity && m.data.identity.type === "staff") setMe(m.data.identity);
+     setGrants(w.ok ? w.data.grants || [] : []);
+   }, []);
+   useEffect(() => { if (authed) load(); }, [authed, load]);
+ 
+-  const signOut = async () => { await call("/api/admin/staff/logout", { method: "POST" }); setToken(null); setAuthed(false); setMe(null); setGrants(null); setUserMenu(false); };
++  const signOut = async () => { const pending = signOutStaff(); setToken(null); setAuthed(false); setMe(null); setGrants(null); setUserMenu(false); await pending; };
+ 
+   if (route.path === "activate" || !authed) {
+     return <SignIn expired={expired} onSignedIn={(t) => { setToken(t); setExpired(false); setAuthed(true); window.location.hash = "#/"; }} route={route} />;
+   }
+ 
+   const entry = SCREENS[route.path];
+-  const stub = NOT_RELEASE[route.path];
++  const stub = !entry && NOT_RELEASE[route.path];
+   const isJourney = route.path.startsWith("disputes/");
+   const base = isJourney ? "disputes" : route.path;
+   const cur = SCREENS[base] || (stub ? { label: stub.label, search: "Search" } : SCREENS[""]);
+@@ -118,7 +124,7 @@
+           {stub ? <NotInRelease item={stub} />
+             : !loaded ? <div className="card stategrid" role="status"><div><div className="spinner" style={{ margin: "0 auto" }} /><div className="statetitle">Checking your access…</div></div></div>
+               : !allowed ? <><PageHead kicker={"ADMIN · " + cur.label.toUpperCase()} title={cur.label} /><Denied need={need} /></>
+-                : <Screen params={route.params} route={route.path} what={(SCREENS[base] || {}).what} grants={grants} me={me} />}
++                : <Screen createClient={createShopLearnClient} params={route.params} route={route.path} what={(SCREENS[base] || {}).what} grants={grants} me={me} />}
+         </main>
+       </div>
+     </div>
+--- a/apps/admin/src/screens/RoleVerification.jsx
++++ b/apps/admin/src/screens/RoleVerification.jsx
+@@ -1,11 +1,11 @@
+ import React, { useState } from "react";
+ import { useLive, PageHead, stateView, EmptyState, IconLock } from "../core.jsx";
+-import { call } from "../live.js";
++import {useScopedQueue} from "../shop-learn/useScopedQueue.jsx";
+ 
+-export default function RoleVerification() {
++export default function RoleVerification({createClient}) {
+   const [tab, setTab] = useState("all");
+   const [sel, setSel] = useState(null);
+-  const st = useLive("/api/admin/v8/roles/applications?status=submitted");
++  const st = useScopedQueue("/api/admin/v8/roles/applications?status=submitted",createClient);
+   const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
+   const head = <PageHead kicker="ROLES · VERIFICATION QUEUE" title="Role verification" />;
+   const sv = stateView(st, { what: "role applications", need: "roles.review" });
+@@ -16,8 +16,10 @@
+   const cur = list.find((a) => a.public_key === sel) || list[0];
+   const decide = async (decision) => {
+     if (decision !== "approve" && reason.trim().length < 5) { setMsg({ bad: true, t: "Give the applicant a clear reason (at least 5 characters)." }); return; }
++    if (!st.client?.current() || busy) return;
+     setBusy(true); setMsg(null);
+-    const r = await call(`/api/admin/v8/roles/applications/${cur.public_key}/decide`, { method: "POST", body: { decision, reason: reason.trim() } });
++    const r = await st.client.call(`/api/admin/v8/roles/applications/${cur.public_key}/decide`, { method: "POST", body: { decision, reason: reason.trim() } });
++    if (!st.client.current()) return;
+     setBusy(false);
+     if (r.ok) { setReason(""); setSel(null); setMsg({ t: "Decision recorded: " + decision.replace("_", " ") + "." }); st.reload(); }
+     else setMsg({ bad: true, t: r.kind === "denied" ? "You don't have permission to decide role applications." : r.kind === "expired" ? "Your session ended." : r.message || "The decision wasn't recorded." });

@@ -1,0 +1,22 @@
+'use strict';
+require('./disposable-shop-learn.cjs')(process.env.WORKER_PG_URL,process.env.TEST_RUNTIME_DATABASE_URL);
+const K=require('./v8-customer-pg/lib.cjs');const {check,pool}=K;
+K.run('CW2 Shop vendor boundary',async()=>{
+ const started=await K.startWith({HOWDI_PREVIEW_SANDBOX:'1',NODE_ENV:'development'});check('restricted actual server starts',started,K.serverLog().slice(-700));if(!started)return;
+ const a=await K.member('Synthetic Vendor A','cw2_vendor_a'),b=await K.member('Synthetic Vendor B','cw2_vendor_b'),customer=await K.member('Synthetic customer','cw2_shop_customer');
+ for(const u of[a,b])await pool.query(`INSERT INTO vendor_profiles(user_id,business_name,owner_name,status) VALUES($1,$2,'Synthetic owner','active')`,[u.id,'Synthetic '+u.username]);
+ check('guest product read refused',(await K.api('GET','/api/vendor/products')).status===401);
+ check('customer cannot manage products',(await K.api('GET','/api/vendor/products',{token:customer.token})).status===403);
+ const created=await K.api('POST','/api/vendor/products',{token:a.token,body:{name:'CW2 synthetic mug',sku:'CW2-SYNTHETIC-MUG',category:'Crochet & Handmade',price:100,mrp:120,stock:5,status:'published'}});
+ check('vendor A creates product',created.status===200||created.status===201,created.text);
+ const list=await K.api('GET','/api/vendor/products',{token:a.token}),product=list.json?.products?.find(p=>p.sku==='CW2-SYNTHETIC-MUG');check('own product is persisted and listed',Boolean(product));if(!product)return;
+ const before=await pool.query('SELECT stock FROM vendor_products WHERE id=$1',[product.id]);
+ const denied=await K.api('PUT',`/api/vendor/products/${product.id}`,{token:b.token,body:{stock:0}});check('B cannot edit A inventory',denied.status===404||denied.status===403,denied.text);
+ check('denied write leaves inventory unchanged',Number((await pool.query('SELECT stock FROM vendor_products WHERE id=$1',[product.id])).rows[0].stock)===Number(before.rows[0].stock));
+ const changed=await K.api('PUT',`/api/vendor/products/${product.id}`,{token:a.token,body:{stock:7}});check('A inventory update succeeds',changed.status===200,changed.text);
+ check('inventory persists as 7',Number((await pool.query('SELECT stock FROM vendor_products WHERE id=$1',[product.id])).rows[0].stock)===7);
+ const theirs=await K.api('GET','/api/vendor/products',{token:b.token});check('B inventory excludes A products',theirs.status===200&&!theirs.json.products.some(p=>String(p.id)===String(product.id)));
+ check('public catalogue detail still works',(await K.api('GET',`/api/shop/catalogue/products/${product.id}`)).status===200);
+ const quote=await K.api('POST','/api/orders/pricing-quote',{token:customer.token,body:{items:[{product_id:String(product.id),quantity:1}]}});check('checkout financial gate stays closed',quote.status===404&&quote.json.code==='SHOP_FEATURE_DISABLED',quote.text);
+ check('closed checkout does not reserve stock',Number((await pool.query('SELECT stock FROM vendor_products WHERE id=$1',[product.id])).rows[0].stock)===7);
+});

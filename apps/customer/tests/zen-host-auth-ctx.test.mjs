@@ -190,9 +190,13 @@ function createZenHostInstance(initialProps) {
         if (live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === originEpoch) return false;
         if (!originBoundary || b !== originBoundary) return false;
         if (live.current.revokedBoundaries.has(b)) return false;
-        return live.current.isCurrentBoundary
-          ? live.current.isCurrentBoundary(b)
-          : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+        try {
+          return typeof live.current.isCurrentBoundary === "function"
+            ? Boolean(live.current.isCurrentBoundary(b))
+            : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+        } catch {
+          return false;
+        }
       },
       isConfirmedGuest: () =>
         Boolean(
@@ -541,11 +545,43 @@ test("Source Integrity: App.jsx, ZenHost.jsx and lifecycle contain exact approve
   assert.ok(appSrc.includes("authReason:authoritativeReason"), "App.jsx must pass authoritativeReason");
   assert.ok(appSrc.includes("authFenceRef"), "App.jsx must use authFenceRef for pre-dispatch fencing");
   assert.ok(appSrc.includes("isGuestRevoked:()=>Boolean(authFenceRef.current.guestRevoked)"), "App.jsx must pass isGuestRevoked");
+  assert.ok(/import\s*\{[^}]*isCurrentBoundary[^}]*\}\s*from\s*["']\.\/v8\/connect\/connect-auth-lifecycle\.mjs["']/.test(appSrc), "App.jsx must import isCurrentBoundary from lifecycle");
+  assert.ok(appSrc.includes("typeof isCurrentBoundary === \"function\""), "App.jsx must guard isCurrentBoundary call with typeof check");
 
   assert.ok(hostSrc.includes("pendingLogoutEpoch"), "ZenHost.jsx must track pendingLogoutEpoch");
   assert.ok(hostSrc.includes("isGuestRevoked"), "ZenHost.jsx must check isGuestRevoked");
   assert.ok(hostSrc.includes("isLiveGuest: () =>"), "ZenHost.jsx must export isLiveGuest");
   assert.ok(hostSrc.includes("authLiveGuest"), "ZenHost.jsx must provide authLiveGuest getter");
+  assert.ok(hostSrc.includes("Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary)"), "ZenHost.jsx must fallback to sessionBoundary match");
 
   assert.ok(lcSrc.includes("AUTH_REASONS.INVALID_ID"), "Lifecycle must return INVALID_ID on bad initial state");
 });
+
+test("ZenHost: isCurrentBoundary fails closed (returns false) when host callback throws", () => {
+  const hostProps = {
+    user: { public_username: "alice" },
+    authPhase: "signed_in",
+    sessionBoundary: UUID(1),
+    authEpoch: 1,
+    authReason: "sign_in",
+    isCurrentBoundary: () => {
+      throw new ReferenceError("isCurrentBoundary is not defined");
+    },
+  };
+
+  const zenHost = createZenHostInstance(hostProps);
+  const ctx = zenHost.getCtx();
+
+  // Must not throw, and MUST fail closed (false) rather than assuming valid
+  assert.doesNotThrow(() => {
+    const valid = ctx.isCurrentBoundary(UUID(1));
+    assert.equal(valid, false, "Must fail closed (false) when authoritative callback throws");
+  });
+
+  assert.doesNotThrow(() => {
+    const invalid = ctx.isCurrentBoundary(UUID(2));
+    assert.equal(invalid, false, "Different boundary rejected");
+  });
+});
+
+

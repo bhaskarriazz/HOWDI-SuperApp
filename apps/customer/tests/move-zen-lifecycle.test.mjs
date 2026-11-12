@@ -1289,3 +1289,306 @@ test("Scenario 7(g): Same account token refresh with unchanged boundary preserve
   assert.equal(res.json.status, "booked");
   assert.equal(res.json.code, "BK-ALICE-REFRESH");
 });
+
+test("MoveProvider Negative 1: Action dispatch fails closed (0 network writes) when isCurrentBoundary throws", async () => {
+  let captured;
+  let dispatches = [];
+  const throwingCtx = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice-throw",
+    authEpoch: 1,
+    isCurrentBoundary: () => {
+      throw new Error("Authoritative boundary check failed with exception");
+    },
+    isLiveInstance: () => true,
+    api: async (url, opts) => {
+      dispatches.push({ url, opts });
+      return { ok: true };
+    },
+  };
+
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: throwingCtx }, h(TestChild)));
+  });
+
+  dispatches.length = 0;
+
+  // Attempting to dispatch an action with a throwing boundary validator must fail closed
+  const res = await captured.act("/bookings", { quote_code: "Q123" });
+
+  assert.equal(res.ok, false, "Action must NOT succeed when validator throws");
+  assert.equal(res.error, "Session expired or changed.");
+  assert.equal(dispatches.length, 0, "Zero network requests must be dispatched when boundary check throws");
+});
+
+test("MoveProvider Negative 2: Action dispatch fails closed (0 network writes) when isLiveInstance throws", async () => {
+  let captured;
+  let dispatches = [];
+  const throwingCtx = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice-live-throw",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-alice-live-throw",
+    isLiveInstance: () => {
+      throw new Error("Liveness validator threw exception");
+    },
+    api: async (url, opts) => {
+      dispatches.push({ url, opts });
+      return { ok: true };
+    },
+  };
+
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: throwingCtx }, h(TestChild)));
+  });
+
+  dispatches.length = 0;
+
+  const res = await captured.act("/bookings", { quote_code: "Q123" });
+
+  assert.equal(res.ok, false, "Action must NOT succeed when isLiveInstance throws");
+  assert.equal(res.error, "Session expired or changed.");
+  assert.equal(dispatches.length, 0, "Zero network requests must be dispatched when liveness check throws");
+});
+
+test("MoveProvider Negative 3: Account switching with throwing validator isolates accounts and prevents stale writes", async () => {
+  let captured;
+  let dispatches = [];
+  let updateCtx;
+
+  let ctxA = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice",
+    authEpoch: 1,
+    isCurrentBoundary: () => {
+      throw new Error("Account A validator throws during switch");
+    },
+    isLiveInstance: () => false,
+    api: async (url) => {
+      dispatches.push({ url, user: "alice" });
+      return {};
+    },
+  };
+
+  function Harness() {
+    const [c, setC] = useState(ctxA);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  const oldActA = captured.act;
+
+  // Account B signs in with clean session
+  const ctxB = {
+    user: { public_username: "bob", id: "ub2" },
+    sessionBoundary: "session-bob",
+    authEpoch: 2,
+    isCurrentBoundary: (b) => b === "session-bob",
+    isLiveInstance: () => true,
+    api: async (url) => {
+      dispatches.push({ url, user: "bob" });
+      if (url === `${BASE}/config`) return { zone: "Bengaluru preview", modes: [{ name: "Auto", enabled: true }] };
+      if (url === BASE) return { rides: [{ code: "R-BOB", state: "requested", side: "customer" }] };
+      if (url === `${BASE}/bookings`) return { status: "booked", code: "BK-BOB" };
+      return {};
+    },
+  };
+
+  await act(async () => {
+    updateCtx(ctxB);
+  });
+
+  dispatches.length = 0;
+
+  // Retained Account A action MUST fail closed
+  const resA = await oldActA("/bookings", { quote_code: "STALE_ALICE" });
+  assert.equal(resA.ok, false);
+  assert.equal(resA.error, "Session expired or changed.");
+  assert.equal(dispatches.filter((d) => d.user === "alice").length, 0, "Account A must not dispatch network writes");
+
+  // Account B's live action succeeds normally
+  const resB = await captured.act("/bookings", { quote_code: "BOB_BOOKING" });
+  assert.equal(resB.ok, true);
+  assert.equal(resB.json.code, "BK-BOB");
+  assert.equal(captured.data?.rides[0]?.code, "R-BOB");
+});
+
+test("MoveProvider Negative 4: Logout with throwing validator blocks actions and stale commits", async () => {
+  let captured;
+  let dispatches = [];
+  let updateCtx;
+
+  let ctx = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-alice",
+    isLiveInstance: () => true,
+    api: async (url) => {
+      dispatches.push({ url });
+      if (url === `${BASE}/config`) return { zone: "Bengaluru preview", modes: [] };
+      if (url === BASE) return { rides: [] };
+      return {};
+    },
+  };
+
+  function Harness() {
+    const [c, setC] = useState(ctx);
+    updateCtx = setC;
+    return h(MoveProvider, { ctx: c }, h(TestChild));
+  }
+  function TestChild() {
+    captured = useMove();
+    return h("div");
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(Harness));
+  });
+
+  const retainedAct = captured.act;
+
+  // User logs out, and boundary check becomes a throwing function
+  const loggedOutCtx = {
+    user: null,
+    sessionBoundary: null,
+    authEpoch: 2,
+    isCurrentBoundary: () => {
+      throw new Error("Logged out session boundary check threw");
+    },
+    isLiveInstance: () => false,
+    api: async (url) => {
+      dispatches.push({ url, unexpected: true });
+      return {};
+    },
+  };
+
+  await act(async () => {
+    updateCtx(loggedOutCtx);
+  });
+
+  dispatches.length = 0;
+
+  // Retained action after logout MUST fail closed
+  const res = await retainedAct("/bookings", { quote_code: "POST_LOGOUT" });
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "Session expired or changed.");
+  assert.equal(dispatches.length, 0, "No network writes after logout even if validator throws");
+  assert.equal(captured.status, "guest");
+  assert.equal(captured.data, null);
+});
+
+test("MoveProvider Positive: Current session loading failure displays recoverable error state with retry", async () => {
+  let captured;
+  let attempts = 0;
+  const recoverableCtx = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice-recover",
+    authEpoch: 1,
+    isCurrentBoundary: (b) => b === "session-alice-recover",
+    isLiveInstance: () => true,
+    api: async (url) => {
+      attempts++;
+      if (attempts <= 2) {
+        // Initial failure on /config and BASE
+        const err = new Error("Move backend temporarily unreachable");
+        err.status = 503;
+        throw err;
+      }
+      // On retry: succeeds
+      if (url === `${BASE}/config`) return { zone: "Bengaluru preview", modes: [{ name: "Auto", enabled: true }] };
+      if (url === BASE) return { rides: [{ code: "R-RETRY", state: "requested", side: "customer" }] };
+      return {};
+    },
+  };
+
+  function TestChild() {
+    captured = useMove();
+    return h("div", null, captured.status);
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: recoverableCtx }, h(TestChild)));
+  });
+
+  // Must settle out of loading into recoverable error state
+  assert.equal(captured.status, "error", "Initial load failure must settle to error status");
+  assert.equal(captured.data, null);
+  assert.ok(captured.error.includes("temporarily unavailable") || captured.error.includes("unreachable"));
+
+  // Calling refresh (as the Retry button does) recovers to ok
+  await act(async () => {
+    await captured.refresh();
+  });
+
+  assert.equal(captured.status, "ok", "Retry must successfully recover to ok status");
+  assert.equal(captured.error, "");
+  assert.equal(captured.data?.rides[0]?.code, "R-RETRY");
+});
+
+test("MoveProvider Negative 5: Throwing isCurrentBoundary during refresh fails closed and does not commit data", async () => {
+  let captured;
+  const throwingRefreshCtx = {
+    user: { public_username: "alice", id: "ua1" },
+    sessionBoundary: "session-alice-throw-refresh",
+    authEpoch: 1,
+    isCurrentBoundary: () => {
+      throw new Error("Authoritative validator threw in refresh");
+    },
+    isLiveInstance: () => true,
+    api: async (url) => {
+      if (url === `${BASE}/config`) return { zone: "Bengaluru preview", modes: [{ name: "Auto", enabled: true }] };
+      if (url === BASE) return { rides: [{ code: "R-UNTRUSTED", state: "requested", side: "customer" }] };
+      return {};
+    },
+  };
+
+  function TestChild() {
+    captured = useMove();
+    return h("div", null, captured.status);
+  }
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(h(MoveProvider, { ctx: throwingRefreshCtx }, h(TestChild)));
+  });
+
+  // Fails closed: unverified/throwing boundary payload is NEVER committed into data
+  assert.equal(captured.data, null, "Payload must NOT be committed when boundary check throws");
+});
+

@@ -56,7 +56,7 @@ import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
-import { accountKey, isSameAccountIdentity, authReducer, createOpaqueSessionId, initialAuthState, selectBoundary, AUTH_PHASES, AUTH_REASONS } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
+import { accountKey, isSameAccountIdentity, authReducer, createOpaqueSessionId, initialAuthState, selectBoundary, isCurrentBoundary, AUTH_PHASES, AUTH_REASONS } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
 import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
 import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
@@ -10343,7 +10343,12 @@ return () => window.clearInterval(timer);
       isCurrentBoundary:(b)=>{
         if (authFenceRef.current.pendingLogout) return false;
         if (authFenceRef.current.revokedBoundaries.has(b)) return false;
-        return isCurrentBoundary(connectAuth,b);
+        try {
+          if (typeof isCurrentBoundary === "function") return Boolean(isCurrentBoundary(connectAuth,b));
+          return false;
+        } catch {
+          return false;
+        }
       },
       isGuestRevoked:()=>Boolean(authFenceRef.current.guestRevoked),
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};

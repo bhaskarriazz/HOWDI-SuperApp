@@ -1,0 +1,22 @@
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -21999,6 +21999,8 @@
+           // restricted by the central staff/MFA/platform RBAC guard and the adapter's global-grant check.
+           if (pathname === "/api/shop/reviews" || pathname === "/api/shop/reviews/mine" ||
+               /^\/api\/shop\/products\/[^/]+\/reviews$/.test(pathname) || /^\/api\/admin\/shop\/reviews(?:\/|$)/.test(pathname)) {
++            const freeMusic = require("./music.cjs").createMusic({pool,getUser:getSessionUserFromRequest,getBody,sendJSON});
++            if(await freeMusic.handle(req,res,url))return;
+             const shopReviews = require("./shop-reviews.cjs").createShopReviews({
+               pool,
+               getUser: getSessionUserFromRequest,
+@@ -51210,7 +51212,9 @@
+               const content=clean(body.content||"").trim();
+               const mediaData=String(body.media_data??body.mediaData??"").trim();
+               const mediaType=String(body.media_type??body.mediaType??"").trim().slice(0,80);
+-              const musicTrack=clean(body.music_track??body.musicTrack??"").trim().slice(0,120);
++              let musicTrack;
++              try{musicTrack=await require("./music.cjs").normaliseStoryMusic(clean(body.music_track??body.musicTrack??"").trim());}
++              catch(error){return sendJSON(res,error.status||400,{status:"error",code:error.code||"INVALID_MUSIC_CLIP",message:error.message});}
+               const requestedFilter=String(body.filter_name??body.filterName??"None");
+               const filterName=["None","Warm","Cool","Mono","Vintage","Vivid"].includes(requestedFilter)?requestedFilter:"None";
+               const requested=String(body.audience||"Everyone");

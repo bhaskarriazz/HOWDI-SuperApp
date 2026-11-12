@@ -79,6 +79,20 @@ export function M01({ go, say, ctx }) {
     >
       {() => (
         <>
+          {ctx.user && !ctx.user.public_username && (
+            <ZCard className="zmv-handle-banner" style={{ borderLeft: "4px solid var(--z-pri, #1f5af6)", marginBottom: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <b style={{ display: "block", fontSize: 15, color: "var(--z-ink)" }}>Choose your public @username</b>
+                  <span style={{ fontSize: 13, color: "var(--z-muted)" }}>Rides and deliveries use your public @username for safety and privacy.</span>
+                </div>
+                <ZBtn kind="pri" full={false} onClick={() => {
+                  if (ctx.openAccount) ctx.openAccount("profile", { editHandle: true, returnTo: "move" });
+                }}>Set @username</ZBtn>
+              </div>
+            </ZCard>
+          )}
+
           {noService && (
             <ZCard className="zmv-empty">
               <h2>Rides aren’t open for booking right now</h2>

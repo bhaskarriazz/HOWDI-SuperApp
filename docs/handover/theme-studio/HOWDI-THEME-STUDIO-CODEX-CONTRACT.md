@@ -43,6 +43,7 @@ All Theme Studio source code is greenfield, modular, and isolated under `apps/cu
 | `apps/customer/src/v8/zen/theme-studio/ThemePreviewContainer.jsx` | Multi-width preview container supporting 390px, 768px, 1024px, 1280px, and 1440px viewports. |
 | `apps/customer/src/v8/zen/theme-studio/ThemeStudioCatalogView.jsx` | S01/S02 catalogue browser with category filter chips, search input, favorites, and preview/apply triggers. |
 | `apps/customer/src/v8/zen/theme-studio/ThemeStudioModal.jsx` | Top-level Zen modal sheet integrating Catalogue, Workspace, and Preview into screens S01–S11. |
+| `apps/customer/src/v8/zen/theme-studio/ThemeStudioMountAdapter.jsx` | Plug-and-play protected shell adapter allowing Codex Main to mount Theme Studio inside App.jsx without editing protected files. |
 | `apps/customer/src/v8/zen/theme-studio/theme-studio.css` | Scoped CSS with complete responsive rules, glassmorphism surfaces, and high-contrast fallbacks. |
 | `apps/customer/src/v8/zen/theme-studio/index.js` | Clean public export interface. |
 
@@ -222,7 +223,39 @@ Certain settings must **never** sync across devices, as they depend on physical 
 
 ---
 
-## 6. VERIFICATION EVIDENCE & AUDIT SUMMARY
+## 6. PROTECTED SHELL MOUNT ADAPTER FOR CODEX MAIN (`ThemeStudioMountAdapter.jsx`)
+
+To integrate Theme Studio into the canonical customer shell (`App.jsx`) without mutating protected navigation, Codex Main may import and use the dedicated mount adapter:
+
+```jsx
+import ThemeStudioMountAdapter from "./v8/zen/theme-studio/ThemeStudioMountAdapter.jsx";
+
+// Inside App.jsx:
+<ThemeStudioMountAdapter
+  accountRef={currentUser?.username || "me"}
+  open={themeStudioOpen}
+  onClose={() => setThemeStudioOpen(false)}
+>
+  {/* Existing App.jsx UI */}
+</ThemeStudioMountAdapter>
+```
+
+### Operational Screen Map Provided by the Adapter:
+- **S01:** Catalogue Browse & Hero Spotlight
+- **S02:** Category Filter View (16 Technical Categories)
+- **S03:** Theme Detail Inspector (Token swatches, contrast evaluator, sample cards)
+- **S04:** Responsive Multi-Width Preview Ladder (390px, 768px, 1024px, 1280px, 1440px)
+- **S05:** Apply / Cancel Action with instant Rollback Undo Banner
+- **S06:** Full 22-Tool Customizer Workspace
+- **S07:** My Themes & Local Autosaved Draft Slots
+- **S08:** Instant Restore Zen V2 Classic Baseline Action
+- **S09:** Motion Profiles & Reduced Motion Selector (MOT-01..07)
+- **S10:** Undo/Redo (30-step deep) and Snapshot Drawer (Tools 19 & 21) *(Premium entitlements remain deactivated)*
+- **S11:** Validated JSON Import / Export with XSS Sanitization & Fallback (Tool 22)
+
+---
+
+## 7. VERIFICATION EVIDENCE & AUDIT SUMMARY
 
 ### Automated Test Suite (33/33 Tests Passing)
 All tests run via `node --test apps/customer/tests/theme-studio/*.test.mjs`:

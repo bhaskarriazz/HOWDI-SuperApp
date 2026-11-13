@@ -6,7 +6,7 @@ export const THEME_CATALOGUE_VERSION = "2026.11.13";
 // 16 Approved Technical Categories
 export const TECHNICAL_CATEGORIES = Object.freeze([
   { id: "zen-classic", name: "Zen Classic", description: "Canonical HOWDI cobalt and clean white surfaces" },
-  { id: "high-contrast", name: "High Contrast", description: "WCAG AAA 7:1 maximum legibility and bold ink borders" },
+  { id: "high-contrast", name: "High Contrast", description: "Engineered for maximum legibility and bold ink borders without claiming formal regulatory certification" },
   { id: "amoled-pure", name: "AMOLED Black", description: "True #000000 deep dark backgrounds for OLED battery saving" },
   { id: "liquid-glass", name: "Liquid Glass", description: "Translucent frosted surfaces with soft boundary refraction" },
   { id: "editorial", name: "Editorial Clean", description: "High-density typographic elegance with serif heading pairings" },

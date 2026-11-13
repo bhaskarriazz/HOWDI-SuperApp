@@ -72,7 +72,7 @@ function jpegOrientation(a, start, end, rawTiff = false) {
     const u32 = p => { if (p < t || p + 4 > end) fail('Invalid EXIF.'); return v.getUint32(p, le); };
     if (u16(t + 2) !== 42) return 1;
     const dir = t + u32(t + 4), count = u16(dir);
-    for (let i = 0; i < Math.min(count, 512); i++) { const p = dir + 2 + i * 12; if (u16(p) === 0x112 && u16(p + 2) === 3 && u32(p + 4) === 1) return clamp(u16(p + 8), 1, 8); }
+    for (let i = 0; i < Math.min(count, 512); i++) { const p = dir + 2 + i * 12; if (u16(p) === 0x112 && u16(p + 2) === 3 && u32(p + 4) === 1) { const value = u16(p + 8); return value >= 1 && value <= 8 ? value : 1; } }
   } catch { /* Decode still validates the image. Never follow EXIF offsets outside this segment. */ }
   return 1;
 }

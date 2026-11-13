@@ -1,0 +1,67 @@
+diff --git a/backend/server.js b/backend/server.js
+index f249849..2696711 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -21857,6 +21857,38 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+           res
+         ) => {
+ 
++          // Q-004 Connect feed diagnostics. Scoped to this GET route; never log
++          // cookies, authorization headers, query values, account IDs, or feed payloads.
++          const connectFeedPath = String(req.url || "").split("?")[0].replace(/\/+$/, "") || "/";
++          let connectFeedDiagnostic = null;
++          if (req.method === "GET" && connectFeedPath === "/api/connect/feed") {
++            const startedAt = process.hrtime.bigint();
++            const requestId = require("crypto").randomUUID();
++            let logged = false;
++            connectFeedDiagnostic = { requestId, startedAt, sqlstate: null };
++            res.setHeader("X-HOWDI-Request-ID", requestId);
++            res.setHeader("Access-Control-Expose-Headers", "X-HOWDI-Request-ID");
++            const logResult = (closed = false) => {
++              if (logged) return;
++              logged = true;
++              const statusCode = Number(res.statusCode || 0);
++              const errorCategory = closed && !res.writableFinished ? "CLIENT_DISCONNECT"
++                : statusCode >= 500 ? (connectFeedDiagnostic.sqlstate ? "DATABASE_ERROR" : "SERVER_ERROR")
++                : statusCode === 401 || statusCode === 403 ? "AUTH_DENIED"
++                : statusCode === 429 ? "RATE_LIMITED"
++                : statusCode >= 400 ? "REQUEST_REJECTED" : "NONE";
++              const sqlstate = /^[0-9A-Z]{5}$/.test(String(connectFeedDiagnostic.sqlstate || ""))
++                ? connectFeedDiagnostic.sqlstate : null;
++              console.info("[Q004_CONNECT_FEED]", JSON.stringify({
++                requestId, method: "GET", route: "/api/connect/feed", statusCode,
++                durationMs: Number(process.hrtime.bigint() - startedAt) / 1e6,
++                errorCategory, sqlstate
++              }));
++            };
++            res.once("finish", () => logResult(false));
++            res.once("close", () => logResult(true));
++          }
++
+           // =====================================================
+           // CORS
+           // =====================================================
+@@ -46894,7 +46926,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+               const knowledgeFilter=clean(url.searchParams.get("knowledge")||"").toUpperCase();
+               const audienceFilter=clean(url.searchParams.get("audience")||"").toUpperCase();
+ 
+-              const result = await pool.query(
++              let result;
++              try {
++              result = await pool.query(
+                 `
+                   SELECT
+                     p.id,
+@@ -47020,6 +47054,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
+                 `,
+                 [Number.isInteger(viewerId) && viewerId > 0 ? viewerId : 0,typeFilter,knowledgeFilter,audienceFilter]
+               );
++              } catch (error) {
++                if (connectFeedDiagnostic && /^[0-9A-Z]{5}$/.test(String(error?.code || ""))) {
++                  connectFeedDiagnostic.sqlstate = String(error.code);
++                }
++                throw error;
++              }
+ 
+               return sendJSON(res, 200, {
+                 status: "success",

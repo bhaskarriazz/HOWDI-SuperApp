@@ -1,5 +1,7 @@
 # Q004 customer/public baseline v1 — initialization HOLD
 
+The artifact directory enforces LF line endings so its SHA-256 checksums remain valid after Windows checkout.
+
 This is a versioned source-provenance and conflict manifest, **not an accepted executable schema**. No initialization SQL has been executed, so `executedSql` and `acceptedInitializationOrder` are empty. A fresh customer database must not be initialized from the existing monolithic bootstrap while this manifest is blocked.
 
 Generate the evidence with `node backend/scripts/preview-customer-schema-manifest.cjs`. The command reads source Git blobs pinned to implementation commit `0851030d493928cc58865c7d464a4463f13caf17` and writes this directory only. It never imports the server, reads credentials, contacts PostgreSQL, or executes SQL. `SHA256SUMS` pins the manifest, exact conflicting SQL source excerpts, this document and the read-only validation queries. `sourceSnapshot` hashes exact UTF-8 Git blob bytes, independently of worktree CRLF conversion. Generated artifacts use UTF-8/LF. Regenerating from a later manifest commit therefore leaves the evidence unchanged; updating the implementation requires an explicit new pinned commit and review.

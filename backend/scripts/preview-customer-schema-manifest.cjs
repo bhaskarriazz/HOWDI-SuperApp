@@ -104,7 +104,7 @@ const manifest = {
   nextDecision: 'Reconcile only listed mandatory customer contracts using authoritative owner evidence, then serialize the full owner bootstrap and pin every executed SQL statement before initializing an empty preview database.'
 };
 fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-const checksumNames = ['manifest.json', 'conflicting-definitions.sql.txt', 'validation.sql', 'README.md'];
+const checksumNames = ['manifest.json', 'conflicting-definitions.sql.txt', 'validation.sql', 'README.md', '.gitattributes'];
 // Generated artifact byte contract is UTF-8 with LF, including when the checkout
 // uses core.autocrlf. Preserve text; normalize only line endings before hashing.
 for (const name of ['validation.sql', 'README.md']) {

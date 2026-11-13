@@ -3,14 +3,17 @@
 // "+ Add product", Products rows (name · ₹price · MRP · stock · "● Live in Shop", Edit / Unpublish), Orders card with tabs
 // New / To ship / Done and actions Accept order → Mark packed → Ship → Delivered. LOCAL-E2E-01: every number comes from the
 // real local backend (/api/vendor/me, /api/vendor/products, /api/vendor/orders) — no sample data, no mock success.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { V8Icon, V8State } from "../V8Shell";
 import { useV8Ui } from "../V8System";
 import { Sheet, Skel, Tabs, useApi } from "../connect/common";
 import { inr } from "../connect/HPayUtilities";
 import "./vendor-store.css";
 
-const EMPTY_FORM = { id: null, name: "", price: "", mrp: "", stock: "", description: "", sku: "" };
+import {withCustomerScope,useCustomerApi} from '../connect/CustomerScope.jsx';
+import HowdiImageAdapter from '../../components/HowdiImageAdapter.jsx';
+
+const EMPTY_FORM = { id: null, name: "", price: "", mrp: "", stock: "", description: "", sku: "", imageUrls: [] };
 const ORDER_TABS = [{ value: "new", label: "New" }, { value: "ship", label: "To ship" }, { value: "done", label: "Done" }];
 const NEXT_ACTION = { NEW: ["ACCEPTED", "Accept order"], ACCEPTED: ["PACKED", "Mark packed"], PACKED: ["SHIPPED", "Ship"], SHIPPED: ["DELIVERED", "Delivered"] };
 const STEPS = ["Placed", "Accepted", "Packed", "Shipped", "Delivered"];
@@ -25,22 +28,41 @@ function itemState(o) { // vendor-side state of this vendor's lines in the order
 function tabOf(state) { return state === "NEW" ? "new" : ["DELIVERED", "CANCELLED"].includes(state) ? "done" : "ship"; }
 function skuFrom(name) { return `${String(name).toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "ITEM"}-${Date.now().toString(36).toUpperCase().slice(-4)}`; }
 
-export default function VendorStore({ apiBase, getAuthHeaders, user, onApply, onOpenShop }) {
-  const api = useApi(apiBase, getAuthHeaders); const ui = useV8Ui();
+function VendorStore({ sessionScope, apiBase, getAuthHeaders, user, onApply, onOpenShop }) {
+  const legacy = useApi(apiBase, getAuthHeaders);
+  const request = useCustomerApi(sessionScope,(path,opts)=>legacy(opts.method||'GET',path,opts.body,{signal:opts.signal}));
+  const api = useCallback(async(method,path,body,opts={})=>{try{return await request(path,{...opts,method,body})}catch(e){return{ok:false,aborted:e.code==='SESSION_CHANGED'||e.name==='AbortError',status:e.status||0,json:{message:e.message}}}},[request]); const ui = useV8Ui();
   const [me, setMe] = useState({ status: "loading" });
   const [products, setProducts] = useState({ status: "loading", items: [] });
   const [orders, setOrders] = useState({ status: "loading", items: [] });
   const [tab, setTab] = useState("new");
   const [form, setForm] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [editing,setEditing]=useState(null),[uploading,setUploading]=useState(false);
+  const photoInput=useRef(null),photoEpoch=useRef(0),photoAbort=useRef(null);
+  useEffect(()=>()=>photoAbort.current?.abort(),[]);
+  const cancelPhoto=()=>{photoEpoch.current++;photoAbort.current?.abort();setEditing(null);setUploading(false)};
+  const closeForm=()=>{cancelPhoto();setForm(null)};
+  const uploadPhoto=async image=>{
+    if(!sessionScope.isCurrent()||uploading)return;
+    const epoch=photoEpoch.current,controller=new AbortController();photoAbort.current=controller;setUploading(true);setErr('');
+    try{const r=await api('POST','/api/vendor/product-media',{file:{name:image.name,dataUrl:image.data}},{signal:controller.signal});
+      if(!sessionScope.isCurrent()||controller.signal.aborted||epoch!==photoEpoch.current)return;
+      if(!r.ok)throw Error(r.json.message||'Could not upload this image. Try again.');
+      const url=r.json.url;if(typeof url!=='string'||!/^https?:\/\//i.test(url)||url.length>2000)throw Error('The upload did not return a usable image.');
+      setForm(f=>f?{...f,imageUrls:[...(f.imageUrls||[]),url].slice(0,12)}:f);setEditing(null);
+    }catch(e){if(sessionScope.isCurrent()&&!controller.signal.aborted&&epoch===photoEpoch.current){throw e}}
+    finally{if(epoch===photoEpoch.current)setUploading(false)}
+  };
   const [orderBusy, setOrderBusy] = useState("");
 
   const loadMe = useCallback(async () => {
     if (!user) { setMe({ status: "guest" }); return; }
     const r = await api("GET", "/api/vendor/me");
+    if(r.aborted||!sessionScope.isCurrent())return;
     setMe(r.ok ? { status: "ready", vendor: r.json.vendor || r.json } : r.status === 403 ? { status: "none" } : { status: "error", message: r.json.message });
   }, [api, user]);
-  const loadProducts = useCallback(async () => { const r = await api("GET", "/api/vendor/products"); setProducts(r.ok ? { status: "ready", items: r.json.products || [] } : { status: "error", items: [], message: r.json.message }); }, [api]);
-  const loadOrders = useCallback(async () => { const r = await api("GET", "/api/vendor/orders"); setOrders(r.ok ? { status: "ready", items: r.json.orders || [] } : { status: "error", items: [], message: r.json.message }); }, [api]);
+  const loadProducts = useCallback(async () => { const r = await api("GET", "/api/vendor/products"); if(r.aborted||!sessionScope.isCurrent())return;setProducts(r.ok ? { status: "ready", items: r.json.products || [] } : { status: "error", items: [], message: r.json.message }); }, [api]);
+  const loadOrders = useCallback(async () => { const r = await api("GET", "/api/vendor/orders"); if(r.aborted||!sessionScope.isCurrent())return;setOrders(r.ok ? { status: "ready", items: r.json.orders || [] } : { status: "error", items: [], message: r.json.message }); }, [api]);
   useEffect(() => { loadMe(); }, [loadMe]);
   useEffect(() => { if (me.status !== "ready") return; loadProducts(); loadOrders(); const id = window.setInterval(loadOrders, 8000); return () => window.clearInterval(id); }, [me.status, loadProducts, loadOrders]);
 
@@ -58,23 +80,26 @@ export default function VendorStore({ apiBase, getAuthHeaders, user, onApply, on
   const storeName = v.businessName || v.business_name || "My store"; const online = String(v.status || "active") === "active";
 
   const openAdd = () => { setErr(""); setForm({ ...EMPTY_FORM }); };
-  const openEdit = (p) => { setErr(""); setForm({ id: p.id, name: p.name, price: String(p.price), mrp: p.mrp ? String(p.mrp) : "", stock: String(p.stock), description: p.description || "", sku: p.sku }); };
+  const openEdit = (p) => { setErr(""); setForm({ id: p.id, name: p.name, price: String(p.price), mrp: p.mrp ? String(p.mrp) : "", stock: String(p.stock), description: p.description || "", sku: p.sku, imageUrls: [...(p.imageUrls||[])] }); };
   const save = async (publish) => {
+    if(uploading||editing||busy||!sessionScope.isCurrent())return;
     const name = form.name.trim(); const price = Number(form.price); const mrp = form.mrp === "" ? 0 : Number(form.mrp); const stock = Number(form.stock);
     if (!name) return setErr("Product name is required.");
     if (!(price > 0)) return setErr("Price must be more than ₹0 so customers can buy it.");
     if (mrp && mrp < price) return setErr("MRP can’t be lower than the price.");
     if (!Number.isInteger(stock) || stock < 0) return setErr("Stock must be a whole number.");
     setBusy(true); setErr("");
-    const body = { name, price, mrp, stock, description: form.description.trim(), status: publish ? "published" : "draft" };
+    const body = { name, price, mrp, stock, description: form.description.trim(), imageUrls: form.imageUrls||[], status: publish ? "published" : "draft" };
     const r = form.id ? await api("PUT", `/api/vendor/products/${form.id}`, body) : await api("POST", "/api/vendor/products", { ...body, sku: skuFrom(name), category: v.category || "Crochet & Handmade" });
     setBusy(false);
+    if(r.aborted||!sessionScope.isCurrent())return;
     if (!r.ok) { setErr(r.json.message || "Couldn’t save the product."); return; }
     setForm(null); await loadProducts();
     ui?.toast({ title: form.id ? "Product updated" : publish ? "Live in HOWDI Shop." : "Product added as a draft" });
   };
   const setStatus = async (p, status) => {
     const r = await api("PUT", `/api/vendor/products/${p.id}`, { status });
+    if(r.aborted||!sessionScope.isCurrent())return;
     if (!r.ok) { ui?.toast({ kind: "error", title: r.json.message || "Couldn’t update" }); return; }
     await loadProducts(); ui?.toast({ title: status === "published" ? "Live in HOWDI Shop." : "Removed from Shop (kept as draft)" });
   };
@@ -83,6 +108,7 @@ export default function VendorStore({ apiBase, getAuthHeaders, user, onApply, on
     setOrderBusy(o.id);
     const r = await api("PUT", `/api/vendor/orders/${o.id}/status`, { status: next[0] });
     setOrderBusy("");
+    if(r.aborted||!sessionScope.isCurrent())return;
     if (!r.ok) { ui?.toast({ kind: "error", title: r.json.message || "Couldn’t update the order" }); return; }
     await loadOrders(); ui?.toast({ title: `Order ${o.orderNumber}: ${next[1].replace("Mark ", "")}` });
   };
@@ -143,9 +169,11 @@ export default function VendorStore({ apiBase, getAuthHeaders, user, onApply, on
           ); })}
       </section>
 
-      <Sheet open={Boolean(form)} title={form?.id ? "Edit product" : "Add product"} onClose={() => (busy ? null : setForm(null))}>
+      {editing && <HowdiImageAdapter source={editing} aspectRatio="1:1" scope={sessionScope} onCancel={cancelPhoto} onUse={uploadPhoto}/>}
+      <Sheet open={Boolean(form)&&!editing} title={form?.id ? "Edit product" : "Add product"} onClose={() => (busy ? null : closeForm())}>
         {form ? (
           <form className="v8vs-form" onSubmit={(e) => { e.preventDefault(); save(true); }}>
+            <div className="v8-field"><span>Product photos</span><div className="v8vs-photo-actions">{(form.imageUrls||[]).map((url,i)=><span key={url}><img className="v8vs-thumb" src={url} alt={`Product photo ${i+1}`}/><button type="button" className="v8-btn" aria-label={`Remove product photo ${i+1}`} disabled={busy||uploading} onClick={()=>setForm(f=>({...f,imageUrls:f.imageUrls.filter((_,n)=>n!==i)}))}>Remove</button></span>)}<button type="button" className="v8-btn" disabled={busy||uploading||(form.imageUrls||[]).length>=12} onClick={()=>photoInput.current?.click()}>Add photo</button></div><input ref={photoInput} type="file" hidden aria-label="Product photo" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file&&sessionScope.isCurrent()){photoEpoch.current++;setEditing(file)}}}/></div>
             <label className="v8-field"><span>Product name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={140} autoFocus /></label>
             <div className="v8vs-2col">
               <label className="v8-field"><span>Price (₹)</span><input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
@@ -155,9 +183,9 @@ export default function VendorStore({ apiBase, getAuthHeaders, user, onApply, on
             <label className="v8-field"><span>Description</span><textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={500} /></label>
             {err ? <p className="v8-field-err" role="alert"><V8Icon name="alert" size={14} />{err}</p> : null}
             <div className="v8vs-fact">
-              <button type="button" className="v8-btn" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
-              {!form.id ? <button type="button" className="v8-btn" disabled={busy} onClick={() => save(false)}>Save as draft</button> : null}
-              <button type="submit" className="v8-btn v8-btn-primary" disabled={busy}>{form.id ? "Save" : "Save & publish"}</button>
+              <button type="button" className="v8-btn" disabled={busy} onClick={closeForm}>Cancel</button>
+              {!form.id ? <button type="button" className="v8-btn" disabled={busy||uploading||!!editing} onClick={() => save(false)}>Save as draft</button> : null}
+              <button type="submit" className="v8-btn v8-btn-primary" disabled={busy||uploading||!!editing}>{form.id ? "Save" : "Save & publish"}</button>
             </div>
           </form>
         ) : null}
@@ -165,3 +193,5 @@ export default function VendorStore({ apiBase, getAuthHeaders, user, onApply, on
     </div>
   );
 }
+
+export default withCustomerScope(VendorStore);

@@ -29,3 +29,6 @@
 .v8vs-form textarea { border-radius: 10px; border: 1px solid var(--v8-line-2); padding: 10px 12px; font: 400 15px var(--v8-font); background: var(--v8-surface); color: var(--v8-ink); resize: vertical; }
 .v8vs-fact { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; }
 .v8c-muted.small { font-size: 13px; }
+
+/* Approved WP-CREATIVE-01 product image slot, existing Vendor form controls. */
+.v8vs .v8vs-photo-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.v8vs .v8vs-photo-actions>span{display:flex;align-items:center;gap:6px}.v8vs .v8vs-photo-actions button{min-height:44px}.v8vs .v8vs-photo-actions img{object-fit:cover}

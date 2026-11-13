@@ -1,0 +1,25 @@
+/* HOWDI-CREATIVE-TOOLS-FOUNDER-SPEC-20261113, WP-CREATIVE-01.
+   Existing Zen sheet/card/field/button composition and approved palette only. */
+.howdi-image-studio{display:flex;flex-direction:column;gap:14px;min-width:0;color:var(--z-ink);font:inherit}
+.howdi-image-studio *{box-sizing:border-box;min-width:0}
+.howdi-image-studio .his-help{font-size:12.5px;line-height:1.5;color:var(--z-muted);overflow-wrap:anywhere}
+.howdi-image-studio .his-preview{margin:0;border:1px solid var(--z-line);border-radius:16px;padding:12px;background:var(--z-page);display:grid;justify-items:center;gap:8px}
+.howdi-image-studio canvas{display:block;max-width:100%;max-height:260px;width:auto;height:auto;object-fit:contain;background:var(--z-card)}
+.howdi-image-studio figcaption{font-size:12px;line-height:1.45;color:var(--z-muted);text-align:center;overflow-wrap:anywhere}
+.howdi-image-studio .his-controls{display:flex;flex-direction:column;gap:12px;border:1px solid var(--z-line);border-radius:18px;padding:14px;margin:0}
+.howdi-image-studio legend{font-size:14px;font-weight:800;color:var(--z-ink2);padding:0 4px}
+.howdi-image-studio .his-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.howdi-image-studio .his-row,.howdi-image-studio .his-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.howdi-image-studio .his-actions{padding-bottom:env(safe-area-inset-bottom,0px)}
+.howdi-image-studio .his-actions .zk-btn{flex:1;padding:12px}
+.howdi-image-studio .his-row .zk-btn{padding:10px 14px;min-height:44px}
+.howdi-image-studio input,.howdi-image-studio select{min-height:44px;max-width:100%;font:inherit}
+.howdi-image-studio input[type="file"]{font-size:13px;padding:10px}
+.howdi-image-studio input::file-selector-button{font:inherit;background:var(--z-card);color:var(--z-ctext);border:1px solid var(--z-line2);border-radius:8px;min-height:32px;margin-right:8px}
+.howdi-image-studio input[type="range"]{width:100%;margin:0;accent-color:var(--z-cobalt)}
+.howdi-image-studio .his-check{display:flex;gap:10px;align-items:center;min-height:44px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.howdi-image-studio .his-check input{flex:none;width:20px;height:20px;accent-color:var(--z-cobalt)}
+.howdi-image-studio :focus-visible{outline:2px solid var(--z-cobalt);outline-offset:3px}
+.howdi-image-studio .his-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:430px){.howdi-image-studio .his-grid{grid-template-columns:minmax(0,1fr)}.howdi-image-studio .his-actions .zk-btn{font-size:14px}.howdi-image-studio canvas{max-height:210px}}
+@media(prefers-reduced-motion:reduce){.howdi-image-studio *{scroll-behavior:auto}}

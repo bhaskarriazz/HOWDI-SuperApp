@@ -99,7 +99,7 @@ function Author({ p, onOpen, api }) {
     </button>);
 }
 
-export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
+export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
   // The host boundary is the only scope (no local fallback). A signed-in account without a valid boundary may not start
   // a request; a response for a boundary that has since changed (sign-out, sign-in, account switch) is dropped.
@@ -374,11 +374,11 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
       {showUp && fab && <button type="button" className={`ch-up${fabOff ? " off" : ""}`} style={{ bottom: fab.bottom, right: fab.right }} onClick={toTop} aria-label="Back to top" aria-hidden={fabOff || undefined} tabIndex={fabOff ? -1 : undefined}>{I.up}</button>}
       <div className="ch-wrap" style={{ paddingTop: pad }}>{body}{rail}</div>
       {toast && <div className="ch-toast" role="status">{toast}</div>}
-      {view?.kind === "journey" && createPortal(<div className="pv2 pv2-dark" style={{ top: 0 }}><Journey items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} muteScope={boundary || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} setToast={setToast}
+      {view?.kind === "journey" && createPortal(<div className="pv2 pv2-dark" style={{ top: 0 }}><Journey sessionScope={sessionScope} items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} muteScope={boundary || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoinPrompt={(pr) => setView({ kind: "story-create", prompt: pr })} onOpenPrompt={(pr) => { setView(null); setHub({ n: Date.now(), startId: pr.id }); }}
         onMuted={() => setMutedList(boundary ? loadMuted(boundary) : [])} onBlocked={() => load()}
         onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}
-      {view?.kind === "story-create" && createPortal(<StoryCreateV2 api={api} owner={draftOwnerOf(user)} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
+      {view?.kind === "story-create" && createPortal(<StoryCreateV2 sessionScope={sessionScope} onRequireLogin={onRequireLogin} api={api} owner={draftOwnerOf(user)} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
         onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={(r) => setToast(r && r.ok ? "Saved to drafts on this device." : "Couldn't save this draft on this device.")}
         onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />, document.body)}
       {hub && createPortal(<PromptsHub api={api} user={user} me={me} top={top} startId={hub.startId || null} onClose={() => setHub(null)} onRequireLogin={onRequireLogin} setToast={setToast}

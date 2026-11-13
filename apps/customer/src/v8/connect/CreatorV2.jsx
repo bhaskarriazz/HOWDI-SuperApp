@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
 import "./creator-v2.css";
 
+import { withCustomerScope, useCustomerApi } from './CustomerScope.jsx';
 const sv = (d, o = {}) => <svg width={o.s || 18} height={o.s || 18} viewBox="0 0 24 24" fill="none" stroke={o.stroke || "currentColor"} strokeWidth={o.w || 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
   back: sv(<path d="M15 6l-6 6 6 6" />, { s: 22, w: 1.9 }),
@@ -34,26 +35,27 @@ function useApi(apiBase, getAuthHeaders) {
   }, [apiBase]);
 }
 
-export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), user, initialTab = "OVERVIEW", onBack, onRequireLogin, onOpenSpaces, onOpenStudio, onOpenSticker }) {
-  const api = useApi(apiBase, getAuthHeaders); const top = useZenPageTop(true);
+function CreatorV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), user, initialTab = "OVERVIEW", onBack, onRequireLogin, onOpenSpaces, onOpenStudio, onOpenSticker }) {
+  const send = useApi(apiBase, getAuthHeaders); const api = useCustomerApi(sessionScope,send); const top = useZenPageTop(true);
   const [tab, setTab] = useState(initialTab); const [me, setMe] = useState(null); const [vibes, setVibes] = useState(null); const [followers, setFollowers] = useState(null); const [ins, setIns] = useState(undefined); const [toast, setToast] = useState("");
-  const insightRequest = useRef(0);
+  const insightRequest = useRef(0); const contentRequest = useRef(0); const [contentError,setContentError]=useState(false);
+  const loadContent=useCallback(async()=>{const n=++contentRequest.current;setContentError(false);try{const d=await api("/api/v1/vibes/mine");if(sessionScope.isCurrent()&&n===contentRequest.current)setVibes(d.items||[])}catch{if(sessionScope.isCurrent()&&n===contentRequest.current)setContentError(true)}},[api]);
   const loadInsights = useCallback(async (isLive = () => true, showLoading = false) => {
     const request = ++insightRequest.current;
     if (showLoading) setIns(undefined);
     try {
       const d = await api("/api/v1/vibes/mine/insights?days=7");
-      if (!isLive() || request !== insightRequest.current) return;
+      if (!sessionScope.isCurrent() || !isLive() || request !== insightRequest.current) return;
       setIns(d && d.status === "success" ? d : null);
     } catch {
-      if (isLive() && request === insightRequest.current) setIns(null);
+      if (sessionScope.isCurrent() && isLive() && request === insightRequest.current) setIns(null);
     }
   }, [api]);
   useEffect(() => { if (!user) { onRequireLogin?.(); return undefined; } let live = true;
-    api("/api/v8/me/profile").then((d) => { if (!live) return; const p = d.profile || d; setMe(p.me || p);
-      const h = (p.me || p).public_username || p.public_username; if (h) api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((x) => live && setFollowers(Number((x.profile || x).follower_count ?? (x.profile || x).followers_count ?? NaN))).catch(() => {}); }).catch(() => {});
-    api("/api/v1/vibes/mine").then((d) => live && setVibes(d.items || [])).catch(() => live && setVibes([]));
-    loadInsights(() => live); return () => { live = false; insightRequest.current += 1; }; }, [api, user, onRequireLogin, loadInsights]);
+    api("/api/v8/me/profile").then((d) => { if (!live||!sessionScope.isCurrent()) return; const p = d.profile || d; setMe(p.me || p);
+      const h = (p.me || p).public_username || p.public_username; if (h) api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((x) => live && sessionScope.isCurrent() && setFollowers(Number((x.profile || x).follower_count ?? (x.profile || x).followers_count ?? NaN))).catch(() => {}); }).catch(() => {});
+    loadContent();
+    loadInsights(() => live); return () => { live = false; insightRequest.current += 1; contentRequest.current += 1; }; }, [api, user, onRequireLogin, loadInsights, loadContent]);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2800); return () => clearTimeout(t); }, [toast]);
   const pick = (k) => { if (k === "COMMUNITY") return onOpenSpaces?.(); setTab(k); };
   const name = first(me?.name || me?.full_name);
@@ -78,7 +80,7 @@ export default function CreatorV2({ apiBase = "", getAuthHeaders = () => ({}), u
         </>}
         {tab === "CONTENT" && <section aria-label="Your content">
           <div className="cw2-row"><h2>Your Vibes</h2>{onOpenStudio && <button className="cw2-link" onClick={onOpenStudio}>{I.plus}New</button>}</div>
-          {vibes === null ? <p className="cw2-muted" role="status">Loading…</p> : !vibes.length ? <p className="cw2-empty">You haven't posted a Vibe yet.</p>
+          {contentError ? <div role="alert"><p className="cw2-muted">Your content didn’t load. Try again.</p><button type="button" className="cw2-link" onClick={loadContent}>Retry content</button></div> : vibes === null ? <p className="cw2-muted" role="status">Loading…</p> : !vibes.length ? <p className="cw2-empty">You haven't posted a Vibe yet.</p>
             : <div className="cw2-card cw2-list">{vibes.slice(0, 30).map((v) => <div key={v.id} className="cw2-li"><span className="cw2-th">{v.cover_url ? <img src={v.cover_url} alt="" /> : I.eye}</span><span className="g"><b>{String(v.caption || "Untitled Vibe").slice(0, 80)}</b><small>{String(v.status || "").toLowerCase()} · {new Date(v.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</small></span></div>)}</div>}
           {onOpenSticker && <button className="cw2-link" onClick={onOpenSticker}>Make a sticker from a clip</button>}
         </section>}
@@ -126,3 +128,5 @@ function MembershipsV2({ top, me, onBack, tabs }) {
     </div>
   );
 }
+
+export default withCustomerScope(CreatorV2);

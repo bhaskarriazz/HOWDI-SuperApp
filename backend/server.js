@@ -132,6 +132,7 @@
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
 
+    const previewReferrals = require("./preview-referrals.cjs").createPreviewReferralGate(process.env);
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
     });
@@ -2971,6 +2972,7 @@
         console.log("✅ HOWDI Privacy Controls PostgreSQL Foundation ready");
 
         // HOWDI REFERRAL PROGRAM + INVITE & EARN
+        if (!previewReferrals.disabled) {
         await pool.query(`
           CREATE TABLE IF NOT EXISTS user_referral_profiles (
             user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -3006,6 +3008,7 @@
         await pool.query(`CREATE INDEX IF NOT EXISTS user_referrals_code_idx ON user_referrals(referral_code);`);
         console.log("✅ HOWDI Referral Program + Invite & Earn PostgreSQL Foundation ready");
 
+        }
         // =====================================================
         // HOWDI GIFT CARDS + STORE CREDIT
         // =====================================================
@@ -3713,6 +3716,7 @@
         // =====================================================
         // HOWDI REFERRAL & INVITE FRIENDS CENTER
         // =====================================================
+        if (!previewReferrals.disabled) {
         await pool.query(`
           CREATE TABLE IF NOT EXISTS user_referral_profiles (
             id BIGSERIAL PRIMARY KEY,
@@ -3752,6 +3756,7 @@
         console.log("✅ HOWDI Referral & Invite Friends PostgreSQL Foundation ready");
 
         // =====================================================
+        }
         // HOWDI CUSTOMER FEEDBACK & RATINGS CENTER
         // =====================================================
         await pool.query(`
@@ -6364,6 +6369,7 @@
         // =====================================================
         // HOWDI REFERRALS + INVITE & EARN + TRACKING
         // =====================================================
+        if (!previewReferrals.disabled) {
         await pool.query(`
           CREATE TABLE IF NOT EXISTS howdi_referral_codes (
             id BIGSERIAL PRIMARY KEY,
@@ -6416,6 +6422,7 @@
 
         console.log("✅ HOWDI Referrals + Invite & Earn PostgreSQL Foundation ready");
 
+        }
         // HOWDI OFFERS + PROMOTIONS + PERSONALIZED DEALS
         await pool.query(`
           CREATE TABLE IF NOT EXISTS howdi_offers (
@@ -6781,7 +6788,7 @@
         await pool.query(`ALTER TABLE howdi_connect_communities ADD COLUMN IF NOT EXISTS premium_price NUMERIC(12,2) NOT NULL DEFAULT 0;`);
         await pool.query(`ALTER TABLE howdi_connect_communities ADD COLUMN IF NOT EXISTS followup_room_id BIGINT;`);
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_space_bookmarks(community_id BIGINT NOT NULL REFERENCES howdi_connect_communities(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(community_id,user_id));`);
-        await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_space_referrals(id BIGSERIAL PRIMARY KEY,community_id BIGINT NOT NULL REFERENCES howdi_connect_communities(id) ON DELETE CASCADE,referrer_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,invite_code VARCHAR(80) NOT NULL UNIQUE,join_count INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());`);
+        if (!previewReferrals.disabled) await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_space_referrals(id BIGSERIAL PRIMARY KEY,community_id BIGINT NOT NULL REFERENCES howdi_connect_communities(id) ON DELETE CASCADE,referrer_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,invite_code VARCHAR(80) NOT NULL UNIQUE,join_count INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());`);
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_space_gifts(id BIGSERIAL PRIMARY KEY,community_id BIGINT NOT NULL REFERENCES howdi_connect_communities(id) ON DELETE CASCADE,from_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,gift_code VARCHAR(40) NOT NULL,gift_value NUMERIC(12,2) NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());`);
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_space_quests(id BIGSERIAL PRIMARY KEY,community_id BIGINT NOT NULL REFERENCES howdi_connect_communities(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,quest_code VARCHAR(60) NOT NULL,completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(community_id,user_id,quest_code));`);
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_space_premium_access(community_id BIGINT NOT NULL REFERENCES howdi_connect_communities(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,access_status VARCHAR(20) NOT NULL DEFAULT 'PENDING',amount NUMERIC(12,2) NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(community_id,user_id));`);
@@ -7043,6 +7050,7 @@
           PRIMARY KEY(community_id,user_id)
         );`);
 
+        if (!previewReferrals.disabled) {
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_creator_invites(
           id BIGSERIAL PRIMARY KEY,
           creator_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -7058,6 +7066,7 @@
           PRIMARY KEY(invite_id,user_id)
         );`);
 
+        }
         await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_creator_resources(
           id BIGSERIAL PRIMARY KEY,
           creator_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -7742,7 +7751,7 @@
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );`);
 
-        await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_opportunity_referrals(
+        if (!previewReferrals.disabled) await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_opportunity_referrals(
           id BIGSERIAL PRIMARY KEY,
           post_id BIGINT NOT NULL REFERENCES howdi_community_posts(id) ON DELETE CASCADE,
           referrer_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -7962,7 +7971,7 @@
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );`);
 
-        await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_learning_referrals(
+        if (!previewReferrals.disabled) await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_learning_referrals(
           id BIGSERIAL PRIMARY KEY,
           referrer_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           referred_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -21929,6 +21938,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
           }
 
+          // Preview referral isolation runs before every dispatcher and never reads
+          // bodies, identities or tables for unavailable referral operations.
+          if (previewReferrals.disabled && (previewReferrals.blocks(requestURL(req).pathname) || previewReferrals.blocks(req.url))) {
+            res.setHeader("Cache-Control", "no-store");
+            return sendJSON(res, 404, previewReferrals.unavailable);
+          }
+
           // V16 app.* compatibility routes are checked first.
           if (await howdiDispatchAppRouteR2(req,res)) return;
 
@@ -33653,11 +33669,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           .replace(/\D/g, "")
           .slice(0, 10);
         const password = String(body.password || "");
-        const requestedReferralCode = clean(
+        const requestedReferralCode = previewReferrals.signupCode(clean(
           body.referral_code ??
           body.referralCode ??
           body.ref_code
-        ).toUpperCase();
+        ).toUpperCase());
 
         if (!fullName || !email || !password) {
           return sendJSON(res, 400, {
@@ -33906,7 +33922,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
 
 
-        if (referralOwner && Number(referralOwner.user_id) !== Number(user.id)) {
+        if (!previewReferrals.disabled && referralOwner && Number(referralOwner.user_id) !== Number(user.id)) {
           const referralResult = await client.query(
             `
               INSERT INTO howdi_referrals (
@@ -48258,7 +48274,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 FROM howdi_connect_creator_polls p WHERE p.creator_user_id=$1 ORDER BY p.created_at DESC LIMIT 20
               `,[uid])).rows;
               const scheduledAnnouncements=(await pool.query(`SELECT * FROM howdi_connect_scheduled_announcements WHERE creator_user_id=$1 ORDER BY scheduled_for DESC LIMIT 30`,[uid])).rows;
-              const invites=(await pool.query(`SELECT i.*,(SELECT COUNT(*)::int FROM howdi_connect_creator_invite_redemptions r WHERE r.invite_id=i.id) redemption_count FROM howdi_connect_creator_invites i WHERE i.creator_user_id=$1 ORDER BY i.created_at DESC LIMIT 20`,[uid])).rows;
+              const invites=previewReferrals.disabled ? null : (await pool.query(`SELECT i.*,(SELECT COUNT(*)::int FROM howdi_connect_creator_invite_redemptions r WHERE r.invite_id=i.id) redemption_count FROM howdi_connect_creator_invites i WHERE i.creator_user_id=$1 ORDER BY i.created_at DESC LIMIT 20`,[uid])).rows;
               const resources=(await pool.query(`SELECT * FROM howdi_connect_creator_resources WHERE creator_user_id=$1 ORDER BY created_at DESC LIMIT 30`,[uid])).rows;
               const statement={
                 gross:Number((await pool.query(`SELECT COALESCE(SUM(gross_amount),0) n FROM howdi_connect_creator_revenue_ledger WHERE creator_user_id=$1 AND status='COMPLETED'`,[uid])).rows[0]?.n||0),
@@ -50352,7 +50368,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==="GET"&&pathname==="/api/connect/growth-loop-dashboard"){
               const uid=Number(url.searchParams.get("userId")||0);
               const invites=(await pool.query(`SELECT COALESCE(SUM(use_count),0)::int accepted,COUNT(*)::int codes FROM howdi_connect_invite_loops WHERE inviter_user_id=$1`,[uid])).rows[0];
-              const referrals=Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_connect_learning_referrals WHERE referrer_user_id=$1`,[uid])).rows[0]?.c||0);
+              const referrals=previewReferrals.disabled ? null : Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_connect_learning_referrals WHERE referrer_user_id=$1`,[uid])).rows[0]?.c||0);
               const partners=Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_connect_learning_partners WHERE (user_id=$1 OR partner_user_id=$1) AND status='ACCEPTED'`,[uid])).rows[0]?.c||0);
               const mentorSessions=Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_connect_mentor_sessions WHERE (mentor_user_id=$1 OR learner_user_id=$1) AND session_status='COMPLETED'`,[uid])).rows[0]?.c||0);
               const circles=Number((await pool.query(`SELECT COUNT(*)::int c FROM howdi_connect_learning_circle_members WHERE user_id=$1`,[uid])).rows[0]?.c||0);
@@ -50715,7 +50731,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const blockedUsers=(await pool.query(`SELECT b.blocked_user_id,u.full_name,b.reason,b.created_at FROM howdi_connect_space_blocks b JOIN users u ON u.id=b.blocked_user_id WHERE b.community_id=$1 ORDER BY b.created_at DESC LIMIT 50`,[communityId])).rows;
               const questStats=(await pool.query(`SELECT quest_code,COUNT(*)::int completions FROM howdi_connect_space_quests WHERE community_id=$1 GROUP BY quest_code ORDER BY completions DESC`,[communityId])).rows;
               const bookmarkCount=Number((await pool.query(`SELECT COUNT(*)::int count FROM howdi_connect_space_bookmarks WHERE community_id=$1`,[communityId])).rows[0]?.count||0);
-              const referralStats=(await pool.query(`SELECT COALESCE(SUM(join_count),0)::int joins,COUNT(*)::int inviters FROM howdi_connect_space_referrals WHERE community_id=$1`,[communityId])).rows[0];
+              const referralStats=previewReferrals.disabled ? null : (await pool.query(`SELECT COALESCE(SUM(join_count),0)::int joins,COUNT(*)::int inviters FROM howdi_connect_space_referrals WHERE community_id=$1`,[communityId])).rows[0];
               // K5E: moderation / operational data is for the host and co-hosts only; everyone else gets an empty value of the same shape.
               const modOnly=(v,empty)=>stateIsMod?v:empty;
               // K5E: a member you have blocked (or who blocked you) is not shown to you inside a room: their chat, questions, captions,
@@ -59969,11 +59985,12 @@ async function ensureShopFinalV162D(){
     event_type VARCHAR(40) NOT NULL, reference VARCHAR(160),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
-  CREATE TABLE IF NOT EXISTS howdi_shop_referral_events_v162d(
+  ${previewReferrals.disabled ? "" : `CREATE TABLE IF NOT EXISTS howdi_shop_referral_events_v162d(
     id BIGSERIAL PRIMARY KEY, referrer_user_id UUID NOT NULL, referral_code VARCHAR(80) NOT NULL,
     referred_user_id UUID, event_type VARCHAR(30) NOT NULL DEFAULT 'CREATED',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  `}
   CREATE TABLE IF NOT EXISTS howdi_shop_watch_alerts_v162d(
     user_id UUID NOT NULL, product_id BIGINT NOT NULL, alert_type VARCHAR(30) NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -60011,7 +60028,7 @@ app.get("/api/shop/v162d/capabilities",(req,res)=>{
   "reviews","qa","recommendations","collections","gifting","creator-commerce","seller-follow",
   "loyalty","rewards","referrals","alerts","delivery-exceptions","disputes","risk",
   "support-escalation","admin-queues","merchandising","quality-metrics"
- ]});
+ ].filter(area => !previewReferrals.disabled || area !== "referrals")});
 });
 
 app.post("/api/shop/v162d/collections",async(req,res)=>{
@@ -60515,12 +60532,13 @@ async function ensureLearnEarnV163C(){
     event_type VARCHAR(50) NOT NULL, reference VARCHAR(180),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
-  CREATE TABLE IF NOT EXISTS howdi_learning_referral_events_v163c(
+  ${previewReferrals.disabled ? "" : `CREATE TABLE IF NOT EXISTS howdi_learning_referral_events_v163c(
     id BIGSERIAL PRIMARY KEY, referrer_user_id UUID NOT NULL, referral_code VARCHAR(80) NOT NULL,
     referred_user_id UUID, course_id BIGINT, event_type VARCHAR(30) NOT NULL DEFAULT 'CLICK',
     earning_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  `}
   CREATE TABLE IF NOT EXISTS howdi_creator_settlements_v163c(
     id BIGSERIAL PRIMARY KEY, creator_user_id UUID NOT NULL, course_id BIGINT,
     gross_amount NUMERIC(12,2) NOT NULL DEFAULT 0, platform_fee NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -60547,7 +60565,7 @@ app.get("/api/learn/v163c/capabilities",(req,res)=>{
   "live-classes","calendar","batches","attendance","recordings","messaging","course-community",
   "subscriptions","bundles","coupons","referrals","learner-rewards","creator-settlements",
   "institutions","notifications","admin-queues","commerce-integrity"
- ]});
+ ].filter(area => !previewReferrals.disabled || area !== "referrals")});
 });
 
 app.post("/api/learn/v163c/live-classes",async(req,res)=>{

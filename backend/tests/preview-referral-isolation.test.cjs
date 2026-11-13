@@ -43,6 +43,16 @@ test("referral operations fail closed while auth and unrelated collaboration rou
   for (const path of ["/api/auth/register", "/api/auth/login", "/api/auth/logout", "/api/connect/feed", "/api/connect/spaces/1/cohost-invites", "/api/connect/shared-collections/1/invite", "/api/rewards/me"]) assert.equal(gate().blocks(path), false, path);
 });
 
+test("blocked full preview initialization stops before Pool creation and any asynchronous DDL", () => {
+  const boundary = between('const previewReferrals = require("./preview-referrals.cjs")', "const pool = new Pool");
+  for (const env of [previewEnv, { ...previewEnv, HOWDI_SCHEMA_BOOTSTRAP_ONLY: "1" }, { ...previewEnv, HOWDI_PREVIEW_SCHEMA_READY: "1", HOWDI_SCHEMA_BOOTSTRAP_ONLY: "1" }]) {
+    assert.throws(() => vm.runInNewContext(boundary, { require: () => ({ createPreviewReferralGate }), process: { env } }), /PREVIEW_CUSTOMER_SCHEMA_BASELINE_REQUIRED/);
+  }
+  for (const env of [{}, { ...previewEnv, HOWDI_PREVIEW_SCHEMA_READY: "1" }]) {
+    vm.runInNewContext(boundary, { require: () => ({ createPreviewReferralGate }), process: { env } });
+  }
+});
+
 test("actual request boundary responds without reading a body, identity or database", async () => {
   const boundary = between("// Preview referral isolation runs before every dispatcher", "// V16 app.* compatibility routes");
   for (const path of ["/api/referrals/profile/me", "/api/connect/creator-invites/redeem"]) {

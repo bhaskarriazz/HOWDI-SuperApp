@@ -133,6 +133,12 @@
     const HOWDI_LEARN_EARN_RELEASE = "V20.31-PROFILE-PASSPORT-PROOF-IDENTITY-HARDENING-20260917";
 
     const previewReferrals = require("./preview-referrals.cjs").createPreviewReferralGate(process.env);
+    // Fresh preview initialization is held until the mandatory public-schema
+    // conflicts in customer-public-v1 are reconciled into accepted owner SQL.
+    // Refuse before Pool creation or module-load DDL can leave partial schema.
+    if (previewReferrals.disabled && (process.env.HOWDI_SCHEMA_BOOTSTRAP_ONLY === "1" || process.env.HOWDI_PREVIEW_SCHEMA_READY !== "1")) {
+      throw new Error("PREVIEW_CUSTOMER_SCHEMA_BASELINE_REQUIRED");
+    }
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
     });

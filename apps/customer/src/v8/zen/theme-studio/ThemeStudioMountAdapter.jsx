@@ -11,15 +11,15 @@ import ThemeStudioModal from "./ThemeStudioModal.jsx";
  * Plug-and-play adapter designed for Codex Main to mount Theme Studio inside App.jsx
  * without altering protected navigation or pillar structures.
  *
- * @param {string} accountRef - The authenticated user's public handle (e.g. "@username") or "me"
+ * @param {object} sessionScope - Main-owned live authentication boundary and immutable account ID
  * @param {boolean} open - Whether Theme Studio modal is open
  * @param {Function} onClose - Handler to close Theme Studio modal
  * @param {string} initialView - "catalog" | "workspace" | "preview"
  * @param {React.ReactNode} children - Child application nodes wrapped by the theme provider
  */
 export default function ThemeStudioMountAdapter({
-  accountRef = "me",
   currentUser = null,
+  sessionScope = null,
   activeRole = "CUSTOMER",
   open = false,
   onClose,
@@ -27,10 +27,11 @@ export default function ThemeStudioMountAdapter({
   children,
 }) {
   return (
-    <CrossPillarThemeProvider accountRef={accountRef} currentUser={currentUser} activeRole={activeRole}>
+    <CrossPillarThemeProvider sessionScope={sessionScope} currentUser={currentUser} activeRole={activeRole}>
       {children}
-      {open && (
+      {open && sessionScope?.isCurrent?.() === true && (
         <ThemeStudioModal
+          key={`${sessionScope.accountId}:${sessionScope.boundary}`}
           open={open}
           onClose={onClose}
           initialView={initialView}

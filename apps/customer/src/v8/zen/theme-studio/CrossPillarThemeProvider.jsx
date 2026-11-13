@@ -12,32 +12,32 @@ import {
 import { applyThemeToDom, resetDomTheme } from "./themeEngineCore.js";
 import { getThemeById } from "./themeCatalogue.js";
 import { adaptThemeForRole } from "./roleThemeAdapters.js";
+import { resolveThemeAccountRef, themeSessionIsCurrent } from "./themeSessionBinding.mjs";
 
 const ThemeStudioContext = createContext(null);
+const ZEN_CLASSIC_THEME = getThemeById("zen-classic");
 
 export function CrossPillarThemeProvider({
   children,
   currentUser = null,
-  accountRef: providedAccountRef = null,
+  sessionScope = null,
   activeRole = "CUSTOMER",
   initialThemeId = null,
 }) {
-  const accountRef = currentUser?.public_username || currentUser?.username || providedAccountRef || currentUser?.id || "guest";
+  const accountRef = resolveThemeAccountRef(currentUser?.id, sessionScope);
+  const loadForAccount = (ref) => initialThemeId ? getThemeById(initialThemeId) : ref ? loadAccountTheme(ref) : ZEN_CLASSIC_THEME;
 
   // Account-scoped active theme
-  const [activeTheme, setActiveTheme] = useState(() => {
-    if (initialThemeId) return getThemeById(initialThemeId);
-    return loadAccountTheme(accountRef);
-  });
+  const [themeState, setThemeState] = useState(() => ({ accountRef, theme: loadForAccount(accountRef) }));
+  const activeTheme = themeState.accountRef === accountRef ? themeState.theme : ZEN_CLASSIC_THEME;
 
   // Device-scoped preferences
   const [devicePrefs, setDevicePrefs] = useState(() => loadDeviceThemePrefs());
 
   // Handle account change
   useEffect(() => {
-    const loaded = loadAccountTheme(accountRef);
-    setActiveTheme(loaded);
-  }, [accountRef]);
+    setThemeState({ accountRef, theme: loadForAccount(accountRef) });
+  }, [accountRef, initialThemeId]);
 
   // Apply theme to document element
   useEffect(() => {
@@ -52,25 +52,27 @@ export function CrossPillarThemeProvider({
   // Apply theme change
   const applyTheme = useCallback(
     (newThemeConfig) => {
+      if (!themeSessionIsCurrent(accountRef, currentUser?.id, sessionScope)) return false;
       const saved = saveAccountTheme(accountRef, newThemeConfig);
-      if (saved) {
-        setActiveTheme(saved);
-      } else {
-        setActiveTheme(newThemeConfig);
-      }
+      if (!themeSessionIsCurrent(accountRef, currentUser?.id, sessionScope)) return false;
+      setThemeState({ accountRef, theme: saved || newThemeConfig });
+      return true;
     },
-    [accountRef]
+    [accountRef, currentUser?.id, sessionScope]
   );
 
   // Reset to default Zen V2 Classic
   const resetTheme = useCallback(() => {
+    if (!themeSessionIsCurrent(accountRef, currentUser?.id, sessionScope)) return false;
     const classic = getThemeById("zen-classic");
     const saved = saveAccountTheme(accountRef, classic);
-    setActiveTheme(saved || classic);
+    if (!themeSessionIsCurrent(accountRef, currentUser?.id, sessionScope)) return false;
+    setThemeState({ accountRef, theme: saved || classic });
     if (typeof document !== "undefined") {
       resetDomTheme(document.documentElement);
     }
-  }, [accountRef]);
+    return true;
+  }, [accountRef, currentUser?.id, sessionScope]);
 
   // Update mode preference ("light" | "dark" | "system" | "highContrast")
   const setModePreference = useCallback(

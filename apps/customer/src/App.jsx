@@ -39,6 +39,7 @@ import V8Move from "./v8/move/V8Move.jsx";
 import VendorStore from "./v8/shop/VendorStore.jsx"; // LOCAL-E2E-01: vendor "My store" workspace wired to the real local vendor API
 import MessagesV2 from "./v8/connect/MessagesV2.jsx";
 import ProfileV2 from "./v8/connect/ProfileV2.jsx";
+import ThemeStudioMountAdapter from "./v8/zen/theme-studio/ThemeStudioMountAdapter.jsx";
 import "./v8/connect/zen-call.css"; // Connect Messages — Zen v2 C11/C12 (Founder-approved visual set)
 // Learn views rendered by V8 Learn: the Discover tab (catalogue) and its case-sensitive detail paths.
 const V8_LEARN_VIEW = /^(discover|courses\/CRS-[0-9A-F]{12}|lessons\/LSN-[0-9A-F]{12}|certificates\/[A-Z0-9-]{6,80}|teach|teach\/CRS-[0-9A-F]{12}|apply\/(teacher|institute|startup))$/;
@@ -2759,6 +2760,7 @@ function App() {
       return null;
     }
   });
+  const [themeStudioOpen, setThemeStudioOpen] = useState(false);
 
   // Founder board 23 Oct: first open shows 02–04 once (after the logo animation), then 05 Sign in. An onboarding that was
   // interrupted (app closed between 09 and 11) resumes for the same account on the next launch.
@@ -10358,7 +10360,7 @@ return () => window.clearInterval(timer);
     const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
     const authoritativeReason = isInvalidAuth ? (connectAuth.reason || "invalid_session_id") : connectAuth.reason;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,signOut:()=>handleLogout(),
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,openThemeStudio:()=>setThemeStudioOpen(true),signOut:()=>handleLogout(),
       authPhase:authoritativePhase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,authReason:authoritativeReason,
       isCurrentBoundary:(b)=>{
         if (authFenceRef.current.pendingLogout) return false;
@@ -13740,6 +13742,13 @@ const removeNotification = async (notificationId) => {
   };
 
   return (
+    <ThemeStudioMountAdapter
+      accountRef={currentUser?.public_username || currentUser?.username || (currentUser?.id ? `account-${currentUser.id}` : "guest")}
+      currentUser={currentUser}
+      activeRole={currentUser?.role || "CUSTOMER"}
+      open={themeStudioOpen}
+      onClose={() => setThemeStudioOpen(false)}
+    >
     <div className="howdi-app" data-active-pillar={navigationOSArea} style={{ "--howdi-header-bottom": `${headerBottom}px`, "--howdi-location-right": `${locationRight}px` }}>
       {kisanRestoreKey && navigationOSArea === "roles" && /^K/.test(zenNav?.screen || "") && <div className="kisan-restore-status"><LifecycleStatus state={kisanRestoreKey} variant="inline" method="GET" onRetry={kisanRestore.retry} /></div>}
       <button
@@ -23126,8 +23135,7 @@ const removeNotification = async (notificationId) => {
       {cameraOpen&&<div className="worker-camera-overlay"><div className="worker-camera-card"><div><b>Live selfie verification</b><button type="button" onClick={closeWorkerCamera}>×</button></div><video ref={cameraVideoRef} playsInline muted></video><p>Face the camera clearly in good light. This image is for HOWDI verification.</p><button type="button" onClick={captureWorkerSelfie}>Capture photo</button></div></div>}
 
     </div>
-
-
+    </ThemeStudioMountAdapter>
   );
 }
 

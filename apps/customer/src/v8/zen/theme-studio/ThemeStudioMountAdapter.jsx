@@ -19,13 +19,15 @@ import ThemeStudioModal from "./ThemeStudioModal.jsx";
  */
 export default function ThemeStudioMountAdapter({
   accountRef = "me",
+  currentUser = null,
+  activeRole = "CUSTOMER",
   open = false,
   onClose,
   initialView = "catalog",
   children,
 }) {
   return (
-    <CrossPillarThemeProvider accountRef={accountRef}>
+    <CrossPillarThemeProvider accountRef={accountRef} currentUser={currentUser} activeRole={activeRole}>
       {children}
       {open && (
         <ThemeStudioModal

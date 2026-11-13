@@ -65,7 +65,7 @@ export function G11({ back, say }) {
 
 // ---------------------------------------------------------------- G12 Appearance & accessibility
 const SWATCH = [["HOWDI Blue", "#1F5AF6", true], ["Indigo", "#4F46E5"], ["Teal", "#0F766E"], ["Emerald", "#047857"], ["Saffron", "#B45309"], ["Rose", "#BE185D"], ["Slate", "#334155"]];
-export function G12({ back, say }) {
+export function G12({ back, say, ctx }) {
   const [p, setP] = useState(loadV8Prefs);
   const upd = (patch) => setP((x) => { const n = { ...x, ...patch }; saveV8Prefs(n); applyV8Prefs(n); return n; });
   const size = p.textScale <= 95 ? 90 : p.textScale >= 110 ? 115 : 100;
@@ -75,6 +75,7 @@ export function G12({ back, say }) {
       <section className="zk-sec"><div className="zh-sec2"><h2 style={{ fontSize: 19, fontWeight: 800 }}>Theme</h2><small style={{ color: "var(--z-muted)", fontWeight: 600 }}>Modes are free</small></div>
         <ZCard pad={false}><div style={{ padding: 12, borderBottom: "1px solid var(--z-line)" }}><ZSeg items={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} value={["light", "dark"].includes(p.theme) ? p.theme : "system"} onChange={(v) => upd({ theme: v })} /></div>
           <div className="zh-swatches">{SWATCH.map(([n, c, on]) => <button type="button" key={n} className={`zh-sw${on ? " on" : ""}`} onClick={() => !on && say("Proposed colour — needs founder approval")} aria-pressed={Boolean(on)}><i style={{ background: c }}>{on && ZI.check}</i>{n}<small>{on ? "DEFAULT" : "PROPOSED"}</small></button>)}</div></ZCard></section>
+      <section className="zk-sec"><ZList><ZRow icon={ZI.eye} title="Theme Studio" sub="Explore and personalize your HOWDI appearance" chev onClick={() => ctx?.openThemeStudio?.()} /></ZList></section>
       <section className="zk-sec"><div className="zh-sec2"><h2 style={{ fontSize: 19, fontWeight: 800 }}>Accessibility</h2><ZPill>Always free</ZPill></div>
         <ZList><ZRow title="Text size" right={<div className="zh-ta" role="group" aria-label="Text size">{[[90, 12], [100, 15], [115, 18]].map(([v, f]) => <button type="button" key={v} aria-pressed={size === v} aria-label={`Text size ${v}%`} style={{ fontSize: f }} onClick={() => upd({ textScale: v })}>A</button>)}</div>} />
           <ZRow title="High contrast" right={<ZToggle on={p.highContrast} onChange={(v) => upd({ highContrast: v })} label="High contrast" />} />

@@ -18,10 +18,11 @@ const ThemeStudioContext = createContext(null);
 export function CrossPillarThemeProvider({
   children,
   currentUser = null,
+  accountRef: providedAccountRef = null,
   activeRole = "CUSTOMER",
   initialThemeId = null,
 }) {
-  const accountRef = currentUser?.public_username || currentUser?.id || "guest";
+  const accountRef = currentUser?.public_username || currentUser?.username || providedAccountRef || currentUser?.id || "guest";
 
   // Account-scoped active theme
   const [activeTheme, setActiveTheme] = useState(() => {

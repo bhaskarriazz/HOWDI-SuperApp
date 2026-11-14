@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { normalizeProductImageUrls, PRODUCT_GALLERY_LIMIT } = require('../shop-product-input.cjs');
 const { normalizeHoursPayload } = require('../works-hours-contract.cjs');
+const { createSparkGateway, MOCK_LABEL } = require('../spark-gateway.cjs');
 
 test('Shop create and update share the 12-image normalized gallery contract', () => {
   assert.equal(PRODUCT_GALLERY_LIMIT, 12);
@@ -58,4 +59,31 @@ test('paid creator membership grant is rejected before any activation write whil
   assert.ok(guard >= 0 && write > guard, 'paid activation guard precedes subscription write');
   assert.match(route, /code:"MONEY_DISABLED"/);
   assert.match(route, /Nothing was activated/);
+});
+
+test('Spark remains explicitly mock-labelled and unapproved providers fail with 503 before writes', async () => {
+  const calls = [];
+  const pool = { async query(sql) {
+    calls.push(sql);
+    if (/FROM howdi_spark_conversations WHERE code/.test(sql)) {
+      return { rows: [{ id: 4, code: 'SPC-0123456789ABCDEF', assistant: 'general', title: 'Test' }] };
+    }
+    return { rows: [] };
+  } };
+  let result;
+  const gateway = createSparkGateway({
+    pool,
+    getBody: async () => ({ text: 'hello', stream: false }),
+    getSessionUserFromRequest: async () => ({ id: 17, is_active: true, account_status: 'ACTIVE' }),
+    sendJSON: (_res, status, body) => { result = { status, body }; },
+    env: { SPARK_PROVIDER: 'unapproved-paid-provider' },
+  });
+  assert.deepEqual(Object.keys(gateway.PROVIDERS), ['mock']);
+  const handled = await gateway.handle({ method: 'POST' }, {}, new URL('http://local/api/v8/spark/conversations/SPC-0123456789ABCDEF/messages'));
+  assert.equal(handled, true);
+  assert.equal(result.status, 503);
+  assert.equal(result.body.code, 'PROVIDER_UNAVAILABLE');
+  assert.match(result.body.message, /Nothing was sent or charged/);
+  assert.equal(calls.length, 1, 'no conversation message or provider write occurs');
+  assert.ok(MOCK_LABEL.includes('not a real AI answer'));
 });

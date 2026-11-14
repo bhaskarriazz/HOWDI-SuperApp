@@ -79,7 +79,7 @@ function Console({ api, go, say, back, depth }) {
 export function CA05({ back, go, ctx }) {
   const s = useSchool(ctx);
   return (
-    <SchoolGate id="CA05" title="Admissions" onBack={back} s={s} ctx={ctx} go={go}>
+    <SchoolGate id="CA05" title="Admissions" onBack={back} s={s} ctx={ctx} go={go} right={<ZPreview>Records only</ZPreview>}>
       {({ api, current }) => <Admissions api={api} current={current} />}
     </SchoolGate>
   );
@@ -121,6 +121,9 @@ function Admissions({ api, current }) {
                 onClick={() => setOpen(a)} />
             ))}</ZList>}
       </ZSection>
+      <div style={{ marginTop: 12, marginBottom: 8 }}>
+        <ZBtn icon={ZI.plus} onClick={() => setAdding(true)}>Record Application</ZBtn>
+      </div>
       <ZBtn icon={ZI.share} kind="sec" onClick={() => setMsg("Sharing an application link isn’t built yet — families can’t apply from outside the school until the public page exists.")}>Share admissions link</ZBtn>
       {adding ? <AdmissionSheet api={api} onClose={() => { setAdding(false); list.reload(); }} /> : null}
       {open ? <DecisionSheet api={api} a={open} onClose={() => { setOpen(null); list.reload(); }} /> : null}
@@ -132,16 +135,70 @@ function AdmissionSheet({ api, onClose }) {
   const [f, setF] = useState({ applicant_name: "", class: "", guardian_name: "", guardian_relation: "guardian", guardian_contact: "", note: "" });
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const up = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  const handleSubmit = async () => {
+    if (!api?.space) {
+      setErr("School space is not active. Please select an active school.");
+      return;
+    }
+    const name = f.applicant_name.trim();
+    const cls = f.class.trim();
+    const gName = f.guardian_name.trim();
+    const phone = f.guardian_contact.replace(/\D/g, "");
+    if (name.length < 2) {
+      setErr("Enter the child's full name (at least 2 characters).");
+      return;
+    }
+    if (!cls) {
+      setErr("Enter the class applied for.");
+      return;
+    }
+    if (gName.length < 2) {
+      setErr("Enter the guardian's name (at least 2 characters).");
+      return;
+    }
+    if (phone.length < 10) {
+      setErr("Enter the guardian's 10-digit mobile number.");
+      return;
+    }
+
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.recordAdmission({
+        applicant_name: name,
+        class: cls,
+        guardian_name: gName,
+        guardian_relation: f.guardian_relation,
+        guardian_contact: f.guardian_contact.trim(),
+        note: f.note.trim(),
+      });
+      onClose();
+    } catch (e) {
+      setErr(reason(e) || "Could not record application. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <ZSheet title="Record an application" sub="What the family told the office. The guardian’s number is matched later, never stored." onClose={onClose}>
-      {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
-      <ZField label="Child’s name"><ZInput value={f.applicant_name} onChange={up("applicant_name")} /></ZField>
-      <ZField label="Class applied for"><ZInput value={f.class} onChange={up("class")} placeholder="Class 6" /></ZField>
-      <ZField label="Guardian’s name"><ZInput value={f.guardian_name} onChange={up("guardian_name")} /></ZField>
+      <ZNote icon={ZI.shield}>{MONEY_NOTE} Admissions are recorded for roster preparation only (MONEY_DISABLED=true).</ZNote>
+      {err ? (
+        <div style={{ margin: "8px 0" }}>
+          <ZNote kind="err" icon={ZI.alert}>{err}</ZNote>
+          <div style={{ marginTop: 6, display: "flex", justifyContent: "flex-end" }}>
+            <button type="button" className="zk-link" style={{ fontSize: 13, fontWeight: 700 }} onClick={handleSubmit} disabled={busy}>Try again ↺</button>
+          </div>
+        </div>
+      ) : null}
+      <ZField label="Child’s name"><ZInput value={f.applicant_name} onChange={up("applicant_name")} placeholder="Full name" disabled={busy} /></ZField>
+      <ZField label="Class applied for"><ZInput value={f.class} onChange={up("class")} placeholder="Class 6" disabled={busy} /></ZField>
+      <ZField label="Guardian’s name"><ZInput value={f.guardian_name} onChange={up("guardian_name")} placeholder="Parent or guardian name" disabled={busy} /></ZField>
       <ZField label="Relation"><ZSeg items={[["mother", "Mother"], ["father", "Father"], ["guardian", "Guardian"]]} value={f.guardian_relation} onChange={(v) => setF((x) => ({ ...x, guardian_relation: v }))} /></ZField>
-      <ZField label="Guardian’s mobile" hint="Kept only as a one-way hash."><ZInput value={f.guardian_contact} onChange={up("guardian_contact")} inputMode="numeric" /></ZField>
-      <ZField label="Note"><ZInput value={f.note} onChange={up("note")} placeholder="Optional" /></ZField>
-      <ZBtn disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { await api.recordAdmission(f); onClose(); } catch (e) { setErr(reason(e)); } finally { setBusy(false); } }}>Record</ZBtn>
+      <ZField label="Guardian’s mobile" hint="Kept only as a one-way hash."><ZInput value={f.guardian_contact} onChange={up("guardian_contact")} inputMode="numeric" placeholder="10-digit mobile" disabled={busy} /></ZField>
+      <ZField label="Note"><ZInput value={f.note} onChange={up("note")} placeholder="Optional" disabled={busy} /></ZField>
+      <ZBtn disabled={busy} onClick={handleSubmit}>{busy ? "Recording application…" : "Record application"}</ZBtn>
     </ZSheet>
   );
 }

@@ -43,11 +43,21 @@ export function W01({ go, ctx, say }) {
 
 // ------------------------------------------------------------------------------------------------------------------------------------ W02
 const WHEN = [["now", "Now"], ["evening", "Today evening"], ["morning", "Tomorrow morning"]];
-export function W02({ go, back, replace, say, params }) {
-  const [summary, setSummary] = useState(params.summary || params.q || ""); const [area, setArea] = useState(params.area || "");
-  const [whenK, setWhen] = useState(params.when || "morning"); const [price, setPrice] = useState(params.price || "fixed"); const [sheet, setSheet] = useState(false); const [draft, setDraft] = useState(area);
+export function W02({ go, back, replace, say, params = {} }) {
+  const initialArea = params.area || params.location_text || params.location || "";
+  const [summary, setSummary] = useState(params.summary || params.q || ""); const [area, setArea] = useState(initialArea);
+  const [whenK, setWhen] = useState(params.when || "morning"); const [price, setPrice] = useState(params.price || "fixed"); const [sheet, setSheet] = useState(false); const [draft, setDraft] = useState(initialArea);
+
+  useEffect(() => {
+    const loc = params.area || params.location_text || params.location || "";
+    if (loc && !area) {
+      setArea(loc);
+      setDraft(loc);
+    }
+  }, [params.area, params.location_text, params.location]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // R3-B R8: unsaved description/area count as dirty; going forward stores them in this screen's stack entry so Back restores them.
-  useDirtyGuard(summary.trim() !== String(params.summary || params.q || "").trim() || area !== (params.area || ""));
+  useDirtyGuard(summary.trim() !== String(params.summary || params.q || "").trim() || area !== (initialArea || params.area || ""));
   return (
     <Scr id="W02" title="Describe the job" onBack={back} right={<ZPill>{params.svcName || "Plumber"}</ZPill>}>{/* A1 W02: the proof always shows a category chip; "Plumber" is the default when none was picked */}
       <ZCard><div className="zw" style={{ gap: 10 }}>

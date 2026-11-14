@@ -26,6 +26,7 @@
 // in any payload unless that field was consented; blocks both ways hide workers and stop bookings.
 // =====================================================================================
 const crypto = require('node:crypto');
+const { normalizeHoursPayload } = require('./works-hours-contract.cjs');
 
 const PRIVATE_FIELDS = ['name', 'address', 'phone', 'notes'];
 const FIELD_LABEL = { name: 'Your name', address: 'Exact address', phone: 'Phone number', notes: 'Private notes' };
@@ -450,14 +451,29 @@ function createWorksV8(deps) {
       if (p === '/api/v8/works/worker/hours') {
         if (req.method === 'GET') { ok(res, { hours: await hoursOf(me.id), timeoff: (await pool.query(`SELECT day::text d FROM howdi_v8_works_timeoff WHERE worker_id=$1 AND day>=CURRENT_DATE ORDER BY day`, [me.id])).rows.map((x) => x.d), timezone: 'Asia/Kolkata (IST)' }); return true; }
         if (req.method === 'PUT') {
-          const b = (await getBody(req)) || {}; const hours = (Array.isArray(b.hours) ? b.hours : []).filter((h) => Number.isInteger(h.weekday) && h.weekday >= 0 && h.weekday <= 6 && Number.isInteger(h.start_min) && Number.isInteger(h.end_min) && h.start_min >= 0 && h.end_min <= 1440 && h.end_min - h.start_min >= 60);
-          const off = (Array.isArray(b.timeoff) ? b.timeoff : []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 60);
-          await pool.query(`DELETE FROM howdi_v8_works_hours WHERE worker_id=$1`, [me.id]);
-          for (const h of hours) await pool.query(`INSERT INTO howdi_v8_works_hours(worker_id,weekday,start_min,end_min) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [me.id, h.weekday, h.start_min, h.end_min]);
-          // days without hours are stored as closed (0–0) so "no hours" never falls back to the defaults
-          for (let d = 0; d < 7; d++) await pool.query(`INSERT INTO howdi_v8_works_hours(worker_id,weekday,start_min,end_min) VALUES($1,$2,0,0) ON CONFLICT DO NOTHING`, [me.id, d]);
-          await pool.query(`DELETE FROM howdi_v8_works_timeoff WHERE worker_id=$1 AND day>=CURRENT_DATE`, [me.id]);
-          for (const d of off) await pool.query(`INSERT INTO howdi_v8_works_timeoff(worker_id,day) VALUES($1,$2) ON CONFLICT DO NOTHING`, [me.id, d]);
+          const normalized = normalizeHoursPayload((await getBody(req)) || {});
+          if (normalized.error) { fail(res, 400, 'VALIDATION', normalized.error); return true; }
+          const { hours, timeoff: off } = normalized;
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            // Serialize whole-document replacements for one worker. A retried PUT
+            // with the same payload converges to the same rows (idempotent), and
+            // readers never observe a partially replaced weekly schedule.
+            await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('howdi_v8_works_hours:' || $1::text, 0))`, [me.id]);
+            await client.query(`DELETE FROM howdi_v8_works_hours WHERE worker_id=$1`, [me.id]);
+            const byDay = new Map(hours.map((h) => [h.weekday, h]));
+            for (let d = 0; d < 7; d++) {
+              const h = byDay.get(d);
+              await client.query(`INSERT INTO howdi_v8_works_hours(worker_id,weekday,start_min,end_min) VALUES($1,$2,$3,$4)`, [me.id, d, h ? h.start_min : 0, h ? h.end_min : 0]);
+            }
+            await client.query(`DELETE FROM howdi_v8_works_timeoff WHERE worker_id=$1 AND day>=CURRENT_DATE`, [me.id]);
+            for (const d of off) await client.query(`INSERT INTO howdi_v8_works_timeoff(worker_id,day) VALUES($1,$2)`, [me.id, d]);
+            await client.query('COMMIT');
+          } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+          } finally { client.release(); }
           ok(res, { hours: await hoursOf(me.id), timeoff: off, message: hours.length ? 'Working hours saved. Customers see your new slots now.' : 'No working days set — customers can’t book you until you add hours.' }); return true;
         }
       }

@@ -1,0 +1,428 @@
+{
+  "class": "Actual mounted Shop components; synthetic HTTP/auth, not live PG/runtime acceptance",
+  "results": [
+    {
+      "name": "unvalidated bag cannot enter checkout",
+      "pass": true
+    },
+    {
+      "name": "validation failure preserves bag and explicit retry succeeds",
+      "pass": true
+    },
+    {
+      "name": "incomplete validation never permits checkout or claims success",
+      "pass": true
+    },
+    {
+      "name": "unavailable stock blocks checkout",
+      "pass": true
+    },
+    {
+      "name": "out-of-order validation cannot replace newer quantity prices",
+      "pass": true
+    },
+    {
+      "name": "empty bag has no validation request or checkout",
+      "pass": true
+    },
+    {
+      "name": "retained A quantity action after B transition cannot mutate B bag",
+      "pass": true
+    },
+    {
+      "name": "wishlist error retries to saved catalogue; empty state remains distinct",
+      "pass": true
+    },
+    {
+      "name": "wishlist PUT/readback/DELETE/readback use existing authenticated contract",
+      "pass": true
+    },
+    {
+      "name": "retained wishlist action cannot dispatch with newly live B credentials",
+      "pass": true
+    },
+    {
+      "name": "Vendor catalogue failure retries without fake empty-state success",
+      "pass": true
+    },
+    {
+      "name": "bag retry remains keyboard reachable with no horizontal overflow at 390px",
+      "pass": true
+    },
+    {
+      "name": "bag retry remains keyboard reachable with no horizontal overflow at 768px",
+      "pass": true
+    },
+    {
+      "name": "bag retry remains keyboard reachable with no horizontal overflow at 1280px",
+      "pass": true
+    },
+    {
+      "name": "bag retry remains keyboard reachable with no horizontal overflow at 1440px",
+      "pass": true
+    },
+    {
+      "name": "no payment/order creation request and zero browser errors",
+      "pass": true
+    }
+  ],
+  "errors": [],
+  "calls": [
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 2
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist/7",
+      "method": "PUT",
+      "body": {}
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist/7",
+      "method": "DELETE",
+      "body": {}
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/wishlist",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/vendor/me",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/vendor/me",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/vendor/products",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/vendor/products",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/vendor/products",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "p": "/api/shop/cart/validate",
+      "method": "POST",
+      "body": {
+        "items": [
+          {
+            "productId": "7",
+            "quantity": 1
+          }
+        ]
+      }
+    }
+  ],
+  "pass": 16,
+  "fail": 0
+}

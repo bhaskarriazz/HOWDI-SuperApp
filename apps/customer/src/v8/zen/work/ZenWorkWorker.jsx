@@ -3,7 +3,7 @@
 // Real reschedule requests on W11 (accept/decline via /bookings/{code}/reschedule/*).
 // Preview-only: sending a quote (no API), SOS (no API — shows 112 guidance), payout request & statements (HPay HOLD), ID/training/go-live steps (continue in full application).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ZSteps, ZChips, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZToggle, ZKeyVal, ZPreview, ZPreviewBanner, ZPill, ZSection, ZCheck, useDirtyGuard } from "../ZenKit.jsx";
+import { ZSteps, ZChips, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZInput, ZToggle, ZKeyVal, ZPreview, ZPreviewBanner, ZPill, ZSection, ZCheck, ZField, ZArea, ZPhoto, useDirtyGuard } from "../ZenKit.jsx";
 import * as B from "./bookLogic.mjs";
 import { API, Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, STATE_TEXT } from "./work-shared.jsx";
 import { ZAvatar } from "../ZenKit.jsx";
@@ -119,7 +119,15 @@ function W10Desk({ go, back, ctx, say }) {
   const me = useLoad(() => ctx.api(`${API}/worker/me`), [ctx.user?.id], { enabled: Boolean(ctx.user) });
   const offers = useLoad(() => ctx.api(`${API}/worker/jobs?tab=offers`).then((j) => j.items || []), [ctx.user?.id], { enabled: Boolean(me.data?.worker), poll: 8000 });
   const active = useLoad(() => ctx.api(`${API}/worker/jobs?tab=active`).then((j) => j.items || []), [ctx.user?.id], { enabled: Boolean(me.data?.worker), poll: 8000 });
-  const [pres, setPres] = useState(null); const [day, setDay] = useState(null); const [busy, setBusy] = useState("");
+  const hoursLoad = useLoad(() => ctx.api(`${API}/worker/hours`), [ctx.user?.id], { enabled: Boolean(me.data?.worker) });
+
+  const [pres, setPres] = useState(null);
+  const [day, setDay] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [sheet, setSheet] = useState(null);
+  const [hoursForm, setHoursForm] = useState(null);
+  const [savingHours, setSavingHours] = useState(false);
+
   const alive = useRef(false); const statusRevision = useRef(0); const confirmedPresence = useRef(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => { const d = new Date(Date.now() + i * 864e5); return { k: dayKey(d), dow: d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short" }), n: d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric" }) }; }), []);
@@ -144,12 +152,63 @@ function W10Desk({ go, back, ctx, say }) {
   const filt = (arr) => (day ? arr.filter((b) => dayKey(b.starts_at) === day) : arr);
   const act = async (b, sub, body, msg) => { setBusy(b.public_key); try { await postBooking(ctx, b.public_key, sub, body); say(msg); offers.reload(true); active.reload(true); } catch (x) { say(errMsg(x)); } setBusy(""); };
   const o = filt(offers.data || []); const ac = filt(active.data || []);
+
+  const openHours = () => {
+    const raw = hoursLoad.data?.hours || [1, 2, 3, 4, 5, 6].map((d) => ({ weekday: d, start_min: 9 * 60, end_min: 18 * 60 }));
+    const form = [1, 2, 3, 4, 5, 6, 0].map((d) => {
+      const h = raw.find((x) => x.weekday === d && x.end_min > x.start_min);
+      return {
+        weekday: d,
+        on: Boolean(h),
+        start: h ? hm(h.start_min) : "09:00",
+        end: h ? hm(h.end_min) : "18:00",
+      };
+    });
+    setHoursForm(form);
+    setSheet("hours");
+  };
+
+  const saveHours = async () => {
+    setSavingHours(true);
+    try {
+      const payload = {
+        hours: (hoursForm || []).filter((h) => h.on).map((h) => ({ weekday: h.weekday, start_min: toMin(h.start), end_min: toMin(h.end) })),
+        timeoff: hoursLoad.data?.timeoff || [],
+      };
+      await ctx.api(`${API}/worker/hours`, { method: "PUT", body: payload });
+      say("Working hours saved.");
+      setSheet(null);
+      hoursLoad.reload(true);
+    } catch (x) {
+      say(errMsg(x));
+    } finally {
+      setSavingHours(false);
+    }
+  };
+
+  const currentHours = hoursLoad.data?.hours || [];
+  const hoursText = currentHours.length
+    ? hoursSummary(currentHours.map((h) => ({ weekday: h.weekday, on: h.end_min > h.start_min, start: hm(h.start_min), end: hm(h.end_min) })))
+    : "Mon–Sat · 9:00 am–6:00 pm";
+
   return (
     <Scr id="W10" title="Worker desk" onBack={back} right={<small style={{ color: "var(--z-muted)", fontWeight: 600, fontSize: 13 }}>{wname(w)} · {w.service}</small>}>
       <ZCard><div className="zw-row2"><div className="zk-rt"><b style={{ fontSize: 16 }}>{online ? "Online" : "Offline"}</b><small>{online ? `Customers near ${w.city || "you"} can book you` : "Customers can't book you right now"}</small></div><ZToggle on={online} label="Online" onChange={toggle} /></div></ZCard>
       {!w.live && <ZNote kind="info">Verification is pending — you'll receive offers once HOWDI approves you.</ZNote>}
+
+      <ZCard>
+        <div className="zw-row2">
+          <div className="zk-rt">
+            <b style={{ fontSize: 15 }}>Working hours & slots</b>
+            <small style={{ color: "var(--z-muted)" }}>{hoursText}</small>
+          </div>
+          <button type="button" className="zk-btn sec zmv-btn-sm" style={{ minHeight: 34, padding: "6px 14px", fontSize: 13 }} onClick={openHours}>Edit hours</button>
+        </div>
+      </ZCard>
+
       <div className="zw-days" role="group" aria-label="Day">{days.map((x, i) => <button key={x.k} type="button" aria-pressed={(day || days[0].k) === x.k} className={`zw-day${(day || days[0].k) === x.k ? " on" : ""}`} onClick={() => setDay(x.k)}><small>{x.dow}</small><b>{x.n}</b></button>)}</div>
       {day && <ZLink onClick={() => setDay(null)}>Show all days</ZLink>}
+
       <div className="zw-row2"><h2 className="zw-h" style={{ marginTop: 0 }}>New job offers ({o.length})</h2><small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>Address shown after you accept</small></div>
       {offers.status === "loading" && <Skeleton h={120} />}
       {offers.status === "error" && <ErrorCard title="Offers didn't load" message={offers.error} onRetry={offers.reload} />}
@@ -157,8 +216,55 @@ function W10Desk({ go, back, ctx, say }) {
       {o.length > 0 && <ZCard pad={false}>{o.map((b) => <div className="zw-offer" key={b.public_key}>
         <button type="button" className="top" onClick={() => go("W11", { code: b.public_key })}><span className="zk-ric tile">{ZI.tool}</span><span className="zk-rt"><b>{b.summary || b.service} · {b.area}</b><small>{when(b.starts_at)}{b.distance_km != null ? ` · ${b.distance_km} km` : ""}</small></span><span className="zk-money" style={{ fontSize: 16 }}>{rupee(b.payment?.method === "hpay" ? b.worker_net ?? b.amount : b.amount)}</span></button>
         <div className="zw-two"><ZBtn kind="sec" className="zw-decl" disabled={busy === b.public_key} onClick={() => act(b, "decline", { reason: "Not available" }, "Declined")}>Decline</ZBtn><ZBtn disabled={busy === b.public_key} onClick={() => act(b, "accept", {}, "Accepted — waiting for the customer to confirm")}>Accept</ZBtn></div></div>)}</ZCard>}
+
       <button type="button" className="zk-teal" onClick={() => go("W12")}><span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 14, flex: "none" }}>Today's earnings</b><span>{e.jobs_done != null ? `${e.jobs_done} jobs done` : "Tap for payouts"}</span></span><b style={{ fontSize: 26, flex: "none" }}>{rupee(e.today)}</b>{ZI.chev}</button>
+
       {ac.length > 0 && <><h2 className="zw-h zw-h-sm" style={{ marginTop: 0 }}>Active jobs ({ac.length})</h2><ZList>{ac.map((b) => <ZRow key={b.public_key} icon={ZI.tool} title={`${b.service} · ${b.area}`} sub={`${when(b.starts_at)} · ${STATE_TEXT[b.state] || b.state}`} right={rupee(b.worker_net ?? b.amount)} onClick={() => go("W11", { code: b.public_key })} chev />)}</ZList></>}
+
+      <ZSection title="Work portfolio">
+        <ZCard>
+          <div style={{ display: "grid", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <b style={{ fontSize: 14 }}>Showcase your work</b>
+              <span className="zk-chip" style={{ fontSize: 11, background: "var(--z-line)", padding: "2px 8px", borderRadius: 4, color: "var(--z-muted)", fontWeight: 600 }}>Coming soon</span>
+            </div>
+            <small style={{ color: "var(--z-muted)", lineHeight: 1.5 }}>
+              Photo portfolio uploads are pending verified media storage allocation. Completed jobs and verified ratings are currently displayed on your public profile.
+            </small>
+          </div>
+        </ZCard>
+      </ZSection>
+
+      {sheet === "hours" && (
+        <ZSheet title="Set working hours" sub="Customers can only book you during open slots." onClose={() => setSheet(null)}>
+          <div className="zw" style={{ gap: 12 }}>
+            {(hoursForm || []).map((h, i) => (
+              <div key={h.weekday} className="zw-row2" style={{ padding: "6px 0", borderBottom: "1px solid var(--z-line)" }}>
+                <div style={{ width: 60 }}>
+                  <b>{DAYS[h.weekday]}</b>
+                </div>
+                <ZToggle on={h.on} label={DAYS[h.weekday]} onChange={(on) => {
+                  const next = [...hoursForm];
+                  next[i].on = on;
+                  setHoursForm(next);
+                }} />
+                {h.on && (
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input type="time" className="zk-input" style={{ width: 88, padding: "4px 6px", fontSize: 13 }} value={h.start} onChange={(e) => {
+                      const next = [...hoursForm]; next[i].start = e.target.value; setHoursForm(next);
+                    }} />
+                    <span>–</span>
+                    <input type="time" className="zk-input" style={{ width: 88, padding: "4px 6px", fontSize: 13 }} value={h.end} onChange={(e) => {
+                      const next = [...hoursForm]; next[i].end = e.target.value; setHoursForm(next);
+                    }} />
+                  </div>
+                )}
+              </div>
+            ))}
+            <ZBtn disabled={savingHours} onClick={saveHours}>{savingHours ? "Saving…" : "Save working hours"}</ZBtn>
+          </div>
+        </ZSheet>
+      )}
     </Scr>
   );
 }

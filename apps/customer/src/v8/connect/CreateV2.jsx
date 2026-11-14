@@ -24,20 +24,22 @@ const OFF = { HYPE: "Hype posts are not available on HOWDI yet.", TIP: "Tip post
 
 function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpenVibeCreate, onOpenStoryCreate, onPosted }) {
   const api = useCustomerApi(sessionScope, send);
+  // Keep the selected draft and its content stable until its write settles. A synchronous
+  // ref also fences retained callbacks before React applies the disabled controls.
   const [editing,setEditing]=useState(null); const writing=useRef(false);
   const [draftId,setDraftId]=useState(null),[draftOpen,setDraftOpen]=useState(false),[drafts,setDrafts]=useState({status:'idle',items:[]});
   const draftSeq=useRef(0),draftAbort=useRef(null),coverTouched=useRef(false);
   useEffect(()=>()=>{draftSeq.current++;draftAbort.current?.abort()},[]);
   const closeDrafts=()=>{draftSeq.current++;draftAbort.current?.abort();setDraftOpen(false)};
-  const loadDrafts=async()=>{if(!sessionScope.isCurrent()||editing)return;const n=++draftSeq.current;draftAbort.current?.abort();const controller=new AbortController();draftAbort.current=controller;setDraftOpen(true);setDrafts({status:'loading',items:[]});try{const d=await api('/api/connect/articles/mine',{signal:controller.signal});if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'ready',items:(d.articles||[]).filter(x=>String(x.post_status).toUpperCase()==='DRAFT')})}catch(e){if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'error',items:[],message:e.message})}};
-  const openDraft=d=>{if(!sessionScope.isCurrent())return;setDraftId(d.id);setType('ARTICLE');setTitle(d.article_title||'');setText(d.content||'');const image=d.article_cover_data||d.article_cover_url||'';const mime=/^data:(image\/(?:jpeg|png|webp));base64,/i.exec(image)?.[1];setCover(mime?{data:image,type:mime,name:'cover'}:/^https?:\/\//i.test(image)?{data:image,type:'url',name:'cover'}:null);coverTouched.current=false;closeDrafts()};
+  const loadDrafts=async()=>{if(writing.current||!sessionScope.isCurrent()||editing)return;const n=++draftSeq.current;draftAbort.current?.abort();const controller=new AbortController();draftAbort.current=controller;setDraftOpen(true);setDrafts({status:'loading',items:[]});try{const d=await api('/api/connect/articles/mine',{signal:controller.signal});if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'ready',items:(d.articles||[]).filter(x=>String(x.post_status).toUpperCase()==='DRAFT')})}catch(e){if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'error',items:[],message:e.message})}};
+  const openDraft=d=>{if(writing.current||!sessionScope.isCurrent())return;setDraftId(d.id);setType('ARTICLE');setTitle(d.article_title||'');setText(d.content||'');const image=d.article_cover_data||d.article_cover_url||'';const mime=/^data:(image\/(?:jpeg|png|webp));base64,/i.exec(image)?.[1];setCover(mime?{data:image,type:mime,name:'cover'}:/^https?:\/\//i.test(image)?{data:image,type:'url',name:'cover'}:null);coverTouched.current=false;closeDrafts()};
   const [type, setType] = useState("HYPE"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
   const [cover, setCover] = useState(null); const [aud, setAud] = useState("EVERYONE"); const [disc] = useState("NONE");
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); const fileRef = useRef(null); const top = useZenPageTop(true);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 3200); return () => clearTimeout(t); }, [note]);
   const info = (t) => setNote({ k: "info", t }); const fail = (t) => setNote({ k: "err", t });
-  const pickType = (k) => { if (k === "VIBE") return onOpenVibeCreate?.(); if (k === "STORY") return onOpenStoryCreate?.(); setType(k); };
-  const pick = f => {if(!f)return;if(!f.type.startsWith('image/'))return fail('Choose a photo for the cover.');if(sessionScope.isCurrent())setEditing(f)};
+  const pickType = (k) => { if(writing.current)return; if (k === "VIBE") return onOpenVibeCreate?.(); if (k === "STORY") return onOpenStoryCreate?.(); setType(k); };
+  const pick = f => {if(writing.current||!f)return;if(!f.type.startsWith('image/'))return fail('Choose a photo for the cover.');if(sessionScope.isCurrent())setEditing(f)};
   const post = async (status='PUBLISHED') => {
     if(writing.current||!sessionScope.isCurrent())return;
     if (OFF[type]) return info(OFF[type]);
@@ -46,7 +48,7 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
     if (text.trim().length < 20) return fail("Write at least a couple of sentences.");
     writing.current=true; setBusy(true); setNote(null);
     try {
-      const d = await api(draftId?`/api/connect/articles/${encodeURIComponent(draftId)}`:'/api/connect/articles', { method: draftId?'PUT':'POST', body: JSON.stringify({ title:title.trim(),content:text.trim(),status,category:'COMMUNITY',...(cover?cover.type==='url'?{coverUrl:cover.data}:{coverData:cover.data,coverMime:cover.type}:coverTouched.current?{clearCoverData:true,coverUrl:''}:{}) }) });
+      const d = await api(draftId?`/api/connect/articles/${encodeURIComponent(draftId)}`:'/api/connect/articles', { method: draftId?'PATCH':'POST', body: JSON.stringify({ title:title.trim(),content:text.trim(),status,category:'COMMUNITY',...(cover?cover.type==='url'?{coverUrl:cover.data}:{coverData:cover.data,coverMime:cover.type}:coverTouched.current?{clearCoverData:true,coverUrl:''}:{}) }) });
       if(sessionScope.isCurrent()){if(status==='DRAFT'){setDraftId(d.article.id);setNote({k:'info',t:'Draft saved to your account.'});closeDrafts()}else onPosted?.(d.article);}
     } catch (e) { fail(e.message || "Unable to post."); } finally { writing.current=false; setBusy(false); }
   };
@@ -60,25 +62,25 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
         {drafts.status==='loading'&&<ZNote>Loading drafts…</ZNote>}
         {drafts.status==='error'&&<><ZNote kind="err">{drafts.message||'Drafts could not load.'}</ZNote><ZBtn kind="sec" onClick={loadDrafts}>Retry drafts</ZBtn></>}
         {drafts.status==='ready'&&!drafts.items.length&&<ZNote>No saved article drafts yet.</ZNote>}
-        {drafts.status==='ready'&&drafts.items.length>0&&<><ZNote>Opening a draft replaces the current unsaved text.</ZNote>{drafts.items.map(d=><ZCard key={d.id} onClick={()=>openDraft(d)}>{d.article_title||'Untitled draft'}</ZCard>)}</>}
+        {drafts.status==='ready'&&drafts.items.length>0&&<><ZNote>Opening a draft replaces the current unsaved text.</ZNote>{drafts.items.map(d=><ZCard key={d.id} disabled={busy} onClick={()=>openDraft(d)}>{d.article_title||'Untitled draft'}</ZCard>)}</>}
       </ZSheet>}
       <main className="cr2-in">
         <div className="cr2-head">
           <div className="l"><button className="cr2-ib" aria-label="Back" onClick={onBack}>{I.back}</button><h1>Create</h1></div>
-          <button className="cr2-link" onClick={loadDrafts}>Drafts</button>
+          <button className="cr2-link" disabled={busy} onClick={loadDrafts}>Drafts</button>
         </div>
         <div className="cr2-types" role="radiogroup" aria-label="Post type">
-          {TYPES.map(([k, l]) => <button key={k} role="radio" aria-checked={type === k} onClick={() => pickType(k)}>{l}</button>)}
+          {TYPES.map(([k, l]) => <button key={k} role="radio" disabled={busy} aria-checked={type === k} onClick={() => pickType(k)}>{l}</button>)}
         </div>
         <div className="cr2-card">
-          <label className="cr2-field"><span>Title</span><input value={title} maxLength={240} onChange={(e) => setTitle(e.target.value)} placeholder="New blankets for winter" aria-label="Title" /></label>
+          <label className="cr2-field"><span>Title</span><input disabled={busy} value={title} maxLength={240} onChange={(e) => setTitle(e.target.value)} placeholder="New blankets for winter" aria-label="Title" /></label>
           <div className="cr2-sep" />
-          <textarea aria-label="Text" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Three hand-stitched blankets from Hanamkonda. Ready this week." />
-          {cover && <div className="cr2-cover"><img src={cover.data} alt="" /><button onClick={() => {coverTouched.current=true;setCover(null)}} aria-label="Remove cover">Remove</button></div>}
+          <textarea disabled={busy} aria-label="Text" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Three hand-stitched blankets from Hanamkonda. Ready this week." />
+          {cover && <div className="cr2-cover"><img src={cover.data} alt="" /><button disabled={busy} onClick={() => {if(writing.current)return;coverTouched.current=true;setCover(null)}} aria-label="Remove cover">Remove</button></div>}
           <div className="cr2-media">
-            <button onClick={() => fileRef.current?.click()}>{I.photo}{cover ? "Change photo" : "Add photo"}</button>
+            <button disabled={busy} onClick={() => fileRef.current?.click()}>{I.photo}{cover ? "Change photo" : "Add photo"}</button>
             <button className="off" aria-disabled="true" onClick={() => info("Videos go in a Vibe — choose Vibe above.")}>{I.video}Add video</button>
-            <input ref={fileRef} type="file" accept="image/*" hidden data-testid="create-cover" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={fileRef} disabled={busy} type="file" accept="image/*" hidden data-testid="create-cover" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
         </div>
         <section className="cr2-sec"><h2>Audience</h2>

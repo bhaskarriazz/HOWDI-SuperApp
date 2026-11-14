@@ -85,8 +85,8 @@ test("Home retries request only the failed section and retain the shell", async 
   const wide = read("../src/v8/zen/home/HomeWide.jsx");
   assert.match(wide, /orders\.status === "error"[\s\S]*Try again/);
   assert.match(wide, /spaces\.status === "error"[\s\S]*Try again/);
-  assert.match(wide, /Promise\.resolve\(\)\.then\(\(\) => ctx\.api\("\/api\/v8\/activity\/timeline\?limit=8"/);
-  assert.match(wide, /Promise\.resolve\(\)\.then\(\(\) => ctx\.api\("\/api\/v8\/org\/spaces"/);
+  assert.match(wide, /Promise\.resolve\(\)\.then\(\(\) => canSettle\(\) \? ctx\.api\("\/api\/v8\/activity\/timeline\?limit=8"/);
+  assert.match(wide, /Promise\.resolve\(\)\.then\(\(\) => canSettle\(\) \? ctx\.api\("\/api\/v8\/org\/spaces"/);
 
   const legacyHome = read("../src/components/HowdiHome.jsx");
   assert.match(legacyHome, /retryHomeSection/);

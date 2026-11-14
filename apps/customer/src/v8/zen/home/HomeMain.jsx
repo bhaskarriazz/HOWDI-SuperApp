@@ -4,6 +4,7 @@ import { ZI, ZCard, ZChips, ZLink, ZNote, ZPhoto, ZRow, ZList, ZBtn, ZSection, Z
 import { fetchGlobalSearchK5B, GLOBAL_SEARCH_TYPES, parseGlobalSearchDirectRoute } from "../../../globalSearchK5B.js";
 import { normalizeAll, unreadCount, filterItems, markLocal } from "../../../components/howdiNotifications.js";
 import { readHomeSections } from "../../../components/howdiHomeData.js";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 import HomeWide from "./HomeWide.jsx";
 import { Page, Head, firstName, signedIn, safeImg, loadHomeLayout, lsGet, lsSet, clock, isToday, Skel } from "./homeShared.jsx";
 
@@ -13,19 +14,33 @@ const SECTION_KEYS = SECTIONS.split(",");
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 
 // ---------------------------------------------------------------- G01 Home
-export function G01({ go, ctx, say }) {
-  const [st, setSt] = useState({ status: "loading", s: {}, error: null });
+export function G01({ ctx, ...props }) {
+  const scope = moduleSessionKey(ctx);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
+  const scoped = useMemo(() => sessionRequests(ctx), [ctx]);
+  // Reset the stateful subtree in the first render of a new session, before effects run.
+  return <HomeMain key={scope} {...props} ctx={scoped} isCurrent={isCurrent} />;
+}
+
+function HomeMain({ go, ctx, say, isCurrent }) {
+  const [state, setSt] = useState({ status: "loading", s: {}, error: null });
+  const current = isCurrent();
+  const st = current ? state : { status: "loading", s: {}, error: null };
   const [tick, setTick] = useState(0);
   const sectionRequests = useRef(new Map());
   const layout = useMemo(loadHomeLayout, []);
   const on = (k) => !layout.off.includes(k);
   useEffect(() => {
+    if (!isCurrent()) return undefined;
     let live = true;
     const ctl = new AbortController();
+    const canSettle = () => live && !ctl.signal.aborted && isCurrent();
     setSt({ status: "loading", s: {}, error: null });
-    readHomeSections(ctx.api, SECTION_KEYS, { signal: ctl.signal }).then((sections) => { if (live) setSt({ status: "ready", s: sections, error: null }); })
+    readHomeSections(ctx.api, SECTION_KEYS, { signal: ctl.signal }).then((sections) => { if (canSettle()) setSt({ status: "ready", s: sections, error: null }); })
       .catch((error) => {
-        if (!live) return;
+        if (!canSettle()) return;
         const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : null;
         const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : null;
         const reason = error?.timedOut ? "timeout" : typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : null;
@@ -37,24 +52,25 @@ export function G01({ go, ctx, say }) {
       sectionRequests.current.forEach((request) => request.abort());
       sectionRequests.current.clear();
     };
-  }, [ctx, tick]);
+  }, [ctx, tick, isCurrent]);
   const retrySection = useCallback((key) => {
+    if (!isCurrent()) return;
     sectionRequests.current.get(key)?.abort();
     const ctl = new AbortController();
     sectionRequests.current.set(key, ctl);
     setSt((current) => ({ ...current, status: "ready", s: { ...current.s, [key]: { state: "loading", items: [] } }, error: null }));
     readHomeSections(ctx.api, [key], { signal: ctl.signal }).then((sections) => {
-      if (sectionRequests.current.get(key) === ctl && !ctl.signal.aborted) {
+      if (isCurrent() && sectionRequests.current.get(key) === ctl && !ctl.signal.aborted) {
         setSt((current) => ({ ...current, status: "ready", s: { ...current.s, [key]: sections[key] }, error: null }));
       }
     }).catch(() => {
-      if (sectionRequests.current.get(key) === ctl && !ctl.signal.aborted) {
+      if (isCurrent() && sectionRequests.current.get(key) === ctl && !ctl.signal.aborted) {
         setSt((current) => ({ ...current, status: "ready", s: { ...current.s, [key]: { state: "error", items: [] } }, error: null }));
       }
     }).finally(() => {
       if (sectionRequests.current.get(key) === ctl) sectionRequests.current.delete(key);
     });
-  }, [ctx]);
+  }, [ctx, isCurrent]);
   const sectionError = (key) => st.status === "error" || st.s[key]?.state === "error";
   const sectionLoading = (key) => st.status === "loading" || st.s[key]?.state === "loading";
   const sectionRetry = (key, label) => <ZNote kind="err" icon={ZI.alert}>{label} couldn’t load. <ZLink onClick={() => retrySection(key)}>Try again</ZLink></ZNote>;
@@ -64,9 +80,10 @@ export function G01({ go, ctx, say }) {
   const post = items("forYou")[0];
   const worker = items("worksRecommendations")[0];
   const loading = st.status === "loading";
-  const first = firstName(ctx);
+  const user = current && signedIn(ctx);
+  const first = user ? firstName(ctx) : "";
   const date = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  const city = ctx.user?.city || ctx.user?.location;
+  const city = user ? ctx.user?.city || ctx.user?.location : null;
 
   const contBlock = on("continue") && (sectionLoading("continueYourJourney") ? <ZCard className="zh-cont"><Skel w={44} h={44} r={14} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="40%" h={10} /><Skel w="80%" h={14} /></div></ZCard>
     : course ? (
@@ -101,8 +118,8 @@ export function G01({ go, ctx, say }) {
         <button type="button" className="zh-chip" onClick={() => ctx.openAccount("addresses")}>{ZI.pin}{city || "Add location"}</button>
         <button type="button" className="zh-chip soft" onClick={() => go("G08")}>Personal space {ZI.down}</button>
       </div>
-      <div><div className="zh-date">{date}</div><h1 className="zh-greet">{signedIn(ctx) ? `${greeting()}${first ? `, ${first}` : ""}` : "Welcome to HOWDI"}</h1></div>
-      {!signedIn(ctx) && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
+      <div><div className="zh-date">{date}</div><h1 className="zh-greet">{user ? `${greeting()}${first ? `, ${first}` : ""}` : "Welcome to HOWDI"}</h1></div>
+      {!user && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Some Home sections couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Retry Home</ZLink></ZNote>}
       <div className="zh-cols">
         <div className="zh-colmain">{order.map((blk, i) => <Fragment key={i}>{blk}</Fragment>)}</div>

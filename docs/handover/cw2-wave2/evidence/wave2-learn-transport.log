@@ -1,0 +1,40 @@
+✔ handles: normalised to @lowercase; format mirrors the server (1.961049ms)
+✔ validation against the server's own class, section and subject lists (1.313929ms)
+✔ assign / replace bodies match the contract; remove omits teacher (3.652871ms)
+✔ subject assignments grouped by class and section, with names and 'Not assigned' (0.455638ms)
+✔ NOT_A_MEMBER for the SELECTED teacher (404) vs the CURRENT user (403) stay distinct (0.226556ms)
+✔ 002-1 classifier: sent===false is the ONLY route to saveFailed; undefined/null/true/garbage => unconfirmed (2.28393ms)
+✔ 002-1 learningFetch: offline => rawFetch is NEVER called, the rejection says requestAttempted=false, state is saveFailed (2.471333ms)
+✔ 002-1 learningFetch: the SAME offline write is attempted once the app is online, and a failure of that attempt is unconfirmed (no replay of the refused one) (1.220881ms)
+✔ 002-1 learningFetch: store says online but the network call fails => the request WAS attempted => unconfirmed (never saveFailed) (0.748216ms)
+✔ 002-1 learningFetch: navigator offline flag flips DURING the call (request already handed to the network) => unconfirmed (2.354425ms)
+✔ 002-1 zenApi: offline => fetch never called, error tagged requestAttempted=false; online-then-drop => requestAttempted=true, unconfirmed (4.882547ms)
+✔ 002-1 zenApi over real HTTP: offline => the server receives ZERO requests; online => exactly one (106.311033ms)
+✔ 002-1 reads are untouched: an offline GET still goes through the read path (no write short-circuit) (3.592252ms)
+✔ 002-2 classifier: 429 is unconfirmed unless non-execution is explicitly guaranteed (opt-in only) (0.257828ms)
+✔ 002-2 learningFetch: 429 on a write => unconfirmed, one request, never replayed (1.277174ms)
+✔ 002-2 zenApi over real HTTP: 429 (even with Retry-After and a 'not processed' body) => unconfirmed wording; one request; no retry (1318.794122ms)
+✔ 002-2 other definitive 4xx are unchanged: a person-readable 409 reason is kept (7.000303ms)
+✔ 002-2 backend contract (static): the Learn module itself documents/emits NO 429 and no non-execution guarantee (1.258146ms)
+✔ P1 write: connection lost WHILE the request is in flight => unconfirmed (store flips offline before the rejection) (34.376669ms)
+✔ P1 write: 5xx / gateway statuses may have executed => unconfirmed; 429 is unconfirmed too (no non-execution guarantee); definitive 4xx are not (7.75228ms)
+✔ P1 write: only 'offline and NOT attempted' is a definitive not-saved (network function never called) (0.484085ms)
+✔ P1 write wording: the person never sees 'Couldn't save' for an ambiguous outcome (0.300591ms)
+✔ P1 read: headers arrive, body never finishes => deadline aborts the BODY and reports timeout (5.211394ms)
+✔ P1 read: a body that arrives AFTER the deadline is not accepted as success (2.236918ms)
+✔ P1 read: a complete body inside the deadline succeeds and is fully readable by the caller (3.254911ms)
+✔ P1 read: the deadline also applies when the caller passes its own AbortSignal; the caller's own abort is not an error (2.059851ms)
+✔ P1 zenApi GET over real HTTP: headers sent, body never finishes => deadline covers the body (timedOut), one request only (33.160231ms)
+✔ P1 zenApi GET over real HTTP: a body that would complete after the deadline is not used (19.02661ms)
+✔ P1 zenApi POST over real HTTP: server drops the connection mid-flight => error tagged sent, wording is 'unconfirmed', one request, no retry (7.240394ms)
+✔ P1 zenApi POST over real HTTP: server executed and answered, but the RESPONSE body is cut off => unconfirmed (54.685153ms)
+✔ P1 zenApi POST over real HTTP: 5xx => unconfirmed; a person-readable 4xx reason is kept; 429 is unconfirmed (19.77371ms)
+✔ P1 zenApi: a write gets NO timeout/abort of our own, and offline-before-send is the only definitive not-saved (0.950116ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1660.551446

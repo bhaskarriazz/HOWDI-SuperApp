@@ -11,22 +11,35 @@ export function SH04({ go, back, ctx, say }) {
   const bag = useMemo(() => sessionBag(ctx), [ctx]);
   const b = useBag(); const n = bagCount(b); const sub = bagSubtotal(b);
   const [checks, setChecks] = useState({}); const [vErr, setVErr] = useState("");
+  const [validation, setValidation] = useState({ sig: null, status: "idle" });
+  const [retry, setRetry] = useState(0);
   const sig = JSON.stringify(b.lines.map((l) => [l.productId, l.variantId, l.quantity]));
   useEffect(() => {
-    if (!b.lines.length) { setChecks({}); return undefined; } let live = true;
+    setChecks({}); setVErr("");
+    if (!b.lines.length) { setValidation({ sig, status: "ready" }); return undefined; }
+    let live = true; setValidation({ sig, status: "loading" });
     ctx.api("/api/shop/cart/validate", { method: "POST", body: { items: b.lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity })) } })
-      .then((d) => { if (!live) return; setVErr(""); const c = {}; (d.lines || []).forEach((r, i) => { const l = b.lines[i]; if (!l) return; c[bag.key(l)] = r; if (r.status === "ok" && r.unitPrice != null) bag.setPrice(bag.key(l), Number(r.unitPrice)); }); setChecks(c); })
-      .catch((e) => live && setVErr(e.message || "Couldn't confirm prices right now."));
+      .then((d) => {
+        if (!live) return;
+        if (!Array.isArray(d?.lines) || d.lines.length !== b.lines.length || d.lines.some(r => !r || typeof r.status !== "string" || (r.status === "ok" && (!Number.isFinite(Number(r.unitPrice)) || r.unitPrice == null || Number(r.unitPrice) < 0)))) throw new Error("Couldn't confirm every item in your bag. Try again.");
+        const c = {};
+        d.lines.forEach((r, i) => { const l = b.lines[i]; c[bag.key(l)] = r; if (r.status === "ok") bag.setPrice(bag.key(l), Number(r.unitPrice)); });
+        setChecks(c); setValidation({ sig, status: "ready" });
+      })
+      .catch((e) => { if (live) { setVErr(e.message || "Couldn't confirm prices right now."); setValidation({ sig, status: "error" }); } });
     return () => { live = false; }; // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx, sig]);
-  const bad = b.lines.some((l) => checks[bag.key(l)] && checks[bag.key(l)].status !== "ok");
+  }, [ctx, sig, retry]);
+  const validated = validation.sig === sig && validation.status === "ready";
+  const checking = validation.sig !== sig || validation.status === "loading";
+  const bad = validated && b.lines.some((l) => checks[bag.key(l)] && checks[bag.key(l)].status !== "ok");
   const makers = [...new Set(b.lines.map((l) => l.maker).filter(Boolean))];
-  const goCheckout = () => { if (!ctx.user) { ctx.requireLogin?.(); return; } go("SH05"); };
+  const goCheckout = () => { if (!validated || bad) return; if (!ctx.user) { ctx.requireLogin?.(); return; } go("SH05"); };
   return (
     <Screen id="SH04" className="zs-bagpg" title="Bag" sub={n ? `${makers.length === 1 ? `${makers[0]} · ` : ""}${n} item${n === 1 ? "" : "s"}` : undefined} onBack={back}>
       {!b.lines.length ? <Empty title="Your bag is empty" sub="Pieces you add show up here." action="Browse handmade" onAction={() => go("SH02", { q: "" })} /> : <>
-        {vErr && <ZNote kind="err">{vErr} Prices are checked again at checkout.</ZNote>}
-        <div className="zk-card zk-list">{b.lines.map((l) => { const k = bag.key(l); const c = checks[k]; return (
+        {checking && <Loading label="Checking prices and availability…" />}
+        {vErr && <><ZNote kind="err">{vErr} Your bag is kept unchanged.</ZNote><ZBtn kind="sec" onClick={() => setRetry(n => n + 1)}>Retry bag check</ZBtn></>}
+        <div className="zk-card zk-list">{b.lines.map((l) => { const k = bag.key(l); const c = validated ? checks[k] : null; return (
           <div className="zs-bag-line" key={k}>
             <ZPhoto src={l.image} label={l.image ? undefined : "Photo"} ratio="1/1" />
             <span className="zk-rt"><b>{l.name}</b><small>{[l.maker, l.option].filter(Boolean).join(" · ")}</small><b style={{ fontSize: 15 }}>{money(l.price)}</b>
@@ -49,7 +62,7 @@ export function SH04({ go, back, ctx, say }) {
           <div><span>Delivery</span><span>{money(DELIVERY)}</span></div>
           <div className="t"><span>Total</span><b>{money(sub + DELIVERY + (b.gift ? 100 : 0))}</b></div>
         </div>
-        <ZBtn disabled={bad} onClick={goCheckout}>Checkout</ZBtn>
+        <ZBtn disabled={!validated || bad} onClick={goCheckout}>Checkout</ZBtn>
         {bad && <ZNote kind="err">Remove or fix unavailable items to continue.</ZNote>}
       </>}
     </Screen>

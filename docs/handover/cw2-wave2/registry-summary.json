@@ -1,0 +1,23 @@
+{
+  "canonical_sha": "7c83c54c449c39dd3b4dfe0836cf67e0e9d27bc2",
+  "registry_sha256": "122afc63ae647ecbe4cd86e5555abd8e32a56de45c4abe346f6f2cb7bb7d85c9",
+  "rows": 758,
+  "record_types": {
+    "REGISTER": 669,
+    "UNREGISTERED_CODE": 89
+  },
+  "source_reconciliation": {
+    "SCREEN_ANCHOR_PRESENT": 271,
+    "MAPPED_FILE_PRESENT_FEATURE_UNVERIFIED": 362,
+    "NO_CURRENT_SOURCE_LINK": 125
+  },
+  "current_runtime_verified": 0,
+  "current_hosted_verified": 0,
+  "limitations": [
+    "Mapped files and explicit screen anchors are source evidence, not complete feature behavior.",
+    "Literal API references do not prove route dispatch, authorization, schema readiness or reachability.",
+    "Historical approvals/status/runtime evidence are retained as historical, never promoted to current acceptance.",
+    "No-current-source-link does not mean genuinely missing; approval/equivalent-source reconciliation is required before rebuilding.",
+    "Registry does not include all later delivered features; current Wave2 receipts are separately recorded in README."
+  ]
+}

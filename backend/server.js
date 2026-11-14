@@ -71,7 +71,7 @@
     const path = require("path");
     const crypto = require("crypto");
     const securityBatch1 = require("./security-batch1.cjs");
-    const { verifyPreparedAdminSchema } = require("./preview-runtime-readiness.cjs");
+    const { assertStaffMfaKeyReady, verifyPreparedAdminSchema } = require("./preview-runtime-readiness.cjs");
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
     const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
@@ -117,6 +117,12 @@
     ];
     const sr02PasswordLog = (what, userId, err) => { if (what === "failed") console.error(`SR-02 password upgrade failed for user ${userId}:`, err); };
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
+    try {
+      assertStaffMfaKeyReady(process.env, adminStaffLib.keyRing);
+    } catch {
+      console.error("[Q004] Admin MFA key is missing or invalid; refusing backend startup.");
+      process.exit(1);
+    }
     let adminStaffInst = null;
     let adminServicesInst = null;
     let adminReviewerLinkInst = null; // reviewer independence: staff -> HOWDI customer account link (Organisation review)

@@ -40,13 +40,26 @@ const ADMIN_RUNTIME_COLUMNS = Object.freeze({
   ],
 });
 
+function assertStaffMfaKeyReady(env, keyRing) {
+  if (String(env?.HOWDI_ADMIN_REQUIRE_STAFF || "") !== "1") return { required: false };
+  if (typeof keyRing !== "function" || !keyRing(env)) {
+    const error = new Error("Named-staff Admin startup requires valid MFA key material");
+    error.code = "Q004_ADMIN_MFA_KEY_REQUIRED";
+    throw error;
+  }
+  return { required: true };
+}
+
 async function verifyPreparedAdminSchema(pool) {
   if (!pool || typeof pool.query !== "function") throw new TypeError("A database query interface is required");
   const relationNames = Object.keys(ADMIN_RUNTIME_COLUMNS);
   const result = await pool.query(
-    `SELECT table_name, column_name
-       FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = ANY($1::text[])`,
+    `SELECT c.relname AS table_name, a.attname AS column_name
+       FROM pg_catalog.pg_class c
+       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+      WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
+        AND a.attnum > 0 AND NOT a.attisdropped AND c.relname = ANY($1::text[])`,
     [relationNames],
   );
   const actual = new Map(relationNames.map((name) => [name, new Set()]));
@@ -66,4 +79,4 @@ async function verifyPreparedAdminSchema(pool) {
   return { tables: relationNames.length, columns: Object.values(ADMIN_RUNTIME_COLUMNS).reduce((n, cols) => n + cols.length, 0) };
 }
 
-module.exports = { ADMIN_RUNTIME_COLUMNS, verifyPreparedAdminSchema };
+module.exports = { ADMIN_RUNTIME_COLUMNS, assertStaffMfaKeyReady, verifyPreparedAdminSchema };

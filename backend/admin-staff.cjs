@@ -11,6 +11,10 @@ const refundStatePolicy = require("./refund-state-policy.cjs"); // SHOP-SEC-02
 const crypto = require("node:crypto");
 
 const ROLES = ["founder", "super_admin", "operations", "support", "finance", "reviewer"];
+// Keep the native staff-authentication query inside the column grants used by
+// the restricted preview runtime; password/invitation/MFA hashes are included
+// only where their corresponding authentication route needs them.
+const STAFF_AUTH_COLUMNS = "id,staff_code,email,display_name,role,status,password_hash,invite_token_hash,invite_expires_at,mfa_secret_enc,mfa_pending_enc,mfa_enrolled_at,mfa_last_step,failed_attempts,locked_until,organization_id,created_at,updated_at";
 const INVITE_TTL_H = 72, PENDING_TTL_MS = 5 * 60 * 1000, MAX_PENDING_TRIES = 5, MAX_FAILS = 5, LOCK_MS = 15 * 60 * 1000;
 const PUBLIC = new Set(["POST /api/admin/staff/login", "POST /api/admin/staff/activate", "POST /api/admin/staff/mfa/enroll", "POST /api/admin/staff/mfa/confirm", "POST /api/admin/staff/mfa/verify"]);
 
@@ -143,7 +147,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   const applyMfaFail = (staffId, db = pool) => db.query(`UPDATE howdi_staff SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=$2 THEN NOW()+($3||' milliseconds')::interval ELSE locked_until END WHERE id=$1`, [staffId, LOCK_AFTER, String(LOCK_MS)]);
   const mfaFail = (staffId) => applyMfaFail(staffId).catch(() => {});
   const isLocked = (s) => Boolean(s && s.locked_until && new Date(s.locked_until) > new Date());
-  const loadStaff = async (id) => (await pool.query(`SELECT * FROM howdi_staff WHERE id=$1`, [id])).rows[0] || null;
+  const loadStaff = async (id) => (await pool.query(`SELECT ${STAFF_AUTH_COLUMNS} FROM howdi_staff WHERE id=$1`, [id])).rows[0] || null;
 
   // SR-05 N-3: open a sealed MFA secret with the key ring; re-seal under the current key when an older key was used.
   async function openOrDeny(req, res, s, sealed, column = null, db = pool) {
@@ -182,7 +186,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     }
     if (route === "login") {
       const email = clean(body.email, 255).toLowerCase(), pw = String(body.password || "");
-      const s = email ? (await pool.query(`SELECT * FROM howdi_staff WHERE lower(email)=$1`, [email])).rows[0] : null;
+      const s = email ? (await pool.query(`SELECT ${STAFF_AUTH_COLUMNS} FROM howdi_staff WHERE lower(email)=$1`, [email])).rows[0] : null;
       const locked = s && s.locked_until && new Date(s.locked_until) > new Date();
       const okPw = checkPassword(pw, s && s.password_hash && !locked ? s.password_hash : DUMMY) && s && s.password_hash && !locked;
       if (!okPw || s.status !== "active") {
@@ -265,7 +269,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
       const b = await getBody(req), client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const s = (await client.query(`SELECT * FROM howdi_staff WHERE id=$1 FOR UPDATE`, [session.staff_id])).rows[0];
+        const s = (await client.query(`SELECT ${STAFF_AUTH_COLUMNS} FROM howdi_staff WHERE id=$1 FOR UPDATE`, [session.staff_id])).rows[0];
         if (!s || s.status !== "active" || !s.mfa_secret_enc) { await client.query("ROLLBACK"); return deny(res); }
         if (isLocked(s)) { await client.query("ROLLBACK"); return deny(res, 423, "This account is locked. Ask a second founder for a break-glass reset.", "STAFF_LOCKED"); }
         const secret = await openOrDeny(req, res, s, s.mfa_secret_enc, "mfa_secret_enc", client);

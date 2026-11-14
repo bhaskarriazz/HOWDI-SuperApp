@@ -1,21 +1,39 @@
 param([switch]$StartupApproved)
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
+if (-not $StartupApproved) { throw 'Q004 backend startup remains on HOLD; the guarded approval switch is required.' }
 
-if (-not $StartupApproved) {
-  throw "Q004 backend startup remains on HOLD; separate startup authorization is required."
-}
+$repositoryRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$backendDir = Join-Path $repositoryRoot 'backend'
+$dependencyRoot = Join-Path (Split-Path -Parent (Split-Path -Parent $backendDir)) 'howdi-source\backend'
+$dependencyDir = Join-Path $dependencyRoot 'node_modules'
+$logDir = Join-Path $env:LOCALAPPDATA 'HOWDI\logs'
+$runtimeTarget = 'HOWDI-Q004-Recovery-Runtime-DATABASE_URL'
+$orgTarget = 'HOWDI-Q004-Recovery-Org-Runtime-DATABASE_URL'
+$staffKeyTarget = 'HOWDI-Q004-Admin-STAFF-SECRET-KEY'
+$nodePath = (Get-Command node.exe -ErrorAction Stop).Source
+$nodeProcess = $null
+$runtimeDsn = $null
+$orgDsn = $null
+$staffKey = $null
+$runtimeBytes = $null
+$orgBytes = $null
+$staffKeyBytes = $null
 
-$credentialTarget = "HOWDI-Q004-Recovery-Runtime-DATABASE_URL"
-$orgCredentialTarget = "HOWDI-Q004-Recovery-Org-Runtime-DATABASE_URL"
-$backendDir = Split-Path -Parent $PSScriptRoot
-$logDir = Join-Path $env:LOCALAPPDATA "HOWDI\logs"
-$logPath = Join-Path $logDir "q004-preview-backend.log"
+$existing = @(Get-NetTCPConnection -State Listen -LocalPort 5050 -ErrorAction SilentlyContinue)
+if ($existing.Count -gt 0) { throw 'Refusing duplicate startup: port 5050 already has a listener; verify its source first.' }
 
-if (Get-NetTCPConnection -State Listen -LocalPort 5050 -ErrorAction SilentlyContinue) {
-  exit 0
-}
+if (-not (Test-Path -LiteralPath (Join-Path $dependencyDir 'pg'))) { throw 'Approved locked backend dependency directory is unavailable.' }
+$sourceLock = Get-FileHash -LiteralPath (Join-Path $backendDir 'package-lock.json') -Algorithm SHA256
+$dependencyLock = Get-FileHash -LiteralPath (Join-Path $dependencyRoot 'package-lock.json') -Algorithm SHA256
+if ($sourceLock.Hash -ne $dependencyLock.Hash) { throw 'Backend dependency lock differs from the approved installed dependency tree.' }
 
-if (-not ("HowdiQ004Credential" -as [type])) {
+$git = (Get-Command git.exe -ErrorAction Stop).Source
+$sourceSha = (& $git -C $repositoryRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot establish exact backend source commit.' }
+$workStatus = @(& $git -C $repositoryRoot status --porcelain)
+if ($LASTEXITCODE -ne 0 -or $workStatus.Count -gt 0) { throw 'Refusing startup from a modified source worktree.' }
+
+if (-not ('HowdiQ004Credential' -as [type])) {
   Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -37,45 +55,69 @@ public static class HowdiQ004Credential {
 '@
 }
 
-$dsn = [Text.Encoding]::UTF8.GetString([HowdiQ004Credential]::Read($credentialTarget))
-$uri = [Uri]$dsn
-if ($uri.Scheme -notin @("postgres", "postgresql") -or $uri.Host -ne "127.0.0.1" -or $uri.Port -ne 55433 -or $uri.AbsolutePath -ne "/howdi_b0_preview" -or $uri.UserInfo.Split(":", 2)[0] -ne "howdi_b0_runtime") {
-  throw "Credential target does not identify the approved restricted preview runtime connection."
-}
-
-$orgDsn = [Text.Encoding]::UTF8.GetString([HowdiQ004Credential]::Read($orgCredentialTarget))
-$orgUri = [Uri]$orgDsn
-if ($orgUri.Scheme -notin @("postgres", "postgresql") -or $orgUri.Host -ne "127.0.0.1" -or $orgUri.Port -ne 55433 -or $orgUri.AbsolutePath -ne "/howdi_org_q004_preview" -or $orgUri.UserInfo.Split(":", 2)[0] -ne "howdi_app") {
-  throw "Credential target does not identify the approved restricted organisation preview connection."
-}
-$env:DATABASE_URL = $dsn
-$env:HOWDI_ORG_DATABASE_URL = $orgDsn
-$env:NODE_ENV = "development"
-$env:PORT = "5050"
-$env:HOWDI_PREVIEW_SCHEMA_READY = "1"
-$env:HOWDI_PREVIEW_SANDBOX = "1"
-$env:HOWDI_PREVIEW_REFERRALS_DISABLED = "1"
-# Matches the approved SR-04 forced-relogin cutover; plaintext writes fail closed.
-$env:HOWDI_SESSION_TOKEN_MODE = "hash_only"
-$env:HOWDI_Q004_PRIVATE_CONTRACTS = "1"
-$env:HOWDI_RIDES_PREVIEW = "1"
-$env:HOWDI_WORKS_PREVIEW = "1"
-$env:HOWDI_V8_CUSTOMER_PREVIEW = "1"
-$env:MONEY_DISABLED = "true"
-$env:HOWDI_DEV_PAYMENT_SIMULATION = "0"
-$env:HOWDI_PAYMENT_PROVIDER = ""
-$env:HOWDI_PAYMENT_ADAPTER_SECRET = ""
-$env:RAZORPAY_KEY_ID = ""
-$env:RAZORPAY_KEY_SECRET = ""
-$env:HOWDI_ALLOWED_ORIGINS = "https://beta.howdi.in"
-$env:HOWDI_PUBLIC_API_URL = "https://api-preview.howdi.in"
-
-New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-Set-Location $backendDir
 try {
-  $backend = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList 'server.js' -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'q004-preview-backend.stdout.log') -RedirectStandardError (Join-Path $logDir 'q004-preview-backend.stderr.log') -PassThru -Wait
-  exit $backend.ExitCode
+  $runtimeBytes = [HowdiQ004Credential]::Read($runtimeTarget)
+  $runtimeDsn = [Text.Encoding]::UTF8.GetString($runtimeBytes)
+  $runtimeUri = [Uri]$runtimeDsn
+  if ($runtimeUri.Scheme -notin @('postgres','postgresql') -or $runtimeUri.Host -ne '127.0.0.1' -or $runtimeUri.Port -ne 55433 -or $runtimeUri.AbsolutePath -ne '/howdi_b0_preview' -or $runtimeUri.UserInfo.Split(':',2)[0] -ne 'howdi_b0_runtime') { throw 'Approved restricted runtime credential target mismatch.' }
+
+  $orgBytes = [HowdiQ004Credential]::Read($orgTarget)
+  $orgDsn = [Text.Encoding]::UTF8.GetString($orgBytes)
+  $orgUri = [Uri]$orgDsn
+  if ($orgUri.Scheme -notin @('postgres','postgresql') -or $orgUri.Host -ne '127.0.0.1' -or $orgUri.Port -ne 55433 -or $orgUri.AbsolutePath -ne '/howdi_org_q004_preview' -or $orgUri.UserInfo.Split(':',2)[0] -ne 'howdi_app') { throw 'Approved restricted organisation runtime credential target mismatch.' }
+
+  $staffKeyBytes = [HowdiQ004Credential]::Read($staffKeyTarget)
+  $staffKey = [Text.Encoding]::UTF8.GetString($staffKeyBytes)
+  if ($staffKey -notmatch '^[a-fA-F0-9]{64}$') { throw 'Admin MFA key credential is missing or invalid.' }
+
+  $env:DATABASE_URL = $runtimeDsn
+  $env:HOWDI_ORG_DATABASE_URL = $orgDsn
+  $env:HOWDI_STAFF_SECRET_KEY = $staffKey
+  $env:HOWDI_ADMIN_REQUIRE_STAFF = '1'
+  $env:HOWDI_ADMIN_SHARED_ALLOWED = '0'
+  $env:HOWDI_ADMIN_MONEY_ENABLED = '0'
+  $env:NODE_ENV = 'development'
+  $env:PORT = '5050'
+  $env:HOWDI_PREVIEW_SCHEMA_READY = '1'
+  $env:HOWDI_PREVIEW_SANDBOX = '1'
+  $env:HOWDI_PREVIEW_REFERRALS_DISABLED = '1'
+  $env:HOWDI_SESSION_TOKEN_MODE = 'hash_only'
+  $env:HOWDI_Q004_PRIVATE_CONTRACTS = '1'
+  $env:HOWDI_RIDES_PREVIEW = '1'
+  $env:HOWDI_WORKS_PREVIEW = '1'
+  $env:HOWDI_V8_CUSTOMER_PREVIEW = '1'
+  $env:MONEY_DISABLED = 'true'
+  $env:HOWDI_DEV_PAYMENT_SIMULATION = '0'
+  $env:HOWDI_PAYMENT_PROVIDER = ''
+  $env:HOWDI_PAYMENT_ADAPTER_SECRET = ''
+  $env:RAZORPAY_KEY_ID = ''
+  $env:RAZORPAY_KEY_SECRET = ''
+  $env:HOWDI_ALLOWED_ORIGINS = 'https://beta.howdi.in'
+  $env:HOWDI_PUBLIC_API_URL = 'https://api-preview.howdi.in'
+  $env:NODE_PATH = $dependencyDir
+  Remove-Item Env:ADMIN_USERNAME -ErrorAction SilentlyContinue
+  Remove-Item Env:ADMIN_PASSWORD -ErrorAction SilentlyContinue
+  Remove-Item Env:HOWDI_ADMIN_SHARED_SECRET -ErrorAction SilentlyContinue
+
+  [IO.Directory]::CreateDirectory($logDir) | Out-Null
+  $nodeProcess = Start-Process -FilePath $nodePath -ArgumentList 'server.js' -WorkingDirectory $backendDir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'q004-preview-backend.stdout.log') -RedirectStandardError (Join-Path $logDir 'q004-preview-backend.stderr.log') -PassThru
+  $deadline = (Get-Date).AddSeconds(90)
+  do {
+    $nodeProcess.Refresh()
+    if ($nodeProcess.HasExited) { throw 'Backend process exited before binding; inspect the protected startup logs.' }
+    $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 5050 -ErrorAction SilentlyContinue)
+    if ($listeners.Count -gt 0) {
+      if ($listeners.Count -ne 1 -or $listeners[0].LocalAddress -ne '127.0.0.1' -or $listeners[0].OwningProcess -ne $nodeProcess.Id) { throw 'Unexpected process or non-loopback listener detected on port 5050.' }
+      [pscustomobject]@{ BackendPid=$nodeProcess.Id; Listener='127.0.0.1:5050'; SourceSha=$sourceSha; DependencyLockSha256=$sourceLock.Hash.ToLowerInvariant(); AdminMfaKey='valid Credential Manager value loaded'; SharedAdminLogin='disabled'; MoneyDisabled=$true } | ConvertTo-Json -Compress
+      break
+    }
+    Start-Sleep -Seconds 1
+  } while ((Get-Date) -lt $deadline)
+  if ((Get-Date) -ge $deadline -and -not (Get-NetTCPConnection -State Listen -LocalPort 5050 -ErrorAction SilentlyContinue)) { throw 'Backend did not bind loopback port 5050 within 90 seconds; inspect protected startup logs.' }
 } finally {
-  Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-  Remove-Item Env:HOWDI_ORG_DATABASE_URL -ErrorAction SilentlyContinue
+  if ($null -ne $runtimeBytes) { [Array]::Clear($runtimeBytes,0,$runtimeBytes.Length) }
+  if ($null -ne $orgBytes) { [Array]::Clear($orgBytes,0,$orgBytes.Length) }
+  if ($null -ne $staffKeyBytes) { [Array]::Clear($staffKeyBytes,0,$staffKeyBytes.Length) }
+  $runtimeDsn=$null; $orgDsn=$null; $staffKey=$null
+  foreach ($name in @('DATABASE_URL','HOWDI_ORG_DATABASE_URL','HOWDI_STAFF_SECRET_KEY','HOWDI_ADMIN_REQUIRE_STAFF','HOWDI_ADMIN_SHARED_ALLOWED','HOWDI_ADMIN_MONEY_ENABLED','NODE_PATH','ADMIN_USERNAME','ADMIN_PASSWORD','HOWDI_ADMIN_SHARED_SECRET')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
 }

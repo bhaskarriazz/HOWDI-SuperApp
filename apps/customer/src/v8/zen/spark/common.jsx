@@ -1,6 +1,7 @@
 // Shared helpers for the Spark / Boost / Plus / HPay Zen screens.
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ZPage, ZPreview, ZLink, ZBtn, ZI } from "../ZenKit.jsx";
+import { readHpayPreview } from "./hpayPreview.js";
 import "./spark.css";
 
 export const PREVIEW_MSG = "Preview — not connected yet";
@@ -26,10 +27,15 @@ export function Sample({ children, label = "Sample layout", open: initial = fals
 // GET /api/hpay/me (read-only; used for display only — HPay is on HOLD).
 export function useHpay(ctx) {
   const [s, setS] = useState({ loading: !!ctx.user, error: "", account: null, balance: null, txs: [], provider: false });
-  const load = useCallback(() => {
-    if (!ctx.user) { setS((x) => ({ ...x, loading: false })); return () => {}; }
-    let live = true; setS((x) => ({ ...x, loading: true, error: "" }));
-    ctx.api("/api/hpay/me").then((d) => {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!ctx.user) {
+      setS({ loading: false, error: "", account: null, balance: null, txs: [], provider: false });
+      return undefined;
+    }
+    let live = true;
+    setS({ loading: true, error: "", account: null, balance: null, txs: [], provider: false });
+    readHpayPreview(ctx.api).then((d) => {
       if (!live) return;
       if (d?.status && d.status !== "success") throw new Error(d.message || "Unable to load HPay");
       const txs = (Array.isArray(d?.transactions) ? d.transactions : []).map((x, i) => {
@@ -37,11 +43,10 @@ export function useHpay(ctx) {
         return { id: x.id || x.txn_code || i, amount: Number(x.amount || 0), dir: dir === "CREDIT" ? "in" : dir === "DEBIT" ? "out" : "", title: x.description || x.note || x.transaction_type || "HPay activity", kind, at: x.created_at ? new Date(x.created_at) : null, ref: x.txn_code || x.reference || "" };
       });
       setS({ loading: false, error: "", account: d?.account || null, balance: d?.wallet && d.wallet.balance != null ? Number(d.wallet.balance) : null, txs, provider: d?.provider?.money_movement_connected === true });
-    }).catch((e) => live && setS((x) => ({ ...x, loading: false, error: e.message || "Unable to load HPay" })));
+    }).catch((e) => live && setS((x) => ({ ...x, loading: false, error: e?.message || "Unable to load HPay" })));
     return () => { live = false; };
-  }, [ctx]);
-  useEffect(() => load(), [load]);
-  return { ...s, reload: load };
+  }, [ctx, revision]);
+  return { ...s, reload: () => setRevision((n) => n + 1) };
 }
 export const dShort = (d) => (d ? `${d.getDate()} ${d.toLocaleDateString("en-IN", { month: "short" })}` : "");
 export const monthKey = (d) => (d ? d.toLocaleDateString("en-IN", { month: "long", year: "numeric" }).toUpperCase() : "EARLIER");

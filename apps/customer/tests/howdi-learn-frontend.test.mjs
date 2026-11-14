@@ -83,6 +83,22 @@ test("getCourses: returns categories and items; teacher uses @public_username on
   assert.equal(item.teacher.id, undefined, "id must not appear in catalogue item");
 });
 
+test("createLearnClient: same stable API callback reuses the client instance", async () => {
+  const calls = [];
+  const api = async (method, path) => {
+    calls.push({ method, path });
+    return { ok: true, status: 200, json: { categories: [], items: [] } };
+  };
+  const client = createLearnClient(api);
+
+  assert.strictEqual(createLearnClient(api), client);
+  const result = await client.getCourses();
+
+  assert.ok(result.ok);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, "/api/v8/learn/courses");
+});
+
 // ---------------------------------------------------------------------------
 // 2. ERROR HANDLING — 401 must NOT become empty data
 // ---------------------------------------------------------------------------

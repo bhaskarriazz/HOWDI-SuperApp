@@ -15,7 +15,7 @@
       "path": "backend/schema/preview/q004-private-contracts.up.sql",
       "sha256": "cf59051e864b7268e3be5fef61a9425b90f96b1a939239f4c0861f720788028e",
       "executedSha256": "cf59051e864b7268e3be5fef61a9425b90f96b1a939239f4c0861f720788028e",
-      "executionEncoding": "UTF-8 CRLF",
+      "executionEncoding": "UTF-8 LF",
       "sourceEncoding": "UTF-8 LF",
       "transactional": true
     },
@@ -23,7 +23,7 @@
       "path": "backend/schema/preview/q004-canonical-subscription-catalog.up.sql",
       "sha256": "eb1543415a0abe6c0792e78fcc369f4b532d15b162b4320c00770c4eabf107e9",
       "executedSha256": "eb1543415a0abe6c0792e78fcc369f4b532d15b162b4320c00770c4eabf107e9",
-      "executionEncoding": "UTF-8 CRLF",
+      "executionEncoding": "UTF-8 LF",
       "sourceEncoding": "UTF-8 LF",
       "transactional": true
     }
@@ -63,5 +63,5 @@
     "Session-derived actor and per-account predicates on every private query",
     "Organisation verified separately through restricted credentials and FORCE RLS"
   ],
-  "executionNotes": "These owner SQL steps were already applied once. Do not rerun. Source files use LF per repository attributes; recorded execution checksums were CRLF. Only line endings differ."
+  "executionNotes": "These owner SQL steps were already applied once. Do not rerun. The executed SQL and committed source use UTF-8 LF and have identical SHA-256 checksums."
 }

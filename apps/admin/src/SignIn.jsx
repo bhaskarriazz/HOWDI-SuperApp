@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { call } from "./live.js";
+import { clearActivationTokenFromAddressBar } from "./founderInviteLink.js";
 
 // Real staff sign-in: email + password, then MFA (verify, recovery code, or first-time enrolment). Activation by invite token.
 export default function SignIn({ onSignedIn, expired, route }) {
@@ -11,6 +12,9 @@ export default function SignIn({ onSignedIn, expired, route }) {
   const [codes, setCodes] = useState(null);       // recovery codes (shown once)
   const [session, setSession] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [useRecovery, setUseRecovery] = useState(false);
+  useEffect(() => {
+    if (activating) clearActivationTokenFromAddressBar(window.location, window.history);
+  }, [activating]);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const fail = (r, fallback) => { setErr(r.kind === "unavailable" ? "The server could not be reached. Try again shortly." : (r.message && r.status !== 401 ? r.message : fallback)); setBusy(false); };
 
@@ -47,7 +51,7 @@ export default function SignIn({ onSignedIn, expired, route }) {
     setBusy(true);
     const r = await call("/api/admin/staff/activate", { method: "POST", auth: false, body: { token: f.invite.trim(), password: f.password } });
     if (!r.ok) return fail(r, "That invite link isn't valid or has expired.");
-    setBusy(false); setStep("activated"); setF((x) => ({ ...x, password: "", pw2: "" }));
+    setBusy(false); setStep("activated"); setF((x) => ({ ...x, invite: "", password: "", pw2: "" }));
   };
 
   const card = (title, body) => (

@@ -368,12 +368,26 @@ function ResultSheet({ api, a, act, busy, onClose }) {
   );
 }
 
-// ---- SC04 Notices --------------------------------------------------------------------------------------------------------------------------
+// ---- SC04 Notices (ACTIVE VISUAL HOLD — COMPOSER UNMOUNTED) ---------------------------------------------------------------
 export function SC04({ back, go, ctx }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="SC04" title="Notices" onBack={back} s={s} ctx={ctx} go={go} proposal>
-      {({ api }) => <Notices api={api} />}
+      {() => (
+        <>
+          <ZPreviewBanner>
+            ACTIVE VISUAL HOLD — Founder visual approval pending. Notices composer is unmounted.
+          </ZPreviewBanner>
+          <ZCard>
+            <div style={{ display: "grid", gap: 8 }}>
+              <b style={{ fontSize: 16 }}>Notices on Visual HOLD</b>
+              <p style={{ margin: 0, fontSize: 13.5, color: "var(--z-muted)", lineHeight: 1.45 }}>
+                The Notice Composer (SC04) remains unmounted per active founder visual HOLD. Circulars and notices will be available once the visual approval ledger signs off the approved proof composition.
+              </p>
+            </div>
+          </ZCard>
+        </>
+      )}
     </SchoolGate>
   );
 }

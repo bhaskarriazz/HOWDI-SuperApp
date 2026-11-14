@@ -22,6 +22,22 @@ export const DEFAULT_DOCK_ITEMS = [
   { key: 'learn', label: 'Learn' },
 ];
 
+export const MINOR_SUPPRESSED_KEYS = new Set(['shop', 'move', 'work']);
+
+export function isUserMinor(user) {
+  if (!user) return false;
+  if (user.is_minor === true || user.isMinor === true) return true;
+  if (typeof user.age === 'number' && user.age < 18) return true;
+  if (user.student_level === 'minor') return true;
+  const roles = Array.isArray(user.roles) ? user.roles : [user.role].filter(Boolean);
+  return roles.some((r) => String(r).toUpperCase().includes('MINOR'));
+}
+
+export function filterDockItemsForMinor(items, isMinor) {
+  if (!isMinor || !Array.isArray(items)) return items;
+  return items.filter((item) => !MINOR_SUPPRESSED_KEYS.has(item?.key));
+}
+
 export function readDockItems(raw) {
   try {
     const saved = typeof raw === 'string' || raw == null ? JSON.parse(raw || 'null') : raw;

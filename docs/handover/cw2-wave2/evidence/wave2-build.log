@@ -51,7 +51,7 @@ dist/assets/ZenHome-C_dNxGVK.js                481.59 kB │ gzip: 122.39 kB
 dist/assets/main-CNiu8ZD7.js                 2,140.30 kB │ gzip: 516.19 kB
 
 ✓ built in 2.31s
-[plugin builtin:vite-reporter] 
+[plugin builtin:vite-reporter]
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting

@@ -31,9 +31,8 @@ import "../works/works.css";
 import "../shop/shop.css";
 import "./learn.css";
 
-// The legacy mount supplies user props, not the host's authoritative sessionScope.
-// A render-observed account/logout transition gets a fresh instance and cannot retain
-// the previous account's forms/data. No credentials are captured or duplicated here.
+// Private Learn state is owned by the host's opaque session boundary. No credentials
+// are captured or duplicated here; a new boundary gets a fresh component instance.
 export default function V8Learn(props) {
   // The host's opaque session boundary, never an internal account/database ID, owns private state.
   const owner = props.sessionScope?.boundary || null;

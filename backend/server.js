@@ -4,6 +4,7 @@
     const http = require("http");
     const https = require("https");
     const { stripTeacherIdentity } = require("./teacher-privacy.cjs");
+    const { vendorOrderCustomerDisplay } = require("./vendor-order-privacy.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -33412,11 +33413,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
 
         const q=await pool.query(`
-          SELECT o.id,o.order_number,o.user_id,o.status AS order_status,o.payment_status,o.payment_method,
+          SELECT o.id,o.order_number,o.status AS order_status,o.payment_status,o.payment_method,
                  o.grand_total,o.currency,o.delivery_name,o.delivery_phone,o.delivery_address_line1,
                  o.delivery_address_line2,o.delivery_landmark,o.delivery_city,o.delivery_state,o.delivery_pincode,
                  o.created_at,o.updated_at,
-                 u.full_name AS customer_name,u.email AS customer_email,u.phone AS customer_phone,u.howdi_id,
+                 cp.public_username AS customer_username,cp.private_profile,cp.discoverable,
                  COALESCE(json_agg(json_build_object(
                    'id',i.id,'productId',i.product_id,'variantId',i.variant_id,'name',i.product_name,'sku',i.sku,
                    'image',i.image_url,'variant',i.variant_name,'selectedColour',i.selected_colour,'selectedSize',i.selected_size,
@@ -33433,16 +33434,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                  )) FILTER(WHERE s.id IS NOT NULL),'[]'::json) AS shipments
           FROM orders o
           JOIN order_items i ON i.order_id=o.id AND i.vendor_profile_id=$1
-          JOIN users u ON u.id=o.user_id
+          LEFT JOIN howdi_connect_profiles cp ON cp.user_id=o.user_id
           LEFT JOIN order_shipment_items osi ON osi.order_item_id=i.id
           LEFT JOIN order_shipments s ON s.id=osi.shipment_id
-          GROUP BY o.id,u.id
+          GROUP BY o.id,cp.public_username,cp.private_profile,cp.discoverable
           ORDER BY o.created_at DESC
         `,[vendor.id]);
 
         const orders=q.rows.map(r=>({
-          id:r.id,orderNumber:r.order_number,customerId:r.user_id,customerName:r.customer_name,
-          customerEmail:r.customer_email,customerPhone:r.customer_phone,howdiId:r.howdi_id,
+          id:r.id,orderNumber:r.order_number,customerName:vendorOrderCustomerDisplay(r),
           status:r.order_status,paymentStatus:r.payment_status,paymentMethod:r.payment_method,
           grandTotal:Number(r.grand_total||0),vendorTotal:Number(r.vendor_total||0),currency:r.currency||"INR",
           shippingAddress:{name:r.delivery_name,phone:r.delivery_phone,line1:r.delivery_address_line1,line2:r.delivery_address_line2,

@@ -1,0 +1,67 @@
+{
+  "version": "q004-postrestore-contracts-v1",
+  "scope": "Overlay for verified isolated logical restore; not a fresh customer bootstrap or the organisation ledger",
+  "acceptedSourceBase": "81401a55d933d3d7fbf3b72b4a78f5b2e8d17ee1",
+  "clusterIdentifier": "7707858779484052080",
+  "database": "howdi_b0_preview",
+  "schemaOwner": "howdi_b0_dba",
+  "runtimeRole": "howdi_b0_runtime",
+  "requires": [
+    "Verified logical restore B64B4967CFB07CE4834D241AD48AC6948421656338AA0D402DF73510C3FD445B",
+    "Previously accepted 14-table compatibility overlay and historical-authentication quarantine"
+  ],
+  "orderedSql": [
+    {
+      "path": "backend/schema/preview/q004-private-contracts.up.sql",
+      "sha256": "cf59051e864b7268e3be5fef61a9425b90f96b1a939239f4c0861f720788028e",
+      "executedSha256": "cf59051e864b7268e3be5fef61a9425b90f96b1a939239f4c0861f720788028e",
+      "executionEncoding": "UTF-8 CRLF",
+      "sourceEncoding": "UTF-8 LF",
+      "transactional": true
+    },
+    {
+      "path": "backend/schema/preview/q004-canonical-subscription-catalog.up.sql",
+      "sha256": "eb1543415a0abe6c0792e78fcc369f4b532d15b162b4320c00770c4eabf107e9",
+      "executedSha256": "eb1543415a0abe6c0792e78fcc369f4b532d15b162b4320c00770c4eabf107e9",
+      "executionEncoding": "UTF-8 CRLF",
+      "sourceEncoding": "UTF-8 LF",
+      "transactional": true
+    }
+  ],
+  "contracts": {
+    "user_notifications": "Preserve UUID id and BIGINT user_id; add nullable action_url/action_label/action_target",
+    "user_messages": "Preserve BIGINT id/user_id and required subject; writer normalizes title and subject",
+    "support_tickets": "Preserve BIGINT id/user_id/category_id, ticket_number and description; nullable aliases plus equality checks; close and closed-reply restrictions retained",
+    "user_subscriptions": "Preserve BIGINT id/user_id/plan_id -> membership_plans.id, existing lifecycle and historical rows",
+    "subscription_billing_history": "Preserve BIGINT id/user_id/subscription_id; account-scoped read-only history",
+    "catalog": [
+      "HOWDI_MEMBER",
+      "HOWDI_PLUS",
+      "HOWDI_PREMIUM"
+    ],
+    "organisationMembership": "Separate verified membership and effective capabilities; never inferred from paid tier"
+  },
+  "previewFlags": {
+    "HOWDI_Q004_PRIVATE_CONTRACTS": "1 required; default adapter off",
+    "HOWDI_PREVIEW_REFERRALS_DISABLED": "1",
+    "HOWDI_PREVIEW_SCHEMA_READY": "1",
+    "HOWDI_SESSION_TOKEN_MODE": "hash_only",
+    "MONEY_DISABLED": "true"
+  },
+  "exclusions": [
+    "Migration 0036",
+    "Referral persistence",
+    "Billing or subscription purchase activation",
+    "HPay writes",
+    "Historical identity/type rewrite",
+    "Runtime schema DDL",
+    "Backend startup or deployment"
+  ],
+  "validation": [
+    "backend/tests/q004-private-contracts-pg.cjs: rollback-only synthetic fixtures under restricted SET ROLE",
+    "Subscription mutation, legacy catalog and billing write privileges absent",
+    "Session-derived actor and per-account predicates on every private query",
+    "Organisation verified separately through restricted credentials and FORCE RLS"
+  ],
+  "executionNotes": "These owner SQL steps were already applied once. Do not rerun. Source files use LF per repository attributes; recorded execution checksums were CRLF. Only line endings differ."
+}

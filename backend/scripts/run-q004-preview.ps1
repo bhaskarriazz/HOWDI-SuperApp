@@ -1,6 +1,12 @@
+param([switch]$StartupApproved)
 $ErrorActionPreference = "Stop"
 
-$credentialTarget = "HOWDI-Q004-Backend-DATABASE_URL"
+if (-not $StartupApproved) {
+  throw "Q004 backend startup remains on HOLD; separate startup authorization is required."
+}
+
+$credentialTarget = "HOWDI-Q004-Recovery-Runtime-DATABASE_URL"
+$orgCredentialTarget = "HOWDI-Q004-Recovery-Org-Runtime-DATABASE_URL"
 $backendDir = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $env:LOCALAPPDATA "HOWDI\logs"
 $logPath = Join-Path $logDir "q004-preview-backend.log"
@@ -37,7 +43,13 @@ if ($uri.Scheme -notin @("postgres", "postgresql") -or $uri.Host -ne "127.0.0.1"
   throw "Credential target does not identify the approved restricted preview runtime connection."
 }
 
+$orgDsn = [Text.Encoding]::UTF8.GetString([HowdiQ004Credential]::Read($orgCredentialTarget))
+$orgUri = [Uri]$orgDsn
+if ($orgUri.Scheme -notin @("postgres", "postgresql") -or $orgUri.Host -ne "127.0.0.1" -or $orgUri.Port -ne 55433 -or $orgUri.AbsolutePath -ne "/howdi_org_q004_preview" -or $orgUri.UserInfo.Split(":", 2)[0] -ne "howdi_app") {
+  throw "Credential target does not identify the approved restricted organisation preview connection."
+}
 $env:DATABASE_URL = $dsn
+$env:HOWDI_ORG_DATABASE_URL = $orgDsn
 $env:NODE_ENV = "development"
 $env:PORT = "5050"
 $env:HOWDI_PREVIEW_SCHEMA_READY = "1"
@@ -45,6 +57,7 @@ $env:HOWDI_PREVIEW_SANDBOX = "1"
 $env:HOWDI_PREVIEW_REFERRALS_DISABLED = "1"
 # Matches the approved SR-04 forced-relogin cutover; plaintext writes fail closed.
 $env:HOWDI_SESSION_TOKEN_MODE = "hash_only"
+$env:HOWDI_Q004_PRIVATE_CONTRACTS = "1"
 $env:HOWDI_RIDES_PREVIEW = "1"
 $env:HOWDI_WORKS_PREVIEW = "1"
 $env:HOWDI_V8_CUSTOMER_PREVIEW = "1"
@@ -64,4 +77,5 @@ try {
   exit $backend.ExitCode
 } finally {
   Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+  Remove-Item Env:HOWDI_ORG_DATABASE_URL -ErrorAction SilentlyContinue
 }

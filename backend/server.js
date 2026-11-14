@@ -22023,6 +22023,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // Shop reviews: customer writes are tied to a delivered owned order item; moderation is
           // restricted by the central staff/MFA/platform RBAC guard and the adapter's global-grant check.
+          if (process.env.HOWDI_Q004_PRIVATE_CONTRACTS === "1" && previewReferrals.disabled && HOWDI_PREVIEW_SCHEMA_READY) {
+            if (await require("./q004-private-contracts.cjs").createQ004PrivateContracts({pool,getBody,requireSelf:k5eRequireSelf,sendJSON}).handle(req,res,url)) return;
+          }
           if (pathname === "/api/shop/reviews" || pathname === "/api/shop/reviews/mine" ||
               /^\/api\/shop\/products\/[^/]+\/reviews$/.test(pathname) || /^\/api\/admin\/shop\/reviews(?:\/|$)/.test(pathname)) {
             const shopReviews = require("./shop-reviews.cjs").createShopReviews({

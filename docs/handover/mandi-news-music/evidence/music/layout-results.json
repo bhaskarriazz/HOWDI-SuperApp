@@ -1,0 +1,90 @@
+[
+  {
+    "width": 390,
+    "test": "all three track titles/subtitles and play buttons do not overlap, 44px controls, no horizontal clipping",
+    "pass": true,
+    "rows": [
+      {
+        "title": "Carefree",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Monkeys Spinning Monkeys",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Cipher",
+        "separate": true,
+        "buttonHeight": 50
+      }
+    ]
+  },
+  {
+    "width": 768,
+    "test": "all three track titles/subtitles and play buttons do not overlap, 44px controls, no horizontal clipping",
+    "pass": true,
+    "rows": [
+      {
+        "title": "Carefree",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Monkeys Spinning Monkeys",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Cipher",
+        "separate": true,
+        "buttonHeight": 50
+      }
+    ]
+  },
+  {
+    "width": 1280,
+    "test": "all three track titles/subtitles and play buttons do not overlap, 44px controls, no horizontal clipping",
+    "pass": true,
+    "rows": [
+      {
+        "title": "Carefree",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Monkeys Spinning Monkeys",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Cipher",
+        "separate": true,
+        "buttonHeight": 50
+      }
+    ]
+  },
+  {
+    "width": 1440,
+    "test": "all three track titles/subtitles and play buttons do not overlap, 44px controls, no horizontal clipping",
+    "pass": true,
+    "rows": [
+      {
+        "title": "Carefree",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Monkeys Spinning Monkeys",
+        "separate": true,
+        "buttonHeight": 50
+      },
+      {
+        "title": "Cipher",
+        "separate": true,
+        "buttonHeight": 50
+      }
+    ]
+  }
+]

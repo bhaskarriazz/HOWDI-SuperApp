@@ -1,0 +1,15 @@
+--- a/apps/customer/src/v8/zen/roles/ZenKisan.jsx
++++ b/apps/customer/src/v8/zen/roles/ZenKisan.jsx
+@@ -46,9 +46,9 @@
+     <ZCard><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">CROP CALENDAR</span><PreviewTag>Not connected</PreviewTag></div>
+       <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>No crop calendar yet</b>
+       <small className="muted">{area ? `Crop stages for ${area} will show here once the calendar is connected.` : "Crop stages will show here once the calendar is connected."}</small></ZCard>
+-    <ZCard onClick={() => go("K02")}><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">MANDI TODAY</span><span style={{ display: "flex", gap: 8, alignItems: "center" }}><PreviewTag>Not connected</PreviewTag><span className="zk-link">Sample prices</span></span></div>
+-      <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>Live prices aren't available</b>
+-      <small className="muted">Mandi prices will show here once a price source is connected.</small></ZCard>
++    <ZCard onClick={() => go("K02")}><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">MARKET DATA</span><span style={{ display: "flex", gap: 8, alignItems: "center" }}><span className="zk-link">View source prices</span></span></div>
++      <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>Dated market observations</b>
++      <small className="muted">Check source coverage and observation dates before comparing. Telangana is not covered by this source.</small></ZCard>
+     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Book quickly</h2>
+     <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t })}>{ic}{t}</button>)}</div>
+     <ZList><ZRow icon={RI.headph} title="Voice lessons" sub={lang ? `${lang} · preview, not connected yet` : "Preview, not connected yet"} chev onClick={() => go("K04")} /><ZRow icon={ZI.users} title="Your FPO circle" sub="Farmer groups in Connect" chev onClick={() => ctx.openArea?.("connect")} /></ZList>

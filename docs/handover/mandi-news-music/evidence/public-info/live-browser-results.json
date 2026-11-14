@@ -1,0 +1,18 @@
+[
+  {
+    "module": "mandi",
+    "test": "actual K02 -> isolated HTTP adapter -> live provider, no response mocks; real dated stale prices rendered",
+    "pass": true,
+    "sourceLatest": "2026-10-16"
+  },
+  {
+    "module": "news",
+    "provider": "UNAVAILABLE",
+    "message": "The information source is unavailable. Wait 30 seconds before retrying.Retry source",
+    "errorStatePass": true
+  },
+  {
+    "test": "live public-info view page errors zero",
+    "pass": true
+  }
+]

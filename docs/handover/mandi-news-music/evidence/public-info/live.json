@@ -1,0 +1,32 @@
+{
+  "checkedAt": "2026-11-12T13:24:44.747Z",
+  "synthetic": false,
+  "mandi-states": {
+    "status": "PASS",
+    "provider": "Mandi Price API",
+    "count": 5,
+    "sourceDates": [],
+    "fetchedAt": "2026-11-12T13:24:45.040Z",
+    "cached": false
+  },
+  "mandi-prices": {
+    "status": "PASS",
+    "provider": "Mandi Price API",
+    "count": 200,
+    "sourceDates": [
+      "2026-10-16",
+      "2026-10-13",
+      "2026-09-24",
+      "2026-09-23",
+      "2026-09-22"
+    ],
+    "fetchedAt": "2026-11-12T13:24:46.424Z",
+    "cached": false
+  },
+  "news-gdelt": {
+    "status": "UNAVAILABLE",
+    "httpStatus": 502,
+    "code": "PROVIDER_UNAVAILABLE",
+    "message": "The information source is unavailable."
+  }
+}

@@ -1,0 +1,100 @@
+--- a/apps/customer/src/App.jsx
++++ b/apps/customer/src/App.jsx
+@@ -46,7 +46,7 @@
+ import { MyOrdersV8, OrderDetailV8, OrderTrackingV8, ReturnRequestV8, RefundTrackingV8, PpSheet, RETURN_REASONS } from "./components/ShopPostPurchaseV8.jsx"; // SHOP-FU-001 post-purchase (V8)
+ import HowdiStoriesV8 from "./components/HowdiStoriesV8.jsx";
+ import { HowdiStoryMusicPrompt, HowdiStoryMusicPicker, HowdiStoryMusicField } from "./components/HowdiStoryMusic.jsx";
+-import { trackLabel as storyTrackLabel } from "./components/storyMusic.js";
++import { storyTrackLabel } from "./v8/music/StoryMusic.jsx";
+ import "./components/HowdiVibeV8.css";
+ import HowdiHome from "./components/HowdiHome.jsx";
+ import MoveHandleSetup from "./components/MoveHandleSetup.jsx";
+@@ -20782,6 +20782,7 @@
+                     onOpenHighlights={()=>{setConnectView("profile");setConnectProfileTab("highlights");loadConnectProfileContent();}}
+                     onCreateWithMusic={openStoryComposerWithMusic}
+                     onFindMusic={()=>setStoryMusicPickerOpen(true)}
++                    renderMusic={(value)=><ZenHost key={"music:"+value} {...zenHostProps("spark")} entry="MU_STORY_PLAY" entryParams={{value,compact:true}}/>}
+                   />
+                 </section>}
+ 
+@@ -21122,9 +21123,9 @@
+             </div>
+           </div>}
+ 
+-          {connectStoryViewer&&<div className="hc2-create-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectStoryViewer(null)}}><div className="hc2-create-sheet" style={{maxWidth:460,background:"#111",color:"#fff"}}><header><div><small>STORY · {connectStoryViewer.audience||"Everyone"}</small><h3>{connectStoryViewer.mine?"Your story":connectStoryViewer.full_name||"HOWDI Member"}</h3>{connectStoryViewer.public_username&&<span style={{opacity:.72,fontSize:12}}>@{connectStoryViewer.public_username}</span>}</div><button onClick={()=>setConnectStoryViewer(null)}>×</button></header>{connectStoryViewer.media_data&&(String(connectStoryViewer.media_type||"").startsWith("video/")?<video src={connectStoryViewer.media_data} controls autoPlay playsInline style={{display:"block",width:"100%",maxHeight:"65vh",background:"#000"}}/>:<img src={connectStoryViewer.media_data} alt="HOWDI story" style={{display:"block",width:"100%",maxHeight:"65vh",objectFit:"contain",background:"#000",...connectStoryFilterStyle(connectStoryViewer.filter_name)}}/>)}<div style={{padding:18}}>{connectStoryViewer.music_track&&<small style={{display:"block",marginBottom:8}}>♫ {connectStoryViewer.music_track}</small>}{connectStoryViewer.content&&<div style={{whiteSpace:"pre-wrap"}}>{connectStoryViewer.content}</div>}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}}>{["❤️","👏","🔥","✨"].map(r=><button type="button" key={r} onClick={()=>reactConnectStory(connectStoryViewer,r)} style={{opacity:connectStoryViewer.viewer_reaction&&connectStoryViewer.viewer_reaction!==r?0.75:1}}>{r}</button>)}{!connectStoryViewer.mine&&<button type="button" onClick={()=>replyConnectStory(connectStoryViewer)}>↩ Reply</button>}{connectStoryViewer.mine&&<button type="button" data-story-next onClick={nextOwnConnectStory}>Next ›</button>}<button type="button" onClick={()=>shareConnectStory(connectStoryViewer)}>↗ Share</button>{connectStoryViewer.mine&&<button type="button" onClick={()=>addStoryToHighlights(connectStoryViewer)}>＋ Highlight</button>}</div><div style={{display:"flex",gap:14,marginTop:12,opacity:.7,fontSize:11}}><span>👁 {Number(connectStoryViewer.view_count||0)}</span><span>❤ {Number(connectStoryViewer.reaction_count||0)}</span><span>↩ {Number(connectStoryViewer.reply_count||0)}</span><span>↗ {Number(connectStoryViewer.share_count||0)}</span></div></div></div></div>}
++          {connectStoryViewer&&<div className="hc2-create-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectStoryViewer(null)}}><div className="hc2-create-sheet" style={{maxWidth:460,background:"#111",color:"#fff"}}><header><div><small>STORY · {connectStoryViewer.audience||"Everyone"}</small><h3>{connectStoryViewer.mine?"Your story":connectStoryViewer.full_name||"HOWDI Member"}</h3>{connectStoryViewer.public_username&&<span style={{opacity:.72,fontSize:12}}>@{connectStoryViewer.public_username}</span>}</div><button onClick={()=>setConnectStoryViewer(null)}>×</button></header>{connectStoryViewer.media_data&&(String(connectStoryViewer.media_type||"").startsWith("video/")?<video src={connectStoryViewer.media_data} controls autoPlay playsInline style={{display:"block",width:"100%",maxHeight:"65vh",background:"#000"}}/>:<img src={connectStoryViewer.media_data} alt="HOWDI story" style={{display:"block",width:"100%",maxHeight:"65vh",objectFit:"contain",background:"#000",...connectStoryFilterStyle(connectStoryViewer.filter_name)}}/>)}<div style={{padding:18}}>{connectStoryViewer.music_track&&<ZenHost key={"music:"+connectStoryViewer.id+":"+connectStoryViewer.music_track} {...zenHostProps("spark")} entry="MU_STORY_PLAY" entryParams={{value:connectStoryViewer.music_track}}/>}{connectStoryViewer.content&&<div style={{whiteSpace:"pre-wrap"}}>{connectStoryViewer.content}</div>}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}}>{["❤️","👏","🔥","✨"].map(r=><button type="button" key={r} onClick={()=>reactConnectStory(connectStoryViewer,r)} style={{opacity:connectStoryViewer.viewer_reaction&&connectStoryViewer.viewer_reaction!==r?0.75:1}}>{r}</button>)}{!connectStoryViewer.mine&&<button type="button" onClick={()=>replyConnectStory(connectStoryViewer)}>↩ Reply</button>}{connectStoryViewer.mine&&<button type="button" data-story-next onClick={nextOwnConnectStory}>Next ›</button>}<button type="button" onClick={()=>shareConnectStory(connectStoryViewer)}>↗ Share</button>{connectStoryViewer.mine&&<button type="button" onClick={()=>addStoryToHighlights(connectStoryViewer)}>＋ Highlight</button>}</div><div style={{display:"flex",gap:14,marginTop:12,opacity:.7,fontSize:11}}><span>👁 {Number(connectStoryViewer.view_count||0)}</span><span>❤ {Number(connectStoryViewer.reaction_count||0)}</span><span>↩ {Number(connectStoryViewer.reply_count||0)}</span><span>↗ {Number(connectStoryViewer.share_count||0)}</span></div></div></div></div>}
+           {storyMusicEnd&&createPortal(<div className="hsm-end-overlay" data-story-end-sheet onMouseDown={e=>{if(e.target===e.currentTarget)setStoryMusicEnd(false)}}><div className="hsm-end-sheet"><button type="button" className="hsm-close hsm-end-close" aria-label="Close" onClick={()=>setStoryMusicEnd(false)}>×</button><HowdiStoryMusicPrompt variant="end" onUse={t=>{setStoryMusicEnd(false);openStoryComposerWithMusic(t)}} onFindMore={()=>{setStoryMusicEnd(false);setStoryMusicPickerOpen(true)}} onCreatePlain={()=>{setStoryMusicEnd(false);openStoryComposerWithMusic(null)}} onNext={connectStories.some(s=>!s.mine)?()=>{setStoryMusicEnd(false);openConnectStory(connectStories.find(s=>!s.mine))}:null}/></div></div>,document.body)}
+-          {storyMusicPickerOpen&&createPortal(<HowdiStoryMusicPicker open selected={connectStoryMusic} onClose={()=>setStoryMusicPickerOpen(false)} onUse={pickStoryMusic}/>,document.body)}
++          {storyMusicPickerOpen&&createPortal(<ZenHost {...zenHostProps("spark")} entry="MU_STORY_PICK" entryParams={{selected:connectStoryMusic,onClose:()=>setStoryMusicPickerOpen(false),onUse:pickStoryMusic}}/>,document.body)}
+ 
+           {!!connectLiveCostreamInbox.length&&<div className="hc122-inbox-toast"><b>🎥 Co-stream invitations</b>{connectLiveCostreamInbox.slice(0,3).map(i=><div key={i.id}><span><b>{i.live_name}</b><small>{i.host_name}</small></span><button onClick={()=>respondConnectLiveCostreamInvite(i,true)}>Accept</button><button onClick={()=>respondConnectLiveCostreamInvite(i,false)}>Decline</button></div>)}</div>}
+ 
+@@ -21498,7 +21499,7 @@
+             <div className="hc2-create-sheet">
+               <header><div><small>CREATE</small><h3>{connectCreateType==="story"?"New story":connectCreateType==="camera"?"HOWDI Camera":"New post"}</h3></div><button onClick={()=>setConnectCreateOpen(false)}>×</button></header>
+               <div className="hc2-create-tabs"><button className={connectCreateType==="post"?"active":""} onClick={()=>{setConnectCreateType("post");setConnectPostMedia(null);setConnectPostMediaPreview("")}}>Post</button><button className={connectCreateType==="story"?"active":""} onClick={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("")}}>Story</button><button className={connectCreateType==="camera"?"active":""} onClick={()=>{setConnectCreateType("camera");setConnectPostMedia(null);setConnectPostMediaPreview("")}}>Camera</button></div>
+-              {connectCreateType!=="camera"?<><div className="hc2-create-author"><div className="hc2-avatar">{customerDisplayName.slice(0,1).toUpperCase()}</div><span><b>{customerDisplayName}</b><small>{connectCreateType==="story"?connectStoryAudience:"Public"}</small></span></div><textarea value={connectComposer} onChange={e=>setConnectComposer(e.target.value)} placeholder={connectCreateType==="story"?"Add text to your story…":"What's happening in your world?"}/>{connectCreateType==="story"&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,padding:"0 16px 12px"}}><label><span style={{display:"block",fontSize:11,fontWeight:800}}>Filter</span><select value={connectStoryFilter} onChange={e=>setConnectStoryFilter(e.target.value)}><option>None</option><option>Warm</option><option>Cool</option><option>Mono</option><option>Vintage</option><option>Vivid</option></select></label></div>}<div className="hc2-media-drop"><span>▣</span><b>Add photo or video</b><small>Choose an image or short video from your device</small><label className="hc2-media-picker" style={{cursor:"pointer"}}><input type="file" accept="image/*,video/*" onChange={selectConnectPostMedia} style={{display:"none"}}/><span>Choose media</span></label></div>{connectPostMediaPreview&&<div style={{position:"relative",margin:"0 18px 12px"}}>{String(connectPostMedia?.type||"").startsWith("video/")?<video src={connectPostMediaPreview} controls playsInline style={{display:"block",width:"100%",maxHeight:360,borderRadius:14,background:"#111"}}/>:<img src={connectPostMediaPreview} alt="Selected post media" style={{display:"block",width:"100%",maxHeight:360,objectFit:"contain",borderRadius:14,background:"#f5f7f5",...connectStoryFilterStyle(connectCreateType==="story"?connectStoryFilter:"None")}}/>}<button type="button" onClick={()=>{setConnectPostMedia(null);setConnectPostMediaPreview("")}} style={{position:"absolute",right:10,top:10,border:0,borderRadius:999,width:32,height:32,background:"rgba(0,0,0,.7)",color:"#fff",cursor:"pointer"}}>×</button></div>}{connectCreateType==="story"&&<HowdiStoryMusicField value={connectStoryMusic} onChange={setConnectStoryMusic} onFindMore={()=>setStoryMusicPickerOpen(true)}/>}{connectCreateType==="post"&&<div className="hc9-intent-panel">
++              {connectCreateType!=="camera"?<><div className="hc2-create-author"><div className="hc2-avatar">{customerDisplayName.slice(0,1).toUpperCase()}</div><span><b>{customerDisplayName}</b><small>{connectCreateType==="story"?connectStoryAudience:"Public"}</small></span></div><textarea value={connectComposer} onChange={e=>setConnectComposer(e.target.value)} placeholder={connectCreateType==="story"?"Add text to your story…":"What's happening in your world?"}/>{connectCreateType==="story"&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,padding:"0 16px 12px"}}><label><span style={{display:"block",fontSize:11,fontWeight:800}}>Filter</span><select value={connectStoryFilter} onChange={e=>setConnectStoryFilter(e.target.value)}><option>None</option><option>Warm</option><option>Cool</option><option>Mono</option><option>Vintage</option><option>Vivid</option></select></label></div>}<div className="hc2-media-drop"><span>▣</span><b>Add photo or video</b><small>Choose an image or short video from your device</small><label className="hc2-media-picker" style={{cursor:"pointer"}}><input type="file" accept="image/*,video/*" onChange={selectConnectPostMedia} style={{display:"none"}}/><span>Choose media</span></label></div>{connectPostMediaPreview&&<div style={{position:"relative",margin:"0 18px 12px"}}>{String(connectPostMedia?.type||"").startsWith("video/")?<video src={connectPostMediaPreview} controls playsInline style={{display:"block",width:"100%",maxHeight:360,borderRadius:14,background:"#111"}}/>:<img src={connectPostMediaPreview} alt="Selected post media" style={{display:"block",width:"100%",maxHeight:360,objectFit:"contain",borderRadius:14,background:"#f5f7f5",...connectStoryFilterStyle(connectCreateType==="story"?connectStoryFilter:"None")}}/>}<button type="button" onClick={()=>{setConnectPostMedia(null);setConnectPostMediaPreview("")}} style={{position:"absolute",right:10,top:10,border:0,borderRadius:999,width:32,height:32,background:"rgba(0,0,0,.7)",color:"#fff",cursor:"pointer"}}>×</button></div>}{connectCreateType==="story"&&<ZenHost key={"story-field:"+connectStoryMusic} {...zenHostProps("spark")} entry="MU_STORY_FIELD" entryParams={{value:connectStoryMusic,onChange:setConnectStoryMusic,onFindMore:()=>setStoryMusicPickerOpen(true)}}/>}{connectCreateType==="post"&&<div className="hc9-intent-panel">
+                   <div className="hc9-intent-title"><b>What do you want from this post?</b><small>Turn a normal post into something people can act on.</small></div>
+                   <div className="hc9-intent-chips">{[
+                     ["SHARE","💬","Just share"],
+--- a/apps/customer/src/components/HowdiStoryMusic.jsx
++++ b/apps/customer/src/components/HowdiStoryMusic.jsx
+@@ -6,6 +6,7 @@
+ import { BUILTIN_TRACKS, fetchTracks, loadSaved, setSaved, MOODS, GENRES } from "./storyMusic.js";
+ import "./HowdiStoryMusic.css";
+ 
++import {displayStoryMusicLabel,LICENSED_STORY_TRACKS} from "../v8/music/StoryMusic.jsx";
+ const PREVIEW_NOTE = "Preview list: HOWDI mood tracks. Audio playback and the full song catalogue are not connected yet.";
+ 
+ function Art({ track, size = 44 }) {
+@@ -16,7 +17,7 @@
+   return (
+     <li className={`hsm-row ${compact ? "compact" : ""} ${selected ? "is-selected" : ""}`} data-track={t.id}>
+       <Art track={t} size={compact ? 40 : 46} />
+-      <span className="hsm-meta"><b>{t.title}</b><small>{[t.mood, t.genre].filter(Boolean).join(" · ")}</small></span>
++      <span className="hsm-meta"><b>{t.title}</b><small>{[t.artist, t.mood, t.genre].filter(Boolean).join(" · ")}</small></span>
+       {onSave ? <button type="button" className={`hsm-fav ${saved ? "on" : ""}`} onClick={() => onSave(t)} aria-pressed={saved} aria-label={saved ? `Remove ${t.title} from saved` : `Save ${t.title}`}>{saved ? "★" : "☆"}</button> : null}
+       <button type="button" className="hsm-use" onClick={() => onUse(t)} aria-label={selected ? `${t.title} selected` : `Use ${t.title}`} aria-pressed={selected}>{selected ? "✓" : <HowdiIcon name="chev" size={16} />}</button>
+     </li>
+@@ -33,7 +34,7 @@
+         <div><h3>{end ? "Add another Story 🎵" : "Share a Story with music"}</h3><p>{end ? "You're all caught up on your Stories. Add another with a song." : "You have no active Story. Pick a song and share your day."}</p></div>
+       </header>
+       <p className="hsm-label">Suggested</p>
+-      <ul className="hsm-list">{BUILTIN_TRACKS.slice(0, 3).map((t) => <TrackRow key={t.id} t={t} compact onUse={onUse} />)}</ul>
++      <ul className="hsm-list">{LICENSED_STORY_TRACKS.slice(0, 3).map((t) => <TrackRow key={t.id} t={t} compact onUse={onUse} />)}</ul>
+       <div className="hsm-actions">
+         <button type="button" className="hsm-more" onClick={onFindMore}><HowdiIcon name="search" size={16} />Find more songs</button>
+         <button type="button" className="hsm-plain" onClick={onCreatePlain}>Create without music</button>
+@@ -47,9 +48,9 @@
+ export function HowdiStoryMusicField({ value, onChange, onFindMore }) {
+   return (
+     <div className="hsm-field" data-story-music-field>
+-      <div className="hsm-field-head"><b>Music</b>{value ? <span className="hsm-chosen" data-story-music-chosen>♫ {value}<button type="button" onClick={() => onChange("")} aria-label={`Remove ${value}`}>×</button></span> : <small>Optional</small>}</div>
++      <div className="hsm-field-head"><b>Music</b>{value ? <span className="hsm-chosen" data-story-music-chosen>♫ {displayStoryMusicLabel(value)}<button type="button" onClick={() => onChange("")} aria-label={`Remove ${value}`}>×</button></span> : <small>Optional</small>}</div>
+       <div className="hsm-field-chips" role="group" aria-label="Suggested music">
+-        {BUILTIN_TRACKS.map((t) => <button type="button" key={t.id} className={value === t.title ? "on" : ""} aria-pressed={value === t.title} onClick={() => onChange(value === t.title ? "" : t.title)}><i style={{ "--t": t.tint }} aria-hidden="true">♫</i>{t.title}</button>)}
++        {LICENSED_STORY_TRACKS.map((t) => <button type="button" key={t.id} className={value === t.music_ref ? "on" : ""} aria-pressed={value === t.music_ref} onClick={() => onChange(value === t.music_ref ? "" : t.music_ref)}><i style={{ "--t": t.tint }} aria-hidden="true">♫</i>{t.title}</button>)}
+         <button type="button" className="hsm-field-more" onClick={onFindMore}><HowdiIcon name="search" size={14} />Find more songs</button>
+       </div>
+     </div>
+--- a/apps/customer/src/components/HowdiStoriesV8.jsx
++++ b/apps/customer/src/components/HowdiStoriesV8.jsx
+@@ -34,7 +34,7 @@
+     : <img className="hsv-media" src={story.media_data} alt={story.content ? `Story: ${story.content}` : "Story"} />;
+ }
+ 
+-export default function HowdiStoriesV8({ stories = [], signedIn, audience, onAudience, onCreate, onView, onOpenFull, onReact, onReply, onShare, onHighlight, onBlock, onOpenHighlights, notice, onCreateWithMusic, onFindMusic }) {
++export default function HowdiStoriesV8({ stories = [], signedIn, audience, onAudience, onCreate, onView, onOpenFull, onReact, onReply, onShare, onHighlight, onBlock, onOpenHighlights, notice, onCreateWithMusic, onFindMusic, renderMusic }) {
+   const ordered = useMemo(() => [...stories.filter((s) => s.mine), ...stories.filter((s) => !s.mine)], [stories]);
+   const [index, setIndex] = useState(0);
+   const [reply, setReply] = useState("");
+@@ -95,7 +95,7 @@
+               <span><b>{current.mine ? "Your story" : current.full_name || `@${current.public_username}`}</b><small>{ago(current.created_at)}</small></span>
+             </div>
+             <Media story={current} />
+-            {current.music_track ? <div className="hsv-music" data-story-music-chip>♫ {current.music_track}</div> : null}
++            {current.music_track ? <div className="hsv-music" data-story-music-chip>{renderMusic ? renderMusic(current.music_track) : <>♫ Music label · playback unavailable</>}</div> : null}
+             {current.media_data && current.content ? <div className="hsv-sticker">{current.content}</div> : null}
+             <button type="button" className="hsv-nav prev" onClick={() => go(-1)} disabled={index === 0} aria-label="Previous story"><HowdiIcon name="chev" size={20} /></button>
+             <button type="button" className="hsv-nav next" onClick={() => go(1)} disabled={index >= ordered.length - 1 && !(music && current.mine && index === ownCount - 1)} aria-label="Next story"><HowdiIcon name="chev" size={20} /></button>

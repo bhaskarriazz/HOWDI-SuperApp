@@ -1,0 +1,84 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.selectOption: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByLabel('Mandi crop', { exact: true })[22m
+[2m    - locator resolved to <select disabled aria-label="Mandi crop">…</select>[22m
+[2m  - attempting select option action[22m
+[2m    2 × waiting for element to be visible and enabled[22m
+[2m      - element is not enabled[22m
+[2m    - retrying select option action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible and enabled[22m
+[2m      - element is not enabled[22m
+[2m    - retrying select option action[22m
+[2m      - waiting 100ms[22m
+[2m    2 × waiting for element to be visible and enabled[22m
+[2m      - element is not enabled[22m
+[2m    - retrying select option action[22m
+[2m      - waiting 500ms[22m
+[2m    48 × waiting for element to be visible and enabled[22m
+[2m       - did not find some options[22m
+[2m     - retrying select option action[22m
+[2m       - waiting 500ms[22m
+[2m    - waiting for element to be visible and enabled[22m
+[2m  - element was detached from the DOM, retrying[22m
+[2m    - locator resolved to <select aria-label="Mandi crop">…</select>[22m
+[2m  - attempting select option action[22m
+[2m    2 × waiting for element to be visible and enabled[22m
+[2m      - did not find some options[22m
+[2m    - retrying select option action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible and enabled[22m
+[2m      - did not find some options[22m
+[2m    - retrying select option action[22m
+[2m      - waiting 100ms[22m
+[2m    9 × waiting for element to be visible and enabled[22m
+[2m      - did not find some options[22m
+[2m    - retrying select option action[22m
+[2m      - waiting 500ms[22m
+
+    at /workspace/work/mandi-news-music/apps/customer/tests/public-info/live.browser.mjs:3:319 {
+  log: [
+    "  - waiting for getByLabel('Mandi crop', { exact: true })",
+    '    - locator resolved to <select disabled aria-label="Mandi crop">…</select>',
+    '  - attempting select option action',
+    '    2 × waiting for element to be visible and enabled',
+    '      - element is not enabled',
+    '    - retrying select option action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible and enabled',
+    '      - element is not enabled',
+    '    - retrying select option action',
+    '      - waiting 100ms',
+    '    2 × waiting for element to be visible and enabled',
+    '      - element is not enabled',
+    '    - retrying select option action',
+    '      - waiting 500ms',
+    '    48 × waiting for element to be visible and enabled',
+    '       - did not find some options',
+    '     - retrying select option action',
+    '       - waiting 500ms',
+    '    - waiting for element to be visible and enabled',
+    '  - element was detached from the DOM, retrying',
+    '    - locator resolved to <select aria-label="Mandi crop">…</select>',
+    '  - attempting select option action',
+    '    2 × waiting for element to be visible and enabled',
+    '      - did not find some options',
+    '    - retrying select option action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible and enabled',
+    '      - did not find some options',
+    '    - retrying select option action',
+    '      - waiting 100ms',
+    '    9 × waiting for element to be visible and enabled',
+    '      - did not find some options',
+    '    - retrying select option action',
+    '      - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.22.1

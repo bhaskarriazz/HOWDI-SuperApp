@@ -1,0 +1,22 @@
+[
+  {
+    "width": 390,
+    "test": "actual Connect Story frame/mobile full-view binding: 44px controls, licensed playback and close/unmount stop; zero page errors",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "actual Connect Story frame/mobile full-view binding: 44px controls, licensed playback and close/unmount stop; zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "actual Connect Story frame/mobile full-view binding: 44px controls, licensed playback and close/unmount stop; zero page errors",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "actual Connect Story frame/mobile full-view binding: 44px controls, licensed playback and close/unmount stop; zero page errors",
+    "pass": true
+  }
+]

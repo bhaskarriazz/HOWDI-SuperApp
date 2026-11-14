@@ -1,5 +1,7 @@
-// Kisan K01–K04. K01 reads the person's own Kisan profile (language, area). No mandi, machinery or voice-lesson service exists yet:
-// K01 says so plainly; K02–K04 remain SAMPLE previews in Preview-labelled cards, and bookings / listings / playback never claim success.
+import InfoScope from "../../publicInfo/Scope.jsx";
+import {MandiPanel} from "../../publicInfo/Mandi.jsx";
+// Kisan K01–K04. K01 reads the existing Kisan profile; K02 now requests dated provider observations.
+// Machinery, produce listings and voice lessons retain their existing explicit previews; no booking is simulated.
 import { useEffect, useState } from "react";
 import { LANGS } from "../../../howdiNewPrefs.js";
 import { useLifecycle } from "../../lifecycle/useLifecycle.js";
@@ -7,12 +9,7 @@ import { LifecycleStatus } from "../../lifecycle/LifecycleStatus.jsx";
 import { S, PreviewTag, ZPreviewBanner, PREVIEW_MSG, SecH, RoleChip, userName, RI, rupee } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZChips, ZSeg, ZField, ZInput, ZNote, ZProgress } from "../ZenKit.jsx";
 
-const MANDI = {
-  Cotton: [["Sample mandi A", "Your mandi · 4 km", 7150, 50], ["Sample mandi B", "46 km", 7210, -30], ["Sample mandi C", "62 km", 7080, 20]],
-  Paddy: [["Sample mandi A", "Your mandi · 4 km", 2203, 12], ["Sample mandi B", "46 km", 2190, -8], ["Sample mandi C", "62 km", 2215, 5]],
-  Maize: [["Sample mandi A", "Your mandi · 4 km", 2090, 10], ["Sample mandi B", "46 km", 2110, 15], ["Sample mandi C", "62 km", 2075, -5]],
-  Chilli: [["Sample mandi A", "Your mandi · 4 km", 16800, 200], ["Sample mandi B", "46 km", 17100, -150], ["Sample mandi C", "62 km", 16650, 90]],
-};
+const MANDI_CROPS = ["Cotton", "Paddy", "Maize", "Chilli"];
 
 // Kisan Home reads the person's own Kisan profile (language, area) on the shared lifecycle: loading, slow, offline,
 // server error, session ended and Try again all use the approved messages. No mandi, crop-calendar, machinery or voice
@@ -58,14 +55,13 @@ export function K01({ go, say, ctx }) {
   </S>;
 }
 
-export function K02({ back, say }) {
-  const [crop, setCrop] = useState("Cotton"); const [qty, setQty] = useState("18"); const [price, setPrice] = useState("7200");
-  return <S id="K02" title="Mandi prices" sub="Per quintal · sample prices" onBack={back}>
-    <ZPreviewBanner>Live mandi prices aren't connected yet — these are sample numbers.</ZPreviewBanner>
-    <ZChips scroll items={Object.keys(MANDI)} value={crop} onChange={setCrop} />
-    <ZCard pad={false}>{MANDI[crop].map(([n, s, p, d]) => <div className="mandi-row" key={n}><span className="zk-rt"><b>{n}</b><small>{s}</small></span><span className="px"><b>{rupee(p)}</b><small className={d >= 0 ? "up-t" : "dn-t"}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}</small></span></div>)}</ZCard>
+export function K02(props) { return <InfoScope {...props} title="Mandi prices" component={K02Content}/>; }
+function K02Content({ back, say, ctx }) {
+  const [crop, setCrop] = useState("Cotton"); const [qty, setQty] = useState("18"); const [price, setPrice] = useState("");
+  return <S id="K02" title="Mandi prices" sub="Per quintal · dated source observations" onBack={back}>
+    <MandiPanel ctx={ctx}/>
     <ZCard><div className="zk-sec-h"><b style={{ fontSize: 18 }}>Sell my produce</b><small className="muted">Preview of your listing</small></div>
-      <div className="sell-grid" style={{ marginTop: 12 }}><ZField label="Crop"><ZInput value={crop} readOnly /></ZField><ZField label="Quantity (quintals)"><ZInput value={qty} onChange={(e) => setQty(e.target.value)} inputMode="numeric" /></ZField>
+      <ZChips scroll items={MANDI_CROPS} value={crop} onChange={setCrop} /><div className="sell-grid" style={{ marginTop: 12 }}><ZField label="Crop"><ZInput value={crop} readOnly /></ZField><ZField label="Quantity (quintals)"><ZInput value={qty} onChange={(e) => setQty(e.target.value)} inputMode="numeric" /></ZField>
         <ZField label="Expected price (₹/q)"><ZInput value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" /></ZField>
         <ZField label="Photos"><div style={{ display: "flex", gap: 8 }}><span className="zk-photo" style={{ width: 56, aspectRatio: "1", fontSize: 11 }}>[Photo]</span><button type="button" className="addtile" style={{ width: 56, height: 56, borderRadius: 14 }} onClick={() => say("Photo upload — preview, not connected yet")} aria-label="Add photo">{ZI.plus}</button></div></ZField></div>
       <div style={{ marginTop: 14 }}><ZBtn onClick={() => say("Listing — preview, not connected yet")}>List my {crop.toLowerCase()}</ZBtn></div></ZCard>

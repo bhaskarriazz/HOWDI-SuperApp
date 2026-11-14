@@ -1,0 +1,22 @@
+[
+  {
+    "width": 390,
+    "test": "real reviewed Story suggestions replace fake moods; 44px controls; stale A callback zero and current B canonical selection confirmed",
+    "pass": true
+  },
+  {
+    "width": 768,
+    "test": "real reviewed Story suggestions replace fake moods; 44px controls; stale A callback zero and current B canonical selection confirmed",
+    "pass": true
+  },
+  {
+    "width": 1280,
+    "test": "real reviewed Story suggestions replace fake moods; 44px controls; stale A callback zero and current B canonical selection confirmed",
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "test": "real reviewed Story suggestions replace fake moods; 44px controls; stale A callback zero and current B canonical selection confirmed",
+    "pass": true
+  }
+]

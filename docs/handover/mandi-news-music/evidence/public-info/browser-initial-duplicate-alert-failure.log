@@ -1,0 +1,18 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Error: strict mode violation: getByRole('alert').filter({ hasText: 'Synthetic news outage' }) resolved to 2 elements:
+    1) <p role="alert" class="zk-note err">…</p> aka getByRole('alert').filter({ hasText: 'Synthetic news outageRetry' })
+    2) <span role="alert">Synthetic news outage</span> aka getByText('Synthetic news outage')
+
+Call log:
+[2m  - waiting for getByRole('alert').filter({ hasText: 'Synthetic news outage' }) to be visible[22m
+
+    at /workspace/work/mandi-news-music/apps/customer/tests/public-info/browser.test.mjs:7:263 {
+  log: [
+    "  - waiting for getByRole('alert').filter({ hasText: 'Synthetic news outage' }) to be visible"
+  ]
+}
+
+Node.js v24.22.1

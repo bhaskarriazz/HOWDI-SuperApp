@@ -1,0 +1,42 @@
+[
+  {
+    "test": "actual unavailable library shows retry and never invents saved data",
+    "pass": true
+  },
+  {
+    "test": "real native media 503 and subsequent reload/retry recovers",
+    "pass": true
+  },
+  {
+    "test": "required Hey Howdi play songs contract plays real audio when controller is mounted",
+    "pass": true
+  },
+  {
+    "test": "same-session token refresh preserves native playback and position",
+    "pass": true
+  },
+  {
+    "test": "actual browser offline state is labelled and library writes disabled",
+    "pass": true
+  },
+  {
+    "test": "pending logout clears audio and MediaSession metadata",
+    "pass": true
+  },
+  {
+    "test": "Story picker restores the selected canonical excerpt",
+    "pass": true
+  },
+  {
+    "test": "retained A Story selection before B React rerender has zero callbacks/mutations",
+    "pass": true
+  },
+  {
+    "test": "confirmed guest can play licensed music with zero private-library PUTs",
+    "pass": true
+  },
+  {
+    "test": "delta browser page errors zero",
+    "pass": true
+  }
+]

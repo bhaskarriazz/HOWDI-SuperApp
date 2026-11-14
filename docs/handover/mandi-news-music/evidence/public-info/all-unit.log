@@ -1,0 +1,47 @@
+✔ actual library adapter saves only IDs/data and queues writes against confirmed versions (7.78473ms)
+✔ retained A library action after B becomes live dispatches zero PUT (0.494868ms)
+✔ unmount invalidates queued mutations before network dispatch (0.526163ms)
+✔ guest and hydrating states cannot read/write private library (0.455622ms)
+✔ late A read cannot expose the old library after boundary changes (0.426313ms)
+✔ recent history clears through a confirmed server update (4.52079ms)
+✔ ambiguous dispatched write failure requires readback before any new save (0.954591ms)
+✔ three real MP3 assets match reviewed hashes, durations and canonical source (336.30268ms)
+✔ song/artist/collection/genre search and unsupported language/album are truthful (12.304903ms)
+✔ uncleared recording/composition, NC/ND, missing proof, territory and revoked records fail closed (1.218303ms)
+✔ playback permission alone never grants Story synchronization (0.380482ms)
+✔ Story reference roundtrips in existing 120-character label, with attribution and excerpt (6.629536ms)
+✔ malformed, unlicensed, external URL and out-of-bounds Story references reject (2.960453ms)
+✔ play/pause/resume/seek/volume and next/previous use the selected queue (4.547214ms)
+✔ stale callbacks and logout produce zero playback dispatches (1.204862ms)
+✔ account transition tears down active audio and unmount removes timer (0.848142ms)
+✔ blocked autoplay and real media errors are explicit (2.574345ms)
+✔ out-of-order play completion cannot replace the current track (0.520462ms)
+✔ Story preview stops at excerpt end and seek stays within the excerpt (0.890901ms)
+✔ required voice commands map to bounded music actions and no invented languages (4.629609ms)
+✔ background restriction pauses on actual visibility events and disposes the listener (2.968054ms)
+✔ resume reloads a native failed source even if a late pause event follows the error (1.023735ms)
+✔ canonical library whitelist rejects malformed, oversized and uncleared input (35.922685ms)
+✔ actual handler with fixture auth/pool: guests denied and actors cannot address another library (15.167867ms)
+✔ actual handler guarded update: stale version cannot overwrite confirmed library (8.037672ms)
+✔ actual handler public catalogue supports search without actor identity disclosure (3.328094ms)
+✔ missing schema and denied runtime grants return truthful 503 without runtime DDL (1.073251ms)
+✔ existing Story label preserves legacy labels and accepts only rights-cleared references (2.125574ms)
+✔ source deduplicates parallel requests and serves bounded cache without forwarding credentials (83.65154ms)
+✔ provider quota and retry-after cooldown are enforced before network dispatch (2.049309ms)
+✔ malformed/oversize/error responses never become fake success or data (2.708456ms)
+✔ failed synchronous transport can be retried instead of poisoning in-flight cache (1.253307ms)
+✔ maximum request budget blocks unbounded distinct filter requests (2.074165ms)
+✔ Mandi adapter uses actual public spec and rejects unsupported Telangana before fetch (2.67676ms)
+✔ invalid price ranges, impossible source dates and NaN fail closed (8.785844ms)
+✔ Mandi empty results stay empty and historical averages are source data (3.240732ms)
+✔ private/invalid publisher links, duplicates, full text and images excluded from News DTO (16.978944ms)
+✔ GDELT language/query serialization is fixed-host and quoted, with 6-second throttle (2.447962ms)
+✔ actual route handler is GET-only and reports source errors instead of fabricated fixtures (0.831468ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1879.82948

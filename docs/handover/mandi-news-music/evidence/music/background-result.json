@@ -1,0 +1,8 @@
+{
+  "status": "NOT RUN",
+  "visibility": "visible",
+  "before": 0.294726,
+  "after": 2.193989,
+  "reason": "Headless runtime did not expose a hidden tab",
+  "logoutStopped": true
+}

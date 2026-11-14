@@ -1,7 +1,9 @@
 // Business OS screens BZ07–BZ12. Real data derived from /api/vendor/orders + /api/vendor/products; sections with no backend are labelled previews.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { S, useVendorOrders, useVendorProducts, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, firstName, dShort, rupee, RI } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZNote, ZSeg, ZStat, ZPill, ZBar, ZAvatar, ZSheet, ZSteps, ZField, ZInput, ZSection } from "../ZenKit.jsx";
+
+import { moduleSessionReady } from "../sessionRequest.mjs";
 
 export const userName = (ctx) => ctx.user?.name || ctx.user?.full_name || ctx.user?.fullName || "You";
 const live = (o) => orderStage(o) !== "cancelled";
@@ -56,8 +58,41 @@ function Customers({ go, say, ctx }) {
     {o.loading ? <Loading /> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : cust.length === 0 ? <Empty title="No customers yet" sub="People who order from you will show up here." />
       : <ZList>{cust.slice(0, 8).map((c, i) => <ZRow key={i} avatar={initial(c.name)} title={<>{firstName(c.name)}{c.n > 1 && <span className="pillk">Repeat</span>}</>} sub={`${c.n} order${c.n > 1 ? "s" : ""} · last ${dShort(c.last)}`} right={<button className="iconbtn" aria-label={`Message ${firstName(c.name)}`} onClick={(e) => { e.stopPropagation(); say("Messaging — preview, not connected yet"); }}>{ZI.msg}</button>} />)}</ZList>}
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Reviews</h2>
-    <Empty title="No reviews to show yet" sub="Seller reviews aren't connected yet. Buyer ratings and replies will appear here." />
+    <ApprovedReviews ctx={ctx} />
     <ZBtn icon={ZI.msg} onClick={() => say("Messaging — preview, not connected yet")}>Message a customer</ZBtn>
+  </>;
+}
+// Only the public approved-review contract is used; pending moderation/replies are not seller APIs.
+function ApprovedReviews({ ctx }) {
+  const products = useVendorProducts(ctx), [retry, setRetry] = useState(0);
+  const [state, setState] = useState({ status: "loading", items: [] });
+  useEffect(() => {
+    let live = true; const ctl = new AbortController();
+    const current = () => live && !ctl.signal.aborted && moduleSessionReady(ctx);
+    setState({ status: "loading", items: [] });
+    if (!products.loading && !products.err) (async () => {
+      try {
+        const items = [];
+        for (const p of (products.data || []).filter(p => p.status === "published")) {
+          if (!current()) return;
+          const d = await ctx.api(`/api/shop/products/${encodeURIComponent(p.id)}/reviews`, { signal: ctl.signal });
+          if (!current()) return;
+          if (!Array.isArray(d?.reviews)) throw new Error("The approved reviews could not be confirmed.");
+          items.push(...d.reviews.filter(r => r.status === "APPROVED").map(r => ({ ...r, productName: p.name })));
+        }
+        if (current()) setState({ status: "ready", items });
+      } catch (e) { if (current()) setState({ status: "error", items: [], message: e.message || "Approved reviews are unavailable." }); }
+    })();
+    return () => { live = false; ctl.abort(); };
+  }, [ctx, products.loading, products.err, products.data, retry]);
+  if (products.loading) return <Loading label="Loading your products…" />;
+  if (products.err) return <ErrorBox msg={products.err} onRetry={products.reload} />;
+  if (state.status === "loading") return <Loading label="Loading approved reviews…" />;
+  if (state.status === "error") return <ErrorBox msg={state.message} onRetry={() => setRetry(n => n + 1)} />;
+  return <>
+    <p className="muted">Latest approved reviews on your published products, up to 50 per product. Pending reviews and seller replies are unavailable here.</p>
+    {!state.items.length ? <Empty title="No approved reviews to show" sub="Approved reviews on published products will appear here." /> :
+      <ZList>{state.items.map(r => <ZRow key={r.code} title={r.productName} sub={<><span>{r.author} · {r.rating}/5</span><br /><span>{r.text}</span></>} />)}</ZList>}
   </>;
 }
 const initial = (s) => String(s || "?").trim().slice(0, 1).toUpperCase();
@@ -156,23 +191,30 @@ function Dash({ v, nav, go, back, say, ctx }) {
 
 // ---- BZD2 Storefront (desktop, preview of the buyer view) -----------------------------------------------------------------
 export function BZD2({ go, back, say, ctx }) {
-  return <S id="BZD2" bare className="zr-deskpage" title="Storefront"><VendorGate ctx={ctx} go={go}>{(v) => <Storefront v={v} back={back} say={say} ctx={ctx} />}</VendorGate></S>;
+  return <S id="BZD2" bare className="zr-deskpage" title="Storefront"><VendorGate ctx={ctx} go={go}>{(v) => <Storefront v={v} go={go} back={back} say={say} ctx={ctx} />}</VendorGate></S>;
 }
 const SHOP_NAV = ["Shop", "Collections", "Custom orders", "About"];
-function Storefront({ v, back, say, ctx }) {
+function Storefront({ v, go, back, say, ctx }) {
   const pr = useVendorProducts(ctx); const items = (pr.data || []).filter((p) => p.status === "published").slice(0, 4);
-  const [mnav, setMnav] = useState(false);
+  const [mnav, setMnav] = useState(false), [navError, setNavError] = useState("");
+  const openStore = () => {
+    if (!moduleSessionReady(ctx)) return;
+    const handle = String(ctx.user?.public_username || "").trim().replace(/^@/, "");
+    if (!/^[A-Za-z][A-Za-z0-9_.]{2,29}$/.test(handle)) return setNavError("Your public @username is unavailable. Reopen your profile before viewing the store.");
+    setNavError(""); go("SH09", { username: handle.toLowerCase() });
+  };
   const ini = String(v.businessName || "S").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   return <><div style={{ padding: "0 0 10px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><button className="zk-ib" aria-label="Back" onClick={back}>{ZI.back}</button><ZPreviewBanner>Preview of your storefront as buyers will see it — not published.</ZPreviewBanner></div>
+    {navError && <ZNote kind="err">{navError}</ZNote>}
     <div className="zr-shop">
       <header><span className="lg">{ini}</span><b className="nm">{v.businessName}</b><nav>{SHOP_NAV.map((l) => <span key={l}>{l}</span>)}</nav><span aria-hidden="true">{ZI.search}</span><span aria-hidden="true">{ZI.bag}</span><button type="button" className="mbtn" aria-expanded={mnav} onClick={() => setMnav((x) => !x)}>Menu {ZI.down}</button></header>
       {mnav && <nav className="mnav" aria-label="Store menu">{SHOP_NAV.map((l) => <button key={l} type="button" onClick={() => { setMnav(false); say(PREVIEW_MSG); }}>{l}</button>)}</nav>}
       <div className="hero"><div><span className="kick">{String(v.category || "Shop").toUpperCase()}</span><h1>{v.businessName}</h1><p>{v.description || (v.city ? `Made in ${v.city}.` : "Welcome to our store.")}</p>
-        <div className="rowf"><ZBtn full={false} onClick={() => say(PREVIEW_MSG)}>Shop the collection</ZBtn><ZBtn full={false} kind="sec" style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => say(PREVIEW_MSG)}>Request a custom piece</ZBtn></div></div>
+        <div className="rowf"><ZBtn full={false} onClick={openStore}>Shop the collection</ZBtn><ZBtn full={false} kind="sec" style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => say(PREVIEW_MSG)}>Request a custom piece</ZBtn></div></div>
         <div className="cover">[Photo — store cover]</div></div>
-      <div className="sec"><div className="h"><h2>Our products</h2><button className="zk-link" onClick={() => say(PREVIEW_MSG)}>View all</button></div>
+      <div className="sec"><div className="h"><h2>Our products</h2><button className="zk-link" onClick={openStore}>View all</button></div>
         {pr.loading ? <p className="muted">Loading…</p> : pr.err ? <ErrorBox msg={pr.err} onRetry={pr.reload} /> : items.length === 0 ? <p className="muted">No published products yet.</p> :
-          <div className="pgrid">{items.map((p) => <div key={p.id}><div className="ph">{p.imageUrls?.[0] ? <img src={p.imageUrls[0]} alt="" /> : `[Photo — ${p.name}]`}</div><div className="pn"><span>{p.name}</span><b>{rupee(p.price)}</b></div></div>)}</div>}</div>
+          <div className="pgrid">{items.map((p) => <button type="button" aria-label={`View ${p.name}`} style={{ appearance: "none", background: "transparent", border: 0, padding: 0, color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }} onClick={() => { if (moduleSessionReady(ctx)) go("SH03", { id: p.id }); }} key={p.id}><div className="ph">{p.imageUrls?.[0] ? <img src={p.imageUrls[0]} alt="" /> : `[Photo — ${p.name}]`}</div><div className="pn"><span>{p.name}</span><b>{rupee(p.price)}</b></div></button>)}</div>}</div>
       <footer><span>© {v.businessName}{v.city ? ` · ${v.city}` : ""}</span><b>Powered by HOWDI Business OS</b></footer>
     </div></>;
 }

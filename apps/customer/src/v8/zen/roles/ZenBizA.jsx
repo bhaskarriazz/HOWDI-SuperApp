@@ -130,6 +130,7 @@ export function BZ04({ go, back, say, ctx, params }) {
 function Studio({ back, say, ctx, edit }) {
   const [f, setF] = useState({ name: edit?.name || "", desc: edit?.description || "", price: edit ? String(edit.price) : "", stock: edit ? String(edit.stock) : "", colors: edit?.variantOptions?.colors || [], mto: false });
   const [newC, setNewC] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState(false);
+  const [didPublish, setDidPublish] = useState(false);
   const [adv, setAdv] = useState(!!edit); // proof: Name/Description stay hidden until Edit (or when editing an existing product)
   const [photos, setPhotos] = useState(edit?.imageUrls || []);
   const [uploading, setUploading] = useState(false);
@@ -150,19 +151,19 @@ function Studio({ back, say, ctx, edit }) {
   };
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const initial = useRef(JSON.stringify({f,photos})); useDirtyGuard(!ok && JSON.stringify({f,photos}) !== initial.current); // R3-B R8: unpublished product edits
-  const publish = async () => {
+  const publish = async (publishExisting = false) => {
     if (uploading || busy) return;
     setErr("");
     if (!f.name.trim()) { setAdv(true); return setErr("Add a product name first."); } const price = Number(f.price); if (!Number.isFinite(price) || !(price > 0)) return setErr("Enter a price.");
     if (!Number.isSafeInteger(Number(f.stock || 0)) || Number(f.stock || 0) < 0) return setErr("Enter a whole, non-negative stock quantity.");
     setBusy(true);
     try {
-      const body = { name: f.name.trim(), description: f.desc.trim(), price, mrp: price, stock: Math.max(0, Math.floor(Number(f.stock || 0))), status: "published", variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: edit?.category };
+      const body = { name: f.name.trim(), description: f.desc.trim(), price, ...(!edit ? { mrp: price, status: "published" } : publishExisting === true ? { status: "published" } : {}), stock: Math.max(0, Math.floor(Number(f.stock || 0))), variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: edit?.category };
       if (edit) await ctx.api(`/api/vendor/products/${edit.id}`, { method: "PUT", body: JSON.stringify(body) }); else await ctx.api("/api/vendor/products", { method: "POST", body: JSON.stringify(body) });
-      setOk(true);
+      setDidPublish(!edit || publishExisting === true); setOk(true);
     } catch (e) { setErr(e.message || "Couldn't publish."); } finally { setBusy(false); }
   };
-  if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{edit ? "Saved" : "Published"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">It's in your catalog now.</p></div></ZCard><ZBtn onClick={back}>Back to catalog</ZBtn></>;
+  if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{didPublish ? "Published" : "Saved"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">It's in your catalog now.</p></div></ZCard><ZBtn onClick={back}>Back to catalog</ZBtn></>;
   return <>
     <div className="photo-row">{[0, 1, 2].map((i) => <ZPhoto key={i} ratio="1" src={photos[i]} label={`Photo ${i + 1}`} />)}<button type="button" className="addtile" disabled={uploading || busy || photos.length >= 12} onClick={() => photoInput.current?.click()}>{ZI.plus}{uploading ? "Uploading…" : "Add"}</button><input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo" hidden onChange={upload} /></div>
     <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -187,7 +188,8 @@ function Studio({ back, say, ctx, edit }) {
       <div className="tog"><span><b>Made to order</b><small>Buyers can order when stock runs out</small></span><ZToggle on={f.mto} onChange={(v) => { setF((x) => ({ ...x, mto: v })); say("Made to order — preview, not saved yet"); }} label="Made to order" /></div>
     </div></ZCard>
     {err && <ZNote kind="err">{err}</ZNote>}
-    <ZBtn disabled={busy || uploading} onClick={publish}>{busy ? "Publishing…" : edit ? "Save changes" : "Publish"}</ZBtn>
+    <ZBtn disabled={busy || uploading} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : "Publish"}</ZBtn>
+    {edit?.status === "draft" && <ZBtn kind="sec" disabled={busy || uploading} onClick={() => publish(true)}>Publish</ZBtn>}
   </>;
 }
 

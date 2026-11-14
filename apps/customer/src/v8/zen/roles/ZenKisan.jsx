@@ -53,7 +53,7 @@ export function K01({ go, say, ctx }) {
       <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>Live prices aren't available</b>
       <small className="muted">Mandi prices will show here once a price source is connected.</small></ZCard>
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Book quickly</h2>
-    <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t })}>{ic}{t}</button>)}</div>
+    <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t, area: area || profile?.location_text })}>{ic}{t}</button>)}</div>
     <ZList><ZRow icon={RI.headph} title="Voice lessons" sub={lang ? `${lang} · preview, not connected yet` : "Preview, not connected yet"} chev onClick={() => go("K04")} /><ZRow icon={ZI.users} title="Your FPO circle" sub="Farmer groups in Connect" chev onClick={() => ctx.openArea?.("connect")} /></ZList>
   </S>;
 }
@@ -82,8 +82,22 @@ const pad2 = (n) => String(n).padStart(2, "0");
 const whenDefault = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T07:00`; };
 const whenLabel = (v) => { const d = new Date(v); if (!v || isNaN(d)) return "Pick a time"; const day = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }); const h24 = d.getHours(), m = d.getMinutes(), h = h24 % 12 || 12; return `${day} · ${h}${m ? ":" + pad2(m) : ""} ${h24 >= 12 ? "pm" : "am"}`; };
 export function K03({ back, say, params, ctx }) {
+  const { profile } = useKisanProfile(ctx);
+  const area = params?.area || profile?.location_text || "";
   const [tab, setTab] = useState(FARM[params?.tab] ? params.tab : "Tractor"); const f = FARM[tab]; const [sel, setSel] = useState(0); const [n, setN] = useState(3); const [when, setWhen] = useState(whenDefault);
   const it = f.items[sel] || f.items[0]; const est = it[2] * n;
+
+  const navWork = (sub, svcName, q) => {
+    if (ctx?.openZen) return ctx.openZen("work", "W02", { svcName, q, area });
+    if (ctx?.openArea) return ctx.openArea("work", sub, { area });
+    say(`Opening Work ${sub}...`);
+  };
+  const navMove = (sub, screen) => {
+    if (ctx?.openZen) return ctx.openZen("move", screen, { from: area, area });
+    if (ctx?.openArea) return ctx.openArea("move", sub, { area });
+    say(`Opening Move ${sub}...`);
+  };
+
   return <S id="K03" title="Book for the field" sub="Near your field · sample listings" onBack={back}>
     <ZPreviewBanner>Machinery booking isn't connected yet — owners and rates are samples.</ZPreviewBanner>
     <ZSeg items={Object.keys(FARM).map((k) => [k, k])} value={tab} onChange={(k) => { setTab(k); setSel(0); }} />
@@ -93,32 +107,32 @@ export function K03({ back, say, params, ctx }) {
     <ZNote icon={ZI.shield}><span><b style={{ display: "block", color: "var(--z-ink)", fontSize: 14 }}>Pay after work — verified owners</b>Estimate {rupee(est)} for {n} {f.unit === "hr" ? "hrs" : f.unit === "day" ? "days" : "trips"}. You confirm the final amount before paying.</span></ZNote>
     {tab === "Transport" && (
       <div style={{ marginTop: 8, marginBottom: 8, display: "flex", flexDirection: "column", gap: 8 }}>
-        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("move", "crops") : say("Opening Move crop transport..."))}>
+        <ZBtn kind="sec" onClick={() => navMove("crops", "CROP01")}>
           Open Full Move Crop Transport →
         </ZBtn>
-        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("move", "machinery") : say("Opening Move machinery transport..."))}>
+        <ZBtn kind="sec" onClick={() => navMove("machinery", "MACH01")}>
           Transport Machinery on Move →
         </ZBtn>
       </div>
     )}
     {tab === "Tractor" && (
       <div style={{ marginTop: 8, marginBottom: 8 }}>
-        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("work", "tractor") : say("Opening Work tractor hire..."))}>
+        <ZBtn kind="sec" onClick={() => navWork("tractor", "Tractor & machinery hire", "tractor")}>
           Hire verified tractor & machinery on Work →
         </ZBtn>
       </div>
     )}
     {tab === "Labour" && (
       <div style={{ marginTop: 8, marginBottom: 8 }}>
-        <ZBtn kind="sec" onClick={() => (ctx?.openArea ? ctx.openArea("work", "farm-labour") : say("Opening Work farm labour..."))}>
+        <ZBtn kind="sec" onClick={() => navWork("farm-labour", "Farm labour", "farm labour")}>
           Book verified farm workers on Work →
         </ZBtn>
       </div>
     )}
     <ZBtn onClick={() => {
-      if (tab === "Transport" && ctx?.openArea) return ctx.openArea("move", "crops");
-      if (tab === "Tractor" && ctx?.openArea) return ctx.openArea("work", "tractor");
-      if (tab === "Labour" && ctx?.openArea) return ctx.openArea("work", "farm-labour");
+      if (tab === "Transport") return navMove("crops", "CROP01");
+      if (tab === "Tractor") return navWork("tractor", "Tractor & machinery hire", "tractor");
+      if (tab === "Labour") return navWork("farm-labour", "Farm labour", "farm labour");
       say("Booking — preview, not connected yet");
     }}>
       {tab === "Transport" ? "Request transport on Move" : tab === "Tractor" ? "Hire tractor on Work" : tab === "Labour" ? "Book labour on Work" : `Book ${tab.toLowerCase()}`}

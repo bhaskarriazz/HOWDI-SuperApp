@@ -36,27 +36,52 @@ t("invariant: does not infer School/Organisation administrative tools from label
   assert.equal(normalizeRoleCode("School"), "SCHOOL");
   assert.equal(normalizeRoleCode("Organisation"), "ORGANISATION");
   assert.equal(normalizeRoleCode("Admin"), "ADMIN");
-  const extracted = extractOperationalRoles(["SCHOOL", "ORGANISATION", "ADMIN"]);
+  const extracted = extractOperationalRoles([
+    { code: "SCHOOL", status: "ACTIVE" },
+    { code: "ORGANISATION", status: "ACTIVE" },
+    { code: "ADMIN", status: "ACTIVE" },
+  ]);
   assert.deepEqual(extracted, []);
 });
 
 t("extractOperationalRoles filters out customer and non-operational roles", () => {
-  const roles = ["CUSTOMER", "CUSTOMER", "unknown", null, undefined, "VENDOR"];
-  assert.deepEqual(extractOperationalRoles(roles), ["VENDOR"]);
+  const roles = [
+    { code: "CUSTOMER", status: "ACTIVE" },
+    { code: "UNKNOWN", status: "ACTIVE" },
+    { code: "VENDOR", status: "PENDING" },
+    "VENDOR", // A label without server status is not authority.
+    null,
+  ];
+  assert.deepEqual(extractOperationalRoles(roles), []);
+});
+
+t("only ACTIVE role records expose operational workspaces", () => {
+  const roles = [
+    { code: "VENDOR", status: "ACTIVE" },
+    { code: "WORKER", status: "SUBMITTED" },
+    { code: "TEACHER", status: "PENDING" },
+    { code: "CREATOR", status: "ACTIVE" },
+    { code: "SCHOOL_ADMIN", status: "ACTIVE" },
+  ];
+  assert.deepEqual(extractOperationalRoles(roles), ["VENDOR", "CREATOR"]);
 });
 
 t("deduplicates multiple instances of the same role", () => {
-  const roles = ["VENDOR", "Vendor", "seller", "WORKER", "worker"];
+  const roles = [
+    { code: "VENDOR", status: "ACTIVE" },
+    { code: "VENDOR", status: "ACTIVE" },
+    { code: "WORKER", status: "ACTIVE" },
+  ];
   assert.deepEqual(extractOperationalRoles(roles), ["VENDOR", "WORKER"]);
 });
 
 t("customer with only base role resolves to zero workspaces", () => {
-  const items = resolveWorkspaceItems(["CUSTOMER"]);
+  const items = resolveWorkspaceItems([{ code: "CUSTOMER", status: "ACTIVE" }]);
   assert.equal(items.length, 0);
 });
 
 t("resolves all 4 operational workspaces with valid keys and canonical targets", () => {
-  const roles = ["VENDOR", "WORKER", "TEACHER", "CREATOR"];
+  const roles = ["VENDOR", "WORKER", "TEACHER", "CREATOR"].map((code) => ({ code, status: "ACTIVE" }));
   const items = resolveWorkspaceItems(roles, "en");
   assert.equal(items.length, 4);
 
@@ -87,8 +112,9 @@ t("resolves all 4 operational workspaces with valid keys and canonical targets",
 });
 
 t("provides localized Telugu copy when requested", () => {
-  const itemsEn = resolveWorkspaceItems(["VENDOR"], "en");
-  const itemsTe = resolveWorkspaceItems(["VENDOR"], "te");
+  const vendor = [{ code: "VENDOR", status: "ACTIVE" }];
+  const itemsEn = resolveWorkspaceItems(vendor, "en");
+  const itemsTe = resolveWorkspaceItems(vendor, "te");
   assert.notEqual(itemsEn[0].title, itemsTe[0].title);
   assert.equal(itemsTe[0].title, "వెండర్ వర్క్‌స్పేస్");
   assert.equal(itemsTe[0].action, "స్టోర్‌ఫ్రంట్ తెరవండి");

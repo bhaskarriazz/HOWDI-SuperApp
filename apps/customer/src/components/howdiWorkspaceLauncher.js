@@ -25,7 +25,11 @@ export function extractOperationalRoles(rolesList = []) {
   const set = new Set();
   if (!Array.isArray(rolesList)) return [];
   for (const r of rolesList) {
-    const code = normalizeRoleCode(r);
+    // The authenticated My HOWDI endpoint returns server-derived role records
+    // with an effective status. A label alone or a pending application is not
+    // authority to expose an operational workspace.
+    if (!r || typeof r !== "object" || String(r.status || "").toUpperCase() !== "ACTIVE") continue;
+    const code = normalizeRoleCode(r.code);
     if (KNOWN_OPERATIONAL_ROLES.includes(code)) {
       set.add(code);
     }

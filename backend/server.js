@@ -51543,7 +51543,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",articles:rows});
             }
             if(req.method==="GET"&&pathname==="/api/connect/articles/mine"){
-              const userId=Number(url.searchParams.get("userId")||0);if(!userId)return sendJSON(res,400,{status:"error",message:"User required"});
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const userId=Number(sessionUser.id);if(!userId)return sendJSON(res,401,{status:"error",message:"Login required"});
               const rows=(await pool.query(`SELECT id,article_title,article_excerpt,article_cover_url,article_cover_data,article_category,article_read_minutes,content,topics,post_status,scheduled_for,created_at,updated_at,(SELECT COUNT(*)::int FROM howdi_connect_post_views v WHERE v.post_id=p.id) views,(SELECT COUNT(*)::int FROM howdi_community_reactions r WHERE r.post_id=p.id) likes,(SELECT COUNT(*)::int FROM howdi_community_comments c WHERE c.post_id=p.id) comments,(SELECT COUNT(*)::int FROM howdi_connect_post_saves s WHERE s.post_id=p.id) saves FROM howdi_community_posts p WHERE user_id=$1 AND post_type='ARTICLE' ORDER BY updated_at DESC`,[userId])).rows;
               return sendJSON(res,200,{status:"success",articles:rows});
             }

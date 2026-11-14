@@ -21834,7 +21834,7 @@ const removeNotification = async (notificationId) => {
         {zenLearn && <ZenHost key={zenKey("learn")} {...zenHostProps("learn")} />}
         {navigationOSArea==="learn" && !zenLearn && V8_LEARN_VIEW.test(learningPortalView) && (
           <V8UiProvider>
-            <V8Learn apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+            <V8Learn apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} sessionScope={cw2CustomerScope()}
               path={learningPortalView === "discover" ? "courses" : learningPortalView} onRequireLogin={openLogin} catalogQuery={learnCatalogQuery}
               onNavigate={(p)=>{
                 const s=String(p||"courses");

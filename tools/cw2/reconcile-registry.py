@@ -2,7 +2,7 @@
 """Reconcile historical feature references without equating file existence with acceptance."""
 import csv, hashlib, json, pathlib, re, subprocess, collections, functools, posixpath
 ROOT=pathlib.Path(__file__).resolve().parents[2]
-BASE='f90d2c35dbb89b0cf31c88a012ea41d21c8263bf'
+BASE='b49550a6fe965563a451495fc8c1faaca713dfb1'
 OUT=ROOT/'docs/handover/cw2-wave2'
 def text(ref): return subprocess.check_output(['git','show',f'{BASE}:{ref}'],cwd=ROOT,text=True)
 files=subprocess.check_output(['git','ls-tree','-r','--name-only',BASE],cwd=ROOT,text=True).splitlines()

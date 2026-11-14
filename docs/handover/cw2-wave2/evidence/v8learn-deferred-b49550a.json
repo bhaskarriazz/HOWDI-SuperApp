@@ -1,0 +1,40 @@
+{
+  "proof": "Mounted actual V8Learn/useApi/client; synthetic auth/HTTP; deliberately non-aborting transport",
+  "results": [
+    {
+      "name": "deferred A 200 cannot replace B success even when transport ignores abort",
+      "pass": true
+    },
+    {
+      "name": "deferred A 401 cannot replace B success even when transport ignores abort",
+      "pass": true
+    },
+    {
+      "name": "rendered A data clears immediately when B is still loading",
+      "pass": true
+    },
+    {
+      "name": "logout aborts pending A and late success cannot restore private UI",
+      "pass": true
+    },
+    {
+      "name": "unmount cancels pending reads and never renders deferred data",
+      "pass": true
+    },
+    {
+      "name": "phone-only A/B identities reject stale A responses",
+      "pass": true
+    },
+    {
+      "name": "current account success is delivered without request/render loop",
+      "pass": true
+    },
+    {
+      "name": "zero uncaught browser errors",
+      "pass": true
+    }
+  ],
+  "errors": [],
+  "pass": 8,
+  "fail": 0
+}

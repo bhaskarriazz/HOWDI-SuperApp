@@ -1,6 +1,6 @@
 # CW2 Wave 2 — 14 November 2026
 
-Canonical source rebased and verified: `f90d2c35dbb89b0cf31c88a012ea41d21c8263bf` (`q004/complete-move-integration`). Issue #92. No protected source edited; no backend process, SQL, migrations, recovery, Admin or hosting action executed.
+Canonical source rebased and verified: `b49550a6fe965563a451495fc8c1faaca713dfb1` (`q004/complete-move-integration`). Issue #92. No protected source edited; no backend process, SQL, migrations, recovery, Admin or hosting action executed.
 
 ## Source-to-runtime reconciliation
 
@@ -18,6 +18,14 @@ Canonical source rebased and verified: `f90d2c35dbb89b0cf31c88a012ea41d21c8263bf
 
 16/16 actual mounted Shop browser fixture checks PASS. Covers cart loading, failure/retry, incomplete response, unavailable stock, out-of-order quantities/prices, empty bag, retained A quantity callback, wishlist error/empty/retry and PUT/DELETE readback, retained wishlist callback (zero PUT), Vendor catalogue error recovery, retry keyboard target/no overflow at390/768/1280/1440px, zero money/order calls, zero page errors. Authentication and HTTP persistence are synthetic; not PG acceptance. Runner: `PLAYWRIGHT_MODULE=<installed module> CW2_EVIDENCE=<output> node apps/customer/tests/wave2-shop.browser.mjs`.
 
+## V8Learn stale-response owner correction
+
+`V8Learn.jsx` now snapshots the render-observed account identity before dispatch, remounts private state on account/logout epochs, aborts pending requests on route change/unmount, and uses the existing `settleIfCurrent` gate before callers receive results. Even a transport which resolves after abort cannot invoke the old account's state/toast/refresh callbacks. A retained old-account API callback fails before dispatch once the new account is rendered. No bearer/token copies or new storage are introduced; same-account client identity stays stable.
+
+Focused actual mounted regression: `v8-learn-deferred.browser.mjs` **8/8 PASS**, zero page errors. Deferred A200/A401 after B success, A data cleared while B loads, logout, unmount, phone-only A/B, valid current success/no effect loop. Fixture network deliberately ignores abort so cancellation alone cannot satisfy the stale-result assertion. Evidence: `evidence/v8learn-deferred-b49550a.json`.
+
+Boundary limitation: the protected legacy App mount (`App.jsx` around21837) supplies user and live-header transport, but no authoritative sessionScope/epoch. This correction fences transitions observed through the existing user props, including A→B and logout. It does not claim synchronous pending-logout fencing before React rerenders or detection of a same-account session replacement while props stay identical. Main can separately supply its existing credential-free authoritative scope at that protected mount for those stronger semantics; this package does not edit App/Auth/Host or invent an authentication authority.
+
 ## Learn / Education evidence
 
 Actual tests at this canonical candidate:
@@ -31,7 +39,7 @@ Actual tests at this canonical candidate:
 | Total requested Learn set |**90/90 PASS**|58+32, not authenticated Learn/School runtime|
 | Customer production build |PASS|locked npm ci --ignore-scripts; existing chunk-size warning|
 
-Rebase-specific logs are `evidence/learn90-f90d2c3.log` and `evidence/session13-f90d2c3.log`; earlier separately named logs remain historical evidence. Shop JSON/screenshots and build log were refreshed on the rebased source. Logs are under `evidence/`. No Education/Move/Work/SmartView/Host files changed. School/Institution routes remain source-mounted using org membership context; **live School/Institution compatibility and teacher/practice-approval PostgreSQL rollback are NOT RUN here**. A passing source/transport test is not proof of those backend gates.
+Rebase-specific logs are `evidence/learn90-b49550a.log` and `evidence/session13-b49550a.log`; earlier separately named logs remain historical evidence. Shop JSON/screenshots and build log were refreshed on the rebased source. Logs are under `evidence/`. No Education/Move/Work/SmartView/Host files changed. School/Institution routes remain source-mounted using org membership context; **live School/Institution compatibility and teacher/practice-approval PostgreSQL rollback are NOT RUN here**. A passing source/transport test is not proof of those backend gates.
 
 ## Runtime gate staged — NOT RUN
 

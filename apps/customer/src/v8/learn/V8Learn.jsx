@@ -11,11 +11,13 @@
 // 4. Role Applications: Verified Teacher, Institute & Startup applications with full review audit trail.
 //
 // Privacy compliance: Never exposes internal user IDs, master IDs, or database keys. Only @public_username and public refs (CRS/LSN/RAP).
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { V8Icon } from "../V8Shell";
 import { useV8Ui } from "../V8System";
 import { useApi, SignInCard } from "../connect/common";
 import { createLearnClient } from "./learnApi";
+import { accountKey } from "../connect/connect-auth-lifecycle.mjs";
+import { settleIfCurrent } from "../connect/connect-request-gate.mjs";
 import { LearnDiscovery } from "./LearnDiscovery";
 import { CourseDetail } from "./CourseDetail";
 import { LessonPlayer } from "./LessonPlayer";
@@ -30,7 +32,17 @@ import "../works/works.css";
 import "../shop/shop.css";
 import "./learn.css";
 
-export default function V8Learn({
+// The legacy mount supplies user props, not the host's authoritative sessionScope.
+// A render-observed account/logout transition gets a fresh instance and cannot retain
+// the previous account's forms/data. No credentials are captured or duplicated here.
+export default function V8Learn(props) {
+  const owner = props.user ? (props.user.id ? `account:${props.user.id}` : accountKey(props.user) || props.user) : null;
+  const live = useRef({ owner, epoch: 0 });
+  if (live.current.owner !== owner) live.current = { owner, epoch: live.current.epoch + 1 };
+  return <LearnSession key={live.current.epoch} {...props} origin={live.current} liveOrigin={live} />;
+}
+
+function LearnSession({
   apiBase,
   getAuthHeaders,
   user,
@@ -38,9 +50,33 @@ export default function V8Learn({
   onNavigate,
   onRequireLogin,
   catalogQuery = "",
+  origin,
+  liveOrigin,
 }) {
   const rawApi = useApi(apiBase, getAuthHeaders);
-  const client = createLearnClient(rawApi);
+  const mounted = useRef(true), route = useRef(path), pending = useRef(new Set());
+  route.current = path;
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; for (const c of pending.current) c.abort(); pending.current.clear(); };
+  }, [path]);
+  const scopedApi = useCallback((method, endpoint, body, options = {}) => {
+    const requestRoute = route.current;
+    const current = () => mounted.current && liveOrigin.current === origin && route.current === requestRoute;
+    if (!current()) return Promise.resolve({ ok: false, status: 401, json: { code: "SESSION_CHANGED", message: "Your session changed. Reopen Learn." } });
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (options.signal?.aborted) controller.abort();
+    else options.signal?.addEventListener("abort", abort, { once: true });
+    pending.current.add(controller);
+    // Snapshot BEFORE dispatch. Abort is best effort; even transports which resolve
+    // after abort cannot settle into state, toasts or refresh callbacks for a new owner.
+    const snapshot = {};
+    const request = rawApi(method, endpoint, body, { ...options, signal: controller.signal })
+      .finally(() => { pending.current.delete(controller); options.signal?.removeEventListener("abort", abort); });
+    return settleIfCurrent(snapshot, () => current() && !controller.signal.aborted ? snapshot : null, request);
+  }, [rawApi, origin, liveOrigin]);
+  const client = createLearnClient(scopedApi);
   const ui = useV8Ui();
 
   const p = String(path || "");

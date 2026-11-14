@@ -43,6 +43,8 @@ $env:PORT = "5050"
 $env:HOWDI_PREVIEW_SCHEMA_READY = "1"
 $env:HOWDI_PREVIEW_SANDBOX = "1"
 $env:HOWDI_PREVIEW_REFERRALS_DISABLED = "1"
+# Matches the approved SR-04 forced-relogin cutover; plaintext writes fail closed.
+$env:HOWDI_SESSION_TOKEN_MODE = "hash_only"
 $env:HOWDI_RIDES_PREVIEW = "1"
 $env:HOWDI_WORKS_PREVIEW = "1"
 $env:HOWDI_V8_CUSTOMER_PREVIEW = "1"

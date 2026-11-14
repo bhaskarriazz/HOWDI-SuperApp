@@ -1,0 +1,21 @@
+✔ area mapping: screens map to areas; classroom polling, access-health and HPay are ignored (7.516856ms)
+✔ read: success clears; 500 / 401 / 503-held / network error classify honestly (11.515636ms)
+✔ read: our own 8 s timeout aborts and is reported as timeout; a caller's own abort is not an error (0.862698ms)
+✔ write: never retried, never timed out by us; network loss = unconfirmed; 500 = unconfirmed (server may have run it); success clears (2.035379ms)
+✔ write offline before sending is saveFailed because no request is attempted (0.555495ms)
+✔ 1:1 classroom: teacher joined (OFFER) and call ended (HANGUP) are honest; no invented presence (0.411955ms)
+✔ retained A read/write cannot use B live headers before rerender (5.608114ms)
+✔ logout and throwing authoritative validators fail closed before dispatch (29.771311ms)
+✔ same-boundary refresh preserves scope and uses exactly one current authorized request (0.703045ms)
+✔ late A success and failure are rejected after B becomes authoritative (0.874862ms)
+✔ a started write remains unconfirmed if its session changes while awaiting the response (0.330652ms)
+✔ only confirmed live guests can read; guest writes and unknown/hydrating never dispatch (1.21212ms)
+✔ only an explicitly declared read-only POST keeps guest cart validation available (0.740483ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 371.486111

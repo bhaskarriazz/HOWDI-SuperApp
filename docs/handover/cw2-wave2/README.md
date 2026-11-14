@@ -1,6 +1,6 @@
 # CW2 Wave 2 — 14 November 2026
 
-Canonical source inspected and branched: `7c83c54c449c39dd3b4dfe0836cf67e0e9d27bc2` (`q004/complete-move-integration`). Issue #92. No protected source edited; no backend process, SQL, migrations, recovery, Admin or hosting action executed.
+Canonical source rebased and verified: `f90d2c35dbb89b0cf31c88a012ea41d21c8263bf` (`q004/complete-move-integration`). Issue #92. No protected source edited; no backend process, SQL, migrations, recovery, Admin or hosting action executed.
 
 ## Source-to-runtime reconciliation
 
@@ -31,7 +31,7 @@ Actual tests at this canonical candidate:
 | Total requested Learn set |**90/90 PASS**|58+32, not authenticated Learn/School runtime|
 | Customer production build |PASS|locked npm ci --ignore-scripts; existing chunk-size warning|
 
-Logs are under `evidence/`. No Education/Move/Work/SmartView/Host files changed. School/Institution routes remain source-mounted using org membership context; **live School/Institution compatibility and teacher/practice-approval PostgreSQL rollback are NOT RUN here**. A passing source/transport test is not proof of those backend gates.
+Rebase-specific logs are `evidence/learn90-f90d2c3.log` and `evidence/session13-f90d2c3.log`; earlier separately named logs remain historical evidence. Shop JSON/screenshots and build log were refreshed on the rebased source. Logs are under `evidence/`. No Education/Move/Work/SmartView/Host files changed. School/Institution routes remain source-mounted using org membership context; **live School/Institution compatibility and teacher/practice-approval PostgreSQL rollback are NOT RUN here**. A passing source/transport test is not proof of those backend gates.
 
 ## Runtime gate staged — NOT RUN
 
@@ -46,7 +46,7 @@ Staged gates: authenticated A/B owner-only draft reads, guest401, cross-account 
 ## Remaining precise dependencies / Codex handoff
 
 1. **Real PostgreSQL Article verification NOT RUN:** no Main-authorized running API endpoint, reserved synthetic A/B sessions/drafts, selected school fixtures or exact candidate/schema receipt was supplied in Issue92. Do not start another cluster/server or bypass readiness/permissions. Run the staged HTTP gate through Main's approved backend; retain database provenance separately.
-2. **Product gallery not unified in this base:** server.js POST at33557 accepts12, PUT at33581 truncates supplied galleries to10. PR91 remains an unchanged separate draft handoff and is not in this base. No new UI limit was inferred. Main must align the URL-aware backend normalizer and integrate PR91, then CW2 can remove the temporary ten-image edit cap in one targeted follow-up. Worker Portfolio writes remain blocked on a legitimate media API.
+2. **Gallery backend dependency resolved in the rebased source:** Main's `5f9c571` (included by `f90d2c35`) uses `normalizeProductImageUrls` for both POST and PUT, with the shared 12-image cap. The former ten-versus-twelve backend blocker is closed at source level. PR91 remains a separate preserved draft and was not duplicated or folded into this rebase. Its temporary ten-image UI guard must be reconciled against the unified contract by Main when integrating that PR. Worker Portfolio writes still require a legitimate media API.
 3. Vendor OS catalogue and wishlist existing contracts pass the new synthetic navigation/error/mutation checks, but full vendor onboarding/fulfilment and persisted cross-account HTTP/RLS acceptance require Main's approved runtime. Do not label those complete based on this fixture.
 4. Integrate this Wave2 delta only. No shared backend, Admin, App/ZenHost, Education, Move/Work, Home/Header/HPay or Product Studio patch is included. Preserve current branches and visual approvals. No merge/deployment by CW2. MONEY_DISABLED=true; migration0036 HOLD.
 

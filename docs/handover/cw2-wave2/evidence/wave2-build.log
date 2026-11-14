@@ -50,7 +50,7 @@ dist/assets/jsx-runtime-DxSuz0Xk.js            191.06 kB │ gzip:  60.27 kB
 dist/assets/ZenHome-C_dNxGVK.js                481.59 kB │ gzip: 122.39 kB
 dist/assets/main-CNiu8ZD7.js                 2,140.30 kB │ gzip: 516.19 kB
 
-✓ built in 2.31s
+✓ built in 1.80s
 [plugin builtin:vite-reporter]
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application

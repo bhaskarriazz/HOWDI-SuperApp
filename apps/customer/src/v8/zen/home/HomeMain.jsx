@@ -4,6 +4,7 @@ import { ZI, ZCard, ZChips, ZLink, ZNote, ZPhoto, ZRow, ZList, ZBtn, ZSection, Z
 import { fetchGlobalSearchK5B, GLOBAL_SEARCH_TYPES, parseGlobalSearchDirectRoute } from "../../../globalSearchK5B.js";
 import { normalizeAll, unreadCount, filterItems, markLocal } from "../../../components/howdiNotifications.js";
 import { readHomeSections } from "../../../components/howdiHomeData.js";
+import { accountKey } from "../../connect/connect-auth-lifecycle.mjs";
 import HomeWide from "./HomeWide.jsx";
 import { Page, Head, firstName, signedIn, safeImg, loadHomeLayout, lsGet, lsSet, clock, isToday, Skel } from "./homeShared.jsx";
 
@@ -14,6 +15,11 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good 
 
 // ---------------------------------------------------------------- G01 Home
 export function G01({ go, ctx, say }) {
+  const scope = JSON.stringify([ctx.authEpoch, ctx.authPhase, ctx.sessionBoundary, accountKey(ctx.user)]);
+  return <HomeSession key={scope} go={go} ctx={ctx} say={say} />;
+}
+
+function HomeSession({ go, ctx, say }) {
   const [st, setSt] = useState({ status: "loading", s: {}, error: null });
   const [tick, setTick] = useState(0);
   const sectionRequests = useRef(new Map());

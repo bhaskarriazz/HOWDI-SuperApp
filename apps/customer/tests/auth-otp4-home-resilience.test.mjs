@@ -122,3 +122,122 @@ test("Workspace Launcher, first-run orientation, and SC04 notices composer stay 
   assert.match(schoolTools, /Notices on Visual HOLD/);
   assert.doesNotMatch(schoolTools, /<Notices api=\{api\}\s*\/>/);
 });
+
+test("mounted Home fences account changes and logout before passive effects and ignores late responses", async () => {
+  const { installDom, find, dispatch } = await import("./lib/mini-dom.mjs");
+  const { document } = installDom();
+  document.body.classList = { add() {}, remove() {} };
+  document.querySelector = () => null;
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { loadModule } = await import("./lib/load-jsx.mjs");
+  const { G01 } = await loadModule("./src/v8/zen/home/HomeMain.jsx");
+  const { act, createElement: h, useLayoutEffect } = React;
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const requests = [];
+  const commits = [];
+  const context = (account, epoch) => ({
+    user: account ? { public_username: account, full_name: `User ${account}` } : null,
+    authEpoch: epoch, authPhase: account ? "signed_in" : "signed_out",
+    sessionBoundary: account ? `boundary-${account}` : null,
+    api: (url) => new Promise((resolve) => requests.push({ account, url, resolve })),
+    openArea() {}, openAccount() {}, requireLogin() {},
+  });
+  const sections = (label) => ({
+    status: "success",
+    sections: {
+      forYou: { state: "error", items: [] },
+      worksRecommendations: { state: "ready", items: [{ skill: `${label} worker` }] },
+      continueYourJourney: { state: "ready", items: [{ title: `${label} course` }] },
+      dailyQuote: { state: "ready", item: { text: `${label} quote` } },
+    },
+  });
+  const pending = (account, fragment) => requests.find((r) => r.account === account && r.url.includes(fragment) && !r.answered);
+  const answer = async (request, value) => {
+    assert.ok(request, "expected request exists");
+    request.answered = true;
+    await act(async () => { request.resolve(value); });
+  };
+  function Probe() {
+    useLayoutEffect(() => { commits.push({ text: container.textContent, requests: requests.length }); });
+    return null;
+  }
+  const render = (ctx) => act(async () => {
+    root.render(h(React.Fragment, null, h(G01, { ctx, go() {}, say() {} }), h(Probe)));
+  });
+  const retryFeed = async () => act(async () => {
+    const button = find(container, (n) => n.tagName === "BUTTON" && n.textContent === "Try again" && n.parentNode?.textContent.includes("People you follow"));
+    assert.ok(button, "feed retry is available");
+    dispatch(container, button, "click");
+  });
+  const noAccount = (text, account) => {
+    for (const value of [`User ${account}`, `${account} worker`, `${account} course`, `${account} quote`, `${account} order`, `${account} space`, `${account} late post`]) {
+      assert.equal(text.includes(value), false, `stale ${value} was rendered`);
+    }
+  };
+  const loadAccount = async (account) => {
+    await answer(pending(account, "/api/connect/home"), sections(account));
+    await answer(pending(account, "/api/v8/activity/timeline"), { status: "success", items: [{ kind: "order", title: `${account} order` }] });
+    await answer(pending(account, "/api/v8/org/spaces"), { status: "success", spaces: [{ code: account, name: `${account} space` }] });
+    for (const value of [`${account} course`, `${account} worker`, `${account} quote`, `${account} order`, `${account} space`]) assert.ok(container.textContent.includes(value), `${value} loaded`);
+  };
+  try {
+    await render(context("A", 1));
+    await loadAccount("A");
+    await retryFeed();
+    const lateA = pending("A", "sections=forYou");
+    assert.ok(lateA);
+    const beforeB = { commits: commits.length, requests: requests.length };
+    await render(context("B", 2));
+    const firstB = commits[beforeB.commits];
+    assert.ok(firstB);
+    assert.equal(firstB.requests, beforeB.requests, "first B commit precedes its passive requests");
+    noAccount(firstB.text, "A");
+    assert.ok(firstB.text.includes("Loading"), "new scope shows the existing loading state");
+    await answer(lateA, { status: "success", sections: { forYou: { state: "ready", items: [{ content: { title: "A late post" } }] } } });
+    noAccount(container.textContent, "A");
+    await loadAccount("B");
+    noAccount(container.textContent, "A");
+    await retryFeed();
+    const lateB = pending("B", "sections=forYou");
+    assert.ok(lateB);
+    const beforeLogout = { commits: commits.length, requests: requests.length };
+    await render(context(null, 3));
+    const firstGuest = commits[beforeLogout.commits];
+    assert.ok(firstGuest);
+    assert.equal(firstGuest.requests, beforeLogout.requests, "first guest commit precedes passive requests");
+    noAccount(firstGuest.text, "B");
+    assert.ok(firstGuest.text.includes("Sign in to see your Home"));
+    await answer(lateB, { status: "success", sections: { forYou: { state: "ready", items: [{ content: { title: "B late post" } }] } } });
+    noAccount(container.textContent, "B");
+
+    await render(context("A", 4));
+    const pendingA = [
+      pending("A", "/api/connect/home"),
+      pending("A", "/api/v8/activity/timeline"),
+      pending("A", "/api/v8/org/spaces"),
+    ];
+    assert.ok(pendingA.every(Boolean), "all initial A reads are pending");
+    await render(context("B", 5));
+    const pendingB = [
+      pending("B", "/api/connect/home"),
+      pending("B", "/api/v8/activity/timeline"),
+      pending("B", "/api/v8/org/spaces"),
+    ];
+    assert.ok(pendingB.every(Boolean), "all initial B reads are pending");
+    await answer(pendingA[0], sections("A"));
+    await answer(pendingA[1], { status: "success", items: [{ kind: "order", title: "A order" }] });
+    await answer(pendingA[2], { status: "success", spaces: [{ code: "A", name: "A space" }] });
+    noAccount(container.textContent, "A");
+    await render(context(null, 6));
+    await answer(pendingB[0], sections("B"));
+    await answer(pendingB[1], { status: "success", items: [{ kind: "order", title: "B order" }] });
+    await answer(pendingB[2], { status: "success", spaces: [{ code: "B", name: "B space" }] });
+    noAccount(container.textContent, "B");
+  } finally {
+    await act(async () => { root.unmount(); });
+    document.body.removeChild(container);
+  }
+});

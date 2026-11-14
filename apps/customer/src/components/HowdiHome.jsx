@@ -6,12 +6,12 @@
 //    Tile photos in the proof are decorative assets that are not supplied; the tiles use the approved outline icons.
 // Continue (VIS-CONTINUE-20261003) is passed in by the App and stays near the top.
 // Real data only (K5A Connect Home + Shop catalogue). Nothing is invented: empty sections say so.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import HowdiIcon from "./HowdiIcon.jsx";
 import { requestHowdiDestination } from "./HowdiDockV2.jsx";
+import { fetchHomeSections, HOME_SECTIONS } from "./howdiHomeData.js";
 import "./HowdiHome.css";
 
-const HOME_SECTIONS = ["forYou", "worksRecommendations", "learnRecommendations", "continueYourJourney", "recommendedCreators", "trendingArticles"];
 const money = (n, currency = "INR") => {
   const v = Number(n || 0);
   try { return v.toLocaleString("en-IN", { style: "currency", currency, maximumFractionDigits: Number.isInteger(v) ? 0 : 2 }); }
@@ -87,30 +87,91 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
   const [chip, setChip] = useState("All");
   const [notice, setNotice] = useState("");
   const signedIn = Boolean(user);
+  const viewerKey = String(user?.public_username || user?.username || user?.id || (user ? "signed-in" : "guest"));
+  const requestScope = useRef(null);
 
   useEffect(() => {
     const ctl = new AbortController();
-    setHome((h) => ({ ...h, status: "loading" }));
-    setShop((s) => ({ ...s, status: "loading" }));
-    let headers = { Accept: "application/json" };
-    try { headers = { ...headers, ...(signedIn && getAuthHeaders ? getAuthHeaders() : {}) }; } catch { /* guest */ }
-    fetch(`${base}/api/connect/home?sections=${HOME_SECTIONS.join(",")}`, { signal: ctl.signal, headers, cache: "no-store" })
-      .then(async (r) => { const b = await r.json().catch(() => null); if (!r.ok || !b || b.status !== "success") throw new Error("home"); return b; })
-      .then((b) => setHome({ status: "ready", sections: b.sections || {} }))
-      .catch((e) => { if (e.name !== "AbortError") setHome({ status: "error", sections: {} }); });
+    const scope = {
+      active: true,
+      base,
+      headers: () => (signedIn && getAuthHeaders ? getAuthHeaders() : {}),
+      sectionRequests: new Map(),
+      shopRequest: null,
+    };
+    requestScope.current = scope;
+    setHome({ status: "loading", sections: {} });
+    setShop({ status: "loading", product: null });
+    let initialHeaders;
+    let headersError = false;
+    try { initialHeaders = scope.headers(); } catch { headersError = true; }
+    if (headersError) {
+      setHome({ status: "error", sections: Object.fromEntries(HOME_SECTIONS.map((key) => [key, { state: "error", items: [] }])) });
+    } else {
+      fetchHomeSections({ apiBase: base, keys: HOME_SECTIONS, headers: initialHeaders, signal: ctl.signal })
+        .then((sections) => { if (scope.active) setHome({ status: "ready", sections }); })
+        .catch((e) => {
+          if (scope.active && e?.name !== "AbortError") setHome({ status: "error", sections: Object.fromEntries(HOME_SECTIONS.map((key) => [key, { state: "error", items: [] }])) });
+        });
+    }
     fetch(`${base}/api/shop/catalogue/products?sort=newest&limit=1`, { signal: ctl.signal, headers: { Accept: "application/json" } })
       .then(async (r) => { const b = await r.json().catch(() => null); if (!r.ok || !b || b.status === "error") throw new Error("shop"); return b; })
-      .then((b) => setShop({ status: "ready", product: (b.products || [])[0] || null, total: b.total || 0 }))
-      .catch((e) => { if (e.name !== "AbortError") setShop({ status: "error", product: null }); });
-    return () => ctl.abort();
-  }, [base, signedIn, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+      .then((b) => { if (scope.active) setShop({ status: "ready", product: (b.products || [])[0] || null, total: b.total || 0 }); })
+      .catch((e) => { if (scope.active && e?.name !== "AbortError") setShop({ status: "error", product: null }); });
+    return () => {
+      scope.active = false;
+      ctl.abort();
+      scope.sectionRequests.forEach((request) => request.abort());
+      scope.shopRequest?.abort();
+      if (requestScope.current === scope) requestScope.current = null;
+    };
+  }, [base, signedIn, viewerKey, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const retry = useCallback(() => setReload((n) => n + 1), []);
+  const retryHomeSection = useCallback(async (key) => {
+    const scope = requestScope.current;
+    if (!scope?.active || !HOME_SECTIONS.includes(key)) return;
+    scope.sectionRequests.get(key)?.abort();
+    const ctl = new AbortController();
+    scope.sectionRequests.set(key, ctl);
+    setHome((current) => ({ ...current, status: "ready", sections: { ...current.sections, [key]: { state: "loading", items: [] } } }));
+    try {
+      const sections = await fetchHomeSections({ apiBase: scope.base, keys: [key], headers: scope.headers(), signal: ctl.signal });
+      if (scope.active && scope.sectionRequests.get(key) === ctl) {
+        setHome((current) => ({ ...current, status: "ready", sections: { ...current.sections, [key]: sections[key] } }));
+      }
+    } catch (error) {
+      if (scope.active && scope.sectionRequests.get(key) === ctl && error?.name !== "AbortError") {
+        setHome((current) => ({ ...current, status: "ready", sections: { ...current.sections, [key]: { state: "error", items: [] } } }));
+      }
+    } finally {
+      if (scope.sectionRequests.get(key) === ctl) scope.sectionRequests.delete(key);
+    }
+  }, []);
+  const retryShop = useCallback(async () => {
+    const scope = requestScope.current;
+    if (!scope?.active) return;
+    scope.shopRequest?.abort();
+    const ctl = new AbortController();
+    scope.shopRequest = ctl;
+    setShop((current) => ({ ...current, status: "loading", product: null }));
+    try {
+      const response = await fetch(`${scope.base}/api/shop/catalogue/products?sort=newest&limit=1`, { signal: ctl.signal, headers: { Accept: "application/json" } });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body || body.status === "error") throw new Error("Shop recommendations are unavailable.");
+      if (scope.active && scope.shopRequest === ctl) setShop({ status: "ready", product: (body.products || [])[0] || null, total: body.total || 0 });
+    } catch (error) {
+      if (scope.active && scope.shopRequest === ctl && error?.name !== "AbortError") setShop({ status: "error", product: null });
+    } finally {
+      if (scope.shopRequest === ctl) scope.shopRequest = null;
+    }
+  }, []);
   const S = home.sections;
   const sec = (key) => {
     if (home.status === "loading") return { state: "loading", items: [] };
     if (home.status === "error") return { state: "error", items: [] };
     const s = S[key] || {};
+    if (s.state === "loading") return { state: "loading", items: [] };
     if (s.state === "hidden") return { state: "hidden", items: [] };
     if (s.state === "error") return { state: "error", items: [] };
     return { state: (s.items || []).length ? "ready" : "empty", items: s.items || [] };
@@ -128,7 +189,13 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
   const tips = sec("trendingArticles");
   const tip = tips.items[0];
   const product = shop.product;
-  const errorNote = <p className="v8-muted" style={{ margin: 0 }}>This section isn’t available right now.</p>;
+  const errorState = (key) => <State kind="error" icon="alert" title="This section isn’t available right now." message="Your Home is still available. Try this section again." actionLabel="Try again" onAction={() => retryHomeSection(key)} />;
+  const forYouErrors = [
+    ...(community.state === "error" ? [["forYou", "People"]] : []),
+    ...(works.state === "error" ? [["worksRecommendations", "Services"]] : []),
+    ...(learn.state === "error" ? [["learnRecommendations", "Learning"]] : []),
+    ...(journey.state === "error" ? [["continueYourJourney", "Continue learning"]] : []),
+  ];
 
   const flash = (text) => { setNotice(text); window.setTimeout(() => setNotice(""), 3200); };
   const openPhoneTile = (t) => {
@@ -189,19 +256,23 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
           <div className="howdi-home-chips" role="tablist" aria-label="For You filter">
             {FOR_YOU_CHIPS.map((c) => <button key={c} type="button" role="tab" aria-selected={chip === c} className={chip === c ? "on" : ""} onClick={() => setChip(c)}>{c}</button>)}
           </div>
-          {home.status === "loading" ? <TileSkeleton media={false} /> : forYouShown.length ? (
-            <ul className="howdi-home-foryou-list">
-              {forYouShown.map((x) => (
-                <li key={x.key}>
-                  <button type="button" onClick={x.open}>
-                    {safeImg(x.image) ? <img src={x.image} alt="" loading="lazy" /> : <Ava src={x.avatar} name={x.title} small />}
-                    <span><b>{x.title}</b><small>{[x.sub, x.meta].filter(Boolean).join(" · ")}</small></span>
-                    <em>{x.kind}</em>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <State icon="spark" title={chip === "All" ? "Nothing here yet" : `No ${chip.toLowerCase()} for you yet`} message="As people, makers, workers and teachers join near you, they’ll appear here." />}
+          {home.status === "loading" ? <TileSkeleton media={false} /> : <>
+            {forYouShown.length ? (
+              <ul className="howdi-home-foryou-list">
+                {forYouShown.map((x) => (
+                  <li key={x.key}>
+                    <button type="button" onClick={x.open}>
+                      {safeImg(x.image) ? <img src={x.image} alt="" loading="lazy" /> : <Ava src={x.avatar} name={x.title} small />}
+                      <span><b>{x.title}</b><small>{[x.sub, x.meta].filter(Boolean).join(" · ")}</small></span>
+                      <em>{x.kind}</em>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : !forYouErrors.length && shop.status !== "error" ? <State icon="spark" title={chip === "All" ? "Nothing here yet" : `No ${chip.toLowerCase()} for you yet`} message="As people, makers, workers and teachers join near you, they’ll appear here." /> : null}
+            {forYouErrors.map(([key]) => <div key={key}>{errorState(key)}</div>)}
+            {shop.status === "error" ? <State key="shop-error" kind="error" icon="alert" title="Shop recommendations aren’t available right now." message="Your Home is still available. Try Shop again." actionLabel="Try again" onAction={retryShop} /> : null}
+          </>}
         </section>
 
         {/* desktop / tablet: V8-HOME-UTILITY tiles */}
@@ -209,7 +280,7 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
           <div className="v8-home-grid">
             <Tile accent="community" icon="users" title="Community" onSeeAll={() => onOpen("connect", "home")}>
               {community.state === "loading" ? <TileSkeleton media={false} /> : null}
-              {community.state === "error" ? errorNote : null}
+              {community.state === "error" ? errorState("forYou") : null}
               {community.state === "empty" ? <State icon="comment" title="No posts yet" message="Be the first to share something with your community." actionLabel="Create a post" onAction={onCreatePost} /> : null}
               {community.state === "ready" ? (
                 <div className="v8-post-list">
@@ -232,7 +303,7 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
 
             <Tile accent="shop" icon="shop" title="Shop" onSeeAll={() => onOpen("shop", "catalogue")}>
               {shop.status === "loading" ? <TileSkeleton /> : null}
-              {shop.status === "error" ? errorNote : null}
+              {shop.status === "error" ? <State kind="error" icon="alert" title="Shop isn’t available right now." message="Your Home is still available. Try Shop again." actionLabel="Try again" onAction={retryShop} /> : null}
               {shop.status === "ready" && !product ? <State icon="shop" title="No products listed yet" message="New handmade pieces from our makers will appear here." actionLabel="Browse the Shop" onAction={() => onOpen("shop", "catalogue")} /> : null}
               {product ? (
                 <div style={{ display: "grid", gap: 10 }}>
@@ -251,7 +322,7 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
 
             <Tile accent="works" icon="works" title="Works" onSeeAll={() => onOpen("works", "find")}>
               {works.state === "loading" ? <TileSkeleton media={false} /> : null}
-              {works.state === "error" ? errorNote : null}
+              {works.state === "error" ? errorState("worksRecommendations") : null}
               {works.state === "empty" ? <State icon="works" title="No verified workers nearby yet" message="We’re verifying local professionals. Try another location." actionLabel="Explore work" onAction={() => onOpen("works", "find")} /> : null}
               {works.state === "ready" ? (
                 <ul className="v8-worker-list">
@@ -276,7 +347,8 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
 
             <Tile accent="learn" icon="learn" title="Learn" onSeeAll={() => onOpen("learn", course ? "my-learning" : "discover")}>
               {learn.state === "loading" ? <TileSkeleton media={false} /> : null}
-              {learn.state === "error" && !course ? errorNote : null}
+              {journey.state === "error" ? errorState("continueYourJourney") : null}
+              {learn.state === "error" ? errorState("learnRecommendations") : null}
               {course ? (
                 <>
                   <div className="v8-course">
@@ -303,12 +375,12 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
                   </div>
                   <button type="button" className="v8-btn v8-btn-soft v8-btn-block" onClick={() => onOpen("learn", "discover")}>Start learning</button>
                 </>
-              ) : learn.state === "empty" ? <State icon="learn" title="No courses published yet" message="Classes are being prepared." /> : null}
+              ) : learn.state === "empty" && journey.state !== "error" ? <State icon="learn" title="No courses published yet" message="Classes are being prepared." /> : null}
             </Tile>
 
             <Tile accent="hype" icon="trend" title="Hype" onSeeAll={() => onOpen("connect", "explore")}>
               {hype.state === "loading" ? <TileSkeleton media={false} /> : null}
-              {hype.state === "error" ? errorNote : null}
+              {hype.state === "error" ? errorState("recommendedCreators") : null}
               {hype.state === "empty" ? <State icon="trend" title="Nothing trending yet" message="Creators you might like will show up here." /> : null}
               {hype.state === "ready" ? (
                 <ul className="v8-hype-list">
@@ -324,7 +396,7 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
 
             <Tile accent="tips" icon="bulb" title="Tips" onSeeAll={() => onOpen("connect", "explore")}>
               {tips.state === "loading" ? <TileSkeleton /> : null}
-              {tips.state === "error" ? errorNote : null}
+              {tips.state === "error" ? errorState("trendingArticles") : null}
               {tips.state === "empty" ? <State icon="bulb" title="No tips yet" message="Helpful articles from the community will appear here." /> : null}
               {tip ? (
                 <div style={{ display: "grid", gap: 6 }}>

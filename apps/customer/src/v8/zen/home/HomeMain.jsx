@@ -3,32 +3,62 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { ZI, ZCard, ZChips, ZLink, ZNote, ZPhoto, ZRow, ZList, ZBtn, ZSection, ZAvatar, ZProgress } from "../ZenKit.jsx";
 import { fetchGlobalSearchK5B, GLOBAL_SEARCH_TYPES, parseGlobalSearchDirectRoute } from "../../../globalSearchK5B.js";
 import { normalizeAll, unreadCount, filterItems, markLocal } from "../../../components/howdiNotifications.js";
+import { readHomeSections } from "../../../components/howdiHomeData.js";
 import HomeWide from "./HomeWide.jsx";
 import { Page, Head, firstName, signedIn, safeImg, loadHomeLayout, lsGet, lsSet, clock, isToday, Skel } from "./homeShared.jsx";
 
 const AREA = { shop: "shop", works: "works", work: "works", learn: "learn", hpay: "hpay", connect: "connect", move: "move", spark: "spark", learning: "learn" };
 const SECTIONS = "forYou,worksRecommendations,continueYourJourney,dailyQuote";
+const SECTION_KEYS = SECTIONS.split(",");
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 
 // ---------------------------------------------------------------- G01 Home
 export function G01({ go, ctx, say }) {
   const [st, setSt] = useState({ status: "loading", s: {}, error: null });
   const [tick, setTick] = useState(0);
+  const sectionRequests = useRef(new Map());
   const layout = useMemo(loadHomeLayout, []);
   const on = (k) => !layout.off.includes(k);
   useEffect(() => {
-    let live = true; setSt((x) => ({ ...x, status: "loading", error: null }));
-    ctx.api(`/api/connect/home?sections=${SECTIONS}`).then((b) => { if (!live) return; if (!b || b.status !== "success") { const e = new Error("Home response was not successful"); e.code = b?.code; throw e; } setSt({ status: "ready", s: b.sections || {}, error: null }); })
+    let live = true;
+    const ctl = new AbortController();
+    setSt({ status: "loading", s: {}, error: null });
+    readHomeSections(ctx.api, SECTION_KEYS, { signal: ctl.signal }).then((sections) => { if (live) setSt({ status: "ready", s: sections, error: null }); })
       .catch((error) => {
         if (!live) return;
         const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : null;
         const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : null;
         const reason = error?.timedOut ? "timeout" : typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : null;
-        setSt({ status: "error", s: {}, error: { code, status, reason } });
+        setSt({ status: "error", s: Object.fromEntries(SECTION_KEYS.map((key) => [key, { state: "error", items: [] }])), error: { code, status, reason } });
       });
-    return () => { live = false; };
+    return () => {
+      live = false;
+      ctl.abort();
+      sectionRequests.current.forEach((request) => request.abort());
+      sectionRequests.current.clear();
+    };
   }, [ctx, tick]);
-  const items = (k) => (st.s[k]?.state === "hidden" || st.s[k]?.state === "error" ? [] : st.s[k]?.items || []);
+  const retrySection = useCallback((key) => {
+    sectionRequests.current.get(key)?.abort();
+    const ctl = new AbortController();
+    sectionRequests.current.set(key, ctl);
+    setSt((current) => ({ ...current, status: "ready", s: { ...current.s, [key]: { state: "loading", items: [] } }, error: null }));
+    readHomeSections(ctx.api, [key], { signal: ctl.signal }).then((sections) => {
+      if (sectionRequests.current.get(key) === ctl && !ctl.signal.aborted) {
+        setSt((current) => ({ ...current, status: "ready", s: { ...current.s, [key]: sections[key] }, error: null }));
+      }
+    }).catch(() => {
+      if (sectionRequests.current.get(key) === ctl && !ctl.signal.aborted) {
+        setSt((current) => ({ ...current, status: "ready", s: { ...current.s, [key]: { state: "error", items: [] } }, error: null }));
+      }
+    }).finally(() => {
+      if (sectionRequests.current.get(key) === ctl) sectionRequests.current.delete(key);
+    });
+  }, [ctx]);
+  const sectionError = (key) => st.status === "error" || st.s[key]?.state === "error";
+  const sectionLoading = (key) => st.status === "loading" || st.s[key]?.state === "loading";
+  const sectionRetry = (key, label) => <ZNote kind="err" icon={ZI.alert}>{label} couldn’t load. <ZLink onClick={() => retrySection(key)}>Try again</ZLink></ZNote>;
+  const items = (k) => (["hidden", "deferred", "error", "loading"].includes(st.s[k]?.state) ? [] : Array.isArray(st.s[k]?.items) ? st.s[k].items : []);
   const course = items("continueYourJourney")[0];
   const quote = st.s.dailyQuote?.item || null;
   const post = items("forYou")[0];
@@ -38,25 +68,28 @@ export function G01({ go, ctx, say }) {
   const date = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const city = ctx.user?.city || ctx.user?.location;
 
-  const contBlock = on("continue") && (loading ? <ZCard className="zh-cont"><Skel w={44} h={44} r={14} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="40%" h={10} /><Skel w="80%" h={14} /></div></ZCard>
+  const contBlock = on("continue") && (sectionLoading("continueYourJourney") ? <ZCard className="zh-cont"><Skel w={44} h={44} r={14} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="40%" h={10} /><Skel w="80%" h={14} /></div></ZCard>
     : course ? (
       <ZCard className="zh-cont" onClick={() => ctx.openArea("learn")}>
         <span className="zk-ric tile">{ZI.book}</span>
         <span className="zk-rt"><span className="zh-kk">CONTINUE</span><b style={{ fontSize: 16 }}>{course.title}</b><ZProgress pct={course.progress_percent || 0} /></span>
         <span className="zk-rch">{ZI.chev}</span>
-      </ZCard>) : null);
+      </ZCard>
+    ) : sectionError("continueYourJourney") ? <div className="zh-cont">{sectionRetry("continueYourJourney", "Your learning journey")}</div> : null);
 
   const todayBlock = on("today") && (
     <ZSection title="Today for you" action="Customise" onAction={() => go("G10")}>
-      {on("quote") && (loading ? <Skel h={190} r={20} /> : quote ? (
+      {on("quote") && (sectionLoading("dailyQuote") ? <Skel h={190} r={20} /> : quote ? (
         <div className="zh-quote"><span className="k">DAILY QUOTE</span><q>"{quote.text}"</q>
           <div className="f"><span>{quote.attribution || "HOWDI"}</span><button type="button" onClick={() => ctx.openArea("spark")}>Open</button></div></div>
-      ) : st.s.dailyQuote?.state === "error" ? <ZNote kind="err" icon={ZI.alert}>Today’s quote couldn’t load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>
+      ) : sectionError("dailyQuote") ? sectionRetry("dailyQuote", "Today’s quote")
         : <ZNote>No daily quote today. Check back soon.</ZNote>)}
-      {loading ? <div className="zh-two"><Skel h={190} r={18} /><Skel h={190} r={18} /></div> : (post || worker) ? (
+      {loading ? <div className="zh-two"><Skel h={190} r={18} /><Skel h={190} r={18} /></div> : (post || worker || sectionError("forYou") || sectionError("worksRecommendations")) ? (
         <div className="zh-two">
           {post && <ZCard className="zh-tile" onClick={() => ctx.openArea("connect")}><ZPhoto ratio="4/3" src={safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)} label={post.content?.image_url ? "" : "Post"} /><span className="kk">FROM YOUR CIRCLE</span><b>{post.content?.title || post.content?.text_excerpt || post.author?.display_name || "New post"}</b></ZCard>}
           {worker && <ZCard className="zh-tile" onClick={() => ctx.openArea("work")}><ZPhoto ratio="4/3">{ZI.shield}</ZPhoto><span className="kk">WORK</span><b>{[worker.skill, worker.display_name].filter(Boolean).join(" · ") || "Trusted worker"}</b></ZCard>}
+          {sectionError("forYou") ? sectionRetry("forYou", "People you follow") : null}
+          {sectionError("worksRecommendations") ? sectionRetry("worksRecommendations", "Nearby services") : null}
         </div>
       ) : !loading && st.status === "ready" ? <ZNote>Nothing new for you yet. Follow people or explore Shop to see updates here.</ZNote> : null}
     </ZSection>);
@@ -70,7 +103,7 @@ export function G01({ go, ctx, say }) {
       </div>
       <div><div className="zh-date">{date}</div><h1 className="zh-greet">{signedIn(ctx) ? `${greeting()}${first ? `, ${first}` : ""}` : "Welcome to HOWDI"}</h1></div>
       {!signedIn(ctx) && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
-      {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Home couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+      {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Some Home sections couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Retry Home</ZLink></ZNote>}
       <div className="zh-cols">
         <div className="zh-colmain">{order.map((blk, i) => <Fragment key={i}>{blk}</Fragment>)}</div>
         <HomeWide ctx={ctx} go={go} />

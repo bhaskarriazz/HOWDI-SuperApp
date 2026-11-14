@@ -3,6 +3,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { ZI, ZCard, ZChips, ZLink, ZNote, ZPhoto, ZRow, ZList, ZBtn, ZSection, ZAvatar, ZProgress } from "../ZenKit.jsx";
 import { fetchGlobalSearchK5B, GLOBAL_SEARCH_TYPES, parseGlobalSearchDirectRoute } from "../../../globalSearchK5B.js";
 import { normalizeAll, unreadCount, filterItems, markLocal } from "../../../components/howdiNotifications.js";
+import HowdiFirstRunOrientation from "../../../components/HowdiFirstRunOrientation.jsx";
+import { DEFAULT_DISMISSAL_STORAGE_KEY } from "../../../components/howdiFirstRunOrientation.js";
 import HomeWide from "./HomeWide.jsx";
 import { Page, Head, firstName, signedIn, safeImg, loadHomeLayout, lsGet, lsSet, clock, isToday, Skel } from "./homeShared.jsx";
 
@@ -37,6 +39,10 @@ export function G01({ go, ctx, say }) {
   const first = firstName(ctx);
   const date = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const city = ctx.user?.city || ctx.user?.location;
+  const publicHandle = String(ctx.user?.public_username || "").replace(/^@/, "").trim();
+  const orientationStorageKey = publicHandle
+    ? `${DEFAULT_DISMISSAL_STORAGE_KEY}:${encodeURIComponent(publicHandle.toLowerCase())}`
+    : undefined;
 
   const contBlock = on("continue") && (loading ? <ZCard className="zh-cont"><Skel w={44} h={44} r={14} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="40%" h={10} /><Skel w="80%" h={14} /></div></ZCard>
     : course ? (
@@ -71,6 +77,12 @@ export function G01({ go, ctx, say }) {
       <div><div className="zh-date">{date}</div><h1 className="zh-greet">{signedIn(ctx) ? `${greeting()}${first ? `, ${first}` : ""}` : "Welcome to HOWDI"}</h1></div>
       {!signedIn(ctx) && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Home couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+      <HowdiFirstRunOrientation
+        locality={city || undefined}
+        userHandle={publicHandle}
+        storageKey={orientationStorageKey}
+        onNavigate={(pillar) => ctx.openArea(pillar)}
+      />
       <div className="zh-cols">
         <div className="zh-colmain">{order.map((blk, i) => <Fragment key={i}>{blk}</Fragment>)}</div>
         <HomeWide ctx={ctx} go={go} />

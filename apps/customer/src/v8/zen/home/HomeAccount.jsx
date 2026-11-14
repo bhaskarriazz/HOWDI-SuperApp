@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
+import HowdiWorkspaceLauncher from "../../../components/HowdiWorkspaceLauncher.jsx";
 
 // ---------------------------------------------------------------- G05 Profile
 export function G05({ ctx, back, say }) {
@@ -22,7 +23,7 @@ export function G05({ ctx, back, say }) {
   }, [ctx, tick]);
   const p = st.p || {};
   const name = p.display_name || p.full_name || p.name || ctx.user?.full_name || ctx.user?.name || "You";
-  const handle = p.public_username || p.username || ctx.user?.public_username || "";
+  const handle = String(p.public_username || ctx.user?.public_username || "").replace(/^@/, "").trim();
   const bio = p.bio || p.headline || p.about || "";
   const num = (...k) => { for (const x of k) if (Number.isFinite(Number(p[x])) && p[x] !== null && p[x] !== "") return Number(p[x]); return null; };
   const posts = num("posts_count", "post_count") ?? (st.posts.length || null); const fol = num("followers_count", "follower_count"); const fng = num("following_count");
@@ -57,7 +58,14 @@ export function G05({ ctx, back, say }) {
 
 // ---------------------------------------------------------------- G06 My HOWDI
 export function G06({ ctx, go, back }) {
-  const name = firstName(ctx) || "You";
+  const roles = useMyRoles(ctx);
+  const publicHandle = String(ctx.user?.public_username || "").replace(/^@/, "").trim();
+  const name = publicHandle ? `@${publicHandle}` : "Public username not set";
+  const workspaceRoles = Object.entries(roles.byCode).map(([code, role]) => ({ code, status: role.status }));
+  const openWorkspace = ({ role }) => {
+    const link = Object.values(ROLE_LINKS).find((candidate) => candidate.code === role);
+    if (link && roles.byCode[link.code]?.status === "ACTIVE") link.home(ctx);
+  };
   const [so, setSo] = useState({ open: false, busy: false, err: "" });
   const closeSo = () => setSo({ open: false, busy: false, err: "" });
   const doSignOut = async () => {
@@ -69,7 +77,14 @@ export function G06({ ctx, go, back }) {
   return (
     <Page id="G06" bare>
       <Head title="My HOWDI" onBack={back} />
-      <button type="button" className="zh-mh" onClick={() => go("G05")}><ZAvatar name={name} size={48} /><span style={{ flex: 1 }}><span className="n">{name}<em>Personal space</em></span><small>One identity. Many opportunities.</small></span><span style={{ display: "grid" }}>{ZI.chev}</span></button>
+      <button type="button" className="zh-mh" onClick={() => go("G05")}><ZAvatar name={publicHandle || "HOWDI"} size={48} /><span style={{ flex: 1 }}><span className="n">{name}<em>Personal space</em></span><small>One identity. Many opportunities.</small></span><span style={{ display: "grid" }}>{ZI.chev}</span></button>
+      {roles.status === "ready" && signedIn(ctx) && <HowdiWorkspaceLauncher
+        roles={workspaceRoles}
+        onOpenWorkspace={openWorkspace}
+        onOpenRoles={() => go("G07")}
+      />}
+      {roles.status === "loading" && signedIn(ctx) && <ZCard aria-label="Loading workspaces"><div className="rowf" style={{ gap: 12 }}><Skel w={38} h={38} r={12} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="45%" /><Skel w="70%" h={12} /></div></div></ZCard>}
+      {roles.status === "error" && signedIn(ctx) && <ZNote kind="err">Your roles couldn't load. <ZLink onClick={roles.reload}>Try again</ZLink></ZNote>}
       <ZList>
         <ZRow icon={ZI.user} title="Profile & roles" sub="Your profile and the roles you add" onClick={() => go("G05")} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G07"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G07"); } }}>Roles</span>} />
         <ZRow icon={ZI.shield} title="Account security & recovery" sub="Sign-in, devices, trusted contacts" chev onClick={() => ctx.openAccount("security")} />

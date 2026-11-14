@@ -7,7 +7,6 @@ import "./App.css";
 import HowdiAuthPortal from "./components/HowdiAuthPortal";
 import { saveInterests } from "./howdiInterests.js";
 import ShopCatalogue from "./components/ShopCatalogue";
-import GlobalSearchK5B from "./components/GlobalSearchK5B";
 import GlobalSearchResultsK5B from "./components/GlobalSearchResultsK5B";
 import { claimAccountCaches, releaseAccountCaches } from "./howdiAccountCache";
 import { classifyMoveGate } from "./moveGateK9";
@@ -13339,7 +13338,7 @@ const removeNotification = async (notificationId) => {
   // The global dock (mounted beside <App/> in main.jsx) asks for a canonical destination through a
   // "howdi:navigate" event; the App answers with its EXISTING navigation and marks it handled.
   // Shortcut labels never reach here — only canonical keys — so renaming never changes the destination.
-  const [howdiMobileSearchOpen,setHowdiMobileSearchOpen]=useState(false);
+  const currentUserHandle = String(currentUser?.public_username || "").replace(/^@/, "").trim();
   const [myHowdiCopyNotice,setMyHowdiCopyNotice]=useState("");
   const howdiDockNavRef=useRef(null);
   howdiDockNavRef.current=(destination)=>{
@@ -13796,7 +13795,7 @@ const removeNotification = async (notificationId) => {
           HEADER
       ====================================== */}
 
-      <header className={`header ${howdiMobileSearchOpen ? "is-search-open" : ""} ${navigationOSArea==="howdihome" ? "is-howdi-home" : ""}`} ref={headerRef}>
+      <header className={`header ${navigationOSArea==="howdihome" ? "is-howdi-home" : ""}`} ref={headerRef}>
 
         <div className="header-inner">
 
@@ -13837,63 +13836,14 @@ const removeNotification = async (notificationId) => {
           {/* Desktop top navigation (Founder 2026-10-05, MASTER p.7): the NG47 dock renders here on wide screens. */}
           <div id="howdi-topnav-slot" className="howdi-topnav-slot" />
 
-          {/* Phone header search entry (MASTER p.51 header search icon) */}
-          <button type="button" className="howdi-mobile-search-toggle" aria-label={howdiMobileSearchOpen ? "Close search" : "Search HOWDI"} aria-expanded={howdiMobileSearchOpen} onClick={()=>{ if(ZEN_ON){openZenHome("G03");return;} setHowdiMobileSearchOpen(v=>!v); }}>
-            <HowdiIcon name={howdiMobileSearchOpen ? "x" : "search"} size={20} />
-          </button>
-
-          <GlobalSearchK5B
-            inputRef={searchInputRef}
-            value={homeSearch}
-            onChange={setHomeSearch}
-            onSubmit={submitHomeSearch}
-            onNavigate={navigateGlobalSearchResult}
-            getHeaders={customerSessionHeaders}
-            apiBase={SHOP_API_BASE}
-            ariaLabel="Search HOWDI people, creators, posts, groups, products, workers and teachers"
-            placeholder="Search people, products, workers, courses…"
-          />
-
-          {/* HEADER ACTIONS */}
+          {/* HEADER ACTIONS — HPay preview, Notifications, and public @username Profile */}
 
           <div className="header-actions howdi-header-actions-minimal">
 
             <button
               type="button"
-              className="location-button"
-              style={{order: 20}}
-              onClick={() => toggleHeaderPanel("location")}
-              aria-expanded={locationPickerOpen}
-              aria-controls="howdi-location-panel"
-              title="Choose your HOWDI location"
-            >
-              <HowdiIcon name="pin" size={16} className="howdi-icon-em" />
-              <span>
-                {customerLocation}
-              </span>
-              <small>
-                <HowdiIcon name="chev" size={11} />
-              </small>
-            </button>
-
-            {/* NAV-001 (FOUNDER-CUSTOMER-SHELL-20261005): HOWDI · Search · Ask HOWDI · Location · … — Ask HOWDI opens Spark,
-                HOWDI's assistant. Voice is Spark Phase 2 (SPARK-VOICE-001), so no simulated "listening" state is shown. */}
-            <button
-              type="button"
-              className="howdi-global-voice"
-              style={{order: 10}}
-              title="Ask HOWDI"
-              aria-label="Ask HOWDI — open Spark"
-              aria-haspopup="dialog"
-              onClick={() => window.dispatchEvent(new CustomEvent("howdi:spark-open"))}
-            >
-              <span><HowdiIcon name="spark" size={13} /></span><b>Ask HOWDI</b>
-            </button>
-
-            <button
-              type="button"
               className="howdi-global-icon"
-              style={{order: 30}}
+              style={{order: 20}}
               aria-label="Notifications"
               title="Notifications"
               onClick={() => { if(ZEN_ON&&currentUser){openZenHome("G04");return;} setAccountMenuOpen(false); loadNotifications(); loadWorksNotifications(); loadHowdiNotifications(); setNotificationOpen(true); }}
@@ -13907,7 +13857,7 @@ const removeNotification = async (notificationId) => {
               <button
                 type="button"
                 className="howdi-global-hpay howdi-global-cart-context"
-                style={{order: 40}}
+                style={{order: 5}}
                 title="Shop Cart"
                 aria-label={`Shop Cart${(ZEN_ON ? zenBagItems : cart.length) ? `, ${ZEN_ON ? zenBagItems : cart.length} item${(ZEN_ON ? zenBagItems : cart.length) === 1 ? "" : "s"}` : ""}`}
                 onClick={() => openNavigationOSArea("shop", "cart")}
@@ -13919,7 +13869,7 @@ const removeNotification = async (notificationId) => {
             <button
               type="button"
               className={navigationOSArea === "connect" && connectView === "hpay" ? "howdi-global-hpay active" : "howdi-global-hpay"}
-              style={{order: 50}}
+              style={{order: 10}}
               title="HPay"
               aria-label="Open HPay"
               onClick={() => openNavigationOSArea("hpay", "home")}
@@ -13933,22 +13883,22 @@ const removeNotification = async (notificationId) => {
             <button
               type="button"
               className={accountMenuOpen || myHowdiDrawer ? "howdi-global-account active" : "howdi-global-account"}
-              style={{order: 60}}
+              style={{order: 30}}
               title="My HOWDI"
-              aria-label={currentUser ? `My HOWDI, ${currentUser?.full_name||currentUser?.name||"Account"}` : "Sign in"}
+              aria-label={currentUser ? `My HOWDI, ${currentUserHandle ? `@${currentUserHandle}` : "Account"}` : "Sign in"}
               aria-expanded={accountMenuOpen}
               onClick={openMyHowdiMenu}
             >
               {currentUser ? <>
-                <span className="howdi-global-avatar">{String(currentUser?.full_name||currentUser?.name||"A").trim().charAt(0).toUpperCase()||"A"}</span>
-                <span><small>MY HOWDI</small><b>{currentUser?.full_name||currentUser?.name||"Account"}</b></span>
+                <span className="howdi-global-avatar">{String(currentUserHandle || "A").trim().charAt(0).toUpperCase()||"A"}</span>
+                <span><small>MY HOWDI</small><b>{currentUserHandle ? `@${currentUserHandle}` : "Account"}</b></span>
                 <i><HowdiIcon name="chev" size={13} /></i>
               </> : <><span className="howdi-global-signin-ic" aria-hidden="true"><HowdiIcon name="user" size={18} /></span><b className="howdi-global-signin">Sign in</b></>}
             </button>
 
             <button
               className="menu-button"
-              style={{order: 70}}
+              style={{order: 40}}
               type="button"
               aria-label={menuOpen ? "Close navigation" : "Open navigation"}
               aria-expanded={menuOpen}

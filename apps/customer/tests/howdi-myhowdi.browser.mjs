@@ -97,7 +97,7 @@ for (const width of (process.env.WIDTHS || "390,768,1280,1440").split(",").map(N
   await openMyHowdi(page);
   const dash = page.locator('[data-testid="G06"]');
   ok(width, "My HOWDI dashboard renders with title", (await textOf(dash.locator("h1"))) === "My HOWDI");
-  // PRODUCT DEFECT LEGACY-MYHOWDI-01: approved G06 identity shows the first name ("Lakshmi") and "Personal space"; the @username is not shown.
+  // Customer-facing account identity is the public @username, never an internal identifier.
   ok(width, "public identity is the @username only", (await textOf(dash.locator(".zh-mh .n"))) === "@lakshmi");
   ok(width, "no ids, codes, PINs or phones on the dashboard", !TRAPS.test(await textOf(dash)));
   // PRODUCT DEFECT LEGACY-MYHOWDI-02: approved G06 has no Wallet · Subscription · Support quick-access row.

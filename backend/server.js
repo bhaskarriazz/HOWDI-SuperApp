@@ -71,6 +71,7 @@
     const path = require("path");
     const crypto = require("crypto");
     const securityBatch1 = require("./security-batch1.cjs");
+    const { verifyPreparedAdminSchema } = require("./preview-runtime-readiness.cjs");
     const sr01 = require("./security-sr01.cjs"); // SR-01 security remediation policies
     const sr02 = require("./security-sr02.cjs"); // SR-02 security containment (money hold, passwords, throttling, audit tokens)
     const sr03 = require("./security-sr03.cjs"); // SR-03 remediation (paid entitlements held, trusted-proxy client address)
@@ -58369,6 +58370,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if (process.env.NODE_ENV === "production" || !/_preview$/.test(dbName)) {
           throw new Error("HOWDI_PREVIEW_SCHEMA_READY is permitted only for a non-production *_preview database");
         }
+        const adminSchema = await verifyPreparedAdminSchema(pool);
+        console.log(`[Q004] owner-prepared Admin schema verified read-only (${adminSchema.tables} tables; ${adminSchema.columns} required columns)`);
         console.log(`[Q004] schema bootstrap skipped for read-only runtime; connected preview database ${dbName}`);
       }
       // HOWDI V16.6K4 — self-healing bootstrap retry.

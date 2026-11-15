@@ -3,6 +3,14 @@
 -- Dependency (not currently present): owner-created howdi_founder_issuance_approvals
 -- (request_id, operator_ref, authorization_ref, operation, status, expires_at),
 -- protected from runtime roles. Claim fails closed until this authoritative source exists.
+CREATE TABLE howdi_founder_issuance_approvals (
+  id BIGSERIAL PRIMARY KEY, request_id BIGINT NOT NULL, operator_ref VARCHAR(120) NOT NULL,
+  authorization_ref VARCHAR(120) NOT NULL, operation VARCHAR(32) NOT NULL,
+  status VARCHAR(16) NOT NULL CHECK (status IN ('pending','approved','revoked','expired')),
+  approver_ref VARCHAR(120) NOT NULL, audit_ref VARCHAR(160) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ, UNIQUE(request_id, authorization_ref)
+);
 CREATE OR REPLACE FUNCTION howdi_founder_delivery_event_payload(p_attempt_id BIGINT, p_transition VARCHAR, p_actor VARCHAR, p_code VARCHAR, p_prev_hash CHAR(64))
 RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
   SELECT jsonb_build_object('attempt_id',p_attempt_id,'transition',p_transition,'actor',COALESCE(p_actor,''),'code',COALESCE(p_code,''),'previous_hash',COALESCE(p_prev_hash,''))::text;

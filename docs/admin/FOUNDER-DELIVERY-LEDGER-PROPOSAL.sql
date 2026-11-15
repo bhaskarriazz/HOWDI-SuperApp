@@ -25,8 +25,16 @@ CREATE UNIQUE INDEX howdi_delivery_one_active_claim ON howdi_founder_delivery_at
 
 CREATE OR REPLACE FUNCTION howdi_founder_delivery_claim(p_request_id BIGINT, p_fingerprint CHAR(16), p_actor VARCHAR, p_auth VARCHAR, p_key VARCHAR, p_recipient_hash CHAR(64))
 RETURNS TABLE(status TEXT, delivery_id BIGINT) LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE existing_id BIGINT; existing_state VARCHAR; req_kind VARCHAR; req_status VARCHAR; req_operator VARCHAR; req_audit INT; founder_ok BOOLEAN;
 BEGIN
   IF p_actor IS NULL OR p_auth IS NULL OR p_key IS NULL OR p_recipient_hash IS NULL THEN RAISE EXCEPTION 'INVALID_CLAIM'; END IF;
+  SELECT kind,status,operator INTO req_kind,req_status,req_operator FROM howdi_staff_recovery_requests WHERE id=p_request_id FOR UPDATE;
+  SELECT COUNT(*)=1 INTO founder_ok FROM howdi_staff_recovery_requests r JOIN howdi_staff s ON s.id=r.staff_id
+    WHERE r.id=p_request_id AND r.kind='reissue_invite' AND r.status='executed' AND s.role='founder' AND s.status='invited';
+  SELECT COUNT(*)::int INTO req_audit FROM howdi_staff_audit WHERE action='FOUNDER_RECOVERY_EXECUTED' AND metadata->>'request'=p_request_id::text;
+  IF NOT founder_ok OR req_audit <> 1 OR length(trim(p_auth)) < 8 OR p_actor <> req_operator THEN RAISE EXCEPTION 'AUTHORIZATION_DENIED'; END IF;
+  SELECT id,state INTO existing_id,existing_state FROM howdi_founder_delivery_attempts WHERE request_id=p_request_id ORDER BY id DESC LIMIT 1 FOR UPDATE;
+  IF existing_id IS NOT NULL AND existing_state IN ('sending','accepted','uncertain') THEN status := 'duplicate'; delivery_id := existing_id; RETURN NEXT; RETURN; END IF;
   INSERT INTO howdi_founder_delivery_attempts(request_id,token_hash_fingerprint,actor_ref,authorization_ref,idempotency_key,recipient_hash,state)
   VALUES(p_request_id,p_fingerprint,p_actor,p_auth,p_key,p_recipient_hash,'sending')
   ON CONFLICT DO NOTHING;
@@ -35,25 +43,44 @@ BEGIN
   RETURN NEXT;
 END $$;
 
-CREATE OR REPLACE FUNCTION howdi_founder_delivery_finish(p_id BIGINT, p_outcome VARCHAR, p_code VARCHAR, p_receipt VARCHAR, p_actor VARCHAR, p_prev_hash CHAR(64), p_event_hash CHAR(64))
+CREATE OR REPLACE FUNCTION howdi_founder_delivery_finish(p_id BIGINT, p_outcome VARCHAR, p_code VARCHAR, p_receipt VARCHAR, p_actor VARCHAR, p_prev_hash CHAR(64))
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE old_state VARCHAR; canonical TEXT; computed CHAR(64); prior CHAR(64);
 BEGIN
   IF p_outcome NOT IN ('accepted','rejected','uncertain') THEN RAISE EXCEPTION 'INVALID_OUTCOME'; END IF;
+  SELECT state INTO old_state FROM howdi_founder_delivery_attempts WHERE id=p_id FOR UPDATE;
+  IF old_state <> 'sending' THEN RAISE EXCEPTION 'INVALID_STATE_TRANSITION'; END IF;
+  SELECT event_hash INTO prior FROM howdi_founder_delivery_events WHERE attempt_id=p_id ORDER BY id DESC LIMIT 1;
+  IF COALESCE(prior,'') <> COALESCE(p_prev_hash,'') THEN RAISE EXCEPTION 'HASH_CHAIN_MISMATCH'; END IF;
+  canonical := p_id::text || '|' || p_outcome || '|' || COALESCE(p_actor,'') || '|' || COALESCE(p_code,'') || '|' || COALESCE(p_receipt,'') || '|' || COALESCE(p_prev_hash,'');
+  computed := encode(digest(canonical,'sha256'),'hex');
   UPDATE howdi_founder_delivery_attempts SET state=p_outcome,provider_code=p_code,provider_receipt_ref=p_receipt,updated_at=clock_timestamp() WHERE id=p_id AND state='sending';
   IF NOT FOUND THEN RAISE EXCEPTION 'INVALID_STATE_TRANSITION'; END IF;
-  INSERT INTO howdi_founder_delivery_events(attempt_id,transition,actor_ref,provider_code,previous_hash,event_hash) VALUES(p_id,p_outcome,p_actor,p_code,p_prev_hash,p_event_hash);
+  INSERT INTO howdi_founder_delivery_events(attempt_id,transition,actor_ref,provider_code,previous_hash,event_hash) VALUES(p_id,p_outcome,p_actor,p_code,p_prev_hash,computed);
 END $$;
 
 CREATE OR REPLACE FUNCTION howdi_founder_delivery_verify_chain(p_id BIGINT) RETURNS BOOLEAN
-LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
-  SELECT COUNT(*) > 0 AND bool_and(event_hash IS NOT NULL)
-  FROM howdi_founder_delivery_events WHERE attempt_id=p_id;
-$$;
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE e RECORD; prev CHAR(64); expected CHAR(64); n INT := 0;
+BEGIN
+  FOR e IN SELECT * FROM howdi_founder_delivery_events WHERE attempt_id=p_id ORDER BY id LOOP
+    expected := encode(digest(e.id::text || '|' || e.transition || '|' || COALESCE(e.actor_ref,'') || '|' || COALESCE(e.provider_code,'') || '|' || COALESCE(e.previous_hash,''),'sha256'),'hex');
+    IF COALESCE(e.previous_hash,'') <> COALESCE(prev,'') OR e.event_hash <> expected THEN RETURN FALSE; END IF;
+    prev := e.event_hash; n := n + 1;
+  END LOOP;
+  RETURN n > 0;
+END $$;
 
 -- Enable RLS and deny direct runtime mutation. Owner executes grants after review.
 ALTER TABLE howdi_founder_delivery_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE howdi_founder_delivery_events ENABLE ROW LEVEL SECURITY;
--- GRANT EXECUTE ON FUNCTION ... TO howdi_b0_runtime; (exact runtime role to be confirmed)
--- REVOKE INSERT, UPDATE, DELETE ON TABLE ... FROM howdi_b0_runtime;
+ALTER TABLE howdi_founder_delivery_attempts FORCE ROW LEVEL SECURITY;
+ALTER TABLE howdi_founder_delivery_events FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE howdi_founder_delivery_attempts, howdi_founder_delivery_events FROM PUBLIC;
+REVOKE ALL ON FUNCTION howdi_founder_delivery_claim(BIGINT,CHAR,VARCHAR,VARCHAR,VARCHAR,CHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION howdi_founder_delivery_finish(BIGINT,VARCHAR,VARCHAR,VARCHAR,VARCHAR,CHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION howdi_founder_delivery_verify_chain(BIGINT) FROM PUBLIC;
+-- Grant EXECUTE only to a dedicated recovery service role after owner review.
+-- Do not grant these functions to howdi_b0_runtime or ordinary staff roles.
 -- Retention/rollback: owner archives verified terminal rows after policy expiry, then
 -- drops only these proposal objects; never revoke unrelated HOWDI privileges.

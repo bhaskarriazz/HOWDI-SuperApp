@@ -1,5 +1,12 @@
 -- Proposal only. DO NOT EXECUTE without separate DB-owner approval.
 -- No migration number is assigned; migration 0036 remains HOLD.
+-- Dependency (not currently present): owner-created howdi_founder_issuance_approvals
+-- (request_id, operator_ref, authorization_ref, operation, status, expires_at),
+-- protected from runtime roles. Claim fails closed until this authoritative source exists.
+CREATE OR REPLACE FUNCTION howdi_founder_delivery_event_payload(p_id BIGINT, p_transition VARCHAR, p_actor VARCHAR, p_code VARCHAR, p_prev_hash CHAR(64))
+RETURNS TEXT LANGUAGE sql IMMUTABLE STRICT AS $$
+  SELECT jsonb_build_object('id',p_id,'transition',p_transition,'actor',p_actor,'code',p_code,'previous_hash',p_prev_hash)::text;
+$$;
 CREATE TABLE howdi_founder_delivery_attempts (
   id BIGSERIAL PRIMARY KEY,
   request_id BIGINT NOT NULL,
@@ -29,10 +36,12 @@ DECLARE existing_id BIGINT; existing_state VARCHAR; req_kind VARCHAR; req_status
 BEGIN
   IF p_actor IS NULL OR p_auth IS NULL OR p_key IS NULL OR p_recipient_hash IS NULL THEN RAISE EXCEPTION 'INVALID_CLAIM'; END IF;
   SELECT kind,status,operator INTO req_kind,req_status,req_operator FROM howdi_staff_recovery_requests WHERE id=p_request_id FOR UPDATE;
+  IF to_regclass('public.howdi_founder_issuance_approvals') IS NULL THEN RAISE EXCEPTION 'AUTHORIZATION_APPROVAL_STORAGE_UNAVAILABLE'; END IF;
   SELECT COUNT(*)=1 INTO founder_ok FROM howdi_staff_recovery_requests r JOIN howdi_staff s ON s.id=r.staff_id
     WHERE r.id=p_request_id AND r.kind='reissue_invite' AND r.status='executed' AND s.role='founder' AND s.status='invited';
   SELECT COUNT(*)::int INTO req_audit FROM howdi_staff_audit WHERE action='FOUNDER_RECOVERY_EXECUTED' AND metadata->>'request'=p_request_id::text;
-  IF NOT founder_ok OR req_audit <> 1 OR length(trim(p_auth)) < 8 OR p_actor <> req_operator THEN RAISE EXCEPTION 'AUTHORIZATION_DENIED'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM howdi_founder_issuance_approvals a WHERE a.request_id=p_request_id AND a.operator_ref=p_actor AND a.authorization_ref=p_auth AND a.operation='reissue_invite' AND a.status='approved' AND a.expires_at>clock_timestamp()) THEN RAISE EXCEPTION 'AUTHORIZATION_DENIED'; END IF;
+  IF NOT founder_ok OR req_audit <> 1 OR p_actor <> req_operator THEN RAISE EXCEPTION 'AUTHORIZATION_DENIED'; END IF;
   SELECT id,state INTO existing_id,existing_state FROM howdi_founder_delivery_attempts WHERE request_id=p_request_id ORDER BY id DESC LIMIT 1 FOR UPDATE;
   IF existing_id IS NOT NULL AND existing_state IN ('sending','accepted','uncertain') THEN status := 'duplicate'; delivery_id := existing_id; RETURN NEXT; RETURN; END IF;
   INSERT INTO howdi_founder_delivery_attempts(request_id,token_hash_fingerprint,actor_ref,authorization_ref,idempotency_key,recipient_hash,state)
@@ -52,7 +61,7 @@ BEGIN
   IF old_state <> 'sending' THEN RAISE EXCEPTION 'INVALID_STATE_TRANSITION'; END IF;
   SELECT event_hash INTO prior FROM howdi_founder_delivery_events WHERE attempt_id=p_id ORDER BY id DESC LIMIT 1;
   IF COALESCE(prior,'') <> COALESCE(p_prev_hash,'') THEN RAISE EXCEPTION 'HASH_CHAIN_MISMATCH'; END IF;
-  canonical := p_id::text || '|' || p_outcome || '|' || COALESCE(p_actor,'') || '|' || COALESCE(p_code,'') || '|' || COALESCE(p_receipt,'') || '|' || COALESCE(p_prev_hash,'');
+  canonical := howdi_founder_delivery_event_payload(p_id,p_outcome,p_actor,p_code,p_prev_hash);
   computed := encode(digest(canonical,'sha256'),'hex');
   UPDATE howdi_founder_delivery_attempts SET state=p_outcome,provider_code=p_code,provider_receipt_ref=p_receipt,updated_at=clock_timestamp() WHERE id=p_id AND state='sending';
   IF NOT FOUND THEN RAISE EXCEPTION 'INVALID_STATE_TRANSITION'; END IF;
@@ -66,7 +75,7 @@ BEGIN
   SELECT state INTO attempt_state FROM howdi_founder_delivery_attempts WHERE id=p_id;
   IF attempt_state IS NULL THEN RETURN FALSE; END IF;
   FOR e IN SELECT * FROM howdi_founder_delivery_events WHERE attempt_id=p_id ORDER BY id LOOP
-    expected := encode(digest(e.id::text || '|' || e.transition || '|' || COALESCE(e.actor_ref,'') || '|' || COALESCE(e.provider_code,'') || '|' || COALESCE(e.previous_hash,''),'sha256'),'hex');
+    expected := encode(digest(howdi_founder_delivery_event_payload(e.id,e.transition,e.actor_ref,e.provider_code,e.previous_hash),'sha256'),'hex');
     IF COALESCE(e.previous_hash,'') <> COALESCE(prev,'') OR e.event_hash <> expected THEN RETURN FALSE; END IF;
     prev := e.event_hash; n := n + 1;
   END LOOP;

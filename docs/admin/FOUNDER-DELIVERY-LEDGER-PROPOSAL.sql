@@ -61,14 +61,16 @@ END $$;
 
 CREATE OR REPLACE FUNCTION howdi_founder_delivery_verify_chain(p_id BIGINT) RETURNS BOOLEAN
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE e RECORD; prev CHAR(64); expected CHAR(64); n INT := 0;
+DECLARE e RECORD; attempt_state VARCHAR; prev CHAR(64); expected CHAR(64); n INT := 0;
 BEGIN
+  SELECT state INTO attempt_state FROM howdi_founder_delivery_attempts WHERE id=p_id;
+  IF attempt_state IS NULL THEN RETURN FALSE; END IF;
   FOR e IN SELECT * FROM howdi_founder_delivery_events WHERE attempt_id=p_id ORDER BY id LOOP
     expected := encode(digest(e.id::text || '|' || e.transition || '|' || COALESCE(e.actor_ref,'') || '|' || COALESCE(e.provider_code,'') || '|' || COALESCE(e.previous_hash,''),'sha256'),'hex');
     IF COALESCE(e.previous_hash,'') <> COALESCE(prev,'') OR e.event_hash <> expected THEN RETURN FALSE; END IF;
     prev := e.event_hash; n := n + 1;
   END LOOP;
-  RETURN n > 0;
+  RETURN n > 0 AND (SELECT transition FROM howdi_founder_delivery_events WHERE attempt_id=p_id ORDER BY id DESC LIMIT 1) = attempt_state;
 END $$;
 
 -- Enable RLS and deny direct runtime mutation. Owner executes grants after review.

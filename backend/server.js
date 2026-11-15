@@ -77,6 +77,8 @@
     const sr04 = require("./security-sr04.cjs"); // SR-04 P0 remediation (OTP verification, hashed customer session tokens)
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
+    const { createCustomerAuthRoutes } = require("./customer-auth-routes.cjs"); // Customer Beta: Google OAuth & Email verification
+    let customerAuthHandler = null;
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const identityCore = require("./identity-core.cjs"); // one identity view, persona catalogue, duplicate-identity link requests (no merge)
     const { resolveActiveAffiliation } = require("./professional-affiliation.cjs");
@@ -33604,6 +33606,26 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const stockProductId=parseVendorProductId(pathname,"stock");
     if(stockProductId && req.method==="PUT"){
       try{const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});const body=await getBody(req);const stock=Math.max(0,Math.floor(Number(body.stock)));if(!Number.isFinite(stock))return sendJSON(res,400,{status:"error",message:"Valid stock quantity is required"});const q=await pool.query(`UPDATE vendor_products SET stock=$1,updated_at=NOW() WHERE id=$2 AND vendor_profile_id=$3 AND status<>'archived' RETURNING *`,[stock,stockProductId,vendor.id]);if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Product not found"});return sendJSON(res,200,{status:"success",message:"Stock updated",product:vendorProductPayload(q.rows[0])});}catch(error){console.error("❌ Vendor stock update error:",error);return sendJSON(res,500,{status:"error",message:"Unable to update stock"});}
+    }
+
+    // =====================================================
+    // Customer Beta Auth: Google OAuth & Email Verification
+    // =====================================================
+    if (pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/auth/email/")) {
+      if (!customerAuthHandler) {
+        customerAuthHandler = createCustomerAuthRoutes({
+          pool,
+          sendJSON,
+          getBody,
+          createUserSession,
+          logSecurityEvent,
+          customerId,
+          masterIdentityIdFromUserId,
+          clean,
+          config: process.env,
+        });
+      }
+      if (await customerAuthHandler(req, res, pathname)) return;
     }
 
     // =====================================================

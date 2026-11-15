@@ -61,6 +61,12 @@ export default function HowdiAuthV2({
   const [signupToken, setSignupToken] = useState("");
   const [signupMode, setSignupMode] = useState(false);
   const boxes = useRef([]);
+  // Customer Beta: Email authentication state
+  const [emailAddress, setEmailAddress] = useState("");
+  const [emailName, setEmailName] = useState("");
+  const [emailDigits, setEmailDigits] = useState(Array(DEFAULT_CODE_LENGTH).fill(""));
+  const [emailResendIn, setEmailResendIn] = useState(0);
+  const emailBoxes = useRef([]);
   // Shared lifecycle for the account-creation write (Set password / Skip for now). Writes are never replayed automatically.
   const flowLife = useLifecycle({ kind: "write", method: "POST" });
   // Forgot password (reset an existing password with a code). Passwordless accounts use "Log in with a code" instead.
@@ -87,11 +93,79 @@ export default function HowdiAuthV2({
     if (loginName === name && onlyDigits(loginPhone) === onlyDigits(phone) && loginPassword === np1) { setRegistering(false); onRegister?.(); }
   }, [registering, loginName, loginPhone, loginPassword]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (s) => { setNotice(""); flowLife.reset(); if (s === "login" || s === "otp" || s === "welcome") setSignupMode(false); setStage(s); };
+  useEffect(() => { if (emailResendIn <= 0) return undefined; const t = setTimeout(() => setEmailResendIn((n) => n - 1), 1000); return () => clearTimeout(t); }, [emailResendIn]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const authErr = params.get("auth_error") || params.get("error");
+      if (authErr) {
+        if (authErr === "google_oauth_unavailable") setNotice("Google sign-in is not configured on this server.");
+        else if (authErr === "access_denied") setNotice("Google sign-in was cancelled.");
+        else setNotice(`Sign-in error: ${authErr}`);
+      }
+    } catch {}
+  }, []);
+
+  const go = (s) => { setNotice(""); flowLife.reset(); if (s === "login" || s === "otp" || s === "welcome" || s === "email_input") setSignupMode(false); setStage(s); };
   const notConnected = (what) => setNotice(`${what} sign-in isn't connected yet. Use your phone number, email or @username.`);
   const startGoogle = () => {
     if (typeof window === "undefined") return setNotice("Google sign-in is unavailable in this environment.");
     window.location.assign(`${apiBase}/api/auth/google/start`);
+  };
+
+  // Customer Beta: Email verification handlers
+  const requestEmailCode = async (e) => {
+    e?.preventDefault?.();
+    const cleanEmail = emailAddress.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) return setNotice("Please enter a valid email address.");
+    setNotice("");
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/email/verify-request`, { body: { email: cleanEmail } }, signal));
+    if (!res?.ok) return;
+    const resendSec = Number(res.json?.resend_after_seconds) || 60;
+    setEmailResendIn(resendSec);
+    setEmailDigits(Array(DEFAULT_CODE_LENGTH).fill(""));
+    go("email_code");
+    setTimeout(() => emailBoxes.current[0]?.focus(), 30);
+  };
+
+  const resendEmailCode = async () => {
+    if (emailResendIn > 0) return;
+    const cleanEmail = emailAddress.trim().toLowerCase();
+    if (!cleanEmail) return;
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/email/verify-request`, { body: { email: cleanEmail } }, signal));
+    if (!res?.ok) return;
+    const resendSec = Number(res.json?.resend_after_seconds) || 60;
+    setEmailResendIn(resendSec);
+    setEmailDigits(Array(DEFAULT_CODE_LENGTH).fill(""));
+    setTimeout(() => emailBoxes.current[0]?.focus(), 30);
+  };
+
+  const verifyEmailCode = async (e) => {
+    e?.preventDefault?.();
+    const c = emailDigits.join("");
+    if (c.length !== DEFAULT_CODE_LENGTH) return setNotice(`Enter the ${DEFAULT_CODE_LENGTH}-digit code.`);
+    setNotice("");
+    const cleanEmail = emailAddress.trim().toLowerCase();
+    const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/email/verify`, { body: { email: cleanEmail, code: c, name: emailName.trim() } }, signal));
+    if (!res?.ok) return;
+    if (res.json?.is_new_user) {
+      (onSignupComplete || onSession)?.(res.json);
+    } else {
+      onSession?.(res.json);
+    }
+  };
+
+  const setEmailDigit = (i, v) => {
+    const clean = onlyDigits(v);
+    if (clean.length > 1) {
+      const next = Array(DEFAULT_CODE_LENGTH).fill("").map((_, k) => clean[k] || "");
+      setEmailDigits(next);
+      emailBoxes.current[Math.min(clean.length, DEFAULT_CODE_LENGTH) - 1]?.focus();
+      return;
+    }
+    setEmailDigits((d) => { const n = [...d]; n[i] = clean; return n; });
+    if (clean && i < DEFAULT_CODE_LENGTH - 1) emailBoxes.current[i + 1]?.focus();
   };
 
   // 05 · Log in (phone, email or @username + password — the existing, throttled /api/auth/login)
@@ -250,7 +324,7 @@ export default function HowdiAuthV2({
       <div className="hv2-methods">
         <button type="button" className="hv2-m primary" onClick={() => go("signup")}><span className="ic"><Svg d={I.phone} size={18} /></span><span className="l">Continue with phone number</span></button>
         <button type="button" className="hv2-m" onClick={startGoogle} aria-describedby="hv2-nc"><span className="ic g">G</span><span className="l">Continue with Google</span></button>
-        <button type="button" className="hv2-m" onClick={() => go("signup")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
+        <button type="button" className="hv2-m" onClick={() => go("email_input")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
         <button type="button" className="hv2-m" onClick={() => notConnected("WhatsApp")} aria-describedby="hv2-nc"><span className="ic"><Svg d={I.wa} size={18} /></span><span className="l">Continue with WhatsApp</span><em>Not connected yet</em></button>
       </div>
       <p className="hv2-small" id="hv2-nc">Google sign-in requires verified HOWDI OAuth configuration. Email verification is sent only after the account and recipient checks pass.</p>
@@ -391,6 +465,97 @@ export default function HowdiAuthV2({
         <button type="button" className="hv2-link hv2-skip" disabled={flowLife.phase === "loading"} onClick={() => completeSignup(true)}>Skip for now</button>
       </div>
       <div className="hv2-end"><div className="hv2-info"><Svg d={I.shield} size={18} /><span>HOWDI also refuses common passwords and ones that contain your name or number.</span></div></div>
+    </form>
+  );
+  else if (stage === "email_input") body = (
+    <form className="hv2-screen hv2-top" onSubmit={requestEmailCode} noValidate>
+      <div className="hv2-row"><Back to="welcome" /></div>
+      <div className="hv2-tile"><Svg d={I.mail} size={28} /></div>
+      <h1 className="hv2-h1">Continue with email</h1>
+      <p className="hv2-sub">Enter your email address to log in or create your HOWDI account.</p>
+      <div className="hv2-card">
+        <div>
+          <label htmlFor="hv2-em">Email address</label>
+          <input
+            id="hv2-em"
+            type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            value={emailAddress}
+            onChange={(e) => setEmailAddress(e.target.value)}
+            placeholder="name@example.com"
+          />
+        </div>
+        <div>
+          <label htmlFor="hv2-em-nm">Full name (optional)</label>
+          <input
+            id="hv2-em-nm"
+            type="text"
+            autoComplete="name"
+            value={emailName}
+            onChange={(e) => setEmailName(e.target.value)}
+            placeholder="Your name"
+          />
+        </div>
+        <Note />
+        <button type="submit" className="hv2-btn" disabled={flowLife.phase === "loading"}>
+          {flowLife.phase === "loading" ? "Sending code…" : "Continue"}
+        </button>
+      </div>
+      <p className="hv2-small">Supported providers include Gmail, Outlook, Yahoo, Zoho, Titan, and verified business domains.</p>
+      <div className="hv2-end"><Footer q="Prefer another method?" a="All options" to="welcome" /><Legal /></div>
+    </form>
+  );
+  else if (stage === "email_code") body = (
+    <form className="hv2-screen" onSubmit={verifyEmailCode} noValidate>
+      <div className="hv2-row"><Back to="email_input" /></div>
+      <div className="hv2-tile"><Svg d={I.mail} size={28} /></div>
+      <h1 className="hv2-h1">Enter the verification code</h1>
+      <p className="hv2-sub">
+        Enter the {DEFAULT_CODE_LENGTH}-digit code sent to <strong>{emailAddress}</strong>.{" "}
+        <button type="button" className="hv2-link" onClick={() => go("email_input")}>Change</button>
+      </p>
+      <fieldset className="hv2-code" style={{ "--n": DEFAULT_CODE_LENGTH }}>
+        <legend className="hv2-sr">{DEFAULT_CODE_LENGTH}-digit verification code</legend>
+        {emailDigits.map((d, i) => (
+          <input
+            key={i}
+            ref={(el) => { emailBoxes.current[i] = el; }}
+            className="box"
+            inputMode="numeric"
+            maxLength={DEFAULT_CODE_LENGTH}
+            aria-label={`Digit ${i + 1}`}
+            value={d}
+            autoComplete={i === 0 ? "one-time-code" : "off"}
+            onChange={(e) => setEmailDigit(i, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Backspace" && !emailDigits[i] && i > 0) emailBoxes.current[i - 1]?.focus();
+            }}
+          />
+        ))}
+      </fieldset>
+      <p className="hv2-resend">
+        <Svg d={I.clock} size={18} />
+        {emailResendIn > 0 ? `Resend code in 0:${String(emailResendIn).padStart(2, "0")}` : "You can resend the code now"}
+      </p>
+      <Note />
+      <button type="submit" className="hv2-btn" disabled={flowLife.phase === "loading"}>
+        {flowLife.phase === "loading" ? "Checking…" : "Verify and continue"}
+      </button>
+      <button
+        type="button"
+        className="hv2-btn text"
+        disabled={flowLife.phase === "loading" || emailResendIn > 0}
+        onClick={resendEmailCode}
+      >
+        Resend code
+      </button>
+      <div className="hv2-end">
+        <div className="hv2-info">
+          <Svg d={I.shield} size={18} />
+          <span>HOWDI will never ask for this code on a call or chat. Don't share it with anyone.</span>
+        </div>
+      </div>
     </form>
   );
 

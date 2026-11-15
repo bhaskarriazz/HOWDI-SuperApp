@@ -1,4 +1,301 @@
-"use strict"; const assert=require("node:assert/strict"); const {createCustomerAuthRoutes}=require("../customer-auth-routes.cjs");
-const out=[]; const sendJSON=(res,s,b)=>{out.push({s,b});return true}; const getBody=async()=>({email:"bad"});
-const h=createCustomerAuthRoutes({pool:{},sendJSON,getBody,createSession:async()=>{},smtp:null,config:{}});
-(async()=>{assert.equal(await h({method:"GET",url:"/api/auth/google/start"},{},"/api/auth/google/start"),true);assert.equal(out.at(-1).b.code,"GOOGLE_OAUTH_UNAVAILABLE");assert.equal(await h({method:"POST",url:"/api/auth/email/verify-request"},{},"/api/auth/email/verify-request"),true);assert.equal(out.at(-1).b.code,"INVALID_EMAIL");console.log("customer-auth-routes: 2/2 PASS")})().catch(e=>{console.error(e);process.exitCode=1});
+"use strict";
+
+const assert = require("node:assert/strict");
+const { createCustomerAuthRoutes } = require("../customer-auth-routes.cjs");
+const { createPkce, base64url } = require("../customer-auth-providers.cjs");
+
+async function runTests() {
+  const responses = [];
+  const sendJSON = (res, statusCode, body) => {
+    responses.push({ statusCode, body });
+    return true;
+  };
+  let currentBody = {};
+  const getBody = async () => currentBody;
+  const createUserSession = async (userId) => ({ token: `mock_session_for_${userId}` });
+  const logSecurityEvent = async () => {};
+
+  // ------------------------------------------------------------------
+  // Test 1: Google Start - unconfigured
+  // ------------------------------------------------------------------
+  {
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: {},
+    });
+
+    const handled = await handler(
+      { method: "GET", url: "/api/auth/google/start", headers: { accept: "application/json" } },
+      {},
+      "/api/auth/google/start"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 503);
+    assert.equal(responses.at(-1).body.code, "GOOGLE_OAUTH_UNAVAILABLE");
+  }
+
+  // ------------------------------------------------------------------
+  // Test 2: Google Start - configured
+  // ------------------------------------------------------------------
+  let capturedState = null;
+  {
+    const writtenHeaders = {};
+    const mockRes = {
+      writeHead: (status, headers) => {
+        writtenHeaders.status = status;
+        writtenHeaders.headers = headers;
+      },
+      end: () => {},
+    };
+
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: {
+        HOWDI_GOOGLE_OAUTH_CLIENT_ID: "client-id-12345.apps.googleusercontent.com",
+        HOWDI_GOOGLE_OAUTH_REDIRECT_URI: "https://beta.howdi.in/api/auth/google/callback",
+      },
+    });
+
+    const handled = await handler(
+      { method: "GET", url: "/api/auth/google/start", headers: {} },
+      mockRes,
+      "/api/auth/google/start"
+    );
+    assert.equal(handled, true);
+    assert.equal(writtenHeaders.status, 302);
+    const loc = new URL(writtenHeaders.headers.Location);
+    assert.equal(loc.hostname, "accounts.google.com");
+    assert.equal(loc.searchParams.get("client_id"), "client-id-12345.apps.googleusercontent.com");
+    assert.equal(loc.searchParams.get("code_challenge_method"), "S256");
+    assert.equal(Boolean(loc.searchParams.get("code_challenge")), true);
+    capturedState = loc.searchParams.get("state");
+    assert.equal(Boolean(capturedState), true);
+  }
+
+  // ------------------------------------------------------------------
+  // Test 3: Google Callback - Invalid State
+  // ------------------------------------------------------------------
+  {
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: {
+        HOWDI_GOOGLE_OAUTH_CLIENT_ID: "client-id-12345.apps.googleusercontent.com",
+      },
+    });
+
+    const handled = await handler(
+      { method: "GET", url: "/api/auth/google/callback?state=invalid-state&code=test-code", headers: {} },
+      {},
+      "/api/auth/google/callback"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 400);
+    assert.equal(responses.at(-1).body.code, "GOOGLE_OAUTH_INVALID");
+  }
+
+  // ------------------------------------------------------------------
+  // Test 4: Google Callback - Successful Mock Exchange
+  // ------------------------------------------------------------------
+  {
+    const clientId = "client-id-12345.apps.googleusercontent.com";
+    const fakeHeader = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const fakePayload = base64url(
+      JSON.stringify({
+        iss: "https://accounts.google.com",
+        aud: clientId,
+        sub: "google-uid-7788",
+        email: "googleuser@gmail.com",
+        name: "Google Customer",
+        email_verified: true,
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      })
+    );
+    const fakeIdToken = `${fakeHeader}.${fakePayload}.signature`;
+
+    const tokenExchangeAdapter = async () => ({
+      access_token: "mock-access-token",
+      id_token: fakeIdToken,
+    });
+
+    let stateToken = null;
+    const mockRes = {
+      writeHead: (status, headers) => {
+        const loc = new URL(headers.Location);
+        stateToken = loc.searchParams.get("state");
+      },
+      end: () => {},
+    };
+
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: {
+        HOWDI_GOOGLE_OAUTH_CLIENT_ID: clientId,
+        HOWDI_GOOGLE_OAUTH_CLIENT_SECRET: "secret-abc",
+      },
+      tokenExchangeAdapter,
+    });
+
+    // Start to register state
+    await handler({ method: "GET", url: "/api/auth/google/start", headers: {} }, mockRes, "/api/auth/google/start");
+
+    // Callback
+    const handled = await handler(
+      {
+        method: "GET",
+        url: `/api/auth/google/callback?state=${stateToken}&code=valid-auth-code`,
+        headers: { accept: "application/json" },
+      },
+      {},
+      "/api/auth/google/callback"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 200);
+    assert.equal(responses.at(-1).body.status, "success");
+    assert.equal(responses.at(-1).body.user.email, "googleuser@gmail.com");
+    assert.equal(Boolean(responses.at(-1).body.token), true);
+  }
+
+  // ------------------------------------------------------------------
+  // Test 5: Email Verify Request - Invalid Email
+  // ------------------------------------------------------------------
+  {
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: {},
+    });
+
+    currentBody = { email: "not-an-email" };
+    const handled = await handler(
+      { method: "POST", url: "/api/auth/email/verify-request" },
+      {},
+      "/api/auth/email/verify-request"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 400);
+    assert.equal(responses.at(-1).body.code, "INVALID_EMAIL");
+  }
+
+  // ------------------------------------------------------------------
+  // Test 6: Email Verify Request - Valid Email & Rate Limiting
+  // ------------------------------------------------------------------
+  let testCode = null;
+  {
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: { NODE_ENV: "test" },
+    });
+
+    currentBody = { email: "beta.tester@gmail.com" };
+    const handled1 = await handler(
+      { method: "POST", url: "/api/auth/email/verify-request" },
+      {},
+      "/api/auth/email/verify-request"
+    );
+    assert.equal(handled1, true);
+    assert.equal(responses.at(-1).statusCode, 200);
+    assert.equal(responses.at(-1).body.status, "success");
+    testCode = responses.at(-1).body.dev_code;
+    assert.equal(testCode.length, 4);
+
+    // Immediate second request -> 429
+    const handled2 = await handler(
+      { method: "POST", url: "/api/auth/email/verify-request" },
+      {},
+      "/api/auth/email/verify-request"
+    );
+    assert.equal(handled2, true);
+    assert.equal(responses.at(-1).statusCode, 429);
+    assert.equal(responses.at(-1).body.code, "RATE_LIMITED");
+  }
+
+  // ------------------------------------------------------------------
+  // Test 7: Email Verify - Invalid Code & Attempts
+  // ------------------------------------------------------------------
+  {
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: { NODE_ENV: "test" },
+    });
+
+    currentBody = { email: "beta.tester@gmail.com", code: "0000" };
+    const handled = await handler(
+      { method: "POST", url: "/api/auth/email/verify" },
+      {},
+      "/api/auth/email/verify"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 400);
+    assert.equal(responses.at(-1).body.code, "INVALID_CODE");
+    assert.equal(responses.at(-1).body.remaining_attempts, 4);
+  }
+
+  // ------------------------------------------------------------------
+  // Test 8: Email Verify - Success
+  // ------------------------------------------------------------------
+  {
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: { NODE_ENV: "test" },
+    });
+
+    currentBody = { email: "beta.tester@gmail.com", code: testCode, name: "Beta Tester" };
+    const handled = await handler(
+      { method: "POST", url: "/api/auth/email/verify" },
+      {},
+      "/api/auth/email/verify"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 200);
+    assert.equal(responses.at(-1).body.status, "success");
+    assert.equal(responses.at(-1).body.user.email, "beta.tester@gmail.com");
+    assert.equal(Boolean(responses.at(-1).body.token), true);
+
+    // Replay check: consumed code cannot be used again
+    const handledReplay = await handler(
+      { method: "POST", url: "/api/auth/email/verify" },
+      {},
+      "/api/auth/email/verify"
+    );
+    assert.equal(handledReplay, true);
+    assert.equal(responses.at(-1).statusCode, 400);
+  }
+
+  console.log("customer-auth-routes: ALL 8 INTEGRATION ROUTE TESTS PASS (8/8)");
+}
+
+runTests().catch((e) => {
+  console.error("Test error:", e);
+  process.exit(1);
+});

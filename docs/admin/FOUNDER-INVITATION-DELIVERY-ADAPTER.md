@@ -1,7 +1,9 @@
 # Founder invitation delivery adapter — isolated review handoff
 
 **Base:** `7e148a299e622c16fc603701de8e73ef5d1050c4`  
-**Status:** isolated implementation and mock tests only; not wired to recovery CLI, database, mail provider, or Admin runtime.
+**Status:** isolated R1-R4 contract implementation and mock tests only; not wired to recovery CLI, durable database ledger, Gmail credentials, or Admin runtime.
+
+The R1 resolver is implemented in `backend/scripts/founder-recovery-context.cjs`. The R2-R4 fail-closed orchestration is implemented in `backend/scripts/founder-recovery-delivery.cjs`; it requires injected trusted context, durable ledger, and approved Gmail transport. Missing dependencies return safe failure codes and cannot mutate request state.
 
 ## Boundary and threat model
 

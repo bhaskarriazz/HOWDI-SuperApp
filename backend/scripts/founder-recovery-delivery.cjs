@@ -1,0 +1,50 @@
+"use strict";
+
+// R2-R4 orchestration boundary. Concrete Gmail transport and durable ledger
+// implementations are injected by the approved runtime; absent dependencies
+// fail closed and cannot mutate recovery state.
+const crypto = require("node:crypto");
+
+function tokenHash(token) {
+  return crypto.createHash("sha256").update(String(token), "utf8").digest("hex");
+}
+
+function createGmailProvider({ send }) {
+  if (typeof send !== "function") return Object.freeze({
+    async send() { return { accepted: false, code: "GMAIL_PROVIDER_UNAVAILABLE" }; },
+  });
+  return Object.freeze({
+    async send({ to, subject, text, html, idempotencyKey }) {
+      if (!to || !subject || !text || !html || !idempotencyKey) return { accepted: false, code: "INVALID_PROVIDER_INPUT" };
+      try {
+        const result = await send({ to, subject, text, html, idempotencyKey });
+        return result && result.accepted === true ? { accepted: true, receiptRef: String(result.receiptRef || "").slice(0, 120) } : { accepted: false, code: "GMAIL_NOT_ACCEPTED" };
+      } catch { return { accepted: false, code: "GMAIL_PROVIDER_UNAVAILABLE" }; }
+    },
+  });
+}
+
+function createRecoveryDelivery({ resolveContext, ledger, provider, now = () => Date.now() }) {
+  if (typeof resolveContext !== "function") throw new TypeError("trusted resolver required");
+  if (!ledger || typeof ledger.claim !== "function" || typeof ledger.finish !== "function") throw new TypeError("durable ledger required");
+  if (!provider || typeof provider.send !== "function") throw new TypeError("provider required");
+  return Object.freeze({
+    async deliver({ requestId, activationToken, authorizationRef, operatorRef }) {
+      if (!Number.isSafeInteger(requestId) || requestId <= 0 || !/^inv-[a-f0-9]{48}$/.test(String(activationToken || ""))) return { status: "blocked", code: "INVALID_INPUT" };
+      const digest = tokenHash(activationToken);
+      const context = await resolveContext({ requestId, tokenHash: digest, authorizationRef }).catch(() => null);
+      if (!context || context.requestStatus !== "executed" || context.requestKind !== "reissue_invite" || context.authorizationValid !== true || context.verifiedMailboxMatch !== true || context.tokenHashMatches !== true || context.auditIntegrityValid !== true || !context.canonicalEmail) return { status: "blocked", code: "RECOVERY_CONTEXT_NOT_ELIGIBLE" };
+      const expires = Date.parse(context.expiresAt || "");
+      if (!Number.isFinite(expires) || expires <= now()) return { status: "blocked", code: "INVITATION_EXPIRED" };
+      const key = `founder-recovery-${requestId}-${digest.slice(0, 24)}`;
+      const claim = await ledger.claim({ requestId, tokenHash: digest, operatorRef, authorizationRef, idempotencyKey: key }).catch(() => null);
+      if (!claim || claim.status !== "claimed") return { status: "not_sent", code: "DELIVERY_ALREADY_CLAIMED" };
+      const result = await provider.send({ to: context.canonicalEmail, subject: "HOWDI Admin account activation", text: "Use the secure activation link supplied by HOWDI.", html: "<p>Use the secure activation link supplied by HOWDI.</p>", idempotencyKey: key }).catch(() => ({ accepted: false, code: "GMAIL_PROVIDER_UNAVAILABLE" }));
+      if (!result.accepted) { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "rejected", code: result.code || "PROVIDER_REJECTED" }).catch(() => {}); return { status: "not_sent", code: result.code || "PROVIDER_REJECTED" }; }
+      await ledger.finish({ deliveryId: claim.deliveryId, outcome: "accepted", code: "PROVIDER_ACCEPTED", receiptRef: result.receiptRef || null }).catch(() => {});
+      return { status: "accepted", code: "PROVIDER_ACCEPTED" };
+    },
+  });
+}
+
+module.exports = { createGmailProvider, createRecoveryDelivery, tokenHash };

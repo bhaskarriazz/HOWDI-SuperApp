@@ -43,19 +43,19 @@ RETURNS TABLE(status TEXT, delivery_id BIGINT) LANGUAGE plpgsql SECURITY DEFINER
 DECLARE existing_id BIGINT; existing_state VARCHAR; req_kind VARCHAR; req_status VARCHAR; req_operator VARCHAR; req_audit INT; founder_ok BOOLEAN;
 BEGIN
   IF p_actor IS NULL OR p_auth IS NULL OR p_key IS NULL OR p_recipient_hash IS NULL THEN RAISE EXCEPTION 'INVALID_CLAIM'; END IF;
-  SELECT kind,status,operator INTO req_kind,req_status,req_operator FROM howdi_staff_recovery_requests WHERE id=p_request_id FOR UPDATE;
+  SELECT r.kind,r.status,r.operator INTO req_kind,req_status,req_operator FROM howdi_staff_recovery_requests r WHERE r.id=p_request_id FOR UPDATE;
   IF to_regclass('public.howdi_founder_issuance_approvals') IS NULL THEN RAISE EXCEPTION 'AUTHORIZATION_APPROVAL_STORAGE_UNAVAILABLE'; END IF;
   SELECT COUNT(*)=1 INTO founder_ok FROM howdi_staff_recovery_requests r JOIN howdi_staff s ON s.id=r.staff_id
     WHERE r.id=p_request_id AND r.kind='reissue_invite' AND r.status='executed' AND s.role='founder' AND s.status='invited';
   SELECT COUNT(*)::int INTO req_audit FROM howdi_staff_audit WHERE action='FOUNDER_RECOVERY_EXECUTED' AND metadata->>'request'=p_request_id::text;
   IF NOT EXISTS (SELECT 1 FROM howdi_founder_issuance_approvals a WHERE a.request_id=p_request_id AND a.operator_ref=p_actor AND a.authorization_ref=p_auth AND a.operation='reissue_invite' AND a.status='approved' AND a.expires_at>clock_timestamp()) THEN RAISE EXCEPTION 'AUTHORIZATION_DENIED'; END IF;
   IF NOT founder_ok OR req_audit <> 1 OR p_actor <> req_operator THEN RAISE EXCEPTION 'AUTHORIZATION_DENIED'; END IF;
-  SELECT id,state INTO existing_id,existing_state FROM howdi_founder_delivery_attempts WHERE request_id=p_request_id ORDER BY id DESC LIMIT 1 FOR UPDATE;
+  SELECT a.id,a.state INTO existing_id,existing_state FROM howdi_founder_delivery_attempts a WHERE a.request_id=p_request_id ORDER BY a.id DESC LIMIT 1 FOR UPDATE;
   IF existing_id IS NOT NULL AND existing_state IN ('sending','accepted','uncertain') THEN status := 'duplicate'; delivery_id := existing_id; RETURN NEXT; RETURN; END IF;
   INSERT INTO howdi_founder_delivery_attempts(request_id,token_hash_fingerprint,actor_ref,authorization_ref,idempotency_key,recipient_hash,state)
   VALUES(p_request_id,p_fingerprint,p_actor,p_auth,p_key,p_recipient_hash,'sending')
   ON CONFLICT DO NOTHING;
-  SELECT 'claimed', id INTO status, delivery_id FROM howdi_founder_delivery_attempts WHERE idempotency_key=p_key AND state='sending';
+  SELECT 'claimed'::text, a.id INTO status, delivery_id FROM howdi_founder_delivery_attempts a WHERE a.idempotency_key=p_key AND a.state='sending';
   IF delivery_id IS NULL THEN status := 'duplicate'; END IF;
   RETURN NEXT;
 END $$;

@@ -19,7 +19,9 @@ function createGmailProvider({ send }) {
       if (!to || !subject || !text || !html || !idempotencyKey) return { accepted: false, code: "INVALID_PROVIDER_INPUT" };
       try {
         const result = await send({ to, subject, text, html, idempotencyKey });
-        return result && result.accepted === true ? { accepted: true, receiptRef: String(result.receiptRef || "").slice(0, 120) } : { accepted: false, code: "GMAIL_NOT_ACCEPTED" };
+        if (result && result.accepted === true) return { accepted: true, receiptRef: String(result.receiptRef || "").slice(0, 120) };
+        if (result && (result.uncertain === true || result.status === "unknown")) return { accepted: false, uncertain: true, code: "TRANSPORT_OUTCOME_UNKNOWN" };
+        return { accepted: false, code: String(result && result.code || "GMAIL_NOT_ACCEPTED").slice(0, 40) };
       } catch { return { accepted: false, code: "GMAIL_PROVIDER_UNAVAILABLE" }; }
     },
   });
@@ -48,7 +50,8 @@ function createRecoveryDelivery({ resolveContext, ledger, provider, now = () => 
         await ledger.finish({ deliveryId: claim.deliveryId, outcome: "uncertain", code: "TRANSPORT_OUTCOME_UNKNOWN" }).catch(() => {});
         return { status: "uncertain", code: "DELIVERY_RECONCILIATION_REQUIRED" };
       }
-      if (!result || !result.accepted) { try { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "rejected", code: result && result.code || "PROVIDER_REJECTED" }); } catch { return { status: "uncertain", code: "AUDIT_RECONCILIATION_REQUIRED" }; } return { status: "not_sent", code: result && result.code || "PROVIDER_REJECTED" }; }
+      if (!result || result.uncertain) { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "uncertain", code: "TRANSPORT_OUTCOME_UNKNOWN" }).catch(() => {}); return { status: "uncertain", code: "DELIVERY_RECONCILIATION_REQUIRED" }; }
+      if (!result.accepted) { try { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "rejected", code: result.code || "PROVIDER_REJECTED" }); } catch { return { status: "uncertain", code: "AUDIT_RECONCILIATION_REQUIRED" }; } return { status: "not_sent", code: result.code || "PROVIDER_REJECTED" }; }
       try { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "accepted", code: "PROVIDER_ACCEPTED", receiptRef: result.receiptRef || null }); } catch { return { status: "accepted_audit_pending", code: "AUDIT_RECONCILIATION_REQUIRED" }; }
       return { status: "accepted", code: "PROVIDER_ACCEPTED" };
     },

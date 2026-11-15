@@ -20,5 +20,9 @@ const resolveContext = async ({ tokenHash: digest }) => ({ requestStatus: "execu
   const uncertain = createRecoveryDelivery({ resolveContext, ledger: { async claim() { return { status: "claimed", deliveryId: "opaque-2" }; }, async finish(x) { assert.equal(x.outcome, "uncertain"); } }, provider: uncertainProvider, now: () => Date.parse("2029-01-01T00:00:00Z") });
   assert.equal((await uncertain.deliver({ requestId: 3, activationToken: token, authorizationRef: "auth", operatorRef: "op" })).status, "uncertain");
   assert.equal((await createGmailProvider({}).send({ to: "x", subject: "x", text: "x", html: "x", idempotencyKey: "x" })).code, "GMAIL_PROVIDER_UNAVAILABLE");
+  const wrappedUnknown = createGmailProvider({ send: async () => ({ status: "unknown" }) });
+  assert.equal((await wrappedUnknown.send({ to: "x", subject: "x", text: "x", html: "x", idempotencyKey: "x" })).uncertain, true);
+  const wrappedReject = createGmailProvider({ send: async () => ({ accepted: false, code: "POLICY_REJECTED" }) });
+  assert.equal((await wrappedReject.send({ to: "x", subject: "x", text: "x", html: "x", idempotencyKey: "x" })).code, "POLICY_REJECTED");
   console.log("founder-recovery-delivery: 5/5 PASS");
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });

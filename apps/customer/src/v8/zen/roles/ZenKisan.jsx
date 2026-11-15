@@ -1,11 +1,23 @@
 // Kisan K01–K04. K01 reads the person's own Kisan profile (language, area). No mandi, machinery or voice-lesson service exists yet:
 // K01 says so plainly; K02–K04 remain SAMPLE previews in Preview-labelled cards, and bookings / listings / playback never claim success.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LANGS } from "../../../howdiNewPrefs.js";
 import { useLifecycle } from "../../lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../../lifecycle/LifecycleStatus.jsx";
 import { S, PreviewTag, ZPreviewBanner, PREVIEW_MSG, SecH, RoleChip, userName, RI, rupee } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZChips, ZSeg, ZField, ZInput, ZNote, ZProgress, ZSheet } from "../ZenKit.jsx";
+import { settleIfCurrent } from "../../connect/connect-request-gate.mjs";
+
+export { settleIfCurrent };
+
+export function getKisanScope(ctx) {
+  if (!ctx) return "anon:signed_out:0";
+  const user = ctx.user;
+  const username = user?.username || user?.public_username || user?.handle || (user ? String(user.id || user.user_id || "user") : "anon");
+  const epoch = ctx.authEpoch ?? 0;
+  const boundary = ctx.sessionBoundary || ctx.authPhase || (ctx.user ? "authed" : "signed_out");
+  return `${username}:${boundary}:${epoch}`;
+}
 
 const MANDI = {
   Cotton: [["Sample mandi A", "Your mandi · 4 km", 7150, 50], ["Sample mandi B", "46 km", 7210, -30], ["Sample mandi C", "62 km", 7080, 20]],
@@ -17,37 +29,130 @@ const MANDI = {
 // Kisan Home reads the person's own Kisan profile (language, area) on the shared lifecycle: loading, slow, offline,
 // server error, session ended and Try again all use the approved messages. No mandi, crop-calendar, machinery or voice
 // service exists yet, so those cards say so plainly instead of showing sample figures. Sub-screens K02–K04 stay labelled previews.
-function useKisanProfile(ctx) {
-  const life = useLifecycle({ kind: "read", method: "GET", signedIn: true });
-  const load = () => life.run(async (signal) => {
-    try {
-      const r = await fetch(`${ctx.apiBase || ""}/api/kisan/profile`, { headers: ctx.headers ? ctx.headers() : {}, signal });
-      const json = await r.json().catch(() => ({}));
-      return { ok: r.ok, status: r.status, json };
-    } catch (e) {
-      return { ok: false, status: 0, aborted: e?.name === "AbortError", json: {} };
+export function useKisanProfile(ctx) {
+  const currentScope = getKisanScope(ctx);
+  const scopeRef = useRef(currentScope);
+  scopeRef.current = currentScope;
+
+  const [profileScope, setProfileScope] = useState(currentScope);
+  const [fencedProfile, setFencedProfile] = useState(null);
+
+  const activeAbortRef = useRef(null);
+  const life = useLifecycle({ kind: "read", method: "GET", signedIn: Boolean(ctx?.user) });
+
+  // 1. Synchronous state reset on account/session scope change (switching Account A -> B or logout)
+  if (currentScope !== profileScope) {
+    setProfileScope(currentScope);
+    setFencedProfile(null);
+    if (activeAbortRef.current) {
+      activeAbortRef.current.abort();
+      activeAbortRef.current = null;
     }
-  });
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const profile = life.phase === "done" && life.result?.ok ? (life.result.json?.profile || null) : null;
+  }
+
+  const load = useCallback(() => {
+    const reqScope = scopeRef.current;
+    if (!ctx?.user) {
+      setFencedProfile(null);
+      return Promise.resolve({ ok: false, status: 0, json: {} });
+    }
+    if (activeAbortRef.current) {
+      activeAbortRef.current.abort();
+      activeAbortRef.current = null;
+    }
+    const ctl = new AbortController();
+    activeAbortRef.current = ctl;
+
+    return life.run(async (signal) => {
+      const onAbort = () => ctl.abort();
+      signal?.addEventListener?.("abort", onAbort);
+      try {
+        const fetchPromise = fetch(`${ctx.apiBase || ""}/api/kisan/profile`, {
+          headers: ctx.headers ? ctx.headers() : {},
+          signal: ctl.signal,
+        }).then(async (r) => {
+          const json = await r.json().catch(() => ({}));
+          return { ok: r.ok, status: r.status, json, scope: reqScope };
+        });
+
+        // Request-start vs settlement fencing: stale in-flight response never settles if scope changed
+        const gated = settleIfCurrent(reqScope, () => scopeRef.current, fetchPromise);
+        const res = await gated;
+        if (scopeRef.current === reqScope && res?.ok) {
+          setFencedProfile(res.json?.profile || null);
+        }
+        return res;
+      } catch (e) {
+        return { ok: false, status: 0, aborted: e?.name === "AbortError" || ctl.signal.aborted, json: {} };
+      } finally {
+        signal?.removeEventListener?.("abort", onAbort);
+      }
+    });
+  }, [ctx, life]);
+
+  // Load when scope changes (if user is authenticated)
+  useEffect(() => {
+    if (ctx?.user) {
+      load();
+    } else {
+      setFencedProfile(null);
+    }
+    return () => {
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
+    };
+  }, [currentScope]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Synchronous profile derivation: strict scope match required
+  const profile = (currentScope === profileScope) ? fencedProfile : null;
   const statusKey = life.phase === "failed" ? life.key : (life.phase === "loading" && life.stage === "slow" ? "slow" : null);
-  return { life, profile, statusKey, reload: load };
+
+  return { life, profile, statusKey, reload: load, scope: currentScope };
 }
 
 const langName = (code) => (LANGS.find((l) => l[0] === code) || [])[1] || "";
 
 export function KisanPrefSheet({ profile, ctx, onClose, onSaved }) {
-  const [loc, setLoc] = useState(profile?.location_text || "");
-  const [langCode, setLangCode] = useState(profile?.language_code || "te");
+  const currentScope = getKisanScope(ctx);
+  const scopeRef = useRef(currentScope);
+  scopeRef.current = currentScope;
+
+  const [sheetScope, setSheetScope] = useState(currentScope);
+  const [loc, setLoc] = useState(() => profile?.location_text || "");
+  const [langCode, setLangCode] = useState(() => profile?.language_code || "te");
   const [crops, setCrops] = useState(["Cotton", "Chilli"]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const putAbortRef = useRef(null);
+
+  // Synchronous reset on account switch or logout while sheet is mounted
+  if (currentScope !== sheetScope) {
+    setSheetScope(currentScope);
+    setLoc(profile?.location_text || "");
+    setLangCode(profile?.language_code || "te");
+    setBusy(false);
+    setErr(null);
+    putAbortRef.current?.abort();
+    putAbortRef.current = null;
+  }
+
+  useEffect(() => {
+    return () => {
+      putAbortRef.current?.abort();
+      putAbortRef.current = null;
+    };
+  }, []);
 
   const toggleCrop = (c) => {
     setCrops((prev) => (prev.includes(c) ? (prev.length > 1 ? prev.filter((x) => x !== c) : prev) : [...prev, c]));
   };
 
   const handleSave = async () => {
+    const reqScope = getKisanScope(ctx);
+    if (!ctx?.user) {
+      setErr("Sign in to save farm preferences.");
+      return;
+    }
     const cleanLoc = loc.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120);
     if (!cleanLoc) {
       setErr("Enter your village or mandi area (up to 120 characters).");
@@ -55,14 +160,25 @@ export function KisanPrefSheet({ profile, ctx, onClose, onSaved }) {
     }
     setBusy(true);
     setErr(null);
+    putAbortRef.current?.abort();
+    const ctl = new AbortController();
+    putAbortRef.current = ctl;
+
     try {
       const headers = { "Content-Type": "application/json", ...(ctx.headers ? ctx.headers() : {}) };
-      const r = await fetch(`${ctx.apiBase || ""}/api/kisan/profile`, {
+      const putPromise = fetch(`${ctx.apiBase || ""}/api/kisan/profile`, {
         method: "PUT",
         headers,
         body: JSON.stringify({ location_text: cleanLoc, language_code: langCode }),
+        signal: ctl.signal,
       });
+
+      // Request-start vs settlement fencing on PUT
+      const gated = settleIfCurrent(reqScope, () => getKisanScope(scopeRef.current), putPromise);
+      const r = await gated;
+      if (getKisanScope(scopeRef.current) !== reqScope) return;
       const json = await r.json().catch(() => ({}));
+      if (getKisanScope(scopeRef.current) !== reqScope) return;
       if (!r.ok || json.status === "error") {
         setErr(json.message || "Failed to save profile.");
         setBusy(false);
@@ -70,6 +186,7 @@ export function KisanPrefSheet({ profile, ctx, onClose, onSaved }) {
       }
       onSaved?.();
     } catch (e) {
+      if (getKisanScope(scopeRef.current) !== reqScope || e?.name === "AbortError" || ctl.signal.aborted) return;
       setErr(e?.message || "Could not reach Kisan service.");
       setBusy(false);
     }
@@ -120,10 +237,11 @@ export function KisanPrefSheet({ profile, ctx, onClose, onSaved }) {
 
 export function K01({ go, say, ctx }) {
   const nm = userName(ctx).split(/\s+/)[0];
-  const { life, profile, statusKey, reload } = useKisanProfile(ctx);
+  const { life, profile, statusKey, reload, scope } = useKisanProfile(ctx);
   const [prefOpen, setPrefOpen] = useState(false);
   const lang = langName(profile?.language_code);
   const area = profile?.location_text || "";
+  const currentAccount = ctx?.user?.username || ctx?.user?.public_username || ctx?.user?.handle || "";
   return <S id="K01" title={nm ? `Namaskaram, ${nm}` : "Namaskaram"} sub={area || undefined}>
     <RoleChip icon={ZI.nav} label="Kisan role" ctx={ctx} say={say} />
     {statusKey && <LifecycleStatus state={statusKey} variant="card" method="GET" onRetry={life.retry} />}
@@ -150,7 +268,7 @@ export function K01({ go, say, ctx }) {
       <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>Live prices aren't available</b>
       <small className="muted">Mandi prices will show here once a price source is connected.</small></ZCard>
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Book quickly</h2>
-    <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t, area: area || profile?.location_text })}>{ic}{t}</button>)}</div>
+    <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t, area: area || profile?.location_text, scope, account: currentAccount })}>{ic}{t}</button>)}</div>
     <ZList><ZRow icon={RI.headph} title="Voice lessons" sub={lang ? `${lang} · preview, not connected yet` : "Preview, not connected yet"} chev onClick={() => go("K04")} /><ZRow icon={ZI.users} title="Your FPO circle" sub="Farmer groups in Connect" chev onClick={() => ctx.openArea?.("connect")} /></ZList>
     {prefOpen && (
       <KisanPrefSheet
@@ -190,8 +308,12 @@ const pad2 = (n) => String(n).padStart(2, "0");
 const whenDefault = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T07:00`; };
 const whenLabel = (v) => { const d = new Date(v); if (!v || isNaN(d)) return "Pick a time"; const day = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }); const h24 = d.getHours(), m = d.getMinutes(), h = h24 % 12 || 12; return `${day} · ${h}${m ? ":" + pad2(m) : ""} ${h24 >= 12 ? "pm" : "am"}`; };
 export function K03({ back, say, params, ctx }) {
-  const { profile } = useKisanProfile(ctx);
-  const area = params?.area || profile?.location_text || "";
+  const { profile, scope: currentScope } = useKisanProfile(ctx);
+  const currentAccount = ctx?.user?.username || ctx?.user?.public_username || ctx?.user?.handle || "";
+  const isMatchingHandoff = params?.scope
+    ? params.scope === currentScope
+    : (!params?.account || params.account === currentAccount);
+  const area = (isMatchingHandoff && params?.area && ctx?.user) ? params.area : (profile?.location_text || "");
   const [tab, setTab] = useState(FARM[params?.tab] ? params.tab : "Tractor"); const f = FARM[tab]; const [sel, setSel] = useState(0); const [n, setN] = useState(3); const [when, setWhen] = useState(whenDefault);
   const it = f.items[sel] || f.items[0]; const est = it[2] * n;
 

@@ -89,6 +89,10 @@ export default function HowdiAuthV2({
 
   const go = (s) => { setNotice(""); flowLife.reset(); if (s === "login" || s === "otp" || s === "welcome") setSignupMode(false); setStage(s); };
   const notConnected = (what) => setNotice(`${what} sign-in isn't connected yet. Use your phone number, email or @username.`);
+  const startGoogle = () => {
+    if (typeof window === "undefined") return setNotice("Google sign-in is unavailable in this environment.");
+    window.location.assign(`${apiBase}/api/auth/google/start`);
+  };
 
   // 05 · Log in (phone, email or @username + password — the existing, throttled /api/auth/login)
   const login = async (e) => {
@@ -245,11 +249,11 @@ export default function HowdiAuthV2({
       <p className="hv2-sub">Connect, discover, earn, learn and move — all with one HOWDI account.</p>
       <div className="hv2-methods">
         <button type="button" className="hv2-m primary" onClick={() => go("signup")}><span className="ic"><Svg d={I.phone} size={18} /></span><span className="l">Continue with phone number</span></button>
-        <button type="button" className="hv2-m" onClick={() => notConnected("Google")} aria-describedby="hv2-nc"><span className="ic g">G</span><span className="l">Continue with Google</span><em>Not connected yet</em></button>
+        <button type="button" className="hv2-m" onClick={startGoogle} aria-describedby="hv2-nc"><span className="ic g">G</span><span className="l">Continue with Google</span></button>
         <button type="button" className="hv2-m" onClick={() => go("signup")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
         <button type="button" className="hv2-m" onClick={() => notConnected("WhatsApp")} aria-describedby="hv2-nc"><span className="ic"><Svg d={I.wa} size={18} /></span><span className="l">Continue with WhatsApp</span><em>Not connected yet</em></button>
       </div>
-      <p className="hv2-small" id="hv2-nc">Google and WhatsApp sign-in aren't connected yet. Every account confirms a phone number once, so people, orders and payments stay trusted.</p>
+      <p className="hv2-small" id="hv2-nc">Google sign-in requires verified HOWDI OAuth configuration. Email verification is sent only after the account and recipient checks pass.</p>
       <Note />
       <div className="hv2-end"><Footer q="Already have an account?" a="Log in" to="login" /><Legal /></div>
     </div>

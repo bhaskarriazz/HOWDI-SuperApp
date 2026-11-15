@@ -4,7 +4,7 @@
 // What each screen shows is what the server returns for the signed-in person's role; what it cannot do yet says so in plain words
 // rather than showing a sample. Money is records only everywhere — the payment gateway is not connected.
 import { useState } from "react";
-import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZProgress, ZSheet, ZCheck, ZNote, ZField, ZInput, ZSeg } from "../ZenKit.jsx";
+import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZProgress, ZSheet, ZCheck, ZNote, ZField, ZInput, ZSeg, ZChips } from "../ZenKit.jsx";
 import { S, NOT_LIVE, BackLink, Empty, Loading, ErrBox } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, Proposal } from "./SchoolShared.jsx";
 import { today, rupees, initials, MONEY_NOTE } from "./schoolApi.js";
@@ -90,15 +90,29 @@ const ADM_NEXT = { submitted: [["under_review", "Start review"]], under_review: 
   interview: [["offered", "Offer a place"], ["waitlisted", "Waiting list"], ["rejected", "Decline"]], offered: [["accepted", "Accepted"], ["withdrawn", "Withdrawn"]],
   accepted: [["enrolled", "Enrol"]], waitlisted: [["offered", "Offer a place"], ["rejected", "Decline"]], enrolled: [], rejected: [], withdrawn: [] };
 
+const STATUS_FILTERS = [
+  ["", "All"],
+  ["submitted", "New"],
+  ["under_review", "Reviewing"],
+  ["interview", "Interview"],
+  ["offered", "Offered"],
+  ["accepted", "Accepted"],
+  ["enrolled", "Enrolled"],
+];
+
 function Admissions({ api, current }) {
   const [open, setOpen] = useState(null);
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState(null);
-  const list = useAsk(() => api.admissions({}), [api.space]);
+  const [stateFilter, setStateFilter] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const list = useAsk(() => api.admissions({ state: stateFilter || undefined }), [api.space, stateFilter]);
   const year = useAsk(() => api.years(), [api.space]);
   const active = (year.data?.years || []).find((y) => y.status === "active");
-  const apps = list.data?.applications || [];
+  const rawApps = list.data?.applications || [];
   const counts = list.data?.counts || {};
+  const distinctClasses = Array.from(new Set(rawApps.map((a) => a.class).filter(Boolean)));
+  const apps = classFilter ? rawApps.filter((a) => a.class?.toLowerCase().trim() === classFilter.toLowerCase().trim()) : rawApps;
   return (
     <>
       <ZSection title="Public page" action="Not built yet" onAction={() => setMsg("The public application page isn’t built yet — a family can’t find a school from outside it. Until then the office records applications here.")}>
@@ -112,6 +126,30 @@ function Admissions({ api, current }) {
         </ZCard>
       </ZSection>
       {msg ? <ZNote kind="info" icon={ZI.info}>{msg}</ZNote> : null}
+      <div style={{ margin: "14px 0 8px" }}>
+        <small style={{ display: "block", color: "var(--z-muted)", fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+          STATUS FILTER
+        </small>
+        <ZChips
+          scroll
+          items={STATUS_FILTERS.map(([val, label]) => [val, counts[val] != null && val ? `${label} (${counts[val]})` : label])}
+          value={stateFilter}
+          onChange={setStateFilter}
+        />
+      </div>
+      {distinctClasses.length > 1 && (
+        <div style={{ marginBottom: 12 }}>
+          <small style={{ display: "block", color: "var(--z-muted)", fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+            CLASS FILTER
+          </small>
+          <ZChips
+            scroll
+            items={[["", "All classes"], ...distinctClasses.map((c) => [c, c])]}
+            value={classFilter}
+            onChange={setClassFilter}
+          />
+        </div>
+      )}
       <ZSection title="Applications" action="Record one" onAction={() => setAdding(true)}>
         {list.loading ? <Loading rows={2} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
           : !apps.length ? <Empty icon={ZI.doc} title="No applications yet" text="Record the ones that come by phone, paper form or a visit to the office." action="Record one" onAction={() => setAdding(true)} />

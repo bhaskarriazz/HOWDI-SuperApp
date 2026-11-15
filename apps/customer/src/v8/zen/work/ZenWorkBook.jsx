@@ -42,6 +42,19 @@ export function W01({ go, ctx, say }) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ W02
+export const WORK_TASK_PRESETS = {
+  "Plumber": ["Leaking tap or pipe", "Blocked drain / sink", "Toilet flush repair", "Geyser pipe connection", "Water tank overflow"],
+  "Electrician": ["Fan or light repair", "Switchboard / socket fix", "MCB tripped or fuse", "Wiring short check", "Inverter connection"],
+  "Painter": ["Touch-up & patch work", "One room full painting", "Dampness & waterproofing", "Door & window varnish"],
+  "Mason": ["Tile crack / repair", "Wall plaster repair", "Floor water slope fix", "Brickwork masonry"],
+  "Carpenter": ["Door latch or lock fix", "Hinge / drawer alignment", "Custom shelf assembly", "Furniture repair"],
+  "Cleaning": ["Full home deep clean", "Kitchen degreasing", "Bathroom cleaning", "Sofa / upholstery clean"],
+  "Tent & catering": ["Shamiana / canopy setup", "Chairs & tables supply", "Catering utensil setup", "Lighting & sound stage"],
+  "Equipment": ["Drill / tool rental", "Generator supply", "Ladder / scaffolding", "Submersible pump set"],
+  "Farm labour": ["Field weeding & clearing", "Crop harvesting / picking", "Fertilizer / spray work", "Sowing & nursery prep"],
+  "Tractor & machinery": ["Rotavator ploughing", "Cultivator soil prep", "Field leveling & bunding", "Threshing / haulage"],
+};
+
 const WHEN = [["now", "Now"], ["evening", "Today evening"], ["morning", "Tomorrow morning"]];
 export function W02({ go, back, replace, say, params = {} }) {
   const initialArea = params.area || params.location_text || params.location || "";
@@ -56,6 +69,21 @@ export function W02({ go, back, replace, say, params = {} }) {
     }
   }, [params.area, params.location_text, params.location]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const svcName = params.svcName || "Plumber";
+  const presets = WORK_TASK_PRESETS[svcName] || ["General repair", "Inspection & quote", "Installation work", "Emergency fix"];
+
+  const togglePreset = (preset) => {
+    setSummary((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return preset;
+      if (trimmed.includes(preset)) {
+        const parts = trimmed.split(/[,;\n]+/).map((s) => s.trim()).filter((s) => s && s !== preset);
+        return parts.join("; ");
+      }
+      return `${trimmed}; ${preset}`.slice(0, 600);
+    });
+  };
+
   // R3-B R8: unsaved description/area count as dirty; going forward stores them in this screen's stack entry so Back restores them.
   useDirtyGuard(summary.trim() !== String(params.summary || params.q || "").trim() || area !== (initialArea || params.area || ""));
   return (
@@ -63,6 +91,27 @@ export function W02({ go, back, replace, say, params = {} }) {
       <ZCard><div className="zw" style={{ gap: 10 }}>
         <label className="zk-fl" htmlFor="zw-prob">What's the problem?</label>
         <ZArea id="zw-prob" rows={3} maxLength={600} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. Kitchen tap is leaking at the base" />
+        <div className="zw-presets" style={{ marginTop: 2 }}>
+          <small style={{ display: "block", color: "var(--z-muted)", fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+            QUICK PRESETS · {svcName.toUpperCase()}
+          </small>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {presets.map((preset) => {
+              const selected = summary.includes(preset);
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`zk-chip${selected ? " on" : ""}`}
+                  style={{ fontSize: 12, padding: "4px 10px", borderRadius: 999 }}
+                  onClick={() => togglePreset(preset)}
+                >
+                  {selected ? "✓ " : "+ "}{preset}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="zw-photos"><button type="button" className="zw-add" aria-label="Add photo" onClick={() => say("Preview — photo attachments aren't connected yet")}>{ZI.plus}</button></div>
       </div></ZCard>
       <ZCard><div className="zw-row2"><div className="rowf" style={{ minWidth: 0 }}><span className="zk-ric tile">{ZI.pin}</span><div className="zk-rt"><b>{area ? "Your area" : "Add your area"}</b><small>{area || "So we show workers who serve you"}</small></div></div><button type="button" className="zw-mini" onClick={() => { setDraft(area); setSheet(true); }}>{area ? "Change" : "Add"}</button></div></ZCard>

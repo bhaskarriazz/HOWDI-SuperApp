@@ -5,7 +5,7 @@ import { LANGS } from "../../../howdiNewPrefs.js";
 import { useLifecycle } from "../../lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../../lifecycle/LifecycleStatus.jsx";
 import { S, PreviewTag, ZPreviewBanner, PREVIEW_MSG, SecH, RoleChip, userName, RI, rupee } from "./rolesShared.jsx";
-import { ZI, ZCard, ZList, ZRow, ZBtn, ZChips, ZSeg, ZField, ZInput, ZNote, ZProgress } from "../ZenKit.jsx";
+import { ZI, ZCard, ZList, ZRow, ZBtn, ZChips, ZSeg, ZField, ZInput, ZNote, ZProgress, ZSheet } from "../ZenKit.jsx";
 
 const MANDI = {
   Cotton: [["Sample mandi A", "Your mandi · 4 km", 7150, 50], ["Sample mandi B", "46 km", 7210, -30], ["Sample mandi C", "62 km", 7080, 20]],
@@ -31,14 +31,97 @@ function useKisanProfile(ctx) {
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const profile = life.phase === "done" && life.result?.ok ? (life.result.json?.profile || null) : null;
   const statusKey = life.phase === "failed" ? life.key : (life.phase === "loading" && life.stage === "slow" ? "slow" : null);
-  return { life, profile, statusKey };
+  return { life, profile, statusKey, reload: load };
 }
 
 const langName = (code) => (LANGS.find((l) => l[0] === code) || [])[1] || "";
 
+export function KisanPrefSheet({ profile, ctx, onClose, onSaved }) {
+  const [loc, setLoc] = useState(profile?.location_text || "");
+  const [langCode, setLangCode] = useState(profile?.language_code || "te");
+  const [crops, setCrops] = useState(["Cotton", "Chilli"]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const toggleCrop = (c) => {
+    setCrops((prev) => (prev.includes(c) ? (prev.length > 1 ? prev.filter((x) => x !== c) : prev) : [...prev, c]));
+  };
+
+  const handleSave = async () => {
+    const cleanLoc = loc.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120);
+    if (!cleanLoc) {
+      setErr("Enter your village or mandi area (up to 120 characters).");
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    try {
+      const headers = { "Content-Type": "application/json", ...(ctx.headers ? ctx.headers() : {}) };
+      const r = await fetch(`${ctx.apiBase || ""}/api/kisan/profile`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ location_text: cleanLoc, language_code: langCode }),
+      });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok || json.status === "error") {
+        setErr(json.message || "Failed to save profile.");
+        setBusy(false);
+        return;
+      }
+      onSaved?.();
+    } catch (e) {
+      setErr(e?.message || "Could not reach Kisan service.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ZSheet title="Farm & Crop Setup" sub="Village and crops guide mandi prices and booking suggestions (AGR-001)" onClose={onClose}>
+      {err && <ZNote kind="err" icon={ZI.alert}>{err}</ZNote>}
+      <ZField label="Village or Mandi Area" hint="Used for booking farm labour and tractor transport. Max 120 characters.">
+        <ZInput
+          value={loc}
+          onChange={(e) => setLoc(e.target.value)}
+          maxLength={120}
+          placeholder="e.g. Narsampet, Warangal"
+          disabled={busy}
+        />
+      </ZField>
+      <ZField label="Preferred Language">
+        <ZSeg items={LANGS.slice(0, 5).map(([c, n]) => [c, n])} value={langCode} onChange={setLangCode} />
+      </ZField>
+      <ZField label="Primary Crops" hint="Select the staple crops you cultivate">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+          {Object.keys(MANDI).map((c) => {
+            const on = crops.includes(c);
+            return (
+              <button
+                key={c}
+                type="button"
+                className={`zk-chip${on ? " on" : ""}`}
+                style={{ fontSize: 13, padding: "5px 12px", borderRadius: 999 }}
+                onClick={() => toggleCrop(c)}
+                disabled={busy}
+              >
+                {on ? "✓ " : "+ "}{c}
+              </button>
+            );
+          })}
+        </div>
+      </ZField>
+      <div style={{ marginTop: 14 }}>
+        <ZBtn disabled={busy || !loc.trim()} onClick={handleSave}>
+          {busy ? "Saving…" : "Save Farm Preferences"}
+        </ZBtn>
+      </div>
+    </ZSheet>
+  );
+}
+
 export function K01({ go, say, ctx }) {
   const nm = userName(ctx).split(/\s+/)[0];
-  const { life, profile, statusKey } = useKisanProfile(ctx);
+  const { life, profile, statusKey, reload } = useKisanProfile(ctx);
+  const [prefOpen, setPrefOpen] = useState(false);
   const lang = langName(profile?.language_code);
   const area = profile?.location_text || "";
   return <S id="K01" title={nm ? `Namaskaram, ${nm}` : "Namaskaram"} sub={area || undefined}>
@@ -46,6 +129,20 @@ export function K01({ go, say, ctx }) {
     {statusKey && <LifecycleStatus state={statusKey} variant="card" method="GET" onRetry={life.retry} />}
     <ZPreviewBanner>Mandi prices, crop calendar and bookings aren't connected yet. Your language and area come from your profile.</ZPreviewBanner>
     <button type="button" className="zk-btn pri full" style={{ minHeight: 56 }} onClick={() => say("Voice — preview, not connected yet")}>{ZI.mic}{lang ? `Speak in ${lang}` : "Speak"}</button>
+    <ZCard>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <span className="kick">FARM & CROP SETUP</span>
+        <button type="button" className="zk-link" style={{ fontSize: 13, fontWeight: 700 }} onClick={() => setPrefOpen(true)}>
+          {area ? "Edit preferences" : "Set up"}
+        </button>
+      </div>
+      <b style={{ fontSize: 17, display: "block", margin: "6px 0 2px" }}>
+        {area ? `Farming in ${area}` : "Add your village or area"}
+      </b>
+      <small className="muted">
+        {lang ? `Language: ${lang} · Tap to update village and crop preferences` : "Tap to set your village area and primary crops"}
+      </small>
+    </ZCard>
     <ZCard><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">CROP CALENDAR</span><PreviewTag>Not connected</PreviewTag></div>
       <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>No crop calendar yet</b>
       <small className="muted">{area ? `Crop stages for ${area} will show here once the calendar is connected.` : "Crop stages will show here once the calendar is connected."}</small></ZCard>
@@ -55,6 +152,17 @@ export function K01({ go, say, ctx }) {
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Book quickly</h2>
     <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t, area: area || profile?.location_text })}>{ic}{t}</button>)}</div>
     <ZList><ZRow icon={RI.headph} title="Voice lessons" sub={lang ? `${lang} · preview, not connected yet` : "Preview, not connected yet"} chev onClick={() => go("K04")} /><ZRow icon={ZI.users} title="Your FPO circle" sub="Farmer groups in Connect" chev onClick={() => ctx.openArea?.("connect")} /></ZList>
+    {prefOpen && (
+      <KisanPrefSheet
+        profile={profile}
+        ctx={ctx}
+        onClose={() => setPrefOpen(false)}
+        onSaved={() => {
+          reload?.();
+          setPrefOpen(false);
+        }}
+      />
+    )}
   </S>;
 }
 

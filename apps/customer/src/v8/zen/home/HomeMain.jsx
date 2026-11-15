@@ -12,6 +12,29 @@ const AREA = { shop: "shop", works: "works", work: "works", learn: "learn", hpay
 const SECTIONS = "forYou,worksRecommendations,continueYourJourney,dailyQuote";
 const SECTION_KEYS = SECTIONS.split(",");
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+const normalizePlace = (value) => String(value || "").trim().split(",")[0].trim().toLowerCase();
+function matchesHomePlace(item, place) {
+  const wanted = normalizePlace(place);
+  if (!wanted || !item || typeof item !== "object") return false;
+  const values = [
+    item.city, item.city_name, item.district, item.district_name, item.location,
+    item.location?.city, item.location?.district, item.content?.city, item.content?.district,
+    item.content?.location, item.author?.city, item.author?.district, item.author?.location,
+  ];
+  return values.some((value) => typeof value === "string" && normalizePlace(value) === wanted);
+}
+function filterHomeFeed(filter, place, { quote, post, worker }) {
+  const local = filter === "local";
+  const hasPlace = Boolean(normalizePlace(place));
+  return {
+    includeQuote: filter === "all" || filter === "quotes" || (local && hasPlace),
+    includeUpdates: filter === "all" || filter === "updates" || (local && hasPlace),
+    includeWorker: filter === "all" || (local && hasPlace),
+    quote: filter === "all" || filter === "quotes" ? quote : local && hasPlace && matchesHomePlace(quote, place) ? quote : null,
+    post: filter === "all" || filter === "updates" ? post : local && hasPlace && matchesHomePlace(post, place) ? post : null,
+    worker: filter === "all" ? worker : local && hasPlace && matchesHomePlace(worker, place) ? worker : null,
+  };
+}
 
 // ---------------------------------------------------------------- G01 Home
 export function G01({ ctx, ...props }) {
@@ -29,6 +52,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   const current = isCurrent();
   const st = current ? state : { status: "loading", s: {}, error: null };
   const [tick, setTick] = useState(0);
+  const [feedFilter, setFeedFilter] = useState("all");
   const sectionRequests = useRef(new Map());
   const layout = useMemo(loadHomeLayout, []);
   const on = (k) => !layout.off.includes(k);
@@ -84,6 +108,13 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   const first = user ? firstName(ctx) : "";
   const date = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const city = user ? ctx.user?.city || ctx.user?.location : null;
+  const district = String(city || "").split(",")[0].trim();
+  const feedFilters = [["all", "All"], ["local", district ? `${district} Local` : "Local"], ["updates", "Updates"], ["quotes", "Quotes"]];
+  const filtered = filterHomeFeed(feedFilter, district, { quote, post, worker });
+  const { includeQuote: showQuote, includeUpdates: showUpdates, includeWorker: showWorker, quote: visibleQuote, post: visiblePost, worker: visibleWorker } = filtered;
+  const localFeedFailed = (showQuote && sectionError("dailyQuote")) || (showUpdates && sectionError("forYou")) || (showWorker && sectionError("worksRecommendations"));
+  const filterSourcesSettled = [showQuote && st.s.dailyQuote?.state, showUpdates && st.s.forYou?.state, showWorker && st.s.worksRecommendations?.state]
+    .filter(Boolean).every((status) => status === "ready" || status === "empty");
 
   const contBlock = on("continue") && (sectionLoading("continueYourJourney") ? <ZCard className="zh-cont"><Skel w={44} h={44} r={14} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="40%" h={10} /><Skel w="80%" h={14} /></div></ZCard>
     : course ? (
@@ -96,19 +127,23 @@ function HomeMain({ go, ctx, say, isCurrent }) {
 
   const todayBlock = on("today") && (
     <ZSection title="Today for you" action="Customise" onAction={() => go("G10")}>
-      {on("quote") && (sectionLoading("dailyQuote") ? <Skel h={190} r={20} /> : quote ? (
-        <div className="zh-quote"><span className="k">DAILY QUOTE</span><q>"{quote.text}"</q>
-          <div className="f"><span>{quote.attribution || "HOWDI"}</span><button type="button" onClick={() => ctx.openArea("spark")}>Open</button></div></div>
+      {showQuote && on("quote") && (sectionLoading("dailyQuote") ? <Skel h={190} r={20} /> : visibleQuote ? (
+        <div className="zh-quote"><span className="k">DAILY QUOTE</span><q>"{visibleQuote.text}"</q>
+          <div className="f"><span>{visibleQuote.attribution || "HOWDI"}</span><button type="button" onClick={() => ctx.openArea("spark")}>Open</button></div></div>
       ) : sectionError("dailyQuote") ? sectionRetry("dailyQuote", "Today’s quote")
-        : <ZNote>No daily quote today. Check back soon.</ZNote>)}
-      {loading ? <div className="zh-two"><Skel h={190} r={18} /><Skel h={190} r={18} /></div> : (post || worker || sectionError("forYou") || sectionError("worksRecommendations")) ? (
+        : feedFilter === "local" ? null : <ZNote>No daily quote today. Check back soon.</ZNote>)}
+      {showUpdates && loading && <div className="zh-two"><Skel h={190} r={18} />{showWorker && <Skel h={190} r={18} />}</div>}
+      {showUpdates && !loading && (visiblePost || (showWorker && visibleWorker) || sectionError("forYou") || (showWorker && sectionError("worksRecommendations"))) ? (
         <div className="zh-two">
-          {post && <ZCard className="zh-tile" onClick={() => ctx.openArea("connect")}><ZPhoto ratio="4/3" src={safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)} label={post.content?.image_url ? "" : "Post"} /><span className="kk">FROM YOUR CIRCLE</span><b>{post.content?.title || post.content?.text_excerpt || post.author?.display_name || "New post"}</b></ZCard>}
-          {worker && <ZCard className="zh-tile" onClick={() => ctx.openArea("work")}><ZPhoto ratio="4/3">{ZI.shield}</ZPhoto><span className="kk">WORK</span><b>{[worker.skill, worker.display_name].filter(Boolean).join(" · ") || "Trusted worker"}</b></ZCard>}
+          {visiblePost && <ZCard className="zh-tile" onClick={() => ctx.openArea("connect")}><ZPhoto ratio="4/3" src={safeImg(visiblePost.content?.image_url || visiblePost.image_url || visiblePost.content?.media?.[0]?.url, ctx.apiBase)} label={visiblePost.content?.image_url ? "" : "Post"} /><span className="kk">FROM YOUR CIRCLE</span><b>{visiblePost.content?.title || visiblePost.content?.text_excerpt || visiblePost.author?.display_name || "New post"}</b></ZCard>}
+          {showWorker && visibleWorker && <ZCard className="zh-tile" onClick={() => ctx.openArea("work")}><ZPhoto ratio="4/3">{ZI.shield}</ZPhoto><span className="kk">WORK</span><b>{[visibleWorker.skill, visibleWorker.display_name].filter(Boolean).join(" · ") || "Trusted worker"}</b></ZCard>}
           {sectionError("forYou") ? sectionRetry("forYou", "People you follow") : null}
-          {sectionError("worksRecommendations") ? sectionRetry("worksRecommendations", "Nearby services") : null}
+          {showWorker && sectionError("worksRecommendations") ? sectionRetry("worksRecommendations", "Nearby services") : null}
         </div>
-      ) : !loading && st.status === "ready" ? <ZNote>Nothing new for you yet. Follow people or explore Shop to see updates here.</ZNote> : null}
+      ) : !loading && st.status === "ready" && feedFilter === "all" ? <ZNote>Nothing new for you yet. Follow people or explore Shop to see updates here.</ZNote>
+        : !loading && st.status === "ready" && feedFilter === "updates" && !sectionError("forYou") && ["ready", "empty"].includes(st.s.forYou?.state) ? <ZNote>No updates yet.</ZNote>
+          : !loading && st.status === "ready" && feedFilter === "local" && district && filterSourcesSettled && !localFeedFailed ? <ZNote>No local Home updates for {district} yet.</ZNote> : null}
+      {feedFilter === "local" && !district && <ZNote>Add your location to filter local Home updates.</ZNote>}
     </ZSection>);
   const order = layout.order.indexOf("continue") <= layout.order.indexOf("today") ? [contBlock, todayBlock] : [todayBlock, contBlock];
 
@@ -119,6 +154,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
         <button type="button" className="zh-chip soft" onClick={() => go("G08")}>Personal space {ZI.down}</button>
       </div>
       <div><div className="zh-date">{date}</div><h1 className="zh-greet">{user ? `${greeting()}${first ? `, ${first}` : ""}` : "Welcome to HOWDI"}</h1></div>
+      <ZChips items={feedFilters} value={feedFilter} onChange={setFeedFilter} />
       {!user && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Some Home sections couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Retry Home</ZLink></ZNote>}
       <div className="zh-cols">

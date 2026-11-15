@@ -1,7 +1,8 @@
 // G05 Profile · G06 My HOWDI · G07 Roles · G08 Spaces · G09 Role activate — Zen V2.
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
+import { ZI, ZCard, ZBtn, ZChips, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
+import { moduleSessionKey, moduleSessionReady } from "../sessionRequest.mjs";
 
 // ---------------------------------------------------------------- G05 Profile
 export function G05({ ctx, back, say }) {
@@ -56,10 +57,24 @@ export function G05({ ctx, back, say }) {
 }
 
 // ---------------------------------------------------------------- G06 My HOWDI
+const PRESENCE_OPTIONS = [["available", "Available"], ["away", "Away"], ["dnd", "Do not disturb"], ["invisible", "Appear offline"]];
+
 export function G06({ ctx, go, back }) {
+  const handle = String(ctx?.user?.public_username || "").trim().replace(/^@/, "");
+  const scope = `${moduleSessionKey(ctx)}:${handle.toLowerCase()}`;
+  return <G06Account key={scope} ctx={ctx} go={go} back={back} handle={handle} />;
+}
+
+function G06Account({ ctx, go, back, handle }) {
   const name = firstName(ctx) || "You";
   const [so, setSo] = useState({ open: false, busy: false, err: "" });
+  const [presence, setPresence] = useState("available");
+  const [customStatus, setCustomStatus] = useState("");
+  const [presenceOpen, setPresenceOpen] = useState(false);
   const closeSo = () => setSo({ open: false, busy: false, err: "" });
+  const presenceReady = signedIn(ctx) && Boolean(handle) && moduleSessionReady(ctx);
+  const presenceLabel = PRESENCE_OPTIONS.find(([value]) => value === presence)?.[1] || "Available";
+  const statusSummary = [presenceLabel, customStatus.trim()].filter(Boolean).join(" · ");
   const doSignOut = async () => {
     setSo((s) => ({ ...s, busy: true, err: "" }));
     const ok = await ctx.signOut();
@@ -71,6 +86,7 @@ export function G06({ ctx, go, back }) {
       <Head title="My HOWDI" onBack={back} />
       <button type="button" className="zh-mh" onClick={() => go("G05")}><ZAvatar name={name} size={48} /><span style={{ flex: 1 }}><span className="n">{name}<em>Personal space</em></span><small>One identity. Many opportunities.</small></span><span style={{ display: "grid" }}>{ZI.chev}</span></button>
       <ZList>
+        {presenceReady && <ZRow icon={ZI.eye} title="Presence & custom status" sub={`${statusSummary} · This device only`} onClick={() => setPresenceOpen(true)} />}
         <ZRow icon={ZI.user} title="Profile & roles" sub="Your profile and the roles you add" onClick={() => go("G05")} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G07"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G07"); } }}>Roles</span>} />
         <ZRow icon={ZI.shield} title="Account security & recovery" sub="Sign-in, devices, trusted contacts" chev onClick={() => ctx.openAccount("security")} />
         <ZRow icon={ZI.lock} title="Privacy, audiences & data" sub="Sharing audiences · your data" chev onClick={() => go("G13")} />
@@ -89,6 +105,19 @@ export function G06({ ctx, go, back }) {
             {so.err && <ZNote kind="err">{so.err}</ZNote>}
             <ZBtn onClick={doSignOut} disabled={so.busy}>{so.busy ? "Signing out…" : "Sign out"}</ZBtn>
             <ZBtn kind="sec" onClick={closeSo} disabled={so.busy}>Cancel</ZBtn>
+          </div>
+        </ZSheet>
+      )}
+      {presenceReady && presenceOpen && (
+        <ZSheet title="Presence & custom status" sub={`@${handle}`} onClose={() => setPresenceOpen(false)}>
+          <div className="zv-sheetbody" data-testid="G06-presence-picker">
+            <ZNote>This status stays on this device for this signed-in account. It is not shared with contacts.</ZNote>
+            <ZChips items={PRESENCE_OPTIONS} value={presence} onChange={setPresence} />
+            <label className="zk-field">
+              <span className="zk-fl">Custom status</span>
+              <input className="zk-input" aria-label="Custom status" maxLength={60} value={customStatus} onChange={(event) => setCustomStatus(event.target.value)} placeholder="Add a short status" />
+            </label>
+            <ZBtn kind="sec" onClick={() => setPresenceOpen(false)}>Done</ZBtn>
           </div>
         </ZSheet>
       )}

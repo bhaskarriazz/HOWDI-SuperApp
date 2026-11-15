@@ -4,6 +4,7 @@
 // implementations are injected by the approved runtime; absent dependencies
 // fail closed and cannot mutate recovery state.
 const crypto = require("node:crypto");
+const { makeActivationUrl } = require("./founder-invite-delivery-adapter.cjs");
 
 function tokenHash(token) {
   return crypto.createHash("sha256").update(String(token), "utf8").digest("hex");
@@ -39,9 +40,16 @@ function createRecoveryDelivery({ resolveContext, ledger, provider, now = () => 
       const key = `founder-recovery-${requestId}-${digest.slice(0, 24)}`;
       const claim = await ledger.claim({ requestId, tokenHash: digest, operatorRef, authorizationRef, idempotencyKey: key }).catch(() => null);
       if (!claim || claim.status !== "claimed") return { status: "not_sent", code: "DELIVERY_ALREADY_CLAIMED" };
-      const result = await provider.send({ to: context.canonicalEmail, subject: "HOWDI Admin account activation", text: "Use the secure activation link supplied by HOWDI.", html: "<p>Use the secure activation link supplied by HOWDI.</p>", idempotencyKey: key }).catch(() => ({ accepted: false, code: "GMAIL_PROVIDER_UNAVAILABLE" }));
-      if (!result.accepted) { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "rejected", code: result.code || "PROVIDER_REJECTED" }).catch(() => {}); return { status: "not_sent", code: result.code || "PROVIDER_REJECTED" }; }
-      await ledger.finish({ deliveryId: claim.deliveryId, outcome: "accepted", code: "PROVIDER_ACCEPTED", receiptRef: result.receiptRef || null }).catch(() => {});
+      const link = makeActivationUrl("https://admin.howdi.in", activationToken);
+      let result;
+      try {
+        result = await provider.send({ to: context.canonicalEmail, subject: "HOWDI Admin account activation", text: `Use this single-use link to set your Admin password and enroll MFA: ${link}`, html: `<p><a href="${link}">Activate HOWDI Admin</a></p>`, idempotencyKey: key });
+      } catch {
+        await ledger.finish({ deliveryId: claim.deliveryId, outcome: "uncertain", code: "TRANSPORT_OUTCOME_UNKNOWN" }).catch(() => {});
+        return { status: "uncertain", code: "DELIVERY_RECONCILIATION_REQUIRED" };
+      }
+      if (!result || !result.accepted) { try { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "rejected", code: result && result.code || "PROVIDER_REJECTED" }); } catch { return { status: "uncertain", code: "AUDIT_RECONCILIATION_REQUIRED" }; } return { status: "not_sent", code: result && result.code || "PROVIDER_REJECTED" }; }
+      try { await ledger.finish({ deliveryId: claim.deliveryId, outcome: "accepted", code: "PROVIDER_ACCEPTED", receiptRef: result.receiptRef || null }); } catch { return { status: "accepted_audit_pending", code: "AUDIT_RECONCILIATION_REQUIRED" }; }
       return { status: "accepted", code: "PROVIDER_ACCEPTED" };
     },
   });

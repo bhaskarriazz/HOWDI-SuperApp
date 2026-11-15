@@ -1,0 +1,79 @@
+{
+  "format": "HOWDI-WAVE5-REFERRAL-GATE-PROPOSAL-1",
+  "status": "PROPOSED_UNAPPLIED_REQUIRES_SEPARATE_SOURCE_APPROVAL",
+  "observedRuntimeAcceptance": false,
+  "base": {
+    "commit": "d7062b2ac2f7e954dfea5b9845cf86241ffdd23d",
+    "path": "backend/preview-referrals.cjs",
+    "blob": "5e7625f74237bcd72385a5410804cfc3e2649ab7"
+  },
+  "proposedTargetBlob": "71846565511aa7065ebf8a675e3fb1c7702cd03b",
+  "scope": {
+    "sourceFiles": 1,
+    "hunks": 1,
+    "allowedNewDatabase": "cw2_q004_wave5_20261115_preview",
+    "exactRequiredConfiguration": {
+      "DATABASE_HOST": "127.0.0.1",
+      "DATABASE_PORT": 55433,
+      "DATABASE_ROLE": "howdi_b0_runtime",
+      "HOWDI_Q004_DISPOSABLE_ACCEPTANCE": "cw2_q004_wave5_20261115_preview",
+      "HOWDI_PREVIEW_SANDBOX": "1",
+      "HOWDI_PREVIEW_SCHEMA_READY": "1",
+      "HOWDI_PREVIEW_REFERRALS_DISABLED": "1",
+      "MONEY_DISABLED": "true"
+    },
+    "unchanged": [
+      "Existing named howdi_b0_preview path and opt-in behavior",
+      "Referral route matching and controlled unavailable response",
+      "Optional signup referral input is discarded when isolation is enabled",
+      "Excluded referral table list",
+      "Existing server schema-ready and bootstrap-only refusal before Pool creation"
+    ],
+    "additionalRequirements": [
+      "Owner-authorized disposable provisioning/schema restore",
+      "Exact database/role HBA authorization if current policy lacks the proposed targets",
+      "Separate source approval before applying this patch"
+    ]
+  },
+  "artifacts": {
+    "preview-referrals-wave5.proposed.patch": {
+      "sha256": "610ddd2c0f1868e43d16c4d6309846778591cf3d753722e858709fd57f6d8ae8",
+      "bytes": 1159
+    },
+    "preview-referrals-wave5.proposed.test.cjs": {
+      "sha256": "a914e066718ff8b00e4b5bf79c3fd36c81b693f80451eaefdad246e2f2f2b4ab",
+      "bytes": 9181
+    },
+    "acceptance-plan.json": {
+      "sha256": "6c1f67cb5c77137ed71fad3079def6e13dac667758558bc48cb7a5659f92d957",
+      "bytes": 25003
+    }
+  },
+  "validation": {
+    "pureTestCommand": "node --test C:\\Users\\Temp\\Documents\\Codex\\2026-11-11\\howdi-q-004-p0-founder-confirmed\\work\\evidence\\wave5-runtime-20261115\\preparation\\preview-referrals-wave5.proposed.test.cjs",
+    "pureTests": {
+      "passed": 9,
+      "failed": 0,
+      "scope": "Exact canonical base and proposed gate compiled/applied entirely in memory; selected server boundaries evaluated in VM; no HTTP, pool, database, migration or real credentials"
+    },
+    "syntax": "PASS via vm.Script",
+    "gitApplyCheck": "PASS (git apply --check only; no application)",
+    "repositoryStatus": "CLEAN when read after apply check",
+    "initialHarnessIssue": "First run exceeded default child_process maxBuffer while reading canonical server.js; increased preparation-test read buffer and reran successfully. No product source changed."
+  },
+  "execution": {
+    "sourceEdited": false,
+    "patchApplied": false,
+    "gitCommit": false,
+    "databaseRequests": false,
+    "runtimeRequests": false,
+    "servicesStarted": false,
+    "migrationsExecuted": false
+  },
+  "sourceReferences": [
+    "backend/preview-referrals.cjs:17-47",
+    "backend/server.js:136-148",
+    "backend/server.js:21948-21952"
+  ],
+  "remainingAcceptance": "BLOCKED: all 16 live HTTP/PostgreSQL checks in acceptance-plan.json remain unexecuted; fixture/DB/server changes require separate approval."
+}

@@ -1,0 +1,13 @@
+{
+  "finalAuthorization": false,
+  "approvedBy": "HOWDI Founder",
+  "operatorVerifiedDecision": false,
+  "operation": "REPLACE_ONLY_AFTER_SEPARATE_AUTHORIZATION",
+  "packetSha256": "COPY_REVIEWED_MANIFEST_DIGEST_AFTER_AUTHORIZATION",
+  "sourceSha": "d7062b2ac2f7e954dfea5b9845cf86241ffdd23d",
+  "clusterIdentifier": "7707858779484052080",
+  "databases": ["cw2_q004_wave5_20261115_preview", "cw2_q004_wave5_org_20261115_preview"],
+  "runId": "RESERVE_NEW_RUN_ID_AFTER_AUTHORIZATION",
+  "reference": "SEPARATELY_RECORDED_FOUNDER_DECISION_REQUIRED",
+  "expiresAt": "REPLACE_WITH_APPROVED_FUTURE_EXPIRATION"
+}

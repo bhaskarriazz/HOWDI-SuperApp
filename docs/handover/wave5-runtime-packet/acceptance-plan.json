@@ -1,0 +1,558 @@
+{
+  "format": "HOWDI-WAVE5-ACCEPTANCE-PLAN-1",
+  "status": "BLOCKED",
+  "observedAcceptance": false,
+  "source": {
+    "commit": "d7062b2ac2f7e954dfea5b9845cf86241ffdd23d",
+    "branch": "q004/complete-move-integration",
+    "audit": "Read-only source review; no runtime request or fixture execution"
+  },
+  "authorization": {
+    "current": "Preparation and non-destructive diagnostics only",
+    "requiresSeparateApproval": [
+      "CREATE DATABASE for the named disposable environment",
+      "Owner-controlled schema restore/initialization and scoped disposable-database grants",
+      "Synthetic fixture creation and mutation",
+      "Isolated backend process startup against that verified disposable database",
+      "Scoped teardown of the approved disposable database after evidence collection",
+      "Exact proposed preview-referrals.cjs extension; artifact is unapplied and not part of canonical source",
+      "Database-name-scoped HBA authorization for both reserved disposable databases, using existing approved authentication; no broadening or weakening"
+    ],
+    "prohibited": [
+      "Fixtures against howdi_b0_preview or another persistent database",
+      "Migration 0036",
+      "Production database access",
+      "Database or existing backend restart",
+      "Default Admin credentials, Admin invitations, staff sessions or MFA bypass",
+      "Real payments, COD, HPay, Boost or subscription purchases",
+      "Cloudflare or production deployment"
+    ]
+  },
+  "environment": {
+    "status": "BLOCKED",
+    "expectedHost": "127.0.0.1",
+    "expectedPostgresPort": 55433,
+    "version": "PostgreSQL 16",
+    "runtimeRole": "howdi_b0_runtime",
+    "ownerRole": "howdi_b0_dba",
+    "ownerSession": "Existing authorized recovery operator; credentials resolved through protected Credential Manager without logging",
+    "applicationConnection": "Restricted runtime only; never owner/DBA credentials",
+    "orgConnection": {
+      "status": "BLOCKED_NOT_PROVISIONED",
+      "database": "cw2_q004_wave5_org_20261115_preview",
+      "runtimeRole": "howdi_app",
+      "ownerRole": "howdi_org_owner",
+      "provenance": "Original approved preview launcher organisation database contract; roles and database provenance must be verified again before fixtures",
+      "credentialPolicy": "Protected approved credential mechanism only; never owner credentials in application runtime",
+      "hbaApproval": "Separately approved exact-database HBA access may be required; no HBA change is authorized by preparation"
+    },
+    "backendBinding": "A verified unused loopback-only test port; proposed 5055, no change to existing port 5050 backend",
+    "requiredFlags": {
+      "MONEY_DISABLED": "true",
+      "HOWDI_PREVIEW_SCHEMA_READY": "1 only after approved schema fingerprint validation",
+      "HOWDI_PREVIEW_REFERRALS_DISABLED": "1",
+      "HOWDI_V8_CUSTOMER_PREVIEW": "Match approved preview contract",
+      "HOWDI_PREVIEW_SANDBOX": "1",
+      "SPARK_PROVIDER": "mock",
+      "HOWDI_Q004_DISPOSABLE_ACCEPTANCE": "cw2_q004_wave5_20261115_preview (PROPOSED_UNAPPLIED source extension; separate approval required)"
+    },
+    "schemaPolicy": "Initialize only an explicitly approved, hash-pinned source/schema package; no opportunistic runtime DDL, automatic migration runner, guessed tables or production personal data",
+    "noWritesBeforeGuards": true,
+    "guards": [
+      "Customer owner/runtime URLs resolve only to cw2_q004_wave5_20261115_preview, and organisation owner/runtime URLs only to cw2_q004_wave5_org_20261115_preview, on 127.0.0.1:55433; verify separately before any write",
+      "Refuse howdi_b0_preview, postgres, template0, template1, unknown database names and non-loopback URLs",
+      "Verify current_database(), server address/port, system identifier and expected owner/runtime session identities before any fixture write",
+      "Verify the application backend reports/attests the same disposable database and expected source SHA before HTTP writes",
+      "Runtime role has no SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS or owner-role membership",
+      "Compare schema fingerprints, existing ACLs and runtime privileges to accepted manifest; do not grant missing privileges automatically",
+      "Verify organisation readiness and forced RLS if tenant tests are enabled; unavailable organisation connection is BLOCKED, not PASS",
+      "Ensure external mail/SMS/provider dispatch is unavailable and no financial feature can activate",
+      "Verify HBA permits each exact database/role connection under the existing approved authentication policy before provisioning or fixtures; otherwise BLOCKED pending scoped operator authorization"
+    ],
+    "proposedCustomerDatabase": "cw2_q004_wave5_20261115_preview",
+    "proposedOrganisationDatabase": "cw2_q004_wave5_org_20261115_preview"
+  },
+  "fixtures": {
+    "status": "PLANNED_NOT_CREATED",
+    "runNamespace": "Generate one random run suffix in memory; refuse collisions rather than reusing an existing account",
+    "accounts": [
+      {
+        "label": "A",
+        "publicHandlePattern": "wave5_a_<run>",
+        "emailPattern": "wave5_a_<run>@example.test",
+        "baseRole": "CUSTOMER",
+        "admin": false
+      },
+      {
+        "label": "B",
+        "publicHandlePattern": "wave5_b_<run>",
+        "emailPattern": "wave5_b_<run>@example.test",
+        "baseRole": "CUSTOMER",
+        "admin": false
+      }
+    ],
+    "accountInitialization": "After authorization, seed only disposable synthetic accounts with is_active=true, account_status=ACTIVE, password_enabled=true, supported password hashes from security-sr02.hashPassword(), and unique public profiles. Use valid reserved synthetic phone values required by schema; do not contact them.",
+    "nativeAuthentication": "Generate separate random passwords in memory and obtain sessions by actual POST /api/auth/login using the synthetic public handles. Do not manufacture user_sessions rows or count plaintext fixture tokens as login acceptance.",
+    "secrets": "Passwords, bearer tokens, session references and database connection strings remain in memory/protected store; evidence records only account labels and boolean session-distinctness assertions",
+    "sessions": {
+      "A1": "First native A login",
+      "B1": "Independent native B login",
+      "A2": "Second native A login for reauthentication/device-revocation checks"
+    },
+    "resources": [
+      "One private DRAFT Article owned by A with a non-sensitive synthetic title/body",
+      "One active synthetic non-regulated product and variant sufficient for wishlist/cart checks; price is display-only and checkout remains disabled",
+      "One synthetic Work booking whose customer is A and whose provider is not B; B must be an unrelated account for the cross-account denial case",
+      "One FREE published course and preview/non-preview lessons; A enrolls through the live API and B remains unenrolled",
+      "One active, date-eligible, non-promotional test offer with no payment or campaign activation",
+      "If legitimate Org environment is available: two synthetic tenant spaces with independent active memberships and minimum test capabilities; no rights inferred from labels or subscription tiers"
+    ],
+    "financialPolicy": "No wallet funding, financial ledger fixture, paid course, purchase, redemption, payout or live dispatch",
+    "legacyFixtureWarning": "backend/tests/k5e-pg/lib.cjs directly fabricates plaintext sessions and password_hash='x'; do not use that helper as evidence of native login",
+    "sourceReferences": [
+      "backend/security-sr02.cjs:124-127,323-331",
+      "backend/server.js:9324-9356",
+      "backend/server.js:9431-9467",
+      "backend/tests/k5e-pg/lib.cjs:20-31"
+    ]
+  },
+  "requestEvidenceSchema": {
+    "run_id": "Non-account random run label",
+    "check_id": "Stable assertion identifier from this plan",
+    "account_label": "A | B | NONE; never a user ID",
+    "method": "HTTP verb",
+    "sanitized_route": "Route template only, e.g. /api/connect/articles/:article; remove real entity values and sensitive query values",
+    "requested_at_utc": "ISO-8601 UTC timestamp",
+    "completed_at_utc": "ISO-8601 UTC timestamp",
+    "http_status": "Actual integer status or null when request was not attempted",
+    "response_content_type": "MIME type only",
+    "duration_ms": "Observed integer duration",
+    "correlation_id": "Existing response request ID or separately authorized diagnostic correlation; null if unavailable",
+    "correlation_limit": "Explain when matching backend evidence is timing-only; never invent a request ID",
+    "backend_error_category": "Sanitized fixed code; no SQL text, raw stack, response content or private record values",
+    "sqlstate": "Five-character SQLSTATE only when actually observed; otherwise null",
+    "database_witness": "Boolean/count/hash facts tied to synthetic ownership; no private row contents or account IDs",
+    "assertions": "Array of {name,expected,actual_sanitized,status:PASS|FAIL|BLOCKED|NOT_TESTED}",
+    "evidence_class": "LIVE_HTTP_AND_POSTGRESQL | BROWSER_WITH_LIVE_BACKEND | PREPARATION_ONLY",
+    "cleanup_evidence": "Run-scoped cleanup result reference",
+    "redaction": "Never record Authorization, Cookie, Set-Cookie, passwords, activation/MFA secrets, connection strings, internal HOWDI IDs, UUIDs, session tokens or private Article/body/address content"
+  },
+  "checks": [
+    {
+      "id": "AUTH-01",
+      "status": "BLOCKED",
+      "method": "POST",
+      "route": "/api/auth/login",
+      "actors": [
+        "A",
+        "B"
+      ],
+      "expectedHttp": 200,
+      "assertions": [
+        "Distinct API-issued sessions",
+        "Public identity DTO has no internal user_id/howdi_id/master_id/UUID",
+        "Active, future-expiring database session belongs to the correct account",
+        "Same approved session-token storage policy as runtime"
+      ],
+      "dbWitness": "Compare session hashes and owners in memory; emit boolean distinct/correct-owner results only",
+      "source": [
+        "backend/server.js:34365-34546",
+        "backend/server.js:9324-9356"
+      ]
+    },
+    {
+      "id": "ARTICLE-CREATE",
+      "status": "BLOCKED",
+      "method": "POST",
+      "route": "/api/connect/articles",
+      "actor": "A",
+      "expectedHttp": 201,
+      "assertions": [
+        "DRAFT returned",
+        "Row persists after HTTP request",
+        "Post type ARTICLE and database owner A",
+        "Forged B actor fields never change ownership"
+      ],
+      "dbWitness": "Fresh observer query checks count=1 and owner_matches_A=true without exposing title/body/IDs",
+      "source": [
+        "backend/server.js:51552-51561"
+      ]
+    },
+    {
+      "id": "ARTICLE-ANON-WRITE",
+      "status": "BLOCKED",
+      "method": "POST",
+      "route": "/api/connect/articles",
+      "actor": "NONE",
+      "expectedHttp": 401,
+      "assertions": [
+        "No Article row written"
+      ],
+      "source": [
+        "backend/server.js:51552-51555"
+      ]
+    },
+    {
+      "id": "ARTICLE-MINE-A-B",
+      "status": "BLOCKED",
+      "method": "GET",
+      "route": "/api/connect/articles/mine",
+      "actors": [
+        "A",
+        "B"
+      ],
+      "expectedHttp": 200,
+      "assertions": [
+        "A sees own draft",
+        "B never sees A draft",
+        "Forged query userId/user_id cannot select foreign drafts"
+      ],
+      "dbWitness": "A Article owner unchanged; B-owned draft count unchanged",
+      "source": [
+        "backend/server.js:51546-51550",
+        "backend/server.js:21961-21963"
+      ]
+    },
+    {
+      "id": "ARTICLE-DETAIL",
+      "status": "BLOCKED",
+      "method": "GET",
+      "route": "/api/connect/articles/:article",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByActor": {
+        "A": 200,
+        "B": 404,
+        "NONE": 404
+      },
+      "assertions": [
+        "Owner may read unpublished draft",
+        "Other callers receive the same not-found result",
+        "No foreign private body data returned"
+      ],
+      "source": [
+        "backend/server.js:51572-51577",
+        "backend/server.js:9683-9691"
+      ]
+    },
+    {
+      "id": "ARTICLE-UPDATE",
+      "status": "BLOCKED",
+      "method": "PATCH",
+      "route": "/api/connect/articles/:article",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByActor": {
+        "A": 200,
+        "B": 404,
+        "NONE": 401
+      },
+      "assertions": [
+        "Owner title/body update persists through a fresh PostgreSQL observation and API reread",
+        "Foreign mutation changes zero rows",
+        "Forged userId does not transfer ownership"
+      ],
+      "source": [
+        "backend/server.js:51563-51570"
+      ]
+    },
+    {
+      "id": "ARTICLE-DELETE-CONTRACT",
+      "status": "BLOCKED",
+      "method": null,
+      "route": null,
+      "expectedHttp": null,
+      "assertions": [
+        "Do not invent a DELETE /api/connect/articles endpoint; canonical Article handlers implement create/read/update",
+        "Any delete/cleanup is handled only by the separately approved disposable-fixture teardown, not claimed as supported Article delete API"
+      ],
+      "source": [
+        "backend/server.js:51534-51588"
+      ],
+      "required": false,
+      "note": "Capability not established by canonical Article API; do not add an endpoint or block approved create/read/update acceptance solely for deletion."
+    },
+    {
+      "id": "AUTH-LOGOUT",
+      "status": "BLOCKED",
+      "method": "POST",
+      "route": "/api/auth/logout",
+      "actor": "A",
+      "expectedHttp": 200,
+      "assertions": [
+        "A1 session becomes inactive with revocation reason LOGOUT",
+        "Subsequent private Article request with A1 returns401",
+        "B1 remains usable",
+        "Repeated logout remains idempotent200",
+        "Missing bearer returns401"
+      ],
+      "source": [
+        "backend/server.js:34245-34259",
+        "backend/server.js:9431-9467"
+      ]
+    },
+    {
+      "id": "AUTH-REAUTH-REVOKE",
+      "status": "BLOCKED",
+      "method": "POST",
+      "route": "/api/auth/sessions/revoke",
+      "actor": "A",
+      "expectedHttp": 200,
+      "assertions": [
+        "Fresh native login yields A2 distinct from A1",
+        "GET /api/auth/sessions/me returns opaque device refs without database IDs",
+        "A2 may revoke only another A session",
+        "B cannot revoke A device reference:404",
+        "Current-device revoke returns409 CURRENT_DEVICE",
+        "Revoked token fails the next private request with401",
+        "No historical session/token is reactivated"
+      ],
+      "source": [
+        "backend/server.js:34196-34235",
+        "backend/server.js:9431-9467"
+      ]
+    },
+    {
+      "id": "CLIENT-SESSION-SWITCH",
+      "status": "BLOCKED",
+      "method": "GET",
+      "route": "/api/connect/articles/mine",
+      "actors": [
+        "A",
+        "B"
+      ],
+      "expectedHttp": 200,
+      "assertions": [
+        "Use two native API-issued sessions through the actual client boundary",
+        "Immediate A->B first committed render has zero A private content",
+        "Logout clears private content before passive effects",
+        "Same-account reauthentication invalidates prior epoch",
+        "Delay A success and failure until after B has loaded; neither replaces B nor triggers stale errors",
+        "Old reads abort where supported; stale settlement still rejected when transport ignores abort"
+      ],
+      "source": [
+        "apps/customer/src/v8/zen/home/HomeMain.jsx",
+        "apps/customer/src/v8/zen/home/HomeWide.jsx",
+        "apps/customer/tests/home-account-boundary.browser.mjs"
+      ],
+      "note": "Wave4 synthetic browser evidence is preserved but does not substitute for this live-backend acceptance."
+    },
+    {
+      "id": "SHOP-WISHLIST",
+      "status": "BLOCKED",
+      "method": "GET|PUT|DELETE",
+      "route": "/api/shop/wishlist (GET); /api/shop/wishlist/:product (PUT/DELETE)",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByCase": {
+        "ownList": 200,
+        "ownAdd": 200,
+        "ownRemove": 200,
+        "unauthenticated": 401,
+        "unsupportedQuery": 400
+      },
+      "assertions": [
+        "A add persists",
+        "B list contains no A wishlist row",
+        "B remove never deletes A row",
+        "A remove persists",
+        "Caller-supplied identity is never the owner"
+      ],
+      "dbWitness": "Run-scoped user_wishlist counts/owner booleans; preserve runtime grants",
+      "source": [
+        "backend/server.js:30701-30726",
+        "backend/tests/shop-s2-pg/01-product-actions.cjs:91-142"
+      ]
+    },
+    {
+      "id": "SHOP-CART",
+      "status": "BLOCKED",
+      "method": "GET|PUT|DELETE",
+      "route": "/api/shop/cart (GET); /api/shop/cart/items (PUT); /api/shop/cart/items/:product (DELETE)",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByCase": {
+        "ownList": 200,
+        "ownMutation": 200,
+        "unauthenticated": 401,
+        "forgedOwnerIfNotNormalized": 403,
+        "invalidPriceField": 400
+      },
+      "assertions": [
+        "A cart persists and B remains independent",
+        "No B write when A sends B identity fields; upstream actor normalization may yield safe200 instead of403, so database ownership is mandatory proof",
+        "B deletion removes zero A lines",
+        "checkout_enabled stays false; no order or payment rows created"
+      ],
+      "source": [
+        "backend/server.js:30776-30794",
+        "backend/tests/cb01-pg/02-shop-account-cart.cjs:15-37"
+      ]
+    },
+    {
+      "id": "WORK-ACCOUNT",
+      "status": "BLOCKED",
+      "method": "GET",
+      "route": "/api/v8/works/bookings (GET); /api/v8/works/bookings/:booking (GET)",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByCase": {
+        "ownList": 200,
+        "ownDetail": 200,
+        "foreignDetail": 404,
+        "unauthenticated": 401
+      },
+      "assertions": [
+        "A list contains only A customer bookings",
+        "B unrelated to A booking cannot open it",
+        "No worker/address/contact leakage to unrelated B",
+        "Scope remains session-derived despite forged actor selectors",
+        "No dispatch, payment, provider call or portfolio upload"
+      ],
+      "dbWitness": "customer_user_id remains A; state changes from existing advance() are observed only in disposable fixtures",
+      "source": [
+        "backend/works-v8.cjs:333",
+        "backend/works-v8.cjs:423-429",
+        "backend/works-v8.cjs:511-523",
+        "backend/server.js:27866-27921"
+      ]
+    },
+    {
+      "id": "LEARN-FREE",
+      "status": "BLOCKED",
+      "method": "POST|GET",
+      "route": "/api/v8/learn/courses/:course/enroll ; /api/v8/learn/me ; /api/v8/learn/lessons/:lesson/complete",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByCase": {
+        "freeEnroll": 200,
+        "ownMe": 200,
+        "ownComplete": 200,
+        "unauthenticatedPrivate": 401,
+        "unenrolledNonPreviewLesson": 403
+      },
+      "assertions": [
+        "Only zero-price course fixtures",
+        "A enrollment and lesson progress persist",
+        "B remains unenrolled with no A progress or certificate",
+        "Foreign certificate returns404, owner certificate200, unauthenticated401",
+        "No wallet/ledger/payment rows are written"
+      ],
+      "source": [
+        "backend/learn-v8.cjs:98-104",
+        "backend/learn-v8.cjs:130-196",
+        "backend/learn-v8.cjs:199",
+        "backend/learn-v8.cjs:222-225"
+      ]
+    },
+    {
+      "id": "TENANT-SEPARATION",
+      "status": "BLOCKED",
+      "method": "GET",
+      "route": "/api/v8/org/spaces ; /api/v8/org/members ; /api/v8/org/roles ; /api/v8/school/overview",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByCase": {
+        "ownPermittedSpace": 200,
+        "missingSpace": 400,
+        "foreignSpace": 403,
+        "missingCapability": 403,
+        "unauthenticatedReadyOrg": 401,
+        "unavailableOrg": 503
+      },
+      "assertions": [
+        "A/B memberships and capabilities independently server-resolved",
+        "Swap X-HOWDI-Space and stored selection; foreign tenant denied NOT_A_MEMBER",
+        "Capability denial NOT_ALLOWED is separate from membership denial",
+        "Forced RLS and transaction-local howdi_org scope reject direct cross-tenant access",
+        "No subscription-tier-to-membership shortcut",
+        "503 ORG_NOT_READY is BLOCKED availability, never passing tenant acceptance"
+      ],
+      "source": [
+        "backend/org/org-db.cjs:16-28",
+        "backend/org/org-db.cjs:61-85",
+        "backend/org/org-routes-v8.cjs:279-306",
+        "backend/school/school-routes-v8.cjs:140-165"
+      ]
+    },
+    {
+      "id": "OFFER-ATTRIBUTION",
+      "status": "BLOCKED",
+      "method": "POST",
+      "route": "/api/offers/:offer/track",
+      "actors": [
+        "A",
+        "B",
+        "NONE"
+      ],
+      "expectedHttpByCase": {
+        "activeOfferAuthenticated": 200,
+        "missingOrExpiredOffer": 404,
+        "unauthenticated": 400
+      },
+      "assertions": [
+        "A posts forged body.user_id/userId=B; new impression belongs to A only",
+        "B equivalent post belongs to B only",
+        "No impression from unauthenticated request",
+        "Count and user ownership confirmed by a fresh owner-authorized observer query in disposable database",
+        "Offer definitions remain runtime read-only",
+        "Only synthetic eligible offer; no real promotion/payment activation"
+      ],
+      "source": [
+        "backend/server.js:46646-46676",
+        "docs/Q004_PREVIEW_RUNTIME_ACL.md"
+      ]
+    }
+  ],
+  "cleanup": {
+    "status": "NOT_EXECUTED",
+    "steps": [
+      "Stop issuing test writes and record final counts/statuses for the reserved run.",
+      "Use native logout to invalidate all API-issued synthetic sessions; verify private-route rejection while observer evidence remains available.",
+      "Close browser contexts, HTTP test server and database pools created by this run; do not signal or restart the existing preview service.",
+      "Produce a run-scoped inventory of created synthetic rows and non-sensitive ownership/count witnesses.",
+      "After separately approved teardown, remove only run-owned disposable fixtures or drop only the exact disposable database whose name, endpoint, owner and cluster identity match recorded guards.",
+      "Refuse blind DROP DATABASE, FORCE termination, broad TRUNCATE or cleanup against howdi_b0_preview; report active connections rather than killing unknown sessions.",
+      "Verify disposable target absent/empty as authorized; verify persistent preview database identity and original ACL snapshot unchanged through read-only checks.",
+      "Remove temporary credentials from memory and any approved test-only secret targets only under the reviewed cleanup scope; retain redacted evidence and checksums."
+    ]
+  },
+  "acceptanceRules": [
+    "No check becomes PASS until actual recorded HTTP and database witnesses satisfy the assertion.",
+    "A health200, Access302, unauthenticated401 or rendered fixture alone does not prove authenticated functionality.",
+    "Expected denial tests may PASS only when the protected data/write remains absent as verified.",
+    "Every5xx, SQLSTATE, failed assertion and cleanup discrepancy is retained with sanitized evidence.",
+    "Unexpected schema/privilege failure stops the affected test; do not grant privileges or run migrations automatically.",
+    "Authentication setup, account isolation, tenant isolation and business functionality are reported independently."
+  ],
+  "knownExecutionDependencies": [
+    "Approved disposable database does not yet exist or has not been established by this source-only task.",
+    "Owner-authorized fixture/schema provisioning and isolated backend startup require separate Founder approval.",
+    "Existing legacy runners need guarded adaptation; they must not create/drop arbitrary databases or use fabricated sessions as login proof.",
+    "Separate organisation database/runtime contract must be available before tenant checks can run.",
+    "Canonical preview-referrals.cjs permits disabled referral persistence only on howdi_b0_preview. Proposed exact reserved-customer-database gate extension is an unapplied patch requiring separate source approval.",
+    "The separate organisation disposable database uses howdi_app runtime and howdi_org_owner ownership under the original approved launcher contract, with readiness/forced-RLS and effective capabilities verified; do not conflate customer database roles.",
+    "Any required exact-database HBA authorization must be separately approved and applied by the existing operator; preparation makes no HBA changes."
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "format": "HOWDI-Q004-WAVE5-PROVISIONING-PROPOSAL-1",
+  "status": "NOT_AUTHORIZED_NOT_EXECUTED",
+  "canonicalSource": "d7062b2ac2f7e954dfea5b9845cf86241ffdd23d",
+  "approvedExistingCluster": {
+    "systemIdentifier": "7707858779484052080",
+    "version": "PostgreSQL 16.15",
+    "endpoint": "127.0.0.1:55433"
+  },
+  "proposedDatabases": [
+    {
+      "name": "cw2_q004_wave5_20261115_preview",
+      "owner": "howdi_b0_dba",
+      "runtime": "howdi_b0_runtime",
+      "sourceSchema": "customer-schema-only.cdump",
+      "sha256": "f88f8d8cd4a0f13ac61dc9712c6535786b9c6a5067786b71dcb608f838599fa5"
+    },
+    {
+      "name": "cw2_q004_wave5_org_20261115_preview",
+      "owner": "howdi_org_owner",
+      "runtime": "howdi_app",
+      "sourceSchema": "organisation-schema-only.cdump",
+      "sha256": "507410e4598201988ef55d9e745f7fdf3f13d4adc59868f3f68aa863dcfb86c6",
+      "referenceCatalogues": "organisation-reference-catalogues.cdump",
+      "referenceSha256": "095c9ab42dac2d0d01281807543b22bcacc516cd358f7e903cf4d7ebb1375e40"
+    }
+  ],
+  "proposedAdministrativeScope": {
+    "databaseCreation": "Two named empty non-template databases only; fail if either already exists; no template copy of live data",
+    "schemaPreparation": "Owner-controlled transactional restore from the pinned metadata archives only; no migration runner, no 0036, no schema invention; halt on any discrepancy",
+    "roles": "Reuse the verified existing roles without attribute, membership or password changes",
+    "databasePrivileges": "Revoke default PUBLIC CONNECT/TEMPORARY only on the two new databases; grant CONNECT only to their named runtime roles; restore only the reviewed source object ACLs into the new databases, no changes to existing database ACLs",
+    "hba": {
+      "file": "C:/Users/Temp/AppData/Local/HOWDI/Q004-Logical-Recovery-20261114/data/pg_hba.conf",
+      "expectedBeforeSha256": "366b25f6b0db5253144c5aa06c98ce3bce594d193a0cdd253426d9c7173bda4a",
+      "proposedExactNewLines": [
+        "host cw2_q004_wave5_20261115_preview howdi_b0_runtime 127.0.0.1/32 scram-sha-256",
+        "host cw2_q004_wave5_org_20261115_preview howdi_app 127.0.0.1/32 scram-sha-256"
+      ],
+      "placement": "Immediately before the existing IPv4 reject-all rule; preserve every existing rule",
+      "activation": "Only through separately authorized configuration load/new-connection verification; no PostgreSQL restart",
+      "rollback": "Remove only these two inserted rules after comparing the captured before/after state; keep existing rules unchanged"
+    },
+    "applicationCompatibility": "Separate approval to apply the exact reviewed proposed referral-gate extension for the reserved disposable database; production/default behavior and referral-disabled endpoints stay unchanged",
+    "testExecution": "Dedicated temporary backend bound only to 127.0.0.1:5055 after proving the port unused; restricted runtime DSNs only; owner credentials only in fixture setup/verification; no changes or restart of PID 22344 or port5050",
+    "syntheticFixtures": "Only reserved Account A/B and minimal zero-money product/free-learning/Work/offer/organisation fixtures in the approved disposable databases; native login, no user_sessions insertion or historical credential reuse",
+    "cleanup": "Stop only the recorded test child process, close fixture pools, verify run-tagged fixture removal; separately authorized DROP DATABASE of only the two named disposable databases after identity/marker/connection checks; no FORCE or termination of other sessions"
+  },
+  "runtimePrerequisites": {
+    "schemaReady": "1",
+    "referralsDisabled": "1",
+    "sandbox": "1",
+    "MONEY_DISABLED": "true",
+    "otpCodeLength": 4,
+    "migration0036": "HOLD",
+    "founderAdminActivation": "NO-GO",
+    "staffKey": "Retrieve approved protected server-key configuration without logging; never activate an Admin account"
+  },
+  "mandatoryGuards": [
+    "Separate immutable Founder provisioning authorization",
+    "Canonical/source patch and baseline checksum approval",
+    "Target host, port, cluster identifier, database names and owners",
+    "Both proposed databases absent before creation",
+    "Restricted runtime attrs, no inherited privileged roles, no schema CREATE or object ownership",
+    "Owner SET LOCAL ROLE succeeds and probe transaction rolls back",
+    "No private records, historical sessions or Founder recovery rows copied",
+    "Organisation FORCE RLS and capability catalogue verified without role-label shortcuts",
+    "No migrations, financial provider, real dispatch or deployment"
+  ],
+  "observedCurrentBlockers": [
+    "Neither named disposable database exists",
+    "Current on-disk HBA admits customer runtime only to howdi_b0_preview and rejects other application connections",
+    "Canonical referral isolation rejects the proposed disposable target before a database connection",
+    "Legacy fixture runners are not approved to execute unchanged"
+  ],
+  "objectsModifiedSoFar": [],
+  "fixtureRowsCreated": 0,
+  "proposedSourceChange": {
+    "file": "backend/preview-referrals.cjs",
+    "baseCommit": "d7062b2ac2f7e954dfea5b9845cf86241ffdd23d",
+    "baseBlob": "5e7625f74237bcd72385a5410804cfc3e2649ab7",
+    "proposedBlob": "71846565511aa7065ebf8a675e3fb1c7702cd03b",
+    "patchSha256": "610ddd2c0f1868e43d16c4d6309846778591cf3d753722e858709fd57f6d8ae8",
+    "status": "UNAPPLIED_REQUIRES_SEPARATE_APPROVAL",
+    "pureTests": {
+      "passed": 9,
+      "failed": 0,
+      "scope": "Exact canonical base and proposed gate compiled/applied entirely in memory; selected server boundaries evaluated in VM; no HTTP, pool, database, migration or real credentials"
+    }
+  }
+}

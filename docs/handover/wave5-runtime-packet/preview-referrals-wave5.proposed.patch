@@ -1,0 +1,20 @@
+diff --git a/backend/preview-referrals.cjs b/backend/preview-referrals.cjs
+index 5e7625f74237bcd72385a5410804cfc3e2649ab7..71846565511aa7065ebf8a675e3fb1c7702cd03b 100644
+--- a/backend/preview-referrals.cjs
++++ b/backend/preview-referrals.cjs
+@@ -19,9 +19,14 @@ function createPreviewReferralGate(env = process.env) {
+   if (disabled) {
+     let db;
+     try { db = new URL(env.DATABASE_URL); } catch { /* refused below */ }
++    const disposableName = "cw2_q004_wave5_20261115_preview";
++    const disposable = db?.pathname === "/" + disposableName &&
++      env.HOWDI_Q004_DISPOSABLE_ACCEPTANCE === disposableName &&
++      env.HOWDI_PREVIEW_SANDBOX === "1" && env.HOWDI_PREVIEW_SCHEMA_READY === "1" &&
++      db.username === "howdi_b0_runtime";
+     if (!db || !["postgres:", "postgresql:"].includes(db.protocol) ||
+         db.hostname !== "127.0.0.1" || db.port !== "55433" ||
+-        db.pathname !== "/howdi_b0_preview" || env.MONEY_DISABLED !== "true") {
++        (db.pathname !== "/howdi_b0_preview" && !disposable) || env.MONEY_DISABLED !== "true") {
+       throw new Error("PREVIEW_REFERRAL_ISOLATION_REQUIRES_APPROVED_LOCAL_PREVIEW");
+     }
+   }

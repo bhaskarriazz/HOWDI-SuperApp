@@ -1,0 +1,51 @@
+{
+  "format": "HOWDI-WAVE5-PACKET-VALIDATION-1",
+  "sourceSha": "d7062b2ac2f7e954dfea5b9845cf86241ffdd23d",
+  "validationDate": "2026-11-15",
+  "scope": "Isolated packet validation, not authenticated application acceptance",
+  "tests": [
+    {"file":"guards.test.cjs","passed":15,"failed":0,"scope":"Approval/credential/identity/marker/OID guards, simulated read-only SQL, no-execute plans, missing approval refusal, manifest integrity and cleanup boundaries"},
+    {"file":"hba.test.cjs","passed":8,"failed":0,"policyPartitions":144,"scope":"Pure pinned before/after policy and exact rollback"},
+    {"file":"referral.test.cjs","passed":10,"failed":0,"scope":"Pure patch/reversal, exact flags, source and account/session preservation"},
+    {"file":"wrapper.test.cjs","passed":3,"failed":0,"scope":"Actual PLAN_ONLY and missing-approval wrapper invocations plus syntax; no privileged execution"}
+  ],
+  "totalPassed": 36,
+  "totalFailed": 0,
+  "preservedOriginalReferralProposalTests": {"passed":9,"rerun":false,"includedInNewTotal":false},
+  "correctedDuringPreparation": [
+    "Five independent-review defects documented in security-review.md",
+    "Test SQL mock now permits read-only BEGIN/ROLLBACK rather than masking expected rejection",
+    "Wrapper selects one executable when Get-Command returns multiple Node installations",
+    "Reserved SQL CREATE result alias is quoted",
+    "Wrapper hashes with .NET SHA256 because Get-FileHash was unavailable in the automated subprocess",
+    "Windows subprocess test deadline increased after observed 30-second timeouts; no security or execution-policy change"
+  ],
+  "readOnlyPreflight": {
+    "status":"PASS",
+    "clusterIdentifier":"7707858779484052080",
+    "endpoint":"127.0.0.1:55433",
+    "version":"16.15",
+    "sourceDatabases":["howdi_b0_preview","howdi_org_q004_preview"],
+    "bothDisposableTargetsAbsent":true,
+    "ownerRoleSwitches":"PASS; rolled back",
+    "restrictedRuntimeAttributes":"PASS; no privileged attributes or memberships",
+    "schemaCreateDenied":true,
+    "runtimeOwnedObjects":0,
+    "organisationForceRlsTables":3,
+    "archiveChecksumsAndInventory":"PASS",
+    "hbaBeforeSha256":"366b25f6b0db5253144c5aa06c98ce3bce594d193a0cdd253426d9c7173bda4a",
+    "transactions":"READ ONLY; ROLLBACK",
+    "observedProbePacketSha256":"a2f23e6e9a11d14d85f44262ebebdc6ce68756c99daa8edb350c289dae7f7897",
+    "note":"The probe precedes the final packet metadata and cleanup-guard extraction. No subsequent change altered its live database predicates. Its original sanitized local receipt is retained outside Git."
+  },
+  "independentReview":"GO for isolated publication; no additional blocking source finding in reviewed deltas",
+  "applicationFilesChanged":[],
+  "databaseMutation":false,
+  "hbaWriteOrLoad":false,
+  "referralPatchApplied":false,
+  "fixtureExecution":false,
+  "serviceRestart":false,
+  "deployment":false,
+  "permanentHolds":{"MONEY_DISABLED":"true","otpCodeLength":4,"migration0036":"HOLD","founderAdminActivation":"NO-GO","deployment":"HOLD"},
+  "executionRecommendation":"NO-GO until each individual operation has explicit final Founder authorization and fresh guards pass"
+}

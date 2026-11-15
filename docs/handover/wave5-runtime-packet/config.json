@@ -1,0 +1,21 @@
+{
+  "sourceSha": "d7062b2ac2f7e954dfea5b9845cf86241ffdd23d",
+  "clusterIdentifier": "7707858779484052080",
+  "host": "127.0.0.1",
+  "port": 55433,
+  "sourceDatabase": "howdi_b0_preview",
+  "sourceOrgDatabase": "howdi_org_q004_preview",
+  "operator": "howdi_q004_restore_operator",
+  "dataDirectory": "C:/Users/Temp/AppData/Local/HOWDI/Q004-Logical-Recovery-20261114/data",
+  "hbaFile": "C:/Users/Temp/AppData/Local/HOWDI/Q004-Logical-Recovery-20261114/data/pg_hba.conf",
+  "hbaBeforeSha256": "366b25f6b0db5253144c5aa06c98ce3bce594d193a0cdd253426d9c7173bda4a",
+  "postgresBin": "C:/Program Files/PostgreSQL/16/bin",
+  "markerPrefix": "HOWDI-Q004-WAVE5-DISPOSABLE",
+  "targets": {
+    "customer": {"database":"cw2_q004_wave5_20261115_preview","owner":"howdi_b0_dba","runtime":"howdi_b0_runtime","archive":"customer-schema-only.cdump","sha256":"f88f8d8cd4a0f13ac61dc9712c6535786b9c6a5067786b71dcb608f838599fa5"},
+    "organisation": {"database":"cw2_q004_wave5_org_20261115_preview","owner":"howdi_org_owner","runtime":"howdi_app","archive":"organisation-schema-only.cdump","sha256":"507410e4598201988ef55d9e745f7fdf3f13d4adc59868f3f68aa863dcfb86c6","referenceArchive":"organisation-reference-catalogues.cdump","referenceSha256":"095c9ab42dac2d0d01281807543b22bcacc516cd358f7e903cf4d7ebb1375e40"}
+  },
+  "referenceTables": ["howdi_org_capabilities","howdi_org_role_bundles","howdi_org_bundle_capabilities","howdi_org_kinds"],
+  "holds": {"MONEY_DISABLED":"true","otpCodeLength":4,"migration0036":"HOLD","founderAdminActivation":"NO-GO","deployment":"HOLD"},
+  "credentialTargets": {"owner":"HOWDI-Q004-Recovery-Owner-DATABASE_URL","customer":"HOWDI-Q004-Recovery-Runtime-DATABASE_URL","organisation":"HOWDI-Q004-Recovery-Org-Runtime-DATABASE_URL"}
+}

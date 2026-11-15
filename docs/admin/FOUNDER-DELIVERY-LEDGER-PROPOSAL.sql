@@ -3,9 +3,9 @@
 -- Dependency (not currently present): owner-created howdi_founder_issuance_approvals
 -- (request_id, operator_ref, authorization_ref, operation, status, expires_at),
 -- protected from runtime roles. Claim fails closed until this authoritative source exists.
-CREATE OR REPLACE FUNCTION howdi_founder_delivery_event_payload(p_id BIGINT, p_transition VARCHAR, p_actor VARCHAR, p_code VARCHAR, p_prev_hash CHAR(64))
-RETURNS TEXT LANGUAGE sql IMMUTABLE STRICT AS $$
-  SELECT jsonb_build_object('id',p_id,'transition',p_transition,'actor',p_actor,'code',p_code,'previous_hash',p_prev_hash)::text;
+CREATE OR REPLACE FUNCTION howdi_founder_delivery_event_payload(p_attempt_id BIGINT, p_transition VARCHAR, p_actor VARCHAR, p_code VARCHAR, p_prev_hash CHAR(64))
+RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('attempt_id',p_attempt_id,'transition',p_transition,'actor',COALESCE(p_actor,''),'code',COALESCE(p_code,''),'previous_hash',COALESCE(p_prev_hash,''))::text;
 $$;
 CREATE TABLE howdi_founder_delivery_attempts (
   id BIGSERIAL PRIMARY KEY,
@@ -75,7 +75,7 @@ BEGIN
   SELECT state INTO attempt_state FROM howdi_founder_delivery_attempts WHERE id=p_id;
   IF attempt_state IS NULL THEN RETURN FALSE; END IF;
   FOR e IN SELECT * FROM howdi_founder_delivery_events WHERE attempt_id=p_id ORDER BY id LOOP
-    expected := encode(digest(howdi_founder_delivery_event_payload(e.id,e.transition,e.actor_ref,e.provider_code,e.previous_hash),'sha256'),'hex');
+    expected := encode(digest(howdi_founder_delivery_event_payload(e.attempt_id,e.transition,e.actor_ref,e.provider_code,e.previous_hash),'sha256'),'hex');
     IF COALESCE(e.previous_hash,'') <> COALESCE(prev,'') OR e.event_hash <> expected THEN RETURN FALSE; END IF;
     prev := e.event_hash; n := n + 1;
   END LOOP;

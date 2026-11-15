@@ -16,7 +16,25 @@ function createCustomerSmtpSender(opts = {}) {
   const from = opts.from || process.env.HOWDI_SMTP_FROM || user || "support@howdi.in";
 
   return async function sendVerificationEmail({ to, code, token, dev = false }) {
-    // If dev/test mode or unconfigured SMTP credentials, operate fail-safe without throwing
+    // In production mode, mock delivery is strictly forbidden and SMTP must fail closed if unconfigured
+    if (process.env.NODE_ENV === "production") {
+      if (!pass) {
+        return {
+          accepted: false,
+          error: "SMTP_UNCONFIGURED_IN_PRODUCTION",
+          message: "Production SMTP password is not configured. Live delivery aborted.",
+        };
+      }
+      if (dev) {
+        return {
+          accepted: false,
+          error: "MOCK_DELIVERY_FORBIDDEN_IN_PRODUCTION",
+          message: "Mock email delivery is strictly forbidden in production mode.",
+        };
+      }
+    }
+
+    // In non-production test/dev mode or unconfigured dev environments, allow mock delivery:
     if (dev || !pass || process.env.NODE_ENV === "test") {
       return {
         accepted: true,

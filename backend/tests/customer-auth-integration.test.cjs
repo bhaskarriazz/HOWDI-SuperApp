@@ -249,29 +249,25 @@ async function runIntegrationTests() {
   // -------------------------------------------------------------
   console.log("-> Test 6: Google OAuth start and callback...");
   let googleState = null;
+  let googleNonce = null;
   const mockRes = {
     writeHead: (status, headers) => {
       const u = new URL(headers.Location);
       googleState = u.searchParams.get("state");
+      googleNonce = u.searchParams.get("nonce");
     },
     end: () => {},
   };
 
   const clientId = "beta-test-client-id.apps.googleusercontent.com";
-  const fakeHeader = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const testJwk = publicKey.export({ format: "jwk" });
+  testJwk.kid = "integration-kid-1";
+  testJwk.alg = "RS256";
+  testJwk.use = "sig";
+  const testJwks = { keys: [testJwk] };
+
   const googleEmail = `google.synthetic.${Date.now()}@gmail.com`;
-  const fakePayload = base64url(
-    JSON.stringify({
-      iss: "https://accounts.google.com",
-      aud: clientId,
-      sub: "google-uid-9999",
-      email: googleEmail,
-      name: "Google Synthetic User",
-      email_verified: true,
-      exp: Math.floor(Date.now() / 1000) + 3600,
-    })
-  );
-  const fakeIdToken = `${fakeHeader}.${fakePayload}.mock_signature`;
 
   const googleHandler = createCustomerAuthRoutes({
     pool,
@@ -283,10 +279,30 @@ async function runIntegrationTests() {
       HOWDI_GOOGLE_OAUTH_CLIENT_ID: clientId,
       HOWDI_GOOGLE_OAUTH_CLIENT_SECRET: "beta-test-secret",
     },
-    tokenExchangeAdapter: async () => ({
-      access_token: "google-access-token-123",
-      id_token: fakeIdToken,
-    }),
+    jwks: testJwks,
+    tokenExchangeAdapter: async () => {
+      const headerB64 = base64url(JSON.stringify({ alg: "RS256", kid: "integration-kid-1", typ: "JWT" }));
+      const payloadB64 = base64url(
+        JSON.stringify({
+          iss: "https://accounts.google.com",
+          aud: clientId,
+          sub: "google-uid-9999",
+          email: googleEmail,
+          name: "Google Synthetic User",
+          email_verified: true,
+          nonce: googleNonce,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        })
+      );
+      const signingInput = `${headerB64}.${payloadB64}`;
+      const signer = crypto.createSign("RSA-SHA256");
+      signer.update(signingInput);
+      const sig = signer.sign(privateKey).toString("base64url");
+      return {
+        access_token: "google-access-token-123",
+        id_token: `${signingInput}.${sig}`,
+      };
+    },
   });
 
   await googleHandler(

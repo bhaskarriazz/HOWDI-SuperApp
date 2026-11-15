@@ -1,5 +1,6 @@
 "use strict";
 const crypto = require("node:crypto");
+const https = require("node:https");
 
 function base64url(buf) {
   return Buffer.from(buf)
@@ -105,35 +106,140 @@ function parseJwt(token) {
   }
 }
 
-function verifyGoogleIdToken(idToken, expectedClientId, nowSec = Math.floor(Date.now() / 1000)) {
+let cachedJwks = null;
+let cachedJwksExpiresAt = 0;
+
+function fetchGoogleJwks({ forceRefresh = false, jwksUri = "https://www.googleapis.com/oauth2/v3/certs" } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && cachedJwks && now < cachedJwksExpiresAt) {
+    return Promise.resolve(cachedJwks);
+  }
+
+  return new Promise((resolve, reject) => {
+    const req = https.get(jwksUri, { timeout: 10000 }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => (body += chunk));
+      res.on("end", () => {
+        try {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            return reject(new Error(`Failed to fetch Google JWKS: HTTP ${res.statusCode}`));
+          }
+          const data = JSON.parse(body);
+          if (!data || !Array.isArray(data.keys)) {
+            return reject(new Error("Malformed Google JWKS response: missing keys array"));
+          }
+
+          let maxAgeSeconds = 3600;
+          const cc = res.headers["cache-control"];
+          if (cc) {
+            const match = cc.match(/max-age=(\d+)/i);
+            if (match) {
+              maxAgeSeconds = Math.max(300, parseInt(match[1], 10));
+            }
+          }
+          cachedJwks = data;
+          cachedJwksExpiresAt = Date.now() + maxAgeSeconds * 1000;
+          resolve(cachedJwks);
+        } catch (e) {
+          reject(new Error(`Error parsing Google JWKS: ${e.message}`));
+        }
+      });
+    });
+
+    req.on("error", (err) => reject(new Error(`Network error fetching Google JWKS: ${err.message}`)));
+    req.on("timeout", () => {
+      req.destroy();
+      reject(new Error("Timeout fetching Google JWKS"));
+    });
+  });
+}
+
+async function verifyGoogleIdToken(idToken, expectedClientId, optsOrNowSec = {}) {
+  const options = typeof optsOrNowSec === "number" ? { nowSec: optsOrNowSec } : (optsOrNowSec || {});
   const parsed = parseJwt(idToken);
-  if (!parsed || !parsed.payload) {
+  if (!parsed || !parsed.payload || !parsed.header) {
     return { ok: false, error: "INVALID_JWT_FORMAT" };
   }
-  const p = parsed.payload;
+
+  const { header, payload, signature } = parsed;
+
+  // Header validation
+  if (header.alg !== "RS256") {
+    return { ok: false, error: "UNSUPPORTED_ALGORITHM" };
+  }
+  if (!header.kid || typeof header.kid !== "string") {
+    return { ok: false, error: "MISSING_KEY_ID" };
+  }
+
+  // Obtain JWKS
+  let jwks = options.jwks;
+  if (!jwks) {
+    try {
+      jwks = await fetchGoogleJwks({ forceRefresh: options.forceRefresh });
+    } catch (err) {
+      return { ok: false, error: "JWKS_FETCH_FAILED", message: err.message };
+    }
+  }
+
+  let matchingKey = jwks && Array.isArray(jwks.keys) ? jwks.keys.find((k) => k.kid === header.kid) : null;
+
+  // If not found and not a custom injected test JWKS, try forced refresh once
+  if (!matchingKey && !options.jwks && !options.forceRefresh) {
+    try {
+      const refreshed = await fetchGoogleJwks({ forceRefresh: true });
+      matchingKey = refreshed && Array.isArray(refreshed.keys) ? refreshed.keys.find((k) => k.kid === header.kid) : null;
+    } catch {}
+  }
+
+  if (!matchingKey) {
+    return { ok: false, error: "KEY_NOT_FOUND" };
+  }
+
+  // Cryptographic RS256 signature verification
+  try {
+    const pubKey = crypto.createPublicKey({ key: matchingKey, format: "jwk" });
+    const parts = String(idToken).split(".");
+    const signingInput = `${parts[0]}.${parts[1]}`;
+    const verifier = crypto.createVerify("RSA-SHA256");
+    verifier.update(signingInput);
+    const signatureBuffer = Buffer.from(signature, "base64url");
+    const isSignatureValid = verifier.verify(pubKey, signatureBuffer);
+    if (!isSignatureValid) {
+      return { ok: false, error: "INVALID_SIGNATURE" };
+    }
+  } catch (err) {
+    return { ok: false, error: "SIGNATURE_VERIFICATION_FAILED", message: err.message };
+  }
+
+  // Claims verification
   const validIssuers = ["https://accounts.google.com", "accounts.google.com"];
-  if (!validIssuers.includes(p.iss)) {
+  if (!validIssuers.includes(payload.iss)) {
     return { ok: false, error: "INVALID_ISSUER" };
   }
-  if (expectedClientId && p.aud !== expectedClientId) {
+  if (expectedClientId && payload.aud !== expectedClientId) {
     return { ok: false, error: "AUDIENCE_MISMATCH" };
   }
-  if (Number(p.exp) <= nowSec) {
+  const nowSec = options.nowSec != null ? options.nowSec : Math.floor(Date.now() / 1000);
+  if (Number(payload.exp) <= nowSec) {
     return { ok: false, error: "TOKEN_EXPIRED" };
   }
-  if (p.email_verified !== true && p.email_verified !== "true") {
+  if (options.expectedNonce && payload.nonce !== options.expectedNonce) {
+    return { ok: false, error: "NONCE_MISMATCH" };
+  }
+  if (payload.email_verified !== true && payload.email_verified !== "true") {
     return { ok: false, error: "EMAIL_NOT_VERIFIED" };
   }
-  if (!isValidEmail(p.email)) {
+  if (!isValidEmail(payload.email)) {
     return { ok: false, error: "INVALID_EMAIL_CLAIM" };
   }
+
   return {
     ok: true,
     user: {
-      sub: String(p.sub),
-      email: String(p.email).toLowerCase(),
-      name: String(p.name || p.email.split("@")[0]).trim(),
-      picture: String(p.picture || ""),
+      sub: String(payload.sub),
+      email: String(payload.email).toLowerCase(),
+      name: String(payload.name || payload.email.split("@")[0]).trim(),
+      picture: String(payload.picture || ""),
     },
   };
 }
@@ -264,6 +370,7 @@ module.exports = {
   isAllowedEmailDomain,
   parseJwt,
   verifyGoogleIdToken,
+  fetchGoogleJwks,
   CustomerEmailTokenStore,
   googleConfig,
   generateNumericCode,

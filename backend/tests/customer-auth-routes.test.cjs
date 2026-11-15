@@ -1,8 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { createCustomerAuthRoutes } = require("../customer-auth-routes.cjs");
-const { createPkce, base64url } = require("../customer-auth-providers.cjs");
+const { base64url } = require("../customer-auth-providers.cjs");
 
 async function runTests() {
   const responses = [];
@@ -14,6 +15,24 @@ async function runTests() {
   const getBody = async () => currentBody;
   const createUserSession = async (userId) => ({ token: `mock_session_for_${userId}` });
   const logSecurityEvent = async () => {};
+
+  // Setup RSA keypair for cryptographic testing
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const testJwk = publicKey.export({ format: "jwk" });
+  testJwk.kid = "route-test-kid-1";
+  testJwk.alg = "RS256";
+  testJwk.use = "sig";
+  const testJwks = { keys: [testJwk] };
+
+  function signJwt(payloadObj, { kid = "route-test-kid-1", key = privateKey } = {}) {
+    const headerB64 = base64url(JSON.stringify({ alg: "RS256", kid, typ: "JWT" }));
+    const payloadB64 = base64url(JSON.stringify(payloadObj));
+    const signingInput = `${headerB64}.${payloadB64}`;
+    const signer = crypto.createSign("RSA-SHA256");
+    signer.update(signingInput);
+    const sig = signer.sign(key).toString("base64url");
+    return `${signingInput}.${sig}`;
+  }
 
   // ------------------------------------------------------------------
   // Test 1: Google Start - unconfigured
@@ -76,6 +95,7 @@ async function runTests() {
     assert.equal(loc.searchParams.get("client_id"), "client-id-12345.apps.googleusercontent.com");
     assert.equal(loc.searchParams.get("code_challenge_method"), "S256");
     assert.equal(Boolean(loc.searchParams.get("code_challenge")), true);
+    assert.equal(Boolean(loc.searchParams.get("nonce")), true);
     capturedState = loc.searchParams.get("state");
     assert.equal(Boolean(capturedState), true);
   }
@@ -106,37 +126,24 @@ async function runTests() {
   }
 
   // ------------------------------------------------------------------
-  // Test 4: Google Callback - Successful Mock Exchange
+  // Test 4: Google Callback - Cryptographically Verified Exchange
   // ------------------------------------------------------------------
   {
     const clientId = "client-id-12345.apps.googleusercontent.com";
-    const fakeHeader = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-    const fakePayload = base64url(
-      JSON.stringify({
-        iss: "https://accounts.google.com",
-        aud: clientId,
-        sub: "google-uid-7788",
-        email: "googleuser@gmail.com",
-        name: "Google Customer",
-        email_verified: true,
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      })
-    );
-    const fakeIdToken = `${fakeHeader}.${fakePayload}.signature`;
-
-    const tokenExchangeAdapter = async () => ({
-      access_token: "mock-access-token",
-      id_token: fakeIdToken,
-    });
-
     let stateToken = null;
+    let expectedNonce = null;
+
     const mockRes = {
       writeHead: (status, headers) => {
         const loc = new URL(headers.Location);
         stateToken = loc.searchParams.get("state");
+        expectedNonce = loc.searchParams.get("nonce");
       },
       end: () => {},
     };
+
+    let tokenResponsePayload = null;
+    const tokenExchangeAdapter = async () => tokenResponsePayload;
 
     const handler = createCustomerAuthRoutes({
       pool: null,
@@ -148,13 +155,31 @@ async function runTests() {
         HOWDI_GOOGLE_OAUTH_CLIENT_ID: clientId,
         HOWDI_GOOGLE_OAUTH_CLIENT_SECRET: "secret-abc",
       },
+      jwks: testJwks,
       tokenExchangeAdapter,
     });
 
-    // Start to register state
+    // 4a: Start to register state and nonce
     await handler({ method: "GET", url: "/api/auth/google/start", headers: {} }, mockRes, "/api/auth/google/start");
 
-    // Callback
+    // Create valid signed ID token matching nonce
+    const validIdToken = signJwt({
+      iss: "https://accounts.google.com",
+      aud: clientId,
+      sub: "google-uid-7788",
+      email: "googleuser@gmail.com",
+      name: "Google Customer",
+      email_verified: true,
+      nonce: expectedNonce,
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    });
+
+    tokenResponsePayload = {
+      access_token: "mock-access-token",
+      id_token: validIdToken,
+    };
+
+    // Callback with valid signature -> 200
     const handled = await handler(
       {
         method: "GET",
@@ -172,7 +197,70 @@ async function runTests() {
   }
 
   // ------------------------------------------------------------------
-  // Test 5: Email Verify Request - Invalid Email
+  // Test 5: Google Callback - Signature Tampering Rejection
+  // ------------------------------------------------------------------
+  {
+    const clientId = "client-id-12345.apps.googleusercontent.com";
+    let stateToken = null;
+    let expectedNonce = null;
+
+    const mockRes = {
+      writeHead: (status, headers) => {
+        const loc = new URL(headers.Location);
+        stateToken = loc.searchParams.get("state");
+        expectedNonce = loc.searchParams.get("nonce");
+      },
+      end: () => {},
+    };
+
+    const handler = createCustomerAuthRoutes({
+      pool: null,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: {
+        HOWDI_GOOGLE_OAUTH_CLIENT_ID: clientId,
+        HOWDI_GOOGLE_OAUTH_CLIENT_SECRET: "secret-abc",
+      },
+      jwks: testJwks,
+      tokenExchangeAdapter: async () => {
+        const validIdToken = signJwt({
+          iss: "https://accounts.google.com",
+          aud: clientId,
+          sub: "google-uid-7788",
+          email: "googleuser@gmail.com",
+          name: "Google Customer",
+          email_verified: true,
+          nonce: expectedNonce,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        });
+        // Tamper signature
+        return {
+          access_token: "mock-access-token",
+          id_token: validIdToken.slice(0, -6) + "BADSIG",
+        };
+      },
+    });
+
+    await handler({ method: "GET", url: "/api/auth/google/start", headers: {} }, mockRes, "/api/auth/google/start");
+
+    const handled = await handler(
+      {
+        method: "GET",
+        url: `/api/auth/google/callback?state=${stateToken}&code=valid-auth-code`,
+        headers: { accept: "application/json" },
+      },
+      {},
+      "/api/auth/google/callback"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 401);
+    assert.equal(responses.at(-1).body.code, "GOOGLE_TOKEN_INVALID");
+  }
+
+  // ------------------------------------------------------------------
+  // Test 6: Email Verify Request - Invalid Email
   // ------------------------------------------------------------------
   {
     const handler = createCustomerAuthRoutes({
@@ -181,7 +269,7 @@ async function runTests() {
       getBody,
       createUserSession,
       logSecurityEvent,
-      config: {},
+      config: { NODE_ENV: "test" },
     });
 
     currentBody = { email: "not-an-email" };
@@ -196,7 +284,7 @@ async function runTests() {
   }
 
   // ------------------------------------------------------------------
-  // Test 6: Email Verify Request - Valid Email & Rate Limiting
+  // Test 7: Email Verify Request - Valid Email & Rate Limiting
   // ------------------------------------------------------------------
   let testCode = null;
   {
@@ -233,7 +321,7 @@ async function runTests() {
   }
 
   // ------------------------------------------------------------------
-  // Test 7: Email Verify - Invalid Code & Attempts
+  // Test 8: Email Verify - Invalid Code & Attempts
   // ------------------------------------------------------------------
   {
     const handler = createCustomerAuthRoutes({
@@ -258,7 +346,7 @@ async function runTests() {
   }
 
   // ------------------------------------------------------------------
-  // Test 8: Email Verify - Success
+  // Test 9: Email Verify - Success & Replay Prevention
   // ------------------------------------------------------------------
   {
     const handler = createCustomerAuthRoutes({
@@ -292,7 +380,54 @@ async function runTests() {
     assert.equal(responses.at(-1).statusCode, 400);
   }
 
-  console.log("customer-auth-routes: ALL 8 INTEGRATION ROUTE TESTS PASS (8/8)");
+  // ------------------------------------------------------------------
+  // Test 10: Production mode requires durable DB storage (fails closed)
+  // ------------------------------------------------------------------
+  {
+    const fakePool = { query: async () => ({ rows: [{ tbl: null }] }) };
+    const handler = createCustomerAuthRoutes({
+      pool: fakePool,
+      sendJSON,
+      getBody,
+      createUserSession,
+      logSecurityEvent,
+      config: { NODE_ENV: "production" },
+    });
+
+    currentBody = { email: "live.user@gmail.com" };
+    const handled = await handler(
+      { method: "POST", url: "/api/auth/email/verify-request" },
+      {},
+      "/api/auth/email/verify-request"
+    );
+    assert.equal(handled, true);
+    assert.equal(responses.at(-1).statusCode, 503);
+    assert.equal(responses.at(-1).body.code, "STORAGE_UNAVAILABLE");
+  }
+
+  // ------------------------------------------------------------------
+  // Test 11: Production SMTP fails closed if unconfigured or mock requested
+  // ------------------------------------------------------------------
+  {
+    const { createCustomerSmtpSender } = require("../customer-smtp-transport.cjs");
+    const prodSender = createCustomerSmtpSender({ pass: "" });
+    const oldEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const res1 = await prodSender({ to: "live@howdi.in", code: "1234", token: "tok" });
+      assert.equal(res1.accepted, false);
+      assert.equal(res1.error, "SMTP_UNCONFIGURED_IN_PRODUCTION");
+
+      const devSender = createCustomerSmtpSender({ pass: "realpass" });
+      const res2 = await devSender({ to: "live@howdi.in", code: "1234", token: "tok", dev: true });
+      assert.equal(res2.accepted, false);
+      assert.equal(res2.error, "MOCK_DELIVERY_FORBIDDEN_IN_PRODUCTION");
+    } finally {
+      process.env.NODE_ENV = oldEnv;
+    }
+  }
+
+  console.log("customer-auth-routes: ALL 11 HARDENED ROUTE TESTS PASS (11/11)");
 }
 
 runTests().catch((e) => {

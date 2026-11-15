@@ -99,10 +99,13 @@ function createCustomerAuthRoutes({
   config = process.env,
   smtp,
   tokenExchangeAdapter,
+  jwks,
 }) {
   const cfg = googleConfig(config);
   const smtpSender = smtp || createCustomerSmtpSender();
   const isDevMode = config.NODE_ENV !== "production";
+  const isTestMode = config.NODE_ENV === "test";
+  const isLiveMode = config.NODE_ENV === "production" || (!isTestMode && Boolean(pool));
 
   // Check if DB table customer_email_verification_tokens exists
   let dbTableChecked = false;
@@ -424,8 +427,11 @@ function createCustomerAuthRoutes({
           throw new Error("Missing id_token in Google response");
         }
 
-        // Validate OIDC ID token
-        const verified = verifyGoogleIdToken(tokenResponse.id_token, cfg.clientId);
+        // Validate OIDC ID token with cryptographic signature and nonce verification
+        const verified = await verifyGoogleIdToken(tokenResponse.id_token, cfg.clientId, {
+          expectedNonce: p.nonce,
+          jwks: jwks || cfg.jwks,
+        });
         if (!verified.ok) {
           return sendJSON(res, 401, {
             status: "error",
@@ -546,7 +552,15 @@ function createCustomerAuthRoutes({
             [address, issued.codeHash, issued.expiresAt]
           );
         } else {
-          // In-memory fallback
+          // If in live mode, require durable table - never silently fall back
+          if (isLiveMode) {
+            return sendJSON(res, 503, {
+              status: "error",
+              code: "STORAGE_UNAVAILABLE",
+              message: "Durable verification token storage is not initialized. Please try again later.",
+            });
+          }
+          // In-memory fallback for test harnesses without database
           const storeRes = inMemoryEmailStore.requestVerification(address);
           if (storeRes.rateLimited) {
             return sendJSON(res, 429, {
@@ -562,12 +576,16 @@ function createCustomerAuthRoutes({
         }
 
         // Deliver email via SMTP
-        await smtpSender({
+        const smtpResult = await smtpSender({
           to: address,
           code,
           token,
           dev: isDevMode,
         });
+
+        if (!smtpResult || smtpResult.accepted === false) {
+          throw new Error(`SMTP_DELIVERY_FAILED: ${smtpResult ? smtpResult.error : "Unknown delivery error"}`);
+        }
 
         return sendJSON(res, 200, {
           status: "success",
@@ -674,7 +692,15 @@ function createCustomerAuthRoutes({
             client.release();
           }
         } else {
-          // In-memory verification
+          // If in live mode, require durable table - never silently fall back
+          if (isLiveMode) {
+            return sendJSON(res, 503, {
+              status: "error",
+              code: "STORAGE_UNAVAILABLE",
+              message: "Durable verification token storage is not initialized. Please try again later.",
+            });
+          }
+          // In-memory verification for test harnesses without database
           const vRes = inMemoryEmailStore.verifyCode(address, codeOrToken);
           if (!vRes.ok) {
             return sendJSON(res, 400, {

@@ -67,7 +67,7 @@ $env:HOWDI_PAYMENT_PROVIDER = ""
 $env:HOWDI_PAYMENT_ADAPTER_SECRET = ""
 $env:RAZORPAY_KEY_ID = ""
 $env:RAZORPAY_KEY_SECRET = ""
-$env:HOWDI_ALLOWED_ORIGINS = "https://beta.howdi.in"
+$env:HOWDI_ALLOWED_ORIGINS = "https://beta.howdi.in,https://admin.howdi.in"
 $env:HOWDI_PUBLIC_API_URL = "https://api-preview.howdi.in"
 
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null

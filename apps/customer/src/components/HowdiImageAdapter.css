@@ -1,0 +1,3 @@
+/* Existing Zen sheet above Connect full-screen composer; below global toasts/skip link.
+   Engine palette/layout and protected shared modal components remain unchanged. */
+.howdi-image-adapter-open .zk-sheet-bg:has(.howdi-image-studio){z-index:2147482500}

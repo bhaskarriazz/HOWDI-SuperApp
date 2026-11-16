@@ -4,7 +4,15 @@ import { ZI, ZSteps, ZSection, ZList, ZRow, ZCard, ZBtn, ZNote, ZSheet, ZField, 
 import { driverAvailability, driverOfferStatus } from "../../move/driverMove.mjs";
 import { Screen, useMove, usePoll, useTick, rup, PREVIEW_MSG, SAFETY_MSG } from "./moveCore.jsx";
 
-const DOCS = [["Driving licence", "licence"], ["RC (registration)", "registration"], ["Insurance", "insurance"], ["Photo", "identity"], ["Bank for payouts", null]];
+const DOCS = [
+  ["Driving licence", "licence"],
+  ["RC (registration)", "registration"],
+  ["Commercial vehicle permit", "permit"],
+  ["Vehicle insurance", "insurance"],
+  ["Vehicle fitness & safety", "safety"],
+  ["Driver photo / ID", "identity"],
+  ["Bank for payouts (preview)", null],
+];
 const EDITABLE = ["draft", "info_requested", "rejected", "expired"];
 const localInput = (v) => (Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v) - new Date(v).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : v || "");
 const formOf = (a) => Object.fromEntries(Object.entries(a?.details || {}).map(([k, v]) => [k, k.endsWith("_until") ? localInput(v) : v]));
@@ -29,7 +37,7 @@ export function M09({ go, back, say }) {
     return <>
       <ZSteps steps={["Documents", "Vehicle", "Training", "Go live"]} current={approved ? 3 : 0} />
       <ZChips value={cls} onChange={setCls} items={["Auto", "Cab"]} />
-      <ZSection title="Your documents" action={`${done} of 5 done`}>
+      <ZSection title="Your documents" action={`${done} of 6 done`}>
         <ZList>{DOCS.map(([label, k]) => { const [s, ok] = stat(k); return <ZRow key={label} tile={false} icon={<span className={`zmv-chk${ok ? "" : " off"}`}>{ok ? ZI.check : ZI.clock}</span>} title={label}
           right={s ? <span className="zmv-state">{s}</span> : <button type="button" className="zk-btn sec" style={{ minHeight: 34, padding: "6px 16px", fontSize: 13 }} disabled={k && !editable} onClick={() => (!k ? say(PREVIEW_MSG) : !a ? (say("Save your vehicle details first."), openDetails()) : setSheet(k))}>Add</button>} />; })}</ZList></ZSection>
       {a && <ZNote kind={a.state === "rejected" ? "err" : "info"}>Status: {String(a.state).replaceAll("_", " ")} · {a.zone}.{a.reason ? ` Staff: ${a.reason}` : ""}</ZNote>}

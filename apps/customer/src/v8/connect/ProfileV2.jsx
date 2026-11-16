@@ -18,6 +18,7 @@ import { PromptSticker, PI, useOverlayBack } from "./PromptsV2.jsx";
 import { setMuted, syncMute, muteDeviceSaved, muteResultMessage } from "./prompts.js";
 import { boundaryOf } from "./connect-request-gate.mjs";
 import { safeVideo } from "./common.jsx";
+import {LicensedJourneyMusic} from './StoryLicensedMusic.jsx';
 import { HowdiStoryMusicPrompt } from "../../components/HowdiStoryMusic.jsx";
 import { profileToBody } from "./profileBody.js";
 import "./profile-v2.css";
@@ -46,7 +47,7 @@ const initials = (s) => clean(s).replace(/^@/, "").split(/[\s']+/).filter(Boolea
 const andList = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1].toLowerCase()}`);
 const isImg = (s) => /^(data:image\/|https?:\/\/)/i.test(String(s || ""));
 
-export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe }) {
+export default function ProfileV2({ sessionScope, username, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe }) {
   const [data, setData] = useState(initial || null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("posts");
@@ -151,7 +152,7 @@ export default function ProfileV2({ username, apiBase = "", getAuthHeaders = () 
   );
 
   // C03 is full-screen over the header and dock: portal to <body> so no ancestor stacking context can sit under the dock
-  if (view === "journey" && journey.length) return createPortal(shell(<Journey items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} muteScope={boundaryOf(sessionBoundary) || ""} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, " pv2-dark"), document.body);
+  if (view === "journey" && journey.length) return createPortal(shell(<Journey sessionScope={sessionScope} items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} muteScope={boundaryOf(sessionBoundary) || ""} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, " pv2-dark"), document.body);
   if (view === "store" && shop) return shell(
     <Storefront shop={shop} p={p} name={name} premium={premium} followLabel={followLabel} busy={busy} isSelf={isSelf} canMsg={canMsg} onBack={() => setView("profile")} onFollow={follow} onMessage={message} onOpenProduct={onOpenProduct} />);
 
@@ -271,19 +272,19 @@ function Storefront({ shop, p, name, followLabel, busy, isSelf, canMsg, onBack, 
 // Report (POST /api/connect/trust-moderation/report {entityType:"STORY"}), Report this prompt (entityType "STORY_PROMPT", only when the story carries a prompt),
 // Block <name> (POST /api/connect/profile/username/:handle/block). A story with a prompt shows the prompt sticker with Join.
 // Video stories play (muted by default, sound toggle); progress follows the video. Shared by Connect Home, prompts and the profile highlight viewer.
-export function Journey({ items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, muteScope = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories }) {
+export function Journey({ sessionScope, items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, muteScope = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories }) {
   const [i, setI] = useState(Math.min(Math.max(0, start), Math.max(0, items.length - 1))); const [pct, setPct] = useState(0); const [text, setText] = useState(""); const [liked, setLiked] = useState({});
   const s = items[i] || items[0];
   const who = clean(s.full_name || name); const handle = clean(s.public_username || "").replace(/^@/, "");
   const isVid = String(s.media_type || "").startsWith("video/") && Boolean(safeVideo(s.media_data)); const [vidErr, setVidErr] = useState(false); const [muted, setMutedSnd] = useState(true); const vref = useRef(null);
   const asVideo = isVid && !vidErr;
   useEffect(() => { setPct(0); setVidErr(false); if (s && !s.highlight) api(`/api/connect/stories/${s.id}/view`, { method: "POST", body: JSON.stringify({ viewerKey: "profile-journey" }) }).catch(() => {}); }, [s, api]);
-  const [hold, setHold] = useState(false); const [end, setEnd] = useState(false);
+  const [hold, setHold] = useState(false); const [end, setEnd] = useState(false); const [musicOpen,setMusicOpen]=useState(false);
   const next = useCallback(() => { if (i < items.length - 1) setI(i + 1); else onClose(); }, [i, items.length, onClose]);
   const own = isSelf || s.mine;
   const finish = useCallback(() => { if (own && !s.highlight && onAddStory) setEnd(true); else next(); }, [own, s.highlight, onAddStory, next]); // own last story → "Add another Story 🎵" (existing end-state flow)
-  useEffect(() => { if (hold || asVideo || end) return undefined; const t = setInterval(() => setPct((v) => { if (v >= 100) { if (i < items.length - 1) setI(i + 1); else finish(); return 0; } return v + 2; }), 100); return () => clearInterval(t); }, [i, items.length, finish, hold, asVideo, end]);
-  useEffect(() => { const v = vref.current; if (!v) return; if (hold || end) v.pause?.(); else v.play?.().catch?.(() => {}); }, [hold, end, i, asVideo]);
+  useEffect(() => { if (hold || musicOpen || asVideo || end) return undefined; const t = setInterval(() => setPct((v) => { if (v >= 100) { if (i < items.length - 1) setI(i + 1); else finish(); return 0; } return v + 2; }), 100); return () => clearInterval(t); }, [i, items.length, finish, hold, musicOpen, asVideo, end]);
+  useEffect(() => { const v = vref.current; if (!v) return; if (hold || end || musicOpen) v.pause?.(); else v.play?.().catch?.(() => {}); }, [hold, end, musicOpen, i, asVideo]);
   const reply = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } if (!text.trim()) return;
     try { await api(`/api/connect/stories/${s.id}/reply`, { method: "POST", body: JSON.stringify({ reply: text.trim() }) }); setText(""); setToast(`Reply sent to ${who.split(" ")[0]}`); } catch (er) { setToast(er.message); } };
   const react = async () => { if (!user) { onRequireLogin?.(); return; }
@@ -325,7 +326,7 @@ export function Journey({ items, name, area, api, user, isSelf, onClose, onRequi
           : isImg(s.media_data) && String(s.media_type || "").startsWith("image") ? <img src={s.media_data} alt="" /> : <span className="cap">{clean(s.content)}</span>}
         <button className="jy-nav prev" aria-label="Previous story" onClick={() => setI(Math.max(0, i - 1))} />
         <button className="jy-nav next" aria-label="Next story" onClick={() => (i < items.length - 1 ? setI(i + 1) : finish())} />
-        {s.music_track && <span className="jy-music"><i>{Ico.music}</i><span>{s.music_track}</span></span>}
+        {s.music_track && <LicensedJourneyMusic scope={sessionScope} value={s.music_track} onActive={setMusicOpen}/>}
         {asVideo && <button type="button" className="jy-snd" aria-label={muted ? "Turn sound on" : "Turn sound off"} aria-pressed={!muted} onClick={() => setMutedSnd(!muted)}>{muted ? "Sound off" : "Sound on"}</button>}
         {pr && <PromptSticker prompt={pr} onJoin={!own && onJoinPrompt ? () => onJoinPrompt(pr) : undefined} onOpen={onOpenPrompt ? () => onOpenPrompt(pr) : undefined} />}
       </div>

@@ -1,0 +1,14 @@
+✔ area mapping: screens map to areas; classroom polling, access-health and HPay are ignored (2.300968ms)
+✔ read: success clears; 500 / 401 / 503-held / network error classify honestly (2.701676ms)
+✔ read: our own 8 s timeout aborts and is reported as timeout; a caller's own abort is not an error (1.855569ms)
+✔ write: never retried, never timed out by us; network loss = unconfirmed; 500 = unconfirmed (server may have run it); success clears (1.825753ms)
+✔ write offline before sending is saveFailed because no request is attempted (1.091843ms)
+✔ 1:1 classroom: teacher joined (OFFER) and call ended (HANGUP) are honest; no invented presence (0.460608ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 153.633184

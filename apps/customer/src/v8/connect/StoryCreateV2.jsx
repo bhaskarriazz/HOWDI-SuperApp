@@ -1,17 +1,19 @@
 // HOWDI Connect — Zen v2 C04 "New story" (project/C04-Connect-Story-Create.dc.html, founder-approved).
 // Full page: Close + "New story"; 256px media preview with the music chip; tools Text / Music / Sticker / Mention / Link;
-// "Story Music" card (Music catalogue — preview) over the local-preview tracks; "Share with" Close friends / Everyone; "Share story".
+// "Story Music" card (Licensed music) over the local-preview tracks; "Share with" Close friends / Everyone; "Share story".
 // Backend: POST /api/connect/stories {content, media_data, media_type, music_track, filter_name, audience}.
 // Not drawn as working (no backend yet — tracked for Codex in CODEX-API-CONTRACT §G7): Sticker, Mention, Link (S-ST1/S-MN1/S-LK1);
-// track audio + durations (S-MU1) — the play button says audio preview is not connected and no "0:30" is invented.
+// Native excerpt playback reuses the exact reviewed PR83 recording/rights ledger; no unlicensed audio is uploaded.
 import { useEffect, useRef, useState } from "react";
-import { BUILTIN_TRACKS, trackLabel } from "../../components/storyMusic.js";
-import { HowdiStoryMusicPicker } from "../../components/HowdiStoryMusic.jsx"; // "Find more songs" — the existing picker, unchanged (licensed catalogue later; labels only today)
+import {LICENSED_STORY_TRACKS,storyTrackLabel,LicensedPicker,useLicensedStoryPreview} from './StoryLicensedMusic.jsx';
+
 import { PromptSticker, PI, useOverlayBack } from "./PromptsV2.jsx";
 import { promptErrorKind, saveDraft, loadDraft, clearDraft } from "./prompts.js";
 import "./story-create-v2.css";
 import "./prompts-v2.css";
 
+import { withCustomerScope, useCustomerApi } from './CustomerScope.jsx';
+import HowdiImageAdapter from '../../components/HowdiImageAdapter.jsx';
 const sv = (d, o = {}) => <svg width={o.s || 20} height={o.s || 20} viewBox="0 0 24 24" fill={o.fill || "none"} stroke={o.fill ? "none" : (o.stroke || "currentColor")} strokeWidth={o.w || 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
   x: sv(<path d="M6 6l12 12M18 6L6 18" />, { s: 22, w: 1.9 }),
@@ -24,14 +26,17 @@ const I = {
   play: sv(<path d="M7 4l13 8-13 8z" />, { s: 16, fill: "currentColor" }),
   image: sv(<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></>, { s: 22 }),
 };
-const sub = (t) => `${t.mood} ${t.genre.toLowerCase()}`;
-const chip = (t) => `${t.title} · ${t.genre.toLowerCase()}`;
+const sub=t=>[t.artist,t.genre].filter(Boolean).join(' · ');
+const chip=t=>[t.title,t.genre].filter(Boolean).join(' · ');
 const MAX_IMG = 8000000, MAX_VID = 30000000;
 
 // CONNECT-STORY-ADDYOURS-001 (founder-approved 15 Oct 2026): additive only — a prompt sticker on the canvas (pre-attached on Join, or chosen under Sticker),
 // a draft that survives a failed publish / reload, and Try again / Save draft above the dock. Text / Music / Sticker / Mention / Link, the Story Music card,
 // "Find more songs" and "Share with" are unchanged. A NEW prompt ({draft:true}) is created only when its first story is shared (no empty prompts).
-export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStartPrompt, prompt: promptProp = null, owner = null, initialTrack = null, openPicker = false }) {
+function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, onStartPrompt, prompt: promptProp = null, owner = null, initialTrack = null, openPicker = false }) {
+  const api = useCustomerApi(sessionScope, send);
+  const music=useLicensedStoryPreview(sessionScope);
+  const [editing,setEditing]=useState(null); const writing=useRef(false);
   const [media, setMedia] = useState(null); // {data, type}
   const [text, setText] = useState(""); const [tool, setTool] = useState("music");
   const [track, setTrack] = useState(initialTrack); const [audience, setAudience] = useState("Everyone");
@@ -40,36 +45,39 @@ export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStart
   const [picker, setPicker] = useState(Boolean(openPicker)); const [stk, setStk] = useState({ status: "idle", items: [] });
   const fileRef = useRef(null); const textRef = useRef(null); const createdRef = useRef(null); const doneRef = useRef(false); const restoredRef = useRef(false);
   // restore this person's saved draft (own plain story, a new prompt, or the same prompt they were joining)
-  useEffect(() => { const d = loadDraft(owner); if (!d) return;
+  useEffect(() => { const d = sessionScope.isCurrent() ? loadDraft(owner) : null; if (!d) return;
     if (promptProp && !promptProp.draft && String(d.prompt?.id) !== String(promptProp.id)) return;
     restoredRef.current = true; if (d.text) setText(d.text); if (d.media) setMedia(d.media); if (d.track) setTrack(d.track); if (d.audience) setAudience(d.audience);
     if (!promptProp && d.prompt) setPrompt(d.prompt); if (d.text || d.media || d.track) setTool(d.text ? "text" : "music");
     setRestored({ mediaDropped: d.mediaDropped }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const hasContent = Boolean(text.trim() || media || track || prompt);
-  const persist = () => saveDraft(owner, { text, media, track, audience, prompt });
-  const close = () => { if (!doneRef.current && hasContent && !busy) { const r = persist(); onSaved?.(r); } onClose?.(); };
+  const persist = () => sessionScope.isCurrent() ? saveDraft(owner, { text, media, track, audience, prompt }) : {ok:false};
+  const close = () => { if(editing){setEditing(null);return;} if (!doneRef.current && hasContent && !busy) { const r = persist(); onSaved?.(r); } onClose?.(); };
   useOverlayBack(() => { if (picker) setPicker(false); else close(); });
   useEffect(() => { if (tool === "text") textRef.current?.focus(); }, [tool]);
   const info = (t) => setNote({ kind: "info", t }); const fail = (t) => setNote({ kind: "err", t });
   const pick = (f) => {
     if (!f) return; const isV = f.type.startsWith("video/"), isI = f.type.startsWith("image/");
     if (!isV && !isI) return fail("Choose a photo or a video for your story.");
-    const r = new FileReader(); r.onload = () => { const data = String(r.result || "");
+    if(!sessionScope.isCurrent())return;
+    if(isI){setEditing(f);return;}
+    const r = new FileReader(); r.onload = () => { if(!sessionScope.isCurrent())return; const data = String(r.result || "");
       if (data.length > (isV ? MAX_VID : MAX_IMG)) return fail(isV ? "Please choose a story video up to about 20 MB." : "Please choose a story image up to about 5 MB.");
       setMedia({ data, type: f.type }); setNote(null); }; r.readAsDataURL(f);
   };
   const share = async () => {
-    if (busy) return; if (!text.trim() && !media) return fail("Add a photo, a video or some text before sharing.");
-    setBusy(true); setNote(null); setFailed(false);
+    if (writing.current || !sessionScope.isCurrent()) return; if (!text.trim() && !media) return fail("Add a photo, a video or some text before sharing.");
+    music.stop(); writing.current=true; setBusy(true); setNote(null); setFailed(false);
     try {
       let pr = prompt && !prompt.draft ? prompt : createdRef.current;
       if (prompt?.draft && !pr) { // first story starts the prompt: create it once (a retry after a failed story never creates a second one)
         const pd = await api("/api/connect/prompts", { method: "POST", body: JSON.stringify({ text: prompt.text, kind: prompt.kind, community_id: prompt.community_id, audience: prompt.audience, duration_hours: prompt.duration_hours }) });
-        pr = createdRef.current = pd.prompt; }
-      const body = { content: text.trim(), media_data: media?.data || "", media_type: media?.type || "", music_track: trackLabel(track), filter_name: "None", audience };
+        if(!sessionScope.isCurrent())return; pr = createdRef.current = pd.prompt; }
+      const body = { content: text.trim(), media_data: media?.data || "", media_type: media?.type || "", music_track: storyTrackLabel(track), filter_name: "None", audience };
       if (pr?.id !== undefined && pr?.id !== null) body.prompt_id = pr.id;
       const d = await api("/api/connect/stories", { method: "POST", body: JSON.stringify(body) });
+      if(!sessionScope.isCurrent())return;
       doneRef.current = true; if (restoredRef.current || loadDraft(owner)) clearDraft(owner);
       onShared?.(d.story, pr || null);
     } catch (e) {
@@ -80,7 +88,7 @@ export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStart
       if (e && e.status === 429) { fail(`You're doing that too fast. Wait a moment and try again. ${keep}`); return; }
       fail(prompt?.draft && !createdRef.current && kind === "unavailable" ? `Join the Vibe isn't available yet, so this prompt couldn't start. ${keep} Remove the prompt sticker to share without it.`
         : kind === "network" ? `Couldn't share your story. ${keep} Check your connection and try again.` : `${e.message || "Unable to share story."} ${keep}`);
-    } finally { setBusy(false); }
+    } finally { writing.current=false; setBusy(false); }
   };
   const saveNow = () => { const r = persist(); doneRef.current = true; onSaved?.(r); onClose?.(); };
   const loadStickers = async () => { setStk({ status: "loading", items: [] }); try { const d = await api("/api/connect/prompts?tab=trending&limit=4"); setStk({ status: "ready", items: (d.prompts || []).filter((p) => p.status !== "ended" && p.can_join !== false) }); } catch (e) { setStk({ status: promptErrorKind(e), items: [] }); } };
@@ -121,12 +129,14 @@ export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStart
           {onStartPrompt && <button type="button" className="opt" onClick={() => { const r = persist(); doneRef.current = true; onSaved?.({ ...r, silent: true }); onStartPrompt(); }}><span className="t"><b>Start a prompt</b><small>Your story is kept as a draft while you write it</small></span></button>}
         </section>}
         {tool === "music" && <section className="sc2-music" aria-label="Story Music">
-          <div className="sc2-mh"><h2>Story Music</h2><span className="sc2-badge">Music catalogue — preview</span></div>
-          <p className="sc2-sub">{media ? `Suggested for this ${media.type.startsWith("video/") ? "video" : "photo"}` : "Suggested for your story"}</p>
+          <div className="sc2-mh"><h2>Story Music</h2><span className="sc2-badge">Licensed music</span></div>
+          <p className="sc2-sub">Music by Kevin MacLeod (incompetech.com) · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Story playback credits the selected excerpt.</p>
+          {music.state.error&&<p className="sc2-note err" role="alert">{music.state.error}</p>}
+          {track&&!track.music_ref&&<p className="sc2-sub">Saved song label only. Choose a licensed recording to add audio.</p>}
           <div className="sc2-tracks">
-            {BUILTIN_TRACKS.map((t) => { const on = track?.id === t.id; return (
+            {LICENSED_STORY_TRACKS.map((t) => { const on = track?.id === t.id; return (
               <div key={t.id} className="sc2-tr">
-                <button className={`sc2-play${on ? " on" : ""}`} aria-label={`Play ${t.title}`} onClick={() => info("Audio preview is not connected yet — the song name is added to your story.")}>{I.play}</button>
+                <button className={`sc2-play${on ? " on" : ""}`} aria-label={`${music.state.status==='playing'&&music.state.track?.id===t.id?'Pause':'Play'} ${t.title}`} onClick={()=>music.preview(t).catch(()=>{})}>{music.state.status==='playing'&&music.state.track?.id===t.id?<span aria-hidden="true">Ⅱ</span>:I.play}</button>
                 <button className="sc2-tt" aria-pressed={on} onClick={() => setTrack(on ? null : t)}><b>{t.title}</b><span>{sub(t)}</span></button>
                 <span className={on ? "st on" : "st"}>{on ? "Added" : "Add"}</span>
               </div>); })}
@@ -141,7 +151,10 @@ export default function StoryCreateV2({ api, onClose, onShared, onSaved, onStart
           ? <div className="sc2-fail" role="group" aria-label="Story not shared"><button type="button" className="pri" disabled={busy} onClick={share}>{PI.refresh}{busy ? "Trying…" : "Try again"}</button><button type="button" className="sec" disabled={busy} onClick={saveNow}>Save draft</button></div>
           : <button className="sc2-cta" disabled={busy || !canShare} onClick={share}>{busy ? "Sharing…" : "Share story"}</button>}
       </main>
-      <HowdiStoryMusicPicker open={picker} selected={track?.title} onClose={() => setPicker(false)} onUse={(t) => { setTrack(t); setNote(null); }} />
+      {editing && <HowdiImageAdapter source={editing} aspectRatio="9:16" scope={sessionScope} onCancel={()=>setEditing(null)} onError={fail} onUse={m=>{if(!sessionScope.isCurrent())return;setMedia({data:m.data,type:m.type});setNote(null);setEditing(null)}}/>}
+      <>{picker&&<LicensedPicker scope={sessionScope} selected={track?.music_ref||''} onClose={()=>setPicker(false)} onUse={t=>{music.stop();setTrack(t);setNote(null)}}/>}</>
     </div>
   );
 }
+
+export default withCustomerScope(StoryCreateV2);

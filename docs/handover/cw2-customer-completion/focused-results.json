@@ -1,0 +1,125 @@
+{
+  "pass": 23,
+  "fail": 0,
+  "results": [
+    {
+      "name": "Story native edit/confirm posts output MIME/data through existing API",
+      "pass": true
+    },
+    {
+      "name": "Story uses a real cleared recording for native preview, not mock audio",
+      "pass": true
+    },
+    {
+      "name": "licensed Story picker selection and Escape stay inside the composer",
+      "pass": true
+    },
+    {
+      "name": "Story Escape/cancel retains previous media and does not close composer",
+      "pass": true
+    },
+    {
+      "name": "stale Story Share before B rerender dispatches zero POST",
+      "pass": true
+    },
+    {
+      "name": "hydrating Story never mounts private composer or dispatches",
+      "pass": true
+    },
+    {
+      "name": "Article native edit keeps MIME consistent and posts existing contract",
+      "pass": true
+    },
+    {
+      "name": "Article draft save/readback/update uses session-owned existing routes",
+      "pass": true
+    },
+    {
+      "name": "Article draft errors are retryable without losing form text",
+      "pass": true
+    },
+    {
+      "name": "failed draft write remains visible and retry preserves the article",
+      "pass": true
+    },
+    {
+      "name": "pending logout rejects retained Article Post with zero writes",
+      "pass": true
+    },
+    {
+      "name": "Vendor uses existing product-media then preserves gallery on product PUT/readback",
+      "pass": true
+    },
+    {
+      "name": "Vendor uploader error stays truthful and retry can complete",
+      "pass": true
+    },
+    {
+      "name": "cancel pending Vendor upload never commits returned URL",
+      "pass": true
+    },
+    {
+      "name": "stale Vendor image action with live B headers dispatches zero POST",
+      "pass": true
+    },
+    {
+      "name": "Creator content failure is an error/retry, never an empty account",
+      "pass": true
+    },
+    {
+      "name": "Creator old content and insights disappear on logout",
+      "pass": true
+    },
+    {
+      "name": "actual owner-patched Journey plays the saved clip and holds its timer",
+      "pass": true
+    },
+    {
+      "name": "new Vendor photo slot wraps without overflow at 390",
+      "pass": true
+    },
+    {
+      "name": "new Vendor photo slot wraps without overflow at 768",
+      "pass": true
+    },
+    {
+      "name": "new Vendor photo slot wraps without overflow at 1280",
+      "pass": true
+    },
+    {
+      "name": "new Vendor photo slot wraps without overflow at 1440",
+      "pass": true
+    },
+    {
+      "name": "uncaught browser errors",
+      "pass": true
+    }
+  ],
+  "errors": [],
+  "class": "Focused author browser fixtures; actual React StrictMode/screens/native media and exact protected owner patches in temporary copies. Not authenticated backend/PG/hosted acceptance.",
+  "negative_dispatch_deltas": {
+    "stale_story_post": 0,
+    "pending_logout_article_mutation": 0,
+    "stale_vendor_media_post": 0
+  },
+  "request_counts": {
+    "GET /api/connect/articles/mine": 6,
+    "GET /api/connect/public-profile/username/anita": 1,
+    "GET /api/v1/vibes/mine": 3,
+    "GET /api/v1/vibes/mine/insights": 2,
+    "GET /api/v8/me/profile": 2,
+    "GET /api/vendor/me": 9,
+    "GET /api/vendor/orders": 5,
+    "GET /api/vendor/products": 6,
+    "POST /api/connect/articles": 2,
+    "POST /api/connect/stories": 1,
+    "POST /api/connect/stories/33/view": 2,
+    "POST /api/vendor/product-media": 4,
+    "PUT /api/connect/articles/41": 3,
+    "PUT /api/vendor/products/7": 1
+  },
+  "node": {
+    "pass": 10,
+    "fail": 0
+  }
+}

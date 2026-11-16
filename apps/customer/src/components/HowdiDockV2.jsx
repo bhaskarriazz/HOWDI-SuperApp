@@ -5,6 +5,9 @@ import {
   DESTINATIONS,
   DEFAULT_DOCK_ITEMS,
   DOCK_STORAGE_KEY,
+  MINOR_SUPPRESSED_KEYS,
+  filterDockItemsForMinor,
+  isUserMinor,
   moveDockItem,
   readDockItems,
   renameDockItem,
@@ -16,6 +19,17 @@ const DOCK_ICON = { connect: 'connect', shop: 'shop', spark: 'spark', move: 'mov
 
 function readDock() {
   return readDockItems(localStorage.getItem(DOCK_STORAGE_KEY));
+}
+
+function readUserIsMinor() {
+  try {
+    if (typeof window !== 'undefined' && window.__howdiIsMinor) return true;
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('howdiUser') : null;
+    const u = raw ? JSON.parse(raw) : null;
+    return isUserMinor(u);
+  } catch {
+    return false;
+  }
 }
 
 // Navigation handshake with the customer App (no DOM text matching).
@@ -38,6 +52,7 @@ export function dockActiveKey(active, keys) {
 
 export default function HowdiDockV2() {
   const [items, setItems] = useState(readDock);
+  const [isMinor, setIsMinor] = useState(readUserIsMinor);
   const [editing, setEditing] = useState(false);
   const [sparkOpen, setSparkOpen] = useState(false);
   const [notice, setNotice] = useState('');
@@ -51,11 +66,20 @@ export default function HowdiDockV2() {
     // Header "Ask HOWDI" (NAV-001) opens the same Spark sheet as the fixed-centre dock action.
     const onSparkOpen = () => { setEditing(false); setSparkOpen(true); };
     window.addEventListener('howdi:spark-open', onSparkOpen);
+    const checkMinor = () => setIsMinor(readUserIsMinor());
+    window.addEventListener('storage', checkMinor);
+    window.addEventListener('howdi:user', checkMinor);
     // The App mounts first and may have announced its destination before this listener existed.
     if (window.__howdiActiveDestination) setActive(String(window.__howdiActiveDestination));
     // One permanent bottom navigation on mobile: while the dock is mounted it replaces the legacy mobile bar.
     document.documentElement.classList.add('howdi-dock-v2-on');
-    return () => { window.removeEventListener('howdi:active', onActive); window.removeEventListener('howdi:spark-open', onSparkOpen); document.documentElement.classList.remove('howdi-dock-v2-on'); };
+    return () => {
+      window.removeEventListener('howdi:active', onActive);
+      window.removeEventListener('howdi:spark-open', onSparkOpen);
+      window.removeEventListener('storage', checkMinor);
+      window.removeEventListener('howdi:user', checkMinor);
+      document.documentElement.classList.remove('howdi-dock-v2-on');
+    };
   }, []);
 
   useEffect(() => {
@@ -66,7 +90,8 @@ export default function HowdiDockV2() {
     if (holdTimer.current) window.clearTimeout(holdTimer.current);
   }, []);
 
-  const usedKeys = useMemo(() => new Set(items.map((item) => item.key)), [items]);
+  const visibleItems = useMemo(() => filterDockItemsForMinor(items, isMinor), [items, isMinor]);
+  const usedKeys = useMemo(() => new Set(visibleItems.map((item) => item.key)), [visibleItems]);
 
   const beginHold = () => {
     if (holdTimer.current) window.clearTimeout(holdTimer.current);
@@ -89,6 +114,10 @@ export default function HowdiDockV2() {
 
   const navigate = (key) => {
     if (editing || heldRef.current) { heldRef.current = false; return; }
+    if (isMinor && MINOR_SUPPRESSED_KEYS.has(key)) {
+      flash('This pillar is not available for accounts under 18.');
+      return;
+    }
     if (key === 'spark') {
       // The fixed centre button opens Aurora. The header Ask HOWDI control can
       // continue to use the lightweight action sheet through howdi:spark-open.
@@ -103,7 +132,7 @@ export default function HowdiDockV2() {
     if (!requestHowdiDestination(key)) flash('That part of HOWDI isn’t available yet.');
   };
 
-  const activeKey = dockActiveKey(active, items.map((item) => item.key));
+  const activeKey = dockActiveKey(active, visibleItems.map((item) => item.key));
 
   const renameItem = (index, label) => setItems((current) => renameDockItem(current, index, label));
   const moveItem = (index, direction) => setItems((current) => moveDockItem(current, index, direction));
@@ -124,7 +153,7 @@ export default function HowdiDockV2() {
           setEditing(true);
         }}
       >
-        {items.map((item, index) => {
+        {visibleItems.map((item, index) => {
           const meta = DESTINATIONS[item.key];
           const isSpark = item.key === 'spark';
           return (
@@ -177,7 +206,7 @@ export default function HowdiDockV2() {
             </div>
 
             <div className="howdi-dock-v2-editor-list">
-              {items.map((item, index) => {
+              {visibleItems.map((item, index) => {
                 const isSpark = item.key === 'spark';
                 return (
                   <div className={`howdi-dock-v2-editor-row ${isSpark ? 'is-locked' : ''}`} key={`edit-${item.key}-${index}`}>
@@ -205,7 +234,7 @@ export default function HowdiDockV2() {
                           aria-label={`Replace ${DESTINATIONS[item.key].label}`}
                         >
                           {Object.entries(DESTINATIONS)
-                            .filter(([key]) => key !== 'spark' && (key === item.key || !usedKeys.has(key)))
+                            .filter(([key]) => key !== 'spark' && (!isMinor || !MINOR_SUPPRESSED_KEYS.has(key)) && (key === item.key || !usedKeys.has(key)))
                             .map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
                         </select>
                         <div className="howdi-dock-v2-order">

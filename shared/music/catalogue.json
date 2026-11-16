@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "KM-USUAN1400037",
+      "title": "Carefree",
+      "artist": "Kevin MacLeod",
+      "album": null,
+      "collection": "Far East Inspired",
+      "genre": "Contemporary",
+      "language": null,
+      "instrumental": true,
+      "duration": 205.14,
+      "provider": "incompetech-curated",
+      "sourceUrl": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037",
+      "downloadUrl": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Carefree.mp3",
+      "audioUrl": "/music/audio/USUAN1400037.mp3",
+      "licence": "CC-BY-4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Carefree \u2014 Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+      "rights": {
+        "recording": true,
+        "composition": true,
+        "playback": true,
+        "background": true,
+        "storySync": true,
+        "redistribute": true,
+        "offlineCache": true,
+        "territories": [
+          "*"
+        ],
+        "reviewedAt": "2026-11-12",
+        "status": "enabled",
+        "evidence": [
+          "https://incompetech.com/llms.txt",
+          "https://incompetech.com/music/royalty-free/licenses/"
+        ]
+      },
+      "sha256": "8433b770a630d9b1594fd484442c677907ece899a4d149954cd2e74fd733e311"
+    },
+    {
+      "id": "KM-USUAN1400011",
+      "title": "Monkeys Spinning Monkeys",
+      "artist": "Kevin MacLeod",
+      "album": null,
+      "collection": null,
+      "genre": "Soundtrack",
+      "language": null,
+      "instrumental": true,
+      "duration": 125.074,
+      "provider": "incompetech-curated",
+      "sourceUrl": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011",
+      "downloadUrl": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Monkeys%20Spinning%20Monkeys.mp3",
+      "audioUrl": "/music/audio/USUAN1400011.mp3",
+      "licence": "CC-BY-4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Monkeys Spinning Monkeys \u2014 Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+      "rights": {
+        "recording": true,
+        "composition": true,
+        "playback": true,
+        "background": true,
+        "storySync": true,
+        "redistribute": true,
+        "offlineCache": true,
+        "territories": [
+          "*"
+        ],
+        "reviewedAt": "2026-11-12",
+        "status": "enabled",
+        "evidence": [
+          "https://incompetech.com/llms.txt",
+          "https://incompetech.com/music/royalty-free/licenses/"
+        ]
+      },
+      "sha256": "a5bb345c23849ad0786aa0bc5157a9f2d4039660fe00282e55754d475f36dc14"
+    },
+    {
+      "id": "KM-USUAN1100844",
+      "title": "Cipher",
+      "artist": "Kevin MacLeod",
+      "album": null,
+      "collection": null,
+      "genre": "Electronica",
+      "language": null,
+      "instrumental": true,
+      "duration": 231.262,
+      "provider": "incompetech-curated",
+      "sourceUrl": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100844",
+      "downloadUrl": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cipher2.mp3",
+      "audioUrl": "/music/audio/USUAN1100844.mp3",
+      "licence": "CC-BY-4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Cipher \u2014 Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+      "rights": {
+        "recording": true,
+        "composition": true,
+        "playback": true,
+        "background": true,
+        "storySync": true,
+        "redistribute": true,
+        "offlineCache": true,
+        "territories": [
+          "*"
+        ],
+        "reviewedAt": "2026-11-12",
+        "status": "enabled",
+        "evidence": [
+          "https://incompetech.com/llms.txt",
+          "https://incompetech.com/music/royalty-free/licenses/"
+        ]
+      },
+      "sha256": "d3d0614535a61d748e2fd8d5117fc4d781022a7624794802a2462d8af3fdd522"
+    }
+  ]
+}

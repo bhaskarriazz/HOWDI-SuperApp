@@ -33,7 +33,7 @@ function MoveModuleLoading() {
   return <main role="status" aria-live="polite" className="zen-host" data-zen-area="move">Loading Move…</main>;
 }
 export const ZEN_MODULES = Object.keys(MODS);
-export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openRoute, signOut, entry, entryParams, resume, exit, authPhase, sessionBoundary, authEpoch, authReason, isCurrentBoundary, isGuestRevoked }) {
+export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openThemeStudio, openRoute, signOut, entry, entryParams, resume, exit, authPhase, sessionBoundary, authEpoch, authReason, isCurrentBoundary, isGuestRevoked }) {
   const M = MODS[name];
   // ctx identity must be STABLE across App re-renders: screens key their data effects on `ctx`, and App.jsx re-creates its
   // navigation callbacks every render. Callbacks are delegated through a ref; ctx only changes when the account or API base changes.
@@ -53,7 +53,7 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
 
   live.current = {
     ...live.current,
-    getAuthHeaders, openArea, openAccount, requireLogin, openZen, openRoute, signOut, exit,
+    getAuthHeaders, openArea, openAccount, requireLogin, openZen, openThemeStudio, openRoute, signOut, exit,
     authPhase: isRevoked ? "signed_out" : authPhase,
     sessionBoundary: isRevoked ? null : sessionBoundary,
     authEpoch,
@@ -81,6 +81,7 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
       apiBase, user, entry, entryParams: entryParams || {}, resume: Boolean(resume), area: name,
       hasExit: Boolean(exit),
       openZen: (...a) => (live.current.openZen ? live.current.openZen(...a) : live.current.openArea?.(a[0])),
+      openThemeStudio: (...a) => live.current.openThemeStudio?.(...a),
       // R3-B R8: leaving the module from a dirty screen asks "Discard changes?" first (App-level navigation re-checks and passes once clean).
       openArea: (...a) => zenGuardLeave(() => live.current.openArea?.(...a)),
       openRoute: (route, item) => zenGuardLeave(() => (live.current.openRoute ? live.current.openRoute(route, item) : undefined)), openAccount: (...a) => zenGuardLeave(() => live.current.openAccount?.(...a)), requireLogin: (...a) => live.current.requireLogin?.(...a), exit: () => live.current.exit?.(),

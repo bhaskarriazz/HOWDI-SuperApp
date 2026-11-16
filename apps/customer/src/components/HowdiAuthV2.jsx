@@ -10,10 +10,11 @@ import HowdiRibbonMark from "./HowdiRibbonMark.jsx";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
+import { OTP_CODE_LENGTH, resolveOtpCodeLength } from "./howdiAuthOtp.js";
 import "./HowdiAuthV2.css";
 import "./HowdiOptionalPassword.css";
 
-const DEFAULT_CODE_LENGTH = 4; // approved Zen V2 code length; the server confirms it in `code_length`
+const DEFAULT_CODE_LENGTH = OTP_CODE_LENGTH; // approved Zen V2 code length; the server confirms it in `code_length`
 const I = {
   back: <path d="M15 18l-6-6 6-6" />,
   eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
@@ -51,7 +52,7 @@ export default function HowdiAuthV2({
   const [np2, setNp2] = useState("");
   const [otpPhone, setOtpPhone] = useState("");
   const [otpFrom, setOtpFrom] = useState("login");
-  const [codeLength, setCodeLength] = useState(DEFAULT_CODE_LENGTH);
+  const codeLength = DEFAULT_CODE_LENGTH;
   const [digits, setDigits] = useState([]);
   const [resendIn, setResendIn] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -102,7 +103,7 @@ export default function HowdiAuthV2({
     const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/login`, { body: { ...body, password: pw } }, signal));
     if (res?.ok) onSession?.(res.json);
   };
-  // 07 · one-time code (existing accounts only; length from the server)
+  // 07 · one-time code (existing accounts only; the server must match the four-digit contract)
   const sendCode = async (raw = otpPhone) => {
     if (signupMode) return resendSignup();
     const n = onlyDigits(raw).slice(-10);
@@ -110,8 +111,10 @@ export default function HowdiAuthV2({
     setNotice("");
     const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/otp/request`, { body: { phone: n, channel: "sms" } }, signal));
     if (!res.ok) return;
-    const len = Number(res.json.code_length) || DEFAULT_CODE_LENGTH;
-    setOtpPhone(n); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(60); go("code");
+    if (resolveOtpCodeLength(res.json) !== DEFAULT_CODE_LENGTH) {
+      return setNotice("This code flow isn’t available right now. Please try again later.");
+    }
+    setOtpPhone(n); setDigits(Array(DEFAULT_CODE_LENGTH).fill("")); setResendIn(60); go("code");
     setTimeout(() => boxes.current[0]?.focus(), 30);
   };
   const verify = async (e) => {
@@ -143,10 +146,12 @@ export default function HowdiAuthV2({
     const res = await flowLife.run((signal) => jsonWrite(`${apiBase}/api/auth/signup/start`, { body: { phone: onlyDigits(phone) } }, signal));
     if (!res.ok) return;
     const data = res.json;
-    const len = Number(data.code_length) || DEFAULT_CODE_LENGTH;
+    if (resolveOtpCodeLength(data) !== DEFAULT_CODE_LENGTH) {
+      return setNotice("This code flow isn’t available right now. Please try again later.");
+    }
     try { sessionStorage.setItem("howdiSignupToken", data.signup_token); } catch { }
     setSignupToken(data.signup_token); setSignupMode(true);
-    setOtpPhone(onlyDigits(phone)); setCodeLength(len); setDigits(Array(len).fill("")); setResendIn(Number(data.resend_after_seconds) || 60);
+    setOtpPhone(onlyDigits(phone)); setDigits(Array(DEFAULT_CODE_LENGTH).fill("")); setResendIn(Number(data.resend_after_seconds) || 60);
     go("code"); setTimeout(() => boxes.current[0]?.focus(), 30);
   };
   const resendSignup = async () => {

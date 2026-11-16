@@ -1,0 +1,1008 @@
+{
+  "manifestVersion": "HOWDI-Q004-CUSTOMER-PUBLIC-01",
+  "status": "BLOCKED_SCHEMA_CONTRACT_CONFLICTS",
+  "canonicalStartingCommit": "cf8416984cfbe52e252239980477416311fc71a8",
+  "implementationCommit": "0851030d493928cc58865c7d464a4463f13caf17",
+  "sourceByteContract": "Exact Git blob UTF-8 bytes at implementationCommit; no worktree CRLF conversion",
+  "sourceSnapshot": [
+    {
+      "source": "backend/server.js",
+      "sha256": "d9141e1105dd0e76a67a9c825fe7d07e2badcc07beaca06dc1b9546aa3dc02e1"
+    },
+    {
+      "source": "backend/preview-referrals.cjs",
+      "sha256": "38d6d1cb7785f0d6c3bcf985647f6b95e89476306992ab731d21b49a8a25bd33"
+    },
+    {
+      "source": "backend/scripts/run-q004-preview.ps1",
+      "sha256": "3e57991230fc6a197d5ae85b5df376476ff6c4d1d94a29598762b4abfcdc083b"
+    },
+    {
+      "source": "apps/customer/src/previewReferrals.js",
+      "sha256": "6bf45ce99c8609ab7410389fd6fe2013b8bacb1218982490e8427cc4b42ad8b4"
+    },
+    {
+      "source": "apps/customer/src/App.jsx",
+      "sha256": "41cec6c941ae64f389a9a8caa47c7eb70c1f37e35746fa5e1a1c3567102d1375"
+    },
+    {
+      "source": "App.jsx",
+      "sha256": "bc103394958123b6d8e5dcc7b6b29ca1d3a6adbf7af576b679d6c3286d646cab"
+    },
+    {
+      "source": "backend/tests/preview-referral-isolation.test.cjs",
+      "sha256": "8295f5c33434bf81fccf425719f1dda74b9ef44ae977fd46f4297b3c83e2fec8"
+    },
+    {
+      "source": "apps/customer/tests/preview-referral-isolation.test.mjs",
+      "sha256": "bb50527610419f891e0c497a4a6bd59915795bb3dceb5456c539379c7390d67e"
+    },
+    {
+      "source": "backend/referral-schema-attestation.cjs",
+      "sha256": "58a714f15306672d75018b3b8ac64dd1426d0b01421fa4d7a82d19976f60d2b5"
+    },
+    {
+      "source": "backend/package-lock.json",
+      "sha256": "5eb500cc9f26e48664d9c5b5a9bef5eba603cfcadaa5e2df8d285a4ab5c189c3"
+    },
+    {
+      "source": "backend/migrations/0036_referral_schema_bootstrap.up.sql",
+      "sha256": "81ca46738eb688d40cfe3235fc4e8de10d1e4f725f56d1cb763716d8a05e4b1a"
+    }
+  ],
+  "schemaScope": "public customer/backend definitions only; howdi_org ledger is not a customer baseline",
+  "ownership": {
+    "setupOwner": "howdi_b0_dba",
+    "runtime": "howdi_b0_runtime",
+    "runtimeAttributes": "LOGIN; NOSUPERUSER; NOCREATEDB; NOCREATEROLE; NOREPLICATION; NOBYPASSRLS; no schema CREATE or ownership"
+  },
+  "previewFlags": {
+    "HOWDI_PREVIEW_REFERRALS_DISABLED": "1 only for postgres/postgresql://127.0.0.1:55433/howdi_b0_preview with MONEY_DISABLED=true; unset/other values preserve existing behavior; explicit 1 with another target throws",
+    "VITE_HOWDI_PREVIEW_REFERRALS_DISABLED": "1 (Customer build only; server gate remains authoritative)",
+    "MONEY_DISABLED": "true",
+    "HOWDI_SCHEMA_BOOTSTRAP_ONLY": "DO NOT RUN while manifest BLOCKED; explicit isolation rejects bootstrap before Pool construction",
+    "HOWDI_PREVIEW_SCHEMA_READY": "1 only after accepted owner setup and validation; otherwise explicit isolation throws PREVIEW_CUSTOMER_SCHEMA_BASELINE_REQUIRED before Pool construction"
+  },
+  "exclusions": {
+    "migration": [
+      "0036"
+    ],
+    "numberedOrgMigrations": "Not used as public baseline",
+    "referralPersistence": [
+      "user_referral_profiles",
+      "user_referrals",
+      "howdi_referral_codes",
+      "howdi_referrals",
+      "howdi_referral_events",
+      "howdi_connect_space_referrals",
+      "howdi_connect_creator_invites",
+      "howdi_connect_creator_invite_redemptions",
+      "howdi_connect_opportunity_referrals",
+      "howdi_connect_learning_referrals",
+      "howdi_shop_referral_events_v162d",
+      "howdi_learning_referral_events_v163c"
+    ],
+    "referralRelatedObjects": "No referral table, attribution, reward or redemption initialization permitted"
+  },
+  "executedSql": [],
+  "executedSqlChecksums": [],
+  "acceptedInitializationOrder": [],
+  "reasonNoAcceptedSql": "Existing mandatory non-referral contracts conflict. No SQL has been executed. A source listing is not permission to select or merge table contracts.",
+  "sourceBootstrapSequence": [
+    {
+      "order": 1,
+      "call": "ensureHowdiCoreIdentityTables",
+      "source": "backend/server.js",
+      "line": 58416
+    },
+    {
+      "order": 2,
+      "call": "ensureLearnEarnV20074Schema",
+      "source": "backend/server.js",
+      "line": 58436
+    },
+    {
+      "order": 3,
+      "call": "ensureLearnEarnRuntimeCompatibility",
+      "source": "backend/server.js",
+      "line": 58437
+    },
+    {
+      "order": 4,
+      "call": "initializeDatabase",
+      "source": "backend/server.js",
+      "line": 58438
+    },
+    {
+      "order": 5,
+      "call": "ensureHowdiShopCartS2Schema",
+      "source": "backend/server.js",
+      "line": 58439
+    },
+    {
+      "order": 6,
+      "call": "ensureCriticalPortalTables",
+      "source": "backend/server.js",
+      "line": 58440
+    },
+    {
+      "order": 7,
+      "call": "initializeWorksLiveTables",
+      "source": "backend/server.js",
+      "line": 58441
+    },
+    {
+      "order": 8,
+      "call": "ensureHPayTables",
+      "source": "backend/server.js",
+      "line": 58442
+    },
+    {
+      "order": 9,
+      "call": "ensureVibeCoreV140Schema",
+      "source": "backend/server.js",
+      "line": 58444
+    },
+    {
+      "order": 10,
+      "call": "ensureVibeDiscoveryV140FSchema",
+      "source": "backend/server.js",
+      "line": 58445
+    },
+    {
+      "order": 11,
+      "call": "ensureVibeWatchIntelligenceV140GSchema",
+      "source": "backend/server.js",
+      "line": 58446
+    },
+    {
+      "order": 12,
+      "call": "ensureVibeAIRankingV140HSchema",
+      "source": "backend/server.js",
+      "line": 58447
+    },
+    {
+      "order": 13,
+      "call": "ensureVibeQuantumV140ISchema",
+      "source": "backend/server.js",
+      "line": 58448
+    },
+    {
+      "order": 14,
+      "call": "ensureVibeSafetyV140JSchema",
+      "source": "backend/server.js",
+      "line": 58449
+    },
+    {
+      "order": 15,
+      "call": "ensureVibeAdminControlV140KSchema",
+      "source": "backend/server.js",
+      "line": 58450
+    },
+    {
+      "order": 16,
+      "call": "ensureVibeReleaseReadinessV140LSchema",
+      "source": "backend/server.js",
+      "line": 58451
+    },
+    {
+      "order": 17,
+      "call": "ensureVibeCommerceV150ASchema",
+      "source": "backend/server.js",
+      "line": 58452
+    },
+    {
+      "order": 18,
+      "call": "ensureVibeCommerceV150BSchema",
+      "source": "backend/server.js",
+      "line": 58453
+    },
+    {
+      "order": 19,
+      "call": "ensureVibeCommerceV150CSchema",
+      "source": "backend/server.js",
+      "line": 58454
+    },
+    {
+      "order": 20,
+      "call": "ensureVibeCommerceV150DSchema",
+      "source": "backend/server.js",
+      "line": 58455
+    },
+    {
+      "order": 21,
+      "call": "ensureVibeCommerceV150ESchema",
+      "source": "backend/server.js",
+      "line": 58456
+    },
+    {
+      "order": 22,
+      "call": "ensureVibeCommerceV150FSchema",
+      "source": "backend/server.js",
+      "line": 58457
+    },
+    {
+      "order": 23,
+      "call": "ensureVibeCommerceV150GSchema",
+      "source": "backend/server.js",
+      "line": 58458
+    },
+    {
+      "order": 24,
+      "call": "ensureVibeCommerceV150HSchema",
+      "source": "backend/server.js",
+      "line": 58459
+    },
+    {
+      "order": 25,
+      "call": "ensureVibeCommerceV150ISchema",
+      "source": "backend/server.js",
+      "line": 58460
+    },
+    {
+      "order": 26,
+      "call": "ensureVibeCommerceV150JSchema",
+      "source": "backend/server.js",
+      "line": 58461
+    },
+    {
+      "order": 27,
+      "call": "ensureVibeCommerceV150KSchema",
+      "source": "backend/server.js",
+      "line": 58462
+    },
+    {
+      "order": 28,
+      "call": "ensureVibeCommerceV150LSchema",
+      "source": "backend/server.js",
+      "line": 58463
+    },
+    {
+      "order": 29,
+      "call": "ensureVibeCommerceV150MSchema",
+      "source": "backend/server.js",
+      "line": 58464
+    },
+    {
+      "order": 30,
+      "call": "ensureVibeCommerceV150NSchema",
+      "source": "backend/server.js",
+      "line": 58465
+    },
+    {
+      "order": 31,
+      "call": "ensureVibeCommerceV150OSchema",
+      "source": "backend/server.js",
+      "line": 58466
+    },
+    {
+      "order": 32,
+      "call": "ensureVibeCommerceV150PSchema",
+      "source": "backend/server.js",
+      "line": 58467
+    },
+    {
+      "order": 33,
+      "call": "ensureVibeCommerceV150QSchema",
+      "source": "backend/server.js",
+      "line": 58468
+    },
+    {
+      "order": 34,
+      "call": "ensureVibeCommerceV150RSchema",
+      "source": "backend/server.js",
+      "line": 58469
+    },
+    {
+      "order": 35,
+      "call": "ensureVibeCommerceV150SSchema",
+      "source": "backend/server.js",
+      "line": 58470
+    },
+    {
+      "order": 36,
+      "call": "ensureVibeCommerceV150TSchema",
+      "source": "backend/server.js",
+      "line": 58471
+    },
+    {
+      "order": 37,
+      "call": "ensureVibeCommerceV150USchema",
+      "source": "backend/server.js",
+      "line": 58472
+    },
+    {
+      "order": 38,
+      "call": "ensureVibeCommerceV150VSchema",
+      "source": "backend/server.js",
+      "line": 58473
+    },
+    {
+      "order": 39,
+      "call": "ensureVibeCommerceV150WSchema",
+      "source": "backend/server.js",
+      "line": 58474
+    },
+    {
+      "order": 40,
+      "call": "ensureVibeCommerceV150XSchema",
+      "source": "backend/server.js",
+      "line": 58475
+    },
+    {
+      "order": 41,
+      "call": "ensureVibeCommerceV150YSchema",
+      "source": "backend/server.js",
+      "line": 58476
+    },
+    {
+      "order": 42,
+      "call": "ensureVibeCommerceV150ZSchema",
+      "source": "backend/server.js",
+      "line": 58477
+    },
+    {
+      "order": 43,
+      "call": "ensureVibeCommerceV151Schema",
+      "source": "backend/server.js",
+      "line": 58478
+    },
+    {
+      "order": 44,
+      "call": "ensureVibeCommerceV151BSchema",
+      "source": "backend/server.js",
+      "line": 58479
+    },
+    {
+      "order": 45,
+      "call": "ensureVibeCommerceV151CSchema",
+      "source": "backend/server.js",
+      "line": 58480
+    },
+    {
+      "order": 46,
+      "call": "ensureVibeCommerceV151DSchema",
+      "source": "backend/server.js",
+      "line": 58481
+    },
+    {
+      "order": 47,
+      "call": "ensureVibeCommerceV151ESchema",
+      "source": "backend/server.js",
+      "line": 58482
+    },
+    {
+      "order": 48,
+      "call": "ensureVibeCommerceV151FSchema",
+      "source": "backend/server.js",
+      "line": 58483
+    },
+    {
+      "order": 49,
+      "call": "ensureVibeCommerceV151GSchema",
+      "source": "backend/server.js",
+      "line": 58484
+    },
+    {
+      "order": 50,
+      "call": "ensureVibeCommerceV151HSchema",
+      "source": "backend/server.js",
+      "line": 58485
+    },
+    {
+      "order": 51,
+      "call": "ensureVibeCommerceV151ISchema",
+      "source": "backend/server.js",
+      "line": 58486
+    },
+    {
+      "order": 52,
+      "call": "ensureVibeCommerceV151JSchema",
+      "source": "backend/server.js",
+      "line": 58487
+    },
+    {
+      "order": 53,
+      "call": "ensureVibeCommerceV151KSchema",
+      "source": "backend/server.js",
+      "line": 58488
+    },
+    {
+      "order": 54,
+      "call": "ensureVibeCommerceV151LSchema",
+      "source": "backend/server.js",
+      "line": 58489
+    },
+    {
+      "order": 55,
+      "call": "ensureVibeCommerceV152ASchema",
+      "source": "backend/server.js",
+      "line": 58490
+    },
+    {
+      "order": 56,
+      "call": "ensureVibeCommerceV152BSchema",
+      "source": "backend/server.js",
+      "line": 58491
+    },
+    {
+      "order": 57,
+      "call": "ensureVibeCommerceV152CSchema",
+      "source": "backend/server.js",
+      "line": 58492
+    },
+    {
+      "order": 58,
+      "call": "ensureVibeCommerceV152DSchema",
+      "source": "backend/server.js",
+      "line": 58493
+    },
+    {
+      "order": 59,
+      "call": "ensureVibeCommerceV152ESchema",
+      "source": "backend/server.js",
+      "line": 58494
+    },
+    {
+      "order": 60,
+      "call": "ensureVibeCommerceV152FSchema",
+      "source": "backend/server.js",
+      "line": 58495
+    },
+    {
+      "order": 61,
+      "call": "ensureVibeCommerceV152GSchema",
+      "source": "backend/server.js",
+      "line": 58496
+    },
+    {
+      "order": 62,
+      "call": "ensureVibeCommerceV152HSchema",
+      "source": "backend/server.js",
+      "line": 58497
+    },
+    {
+      "order": 63,
+      "call": "ensureVibeCommerceV152ISchema",
+      "source": "backend/server.js",
+      "line": 58498
+    },
+    {
+      "order": 64,
+      "call": "ensureVibeCommerceV152JSchema",
+      "source": "backend/server.js",
+      "line": 58499
+    },
+    {
+      "order": 65,
+      "call": "ensureVibeCommerceV152KSchema",
+      "source": "backend/server.js",
+      "line": 58500
+    },
+    {
+      "order": 66,
+      "call": "ensureVibeCommerceV152LSchema",
+      "source": "backend/server.js",
+      "line": 58501
+    },
+    {
+      "order": 67,
+      "call": "ensureVibeCommerceV152MSchema",
+      "source": "backend/server.js",
+      "line": 58502
+    },
+    {
+      "order": 68,
+      "call": "ensureVibeCommerceV152NSchema",
+      "source": "backend/server.js",
+      "line": 58503
+    },
+    {
+      "order": 69,
+      "call": "ensureVibeCommerceV152OSchema",
+      "source": "backend/server.js",
+      "line": 58504
+    },
+    {
+      "order": 70,
+      "call": "ensureVibeCommerceV152PSchema",
+      "source": "backend/server.js",
+      "line": 58505
+    },
+    {
+      "order": 71,
+      "call": "ensureVibeCommerceV152QSchema",
+      "source": "backend/server.js",
+      "line": 58506
+    },
+    {
+      "order": 72,
+      "call": "ensureVibeCommerceV152RSchema",
+      "source": "backend/server.js",
+      "line": 58507
+    },
+    {
+      "order": 73,
+      "call": "ensureVibeCommerceV152SSchema",
+      "source": "backend/server.js",
+      "line": 58508
+    },
+    {
+      "order": 74,
+      "call": "ensureVibeCommerceV152TSchema",
+      "source": "backend/server.js",
+      "line": 58509
+    },
+    {
+      "order": 75,
+      "call": "ensureVibeCommerceV152USchema",
+      "source": "backend/server.js",
+      "line": 58510
+    },
+    {
+      "order": 76,
+      "call": "ensureVibeCommerceV152VSchema",
+      "source": "backend/server.js",
+      "line": 58511
+    },
+    {
+      "order": 77,
+      "call": "ensureVibeCommerceV152WSchema",
+      "source": "backend/server.js",
+      "line": 58512
+    },
+    {
+      "order": 78,
+      "call": "ensureVibeCommerceV152ZSchema",
+      "source": "backend/server.js",
+      "line": 58513
+    },
+    {
+      "order": 79,
+      "call": "ensureVibeCommerceV153ASchema",
+      "source": "backend/server.js",
+      "line": 58514
+    },
+    {
+      "order": 80,
+      "call": "ensureVibeCommerceV153BSchema",
+      "source": "backend/server.js",
+      "line": 58515
+    },
+    {
+      "order": 81,
+      "call": "ensureVibeCommerceV153CSchema",
+      "source": "backend/server.js",
+      "line": 58516
+    },
+    {
+      "order": 82,
+      "call": "ensureVibeCommerceV153ESchema",
+      "source": "backend/server.js",
+      "line": 58517
+    },
+    {
+      "order": 83,
+      "call": "ensureVibeCommerceV153FSchema",
+      "source": "backend/server.js",
+      "line": 58518
+    },
+    {
+      "order": 84,
+      "call": "ensureVibeCommerceV153HSchema",
+      "source": "backend/server.js",
+      "line": 58519
+    },
+    {
+      "order": 85,
+      "call": "ensureVibeCommerceV153ISchema",
+      "source": "backend/server.js",
+      "line": 58520
+    },
+    {
+      "order": 86,
+      "call": "ensureVibeCommerceV153JSchema",
+      "source": "backend/server.js",
+      "line": 58521
+    },
+    {
+      "order": 87,
+      "call": "ensureVibeCommerceV153KSchema",
+      "source": "backend/server.js",
+      "line": 58522
+    },
+    {
+      "order": 88,
+      "call": "ensureVibeCommerceV153LSchema",
+      "source": "backend/server.js",
+      "line": 58523
+    },
+    {
+      "order": 89,
+      "call": "ensureVibeCommerceV153MSchema",
+      "source": "backend/server.js",
+      "line": 58524
+    },
+    {
+      "order": 90,
+      "call": "ensureVibeCommerceV153NSchema",
+      "source": "backend/server.js",
+      "line": 58525
+    },
+    {
+      "order": 91,
+      "call": "ensureVibeCommerceV153OSchema",
+      "source": "backend/server.js",
+      "line": 58526
+    },
+    {
+      "order": 92,
+      "call": "ensureVibeCommerceV153PSchema",
+      "source": "backend/server.js",
+      "line": 58527
+    },
+    {
+      "order": 93,
+      "call": "ensureVibeCommerceV153QSchema",
+      "source": "backend/server.js",
+      "line": 58528
+    },
+    {
+      "order": 94,
+      "call": "ensureVibeCommerceV153RSchema",
+      "source": "backend/server.js",
+      "line": 58529
+    },
+    {
+      "order": 95,
+      "call": "ensureVibeCommerceV153SSchema",
+      "source": "backend/server.js",
+      "line": 58530
+    },
+    {
+      "order": 96,
+      "call": "ensureVibeCommerceV153TSchema",
+      "source": "backend/server.js",
+      "line": 58531
+    },
+    {
+      "order": 97,
+      "call": "ensureVibeCommerceV153USchema",
+      "source": "backend/server.js",
+      "line": 58532
+    },
+    {
+      "order": 98,
+      "call": "ensureVibeCommerceV153VSchema",
+      "source": "backend/server.js",
+      "line": 58533
+    },
+    {
+      "order": 99,
+      "call": "ensureVibeCommerceV153WSchema",
+      "source": "backend/server.js",
+      "line": 58534
+    },
+    {
+      "order": 100,
+      "call": "ensureVibeCommerceV153XSchema",
+      "source": "backend/server.js",
+      "line": 58535
+    },
+    {
+      "order": 101,
+      "call": "ensureVibeCommerceV153YSchema",
+      "source": "backend/server.js",
+      "line": 58536
+    },
+    {
+      "order": 102,
+      "call": "ensureConnectHomeV166K5ASchema",
+      "source": "backend/server.js",
+      "line": 58537
+    },
+    {
+      "order": 103,
+      "call": "connectHomeK5A.ensureSchema",
+      "source": "backend/server.js",
+      "line": 58538
+    },
+    {
+      "order": 104,
+      "call": "sparkGateway.ensureSchema",
+      "source": "backend/server.js",
+      "line": 58539
+    },
+    {
+      "order": 105,
+      "call": "studioV8.ensureSchema",
+      "source": "backend/server.js",
+      "line": 58540
+    },
+    {
+      "order": 106,
+      "call": "sportsV8.ensureSchema",
+      "source": "backend/server.js",
+      "line": 58541
+    },
+    {
+      "order": 107,
+      "call": "ensureRidesV8PreviewSchema",
+      "source": "backend/server.js",
+      "line": 58542
+    },
+    {
+      "order": 108,
+      "call": "ensureWorksV8PreviewSchema",
+      "source": "backend/server.js",
+      "line": 58543
+    },
+    {
+      "order": 109,
+      "call": "ensureV8CustomerPreviewSchema",
+      "source": "backend/server.js",
+      "line": 58544
+    },
+    {
+      "order": 110,
+      "call": "backfillMissingOrderShipments",
+      "source": "backend/server.js",
+      "line": 58545
+    }
+  ],
+  "sourceBootstrapConcurrency": [
+    {
+      "call": "ensureWorksWorkerSideV161D",
+      "source": "backend/server.js",
+      "line": 58987
+    },
+    {
+      "call": "ensureWorksCompletionV161E",
+      "source": "backend/server.js",
+      "line": 59163
+    },
+    {
+      "call": "ensureWorksProfessionalV161F",
+      "source": "backend/server.js",
+      "line": 59446
+    },
+    {
+      "call": "ensureShopDiscoveryV162A",
+      "source": "backend/server.js",
+      "line": 59564
+    },
+    {
+      "call": "ensureShopCheckoutV162B",
+      "source": "backend/server.js",
+      "line": 59717
+    },
+    {
+      "call": "ensureShopSellerV162C",
+      "source": "backend/server.js",
+      "line": 59867
+    },
+    {
+      "call": "ensureShopFinalV162D",
+      "source": "backend/server.js",
+      "line": 60030
+    },
+    {
+      "call": "ensureLearnEarnV163A",
+      "source": "backend/server.js",
+      "line": 60182
+    },
+    {
+      "call": "ensureTeacherStudioV163B",
+      "source": "backend/server.js",
+      "line": 60341
+    },
+    {
+      "call": "ensureLearnEarnV163C",
+      "source": "backend/server.js",
+      "line": 60567
+    },
+    {
+      "call": "ensureHPayV164A",
+      "source": "backend/server.js",
+      "line": 60762
+    },
+    {
+      "call": "ensureHPayV164B",
+      "source": "backend/server.js",
+      "line": 60942
+    },
+    {
+      "call": "ensureCrossPillarV165A",
+      "source": "backend/server.js",
+      "line": 61170
+    },
+    {
+      "call": "ensureMyHowdiV165B",
+      "source": "backend/server.js",
+      "line": 61414
+    },
+    {
+      "call": "ensureAdminOpsV165C",
+      "source": "backend/server.js",
+      "line": 61579
+    },
+    {
+      "call": "ensureIntegrationRepairV166A",
+      "source": "backend/server.js",
+      "line": 61762
+    },
+    {
+      "call": "ensureIntegrityV166B",
+      "source": "backend/server.js",
+      "line": 61951
+    },
+    {
+      "call": "ensureSecurityV166C",
+      "source": "backend/server.js",
+      "line": 62137
+    },
+    {
+      "call": "ensureHardeningV166D",
+      "source": "backend/server.js",
+      "line": 62292
+    },
+    {
+      "call": "ensureApiContractV166F",
+      "source": "backend/server.js",
+      "line": 62442
+    },
+    {
+      "call": "ensurePerformanceV166G",
+      "source": "backend/server.js",
+      "line": 62601
+    },
+    {
+      "call": "ensureFinalFoundationV166HJ",
+      "source": "backend/server.js",
+      "line": 62745
+    }
+  ],
+  "bootstrapHazard": "Module-load runPreviewSchemaBootstrap calls run outside the awaited main chain. Bootstrap-only process.exit can terminate them. Missing-relation retries retain committed partial DDL. This is not a reproducible all-or-nothing initializer.",
+  "conflicts": [
+    {
+      "table": "user_notifications",
+      "issue": "UUID and BIGSERIAL identity contracts; first-created table lacks action_url, action_label and action_target used by later notification writers.",
+      "definitions": [
+        {
+          "source": "backend/server.js",
+          "line": 2908,
+          "sourceSqlSha256": "c1a8d2c0d7e7691a8dcf2683fdb6ad92bbbb6f83d9e6bec2181abc8d7db078c4",
+          "sql": "CREATE TABLE IF NOT EXISTS user_notifications (\n            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            notification_type VARCHAR(50) NOT NULL DEFAULT 'account',\n            icon VARCHAR(20) DEFAULT '🔔',\n            title VARCHAR(255) NOT NULL,\n            message TEXT NOT NULL,\n            is_read BOOLEAN NOT NULL DEFAULT FALSE,\n            created_at TIMESTAMPTZ DEFAULT NOW()\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 3218,
+          "sourceSqlSha256": "13b7eca56419f28a845ff64de69f1c9387b1de0f5df25ed47321d58c7a26eed4",
+          "sql": "CREATE TABLE IF NOT EXISTS user_notifications (\n            id BIGSERIAL PRIMARY KEY,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            notification_type VARCHAR(40) NOT NULL DEFAULT 'GENERAL',\n            title VARCHAR(220) NOT NULL,\n            message TEXT NOT NULL,\n            action_url VARCHAR(500),\n            is_read BOOLEAN NOT NULL DEFAULT FALSE,\n            read_at TIMESTAMPTZ,\n            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 3624,
+          "sourceSqlSha256": "40233d0851311317bc03e19a14f777539d1e201de3f1066df39479bb2ab6a2f9",
+          "sql": "CREATE TABLE IF NOT EXISTS user_notifications (\n            id BIGSERIAL PRIMARY KEY,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            notification_type VARCHAR(50) NOT NULL DEFAULT 'GENERAL',\n            title VARCHAR(220) NOT NULL,\n            message TEXT NOT NULL,\n            action_label VARCHAR(120),\n            action_target VARCHAR(500),\n            is_read BOOLEAN NOT NULL DEFAULT FALSE,\n            read_at TIMESTAMPTZ,\n            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n          );"
+        }
+      ]
+    },
+    {
+      "table": "user_messages",
+      "issue": "BIGSERIAL support-conversation contract requires subject; communications writer inserts title/message without subject. Later UUID CREATE IF NOT EXISTS cannot change the first table.",
+      "definitions": [
+        {
+          "source": "backend/server.js",
+          "line": 3232,
+          "sourceSqlSha256": "3bcb5b561280132fb29ebd04b78cb9f02d3f4ca51fcdee30d416c85d643d550a",
+          "sql": "CREATE TABLE IF NOT EXISTS user_messages (\n            id BIGSERIAL PRIMARY KEY,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            subject VARCHAR(220) NOT NULL,\n            message TEXT NOT NULL,\n            message_type VARCHAR(40) NOT NULL DEFAULT 'CUSTOMER_SUPPORT',\n            status VARCHAR(20) NOT NULL DEFAULT 'OPEN'\n              CHECK (status IN ('OPEN','IN_PROGRESS','RESOLVED','CLOSED')),\n            customer_last_read_at TIMESTAMPTZ,\n            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 3926,
+          "sourceSqlSha256": "a135ecd6d245c90cbe7eb19c077954cf1403d0ba77302dd97adb5807757bede9",
+          "sql": "CREATE TABLE IF NOT EXISTS user_messages (\n            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            message_type VARCHAR(50) NOT NULL DEFAULT 'account',\n            icon VARCHAR(20) DEFAULT '✉️',\n            title VARCHAR(255) NOT NULL,\n            message TEXT NOT NULL,\n            recipient VARCHAR(255),\n            direction VARCHAR(20) NOT NULL DEFAULT 'INBOX' CHECK (direction IN ('INBOX','SENT','SYSTEM')),\n            is_read BOOLEAN NOT NULL DEFAULT FALSE,\n            created_at TIMESTAMPTZ DEFAULT NOW()\n          );"
+        }
+      ]
+    },
+    {
+      "table": "support_tickets",
+      "issue": "BIGSERIAL ticket_number/category_id/description versus UUID ticket_code/category/message; live support writers use both incompatible contracts.",
+      "definitions": [
+        {
+          "source": "backend/server.js",
+          "line": 3568,
+          "sourceSqlSha256": "a23aec2664a0767ec651f261858ce4772e4d3b124e92a8f1866acd7c520f6c67",
+          "sql": "CREATE TABLE IF NOT EXISTS support_tickets (\n            id BIGSERIAL PRIMARY KEY,\n            ticket_number VARCHAR(40) UNIQUE NOT NULL,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            category_id BIGINT REFERENCES support_ticket_categories(id) ON DELETE SET NULL,\n            subject VARCHAR(250) NOT NULL,\n            description TEXT NOT NULL,\n            priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL'\n              CHECK (priority IN ('LOW','NORMAL','HIGH','URGENT')),\n            status VARCHAR(30) NOT NULL DEFAULT 'OPEN'\n              CHECK (status IN ('OPEN','IN_PROGRESS','WAITING_CUSTOMER','RESOLVED','CLOSED')),\n            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            resolved_at TIMESTAMPTZ\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 3823,
+          "sourceSqlSha256": "e63175037f32fb526805b64cbfdf024b2563c3a60ccb6965438fde5740cd33ee",
+          "sql": "CREATE TABLE IF NOT EXISTS support_tickets (\n            id BIGSERIAL PRIMARY KEY,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            ticket_number VARCHAR(50) NOT NULL UNIQUE,\n            category VARCHAR(80) NOT NULL DEFAULT 'GENERAL',\n            subject VARCHAR(220) NOT NULL,\n            message TEXT NOT NULL,\n            priority VARCHAR(30) NOT NULL DEFAULT 'NORMAL',\n            status VARCHAR(30) NOT NULL DEFAULT 'OPEN',\n            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            resolved_at TIMESTAMPTZ\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 6189,
+          "sourceSqlSha256": "19b18d2f85b5aac7cda7afd0401bcfb363ca7e7c620401715972fd21ff635b13",
+          "sql": "CREATE TABLE IF NOT EXISTS support_tickets (\n            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n            ticket_code VARCHAR(40) UNIQUE NOT NULL,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            subject VARCHAR(255) NOT NULL,\n            message TEXT NOT NULL,\n            category VARCHAR(80) NOT NULL DEFAULT 'general',\n            status VARCHAR(30) NOT NULL DEFAULT 'OPEN'\n              CHECK (status IN ('OPEN','IN_PROGRESS','RESOLVED','CLOSED')),\n            priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL'\n              CHECK (priority IN ('LOW','NORMAL','HIGH')),\n            created_at TIMESTAMPTZ DEFAULT NOW(),\n            updated_at TIMESTAMPTZ DEFAULT NOW()\n          );"
+        }
+      ]
+    },
+    {
+      "table": "user_subscriptions",
+      "issue": "BIGSERIAL plan_id/ends_at versus UUID plan_code/billing_cycle/payment_method_id; live subscription readers/writers use both contracts.",
+      "definitions": [
+        {
+          "source": "backend/server.js",
+          "line": 3382,
+          "sourceSqlSha256": "676a9e35dd3e29f7fabf8e1fbddcb18df60992010a589d6a8808f48125510eea",
+          "sql": "CREATE TABLE IF NOT EXISTS user_subscriptions (\n            id BIGSERIAL PRIMARY KEY,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            plan_id BIGINT NOT NULL REFERENCES membership_plans(id),\n            status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE'\n              CHECK (status IN ('ACTIVE','PAUSED','CANCELLED','EXPIRED')),\n            started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            ends_at TIMESTAMPTZ,\n            auto_renew BOOLEAN NOT NULL DEFAULT TRUE,\n            cancelled_at TIMESTAMPTZ,\n            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 6156,
+          "sourceSqlSha256": "6210fb01b09d0ae8ae639ed5d4faeb870f9a5d2ebbc843a1bcc174e81fd6d98a",
+          "sql": "CREATE TABLE IF NOT EXISTS user_subscriptions (\n            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n            user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,\n            plan_code VARCHAR(30) NOT NULL DEFAULT 'free' REFERENCES subscription_plans(code),\n            billing_cycle VARCHAR(20) NOT NULL DEFAULT 'monthly' CHECK (billing_cycle IN ('monthly','yearly')),\n            payment_method_id VARCHAR(150),\n            auto_renew BOOLEAN NOT NULL DEFAULT TRUE,\n            status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','CANCELLED')),\n            started_at TIMESTAMPTZ DEFAULT NOW(),\n            updated_at TIMESTAMPTZ DEFAULT NOW(),\n            cancelled_at TIMESTAMPTZ\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 58216,
+          "sourceSqlSha256": "676a9e35dd3e29f7fabf8e1fbddcb18df60992010a589d6a8808f48125510eea",
+          "sql": "CREATE TABLE IF NOT EXISTS user_subscriptions (\n            id BIGSERIAL PRIMARY KEY,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            plan_id BIGINT NOT NULL REFERENCES membership_plans(id),\n            status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE'\n              CHECK (status IN ('ACTIVE','PAUSED','CANCELLED','EXPIRED')),\n            started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            ends_at TIMESTAMPTZ,\n            auto_renew BOOLEAN NOT NULL DEFAULT TRUE,\n            cancelled_at TIMESTAMPTZ,\n            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n          );"
+        }
+      ]
+    },
+    {
+      "table": "subscription_billing_history",
+      "issue": "BIGSERIAL identity and BIGINT subscription FK versus UUID identity and UUID subscription FK.",
+      "definitions": [
+        {
+          "source": "backend/server.js",
+          "line": 3128,
+          "sourceSqlSha256": "dc12d109067ca467750711000dd390390a39cb0fa1ff07248513d7fdd4e185c0",
+          "sql": "CREATE TABLE IF NOT EXISTS subscription_billing_history (\n            id BIGSERIAL PRIMARY KEY,\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            subscription_id BIGINT REFERENCES user_subscriptions(id) ON DELETE SET NULL,\n            plan_code VARCHAR(30),\n            billing_cycle VARCHAR(20),\n            action VARCHAR(80) NOT NULL,\n            amount NUMERIC(12,2) NOT NULL DEFAULT 0,\n            payment_method_id VARCHAR(150),\n            created_at TIMESTAMPTZ DEFAULT NOW()\n          );"
+        },
+        {
+          "source": "backend/server.js",
+          "line": 6170,
+          "sourceSqlSha256": "bfb90360d9b6b2afa49319b484e282ae2262140af8d9459fb9e68a1972a5b85d",
+          "sql": "CREATE TABLE IF NOT EXISTS subscription_billing_history (\n            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n            subscription_id UUID REFERENCES user_subscriptions(id) ON DELETE SET NULL,\n            plan_code VARCHAR(30),\n            billing_cycle VARCHAR(20),\n            action VARCHAR(80) NOT NULL,\n            amount NUMERIC(12,2) NOT NULL DEFAULT 0,\n            payment_method_id VARCHAR(150),\n            created_at TIMESTAMPTZ DEFAULT NOW()\n          );"
+        }
+      ]
+    }
+  ],
+  "grantRequirements": {
+    "baseline": "CONNECT on howdi_b0_preview and USAGE on accepted schemas; no blanket table/sequence or default privileges",
+    "objects": "After accepted schema, derive an explicit table/column/sequence inventory from authorized runtime operations, preserve ownership and RLS, and validate denied cross-account/tenant cases. Existing ACL bundles below are historical evidence and not complete fresh-cluster grants.",
+    "historicalSources": [
+      {
+        "source": "backend/schema/preview/q004-customer-ecosystem-acl.up.sql",
+        "sha256": "8788ba39f52d7e0cfcda3426800f600a9f8773bdf2eeb28f65443072fbedecbd",
+        "execution": "EXCLUDED_PENDING_BASELINE_RECONCILIATION",
+        "referralDependency": true
+      },
+      {
+        "source": "backend/schema/preview/q004-home-orders-timeline-acl.up.sql",
+        "sha256": "602a0b68826d4057dde8cb782353564ae7421e3b287e18082eb469b34814a839",
+        "execution": "EXCLUDED_PENDING_BASELINE_RECONCILIATION",
+        "referralDependency": false
+      },
+      {
+        "source": "backend/schema/preview/q004-home-shop-offers-acl.up.sql",
+        "sha256": "2741c3d521cde1b82157804719225188ee9ed13ca5dbf0826c8e0c9a7204f371",
+        "execution": "EXCLUDED_PENDING_BASELINE_RECONCILIATION",
+        "referralDependency": false
+      },
+      {
+        "source": "backend/schema/preview/q004-runtime-grants.up.sql",
+        "sha256": "ab5e23afbc4e7d1b1dea777ef14fff56433332eab66f52bb021621ad3544456a",
+        "execution": "EXCLUDED_PENDING_BASELINE_RECONCILIATION",
+        "referralDependency": false
+      }
+    ]
+  },
+  "validation": "validation.sql (read-only; no data rows or secrets)",
+  "nextDecision": "Reconcile only listed mandatory customer contracts using authoritative owner evidence, then serialize the full owner bootstrap and pin every executed SQL statement before initializing an empty preview database."
+}

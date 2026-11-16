@@ -1,0 +1,11 @@
+apps/customer/src/v8/music/StoryMusic.jsx
+apps/customer/src/v8/music/MusicBoundary.jsx
+apps/customer/src/v8/music/provider.mjs
+apps/customer/src/v8/music/player.mjs
+apps/customer/src/v8/music/music.css
+apps/customer/public/music/NOTICE.txt
+apps/customer/public/music/audio/USUAN1100844.mp3
+apps/customer/public/music/audio/USUAN1400011.mp3
+apps/customer/public/music/audio/USUAN1400037.mp3
+shared/music/catalogue.json
+shared/music/catalogue.mjs

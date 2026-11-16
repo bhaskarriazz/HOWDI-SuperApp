@@ -1,0 +1,210 @@
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:2908
+-- sha256 c1a8d2c0d7e7691a8dcf2683fdb6ad92bbbb6f83d9e6bec2181abc8d7db078c4
+CREATE TABLE IF NOT EXISTS user_notifications (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            notification_type VARCHAR(50) NOT NULL DEFAULT 'account',
+            icon VARCHAR(20) DEFAULT '🔔',
+            title VARCHAR(255) NOT NULL,
+            message TEXT NOT NULL,
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3218
+-- sha256 13b7eca56419f28a845ff64de69f1c9387b1de0f5df25ed47321d58c7a26eed4
+CREATE TABLE IF NOT EXISTS user_notifications (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            notification_type VARCHAR(40) NOT NULL DEFAULT 'GENERAL',
+            title VARCHAR(220) NOT NULL,
+            message TEXT NOT NULL,
+            action_url VARCHAR(500),
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            read_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3624
+-- sha256 40233d0851311317bc03e19a14f777539d1e201de3f1066df39479bb2ab6a2f9
+CREATE TABLE IF NOT EXISTS user_notifications (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            notification_type VARCHAR(50) NOT NULL DEFAULT 'GENERAL',
+            title VARCHAR(220) NOT NULL,
+            message TEXT NOT NULL,
+            action_label VARCHAR(120),
+            action_target VARCHAR(500),
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            read_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3232
+-- sha256 3bcb5b561280132fb29ebd04b78cb9f02d3f4ca51fcdee30d416c85d643d550a
+CREATE TABLE IF NOT EXISTS user_messages (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            subject VARCHAR(220) NOT NULL,
+            message TEXT NOT NULL,
+            message_type VARCHAR(40) NOT NULL DEFAULT 'CUSTOMER_SUPPORT',
+            status VARCHAR(20) NOT NULL DEFAULT 'OPEN'
+              CHECK (status IN ('OPEN','IN_PROGRESS','RESOLVED','CLOSED')),
+            customer_last_read_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3926
+-- sha256 a135ecd6d245c90cbe7eb19c077954cf1403d0ba77302dd97adb5807757bede9
+CREATE TABLE IF NOT EXISTS user_messages (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            message_type VARCHAR(50) NOT NULL DEFAULT 'account',
+            icon VARCHAR(20) DEFAULT '✉️',
+            title VARCHAR(255) NOT NULL,
+            message TEXT NOT NULL,
+            recipient VARCHAR(255),
+            direction VARCHAR(20) NOT NULL DEFAULT 'INBOX' CHECK (direction IN ('INBOX','SENT','SYSTEM')),
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3568
+-- sha256 a23aec2664a0767ec651f261858ce4772e4d3b124e92a8f1866acd7c520f6c67
+CREATE TABLE IF NOT EXISTS support_tickets (
+            id BIGSERIAL PRIMARY KEY,
+            ticket_number VARCHAR(40) UNIQUE NOT NULL,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            category_id BIGINT REFERENCES support_ticket_categories(id) ON DELETE SET NULL,
+            subject VARCHAR(250) NOT NULL,
+            description TEXT NOT NULL,
+            priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL'
+              CHECK (priority IN ('LOW','NORMAL','HIGH','URGENT')),
+            status VARCHAR(30) NOT NULL DEFAULT 'OPEN'
+              CHECK (status IN ('OPEN','IN_PROGRESS','WAITING_CUSTOMER','RESOLVED','CLOSED')),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            resolved_at TIMESTAMPTZ
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3823
+-- sha256 e63175037f32fb526805b64cbfdf024b2563c3a60ccb6965438fde5740cd33ee
+CREATE TABLE IF NOT EXISTS support_tickets (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            ticket_number VARCHAR(50) NOT NULL UNIQUE,
+            category VARCHAR(80) NOT NULL DEFAULT 'GENERAL',
+            subject VARCHAR(220) NOT NULL,
+            message TEXT NOT NULL,
+            priority VARCHAR(30) NOT NULL DEFAULT 'NORMAL',
+            status VARCHAR(30) NOT NULL DEFAULT 'OPEN',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            resolved_at TIMESTAMPTZ
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:6189
+-- sha256 19b18d2f85b5aac7cda7afd0401bcfb363ca7e7c620401715972fd21ff635b13
+CREATE TABLE IF NOT EXISTS support_tickets (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            ticket_code VARCHAR(40) UNIQUE NOT NULL,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            subject VARCHAR(255) NOT NULL,
+            message TEXT NOT NULL,
+            category VARCHAR(80) NOT NULL DEFAULT 'general',
+            status VARCHAR(30) NOT NULL DEFAULT 'OPEN'
+              CHECK (status IN ('OPEN','IN_PROGRESS','RESOLVED','CLOSED')),
+            priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL'
+              CHECK (priority IN ('LOW','NORMAL','HIGH')),
+            created_at TIMESTAMPTZ DEFAULT NOW(),
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3382
+-- sha256 676a9e35dd3e29f7fabf8e1fbddcb18df60992010a589d6a8808f48125510eea
+CREATE TABLE IF NOT EXISTS user_subscriptions (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            plan_id BIGINT NOT NULL REFERENCES membership_plans(id),
+            status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE'
+              CHECK (status IN ('ACTIVE','PAUSED','CANCELLED','EXPIRED')),
+            started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            ends_at TIMESTAMPTZ,
+            auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
+            cancelled_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:6156
+-- sha256 6210fb01b09d0ae8ae639ed5d4faeb870f9a5d2ebbc843a1bcc174e81fd6d98a
+CREATE TABLE IF NOT EXISTS user_subscriptions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+            plan_code VARCHAR(30) NOT NULL DEFAULT 'free' REFERENCES subscription_plans(code),
+            billing_cycle VARCHAR(20) NOT NULL DEFAULT 'monthly' CHECK (billing_cycle IN ('monthly','yearly')),
+            payment_method_id VARCHAR(150),
+            auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
+            status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','CANCELLED')),
+            started_at TIMESTAMPTZ DEFAULT NOW(),
+            updated_at TIMESTAMPTZ DEFAULT NOW(),
+            cancelled_at TIMESTAMPTZ
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:58216
+-- sha256 676a9e35dd3e29f7fabf8e1fbddcb18df60992010a589d6a8808f48125510eea
+CREATE TABLE IF NOT EXISTS user_subscriptions (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            plan_id BIGINT NOT NULL REFERENCES membership_plans(id),
+            status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE'
+              CHECK (status IN ('ACTIVE','PAUSED','CANCELLED','EXPIRED')),
+            started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            ends_at TIMESTAMPTZ,
+            auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
+            cancelled_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:3128
+-- sha256 dc12d109067ca467750711000dd390390a39cb0fa1ff07248513d7fdd4e185c0
+CREATE TABLE IF NOT EXISTS subscription_billing_history (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            subscription_id BIGINT REFERENCES user_subscriptions(id) ON DELETE SET NULL,
+            plan_code VARCHAR(30),
+            billing_cycle VARCHAR(20),
+            action VARCHAR(80) NOT NULL,
+            amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+            payment_method_id VARCHAR(150),
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+
+-- SOURCE EVIDENCE ONLY; DO NOT EXECUTE.
+-- backend/server.js:6170
+-- sha256 bfb90360d9b6b2afa49319b484e282ae2262140af8d9459fb9e68a1972a5b85d
+CREATE TABLE IF NOT EXISTS subscription_billing_history (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            subscription_id UUID REFERENCES user_subscriptions(id) ON DELETE SET NULL,
+            plan_code VARCHAR(30),
+            billing_cycle VARCHAR(20),
+            action VARCHAR(80) NOT NULL,
+            amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+            payment_method_id VARCHAR(150),
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );

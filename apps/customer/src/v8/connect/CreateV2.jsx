@@ -3,12 +3,15 @@
 // Audience Everyone · Followers · Circle; Disclosure None · Sponsored · Affiliate link · Gifted; Post; "Boost after posting".
 // Real routing: Vibe → C06 New Vibe, Story → C04 New story, Article → POST /api/connect/articles {title, content, coverData, status PUBLISHED}.
 // Shown but not available (no backend — CODEX-API-CONTRACT §G10): Hype / Tip post types (C14-HY1, C14-TP1), article audience
-// (server stores EVERYONE: C14-AU1), disclosure labels (C14-DS1), Drafts (needs /articles/mine on the session: A-ID2),
+// (server stores EVERYONE: C14-AU1), disclosure labels (C14-DS1),
 // Boost after posting (Boost on HOLD). Nothing is faked: each explains itself and Post only sends what the server stores.
 import { useEffect, useRef, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
 import "./create-v2.css";
 
+import { withCustomerScope, useCustomerApi } from './CustomerScope.jsx';
+import HowdiImageAdapter from '../../components/HowdiImageAdapter.jsx';
+import {ZSheet,ZBtn,ZCard,ZNote} from '../zen/ZenKit.jsx';
 const sv = (d, o = {}) => <svg width={o.s || 18} height={o.s || 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={o.w || 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
   back: sv(<path d="M15 6l-6 6 6 6" />, { s: 22, w: 1.9 }),
@@ -17,48 +20,67 @@ const I = {
 };
 const TYPES = [["VIBE", "Vibe"], ["STORY", "Story"], ["ARTICLE", "Article"], ["HYPE", "Hype"], ["TIP", "Tip"]];
 const OFF = { HYPE: "Hype posts are not available on HOWDI yet.", TIP: "Tip posts are on hold while HOWDI Pay is on hold." };
-const MAX_IMG = 8000000;
+// Drafts use the existing K5 session-owned GET /articles/mine and owner-checked POST/PUT.
 
-export default function CreateV2({ api, user, onBack, onRequireLogin, onOpenVibeCreate, onOpenStoryCreate, onPosted }) {
+function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpenVibeCreate, onOpenStoryCreate, onPosted }) {
+  const api = useCustomerApi(sessionScope, send);
+  // Keep the selected draft and its content stable until its write settles. A synchronous
+  // ref also fences retained callbacks before React applies the disabled controls.
+  const [editing,setEditing]=useState(null); const writing=useRef(false);
+  const [draftId,setDraftId]=useState(null),[draftOpen,setDraftOpen]=useState(false),[drafts,setDrafts]=useState({status:'idle',items:[]});
+  const draftSeq=useRef(0),draftAbort=useRef(null),coverTouched=useRef(false);
+  useEffect(()=>()=>{draftSeq.current++;draftAbort.current?.abort()},[]);
+  const closeDrafts=()=>{draftSeq.current++;draftAbort.current?.abort();setDraftOpen(false)};
+  const loadDrafts=async()=>{if(writing.current||!sessionScope.isCurrent()||editing)return;const n=++draftSeq.current;draftAbort.current?.abort();const controller=new AbortController();draftAbort.current=controller;setDraftOpen(true);setDrafts({status:'loading',items:[]});try{const d=await api('/api/connect/articles/mine',{signal:controller.signal});if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'ready',items:(d.articles||[]).filter(x=>String(x.post_status).toUpperCase()==='DRAFT')})}catch(e){if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'error',items:[],message:e.message})}};
+  const openDraft=d=>{if(writing.current||!sessionScope.isCurrent())return;setDraftId(d.id);setType('ARTICLE');setTitle(d.article_title||'');setText(d.content||'');const image=d.article_cover_data||d.article_cover_url||'';const mime=/^data:(image\/(?:jpeg|png|webp));base64,/i.exec(image)?.[1];setCover(mime?{data:image,type:mime,name:'cover'}:/^https?:\/\//i.test(image)?{data:image,type:'url',name:'cover'}:null);coverTouched.current=false;closeDrafts()};
   const [type, setType] = useState("HYPE"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
   const [cover, setCover] = useState(null); const [aud, setAud] = useState("EVERYONE"); const [disc] = useState("NONE");
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); const fileRef = useRef(null); const top = useZenPageTop(true);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 3200); return () => clearTimeout(t); }, [note]);
   const info = (t) => setNote({ k: "info", t }); const fail = (t) => setNote({ k: "err", t });
-  const pickType = (k) => { if (k === "VIBE") return onOpenVibeCreate?.(); if (k === "STORY") return onOpenStoryCreate?.(); setType(k); };
-  const pick = (f) => { if (!f) return; if (!f.type.startsWith("image/")) return fail("Choose a photo for the cover."); const r = new FileReader();
-    r.onload = () => { const data = String(r.result || ""); if (data.length > MAX_IMG) return fail("Please choose a cover up to about 5 MB."); setCover({ data, type: f.type, name: f.name }); }; r.readAsDataURL(f); };
-  const post = async () => {
+  const pickType = (k) => { if(writing.current)return; if (k === "VIBE") return onOpenVibeCreate?.(); if (k === "STORY") return onOpenStoryCreate?.(); setType(k); };
+  const pick = f => {if(writing.current||!f)return;if(!f.type.startsWith('image/'))return fail('Choose a photo for the cover.');if(sessionScope.isCurrent())setEditing(f)};
+  const post = async (status='PUBLISHED') => {
+    if(writing.current||!sessionScope.isCurrent())return;
     if (OFF[type]) return info(OFF[type]);
     if (!user) return onRequireLogin?.();
     if (title.trim().length < 3) return fail("Give your article a title (at least 3 letters).");
     if (text.trim().length < 20) return fail("Write at least a couple of sentences.");
-    setBusy(true); setNote(null);
+    writing.current=true; setBusy(true); setNote(null);
     try {
-      const d = await api("/api/connect/articles", { method: "POST", body: JSON.stringify({ title: title.trim(), content: text.trim(), status: "PUBLISHED", category: "COMMUNITY", ...(cover ? { coverData: cover.data, coverMime: cover.type } : {}) }) });
-      onPosted?.(d.article);
-    } catch (e) { fail(e.message || "Unable to post."); } finally { setBusy(false); }
+      const d = await api(draftId?`/api/connect/articles/${encodeURIComponent(draftId)}`:'/api/connect/articles', { method: draftId?'PATCH':'POST', body: JSON.stringify({ title:title.trim(),content:text.trim(),status,category:'COMMUNITY',...(cover?cover.type==='url'?{coverUrl:cover.data}:{coverData:cover.data,coverMime:cover.type}:coverTouched.current?{clearCoverData:true,coverUrl:''}:{}) }) });
+      if(sessionScope.isCurrent()){if(status==='DRAFT'){setDraftId(d.article.id);setNote({k:'info',t:'Draft saved to your account.'});closeDrafts()}else onPosted?.(d.article);}
+    } catch (e) { fail(e.message || "Unable to post."); } finally { writing.current=false; setBusy(false); }
   };
   const canPost = !OFF[type] && title.trim().length >= 3 && text.trim().length >= 20 && !busy;
   return (
     <div className="cr2 page" role="region" aria-label="Create" style={{ top }}>
+      {editing && <HowdiImageAdapter source={editing} aspectRatio="16:9" scope={sessionScope} onCancel={()=>setEditing(null)} onError={fail} onUse={m=>{if(!sessionScope.isCurrent())return;coverTouched.current=true;setCover(m);setEditing(null)}}/>}
+      {draftOpen && <ZSheet title="Article drafts" sub="Saved to your HOWDI account" onClose={closeDrafts}>
+        {note?.k==='err'&&<ZNote kind="err">{note.t}</ZNote>}
+        {type==='ARTICLE'&&<ZBtn disabled={!canPost} onClick={()=>post('DRAFT')}>{busy?'Saving…':'Save current draft'}</ZBtn>}
+        {drafts.status==='loading'&&<ZNote>Loading drafts…</ZNote>}
+        {drafts.status==='error'&&<><ZNote kind="err">{drafts.message||'Drafts could not load.'}</ZNote><ZBtn kind="sec" onClick={loadDrafts}>Retry drafts</ZBtn></>}
+        {drafts.status==='ready'&&!drafts.items.length&&<ZNote>No saved article drafts yet.</ZNote>}
+        {drafts.status==='ready'&&drafts.items.length>0&&<><ZNote>Opening a draft replaces the current unsaved text.</ZNote>{drafts.items.map(d=><ZCard key={d.id} disabled={busy} onClick={()=>openDraft(d)}>{d.article_title||'Untitled draft'}</ZCard>)}</>}
+      </ZSheet>}
       <main className="cr2-in">
         <div className="cr2-head">
           <div className="l"><button className="cr2-ib" aria-label="Back" onClick={onBack}>{I.back}</button><h1>Create</h1></div>
-          <button className="cr2-link off" aria-disabled="true" onClick={() => info("Drafts are coming — article drafts need the drafts contract.")}>Drafts</button>
+          <button className="cr2-link" disabled={busy} onClick={loadDrafts}>Drafts</button>
         </div>
         <div className="cr2-types" role="radiogroup" aria-label="Post type">
-          {TYPES.map(([k, l]) => <button key={k} role="radio" aria-checked={type === k} onClick={() => pickType(k)}>{l}</button>)}
+          {TYPES.map(([k, l]) => <button key={k} role="radio" disabled={busy} aria-checked={type === k} onClick={() => pickType(k)}>{l}</button>)}
         </div>
         <div className="cr2-card">
-          <label className="cr2-field"><span>Title</span><input value={title} maxLength={240} onChange={(e) => setTitle(e.target.value)} placeholder="New blankets for winter" aria-label="Title" /></label>
+          <label className="cr2-field"><span>Title</span><input disabled={busy} value={title} maxLength={240} onChange={(e) => setTitle(e.target.value)} placeholder="New blankets for winter" aria-label="Title" /></label>
           <div className="cr2-sep" />
-          <textarea aria-label="Text" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Three hand-stitched blankets from Hanamkonda. Ready this week." />
-          {cover && <div className="cr2-cover"><img src={cover.data} alt="" /><button onClick={() => setCover(null)} aria-label="Remove cover">Remove</button></div>}
+          <textarea disabled={busy} aria-label="Text" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Three hand-stitched blankets from Hanamkonda. Ready this week." />
+          {cover && <div className="cr2-cover"><img src={cover.data} alt="" /><button disabled={busy} onClick={() => {if(writing.current)return;coverTouched.current=true;setCover(null)}} aria-label="Remove cover">Remove</button></div>}
           <div className="cr2-media">
-            <button onClick={() => fileRef.current?.click()}>{I.photo}{cover ? "Change photo" : "Add photo"}</button>
+            <button disabled={busy} onClick={() => fileRef.current?.click()}>{I.photo}{cover ? "Change photo" : "Add photo"}</button>
             <button className="off" aria-disabled="true" onClick={() => info("Videos go in a Vibe — choose Vibe above.")}>{I.video}Add video</button>
-            <input ref={fileRef} type="file" accept="image/*" hidden data-testid="create-cover" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={fileRef} disabled={busy} type="file" accept="image/*" hidden data-testid="create-cover" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
         </div>
         <section className="cr2-sec"><h2>Audience</h2>
@@ -76,10 +98,12 @@ export default function CreateV2({ api, user, onBack, onRequireLogin, onOpenVibe
         {OFF[type] && <p className="cr2-note" role="status" data-testid="cr2-off">{OFF[type]} You can still write it here, but it can't be published yet — choose Article, Story or Vibe to post now.</p>}
         {note && <p className={`cr2-note ${note.k}`} role={note.k === "err" ? "alert" : "status"}>{note.t}</p>}
         <div className="cr2-foot">
-          <button className="cr2-cta" disabled={!canPost} onClick={post}>{busy ? "Posting…" : "Post"}</button>
+          <button className="cr2-cta" disabled={!canPost} onClick={()=>post('PUBLISHED')}>{busy ? "Posting…" : "Post"}</button>
           <button className="cr2-link off" aria-disabled="true" onClick={() => info("Boost is on hold until payments are cleared.")}>Boost after posting</button>
         </div>
       </main>
     </div>
   );
 }
+
+export default withCustomerScope(CreateV2);

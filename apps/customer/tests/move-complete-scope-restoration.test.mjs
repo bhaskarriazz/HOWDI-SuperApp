@@ -145,7 +145,8 @@ test("Scope 7: Tractor / Machinery Hire Handoff to Work cleanly separated", () =
   assert.ok(machSource.includes('openArea("work")'), "Machine transport links to Work");
 
   const kisanSource = readRole("ZenKisan.jsx");
-  assert.ok(kisanSource.includes('ctx.openArea("move", "crops")'), "Kisan K03 links to Move for crop transport");
+  assert.ok(kisanSource.includes('ctx.openZen("move", screen, { from: area, area })'), "Kisan K03 opens the registered Move screen and preserves the field area");
+  assert.ok(kisanSource.includes('ctx.openArea("move", sub, { area })'), "Kisan K03 retains the legacy Move fallback");
 });
 
 // ---------------------------------------------------------------- Scope 8: Emergency 108 & Non-Emergency Medical

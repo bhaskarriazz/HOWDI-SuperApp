@@ -1,0 +1,246 @@
+/* HOWDI Role-Aware Workspace Launcher Styles (Zen V2 Tokens) */
+
+.howdi-ws-card {
+  background: var(--zen-card-bg, #ffffff);
+  border: 1px solid var(--zen-card-border, #e5e7eb);
+  border-radius: var(--zen-radius-lg, 12px);
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.howdi-ws-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--zen-border, #f3f4f6);
+}
+
+.howdi-ws-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.howdi-ws-header-icon {
+  color: var(--zen-primary, #2563eb);
+  display: inline-flex;
+}
+
+.howdi-ws-header h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--zen-text-primary, #111827);
+  margin: 0;
+}
+
+.howdi-ws-manage-link {
+  background: none;
+  border: none;
+  color: var(--zen-primary, #2563eb);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--zen-radius-sm, 6px);
+  transition: background 0.15s ease;
+}
+
+.howdi-ws-manage-link:hover {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.howdi-ws-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.howdi-ws-item {
+  background: var(--zen-surface-alt, #f9fafb);
+  border: 1px solid var(--zen-border, #e5e7eb);
+  border-radius: var(--zen-radius-md, 8px);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.howdi-ws-item:hover {
+  border-color: var(--zen-primary, #2563eb);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.howdi-ws-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.howdi-ws-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--zen-radius-md, 8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--zen-primary, #2563eb);
+}
+
+.howdi-ws-icon-vendor {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.howdi-ws-icon-worker {
+  background: rgba(245, 158, 11, 0.12);
+  color: #d97706;
+}
+
+.howdi-ws-icon-teacher {
+  background: rgba(139, 92, 246, 0.12);
+  color: #7c3aed;
+}
+
+.howdi-ws-icon-creator {
+  background: rgba(236, 72, 153, 0.12);
+  color: #db2777;
+}
+
+.howdi-ws-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: var(--zen-radius-full, 9999px);
+  background: var(--zen-badge-bg, #e5e7eb);
+  color: var(--zen-text-secondary, #374151);
+}
+
+.howdi-ws-item-body {
+  margin-bottom: 12px;
+}
+
+.howdi-ws-item-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--zen-text-primary, #111827);
+  margin: 0 0 4px 0;
+}
+
+.howdi-ws-item-sub {
+  font-size: 0.8rem;
+  color: var(--zen-text-secondary, #4b5563);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.howdi-ws-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: var(--zen-radius-md, 8px);
+  cursor: pointer;
+  border: none;
+  transition: all 0.15s ease;
+  min-height: 38px;
+}
+
+.howdi-ws-btn-primary {
+  background: var(--zen-primary, #2563eb);
+  color: #ffffff;
+  width: 100%;
+}
+
+.howdi-ws-btn-primary:hover {
+  background: var(--zen-primary-hover, #1d4ed8);
+}
+
+.howdi-ws-chev {
+  transition: transform 0.15s ease;
+}
+
+.howdi-ws-btn-primary:hover .howdi-ws-chev {
+  transform: translateX(2px);
+}
+
+/* Empty State Card */
+.howdi-ws-empty-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.04), rgba(139, 92, 246, 0.04));
+  border: 1px dashed var(--zen-card-border, #d1d5db);
+}
+
+.howdi-ws-empty-content {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.howdi-ws-empty-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--zen-radius-md, 8px);
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--zen-primary, #2563eb);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.howdi-ws-empty-text h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--zen-text-primary, #111827);
+  margin: 0 0 4px 0;
+}
+
+.howdi-ws-empty-text p {
+  font-size: 0.8rem;
+  color: var(--zen-text-secondary, #4b5563);
+  margin: 0;
+}
+
+.howdi-ws-btn-soft {
+  background: var(--zen-card-bg, #ffffff);
+  color: var(--zen-primary, #2563eb);
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.howdi-ws-btn-soft:hover {
+  background: rgba(37, 99, 235, 0.06);
+  border-color: var(--zen-primary, #2563eb);
+}
+
+/* Mobile Responsiveness (< 480px) */
+@media (max-width: 480px) {
+  .howdi-ws-card {
+    padding: 14px 14px;
+  }
+  .howdi-ws-grid {
+    grid-template-columns: 1fr;
+  }
+  .howdi-ws-empty-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .howdi-ws-btn-soft {
+    width: 100%;
+  }
+}

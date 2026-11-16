@@ -74,10 +74,15 @@ const SCHOOL_NOT_INTEGRATED = { ok: false, httpStatus: 503, errorCode: "SCHOOL_B
   message: "School OS backend (/api/v8/school) is on the claude/school-os branch and is not integrated into the current baseline.", json: null };
 
 // ---------------------------------------------------------------------------
+// UI effects depend on the client object, so reuse it while the session-bound API callback is stable.
+const clientsByApi = new WeakMap();
+
 export function createLearnClient(api) {
+  const cached = clientsByApi.get(api);
+  if (cached) return cached;
   const c = (method, path, body, extraHeaders) => call(api, method, path, body, extraHeaders);
 
-  return {
+  const client = {
     // ==============================================================
     // LEARNER endpoints — all in backend/learn-v8.cjs
     // ==============================================================
@@ -393,6 +398,8 @@ export function createLearnClient(api) {
       return { ok: true, data: r.json };
     },
   };
+  clientsByApi.set(api, client);
+  return client;
 }
 
 // ---------------------------------------------------------------------------

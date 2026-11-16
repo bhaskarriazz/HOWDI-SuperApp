@@ -168,7 +168,12 @@ async function runUsernameAction(routeSrc,method,path,options={}){
   sql=sql.replace(/\s+/g,' ').trim();calls.push({sql,params});
   if(sql.includes('FROM user_sessions s'))return {rows:params[0]==='session-A'?[{id:101,is_active:true,account_status:'ACTIVE'}]:[],rowCount:0};
   if(sql.startsWith('UPDATE user_sessions'))return {rows:[],rowCount:0};
-  if(/^SELECT (s\.)?id,(s\.)?username,(s\.)?ip_address/.test(sql) /* admin-session lookup; since ADM-SEC-002 it joins howdi_staff */)return {rows:options.adminToken==='admin-token-good'&&params[0]===adminTokenHash('admin-token-good')?[{id:'a1',username:'root'}]:[],rowCount:0};
+   if(/^SELECT (s\.)?id,(s\.)?username,(s\.)?ip_address/.test(sql) /* admin-session lookup; since ADM-SEC-002 it joins howdi_staff */){
+    if(options.adminToken!=='admin-token-good'||params[0]!==adminTokenHash('admin-token-good'))return {rows:[],rowCount:0};
+    assert.match(sql,/LEFT JOIN howdi_staff st ON st\.id=s\.staff_id/,'fixture follows the current individual staff-session lookup');
+    const staffSession=options.adminSession||{id:'00000000-0000-4000-8000-000000000001',username:'root',staff_id:1,auth_method:'staff',mfa_verified_at:new Date().toISOString(),staff_code:'STF-TEST',staff_role:'super_admin',staff_name:'Test Founder',staff_status:'active'};
+    return {rows:[staffSession],rowCount:1};
+   }
   if(sql.startsWith('SELECT user_id FROM howdi_connect_profiles WHERE LOWER(public_username)'))return {rows:options.knownUsername&&String(params[0]).toLowerCase()===options.knownUsername.toLowerCase()?[{user_id:303}]:[],rowCount:0};
   if(options.queryOverride){const over=options.queryOverride(sql,params);if(over!==undefined)return over;}
   return {rows:[],rowCount:0};
@@ -213,6 +218,14 @@ test('Admin Home config route succeeds with a valid admin session token',async()
    return undefined;
  }});
  assert.equal(r.status,200);
+});
+test('Admin Home config rejects an inactive individual staff session',async()=>{
+ const r=await runUsernameAction(adminConfigRoute,'GET','/api/admin/connect/home/config',{anonymous:true,adminToken:'admin-token-good',adminSession:{id:'00000000-0000-4000-8000-000000000001',username:'root',staff_id:1,auth_method:'staff',mfa_verified_at:new Date().toISOString(),staff_status:'suspended'}});
+ assert.equal(r.status,401);
+});
+test('Admin Home config rejects a staff session without MFA verification',async()=>{
+ const r=await runUsernameAction(adminConfigRoute,'GET','/api/admin/connect/home/config',{anonymous:true,adminToken:'admin-token-good',adminSession:{id:'00000000-0000-4000-8000-000000000001',username:'root',staff_id:1,auth_method:'staff',mfa_verified_at:null,staff_status:'active'}});
+ assert.equal(r.status,401);
 });
 
 // =====================================================

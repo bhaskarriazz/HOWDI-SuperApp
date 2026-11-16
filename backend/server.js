@@ -21765,6 +21765,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     });
     // Notification preferences are honoured before any Learn / organisation notice is written (notify-gate.cjs); organisation updates reach people through the same service.
     const gatedNotify = require("./notify-gate.cjs").createNotifyGate({ pool, notify: v8CustomerSupport.notify });
+    // FCM Push Notifications — free tier, zero external SDK deps (HTTP v1 API via built-in https + RS256 JWT).
+    // Credentials are optional at boot; routes degrade gracefully when HOWDI_FCM_* env vars are absent.
+    require("./fcm-push-routes.cjs").createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequireRoleV166C, sendJSON });
     require("./org/org-notify.cjs").setNotifier(gatedNotify);
     const sportsV8 = require("./sports-v8.cjs").createSports({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
     const studioV8 = require("./studio-v8.cjs").createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
@@ -33609,9 +33612,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     }
 
     // =====================================================
-    // Customer Beta Auth: Google OAuth & Email Verification
-    // =====================================================
-    if (pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/auth/email/")) {
+    // Customer Beta Auth: Google OAuth, Email Verification & Public Handle Setup
+    // ===========================================================================
+    if (pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/auth/email/") || pathname === "/api/auth/username") {
       if (!customerAuthHandler) {
         customerAuthHandler = createCustomerAuthRoutes({
           pool,
@@ -34275,11 +34278,28 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         return sendJSON(res, 401, { status: "error", message: "Session token is required" });
       }
       try {
+        let fcmTokenToRevoke = "";
+        try {
+          const body = await getBody(req);
+          fcmTokenToRevoke = String(body.fcm_token || body.fcmToken || "").trim();
+        } catch (_) {}
+
+        // Revoke active session
         await pool.query(`
           UPDATE user_sessions
           SET is_active = FALSE, revoked_at = NOW(), revoked_reason = 'LOGOUT'
           WHERE (session_token_hash = $2 OR (session_token_hash IS NULL AND session_token = $1)) AND is_active = TRUE
         `, [token, sr04.hashSessionToken(token)]);
+
+        // Detach / deactivate FCM device token if provided
+        if (fcmTokenToRevoke) {
+          await pool.query(`
+            UPDATE howdi_device_tokens
+            SET revoked_at = NOW(), updated_at = NOW()
+            WHERE fcm_token = $1 AND revoked_at IS NULL
+          `, [fcmTokenToRevoke]).catch(() => {});
+        }
+
         // Idempotent: an already revoked token is also successfully signed out.
         return sendJSON(res, 200, { status: "success", message: "Signed out" });
       } catch (error) {

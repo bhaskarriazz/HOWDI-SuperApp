@@ -101,6 +101,11 @@ function createCustomerAuthRoutes({
   tokenExchangeAdapter,
   jwks,
 }) {
+  const _rawSendJSON = sendJSON;
+  sendJSON = (res, statusCode, data) => {
+    _rawSendJSON(res, statusCode, data);
+    return true;
+  };
   const cfg = googleConfig(config);
   const smtpSender = smtp || createCustomerSmtpSender();
   const isDevMode = config.NODE_ENV !== "production";
@@ -112,7 +117,7 @@ function createCustomerAuthRoutes({
   let dbTableExists = false;
 
   async function checkEmailTableExists() {
-    if (dbTableChecked) return dbTableExists;
+    if (dbTableChecked && dbTableExists) return true;
     if (!pool || typeof pool.query !== "function") {
       dbTableChecked = true;
       dbTableExists = false;
@@ -126,7 +131,6 @@ function createCustomerAuthRoutes({
       dbTableChecked = true;
     } catch {
       dbTableExists = false;
-      dbTableChecked = true;
     }
     return dbTableExists;
   }
@@ -591,6 +595,7 @@ function createCustomerAuthRoutes({
           status: "success",
           message: "Verification code sent to your email.",
           resend_after_seconds: resendAfter,
+          code_length: 4,
           dev_code: isDevMode ? code : undefined,
         });
       } catch (err) {
@@ -739,6 +744,72 @@ function createCustomerAuthRoutes({
           code: err.code || "AUTH_VERIFY_ERROR",
           message: err.message || "Unable to verify code. Please try again.",
         });
+      }
+    }
+
+    // PUT /api/auth/username — G05 Public Handle Setup & Verification
+    if (req.method === "PUT" && pathname === "/api/auth/username") {
+      try {
+        let sessionUser = null;
+        if (typeof getSessionUserFromRequest === "function") {
+          sessionUser = await getSessionUserFromRequest(req).catch(() => null);
+        }
+        if (!sessionUser?.id) {
+          const authHdr = String(req.headers.authorization || "");
+          const token = authHdr.toLowerCase().startsWith("bearer ") ? authHdr.slice(7).trim() : "";
+          if (token && pool && typeof pool.query === "function") {
+            const sessRes = await pool.query(
+              `SELECT user_id AS id FROM user_sessions WHERE (session_token = $1 OR session_token_hash = encode(sha256($1::bytea), 'hex')) AND is_active = TRUE LIMIT 1`,
+              [token]
+            );
+            sessionUser = sessRes.rows[0];
+          }
+        }
+        if (!sessionUser?.id) {
+          return sendJSON(res, 401, { status: "error", message: "Please sign in again to set your username." });
+        }
+
+        const body = await getBody(req);
+        const rawUsername = clean(body.username ?? body.public_username ?? body.publicUsername ?? "");
+        const username = rawUsername.trim().toLowerCase().replace(/^@+/, "");
+        if (!username || !/^[a-z0-9._]{3,30}$/.test(username)) {
+          return sendJSON(res, 400, {
+            status: "error",
+            code: "INVALID_USERNAME",
+            message: "Username must be 3–30 characters using lowercase letters, numbers, dot or underscore",
+          });
+        }
+        const reserved = new Set(["admin", "howdi", "support", "help", "official", "security", "payments", "hpay", "root", "system"]);
+        if (reserved.has(username)) {
+          return sendJSON(res, 409, { status: "error", code: "RESERVED_USERNAME", message: "That username is reserved" });
+        }
+
+        const uid = Number(sessionUser.id);
+        if (pool && typeof pool.query === "function") {
+          const taken = (await pool.query(
+            "SELECT 1 FROM howdi_connect_profiles WHERE LOWER(public_username) = LOWER($1) AND user_id <> $2 LIMIT 1",
+            [username, uid]
+          )).rows[0];
+          if (taken) {
+            return sendJSON(res, 409, { status: "error", code: "USERNAME_TAKEN", message: "Username is already taken" });
+          }
+          await pool.query(
+            `INSERT INTO howdi_connect_profiles (user_id, public_username, updated_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (user_id) DO UPDATE SET public_username = EXCLUDED.public_username, updated_at = NOW()`,
+            [uid, username]
+          );
+        }
+
+        return sendJSON(res, 200, {
+          status: "success",
+          public_username: username,
+          username,
+          message: "Username updated successfully",
+        });
+      } catch (err) {
+        console.error("❌ Username update error:", err.message || err);
+        return sendJSON(res, 500, { status: "error", message: "Unable to update username" });
       }
     }
 

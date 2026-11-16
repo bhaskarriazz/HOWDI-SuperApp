@@ -5,6 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#183d31" />
     <title>HOWDI</title>
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          for (var r of regs) { r.unregister(); }
+        });
+      }
+      if (window.caches) {
+        caches.keys().then(function(keys) {
+          for (var k of keys) { caches.delete(k); }
+        });
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

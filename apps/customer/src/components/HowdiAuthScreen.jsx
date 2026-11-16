@@ -164,7 +164,7 @@ export default function HowdiAuthScreen({
     <>
       <div className="hauth-divider"><span>or continue with</span></div>
       <div className="hauth-alts">
-        <button type="button" onClick={() => notConnected("Google")}><b className="g">G</b><span>Google</span></button>
+        <button type="button" onClick={() => window.location.assign(`${apiBase}/api/auth/google/start`)}><b className="g">G</b><span>Google</span></button>
         <button type="button" onClick={() => notConnected("Apple")}><svg className="apple" width="20" height="22" viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2.1-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3.1-1.5z"/></svg><span>Apple</span></button>
         <button type="button" onClick={() => notConnected("Passkey")}><HowdiIcon name="user" size={18} /><span>Passkey</span></button>
       </div>

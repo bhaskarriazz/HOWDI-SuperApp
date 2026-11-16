@@ -362,14 +362,14 @@ export default function HowdiAuthV2({
       <h1 className="hv2-h1 big">One identity. Many opportunities.</h1>
       <p className="hv2-sub">Connect, discover, earn, learn and move — all with one HOWDI account.</p>
       <div className="hv2-methods">
-        <button type="button" className="hv2-m primary" onClick={() => go("signup")}><span className="ic"><Svg d={I.phone} size={18} /></span><span className="l">Continue with phone number</span></button>
-        <button type="button" className="hv2-m" onClick={startGoogle} aria-describedby="hv2-nc"><span className="ic g">G</span><span className="l">Continue with Google</span></button>
+        <button type="button" className="hv2-m primary" onClick={() => selectEmailProvider("any")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
+        <button type="button" className="hv2-m" onClick={startGoogle}><span className="ic g">G</span><span className="l">Continue with Google</span></button>
         <button type="button" className="hv2-m" onClick={() => selectEmailProvider("yahoo")}><span className="ic y" style={{ color: "#6001d2", fontWeight: 800, fontSize: "14px" }}>Y!</span><span className="l">Continue with Yahoo Mail</span><em>Email OTP</em></button>
         <button type="button" className="hv2-m" onClick={() => selectEmailProvider("zoho")}><span className="ic z" style={{ color: "#e42528", fontWeight: 800, fontSize: "14px" }}>Z</span><span className="l">Continue with Zoho Mail</span><em>Email OTP</em></button>
-        <button type="button" className="hv2-m" onClick={() => selectEmailProvider("any")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with any email</span></button>
+        <button type="button" className="hv2-m" onClick={() => go("signup")}><span className="ic"><Svg d={I.phone} size={18} /></span><span className="l">Continue with phone number</span></button>
         <button type="button" className="hv2-m" onClick={() => notConnected("WhatsApp")} aria-describedby="hv2-nc"><span className="ic"><Svg d={I.wa} size={18} /></span><span className="l">Continue with WhatsApp</span><em>Not connected yet</em></button>
       </div>
-      <p className="hv2-small" id="hv2-nc">Google sign-in requires verified HOWDI OAuth configuration. Email verification is sent only after the account and recipient checks pass.</p>
+      <p className="hv2-small" id="hv2-nc">Google sign-in connects instantly with your Google account. Email verification sends a 4-digit code.</p>
       <Note />
       <div className="hv2-end"><Footer q="Already have an account?" a="Log in" to="login" /><Legal /></div>
     </div>
@@ -379,7 +379,12 @@ export default function HowdiAuthV2({
       <div className="hv2-row"><Back /></div>
       <div className="hv2-logo"><HowdiRibbonMark size={48} /></div>
       <h1 className="hv2-h1">Welcome back</h1>
-      <p className="hv2-sub">Log in with your phone number, email or @username.</p>
+      <p className="hv2-sub">Log in with your Google account, email, phone number or @username.</p>
+      <div className="hv2-methods" style={{ marginBottom: "16px" }}>
+        <button type="button" className="hv2-m" onClick={startGoogle}><span className="ic g">G</span><span className="l">Continue with Google</span></button>
+        <button type="button" className="hv2-m" onClick={() => selectEmailProvider("any")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
+      </div>
+      <div className="hv2-or"><span>or with password / one-time code</span></div>
       <div className="hv2-card">
         <div><label htmlFor="hv2-id">Phone, email or @username</label>
           <div className="hv2-phone">{isPhone(id) && <span className="cc">+91</span>}<input id="hv2-id" value={id} onChange={(e) => setId(e.target.value)} placeholder="98765 43210" autoComplete="username" autoCapitalize="none" /></div></div>

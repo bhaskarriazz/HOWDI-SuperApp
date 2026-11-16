@@ -67,6 +67,7 @@ export default function HowdiAuthV2({
   const [emailName, setEmailName] = useState("");
   const [emailDigits, setEmailDigits] = useState(Array(DEFAULT_CODE_LENGTH).fill(""));
   const [emailResendIn, setEmailResendIn] = useState(0);
+  const [emailProvider, setEmailProvider] = useState(null); // 'yahoo' | 'zoho' | 'any' | null
   const emailBoxes = useRef([]);
   // Shared lifecycle for the account-creation write (Set password / Skip for now). Writes are never replayed automatically.
   const flowLife = useLifecycle({ kind: "write", method: "POST" });
@@ -113,6 +114,40 @@ export default function HowdiAuthV2({
   const startGoogle = () => {
     if (typeof window === "undefined") return setNotice("Google sign-in is unavailable in this environment.");
     window.location.assign(`${apiBase}/api/auth/google/start`);
+  };
+
+  const selectEmailProvider = (p) => {
+    setEmailProvider(p);
+    setNotice("");
+    if (p === "yahoo") {
+      const cur = emailAddress.trim();
+      if (!cur || !cur.includes("@")) {
+        const prefix = cur.replace(/@.*$/, "");
+        if (prefix) setEmailAddress(`${prefix}@yahoo.com`);
+      }
+    } else if (p === "zoho") {
+      const cur = emailAddress.trim();
+      if (!cur || !cur.includes("@")) {
+        const prefix = cur.replace(/@.*$/, "");
+        if (prefix) setEmailAddress(`${prefix}@zoho.com`);
+      }
+    }
+    go("email_input");
+  };
+
+  const applyDomainPill = (domain) => {
+    const raw = emailAddress.trim();
+    if (!raw) {
+      setEmailAddress(domain);
+      return;
+    }
+    const atIdx = raw.indexOf("@");
+    if (atIdx === -1) {
+      setEmailAddress(`${raw}${domain}`);
+    } else {
+      const userPart = raw.slice(0, atIdx);
+      setEmailAddress(`${userPart}${domain}`);
+    }
   };
 
   // Customer Beta: Email verification handlers
@@ -329,7 +364,9 @@ export default function HowdiAuthV2({
       <div className="hv2-methods">
         <button type="button" className="hv2-m primary" onClick={() => go("signup")}><span className="ic"><Svg d={I.phone} size={18} /></span><span className="l">Continue with phone number</span></button>
         <button type="button" className="hv2-m" onClick={startGoogle} aria-describedby="hv2-nc"><span className="ic g">G</span><span className="l">Continue with Google</span></button>
-        <button type="button" className="hv2-m" onClick={() => go("email_input")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
+        <button type="button" className="hv2-m" onClick={() => selectEmailProvider("yahoo")}><span className="ic y" style={{ color: "#6001d2", fontWeight: 800, fontSize: "14px" }}>Y!</span><span className="l">Continue with Yahoo Mail</span><em>Email OTP</em></button>
+        <button type="button" className="hv2-m" onClick={() => selectEmailProvider("zoho")}><span className="ic z" style={{ color: "#e42528", fontWeight: 800, fontSize: "14px" }}>Z</span><span className="l">Continue with Zoho Mail</span><em>Email OTP</em></button>
+        <button type="button" className="hv2-m" onClick={() => selectEmailProvider("any")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with any email</span></button>
         <button type="button" className="hv2-m" onClick={() => notConnected("WhatsApp")} aria-describedby="hv2-nc"><span className="ic"><Svg d={I.wa} size={18} /></span><span className="l">Continue with WhatsApp</span><em>Not connected yet</em></button>
       </div>
       <p className="hv2-small" id="hv2-nc">Google sign-in requires verified HOWDI OAuth configuration. Email verification is sent only after the account and recipient checks pass.</p>
@@ -472,12 +509,19 @@ export default function HowdiAuthV2({
       <div className="hv2-end"><div className="hv2-info"><Svg d={I.shield} size={18} /><span>HOWDI also refuses common passwords and ones that contain your name or number.</span></div></div>
     </form>
   );
-  else if (stage === "email_input") body = (
+  else if (stage === "email_input") {
+    const providerTitle = emailProvider === "yahoo" ? "Continue with Yahoo Mail" : emailProvider === "zoho" ? "Continue with Zoho Mail" : "Continue with email";
+    const providerSub = emailProvider === "yahoo"
+      ? "Enter your Yahoo Mail address to log in or create your account via 4-digit code."
+      : emailProvider === "zoho"
+      ? "Enter your Zoho Mail address to log in or create your account via 4-digit code."
+      : "Enter your email address to log in or create your HOWDI account.";
+    body = (
     <form className="hv2-screen hv2-top" onSubmit={requestEmailCode} noValidate>
       <div className="hv2-row"><Back to="welcome" /></div>
       <div className="hv2-tile"><Svg d={I.mail} size={28} /></div>
-      <h1 className="hv2-h1">Continue with email</h1>
-      <p className="hv2-sub">Enter your email address to log in or create your HOWDI account.</p>
+      <h1 className="hv2-h1">{providerTitle}</h1>
+      <p className="hv2-sub">{providerSub}</p>
       <div className="hv2-card">
         <div>
           <label htmlFor="hv2-em">Email address</label>
@@ -488,8 +532,20 @@ export default function HowdiAuthV2({
             autoCapitalize="none"
             value={emailAddress}
             onChange={(e) => setEmailAddress(e.target.value)}
-            placeholder="name@example.com"
+            placeholder={emailProvider === "yahoo" ? "name@yahoo.com" : emailProvider === "zoho" ? "name@zoho.com" : "name@example.com"}
           />
+          <div className="hv2-pills" role="group" aria-label="Suggested email providers">
+            {["@gmail.com", "@yahoo.com", "@zoho.com", "@outlook.com"].map((dom) => (
+              <button
+                key={dom}
+                type="button"
+                className={`hv2-pill-btn ${emailAddress.toLowerCase().endsWith(dom) ? "active" : ""}`}
+                onClick={() => applyDomainPill(dom)}
+              >
+                {dom}
+              </button>
+            ))}
+          </div>
         </div>
         <div>
           <label htmlFor="hv2-em-nm">Full name (optional)</label>
@@ -510,7 +566,8 @@ export default function HowdiAuthV2({
       <p className="hv2-small">Supported providers include Gmail, Outlook, Yahoo, Zoho, Titan, and verified business domains.</p>
       <div className="hv2-end"><Footer q="Prefer another method?" a="All options" to="welcome" /><Legal /></div>
     </form>
-  );
+    );
+  }
   else if (stage === "email_code") body = (
     <form className="hv2-screen" onSubmit={verifyEmailCode} noValidate>
       <div className="hv2-row"><Back to="email_input" /></div>

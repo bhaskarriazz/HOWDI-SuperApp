@@ -91,6 +91,9 @@ html.howdi-auth-open .howdi-dock-v2, html.howdi-auth-open .howdi-dock-v2-top { d
 .hv2-m em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--v-muted); white-space: nowrap; }
 .hv2-m.primary { border-color: var(--v-blue); background: var(--v-blue); color: #fff; }
 .hv2-m.primary .ic { background: rgba(255,255,255,.2); color: #fff; }
+.hv2-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.hv2-pill-btn { border: 1px solid var(--v-line); background: var(--v-soft); color: var(--v-muted); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
+.hv2-pill-btn:hover, .hv2-pill-btn.active { border-color: var(--v-blue); color: var(--v-blue); background: var(--v-card); }
 .hv2-check { display: flex !important; gap: 12px; align-items: flex-start; font-size: 14px !important; font-weight: 400 !important; line-height: 1.45; min-height: 44px; margin: 0 !important; }
 .hv2-check input { width: 22px; height: 22px; margin: 0; accent-color: var(--v-blue); flex: none; }
 .hv2-code { border: 0; margin: 0; padding: 0; display: flex; gap: clamp(6px, 2.4vw, 12px); justify-content: center; }

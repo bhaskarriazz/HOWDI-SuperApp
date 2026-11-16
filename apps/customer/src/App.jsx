@@ -11389,10 +11389,15 @@ return () => window.clearInterval(timer);
     setLogoutNotice("");
     try {
       const token = localStorage.getItem("howdiSessionToken");
+      const fcmToken = localStorage.getItem("howdiFcmToken") || "";
       if (token) {
         const response = await fetch(`${SHOP_API_BASE}/api/auth/logout`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ fcm_token: fcmToken }),
           signal: AbortSignal.timeout(10000),
         });
         if (!response.ok && response.status !== 401) {
@@ -11402,6 +11407,7 @@ return () => window.clearInterval(timer);
       }
       localStorage.removeItem("howdiSessionToken");
       localStorage.removeItem("howdiUser");
+      localStorage.removeItem("howdiFcmToken");
       releaseAccountCaches();
       try { sessionStorage.removeItem("howdi.work.bookdraft.v1"); } catch {} // WRK-DRAFT-001: a prepared booking (incl. private address) must not outlive the session
       setCurrentUser(null);

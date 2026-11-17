@@ -1,0 +1,46 @@
+[
+  {
+    "width": 390,
+    "providerLabels": "PASS",
+    "cancelEvent": "PASS",
+    "accountSwitchAndLogout": "PASS",
+    "layout": {
+      "viewport": 390,
+      "documentWidth": 390,
+      "overflows": []
+    }
+  },
+  {
+    "width": 768,
+    "providerLabels": "PASS",
+    "cancelEvent": "PASS",
+    "accountSwitchAndLogout": "PASS",
+    "layout": {
+      "viewport": 768,
+      "documentWidth": 768,
+      "overflows": []
+    }
+  },
+  {
+    "width": 1280,
+    "providerLabels": "PASS",
+    "cancelEvent": "PASS",
+    "accountSwitchAndLogout": "PASS",
+    "layout": {
+      "viewport": 1280,
+      "documentWidth": 1280,
+      "overflows": []
+    }
+  },
+  {
+    "width": 1440,
+    "providerLabels": "PASS",
+    "cancelEvent": "PASS",
+    "accountSwitchAndLogout": "PASS",
+    "layout": {
+      "viewport": 1440,
+      "documentWidth": 1440,
+      "overflows": []
+    }
+  }
+]

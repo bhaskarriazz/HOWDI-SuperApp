@@ -76,6 +76,26 @@ export const bag = {
   setQty(k, q) { emit((s) => ({ ...s, lines: q <= 0 ? s.lines.filter((l) => keyOf(l) !== k) : s.lines.map((l) => (keyOf(l) === k ? { ...l, quantity: Math.min(10, q) } : l)) })); },
   setPrice(k, price) { const s = sync(); if (s.lines.some((l) => keyOf(l) === k && l.price !== price)) emit((c) => ({ ...c, lines: c.lines.map((l) => (keyOf(l) === k ? { ...l, price } : l)) })); },
   setGift(patch) { emit((s) => ({ ...s, ...patch })); },
+  // Replace only the current owner's server-authoritative lines. This is intentionally
+  // narrower than add/setQty: it cannot rebind a bag to a different account and it
+  // preserves the local gift-note preview because that field is not persisted by CB-01.
+  replaceLines(lines) {
+    const next = Array.isArray(lines) ? lines.map((line) => ({
+      productId: String(line?.productId ?? ""),
+      variantId: line?.variantId == null ? null : String(line.variantId),
+      quantity: Math.max(1, Math.min(10, Number(line?.quantity) || 1)),
+      name: String(line?.name || ""),
+      image: String(line?.image || ""),
+      maker: String(line?.creator?.public_username || line?.maker || ""),
+      option: String(line?.variantLabel || line?.option || ""),
+      price: Number.isFinite(Number(line?.unitPrice)) ? Number(line.unitPrice) : Number(line?.price) || 0,
+    })).filter((line) => line.productId) : [];
+    const current = sync();
+    state = { ...current, lines: next };
+    write(bagKeyFor(owner), state);
+    notify();
+    return state;
+  },
   key: keyOf,
 };
 export function useBag() { return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => sync()); }

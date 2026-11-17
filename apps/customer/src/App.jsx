@@ -18,6 +18,7 @@ import { HowdiForMenuRow, HowdiForFeedCard, HowdiForEmptyStateLink, insertFeedCa
 import { parseForPath } from "./howdi-for/routes";
 import HowdiIcon from "./components/HowdiIcon.jsx";
 import { requestHowdiDestination } from "./components/HowdiDockV2.jsx";
+import { isUserMinor } from "./components/howdiDockItems.js";
 import HowdiContinue from "./components/HowdiContinue.jsx";
 import HowdiMyHowdiDashboard, { HowdiMyHowdiNav, HowdiMyHowdiPanelHeader, formatPlanLabel } from "./components/HowdiMyHowdi.jsx";
 import "./howdi-myhowdi-v8.css";
@@ -10499,6 +10500,14 @@ return () => window.clearInterval(timer);
     }
     if(next==="shop"&&view==="crochet")return openNavigationOSArea("home","crochet",{guarded:true,keepStack:true});
 
+    // Minor-account navigation guard: Shop, Move, Work, and HPay are age-restricted
+    if (currentUser && isUserMinor(currentUser)) {
+      if (next === "works" || next === "work" || next === "move" || next === "hpay" || next === "shop") {
+        setWorksToast({ icon: "🛡️", title: "Age restriction", message: "This pillar is not available for accounts under 18." });
+        return;
+      }
+    }
+
     closeHeaderPanels();
     setMenuOpen(false);
     setNavDropdown(null);
@@ -11415,6 +11424,8 @@ return () => window.clearInterval(timer);
       releaseAccountCaches();
       try { sessionStorage.removeItem("howdi.work.bookdraft.v1"); } catch {} // WRK-DRAFT-001: a prepared booking (incl. private address) must not outlive the session
       setCurrentUser(null);
+      try { window.dispatchEvent(new CustomEvent("howdi:user", { detail: { user: null } })); } catch {}
+      try { window.dispatchEvent(new CustomEvent("howdi:auth-change", { detail: { user: null } })); } catch {}
       dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "logout" });
       setMyHowdiDrawer(null);
       setAccountMenuOpen(false);
@@ -13810,7 +13821,7 @@ const removeNotification = async (notificationId) => {
         className="howdi-sticky-home-logo"
         aria-label="Go to HOWDI home"
         title="HOWDI Home"
-        onClick={() => openNavigationOSArea("connect","home")}
+        onClick={() => openNavigationOSArea("howdihome")}
       >
         <span className="howdi-sticky-home-mark">H</span>
         <span className="howdi-sticky-home-word">
@@ -13834,7 +13845,7 @@ const removeNotification = async (notificationId) => {
           HEADER
       ====================================== */}
 
-      <header className={`header ${howdiMobileSearchOpen ? "is-search-open" : ""} ${navigationOSArea==="howdihome" ? "is-howdi-home" : ""}`} ref={headerRef}>
+      <header className={`header ${howdiMobileSearchOpen ? "is-search-open" : ""} ${(navigationOSArea==="howdihome" || (navigationOSArea==="connect" && (!connectView || connectView==="home"))) ? "is-howdi-home" : ""}`} ref={headerRef}>
 
         <div className="header-inner">
 

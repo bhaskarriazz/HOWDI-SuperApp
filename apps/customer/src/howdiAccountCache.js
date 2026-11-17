@@ -17,6 +17,12 @@ export const ACCOUNT_CACHE_KEYS = [
   "howdiSubscriptionHistory",
   "howdiProfilePreferences",
   "howdiProfileMedia",
+  "howdiProfile",
+  "howdi_connect_profile",
+  "howdiConnectViewerKey",
+  "howdiPendingRole",
+  "howdiAuthToken",
+  "howdiSignupToken",
   "howdiSecuritySessions",
   "howdiSecurityAlerts",
   "howdiLikedCommentIds",
@@ -97,5 +103,15 @@ export function releaseAccountCaches({ storage } = {}) {
     for (const key of all) if (key && RELEASE_ONLY_PREFIXES.some((p) => key.startsWith(p))) { store.removeItem(key); removed.push(key); }
   } catch {}
   try { store?.removeItem(OWNER_KEY); } catch {}
+  try {
+    store?.removeItem("howdiConnectViewerKey");
+  } catch {}
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("howdi.work.bookdraft.v1");
+      sessionStorage.removeItem("howdiSignupToken");
+      sessionStorage.removeItem("howdiAuthToken");
+    }
+  } catch {}
   return removed;
 }

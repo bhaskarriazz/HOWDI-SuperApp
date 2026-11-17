@@ -31,7 +31,15 @@ const BANNED_TARGETING = /relig|caste|health|politic|party|hindu|muslim|christia
 const BOOST_LABEL = { pending: 'In review', approved: 'Approved', changes_requested: 'Changes needed', rejected: 'Not approved', paused: 'Paused', stopped: 'Closed' };
 const REPORT_LABEL = { open: 'In review', blocked: 'Blocked', dismissed: 'Reviewed — no action needed' };
 
-function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromRequest, env = process.env }) {
+function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromRequest, env = process.env, fetchImpl = globalThis.fetch }) {
+  const deps = { pool, sendJSON, getBody, getSessionUserFromRequest, env, fetchImpl };
+  const sandboxCheckout = require('./sandbox-checkout.cjs').createSandboxCheckout(deps);
+  const moveMaps = require('./move-maps.cjs').createMoveMaps(deps);
+  async function initializePreviews() {
+    // An unprovisioned optional preview must not interrupt existing bridge initialization.
+    await sandboxCheckout.initialize().catch(() => false);
+    await moveMaps.initialize().catch(() => false);
+  }
   const WRITES_PER_MIN = Math.max(5, parseInt(env.HOWDI_CUSTOMER_WRITES_PER_MIN || '12', 10) || 12);
   const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   const err = (res, status, code, message, extra) => sendJSON(res, status, { status: 'error', code, message, ...(extra || {}) });
@@ -41,6 +49,7 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
   const burst = (uid) => { const now = Date.now(); const a = (hits.get(uid) || []).filter((x) => now - x < 60000); a.push(now); hits.set(uid, a); if (hits.size > 5000) hits.clear(); return a.length > WRITES_PER_MIN; };
 
   async function ensureSchema() {
+    await initializePreviews();
     await pool.query(`ALTER TABLE howdi_boost_requests ADD COLUMN IF NOT EXISTS submitted_by BIGINT`);
     await pool.query(`ALTER TABLE howdi_boost_requests ADD COLUMN IF NOT EXISTS target_key VARCHAR(80)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS howdi_boost_submitter_idx ON howdi_boost_requests(submitted_by, submitted_at DESC)`);
@@ -138,6 +147,8 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
   const declared = (b) => (Array.isArray(b.declares) ? b.declares : []).filter((f) => FLAGS.includes(f));
 
   async function handle(req, res, url) {
+    if (await sandboxCheckout.handle(req, res, url)) return true;
+    if (await moveMaps.handle(req, res, url)) return true;
     const p = url.pathname.replace(/\/+$/, '');
     if (!(p.startsWith('/api/v8/boost/') || p === '/api/v8/boost' || p.startsWith('/api/v8/smartview/') || p === '/api/v8/subscriptions/plans')) return false;
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }); res.end(); return true; }
@@ -252,6 +263,6 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
       return true;
     }
   }
-  return { ensureSchema, handle };
+  return { ensureSchema, initializePreviews, handle };
 }
 module.exports = { createCustomerBridge };

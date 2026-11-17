@@ -40,6 +40,7 @@ const ADMIN_GOVERNED = /^\/api\/(admin|v1\/vibes\/admin)(\/|$)/;
 // reachable and documented, and that anything else with money vocabulary is held.
 const R = (method, re, why) => Object.freeze({ method, re, why });
 const REVIEWED_FINANCIAL_ROUTES = Object.freeze([
+  R('POST', /^\/api\/v8\/sandbox\/checkout\/orders$/, 'Phase 3 synthetic-only test wallet/order tables; explicit sandbox flags + non-production HOWDI *_preview database + MONEY_DISABLED=true; never production orders, stock or real money'),
   // Closed by an earlier SR-01 constant — kept here only so their own refusal codes stay authoritative.
   R('POST', /^\/api\/wallet\/(credit|add-money)$/, 'SR-01 CLIENT_CREDIT_CLOSED in the handler'),
   R('POST', /^\/api\/wallet\/transactions$/, 'CREDIT closed by SR-01; DEBIT of the caller\'s own balance only (session-bound)'),

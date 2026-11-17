@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-18",
+  "coordinate_source": "synthetic public test coordinates",
+  "osm_tile": "HTTP 200 PNG 256x256; tile 13/5919/3697",
+  "module_route": {
+    "http_status": 200,
+    "provider": "OSRM",
+    "distance_m": 3747.3,
+    "step_count": 11
+  },
+  "execution_network": "Node 24 requires NODE_USE_ENV_PROXY=1 in this proxy-controlled workspace; direct fetch timed out."
+}

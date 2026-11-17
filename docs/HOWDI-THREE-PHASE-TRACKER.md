@@ -10,7 +10,7 @@ This is an assignment and evidence tracker. It does not assert the other agent s
 | --- | --- | --- | --- | --- |
 | HOWDI-PHASE-1-20261117 | 1 | Gemini Antigravity | Core customer closure: Connect, Shop, Move, Work, Learn, Account and Studio | AUTHORIZED / OWNER START NOT CONFIRMED |
 | HOWDI-PHASE-2-20261117 | 2 | Codex Main | Pending/proposed reconciliation and approved visual implementation | AUTHORIZED / OWNER START NOT CONFIRMED |
-| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | SPARK TEXT IMPLEMENTED / PR98 DRAFT / LIVE PROVIDER UNVERIFIED |
+| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | IMPLEMENTED + TESTED CANDIDATES / PR98+99 DRAFT / GEMINI LIVE BLOCKED |
 
 ## Phase 1 — Gemini Antigravity
 
@@ -26,13 +26,18 @@ Dependencies: No per-proof mapping in pasted text; do not blanket mark 180 unrel
 
 ## Phase 3 — Codex Workspace 2 (CW2; this session)
 
-Implemented: Gemini REST text streaming, existing authenticated gateway/SQL persistence wiring, upstream cancellation/deadline/limits/error sanitization, accurate chat labels and session clearing. Source commit 50260735c7190e1f20c23bfe5dcfbd6e8b7c4f04 on cw2/phase3-spark-gemini-20261118. Draft PR: https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/98.
+Implemented and tested:
 
-Validation: 17 provider tests + 6 existing regressions + 8 HTTP/PostgreSQL subcases + 12 customer tests PASS; four-width Chromium checks and Customer build PASS. Bearer resolver/Gemini transport synthetic; actual disposable PG16 used.
+- Spark text + PNG/JPEG questions: PR98 https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/98 ; head aadfcac2285fbc1c5d1bea1d3e6f2b77d3e6fc01, including original text commit 50260735. Streaming, cancellation, actual PostgreSQL persistence, explicit image sharing, bounded temporary image input, no original image persistence, accurate answer labels and session clearing.
+- Move maps + sandbox checkout: PR99 https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/99 ; head 09674e488f867678b20da602f3a1a864284878c3. Geographic OSM tiles, planned OSRM road geometry/steps, pan/zoom/attribution/consent and an isolated PostgreSQL test wallet/catalogue/order history with atomic idempotent checkout. Live Shop S3 order writes remain closed.
 
-Next: Review/integrate isolated PR #98 through Codex Main; verify approved provider credentials/model before live activation. Continue separate Move maps, multimodal and sandbox-checkout work without duplicating existing code.
+Validation: Combined candidate: Customer build + 67 focused tests PASS. Separate actual HTTP/PostgreSQL suites, 43 existing frontend nodes, 12 Spark client nodes and all four-width browser flows PASS. Live OSM tile + actual OSRM handler smoke HTTP200 (3747.3m, 11 steps). Gemini transport/auth fixtures remain synthetic.
 
-Dependencies: Gemini text adapter now implemented and locally tested; actual provider credentials/connectivity unverified. PR not merged/deployed. Multimodal inputs, maps and checkout remain open; MONEY_DISABLED=true; 0036 HOLD.
+Combined-source verification: locally assembled the exact PR99 commit plus the two PR98 commits on base 7c85372e417de808d80ae362974319e5fa42a115. No source conflict; production build and 67 focused tests passed. This temporary verification checkout was removed; neither PR was merged into the canonical branch.
+
+Next: Codex Main review/integrate PR98 + PR99 using exact heads. Authorized operator provisions sandbox-only tables on an approved disposable preview and verifies Gemini server-side secret/model before activation. Preserve all money, migration and release holds; do not rebuild delivered code.
+
+Dependencies: Gemini/Google API key absent in this workspace; real Gemini request not verified. Draft PRs not merged/deployed. Checkout is synthetic only; maps provide coordinate-based planned directions, no address geocoding or live GPS/dispatch. Video/audio inputs outside this batch.
 
 ## Shared evidence and collision rules
 
@@ -50,6 +55,12 @@ Dependencies: Gemini text adapter now implemented and locally tested; actual pro
 
 Inspected backend/spark-gateway.cjs on q004/complete-move-integration; blob 124e595efc2c796b3e73a2e67d4721ddc0a48b7d. The provider registry contains only mock, status reports real_ai:false, and unknown/non-mock providers return 503 PROVIDER_UNAVAILABLE. Setting SPARK_PROVIDER alone cannot activate Gemini. This is source evidence only; no provider request, authenticated HTTP or PostgreSQL acceptance was executed. No implementation, schema or deployment change is included in this tracker update.
 
-## Phase 3 implementation receipt — 18 November 2026
+## Phase 3 implementation receipts — 18 November 2026
 
-The founder resumed implementation explicitly. PR98 supplies executable code and tests in an isolated branch, not just an audit. Receipt and eight screenshots: https://github.com/bhaskarriazz/HOWDI-SuperApp/blob/cw2/phase3-spark-gemini-20261118/docs/handover/phase3-spark-gemini-20261118/README.md . No server.js/shared-shell/schema/payment changes; no deployed provider activation. The disposable local PostgreSQL container was stopped and removed after validation. Existing preview/production databases were not accessed. Phase 1 and Phase 2 assignments are unchanged.
+The founder resumed implementation and then requested completion of the next work. Source now exists for all three assigned workstreams at the bounded scope above; this is not acceptance of all 68 historical blocked entries or all 13 holds.
+
+Spark receipt (16 screenshots, text + image flows): https://github.com/bhaskarriazz/HOWDI-SuperApp/blob/cw2/phase3-spark-gemini-20261118/docs/handover/phase3-spark-gemini-20261118/README.md
+
+Maps/checkout receipt (8 screenshots and live-provider smoke): https://github.com/bhaskarriazz/HOWDI-SuperApp/blob/cw2/phase3-maps-sandbox-20261118/docs/handover/phase3-maps-checkout-20261118/README.md
+
+No backend/server.js or shared-shell change. Two sandbox-only tables are supplied as a separate guarded provisioning SQL file; runtime startup performs readiness reads, not DDL. A narrow reviewed financial-route exception allows only synthetic order POSTs behind explicit non-production/database/money-disabled gates. No existing preview or production database was accessed or changed. The disposable PostgreSQL container and its test databases were stopped/removed after validation. No money moved, canonical code merged, or site deployed. Phase 1 and Phase 2 assignments are unchanged; their session execution has not been confirmed here. MONEY_DISABLED=true; migration 0036 HOLD; existing Q004/release gates remain.

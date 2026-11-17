@@ -35,7 +35,7 @@ const clip = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 // Strip anything that looks like an internal reference before display (codes, long numbers, uuids, PINs).
 export const safeText = (v, n = 160) => clip(String(v ?? "")
   .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "")
-  .replace(/\b(?:HOWDI|HPAY|WRK|PAY|ORDER|ORD|REF|TXN)[-_][A-Z0-9-]*\d[A-Z0-9-]*\b/gi, "")
+  .replace(/\b(?:HOWDI|HPAY|WRK|BKG|PAY|ORDER|ORD|REF|TXN)[-_][A-Z0-9-]*\d[A-Z0-9-]*\b/gi, "")
   .replace(/\b(?:PIN|OTP)\s*[:#]?\s*\d{4,6}\b/gi, "")
   .replace(/\b(order|booking|job|ticket|case|id|no\.?|number)\s*#?\s*\d{3,}\b/gi, "$1")
   .replace(/#\s*\d{3,}\b/g, "")
@@ -66,15 +66,10 @@ export function targetFor(category, hint = "") {
 
 const ts = (v) => { const t = Date.parse(v || ""); return Number.isFinite(t) ? t : 0; };
 
+const isBookingCode = (c) => typeof c === "string" && /^BKG-[A-Z0-9-]{6,}$/i.test(c);
+
 export function normalizeAll({ general = [], orders = [], works = [], connect = [], v8works = [] } = {}) {
   const out = [];
-  // Works v8 notices (GET /api/v8/works/notifications): opened on the exact booking screen for the user's side; mark: POST …/read {booking}.
-  for (const n of v8works) {
-    if (!n || !n.booking || !/^BKG-[0-9A-F]{12}$/.test(n.booking) || !n.title) continue;
-    const screen = n.as === "worker" ? "W11" : "W04";
-    out.push({ key: `v8w:${n.kind}:${n.booking}`, source: "v8works", sourceId: n.booking, category: "works", title: safeText(n.title, 90), message: safeText(n.message),
-      unread: Boolean(n.unread), at: n.at || null, target: { area: "works", view: "bookings", zen: { area: "work", screen, params: { code: n.booking } } }, canMarkOne: true });
-  }
   for (const n of general) {
     if (n?.id == null) continue;
     const category = categorize(n.notification_type, n.reference_type, n.action_path);
@@ -97,6 +92,23 @@ export function normalizeAll({ general = [], orders = [], works = [], connect = 
     const who = n.actor_public_username ? `@${clip(n.actor_public_username, 30)}` : clip(n.actor_name, 40);
     out.push({ key: `connect:${n.id}`, source: "connect", sourceId: String(n.id), category: "connect", title: who || "Connect",
       message: safeText(n.message), unread: !n.is_read, at: n.created_at || null, target: { area: "connect", connectTarget: n.target || null, view: "messages" }, canMarkOne: true, raw: n });
+  }
+  for (const n of v8works) {
+    if (!n || !isBookingCode(n.booking) || !String(n.title ?? "").trim()) continue;
+    const screen = n.as === "worker" ? "W11" : "W04";
+    const target = { zen: { area: "work", screen, params: { code: n.booking } } };
+    out.push({
+      key: `v8works:${n.booking}:${n.kind || "notice"}`,
+      source: "v8works",
+      sourceId: n.booking,
+      category: "works",
+      title: safeText(n.title, 90) || "HOWDI Works update",
+      message: safeText(n.message),
+      unread: Boolean(n.unread),
+      at: n.at || null,
+      target,
+      canMarkOne: false,
+    });
   }
   return out.sort((a, b) => ts(b.at) - ts(a.at) || (a.key < b.key ? -1 : 1));
 }

@@ -79,7 +79,7 @@ import ClassroomWaitText from "./v8/lifecycle/ClassroomWaitText.jsx";
 import LearnStatus from "./v8/lifecycle/LearnStatus.jsx";
 import { wrapLearningFetch } from "./v8/lifecycle/learnReads.js";
 import { istDayKey } from "./istDay.mjs";
-import { normalizeAll as normalizeHowdiNotifications, unreadCount as howdiUnreadCount, markLocal as markHowdiNotificationsLocal } from "./components/howdiNotifications";
+import { normalizeAll as normalizeHowdiNotifications, unreadCount as howdiUnreadCount, markLocal as markHowdiNotificationsLocal, notificationScope, isCurrentNotificationScope } from "./components/howdiNotifications";
 import {
   recordTasteEvent,
   rememberRecentlyViewed,
@@ -13402,24 +13402,52 @@ const removeNotification = async (notificationId) => {
   const [howdiNcLoading,setHowdiNcLoading]=useState(false);
   const [howdiNcError,setHowdiNcError]=useState("");
   const [howdiNcFilter,setHowdiNcFilter]=useState("all");
+  const howdiNcRequestRef=useRef({seq:0,controller:null,scope:null});
+  const howdiNcLiveScopeRef=useRef(null);
+  howdiNcLiveScopeRef.current=notificationScope({user:currentUser,phase:connectAuth.phase,boundary:connectSessionBoundary,epoch:connectAuth.epoch});
   const loadHowdiNotifications=async()=>{
-    if(!currentUser){setHowdiNcItems([]);setHowdiNcLoaded(false);return;}
+    const scope=howdiNcLiveScopeRef.current;
+    if(!currentUser||!isCurrentNotificationScope(scope,scope)){
+      const prior=howdiNcRequestRef.current.controller; if(prior)prior.abort();
+      howdiNcRequestRef.current={seq:howdiNcRequestRef.current.seq+1,controller:null,scope:null};
+      setHowdiNcItems([]);setHowdiNcLoaded(false);setHowdiNcLoading(false);return;
+    }
+    const prior=howdiNcRequestRef.current.controller; if(prior)prior.abort();
+    const controller=typeof AbortController==="function"?new AbortController():null;
+    const seq=howdiNcRequestRef.current.seq+1;
+    howdiNcRequestRef.current={seq,controller,scope};
+    const current=()=>howdiNcRequestRef.current.seq===seq&&isCurrentNotificationScope(scope,howdiNcLiveScopeRef.current);
     setHowdiNcLoading(true);setHowdiNcError("");
-    const get=async(path,pick)=>{const r=await fetch(`${SHOP_API_BASE}${path}`,{cache:"no-store",headers:customerSessionHeaders()});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"unavailable");return pick(d);};
-    const [general,orders,works,connect,v8works]=await Promise.allSettled([
-      get("/api/notifications/me",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
-      get("/api/communications/user/me",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
-      get("/api/works/customer/notifications",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
-      get("/api/connect/notifications?limit=50",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
-      get("/api/v8/works/notifications",(d)=>Array.isArray(d.notifications)?d.notifications:[]), // sandbox-only API: unavailable (404) in normal mode → silently empty, never counted as a load failure
-    ]);
-    const ok=(x)=>x.status==="fulfilled"?x.value:[];
-    setHowdiNcItems(normalizeHowdiNotifications({general:ok(general),orders:ok(orders),works:ok(works),connect:ok(connect),v8works:ok(v8works)}));
-    const failed=[general,orders,works,connect].filter((x)=>x.status==="rejected").length;
-    setHowdiNcError(failed===4?"Couldn’t load notifications.":failed?"Some notifications couldn’t load.":"");
-    setHowdiNcLoaded(true);setHowdiNcLoading(false);
+    const get=async(path,pick)=>{const r=await fetch(`${SHOP_API_BASE}${path}`,{cache:"no-store",headers:customerSessionHeaders(),...(controller?{signal:controller.signal}:{})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"unavailable");return pick(d);};
+    try {
+      const [general,orders,works,connect,v8works]=await Promise.allSettled([
+        get("/api/notifications/me",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
+        get("/api/communications/user/me",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
+        get("/api/works/customer/notifications",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
+        get("/api/connect/notifications?limit=50",(d)=>Array.isArray(d.notifications)?d.notifications:[]),
+        get("/api/v8/works/notifications",(d)=>Array.isArray(d.notifications)?d.notifications:[]), // sandbox-only API: unavailable (404) in normal mode → silently empty, never counted as a load failure
+      ]);
+      if(!current())return;
+      const ok=(x)=>x.status==="fulfilled"?x.value:[];
+      setHowdiNcItems(normalizeHowdiNotifications({general:ok(general),orders:ok(orders),works:ok(works),connect:ok(connect),v8works:ok(v8works)}));
+      const failed=[general,orders,works,connect].filter((x)=>x.status==="rejected").length;
+      setHowdiNcError(failed===4?"Couldn’t load notifications.":failed?"Some notifications couldn’t load.":"");
+      setHowdiNcLoaded(true);
+    } catch(error) {
+      if(current() && error?.name!=="AbortError")setHowdiNcError(error.message||"Couldn’t load notifications.");
+    } finally {
+      if(current())setHowdiNcLoading(false);
+    }
   };
-  useEffect(()=>{if(currentUser)loadHowdiNotifications();else{setHowdiNcItems([]);setHowdiNcLoaded(false);}},[currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{
+    const scope=howdiNcLiveScopeRef.current;
+    if(!currentUser||!isCurrentNotificationScope(scope,scope)){
+      const prior=howdiNcRequestRef.current.controller; if(prior)prior.abort();
+      setHowdiNcItems([]);setHowdiNcLoaded(false);setHowdiNcLoading(false);return;
+    }
+    loadHowdiNotifications();
+    return()=>{const prior=howdiNcRequestRef.current.controller;if(prior)prior.abort();};
+  },[currentUser,connectSessionBoundary,connectAuth.epoch,connectAuth.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   // X26 "Your week": tell the server a signed-in person opened HOWDI today (approved minimal contract). The server decides the day (IST) and
   // ignores the body; one fire-and-forget call per tab per IST day (same boundary as the server, not the device's date), silent on any failure (feature off / offline → X26 keeps its on-device count).
   useEffect(()=>{

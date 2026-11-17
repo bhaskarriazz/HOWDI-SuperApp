@@ -33,13 +33,15 @@ Dependencies: Spark real adapter absent in inspected source; provider setup/cred
 
 ## Phase 4 — GitHub Copilot
 
-Next: Continue the bounded source audit for Org-Hospitality, Org-Pharmacy, Org-HR, Org-POS, Agriculture and Sports. This is a documentation handoff, not feature completion or implementation authorization.
+Next: Continue exact source/API verification for Org-Hospitality, Org-Pharmacy, Org-HR, Org-POS, Agriculture and Sports, and proceed with authorized implementation as verification allows.
+
+Implementation authorization: Phase 4 workstream implementation is authorized, subject to exact source/API verification, per-screen visual approval for visual changes, and existing ownership and safety boundaries. This does not assert feature completion or grant blanket visual approval or backend ownership.
 
 Registry audit: The six modules cover 88 entries in the checked-in 758-row historical registry: 66 Partially Implemented, 13 Not Started and 9 Blocked. The registry's 156 Not Started entries are the overall count, not the subtotal for these six modules. Registry counts are not runtime acceptance, per-screen visual approval, or permission to change approval cells.
 
 Visual and safety findings: Current ledger rows for these modules are pending visual acceptance, honest unavailable states, or preview-only. Pharmacy has safety-blocked rows. Agriculture K01-K04 have no backend per the registry and must not be simulated.
 
-Scope boundary: No code or implementation, changes to backend ownership, production data, money settings, migrations or deployment; no blanket visual approvals, commit, push or PR.
+Scope boundary: No changes to backend ownership, production data, money settings, migrations or deployment. No blanket visual approvals; existing source/API, per-screen visual, ownership and safety gates remain in force.
 
 ## Shared evidence and collision rules
 

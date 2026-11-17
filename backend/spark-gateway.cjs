@@ -1,6 +1,7 @@
 'use strict';
 const { mayAct: __mayAct } = require('./account-status.cjs');
 const { createGeminiProvider } = require('./spark-gemini-provider.cjs');
+const { normalizeSparkImage } = require('./spark-image-input.cjs');
 // Spark Gateway — Phase 1 (founder-approved 2026-10-21): authenticated, provider-neutral, mock by default; Gemini explicitly opt-in.
 //   GET    /api/v8/spark/status
 //   GET    /api/v8/spark/conversations                       (own, newest first)
@@ -11,7 +12,8 @@ const { createGeminiProvider } = require('./spark-gemini-provider.cjs');
 // Identity comes from the bearer session only. Every conversation/message query is scoped by user_id; another user's
 // code answers 404. Gemini requires SPARK_PROVIDER=gemini, SPARK_GEMINI_ENABLED=true, a server-only
 // GEMINI_API_KEY and an explicit SPARK_GEMINI_MODEL. Other providers fail closed before message writes.
-// This text-only adapter has no tools, uploads, web search, citations or money actions.
+// Text plus explicitly enabled PNG/JPEG understanding. Original images are not persisted.
+// No tools, voice, web search, citations or money actions.
 const crypto = require('node:crypto');
 
 const MAX_TEXT = 2000, HISTORY_WINDOW = 20, MAX_CONVOS = 200, MAX_MESSAGES_PER_CONVO = 400;
@@ -79,7 +81,7 @@ function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON
   const status = async (uid) => {
     const provider = selectedProvider();
     return { provider: provider?.id || 'unavailable', real_ai: Boolean(provider?.real), mock: !provider?.real, label: providerLabel(provider), available: Boolean(provider), reason: provider ? null : 'Real AI provider is not configured or enabled.',
-      quota: await usage(uid), features: { streaming: true, cancel: true, routing: true, assistants: Object.keys(ASSISTANTS).length, history: true, citations: false, voice: false, web_search: false, howdi_actions: false } };
+      quota: await usage(uid), features: { streaming: true, cancel: true, routing: true, assistants: Object.keys(ASSISTANTS).length, history: true, images: Boolean(provider?.supportsImages && env.SPARK_GEMINI_IMAGES === 'true'), citations: false, voice: false, web_search: false, howdi_actions: false } };
   };
 
   async function handle(req, res, url) {
@@ -139,6 +141,13 @@ function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON
     if (text.length > MAX_TEXT) return err(res, 400, 'TEXT_TOO_LONG', `Keep messages under ${MAX_TEXT} characters.`);
     const provider = selectedProvider();
     if (!provider) return err(res, 503, 'PROVIDER_UNAVAILABLE', 'Real AI isn’t enabled yet. Nothing was sent or charged.');
+    let image;
+    if (b.image != null) {
+      if (!provider.supportsImages || env.SPARK_GEMINI_IMAGES !== 'true') return err(res, 503, 'IMAGE_UNAVAILABLE', 'Photo understanding is not enabled. No image was sent.');
+      if (b.share_image !== true) return err(res, 400, 'IMAGE_CONSENT_REQUIRED', 'Confirm sending this image to Gemini.');
+      try { image = normalizeSparkImage(b.image); } catch (e) { return err(res, 400, 'IMAGE_INVALID', e.message); }
+    }
+    const storedText = image ? '[Image supplied for this turn; original not stored by HOWDI]\n' + text : text;
     { const now = Date.now(); const recent = (burst.get(uid) || []).filter((t) => now - t < 60000); if (recent.length >= perMinute()) { burst.set(uid, recent); return err(res, 429, 'RATE_LIMITED', 'You are sending messages too quickly. Wait a moment.'); } recent.push(now); burst.set(uid, recent); }
     if (inflight.has(conv.id)) return err(res, 409, 'BUSY', 'Spark is still answering your last message.');
     inflight.add(conv.id); const ctl = { cancelled: false, controller: new AbortController() }; ctls.set(conv.id, ctl);
@@ -154,7 +163,7 @@ function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON
         if (!up.rows.length) { await client.query('ROLLBACK'); return err(res, 429, 'QUOTA_EXHAUSTED', 'You’ve used today’s Spark messages. Try again tomorrow.', { quota: await usage(uid) }); }
         const seq = Number((await client.query(`SELECT COALESCE(MAX(seq),0) s FROM howdi_spark_messages WHERE conversation_id=$1`, [conv.id])).rows[0].s);
         if (seq + 2 > MAX_MESSAGES_PER_CONVO) { await client.query('ROLLBACK'); return err(res, 409, 'CONVERSATION_FULL', 'This chat is full. Start a new one.'); }
-        await client.query(`INSERT INTO howdi_spark_messages(conversation_id,seq,role,content,status) VALUES($1,$2,'user',$3,'complete')`, [conv.id, seq + 1, text]);
+        await client.query(`INSERT INTO howdi_spark_messages(conversation_id,seq,role,content,status) VALUES($1,$2,'user',$3,'complete')`, [conv.id, seq + 1, storedText]);
         am = (await client.query(`INSERT INTO howdi_spark_messages(conversation_id,seq,role,content,status,provider,mock) VALUES($1,$2,'assistant','','streaming',$3,$4) RETURNING seq`, [conv.id, seq + 2, provider.id, !provider.real])).rows[0];
         if (seq === 0) await client.query(`UPDATE howdi_spark_conversations SET title=$2 WHERE id=$1 AND title='New chat'`, [conv.id, text.replace(/\s+/g, ' ').slice(0, 40)]);
         await client.query(`UPDATE howdi_spark_conversations SET updated_at=NOW() WHERE id=$1`, [conv.id]);
@@ -169,7 +178,7 @@ function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON
         const ev = (name, data) => { if (!res.writableEnded && !res.destroyed) res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`); };
         ev('meta', meta);
         let failed = null;
-        try { for await (const d of provider.stream({ history, delayMs: c.delayMs, assistant: conv.assistant, focus: ASSISTANTS[conv.assistant]?.focus, signal: ctl.controller.signal })) { if (ctl.cancelled) break; partial += d; ev('delta', { text: d }); } }
+        try { for await (const d of provider.stream({ history, delayMs: c.delayMs, assistant: conv.assistant, focus: ASSISTANTS[conv.assistant]?.focus, signal: ctl.controller.signal, image })) { if (ctl.cancelled) break; partial += d; ev('delta', { text: d }); } }
         catch (e) { failed = e; }
         const state = ctl.cancelled ? 'cancelled' : failed ? 'failed' : 'complete';
         await pool.query(`UPDATE howdi_spark_messages SET content=$3,status=$4 WHERE conversation_id=$1 AND seq=$2`, [conv.id, am.seq, partial, state]);
@@ -182,7 +191,7 @@ function createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON
         return;
       }
       let failed = null;
-      try { for await (const d of provider.stream({ history, delayMs: 0, assistant: conv.assistant, focus: ASSISTANTS[conv.assistant]?.focus, signal: ctl.controller.signal })) { partial += d; if (ctl.cancelled) break; } } catch (e) { failed = e; }
+      try { for await (const d of provider.stream({ history, delayMs: 0, assistant: conv.assistant, focus: ASSISTANTS[conv.assistant]?.focus, signal: ctl.controller.signal, image })) { partial += d; if (ctl.cancelled) break; } } catch (e) { failed = e; }
       const state = ctl.cancelled ? 'cancelled' : failed ? 'failed' : 'complete';
       await pool.query(`UPDATE howdi_spark_messages SET content=$3,status=$4 WHERE conversation_id=$1 AND seq=$2`, [conv.id, am.seq, partial, state]);
       await pool.query(`UPDATE howdi_spark_usage SET chars_out=chars_out+$3, failed=failed+$4, cancelled=cancelled+$5 WHERE user_id=$1 AND day=$2`, [uid, dayKey(), partial.length, state === 'failed' ? 1 : 0, state === 'cancelled' ? 1 : 0]);

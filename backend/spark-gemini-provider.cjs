@@ -1,8 +1,9 @@
 'use strict';
 
-// Server-only Gemini REST adapter. No SDK, tools, uploads, user identifiers or arbitrary URLs.
+// Server-only Gemini REST adapter. No SDK, tools, persistent media uploads, user identifiers or arbitrary URLs.
 // Construction is inert; an explicitly enabled gateway message is the only caller of stream().
 const LABEL = 'AI-generated answer from Gemini. Check important information.';
+const { normalizeSparkImage } = require('./spark-image-input.cjs');
 const MAX_WIRE_BYTES = 262144;
 const MAX_OUTPUT_CHARS = 16000;
 const failure = () => Object.assign(new Error('Spark provider could not complete the answer.'), { code: 'PROVIDER_FAILED' });
@@ -21,12 +22,17 @@ function createGeminiProvider({ env = process.env, fetchImpl = globalThis.fetch 
   const maxOutputTokens = bounded(env.SPARK_GEMINI_MAX_OUTPUT_TOKENS, 1024, 1, 2048);
 
   return {
-    id: 'gemini', real: true, label: LABEL,
-    async *stream({ history, focus = 'general help', signal }) {
+    id: 'gemini', real: true, label: LABEL, supportsImages: env.SPARK_GEMINI_IMAGES === 'true',
+    async *stream({ history, focus = 'general help', signal, image }) {
       const contents = (Array.isArray(history) ? history : []).slice(-20)
         .filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
         .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content.slice(0, 16000) }] }));
       if (!contents.length || contents.at(-1).role !== 'user') throw failure();
+      if (image) {
+        if (env.SPARK_GEMINI_IMAGES !== 'true') throw failure();
+        const normalized = normalizeSparkImage(image);
+        contents.at(-1).parts.push({ inlineData: { mimeType: normalized.mime_type, data: normalized.data } });
+      }
       const controller = new AbortController();
       const cancel = () => controller.abort();
       if (signal?.aborted) controller.abort();
@@ -39,7 +45,7 @@ function createGeminiProvider({ env = process.env, fetchImpl = globalThis.fetch 
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({
             contents,
-            systemInstruction: { parts: [{ text: `You are Spark, HOWDI's text assistant. Focus: ${String(focus).slice(0, 200)}. You cannot browse, cite verified sources, dispatch, buy, pay, or perform HOWDI actions. Do not claim to have done those actions. Do not invent verified people, availability, prices, bookings or account data. Explain uncertainty.` }] },
+            systemInstruction: { parts: [{ text: `You are Spark, HOWDI's text assistant. Focus: ${String(focus).slice(0, 200)}. You cannot browse, cite verified sources, dispatch, buy, pay, or perform HOWDI actions. Do not claim to have done those actions. Do not invent verified people, availability, prices, bookings or account data. Explain uncertainty. An image is available only when supplied on this current turn; never claim to inspect a previously supplied image again from history text alone.` }] },
             generationConfig: { candidateCount: 1, maxOutputTokens },
           }),
         });

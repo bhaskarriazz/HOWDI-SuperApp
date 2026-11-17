@@ -6,6 +6,7 @@ import { streamMessage, errorText, cancelStream, parseStructuredActions, BASE as
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
+import SparkImageCapability from './SparkImageQuestion.jsx';
 
 const SAMPLE_PLAN = [
   { id: "k", t: "Crochet keychain by Lakshmi", s: "Shop · Hanamkonda", p: 249 },
@@ -118,7 +119,8 @@ export function SP03({ back, replace, prevId }) {
   );
 }
 
-export function SP04({ back, go, say }) {
+export function SP04(props) { return <SparkImageCapability {...props} sample={SampleSnap} />; }
+function SampleSnap({ back, go, say }) {
   const [te, setTe] = useState(false);
   return (
     <Scr id="SP04" title="Your morning snap" onBack={back} right={<ZPreview />}>

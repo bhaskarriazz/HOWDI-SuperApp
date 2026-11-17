@@ -1,11 +1,12 @@
 // MOVE — shared state, data loading and small pieces for the Zen V2 Move screens (M01–M12).
 // Real API (same endpoints as v8/works/Rides.jsx): GET /api/v8/rides/config, GET /api/v8/rides, POST /quote, POST /bookings,
 // POST /:code/{consent,cancel,start,complete,cash,rating}, PUT /application, POST /applications/:code/{document,submit,availability}.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Children, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ZPage, ZI, ZMap, ZCard, ZBtn, ZNote, money } from "../ZenKit.jsx";
 import { RI } from "../roles/rolesShared.jsx";
 import "../zen-kit.css";
 import "./zen-move.css";
+import MoveMapUpgrade from './MoveMapUpgrade.jsx';
 
 export const BASE = "/api/v8/rides";
 export const rup = (paise) => money((Number(paise) || 0) / 100);
@@ -358,7 +359,9 @@ export function Screen({ id, title, kicker, sub, onBack, rootBack, right, bare, 
 // Stylised route map. from/to are the real place texts; no tiles, no geocoding, no live position.
 // A11Y (axe nested-interactive): ZMap puts role="img" on the container, so a button inside it is a focusable child of an image. MoveMap
 // keeps the picture (role="img") separate from the controls drawn over it. Same look: the SVG sits in .zmv-mapimg, children are siblings.
-export const MoveMap = ({ children, className, label = "Map preview" }) => (
+export const MoveMap = ({ children, className, label = "Map preview" }) => {
+  const move = useMove();
+  const legacy = (
   <div className={`zk-map${className ? " " + className : ""}`}>
     <div className="zmv-mapimg" role="img" aria-label={label}>
       <svg viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true">
@@ -367,7 +370,11 @@ export const MoveMap = ({ children, className, label = "Map preview" }) => (
     </div>
     {children}
   </div>
-);
+  );
+  // Legacy decorative dots are not a GPS fix and must not appear over geographic tiles.
+  const controls = Children.toArray(children).filter(child => child?.type !== 'i');
+  return <MoveMapUpgrade ctx={move?.ctx} from={move?.draft.pickup} to={move?.draft.destination} label={label} className={className} legacy={legacy}>{controls}</MoveMapUpgrade>;
+};
 
 // A11Y (axe aria-progressbar-name): ZProgress has no name and cannot take one; this keeps its markup and adds label + range.
 export const MoveProgress = ({ pct = 0, label = "Progress" }) => (
@@ -377,7 +384,8 @@ export const MoveProgress = ({ pct = 0, label = "Progress" }) => (
 );
 
 export function RouteMap({ from, to, dotted, tall, pill, pillPos = "tr", children }) {
-  return <ZMap className={`zmv-route${tall ? " tall" : ""}`} label={`Route from ${from || "pickup"} to ${to || "drop"}`}>
+  const move = useMove();
+  const legacy = <ZMap className={`zmv-route${tall ? " tall" : ""}`} label={`Route from ${from || "pickup"} to ${to || "drop"}`}>
     <svg className="zmv-line" viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true"><polyline className={dotted ? "dot" : ""} points="80,150 80,108 312,108 312,66" /></svg>
     <i className="zmv-dot" style={{ left: "20%", top: "68%" }} />
     <i className="zmv-sq" style={{ left: "78%", top: "30%" }} />
@@ -386,6 +394,7 @@ export function RouteMap({ from, to, dotted, tall, pill, pillPos = "tr", childre
     {pill && <span className="zmv-mappill" style={pillPos === "tr" ? { top: 12, right: 12 } : { bottom: 12, left: 12 }}>{pill}</span>}
     {children}
   </ZMap>;
+  return <MoveMapUpgrade ctx={move?.ctx} from={from} to={to} label="Planned road route" className={tall ? 'tall' : ''} legacy={legacy}>{children}</MoveMapUpgrade>;
 }
 
 export function PinBoxes({ value = "" }) { const d = String(value).padEnd(4, " ").slice(0, 4).split(""); return <div className="zmv-pin" aria-label={`Pickup PIN ${String(value).trim()}`}>{d.map((c, i) => <i key={i}>{c.trim()}</i>)}</div>; }

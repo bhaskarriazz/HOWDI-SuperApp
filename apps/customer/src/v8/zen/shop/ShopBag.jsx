@@ -4,6 +4,7 @@ import { ZI, ZPhoto, ZBtn, ZToggle, ZInput, ZChips, ZRow, ZCard, ZRadio, ZPill, 
 import { Screen, useLoad, Loading, ErrorBox, Empty } from "./shared.jsx";
 import { useBag, bagCount, bagSubtotal } from "./bag.js";
 import { sessionBag } from "./sessionBag.mjs";
+import ShopSandboxCheckout, { SANDBOX_BASE } from './ShopSandboxCheckout.jsx';
 
 // Preview delivery fee per the approved SH04 proof (flat sample; real delivery pricing is set at checkout, which stays preview/HOLD).
 const DELIVERY = 40;
@@ -69,17 +70,23 @@ export function SH04({ go, back, ctx, say }) {
   );
 }
 
-export function SH05({ go, back, ctx, say }) {
+export function SH05(props) {
+  return props.params?.sandbox === '1' ? <ShopSandboxCheckout {...props} /> : <HeldCheckout {...props} />;
+}
+function HeldCheckout({ go, back, ctx, say }) {
   const b = useBag(); const sub = bagSubtotal(b);
   const addr = useLoad(() => ctx.api("/api/addresses/me"), [ctx]);
   const [sel, setSel] = useState(""); const [sheet, setSheet] = useState(false);
   const [slot, setSlot] = useState("m"); const [pay, setPay] = useState("hpay");
+  const [sandbox, setSandbox] = useState(false);
+  useEffect(() => { let live = true; ctx.api(SANDBOX_BASE + '/config').then(d => { if (live) setSandbox(d?.enabled === true && d.sandbox === true && d.real_money === false); }, () => { if (live) setSandbox(false); }); return () => { live = false; }; }, [ctx]);
   const list = addr.data?.addresses || [];
   const a = list.find((x) => String(x.id) === sel) || list.find((x) => x.is_default) || list[0];
   const first = (s) => String(s || "").trim().split(/\s+/)[0];
   return (
     <Screen id="SH05" title="Checkout" onBack={back}>
       <ZNote kind="info" className="prev">Preview — payments aren't live. Placing an order is switched off, nothing is charged or sent.</ZNote>
+      {sandbox && <button type="button" className="zk-link" onClick={() => go('SH05', { sandbox: '1' })}>Try synthetic sandbox checkout</button>}
       {addr.status === "loading" ? <Loading label="Loading your address…" /> : addr.status === "error" ? <ErrorBox msg={addr.error} onRetry={addr.reload} />
         : !a ? <ZCard><ZRow icon={ZI.pin} title="No saved address" sub="Add a delivery address in your account." right={<button className="zk-link" onClick={() => ctx.openAccount?.("addresses")}>Add</button>} /></ZCard>
         : <ZCard><ZRow icon={ZI.pin} title={`Deliver to ${first(a.full_name) || "you"}`} sub={[a.address_line1, a.city, a.state].filter(Boolean).join(", ")} right={list.length > 1 ? <button className="zk-link" onClick={() => setSheet(true)}>Change</button> : <button className="zk-link" onClick={() => ctx.openAccount?.("addresses")}>Change</button>} /></ZCard>}

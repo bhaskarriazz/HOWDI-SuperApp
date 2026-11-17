@@ -1,0 +1,26 @@
+[
+  {
+    "width": 390,
+    "checkout": "PASS: actual HTTP/PG, lost-response retry, readback, decline, isolation",
+    "maps": "PASS: consent, fixed tile URL requests, simulated routing, directions, pan/zoom, no invented geometry",
+    "horizontalFit": "PASS"
+  },
+  {
+    "width": 768,
+    "checkout": "PASS: actual HTTP/PG, lost-response retry, readback, decline, isolation",
+    "maps": "PASS: consent, fixed tile URL requests, simulated routing, directions, pan/zoom, no invented geometry",
+    "horizontalFit": "PASS"
+  },
+  {
+    "width": 1280,
+    "checkout": "PASS: actual HTTP/PG, lost-response retry, readback, decline, isolation",
+    "maps": "PASS: consent, fixed tile URL requests, simulated routing, directions, pan/zoom, no invented geometry",
+    "horizontalFit": "PASS"
+  },
+  {
+    "width": 1440,
+    "checkout": "PASS: actual HTTP/PG, lost-response retry, readback, decline, isolation",
+    "maps": "PASS: consent, fixed tile URL requests, simulated routing, directions, pan/zoom, no invented geometry",
+    "horizontalFit": "PASS"
+  }
+]

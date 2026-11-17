@@ -62,10 +62,11 @@ test("automatic refreshes caused by a changing login callback keep the last insi
   const container = document.createElement("div"); document.body.appendChild(container);
   const root = createRoot(container); let bump;
   const authenticatedUser = { public_username: "asha" };
+  const mockScope = { phase: "signed_in", boundary: "session-0123456789abcdef0123456789abcdef", handle: "@asha", isCurrent: () => true };
   function Host() {
     const [, setTick] = useState(0);
     bump = () => setTick((n) => n + 1);
-    return h(CreatorV2, { apiBase: "", getAuthHeaders: () => ({}), user: authenticatedUser, initialTab: "OVERVIEW", onRequireLogin: () => {} });
+    return h(CreatorV2, { apiBase: "", getAuthHeaders: () => ({}), user: authenticatedUser, sessionScope: mockScope, initialTab: "OVERVIEW", onRequireLogin: () => {} });
   }
   const render = () => act(async () => { root.render(h(Host)); });
   const rerender = () => act(async () => { bump(); });

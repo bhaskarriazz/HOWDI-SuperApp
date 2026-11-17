@@ -36,26 +36,31 @@ function useApi(apiBase, getAuthHeaders) {
 }
 
 function CreatorV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), user, initialTab = "OVERVIEW", onBack, onRequireLogin, onOpenSpaces, onOpenStudio, onOpenSticker }) {
-  const send = useApi(apiBase, getAuthHeaders); const api = useCustomerApi(sessionScope,send); const top = useZenPageTop(true);
+  const fallbackScope = { isCurrent: () => true };
+  const effectiveScope = sessionScope && typeof sessionScope.isCurrent === "function" ? sessionScope : fallbackScope;
+  const send = useApi(apiBase, getAuthHeaders);
+  const customerApi = useCustomerApi(effectiveScope, send);
+  const api = sessionScope ? customerApi : send;
+  const top = useZenPageTop(true);
   const [tab, setTab] = useState(initialTab); const [me, setMe] = useState(null); const [vibes, setVibes] = useState(null); const [followers, setFollowers] = useState(null); const [ins, setIns] = useState(undefined); const [toast, setToast] = useState("");
   const insightRequest = useRef(0); const contentRequest = useRef(0); const [contentError,setContentError]=useState(false);
-  const loadContent=useCallback(async()=>{const n=++contentRequest.current;setContentError(false);try{const d=await api("/api/v1/vibes/mine");if(sessionScope.isCurrent()&&n===contentRequest.current)setVibes(d.items||[])}catch{if(sessionScope.isCurrent()&&n===contentRequest.current)setContentError(true)}},[api]);
+  const loadContent=useCallback(async()=>{const n=++contentRequest.current;setContentError(false);try{const d=await api("/api/v1/vibes/mine");if(effectiveScope.isCurrent()&&n===contentRequest.current)setVibes(d.items||[])}catch{if(effectiveScope.isCurrent()&&n===contentRequest.current)setContentError(true)}},[api, effectiveScope]);
   const loadInsights = useCallback(async (isLive = () => true, showLoading = false) => {
     const request = ++insightRequest.current;
     if (showLoading) setIns(undefined);
     try {
       const d = await api("/api/v1/vibes/mine/insights?days=7");
-      if (!sessionScope.isCurrent() || !isLive() || request !== insightRequest.current) return;
+      if (!effectiveScope.isCurrent() || !isLive() || request !== insightRequest.current) return;
       setIns(d && d.status === "success" ? d : null);
     } catch {
-      if (sessionScope.isCurrent() && isLive() && request === insightRequest.current) setIns(null);
+      if (effectiveScope.isCurrent() && isLive() && request === insightRequest.current) setIns(null);
     }
-  }, [api]);
+  }, [api, effectiveScope]);
   useEffect(() => { if (!user) { onRequireLogin?.(); return undefined; } let live = true;
-    api("/api/v8/me/profile").then((d) => { if (!live||!sessionScope.isCurrent()) return; const p = d.profile || d; setMe(p.me || p);
-      const h = (p.me || p).public_username || p.public_username; if (h) api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((x) => live && sessionScope.isCurrent() && setFollowers(Number((x.profile || x).follower_count ?? (x.profile || x).followers_count ?? NaN))).catch(() => {}); }).catch(() => {});
+    api("/api/v8/me/profile").then((d) => { if (!live||!effectiveScope.isCurrent()) return; const p = d.profile || d; setMe(p.me || p);
+      const h = (p.me || p).public_username || p.public_username; if (h) api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((x) => live && effectiveScope.isCurrent() && setFollowers(Number((x.profile || x).follower_count ?? (x.profile || x).followers_count ?? NaN))).catch(() => {}); }).catch(() => {});
     loadContent();
-    loadInsights(() => live); return () => { live = false; insightRequest.current += 1; contentRequest.current += 1; }; }, [api, user, onRequireLogin, loadInsights, loadContent]);
+    loadInsights(() => live); return () => { live = false; insightRequest.current += 1; contentRequest.current += 1; }; }, [api, user, onRequireLogin, loadInsights, loadContent, effectiveScope]);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2800); return () => clearTimeout(t); }, [toast]);
   const pick = (k) => { if (k === "COMMUNITY") return onOpenSpaces?.(); setTab(k); };
   const name = first(me?.name || me?.full_name);

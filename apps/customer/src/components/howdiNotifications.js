@@ -12,6 +12,25 @@ export const FILTERS = [
   { key: "works", label: "Works" }, { key: "learn", label: "Learn & Earn" }, { key: "hpay", label: "HPay" }, { key: "system", label: "System" },
 ];
 
+// Batch 2 account/session boundary contract. Notification responses are only
+// usable while the exact authenticated boundary that started the request is
+// still live. A new session for the same account intentionally changes both
+// the opaque boundary and epoch, so old responses cannot bleed across reauth.
+export function notificationScope({ user = null, phase = "", boundary = null, epoch = null } = {}) {
+  const account = String(user?.public_username || user?.username || user?.email || user?.phone || "").trim().toLowerCase();
+  return { account, phase: String(phase || ""), boundary: String(boundary || ""), epoch: Number.isFinite(Number(epoch)) ? Number(epoch) : null };
+}
+
+export function isCurrentNotificationScope(origin, live) {
+  return Boolean(
+    origin && live &&
+    origin.phase === "signed_in" && live.phase === "signed_in" &&
+    origin.account && live.account === origin.account &&
+    origin.boundary && live.boundary === origin.boundary &&
+    origin.epoch !== null && live.epoch === origin.epoch
+  );
+}
+
 const clip = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 // Strip anything that looks like an internal reference before display (codes, long numbers, uuids, PINs).
 export const safeText = (v, n = 160) => clip(String(v ?? "")

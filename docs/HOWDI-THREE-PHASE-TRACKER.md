@@ -1,4 +1,4 @@
-# HOWDI — Three-phase ownership tracker
+# HOWDI — Phase ownership tracker
 
 Recorded 17 November 2026 (Asia/Kolkata).
 
@@ -11,6 +11,7 @@ This is an assignment and evidence tracker. It does not assert the other agent s
 | HOWDI-PHASE-1-20261117 | 1 | Gemini Antigravity | Core customer closure: Connect, Shop, Move, Work, Learn, Account and Studio | AUTHORIZED / OWNER START NOT CONFIRMED |
 | HOWDI-PHASE-2-20261117 | 2 | Codex Main | Pending/proposed reconciliation and approved visual implementation | AUTHORIZED / OWNER START NOT CONFIRMED |
 | HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Blocked/on-hold triage: Spark provider, Move maps and sandbox checkout | SOURCE AUDIT STARTED / INTEGRATIONS BLOCKED |
+| HOWDI-PHASE-4-20261117 | 4 | GitHub Copilot | Specialized enterprise & org modules: Org-Hospitality, Org-Pharmacy, Org-HR, Org-POS, Agriculture and Sports | ASSIGNMENT AUTHORIZED / SOURCE AUDIT UNDERWAY |
 
 ## Phase 1 — Gemini Antigravity
 
@@ -30,9 +31,19 @@ Next: Spark source audit confirms mock-only gateway and explicit 503 for real pr
 
 Dependencies: Spark real adapter absent in inspected source; provider setup/credentials unverified. Maps and checkout runtime not tested; existing money, migration and deployment holds remain.
 
+## Phase 4 — GitHub Copilot
+
+Next: Continue the bounded source audit for Org-Hospitality, Org-Pharmacy, Org-HR, Org-POS, Agriculture and Sports. This is a documentation handoff, not feature completion or implementation authorization.
+
+Registry audit: The six modules cover 88 entries in the checked-in 758-row historical registry: 66 Partially Implemented, 13 Not Started and 9 Blocked. The registry's 156 Not Started entries are the overall count, not the subtotal for these six modules. Registry counts are not runtime acceptance, per-screen visual approval, or permission to change approval cells.
+
+Visual and safety findings: Current ledger rows for these modules are pending visual acceptance, honest unavailable states, or preview-only. Pharmacy has safety-blocked rows. Agriculture K01-K04 have no backend per the registry and must not be simulated.
+
+Scope boundary: No code or implementation, changes to backend ownership, production data, money settings, migrations or deployment; no blanket visual approvals, commit, push or PR.
+
 ## Shared evidence and collision rules
 
-- Use the same three task IDs in HOWDI Master Tracker / AI Task Tracker and Howdi Spark Master Tracker / 00 ACTION BOARD. Update these records rather than creating competing phase assignments.
+- Use the same stable task IDs in HOWDI Master Tracker / AI Task Tracker and Howdi Spark Master Tracker / 00 ACTION BOARD. Update these records rather than creating competing phase assignments.
 - Drive engineering tracker: https://docs.google.com/spreadsheets/d/14bucb8m2JEgOlZTHO70sbCmSB11byHRpAxU3f22fOcs/edit
 - Drive action board and visual authority: https://docs.google.com/spreadsheets/d/1-hRd8hY_gbvCVNQXOsChCiiLStbJMCFTJ_JP_f8SdZQ/edit
 - Existing canonical source lane is q004/complete-move-integration; resolve its exact current head before any implementation. Main is not assumed to contain the latest integrated source. Existing branches/PRs must be preserved.
@@ -40,7 +51,7 @@ Dependencies: Spark real adapter absent in inspected source; provider setup/cred
 - Phase assignment does not transfer backend/server.js, schema, deployment, shared shell or other protected-file custody. Codex Main remains the existing backend owner; negotiate exact file/region leases before cross-owner edits.
 - MONEY_DISABLED=true; migration 0036 HOLD; no production DB mutation, real money activation, provider spending or deployment implied.
 - Founder proceed authorizes these workstreams. Do not infer blanket per-screen visual approval without matching exact proof/delta records. Phase 2 records the instruction and reconciles those references.
-- The pasted 758 breakdown is historical and differs from later Drive reconciliation; do not derive completion percentages or mark entries complete from it. Phase 4 enterprise scope is not assigned by this three-phase instruction.
+- The pasted 758 breakdown is historical and differs from later Drive reconciliation; do not derive completion percentages or mark entries complete from it. Phase 4 enterprise scope is separately assigned above and remains subject to its source audit and scope boundaries.
 
 ## Phase 3 initial source finding
 

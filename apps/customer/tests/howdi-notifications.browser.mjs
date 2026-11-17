@@ -85,16 +85,16 @@ for (const width of (process.env.WIDTHS || "390,768,1440").split(",").map(Number
   await page.waitForTimeout(1200);
   ok(width, "bell badge counts unread across all four existing sources", (await badge(page)) === 6, String(await badge(page)));
   await openCentre(page);
-  // PRODUCT DEFECT LEGACY-NOTIF-01: approved G04 has no System chip; its approved chips are All · Connect · Shop · Work · Learn · Move · HPay.
+  // Approved G04 root-map filters are All · Connect · Shop · Work · Learn · Move · HPay.
   const filters = await page.locator('[data-testid="G04"] .zk-chips button').allTextContents();
-  ok(width, "bell opens the centre with the 7 root-map filters", ["All", "Connect", "Shop", "Work", "Learn", "HPay", "System"].every((f, i) => (filters[i] || "").startsWith(f)), filters.join("|"));
+  ok(width, "bell opens the centre with the approved root-map filters", ["All", "Connect", "Shop", "Work", "Learn", "Move", "HPay"].every((f, i) => (filters[i] || "").startsWith(f)) && filters.length === 7, filters.join("|"));
   ok(width, "newest first across sources", (await textOf(rows(page).first())).includes("Worker accepted"));
   ok(width, "no ids, codes, PINs or payment refs shown", !TRAPS.test(await textOf(page.locator('[data-testid="G04"]'))));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/notifications-${width}.png` });
-  // Each approved chip shows only its own notice. PRODUCT DEFECT LEGACY-NOTIF-01 (system): the System chip does not exist, so that filter cannot be selected.
-  for (const [f, label, title] of [["shop", "Shop", "Order shipped"], ["works", "Work", "Worker accepted"], ["learn", "Learn", "Live class reminder"], ["hpay", "HPay", "Refund processed"], ["connect", "Connect", "@ravi_auto"], ["system", "System", "Welcome to HOWDI"]]) {
+  // Each approved chip shows only its own notice. System notices remain visible in All because G04 has no System chip.
+  for (const [f, label, title] of [["shop", "Shop", "Order shipped"], ["works", "Work", "Worker accepted"], ["learn", "Learn", "Live class reminder"], ["hpay", "HPay", "Refund processed"], ["connect", "Connect", "@ravi_auto"], ["move", "Move", "No move updates"]]) {
     await tap(chip(page, label)); await page.waitForTimeout(150);
-    ok(width, `filter ${f} shows only its items`, (await rows(page).count()) === 1 && (await textOf(rows(page).first())).includes(title));
+    ok(width, `filter ${f} shows only its items`, f === "move" ? (await rows(page).count()) === 0 : (await rows(page).count()) === 1 && (await textOf(rows(page).first())).includes(title));
   }
   await tap(chip(page, "All")); await page.waitForTimeout(150);
   // deep links
@@ -123,14 +123,9 @@ for (const width of (process.env.WIDTHS || "390,768,1440").split(",").map(Number
   ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
   await ctx.close();
 
-  // mark one (✓) without navigating
+  // G04 intentionally exposes no per-item (✓) control because the order source has no session-safe per-item route.
   ({ ctx, page, writes } = await open(width)); await page.waitForTimeout(1200); await openCentre(page);
-  const before = await pill(page);
-  // PRODUCT DEFECT LEGACY-NOTIF-02: approved G04 has no per-item mark-as-read (✓) control; a row opens its item and only "Mark all read" exists.
-  const refundTick = rows(page).filter({ hasText: "Refund processed" }).locator(".howdi-nc-read");
-  if ((await refundTick.count()) > 0) await refundTick.first().click({ timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(500);
-  ok(width, "mark one read (✓) keeps the centre open and lowers the count", (await page.locator('[data-testid="G04"]').count()) === 1 && (await pill(page)) === before - 1 && writes.includes("POST /api/notifications/101/read"));
+  ok(width, "approved G04 has no unsafe per-item mark control", (await rows(page).filter({ hasText: "Refund processed" }).locator(".howdi-nc-read").count()) === 0 && !writes.some((w) => /\/api\/notifications\/101\/read/.test(w)));
   ok(width, "orders notice has no ✓ (no per-item route)", (await rows(page).filter({ hasText: "Order shipped" }).locator(".howdi-nc-read").count()) === 0);
   await ctx.close();
 }

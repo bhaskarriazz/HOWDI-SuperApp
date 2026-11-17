@@ -69,6 +69,7 @@ export default function HowdiDockV2() {
     const checkMinor = () => setIsMinor(readUserIsMinor());
     window.addEventListener('storage', checkMinor);
     window.addEventListener('howdi:user', checkMinor);
+    window.addEventListener('howdi:auth-change', checkMinor);
     // The App mounts first and may have announced its destination before this listener existed.
     if (window.__howdiActiveDestination) setActive(String(window.__howdiActiveDestination));
     // One permanent bottom navigation on mobile: while the dock is mounted it replaces the legacy mobile bar.
@@ -78,6 +79,7 @@ export default function HowdiDockV2() {
       window.removeEventListener('howdi:spark-open', onSparkOpen);
       window.removeEventListener('storage', checkMinor);
       window.removeEventListener('howdi:user', checkMinor);
+      window.removeEventListener('howdi:auth-change', checkMinor);
       document.documentElement.classList.remove('howdi-dock-v2-on');
     };
   }, []);

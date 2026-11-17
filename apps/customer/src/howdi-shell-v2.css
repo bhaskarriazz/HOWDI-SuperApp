@@ -21,6 +21,49 @@ html body .howdi-home-v2 > :not(.howdi-home-root):not(.zen-host):not(style) { di
 html body .header.is-howdi-home ~ * .howdi-mobile-subnav,
 html body .header.is-howdi-home .howdi-mobile-subnav { display: none !important; }
 
+/* ---------- Home Screen Simplified Header (Task #2: logo, notifications, HPay preview, @username profile) ---------- */
+html body .howdi-app .header.is-howdi-home .location-button,
+html body .howdi-app .header.is-howdi-home .howdi-mobile-search-toggle,
+html body .howdi-app .header.is-howdi-home .howdi-ai-header-search,
+html body .howdi-app .header.is-howdi-home .howdi-global-voice,
+html body .howdi-app .header.is-howdi-home #howdi-main-nav {
+  display: none !important;
+}
+
+@media (max-width: 1279px) {
+  html body .howdi-app .header.is-howdi-home .header-inner {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    min-height: 56px !important;
+    padding: 8px 16px !important;
+    grid-template-columns: none !important;
+    grid-template-rows: none !important;
+  }
+  html body .howdi-app .header.is-howdi-home .header-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin-left: auto !important;
+  }
+}
+
+@media (min-width: 1280px) {
+  html body .howdi-app .header.is-howdi-home .header-inner {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    min-height: 64px !important;
+    padding: 0 24px !important;
+  }
+  html body .howdi-app .header.is-howdi-home .header-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+    margin-left: auto !important;
+  }
+}
+
 /* ---------- desktop: top navigation ---------- */
 .howdi-mobile-search-toggle { display: none; }
 @media (min-width: 1280px) {

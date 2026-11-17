@@ -24,7 +24,7 @@ export function parseSSE(buf) {
 }
 
 export const errorText = (code, status) => ({
-  QUOTA_EXHAUSTED: "You’ve used today’s Spark test messages. Try again tomorrow.",
+  QUOTA_EXHAUSTED: "You’ve used today’s Spark messages. Try again tomorrow.",
   PROVIDER_UNAVAILABLE: "Real AI isn’t enabled yet, so Spark can’t answer. Nothing was sent or charged.",
   PROVIDER_FAILED: "Spark couldn’t finish this answer. What arrived is kept — you can ask again.",
   BUSY: "Spark is still answering your last message.",

@@ -67,7 +67,7 @@ test("ZenKisan: K01-K04 honest preview banners and no simulated backend", () => 
 // 3. Verify Image Studio privacy and metadata stripping
 test("Image Studio: public identity only and metadata removal", async () => {
   const { fitImage, stripImageMetadata, imageSettings } = await import("../src/imageStudioCore.js");
-  
+
   assert.ok(typeof stripImageMetadata === "function", "stripImageMetadata function must exist");
   assert.ok(typeof fitImage === "function", "fitImage clamp function must exist");
   assert.equal(fitImage(4000, 3000).width, 1280, "Images must clamp to max dimension without upscaling");

@@ -26,7 +26,7 @@ test("ZenSpark: exports canonical screens for Spark, Boost, Plus, and HPay", asy
 test("HPay: honest HOLD banner and safe preview contracts", async () => {
   const common = await loadModule("./src/v8/zen/spark/common.jsx");
   assert.equal(typeof common.inr, "function", "inr formatter must be exported");
-  
+
   // inr formatter contracts
   assert.equal(common.inr(500), "₹500");
   assert.equal(common.inr(0), "₹0");
@@ -40,7 +40,7 @@ test("HPay: honest HOLD banner and safe preview contracts", async () => {
 // 3. Verify Notifications Hub contracts (howdiNotifications.js)
 test("Notifications: normalization, 7 categories, and internal ID stripping", async () => {
   const { normalizeAll, safeText, FILTERS } = await import("../src/components/howdiNotifications.js");
-  
+
   assert.equal(FILTERS.length, 7, "FILTERS must define exactly 7 categories");
 
   // SafeText stripping check
@@ -72,7 +72,7 @@ test("Notifications: normalization, 7 categories, and internal ID stripping", as
 
   const unified = normalizeAll(sampleData);
   assert.equal(unified.length, 5, "All 5 notification sources must be normalized");
-  
+
   // Verify titles are cleaned
   const refundNotice = unified.find(n => n.category === "hpay");
   assert.ok(refundNotice, "Refund notice present under hpay");

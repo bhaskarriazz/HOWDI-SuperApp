@@ -10,7 +10,7 @@ This is an assignment and evidence tracker. It does not assert the other agent s
 | --- | --- | --- | --- | --- |
 | HOWDI-PHASE-1-20261117 | 1 | Gemini Antigravity | Core customer closure: Connect, Shop, Move, Work, Learn, Account and Studio | AUTHORIZED / OWNER START NOT CONFIRMED |
 | HOWDI-PHASE-2-20261117 | 2 | Codex Main | Pending/proposed reconciliation and approved visual implementation | AUTHORIZED / OWNER START NOT CONFIRMED |
-| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | IMPLEMENTED + TESTED CANDIDATES / PR98+99 DRAFT / GEMINI LIVE BLOCKED |
+| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | INTEGRATION PREP VERIFIED / PR98+99 DRAFT / GEMINI CONFIG BLOCKED |
 
 ## Phase 1 — Gemini Antigravity
 
@@ -28,16 +28,35 @@ Dependencies: No per-proof mapping in pasted text; do not blanket mark 180 unrel
 
 Implemented and tested:
 
-- Spark text + PNG/JPEG questions: PR98 https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/98 ; head aadfcac2285fbc1c5d1bea1d3e6f2b77d3e6fc01, including original text commit 50260735. Streaming, cancellation, actual PostgreSQL persistence, explicit image sharing, bounded temporary image input, no original image persistence, accurate answer labels and session clearing.
-- Move maps + sandbox checkout: PR99 https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/99 ; head 09674e488f867678b20da602f3a1a864284878c3. Geographic OSM tiles, planned OSRM road geometry/steps, pan/zoom/attribution/consent and an isolated PostgreSQL test wallet/catalogue/order history with atomic idempotent checkout. Live Shop S3 order writes remain closed.
+- Spark text + PNG/JPEG questions: PR98 https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/98 ; original pre-rebase head aadfcac2285fbc1c5d1bea1d3e6f2b77d3e6fc01 (latest rebased head is in live PR metadata), including original text commit 50260735. Streaming, cancellation, actual PostgreSQL persistence, explicit image sharing, bounded temporary image input, no original image persistence, accurate answer labels and session clearing.
+- Move maps + sandbox checkout: PR99 https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/99 ; original pre-rebase head 09674e488f867678b20da602f3a1a864284878c3 (latest rebased head is in live PR metadata). Geographic OSM tiles, planned OSRM road geometry/steps, pan/zoom/attribution/consent and an isolated PostgreSQL test wallet/catalogue/order history with atomic idempotent checkout. Live Shop S3 order writes remain closed.
 
 Validation: Combined candidate: Customer build + 67 focused tests PASS. Separate actual HTTP/PostgreSQL suites, 43 existing frontend nodes, 12 Spark client nodes and all four-width browser flows PASS. Live OSM tile + actual OSRM handler smoke HTTP200 (3747.3m, 11 steps). Gemini transport/auth fixtures remain synthetic.
 
-Combined-source verification: locally assembled the exact PR99 commit plus the two PR98 commits on base 7c85372e417de808d80ae362974319e5fa42a115. No source conflict; production build and 67 focused tests passed. This temporary verification checkout was removed; neither PR was merged into the canonical branch.
+Earlier CW2-only combined-source verification: locally assembled the exact PR99 commit plus the two PR98 commits on base 7c85372e417de808d80ae362974319e5fa42a115. No source conflict; production build and 67 focused tests passed. This temporary verification checkout was removed; neither PR was merged into the canonical branch.
 
 Next: Codex Main review/integrate PR98 + PR99 using exact heads. Authorized operator provisions sandbox-only tables on an approved disposable preview and verifies Gemini server-side secret/model before activation. Preserve all money, migration and release holds; do not rebuild delivered code.
 
 Dependencies: Gemini/Google API key absent in this workspace; real Gemini request not verified. Draft PRs not merged/deployed. Checkout is synthetic only; maps provide coordinate-based planned directions, no address geocoding or live GPS/dispatch. Video/audio inputs outside this batch.
+
+
+## CW2 parallel-track integration preparation — 18 November 2026
+
+The user supplied Antigravity's three-owner handoff. CW2 executed only its assigned follow-up. Both PR branches rebased cleanly on observed canonical 4912095350ff51014285ca66366002d42958e466; this tracking-only update is included in the final rebase target. Exact published PR heads/base are recorded in live PR metadata and the two Drive Phase3 rows; no stale original head above should be used as the current rebase tip.
+
+Combined canonical + full Antigravity branch d96207258ead6bfa3721c824026aa9d20176d4e7 + CW2 source builds without a source conflict. Build main-ccyH3-8o.js is 2,162,183 bytes; SHA256 137ec0ec7a2dec3dfe9b5840f5591fa354ccc6f714724c6deb5aa5344aecfa19. Verified assembled tree 05e80cd1a11c433360b59cf6ce7f38860bf0b36c; 125 targeted tests PASS, 0 fail/skip. The verification tree/base precede documentation-only receipt/tracker commits; those do not alter runtime source. Codex Batch2 e5a394a was not integrated by CW2; its four-way integration/full suite belongs to Codex Main.
+
+Real ZenHost/ZenMove M01–M12 browser contract: 12/12 PASS with synthetic auth/data/tiles/routes. Two PR99-only wrapper defects were corrected: keep Change pickup available before map consent; preserve M08's unavailable status illustration. Antigravity screen files were not edited.
+
+Interface limits remain explicit: manual latitude,longitude strings route correctly as [longitude,latitude]; ordinary address text is not a coordinate source; M11 passes a blank driver origin; pan/zoom emits no pickup-selection callback; legacy dotted/pill/pillPos overlays are not reproduced by the geographic renderer. Universal geocoded/live-GPS compatibility is not claimed.
+
+Ancestry correction for Codex Main: d962072 is an empty commit with parent 409f0f4a512184b1a1aee1c9a236dbefabab3ba2; no Move files differ between observed canonical and Antigravity's branch. Integrating only that empty head does not bring earlier branch changes. Preserve full verified branch ancestry or the complete source-owner-approved commit set.
+
+Gemini provisioning is BLOCKED, not complete: no configured Gemini/Google key, exact model, selected approved preview/GCP project, secret binding or outbound cloud identity is available. An asynchronous question requests the approved target/project/binding without asking the user to paste a key. PR98 now includes backend/tests/spark-gemini-live.cjs with explicit preview/authorization/model/key gates and redaction tests. Dry execution returns LIVE_VERIFICATION_GATED with no provider call. Live model: not configured. Gemini response: none.
+
+Follow-up receipt and exact build/interface evidence: https://github.com/bhaskarriazz/HOWDI-SuperApp/blob/cw2/phase3-maps-sandbox-20261118/docs/handover/cw2-integration-prep-20261118/README.md
+
+No merge/deployment, server.js edit, migration/payment-route/ownership-file change or existing-database mutation was performed in this follow-up. Source integration authority remains Codex Main; MONEY_DISABLED=true; 0036 HOLD.
 
 ## Shared evidence and collision rules
 

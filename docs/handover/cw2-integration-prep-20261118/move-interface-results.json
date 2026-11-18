@@ -1,0 +1,62 @@
+[
+  {
+    "screen": "M01",
+    "mounted": true,
+    "geographic": "missing endpoint fails closed; area map only"
+  },
+  {
+    "screen": "M02",
+    "mounted": true,
+    "geographic": "explicit latitude,longitude strings -> correct [longitude,latitude] request"
+  },
+  {
+    "screen": "M03",
+    "mounted": true,
+    "geographic": "explicit latitude,longitude strings -> correct [longitude,latitude] request"
+  },
+  {
+    "screen": "M04",
+    "mounted": true,
+    "geographic": "explicit latitude,longitude strings -> correct [longitude,latitude] request"
+  },
+  {
+    "screen": "M05",
+    "mounted": true,
+    "geographic": "not used by this screen"
+  },
+  {
+    "screen": "M06",
+    "mounted": true,
+    "geographic": "not used by this screen"
+  },
+  {
+    "screen": "M07",
+    "mounted": true,
+    "geographic": "not used by this screen"
+  },
+  {
+    "screen": "M08",
+    "mounted": true,
+    "geographic": "unavailable status illustration preserved; not a coordinate consumer"
+  },
+  {
+    "screen": "M09",
+    "mounted": true,
+    "geographic": "not used by this screen"
+  },
+  {
+    "screen": "M10",
+    "mounted": true,
+    "geographic": "not used by this screen"
+  },
+  {
+    "screen": "M11",
+    "mounted": true,
+    "geographic": "missing endpoint fails closed; area map only"
+  },
+  {
+    "screen": "M12",
+    "mounted": true,
+    "geographic": "not used by this screen"
+  }
+]

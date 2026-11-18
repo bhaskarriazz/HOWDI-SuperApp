@@ -373,6 +373,9 @@ export const MoveMap = ({ children, className, label = "Map preview" }) => {
   );
   // Legacy decorative dots are not a GPS fix and must not appear over geographic tiles.
   const controls = Children.toArray(children).filter(child => child?.type !== 'i');
+  // A status-only illustration (M08's unavailable clock) is not a geographic picker.
+  // Preserve it rather than layering a new consent button beneath its status overlay.
+  if (!controls.some(child => child?.type === 'button')) return legacy;
   return <MoveMapUpgrade ctx={move?.ctx} from={move?.draft.pickup} to={move?.draft.destination} label={label} className={className} legacy={legacy}>{controls}</MoveMapUpgrade>;
 };
 

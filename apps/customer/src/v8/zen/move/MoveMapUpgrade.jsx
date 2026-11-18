@@ -61,8 +61,8 @@ function MapPanel({ ctx, config, from, to, label, className, children }) {
           onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
         <div className="move-map-zoom"><button type="button" aria-label="Zoom map in" disabled={view.zoom >= 17} onClick={() => setView(v => ({ ...v, zoom: Math.min(17, v.zoom + 1) }))}>+</button><button type="button" aria-label="Zoom map out" disabled={view.zoom <= 2} onClick={() => setView(v => ({ ...v, zoom: Math.max(2, v.zoom - 1) }))}>−</button></div>
         <a className="move-map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-        {children}
-      </> : <div className="move-map-consent"><p>Load geographic tiles from OpenStreetMap. Directions share the entered endpoints with OSRM.</p><button type="button" className="zk-btn sec" onClick={load}>{a && b ? 'Load map & directions' : 'Load map'}</button></div>}
+      </> : <div className={`move-map-consent${children ? ' with-controls' : ''}`}><p>Load geographic tiles from OpenStreetMap. Directions share the entered endpoints with OSRM.</p><button type="button" className="zk-btn sec" onClick={load}>{a && b ? 'Load map & directions' : 'Load map'}</button></div>}
+      {children}
     </div>
     {busy && <p role="status">Loading planned road directions…</p>}
     {error && <p role="status" className="move-map-status">{error} {loaded && <button type="button" className="zk-link" disabled={busy} onClick={load}>Retry map</button>}</p>}

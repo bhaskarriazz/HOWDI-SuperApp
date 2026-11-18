@@ -10,6 +10,7 @@
 .move-map-attribution{position:absolute;right:0;bottom:0;max-width:85%;padding:3px 5px;background:#fff;color:#15356d;font-size:10px;z-index:2;line-height:1.4}
 .move-map-consent{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;font-size:12px}
 .move-map-consent .zk-btn{width:auto;min-height:40px}
+.move-map-consent.with-controls{padding-bottom:60px}
 .move-map-status{font-size:12px;color:var(--z-muted)}
 .move-directions{display:flex;flex-direction:column;gap:8px;font-size:13px}
 .move-directions>div{display:flex;justify-content:space-between;gap:16px}

@@ -1,0 +1,9 @@
+{
+  "source_tree": "05e80cd1a11c433360b59cf6ce7f38860bf0b36c",
+  "canonical_base": "4912095350ff51014285ca66366002d42958e466",
+  "antigravity": "d96207258ead6bfa3721c824026aa9d20176d4e7",
+  "artifact": "main-ccyH3-8o.js",
+  "bytes": 2162183,
+  "sha256": "137ec0ec7a2dec3dfe9b5840f5591fa354ccc6f714724c6deb5aa5344aecfa19",
+  "scope": "canonical + Antigravity + rebased PR98/PR99 + CW2 map-control fixes and verification tests; no Codex Batch2 integration"
+}

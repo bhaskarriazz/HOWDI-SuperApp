@@ -10,7 +10,7 @@ const require=createRequire(new URL('../../../backend/tests/fixtures/phase3-prev
 const {Pool}=require('pg');
 const {startPhase3Fixture}=require('./phase3-preview-server.cjs');
 const url=new URL(process.env.PHASE3_PG_URL);
-assert.match(url.pathname,/^\/howdi_cw2_[a-z0-9_]+_preview$/);assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
+assert.match(url.pathname,/^\/howdi_disposable_cw2_[a-z0-9_]+$/);assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
 const pool=new Pool({connectionString:url.toString()});
 const fixture=await startPhase3Fixture(pool);
 const root=fileURLToPath(new URL('../',import.meta.url));

@@ -1,6 +1,6 @@
 'use strict';
 // Real Node HTTP + PostgreSQL; synthetic bearer resolver and injected route provider.
-// Requires an explicitly disposable loopback database howdi_cw2_*_preview. Never uses existing preview data.
+// Requires an explicitly disposable loopback database howdi_disposable_cw2_*. Never uses existing preview data.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -13,9 +13,18 @@ const gates = require('../v8-customer-gate.cjs');
 
 test('Phase 3 mounted services with restricted PostgreSQL runtime', { skip: !process.env.PHASE3_PG_URL }, async t => {
   const url = new URL(process.env.PHASE3_PG_URL);
-  assert.match(url.pathname,/^\/howdi_cw2_[a-z0-9_]+_preview$/); assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
+  assert.match(url.pathname,/^\/howdi_disposable_cw2_[a-z0-9_]+$/); assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
   const owner = new Pool({ connectionString:url.toString() });
-  await owner.query(fs.readFileSync(path.join(__dirname,'../sql/phase3-sandbox-checkout.sql'),'utf8'));
+  const provisionSql=fs.readFileSync(path.join(__dirname,'../sql/phase3-sandbox-checkout.sql'),'utf8');
+  await t.test('SQL provisioning predicate agrees with runtime allowlist, including protected names', async()=>{
+    const {databaseAllowed}=require('../phase3-preview-gate.cjs');
+    const predicate=provisionSql.match(/IF ([\s\S]*?) THEN/)[1].replaceAll('current_database()','$1::text');
+    for(const name of ['howdi_b0_preview','howdi_b0_runtime','postgres','howdi_cw2_phase3_preview','howdi_disposable','howdi_disposable_','howdi_disposable_test;DROP','howdi_disposable_test\n','howdi_disposable_preview','howdi_sandbox_preview','howdi_disposable_cw2_gate_20261118']) {
+      const {rows}=await owner.query(`SELECT (${predicate}) AS rejected`,[name]);
+      assert.equal(rows[0].rejected,!databaseAllowed(name),name);
+    }
+  });
+  await owner.query(provisionSql);
   // Dedicated container fixture only: prove the runtime cannot access any other commerce data or execute DDL.
   await owner.query("CREATE TABLE phase3_legacy_sentinel (stock int, real_balance int); INSERT INTO phase3_legacy_sentinel VALUES(17,12345)");
   await owner.query("CREATE ROLE howdi_cw2_runtime LOGIN PASSWORD 'synthetic-local-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT");

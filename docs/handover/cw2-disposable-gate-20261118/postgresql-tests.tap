@@ -1,0 +1,155 @@
+TAP version 13
+# Subtest: Phase 3 mounted services with restricted PostgreSQL runtime
+    # Subtest: SQL provisioning predicate agrees with runtime allowlist, including protected names
+    ok 1 - SQL provisioning predicate agrees with runtime allowlist, including protected names
+      ---
+      duration_ms: 60.476117
+      type: 'test'
+      ...
+    # Subtest: restricted role cannot create tables, read legacy sentinel or update orders
+    ok 2 - restricted role cannot create tables, read legacy sentinel or update orders
+      ---
+      duration_ms: 36.975425
+      type: 'test'
+      ...
+    # Subtest: guest/suspended denial and read-only configuration do not seed balances
+    ok 3 - guest/suspended denial and read-only configuration do not seed balances
+      ---
+      duration_ms: 77.079972
+      type: 'test'
+      ...
+    # Subtest: missing intent, real method and real SKU are refused with no writes
+    ok 4 - missing intent, real method and real SKU are refused with no writes
+      ---
+      duration_ms: 21.383108
+      type: 'test'
+      ...
+    # Subtest: server prices persist a synthetic order and debit only the test wallet
+    ok 5 - server prices persist a synthetic order and debit only the test wallet
+      ---
+      duration_ms: 22.298245
+      type: 'test'
+      ...
+    # Subtest: same key replays, changed payload conflicts and cross-account reads return 404
+    ok 6 - same key replays, changed payload conflicts and cross-account reads return 404
+      ---
+      duration_ms: 21.769239
+      type: 'test'
+      ...
+    # Subtest: 10 concurrent copies create one order and one debit across real database transactions
+    ok 7 - 10 concurrent copies create one order and one debit across real database transactions
+      ---
+      duration_ms: 105.908453
+      type: 'test'
+      ...
+    # Subtest: simulated decline and insufficient balance record no debit; no automatic top-up
+    ok 8 - simulated decline and insufficient balance record no debit; no automatic top-up
+      ---
+      duration_ms: 28.003098
+      type: 'test'
+      ...
+    # Subtest: order persistence failure rolls back debit and the same key can safely retry
+    ok 9 - order persistence failure rolls back debit and the same key can safely retry
+      ---
+      duration_ms: 33.420945
+      type: 'test'
+      ...
+    # Subtest: live order/payment paths remain held and legacy balances/stock are untouched
+    ok 10 - live order/payment paths remain held and legacy balances/stock are untouched
+      ---
+      duration_ms: 7.698194
+      type: 'test'
+      ...
+    # Subtest: map configuration is authenticated and makes no provider call
+    ok 11 - map configuration is authenticated and makes no provider call
+      ---
+      duration_ms: 5.454815
+      type: 'test'
+      ...
+    # Subtest: routing requires consent, sanitizes provider output and uses only the fixed service
+    ok 12 - routing requires consent, sanitizes provider output and uses only the fixed service
+      ---
+      duration_ms: 8.002918
+      type: 'test'
+      ...
+    # Subtest: network/provider/oversized failures are honest errors and repeated calls are limited
+    ok 13 - network/provider/oversized failures are honest errors and repeated calls are limited
+      ---
+      duration_ms: 13.117202
+      type: 'test'
+      ...
+    # Subtest: switching production or money flags closes both services immediately
+    ok 14 - switching production or money flags closes both services immediately
+      ---
+      duration_ms: 5.450863
+      type: 'test'
+      ...
+    1..14
+ok 1 - Phase 3 mounted services with restricted PostgreSQL runtime
+  ---
+  duration_ms: 533.596631
+  type: 'test'
+  ...
+# Subtest: preview requires every flag, an explicit non-production mode and an approved disposable database
+ok 2 - preview requires every flag, an explicit non-production mode and an approved disposable database
+  ---
+  duration_ms: 1.34475
+  type: 'test'
+  ...
+# Subtest: both optional services are inert by default, including no schema/database reads
+ok 3 - both optional services are inert by default, including no schema/database reads
+  ---
+  duration_ms: 0.758453
+  type: 'test'
+  ...
+# Subtest: protected and legacy preview databases stop both services before any schema access
+ok 4 - protected and legacy preview databases stop both services before any schema access
+  ---
+  duration_ms: 3.405007
+  type: 'test'
+  ...
+# Subtest: sandbox normalizes server-priced items and ignores client amounts and owner fields
+ok 5 - sandbox normalizes server-priced items and ignores client amounts and owner fields
+  ---
+  duration_ms: 0.578522
+  type: 'test'
+  ...
+# Subtest: sandbox rejects real products, real payment methods, missing confirmation and invalid quantities
+ok 6 - sandbox rejects real products, real payment methods, missing confirmation and invalid quantities
+  ---
+  duration_ms: 0.798513
+  type: 'test'
+  ...
+# Subtest: only the exact synthetic order POST is exempt from the financial hold
+ok 7 - only the exact synthetic order POST is exempt from the financial hold
+  ---
+  duration_ms: 4.484846
+  type: 'test'
+  ...
+# Subtest: routing requires explicit endpoint-sharing consent and finite bounded coordinates
+ok 8 - routing requires explicit endpoint-sharing consent and finite bounded coordinates
+  ---
+  duration_ms: 0.908209
+  type: 'test'
+  ...
+# Subtest: routing filters provider payloads to geometry and safe turn directions
+ok 9 - routing filters provider payloads to geometry and safe turn directions
+  ---
+  duration_ms: 1.330273
+  type: 'test'
+  ...
+# Subtest: no-route, bad geometry, mismatched endpoints and unusable directions fail closed
+ok 10 - no-route, bad geometry, mismatched endpoints and unusable directions fail closed
+  ---
+  duration_ms: 0.86397
+  type: 'test'
+  ...
+1..10
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 745.830995

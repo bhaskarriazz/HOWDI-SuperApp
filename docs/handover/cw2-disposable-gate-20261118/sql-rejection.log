@@ -1,0 +1,8 @@
+Fresh disposable PostgreSQL 16 container; default postgres database (outside allowlist).
+BEGIN
+ERROR:  Approved disposable HOWDI database required
+CONTEXT:  PL/pgSQL function inline_code_block line 6 at RAISE
+Provisioning exit status: 3
+Sandbox tables remaining: 0
+PASS: provisioning refused before DDL.
+Protected HOWDI database names were evaluated only as parameterized string inputs; no connection to them was made.

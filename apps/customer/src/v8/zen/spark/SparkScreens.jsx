@@ -6,6 +6,7 @@ import { streamMessage, errorText, cancelStream, parseStructuredActions, BASE as
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
+import SparkImageCapability from './SparkImageQuestion.jsx';
 
 const SAMPLE_PLAN = [
   { id: "k", t: "Crochet keychain by Lakshmi", s: "Shop · Hanamkonda", p: 249 },
@@ -15,7 +16,13 @@ const SAMPLE_PLAN = [
 
 export { default as SP01 } from "./SparkAurora.jsx";
 
-export function SP02({ back, go, params, ctx }) {
+export function SP02(props) {
+  const ctx = props.ctx;
+  const scope = `${ctx.sessionBoundary || ctx.user?.id || ctx.user?.public_username || 'guest'}:${ctx.authEpoch || 0}`;
+  return <SparkChatSession key={scope} {...props} />;
+}
+
+function SparkChatSession({ back, go, params, ctx }) {
   const [msgs, setMsgs] = useState([]); const [t, setT] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [hist, setHist] = useState(null); // null (closed) | { loading, items, error }
   const [st, setSt] = useState(null); const code = useRef(null); const ctl = useRef(null); const bottom = useRef(null); const auto = useRef(false);
@@ -42,13 +49,15 @@ export function SP02({ back, go, params, ctx }) {
   const ask = async (text) => {
     const v = String(text || "").trim(); if (!v || busy) return;
     if (!ctx.user) { ctx.requireLogin?.(); return; }
-    setErr(""); setBusy(true); setT(""); setMsgs((m) => [...m, { role: "user", content: v }, { role: "assistant", content: "", status: "streaming", mock: true }]);
+    setErr(""); setBusy(true); setT(""); setMsgs((m) => [...m, { role: "user", content: v }, { role: "assistant", content: "", status: "streaming", mock: st?.real_ai !== true }]);
     const ac = new AbortController(); ctl.current = ac;
     try {
       if (!code.current) code.current = (await ctx.api(`${SPARK}/conversations`, { method: "POST", body: {} })).conversation.code;
       await streamMessage({ apiBase: ctx.apiBase, headers: ctx.headers(), code: code.current, text: v, signal: ac.signal, onEvent: ({ name, data }) => {
-        if (name === "delta") patchLast((x) => ({ ...x, content: x.content + (data?.text || "") }));
-        else if (name === "done") { patchLast((x) => ({ ...x, content: data.message.content, status: "complete" })); setSt((s) => (s ? { ...s, quota: data.quota } : s)); }
+        if (name === "meta") patchLast((x) => ({ ...x, mock: data?.mock !== false }));
+        else if (name === "delta") patchLast((x) => ({ ...x, content: x.content + (data?.text || "") }));
+        else if (name === "done") { patchLast((x) => ({ ...x, content: data.message.content, status: "complete", mock: data.message.mock ?? x.mock })); setSt((s) => (s ? { ...s, quota: data.quota } : s)); }
+        else if (name === "cancelled") { patchLast((x) => ({ ...x, ...data.message, status: "cancelled" })); setSt((s) => s ? { ...s, quota: data.quota } : s); }
         else if (name === "error") { patchLast((x) => ({ ...x, status: "failed" })); setErr(errorText(data?.code)); }
       } });
     } catch (e) {
@@ -58,10 +67,11 @@ export function SP02({ back, go, params, ctx }) {
   };
   useEffect(() => { if (!auto.current && params?.q && ctx.user) { auto.current = true; ask(params.q); } }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = (e) => { e.preventDefault(); ask(t); };
+  const real = st?.real_ai === true;
   const q = st?.quota; const out = q && q.remaining <= 0; const off = st && st.available === false;
   return (
     <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
-      <ZPreviewBanner>Test mode — answers come from a mock provider, not a real AI. Citations, web search, voice and HOWDI actions aren’t available yet.</ZPreviewBanner>
+      <ZPreviewBanner>{real ? "AI-generated answers — check important information. Citations, web search, voice and HOWDI actions aren’t available yet." : "Test mode — answers come from a mock provider, not a real AI. Citations, web search, voice and HOWDI actions aren’t available yet."}</ZPreviewBanner>
       {ctx.user && <div className="zsp-histbar"><button type="button" onClick={() => (hist ? setHist(null) : openHistory())} aria-expanded={Boolean(hist)}>Past chats</button><button type="button" onClick={newChat} disabled={busy || !msgs.length}>New chat</button></div>}
       {hist && <div className="zk-card zk-list" data-testid="SP02-history">
         {hist.loading && <Loading label="Loading your chats…" />}
@@ -70,14 +80,14 @@ export function SP02({ back, go, params, ctx }) {
         {hist.items.map((c) => <ZRow key={c.code} icon={ZI.spark} title={c.title || "Chat"} sub={new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })} chev right={<button type="button" className="zk-link" aria-label={`Delete chat ${c.title || ""}`} onClick={(e) => { e.stopPropagation(); removeChat(c.code); }}>Delete</button>} onClick={() => resume(c.code)} />)}
       </div>}
       {!ctx.user && <Empty icon="spark" title="Sign in to ask Spark" sub="Your chats are private to your account."><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></Empty>}
-      {ctx.user && !msgs.length && <Empty icon="spark" title="Ask Spark anything" sub="This is a test conversation. Spark can’t search, book or buy for you yet." />}
+      {ctx.user && !msgs.length && <Empty icon="spark" title="Ask Spark anything" sub={real ? "Ask a text question. Spark can’t search, book or buy for you." : "This is a test conversation. Spark can’t search, book or buy for you yet."} />}
       {msgs.map((m, i) => m.role === "user" ? <div key={i} className="zsp-bubble">{m.content}</div>
-        : <div key={i} className="zsp-ai" data-testid="SP02-answer"><span className="zsp-aihead"><b>{ZI.spark}Spark</b><ZPreview>Test output</ZPreview></span>
+        : <div key={i} className="zsp-ai" data-testid="SP02-answer"><span className="zsp-aihead"><b>{ZI.spark}Spark</b><ZPreview>{m.mock === false ? "AI-generated" : "Test output"}</ZPreview></span>
           <p>{m.content || (m.status === "streaming" ? "…" : "")}</p>
           {m.status === "cancelled" && <small className="zsp-muted">Stopped.</small>}{m.status === "failed" && <small className="zsp-muted">Interrupted.</small>}</div>)}
       {off && <ZNote kind="lock" icon={ZI.alert}>{st.reason || "Spark isn’t available right now."}</ZNote>}
       {err && <ZNote kind="err" icon={ZI.alert}>{err}</ZNote>}
-      {q && <small className="zsp-muted" data-testid="SP02-quota">{out ? "No test messages left today." : `${q.remaining} of ${q.daily_limit} test messages left today.`}</small>}
+      {q && <small className="zsp-muted" data-testid="SP02-quota">{out ? `No ${real ? "" : "test "}messages left today.` : `${q.remaining} of ${q.daily_limit} ${real ? "" : "test "}messages left today.`}</small>}
       <div ref={bottom} />
       <form className="zsp-follow" onSubmit={send}>
         <button type="button" aria-label="Voice (not available yet)" onClick={() => go("SP03")}>{ZI.mic}</button>
@@ -109,7 +119,8 @@ export function SP03({ back, replace, prevId }) {
   );
 }
 
-export function SP04({ back, go, say }) {
+export function SP04(props) { return <SparkImageCapability {...props} sample={SampleSnap} />; }
+function SampleSnap({ back, go, say }) {
   const [te, setTe] = useState(false);
   return (
     <Scr id="SP04" title="Your morning snap" onBack={back} right={<ZPreview />}>

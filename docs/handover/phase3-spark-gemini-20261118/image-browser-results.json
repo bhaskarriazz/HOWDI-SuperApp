@@ -1,0 +1,34 @@
+[
+  {
+    "width": 390,
+    "photoSelectionBeforeConsent": "NO NETWORK",
+    "imageToAnswerReadback": "PASS actual HTTP/PostgreSQL; simulated Gemini",
+    "privateImagePersistence": "NOT STORED",
+    "accountSwitch": "PASS",
+    "horizontalFit": "PASS"
+  },
+  {
+    "width": 768,
+    "photoSelectionBeforeConsent": "NO NETWORK",
+    "imageToAnswerReadback": "PASS actual HTTP/PostgreSQL; simulated Gemini",
+    "privateImagePersistence": "NOT STORED",
+    "accountSwitch": "PASS",
+    "horizontalFit": "PASS"
+  },
+  {
+    "width": 1280,
+    "photoSelectionBeforeConsent": "NO NETWORK",
+    "imageToAnswerReadback": "PASS actual HTTP/PostgreSQL; simulated Gemini",
+    "privateImagePersistence": "NOT STORED",
+    "accountSwitch": "PASS",
+    "horizontalFit": "PASS"
+  },
+  {
+    "width": 1440,
+    "photoSelectionBeforeConsent": "NO NETWORK",
+    "imageToAnswerReadback": "PASS actual HTTP/PostgreSQL; simulated Gemini",
+    "privateImagePersistence": "NOT STORED",
+    "accountSwitch": "PASS",
+    "horizontalFit": "PASS"
+  }
+]

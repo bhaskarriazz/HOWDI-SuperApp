@@ -10,7 +10,7 @@ This is an assignment and evidence tracker. It does not assert the other agent s
 | --- | --- | --- | --- | --- |
 | HOWDI-PHASE-1-20261117 | 1 | Gemini Antigravity | Core customer closure: Connect, Shop, Move, Work, Learn, Account and Studio | AUTHORIZED / OWNER START NOT CONFIRMED |
 | HOWDI-PHASE-2-20261117 | 2 | Codex Main | Pending/proposed reconciliation and approved visual implementation | AUTHORIZED / OWNER START NOT CONFIRMED |
-| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | INTEGRATION PREP VERIFIED / PR98+99 DRAFT / GEMINI CONFIG BLOCKED |
+| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | DISPOSABLE GATE PATCH VERIFIED / MAIN APPLICATION PENDING / GEMINI CONFIG BLOCKED |
 
 ## Phase 1 — Gemini Antigravity
 
@@ -57,6 +57,12 @@ Gemini provisioning is BLOCKED, not complete: no configured Gemini/Google key, e
 Follow-up receipt and exact build/interface evidence: https://github.com/bhaskarriazz/HOWDI-SuperApp/blob/cw2/phase3-maps-sandbox-20261118/docs/handover/cw2-integration-prep-20261118/README.md
 
 No merge/deployment, server.js edit, migration/payment-route/ownership-file change or existing-database mutation was performed in this follow-up. Source integration authority remains Codex Main; MONEY_DISABLED=true; 0036 HOLD.
+
+### CW2 security correction — 18 November 2026
+
+Coordinator reports PR98/99 integrated at `codex/phase-integration-20261118` `7267026`. CW2 has now tightened the runtime gate and sandbox-only provisioning SQL: explicitly reject `howdi_b0_preview` and `howdi_b0_runtime`; accept only `howdi_disposable_preview`, `howdi_sandbox_preview` or `howdi_disposable_*` (nonempty lowercase ASCII alphanumeric/underscore suffix). This follow-up is on PR99's source branch for Main to apply; the integration branch was not changed here.
+
+Fresh disposable PostgreSQL 16 database `howdi_disposable_cw2_gate_20261118`: 24 tests PASS, zero failures/skips. Both services stop on protected names before schema access; actual SQL execution outside the allowlist rejects before DDL and leaves zero sandbox tables. No protected database connection. Receipt and raw logs: [CW2 disposable gate correction](handover/cw2-disposable-gate-20261118/README.md). Phase 1/2 ownership and remaining Gemini configuration blocker are unchanged.
 
 ## Shared evidence and collision rules
 

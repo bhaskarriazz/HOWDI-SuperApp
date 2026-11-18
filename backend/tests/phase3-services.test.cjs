@@ -10,15 +10,27 @@ const body = { synthetic_preview: true, payment_method: 'test_wallet', test_outc
 const from = [80.15,17.24], to = [80.17,17.26];
 const route = () => ({ code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: [from,to] }, distance: 3500, duration: 600, legs: [{ steps: [{ name: 'Test Road', distance: 3500, duration: 600, maneuver: { type: 'depart', location: from } }, { distance: 0, duration: 0, maneuver: { type: 'arrive', location: to } }] }] }] });
 
-test('preview requires every flag, an explicit non-production mode and a HOWDI preview database', () => {
+test('preview requires every flag, an explicit non-production mode and an approved disposable database', () => {
   assert.equal(environmentAllowed(gate, 'HOWDI_SANDBOX_CHECKOUT'), true);
   for (const patch of [{ NODE_ENV:'production' }, { NODE_ENV:undefined }, { MONEY_DISABLED:'false' }, { HOWDI_PREVIEW_SANDBOX:'0' }, { HOWDI_SANDBOX_CHECKOUT:'0' }]) assert.equal(environmentAllowed({ ...gate, ...patch }, 'HOWDI_SANDBOX_CHECKOUT'), false);
-  for (const name of ['postgres','howdi_prod','howdi_preview','external_preview','howdi_x_preview;DROP']) assert.equal(databaseAllowed(name), false);
-  assert.equal(databaseAllowed('howdi_cw2_phase3_preview'), true);
+  for (const name of [undefined,null,{},'','postgres','howdi_prod','howdi_preview','external_preview','howdi_b0_preview','howdi_b0_runtime','howdi_cw2_phase3_preview','howdi_disposable','howdi_disposable_','HOWDI_DISPOSABLE_preview','howdi_disposable_test;DROP','howdi_disposable_test\n']) assert.equal(databaseAllowed(name), false);
+  for (const name of ['howdi_disposable_preview','howdi_sandbox_preview','howdi_disposable_cw2_gate_20261118','howdi_disposable_123']) assert.equal(databaseAllowed(name), true);
 });
 test('both optional services are inert by default, including no schema/database reads', async () => {
   const pool = { query: () => { throw Error('must not query'); } };
   for (const make of [createSandboxCheckout,createMoveMaps]) assert.equal(await make({ pool, env:{} }).initialize(), false);
+});
+test('protected and legacy preview databases stop both services before any schema access', async () => {
+  for (const name of ['howdi_b0_preview','howdi_b0_runtime','howdi_cw2_phase3_preview']) {
+    for (const make of [createSandboxCheckout,createMoveMaps]) {
+      const queries=[];
+      const pool={query:async sql=>{queries.push(sql);assert.equal(sql,'SELECT current_database() AS name');return {rows:[{name}]};}};
+      const service=make({pool,env:gate});
+      assert.equal(await service.initialize(),false);
+      assert.equal(service.enabled(),false);
+      assert.deepEqual(queries,['SELECT current_database() AS name']);
+    }
+  }
 });
 test('sandbox normalizes server-priced items and ignores client amounts and owner fields', () => {
   const payload = normalizeOrder({ ...body, user_id:999, total_paise:1, balance:999999, items:[{ sku:'TEST-TOTE', quantity:2, unit_paise:1 }] });

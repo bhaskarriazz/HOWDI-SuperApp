@@ -1,9 +1,12 @@
--- Provision ONLY in an explicitly authorized disposable HOWDI *_preview database.
+-- Provision ONLY in an explicitly authorized disposable HOWDI database (same allowlist as phase3-preview-gate.cjs).
 -- No production wallet, order, stock, vendor, address or payment table is touched.
 BEGIN;
 DO $$ BEGIN
-  IF current_database() !~ '^howdi_[a-z0-9_]+_preview$' THEN
-    RAISE EXCEPTION 'Dedicated HOWDI preview database required';
+  IF current_database() IN ('howdi_b0_preview', 'howdi_b0_runtime') OR NOT (
+    current_database() IN ('howdi_disposable_preview', 'howdi_sandbox_preview') OR
+    current_database() ~ '^howdi_disposable_[a-z0-9_]+$'
+  ) THEN
+    RAISE EXCEPTION 'Approved disposable HOWDI database required';
   END IF;
 END $$;
 CREATE TABLE IF NOT EXISTS howdi_sandbox_checkout_accounts (

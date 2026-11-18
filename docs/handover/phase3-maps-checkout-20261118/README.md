@@ -26,7 +26,7 @@ HOWDI_MOVE_OSRM=1          # separate explicit upstream routing opt-in
 HOWDI_SANDBOX_CHECKOUT=1
 ```
 
-An authorized operator must provision `backend/sql/phase3-sandbox-checkout.sql` only on an approved disposable preview database before enabling checkout. It creates exactly two sandbox-only tables and one index; it is not migration 0036 and was not applied to any existing preview/production database here. Startup performs SELECT-based readiness checks, not DDL. A restricted runtime needs SELECT/INSERT/UPDATE on the sandbox account table and SELECT/INSERT on the sandbox order table; no elevated database role, legacy-table privileges or production-wallet permissions are needed. Schema name is public under the existing architecture; provision grants through the approved operator process.
+An authorized operator must provision `backend/sql/phase3-sandbox-checkout.sql` only on an approved disposable database (`howdi_disposable_preview`, `howdi_sandbox_preview`, or `howdi_disposable_*`) before enabling checkout. Both `howdi_b0_preview` and `howdi_b0_runtime` are explicitly denied. It creates exactly two sandbox-only tables and one index; it is not migration 0036 and was not applied to any existing preview/production database here. Startup performs SELECT-based readiness checks, not DDL. A restricted runtime needs SELECT/INSERT/UPDATE on the sandbox account table and SELECT/INSERT on the sandbox order table; no elevated database role, legacy-table privileges or production-wallet permissions are needed. Schema name is public under the existing architecture; provision grants through the approved operator process.
 
 In this proxy-controlled workspace, Node 24 needs `NODE_USE_ENV_PROXY=1` to use its configured outbound proxy. Direct Node fetch timed out. No proxy URL, credential or certificate value is stored in this repository. Normal production networking is not inferred from this workspace.
 
@@ -49,7 +49,7 @@ node --test apps/customer/tests/move-zen-lifecycle.test.mjs apps/customer/tests/
 npm run build --prefix apps/customer --workspaces=false
 ```
 
-On a **fresh disposable loopback** `howdi_cw2_*_preview` database, set `PHASE3_PG_URL` to the owner connection and run `node --test backend/tests/phase3-http-pg.test.cjs`. It provisions synthetic tables/roles/fixtures in that fresh database and never targets an existing preview. To run browser tests, point `PHASE3_PG_URL` at that test's restricted `howdi_cw2_runtime` role, provide Playwright/Chromium using `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` if needed, set `PHASE3_EVIDENCE_DIR`, then run `node apps/customer/tests/phase3-preview.browser.mjs`. Use a fresh database for each test session; fixed synthetic identities and fixtures are not a reset/recovery tool.
+On a **fresh disposable loopback** `howdi_disposable_cw2_*` database, set `PHASE3_PG_URL` to the owner connection and run `node --test backend/tests/phase3-http-pg.test.cjs`. It provisions synthetic tables/roles/fixtures in that fresh database and never targets an existing preview. To run browser tests, point `PHASE3_PG_URL` at that test's restricted `howdi_cw2_runtime` role, provide Playwright/Chromium using `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` if needed, set `PHASE3_EVIDENCE_DIR`, then run `node apps/customer/tests/phase3-preview.browser.mjs`. Use a fresh database for each test session; fixed synthetic identities and fixtures are not a reset/recovery tool.
 
 ## Integration limits
 

@@ -1,0 +1,92 @@
+// Full Shop component -> real HTTP bridge -> restricted PostgreSQL. Map routing/tiles are simulated.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+const require=createRequire(new URL('../../../backend/tests/fixtures/phase3-preview-server.cjs',import.meta.url));
+const {Pool}=require('pg');
+const {startPhase3Fixture}=require('./phase3-preview-server.cjs');
+const url=new URL(process.env.PHASE3_PG_URL);
+assert.match(url.pathname,/^\/howdi_disposable_cw2_[a-z0-9_]+$/);assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
+const pool=new Pool({connectionString:url.toString()});
+const fixture=await startPhase3Fixture(pool);
+const root=fileURLToPath(new URL('../',import.meta.url));
+const out=process.env.PHASE3_EVIDENCE_DIR;
+if(out)await fs.mkdir(out,{recursive:true});
+const vite=await createServer({root,configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,proxy:{'/fixture-api':{target:fixture.base,rewrite:p=>p.replace(/^\/fixture-api/,'')}}},logLevel:'error'});
+await vite.listen();
+const base=`http://127.0.0.1:${vite.httpServer.address().port}`;
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+const evidence=[];
+try{
+  for(const width of [390,768,1280,1440]){
+    const uid=40000+width;
+    const page=await browser.newPage({viewport:{width,height:1050}}),errors=[];
+    page.setDefaultTimeout(10000); page.on('pageerror',e=>errors.push(e.message));
+    let lost=false;
+    await page.route('**/fixture-api/api/v8/sandbox/checkout/orders',async r=>{
+      if(r.request().method()==='POST'&&!lost){lost=true;await r.fetch();return r.abort('failed');}
+      await r.continue();
+    });
+    await page.goto(`${base}/tests/fixtures/phase3-preview.html?who=${uid}#zen=SH05`);
+    const checkout=page.locator('[data-testid="SH05"]');
+    await checkout.getByRole('button',{name:'Try synthetic sandbox checkout'}).click();
+    await checkout.getByRole('button',{name:'Place test order',exact:true}).waitFor();
+    await checkout.getByRole('button',{name:'Place test order',exact:true}).click();
+    await checkout.getByRole('button',{name:'Retry same test order',exact:true}).waitFor();
+    await checkout.getByRole('button',{name:'Retry same test order',exact:true}).click();
+    await checkout.getByText('Test order recorded', {exact:false}).waitFor();
+    assert.equal(Number((await pool.query('SELECT count(*) n FROM howdi_sandbox_checkout_orders WHERE user_id=$1',[uid])).rows[0].n),1);
+    assert.equal(Number((await pool.query('SELECT balance_paise FROM howdi_sandbox_checkout_accounts WHERE user_id=$1',[uid])).rows[0].balance_paise),130000);
+    await checkout.getByRole('button',{name:'Past test orders'}).click();
+    await checkout.getByText('Simulated paid ·', {exact:false}).waitFor();
+    const layout=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth}));assert.equal(layout.width,layout.documentWidth);
+    if(out)await page.screenshot({path:path.join(out,`checkout-paid-${width}.png`),fullPage:true});
+    await checkout.getByRole('button',{name:'New test order',exact:true}).click();
+    await checkout.getByRole('button',{name:'Place test order',exact:true}).waitFor();
+    await checkout.getByRole('radio',{name:'Declined payment',exact:false}).click();
+    await checkout.getByRole('button',{name:'Place test order',exact:true}).click();
+    await checkout.getByText('Test payment declined', {exact:false}).waitFor();
+    assert.equal(Number((await pool.query('SELECT balance_paise FROM howdi_sandbox_checkout_accounts WHERE user_id=$1',[uid])).rows[0].balance_paise),130000);
+    await page.evaluate(id=>phase3Test.switch(id),uid+10000);
+    await checkout.getByRole('button',{name:'Try synthetic sandbox checkout'}).click();
+    await checkout.getByRole('button',{name:'Place test order',exact:true}).waitFor();
+    assert.equal(await checkout.getByText('SCX-',{exact:false}).count(),0);
+    await checkout.getByRole('button',{name:'Past test orders'}).click();
+    assert.equal(Number((await pool.query('SELECT count(*) n FROM howdi_sandbox_checkout_orders WHERE user_id=$1',[uid+10000])).rows[0].n),0);
+    await page.close();
+
+    const map=await browser.newPage({viewport:{width,height:1050}}); map.setDefaultTimeout(10000); let tiles=0;
+    map.on('pageerror',e=>errors.push(e.message));
+    await map.route('https://tile.openstreetmap.org/**',r=>{tiles++;return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e8efff"/><path d="M0 64H256M0 192H256M64 0V256M192 0V256" stroke="#fff" stroke-width="14"/><text x="8" y="128" fill="#334">Synthetic tile fixture</text></svg>'});});
+    await map.goto(`${base}/tests/fixtures/phase3-preview.html?area=maps&who=${uid}`);
+    await map.getByRole('button',{name:'Load map & directions',exact:true}).waitFor();
+    assert.equal(tiles,0,'no tiles before explicit consent');const before=fixture.providerCalls.length;
+    await map.getByRole('button',{name:'Load map & directions',exact:true}).click();
+    await map.getByTestId('Move-directions').waitFor();
+    assert.equal(fixture.providerCalls.length,before+1);assert.ok(tiles>0);
+    await map.getByRole('button',{name:'Next direction'}).click();
+    await map.getByText('Turn left · Synthetic Market Road',{exact:false}).waitFor();
+    const zoom=map.getByRole('button',{name:'Zoom map in'});await zoom.click();
+    await map.getByRole('group',{name:'Pan map with arrow keys or drag'}).focus();await map.keyboard.press('ArrowRight');
+    assert.equal(await map.locator('.move-tile-layer polyline').count(),1);
+    assert.equal(await map.getByRole('link',{name:'© OpenStreetMap contributors'}).count(),1);
+    assert.equal(await map.evaluate(()=>document.documentElement.scrollWidth),width);
+    if(out)await map.screenshot({path:path.join(out,`map-directions-${width}.png`),fullPage:true});
+    await map.evaluate(()=>phase3Test.switch(60606));
+    await map.getByRole('button',{name:'Load map & directions',exact:true}).waitFor();
+    assert.equal(await map.getByTestId('Move-directions').count(),0);
+    await map.evaluate(()=>phase3Test.endpoints({from:'Khammam',to:'ordinary address'}));
+    await map.getByRole('button',{name:'Load map',exact:true}).click();
+    await map.getByText('Address text is not geocoded.',{exact:false}).waitFor();
+    assert.equal(await map.locator('.move-tile-layer polyline').count(),0);
+    await map.close();assert.deepEqual(errors,[]);
+    evidence.push({width,checkout:'PASS: actual HTTP/PG, lost-response retry, readback, decline, isolation',maps:'PASS: consent, fixed tile URL requests, simulated routing, directions, pan/zoom, no invented geometry',horizontalFit:'PASS'});
+    console.log(`${width}px checkout HTTP/PG and maps browser PASS`);
+  }
+  if(out)await fs.writeFile(path.join(out,'browser-results.json'),JSON.stringify(evidence,null,2));
+}finally{await browser.close();await vite.close();await fixture.close();await pool.end();}

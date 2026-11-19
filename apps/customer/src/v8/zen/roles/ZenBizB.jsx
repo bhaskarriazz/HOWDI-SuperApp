@@ -1,9 +1,11 @@
 // Business OS screens BZ07–BZ12. Real data derived from /api/vendor/orders + /api/vendor/products; sections with no backend are labelled previews.
 import { useEffect, useMemo, useState } from "react";
-import { S, useVendorOrders, useVendorProducts, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, firstName, dShort, rupee, RI } from "./rolesShared.jsx";
-import { ZI, ZCard, ZList, ZRow, ZBtn, ZNote, ZSeg, ZStat, ZPill, ZBar, ZAvatar, ZSheet, ZSteps, ZField, ZInput, ZSection } from "../ZenKit.jsx";
+import { S, useLoad, useVendorOrders, useVendorProducts, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, firstName, dShort, rupee, RI } from "./rolesShared.jsx";
+import { ZI, ZCard, ZList, ZRow, ZBtn, ZNote, ZSeg, ZStat, ZPill, ZBar, ZAvatar, ZSheet, ZSteps, ZField, ZInput, ZSection, ZToggle } from "../ZenKit.jsx";
 
 import { moduleSessionReady } from "../sessionRequest.mjs";
+import { commerceHandle } from "../shop/commerceHandoffs.mjs";
+import CommerceMessageSheet from "../shop/CommerceMessageSheet.jsx";
 
 export const userName = (ctx) => ctx.user?.name || ctx.user?.full_name || ctx.user?.fullName || "You";
 const live = (o) => orderStage(o) !== "cancelled";
@@ -25,7 +27,7 @@ export function BZ07({ go, back, say, ctx }) {
       </ol>
       <ZNote kind="lock">SSL (https) is set up automatically once your domain is verified.</ZNote>
     </div></ZCard>
-    <div className="pair"><ZBtn kind="sec" icon={ZI.doc} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => say(PREVIEW_MSG)}>Copy store link</ZBtn><ZBtn onClick={back}>Done</ZBtn></div>
+    <div className="pair"><ZBtn kind="sec" icon={ZI.doc} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={async()=>{const handle=commerceHandle(ctx.user?.public_username);if(!handle)return say("A public @username is required for your store link.");try{await navigator.clipboard.writeText(`@${handle}`);say("Public store handle copied.");}catch{say("Your browser could not copy the store link.");}}}>Copy store handle</ZBtn><ZBtn onClick={back}>Done</ZBtn></div>
   </>}</VendorGate></S>;
 }
 
@@ -34,16 +36,44 @@ export function BZ08({ go, back, say, ctx }) {
   return <S id="BZ08" title="Offers & promotions" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <Offers go={go} say={say} ctx={ctx} />}</VendorGate></S>;
 }
 function Offers({ go, say, ctx }) {
-  const pr = useVendorProducts(ctx); const on = (pr.data || []).filter((p) => p.vendorOfferEnabled);
+  const pr = useVendorProducts(ctx); const [editor,setEditor] = useState(null), [notice,setNotice] = useState(""); const on = (pr.data || []).filter((p) => p.vendorOfferEnabled);
   const tiles = [[RI.tag, "Discount", "% or ₹ off"], [ZI.cart, "Bundle", "Buy together & save"], [RI.truck, "Free delivery", "Above an order value"], [ZI.card, "Coupon code", "Create a code"]];
   return <>
     <div className="zk-sec-h"><h2 style={{ fontSize: 20, fontWeight: 800 }}>Active offers</h2><small className="muted">{on.length} running</small></div>
     {pr.loading ? <Loading /> : pr.err ? <ErrorBox msg={pr.err} onRetry={pr.reload} /> : on.length === 0 ? <Empty title="No offers running" sub="Create an offer below to bring shoppers back." />
-      : <ZList>{on.map((p) => <ZRow key={p.id} icon={RI.pct} title={p.name} sub={`${p.vendorOfferValue ?? ""}${p.vendorOfferType === "percentage" ? "% off" : " off"}${p.vendorOfferEnd ? ` · ends ${dShort(p.vendorOfferEnd)}` : ""}`} right={<span className="chipbtn">Edit</span>} onClick={() => go("BZ04", { product: p })} />)}</ZList>}
+      : <ZList>{on.map((p) => <ZRow key={p.id} icon={RI.pct} title={p.name} sub={`${p.vendorOfferValue ?? ""}${p.vendorOfferType === "percentage" ? "% off" : " off"}${p.vendorOfferEnd ? ` · ends ${dShort(p.vendorOfferEnd)}` : ""}`} right={<span className="chipbtn">Edit</span>} onClick={() => setEditor(p)} />)}</ZList>}
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Create an offer</h2>
-    <div className="tilegrid">{tiles.map(([ic, t, s]) => <ZCard key={t} onClick={() => say("New offers — preview, not connected yet")}><span className="ic">{ic}</span><b>{t}</b><small>{s}</small></ZCard>)}</div>
-    <ZList><ZRow icon={ZI.share} title="Boost your store" sub="Reach more shoppers nearby" chev onClick={() => say("Boost — preview, not connected yet")} /></ZList>
+    <div className="tilegrid">{tiles.map(([ic, t, s]) => <ZCard key={t} onClick={() => t === "Discount" ? setEditor({}) : setNotice(`${t} needs a dedicated pricing contract. Product percentage and flat discounts are available now; other options are not created by this screen.`)}><span className="ic">{ic}</span><b>{t}</b><small>{s}</small></ZCard>)}</div>{notice && <ZNote>{notice}</ZNote>}
+    <ZList><ZRow icon={ZI.share} title="Boost your store" sub="Open your store promotion review" chev onClick={() => ctx.openZen?.("spark","B08",{kind:"store",target:{type:"store",public_username:commerceHandle(ctx.user?.public_username)},source:"seller"})} /></ZList>
+    {editor && <OfferEditor ctx={ctx} products={pr.data || []} initial={editor} onClose={() => setEditor(null)} onSaved={() => {setEditor(null);pr.reload();setNotice("Product offer saved. Checkout still uses server-authoritative prices and the configured order mode.");}}/>}
   </>;
+}
+
+function OfferEditor({ctx,products,initial,onClose,onSaved}) {
+  const [id,setId]=useState(String(initial.id || products[0]?.id || ""));
+  const product=products.find(p=>String(p.id)===id);
+  const initialForm=p=>({enabled:p?.vendorOfferEnabled!==false,type:p?.vendorOfferType || "percentage",value:p?.vendorOfferValue == null?"":String(p.vendorOfferValue),start:p?.vendorOfferStart?String(p.vendorOfferStart).slice(0,10):"",end:p?.vendorOfferEnd?String(p.vendorOfferEnd).slice(0,10):"",stock:p?.offerStock == null?"":String(p.offerStock)});
+  const [form,setForm]=useState(initialForm(product)),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const set=(key,value)=>setForm(f=>({...f,[key]:value}));
+  const save=async()=>{
+    if(busy || !product)return;
+    const value=Number(form.value),stock=form.stock===""?null:Number(form.stock);
+    if(form.enabled && (!Number.isFinite(value) || value<=0 || (form.type==="percentage" && value>100) || (form.type==="flat" && value>Number(product.price))))return setError("Enter a positive discount no greater than the product price or 100%.");
+    if(stock!==null && (!Number.isSafeInteger(stock) || stock<0))return setError("Offer stock must be a whole non-negative quantity.");
+    if(form.start && form.end && form.end<form.start)return setError("The end date must follow the start date.");
+    setBusy(true);setError("");
+    try{const d=await ctx.api(`/api/vendor/products/${encodeURIComponent(id)}`,{method:"PUT",body:{vendorOfferEnabled:form.enabled,vendorOfferType:form.type,vendorOfferValue:form.enabled?value:null,vendorOfferStart:form.start || null,vendorOfferEnd:form.end || null,offerStock:stock}});if(!d.product)throw Error("The saved offer was not confirmed.");onSaved();}
+    catch(e){setError(e.message || "The offer could not be saved.");}finally{setBusy(false);}
+  };
+  return <ZSheet title="Product discount" onClose={busy?()=>{}:onClose}>{!products.length?<Empty title="Add a product first" sub="An offer must belong to one of your existing products."/>:<>
+    <ZField label="Product"><select className="zk-input" value={id} disabled={busy} onChange={e=>{setId(e.target.value);setForm(initialForm(products.find(p=>String(p.id)===e.target.value)));setError("");}}>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></ZField>
+    <ZToggle label="Offer enabled" on={form.enabled} onChange={v=>!busy&&set("enabled",v)}/>
+    <ZField label="Discount type"><select className="zk-input" value={form.type} disabled={busy} onChange={e=>set("type",e.target.value)}><option value="percentage">Percentage off</option><option value="flat">Rupees off</option></select></ZField>
+    <ZField label={form.type==="percentage"?"Discount %":"Discount ₹"}><ZInput inputMode="decimal" value={form.value} disabled={busy} onChange={e=>set("value",e.target.value)}/></ZField>
+    <div className="pair"><ZField label="Starts (optional)"><ZInput type="date" value={form.start} disabled={busy} onChange={e=>set("start",e.target.value)}/></ZField><ZField label="Ends (optional)"><ZInput type="date" value={form.end} disabled={busy} onChange={e=>set("end",e.target.value)}/></ZField></div>
+    <ZField label="Offer stock (optional)"><ZInput inputMode="numeric" value={form.stock} disabled={busy} onChange={e=>set("stock",e.target.value)}/></ZField>
+    {error&&<ZNote kind="err">{error}</ZNote>}<ZBtn disabled={busy} onClick={save}>{busy?"Saving…":"Save product offer"}</ZBtn>
+  </>}</ZSheet>;
 }
 
 // ---- BZ09 Customers & reviews ---------------------------------------------------------------------------------------------
@@ -51,15 +81,15 @@ export function BZ09({ go, back, say, ctx }) {
   return <S id="BZ09" title="Customers & reviews" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <Customers go={go} say={say} ctx={ctx} />}</VendorGate></S>;
 }
 function Customers({ go, say, ctx }) {
-  const o = useVendorOrders(ctx);
-  const cust = useMemo(() => { const m = new Map(); (o.data || []).filter(live).forEach((x) => { const k = x.customerId; const c = m.get(k) || { name: x.customerName, n: 0, last: 0 }; c.n += 1; c.last = Math.max(c.last, +new Date(x.createdAt)); m.set(k, c); }); return [...m.values()].sort((a, b) => b.last - a.last); }, [o.data]);
+  const o = useVendorOrders(ctx); const [message,setMessage]=useState(null);
+  const cust = useMemo(() => { const m = new Map(); (o.data || []).filter(live).forEach((x) => { const handle = String(x.customerName || "").startsWith("@") ? commerceHandle(x.customerName) : null; const k = handle || `private:${x.id}`; const c = m.get(k) || { name: x.customerName || "Customer", handle, n: 0, last: 0 }; c.n += 1; c.last = Math.max(c.last, +new Date(x.createdAt)); m.set(k, c); }); return [...m.values()].sort((a, b) => b.last - a.last); }, [o.data]);
   return <>
     <div className="zk-sec-h"><h2 style={{ fontSize: 20, fontWeight: 800 }}>Customers</h2><button className="zk-link" onClick={() => go("BZ05")}>See orders</button></div>
     {o.loading ? <Loading /> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : cust.length === 0 ? <Empty title="No customers yet" sub="People who order from you will show up here." />
-      : <ZList>{cust.slice(0, 8).map((c, i) => <ZRow key={i} avatar={initial(c.name)} title={<>{firstName(c.name)}{c.n > 1 && <span className="pillk">Repeat</span>}</>} sub={`${c.n} order${c.n > 1 ? "s" : ""} · last ${dShort(c.last)}`} right={<button className="iconbtn" aria-label={`Message ${firstName(c.name)}`} onClick={(e) => { e.stopPropagation(); say("Messaging — preview, not connected yet"); }}>{ZI.msg}</button>} />)}</ZList>}
+      : <ZList>{cust.slice(0, 8).map((c, i) => <ZRow key={i} avatar={initial(c.name)} title={<>{firstName(c.name)}{c.n > 1 && <span className="pillk">Repeat</span>}</>} sub={`${c.n} order${c.n > 1 ? "s" : ""} · last ${dShort(c.last)}`} right={<button className="iconbtn" aria-label={`Message ${firstName(c.name)}`} disabled={!c.handle} onClick={(e) => { e.stopPropagation(); setMessage(c.handle); }}>{ZI.msg}</button>} />)}</ZList>}
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Reviews</h2>
     <ApprovedReviews ctx={ctx} />
-    <ZBtn icon={ZI.msg} onClick={() => say("Messaging — preview, not connected yet")}>Message a customer</ZBtn>
+    <ZNote>Message a customer using their published @username. Private or undiscoverable customers remain anonymous; separate anonymous orders are not counted as repeat buyers.</ZNote>{message && <CommerceMessageSheet ctx={ctx} username={message} subject="About your HOWDI Shop order" onClose={()=>setMessage(null)}/>}
   </>;
 }
 // Only the public approved-review contract is used; pending moderation/replies are not seller APIs.
@@ -116,8 +146,8 @@ function Analytics({ ctx }) {
   return <>
     <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: -4 }}>{["7", "30"].map((k) => <button key={k} className={`chipbtn`} aria-pressed={r === k} onClick={() => setR(k)} style={r === k ? { background: "var(--z-cobalt)", color: "#fff", borderColor: "var(--z-cobalt)", borderRadius: 999 } : { borderRadius: 999 }}>{k}d</button>)}</div>
     {o.loading ? <Loading /> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : <>
-      <div className="grid2"><ZStat label="Visits" value="—" /><ZStat label="Orders" value={d.count} /><ZStat label="Conversion" value="—" /><ZStat label="Revenue" value={rupee(d.rev)} /></div>
-      <p className="muted">Visits and conversion aren't tracked yet.</p>
+      <div className="grid2"><ZStat label="Visits" value="—" /><ZStat label="Orders" value={d.count} /><ZStat label="Conversion" value="—" /><ZStat label="Order value" value={rupee(d.rev)} /></div>
+      <p className="muted">Order value is not a settlement or paid-revenue total. Visits and conversion aren't tracked yet.</p>
       <ZCard><div className="zk-sec-h"><b>{r === "7" ? "Orders per day" : "Orders per week"}</b><small className="muted">{range}</small></div>
         {d.count === 0 ? <p className="muted" style={{ marginTop: 10 }}>No orders in this period.</p> : <div style={{ marginTop: 10 }}><ZBar values={d.vals} labels={d.labels} />
         <div className="zk-bars" style={{ height: "auto", marginTop: 4 }} aria-hidden="true">{d.vals.map((v, i) => <small key={i} style={{ flex: 1, textAlign: "center", fontSize: 12, fontWeight: 700 }}>{v}</small>)}</div></div>}</ZCard>
@@ -144,12 +174,13 @@ export function BZ11({ go, back, say, ctx }) {
 const TOPICS = [[ZI.card, "Payouts", "When and how you get paid", "Payouts to HPay are being set up. Once live, you'll see each payout and its date in Business OS."], [RI.returnI, "Returns", "Approve, refund or replace", "When a buyer asks for a return, you'll review it from Orders. Seller returns aren't connected yet."], [RI.truck, "Delivery", "Pickups, labels, delays", "Courier pickup isn't live yet. For now, drop off or deliver locally and mark orders packed."], [RI.layout, "Store design", "Themes, banner, your domain", "Pick a theme and sections from Store design. Custom domains are coming soon."]];
 export function BZ12({ go, back, say, ctx }) {
   const [sheet, setSheet] = useState(null);
+  const tickets = useLoad(ctx, ctx.user ? "/api/support/tickets/me" : "", d => d.tickets || [], !!ctx.user);
   return <S id="BZ12" title="Seller support" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <>
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Help topics</h2>
     <ZList>{TOPICS.map((t) => <ZRow key={t[1]} icon={t[0]} title={t[1]} sub={t[2]} chev onClick={() => setSheet(t)} />)}</ZList>
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Your tickets</h2>
-    <Empty title="No tickets yet" sub="Seller tickets aren't connected yet. Support replies will show here." />
-    <ZBtn icon={ZI.msg} onClick={() => say("Seller support chat — preview, not connected yet")}>Talk to seller support</ZBtn>
+    <>{tickets.loading?<Loading label="Loading support tickets…"/>:tickets.err?<ErrorBox msg={tickets.err} onRetry={tickets.reload}/>:!tickets.data?.length?<Empty title="No support tickets" sub="Your account support requests appear here."/>:<ZList>{tickets.data.map((t,i)=><ZRow key={t.id || t.ticket_number || i} title={t.subject || t.title || "Support request"} sub={String(t.status || "Open").replace(/_/g," ")} chev onClick={()=>ctx.openAccount?.("support")}/>)}</ZList>}</>
+    <ZBtn icon={ZI.msg} onClick={() => ctx.openAccount?.("support")}>Talk to seller support</ZBtn>
     <ZRow className="zk-card" title={<><span className="kick" style={{ display: "block" }}>SELLER ACADEMY</span>Free courses to grow your store</>} chev onClick={() => ctx.openArea?.("learn")} />
     {sheet && <ZSheet title={sheet[1]} sub={sheet[2]} onClose={() => setSheet(null)}><p style={{ fontSize: 14.5, lineHeight: 1.5 }}>{sheet[3]}</p><ZBtn onClick={() => setSheet(null)}>Got it</ZBtn></ZSheet>}
   </>}</VendorGate></S>;
@@ -171,14 +202,14 @@ function Dash({ v, nav, go, back, say, ctx }) {
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
   return <div className="zr-desk">
     <aside><div className="brand">HOWDI<i>.</i></div><div className="osk">BUSINESS OS</div>
-      {nav.map(([l, ic, to]) => <button key={l} className={`nav${!to ? " on" : ""}`} onClick={() => to === "x" ? say(PREVIEW_MSG) : to && go(to)}>{ic}{l}{l === "Orders" && newN > 0 && <em>{newN}</em>}</button>)}
+      {nav.map(([l, ic, to]) => <button key={l} className={`nav${!to ? " on" : ""}`} onClick={() => to === "x" ? ctx.openZen?.("shop","BZ13") : to && go(to)}>{ic}{l}{l === "Orders" && newN > 0 && <em>{newN}</em>}</button>)}
       <div className="foot"><span>Your merchant workspace. Connect, Shop and the rest stay in HOWDI.</span><button className="zk-link" onClick={back} style={{ textAlign: "left" }}>‹ Back to HOWDI</button></div></aside>
     <main><div className="top"><span className="sw"><ZAvatar name={v.businessName} size={28} />{v.businessName}</span>
       <input className="zk-input sr" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search orders, products, customers" aria-label="Search orders" />
       <span style={{ flex: 1 }} /><button className="btn" onClick={() => go("BZD2")}>View store</button><button className="btn pri" onClick={() => go("BZ04")}>+ Add product</button></div>
     <div className="body">
       <div className="greet"><div><small>{today}</small><h1>Good morning, {firstName(userName(ctx))}</h1></div><span className="live">Store {String(v.storeStatus || v.status || "—").toLowerCase()}</span></div>
-      <div className="kp"><ZStat label="Sales · 7 days" value={rupee(sales)} /><ZStat label="Orders · 7 days" value={wk.length} /><ZStat label="Store visits · 7 days" value="—" /><ZStat label="Conversion" value="—" /></div>
+      <div className="kp"><ZStat label="Order value · 7 days" value={rupee(sales)} /><ZStat label="Orders · 7 days" value={wk.length} /><ZStat label="Store visits · 7 days" value="—" /><ZStat label="Conversion" value="—" /></div>
       <div className="cols"><ZCard><div className="zk-sec-h"><h2 style={{ fontSize: 18, fontWeight: 800 }}>Recent orders</h2><button className="zk-link" onClick={() => go("BZ05")}>All orders</button></div>
         {o.loading ? <p className="muted">Loading…</p> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : rows.length === 0 ? <p className="muted">No orders yet.</p> :
         <><div className="tw"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th className="amt">Amount</th><th>Status</th></tr></thead><tbody>{rows.map((x) => <tr key={x.id}><td><b>#{x.orderNumber}</b></td><td>{firstName(x.customerName)}</td><td>{(x.items || [])[0]?.name}</td><td className="amt">{rupee(x.vendorTotal || x.grandTotal)}</td><td><ZPill kind={orderStage(x) === "new" ? "" : "ok"}>{stageLbl[orderStage(x)]}</ZPill></td></tr>)}</tbody></table></div><small className="swipecue" aria-hidden="true">Swipe to see all columns →</small></>}</ZCard>

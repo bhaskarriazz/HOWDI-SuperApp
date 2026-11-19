@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { S, useLoad, useVendor, useVendorOrders, useVendorProducts, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, initial, firstName, dTime, rupee, itemNames, itemCount, RI } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZChips, ZSeg, ZSearch, ZToggle, ZTeal, ZStat, ZPill, ZCheck, ZKeyVal, ZAvatar, ZPhoto, ZSection, useDirtyGuard, useRootBack } from "../ZenKit.jsx";
 
+import {commerceHandle} from "../shop/commerceHandoffs.mjs";
+
 const CATS = ["Crochet & Handmade", "Food & snacks", "Fashion", "Home & decor", "Other"];
 
 // ---- BZ01 Apply -----------------------------------------------------------------------------------------------------------
 export function BZ01({ go, back, replace, say, ctx }) {
   const vendor = useVendor(ctx);
+  const role = useLoad(ctx, ctx.user ? "/api/my-howdi/roles" : "", d => (d.roles || []).find(x => x.code === "VENDOR"), !!ctx.user);
   const [step, setStep] = useState(0);
   const [f, setF] = useState({ businessName: "", ownerName: "", phone: "", city: "", category: CATS[0], pickup: "", gstin: "", consent: false });
   const [saved, setSaved] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [done, setDone] = useState(null);
@@ -28,9 +31,12 @@ export function BZ01({ go, back, replace, say, ctx }) {
       else { const d = await ctx.api("/api/onboarding/vendor/submit", { method: "POST", body: JSON.stringify({ businessName: f.businessName.trim(), ownerName: f.ownerName.trim(), phone: f.phone.trim(), city: f.city.trim(), category: f.category, gstin: f.gstin.trim(), productSummary: `Pickup: ${f.pickup.trim()}`, businessType: "Individual Creator", consent: true }) }); setDone(d.application || {}); }
     } catch (e) { setErr(e.message || "Couldn't save. Try again."); } finally { setBusy(false); }
   };
+  if (!done && vendor.data && role.data?.status === "ACTIVE") return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ZCard><ZPill kind="ok">Seller account active</ZPill><h2 className="sub-h">{vendor.data.businessName}</h2><p className="muted">Your existing store is ready. Manage its catalogue and setup from Business OS.</p></ZCard><ZBtn onClick={()=>replace("BZ02")}>Open Business OS</ZBtn></S>;
+  if (!done && role.data?.status === "PENDING") return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ZCard><ZPill>Application in review</ZPill><h2 className="sub-h">Your shop application is saved</h2><p className="muted">{role.data.onboardingState === "VERIFICATION" ? "Your application has reached verification. Store access appears after the checks are complete." : "HOWDI is reviewing your submitted details. Do not send a second application."}</p>{role.data.rejectionReason && <ZNote>{role.data.rejectionReason}</ZNote>}</ZCard><ZBtn onClick={role.reload}>Refresh application status</ZBtn><ZBtn kind="sec" onClick={back}>Back</ZBtn></S>;
   if (done) return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><ZPill kind="ok">Application sent</ZPill><h2 className="sub-h">We're reviewing your shop</h2><p className="muted">{done.applicationCode ? `Reference ${done.applicationCode}. ` : ""}We'll tell you here when your store is approved.</p></div></ZCard><ZBtn onClick={back}>Done</ZBtn></S>;
   return (
     <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}>
+      {role.err && <ErrorBox msg={role.err} onRetry={role.reload} />}{role.data?.status === "REJECTED" && <ZNote kind="warn">Your previous application needs changes. {role.data.rejectionReason || "Review your details and submit the corrected application."}</ZNote>}
       {vendor.data && <ZCard onClick={() => replace("BZ02")}><b>You already have a store</b><p className="muted">{vendor.data.businessName} · open Business OS</p></ZCard>}
       <ZSteps check tone="done-accent" steps={["Business", "Location & tax", "Payout", "Review"]} current={step} />
       <ZCard>
@@ -106,11 +112,12 @@ const stockSub = (p) => p.status !== "published" ? "Not published yet" : p.stock
 function Catalog({ go, say, ctx }) {
   const pr = useVendorProducts(ctx); const [tab, setTab] = useState("p"); const [q, setQ] = useState("");
   const all = pr.data || []; const live = all.filter((p) => p.status === "published").length;
-  const shown = all.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = all.filter((p) => String(p.name || "").toLowerCase().includes(q.trim().toLowerCase()));
+  const collections = [...new Set(all.map(p => String(p.subcategory || "").trim()).filter(Boolean))].sort();
   const Thumb = ({ p }) => <span className="zk-ric tile" style={{ width: 46, height: 46, fontSize: 10, fontWeight: 700 }}>{p.imageUrls?.[0] ? <img src={p.imageUrls[0]} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : "[Photo]"}</span>;
   return <>
     <ZSeg items={[["p", "Products"], ["c", "Collections"], ["i", "Inventory"]]} value={tab} onChange={setTab} />
-    {pr.loading ? <Loading /> : pr.err ? <ErrorBox msg={pr.err} onRetry={pr.reload} /> : tab === "c" ? <><ZPreviewBanner>Collections aren't connected yet.</ZPreviewBanner><Empty title="No collections yet" sub="Group products into collections like Festive or Gifts — coming soon." /></> : <>
+    {pr.loading ? <Loading /> : pr.err ? <ErrorBox msg={pr.err} onRetry={pr.reload} /> : tab === "c" ? <><ZNote>Collections group products by their saved collection / subcategory. Open a product to assign or change its collection.</ZNote>{!collections.length ? <Empty title="No collections yet" sub="Add a collection name while editing a product." action="Add product" onAction={() => go("BZ04")} /> : collections.map(name => <ZSection key={name} title={name}><ZList>{all.filter(p => p.subcategory === name).map(p => <ZRow key={p.id} avatar={<Thumb p={p}/>} title={p.name} sub={stockSub(p)} chev onClick={() => go("BZ04", {product:p})}/>)}</ZList></ZSection>)}</> : <>
       {tab === "p" && <ZSearch value={q} onChange={setQ} placeholder="Search your products" />}
       <div className="zk-sec-h"><h2 style={{ fontSize: 17, fontWeight: 800 }}>{all.length} product{all.length === 1 ? "" : "s"}</h2><small className="muted">{live} live · {all.length - live} draft</small></div>
       {all.length === 0 ? <Empty title="No products yet" sub="Add your first product with photos and a price." action="Add product" onAction={() => go("BZ04")} />
@@ -128,7 +135,7 @@ export function BZ04({ go, back, say, ctx, params }) {
   return <S id="BZ04" title="Product Studio" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <Studio back={back} say={say} ctx={ctx} edit={params?.product} />}</VendorGate></S>;
 }
 function Studio({ back, say, ctx, edit }) {
-  const [f, setF] = useState({ name: edit?.name || "", desc: edit?.description || "", price: edit ? String(edit.price) : "", stock: edit ? String(edit.stock) : "", colors: edit?.variantOptions?.colors || [], mto: false });
+  const [f, setF] = useState({ category: edit?.category || CATS[0], collection: edit?.subcategory || "", video: edit?.videoUrl || "", processingDays: String(edit?.processingDays || 3), personalisationEnabled: edit?.personalisationEnabled === true, personalisationDetails: edit?.personalisationDetails || "", name: edit?.name || "", desc: edit?.description || "", price: edit ? String(edit.price) : "", stock: edit ? String(edit.stock) : "", colors: edit?.variantOptions?.colors || [], mto: false });
   const [newC, setNewC] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState(false);
   const [didPublish, setDidPublish] = useState(false);
   const [adv, setAdv] = useState(!!edit); // proof: Name/Description stay hidden until Edit (or when editing an existing product)
@@ -155,17 +162,19 @@ function Studio({ back, say, ctx, edit }) {
     if (uploading || busy) return;
     setErr("");
     if (!f.name.trim()) { setAdv(true); return setErr("Add a product name first."); } const price = Number(f.price); if (!Number.isFinite(price) || !(price > 0)) return setErr("Enter a price.");
+    if (f.video && !/^https:\/\//i.test(f.video.trim())) return setErr("Use an HTTPS link for the maker video.");
+    if (!Number.isInteger(Number(f.processingDays)) || Number(f.processingDays) < 1 || Number(f.processingDays) > 365) return setErr("Processing time must be between 1 and 365 whole days.");
     if (!Number.isSafeInteger(Number(f.stock || 0)) || Number(f.stock || 0) < 0) return setErr("Enter a whole, non-negative stock quantity.");
     setBusy(true);
     try {
-      const body = { name: f.name.trim(), description: f.desc.trim(), price, ...(!edit ? { mrp: price, status: "published" } : publishExisting === true ? { status: "published" } : {}), stock: Math.max(0, Math.floor(Number(f.stock || 0))), variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: edit?.category };
+      const body = { name: f.name.trim(), description: f.desc.trim(), price, ...(!edit ? { mrp: price, status: "published" } : publishExisting === true ? { status: "published" } : {}), stock: Math.max(0, Math.floor(Number(f.stock || 0))), variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: f.category, subcategory: f.collection.trim(), videoUrl: f.video.trim(), processingDays: Number(f.processingDays), personalisationEnabled: f.personalisationEnabled, personalisationDetails: f.personalisationDetails.trim() };
       if (edit) await ctx.api(`/api/vendor/products/${edit.id}`, { method: "PUT", body: JSON.stringify(body) }); else await ctx.api("/api/vendor/products", { method: "POST", body: JSON.stringify(body) });
       setDidPublish(!edit || publishExisting === true); setOk(true);
     } catch (e) { setErr(e.message || "Couldn't publish."); } finally { setBusy(false); }
   };
   if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{didPublish ? "Published" : "Saved"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">It's in your catalog now.</p></div></ZCard><ZBtn onClick={back}>Back to catalog</ZBtn></>;
   return <>
-    <div className="photo-row">{[0, 1, 2].map((i) => <ZPhoto key={i} ratio="1" src={photos[i]} label={`Photo ${i + 1}`} />)}<button type="button" className="addtile" disabled={uploading || busy || photos.length >= 12} onClick={() => photoInput.current?.click()}>{ZI.plus}{uploading ? "Uploading…" : "Add"}</button><input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo" hidden onChange={upload} /></div>
+    <div className="photo-row">{photos.length ? photos.map((src,i) => <div key={`${src}:${i}`} style={{minWidth:0}}><ZPhoto ratio="1" src={src} label={`Photo ${i+1}`} /><button type="button" className="zk-link" style={{aspectRatio:"auto",minHeight:24}} disabled={busy || uploading} aria-label={`Remove photo ${i+1}`} onClick={() => setPhotos(p => p.filter((_,n) => n !== i))}>Remove</button></div>) : [0,1,2].map(i => <ZPhoto key={i} ratio="1" label={`Photo ${i+1}`} />)}<button type="button" className="addtile" disabled={uploading || busy || photos.length >= 12} onClick={() => photoInput.current?.click()}>{ZI.plus}{uploading ? "Uploading…" : "Add"}</button><input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo" hidden onChange={upload} /></div>
     <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <span className="sugg-k">{ZI.spark}SPARK SUGGESTS · FROM YOUR PHOTOS <PreviewTag /></span>
       <b style={{ fontSize: 18 }}>{SUGGEST.name}</b><p className="muted" style={{ fontSize: 14, color: "var(--z-ink2)" }}>{SUGGEST.desc}</p>
@@ -176,6 +185,11 @@ function Studio({ back, say, ctx, edit }) {
       {adv && <>
         <ZField label="Name"><ZInput id="bz04-name" value={f.name} onChange={set("name")} /></ZField>
         <ZField label="Description"><ZArea value={f.desc} onChange={set("desc")} /></ZField>
+        <ZField label="Category"><select className="zk-input" value={f.category} onChange={set("category")}>{[...new Set([...CATS,f.category])].map(c => <option key={c}>{c}</option>)}</select></ZField>
+        <ZField label="Collection / subcategory" hint="Products with the same name appear together in your catalogue collections."><ZInput value={f.collection} maxLength={120} onChange={set("collection")} /></ZField>
+        <ZField label="Maker video (HTTPS URL)"><ZInput type="url" value={f.video} maxLength={1000} onChange={set("video")} /></ZField>
+        <ZField label="Processing days"><ZInput inputMode="numeric" value={f.processingDays} onChange={set("processingDays")} /></ZField>
+        <ZToggle label="Allow personalisation" on={f.personalisationEnabled} onChange={v => setF(x => ({...x,personalisationEnabled:v}))}/>{f.personalisationEnabled && <ZField label="Personalisation instructions"><ZArea value={f.personalisationDetails} maxLength={1500} onChange={set("personalisationDetails")} /></ZField>}
         <hr />
       </>}
       <div className="pair"><ZField label="Price"><ZInput value={f.price} onChange={set("price")} inputMode="numeric" placeholder="₹" /></ZField><ZField label="Stock"><ZInput value={f.stock} onChange={set("stock")} inputMode="numeric" /></ZField></div>
@@ -185,7 +199,7 @@ function Studio({ back, say, ctx, edit }) {
         {newC === null ? <button className="plus" aria-label="Add colour" onClick={() => setNewC("")}>{ZI.plus}</button> : <input autoFocus value={newC} placeholder="Colour" onChange={(e) => setNewC(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newC.trim()) { setF((x) => ({ ...x, colors: [...x.colors, newC.trim()] })); setNewC(null); } }} onBlur={() => { if (newC.trim()) setF((x) => ({ ...x, colors: [...x.colors, newC.trim()] })); setNewC(null); }} />}
       </div></div>
       <hr />
-      <div className="tog"><span><b>Made to order</b><small>Buyers can order when stock runs out</small></span><ZToggle on={f.mto} onChange={(v) => { setF((x) => ({ ...x, mto: v })); say("Made to order — preview, not saved yet"); }} label="Made to order" /></div>
+      <div className="tog"><span><b>Made to order</b><small>Available stock remains authoritative</small></span><ZToggle on={false} onChange={() => setErr("Ordering past available stock is not supported. Use processing days and personalisation for made-on-request details.")} label="Made to order" /></div>
     </div></ZCard>
     {err && <ZNote kind="err">{err}</ZNote>}
     <ZBtn disabled={busy || uploading} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : "Publish"}</ZBtn>
@@ -198,7 +212,7 @@ export function BZ05({ go, back, say, ctx }) {
   return <S id="BZ05" title="Orders" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <Orders back={back} say={say} ctx={ctx} />}</VendorGate></S>;
 }
 function Orders({ back, say, ctx }) {
-  const o = useVendorOrders(ctx); const [tab, setTab] = useState("new"); const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [note, setNote] = useState({});
+  const o = useVendorOrders(ctx); const returns = useLoad(ctx, "/api/vendor/returns", d => d.returns || []); const [tab, setTab] = useState("new"); const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [note, setNote] = useState({});
   const list = o.data || [];
   const by = (s) => list.filter((x) => orderStage(x) === s);
   const tabs = [["new", `New (${by("new").length})`], ["packing", "Packing"], ["shipped", "Shipped"], ["returns", "Returns"]];
@@ -207,13 +221,13 @@ function Orders({ back, say, ctx }) {
   return <>
     <ZChips scroll items={tabs} value={tab} onChange={setTab} />
     {err && <ZNote kind="err">{err}</ZNote>}
-    {o.loading ? <Loading /> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : tab === "returns" ? <><ZPreviewBanner>Seller returns aren't connected yet.</ZPreviewBanner><Empty title="No returns" sub="Return requests will show here." /></>
+    {o.loading ? <Loading /> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : tab === "returns" ? <>{returns.loading ? <Loading label="Loading return requests…"/> : returns.err ? <ErrorBox msg={returns.err} onRetry={returns.reload}/> : !returns.data?.length ? <Empty title="No return requests" sub="Requests for your existing orders appear here."/> : <ZList>{returns.data.map((r,i) => <ZRow key={r.id || i} title={`Order ${r.order_number || "return"}`} sub={<>{String(r.reason_text || r.reason_code || r.return_type || "Return request").slice(0,500)}<br/>{dTime(r.created_at)}</>} right={<ZPill>{String(r.status || "REQUESTED").replace(/_/g," ")}</ZPill>}/>)}</ZList>}<ZNote>Existing commerce return records are read-only here. Return approval, courier booking and refunds need the configured order-domain service; viewing a request does not issue a refund.</ZNote></>
       : shown.length === 0 ? <Empty title={`No ${tab} orders`} sub="New orders appear here as buyers check out." />
       : <ZCard pad={false}>{shown.map((ord) => <div className="ob" key={ord.id}>
         <div className="oc-top"><ZAvatar name={ord.customerName} size={44} /><span className="zk-rt"><b>{firstName(ord.customerName)} · {itemCount(ord)} item{itemCount(ord) === 1 ? "" : "s"}</b><small>{itemNames(ord)} · {dTime(ord.createdAt)}</small></span><span className="oc-amt"><b>{rupee(ord.vendorTotal || ord.grandTotal)}</b><small>{tab === "new" ? "New" : tab === "packing" ? "Packing" : "Shipped"}</small></span></div>
         {tab === "new" && <>
-          <div className="btnpair"><ZBtn kind="sec" icon={RI.print} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => say("Label printing — preview, not connected yet")}>Print label</ZBtn><ZBtn disabled={busy === String(ord.id)} onClick={() => pack(ord)}>{busy === String(ord.id) ? "Saving…" : "Mark packed"}</ZBtn></div>
-          <div style={{ marginTop: 12 }}><ZCheck checked={note[ord.id]} onChange={(v) => setNote((n) => ({ ...n, [ord.id]: v }))}>Add a handwritten note</ZCheck></div>
+          <div className="btnpair"><ZBtn kind="sec" icon={RI.print} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => printPackingSlip(ord)}>Packing slip</ZBtn><ZBtn disabled={busy === String(ord.id) || ord.capabilities?.can_pack !== true} onClick={() => pack(ord)}>{busy === String(ord.id) ? "Saving…" : "Mark packed"}</ZBtn></div>
+          <ZNote>Real-order packing writes are unavailable unless the order service explicitly enables packing. Synthetic test orders never dispatch a courier.</ZNote><div style={{ marginTop: 12 }}><ZCheck checked={note[ord.id]} onChange={(v) => setNote((n) => ({ ...n, [ord.id]: v }))}>Add a handwritten note</ZCheck></div>
         </>}
       </div>)}</ZCard>}
     <ZNote icon={RI.truck}><span><b style={{ display: "block", color: "var(--z-ink)", fontSize: 14 }}>Pickup by Shiprocket — planned</b>Courier pickup isn't live yet. For now, drop off or deliver locally.</span></ZNote>
@@ -221,20 +235,46 @@ function Orders({ back, say, ctx }) {
   </>;
 }
 
+const escapeSlip = value => String(value || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function printPackingSlip(order) {
+  const reference = String(order.orderNumber || "Order");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Packing slip</title></head><body><h1>Packing slip</h1><p>Order ${escapeSlip(reference)}</p><p>Internal packing summary — not a carrier label or dispatch confirmation.</p><table><thead><tr><th>Item</th><th>Quantity</th></tr></thead><tbody>${(order.items || []).map(item => `<tr><td>${escapeSlip(item.name)}</td><td>${escapeSlip(item.qty)}</td></tr>`).join("")}</tbody></table></body></html>`;
+  const url = URL.createObjectURL(new Blob([html], {type:"text/html"}));
+  const anchor = document.createElement("a"); anchor.href = url; anchor.download = `packing-${reference.replace(/[^a-zA-Z0-9_-]/g, "_")}.html`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+
 // ---- BZ06 Store design (local preview) ------------------------------------------------------------------------------------
 export function BZ06({ go, back, say, ctx }) {
-  return <S id="BZ06" title="Store design" onBack={back} right={<button className="zk-link" onClick={() => go("BZ07")}>Domain</button>}><VendorGate ctx={ctx} go={go}>{(v) => <Design v={v} go={go} say={say} />}</VendorGate></S>;
+  return <S id="BZ06" title="Store design" onBack={back} right={<button className="zk-link" onClick={() => go("BZ07")}>Domain</button>}><VendorGate ctx={ctx} go={go}>{(v) => <Design v={v} go={go} say={say} ctx={ctx} />}</VendorGate></S>;
 }
-function Design({ v, say }) {
-  const [theme, setTheme] = useState("Calm"); const [tag, setTag] = useState("");
-  const [sec, setSec] = useState({ Hero: true, "Featured collection": true, "Maker story": true, Reviews: true, "Custom orders": false });
+function Design({ v, ctx }) {
+  const r=useLoad(ctx,"/api/v1/vibes/storefront/settings",d=>d.settings || {});
+  const [theme,setTheme]=useState("Calm"),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(null);
+  useDirtyGuard(draft!==null);
+  if(r.loading)return <Loading label="Loading storefront presentation…"/>;
+  if(r.err)return <ErrorBox msg={r.err} onRetry={r.reload}/>;
+  const source=r.data || {},f=draft || {enabled:source.enabled!==false,headline:source.headline || "",bio:source.bio || "",coverUrl:source.cover_url || "",featuredVibeId:source.featured_vibe_id || null,showSeenInVibes:source.show_seen_in_vibes!==false,showBestSellers:source.show_best_sellers!==false,showRecentVibes:source.show_recent_vibes!==false,showLearning:source.show_learning!==false,showServices:source.show_services!==false,productLimit:source.product_limit || 24};
+  const change=(key,value)=>setDraft({...f,[key]:value});
+  const publish=async()=>{
+    if(busy)return;
+    if(f.coverUrl && !/^https:\/\//i.test(f.coverUrl.trim()))return setMessage({bad:true,text:"Use an HTTPS image URL for the store cover."});
+    const handle=commerceHandle(ctx.user?.public_username);
+    if(!handle)return setMessage({bad:true,text:"Set your public @username before publishing a storefront."});
+    setBusy(true);setMessage(null);
+    try{
+      const d=await ctx.api("/api/v1/vibes/storefront/settings",{method:"PATCH",body:{...f,coverUrl:f.coverUrl.trim(),headline:f.headline.trim(),bio:f.bio.trim()}});
+      if(!d.settings)throw Error("The saved storefront settings were not confirmed.");
+      setDraft(null);r.reload();
+      try{const published=await ctx.api(`/api/v1/vibes/storefront/${encodeURIComponent(handle)}`);if(!published.storefront)throw Error("Public storefront not returned");setMessage({text:f.enabled?"Storefront presentation published. Your catalogue remains separate from checkout and fulfillment.":"Storefront settings saved."});}
+      catch(e){setMessage({bad:true,text:f.enabled?"Settings saved, but your public creator/storefront profile is not available yet. The shared profile must be provisioned before this presentation can be published.":"Storefront is hidden. Settings saved."});}
+    }catch(e){setMessage({bad:true,text:e.message || "Your storefront presentation could not be saved."});}finally{setBusy(false);}
+  };
   return <>
-    <ZPreviewBanner>Store design is a local preview — publishing isn't connected yet.</ZPreviewBanner>
-    <div className="storecard"><div className="cover">[Cover photo]</div><div className="id"><ZAvatar name={v.businessName} size={34} /><span><b>{v.businessName}</b><small>{tag || "Your tagline"}</small></span><em>PREVIEW</em></div><div className="sk"><i /><i /><i /></div></div>
-    <div className="themes">{["Calm", "Classic", "Bold"].map((t) => <button key={t} className={theme === t ? "on" : ""} onClick={() => setTheme(t)}><i><s /><s /><s /></i>{t}</button>)}</div>
-    <ZCard><b style={{ fontSize: 14 }}>Brand</b><div className="minirow" style={{ marginTop: 10 }}><span className="logo">Logo</span><span className="logo sq">Cover</span><ZInput value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Handmade in your town" style={{ flex: 1 }} /></div></ZCard>
-    <ZCard pad={false}><div style={{ padding: "14px 14px 4px" }}><b style={{ fontSize: 14 }}>Sections</b></div>
-      {Object.keys(sec).map((k) => <div key={k} className="zk-row"><span className="grip">⋮⋮</span><span className="zk-rt"><b style={{ fontSize: 15 }}>{k}</b></span><ZToggle on={sec[k]} onChange={(on) => setSec((s) => ({ ...s, [k]: on }))} label={k} /></div>)}</ZCard>
-    <ZBtn onClick={() => say(PREVIEW_MSG)}>Publish changes</ZBtn>
+    <ZNote>Publishes the existing shared creator/storefront presentation: headline, story, cover and supported sections. Theme previews stay on this device; no custom domain or new storefront model is created.</ZNote>
+    <div className="storecard"><div className="cover">{f.coverUrl?<img src={f.coverUrl} alt="Store cover" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:"[Cover photo]"}</div><div className="id"><ZAvatar name={v.businessName} size={34}/><span><b>{v.businessName}</b><small>{f.headline || "Your tagline"}</small></span><em>PREVIEW</em></div><div className="sk"><i/><i/><i/></div></div>
+    <div className="themes">{["Calm","Classic","Bold"].map(t=><button key={t} disabled={busy} className={theme===t?"on":""} onClick={()=>setTheme(t)}><i><s/><s/><s/></i>{t}</button>)}</div>
+    <ZCard><div style={{display:"grid",gap:12}}><ZField label="Store headline"><ZInput value={f.headline} maxLength={120} disabled={busy} onChange={e=>change("headline",e.target.value)} placeholder="Handmade in your town"/></ZField><ZField label="Maker story"><ZArea value={f.bio} maxLength={280} disabled={busy} onChange={e=>change("bio",e.target.value)}/></ZField><ZField label="Cover image URL"><ZInput type="url" value={f.coverUrl} maxLength={1000} disabled={busy} onChange={e=>change("coverUrl",e.target.value)}/></ZField><ZToggle label="Public storefront enabled" on={f.enabled} onChange={on=>!busy&&change("enabled",on)}/></div></ZCard>
+    <ZCard pad={false}><div style={{padding:"14px 14px 4px"}}><b style={{fontSize:14}}>Sections</b></div>{[["showSeenInVibes","Seen in Vibes"],["showBestSellers","Best sellers"],["showRecentVibes","Recent Vibes"],["showLearning","Learning"],["showServices","Services"]].map(([key,label])=><div key={key} className="zk-row"><span className="zk-rt"><b style={{fontSize:15}}>{label}</b></span><ZToggle on={f[key]} onChange={on=>!busy&&change(key,on)} label={label}/></div>)}</ZCard>
+    {message&&<ZNote kind={message.bad?"warn":"ok"}>{message.text}</ZNote>}<ZBtn disabled={busy} onClick={publish}>{busy?"Saving…":"Publish presentation"}</ZBtn>
   </>;
 }

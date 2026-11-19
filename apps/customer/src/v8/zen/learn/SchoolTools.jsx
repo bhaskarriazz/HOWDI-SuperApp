@@ -3,12 +3,12 @@
 //   SC01 Students and the roster import     SC02 Take attendance        SC03 Results (enter, review, approve, publish)
 //   SC04 Notices                            SC05 Join with a code
 //
-// Every one of these carries the NEW PROPOSAL label: they are built to the Zen V2 system (cobalt and white, the same kit, the same
-// spacing) but no approved proof visual exists for them yet, so design approval stays an open question while the work is usable.
+// These tools use the existing Zen V2 composition and current Founder implementation authorization.
+// School membership and operation permissions remain server-authoritative.
 import { useEffect, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZBtn, ZNote, ZField, ZInput, ZArea, ZSeg, ZSearch, ZSheet, ZRadio } from "../ZenKit.jsx";
 import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
-import { SchoolGate, useSchool, useAsk, reason, OneTimeCode } from "./SchoolShared.jsx";
+import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, useStudentPages } from "./SchoolShared.jsx";
 import { today, initials, claimInvite, previewInvite, requestContactCode } from "./schoolApi.js";
 
 const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
@@ -27,11 +27,11 @@ function Students({ api, go }) {
   const [q, setQ] = useState("");
   const [sheet, setSheet] = useState(null);
   const [imp, setImp] = useState(null);
-  const list = useAsk(() => api.students({}), [api.space]);
+  const list = useStudentPages(api);
   const rows = (list.data?.students || []).filter((s) => !q || `${s.name} ${s.admission_no} ${s.class || ""} ${s.section || ""}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <ZSearch value={q} onChange={setQ} placeholder="Search by name, admission number or class" />
+      <ZSearch value={q} onChange={setQ} placeholder="Search this page by name, admission number or class" />
       <div className="zl-two2">
         <ZBtn kind="sec" icon={ZI.doc} onClick={() => setImp({ step: "paste" })}>Import a list</ZBtn>
         <ZBtn kind="sec" icon={ZI.users} onClick={() => go("CA09")}>Classes</ZBtn>
@@ -45,7 +45,9 @@ function Students({ api, go }) {
               sub={`${st.admission_no} · ${st.class || "no class"} ${st.section || ""} · ${statusWord(st.status)}`}
               chev onClick={() => setSheet(st.admission_no)} />
           ))}</ZList>}
-      {rows.length ? <p className="zl-sub">{rows.length} student{rows.length === 1 ? "" : "s"}. A student can only activate their account after a guardian has confirmed their link.</p> : null}
+      <div className="zl-two2"><ZBtn kind="sec" disabled={!list.canPrev} onClick={list.previous}>Previous page</ZBtn><ZBtn kind="sec" disabled={!list.canNext} onClick={list.next}>Next page</ZBtn></div>
+      <p className="zl-sub">Page {list.pageNumber}. Search filters the displayed page.</p>
+      {rows.length ? <p className="zl-sub">{rows.length} student{rows.length === 1 ? "" : "s"} on this page. A student can only activate their account after a guardian has confirmed their link.</p> : null}
       {sheet ? <StudentSheet api={api} no={sheet} onClose={() => { setSheet(null); list.reload(); }} /> : null}
       {imp ? <ImportSheet api={api} state={imp} setState={setImp} onClose={() => { setImp(null); list.reload(); }} /> : null}
     </>
@@ -368,61 +370,61 @@ function ResultSheet({ api, a, act, busy, onClose }) {
   );
 }
 
-// ---- SC04 Notices (ACTIVE VISUAL HOLD — COMPOSER UNMOUNTED) ---------------------------------------------------------------
+// ---- SC04 Notices — existing school composer, permitted roles and server-authoritative publication -----------------------------------
 export function SC04({ back, go, ctx }) {
   const s = useSchool(ctx);
-  return (
-    <SchoolGate id="SC04" title="Notices" onBack={back} s={s} ctx={ctx} go={go} proposal>
-      {() => (
-        <>
-          <ZPreviewBanner>
-            ACTIVE VISUAL HOLD — Founder visual approval pending. Notices composer is unmounted.
-          </ZPreviewBanner>
-          <ZCard>
-            <div style={{ display: "grid", gap: 8 }}>
-              <b style={{ fontSize: 16 }}>Notices on Visual HOLD</b>
-              <p style={{ margin: 0, fontSize: 13.5, color: "var(--z-muted)", lineHeight: 1.45 }}>
-                The Notice Composer (SC04) remains unmounted per active founder visual HOLD. Circulars and notices will be available once the visual approval ledger signs off the approved proof composition.
-              </p>
-            </div>
-          </ZCard>
-        </>
-      )}
-    </SchoolGate>
-  );
+  return <SchoolGate id="SC04" title="Notices" onBack={back} s={s} ctx={ctx} go={go}>
+    {({ api, current }) => <Notices api={api} current={current} />}
+  </SchoolGate>;
 }
 
-function Notices({ api }) {
-  const [form, setForm] = useState({ title: "", body: "", audience: "school" });
-  const [msg, setMsg] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const list = useAsk(() => api.notices(), [api.space]);
+function Notices({ api, current }) {
+  const [form, setForm] = useState({ title: "", body: "", audience: "school", target: "" });
+  const [msg, setMsg] = useState(null), [busy, setBusy] = useState(false), [filter, setFilter] = useState("");
+  const access = useAsk(() => api.roles(), [api.space]);
+  const list = useAsk(() => api.notices(filter || undefined), [api.space, filter]);
+  const classes = useAsk(async () => {
+    try { const r = await api.classes(); return (r.classes || []).flatMap(c => (c.sections || []).map(x => ({ value: `${c.label}|${x.name}`, label: `${c.label} ${x.name}` }))); }
+    catch (e) { if (e.status !== 403) throw e; const r = await api.myClasses(); return (r.classes || []).map(x => ({ value: `${x.class}|${x.section}`, label: `${x.class} ${x.section}` })); }
+  }, [api.space], { enabled: form.audience === "section" });
+  const granted = new Set((access.data?.roles || []).filter(r => (access.data?.you || []).includes(r.code)).flatMap(r => r.capabilities || []));
+  // The role directory is restricted to members.view. Teachers can still draft
+  // through their existing seeded role; every POST rechecks its actual grant.
+  const canDraft = access.data ? granted.has("notice.draft") : access.err?.status === 403 && ["teacher", "hod"].includes(current?.role);
+  const canPublish = granted.has("notice.publish");
   const send = async (publish) => {
+    if (busy || (publish ? !canPublish : !canDraft)) return;
     setBusy(true); setMsg(null);
-    try { await api.createNotice({ ...form, publish }); setForm({ title: "", body: "", audience: form.audience }); list.reload(); }
-    catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
+    try {
+      const target = form.target.split("|");
+      const body = { title: form.title.trim(), body: form.body.trim(), audience: form.audience, publish,
+        ...(form.audience === "section" ? { class: target[0], section: target[1] } : {}) };
+      const out = await api.createNotice(body);
+      if (out.status !== (publish ? "published" : "draft")) throw new Error("The notice status was not confirmed. Refresh notices before trying again.");
+      setForm(f => ({ ...f, title: "", body: "" })); setMsg({ ok: true, text: publish ? "Notice published inside HOWDI." : "Notice saved as a draft. It has not been published." }); list.reload();
+    } catch (e) { setMsg({ ok: false, text: reason(e) }); }
+    finally { setBusy(false); }
   };
-  return (
-    <>
-      <ZCard>
-        <ZField label="Notice"><ZInput value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="PTM on Saturday" /></ZField>
-        <ZField label="Details"><ZArea value={form.body} onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} placeholder="10 am to 1 pm, in the school hall" /></ZField>
-        <ZSeg items={[["school", "Whole school"], ["guardians", "Guardians"], ["staff", "Staff"]]} value={form.audience} onChange={(v) => setForm((f) => ({ ...f, audience: v }))} />
-        {msg ? <ZNote kind="err" icon={ZI.alert}>{msg}</ZNote> : null}
-        <div className="zl-two2">
-          <ZBtn kind="sec" disabled={busy || !form.title} onClick={() => send(false)}>Save as draft</ZBtn>
-          <ZBtn disabled={busy || !form.title} onClick={() => send(true)}>Publish</ZBtn>
-        </div>
-      </ZCard>
-      {list.loading ? <Loading rows={2} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
-        : !list.data.notices.length ? <Empty icon={ZI.bell} title="No notices yet" text="Anything you publish here reaches the people you choose, inside HOWDI." />
-          : <ZList>{list.data.notices.map((n, i) => (
-            <ZRow key={i} icon={ZI.bell} title={n.title} sub={`${n.to} · ${n.status === "draft" ? "draft" : "published"}`}
-              right={<span className="zl-muted" style={{ fontWeight: 600 }}>{n.published_at ? new Date(n.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}</span>} />
-          ))}</ZList>}
-      <p className="zl-sub">Notices appear inside HOWDI. Text messages are not connected, so nothing is sent by SMS.</p>
-    </>
-  );
+  return <>
+    {access.loading ? <Loading rows={1} /> : (canDraft || canPublish) ? <ZCard>
+      <ZField label="Notice"><ZInput disabled={busy} maxLength={120} value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="PTM on Saturday" /></ZField>
+      <ZField label="Details"><ZArea disabled={busy} maxLength={4000} value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))} placeholder="10 am to 1 pm, in the school hall" /></ZField>
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}><ZSeg items={[["school", "Whole school"], ["section", "Class / section"], ["guardians", "Guardians"], ["staff", "Staff"]]} value={form.audience} onChange={v => setForm(f => ({ ...f, audience: v, target: "" }))} /></fieldset>
+      {form.audience === "section" && (classes.loading ? <Loading rows={1} /> : classes.err ? <ErrBox msg={reason(classes.err)} onRetry={classes.reload} r={{ key: "serverError" }} /> : <ZField label="Class and section"><select className="zk-input" disabled={busy} value={form.target} onChange={e => setForm(f => ({ ...f, target: e.target.value }))}><option value="">Choose a class / section</option>{(classes.data || []).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select></ZField>)}
+      <div className="zl-two2">
+        {canDraft && <ZBtn kind="sec" disabled={busy || form.title.trim().length < 2 || (form.audience === "section" && !form.target)} onClick={() => send(false)}>{busy ? "Saving…" : "Save as draft"}</ZBtn>}
+        {canPublish && <ZBtn disabled={busy || form.title.trim().length < 2 || (form.audience === "section" && !form.target)} onClick={() => send(true)}>{busy ? "Publishing…" : "Publish"}</ZBtn>}
+      </div>
+    </ZCard> : <ZNote kind="info">Your current school role does not include notice drafting or publication.</ZNote>}
+    {access.err && access.err.status !== 403 && <ZNote kind="err">Notice permissions could not be confirmed. {reason(access.err)} <button type="button" className="zk-link" onClick={access.reload}>Retry permissions</button></ZNote>}
+    {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? ZI.check : ZI.alert}>{msg.text}</ZNote>}
+    <ZSeg items={[["", "All notices"], ["draft", "Drafts"], ["published", "Published"]]} value={filter} onChange={setFilter} />
+    {list.loading ? <Loading rows={2} /> : list.err?.status === 403 ? <ZNote kind="info">School notice history is limited to roles with member-record access. Drafting permission is checked separately.</ZNote> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
+      : !list.data?.notices?.length ? <Empty icon={ZI.bell} title="No notices yet" text="Published notices are available to the selected audience inside HOWDI." />
+        : <ZList>{list.data.notices.map((n, i) => <ZRow key={`${n.title}:${i}`} icon={ZI.bell} title={n.title} sub={<>{n.body && <span style={{ display: "block", whiteSpace: "pre-wrap" }}>{n.body}</span>}{n.to} · {n.status === "draft" ? "draft" : "published"}</>}
+          right={<span className="zl-muted">{n.published_at ? new Date(n.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—"}</span>} />)}</ZList>}
+    <p className="zl-sub">Notices appear inside HOWDI. No SMS is sent. Saved drafts are read-only here; the current API has no saved-draft edit or publication action.</p>
+  </>;
 }
 
 // ---- SC05 Join with a code -----------------------------------------------------------------------------------------------------------------
@@ -433,7 +435,7 @@ export function SC05({ back, go, ctx }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
-  // ZEN V2 CONSISTENT — NEW PROPOSAL / FOUNDER VISUAL APPROVAL PENDING: the "confirm it is you" step (fresh code to the account's own number).
+  // Confirm the existing invitation with a fresh code to this account's own number.
   const [proof, setProof] = useState("");
   const [sent, setSent] = useState(false);
   const sendProof = async () => {

@@ -23,7 +23,7 @@ export function CAHUB({ go, back }) {
         <ZRow icon={ZI.cap} title="College & Institute console" sub="Departments, semesters, faculty & placements" chev onClick={() => go("COL01")} />
         <ZRow icon={ZI.layers || ZI.cap} title="Departments & programmes" sub="Academic divisions & degrees" chev onClick={() => go("COL02")} />
         <ZRow icon={ZI.calendar} title="Batches & lecture schedules" sub="Lecture hall timetable & divisions" chev onClick={() => go("COL03")} />
-        <ZRow icon={ZI.briefcase} title="Campus placements (HOWDI Work)" sub="Recruitment drives & verified profiles" chev onClick={() => go("COL04")} />
+        <ZRow icon={ZI.briefcase} title="Campus placements (HOWDI Work)" sub="Placement availability & Work services" chev onClick={() => go("COL04")} />
       </ZList></ZSection>
       <ZSection title="More institution screens"><ZList><ZRow icon={ZI.cap} title="New proposals" sub="Years, classes, subjects, student records and more" chev onClick={() => go("SCX00")} /></ZList></ZSection>
     </S>

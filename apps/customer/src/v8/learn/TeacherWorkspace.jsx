@@ -1,5 +1,5 @@
 // Teacher Workspace: Courses, Builder, Learner Work, Classes & Doubts (Zen V2 TCH004/005/007/012/TCHWK1)
-import React, { useState, useRef, useId } from "react";
+import React, { useState, useRef, useId, useEffect } from "react";
 import { ZSheet } from "../zen/ZenKit.jsx";
 import { V8Icon, V8State } from "../V8Shell";
 import { Skel, Sheet } from "../connect/common";
@@ -13,13 +13,16 @@ export function TeacherWorkspace({
   error,
   user,
   onNavigate,
+  initialTab = "courses",
   onCreateCourse,
   onPublishToggle,
   onReviewWork,
   onReplyDoubt,
   inbox, inboxLoading = false, inboxError = "", onReloadInbox,
 }) {
-  const [activeTab, setActiveTab] = useState("courses");
+  const safeTab = ["courses", "work", "doubts", "schedule"].includes(initialTab) ? initialTab : "courses";
+  const [activeTab, setActiveTab] = useState(safeTab);
+  useEffect(() => { setActiveTab(safeTab); }, [safeTab]);
   const tabsRef = useRef(null); const tabsId = useId();
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({
@@ -53,7 +56,7 @@ export function TeacherWorkspace({
       <V8State
         icon="star"
         title="Teacher role required"
-        message="To author courses and teach on HOWDI, apply for the verified Teacher role. Applications are reviewed within 2 working days."
+        message="To author courses and teach on HOWDI, apply for the verified Teacher role. Your submitted application status is shown in the Teacher application journey."
         actionLabel="Apply as Teacher"
         onAction={() => onNavigate("apply/teacher")}
       />

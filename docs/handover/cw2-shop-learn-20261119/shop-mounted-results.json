@@ -1,0 +1,27 @@
+{
+  "width": 390,
+  "results": [
+    "Product add persists through the account cart API",
+    "Reload restores the account cart; quantity uses the persistent API",
+    "Account switch isolates the bag; decreasing to zero deletes the server line"
+  ],
+  "pageErrors": [],
+  "writes": [
+    {
+      "account": "a",
+      "method": "POST"
+    },
+    {
+      "account": "a",
+      "method": "PUT"
+    },
+    {
+      "account": "a",
+      "method": "PUT"
+    },
+    {
+      "account": "a",
+      "method": "DELETE"
+    }
+  ]
+}

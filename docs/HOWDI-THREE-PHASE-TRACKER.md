@@ -10,7 +10,7 @@ This is an assignment and evidence tracker. It does not assert the other agent s
 | --- | --- | --- | --- | --- |
 | HOWDI-PHASE-1-20261117 | 1 | Gemini Antigravity | Core customer closure: Connect, Shop, Move, Work, Learn, Account and Studio | AUTHORIZED / OWNER START NOT CONFIRMED |
 | HOWDI-PHASE-2-20261117 | 2 | Codex Main | Pending/proposed reconciliation and approved visual implementation | AUTHORIZED / OWNER START NOT CONFIRMED |
-| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | DISPOSABLE GATE PATCH VERIFIED / MAIN APPLICATION PENDING / GEMINI CONFIG BLOCKED |
+| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Current assignment: approved Shop and Learn functional gaps | SHOP/LEARN IMPLEMENTED / GEMINI INTEGRATION PENDING |
 
 ## Phase 1 — Gemini Antigravity
 
@@ -89,3 +89,11 @@ Spark receipt (16 screenshots, text + image flows): https://github.com/bhaskarri
 Maps/checkout receipt (8 screenshots and live-provider smoke): https://github.com/bhaskarriazz/HOWDI-SuperApp/blob/cw2/phase3-maps-sandbox-20261118/docs/handover/phase3-maps-checkout-20261118/README.md
 
 No backend/server.js or shared-shell change. Two sandbox-only tables are supplied as a separate guarded provisioning SQL file; runtime startup performs readiness reads, not DDL. A narrow reviewed financial-route exception allows only synthetic order POSTs behind explicit non-production/database/money-disabled gates. No existing preview or production database was accessed or changed. The disposable PostgreSQL container and its test databases were stopped/removed after validation. No money moved, canonical code merged, or site deployed. Phase 1 and Phase 2 assignments are unchanged; their session execution has not been confirmed here. MONEY_DISABLED=true; migration 0036 HOLD; existing Q004/release gates remain.
+
+## CW2 reassignment and implementation — 19 November 2026
+
+Founder reassigned CW2 to exclusive Shop/Learn implementation, with Gemini Antigravity owning shared Customer UI, final integration and hosting. Historical evidence above is retained; older Codex Main release-ownership notes do not override this current directive. Phase 1/2 task rows were not edited.
+
+Base `bd38da4557842349314f056aa0f7f44d08984680` matches the observed main/canonical/integration candidate. Implemented SH03/SH04 authenticated cart mutation persistence, readback/reconciliation and full-reload deletion protection; L04 completed-course/no-certificate navigation; L05 lesson-bound practice evidence with pending-read/session fencing; LNX01 doubt history retry. Existing catalogue, wishlist, onboarding and teacher authoring are preserved. Five Shop/Learn production files changed, no shared UI/backend/schema/hosting edit.
+
+Basic checks: 19 Node runner entries PASS, 10 mounted browser scenarios PASS, zero failures/skips/page errors; Customer production build PASS. Browser API responses are explicit synthetic fixtures, not hosted/PG acceptance. [Exact files, evidence and Gemini dependency](handover/cw2-shop-learn-20261119/README.md). Pushed source SHA is recorded in the PR and matching Drive task rows. Money and migration holds remain.

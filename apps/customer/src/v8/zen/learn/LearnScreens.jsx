@@ -1,4 +1,5 @@
 import ContentReport from "../ContentReport.jsx";
+import { moduleSessionReady } from "../sessionRequest.mjs";
 // Learn screens L01–L08 (real data from /api/v8/learn/*; passport is built from the learner's own courses/certificates).
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet } from "../ZenKit.jsx";
@@ -149,7 +150,9 @@ export function L04({ go, back, ctx, say, params }) {
         {c.free && <ZNote kind="shield">Free forever — no fees, no lock-in, selling is your choice</ZNote>}
         {c.enrolled && !c.is_mine && <ZRow icon={ZI.book} title="Practice, batches and doubts" sub="Quizzes, join a batch, ask your teacher" chev onClick={() => go("LNX01", { code })} className="zk-card" />}
         {c.certificate ? <ZRow icon={ZI.award} title={`Certificate ${c.certificate.code}`} sub="Course completed" chev onClick={() => go("L08", { code: c.certificate.code })} className="zk-card" />
-          : c.enrolled ? <ZBtn onClick={() => go("L03", { code: c.next_lesson })}>{c.done_count ? `Continue lesson ${c.done_count + 1}` : "Start first lesson"}</ZBtn>
+          : c.enrolled ? (c.next_lesson ? <ZBtn onClick={() => go("L03", { code: c.next_lesson })}>{c.done_count ? `Continue lesson ${c.done_count + 1}` : "Start first lesson"}</ZBtn>
+            : c.lessons > 0 && c.done_count >= c.lessons ? <ZBtn onClick={() => go("R12", { code, certificate: null })}>View course completion</ZBtn>
+              : <ZNote kind="info">No lesson is available to continue yet.</ZNote>)
             : c.is_mine ? <ZNote kind="info">This is your course.</ZNote>
               : <ZBtn disabled={busy} onClick={join}>{c.free ? "Join free" : `Join for ₹${Number(c.price).toLocaleString("en-IN")} · preview`}</ZBtn>}
       </>}
@@ -158,30 +161,61 @@ export function L04({ go, back, ctx, say, params }) {
 }
 
 // ---- L05 Show your work (real: POST /api/v8/learn/courses/{CRS}/work; the teacher reviews, nothing is verified automatically) --------------
-const MAXB = 3 * 1024 * 1024; const readUrl = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+const MAXB = 3 * 1024 * 1024;
+const readUrl = (f, signal) => new Promise((ok, no) => {
+  const reader = new FileReader();
+  const aborted = () => { reader.abort(); no(new DOMException("Reading cancelled", "AbortError")); };
+  const done = (fn, value) => { signal.removeEventListener("abort", aborted); fn(value); };
+  reader.onload = () => done(ok, reader.result);
+  reader.onerror = () => done(no, reader.error || new Error("Unable to read this file."));
+  reader.onabort = () => done(no, new DOMException("Reading cancelled", "AbortError"));
+  if (signal.aborted) return aborted();
+  signal.addEventListener("abort", aborted, { once: true });
+  reader.readAsDataURL(f);
+});
 const WSTATE = { SUBMITTED: "Sent — waiting for your teacher", UNDER_REVIEW: "Your teacher is looking at it", CHANGES_REQUIRED: "Your teacher asked for changes", APPROVED: "Approved by your teacher", REJECTED: "Not accepted" };
 export function L05({ back, say, params, ctx }) {
   const course = params.course || params.code; const t = params.teacher || "your teacher";
   const r = useLoad(() => (ctx.user && course ? ctx.api(`/api/v8/learn/courses/${course}/work`) : null), [ctx.user, course]);
   const tasks = r.data?.tasks || []; const [pick, setPick] = useState(params.lesson || ""); const task = tasks.find((x) => x.lesson.public_key === pick) || tasks[0];
-  const [file, setFile] = useState(null); const [note, setNote] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
-  const add = (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (f.size > MAXB) { setErr("Choose a file under 3 MB."); return; } setErr(""); setFile(f); };
+  const scope = `${course}:${task?.lesson.public_key || ""}`;
+  const [draft, setDraft] = useState({ scope: "", file: null, note: "" });
+  const file = draft.scope === scope ? draft.file : null; const note = draft.scope === scope ? draft.note : "";
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const active = useRef(true), pending = useRef(null), currentScope = useRef(scope); currentScope.current = scope;
+  useEffect(() => { active.current = true; return () => { active.current = false; pending.current?.abort(); pending.current = null; }; }, []);
+  const updateDraft = (patch) => setDraft((d) => ({ ...(d.scope === scope ? d : { scope, file: null, note: "" }), ...patch }));
+  const chooseTask = (lesson) => {
+    if (pending.current || lesson === task?.lesson.public_key) return;
+    setPick(lesson); setDraft({ scope: `${course}:${lesson}`, file: null, note: "" }); setErr("");
+  };
+  const add = (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f || pending.current) return; if (f.size > MAXB) { setErr("Choose a file under 3 MB."); return; } setErr(""); updateDraft({ file: f }); };
   const send = async () => {
+    if (pending.current || !task?.lesson_done || task.submission?.status === "APPROVED" || (!file && note.trim().length < 3) || !moduleSessionReady(ctx)) return;
+    const ctl = new AbortController(); pending.current = ctl;
+    const current = () => active.current && pending.current === ctl && !ctl.signal.aborted && currentScope.current === scope && moduleSessionReady(ctx);
     setBusy(true); setErr("");
-    try { const body = { lesson: task.lesson.public_key, note: note.trim() }; if (file) body.file = { name: file.name, dataUrl: await readUrl(file) };
-      await ctx.api(`/api/v8/learn/courses/${course}/work`, { method: "POST", body }); setFile(null); setNote(""); say("Sent to " + t + ". They decide if it counts."); r.reload(); }
-    catch (e) { setErr(writeMessage(e, { signedIn: !!ctx.user })); } setBusy(false);
+    try {
+      const body = { lesson: task.lesson.public_key, note: note.trim() };
+      if (file) body.file = { name: file.name, dataUrl: await readUrl(file, ctl.signal) };
+      // FileReader may finish after navigation or an account/session change. Never dispatch that retained draft.
+      if (!current()) return;
+      await ctx.api(`/api/v8/learn/courses/${course}/work`, { method: "POST", body });
+      if (!current()) return;
+      setDraft({ scope, file: null, note: "" }); say("Sent to " + t + ". They decide if it counts."); r.reload();
+    } catch (e) { if (current()) setErr(writeMessage(e, { signedIn: !!ctx.user })); }
+    finally { if (pending.current === ctl) { pending.current = null; if (active.current) setBusy(false); } }
   };
   const sub = task?.submission; const locked = sub?.status === "APPROVED";
   return (
     <S id="L05" title="Show your work" onBack={back}>
       {!ctx.user ? <SignIn ctx={ctx} /> : !course ? <Empty icon={ZI.photo} title="Open this from a lesson" text="Pick the lesson you practised, then choose Show your work." /> : r.loading ? <Loading rows={3} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : !task ? <Empty icon={ZI.photo} title="No practice tasks" text="This course has no practice task to share yet." /> : <>
-        {tasks.length > 1 && <ZChips value={task.lesson.public_key} onChange={setPick} items={tasks.map((x) => [x.lesson.public_key, x.lesson.title])} />}
+        {tasks.length > 1 && <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} aria-label="Practice lesson"><ZChips value={task.lesson.public_key} onChange={chooseTask} items={tasks.map((x) => [x.lesson.public_key, x.lesson.title])} /></fieldset>}
         <ZCard><b>{task.lesson.title}</b><p className="zl-muted" style={{ marginTop: 4 }}>{task.task}</p></ZCard>
         {sub && <ZNote kind={sub.status === "APPROVED" ? "ok" : sub.status === "CHANGES_REQUIRED" || sub.status === "REJECTED" ? "warn" : "info"}><b>{WSTATE[sub.status] || sub.status}</b>{sub.feedback ? <span> — {sub.feedback}</span> : null}{sub.status === "APPROVED" && sub.score != null ? <span> · Score {sub.score}</span> : null}</ZNote>}
         {!task.lesson_done ? <ZNote kind="info">Finish this lesson first, then you can share your work.</ZNote> : locked ? null : <>
-          <label className="zl-ph add">{ZI.camera}<span>{file ? file.name : "Add a photo or PDF"}</span><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Add photo or PDF" onChange={add} /></label>
-          <label className="zk-field"><span className="zl-muted" style={{ fontWeight: 600 }}>Note to {t}</span><ZArea rows={4} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="How did it go?" /></label>
+          <label className="zl-ph add">{ZI.camera}<span>{file ? file.name : "Add a photo or PDF"}</span><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Add photo or PDF" disabled={busy} onChange={add} /></label>
+          <label className="zk-field"><span className="zl-muted" style={{ fontWeight: 600 }}>Note to {t}</span><ZArea rows={4} value={note} maxLength={1000} disabled={busy} onChange={(e) => updateDraft({ note: e.target.value })} placeholder="How did it go?" /></label>
           {err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}
           <ZBtn disabled={busy || (!file && note.trim().length < 3)} onClick={send}>{busy ? "Sending…" : sub ? "Send again" : `Send to ${t}`}</ZBtn></>}
         <p className="zl-muted rowf" style={{ gap: 8 }}>{ZI.lock} Only {t} sees your photo and note. Sending doesn't add it to your Skill Passport — your teacher decides.</p>

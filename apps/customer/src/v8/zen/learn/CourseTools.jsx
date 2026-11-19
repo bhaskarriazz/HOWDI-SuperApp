@@ -34,7 +34,7 @@ function Doubts({ code, ctx }) {
   const ask = async () => { setBusy(true); setErr(""); try { await ctx.api(`/api/v8/learn/courses/${code}/doubts`, { method: "POST", body: { question: q.trim() } }); setQ(""); r.reload(); } catch (e) { setErr(errText(e)); } setBusy(false); };
   const mine = (r.data?.doubts || []).filter((d) => d.course.public_key === code);
   return <><ZCard><b>Ask your teacher</b><ZArea value={q} maxLength={1000} placeholder="Type your doubt" onChange={(e) => setQ(e.target.value)} />{err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}<ZBtn disabled={busy || q.trim().length < 3} onClick={ask}>Send</ZBtn></ZCard>
-    {r.loading ? <Loading rows={1} /> : mine.map((d) => <ZCard key={d.public_key}><b>{d.question}</b><p>{d.status === "open" ? "Waiting for your teacher" : d.status}</p>{d.replies.map((x, i) => <p key={i}><b>Teacher:</b> {x.body}</p>)}</ZCard>)}</>;
+    {r.loading ? <Loading rows={1} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : mine.map((d) => <ZCard key={d.public_key}><b>{d.question}</b><p>{d.status === "open" ? "Waiting for your teacher" : d.status}</p>{d.replies.map((x, i) => <p key={i}><b>Teacher:</b> {x.body}</p>)}</ZCard>)}</>;
 }
 export function LNX01({ back, ctx, params }) {
   const code = params?.code; const [tab, setTab] = useState("quizzes");

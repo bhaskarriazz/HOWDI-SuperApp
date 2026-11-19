@@ -99,7 +99,7 @@ function SH03Inner({ go, back, ctx, say, params }) {
     try {
       const d = await ctx.api("/api/shop/cart/validate", { method: "POST", body: { items: [{ productId: String(p.id), variantId: variant ? String(variant.id) : null, quantity: 1 }] } });
       const l = d?.lines?.[0]; if (!l || l.status !== "ok") throw new Error(l?.message || "This item can't be added right now.");
-      const added = bag.add({ productId: String(p.id), variantId: variant ? String(variant.id) : null, name: p.name, maker: makerName(p), option: [variant?.colour, variant?.size].filter(Boolean).join(" · "), price: l.unitPrice ?? price, image: variant?.images?.[0] || p.images?.[0] || "", quantity: 1 });
+      const added = await bag.add({ productId: String(p.id), variantId: variant ? String(variant.id) : null, name: p.name, maker: makerName(p), option: [variant?.colour, variant?.size].filter(Boolean).join(" · "), price: l.unitPrice ?? price, image: variant?.images?.[0] || p.images?.[0] || "", quantity: 1 });
       if (!added) throw new Error("Your session changed. Open this product again.");
       if (buy) go("SH04"); else say("Added to your bag");
     } catch (e) { setErr(e.message || "We couldn't add this item."); } finally { setBusy(""); }

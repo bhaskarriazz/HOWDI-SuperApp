@@ -20,7 +20,7 @@ export const MORE = [
 // ARV-013 and ARV-014 are live (customer-authorised support access; staff roles). The rest still say plainly that they are not available.
 export default function MoreAdmin({ route, grants }) {
   const m = MORE.find((x) => x[0] === route) || MORE[0];
-  if (m[0] === "view-as") return holds(grants, "support.access.read") ? <SupportAccess /> : <><PageHead kicker={`${m[2]} · PROPOSAL`} title={m[1]} /><Denied need="support.access.read" /></>;
+  if (m[0] === "view-as") return holds(grants, "support.access.read") ? <SupportAccess grants={grants} /> : <><PageHead kicker={`${m[2]} · PROPOSAL`} title={m[1]} /><Denied need="support.access.read" /></>;
   if (m[0] === "staff-roles") return <StaffRoles />;
   return (
     <>

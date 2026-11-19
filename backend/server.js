@@ -9901,17 +9901,24 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return row;
     }
     const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
+    const adminUsersInst = require("./admin-console-users.cjs").createAdminConsoleUsers({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (req, session, action, metadata) => auditAdminSecurity(req, session, action, metadata, { required: true }),
+    });
     professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a),getReviewerIdentity:(session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE"))});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,authz:adminAuthzInst,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
     adminSupportAccessInst=require("./admin-support-access.cjs").createAdminSupportAccess({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
     adminModerationInst=require("./admin-moderation.cjs").createAdminModeration({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x)});
-    async function auditAdminSecurity(req,session,action,metadata={}){
+    async function auditAdminSecurity(req,session,action,metadata={}, { required = false } = {}){
+      const path = /^\/api\/admin\/users(?:\/|\?|$)/.test(req.url) ? req.url.split("?", 1)[0] : req.url;
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
-      `,[session?.id||null,session?.username||null,action,req.method,req.url,getRequestIp(req),JSON.stringify(metadata||{})]).catch(()=>{});
+      `,[session?.id||null,session?.username||null,action,req.method,path,getRequestIp(req),JSON.stringify(metadata||{})]).catch(()=>{
+        if (required) throw new Error("ADMIN_SECURITY_AUDIT_UNAVAILABLE");
+      });
     }
     // ADM-S0 (founder-approved local P0 correction): the six Vibe Admin commerce routes used to accept ANY non-empty x-howdi-admin-token.
     // This is their single enforcement point. It reuses the persisted admin-session authority (howdi_admin_sessions, the same
@@ -21994,6 +22001,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)
           try {
             if (adminStaffInst && await adminStaffInst.handle(req, res, pathname, req.adminSession || null)) return;
+            if (await adminUsersInst.handle(req, res, url)) return;
             if (adminSupportAccessInst && req.adminSession && await adminSupportAccessInst.handleStaff(req, res, pathname, req.method, req.adminSession)) return;
             if (adminModerationInst && req.adminSession && await adminModerationInst.handle(req, res, pathname, req.adminSession)) return;
             if (adminServicesInst && req.adminSession && await adminServicesInst.handle(req, res, pathname, req.adminSession)) return;
@@ -29158,75 +29166,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // Real PostgreSQL identity foundation
     // =====================================================
 
-    if (
-      req.method === "GET" &&
-      (
-        pathname === "/api/admin/users" ||
-        pathname === "/api/admin/users/"
-      )
-    ) {
-      const result = await pool.query(
-        `
-          SELECT
-            u.id,
-            u.full_name,
-            u.email,
-            u.phone,
-            u.howdi_id,
-            u.identity_uuid,
-            u.master_id,
-            u.account_type_id,
-            at.code AS account_type_code,
-            at.name AS account_type_name,
-            u.account_status,
-            u.role,
-            u.is_active,
-            im.id AS identity_master_row_id,
-            ia.id AS identity_account_row_id,
-            ia.account_reference,
-            ia.is_primary AS identity_is_primary,
-            COALESCE(
-              ARRAY_AGG(DISTINCT r.code)
-                FILTER (WHERE r.code IS NOT NULL),
-              ARRAY[]::VARCHAR[]
-            ) AS registry_roles,
-            u.created_at,
-            u.updated_at
-          FROM users u
-          LEFT JOIN account_types at
-            ON at.id = u.account_type_id
-          LEFT JOIN identity_master im
-            ON im.master_id = u.master_id
-          LEFT JOIN identity_accounts ia
-            ON ia.user_id = u.id
-          LEFT JOIN user_roles ur
-            ON ur.user_id = u.id
-          LEFT JOIN roles r
-            ON r.id = ur.role_id
-          GROUP BY
-            u.id,
-            at.code,
-            at.name,
-            im.id,
-            ia.id,
-            ia.account_reference,
-            ia.is_primary
-          ORDER BY u.created_at DESC NULLS LAST, u.full_name ASC
-        `
-      );
-
-      return sendJSON(res, 200, {
-        status: "success",
-        users: result.rows,
-        count: result.rows.length,
-      });
-    }
-
-
-    // =====================================================
-    // ADMIN — SINGLE USER IDENTITY DETAIL
-    // =====================================================
-
     // SR-01 closeout — accounts recorded at start-up because they have no account_status. Read-only, masked contact details.
     // Resolution is PUT /api/admin/users/:id/status with { account_status, reason } (users.manage; the reason is mandatory here).
     if (req.method === "GET" && /^\/api\/admin\/users\/status-review\/?$/.test(pathname)) {
@@ -29239,61 +29178,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       return sendJSON(res, 200, { status: "success", pending: rows.filter((r) => !r.resolved_at).length,
         reviews: rows.map((r) => ({ ...r, email: mask(r.email, 6), phone: mask(r.phone, 2) })) });
     }
-
-    if (
-      req.method === "GET" &&
-      /^\/api\/admin\/users\/[^/]+\/?$/.test(pathname)
-    ) {
-      const match = pathname.match(/^\/api\/admin\/users\/([^/]+)\/?$/);
-      const userId = decodeURIComponent(match?.[1] || "");
-
-      const result = await pool.query(
-        `
-          SELECT
-            u.id,
-            u.full_name,
-            u.email,
-            u.phone,
-            u.howdi_id,
-            u.identity_uuid,
-            u.master_id,
-            u.account_type_id,
-            at.code AS account_type_code,
-            at.name AS account_type_name,
-            u.account_status,
-            u.role,
-            u.is_active,
-            u.created_at,
-            u.updated_at,
-            im.id AS identity_master_row_id,
-            im.account_status AS identity_master_status,
-            ia.id AS identity_account_row_id,
-            ia.account_reference,
-            ia.account_status AS identity_account_status,
-            ia.is_primary
-          FROM users u
-          LEFT JOIN account_types at ON at.id = u.account_type_id
-          LEFT JOIN identity_master im ON im.master_id = u.master_id
-          LEFT JOIN identity_accounts ia ON ia.user_id = u.id
-          WHERE u.id = $1
-          LIMIT 1
-        `,
-        [userId]
-      );
-
-      if (!result.rows.length) {
-        return sendJSON(res, 404, {
-          status: "error",
-          message: "HOWDI user not found",
-        });
-      }
-
-      return sendJSON(res, 200, {
-        status: "success",
-        user: result.rows[0],
-      });
-    }
-
 
     // =====================================================
     // ADMIN — USER STATUS HISTORY

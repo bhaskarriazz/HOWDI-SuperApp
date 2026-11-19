@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useRoute, href, PageHead, IconSearch, Denied } from "./core.jsx";
+import { useRoute, href, PageHead, IconSearch, Denied, Unavailable } from "./core.jsx";
 import { call, setToken, hasToken, setOnExpired, holds, adminSessionBoundary, signOutStaff } from "./live.js";
 import SignIn from "./SignIn.jsx";
 import ShopReviews from './screens/ShopReviews.jsx';
@@ -14,10 +14,12 @@ import Subscriptions from "./screens/Subscriptions.jsx";
 import SmartViewSafety from "./screens/SmartViewSafety.jsx";
 import OrgReview from "./screens/OrgReview.jsx";
 import ReviewerIdentities from "./screens/ReviewerIdentities.jsx";
+import UsersAccounts from "./screens/UsersAccounts.jsx";
 import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
+  "x/users": { label: "Users & Identity", need: "users.read.masked", C: UsersAccounts, search: "Search users" },
   "x/shop": {label:"Shop",need:"shop.moderate",C:ShopReviews,search:"Search reviews"},
   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
   boost: { label: "Boost approvals", need: "boost.read", C: BoostApprovals, search: "Search campaign, owner or case ID" },
@@ -49,24 +51,33 @@ export default function App() {
   const [authed, setAuthed] = useState(hasToken());
   const [me, setMe] = useState(null);       // { staff_code, role, display_name }
   const [grants, setGrants] = useState(null); // null = not loaded yet
+  const [accessError, setAccessError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
   const [expired, setExpired] = useState(false);
 
-  useEffect(() => { setOnExpired(() => { setToken(null); setAuthed(false); setMe(null); setGrants(null); setExpired(true); }); }, []);
+  useEffect(() => { setOnExpired(() => { setToken(null); setAuthed(false); setMe(null); setGrants(null); setAccessError(""); setExpired(true); }); }, []);
   useEffect(() => { document.documentElement.setAttribute("data-theme", route.params.theme === "dark" ? "dark" : "light"); }, [route.params.theme]);
   useEffect(() => { setMenuOpen(false); setUserMenu(false); }, [route.path]);
 
   const load = useCallback(async () => {
     const origin = adminSessionBoundary();
+    if (origin == null) return;
+    setAccessError("");
     const [m, w] = await Promise.all([call("/api/admin/staff/me"), call("/api/admin/authz/whoami")]);
-    if (origin == null || origin !== adminSessionBoundary()) return;
-    if (m.ok && m.data.identity && m.data.identity.type === "staff") setMe(m.data.identity);
-    setGrants(w.ok ? w.data.grants || [] : []);
+    if (origin !== adminSessionBoundary()) return;
+    if (!m.ok || m.data?.identity?.type !== "staff" || !w.ok || !Array.isArray(w.data?.grants)) {
+      setMe(null);
+      setGrants(null);
+      setAccessError(m.message || w.message || "The Admin service could not confirm your staff identity and permissions.");
+      return;
+    }
+    setMe(m.data.identity);
+    setGrants(w.data.grants);
   }, []);
   useEffect(() => { if (authed) load(); }, [authed, load]);
 
-  const signOut = async () => { const pending = signOutStaff(); setToken(null); setAuthed(false); setMe(null); setGrants(null); setUserMenu(false); await pending; };
+  const signOut = async () => { const pending = signOutStaff(); setToken(null); setAuthed(false); setMe(null); setGrants(null); setAccessError(""); setUserMenu(false); await pending; };
 
   if (route.path === "activate" || !authed) {
     return <SignIn expired={expired} onSignedIn={(t) => { setToken(t); setExpired(false); setAuthed(true); window.location.hash = "#/"; }} route={route} />;
@@ -121,7 +132,8 @@ export default function App() {
           </div>
         </header>
         <main className="content" id="screen">
-          {stub ? <NotInRelease item={stub} />
+          {accessError ? <><Unavailable what="Staff access" detail={accessError} /><button type="button" className="btn" onClick={load}>Retry</button></>
+            : stub ? <NotInRelease item={stub} />
             : !loaded ? <div className="card stategrid" role="status"><div><div className="spinner" style={{ margin: "0 auto" }} /><div className="statetitle">Checking your access…</div></div></div>
               : !allowed ? <><PageHead kicker={"ADMIN · " + cur.label.toUpperCase()} title={cur.label} /><Denied need={need} /></>
                 : <Screen createClient={createShopLearnClient} params={route.params} route={route.path} what={(SCREENS[base] || {}).what} grants={grants} me={me} />}

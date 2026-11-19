@@ -37,7 +37,7 @@ function Session({ ctx, back }) {
     try {
       const r = await ctx.api(SANDBOX_BASE + '/orders', { method: 'POST', headers: { 'Idempotency-Key': key.current.value }, body: key.current.body });
       if (!alive.current || !moduleSessionReady(ctx)) return;
-      const walletOrder = r?.order?.payment_method === 'test_wallet' && ['simulated_paid', 'simulated_declined'].includes(r.order.state);
+      const walletOrder = paymentMethod === 'test_wallet' && r?.order?.payment_method === 'test_wallet' && ['simulated_paid', 'simulated_declined'].includes(r.order.state);
       const codOrder = paymentMethod === 'cod_test' && r?.order?.payment_method === 'cod_test' && r.order.state === 'cod_pending' && r.order.payment_status === 'unpaid';
       if (!r?.order || r.order.sandbox !== true || r.order.real_money !== false || (!walletOrder && !codOrder)) throw Error('Could not confirm the test order. Retry with the same request.');
       setOrder(r.order); setOrders([]);

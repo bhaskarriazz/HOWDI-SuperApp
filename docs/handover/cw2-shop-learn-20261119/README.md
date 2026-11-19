@@ -38,7 +38,7 @@ Documentation: this receipt directory and an append-only CW2 update to `docs/HOW
 - Node runner: **19 passed, 0 failed, 0 skipped**. Raw [cart-tests.tap](cart-tests.tap). Includes 10 new mutation cases, existing hydration/session suites and bag isolation. Two new cases discard all module memory in a fresh process and retain only browser storage, proving zero resurrection/replay POSTs after uncertainty.
 - Actual mounted ZenHost/Shop: **3 scenarios passed**, zero page errors. [shop-mounted-results.json](shop-mounted-results.json).
 - Actual mounted Learn screens: **7 scenarios passed**, zero page errors. [learn-mounted-results.json](learn-mounted-results.json).
-- Customer production build: **PASS**. [customer-build.log](customer-build.log), [build-assets.json](build-assets.json). Existing large-chunk warning remains.
+- Customer production build: **PASS**. [customer-build.log](customer-build.log), [build-assets.json](build-assets.json). Existing large-chunk warning remains. Build-log trailing whitespace is normalized for repository checks.
 - `git diff --check` and syntax checks on added runners pass.
 
 These browser checks use explicit synthetic API fixtures at 390px. They validate the changed behavior, not hosted authentication, PostgreSQL runtime, or visual acceptance. Backend contracts are unchanged; no database provisioning/migration or separate broad acceptance campaign was run.

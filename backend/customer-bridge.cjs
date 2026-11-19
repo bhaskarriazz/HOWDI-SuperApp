@@ -209,11 +209,31 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
         if (bm[2] === 'resubmit' && m === 'POST') {
           if (burst(uid)) { err(res, 429, 'TOO_MANY_REQUESTS', 'Slow down a little and try again in a minute.'); return true; }
           const b = await getBody(req); const copy = readCopy(b); if (copy.error) { err(res, 400, copy.error[0], copy.error[1]); return true; }
+          if (row.status !== 'changes_requested') { err(res, 409, 'INVALID_STATE', 'This request is not waiting for changes.'); return true; }
+          const targetKey = String(row.target_key || '');
+          const targetRef = ['Post', 'Vibe'].includes(row.boost_type) ? targetKey.slice(row.boost_type.length + 1) : null;
+          const target = await ownTarget(u, row.boost_type, targetRef);
+          if (target.code || target.key !== targetKey) {
+            err(res, 409, 'BOOST_TARGET_UNAVAILABLE', 'The original target is no longer eligible for review.'); return true;
+          }
           const flags = derive(`${copy.name} ${copy.headline} ${copy.sub}`, declared(b));
           const creative = { ...(row.creative || {}), headline: copy.headline, sub: copy.sub };
-          const r = await pool.query(`UPDATE howdi_boost_requests SET name=$2,flags=$3,creative=$4::jsonb,status='pending',decided_at=NULL,decided_by=NULL,decision_reason=NULL,updated_at=NOW() WHERE code=$1 AND submitted_by=$5 AND status='changes_requested' RETURNING *`, [row.code, copy.name, flags, JSON.stringify(creative), uid]);
+          if (Object.hasOwn(b, 'preferences')) {
+            const pf = readPrefs(b.preferences);
+            if (pf.error) { err(res, 400, pf.error[0], pf.error[1]); return true; }
+            if (pf.value) creative.prefs = pf.value;
+            else delete creative.prefs;
+          }
+          const r = await pool.query(`WITH updated AS (
+            UPDATE howdi_boost_requests SET name=$2, flags=$3, creative=$4::jsonb, status='pending',
+              decided_at=NULL, decided_by=NULL, decision_reason=NULL, updated_at=NOW()
+            WHERE code=$1 AND submitted_by=$5 AND status='changes_requested' AND target_key=$6 RETURNING *
+          ), event AS (
+            INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status)
+              SELECT code,'customer','resubmit','changes_requested','pending' FROM updated RETURNING code
+          )
+          SELECT updated.* FROM updated JOIN event USING (code)`, [row.code, copy.name, flags, JSON.stringify(creative), uid, targetKey]);
           if (!r.rows[0]) { err(res, 409, 'INVALID_STATE', 'This request is not waiting for changes.'); return true; }
-          await pool.query(`INSERT INTO howdi_boost_events(code,actor,action,from_status,to_status) VALUES($1,'customer','resubmit','changes_requested','pending')`, [row.code]);
           ok(res, { request: await boostDto(r.rows[0]) }); return true;
         }
         if (bm[2] === 'withdraw' && m === 'POST') {

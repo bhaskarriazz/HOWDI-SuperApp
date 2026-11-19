@@ -150,13 +150,14 @@ async function handle(req, res, pathname, deps) {
       return u;
     };
     if (pathname === '/api/account/reactivate/request') {
-      const GENERIC = { status: 'success', message: `If this mobile number has a HOWDI account that can be restored, a ${sr04.OTP.CODE_LENGTH}-digit code is issued for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES };
+      const GENERIC = { status: 'success', message: `If this mobile number has a HOWDI account that can be restored, a ${sr04.OTP.CODE_LENGTH}-digit code can be requested for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES,
+        delivery: otpDelivery.customerChannel?.() || 'not_connected' };
       const u = await eligibleFor(pool, false);
       if (!u) return send(200, GENERIC);
       const recent = (await pool.query(`SELECT COUNT(*)::int n FROM auth_otp_codes WHERE phone = $1 AND created_at > NOW() - INTERVAL '10 minutes'`, [phone])).rows[0].n;
       if (recent >= 5) return send(200, GENERIC);
       const code = await sr04.issueOtp(pool, phone, REACTIVATE);
-      if (code) otpDelivery.deliver({ phone, code });
+      if (code) void otpDelivery.deliver({ phone, code, customerPurpose: REACTIVATE });
       return send(200, GENERIC);
     }
     const code = String(body.code || '').replace(/\D/g, '');
@@ -200,8 +201,12 @@ async function handle(req, res, pathname, deps) {
   if (pathname === '/api/account/close/request') {
     const code = await sr04.issueOtp(pool, user.phone, CLOSE);
     if (!code) return send(429, { status: 'error', code: 'OTP_COOLDOWN', message: 'Please wait a moment before requesting another code.' });
-    otpDelivery.deliver({ phone: user.phone, code });
-    return send(200, { status: 'success', message: `We sent a ${sr04.OTP.CODE_LENGTH}-digit code to your mobile number.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES });
+    const delivery = await otpDelivery.deliver({ phone: user.phone, code, customerPurpose: CLOSE });
+    if (otpDelivery.customerChannel?.() === 'sms' && !delivery?.accepted) {
+      return send(503, { status: 'error', code: 'OTP_DELIVERY_UNCONFIRMED', message: 'Code delivery could not be confirmed. Wait before requesting another code.' });
+    }
+    return send(200, { status: 'success', message: 'Code requested.', code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES,
+      delivery: delivery?.channel || 'not_connected' });
   }
 
   const body = (await getBody(req)) || {};

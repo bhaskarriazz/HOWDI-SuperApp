@@ -42,8 +42,12 @@ async function handle(req, res, pathname, deps) {
       // Session-bound request, so an honest cooldown is safe to show (it reveals nothing about other accounts).
       return send(429, { status: 'error', code: 'OTP_COOLDOWN', message: 'Please wait a moment before requesting another code.' });
     }
-    otpDelivery.deliver({ phone: user.phone, code });
-    return send(200, { status: 'success', message: `We sent a ${sr04.OTP.CODE_LENGTH}-digit code to your mobile number.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES });
+    const delivery = await otpDelivery.deliver({ phone: user.phone, code, customerPurpose: PURPOSE });
+    if (otpDelivery.customerChannel?.() === 'sms' && !delivery?.accepted) {
+      return send(503, { status: 'error', code: 'OTP_DELIVERY_UNCONFIRMED', message: 'Code delivery could not be confirmed. Wait before requesting another code.' });
+    }
+    return send(200, { status: 'success', message: 'Code requested.', code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES,
+      delivery: delivery?.channel || 'not_connected' });
   }
 
   if (req.method === 'POST' && pathname === '/api/auth/password/add') {

@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const CLASSES = ['Auto', 'Cab'];
+const PICKUP_APPROACHES = ['captain_to_customer', 'customer_to_captain', 'agreed_meeting_point'];
 const CHECKS = ['identity_age', 'licence_class', 'registration', 'permit', 'insurance', 'safety', 'background', 'zone', 'accessibility'];
 const PILOT_CHECKS = ['operating_permission', 'permit', 'insurance', 'safety', 'support'];
 const FIELDS = { customer: ['public_handle', 'precise_pickup', 'destination', 'accessibility_need', 'trip_status'], driver: ['public_handle', 'approved_vehicle_plate', 'trip_status'] };
@@ -18,7 +19,58 @@ function validAt(a, zone, cls, at = Date.now(), need = 'none') {
     ['licence_until', 'permit_until', 'insurance_until'].every(k => Date.parse(a.details[k]) > at) &&
     (need === 'none' || a.details.accessibility === need);
 }
-function quote(body, zone, now = Date.now()) {
+function readPickupTariff(raw) {
+  if (!raw) return null;
+  let config;
+  try { config = JSON.parse(raw); } catch { return null; }
+  if (!/^[a-zA-Z0-9._-]{1,64}$/.test(config?.version ?? '') || typeof config.version !== 'string') return null;
+  const classes = {};
+  const isAmount = amount => Number.isSafeInteger(amount) && amount >= 0;
+  for (const vehicleClass of CLASSES) {
+    const rates = config.classes?.[vehicleClass];
+    if (!rates) continue;
+    const { base, service } = rates;
+    if (!isAmount(base) || !isAmount(service)) return null;
+    const approach = {};
+    for (const name of PICKUP_APPROACHES) {
+      const amount = rates.approach?.[name];
+      if (!isAmount(amount) || base + service + amount > 2147483647) return null;
+      approach[name] = amount;
+    }
+    classes[vehicleClass] = { base, service, approach };
+  }
+  if (!Object.keys(classes).length) return null;
+  const version = config.version;
+  const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ version, classes })).digest('hex');
+  return { version, classes, fingerprint };
+}
+function applyPickupTariff(quoteDetails, body, tariff, tariffConfigured) {
+  const rates = tariff?.classes[quoteDetails.vehicle_class];
+  if (body.pickup_approach === undefined && body.meeting_point === undefined) {
+    requireThat(!tariffConfigured || tariff, 503, 'TARIFF_UNAVAILABLE', 'The pickup tariff is unavailable.');
+    requireThat(!rates, 409, 'PICKUP_APPROACH_REQUIRED', 'Choose a pickup approach and review a new quote.');
+    return quoteDetails;
+  }
+  const approach = body.pickup_approach;
+  requireThat(PICKUP_APPROACHES.includes(approach), 400, 'PICKUP_APPROACH_INVALID', 'Choose a supported pickup approach.');
+  const point = clean(body.meeting_point);
+  const needsMeetingPoint = approach !== 'captain_to_customer';
+  requireThat(body.meeting_point === undefined || (needsMeetingPoint && point.length >= 4 && point !== quoteDetails.destination), 400, 'MEETING_POINT_INVALID', 'Enter a distinct pickup meeting point for the selected approach.');
+  const provisionalReason = !rates ? 'TARIFF_UNAVAILABLE'
+    : needsMeetingPoint ? (point ? 'MEETING_POINT_UNCONFIRMED' : 'MEETING_POINT_REQUIRED') : null;
+  const fare = rates ? {
+    base: rates.base, service: rates.service, scheduled: 0, approach: rates.approach[approach],
+    total: rates.base + rates.service + rates.approach[approach], currency: 'INR', unit: 'paise',
+    basis: 'Configured preview tariff by vehicle and pickup approach; no distance or live charges',
+  } : null;
+  return {
+    ...quoteDetails, fare, pickup_approach: approach, ...(point ? { meeting_point: point } : {}),
+    quote_status: provisionalReason ? 'provisional' : 'final', bookable: !provisionalReason,
+    provisional_reason: provisionalReason, tariff_version: rates ? tariff.version : null,
+    tariff_fingerprint: rates ? tariff.fingerprint : null,
+  };
+}
+function quote(body, zone, now = Date.now(), tariff = null, tariffConfigured = false) {
   requireThat(body.mode !== 'scheduled' && !body.scheduled_at, 409, 'SCHEDULED_TRANSPORT_UNAVAILABLE', 'Scheduled transport is a frontend preview only. No booking or dispatch has been created.');
   requireThat(CLASSES.includes(body.vehicle_class) && body.zone === zone, 400, 'PILOT_ONLY', 'Choose Auto or Cab in the preview pilot area.');
   const mode = body.mode || 'scheduled';
@@ -29,13 +81,16 @@ function quote(body, zone, now = Date.now()) {
   requireThat(['cash', 'hpay_test'].includes(body.payment), 400, 'PAYMENT_INVALID', 'Choose cash or HPay Test.');
   requireThat(['none', 'step_free'].includes(body.accessibility), 400, 'ACCESSIBILITY_INVALID', 'Choose a supported accessibility need.');
   const base = body.vehicle_class === 'Auto' ? 4000 : 8000, scheduled = mode === 'scheduled' ? 1000 : 0, service = 500;
-  return { mode, pickup, destination, scheduled_at: new Date(at).toISOString(), zone, vehicle_class: body.vehicle_class,
+  const details = { mode, pickup, destination, scheduled_at: new Date(at).toISOString(), zone, vehicle_class: body.vehicle_class,
     accessibility: body.accessibility, payment: body.payment, fare: { base, scheduled, service, total: base + scheduled + service, currency: 'INR', unit: 'paise', basis: 'Fixed preview pilot fare; no GPS distance pricing' },
     cancellation: 'Preview: cancellation is free. No-show or disputed fee requires staff review; no automatic fee.', expires_at: new Date(now + (mode === 'instant' ? 2 : 10) * 60000).toISOString() };
+  return applyPickupTariff(details, body, tariff, tariffConfigured);
 }
 function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
   const { viewer, ok, fail } = helpers;
   const zone = clean(process.env.HOWDI_RIDES_PILOT_ZONE || 'Bengaluru preview', 80);
+  const tariffConfigured = Boolean(process.env.HOWDI_RIDES_PICKUP_TARIFF);
+  const pickupTariff = readPickupTariff(process.env.HOWDI_RIDES_PICKUP_TARIFF);
   let previewDb = false;
   const enabled = () => process.env.HOWDI_RIDES_PREVIEW === '1' && process.env.NODE_ENV !== 'production' && sandboxEnabled() && previewDb;
   async function ensureSchema() {
@@ -87,10 +142,29 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
     for(const r of (await db.query("SELECT * FROM howdi_rides WHERE state='requested' AND quote->>'mode'='instant' ORDER BY created_at LIMIT 100")).rows) await matchInstant(db,r);
   }
   async function applicationDto(db, a) { return { code: a.code, handle: await handleOf(db, a.user_id), vehicle_class: a.vehicle_class, zone: a.zone, state: a.state, details: a.details, reason: a.reason, available: a.available, eligible_now: validAt(a, zone, a.vehicle_class), checks: a.checks, document_kinds: (await db.query('SELECT kind FROM howdi_ride_documents WHERE application_code=$1 ORDER BY kind', [a.code])).rows.map(d => d.kind) }; }
+  async function activeRides(uid) {
+    requireThat(await handleOf(pool, uid), 409, 'NEED_HANDLE', 'Choose your public @handle first.');
+    const { rows } = await pool.query(`SELECT code, state, quote->>'vehicle_class' AS vehicle_class, customer_id=$1 AS is_customer,
+      CASE WHEN customer_id=$1 OR (customer_consent AND driver_consent) THEN quote->>'destination' END AS destination,
+      COUNT(*) OVER () AS total
+      FROM howdi_rides WHERE (customer_id=$1 OR driver_id=$1)
+      AND (state IN ('accepted','in_trip') OR (state='requested' AND COALESCE(match_until,(quote->>'scheduled_at')::timestamptz)>NOW()))
+      ORDER BY CASE state WHEN 'in_trip' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END, created_at DESC, code
+      LIMIT 100`, [uid]);
+    const count = Number(rows[0]?.total || 0);
+    const items = rows.map(r => ({
+      code: r.code, state: r.state, kind: 'ride', preview: true, synthetic_preview: false,
+      live_dispatch: false, financial_operations: false,
+      side: r.is_customer ? 'customer' : 'driver', vehicle_class: r.vehicle_class,
+      ...(r.destination === null ? {} : { destination: r.destination }),
+      detail_path: `/api/v8/rides/${r.code}`,
+    }));
+    return { count, items, truncated: count > items.length };
+  }
   async function rideDto(db, r, uid, staff = false) {
     const isCustomer = String(uid) === String(r.customer_id), disclosed = r.customer_consent && r.driver_consent;
     const a = r.driver_id ? await one(db, 'SELECT * FROM howdi_ride_applications WHERE user_id=$1 AND vehicle_class=$2', [r.driver_id, r.quote.vehicle_class]) : null;
-    const { pickup, destination, ...safeQuote } = r.quote;
+    const { pickup, destination, meeting_point, tariff_fingerprint, ...safeQuote } = r.quote;
     const ledger = (await db.query('SELECT kind,amount,payment,reference,created_at FROM howdi_ride_ledger WHERE ride_code=$1 ORDER BY created_at', [r.code])).rows;
     let matching = null;
     if (r.state === 'requested' && r.quote.mode === 'instant') {
@@ -103,18 +177,23 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
     }
     return { code: r.code, state: r.state, matching, quote: safeQuote, customer: await handleOf(db, r.customer_id), driver: r.driver_id ? await handleOf(db, r.driver_id) : null,
       side: isCustomer ? 'customer' : 'driver', consent_fields: FIELDS[isCustomer ? 'customer' : 'driver'], customer_consent: r.customer_consent, driver_consent: r.driver_consent,
-      ...(isCustomer || disclosed || staff ? { pickup, destination } : {}), ...(disclosed || staff ? { plate: a?.details.plate } : {}),
+      ...(isCustomer || disclosed || staff ? { pickup, destination, ...(meeting_point ? { meeting_point } : {}) } : {}), ...(disclosed || staff ? { plate: a?.details.plate } : {}),
       ...(isCustomer && disclosed && r.state === 'accepted' ? { pin: r.pin, pin_expires_at: r.pin_expires_at } : {}),
       reason: r.reason, payment_state: r.payment_state, payout_state: r.payout_state, ledger, offer_expires_at: r.offer_expires_at, support_path: `/move/${r.code}`, preview: true };
   }
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, ''), admin = p.startsWith('/api/admin/v8/rides');
     if (!(p === '/api/v8/rides' || p.startsWith('/api/v8/rides/') || admin)) return false;
+    if (p === '/api/v8/rides/active' || p === '/api/v8/rides/quote') res.setHeader('Cache-Control', 'no-store');
     if (!enabled()) { fail(res, 404, 'PREVIEW_DISABLED', 'Rides preview is unavailable.'); return true; }
     try {
       const v = await viewer(req), staff = req.howdiAdminSession;
       if (admin) requireThat(staff?.username && !staff.viaSharedToken, 401, 'STAFF_SESSION_REQUIRED', 'Sign in with a staff session. Shared admin tokens are not accepted for Rides.');
       else requireThat(v, 401, 'SIGN_IN_REQUIRED', 'Sign in to use Rides.');
+      if (p === '/api/v8/rides/active' && req.method === 'GET') {
+        ok(res, await activeRides(v.id));
+        return true;
+      }
       const b = ['POST', 'PUT'].includes(req.method) ? await getBody(req) || {} : {};
       const uid = v?.id;
       const result = await tx(async db => {
@@ -125,13 +204,20 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
         await reconcile(db);
         if (p === '/api/v8/rides/config' && req.method === 'GET') {
           const gates = (await db.query('SELECT vehicle_class,paused,preview_checks FROM howdi_ride_zones WHERE zone=$1',[zone])).rows;
-          return { zone, classes: CLASSES, preview: true, production_gate: 'CLOSED', capabilities: MOVE_CAPABILITIES, fields: FIELDS, modes: ['Bike','Auto','Cab','Women Special'].map(name=>{const gate=gates.find(g=>g.vehicle_class===name);const open=CLASSES.includes(name)&&gate&&!gate.paused&&PILOT_CHECKS.every(k=>gate.preview_checks[k]);return {name,enabled:!!open,reason:open?'Preview pilot enabled; no production permission':name==='Women Special'?'Eligibility, privacy and operating gates closed. No fallback.':name==='Bike'?'Bike operating and safety gates closed.':'Pilot checks incomplete or class paused.'};}) };
+          const pickup_approach = {
+            choices: PICKUP_APPROACHES, configured_classes: Object.keys(pickupTariff?.classes || {}),
+            tariff_version: pickupTariff?.version || null,
+            meeting_confirmation_required: ['customer_to_captain', 'agreed_meeting_point'],
+          };
+          return { zone, classes: CLASSES, preview: true, production_gate: 'CLOSED', capabilities: MOVE_CAPABILITIES, fields: FIELDS, pickup_approach, modes: ['Bike','Auto','Cab','Women Special'].map(name=>{const gate=gates.find(g=>g.vehicle_class===name);const open=CLASSES.includes(name)&&gate&&!gate.paused&&PILOT_CHECKS.every(k=>gate.preview_checks[k]);return {name,enabled:!!open,reason:open?'Preview pilot enabled; no production permission':name==='Women Special'?'Eligibility, privacy and operating gates closed. No fallback.':name==='Bike'?'Bike operating and safety gates closed.':'Pilot checks incomplete or class paused.'};}) };
         }
         if (p === '/api/v8/rides/quote' && req.method === 'POST') {
-          const q = quote(b, zone), key = code('RQ');
+          const q = quote(b, zone, now, pickupTariff, tariffConfigured), key = code('RQ');
           const gate = await one(db,'SELECT * FROM howdi_ride_zones WHERE zone=$1 AND vehicle_class=$2',[zone,q.vehicle_class]);
           requireThat(gate&&!gate.paused&&PILOT_CHECKS.every(k=>gate.preview_checks[k]),409,'CLASS_GATE_CLOSED','This class is not enabled for the preview pilot. Choose another class explicitly.');
-          await db.query('INSERT INTO howdi_ride_quotes(code,user_id,quote) VALUES($1,$2,$3)', [key, uid, JSON.stringify(q)]); return { code: key, ...q };
+          await db.query('INSERT INTO howdi_ride_quotes(code,user_id,quote) VALUES($1,$2,$3)', [key, uid, JSON.stringify(q)]);
+          const { tariff_fingerprint, ...publicQuote } = q;
+          return { code: key, ...publicQuote };
         }
         if (p === '/api/v8/rides/bookings' && req.method === 'POST') {
           requireThat(/^[A-Za-z0-9_-]{16,100}$/.test(b.request_key || ''), 400, 'KEY_REQUIRED', 'A retry-safe request key is required.');
@@ -141,6 +227,15 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
           requireThat(qr && Date.parse(qr.quote.expires_at) > now, 409, 'QUOTE_EXPIRED', 'Quote expired. Review a new estimate.');
           const prior = await one(db, 'SELECT * FROM howdi_rides WHERE quote_code=$1', [b.quote_code]);
           if (prior) return { ride: await rideDto(db, prior, uid), duplicate: true };
+          const snapshot = qr.quote;
+          requireThat(snapshot.quote_status !== 'provisional', 409, 'QUOTE_PROVISIONAL', 'Finalize the pickup approach and review a new quote before booking.');
+          const quoteFields = ['pickup_approach', 'meeting_point', 'pickup', 'destination', 'vehicle_class', 'zone', 'accessibility', 'payment'];
+          requireThat(quoteFields.every(field => b[field] === undefined || b[field] === snapshot[field]),
+            409, 'QUOTE_REVIEW_REQUIRED', 'Trip details changed. Review a new quote before booking.');
+          requireThat(snapshot.pickup_approach
+            ? snapshot.bookable === true && snapshot.quote_status === 'final' && pickupTariff?.fingerprint === snapshot.tariff_fingerprint
+            : !pickupTariff?.classes[snapshot.vehicle_class] && (!tariffConfigured || pickupTariff),
+          409, 'QUOTE_REVIEW_REQUIRED', 'Review a new quote for the current pickup tariff before booking.');
           const gate = await one(db,'SELECT * FROM howdi_ride_zones WHERE zone=$1 AND vehicle_class=$2',[zone,qr.quote.vehicle_class]);
           requireThat(gate&&!gate.paused&&PILOT_CHECKS.every(k=>gate.preview_checks[k]),409,'CLASS_GATE_CLOSED','Class paused or pilot approval missing. No booking created.');
           const instant = qr.quote.mode === 'instant', requestedQuote = {...qr.quote,...(instant?{scheduled_at:new Date().toISOString()}: {})};

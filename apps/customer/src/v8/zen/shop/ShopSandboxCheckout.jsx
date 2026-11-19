@@ -4,7 +4,7 @@ import { ZBtn, ZCard, ZNote, ZRadio, ZRow, money } from '../ZenKit.jsx';
 import { Screen, Loading, ErrorBox } from './shared.jsx';
 import { moduleSessionKey, moduleSessionReady } from '../sessionRequest.mjs';
 export const SANDBOX_BASE = '/api/v8/sandbox/checkout';
-const testState = o => ({simulated_paid:'Simulated paid', simulated_declined:'Simulated declined', pending:'Pending', payment_pending:'Payment pending', unpaid:'Unpaid', cancelled:'Cancelled', failed:'Failed'}[o?.state] || 'Status not confirmed');
+const testState = o => ({simulated_paid:'Simulated paid', simulated_declined:'Simulated declined', cod_pending:'COD test order recorded — unpaid', pending:'Pending', payment_pending:'Payment pending', unpaid:'Unpaid', cancelled:'Cancelled', failed:'Failed'}[o?.state] || 'Status not confirmed');
 
 export default function ShopSandboxCheckout(props) {
   return <Session key={moduleSessionKey(props.ctx)} {...props} />;
@@ -13,7 +13,7 @@ function Session({ ctx, back }) {
   const [config, setConfig] = useState(null), [error, setError] = useState(''), [revision, setRevision] = useState(0);
   const [quantities,setQuantities]=useState({});
   const [historyBusy,setHistoryBusy]=useState(false),[historyError,setHistoryError]=useState('');
-  const [outcome, setOutcome] = useState('success'), [busy, setBusy] = useState(false), [order, setOrder] = useState(null), [orders, setOrders] = useState([]);
+  const [outcome, setOutcome] = useState('success'), [paymentMethod, setPaymentMethod] = useState('test_wallet'), [busy, setBusy] = useState(false), [order, setOrder] = useState(null), [orders, setOrders] = useState([]);
   const key = useRef(null), lock = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
@@ -26,17 +26,20 @@ function Session({ ctx, back }) {
     return () => { current = false; };
   }, [ctx, revision]);
   const items = config?.catalogue || [];
+  const codAvailable = config?.payment_methods?.cod_test?.enabled === true;
   const chosen=items.filter(p=>quantities[p.sku]>0);
   const total = chosen.reduce((sum, p) => sum + p.unit_paise*quantities[p.sku], 0);
   const submit = async () => {
     if (!config || !chosen.length || lock.current || order || !moduleSessionReady(ctx)) return;
     lock.current = true; setBusy(true); setError('');
     // Retain this key and the frozen payload across lost responses; changing intent is disabled until resolved.
-    key.current ||= { value: crypto.randomUUID(), body: {synthetic_preview:true, payment_method:'test_wallet', test_outcome:outcome, items:chosen.map(p=>({sku:p.sku,quantity:quantities[p.sku]}))} };
+    key.current ||= { value: crypto.randomUUID(), body: {synthetic_preview:true, payment_method:paymentMethod, ...(paymentMethod === 'test_wallet' ? {test_outcome:outcome} : {}), items:chosen.map(p=>({sku:p.sku,quantity:quantities[p.sku]}))} };
     try {
       const r = await ctx.api(SANDBOX_BASE + '/orders', { method: 'POST', headers: { 'Idempotency-Key': key.current.value }, body: key.current.body });
       if (!alive.current || !moduleSessionReady(ctx)) return;
-      if (!r?.order || r.order.sandbox !== true || r.order.real_money !== false || !['simulated_paid', 'simulated_declined'].includes(r.order.state)) throw Error('Could not confirm the test order. Retry with the same request.');
+      const walletOrder = r?.order?.payment_method === 'test_wallet' && ['simulated_paid', 'simulated_declined'].includes(r.order.state);
+      const codOrder = paymentMethod === 'cod_test' && r?.order?.payment_method === 'cod_test' && r.order.state === 'cod_pending' && r.order.payment_status === 'unpaid';
+      if (!r?.order || r.order.sandbox !== true || r.order.real_money !== false || (!walletOrder && !codOrder)) throw Error('Could not confirm the test order. Retry with the same request.');
       setOrder(r.order); setOrders([]);
     } catch (e) { if (alive.current && moduleSessionReady(ctx)) setError(e.message || 'Test order response was lost. Retry with the same request.'); }
     finally { lock.current = false; if (alive.current) setBusy(false); }
@@ -65,18 +68,24 @@ function Session({ ctx, back }) {
     {!config && error && <ErrorBox msg={error} onRetry={() => setRevision(n => n + 1)} />}
     {config && <>
       <ZCard>{items.map(p => <ZRow key={p.sku} tile={false} title={p.name} sub={`${money(p.unit_paise/100)} per synthetic item`} right={<input type="number" min="0" max="10" aria-label={`Test quantity for ${p.name}`} style={{width:64}} value={quantities[p.sku] || 0} disabled={busy || Boolean(key.current) || Boolean(order)} onChange={e=>setQuantities(q=>({...q,[p.sku]:Math.max(0,Math.min(10,Math.trunc(Number(e.target.value)||0)))}))}/>} />)}</ZCard>
-      <ZCard><ZRow tile={false} title="HPay test wallet" sub="Available on this isolated synthetic checkout"/>
-      {[['COD — test order','Not available in this test checkout'],['Razorpay — Test','Not available in this test checkout'],['Cashfree — Sandbox','Not available in this test checkout']].map(([title,sub])=><ZRow key={title} tile={false} title={title} sub={sub} right="Unavailable"/>)}</ZCard>
+      <ZCard><ZRow tile={false} title="Synthetic payment" sub="Only the methods enabled by this test service can be selected"/>
+        <ZRadio value={paymentMethod} onChange={v=>{if(!busy&&!key.current&&!order)setPaymentMethod(v);}} items={[
+          ['test_wallet','HPay test wallet','Synthetic balance only'],
+          ...(codAvailable ? [['cod_test','COD — test order','Unpaid synthetic order; no cash collection or dispatch']] : []),
+        ]}/>
+        {!codAvailable&&<ZRow tile={false} title="COD — test order" sub="Unavailable in this test checkout" right="Unavailable"/>}
+        {[['Razorpay — Test','Not available in this test checkout'],['Cashfree — Sandbox','Not available in this test checkout']].map(([title,sub])=><ZRow key={title} tile={false} title={title} sub={sub} right="Unavailable"/>)}
+      </ZCard>
       <ZCard><ZRow tile={false} title="Synthetic delivery" sub="No saved address is read. No shipment is created." /></ZCard>
-      <b>Simulate payment</b>
+      {paymentMethod === 'test_wallet' && <><b>Simulate payment</b>
       <ZRadio value={outcome} onChange={v => { if (!busy && !key.current && !order) setOutcome(v); }} items={[
         ['success', 'Test wallet payment', 'Synthetic balance only'], ['decline', 'Declined payment', 'Tests failure without debiting the test wallet'],
-      ]} />
+      ]} /></>}
       <div className="zs-total"><span>Test wallet <b>{money((order?.balance_after ?? config.balance_paise) / 100)}</b></span><span>Synthetic total <b>{money((order?.total_paise ?? total) / 100)}</b></span></div>
       {order ? <>
-        <ZNote kind={order.state === 'simulated_paid' ? 'info' : 'err'}>{testState(order)} · {order.code}. Synthetic record only; no shipment or real money.</ZNote>
+        <ZNote kind={order.state === 'simulated_paid' || order.state === 'cod_pending' ? 'info' : 'err'}>{testState(order)} · {order.code}. Synthetic record only; no shipment or real money.</ZNote>
         <ZBtn kind="sec" onClick={() => { key.current = null; setOrder(null); setRevision(n => n + 1); }}>New test order</ZBtn>
-      </> : <ZBtn disabled={busy || !chosen.length} onClick={submit}>{busy ? 'Recording test order…' : key.current ? 'Retry same test order' : 'Place test order'}</ZBtn>}
+      </> : <ZBtn disabled={busy || !chosen.length || (paymentMethod === 'cod_test' && !codAvailable)} onClick={submit}>{busy ? 'Recording test order…' : key.current ? 'Retry same test order' : paymentMethod === 'cod_test' ? 'Place COD test order' : 'Place test order'}</ZBtn>}
       {config && error && <ZNote kind="err">{error}</ZNote>}
       <button type="button" className="zk-link" disabled={historyBusy} onClick={history}>{historyBusy ? "Loading test orders…" : "Past test orders"}</button>
       {historyError && <ErrorBox msg={historyError} onRetry={history}/>}

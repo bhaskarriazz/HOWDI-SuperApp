@@ -28,31 +28,31 @@ dist/assets/ZenMove-Da-UMhXE.css                15.56 kB │ gzip:   3.25 kB
 dist/assets/rolesShared-BYHx-66x.css            18.73 kB │ gzip:   3.47 kB
 dist/assets/ZenSpark-D1noMCOI.css               60.35 kB │ gzip:  11.40 kB
 dist/assets/main-DwdLrF8i.css                1,501.26 kB │ gzip: 243.00 kB
-dist/assets/homeShared-BfcJptzI.js               2.29 kB │ gzip:   1.13 kB
-dist/assets/ContentReport-Q1hXRFBW.js            2.66 kB │ gzip:   1.36 kB
+dist/assets/homeShared-DY4zOkfJ.js               2.29 kB │ gzip:   1.13 kB
+dist/assets/ContentReport-Bk-SS45M.js            2.66 kB │ gzip:   1.36 kB
 dist/assets/sparkChat-DNESxwlh.js                5.84 kB │ gzip:   2.78 kB
-dist/assets/zrKit-ASlZTafV.js                    6.65 kB │ gzip:   2.64 kB
-dist/assets/rolesShared-DfwwA7jM.js              7.43 kB │ gzip:   2.85 kB
+dist/assets/zrKit-BgpbNwEp.js                    6.65 kB │ gzip:   2.65 kB
+dist/assets/rolesShared-BKkGKcBZ.js              7.43 kB │ gzip:   2.85 kB
 dist/assets/connection-Dc9qxR4k.js               7.50 kB │ gzip:   2.63 kB
 dist/assets/V8System-Bmtx2jGk.js                13.13 kB │ gzip:   5.61 kB
-dist/assets/BecomeWorker-Bss-x47N.js            14.29 kB │ gzip:   4.44 kB
+dist/assets/BecomeWorker-CSArC7OH.js            14.29 kB │ gzip:   4.44 kB
 dist/assets/learn-wpRibd1i.js                   18.89 kB │ gzip:   5.58 kB
-dist/assets/WorkerDesk-MoRGWgRK.js              21.96 kB │ gzip:   6.07 kB
-dist/assets/learnTeach--t5Sjbv0.js              24.09 kB │ gzip:   6.68 kB
-dist/assets/ZenRoles-DUhEajh8.js                35.21 kB │ gzip:  10.47 kB
-dist/assets/ZenBizB-ig_mLIyR.js                 58.90 kB │ gzip:  17.46 kB
-dist/assets/ZenShop-DfIsmSRQ.js                 90.63 kB │ gzip:  27.21 kB
-dist/assets/ZenWork-jlJHiswB.js                104.48 kB │ gzip:  30.79 kB
-dist/assets/ZenMove-1xxnAz7L.js                108.38 kB │ gzip:  32.25 kB
-dist/assets/ZenSpark-DcsrFGIV.js               128.06 kB │ gzip:  35.98 kB
-dist/assets/ZenLearn-BfsL3m3d.js               162.19 kB │ gzip:  45.07 kB
+dist/assets/WorkerDesk-BgvM09Er.js              21.96 kB │ gzip:   6.08 kB
+dist/assets/learnTeach-Dfv8EUsD.js              24.09 kB │ gzip:   6.68 kB
+dist/assets/ZenRoles-CWk1XzmT.js                35.21 kB │ gzip:  10.47 kB
+dist/assets/ZenBizB-DFfGR05Z.js                 58.90 kB │ gzip:  17.46 kB
+dist/assets/ZenShop-CxV1ejBW.js                 91.38 kB │ gzip:  27.43 kB
+dist/assets/ZenWork-Dw4T_xTU.js                104.48 kB │ gzip:  30.80 kB
+dist/assets/ZenMove-DauHVS8V.js                108.38 kB │ gzip:  32.25 kB
+dist/assets/ZenSpark-YunyDU46.js               128.06 kB │ gzip:  35.99 kB
+dist/assets/ZenLearn-BHjnCFyX.js               162.19 kB │ gzip:  45.07 kB
 dist/assets/jsx-runtime-QmLL6WS8.js            220.22 kB │ gzip:  68.91 kB
-dist/assets/ZenHome-ClrePP1W.js                484.11 kB │ gzip: 122.98 kB
-dist/assets/main-IMOm4Mu8.js                 2,164.12 kB │ gzip: 522.42 kB
+dist/assets/ZenHome-Brm87JW_.js                484.11 kB │ gzip: 122.99 kB
+dist/assets/main-BBD5NzPI.js                 2,164.12 kB │ gzip: 522.43 kB
 
 [plugin builtin:vite-reporter]
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
-✓ built in 2.32s
+✓ built in 2.58s

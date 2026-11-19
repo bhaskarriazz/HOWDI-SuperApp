@@ -5,6 +5,7 @@ import { fetchGlobalSearchK5B, GLOBAL_SEARCH_TYPES, parseGlobalSearchDirectRoute
 import { normalizeAll, unreadCount, filterItems, markLocal } from "../../../components/howdiNotifications.js";
 import { readHomeSections } from "../../../components/howdiHomeData.js";
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
+import { homeNotificationRoutes, markAllHomeNotificationsRead, markHomeNotificationRead } from "./homeNotifications.mjs";
 import HomeWide from "./HomeWide.jsx";
 import { Page, Head, firstName, signedIn, safeImg, loadHomeLayout, lsGet, lsSet, clock, isToday, Skel } from "./homeShared.jsx";
 
@@ -188,49 +189,89 @@ const NLABEL = { connect: "Connect", shop: "Shop", works: "Work", learn: "Learn"
 const NICON = { shop: ZI.bag, works: ZI.shield, learn: ZI.book, hpay: ZI.wallet, move: ZI.pin, system: ZI.bell, connect: ZI.users };
 
 export function G04({ ctx, back, say }) {
+  const scope = moduleSessionKey(ctx);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
+  const scoped = useMemo(() => sessionRequests(ctx), [ctx]);
+  return <G04Notifications key={scope} ctx={scoped} back={back} say={say} isCurrent={isCurrent} />;
+}
+
+function G04Notifications({ ctx, back, say, isCurrent }) {
   const [st, setSt] = useState({ status: "loading", items: [] });
   const [filter, setFilter] = useState("all"); const [tick, setTick] = useState(0);
+  const [actionError, setActionError] = useState(null);
+  const [markingAll, setMarkingAll] = useState(false);
   useEffect(() => {
+    if (!isCurrent()) return undefined;
     if (!signedIn(ctx)) { setSt({ status: "guest", items: [] }); return undefined; }
     let live = true; setSt((s) => ({ ...s, status: "loading" }));
     const pick = (d) => (Array.isArray(d?.notifications) ? d.notifications : []);
     Promise.allSettled([ctx.api("/api/notifications/me"), ctx.api("/api/communications/user/me"), ctx.api("/api/works/customer/notifications"), ctx.api("/api/connect/notifications?limit=50"), ctx.api("/api/v8/works/notifications")]).then((r) => {
-      if (!live) return; if (r.every((x) => x.status === "rejected")) return setSt({ status: "error", items: [] });
+      if (!live || !isCurrent()) return; if (r.every((x) => x.status === "rejected")) return setSt({ status: "error", items: [] });
       const [general, orders, works, connect, v8works] = r.map((x) => (x.status === "fulfilled" ? pick(x.value) : []));
-      setSt({ status: "ready", items: normalizeAll({ general, orders, works, connect, v8works }), partial: r.slice(0, 4).some((x) => x.status === "rejected") });
+      const routes = homeNotificationRoutes({ general, orders, connect });
+      const items = normalizeAll({ general, orders, works, connect, v8works }).map((item) => {
+        const directRoute = routes.get(item.key);
+        return directRoute ? { ...item, directRoute } : item;
+      });
+      setSt({ status: "ready", items, partial: r.some((x) => x.status === "rejected") });
     });
     return () => { live = false; };
-  }, [ctx, tick]);
+  }, [ctx, isCurrent, tick]);
   const total = unreadCount(st.items);
   const list = filterItems(st.items, filter);
   const today = list.filter((i) => isToday(i.at)); const earlier = list.filter((i) => !isToday(i.at));
   const markAll = async () => {
-    setSt((s) => ({ ...s, items: markLocal(s.items, s.items.map((i) => i.key)) }));
-    await Promise.allSettled([ctx.api("/api/notifications/read-all", { method: "POST", body: {} }), ctx.api("/api/works/customer/notifications/read-all", { method: "PATCH" }), ctx.api("/api/connect/notifications/read-all", { method: "PATCH" }), ctx.api("/api/v8/works/notifications/read", { method: "POST", body: { all: true } })]);
-  };
-  const openItem = (it) => {
-    if (it.unread) {
-      setSt((s) => ({ ...s, items: markLocal(s.items, [it.key]) }));
-      const id = encodeURIComponent(it.sourceId);
-      if (it.source === "general") ctx.api(`/api/notifications/${id}/read`, { method: "POST", body: {} }).catch(() => {});
-      if (it.source === "works") ctx.api(`/api/works/customer/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
-      if (it.source === "connect") ctx.api(`/api/connect/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
-      if (it.source === "v8works") ctx.api("/api/v8/works/notifications/read", { method: "POST", body: { booking: it.sourceId } }).catch(() => {});
+    if (markingAll || !isCurrent()) return;
+    setMarkingAll(true);
+    setActionError(null);
+    try {
+      const result = await markAllHomeNotificationsRead(ctx.api, st.items);
+      if (!isCurrent()) return;
+      setSt((current) => ({ ...current, items: markLocal(current.items, current.items.filter((item) => result.readSources.has(item.source)).map((item) => item.key)) }));
+      setActionError(result.failedSources.size ? { type: "all" } : null);
+    } catch {
+      if (isCurrent()) setActionError({ type: "all" });
+    } finally {
+      if (isCurrent()) setMarkingAll(false);
     }
+  };
+  const openTarget = (it) => {
+    if (it.directRoute && ctx.openRoute) { ctx.openRoute(it.directRoute, { title: it.title }); return; }
     const z = it.target?.zen; if (z && ctx.openZen) { ctx.openZen(z.area, z.screen, z.params); return; } // Works v8 notice → the exact booking / job card
     const area = AREA[it.target?.area]; if (area) ctx.openArea(area, it.target.view); else if (!it.unread) say("Nothing more to open for this one.");
   };
+  const openItem = async (it) => {
+    if (!isCurrent()) return;
+    if (!it.unread) return openTarget(it);
+    setActionError(null);
+    try {
+      const marked = await markHomeNotificationRead(ctx.api, it);
+      if (!isCurrent()) return;
+      if (marked) setSt((current) => ({ ...current, items: markLocal(current.items, [it.key]) }));
+      openTarget(it);
+    } catch {
+      if (isCurrent()) setActionError({ type: "one", key: it.key });
+    }
+  };
+  const retryAction = () => {
+    if (actionError?.type === "all") { void markAll(); return; }
+    const item = st.items.find((candidate) => candidate.key === actionError?.key);
+    if (item) void openItem(item);
+  };
   const row = (it) => (
-    <ZRow key={it.key} onClick={() => openItem(it)} icon={it.category === "connect" ? undefined : NICON[it.category] || ZI.bell} avatar={it.category === "connect" ? <ZAvatar name={it.title.replace("@", "")} size={40} /> : undefined}
+    <ZRow key={it.key} onClick={() => { void openItem(it); }} icon={it.category === "connect" ? undefined : NICON[it.category] || ZI.bell} avatar={it.category === "connect" ? <ZAvatar name={it.title.replace("@", "")} size={40} /> : undefined}
       title={it.title} sub={[NLABEL[it.category], it.message].filter(Boolean).join(" · ")} right={<span className="zh-time"><span>{clock(it.at)}</span>{it.unread && <i className="zh-dot" aria-label="Unread" />}</span>} />);
   return (
     <Page id="G04" bare>
-      <Head title="Notifications" onBack={back} pill={total > 0 ? <span className="zh-new">{total} new</span> : null} right={<ZLink onClick={markAll} disabled={!total} style={{ opacity: total ? 1 : .45 }}>Mark all read</ZLink>} />
+      <Head title="Notifications" onBack={back} pill={total > 0 ? <span className="zh-new">{total} new</span> : null} right={<ZLink onClick={() => { void markAll(); }} disabled={!total || markingAll} style={{ opacity: total && !markingAll ? 1 : .45 }}>{markingAll ? "Marking…" : "Mark all read"}</ZLink>} />
       <ZChips items={NCHIPS} value={filter} onChange={setFilter} />
       {st.status === "guest" && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see notifications</b><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
       {st.status === "loading" && <ZCard><div style={{ display: "grid", gap: 14 }}>{[0, 1, 2, 3].map((i) => <div key={i} className="rowf"><Skel w={40} h={40} r={13} /><div style={{ flex: 1, display: "grid", gap: 6 }}><Skel w="60%" /><Skel w="40%" h={10} /></div></div>)}</div></ZCard>}
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>We couldn't load notifications. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
       {st.status === "ready" && st.partial && <ZNote icon={ZI.info}>Some updates didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+      {actionError && <ZNote kind="err" icon={ZI.alert}>We couldn't mark {actionError.type === "all" ? "some updates" : "this update"} as read. <ZLink onClick={retryAction}>Try again</ZLink></ZNote>}
       {st.status === "ready" && !list.length && <div className="zh-center"><div className="zh-ico-c">{ZI.bell}</div><h2>{filter === "all" ? "You're all caught up" : "Nothing here yet"}</h2><p>New updates from your orders, learning and people will show up here.</p></div>}
       {today.length > 0 && <ZSection title="Today"><ZList>{today.map(row)}</ZList></ZSection>}
       {earlier.length > 0 && <ZSection title="Earlier"><ZList>{earlier.map(row)}</ZList></ZSection>}

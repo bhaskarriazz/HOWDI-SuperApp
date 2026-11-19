@@ -72,6 +72,7 @@ export default function ProfileEditorV2({
   onClose,
   onSave,
   saving = false,
+  error = "",
   values = {},
   setters = {},
   readImageFile,
@@ -137,18 +138,30 @@ export default function ProfileEditorV2({
             <span className="pve-eyebrow">HOWDI IDENTITY</span>
             <h2 id="pve-dialog-title" className="pve-title">Edit Connect profile</h2>
           </div>
-          <button
-            type="button"
-            className="pve-close-btn"
-            onClick={onClose}
-            aria-label="Close profile editor"
-            disabled={saving}
-          >
-            {Ico.close}
-          </button>
+          <div className="pve-header-actions">
+            <button
+              type="submit"
+              form="pve-profile-form"
+              className="pve-btn pve-btn-primary pve-btn-sm"
+              disabled={saving}
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              className="pve-close-btn"
+              onClick={onClose}
+              aria-label="Close profile editor"
+              disabled={saving}
+            >
+              {Ico.close}
+            </button>
+          </div>
         </header>
 
-        <form onSubmit={handleSubmit} className="pve-form-wrapper">
+        {error && <div className="pve-alert-err" role="alert">{error}</div>}
+
+        <form id="pve-profile-form" onSubmit={handleSubmit} className="pve-form-wrapper">
           <div className="pve-body">
             {/* Visual Media Section: Cover & Avatar */}
             <section className="pve-card pve-media-card">
@@ -288,6 +301,7 @@ export default function ProfileEditorV2({
                     onChange={(e) => setters.setOrganizationName?.(e.target.value)}
                     placeholder="School, company, institute…"
                   />
+                  <small className="pve-field-hint">Active organization membership required to claim an affiliation.</small>
                 </label>
               </div>
 

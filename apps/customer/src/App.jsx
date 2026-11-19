@@ -4656,7 +4656,9 @@ function App() {
     return "Offline";
   };
 
+  const [connectProfileEditError, setConnectProfileEditError] = useState("");
   const openConnectProfileEditor=()=>{
+    setConnectProfileEditError("");
     const p=connectBootstrap.profile||{};
     setConnectProfileHeadline(p.headline||"");setConnectProfileAbout(p.about||"");
     setConnectProfileType(p.profile_type||"PERSONAL");setConnectProfessionalCategory(p.professional_category||"GENERAL");
@@ -4675,6 +4677,7 @@ function App() {
   const saveConnectProfileIdentity=async()=>{
     if(!currentUser)return;
     setConnectProfileSaving(true);
+    setConnectProfileEditError("");
     try{
       await connectApi(`/api/connect/profile/me`,{method:"PUT",body:JSON.stringify({
         headline:connectProfileHeadline,about:connectProfileAbout,privateProfile:connectProfilePrivate,activityVisible:connectActivityVisible,
@@ -4687,7 +4690,10 @@ function App() {
         visitorVisibility:connectVisitorVisibility,followerListVisibility:connectFollowerListVisibility,mentionPermission:connectMentionPermission,tagPermission:connectTagPermission
       })});
       setConnectProfileEditOpen(false);await loadConnectBootstrap();setConnectNotice("Connect profile updated.");
-    }catch(e){setConnectNotice(e.message||"Unable to save profile.");}
+    }catch(e){
+      setConnectProfileEditError(e.message||"Unable to save profile.");
+      setConnectNotice(e.message||"Unable to save profile.");
+    }
     finally{setConnectProfileSaving(false);}
   };
 
@@ -10379,7 +10385,7 @@ return () => window.clearInterval(timer);
     const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
     const authoritativeReason = isInvalidAuth ? (connectAuth.reason || "invalid_session_id") : connectAuth.reason;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,requireLogin:openLogin,openZen,openThemeStudio:()=>{const scope=cw2CustomerScope();if(scope.isCurrent()&&scope.accountId)setThemeStudioOpen(true);else openLogin();},signOut:()=>handleLogout(),
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,openProfileEditor:openConnectProfileEditor,requireLogin:openLogin,openZen,openThemeStudio:()=>{const scope=cw2CustomerScope();if(scope.isCurrent()&&scope.accountId)setThemeStudioOpen(true);else openLogin();},signOut:()=>handleLogout(),
       authPhase:authoritativePhase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,authReason:authoritativeReason,
       isCurrentBoundary:(b)=>{
         if (authFenceRef.current.pendingLogout) return false;
@@ -21263,9 +21269,10 @@ const removeNotification = async (notificationId) => {
           {connectProfileEditOpen && (
             <ProfileEditorV2
               open={connectProfileEditOpen}
-              onClose={() => setConnectProfileEditOpen(false)}
+              onClose={() => { setConnectProfileEditOpen(false); setConnectProfileEditError(""); }}
               onSave={saveConnectProfileIdentity}
               saving={connectProfileSaving}
+              error={connectProfileEditError}
               values={{
                 headline: connectProfileHeadline,
                 about: connectProfileAbout,
@@ -21941,7 +21948,7 @@ const removeNotification = async (notificationId) => {
 
         {classroomIssueOpen&&activeClassroom&&<div className="classroom-issue-overlay"><div className="classroom-issue-modal"><button className="close" onClick={()=>setClassroomIssueOpen(false)}>×</button><small>HOWDI CLASSROOM SUPPORT</small><h3>Report a classroom issue</h3><p>This creates a tracked HOWDI incident linked to this class.</p><div className="issue-grid"><button onClick={()=>reportLearnerIssue("TEACHER_NOT_VISIBLE","Teacher video/audio is not available")}>Teacher not visible</button><button onClick={()=>reportLearnerIssue("AUDIO_VIDEO_PROBLEM","Audio or video problem")}>Audio / video problem</button><button onClick={()=>reportLearnerIssue("TEACHER_DISCONNECTED","Teacher disconnected")}>Teacher disconnected</button><button onClick={()=>reportLearnerIssue("DIRECT_PAYMENT_REQUEST","Teacher requested direct payment")}>Direct payment request</button><button onClick={()=>reportLearnerIssue("CLASS_QUALITY_ISSUE","Class quality issue")}>Class quality issue</button><button onClick={()=>reportLearnerIssue("OTHER_CLASSROOM_ISSUE","Other classroom issue")}>Other</button></div></div></div>}
 
-        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} requireLogin={openLogin} signOut={()=>handleLogout()} />
+        <ZenHashHost apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} openArea={openNavigationOSArea} openAccount={openHowdiAccount} openProfileEditor={openConnectProfileEditor} requireLogin={openLogin} signOut={()=>handleLogout()} />
         {zenMove && <ZenHost key={zenKey("move")} {...zenHostProps("move")} />}
         {zenSpark && <ZenHost key={zenKey("spark")} {...zenHostProps("spark")} />}
         {zenRoles && <ZenHost key={zenKey("roles")} {...zenHostProps("roles")} />}

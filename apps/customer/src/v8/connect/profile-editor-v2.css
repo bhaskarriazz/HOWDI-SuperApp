@@ -19,7 +19,7 @@
 
   position: fixed;
   inset: 0;
-  z-index: 10300;
+  z-index: 2147483500;
   background: rgba(13, 26, 58, 0.48);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -49,7 +49,8 @@
 .pve-dialog {
   width: 100%;
   max-width: 680px;
-  max-height: 92vh;
+  height: min(92dvh, 92vh, 720px);
+  max-height: min(92dvh, 92vh, 720px);
   background: var(--pve-bg);
   border-radius: 24px 24px 0 0;
   display: flex;
@@ -69,7 +70,8 @@
   .pve-dialog {
     border-radius: 24px;
     border: 1px solid var(--pve-line);
-    max-height: 88vh;
+    height: min(88dvh, 88vh, 760px);
+    max-height: min(88dvh, 88vh, 760px);
   }
 }
 
@@ -82,10 +84,36 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 16px 20px;
   background: var(--pve-surface);
   border-bottom: 1px solid var(--pve-line);
   flex: none;
+}
+
+.pve-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.pve-alert-err {
+  background: var(--pve-danger-soft);
+  color: var(--pve-danger);
+  border: 1px solid rgba(220, 38, 38, 0.24);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font: 600 13px/1.4 Inter, var(--v8-font);
+  margin: 12px 20px 0;
+  flex: none;
+}
+
+.pve-field-hint {
+  display: block;
+  font: 400 11px/1.3 Inter, var(--v8-font);
+  color: var(--pve-muted);
+  margin-top: 4px;
 }
 
 .pve-header-text {
@@ -479,8 +507,11 @@
   color: var(--pve-muted);
 }
 
-/* Fixed Footer */
+/* Fixed Sticky Footer */
 .pve-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -501,6 +532,13 @@
   align-items: center;
   justify-content: center;
   transition: all 0.15s;
+}
+
+.pve-btn-sm {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  border-radius: 10px;
 }
 
 .pve-btn-secondary {

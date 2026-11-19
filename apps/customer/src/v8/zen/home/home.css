@@ -33,7 +33,7 @@
 .zh .zh-grid3 .zk-photo{aspect-ratio:1/1.1;border-radius:12px;color:var(--z-ctext);font-weight:700;text-align:center;padding:4px}
 .zh .zh-grid3 .pin{position:absolute;top:8px;left:8px;background:#fff;color:var(--z-ctext);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:800}
 .zh .zh-mh{background:#0D1A3A;color:#fff;border-radius:18px;padding:16px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0}
-.zh .zh-mh .n{display:flex;gap:8px;align-items:center;font-size:17px;font-weight:800}
+.zh .zh-mh .n{display:flex;gap:6px;align-items:center;font-size:17px;font-weight:800;flex-wrap:wrap}
 .zh .zh-mh .n em{font-style:normal;font-size:12px;background:rgba(255,255,255,.14);padding:3px 10px;border-radius:999px;font-weight:700}
 .zh .zh-mh small{color:#8FB0FF;font-weight:700;font-size:13.5px;display:block;margin-top:3px}
 .zh .zh-mh .zk-av{background:#DBE6FF}

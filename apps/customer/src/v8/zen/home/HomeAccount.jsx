@@ -44,7 +44,7 @@ export function G05({ ctx, back, say }) {
         {/* A1 G05: bio line per the proof; when the profile has no bio, a muted prompt to add one (no invented text). */}
         <p style={{ fontSize: 15, lineHeight: 1.45, color: bio ? undefined : "var(--z-muted)" }}>{bio || "Add a short bio from Edit profile."}</p>
         <div className="zh-pstats">{stats.map(([n, l], i) => <span key={l}>{i > 0 && " · "}<b style={{ color: "var(--z-ink)" }}>{n}</b> {l}</span>)}</div>
-        <div className="zh-two"><ZBtn kind="sec" className="" onClick={() => ctx.openArea("connect", "profile")} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Edit profile</ZBtn><ZBtn kind="sec" icon={ZI.share} onClick={share} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Share</ZBtn></div>
+        <div className="zh-two"><ZBtn kind="sec" className="" onClick={() => { if (ctx.openProfileEditor) ctx.openProfileEditor(); else ctx.openArea("connect", "profile"); }} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Edit profile</ZBtn><ZBtn kind="sec" icon={ZI.share} onClick={share} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Share</ZBtn></div>
         <div className="zh-tabs3"><ZTabs items={[["posts", "Posts"], ["vibe", "Vibe"], ["tagged", "Tagged"]]} value={tab} onChange={setTab} /></div>
         {tab === "posts" && (st.posts.length ? <div className="zh-grid3">{st.posts.slice(0, 12).map((x, i) => (
           <button type="button" key={x.id ?? i} style={{ all: "unset", cursor: "pointer" }} onClick={() => ctx.openArea("connect", "profile")}><ZPhoto src={safeImg(x.image_url || x.media_url || x.media?.[0]?.url, ctx.apiBase)} label={String(x.title || x.article_title || x.content || x.text || "Post").slice(0, 24)}>{(x.pinned || x.is_featured) && <span className="pin">Pinned</span>}</ZPhoto></button>))}</div>
@@ -72,12 +72,12 @@ export function G06({ ctx, go, back }) {
       <button type="button" className="zh-mh" onClick={() => go("G05")}><ZAvatar name={name} size={48} /><span style={{ flex: 1 }}><span className="n">{name}<em>Personal space</em></span><small>One identity. Many opportunities.</small></span><span style={{ display: "grid" }}>{ZI.chev}</span></button>
       <ZList>
         <ZRow icon={ZI.user} title="Profile & roles" sub="Your profile and the roles you add" onClick={() => go("G05")} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G07"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G07"); } }}>Roles</span>} />
-        <ZRow icon={ZI.shield} title="Account security & recovery" sub="Sign-in, devices, trusted contacts" chev onClick={() => ctx.openAccount("security")} />
+        <ZRow icon={ZI.shield} title="Account security & recovery" sub="Sign-in, devices, trusted contacts" chev onClick={() => go("G20")} />
         <ZRow icon={ZI.lock} title="Privacy, audiences & data" sub="Sharing audiences · your data" chev onClick={() => go("G13")} />
         <ZRow icon={ZI.book} title="Personal vs organisation" sub="What your school or store can see" chev onClick={() => go("G08")} />
       </ZList>
       <ZList>
-        <ZRow icon={ZI.doc} title="Activity & receipts" sub="Orders, rides, bookings" onClick={() => ctx.openAccount("orders")} right={<span className="zh-minibtn">Timeline</span>} />
+        <ZRow icon={ZI.doc} title="Activity & receipts" sub="Orders, rides, bookings" onClick={() => go("G22", { filter: "Orders" })} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G25"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G25"); } }}>Timeline</span>} />
         <ZRow icon={ZI.flag} title="Saved" sub="Posts, products, lessons, drafts" chev onClick={() => go("G14")} />
         <ZRow icon={ZI.info} title="Help, support & legal" sub="Answers, a real person, terms" chev onClick={() => go("G15")} />
       </ZList>

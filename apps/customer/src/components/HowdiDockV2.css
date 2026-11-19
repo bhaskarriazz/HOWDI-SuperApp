@@ -36,6 +36,94 @@
   html .howdi-dock-v2-edit{left:calc(var(--howdi-master-sidebar,0px) + (100vw - var(--howdi-master-sidebar,0px)) / 2 + 262px)}
   html .howdi-dock-v2-notice{left:calc(var(--howdi-master-sidebar,0px) + (100vw - var(--howdi-master-sidebar,0px)) / 2)}
 }
-/* Spark on the dock's true centre line: 2 slots left, 3 right, so left (incl. gaps) == right (incl. gaps). */
-html .howdi-dock-v2{grid-template-columns:81px 81px 72px 52px 52px 52px}
-@media(max-width:720px){html .howdi-dock-v2{grid-template-columns:1.5fr 1.5fr 1.3fr 1fr 1fr 1fr}}
+/* All six pillars in six evenly distributed slots (Founder mandate) */
+html .howdi-dock-v2 {
+  grid-template-columns: repeat(6, 1fr) !important;
+  width: min(500px, calc(100vw - 20px)) !important;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), background .16s ease !important;
+}
+@media(max-width:720px){
+  html .howdi-dock-v2 {
+    grid-template-columns: repeat(6, 1fr) !important;
+    width: calc(100% - 16px) !important;
+  }
+}
+
+/* Global scroll visibility: hide dock on scroll UP, show on scroll DOWN */
+html.howdi-nav-hidden .howdi-dock-v2 {
+  transform: translateY(140%) translateX(-50%) !important;
+  pointer-events: none !important;
+}
+html.howdi-nav-hidden .howdi-dock-v2-edit {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.2s ease !important;
+}
+@media(prefers-reduced-motion:reduce){
+  html .howdi-dock-v2,
+  html.howdi-nav-hidden .howdi-dock-v2 {
+    transition: none !important;
+  }
+}
+
+/* Compact Active Ride return entry (persists across other pillars) */
+.howdi-active-ride-pill {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  background: var(--z-ink, #0d1a3a);
+  color: #fff;
+  border-radius: 14px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  z-index: 1000;
+  box-shadow: 0 6px 20px rgba(13, 26, 58, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+}
+html.howdi-nav-hidden .howdi-active-ride-pill {
+  transform: translateY(160%) translateX(-50%) !important;
+  pointer-events: none !important;
+}
+.harp-car {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #1f5af6;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  flex: none;
+}
+.harp-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.harp-text b {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.harp-text small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.harp-arrow {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #38bdf8;
+  flex: none;
+}

@@ -18,8 +18,8 @@ const I = {
   photo: sv(<><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.8" /><path d="M20.5 15.5l-5-5-9 9" /></>),
   video: sv(<><rect x="3" y="6.5" width="12.5" height="11" rx="2.5" /><path d="M15.5 10.5l5-3v9l-5-3" /></>),
 };
-const TYPES = [["VIBE", "Vibe"], ["STORY", "Story"], ["ARTICLE", "Article"], ["HYPE", "Hype"], ["TIP", "Tip"]];
-const OFF = { HYPE: "Hype posts are not available on HOWDI yet.", TIP: "Tip posts are on hold while HOWDI Pay is on hold." };
+const TYPES = [["POST", "Post"], ["ARTICLE", "Article"], ["VIBE", "Vibe"], ["STORY", "Story"]];
+const OFF = {};
 // Drafts use the existing K5 session-owned GET /articles/mine and owner-checked POST/PUT.
 
 function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpenVibeCreate, onOpenStoryCreate, onPosted }) {
@@ -33,7 +33,7 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
   const closeDrafts=()=>{draftSeq.current++;draftAbort.current?.abort();setDraftOpen(false)};
   const loadDrafts=async()=>{if(writing.current||!sessionScope.isCurrent()||editing)return;const n=++draftSeq.current;draftAbort.current?.abort();const controller=new AbortController();draftAbort.current=controller;setDraftOpen(true);setDrafts({status:'loading',items:[]});try{const d=await api('/api/connect/articles/mine',{signal:controller.signal});if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'ready',items:(d.articles||[]).filter(x=>String(x.post_status).toUpperCase()==='DRAFT')})}catch(e){if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'error',items:[],message:e.message})}};
   const openDraft=d=>{if(writing.current||!sessionScope.isCurrent())return;setDraftId(d.id);setType('ARTICLE');setTitle(d.article_title||'');setText(d.content||'');const image=d.article_cover_data||d.article_cover_url||'';const mime=/^data:(image\/(?:jpeg|png|webp));base64,/i.exec(image)?.[1];setCover(mime?{data:image,type:mime,name:'cover'}:/^https?:\/\//i.test(image)?{data:image,type:'url',name:'cover'}:null);coverTouched.current=false;closeDrafts()};
-  const [type, setType] = useState("ARTICLE"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
+  const [type, setType] = useState("POST"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
   const [cover, setCover] = useState(null); const [aud, setAud] = useState("EVERYONE"); const [disc] = useState("NONE");
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); const fileRef = useRef(null); const top = useZenPageTop(true);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 3200); return () => clearTimeout(t); }, [note]);

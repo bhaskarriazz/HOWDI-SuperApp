@@ -1,0 +1,35 @@
+{
+  "fixture": "actual mounted L04/L05/LNX01/R12, explicit synthetic API responses",
+  "passed": 7,
+  "failed": 0,
+  "records": [
+    {
+      "name": "completed course without certificate opens registered completion screen",
+      "status": "PASS"
+    },
+    {
+      "name": "empty course cannot claim completion",
+      "status": "PASS"
+    },
+    {
+      "name": "unfinished course keeps its lesson destination",
+      "status": "PASS"
+    },
+    {
+      "name": "practice draft is bound to its selected lesson",
+      "status": "PASS"
+    },
+    {
+      "name": "pending reader freezes task selection and revoked session sends nothing",
+      "status": "PASS"
+    },
+    {
+      "name": "failed practice submission preserves evidence for retry",
+      "status": "PASS"
+    },
+    {
+      "name": "doubt history failure exposes retry and recovers teacher replies",
+      "status": "PASS"
+    }
+  ]
+}

@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HOWDI Admin Account Recovery — Visual Approval Gallery R3</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --bg: #f2f5fd;
+      --panel: #ffffff;
+      --panel-2: #f5f8fe;
+      --ink: #0d1a3a;
+      --ink-2: #44506e;
+      --ink-3: #7a86a3;
+      --line: #e1e7f4;
+      --cobalt: #1e56f5;
+      --cobalt-soft: #e7eeff;
+      --cobalt-ink: #1442c4;
+      --danger: #d4262c;
+      --danger-soft: #fcebec;
+      --ok: #1b7f4d;
+      --ok-soft: #e5f5ec;
+      --warn-ink: #8a6512;
+      --warn-soft: #fbf3dd;
+      --hold-soft: #eef0f4;
+      --hold-ink: #5a6478;
+      --r-card: 20px;
+      --r-ctl: 12px;
+    }
+    .dark {
+      --bg: #0b1226;
+      --panel: #121a33;
+      --panel-2: #0f1730;
+      --ink: #e8edf9;
+      --ink-2: #aeb9d6;
+      --ink-3: #7584ab;
+      --line: #243153;
+      --cobalt: #4d7dff;
+      --cobalt-soft: #1a2750;
+      --cobalt-ink: #9db8ff;
+      --danger: #ef7d7d;
+      --danger-soft: #3a1c1f;
+      --ok: #5ecb94;
+      --ok-soft: #10301f;
+      --warn-ink: #e7c068;
+      --warn-soft: #33260a;
+      --hold-soft: #1c2440;
+      --hold-ink: #94a0bf;
+    }
+    body {
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+    .card-panel {
+      background-color: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+    }
+    .panel-inset {
+      background-color: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-ctl);
+    }
+    .btn-cobalt {
+      background-color: var(--cobalt);
+      color: #ffffff;
+      border-radius: var(--r-ctl);
+      font-weight: 500;
+      min-height: 40px;
+      transition: all 0.15s ease;
+    }
+    .btn-cobalt:hover:not(:disabled) { opacity: 0.92; }
+    .btn-cobalt:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-outline {
+      border: 1px solid var(--line);
+      color: var(--ink);
+      border-radius: var(--r-ctl);
+      background-color: var(--panel);
+      min-height: 40px;
+    }
+    .btn-outline:hover:not(:disabled) { background-color: var(--panel-2); }
+    .btn-outline:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-danger {
+      background-color: var(--danger);
+      color: #ffffff;
+      border-radius: var(--r-ctl);
+      min-height: 40px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 999px;
+    }
+    .chip-ok { background: var(--ok-soft); color: var(--ok); }
+    .chip-warn { background: var(--warn-soft); color: var(--warn-ink); }
+    .chip-danger { background: var(--danger-soft); color: var(--danger); }
+    .chip-cobalt { background: var(--cobalt-soft); color: var(--cobalt-ink); }
+    .chip-hold { background: var(--hold-soft); color: var(--hold-ink); }
+    .watermark-banner {
+      background: repeating-linear-gradient(45deg, rgba(239, 125, 125, 0.08), rgba(239, 125, 125, 0.08) 10px, rgba(255, 255, 255, 0) 10px, rgba(255, 255, 255, 0) 20px);
+      border: 1px dashed var(--danger);
+    }
+    .viewport-container {
+      transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      margin: 0 auto;
+    }
+    @media (max-width: 640px) {
+      .touch-target { min-height: 48px; }
+    }
+    #simToast {
+      transition: transform 0.25s ease, opacity 0.25s ease;
+      transform: translateY(100px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #simToast.active {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+
+  <!-- ================= TOP CONTROLS & VIEWER BAR ================= -->
+  <header class="sticky top-0 z-50 bg-[var(--panel)] border-b border-[var(--line)] shadow-sm px-4 lg:px-6 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center space-x-3">
+        <div class="w-8 h-8 rounded-lg bg-[var(--cobalt)] flex items-center justify-center text-white font-bold text-sm">H</div>
+        <div>
+          <h1 class="text-sm lg:text-base font-bold text-[var(--ink)] leading-tight">HOWDI Admin Account Recovery</h1>
+          <p class="text-[11px] text-[var(--ink-2)]">Atlas / Zen V2 Visual Approval Gallery (Revision 3)</p>
+        </div>
+        <span class="chip chip-danger ml-2 uppercase text-[10px] tracking-wider font-bold">FOUNDER VISUAL APPROVAL PENDING</span>
+      </div>
+
+      <!-- Controls: Screen Select, Viewport, Theme, State -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Screen Selector -->
+        <select id="screenSelect" onchange="renderScreen()" aria-label="Select screen" class="panel-inset px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] outline-none cursor-pointer">
+          <option value="AR01">AR01 — Recovery Dashboard</option>
+          <option value="AR02">AR02 — Search & Identification</option>
+          <option value="AR03">AR03 — Recovery Actions Hub</option>
+          <option value="AR04">AR04 — Send Verification OTP</option>
+          <option value="AR05">AR05 — OTP Sent Confirmation</option>
+          <option value="AR06">AR06 — Reset Active OTP</option>
+          <option value="AR07">AR07 — Password Recovery</option>
+          <option value="AR08">AR08 — Password Sent Confirm</option>
+          <option value="AR09">AR09 — Lost All Credentials</option>
+          <option value="AR10">AR10 — Approval Queue (Dual)</option>
+          <option value="AR11">AR11 — Request Review Details</option>
+          <option value="AR12">AR12 — History & Audit Trail</option>
+        </select>
+
+        <!-- Viewport Switcher -->
+        <div class="flex items-center panel-inset p-0.5 text-xs">
+          <button id="vp-1440" onclick="setViewport('1440')" class="px-2.5 py-1 rounded font-semibold bg-[var(--cobalt)] text-white">1440w</button>
+          <button id="vp-768" onclick="setViewport('768')" class="px-2.5 py-1 rounded text-[var(--ink-2)]">768w</button>
+          <button id="vp-390" onclick="setViewport('390')" class="px-2.5 py-1 rounded text-[var(--ink-2)]">390w</button>
+        </div>
+
+        <!-- Theme Switcher -->
+        <button onclick="toggleTheme()" aria-label="Toggle theme" class="panel-inset px-3 py-1.5 text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5">
+          <span id="themeLabel">Dark Mode</span>
+        </button>
+
+        <!-- Simulated UI State Switcher -->
+        <select id="stateSelect" onchange="renderScreen()" aria-label="Select simulated UI state" class="panel-inset px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] outline-none cursor-pointer">
+          <option value="normal">State: Normal / Active</option>
+          <option value="loading">State: Loading</option>
+          <option value="quota_exhausted">State: Quota Exhausted (4/4)</option>
+          <option value="cooldown">State: Cooldown Active (48s)</option>
+          <option value="suspended">State: Suspended Account</option>
+          <option value="denied">State: Permission Denied</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN VIEWPORT CONTAINER ================= -->
+  <main class="mt-4 px-3 lg:px-4">
+    <div id="viewportFrame" class="viewport-container w-full max-w-[1440px]">
+      
+      <!-- Watermark Notice -->
+      <div class="watermark-banner p-2.5 rounded-xl mb-4 text-center">
+        <p class="text-xs font-bold text-[var(--danger)] uppercase tracking-wide">
+          Official Review Draft — Status: FOUNDER VISUAL APPROVAL PENDING — Synthetic Data Only
+        </p>
+        <p class="text-[11px] text-[var(--ink-2)] mt-0.5">
+          Visual simulation only — no account changes performed. Zero OTPs or tokens are exposed to staff. 5m OTP expiry is proposed pending final policy approval.
+        </p>
+      </div>
+
+      <!-- Active Screen Render Target -->
+      <div id="screenTarget"></div>
+
+    </div>
+  </main>
+
+  <!-- ================= SIMULATION TOAST OVERLAY ================= -->
+  <div id="simToast" class="fixed bottom-6 right-6 z-50 card-panel shadow-2xl p-4 max-w-sm border-[var(--cobalt)]">
+    <div class="flex items-start gap-3">
+      <div class="w-6 h-6 rounded-full bg-[var(--cobalt-soft)] text-[var(--cobalt)] flex items-center justify-center font-bold text-xs flex-shrink-0">i</div>
+      <div>
+        <h4 id="toastTitle" class="text-xs font-bold text-[var(--ink)]">Visual Simulation Notice</h4>
+        <p id="toastMessage" class="text-[11px] text-[var(--ink-2)] mt-0.5">Visual simulation only — no account changes performed.</p>
+      </div>
+      <button onclick="dismissToast()" class="text-xs text-[var(--ink-3)] hover:text-[var(--ink)] ml-2">✕</button>
+    </div>
+  </div>
+
+  <!-- ================= SCREEN TEMPLATES & JAVASCRIPT ================= -->
+  <script>
+    let currentVp = '1440';
+    let isDark = false;
+    let selectedReviewDecision = null;
+
+    function showToast(title, msg) {
+      document.getElementById('toastTitle').innerText = title || "Visual Simulation Notice";
+      document.getElementById('toastMessage').innerText = msg || "Visual simulation only — no account changes performed.";
+      const t = document.getElementById('simToast');
+      t.classList.add('active');
+      setTimeout(dismissToast, 4500);
+    }
+    function dismissToast() {
+      document.getElementById('simToast').classList.remove('active');
+    }
+
+    function setViewport(w) {
+      currentVp = w;
+      document.getElementById('vp-1440').className = w === '1440' ? 'px-2.5 py-1 rounded font-semibold bg-[var(--cobalt)] text-white' : 'px-2.5 py-1 rounded text-[var(--ink-2)]';
+      document.getElementById('vp-768').className = w === '768' ? 'px-2.5 py-1 rounded font-semibold bg-[var(--cobalt)] text-white' : 'px-2.5 py-1 rounded text-[var(--ink-2)]';
+      document.getElementById('vp-390').className = w === '390' ? 'px-2.5 py-1 rounded font-semibold bg-[var(--cobalt)] text-white' : 'px-2.5 py-1 rounded text-[var(--ink-2)]';
+
+      const frame = document.getElementById('viewportFrame');
+      if (w === '1440') frame.className = 'viewport-container w-full max-w-[1440px]';
+      else if (w === '768') frame.className = 'viewport-container w-[768px]';
+      else if (w === '390') frame.className = 'viewport-container w-[390px]';
+      renderScreen();
+    }
+
+    function toggleTheme() {
+      isDark = !isDark;
+      document.documentElement.classList.toggle('dark', isDark);
+      document.getElementById('themeLabel').innerText = isDark ? 'Light Mode' : 'Dark Mode';
+    }
+
+    function renderScreen() {
+      const screenId = document.getElementById('screenSelect').value;
+      const state = document.getElementById('stateSelect').value;
+      const target = document.getElementById('screenTarget');
+
+      if (state === 'loading') {
+        target.innerHTML = `
+          <div class="card-panel p-16 text-center">
+            <div class="w-10 h-10 border-4 border-[var(--cobalt)] border-t-transparent rounded-full animate-spin mx-auto mb-4" aria-hidden="true"></div>
+            <h3 class="text-base font-bold text-[var(--ink)]">Verifying account credentials against secure directory...</h3>
+            <p class="text-xs text-[var(--ink-2)] mt-1">Checking rate limit counters, active session status, and dual-review holds.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (state === 'denied') {
+        target.innerHTML = `
+          <div class="card-panel p-10 text-center max-w-xl mx-auto">
+            <span class="chip chip-danger mb-3">ACCESS DENIED</span>
+            <h2 class="text-base font-bold text-[var(--ink)] mb-2">Insufficient Permissions</h2>
+            <p class="text-xs text-[var(--ink-2)] mb-4">
+              This action requires the <code class="font-mono bg-[var(--panel-2)] px-1 py-0.5 rounded text-[var(--ink)]">recovery.case.approve</code> platform permission.
+              Every denied attempt is recorded in the immutable platform security log.
+            </p>
+            <div class="p-3 panel-inset text-left text-xs text-[var(--ink-2)] mb-4 font-mono">
+              STAFF ACTOR: @aaditya_sharma (ID: #ST-8812)<br>
+              REQUIRED GRANT: recovery.case.approve (Dual Reviewer)<br>
+              TIMESTAMP: 2026-10-28T01:14:02Z
+            </div>
+            <button onclick="document.getElementById('stateSelect').value='normal';renderScreen();" class="btn-outline px-4 py-2 text-xs font-semibold touch-target">Return to Safe View</button>
+          </div>
+        `;
+        return;
+      }
+
+      let html = '';
+      switch(screenId) {
+        case 'AR01': html = renderAR01(state); break;
+        case 'AR02': html = renderAR02(state); break;
+        case 'AR03': html = renderAR03(state); break;
+        case 'AR04': html = renderAR04(state); break;
+        case 'AR05': html = renderAR05(state); break;
+        case 'AR06': html = renderAR06(state); break;
+        case 'AR07': html = renderAR07(state); break;
+        case 'AR08': html = renderAR08(state); break;
+        case 'AR09': html = renderAR09(state); break;
+        case 'AR10': html = renderAR10(state); break;
+        case 'AR11': html = renderAR11(state); break;
+        case 'AR12': html = renderAR12(state); break;
+        default: html = '<p>Screen template not found.</p>';
+      }
+      target.innerHTML = html;
+    }
+
+    // ----------------- AR01: DASHBOARD -----------------
+    function renderAR01(state) {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between text-xs text-[var(--ink-2)] gap-2">
+            <div class="flex items-center gap-1.5 font-medium">
+              <span>Admin</span> <span>/</span> <span>Support</span> <span>/</span> <span class="text-[var(--ink)] font-bold">Account Recovery</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-[var(--ok)]" aria-hidden="true"></span>
+              <span class="font-mono">MFA Session: Validated (Staff: @aaditya)</span>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="card-panel p-4">
+              <p class="text-xs text-[var(--ink-2)] font-semibold uppercase tracking-wider">Active Quota (Rolling 24h)</p>
+              <div class="flex items-baseline justify-between mt-2">
+                <span class="text-2xl font-bold text-[var(--ink)]">14 <span class="text-sm font-normal text-[var(--ink-2)]">/ 50 Max</span></span>
+                <span class="chip chip-ok text-[11px]">Informational</span>
+              </div>
+              <p class="text-[11px] text-[var(--ink-3)] mt-1">Enforced atomically server-side</p>
+            </div>
+            <div class="card-panel p-4">
+              <p class="text-xs text-[var(--ink-2)] font-semibold uppercase tracking-wider">Dual-Review Queue</p>
+              <div class="flex items-baseline justify-between mt-2">
+                <span class="text-2xl font-bold text-[var(--ink)]">6 Cases</span>
+                <span class="chip chip-warn text-[11px]">Action Required</span>
+              </div>
+              <p class="text-[11px] text-[var(--ink-3)] mt-1">3 cases awaiting second review</p>
+            </div>
+            <div class="card-panel p-4">
+              <p class="text-xs text-[var(--ink-2)] font-semibold uppercase tracking-wider">Security Holds</p>
+              <div class="flex items-baseline justify-between mt-2">
+                <span class="text-2xl font-bold text-[var(--ink)]">3 Accounts</span>
+                <span class="chip chip-hold text-[11px]">Arch. Pending</span>
+              </div>
+              <p class="text-[11px] text-[var(--ink-3)] mt-1">Financial hold policy pending approval</p>
+            </div>
+            <div class="card-panel p-4">
+              <p class="text-xs text-[var(--ink-2)] font-semibold uppercase tracking-wider">Security Escalations</p>
+              <div class="flex items-baseline justify-between mt-2">
+                <span class="text-2xl font-bold text-[var(--danger)]">1 Alert</span>
+                <span class="chip chip-danger text-[11px]">SIM Anomaly</span>
+              </div>
+              <p class="text-[11px] text-[var(--ink-3)] mt-1">Rapid recovery retry flagged</p>
+            </div>
+          </div>
+
+          <!-- Main Layout -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 space-y-6">
+              <!-- Customer Search Card -->
+              <div class="card-panel p-5">
+                <h2 class="text-sm font-bold text-[var(--ink)] mb-1">Customer Search & Identification</h2>
+                <p class="text-xs text-[var(--ink-2)] mb-3">Lookup customer by mobile (+91), email, public @username, or authorized reference.</p>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input type="text" placeholder="Enter mobile (+91 98...), email, or @handle..." value="@priyanandakumar" class="panel-inset flex-1 px-3 py-2 text-xs text-[var(--ink)] outline-none touch-target" aria-label="Customer search query">
+                  <button onclick="document.getElementById('screenSelect').value='AR02';renderScreen();" class="btn-cobalt px-5 py-2 text-xs font-semibold touch-target">Identify Customer</button>
+                </div>
+              </div>
+
+              <!-- Recent Activity Table -->
+              <div class="card-panel p-5">
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="text-sm font-bold text-[var(--ink)]">Recent Recovery Activity</h3>
+                  <button onclick="document.getElementById('screenSelect').value='AR12';renderScreen();" class="text-xs font-semibold text-[var(--cobalt)] hover:underline">View Full Audit Log</button>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-xs">
+                    <thead>
+                      <tr class="border-b border-[var(--line)] text-[var(--ink-2)]">
+                        <th class="pb-2 font-semibold">Account</th>
+                        <th class="pb-2 font-semibold">Operation</th>
+                        <th class="pb-2 font-semibold">Destination</th>
+                        <th class="pb-2 font-semibold">Status</th>
+                        <th class="pb-2 font-semibold">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--line)] text-[var(--ink)]">
+                      <tr>
+                        <td class="py-2.5 font-medium">@kavitapatel</td>
+                        <td>Send OTP</td>
+                        <td class="font-mono text-[var(--ink-2)]">+91 98••• ••412</td>
+                        <td><span class="chip chip-ok text-[11px]">Provider Accepted</span></td>
+                        <td class="text-[var(--ink-2)]">2m ago</td>
+                      </tr>
+                      <tr>
+                        <td class="py-2.5 font-medium">@rohitkumar</td>
+                        <td>Password Link</td>
+                        <td class="font-mono text-[var(--ink-2)]">ro•••@gmail.com</td>
+                        <td><span class="chip chip-ok text-[11px]">Delivered</span></td>
+                        <td class="text-[var(--ink-2)]">14m ago</td>
+                      </tr>
+                      <tr>
+                        <td class="py-2.5 font-medium">@vikramsingh</td>
+                        <td>Reset OTP</td>
+                        <td class="font-mono text-[var(--ink-2)]">+91 97••• ••902</td>
+                        <td><span class="chip chip-danger text-[11px]">Invalidated</span></td>
+                        <td class="text-[var(--ink-2)]">1h ago</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Side Governance Panel -->
+            <div class="card-panel p-5 space-y-4">
+              <h3 class="text-sm font-bold text-[var(--ink)]">Security & Policy Governance</h3>
+              <div class="panel-inset p-3 space-y-2 text-xs">
+                <div class="flex justify-between"><span class="text-[var(--ink-2)]">Staff Session:</span> <span class="font-semibold text-[var(--ink)]">Senior Support</span></div>
+                <div class="flex justify-between"><span class="text-[var(--ink-2)]">Assigned Scope:</span> <span class="font-mono text-[var(--ink)]">Tier-1 Recovery</span></div>
+                <div class="flex justify-between"><span class="text-[var(--ink-2)]">Hardware Key:</span> <span class="text-[var(--ok)] font-medium">Arch. Pending Approval</span></div>
+              </div>
+              <div class="p-3 bg-[var(--warn-soft)] rounded-xl text-xs text-[var(--warn-ink)] space-y-1">
+                <p class="font-bold">Security Invariants:</p>
+                <p>• Zero secret disclosure: No OTPs or links are rendered to administrators.</p>
+                <p>• Proposed 5m OTP expiry (pending policy approval).</p>
+                <p>• Separation of duties: Reviewers cannot approve own submissions.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR02: SEARCH & IDENTIFICATION -----------------
+    function renderAR02(state) {
+      const isSuspended = state === 'suspended';
+      return `
+        <div class="max-w-3xl mx-auto space-y-6">
+          <div class="card-panel p-6">
+            <h2 class="text-base font-bold text-[var(--ink)]">Account Identification Result</h2>
+            <p class="text-xs text-[var(--ink-2)] mb-4">Identity verified against primary directory. Masked contact indicators displayed.</p>
+
+            ${isSuspended ? `
+              <div class="mb-4 p-3 bg-[var(--danger-soft)] text-[var(--danger)] rounded-xl text-xs flex items-center justify-between">
+                <span><strong>ACCOUNT IS SUSPENDED:</strong> Recovery actions are locked until compliance review completes. Recovery cannot bypass account suspension or role locks.</span>
+                <span class="chip chip-danger text-[10px]">LOCKED</span>
+              </div>
+            ` : ''}
+
+            <!-- Identity Card -->
+            <div class="panel-inset p-4 space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-[var(--ink)]">Priya Nandakumar</h3>
+                  <p class="text-xs font-mono text-[var(--cobalt)]">@priyanandakumar</p>
+                </div>
+                <span class="chip ${isSuspended ? 'chip-danger' : 'chip-ok'}">${isSuspended ? 'SUSPENDED' : 'ACTIVE'}</span>
+              </div>
+
+              <!-- Masked Contacts Matrix -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="p-3 bg-[var(--panel)] rounded-lg border border-[var(--line)]">
+                  <span class="text-[var(--ink-2)] block text-[11px]">PRIMARY MOBILE (VERIFIED)</span>
+                  <span class="font-mono font-bold text-[var(--ink)] text-sm">+91 98••• ••814</span>
+                  <span class="chip chip-ok text-[10px] ml-2">SMS + WhatsApp</span>
+                </div>
+                <div class="p-3 bg-[var(--panel)] rounded-lg border border-[var(--line)]">
+                  <span class="text-[var(--ink-2)] block text-[11px]">PRIMARY EMAIL (VERIFIED)</span>
+                  <span class="font-mono font-bold text-[var(--ink)] text-sm">pr•••••••••r@gmail.com</span>
+                  <span class="chip chip-ok text-[10px] ml-2">Email Verified</span>
+                </div>
+              </div>
+
+              <!-- Persona & Metadata -->
+              <div class="text-xs text-[var(--ink-2)] grid grid-cols-2 gap-2 pt-2 border-t border-[var(--line)]">
+                <div>Tenure: <span class="font-medium text-[var(--ink)]">Customer since Mar 2024</span></div>
+                <div>Roles: <span class="font-medium text-[var(--ink)]">CUSTOMER, CREATOR</span></div>
+                <div>Organizations: <span class="font-medium text-[var(--ink)]">Little Star Academy (Teacher)</span></div>
+                <div>Public Ref: <span class="font-mono text-[var(--ink)]">HOWDI-PUB-88194</span></div>
+              </div>
+            </div>
+
+            <!-- Footer Action -->
+            <div class="mt-6 flex flex-wrap justify-end gap-3">
+              <button onclick="document.getElementById('screenSelect').value='AR01';renderScreen();" class="btn-outline px-4 py-2 text-xs font-semibold touch-target">Back to Search</button>
+              <button ${isSuspended ? 'disabled' : ''} onclick="document.getElementById('screenSelect').value='AR03';renderScreen();" class="btn-cobalt px-5 py-2 text-xs font-semibold touch-target">
+                View Recovery Actions →
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR03: RECOVERY ACTIONS HUB -----------------
+    function renderAR03(state) {
+      const isQuotaExhausted = state === 'quota_exhausted';
+      const isCooldown = state === 'cooldown';
+      return `
+        <div class="max-w-4xl mx-auto space-y-6">
+          <div class="card-panel p-4 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-full bg-[var(--cobalt-soft)] text-[var(--cobalt)] font-bold flex items-center justify-center text-sm">PN</div>
+              <div>
+                <span class="text-xs font-bold text-[var(--ink)]">Priya Nandakumar</span>
+                <span class="text-xs font-mono text-[var(--ink-2)]">(@priyanandakumar)</span>
+                <span class="chip chip-ok ml-2 text-[10px]">ACTIVE</span>
+              </div>
+            </div>
+            <div class="text-xs text-[var(--ink-2)] font-mono">
+              Masked Contact: +91 98••• ••814
+            </div>
+          </div>
+
+          ${isQuotaExhausted ? `
+            <div class="p-3 bg-[var(--danger-soft)] text-[var(--danger)] rounded-xl text-xs">
+              <strong>DAILY LIMIT REACHED:</strong> 4 of 4 customer OTP issuances used in the rolling 24-hour window. Next reset in 14h 22m. (Atomic server-side enforcement).
+            </div>
+          ` : ''}
+
+          ${isCooldown ? `
+            <div class="p-3 bg-[var(--warn-soft)] text-[var(--warn-ink)] rounded-xl text-xs">
+              <strong>CARRIER COOLDOWN ACTIVE:</strong> Please wait 48s before requesting a replacement verification code.
+            </div>
+          ` : ''}
+
+          <!-- 2x2 Action Tiles Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Tile A: Send OTP -->
+            <div class="card-panel p-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-bold text-[var(--ink)]">Send Verification OTP</h3>
+                  <span class="chip chip-cobalt text-[11px]">Primary Flow</span>
+                </div>
+                <p class="text-xs text-[var(--ink-2)] mb-3">Dispatches temporary code to customer's verified mobile. Proposed 5m expiry (pending policy approval).</p>
+                <div class="panel-inset p-2.5 text-[11px] text-[var(--ink-2)] space-y-1 mb-4">
+                  <div>Issuance quota: <span class="font-bold text-[var(--ink)]">${isQuotaExhausted ? '0/4 remaining' : '3/4 remaining'} (Informational)</span></div>
+                  <div>Carrier routing: SMS Direct / WhatsApp</div>
+                  <div>Plaintext OTP: <span class="font-semibold text-[var(--danger)]">Never exposed to staff</span></div>
+                </div>
+              </div>
+              <button ${isQuotaExhausted || isCooldown ? 'disabled' : ''} onclick="document.getElementById('screenSelect').value='AR04';renderScreen();" class="btn-cobalt w-full py-2.5 text-xs font-semibold touch-target">
+                ${isQuotaExhausted ? 'Quota Exhausted (4/4)' : 'Initiate OTP Dispatch'}
+              </button>
+            </div>
+
+            <!-- Tile B: Reset OTP -->
+            <div class="card-panel p-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-bold text-[var(--ink)]">Reset / Invalidate OTP</h3>
+                  <span class="chip chip-warn text-[11px]">Invalidation</span>
+                </div>
+                <p class="text-xs text-[var(--ink-2)] mb-3">Invalidates the active verification challenge on HOWDI session authority. Any subsequent code submission will be rejected by the server.</p>
+                <div class="panel-inset p-2.5 text-[11px] text-[var(--ink-2)] space-y-1 mb-4">
+                  <div>Active code: <span class="font-bold text-[var(--ok)]">Dispatched 2m ago</span></div>
+                  <div>Carrier cooldown: 60s cooldown applies</div>
+                  <div>Attempt counters: <span class="font-medium text-[var(--ink)]">Anti-abuse limits remain intact</span></div>
+                </div>
+              </div>
+              <button onclick="document.getElementById('screenSelect').value='AR06';renderScreen();" class="btn-outline w-full py-2.5 text-xs font-semibold text-[var(--danger)] border-[var(--danger)] touch-target">
+                Reset Active Code
+              </button>
+            </div>
+
+            <!-- Tile C: Password Reset -->
+            <div class="card-panel p-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-bold text-[var(--ink)]">Password Recovery Link</h3>
+                  <span class="chip chip-hold text-[11px]">Email Link</span>
+                </div>
+                <p class="text-xs text-[var(--ink-2)] mb-3">Dispatches single-use password reset link to verified email address.</p>
+                <div class="panel-inset p-2.5 text-[11px] text-[var(--ink-2)] space-y-1 mb-4">
+                  <div>Target email: <span class="font-mono text-[var(--ink)]">pr•••••••••r@gmail.com</span></div>
+                  <div>Link expiry: Proposed 15m (arch. pending)</div>
+                  <div>Staff visibility: <span class="font-semibold text-[var(--danger)]">Zero link access</span></div>
+                </div>
+              </div>
+              <button onclick="document.getElementById('screenSelect').value='AR07';renderScreen();" class="btn-outline w-full py-2.5 text-xs font-semibold touch-target">
+                Dispatch Password Link
+              </button>
+            </div>
+
+            <!-- Tile D: Lost All Credentials -->
+            <div class="card-panel p-5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-bold text-[var(--ink)]">Lost All Credentials</h3>
+                  <span class="chip chip-danger text-[11px]">Dual Review</span>
+                </div>
+                <p class="text-xs text-[var(--ink-2)] mb-3">High-assurance intake when customer has lost access to both phone and email.</p>
+                <div class="panel-inset p-2.5 text-[11px] text-[var(--ink-2)] space-y-1 mb-4">
+                  <div>Requirement: Policy-compliant verification</div>
+                  <div>Hold period: 24h financial hold (arch. pending)</div>
+                  <div>Reviewer: Independent reviewer required</div>
+                </div>
+              </div>
+              <button onclick="document.getElementById('screenSelect').value='AR09';renderScreen();" class="btn-outline w-full py-2.5 text-xs font-semibold border-[var(--warn-ink)] text-[var(--warn-ink)] touch-target">
+                Start Assisted Intake
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR04: SEND OTP MODAL -----------------
+    function renderAR04(state) {
+      return `
+        <div class="max-w-xl mx-auto card-panel p-6 shadow-xl">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-[var(--ink)]">Issue Verification OTP</h2>
+            <span class="chip chip-cobalt text-xs">Step 1 of 2</span>
+          </div>
+
+          <div class="p-3 bg-[var(--warn-soft)] text-[var(--warn-ink)] rounded-xl text-xs mb-4">
+            <strong>Security Notice:</strong> HOWDI administrators are never shown the generated OTP code. Code is dispatched directly through carrier gateways.
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-[var(--ink-2)] mb-1">SELECT ELIGIBLE CONTACT</label>
+              <div class="panel-inset p-3 flex items-center justify-between">
+                <div>
+                  <span class="font-mono font-bold text-xs text-[var(--ink)]">+91 98••• ••814</span>
+                  <span class="chip chip-ok text-[10px] ml-2">Verified Mobile</span>
+                </div>
+                <span class="text-xs font-medium text-[var(--cobalt)]">Selected</span>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-[var(--ink-2)] mb-1">DELIVERY CARRIER CHANNEL</label>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <label class="panel-inset p-2.5 flex items-center gap-2 cursor-pointer border-[var(--cobalt)]">
+                  <input type="radio" name="channel" checked> <span>SMS Direct</span>
+                </label>
+                <label class="panel-inset p-2.5 flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="channel"> <span>WhatsApp Business</span>
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-[var(--ink-2)] mb-1">RECOVERY PURPOSE (AUDITED)</label>
+              <select class="panel-inset w-full px-3 py-2 text-xs text-[var(--ink)] outline-none" aria-label="Recovery purpose">
+                <option>Customer forgot credentials / locked out of device</option>
+                <option>SIM replacement verification</option>
+                <option>Customer initiated support ticket</option>
+              </select>
+            </div>
+
+            <div class="panel-inset p-3 text-[11px] text-[var(--ink-2)] space-y-1">
+              <div>Proposed OTP validity: <span class="font-semibold text-[var(--ink)]">5 Minutes</span> (Pending security policy approval)</div>
+              <div>Remaining quota: <span class="font-semibold text-[var(--ink)]">3 issuances remaining today</span> (Informational UI indicator; atomic server-side enforcement)</div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+              <button onclick="document.getElementById('screenSelect').value='AR03';renderScreen();" class="btn-outline px-4 py-2 text-xs font-semibold touch-target">Cancel</button>
+              <button onclick="document.getElementById('screenSelect').value='AR05';renderScreen();" class="btn-cobalt px-5 py-2 text-xs font-semibold touch-target">Confirm & Dispatch Code</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR05: OTP SENT CONFIRMATION -----------------
+    function renderAR05(state) {
+      return `
+        <div class="max-w-xl mx-auto card-panel p-6 text-center space-y-4">
+          <div class="w-12 h-12 bg-[var(--cobalt-soft)] text-[var(--cobalt)] rounded-full flex items-center justify-center mx-auto text-xl font-bold" aria-hidden="true">✓</div>
+          <div>
+            <h2 class="text-base font-bold text-[var(--ink)]">Verification Code Dispatched</h2>
+            <p class="text-xs text-[var(--ink-2)]">Request accepted by server and carrier gateway.</p>
+          </div>
+
+          <!-- Status Progression Matrix -->
+          <div class="panel-inset p-3 text-left space-y-2 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="text-[var(--ink-2)]">Lifecycle State:</span>
+              <span class="chip chip-warn">Provider Accepted (Awaiting Delivery Receipt)</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Delivery Status:</span>
+              <span class="text-[var(--ink)]">Awaiting carrier delivery receipt (SLA ~30s) — not marked delivered until handset confirmation</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Masked Destination:</span>
+              <span class="font-mono text-[var(--ink)]">+91 98••• ••814</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Dispatched At:</span>
+              <span class="font-mono text-[var(--ink)]">28 Oct 2026, 01:14:22 IST</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Proposed Expiry:</span>
+              <span class="font-mono text-[var(--ink)]">01:19:22 IST (in 4m 58s — arch. pending approval)</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Audit Reference:</span>
+              <span class="font-mono text-[var(--cobalt)]">AUD-REC-20261028-9941X</span>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-[var(--ink-3)] text-left">
+            * Lifecycle progression: <em>Request Accepted → Provider Accepted → Confirmed Delivered (receipt required) / Failed / Unknown</em>. Code is never revealed to staff.
+          </p>
+
+          <div class="flex flex-wrap justify-center gap-3 pt-2">
+            <button onclick="document.getElementById('screenSelect').value='AR06';renderScreen();" class="btn-outline px-4 py-2 text-xs font-semibold text-[var(--danger)] touch-target">Invalidate Code (AR06)</button>
+            <button onclick="document.getElementById('screenSelect').value='AR01';renderScreen();" class="btn-cobalt px-5 py-2 text-xs font-semibold touch-target">Return to Dashboard</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR06: RESET OTP -----------------
+    function renderAR06(state) {
+      return `
+        <div class="max-w-xl mx-auto card-panel p-6 space-y-4">
+          <div class="flex items-center gap-2 text-[var(--danger)]">
+            <span class="text-xl font-bold" aria-hidden="true">⚠</span>
+            <h2 class="text-base font-bold">Invalidate Active OTP Challenge</h2>
+          </div>
+
+          <div class="panel-inset p-3 text-xs space-y-1.5">
+            <div>Active destination: <span class="font-mono font-bold text-[var(--ink)]">+91 98••• ••814</span></div>
+            <div>Issued: <span class="text-[var(--ink-2)]">2m 14s ago (Pending validation)</span></div>
+          </div>
+
+          <div class="p-3 bg-[var(--danger-soft)] text-[var(--danger)] rounded-xl text-xs space-y-1">
+            <p class="font-bold">Invalidation Behavior:</p>
+            <p>• Invalidates the active verification challenge on HOWDI session authority. Any subsequent code submission will be rejected by the server.</p>
+            <p>• Anti-abuse and daily quota attempt counters remain intact.</p>
+            <p>• A 60-second cooldown applies before replacement code dispatch.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-[var(--ink-2)] mb-1">MANDATORY JUSTIFICATION (MIN 10 CHARS)</label>
+            <textarea placeholder="e.g. Customer reported non-receipt after 90 seconds..." class="panel-inset w-full p-2.5 text-xs text-[var(--ink)] outline-none" rows="2" aria-label="Justification"></textarea>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="document.getElementById('screenSelect').value='AR03';renderScreen();" class="btn-outline px-4 py-2 text-xs font-semibold touch-target">Keep Active Code</button>
+            <button onclick="showToast('OTP Invalidation Simulated', 'Challenge invalidated on HOWDI session authority. Visual simulation only — no account changes performed.');document.getElementById('screenSelect').value='AR03';renderScreen();" class="btn-danger px-5 py-2 text-xs font-semibold touch-target">Yes, Invalidate OTP</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR07: PASSWORD RECOVERY -----------------
+    function renderAR07(state) {
+      return `
+        <div class="max-w-xl mx-auto card-panel p-6 space-y-4">
+          <h2 class="text-base font-bold text-[var(--ink)]">Dispatch Password Recovery Link</h2>
+          <p class="text-xs text-[var(--ink-2)]">Sends a single-use password reset link to customer's verified email.</p>
+
+          <div class="panel-inset p-3 text-xs space-y-2">
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Target Email:</span>
+              <span class="font-mono font-bold text-[var(--ink)]">pr•••••••••r@gmail.com</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Link Expiration:</span>
+              <span class="text-[var(--ink)]">Proposed 15 Minutes (Arch. decision pending approval)</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[var(--ink-2)]">Administrator Access:</span>
+              <span class="font-bold text-[var(--danger)]">Zero link/token visibility</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-[var(--ink-2)] mb-1">SUPPORT TICKET REFERENCE</label>
+            <input type="text" value="TKT-2026-99214" class="panel-inset w-full px-3 py-2 text-xs text-[var(--ink)] outline-none touch-target" aria-label="Ticket reference">
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="document.getElementById('screenSelect').value='AR03';renderScreen();" class="btn-outline px-4 py-2 text-xs font-semibold touch-target">Cancel</button>
+            <button onclick="document.getElementById('screenSelect').value='AR08';renderScreen();" class="btn-cobalt px-5 py-2 text-xs font-semibold touch-target">Dispatch Single-Use Link</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR08: PASSWORD SENT CONFIRM -----------------
+    function renderAR08(state) {
+      return `
+        <div class="max-w-xl mx-auto card-panel p-6 text-center space-y-4">
+          <div class="w-12 h-12 bg-[var(--cobalt-soft)] text-[var(--cobalt)] rounded-full flex items-center justify-center mx-auto text-xl font-bold" aria-hidden="true">✉</div>
+          <div>
+            <h2 class="text-base font-bold text-[var(--ink)]">Password Reset Link Dispatched</h2>
+            <p class="text-xs text-[var(--ink-2)]">Single-use reset link sent to customer email.</p>
+          </div>
+
+          <div class="panel-inset p-3 text-left text-xs space-y-1.5">
+            <div class="flex justify-between"><span class="text-[var(--ink-2)]">Recipient:</span> <span class="font-mono text-[var(--ink)]">pr•••••••••r@gmail.com</span></div>
+            <div class="flex justify-between"><span class="text-[var(--ink-2)]">Delivery Status:</span> <span class="chip chip-ok text-[10px]">Provider Accepted (SMTP Relay)</span></div>
+            <div class="flex justify-between"><span class="text-[var(--ink-2)]">Proposed Expiry:</span> <span class="font-mono text-[var(--ink)]">01:29:22 IST (in 14m 59s — arch. pending approval)</span></div>
+            <div class="flex justify-between"><span class="text-[var(--ink-2)]">Audit Reference:</span> <span class="font-mono text-[var(--cobalt)]">AUD-PWD-20261028-1102K</span></div>
+          </div>
+
+          <div class="p-3 bg-[var(--panel-2)] rounded-xl text-left text-[11px] text-[var(--ink-2)]">
+            <strong>Security Alert:</strong> An automated advisory SMS has also been dispatched to the customer's mobile alerting them of this password recovery request.
+          </div>
+
+          <button onclick="document.getElementById('screenSelect').value='AR01';renderScreen();" class="btn-cobalt px-6 py-2 text-xs font-semibold touch-target">Done</button>
+        </div>
+      `;
+    }
+
+    // ----------------- AR09: LOST ALL CREDENTIALS -----------------
+    function renderAR09(state) {
+      return `
+        <div class="max-w-2xl mx-auto card-panel p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-[var(--ink)]">Assisted Recovery Intake (Lost Credentials)</h2>
+            <span class="chip chip-danger text-xs">High Risk</span>
+          </div>
+
+          <div class="p-3 bg-[var(--warn-soft)] text-[var(--warn-ink)] rounded-xl text-xs space-y-1">
+            <p class="font-bold">Dual-Review Invariant:</p>
+            <p>Submitting this form does NOT automatically grant access. Requires secondary reviewer sign-off. Document submission requirements and acceptance criteria are subject to approved identity verification policy. A 24-hour financial hold will be enforced (arch. pending approval).</p>
+          </div>
+
+          <div class="space-y-3 text-xs">
+            <div>
+              <label class="block font-semibold text-[var(--ink-2)] mb-1">PROPOSED NEW MOBILE</label>
+              <input type="text" placeholder="+91 XXXXX XXXXX" value="+91 97000 11223" class="panel-inset w-full px-3 py-2 font-mono text-[var(--ink)] outline-none touch-target" aria-label="Proposed mobile">
+            </div>
+
+            <div>
+              <label class="block font-semibold text-[var(--ink-2)] mb-1">REASON FOR LOSS OF ALL CREDENTIALS</label>
+              <select class="panel-inset w-full px-3 py-2 text-[var(--ink)] outline-none" aria-label="Loss reason">
+                <option>Lost handset & physical SIM destroyed</option>
+                <option>Stolen device with SIM swap block</option>
+                <option>Disaster / unrecoverable account credentials</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block font-semibold text-[var(--ink-2)] mb-1">GOVERNMENT ID VERIFICATION ATTACHMENT</label>
+              <div class="border-2 border-dashed border-[var(--line)] rounded-xl p-4 text-center">
+                <span class="text-xs text-[var(--ink-2)]">Document Attached: <code>masked_aadhaar_p_nandakumar.pdf</code> (Encrypted)</span>
+                <p class="text-[10px] text-[var(--ink-3)] mt-1">Watermarked: FOR HOWDI RECOVERY ONLY (Subject to verification policy)</p>
+              </div>
+            </div>
+
+            <label class="flex items-start gap-2 pt-2 cursor-pointer">
+              <input type="checkbox" id="ar09Dec" onchange="onAr09Toggle(this)" class="mt-0.5">
+              <span class="text-[11px] text-[var(--ink-2)]">I declare under penalty of platform revocation that I have verified the customer's identity over recorded video call in accordance with verification policy.</span>
+            </label>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="document.getElementById('screenSelect').value='AR03';renderScreen();" class="btn-outline px-4 py-2 text-xs font-semibold touch-target">Cancel</button>
+            <button id="ar09Submit" disabled onclick="showToast('Case Queued (Simulation)', 'Case submitted to dual-review queue. Visual simulation only — no account changes performed.');document.getElementById('screenSelect').value='AR10';renderScreen();" class="btn-cobalt px-5 py-2 text-xs font-semibold touch-target">
+              Submit to Dual-Review Queue →
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR10: APPROVAL QUEUE -----------------
+    function renderAR10(state) {
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[var(--ink)]">Recovery Approval Queue</h2>
+              <p class="text-xs text-[var(--ink-2)]">Pending dual-review assisted recovery requests. Separation of duties strictly enforced.</p>
+            </div>
+            <span class="chip chip-warn">3 Cases Awaiting Second Review</span>
+          </div>
+
+          <div class="card-panel overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-[var(--line)] text-[var(--ink-2)] bg-[var(--panel-2)]">
+                  <th class="p-3 font-semibold">Case ID</th>
+                  <th class="p-3 font-semibold">Target Account</th>
+                  <th class="p-3 font-semibold">Risk Level</th>
+                  <th class="p-3 font-semibold">Intake Officer</th>
+                  <th class="p-3 font-semibold">Age</th>
+                  <th class="p-3 font-semibold">Review Status</th>
+                  <th class="p-3 font-semibold text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--line)] text-[var(--ink)]">
+                <tr>
+                  <td class="p-3 font-mono font-medium">CASE-REC-901</td>
+                  <td class="p-3">@kavitapatel</td>
+                  <td class="p-3"><span class="chip chip-danger text-[10px]">HIGH (Vendor)</span></td>
+                  <td class="p-3 text-[var(--ink-2)]">@rahul_support</td>
+                  <td class="p-3 text-[var(--ink-2)]">1h 12m</td>
+                  <td class="p-3"><span class="chip chip-warn text-[10px]">Review 1 Approved</span></td>
+                  <td class="p-3 text-right">
+                    <button onclick="document.getElementById('screenSelect').value='AR11';renderScreen();" class="btn-cobalt px-3 py-1.5 text-xs touch-target">Review Case</button>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-mono font-medium">CASE-REC-902</td>
+                  <td class="p-3">@ananyamehta</td>
+                  <td class="p-3"><span class="chip chip-hold text-[10px]">STANDARD</span></td>
+                  <td class="p-3 text-[var(--ink-2)]">@aaditya (You)</td>
+                  <td class="p-3 text-[var(--ink-2)]">24m</td>
+                  <td class="p-3"><span class="chip chip-hold text-[10px]">Awaiting Review 1</span></td>
+                  <td class="p-3 text-right">
+                    <button disabled class="btn-outline px-3 py-1.5 text-xs opacity-50 cursor-not-allowed touch-target" title="Separation of duties: Cannot review own case">Self-Submitted</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- AR11: REVIEW DETAILS -----------------
+    function renderAR11(state) {
+      selectedReviewDecision = null;
+      return `
+        <div class="max-w-4xl mx-auto space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-[var(--ink)]">Case Dossier: CASE-REC-901</h2>
+            <span class="chip chip-danger">Dual Review Level 2</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Left: Profile & Claim -->
+            <div class="card-panel p-4 space-y-3 text-xs">
+              <h3 class="font-bold text-[var(--ink)] border-b border-[var(--line)] pb-1">Subject Profile</h3>
+              <div>Account: <span class="font-bold text-[var(--ink)]">Kavita Patel</span></div>
+              <div>Handle: <span class="font-mono text-[var(--cobalt)]">@kavitapatel</span></div>
+              <div>Current Contact: <span class="font-mono">+91 98••• ••412</span></div>
+              <div>Requested Phone: <span class="font-mono font-bold text-[var(--ok)]">+91 97000 11223</span></div>
+              <div class="pt-2 border-t border-[var(--line)] text-[var(--ink-2)]">
+                Intake Officer: @rahul_support<br>
+                First Review: Approved by @sanjay_mgr
+              </div>
+            </div>
+
+            <!-- Center: Evidence & Decision -->
+            <div class="card-panel p-4 space-y-3 text-xs md:col-span-2">
+              <h3 class="font-bold text-[var(--ink)] border-b border-[var(--line)] pb-1">Verification Evidence & Decision</h3>
+              <div class="panel-inset p-3 space-y-1">
+                <div>Document: <code>masked_aadhaar_kavita.pdf</code> (Subject to verification policy)</div>
+                <div>Video KYC Call: Recorded (Duration: 3m 42s, Token #VID-9921)</div>
+                <div>Risk Assessment: Clean (No active disputes or chargebacks)</div>
+              </div>
+
+              <!-- Explicit Decision Box (No Preselection) -->
+              <div class="space-y-2 pt-2">
+                <label class="block font-semibold text-[var(--ink-2)]">INDEPENDENT REVIEWER DECISION (EXPLICIT SELECTION REQUIRED)</label>
+                <div class="flex gap-4">
+                  <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="ar11Dec" value="approve" onchange="onReviewChoice('approve')"> 
+                    <span class="text-[var(--ok)] font-bold">Approve Recovery</span>
+                  </label>
+                  <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="ar11Dec" value="reject" onchange="onReviewChoice('reject')"> 
+                    <span class="text-[var(--danger)] font-bold">Reject Claim</span>
+                  </label>
+                </div>
+
+                <label class="flex items-center gap-2 pt-1 text-[var(--ink-2)]">
+                  <input type="checkbox" id="ar11HoldCheck"> <span>Apply 24h financial withdrawal hold (Arch. decision pending approval)</span>
+                </label>
+
+                <label class="flex items-center gap-2 text-[var(--ink-2)]">
+                  <input type="checkbox" id="ar11DeclareCheck" onchange="checkReviewReady()"> 
+                  <span>I independently declare that evidence satisfies approved policy standards.</span>
+                </label>
+
+                <button id="ar11SubmitBtn" disabled onclick="showToast('Simulation Notice', 'Visual simulation only — no account changes performed.');document.getElementById('screenSelect').value='AR10';renderScreen();" class="btn-cobalt w-full py-2.5 font-semibold mt-2 touch-target">
+                  Authorize & Sign (Visual Simulation)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function onAr09Toggle(el) {
+      const btn = document.getElementById('ar09Submit');
+      if (btn) btn.disabled = !el.checked;
+    }
+    function onReviewChoice(choice) {
+      selectedReviewDecision = choice;
+      checkReviewReady();
+    }
+    function checkReviewReady() {
+      const decSelected = selectedReviewDecision !== null;
+      const decChecked = document.getElementById('ar11DeclareCheck')?.checked || false;
+      const btn = document.getElementById('ar11SubmitBtn');
+      if (btn) btn.disabled = !(decSelected && decChecked);
+    }
+
+    // ----------------- AR12: HISTORY & AUDIT -----------------
+    function renderAR12(state) {
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[var(--ink)]">Recovery History & Audit Trail</h2>
+              <p class="text-xs text-[var(--ink-2)]">Append-only chronological audit log. All recovery attempts and staff actions are recorded.</p>
+            </div>
+            <span class="chip chip-ok text-[11px]">Audit Trail Active</span>
+          </div>
+
+          <div class="card-panel overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-[var(--line)] text-[var(--ink-2)] bg-[var(--panel-2)]">
+                  <th class="p-3 font-semibold">Timestamp</th>
+                  <th class="p-3 font-semibold">Audit Ref</th>
+                  <th class="p-3 font-semibold">Account</th>
+                  <th class="p-3 font-semibold">Event</th>
+                  <th class="p-3 font-semibold">Staff Actor</th>
+                  <th class="p-3 font-semibold">Result</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--line)] text-[var(--ink)]">
+                <tr>
+                  <td class="p-3 font-mono text-[var(--ink-2)]">28 Oct 2026, 01:14:22</td>
+                  <td class="p-3 font-mono text-[var(--cobalt)]">AUD-REC-9941X</td>
+                  <td class="p-3 font-medium">@priyanandakumar</td>
+                  <td class="p-3">OTP_DISPATCH_SMS</td>
+                  <td class="p-3 text-[var(--ink-2)]">@aaditya</td>
+                  <td class="p-3"><span class="chip chip-ok text-[10px]">Provider Accepted</span></td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-mono text-[var(--ink-2)]">28 Oct 2026, 00:45:10</td>
+                  <td class="p-3 font-mono text-[var(--cobalt)]">AUD-PWD-9912A</td>
+                  <td class="p-3 font-medium">@rohitkumar</td>
+                  <td class="p-3">PASSWORD_LINK_SENT</td>
+                  <td class="p-3 text-[var(--ink-2)]">@sanjay_mgr</td>
+                  <td class="p-3"><span class="chip chip-ok text-[10px]">Delivered</span></td>
+                </tr>
+                <tr>
+                  <td class="p-3 font-mono text-[var(--ink-2)]">28 Oct 2026, 00:12:05</td>
+                  <td class="p-3 font-mono text-[var(--cobalt)]">AUD-RST-9884Q</td>
+                  <td class="p-3 font-medium">@vikramsingh</td>
+                  <td class="p-3">OTP_INVALIDATED</td>
+                  <td class="p-3 text-[var(--ink-2)]">@aaditya</td>
+                  <td class="p-3"><span class="chip chip-danger text-[10px]">Invalidated</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // Initial render
+    renderScreen();
+  </script>
+</body>
+</html>

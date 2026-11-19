@@ -1,0 +1,146 @@
+TAP version 13
+# Subtest: signed-in add persists before success, adopts server prices and survives module re-entry
+ok 1 - signed-in add persists before success, adopts server prices and survives module re-entry
+  ---
+  duration_ms: 14.593185
+  type: 'test'
+  ...
+# Subtest: quantity uses absolute PUT; variant removal uses DELETE and cannot resurrect on refresh
+ok 2 - quantity uses absolute PUT; variant removal uses DELETE and cannot resurrect on refresh
+  ---
+  duration_ms: 6.583045
+  type: 'test'
+  ...
+# Subtest: add queues behind pending initial hydration; its result cannot be overwritten by that GET
+ok 3 - add queues behind pending initial hydration; its result cannot be overwritten by that GET
+  ---
+  duration_ms: 7.8812
+  type: 'test'
+  ...
+# Subtest: two concurrent adds serialize readbacks and persist both deliberate increments
+ok 4 - two concurrent adds serialize readbacks and persist both deliberate increments
+  ---
+  duration_ms: 1.461714
+  type: 'test'
+  ...
+# Subtest: lost write response is reconciled without replaying the add on retry
+ok 5 - lost write response is reconciled without replaying the add on retry
+  ---
+  duration_ms: 6.174511
+  type: 'test'
+  ...
+# Subtest: readback failure after acknowledged mutation also fences the next operation
+ok 6 - readback failure after acknowledged mutation also fences the next operation
+  ---
+  duration_ms: 8.70331
+  type: 'test'
+  ...
+# Subtest: Account A pending mutation cannot write into or hydrate Account B
+ok 7 - Account A pending mutation cannot write into or hydrate Account B
+  ---
+  duration_ms: 2.146275
+  type: 'test'
+  ...
+# Subtest: guest additions and removals remain local and dispatch no persistent-cart request
+ok 8 - guest additions and removals remain local and dispatch no persistent-cart request
+  ---
+  duration_ms: 0.608669
+  type: 'test'
+  ...
+# Subtest: full reload after committed DELETE and failed readback never resurrects the stale local line
+ok 9 - full reload after committed DELETE and failed readback never resurrects the stale local line
+  ---
+  duration_ms: 212.329456
+  type: 'test'
+  ...
+# Subtest: full reload after uncertain initial import to empty server never automatically replays that import
+ok 10 - full reload after uncertain initial import to empty server never automatically replays that import
+  ---
+  duration_ms: 228.810333
+  type: 'test'
+  ...
+# ok - empty account cart uploads transferred local lines and hydrates the server snapshot
+# ok - existing server cart wins and local lines are never merged
+# ok - late Account A response cannot hydrate Account B
+# ok - same-account reauthentication invalidates an older cart response
+# ok - malformed or rejected persistence leaves the local bag unchanged
+# ok - uncertain cart writes are fenced and never automatically resent
+# shop-cart-session-sync: 6 passed
+# Subtest: apps/customer/tests/shop-cart-session-sync.test.mjs
+ok 2 - apps/customer/tests/shop-cart-session-sync.test.mjs
+  ---
+  duration_ms: 201.568192
+  type: 'test'
+  ...
+# Subtest: retained A read/write cannot use B live headers before rerender
+ok 12 - retained A read/write cannot use B live headers before rerender
+  ---
+  duration_ms: 5.798703
+  type: 'test'
+  ...
+# Subtest: logout and throwing authoritative validators fail closed before dispatch
+ok 13 - logout and throwing authoritative validators fail closed before dispatch
+  ---
+  duration_ms: 5.284475
+  type: 'test'
+  ...
+# Subtest: same-boundary refresh preserves scope and uses exactly one current authorized request
+ok 14 - same-boundary refresh preserves scope and uses exactly one current authorized request
+  ---
+  duration_ms: 0.366554
+  type: 'test'
+  ...
+# Subtest: late A success and failure are rejected after B becomes authoritative
+ok 15 - late A success and failure are rejected after B becomes authoritative
+  ---
+  duration_ms: 0.514004
+  type: 'test'
+  ...
+# Subtest: a started write remains unconfirmed if its session changes while awaiting the response
+ok 16 - a started write remains unconfirmed if its session changes while awaiting the response
+  ---
+  duration_ms: 0.340193
+  type: 'test'
+  ...
+# Subtest: only confirmed live guests can read; guest writes and unknown/hydrating never dispatch
+ok 17 - only confirmed live guests can read; guest writes and unknown/hydrating never dispatch
+  ---
+  duration_ms: 7.181257
+  type: 'test'
+  ...
+# Subtest: only an explicitly declared read-only POST keeps guest cart validation available
+ok 18 - only an explicitly declared read-only POST keeps guest cart validation available
+  ---
+  duration_ms: 0.444503
+  type: 'test'
+  ...
+# ok - legacy device-wide v1 bag is never adopted by an account
+# ok - Meera → Ira → Meera without any clearing: each sees only their own bag (same page, no reload)
+# ok - reload keeps each account's own bag (fresh module, same storage)
+# ok - signed out / expired session (token gone) shows the guest bag, never the last account's
+# ok - writes go to the account signed in at write time, not the one loaded earlier
+# ok - accounts without a @handle are kept apart, and the storage key does not carry the phone number
+# ok - emptying the bag removes its key
+# ok - GP1 explicit guest sign-in into an account with no bag: guest items transfer, guest bag ends
+# ok - GP2 explicit guest sign-in into an account that already has a bag: no merge, account bag unchanged, guest bag discarded
+# ok - GP3 authenticated account switch never transfers guest items (even via a signed-out moment without reload)
+# ok - GP4 guest bag left on the device is not adopted by an account whose page loads signed in
+# ok - GP5 after a session expires in-page, a later sign-in does not take guest items (not an explicit guest sign-in)
+# ok - another tab: switching account or clearing storage re-binds the in-memory bag (no stale bag written back)
+# ok - a gift note set on an empty bag survives a reload (no regression)
+# zen-shop-bag-isolation: 14 passed
+# Subtest: apps/customer/tests/zen-shop-bag-isolation.test.mjs
+ok 4 - apps/customer/tests/zen-shop-bag-isolation.test.mjs
+  ---
+  duration_ms: 233.310928
+  type: 'test'
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 707.750822

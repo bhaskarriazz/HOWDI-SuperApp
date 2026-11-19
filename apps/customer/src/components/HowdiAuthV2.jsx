@@ -296,7 +296,55 @@ export default function HowdiAuthV2({
     if (d.stage === "verified") go("newpass");
     else { setDigits(Array(DEFAULT_CODE_LENGTH).fill("")); setResendIn(0); go("code"); }
   }, [statusLife.phase, statusLife.result]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rules = [[np1.length >= 8, "8 or more characters"], [/[a-z]/i.test(np1) && /\d/.test(np1), "A letter and a number"], [np1 && np1 === np2, "Both passwords match"]];
+  const loginPasskey = async () => {
+    if (typeof window === "undefined" || !window.PublicKeyCredential) {
+      return setNotice("Device passkeys (fingerprint/face/PIN) are not supported on this browser.");
+    }
+    setNotice("");
+    setBusy(true);
+    try {
+      const res = await fetch(`${apiBase}/api/auth/passkey/login-challenge`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }
+      }).catch(() => null);
+      if (!res || !res.ok) {
+        setBusy(false);
+        return setNotice("Passkey authentication is setting up on this server. Please sign in with your password, code or Google.");
+      }
+      const d = await res.json().catch(() => ({}));
+      if (d.challenge) {
+        const cred = await navigator.credentials.get({
+          publicKey: {
+            challenge: Uint8Array.from(atob(d.challenge), (c) => c.charCodeAt(0)),
+            timeout: 60000,
+            rpId: window.location.hostname
+          }
+        });
+        if (cred) {
+          const verifyRes = await fetch(`${apiBase}/api/auth/passkey/login-verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: cred.id })
+          });
+          const sessionData = await verifyRes.json();
+          if (verifyRes.ok) {
+            onSession?.(sessionData);
+            return;
+          }
+        }
+      }
+      setBusy(false);
+      setNotice("Could not sign in with device passkey. Please use your password or code.");
+    } catch (err) {
+      setBusy(false);
+      if (err && err.name === "NotAllowedError") {
+        return setNotice("Device passkey verification was cancelled.");
+      }
+      setNotice("Could not sign in with device passkey. Please use your password or code.");
+    }
+  };
+
+  const rules = [[np1.length >= 10 && np1.length <= 128, "10 to 128 characters"], [/[a-z]/i.test(np1) && /\d/.test(np1), "A letter and a number"], [np1 && np1 === np2, "Both passwords match"]];
   // passwordless = "Skip for now": the account is created with NO password (password_enabled = false, hash NULL).
   // Nothing is generated. Authentication stays OTP/session; a password can be added later from Account > Security.
   const completeSignup = async (passwordless = false) => {
@@ -313,7 +361,7 @@ export default function HowdiAuthV2({
   };
   const createAccount = (e) => {
     e.preventDefault();
-    if (!rules[0][0] || !rules[1][0]) return setNotice("Choose a password with at least 8 characters, including a letter and a number.");
+    if (!rules[0][0] || !rules[1][0]) return setNotice("Choose a password with 10 to 128 characters, including a letter and a number.");
     if (np1 !== np2) return setNotice("The two passwords don't match.");
     if (signupMode) return completeSignup();
     setNotice(""); setLoginName?.(name.trim()); setLoginPhone?.(onlyDigits(phone)); setLoginPassword?.(np1); setRegistering(true);
@@ -362,6 +410,7 @@ export default function HowdiAuthV2({
       <h1 className="hv2-h1 big">One identity. Many opportunities.</h1>
       <p className="hv2-sub">Connect, discover, earn, learn and move — all with one HOWDI account.</p>
       <div className="hv2-methods">
+        <button type="button" className="hv2-m" onClick={loginPasskey}><span className="ic"><Svg d={I.key} size={18} /></span><span className="l">Continue with passkey</span><em>Face, fingerprint or PIN</em></button>
         <button type="button" className="hv2-m primary" onClick={() => selectEmailProvider("any")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
         <button type="button" className="hv2-m" onClick={startGoogle}><span className="ic g">G</span><span className="l">Continue with Google</span></button>
         <button type="button" className="hv2-m" onClick={() => selectEmailProvider("yahoo")}><span className="ic y" style={{ color: "#6001d2", fontWeight: 800, fontSize: "14px" }}>Y!</span><span className="l">Continue with Yahoo Mail</span><em>Email OTP</em></button>
@@ -381,6 +430,7 @@ export default function HowdiAuthV2({
       <h1 className="hv2-h1">Welcome back</h1>
       <p className="hv2-sub">Log in with your Google account, email, phone number or @username.</p>
       <div className="hv2-methods" style={{ marginBottom: "16px" }}>
+        <button type="button" className="hv2-m" onClick={loginPasskey}><span className="ic"><Svg d={I.key} size={18} /></span><span className="l">Continue with passkey</span><em>Device unlock</em></button>
         <button type="button" className="hv2-m" onClick={startGoogle}><span className="ic g">G</span><span className="l">Continue with Google</span></button>
         <button type="button" className="hv2-m" onClick={() => selectEmailProvider("any")}><span className="ic"><Svg d={I.mail} size={18} /></span><span className="l">Continue with email</span></button>
       </div>
@@ -470,7 +520,7 @@ export default function HowdiAuthV2({
       <div className="hv2-row"><Back to={signupMode ? "signup" : "otp"} /></div>
       <div className="hv2-tile"><Svg d={I.phone} size={28} /></div>
       <h1 className="hv2-h1">Enter the code</h1>
-      <p className="hv2-sub">Enter the {codeLength}-digit code for <strong>+91 {otpPhone.replace(/^(\d{5})(\d+)/, "$1 $2")}</strong>. <button type="button" className="hv2-link" onClick={() => go("otp")}>Change</button></p>
+      <p className="hv2-sub">Enter the {codeLength}-digit code for <strong>+91 {otpPhone.replace(/^(\d{5})(\d+)/, "$1 $2")}</strong>. <button type="button" className="hv2-link" onClick={() => go(signupMode ? "signup" : "otp")}>Change</button></p>
       <fieldset className="hv2-code" style={{ "--n": codeLength }}><legend className="hv2-sr">{codeLength}-digit code</legend>
         {digits.map((d, i) => <input key={i} ref={(el) => { boxes.current[i] = el; }} className="box" inputMode="numeric" maxLength={codeLength} aria-label={`Digit ${i + 1}`} value={d}
           autoComplete={i === 0 ? "one-time-code" : "off"} onChange={(e) => setDigit(i, e.target.value)} onKeyDown={(e) => { if (e.key === "Backspace" && !digits[i] && i > 0) boxes.current[i - 1]?.focus(); }} />)}

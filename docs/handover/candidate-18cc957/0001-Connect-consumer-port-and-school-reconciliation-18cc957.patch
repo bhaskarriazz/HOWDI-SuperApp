@@ -1,0 +1,1524 @@
+From 18cc957fe5ec81a9913d962900d9af87ad999162 Mon Sep 17 00:00:00 2001
+From: Gemini Learn Agent <gemini-learn@howdi.internal>
+Date: Tue, 27 Oct 2026 18:17:45 +0530
+Subject: [PATCH] feat(connect): port Connect consumer layer, wire
+ sessionBoundary, and reconcile with School/Kisan baseline
+
+---
+ apps/customer/src/App.jsx                     |  29 +-
+ .../customer/src/v8/connect/ConnectHomeV2.jsx |  14 +-
+ apps/customer/src/v8/connect/MessagesV2.jsx   | 337 ++++++++++++++----
+ .../src/v8/connect/connect-auth-lifecycle.mjs | 120 +++++++
+ .../src/v8/connect/message-list-state.mjs     |  93 +++++
+ .../tests/connect-auth-lifecycle.test.mjs     | 139 ++++++++
+ .../connect-school-reconciliation.test.mjs    |  94 +++++
+ .../connect-session-boundary-host.test.mjs    |  45 +++
+ .../tests/message-list-state.test.mjs         | 228 ++++++++++++
+ 9 files changed, 1014 insertions(+), 85 deletions(-)
+ create mode 100644 apps/customer/src/v8/connect/connect-auth-lifecycle.mjs
+ create mode 100644 apps/customer/src/v8/connect/message-list-state.mjs
+ create mode 100644 apps/customer/tests/connect-auth-lifecycle.test.mjs
+ create mode 100644 apps/customer/tests/connect-school-reconciliation.test.mjs
+ create mode 100644 apps/customer/tests/connect-session-boundary-host.test.mjs
+ create mode 100644 apps/customer/tests/message-list-state.test.mjs
+
+diff --git a/apps/customer/src/App.jsx b/apps/customer/src/App.jsx
+index 7bde83d..4586601 100644
+--- a/apps/customer/src/App.jsx
++++ b/apps/customer/src/App.jsx
+@@ -1,5 +1,5 @@
+ import { desiredLines, serverLinesToMap, planCartOps, applyCartOp, cartLineKey } from "./shopCartSync.js";
+-import { Component, Fragment, useEffect, useRef, useState } from "react";
++import { Component, Fragment, useEffect, useReducer, useRef, useState } from "react";
+ import { createPortal } from "react-dom";
+ import "./App.css";
+ import HowdiAuthPortal from "./components/HowdiAuthPortal";
+@@ -56,6 +56,7 @@ import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
+ import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
+ import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
+ import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
++import { authReducer, createOpaqueSessionId, initialAuthState, selectBoundary } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
+ import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
+ import LiveV2, { LiveEntryV2 } from "./v8/connect/LiveV2.jsx"; // Zen v2 C07 Live
+ import SpacesV2 from "./v8/connect/SpacesV2.jsx"; // Zen v2 C08 Spaces + C09 Community
+@@ -2755,6 +2756,19 @@ function App() {
+     }
+   });
+ 
++  // Host-owned Connect auth lifecycle (shared by ConnectHomeV2 and MessagesV2). A pure reducer owns the epoch and
++  // boundary; every auth transition below dispatches exactly one action. The boundary is read from state, never
++  // minted or mutated during render. A restored session has no usable boundary until the server validates it.
++  const [connectAuth, dispatchConnectAuth] = useReducer(authReducer, null, () => {
++    try {
++      const savedUser = JSON.parse(localStorage.getItem("howdiUser")) || null;
++      return initialAuthState({ user: savedUser, token: localStorage.getItem("howdiSessionToken") || "" });
++    } catch {
++      return initialAuthState();
++    }
++  });
++  const connectSessionBoundary = selectBoundary(connectAuth);
++
+   // Founder board 23 Oct: first open shows 02–04 once (after the logo animation), then 05 Sign in. An onboarding that was
+   // interrupted (app closed between 09 and 11) resumes for the same account on the next launch.
+   const [showWelcome, setShowWelcome] = useState(() => { try { return !welcomeSeen() && !localStorage.getItem("howdiSessionToken"); } catch { return false; } });
+@@ -9510,6 +9524,7 @@ return () => window.clearInterval(timer);
+         releaseAccountCaches();
+         resetAccountMemory();
+         setCurrentUser(null);
++        dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "missing_token" });
+         setLoginMessage("Your HOWDI session needs to be refreshed. Please sign in again.");
+         return;
+       }
+@@ -9529,6 +9544,7 @@ return () => window.clearInterval(timer);
+         // value the app already holds (from login/register/OTP), which never carried a raw id either.
+         const hydrated = { ...currentUser, ...data.user };
+         setCurrentUser(hydrated);
++        dispatchConnectAuth({ type: "SESSION_REVALIDATED", user: hydrated, sessionId: createOpaqueSessionId() });
+         localStorage.setItem("howdiUser", JSON.stringify(hydrated));
+         setNotificationPreferencesNotice("");
+         setProfileNotice("");
+@@ -9542,6 +9558,7 @@ return () => window.clearInterval(timer);
+         releaseAccountCaches();
+         resetAccountMemory();
+         setCurrentUser(null);
++        dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "expired" });
+         setLoginMessage("Your previous HOWDI session expired. Please sign in again.");
+       }
+     })();
+@@ -9629,6 +9646,7 @@ return () => window.clearInterval(timer);
+       }
+ 
+       setCurrentUser(data.user);
++      dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "sign_in" });
+       if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // a signed-in user lands on Zen Home, not the screen they left
+       setNotificationPreferencesNotice("");
+       setProfileNotice("");
+@@ -9747,6 +9765,7 @@ return () => window.clearInterval(timer);
+       }
+ 
+       setCurrentUser(data.user);
++      dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "register" });
+ 
+       setLoginMessage(
+         "Account created successfully! 🎉"
+@@ -9792,6 +9811,7 @@ return () => window.clearInterval(timer);
+     localStorage.setItem("howdiUser", JSON.stringify(data.user));
+     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
+     setCurrentUser(data.user);
++    dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "otp" });
+     if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // signed-in users land on Zen Home
+     setNotificationPreferencesNotice("");
+     setProfileNotice("");
+@@ -9815,6 +9835,7 @@ return () => window.clearInterval(timer);
+     localStorage.setItem("howdiUser", JSON.stringify(data.user));
+     if (data.token) localStorage.setItem("howdiSessionToken", data.token);
+     setCurrentUser(data.user);
++    dispatchConnectAuth({ type: "SESSION_ESTABLISHED", user: data.user, sessionId: createOpaqueSessionId(), reason: "register" });
+     setTimeout(() => {
+       setLoginMessage("");
+       setLoginName("");
+@@ -11279,6 +11300,7 @@ return () => window.clearInterval(timer);
+       releaseAccountCaches();
+       try { sessionStorage.removeItem("howdi.work.bookdraft.v1"); } catch {} // WRK-DRAFT-001: a prepared booking (incl. private address) must not outlive the session
+       setCurrentUser(null);
++      dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "logout" });
+       setMyHowdiDrawer(null);
+       setAccountMenuOpen(false);
+       setLogoutConfirmOpen(false);
+@@ -11595,6 +11617,7 @@ const saveProfileDetails = async (event) => {
+     };
+ 
+     setCurrentUser(updatedUser);
++    dispatchConnectAuth({ type: "PROFILE_UPDATED", user: updatedUser });
+     if (savedPublicUsername) {
+       setProfileForm(v => ({...v, public_username:savedPublicUsername}));
+       setConnectSocialSettings(v => ({...v, publicUsername: savedPublicUsername}));
+@@ -20464,7 +20487,7 @@ const removeNotification = async (notificationId) => {
+                 {connectView==="spaces-v2" && <SpacesV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                   onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
+                   onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
+-                {connectView==="dashboard" && <ConnectHomeV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
++                {connectView==="dashboard" && <ConnectHomeV2 sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})} onRequireLogin={openLogin}
+                   onCreateStory={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
+                   onCreatePost={()=>setConnectView("create-v2")} openStoryKey={connectOpenStoryKey}
+@@ -20609,7 +20632,7 @@ const removeNotification = async (notificationId) => {
+                   />
+                 </section>}
+ 
+-                {connectView==="messages" && <MessagesV2 onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
++                {connectView==="messages" && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+                   onRequireLogin={openLogin} onBack={()=>setConnectView("home")}
+                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
+                   onCall={(handle,type,label)=>startConnectCallTo(handle,type,label)} initialHandle={connectMessageHandle} />}
+diff --git a/apps/customer/src/v8/connect/ConnectHomeV2.jsx b/apps/customer/src/v8/connect/ConnectHomeV2.jsx
+index 8938f84..8871d11 100644
+--- a/apps/customer/src/v8/connect/ConnectHomeV2.jsx
++++ b/apps/customer/src/v8/connect/ConnectHomeV2.jsx
+@@ -90,7 +90,7 @@ function Author({ p, onOpen, api }) {
+     </button>);
+ }
+ 
+-export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}), user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
++export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}), user, me, sessionBoundary, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
+   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
+   const api = useCallback(async (path, opts = {}) => {
+     const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
+@@ -170,9 +170,13 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
+   const loadSide = useCallback(() => {
+     api("/api/connect/stories").then((d) => setStories(d.stories || [])).catch(() => setStories([]));
+     if (user) api("/api/connect/groups-channels?type=GROUP").then((d) => { const all = d.spaces || []; setGroups(all.filter((g) => g.joined)); setSuggest(all.filter((g) => !g.joined && g.privacy === "PUBLIC").slice(0, 3)); }).catch(() => { setGroups([]); setSuggest([]); });
+-    if (user) api("/api/connect/conversations").then((d) => setConvs((d.conversations || []).slice(0, 2))).catch(() => setConvs([]));
++    if (user && sessionBoundary !== null) api("/api/connect/conversations").then((d) => setConvs((d.conversations || []).slice(0, 2))).catch(() => setConvs([]));
++    else setConvs([]);
+     api("/api/connect/live-discovery").then((d) => setLive((d.rooms || []).filter((r) => String(r.session_status || "").toUpperCase() === "LIVE").slice(0, 1))).catch(() => setLive([]));
+-  }, [api, user]);
++  }, [api, user, sessionBoundary]);
++  useEffect(() => {
++    if (sessionBoundary === null) setConvs([]);
++  }, [sessionBoundary]);
+   // first load once; every 30 s: side panels refresh as before, the feed is only CHECKED (no replacement under the reader)
+   useEffect(() => { load(); const t = setInterval(() => { loadSide(); checkNew(); }, 30000); return () => clearInterval(t); }, [load, loadSide, checkNew]);
+   // offline: keep the feed, say so, and refresh once the connection is back
+@@ -256,7 +260,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
+   // X02 Connect desktop (project/X02-Connect-Desktop.dc.html): right rail with Messages · Suggested communities · Live now — real data only;
+   // a card is left out when its source is empty (no sample rooms or people)
+   const rail = (
+-    <section className="ch-rail" aria-label="Connect desktop rail">
++    <aside className="ch-rail" aria-label="Connect desktop rail">
+       {user && <section className="ch-card ch-rcard"><div className="h"><b>Messages</b><button type="button" onClick={() => onOpenMessages?.()}>Open</button></div>
+         {convs.length ? convs.map((c) => <button type="button" key={c.id} className="row" onClick={() => onOpenMessages?.(c.public_username)}><span className="ch-ava sm">{initial(c.full_name || c.public_username)}</span><span className="g"><b>{first(c.full_name) || `@${c.public_username}`}</b><small>{c.last_message || "Start chatting"}</small></span><em>{c.last_message_at ? new Date(c.last_message_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""}</em></button>)
+           : <p className="empty">No messages yet.</p>}</section>}
+@@ -264,7 +268,7 @@ export default function ConnectHomeV2({ apiBase = "", getAuthHeaders = () => ({}
+         {suggest.map((g) => <div key={g.id} className="row"><span className="ch-ava sm soft">{I.group}</span><span className="g"><b>{g.name}</b><small>{[g.category, g.member_count ? `${g.member_count} members` : ""].filter(Boolean).join(" · ")}</small></span><button type="button" className="join" onClick={() => joinGroup(g)}>Join</button></div>)}</section>}
+       {live.length > 0 && <section className="ch-card ch-rcard"><div className="h"><b>Live now</b><button type="button" onClick={() => onOpenLive?.()}>Preview</button></div>
+         {live.map((r) => <div key={r.id} className="row"><span className="ch-ava sm live">LIVE</span><span className="g"><b>{[first(r.owner_name), r.name].filter(Boolean).join(" · ")}</b><small>{[r.category, r.started_at ? `started ${ago(r.started_at)} ago` : ""].filter(Boolean).join(" · ")}</small></span></div>)}</section>}
+-    </section>);
++    </aside>);
+   const body = (
+     <div className="ch-in">
+       {(pull > 0 || refresh.state === "busy") && <div className="ch-ptr" style={{ height: refresh.state === "busy" ? 56 : pull }} aria-hidden="true">
+diff --git a/apps/customer/src/v8/connect/MessagesV2.jsx b/apps/customer/src/v8/connect/MessagesV2.jsx
+index e672a69..7b95d67 100644
+--- a/apps/customer/src/v8/connect/MessagesV2.jsx
++++ b/apps/customer/src/v8/connect/MessagesV2.jsx
+@@ -18,8 +18,8 @@
+ // "delete for me", "after viewing" / 7-day disappearing, presence ("Online").
+ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import { useZenPageTop } from "./zenPage.js";
+-import { previewOf } from "./messagePreview.js";
+ import "./messages-v2.css";
++import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText, isCurrentRequest, sameAuthScope, visibleForSession, canSearchPeople, createSessionBoundary } from "./message-list-state.mjs";
+ 
+ const Ico = {
+   back: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6"/></svg>,
+@@ -119,14 +119,30 @@ function ProductCard({ id, api, onOpen }) {
+   );
+ }
+ 
+-export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId }) {
++export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId, sessionBoundary: hostSessionBoundary }) {
+   const [convs, setConvs] = useState([]);
++  const [convsScope, setConvsScope] = useState(null);
+   const [loaded, setLoaded] = useState(false);
++  const [listStateScope, setListStateScope] = useState(null);
++  const listRequestId = useRef(0);
+   const [listErr, setListErr] = useState("");
++  const [listErrorStatus, setListErrorStatus] = useState(0);
++  const [listRetrying, setListRetrying] = useState(false);
+   const [filter, setFilter] = useState("all");
+   const [q, setQ] = useState("");
+   const [people, setPeople] = useState([]);
++  const [peopleStatus, setPeopleStatus] = useState("idle");
++  const [peopleErrorStatus, setPeopleErrorStatus] = useState(0);
++  const [peopleErrorMessage, setPeopleErrorMessage] = useState("");
++  const [peopleRetry, setPeopleRetry] = useState(0);
++  const [peopleScope, setPeopleScope] = useState(null);
+   const [active, setActive] = useState(null);
++  const [activeScope, setActiveScope] = useState(null);
++  const activeRef = useRef(null);
++  const threadRequestId = useRef(0);
++  const peopleRequestId = useRef(0);
++  const [threadUnavailable, setThreadUnavailable] = useState(false);
++  const [threadAccessStatus, setThreadAccessStatus] = useState(0);
+   const [msgs, setMsgs] = useState([]);
+   const [pending, setPending] = useState([]); // optimistic sends: {key,text,state:'sending'|'failed'}
+   const [draft, setDraft] = useState("");
+@@ -134,7 +150,10 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+   const [editing, setEditing] = useState(null);
+   const [menuFor, setMenuFor] = useState(null);
+   const [showSettings, setShowSettings] = useState(false);
+-  const [notice, setNotice] = useState("");
++  const [notice, setNoticeState] = useState("");
++  const [noticeScope, setNoticeScope] = useState(null);
++  const [peerScope, setPeerScope] = useState(null);
++  const [activityScope, setActivityScope] = useState(null);
+   const endRef = useRef(null);
+   const rootRef = useRef(null);
+   // keep the chat header clear of the sticky HOWDI header / Connect tabs when a chat opens or closes
+@@ -143,7 +162,17 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+     el.style.scrollMarginTop = `${Math.round(hdr + 8)}px`; el.scrollIntoView({ block: "start" }); });
+ 
+   const top = useZenPageTop();
++  // Public usernames and bearer credentials are not UI scope keys. Create an
++  // opaque random boundary when the authenticated public account changes.
+   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
++  // Host-owned boundary when supplied (App.jsx) — the same value ConnectHomeV2 receives; the local generator is the standalone fallback.
++  const localSessionBoundary = useMemo(() => createSessionBoundary(), []);
++  const sessionBoundary = hostSessionBoundary !== undefined ? () => hostSessionBoundary : localSessionBoundary;
++  const authScope = sessionBoundary(user);
++  const authScopeRef = useRef(authScope);
++  authScopeRef.current = authScope;
++  const lastSessionScope = useRef(authScope);
++  const setNotice = (message) => { if (!sameAuthScope(authScope, authScopeRef.current)) return; setNoticeState(message); setNoticeScope(authScope); };
+   const api = useCallback(async (path, opts = {}) => {
+     const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
+     const d = await r.json().catch(() => ({}));
+@@ -152,9 +181,12 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+   }, [apiBase]); // stable: the parent passes a new header function every render
+ 
+   const [groups, setGroups] = useState([]);
++  const [groupsScope, setGroupsScope] = useState(null);
++  const groupsRequestId = useRef(0);
+   const [me, setMe] = useState(user?.public_username || "");
+   useEffect(() => { if (!user || me) return; api("/api/v8/me/profile").then((d) => setMe(d.profile?.me?.public_username || "")).catch(() => {}); }, [user, me, api]);
+-  const loadGroups = useCallback(async () => {
++  const loadGroups = useCallback(async (requestScope = authScope) => {
++    const requestId = ++groupsRequestId.current;
+     try {
+       const d = await api("/api/connect/groups-channels?type=GROUP"); const joined = (d.spaces || []).filter((g) => g.joined);
+       const rows = await Promise.all(joined.slice(0, 30).map(async (g) => { let last = null;
+@@ -162,56 +194,148 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+         return { id: `g${g.id}`, gid: g.id, kind: "group", full_name: g.name, member_count: g.member_count,
+           last_message: last ? `${String(last.full_name || last.public_username || "").split(" ")[0]}: ${last.body || (last.message_type === "IMAGE" ? "Photo" : last.message_type === "LINK" ? "Link" : last.message_type === "DOCUMENT" ? "Document" : "")}` : "No messages yet",
+           last_message_at: last?.created_at || g.created_at, unread_count: 0 }; }));
++      if (!isCurrentRequest(requestId, groupsRequestId.current, requestScope, authScopeRef.current)) return;
+       setGroups(rows);
+-    } catch { setGroups([]); }
+-  }, [api]);
+-  const loadList = useCallback(async () => {
+-    if (!user) return;
+-    loadGroups();
+-    try { const d = await api("/api/connect/conversations"); setConvs(d.conversations || []); setListErr(""); }
+-    catch (e) { setListErr(e.message); }
+-    finally { setLoaded(true); }
+-  }, [api, user]);
++      setGroupsScope(requestScope);
++    } catch {
++      if (!isCurrentRequest(requestId, groupsRequestId.current, requestScope, authScopeRef.current)) return;
++      setGroups([]);
++      setGroupsScope(requestScope);
++    }
++  }, [api, authScope]);
++  const loadList = useCallback(async (retry = false) => {
++    const requestId = ++listRequestId.current;
++    const requestScope = authScope;
++    if (!user || !requestScope) {
++      setConvs([]);
++      setConvsScope(null);
++      setGroups([]);
++      setGroupsScope(null);
++      groupsRequestId.current += 1;
++      setListErr("Sign in to view your conversations.");
++      setListErrorStatus(401);
++      setLoaded(true);
++      setListStateScope(null);
++      return;
++    }
++    setListRetrying(Boolean(retry));
++    loadGroups(requestScope);
++    try {
++      const d = await api("/api/connect/conversations");
++      if (!isCurrentRequest(requestId, listRequestId.current, requestScope, authScopeRef.current)) return;
++      setConvs(d.conversations || []);
++      setConvsScope(requestScope);
++      setListErr("");
++      setListErrorStatus(0);
++    } catch (e) {
++      if (!isCurrentRequest(requestId, listRequestId.current, requestScope, authScopeRef.current)) return;
++      const status = Number(e.status) || 0;
++      if (status === 401 || status === 403) { setConvs([]); setConvsScope(null); }
++      if (status === 401) setGroups([]);
++      setListErr(e.message || "Chats couldn't load.");
++      setListErrorStatus(status);
++    } finally {
++      if (isCurrentRequest(requestId, listRequestId.current, requestScope, authScopeRef.current)) {
++        setLoaded(true);
++        setListStateScope(requestScope);
++        if (retry) setListRetrying(false);
++      }
++    }
++  }, [api, user, authScope, loadGroups]);
+ 
+   const loadThread = useCallback(async (c) => {
+-    if (!c) return;
++    if (!c || !authScope || activeScope !== authScope) return;
++    const requestId = ++threadRequestId.current;
++    const requestScope = authScope;
+     try {
+       if (c.kind === "group") {
+         const d = await api(`/api/connect/groups-channels/${c.gid}/messages`);
++        if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
+         setMsgs((d.messages || []).map((m) => ({ id: m.id, group: true, message_text: m.body, created_at: m.created_at, edited_at: m.edited_at, full_name: m.full_name, public_username: m.public_username,
+           is_mine: Boolean(me) && m.public_username === me, attachment_type: ["IMAGE", "VIDEO", "DOCUMENT", "LINK"].includes(m.message_type) ? m.message_type : null, attachment_data: m.media_data, attachment_meta: m.attachment_meta || {} })));
++        setThreadUnavailable(false); setThreadAccessStatus(0);
+         return;
+       }
+-      const d = await api(`/api/connect/conversations/${c.id}/messages`); setMsgs(d.messages || []);
+-      if ("peer_activity" in d) { activityApi.current = true; const a = d.peer_activity; setActivity(a && (!a.until || new Date(a.until).getTime() > Date.now()) ? a : null); } }
+-    catch (e) { setNotice(e.status === 404 || e.status === 403 ? "This conversation is no longer available." : e.message); }
+-  }, [api, me]);
++      const d = await api(`/api/connect/conversations/${c.id}/messages`);
++      if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
++      setMsgs(d.messages || []);
++      setThreadUnavailable(false); setThreadAccessStatus(0);
++      if ("peer_activity" in d) { activityApi.current = true; const a = d.peer_activity; setActivity(a && (!a.until || new Date(a.until).getTime() > Date.now()) ? a : null); setActivityScope(requestScope); } }
++    catch (e) {
++      if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
++      const status = Number(e.status) || 0;
++      if ([401, 403, 404].includes(status)) {
++        setMsgs([]); setPending([]); setDraft(""); setEditing(null); setMenuFor(null);
++        setPeer(null); setPeerScope(null); setActivity(null); setActivityScope(null); setShowSettings(false); setThreadUnavailable(true); setThreadAccessStatus(status);
++        setNotice(status === 401 ? "Sign in to view this conversation." : "This conversation is no longer available.");
++      } else setNotice(e.message);
++    }
++  }, [api, me, authScope, activeScope]);
+ 
+-  useEffect(() => { loadList(); const t = setInterval(loadList, 10000); return () => clearInterval(t); }, [loadList]);
++  useEffect(() => { loadList(); const t = setInterval(loadList, 10000); return () => { clearInterval(t); listRequestId.current += 1; groupsRequestId.current += 1; }; }, [loadList]);
++  useEffect(() => {
++    if (!active || activeScope !== authScope) return undefined;
++    loadThread(active); const t = setInterval(() => loadThread(active), 4000); return () => { clearInterval(t); threadRequestId.current += 1; };
++  }, [active, activeScope, authScope, loadThread]);
+   useEffect(() => {
+-    if (!active) return undefined;
+-    loadThread(active); const t = setInterval(() => loadThread(active), 4000); return () => clearInterval(t);
+-  }, [active, loadThread]);
++    if (lastSessionScope.current === authScope) return;
++    lastSessionScope.current = authScope;
++    activeRef.current = null;
++    threadRequestId.current += 1;
++    setActive(null); setActiveScope(null); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setThreadUnavailable(false); setThreadAccessStatus(0);
++    setMenuFor(null); setNotice(""); setPeer(null); setPeerScope(null); setActivity(null); setActivityScope(null); setShowSettings(false);
++    setAttachOpen(false); setPickOpen(false); setInfo("");
++    activityApi.current = false;
++  }, [authScope]);
+   const threadRef = useRef(null);
+   useEffect(() => { const el = threadRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, pending.length, active]);
+ 
+ 
+-  // people search for the search field (A03); message hits are matched on the chat list's last message
++  // People search for MSG-A03. Each query owns its response so an older request cannot
++  // overwrite a newer result after the user keeps typing.
+   useEffect(() => {
+     const term = q.trim().replace(/^@/, "");
+-    if (term.length < 2) { setPeople([]); return undefined; }
++    if (!canSearchPeople(authScope, term)) {
++      peopleRequestId.current += 1;
++      setPeople([]);
++      setPeopleScope(null);
++      setPeopleStatus("idle");
++      setPeopleErrorStatus(0);
++      setPeopleErrorMessage("");
++      return undefined;
++    }
++    let live = true;
++    const requestId = ++peopleRequestId.current;
++    setPeople([]);
++    setPeopleScope(authScope);
++    setPeopleStatus("loading");
++    setPeopleErrorStatus(0);
++    setPeopleErrorMessage("");
+     const t = setTimeout(async () => {
+-      try { const d = await api(`/api/search?q=${encodeURIComponent(term)}&type=people&limit=5`); setPeople(d.results || []); }
+-      catch { setPeople([]); }
++      try {
++        const d = await api(`/api/search?q=${encodeURIComponent(term)}&type=people&limit=5`);
++        if (live && isCurrentRequest(requestId, peopleRequestId.current, authScope, authScopeRef.current)) { setPeople(d.results || []); setPeopleScope(authScope); setPeopleStatus("success"); }
++      } catch (e) {
++        if (live && isCurrentRequest(requestId, peopleRequestId.current, authScope, authScopeRef.current)) {
++          setPeople([]);
++          setPeopleScope(authScope);
++          setPeopleErrorStatus(Number(e.status) || 0);
++          setPeopleErrorMessage(e.message || "");
++          setPeopleStatus("error");
++        }
++      }
+     }, 250);
+-    return () => clearTimeout(t);
+-  }, [q, api]);
++    return () => { live = false; clearTimeout(t); if (peopleRequestId.current === requestId) peopleRequestId.current += 1; };
++  }, [q, api, peopleRetry, authScope]);
+ 
+   const [peer, setPeer] = useState(null);
+-  useEffect(() => { setPeer(null); const h = active?.public_username; if (!h) return undefined; let live = true;
+-    const load = () => api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((d) => live && setPeer(d.profile || null)).catch(() => {});
++  useEffect(() => { setPeer(null); setPeerScope(null); const h = active?.public_username; const conversation = active; const requestScope = authScope;
++    if (!h || !requestScope || activeScope !== requestScope) return undefined; let live = true;
++    const load = () => api(`/api/connect/public-profile/username/${encodeURIComponent(h)}`).then((d) => {
++      if (live && sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) { setPeer(d.profile || null); setPeerScope(requestScope); }
++    }).catch(() => {});
+     load(); const t = setInterval(load, 30000); // presence / status refresh while the chat is open
+-    return () => { live = false; clearInterval(t); }; }, [active?.public_username, api]);
++    return () => { live = false; clearInterval(t); }; }, [active?.public_username, active, activeScope, authScope, api]);
+   // Typing / Recording: rendered from `peer_activity` on the thread payload and sent with POST …/activity — both only once the
+   // server advertises them (the thread response carries a `peer_activity` key). Until Codex ships M-TY1 nothing is sent or shown.
+   const [activity, setActivity] = useState(null);
+@@ -220,17 +344,28 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+     api(`/api/connect/conversations/${active.id}/activity`, { method: "POST", body: JSON.stringify({ state }) }).catch(() => {}); };
+   const onTyping = () => { const now = Date.now(); if (now - lastTyping.current > 3000) { lastTyping.current = now; signal("TYPING"); } };
+   useEffect(() => { if (!draft) return undefined; const t = setTimeout(() => { lastTyping.current = 0; signal("IDLE"); }, 2500); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [draft]);
+-  const presence = presenceOf(peer, activity);
++  const visiblePeer = visibleForSession(peer, peerScope, authScope, null);
++  const visibleActivity = visibleForSession(activity, activityScope, authScope, null);
++  const visibleNotice = visibleForSession(notice, noticeScope, authScope, "");
++  const presence = presenceOf(visiblePeer, visibleActivity);
+   // C12 composer: "+" attachments (IMAGE / VIDEO / DOCUMENT / LINK — the server's validateHowdiAttachment rules) and quick actions
+   const [attachOpen, setAttachOpen] = useState(false);
+   const fileRef = useRef(null); const [fileKind, setFileKind] = useState("IMAGE");
+   const sendAttachment = async (payload, label) => {
+-    if (!active) return; const key = `a${Date.now()}`;
++    if (!active || threadUnavailable || activeScope !== authScope || !authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;
++    const requestScope = authScope; const conversation = active; const key = `a${Date.now()}`;
+     setPending((p) => [...p, { key, text: label, state: "sending" }]); setAttachOpen(false);
+     try {
+-      if (active.kind === "group") await api(`/api/connect/groups-channels/${active.gid}/messages`, { method: "POST", body: JSON.stringify({ body: payload.messageText || "", attachmentType: payload.attachmentType, attachmentMime: payload.attachmentMime, mediaData: payload.attachmentData, attachmentName: payload.attachmentName, linkUrl: payload.linkUrl }) });
+-      else await api(`/api/connect/conversations/${active.id}/messages`, { method: "POST", body: JSON.stringify({ expireMode: mode, ...payload }) }); await loadThread(active); setPending((p) => p.filter((x) => x.key !== key)); loadList(); }
+-    catch (e) { setPending((p) => p.filter((x) => x.key !== key)); setNotice(e.message); }
++      if (conversation.kind === "group") await api(`/api/connect/groups-channels/${conversation.gid}/messages`, { method: "POST", body: JSON.stringify({ body: payload.messageText || "", attachmentType: payload.attachmentType, attachmentMime: payload.attachmentMime, mediaData: payload.attachmentData, attachmentName: payload.attachmentName, linkUrl: payload.linkUrl }) });
++      else await api(`/api/connect/conversations/${conversation.id}/messages`, { method: "POST", body: JSON.stringify({ expireMode: mode, ...payload }) });
++      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
++      await loadThread(conversation);
++      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
++      setPending((p) => p.filter((x) => x.key !== key)); loadList(); }
++    catch (e) {
++      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
++      setPending((p) => p.filter((x) => x.key !== key)); setNotice(e.message);
++    }
+   };
+   const pickFile = (kind) => { setFileKind(kind); setTimeout(() => fileRef.current?.click(), 0); };
+   const onFile = (f) => { if (!f) return; const r = new FileReader();
+@@ -249,59 +384,75 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+   const [pickOpen, setPickOpen] = useState(false); const [pq, setPq] = useState(""); const [picks, setPicks] = useState([]);
+   useEffect(() => { if (!pickOpen) return undefined; const t = setTimeout(() => api(`/api/shop/catalogue/products?limit=6${pq.trim() ? `&q=${encodeURIComponent(pq.trim())}` : ""}`).then((d) => setPicks(d.products || [])).catch(() => setPicks([])), 250); return () => clearTimeout(t); }, [pickOpen, pq, api]);
+   const shareProduct = (p) => { setPickOpen(false); setPq(""); sendAttachment({ attachmentType: "LINK", linkUrl: `${window.location.origin}/shop/product/${p.id}`, messageText: draft.trim() || undefined }, p.name); setDraft(""); };
+-  const openChat = (c) => { setActive(c); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setNotice(""); setShowSettings(false); setConvs((cs) => cs.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x))); };
++  const openChat = (c) => { if (!authScope || !sameAuthScope(authScope, authScopeRef.current)) return; activeRef.current = c; setActive(c); setActiveScope(authScope); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setNotice(""); setThreadUnavailable(false); setThreadAccessStatus(0); setShowSettings(false); setConvs((cs) => (convsScope === authScope ? cs.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x)) : cs)); };
+   const startWith = async (handle) => {
+-    if (!user) { onRequireLogin?.(); return; }
++    const requestScope = authScope;
++    if (!user || !requestScope || !sameAuthScope(requestScope, authScopeRef.current)) { onRequireLogin?.(); return; }
+     try {
+       const d = await api(`/api/connect/conversations/username/${encodeURIComponent(handle)}/start`, { method: "POST", body: "{}" });
++      if (!sameAuthScope(requestScope, authScopeRef.current)) return;
+       await loadList();
++      if (!sameAuthScope(requestScope, authScopeRef.current)) return;
+       const id = d.conversation_id ?? d.conversation?.id;
+       const fresh = (await api("/api/connect/conversations")).conversations || [];
++      if (!sameAuthScope(requestScope, authScopeRef.current)) return;
+       setConvs(fresh);
++      setConvsScope(requestScope);
+       const c = fresh.find((x) => String(x.id) === String(id)) || fresh.find((x) => x.public_username === handle);
+       if (c) openChat(c);
+       setQ("");
+-    } catch (e) { setNotice(e.message); }
++    } catch (e) { if (sameAuthScope(requestScope, authScopeRef.current)) setNotice(e.message); }
+   };
+   useEffect(() => { if (initialHandle && user) startWith(initialHandle); /* eslint-disable-next-line */ }, [initialHandle, user]);
+   const openedGroup = useRef(null);
+   useEffect(() => { if (!initialGroupId || openedGroup.current === initialGroupId) return; const g = groups.find((x) => x.gid === initialGroupId); if (g) { openedGroup.current = initialGroupId; openChat(g); } /* eslint-disable-next-line */ }, [initialGroupId, groups]);
+ 
+   const send = async (text, retryKey) => {
+-    const body = String(text || "").trim(); if (!body || !active) return;
++    const body = String(text || "").trim(); if (!body || threadUnavailable || !active || !authScope || activeScope !== authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;
++    const requestScope = authScope; const conversation = active;
+     const key = retryKey || `p${Date.now()}`;
+     setPending((p) => [...p.filter((x) => x.key !== key), { key, text: body, state: "sending" }]);
+     if (!retryKey) setDraft("");
+     try {
+-      if (active.kind === "group") await api(`/api/connect/groups-channels/${active.gid}/messages`, { method: "POST", body: JSON.stringify({ body }) });
+-      else await api(`/api/connect/conversations/${active.id}/messages`, { method: "POST", body: JSON.stringify({ messageText: body, expireMode: mode }) });
+-      await loadThread(active);
++      if (conversation.kind === "group") await api(`/api/connect/groups-channels/${conversation.gid}/messages`, { method: "POST", body: JSON.stringify({ body }) });
++      else await api(`/api/connect/conversations/${conversation.id}/messages`, { method: "POST", body: JSON.stringify({ messageText: body, expireMode: mode }) });
++      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
++      await loadThread(conversation);
++      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
+       setPending((p) => p.filter((x) => x.key !== key));
+       loadList();
+     } catch (e) {
++      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
+       setPending((p) => p.map((x) => (x.key === key ? { ...x, state: "failed", why: e.message } : x)));
+     }
+   };
+   const saveEdit = async () => {
+-    const body = editing?.text?.trim(); if (!body) return;
+-    try { await api(`/api/connect/messages/${editing.id}`, { method: "PATCH", body: JSON.stringify({ messageText: body }) }); setEditing(null); setDraft(""); loadThread(active); }
+-    catch (e) { setNotice(e.message); }
++    const body = editing?.text?.trim(); if (!body || threadUnavailable || !authScope || activeScope !== authScope || !sameAuthScope(authScope, authScopeRef.current)) return;
++    const requestScope = authScope; const conversation = active;
++    try { await api(`/api/connect/messages/${editing.id}`, { method: "PATCH", body: JSON.stringify({ messageText: body }) }); if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return; setEditing(null); setDraft(""); loadThread(conversation); }
++    catch (e) { if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) setNotice(e.message); }
+   };
+-  const del = async (m) => { setMenuFor(null); try { await api(`/api/connect/messages/${m.id}`, { method: "DELETE" }); loadThread(active); } catch (e) { setNotice(e.message); } };
+-  const react = async (m, emoji) => { setMenuFor(null); try { await api(`/api/connect/messages/${m.id}/reaction`, { method: "POST", body: JSON.stringify({ emoji }) }); loadThread(active); } catch (e) { setNotice(e.message); } };
++  const del = async (m) => { const requestScope = authScope; const conversation = active; if (threadUnavailable || !requestScope || activeScope !== requestScope || !sameAuthScope(requestScope, authScopeRef.current)) return; setMenuFor(null); try { await api(`/api/connect/messages/${m.id}`, { method: "DELETE" }); if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) loadThread(conversation); } catch (e) { if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) setNotice(e.message); } };
++  const react = async (m, emoji) => { const requestScope = authScope; const conversation = active; if (threadUnavailable || !requestScope || activeScope !== requestScope || !sameAuthScope(requestScope, authScopeRef.current)) return; setMenuFor(null); try { await api(`/api/connect/messages/${m.id}/reaction`, { method: "POST", body: JSON.stringify({ emoji }) }); if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) loadThread(conversation); } catch (e) { if (sameAuthScope(requestScope, authScopeRef.current) && activeRef.current === conversation) setNotice(e.message); } };
+ 
+-  const unreadN = convs.filter((c) => Number(c.unread_count) > 0).length;
++  const visibleConvs = visibleForSession(convs, convsScope, authScope, []);
++  const visibleGroups = visibleForSession(groups, groupsScope, authScope, []);
++  const visiblePeople = visibleForSession(people, peopleScope, authScope, []);
++  const visibleMsgs = visibleForSession(msgs, activeScope, authScope, []);
++  const visiblePending = visibleForSession(pending, activeScope, authScope, []);
++  const listLoadedForScope = loaded && listStateScope === authScope;
++  const unreadN = visibleConvs.filter((c) => Number(c.unread_count) > 0).length;
+   const term = q.trim().replace(/^@/, "").toLowerCase();
+-  const msgHits = term.length >= 2 ? convs.filter((c) => String(c.last_message || "").toLowerCase().includes(term)) : [];
++  const msgHits = term.length >= 2 ? visibleConvs.filter((c) => String(c.last_message || "").toLowerCase().includes(term)) : [];
+   const shown = useMemo(() => {
+     const t = (c) => new Date(c.last_message_at || c.updated_at || 0).getTime();
+-    let list = [...convs, ...groups].sort((a, b) => t(b) - t(a));
++    let list = [...visibleConvs, ...visibleGroups].sort((a, b) => t(b) - t(a));
+     if (filter === "unread") list = list.filter((c) => Number(c.unread_count) > 0);
+-    if (filter === "groups") list = groups;
++    if (filter === "groups") list = visibleGroups;
+     if (filter === "payments" || filter === "requests") list = [];
+     if (term.length >= 1 && term.length < 2) list = list.filter((c) => `${c.full_name} ${c.public_username}`.toLowerCase().includes(term));
+     return list;
+-  }, [convs, groups, filter, term]);
++  }, [visibleConvs, visibleGroups, filter, term]);
+ 
+   if (!user) {
+     return (
+@@ -313,14 +464,15 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+   }
+ 
+   // ------------------------------------------------------------------ chat (MSG-A05…A10)
+-  if (active) {
++  const visibleActive = visibleForSession(active, activeScope, authScope, null);
++  if (visibleActive) {
+     const name = active.full_name || (active.public_username ? `@${active.public_username}` : "HOWDI member");
+-    const items = [...msgs.map((m) => ({ kind: "m", m, at: m.created_at })), ...pending.map((p) => ({ kind: "p", p, at: new Date().toISOString() }))];
++    const items = [...visibleMsgs.map((m) => ({ kind: "m", m, at: m.created_at })), ...visiblePending.map((p) => ({ kind: "p", p, at: new Date().toISOString() }))];
+     let lastDay = "";
+     return (
+       <div className="mv2 page chat" ref={rootRef} style={{ top }}><div className="mv2-in">
+         <div className="mv2-chathead">
+-          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={() => { setActive(null); loadList(); }}>{Ico.back}</button>
++          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={() => { activeRef.current = null; threadRequestId.current += 1; setActive(null); setActiveScope(null); loadList(); }}>{Ico.back}</button>
+           {active.kind === "group" ? <span className="mv2-ava sq" aria-hidden="true">{Ico.group}</span> : <button className="mv2-ava" aria-label={`Open ${name}'s profile`} onClick={() => active.public_username && onOpenProfile?.(active.public_username)}>{initials(active.full_name, active.public_username)[0]}{presence.online && <i className="mv2-online" aria-label="Online" />}</button>}
+           <button className="g mv2-peer" onClick={() => active.public_username && onOpenProfile?.(active.public_username)}><b>{name}</b><small className={presence.live ? "live" : presence.online ? "on" : ""} aria-live="polite">{active.kind === "group" ? `Group · ${active.member_count || 0} member${Number(active.member_count) === 1 ? "" : "s"}`
+               : presence.live ? presence.text : [presence.text, String(peer?.status_message || "").trim()].filter(Boolean).join(" · ") || [peer?.profession_title || peer?.headline, peer?.service_area].filter(Boolean).join(" · ") || (active.public_username ? `@${active.public_username}` : "HOWDI Connect")}</small></button>
+@@ -328,9 +480,9 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+           <button className="mv2-iconbtn soft" aria-label="Video call" onClick={() => onCall?.(active.public_username, "VIDEO", name)} disabled={!active.public_username}>{Ico.video}</button></>}
+         </div>
+         <div className="mv2-dayrow"><span>{items.length ? dayLabel(items[0].at) : "Today"}</span>
+-          {active.kind !== "group" && <button className="mv2-pill" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>{Ico.clock} Disappearing: {mode === "24 hours" ? "24 hours" : "off"}</button>}</div>
++          {active.kind !== "group" && !threadUnavailable && <button className="mv2-pill" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>{Ico.clock} Disappearing: {mode === "24 hours" ? "24 hours" : "off"}</button>}</div>
+ 
+-        {showSettings && (
++        {showSettings && !threadUnavailable && (
+           <div className="mv2-card" role="region" aria-label="Disappearing messages">
+             <div className="mv2-h2">Disappearing messages</div>
+             <div className="mv2-m">New messages you send in this chat disappear after the time you choose.</div>
+@@ -340,7 +492,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+           </div>
+         )}
+         <div className="mv2-threadcard" ref={threadRef} aria-live="polite">
+-          {!items.length && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
++          {!items.length && !threadUnavailable && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
+           <div className="mv2-thread">
+             {items.map((it) => {
+               const first = !lastDay; const sep = dayKey(it.at) !== lastDay ? (lastDay = dayKey(it.at), first ? null : <div key={`d${it.at}`} className="mv2-day">{dayLabel(it.at)}</div>) : null;
+@@ -383,22 +535,22 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+           </div>
+         </div>
+ 
+-        {notice && <div className="mv2-note err" role="alert">{notice}</div>}
+-        {info && <div className="mv2-note info" role="status">{info}</div>}
+-        {editing && <div className="mv2-card mv2-replybar"><div className="mv2-row nw"><div className="g mv2-quote"><small className="mv2-xs">Editing message</small><b>{msgs.find((x) => x.id === editing.id)?.message_text}</b></div><button className="mv2-iconbtn plain" aria-label="Cancel edit" onClick={() => setEditing(null)}>{Ico.close}</button></div></div>}
+-        <div className="mv2-actions" role="group" aria-label="Quick actions">
++        {visibleNotice && <div className="mv2-note err" role="alert">{visibleNotice}{threadAccessStatus === 401 && onRequireLogin && <> {" "}<button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button></>}</div>}
++        {info && !threadUnavailable && <div className="mv2-note info" role="status">{info}</div>}
++        {editing && !threadUnavailable && <div className="mv2-card mv2-replybar"><div className="mv2-row nw"><div className="g mv2-quote"><small className="mv2-xs">Editing message</small><b>{msgs.find((x) => x.id === editing.id)?.message_text}</b></div><button className="mv2-iconbtn plain" aria-label="Cancel edit" onClick={() => setEditing(null)}>{Ico.close}</button></div></div>}
++        {!threadUnavailable && <div className="mv2-actions" role="group" aria-label="Quick actions">
+           <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("HPay payments in chat are on hold for now.")}>Pay</button>
+           <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("HPay requests in chat are on hold for now.")}>Request</button>
+           <button type="button" aria-expanded={pickOpen} onClick={() => { setPickOpen((v) => !v); setAttachOpen(false); }}>Share product</button>
+           <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("Booking from chat isn't available yet.")}>Book</button>
+           <button type="button" onClick={shareLocation}>Location</button>
+-        </div>
+-        {pickOpen && <div className="mv2-card mv2-pick" role="dialog" aria-label="Share a product">
++        </div>}
++        {pickOpen && !threadUnavailable && <div className="mv2-card mv2-pick" role="dialog" aria-label="Share a product">
+           <input className="mv2-input" aria-label="Search products" placeholder="Search Shop products" value={pq} onChange={(e) => setPq(e.target.value)} autoFocus />
+           <div className="list">{picks.map((p) => <button key={p.id} onClick={() => shareProduct(p)}><b>{p.name}</b><em>{inr(p.price?.current)}</em></button>)}
+             {!picks.length && <small>No products match.</small>}</div>
+         </div>}
+-        {attachOpen && <div className="mv2-card mv2-drawer" role="menu" aria-label="Share in chat">
++        {attachOpen && !threadUnavailable && <div className="mv2-card mv2-drawer" role="menu" aria-label="Share in chat">
+           {/* MSG-B01 action grid: tiles without a backend are dimmed and say so (never shown as working) */}
+           {[["Photos", "IMAGE", Ico.tPhoto], ["Camera", "CAMERA", Ico.tCam], ["Video", "VIDEO", Ico.tVideo], ["Audio", null, Ico.mic], ["Location", "LOC", Ico.tPin], ["Contact", null, Ico.user], ["File", "DOCUMENT", Ico.file], ["Poll", null, Ico.tPoll]].map(([l, k, ic]) =>
+             <button key={l} role="menuitem" className={k ? "" : "dim"} aria-disabled={!k}
+@@ -407,7 +559,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+               <i>{ic}</i><span>{l}</span></button>)}
+         </div>}
+         <input ref={fileRef} type="file" hidden data-testid="chat-file" capture={capture ? "environment" : undefined} accept={fileKind === "IMAGE" ? "image/*" : fileKind === "VIDEO" ? "video/*" : ".pdf,.doc,.docx,.xls,.xlsx,.txt"} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+-        <form className="mv2-compose" onSubmit={(e) => { e.preventDefault(); if (editing) saveEdit(); else send(draft); }}>
++        {!threadUnavailable && <form className="mv2-compose" onSubmit={(e) => { e.preventDefault(); if (editing) saveEdit(); else send(draft); }}>
+           <button type="button" className="mv2-cbtn pri" aria-label="Actions" aria-expanded={attachOpen} onClick={() => { setAttachOpen((v) => !v); setPickOpen(false); }} disabled={Boolean(editing)}>{Ico.add}</button>
+           <label className="mv2-cin"><input aria-label="Message" placeholder={`Message ${firstName(active.full_name, active.public_username)}`}
+             value={editing ? editing.text : draft} maxLength={4000}
+@@ -415,13 +567,19 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+           {(editing ? editing.text : draft).trim()
+             ? <button className="mv2-cbtn pri" aria-label={editing ? "Save edit" : "Send"} type="submit">{Ico.send}</button>
+             : <button type="button" className="mv2-cbtn soft" aria-label="Voice note" aria-disabled="true" onClick={() => unavailable("Voice notes aren't available yet.")}>{Ico.mic}</button>}
+-        </form>
++        </form>}
+       </div></div>
+     );
+   }
+ 
+   // ------------------------------------------------------------------ list (MSG-A01…A04)
+   const searching = term.length >= 2;
++  const peopleView = peopleSearchView({ query: q, status: peopleScope === authScope ? peopleStatus : "loading", results: visiblePeople, errorStatus: peopleErrorStatus });
++  const visibleListErr = listStateScope === authScope ? listErr : "";
++  const visibleListErrorStatus = listStateScope === authScope ? listErrorStatus : 0;
++  const listView = conversationListView({ loaded: listLoadedForScope, hasResults: shown.length > 0, hasError: Boolean(visibleListErr) });
++  const searchErrorText = peopleSearchErrorText(peopleErrorStatus, peopleErrorMessage);
++  const conversationErrorText = listErrorText(visibleListErrorStatus, visibleListErr);
+   return (
+     <div className="mv2 page" ref={rootRef} style={{ top }}><div className="mv2-in">
+       <div className="mv2-head">
+@@ -440,14 +598,30 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+         </div>
+       )}
+ 
+-      {notice && <div className="mv2-note err" role="alert">{notice}</div>}
+-      {listErr && <div className="mv2-note err" role="alert">{listErr}</div>}
++      {visibleNotice && <div className="mv2-note err" role="alert">{visibleNotice}</div>}
++      {!searching && visibleListErr && shown.length > 0 && <div className="mv2-note err" role="alert">
++        {conversationErrorText}{" "}
++        {visibleListErrorStatus === 401
++          ? (onRequireLogin && <button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button>)
++          : visibleListErrorStatus === 403 ? null
++            : <button type="button" className="mv2-btn sm" onClick={() => loadList(true)} disabled={listRetrying}>{listRetrying ? "Retrying…" : "Try again"}</button>}
++      </div>}
+ 
+       {searching ? (
+         <>
+           <div className="mv2-card"><div className="mv2-h2">People</div>
+-            {!people.length && <div className="mv2-xs" style={{ padding: "8px 2px" }}>No people match “{q.trim()}”.</div>}
+-            {people.map((p) => (
++            {peopleView === "loading" && <div className="mv2-xs" role="status" aria-live="polite" style={{ padding: "8px 2px" }}>Searching people…</div>}
++            {peopleView === "sign-in-required" && <div className="mv2-state" role="alert">
++              <b>Sign in to search people.</b>
++              {onRequireLogin && <button type="button" className="mv2-btn sm pri" onClick={onRequireLogin}>Sign in</button>}
++            </div>}
++            {peopleView === "permission-denied" && <div className="mv2-xs" role="alert" style={{ padding: "8px 2px" }}>People search isn’t available for this account.</div>}
++            {peopleView === "error" && <div className="mv2-xs" role="alert" style={{ padding: "8px 2px" }}>
++              <span>{searchErrorText}</span>{" "}
++              <button type="button" className="mv2-btn sm" onClick={() => setPeopleRetry((n) => n + 1)} disabled={peopleStatus === "loading"}>Try again</button>
++            </div>}
++            {peopleView === "empty" && <div className="mv2-xs" style={{ padding: "8px 2px" }}>No people match “{q.trim()}”.</div>}
++            {peopleView === "results" && visiblePeople.map((p) => (
+               <button key={p.public_username} className="mv2-item" onClick={() => startWith(p.public_username)}>
+                 <span className="mv2-ava">{initials(p.display_name, p.public_username)[0]}</span>
+                 <div className="g"><b>{highlight(p.display_name || p.public_username, term)}</b><small>@{highlight(p.public_username, term)}{p.headline ? ` · ${p.headline}` : ""}</small></div>
+@@ -464,11 +638,19 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+               </button>
+             ))}
+           </div>
+-          {!people.length && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
++          {peopleView === "empty" && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
+         </>
+-      ) : !loaded ? (
+-        <div className="mv2-card"><div className="mv2-xs" style={{ padding: 10 }}>Loading chats…</div></div>
+-      ) : !shown.length ? (
++      ) : listView === "loading" ? (
++        <div className="mv2-card"><div className="mv2-xs" role="status" aria-live="polite" style={{ padding: 10 }}>Loading chats…</div></div>
++      ) : listView === "error" ? (
++        <div className="mv2-card"><div className="mv2-state" role="alert">
++          <span className="ic">{Ico.chat}</span><b>Chats couldn’t load</b><span>{conversationErrorText}</span>
++          {visibleListErrorStatus === 401
++            ? (onRequireLogin && <button type="button" className="mv2-btn sm pri" onClick={onRequireLogin}>Sign in</button>)
++            : visibleListErrorStatus === 403 ? null
++              : <button className="mv2-btn sm pri" type="button" onClick={() => loadList(true)} disabled={listRetrying}>{listRetrying ? "Retrying…" : "Try again"}</button>}
++        </div></div>
++      ) : listView === "empty" ? (
+         <div className="mv2-card"><div className="mv2-state">
+           {filter === "requests" ? <><span className="ic">{Ico.user}</span><b>No requests</b><span>Messages from people you do not know will wait here.</span></>
+             : filter === "groups" ? <><span className="ic">{Ico.chat}</span><b>No group chats yet</b><span>Group chats you join will appear here.</span></>
+@@ -480,7 +662,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+           {shown.map((c) => (
+             <button key={c.id} className="mv2-item" onClick={() => openChat(c)}>
+               {c.kind === "group" ? <span className="mv2-ava sq">{Ico.group}</span> : <span className="mv2-ava">{initials(c.full_name, c.public_username)[0]}</span>}
+-              <div className="g"><b>{c.full_name || `@${c.public_username}`}</b><small className={Number(c.unread_count) > 0 ? "strong" : ""}>{previewOf(c)}</small></div>
++              <div className="g"><b>{c.full_name || `@${c.public_username}`}</b><small className={Number(c.unread_count) > 0 ? "strong" : ""}>{c.last_message || (c.public_username ? `@${c.public_username}` : "Start chatting")}</small></div>
+               <div className="mv2-meta"><span className={`mv2-time${Number(c.unread_count) > 0 ? " new" : ""}`}>{listTime(c.last_message_at || c.updated_at)}</span>{Number(c.unread_count) > 1 ? <span className="mv2-badge">{c.unread_count}</span> : Number(c.unread_count) === 1 ? <span className="mv2-dot" aria-label="1 unread" /> : null}</div>
+             </button>
+           ))}
+@@ -490,3 +672,4 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
+     </div></div>
+   );
+ }
++
+diff --git a/apps/customer/src/v8/connect/connect-auth-lifecycle.mjs b/apps/customer/src/v8/connect/connect-auth-lifecycle.mjs
+new file mode 100644
+index 0000000..7938bb6
+--- /dev/null
++++ b/apps/customer/src/v8/connect/connect-auth-lifecycle.mjs
+@@ -0,0 +1,120 @@
++// Host-owned Connect auth lifecycle. Pure reducer: every session ID is supplied by the caller in the action,
++// so the reducer itself never mints, reads the clock, or touches storage. Safe under StrictMode re-invocation.
++//
++// Phases:
++//   hydrating  — a saved user+token exists but has not been validated by the server. No usable boundary.
++//   signed_out — no session. No boundary.
++//   signed_in  — validated or freshly established session. Boundary is usable.
++//
++// Boundary rules:
++//   - SESSION_ESTABLISHED (sign-in, register, OTP) always mints a new boundary and bumps the epoch, even for the same
++//     public username (same-username reauthentication).
++//   - SESSION_REVALIDATED (restored session validated, or same-session profile refresh) never rotates for the same account.
++//     The first validation of a restored session mints the initial boundary without a new epoch.
++//   - Account switch (different account on a validated or profile update) rotates.
++//   - SESSION_REJECTED (logout, expiry, missing token) invalidates the boundary immediately.
++//   - PROFILE_UPDATED and TOKEN_REFRESHED never rotate.
++//   - Stale results: a validation that arrives after sign-out is ignored, so it cannot revive a session.
++
++export const AUTH_PHASES = Object.freeze({ HYDRATING: "hydrating", SIGNED_OUT: "signed_out", SIGNED_IN: "signed_in" });
++export const AUTH_REASONS = Object.freeze({
++  SIGN_IN: "sign_in", REGISTER: "register", OTP: "otp",
++  LOGOUT: "logout", EXPIRED: "expired", MISSING_TOKEN: "missing_token",
++  HYDRATE: "hydrate", ACCOUNT_SWITCH: "account_switch", PROFILE: "profile_update",
++  TOKEN_REFRESH: "token_refresh", INVALID_ID: "invalid_session_id",
++});
++
++const SESSION_ID_RE = /^session-[a-f0-9-]{32,36}$/;
++
++export function isValidSessionId(id) {
++  return typeof id === "string" && SESSION_ID_RE.test(id);
++}
++
++export function accountKey(user) {
++  return typeof user?.public_username === "string" ? user.public_username.trim().toLowerCase() : "";
++}
++
++// Opaque, random, session-scoped ID. Called by the host at dispatch time (never inside the reducer).
++export function createOpaqueSessionId() {
++  const cryptoApi = globalThis.crypto;
++  if (typeof cryptoApi?.randomUUID === "function") return `session-${cryptoApi.randomUUID()}`;
++  if (typeof cryptoApi?.getRandomValues === "function") {
++    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
++    return `session-${Array.from(bytes, (v) => v.toString(16).padStart(2, "0")).join("")}`;
++  }
++  return null;
++}
++
++export function initialAuthState({ user = null, token = "" } = {}) {
++  const account = accountKey(user);
++  if (user && token && account) {
++    return { phase: AUTH_PHASES.HYDRATING, account, user, boundary: null, epoch: 0, reason: AUTH_REASONS.HYDRATE };
++  }
++  return { phase: AUTH_PHASES.SIGNED_OUT, account: "", user: null, boundary: null, epoch: 0, reason: "initial" };
++}
++
++// The only value consumers may use. Null unless signed in with a valid boundary.
++export function selectBoundary(state) {
++  return state?.phase === AUTH_PHASES.SIGNED_IN && isValidSessionId(state.boundary) ? state.boundary : null;
++}
++
++// Stale-response rejection: a response tagged with a boundary is current only while that exact boundary is live.
++export function isCurrentBoundary(state, boundary) {
++  const live = selectBoundary(state);
++  return live !== null && boundary === live;
++}
++
++function signedOut(state, reason) {
++  if (state.phase === AUTH_PHASES.SIGNED_OUT) return state;
++  return { phase: AUTH_PHASES.SIGNED_OUT, account: "", user: null, boundary: null, epoch: state.epoch + 1, reason };
++}
++
++function establish(state, user, sessionId, reason) {
++  const account = accountKey(user);
++  if (!account) return signedOut(state, AUTH_REASONS.INVALID_ID);
++  // Fail closed: a session without a valid boundary is signed in but unusable.
++  const boundary = isValidSessionId(sessionId) ? sessionId : null;
++  return { phase: AUTH_PHASES.SIGNED_IN, account, user, boundary, epoch: state.epoch + 1, reason };
++}
++
++export function authReducer(state, action) {
++  switch (action?.type) {
++    case "SESSION_ESTABLISHED":
++      // Fresh credentials always start a new session and rotate the boundary, including same-username reauth.
++      return establish(state, action.user, action.sessionId, action.reason || AUTH_REASONS.SIGN_IN);
++
++    case "SESSION_REVALIDATED": {
++      const account = accountKey(action.user);
++      // A late validation after sign-out must not revive the session.
++      if (state.phase === AUTH_PHASES.SIGNED_OUT) return state;
++      if (!account) return signedOut(state, AUTH_REASONS.INVALID_ID);
++      if (state.phase === AUTH_PHASES.HYDRATING && account === state.account) {
++        // Ordinary hydration: first validation mints the initial boundary, with no epoch change and no rotation.
++        const boundary = isValidSessionId(action.sessionId) ? action.sessionId : null;
++        return { ...state, phase: AUTH_PHASES.SIGNED_IN, user: action.user, boundary, reason: AUTH_REASONS.HYDRATE };
++      }
++      if (account !== state.account) {
++        // Restored or live session belongs to a different account: account switch rotates.
++        return establish(state, action.user, action.sessionId, AUTH_REASONS.ACCOUNT_SWITCH);
++      }
++      // Same account, already signed in: idempotent, no rotation.
++      return state.user === action.user ? state : { ...state, user: action.user };
++    }
++
++    case "PROFILE_UPDATED": {
++      if (state.phase !== AUTH_PHASES.SIGNED_IN) return state;
++      const account = accountKey(action.user);
++      if (account !== state.account) return signedOut(state, AUTH_REASONS.INVALID_ID);
++      return { ...state, user: action.user, reason: AUTH_REASONS.PROFILE };
++    }
++
++    case "TOKEN_REFRESHED":
++      return state;
++
++    case "SESSION_REJECTED":
++      return signedOut(state, action.reason || AUTH_REASONS.EXPIRED);
++
++    default:
++      return state;
++  }
++}
+diff --git a/apps/customer/src/v8/connect/message-list-state.mjs b/apps/customer/src/v8/connect/message-list-state.mjs
+new file mode 100644
+index 0000000..772e854
+--- /dev/null
++++ b/apps/customer/src/v8/connect/message-list-state.mjs
+@@ -0,0 +1,93 @@
++export function peopleSearchView({ query = "", status = "idle", results = [], errorStatus = 0 } = {}) {
++  const term = String(query).trim().replace(/^@/, "");
++  if (term.length < 2) return "idle";
++  if (status === "loading") return "loading";
++  if (status === "error") {
++    if (errorStatus === 401) return "sign-in-required";
++    if (errorStatus === 403) return "permission-denied";
++    return "error";
++  }
++  if (status === "success") return results.length ? "results" : "empty";
++  return "loading";
++}
++
++export function sameAuthScope(requestScope, currentScope) {
++  return requestScope === currentScope;
++}
++
++export function visibleForSession(value, valueScope, currentScope, emptyValue) {
++  return sameAuthScope(valueScope, currentScope) ? value : emptyValue;
++}
++
++export function isCurrentRequest(requestId, latestRequestId, requestScope, currentScope) {
++  return requestId === latestRequestId && sameAuthScope(requestScope, currentScope);
++}
++
++export function canSearchPeople(user, normalizedTerm) {
++  return Boolean(user) && String(normalizedTerm || "").trim().length >= 2;
++}
++
++function createOpaqueSessionId() {
++  const cryptoApi = globalThis.crypto;
++  if (typeof cryptoApi?.randomUUID === "function") return `session-${cryptoApi.randomUUID()}`;
++  if (typeof cryptoApi?.getRandomValues === "function") {
++    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
++    return `session-${Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("")}`;
++  }
++  return null;
++}
++
++// The public username is used only to notice account transitions. It is never
++// used as the UI scope key. The scope value is a component-local, random ID.
++export function createSessionBoundary(createId = createOpaqueSessionId) {
++  let previousAccount = null;
++  let previousEpoch = null;
++  let current = null;
++  // Returns the opaque boundary for the signed-in account, or null when signed out or unknown.
++  // The boundary rotates when the account changes, when the host reports an authentication
++  // transition (authEpoch changes on every sign-in, sign-out or fresh authentication, even for
++  // the same public username), and whenever no valid boundary exists.
++  return function sessionBoundary(user, authEpoch = null) {
++    const account = typeof user?.public_username === "string"
++      ? user.public_username.trim().toLowerCase()
++      : "";
++    if (!account) {
++      previousAccount = null;
++      previousEpoch = null;
++      current = null;
++      return null;
++    }
++    if (account !== previousAccount || authEpoch !== previousEpoch || !current) {
++      previousAccount = account;
++      previousEpoch = authEpoch;
++      try {
++        const candidate = createId();
++        current = typeof candidate === "string" && /^session-[a-f0-9-]{32,36}$/.test(candidate)
++          ? candidate
++          : null;
++      } catch {
++        current = null;
++      }
++    }
++    return current;
++  };
++}
++
++export function conversationListView({ loaded = false, hasResults = false, hasError = false } = {}) {
++  if (!loaded) return "loading";
++  if (hasError && !hasResults) return "error";
++  if (!hasResults) return "empty";
++  return "results";
++}
++
++export function peopleSearchErrorText(status, message = "") {
++  if (status === 401) return "Sign in to search people.";
++  if (status === 403) return "People search isn’t available for this account.";
++  return String(message || "").trim() || "People couldn’t be loaded. Try again.";
++}
++
++export function listErrorText(status, message = "") {
++  if (status === 401) return "Sign in to view your conversations.";
++  if (status === 403) return "You don’t have permission to view these conversations.";
++  return String(message || "").trim() || "Chats couldn’t load. Try again.";
++}
+diff --git a/apps/customer/tests/connect-auth-lifecycle.test.mjs b/apps/customer/tests/connect-auth-lifecycle.test.mjs
+new file mode 100644
+index 0000000..916cdc0
+--- /dev/null
++++ b/apps/customer/tests/connect-auth-lifecycle.test.mjs
+@@ -0,0 +1,139 @@
++// Host auth lifecycle reducer: transition rules required by CW2 (atomic epoch, explicit reasons, rotation on new
++// sessions, immediate invalidation, no rotation on hydration/profile/refresh, hydration idempotence, no boundary while
++// unvalidated, stale-response rejection).
++import test from "node:test";
++import assert from "node:assert/strict";
++import {
++  AUTH_PHASES, AUTH_REASONS, authReducer, initialAuthState, isCurrentBoundary, selectBoundary, isValidSessionId,
++} from "../src/v8/connect/connect-auth-lifecycle.mjs";
++
++const UUID = (n) => `session-${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
++const alice = { public_username: "Alice", headline: "a" };
++const aliceUpdated = { public_username: "alice", headline: "b" };
++const bob = { public_username: "bob" };
++const run = (state, ...actions) => actions.reduce(authReducer, state);
++
++test("restored session is hydrating with no usable boundary", () => {
++  const s = initialAuthState({ user: alice, token: "t" });
++  assert.equal(s.phase, AUTH_PHASES.HYDRATING);
++  assert.equal(selectBoundary(s), null);
++});
++
++test("no saved token means signed out with no boundary", () => {
++  const s = initialAuthState({ user: alice, token: "" });
++  assert.equal(s.phase, AUTH_PHASES.SIGNED_OUT);
++  assert.equal(selectBoundary(s), null);
++});
++
++test("first validation of a restored session mints a boundary without bumping the epoch", () => {
++  const s0 = initialAuthState({ user: alice, token: "t" });
++  const s1 = run(s0, { type: "SESSION_REVALIDATED", user: alice, sessionId: UUID(1) });
++  assert.equal(s1.phase, AUTH_PHASES.SIGNED_IN);
++  assert.equal(selectBoundary(s1), UUID(1));
++  assert.equal(s1.epoch, s0.epoch);
++});
++
++test("hydration is idempotent: repeated validation of the same user keeps boundary and epoch", () => {
++  const s0 = initialAuthState({ user: alice, token: "t" });
++  const s1 = run(s0, { type: "SESSION_REVALIDATED", user: alice, sessionId: UUID(1) });
++  const s2 = authReducer(s1, { type: "SESSION_REVALIDATED", user: alice, sessionId: UUID(2) });
++  assert.equal(selectBoundary(s2), UUID(1));
++  assert.equal(s2.epoch, s1.epoch);
++});
++
++test("fresh sign-in mints a new boundary and bumps the epoch", () => {
++  const s0 = initialAuthState();
++  const s1 = run(s0, { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  assert.equal(selectBoundary(s1), UUID(1));
++  assert.equal(s1.epoch, 1);
++  assert.equal(s1.reason, AUTH_REASONS.SIGN_IN);
++});
++
++test("same-username reauthentication rotates the boundary", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  const s2 = run(s1, { type: "SESSION_ESTABLISHED", user: aliceUpdated, sessionId: UUID(2), reason: AUTH_REASONS.SIGN_IN });
++  assert.notEqual(selectBoundary(s2), selectBoundary(s1));
++  assert.equal(s2.epoch, s1.epoch + 1);
++});
++
++test("register and OTP also establish a new session with explicit reasons", () => {
++  const r = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.REGISTER });
++  const o = run(r, { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(2), reason: AUTH_REASONS.OTP });
++  assert.equal(r.reason, AUTH_REASONS.REGISTER);
++  assert.equal(o.reason, AUTH_REASONS.OTP);
++  assert.notEqual(selectBoundary(o), selectBoundary(r));
++});
++
++test("logout invalidates the boundary immediately", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  const s2 = run(s1, { type: "SESSION_REJECTED", reason: AUTH_REASONS.LOGOUT });
++  assert.equal(s2.phase, AUTH_PHASES.SIGNED_OUT);
++  assert.equal(selectBoundary(s2), null);
++  assert.equal(isCurrentBoundary(s2, UUID(1)), false);
++});
++
++test("expiry invalidates the boundary immediately", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  const s2 = run(s1, { type: "SESSION_REJECTED", reason: AUTH_REASONS.EXPIRED });
++  assert.equal(selectBoundary(s2), null);
++  assert.equal(s2.reason, AUTH_REASONS.EXPIRED);
++});
++
++test("account switch rotates the boundary", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  const s2 = run(s1, { type: "SESSION_ESTABLISHED", user: bob, sessionId: UUID(2), reason: AUTH_REASONS.SIGN_IN });
++  assert.equal(selectBoundary(s2), UUID(2));
++});
++
++test("profile updates never rotate", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  const s2 = run(s1, { type: "PROFILE_UPDATED", user: aliceUpdated });
++  assert.equal(selectBoundary(s2), UUID(1));
++  assert.equal(s2.epoch, s1.epoch);
++  assert.equal(s2.user, aliceUpdated);
++});
++
++test("same-session token refresh never rotates", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  const s2 = run(s1, { type: "TOKEN_REFRESHED" });
++  assert.equal(s2, s1);
++});
++
++test("a late validation after sign-out cannot revive the session", () => {
++  const s1 = run(initialAuthState({ user: alice, token: "t" }), { type: "SESSION_REJECTED", reason: AUTH_REASONS.MISSING_TOKEN });
++  const s2 = authReducer(s1, { type: "SESSION_REVALIDATED", user: alice, sessionId: UUID(9) });
++  assert.equal(s2.phase, AUTH_PHASES.SIGNED_OUT);
++  assert.equal(selectBoundary(s2), null);
++});
++
++test("no usable boundary while hydrating, even after an earlier boundary existed", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  assert.equal(isCurrentBoundary(s1, UUID(1)), true);
++  assert.equal(selectBoundary(initialAuthState({ user: alice, token: "t" })), null);
++});
++
++test("stale-response rejection: an old boundary is not current after rotation", () => {
++  const s1 = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(1), reason: AUTH_REASONS.SIGN_IN });
++  const s2 = run(s1, { type: "SESSION_ESTABLISHED", user: alice, sessionId: UUID(2), reason: AUTH_REASONS.SIGN_IN });
++  assert.equal(isCurrentBoundary(s2, UUID(1)), false);
++  assert.equal(isCurrentBoundary(s2, UUID(2)), true);
++});
++
++test("failed boundary generation fails closed: signed in but no usable boundary", () => {
++  const s = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: null, reason: AUTH_REASONS.SIGN_IN });
++  assert.equal(s.phase, AUTH_PHASES.SIGNED_IN);
++  assert.equal(selectBoundary(s), null);
++});
++
++test("malformed session IDs are never accepted as boundaries", () => {
++  assert.equal(isValidSessionId("session-abc"), false);
++  assert.equal(isValidSessionId(UUID(1)), true);
++  const s = run(initialAuthState(), { type: "SESSION_ESTABLISHED", user: alice, sessionId: "not-a-session", reason: AUTH_REASONS.SIGN_IN });
++  assert.equal(selectBoundary(s), null);
++});
++
++test("the reducer is pure: identical inputs give identical outputs", () => {
++  const a = initialAuthState({ user: alice, token: "t" });
++  const action = { type: "SESSION_REVALIDATED", user: alice, sessionId: UUID(1) };
++  assert.deepEqual(authReducer(a, action), authReducer(a, action));
++});
+diff --git a/apps/customer/tests/connect-school-reconciliation.test.mjs b/apps/customer/tests/connect-school-reconciliation.test.mjs
+new file mode 100644
+index 0000000..62cbc18
+--- /dev/null
++++ b/apps/customer/tests/connect-school-reconciliation.test.mjs
+@@ -0,0 +1,94 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { authReducer, initialAuthState, createOpaqueSessionId, selectBoundary, AUTH_PHASES, AUTH_REASONS } from "../src/v8/connect/connect-auth-lifecycle.mjs";
++
++const __filename = fileURLToPath(import.meta.url);
++const __dirname = path.dirname(__filename);
++const appJsxPath = path.resolve(__dirname, "../src/App.jsx");
++const connectHomePath = path.resolve(__dirname, "../src/v8/connect/ConnectHomeV2.jsx");
++const messagesV2Path = path.resolve(__dirname, "../src/v8/connect/MessagesV2.jsx");
++
++describe("Connect + School Candidate Reconciliation", () => {
++  it("App.jsx imports connect-auth-lifecycle and useReducer", () => {
++    const src = fs.readFileSync(appJsxPath, "utf8");
++    assert.match(src, /import \{[^}]*useReducer[^}]*\} from "react"/);
++    assert.match(src, /import \{[^}]*authReducer[^}]*\} from "\.\/v8\/connect\/connect-auth-lifecycle\.mjs"/);
++  });
++
++  it("App.jsx preserves Kisan restore and showWelcome onboarding logic alongside connectAuth reducer", () => {
++    const src = fs.readFileSync(appJsxPath, "utf8");
++    assert.match(src, /const \[connectAuth, dispatchConnectAuth\] = useReducer\(authReducer,/);
++    assert.match(src, /const connectSessionBoundary = selectBoundary\(connectAuth\);/);
++    assert.match(src, /const \[showWelcome, setShowWelcome\] = useState/);
++    assert.match(src, /const kisanRestore = useLifecycle\(\{ kind: "read", method: "GET", signedIn: true \}\);/);
++    assert.match(src, /restoreKisanHome\(localStorage\.getItem\("howdiSessionToken"\)/);
++  });
++
++  it("App.jsx passes sessionBoundary to ConnectHomeV2 and MessagesV2 consumers", () => {
++    const src = fs.readFileSync(appJsxPath, "utf8");
++    assert.match(src, /<ConnectHomeV2\s+sessionBoundary=\{connectSessionBoundary\}/);
++    assert.match(src, /<MessagesV2\s+sessionBoundary=\{connectSessionBoundary\}/);
++  });
++
++  it("App.jsx handleRegister has exactly ONE session establishment dispatch (no duplicate sign_in)", () => {
++    const src = fs.readFileSync(appJsxPath, "utf8");
++    const regStart = src.indexOf("const handleRegister = async");
++    assert.ok(regStart > 0, "handleRegister exists");
++    const regBody = src.slice(regStart, regStart + 3500);
++
++    // Verify reason: 'register' is dispatched
++    assert.match(regBody, /dispatchConnectAuth\(\{\s*type:\s*"SESSION_ESTABLISHED",\s*user:\s*data\.user,\s*sessionId:\s*createOpaqueSessionId\(\),\s*reason:\s*"register"\s*\}\)/);
++    // Verify duplicate reason: 'sign_in' does NOT exist inside handleRegister
++    assert.doesNotMatch(regBody, /dispatchConnectAuth\(\{\s*type:\s*"SESSION_ESTABLISHED",\s*user:\s*data\.user,\s*sessionId:\s*createOpaqueSessionId\(\),\s*reason:\s*"sign_in"\s*\}\)/);
++  });
++
++  it("ConnectHomeV2 and MessagesV2 declare sessionBoundary prop", () => {
++    const chSrc = fs.readFileSync(connectHomePath, "utf8");
++    assert.match(chSrc, /sessionBoundary/);
++    const msgSrc = fs.readFileSync(messagesV2Path, "utf8");
++    assert.match(msgSrc, /sessionBoundary:\s*hostSessionBoundary/);
++    assert.match(msgSrc, /const authScope = sessionBoundary\(user\)/);
++  });
++
++  it("Lifecycle reducer single rotation on register transition", () => {
++    const initial = initialAuthState({ user: null, token: "" });
++    assert.equal(initial.phase, AUTH_PHASES.SIGNED_OUT);
++    assert.equal(selectBoundary(initial), null);
++
++    const s1 = createOpaqueSessionId();
++    const registered = authReducer(initial, {
++      type: "SESSION_ESTABLISHED",
++      user: { public_username: "newuser" },
++      sessionId: s1,
++      reason: AUTH_REASONS.REGISTER,
++    });
++
++    assert.equal(registered.phase, AUTH_PHASES.SIGNED_IN);
++    assert.equal(registered.epoch, 1);
++    assert.equal(registered.boundary, s1);
++    assert.equal(selectBoundary(registered), s1);
++  });
++
++  it("Lifecycle reducer clears boundary immediately on logout and expiry", () => {
++    const s1 = createOpaqueSessionId();
++    const signedIn = authReducer(initialAuthState(), {
++      type: "SESSION_ESTABLISHED",
++      user: { public_username: "activeuser" },
++      sessionId: s1,
++      reason: AUTH_REASONS.SIGN_IN,
++    });
++
++    assert.equal(selectBoundary(signedIn), s1);
++
++    const loggedOut = authReducer(signedIn, { type: "SESSION_REJECTED", reason: AUTH_REASONS.LOGOUT });
++    assert.equal(loggedOut.phase, AUTH_PHASES.SIGNED_OUT);
++    assert.equal(selectBoundary(loggedOut), null);
++
++    const expired = authReducer(signedIn, { type: "SESSION_REJECTED", reason: AUTH_REASONS.EXPIRED });
++    assert.equal(expired.phase, AUTH_PHASES.SIGNED_OUT);
++    assert.equal(selectBoundary(expired), null);
++  });
++});
+diff --git a/apps/customer/tests/connect-session-boundary-host.test.mjs b/apps/customer/tests/connect-session-boundary-host.test.mjs
+new file mode 100644
+index 0000000..d5dc17a
+--- /dev/null
++++ b/apps/customer/tests/connect-session-boundary-host.test.mjs
+@@ -0,0 +1,45 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { createSessionBoundary } from "../src/v8/connect/message-list-state.mjs";
++
++const UUID = (n) => `session-${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
++const seq = () => { let n = 0; return () => UUID(++n); };
++const alice = { public_username: "Alice" };
++const bob = { public_username: "bob" };
++
++test("same boundary for the same account and epoch", () => {
++  const b = createSessionBoundary(seq());
++  assert.equal(b(alice, 1), b(alice, 1));
++});
++test("account switch rotates", () => {
++  const b = createSessionBoundary(seq());
++  const a = b(alice, 1); const c = b(bob, 1);
++  assert.notEqual(a, c);
++});
++test("sign-out returns null and fresh sign-in issues a new boundary", () => {
++  const b = createSessionBoundary(seq());
++  const first = b(alice, 1);
++  assert.equal(b(null, 2), null);
++  assert.notEqual(b(alice, 3), first);
++});
++test("same username, new authentication (epoch change) rotates", () => {
++  const b = createSessionBoundary(seq());
++  const first = b(alice, 1);
++  const second = b(alice, 2);
++  assert.notEqual(first, second);
++});
++test("public username is never the scope value", () => {
++  const b = createSessionBoundary(seq());
++  const id = b(alice, 1);
++  assert.doesNotMatch(id, /alice/i);
++});
++test("a failed generator yields null, never a reused or username-derived id", () => {
++  const b = createSessionBoundary(() => { throw new Error("no crypto"); });
++  assert.equal(b(alice, 1), null);
++});
++test("stale-response guard: a value captured before rotation no longer matches", () => {
++  const b = createSessionBoundary(seq());
++  const captured = b(alice, 1);
++  const current = b(alice, 2);
++  assert.notEqual(captured, current, "responses tagged with captured must be discarded");
++});
+diff --git a/apps/customer/tests/message-list-state.test.mjs b/apps/customer/tests/message-list-state.test.mjs
+new file mode 100644
+index 0000000..0405f21
+--- /dev/null
++++ b/apps/customer/tests/message-list-state.test.mjs
+@@ -0,0 +1,228 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import {
++  conversationListView,
++  listErrorText,
++  peopleSearchErrorText,
++  peopleSearchView,
++  isCurrentRequest,
++  sameAuthScope,
++  visibleForSession,
++  canSearchPeople,
++  createSessionBoundary,
++} from "../src/v8/connect/message-list-state.mjs";
++
++test("people search stays pending until a successful response", () => {
++  assert.equal(peopleSearchView({ query: "maya", status: "loading", results: [] }), "loading");
++});
++
++test("short people searches do not submit or show results", () => {
++  assert.equal(peopleSearchView({ query: "m", status: "success", results: [] }), "idle");
++  assert.equal(peopleSearchView({ query: "@", status: "loading" }), "idle");
++});
++
++test("a successful empty people response is the only empty result state", () => {
++  assert.equal(peopleSearchView({ query: "maya", status: "success", results: [] }), "empty");
++  assert.equal(peopleSearchView({ query: "maya", status: "loading", results: [] }), "loading");
++  assert.equal(peopleSearchView({ query: "maya", status: "error", results: [] }), "error");
++});
++
++test("successful search results are shown", () => {
++  assert.equal(peopleSearchView({ query: "maya", status: "success", results: [{ public_username: "maya" }] }), "results");
++});
++
++test("authentication failures are distinct from empty results", () => {
++  assert.equal(peopleSearchView({ query: "maya", status: "error", errorStatus: 401 }), "sign-in-required");
++  assert.equal(peopleSearchErrorText(401), "Sign in to search people.");
++});
++
++test("permission failures are distinct and do not offer an empty state", () => {
++  assert.equal(peopleSearchView({ query: "maya", status: "error", errorStatus: 403 }), "permission-denied");
++  assert.equal(peopleSearchErrorText(403), "People search isn’t available for this account.");
++});
++
++test("network and server errors retain a retryable error state", () => {
++  assert.equal(peopleSearchView({ query: "maya", status: "error", errorStatus: 0 }), "error");
++  assert.equal(peopleSearchErrorText(0, "Network unavailable"), "Network unavailable");
++  assert.equal(peopleSearchErrorText(500, ""), "People couldn’t be loaded. Try again.");
++});
++
++test("conversation list only enters the empty state after a successful load", () => {
++  assert.equal(conversationListView({ loaded: false, hasResults: false }), "loading");
++  assert.equal(conversationListView({ loaded: true, hasResults: false }), "empty");
++  assert.equal(conversationListView({ loaded: true, hasResults: false, hasError: true }), "error");
++});
++
++test("an error during refresh does not hide conversations already loaded", () => {
++  assert.equal(conversationListView({ loaded: true, hasResults: true, hasError: true }), "results");
++});
++
++test("conversation permission errors are explicit", () => {
++  assert.equal(listErrorText(401), "Sign in to view your conversations.");
++  assert.equal(listErrorText(403), "You don’t have permission to view these conversations.");
++  assert.equal(listErrorText(0, "Network unavailable"), "Network unavailable");
++});
++
++
++test("retry starts a new pending search state before the next response", () => {
++  assert.equal(peopleSearchView({ query: "maya", status: "error", errorStatus: 503 }), "error");
++  assert.equal(peopleSearchView({ query: "maya", status: "loading" }), "loading");
++  assert.equal(peopleSearchView({ query: "maya", status: "success", results: [] }), "empty");
++});
++
++
++const messagesSource = readFileSync(new URL("../src/v8/connect/MessagesV2.jsx", import.meta.url), "utf8");
++
++test("people search keeps the documented authenticated endpoint", () => {
++  assert.match(messagesSource, /\/api\/search\?q=.*type=people&limit=5/);
++});
++
++test("people results open by public username and never use an internal row id", () => {
++  assert.match(messagesSource, /startWith\(p\.public_username\)/);
++  assert.match(messagesSource, /key=\{p\.public_username\}/);
++  assert.doesNotMatch(messagesSource.match(/people\.map\(\(p\) => \([\s\S]*?\)\)\}/)?.[0] || "", /user_id|master_id|uuid|email|phone/i);
++});
++
++test("loading and failures announce accessibly and expose retry only after failure", () => {
++  assert.match(messagesSource, /role="status" aria-live="polite"[^>]*>Searching people/);
++  assert.match(messagesSource, /role="alert"/);
++  assert.match(messagesSource, /onClick=\{\(\) => setPeopleRetry/);
++  assert.match(messagesSource, /visibleListErrorStatus === 401/);
++  assert.match(messagesSource, /visibleListErrorStatus === 403/);
++});
++
++test("HTTP authorization failures clear cached conversation results", () => {
++  assert.match(messagesSource, /if \(status === 401 \|\| status === 403\) \{ setConvs\(\[\]\); setConvsScope\(null\); \}/);
++  assert.match(messagesSource, /if \(status === 401\) setGroups\(\[\]\)/);
++});
++
++test("sign-out clears cached private conversation and group rows", () => {
++  assert.match(messagesSource, /if \(!user \|\| !requestScope\) \{[\s\S]*?setConvs\(\[\]\);[\s\S]*?setGroups\(\[\]\);/);
++});
++
++test("only the latest request for the active signed-in account may update list state", () => {
++  assert.equal(isCurrentRequest(8, 8, "@maya", "@maya"), true);
++  assert.equal(isCurrentRequest(7, 8, "@maya", "@maya"), false);
++  assert.equal(isCurrentRequest(8, 8, "@maya", "@lee"), false);
++  assert.equal(isCurrentRequest(8, 8, "@maya", null), false);
++});
++
++test("account-scoped cached rows are not reusable across auth sessions", () => {
++  assert.equal(sameAuthScope("@maya", "@maya"), true);
++  assert.equal(sameAuthScope("@maya", "@lee"), false);
++  assert.equal(sameAuthScope({}, {}), false);
++});
++
++test("session boundary is stable within one auth session and rotates across account and session changes", () => {
++  let nextId = 0;
++  const boundary = createSessionBoundary(() => `session-${String(++nextId).padStart(32, "0")}`);
++  const accountA = { public_username: "maya", id: "private-a" };
++  const accountB = { public_username: "lee", id: "private-b" };
++  const sameUsernameFreshSignIn = { public_username: "maya", id: "private-c" };
++
++  const firstSession = boundary(accountA);
++  assert.match(firstSession, /^session-[a-f0-9-]{32,36}$/);
++  assert.equal(boundary({ public_username: "maya", id: "refreshed-profile" }), firstSession,
++    "profile object refreshes retain the same authenticated-session boundary");
++  assert.notEqual(boundary(accountB), firstSession, "switching accounts rotates the boundary");
++  assert.equal(boundary(null), null, "logout clears the current boundary");
++  const nextSession = boundary(sameUsernameFreshSignIn);
++  assert.notEqual(nextSession, firstSession, "same public username after fresh sign-in gets a new boundary");
++  assert.equal(boundary(sameUsernameFreshSignIn), nextSession);
++  assert.equal(nextId, 3);
++});
++
++test("session boundary uses no bearer token, private identifier, storage, or weak randomness", () => {
++  const user = { public_username: "maya", id: "private-do-not-use" };
++  let generated = 0;
++  const boundary = createSessionBoundary(() => {
++    generated += 1;
++    return `session-${"a".repeat(32)}`;
++  });
++  const scope = boundary(user);
++  assert.equal(scope, `session-${"a".repeat(32)}`);
++  assert.equal(scope.includes(user.id), false);
++  assert.equal(scope.includes("Bearer"), false);
++  assert.equal(generated, 1);
++  assert.equal(boundary(user), scope);
++  assert.equal(generated, 1);
++});
++
++test("invalid or unavailable random identifiers fail closed", () => {
++  for (const createId of [() => null, () => "private-user-id", () => { throw new Error("unavailable"); }]) {
++    const boundary = createSessionBoundary(createId);
++    assert.equal(boundary({ public_username: "maya" }), null);
++  }
++});
++
++test("default boundary uses cryptographic randomness and rotates after same-account sign-in", () => {
++  const boundary = createSessionBoundary();
++  const user = { public_username: "maya" };
++  const first = boundary(user);
++  assert.match(first, /^session-[a-f0-9-]{32,36}$/);
++  assert.equal(boundary({ public_username: "maya" }), first);
++  boundary(null);
++  const next = boundary({ public_username: "maya" });
++  assert.match(next, /^session-[a-f0-9-]{32,36}$/);
++  assert.notEqual(next, first);
++});
++
++test("previous-session conversation, group, thread, pending and search data fail closed", () => {
++  const previousSession = "session-2-old";
++  const currentSession = "session-4-new";
++  const privateRows = [{ public_username: "private-peer" }];
++  assert.deepEqual(visibleForSession(privateRows, previousSession, currentSession, []), []);
++  assert.deepEqual(visibleForSession(privateRows, previousSession, currentSession, []), []);
++  assert.equal(visibleForSession({ body: "private message" }, previousSession, currentSession, null), null);
++});
++
++test("late thread and search replies from a prior session or older request are rejected", () => {
++  assert.equal(isCurrentRequest(4, 5, "session-old", "session-new"), false);
++  assert.equal(isCurrentRequest(4, 5, "session-new", "session-new"), false);
++  assert.equal(isCurrentRequest(5, 5, "session-old", "session-new"), false);
++  assert.equal(isCurrentRequest(5, 5, "session-new", "session-new"), true);
++});
++
++test("delayed response from an earlier same-username session cannot update current state", () => {
++  let nextId = 0;
++  const boundary = createSessionBoundary(() => `session-${String(++nextId).padStart(32, "0")}`);
++  const firstSignIn = { public_username: "maya" };
++  const firstScope = boundary(firstSignIn);
++  const requestId = 12;
++
++  boundary(null);
++  const sameUsernameReauth = { public_username: "maya" };
++  const currentScope = boundary(sameUsernameReauth);
++  assert.notEqual(currentScope, firstScope);
++  assert.equal(isCurrentRequest(requestId, requestId, firstScope, currentScope), false);
++});
++
++test("people search requires an authenticated user and at least two normalized characters", () => {
++  assert.equal(canSearchPeople(null, "maya"), false);
++  assert.equal(canSearchPeople("session-1", "m"), false);
++  assert.equal(canSearchPeople("session-1", "maya"), true);
++});
++
++test("list and people data are gated by current account scope and unauthenticated search is skipped", () => {
++  assert.match(messagesSource, /const visibleConvs = visibleForSession\(convs, convsScope, authScope, \[\]\)/);
++  assert.match(messagesSource, /const visiblePeople = visibleForSession\(people, peopleScope, authScope, \[\]\)/);
++  assert.match(messagesSource, /const visibleMsgs = visibleForSession\(msgs, activeScope, authScope, \[\]\)/);
++  assert.match(messagesSource, /const visiblePending = visibleForSession\(pending, activeScope, authScope, \[\]\)/);
++  assert.match(messagesSource, /if \(!canSearchPeople\(authScope, term\)\)/);
++  assert.match(messagesSource, /isCurrentRequest\(requestId, listRequestId\.current, requestScope, authScopeRef\.current\)/);
++  assert.match(messagesSource, /sameAuthScope\(authScope, authScopeRef\.current\)/);
++  assert.match(messagesSource, /if \(visibleActive\)/);
++  assert.match(messagesSource, /activeRef\.current = null; threadRequestId\.current \+= 1/);
++  assert.match(messagesSource, /lastSessionScope\.current = authScope/);
++  assert.match(messagesSource, /createSessionBoundary\(\)/);
++  assert.match(messagesSource, /const authScope = sessionBoundary\(user\)/);
++  assert.match(messagesSource, /peopleRequestId\.current/);
++});
++
++test("401, 403 and 404 thread responses clear private content and disable composition", () => {
++  assert.match(messagesSource, /if \(\[401, 403, 404\]\.includes\(status\)\)/);
++  assert.match(messagesSource, /setMsgs\(\[\]\); setPending\(\[\]\); setDraft\(""\); setEditing\(null\)/);
++  assert.match(messagesSource, /!items\.length && !threadUnavailable/);
++  assert.match(messagesSource, /!threadUnavailable && <form className="mv2-compose"/);
++});
+-- 
+2.56.0.windows.1
+

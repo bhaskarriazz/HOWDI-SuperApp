@@ -1,0 +1,132 @@
+[
+  {
+    "screen": "PS-VIS-01",
+    "viewport": "1440px",
+    "filename": "PS-VIS-01_catalog_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-01",
+    "viewport": "1280px",
+    "filename": "PS-VIS-01_catalog_1280px.png"
+  },
+  {
+    "screen": "PS-VIS-01",
+    "viewport": "768px",
+    "filename": "PS-VIS-01_catalog_768px.png"
+  },
+  {
+    "screen": "PS-VIS-01",
+    "viewport": "390px",
+    "filename": "PS-VIS-01_catalog_390px.png"
+  },
+  {
+    "screen": "PS-VIS-01",
+    "viewport": "1440px",
+    "filename": "PS-VIS-01_01-catalog_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-02",
+    "viewport": "1440px",
+    "filename": "PS-VIS-02_02-submission_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-03",
+    "viewport": "1440px",
+    "filename": "PS-VIS-03_03-customizer_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-04",
+    "viewport": "1440px",
+    "filename": "PS-VIS-04_04-designer-profile_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-05",
+    "viewport": "1440px",
+    "filename": "PS-VIS-05_05-rfp-composer_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-06",
+    "viewport": "1440px",
+    "filename": "PS-VIS-06_06-rfp-bidding_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-07",
+    "viewport": "1440px",
+    "filename": "PS-VIS-07_07-proposal-matrix_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-08",
+    "viewport": "1440px",
+    "filename": "PS-VIS-08_08-project-workspace_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-09",
+    "viewport": "1440px",
+    "filename": "PS-VIS-09_09-designer-reviews_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-10",
+    "viewport": "1440px",
+    "filename": "PS-VIS-10_10-agency-console_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-11",
+    "viewport": "1440px",
+    "filename": "PS-VIS-11_11-storefront-preview_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-12",
+    "viewport": "1440px",
+    "filename": "PS-VIS-12_12-delisting-simulator_1440px.png"
+  },
+  {
+    "screen": "PS-VIS-03",
+    "viewport": "390px",
+    "filename": "PS-VIS-03_mobile_390px.png"
+  },
+  {
+    "screen": "PS-VIS-05",
+    "viewport": "390px",
+    "filename": "PS-VIS-05_mobile_390px.png"
+  },
+  {
+    "screen": "PS-VIS-08",
+    "viewport": "390px",
+    "filename": "PS-VIS-08_mobile_390px.png"
+  },
+  {
+    "screen": "PS-VIS-11",
+    "viewport": "390px",
+    "filename": "PS-VIS-11_mobile_390px.png"
+  },
+  {
+    "screen": "PS-VIS-11",
+    "viewport": "1440px",
+    "filename": "PS-VIS-11_cart_drawer_open_1440px.png",
+    "feature": "Cart Drawer Open"
+  },
+  {
+    "screen": "PS-VIS-11",
+    "viewport": "390px",
+    "filename": "PS-VIS-11_cart_drawer_open_390px.png",
+    "feature": "Cart Drawer Open Mobile"
+  },
+  {
+    "screen": "PS-VIS-01",
+    "viewport": "1440px",
+    "filename": "PS-VIS-01_catalog_dark_1440px.png",
+    "mode": "dark"
+  },
+  {
+    "screen": "PS-VIS-08",
+    "viewport": "1440px",
+    "filename": "PS-VIS-08_workspace_dark_1440px.png",
+    "mode": "dark"
+  },
+  {
+    "screen": "PS-VIS-11",
+    "viewport": "1440px",
+    "filename": "PS-VIS-11_cart_drawer_dark_1440px.png",
+    "mode": "dark"
+  }
+]

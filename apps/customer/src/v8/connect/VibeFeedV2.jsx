@@ -35,10 +35,10 @@ const I = {
   tip: sv(<><circle cx="12" cy="12" r="8.5" /><path d="M9 8.5h6M9 11.5h6M12.5 8.5c1.6 0 2.5 1 2.5 2.4 0 1.5-1.1 2.4-2.8 2.4H9.5l4.5 4.2" /></>),
   play: sv(<path d="M7 4l13 8-13 8z" />, { s: 28, fill: "currentColor", stroke: "none" }),
 };
-const TABS = [["for-you", "For you"], ["following", "Following"], ["explore", "Explore"], ["learn", "Learn"]];
+const TABS = [["for-you", "For you"], ["following", "Following"], ["learn", "Learn"]];
 const n = (x) => { const v = Number(x || 0); return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v); };
 const first = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "").split(/\s+/)[0] || "";
-const EMPTY = { "for-you": "No Vibes to show yet.", following: "Vibes from people you follow appear here.", explore: "Nothing to explore yet.", learn: "No Learn Vibes yet." };
+const EMPTY = { "for-you": "No Vibes to show yet.", following: "Vibes from people you follow appear here.", learn: "No Learn Vibes yet." };
 
 export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, onDismissError, activeIndex = 0, viewerRef, slideRefs, videoRefs, muted, paused,
   onTimeUpdate, togglePlay, onUnmute, onAction, onFollow, onCreator, onMore, onCreate, onBack, onBridge, selfUsername }) {

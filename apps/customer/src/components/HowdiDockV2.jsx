@@ -57,8 +57,34 @@ export default function HowdiDockV2() {
   const [sparkOpen, setSparkOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [active, setActive] = useState(() => (typeof window !== 'undefined' && window.__howdiActiveDestination) || '');
+  const [activeRide, setActiveRide] = useState(null);
   const holdTimer = useRef(null);
   const heldRef = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    const checkActiveRide = () => {
+      try {
+        const token = localStorage.getItem('howdiSessionToken');
+        if (!token) { setActiveRide(null); return; }
+        const apiBase = (typeof window !== 'undefined' && (window.location?.hostname?.includes('howdi.in') ? window.location.origin : 'http://localhost:5000'));
+        fetch(`${apiBase}/api/v8/rides`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+          .then((r) => r.json())
+          .then((d) => {
+            if (!alive) return;
+            const rides = Array.isArray(d?.rides) ? d.rides : [];
+            const cur = rides.find((r) => ['requested', 'accepted', 'in_trip'].includes(r.state));
+            setActiveRide(cur || null);
+          })
+          .catch(() => { if (alive) setActiveRide(null); });
+      } catch {
+        if (alive) setActiveRide(null);
+      }
+    };
+    checkActiveRide();
+    const interval = setInterval(checkActiveRide, 12000);
+    return () => { alive = false; clearInterval(interval); };
+  }, []);
 
   useEffect(() => {
     const onActive = (event) => setActive(String(event.detail?.destination || ''));
@@ -143,6 +169,25 @@ export default function HowdiDockV2() {
 
   const dockNav = (
     <>
+      {activeRide && active !== 'move' && (
+        <div
+          className="howdi-active-ride-pill"
+          role="status"
+          aria-label="Active Ride return"
+          onClick={() => requestHowdiDestination('move')}
+        >
+          <div className="harp-car">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 16l1.5-5h11L19 16M4 16h16v3H4zM7 19v1.5M17 19v1.5" />
+            </svg>
+          </div>
+          <div className="harp-text">
+            <b>Active Ride · {activeRide.state === 'in_trip' ? 'On Trip' : activeRide.state === 'accepted' ? 'Driver assigned' : 'Finding driver'}</b>
+            <small>{activeRide.destination ? `To ${activeRide.destination}` : 'Tap to return to trip'}</small>
+          </div>
+          <span className="harp-arrow">Return →</span>
+        </div>
+      )}
       <nav
         className="howdi-dock-v2"
         aria-label="HOWDI quick access"

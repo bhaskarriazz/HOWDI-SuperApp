@@ -5,7 +5,7 @@
 // permissions ticked below (at most 40, each with an explicit scope), and the list only ever offers what the signed-in person holds themself.
 import React, { useEffect, useMemo, useState } from "react";
 import { useLive, PageHead, stateView, EmptyState, useAct, Msg, when } from "../core.jsx";
-import { call } from "../live.js";
+import { adminSessionBoundary, call } from "../live.js";
 
 const ROLES = ["super_admin", "operations", "support", "reviewer", "finance", "founder"];
 export const MAX_GRANTS = 40;
@@ -35,11 +35,46 @@ export function referenceSelection({ catalogue, candidates, role }) {
   return candidates.filter((c) => ref.has(c.action)).slice(0, MAX_GRANTS).map((c) => c.action);
 }
 
+export function createStaffGrantPanelScope(boundary) {
+  let selected = null;
+  let reading = null;
+  let writing = null;
+  const isSelected = (selection) => Boolean(selection && selected === selection && boundary() === selection.session);
+  return {
+    select(staffId) {
+      const session = boundary();
+      selected = session == null ? null : { staffId, session };
+      reading = null;
+      return selected;
+    },
+    beginRead(selection) {
+      if (!isSelected(selection)) return null;
+      reading = {};
+      return reading;
+    },
+    acceptsRead(selection, read) { return Boolean(read && reading === read && isSelected(selection)); },
+    beginWrite(selection, staffId) {
+      if (!isSelected(selection) || staffId !== selection.staffId || writing?.session === selection.session) return false;
+      writing = selection;
+      return true;
+    },
+    finishWrite(selection) {
+      if (writing !== selection) return null;
+      writing = null;
+      return isSelected(selected) && selected.staffId === selection.staffId && selected.session === selection.session ? selected : null;
+    },
+    dispose() { selected = null; reading = null; writing = null; },
+  };
+}
+
 export default function StaffRoles() {
   const st = useLive("/api/admin/staff"); const act = useAct(st.reload);
-  const [f, setF] = useState({ email: "", display_name: "", role: "support", organization_id: "" }); const [token, setToken] = useState(""); const [open, setOpen] = useState(null); const [grants, setGrants] = useState([]); const [gmsg, setGmsg] = useState("");
+  const [f, setF] = useState({ email: "", display_name: "", role: "support", organization_id: "" }); const [token, setToken] = useState("");
+  const [scope] = useState(() => createStaffGrantPanelScope(adminSessionBoundary));
+  const [panel, setPanel] = useState(null);
   const [catalogue, setCatalogue] = useState(null); const [mine, setMine] = useState(null); const [picked, setPicked] = useState([]);
   const [addAction, setAddAction] = useState("");
+  useEffect(() => () => scope.dispose(), [scope]);
   useEffect(() => { (async () => {
     const [c, w] = await Promise.all([call("/api/admin/authz/catalogue"), call("/api/admin/authz/whoami")]);
     setCatalogue(c.ok ? c.data : { actions: [], roles: {}, money_enabled: false, unavailable: true }); setMine(w.ok ? w.data.grants || [] : []);
@@ -60,13 +95,49 @@ export default function StaffRoles() {
       grants: picked.map((a) => ({ action: a, organization_id: isGlobalRole ? null : Number(f.organization_id) })) };
     const r = await act.run("/api/admin/staff", { method: "POST", body }, `Invited with ${picked.length} explicit permission${picked.length === 1 ? "" : "s"}. Give the activation token to the person over a trusted channel.`);
     if (r.ok) { setToken(r.data.activation_token); setF({ ...f, email: "", display_name: "" }); } };
-  const show = async (s) => { setOpen(s.id); setGmsg(""); setAddAction(""); const r = await call(`/api/admin/staff/${s.id}/grants`); if (r.ok) setGrants(r.data.grants || []); else { setGrants([]); setGmsg(r.message || "Not available."); } };
-  const revokeGrant = async (s, g) => { const r = await act.run(`/api/admin/staff/${s.id}/grants/${g.id}/revoke`, { method: "POST", body: {} }, "Permission removed."); if (r.ok) show(s); };
-  const addGrant = async (s) => { if (!addAction) return; const body = { action: addAction, organization_id: s.organization_id == null ? null : Number(s.organization_id) };
-    const r = await act.run(`/api/admin/staff/${s.id}/grants`, { method: "POST", body }, "Permission added."); if (r.ok) { setAddAction(""); show(s); } };
+  const loadGrants = async (selection) => {
+    const read = scope.beginRead(selection);
+    if (!read) return;
+    setPanel({ selection, grants: [], loading: true, message: "" });
+    const result = await call(`/api/admin/staff/${selection.staffId}/grants`);
+    if (!scope.acceptsRead(selection, read)) return;
+    const ready = result.ok && Array.isArray(result.data?.grants);
+    setPanel({ selection, grants: ready ? result.data.grants : [], loading: false, message: ready ? "" : result.message || "Permissions are unavailable." });
+  };
+  const show = (s) => {
+    const selection = scope.select(s.id);
+    if (!selection) return;
+    setAddAction("");
+    void loadGrants(selection);
+  };
+  const revokeGrant = async (selection, s, g) => {
+    if (!scope.beginWrite(selection, s.id)) return;
+    let result;
+    let current;
+    try {
+      result = await act.run(`/api/admin/staff/${s.id}/grants/${g.id}/revoke`, { method: "POST", body: {} }, `Permission removed from ${s.staff_code}.`);
+    } finally {
+      current = scope.finishWrite(selection);
+    }
+    if (result.ok && current) await loadGrants(current);
+  };
+  const addGrant = async (selection, s) => {
+    if (!addAction || !scope.beginWrite(selection, s.id)) return;
+    const body = { action: addAction, organization_id: s.organization_id == null ? null : Number(s.organization_id) };
+    let result;
+    let current;
+    try {
+      result = await act.run(`/api/admin/staff/${s.id}/grants`, { method: "POST", body }, `Permission added to ${s.staff_code}.`);
+    } finally {
+      current = scope.finishWrite(selection);
+    }
+    if (result.ok && current) { setAddAction(""); await loadGrants(current); }
+  };
   const staff = st.data.staff || [];
-  const person = open ? staff.find((x) => x.id === open) : null;
-  const addable = person ? candidateGrants({ catalogue, mine, role: person.role, organizationId: person.organization_id }).filter((c) => !grants.some((g) => !g.revoked_at && g.action === c.action)) : [];
+  const currentPanel = panel?.selection.session === adminSessionBoundary() ? panel : null;
+  const person = currentPanel ? staff.find((x) => x.id === currentPanel.selection.staffId) : null;
+  const grants = currentPanel?.grants || [];
+  const addable = person && !currentPanel.loading && !currentPanel.message ? candidateGrants({ catalogue, mine, role: person.role, organizationId: person.organization_id }).filter((c) => !grants.some((g) => !g.revoked_at && g.action === c.action)) : [];
   return <>{head}<p className="hint">A role is a label and a reference set only; nothing is granted by it. What a person can do is exactly the list of explicit permissions chosen here, each one held by you in that scope, and the server checks every request. Money permissions cannot be granted while money actions are off.</p>
     <div className="split"><div className="card"><div className="pad"><div className="sectionlbl">INVITE</div>
       <label className="fieldlbl" htmlFor="st-e">Email</label><input id="st-e" className="input" value={f.email} onChange={(e) => set("email", e.target.value)} />
@@ -91,12 +162,15 @@ export default function StaffRoles() {
         {s.status === "active" && <button className="btn" disabled={act.busy} onClick={() => act.run(`/api/admin/staff/${s.id}/suspend`, { method: "POST", body: {} }, "Suspended. Their sessions were ended.")}>Suspend</button>}
         {s.status === "suspended" && <button className="btn" disabled={act.busy} onClick={() => act.run(`/api/admin/staff/${s.id}/reactivate`, { method: "POST", body: {} }, "Reactivated.")}>Reactivate</button>}
         {["active", "suspended", "invited"].includes(s.status) && <button className="btn" disabled={act.busy} title="Final: a revoked identity is never restored" onClick={() => { if (window.confirm(`Revoke ${s.display_name}? This is final.`)) act.run(`/api/admin/staff/${s.id}/revoke`, { method: "POST", body: {} }, "Revoked."); }}>Revoke</button>}</li>)}</ul>}
-      {person && <div data-testid="st-grants"><div className="sectionlbl">PERMISSIONS · {person.staff_code}</div>{gmsg && <p role="status">{gmsg}</p>}
-        {!grants.filter((g) => !g.revoked_at).length ? <p className="dim">No active permissions.</p> : <ul className="audit plain">{grants.filter((g) => !g.revoked_at).map((g) => <li key={g.id}>{g.action} · {g.organization_id ? `org ${g.organization_id}` : "platform"} · since {when(g.granted_at)} <button className="btn" disabled={act.busy} onClick={() => revokeGrant(person, g)}>Remove</button></li>)}</ul>}
+      {person && <div data-testid="st-grants"><div className="sectionlbl">PERMISSIONS · {person.staff_code}</div>
+        {currentPanel.loading ? <p role="status" className="dim">Loading permissions…</p>
+          : currentPanel.message ? <p role="status">{currentPanel.message}</p>
+            : !grants.some((g) => !g.revoked_at) ? <p className="dim">No active permissions.</p>
+              : <ul className="audit plain">{grants.filter((g) => !g.revoked_at).map((g) => <li key={g.id}>{g.action} · {g.organization_id ? `org ${g.organization_id}` : "platform"} · since {when(g.granted_at)} <button className="btn" disabled={act.busy} onClick={() => revokeGrant(currentPanel.selection, person, g)}>Remove</button></li>)}</ul>}
         {["active", "invited"].includes(person.status) && addable.length > 0 && <div className="btnrow" style={{ marginTop: 10 }} data-testid="st-add-grant">
           <label className="fieldlbl" htmlFor="st-add">Add a permission you hold ({person.organization_id ? `org ${person.organization_id}` : "platform"})</label>
           <select id="st-add" className="input" value={addAction} onChange={(e) => setAddAction(e.target.value)}><option value="">Choose…</option>{addable.map((c) => <option key={c.action} value={c.action}>{c.action}</option>)}</select>
-          <button className="btn" disabled={act.busy || !addAction} onClick={() => addGrant(person)}>Add</button></div>}
+          <button className="btn" disabled={act.busy || !addAction} onClick={() => addGrant(currentPanel.selection, person)}>Add</button></div>}
       </div>}
     </div></div></div></>;
 }

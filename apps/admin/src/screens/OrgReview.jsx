@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLive, PageHead, stateView, EmptyState, Loading, ErrorState, IconLock, href } from "../core.jsx";
-import { call, callBlob } from "../live.js";
+import { adminSessionBoundary, call, callBlob } from "../live.js";
 
 // HOWDI Admin — Organisation review (Organisation OS, Admin API v1).
 // Queue -> application (details, representative, evidence, history) -> four checks -> decision.
@@ -96,15 +96,23 @@ function EvidenceViewer({ code, ev, onClose }) {
   );
 }
 
-function Detail({ code, onDecided }) {
+function Detail({ code, sessionBoundary, onDecided }) {
   const st = useLive(`/api/admin/v1/org/tenants/${code}`);
   const [checks, setChecks] = useState({}); const [declared, setDeclared] = useState(false); const [reasons, setReasons] = useState({}); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null); const [open, setOpen] = useState(null);
+  const decisionPending = useRef(false);
+  const mounted = useRef(false);
+  const hash = window.location.hash;
+  const sameStaffSession = () => mounted.current && sessionBoundary !== null && sessionBoundary === adminSessionBoundary();
+  const stillReviewing = () => sameStaffSession() && window.location.hash === hash;
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   // The audit trail is requested and the server decides; a refusal falls back to the lifecycle history.
   const audit = useLive(st.kind === "ok" ? `/api/admin/v1/org/tenants/${code}/audit` : null);
   const canAudit = audit.kind === "ok";
   const openers = useRef({});
   const closeDoc = () => { const r = open && open.ref; setOpen(null); setTimeout(() => openers.current[r] && openers.current[r].focus(), 0); };
-  useEffect(() => { setChecks({}); setDeclared(false); setReasons({}); setMsg(null); setOpen(null); }, [code]);
   if (st.kind === "loading") return <Loading what="application" />;
   if (st.kind !== "ok") return stateView(st, { what: "this application", need: "verification.review" }) || <ErrorState what="this application" />;
   const restricted = !!(st.data.application && st.data.application.restricted);
@@ -117,11 +125,20 @@ function Detail({ code, onDecided }) {
   const blockedWhy = (to) => (to === "approved" && !allChecked ? (needsDecl(to) && !declared ? "Complete all four checks and confirm the declaration to approve." : "Complete all four checks to approve.")
     : needsDecl(to) && !declared ? "Confirm the conflict-of-interest declaration first." : null);
   const decide = async (a) => {
+    if (decisionPending.current || !stillReviewing()) return;
     const reason = reasons[a.to] || a.reason_codes[0];
     if (blockedWhy(a.to)) { setMsg({ bad: true, t: blockedWhy(a.to) }); return; }
+    decisionPending.current = true;
     setBusy(true); setMsg(null);
-    const r = await call(`/api/admin/v1/org/tenants/${code}/transitions`, { method: "POST", headers: { "idempotency-key": idemKey() }, body: { to: a.to, reason_code: reason, expected_status: tenant.status, ...(a.to === "approved" ? { checks } : {}), ...(needsDecl(a.to) ? { declaration: { no_conflict: true, version: decl.version } } : {}) } });
-    setBusy(false);
+    let r;
+    try {
+      r = await call(`/api/admin/v1/org/tenants/${code}/transitions`, { method: "POST", headers: { "idempotency-key": idemKey() }, body: { to: a.to, reason_code: reason, expected_status: tenant.status, ...(a.to === "approved" ? { checks } : {}), ...(needsDecl(a.to) ? { declaration: { no_conflict: true, version: decl.version } } : {}) } });
+    } finally {
+      decisionPending.current = false;
+      if (sameStaffSession()) setBusy(false);
+    }
+    // A submitted transition can settle on the server after the reviewer moves to another case.
+    if (!stillReviewing()) return;
     if (r.ok) { setMsg({ t: `${ACTION_LABEL[a.to] || human(a.to)}: recorded.` }); setChecks({}); setDeclared(false); st.reload(); audit.reload && audit.reload(); onDecided && onDecided(a.to); }
     else setMsg({ bad: true, t: r.kind === "denied" ? "Your role can't make this decision. The attempt was logged." : r.kind === "expired" ? "Your session ended." : r.message || "The decision wasn't recorded." });
   };
@@ -262,12 +279,13 @@ export default function OrgReview({ params }) {
       </nav>
     );
   const showDetail = selected && st.kind !== "denied" && st.kind !== "expired";
+  const sessionBoundary = adminSessionBoundary();
   return (
     <>
       {head}
       <ReviewerLink />
       {tabs}
-      {showDetail ? <div className="split roles"><div>{list}</div><Detail code={selected} onDecided={onDecided} /></div> : list}
+      {showDetail ? <div className="split roles"><div>{list}</div><Detail key={`${selected}:${sessionBoundary}`} code={selected} sessionBoundary={sessionBoundary} onDecided={onDecided} /></div> : list}
     </>
   );
 }

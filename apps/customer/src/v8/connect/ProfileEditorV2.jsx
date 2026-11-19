@@ -352,57 +352,84 @@ export default function ProfileEditorV2({
               </label>
             </section>
 
-            {/* Profile-specific details Card */}
-            <section className="pve-card">
-              <h3 className="pve-card-title">Profile-specific details</h3>
-              <div className="pve-grid-2">
-                <label className="pve-field">
-                  <span className="pve-label">Student level</span>
-                  <input
-                    type="text"
-                    className="pve-input"
-                    value={values.studentLevel}
-                    onChange={(e) => setters.setStudentLevel?.(e.target.value)}
-                    placeholder="Class 10, Undergraduate, Research scholar…"
-                  />
-                </label>
+            {/* Role-specific details Card */}
+            {(values.profileType === "STUDENT" || values.profileType === "INSTITUTION" || values.profileType === "PROFESSIONAL" || values.profileType === "CREATOR" || values.profileType === "ORGANIZATION") && (
+              <section className="pve-card">
+                <h3 className="pve-card-title">
+                  {values.profileType === "STUDENT"
+                    ? "Student details"
+                    : values.profileType === "INSTITUTION"
+                    ? "Institution details"
+                    : values.profileType === "CREATOR"
+                    ? "Creator & service details"
+                    : "Professional & service details"}
+                </h3>
+                {values.profileType === "STUDENT" && (
+                  <div className="pve-grid-2">
+                    <label className="pve-field">
+                      <span className="pve-label">Student level</span>
+                      <input
+                        type="text"
+                        className="pve-input"
+                        value={values.studentLevel ?? ""}
+                        onChange={(e) => setters.setStudentLevel?.(e.target.value)}
+                        placeholder="Class 10, Undergraduate, Research scholar…"
+                      />
+                    </label>
 
-                <label className="pve-field">
-                  <span className="pve-label">Institution type</span>
-                  <input
-                    type="text"
-                    className="pve-input"
-                    value={values.institutionType}
-                    onChange={(e) => setters.setInstitutionType?.(e.target.value)}
-                    placeholder="School, College, Coaching, University…"
-                  />
-                </label>
-              </div>
+                    <label className="pve-field">
+                      <span className="pve-label">Institution type</span>
+                      <input
+                        type="text"
+                        className="pve-input"
+                        value={values.institutionType ?? ""}
+                        onChange={(e) => setters.setInstitutionType?.(e.target.value)}
+                        placeholder="School, College, Coaching, University…"
+                      />
+                    </label>
+                  </div>
+                )}
 
-              <div className="pve-grid-2">
-                <label className="pve-field">
-                  <span className="pve-label">Service area</span>
-                  <input
-                    type="text"
-                    className="pve-input"
-                    value={values.serviceArea}
-                    onChange={(e) => setters.setServiceArea?.(e.target.value)}
-                    placeholder="Bengaluru · Remote · Nationwide"
-                  />
-                </label>
+                {values.profileType === "INSTITUTION" && (
+                  <label className="pve-field">
+                    <span className="pve-label">Institution type</span>
+                    <input
+                      type="text"
+                      className="pve-input"
+                      value={values.institutionType ?? ""}
+                      onChange={(e) => setters.setInstitutionType?.(e.target.value)}
+                      placeholder="School, College, Coaching, University…"
+                    />
+                  </label>
+                )}
 
-                <label className="pve-field">
-                  <span className="pve-label">Service / rate note</span>
-                  <input
-                    type="text"
-                    className="pve-input"
-                    value={values.serviceRateText}
-                    onChange={(e) => setters.setServiceRateText?.(e.target.value)}
-                    placeholder="Available weekends · ₹500/hour…"
-                  />
-                </label>
-              </div>
-            </section>
+                {(values.profileType === "PROFESSIONAL" || values.profileType === "CREATOR" || values.profileType === "ORGANIZATION") && (
+                  <div className="pve-grid-2">
+                    <label className="pve-field">
+                      <span className="pve-label">Service area</span>
+                      <input
+                        type="text"
+                        className="pve-input"
+                        value={values.serviceArea ?? ""}
+                        onChange={(e) => setters.setServiceArea?.(e.target.value)}
+                        placeholder="Bengaluru · Remote · Nationwide"
+                      />
+                    </label>
+
+                    <label className="pve-field">
+                      <span className="pve-label">Service / rate note</span>
+                      <input
+                        type="text"
+                        className="pve-input"
+                        value={values.serviceRateText ?? ""}
+                        onChange={(e) => setters.setServiceRateText?.(e.target.value)}
+                        placeholder="Available weekends · ₹500/hour…"
+                      />
+                    </label>
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Knowledge & interests Card */}
             <section className="pve-card">

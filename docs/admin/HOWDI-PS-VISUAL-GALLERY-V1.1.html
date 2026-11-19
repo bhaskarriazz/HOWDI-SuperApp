@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HOWDI Product Studio V2 — Visual Approval Gallery V1.1</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --bg: #f3f6fc;
+      --panel: #ffffff;
+      --panel-2: #f5f8fe;
+      --ink: #0d1a3a;
+      --ink-2: #22304f;
+      --ink-3: #5a6784;
+      --line: #e1e8f4;
+      --line-2: #d3ddef;
+      --cobalt: #1e56f5;
+      --cobalt-soft: #e7eeff;
+      --cobalt-ink: #1442c4;
+      --danger: #c62828;
+      --danger-soft: #fdecec;
+      --ok: #12805c;
+      --ok-soft: #e3f6ee;
+      --warn-ink: #8a6512;
+      --warn-soft: #fbf3dd;
+      --hold-soft: #eef0f4;
+      --hold-ink: #5a6478;
+      --r-card: 18px;
+      --r-ctl: 12px;
+    }
+    .dark {
+      --bg: #0b1430;
+      --panel: #121d3d;
+      --panel-2: #0f1730;
+      --ink: #eaf0ff;
+      --ink-2: #c9d5f0;
+      --ink-3: #93a3c8;
+      --line: #24345e;
+      --line-2: #2d4070;
+      --cobalt: #4d7dff;
+      --cobalt-soft: #16254b;
+      --cobalt-ink: #8fb0ff;
+      --danger: #ef7d7d;
+      --danger-soft: #3a1a24;
+      --ok: #5ecb94;
+      --ok-soft: #10332a;
+      --warn-ink: #e7c068;
+      --warn-soft: #33260a;
+      --hold-soft: #1c2b52;
+      --hold-ink: #93a3c8;
+    }
+    body {
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    .card-panel {
+      background-color: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+    }
+    .panel-inset {
+      background-color: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-ctl);
+    }
+    .btn-cobalt {
+      background-color: var(--cobalt);
+      color: #ffffff;
+      border-radius: 999px;
+      font-weight: 700;
+      min-height: 44px;
+      padding: 10px 20px;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-cobalt:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
+    .btn-cobalt:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-outline {
+      border: 1.5px solid var(--line-2);
+      color: var(--ink);
+      border-radius: 999px;
+      background-color: var(--panel);
+      min-height: 44px;
+      padding: 10px 18px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-outline:hover:not(:disabled) { background-color: var(--panel-2); border-color: var(--cobalt); }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .chip-ok { background: var(--ok-soft); color: var(--ok); }
+    .chip-warn { background: var(--warn-soft); color: var(--warn-ink); }
+    .chip-danger { background: var(--danger-soft); color: var(--danger); }
+    .chip-cobalt { background: var(--cobalt-soft); color: var(--cobalt-ink); }
+    .chip-hold { background: var(--hold-soft); color: var(--hold-ink); }
+    .watermark-banner {
+      background: repeating-linear-gradient(45deg, rgba(239, 125, 125, 0.06), rgba(239, 125, 125, 0.06) 10px, rgba(255, 255, 255, 0) 10px, rgba(255, 255, 255, 0) 20px);
+      border: 1px dashed var(--danger);
+    }
+    .viewport-container {
+      transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      margin: 0 auto;
+    }
+    /* Fixed HOWDI Floating Dock (FOUNDER-NAV-FREEZE-001) */
+    .howdi-dock-fixed {
+      position: fixed;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: repeat(6, minmax(44px, 68px));
+      gap: 4px;
+      align-items: end;
+      padding: 6px 10px;
+      border: 1px solid rgba(27, 49, 84, 0.16);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 16px 45px rgba(27, 49, 84, 0.16);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      z-index: 1000;
+      max-width: calc(100vw - 16px);
+      box-sizing: border-box;
+    }
+    .dark .howdi-dock-fixed {
+      background: rgba(18, 29, 61, 0.96);
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.4);
+    }
+    .dock-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      color: var(--ink-2);
+      font-size: 9.5px;
+      font-weight: 750;
+      cursor: pointer;
+      padding: 3px 2px;
+      border-radius: 12px;
+      transition: transform 0.15s ease;
+      user-select: none;
+    }
+    .dock-item:hover { color: var(--cobalt); }
+    .dock-item.active { color: var(--cobalt); }
+    .dock-icon {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      background: var(--panel-2);
+      font-size: 13px;
+    }
+    .dock-item.is-spark {
+      transform: translateY(-6px);
+    }
+    .dock-item.is-spark .dock-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      background: var(--cobalt);
+      color: #ffffff;
+      box-shadow: 0 8px 18px rgba(30, 86, 245, 0.35);
+      font-size: 17px;
+    }
+    @media (max-width: 400px) {
+      .howdi-dock-fixed {
+        padding: 4px 6px;
+        gap: 2px;
+        grid-template-columns: repeat(6, minmax(42px, 54px));
+      }
+      .dock-item span {
+        font-size: 8.5px;
+      }
+      .dock-icon {
+        width: 24px;
+        height: 24px;
+        font-size: 11px;
+      }
+      .dock-item.is-spark .dock-icon {
+        width: 36px;
+        height: 36px;
+        font-size: 15px;
+      }
+    }
+    #simToast {
+      transition: transform 0.25s ease, opacity 0.25s ease;
+      transform: translateY(100px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #simToast.active {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Slide-Out Cart Drawer */
+    .studio-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(13, 26, 58, 0.55);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 2147481200;
+      display: flex;
+      justify-content: flex-end;
+      animation: fadeIn 0.2s ease-out;
+    }
+    .studio-drawer-panel {
+      background: var(--panel);
+      color: var(--ink);
+      width: 100%;
+      max-width: 440px;
+      height: 100%;
+      box-shadow: -8px 0 32px rgba(13, 26, 58, 0.2);
+      display: flex;
+      flex-direction: column;
+      animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      box-sizing: border-box;
+    }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+
+    /* Centered Canvas Pin Anchor (P2-01 & P1-01) */
+    .studio-canvas-pin {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #ffffff;
+      transform: translate(-50%, -50%);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+      z-index: 20;
+      border: none;
+      padding: 0;
+    }
+    .studio-canvas-pin:hover {
+      transform: translate(-50%, -50%) scale(1.2);
+    }
+    .studio-canvas-pin:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px var(--cobalt);
+    }
+    .studio-canvas-pin.active {
+      transform: translate(-50%, -50%) scale(1.15);
+      box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--cobalt);
+    }
+    .studio-canvas-pin.pin-danger { background-color: var(--danger); }
+    .studio-canvas-pin.pin-cobalt { background-color: var(--cobalt); }
+    .studio-canvas-pin.pin-amber { background-color: #d97706; }
+
+  </style>
+</head>
+<body class="pb-36">
+
+  <!-- ================= TOP ADMIN & GALLERY HEADER ================= -->
+  <header class="sticky top-0 z-50 bg-[var(--panel)] border-b border-[var(--line)] shadow-sm px-4 lg:px-6 py-2.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center space-x-3">
+        <!-- HOWDI Wordmark Brand (HOWDI logo opens Home per FOUNDER-NAV-FREEZE-001) -->
+        <button onclick="showToast('HOWDI Logo Clicked', 'Opens Home (Global Dashboard / Switcher). Connect is not Home.')" class="flex items-center gap-0 border-0 bg-transparent cursor-pointer p-0 select-none text-left" title="HOWDI — Click opens Home">
+          <span style="font-weight: 800; font-size: 24px; line-height: 1; letter-spacing: -0.03em; color: var(--cobalt);">HOWDI<span style="color: var(--danger);">.</span></span>
+        </button>
+        <span class="text-xs text-[var(--line-2)] font-light">|</span>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xs lg:text-sm font-extrabold text-[var(--ink)] leading-tight tracking-tight">Product Studio V2</h1>
+            <span class="chip chip-danger text-[9.5px] tracking-wider uppercase font-bold">PROPOSAL — FOUNDER VISUAL APPROVAL PENDING</span>
+          </div>
+          <p class="text-[10px] text-[var(--ink-3)] font-medium">Zen V2 Visual Specification & Screen Gallery V1.1</p>
+        </div>
+      </div>
+
+      <!-- Controls: Screen Select, Viewport, Theme, State -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Screen Selector -->
+        <select id="screenSelect" onchange="renderScreen()" aria-label="Select screen" class="panel-inset px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] outline-none cursor-pointer">
+          <option value="PS-VIS-01">PS-VIS-01 — Ready-Made Storefront Catalog</option>
+          <option value="PS-VIS-02">PS-VIS-02 — Creator Template Submission Desk</option>
+          <option value="PS-VIS-03">PS-VIS-03 — Visual Storefront & Page Customizer</option>
+          <option value="PS-VIS-04">PS-VIS-04 — Designer Profile & Portfolio Desk</option>
+          <option value="PS-VIS-05">PS-VIS-05 — Custom Design RFP Requirement Composer</option>
+          <option value="PS-VIS-06">PS-VIS-06 — Freelancer RFP Discovery & Bid Modal</option>
+          <option value="PS-VIS-07">PS-VIS-07 — Proposal Comparison & Selection Matrix</option>
+          <option value="PS-VIS-08">PS-VIS-08 — Design Project Collaboration Workspace</option>
+          <option value="PS-VIS-09">PS-VIS-09 — Designer Ratings, Reviews & History</option>
+          <option value="PS-VIS-10">PS-VIS-10 — Agency Multi-Store Management Console</option>
+          <option value="PS-VIS-11">PS-VIS-11 — Published Storefront Consumer Preview</option>
+          <option value="PS-VIS-12">PS-VIS-12 — Template Delisting & Grandfathering Matrix</option>
+        </select>
+
+        <!-- Viewport Switcher (390, 768, 1280, 1440px) -->
+        <div class="flex items-center panel-inset p-0.5 text-xs">
+          <button id="vp-1440" onclick="setViewport('1440')" class="px-2 py-1 rounded-lg font-bold bg-[var(--cobalt)] text-white">1440w</button>
+          <button id="vp-1280" onclick="setViewport('1280')" class="px-2 py-1 rounded-lg font-semibold text-[var(--ink-2)]">1280w</button>
+          <button id="vp-768" onclick="setViewport('768')" class="px-2 py-1 rounded-lg font-semibold text-[var(--ink-2)]">768w</button>
+          <button id="vp-390" onclick="setViewport('390')" class="px-2 py-1 rounded-lg font-semibold text-[var(--ink-2)]">390w</button>
+        </div>
+
+        <!-- Theme Toggle -->
+        <button onclick="toggleTheme()" class="panel-inset px-2.5 py-1.5 text-xs flex items-center gap-1 font-semibold text-[var(--ink)]">
+          <span id="themeLabel">🌙 Dark</span>
+        </button>
+
+        <!-- Simulated UI State Switcher -->
+        <select id="stateSelect" onchange="renderScreen()" aria-label="Select simulated UI state" class="panel-inset px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] outline-none cursor-pointer">
+          <option value="normal">State: Normal / Active</option>
+          <option value="loading">State: Loading</option>
+          <option value="quota_limit">State: Agency Quota Limit (5/5)</option>
+          <option value="suspended_role">State: Suspended Role</option>
+          <option value="delisted_sim">State: Template Delisted (Grandfathered)</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN VIEWPORT CONTAINER ================= -->
+  <main class="mt-4 px-3 lg:px-4">
+    <div id="viewportFrame" class="viewport-container w-full max-w-[1440px]">
+      
+      <!-- Watermark Notice -->
+      <div class="watermark-banner p-3 rounded-2xl mb-4 text-center">
+        <p class="text-xs font-bold text-[var(--danger)] uppercase tracking-wider">
+          Zen V2 Review Draft — Status: PROPOSAL — FOUNDER VISUAL APPROVAL PENDING — Synthetic Data Only
+        </p>
+        <p class="text-[11px] text-[var(--ink-3)] mt-0.5">
+          All six architecture decisions (V2.2-DEC-01, V2.2-DEC-02, DEC-304, DEC-305, DEC-306, V2.2-DEC-04) are strictly PENDING. No code, migration, hosting, or HPay financial activation authorized.
+        </p>
+      </div>
+
+      <!-- State Notice (dynamic) -->
+      <div id="stateNoticeBanner" style="display: none;" class="mb-4"></div>
+
+      <!-- Screen Container -->
+      <div id="screenMount" class="card-panel p-4 lg:p-6 min-h-[640px] shadow-sm">
+        <!-- Dynamic content injected here -->
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= FROZEN HOWDI SIX-PILLAR NAVIGATION DOCK ================= -->
+  <!-- FOUNDER-NAV-FREEZE-001: Exactly six pillars, Connect · Shop · Spark · Move · Work · Learn, Spark center, NO Home item -->
+  <nav class="howdi-dock-fixed" aria-label="Global Navigation">
+    <div class="dock-item" onclick="showToast('Navigation: Connect', 'Connect is a dedicated social pillar, distinct from Home. The HOWDI logo opens Home.')">
+      <div class="dock-icon">💬</div>
+      <span>Connect</span>
+    </div>
+    <div class="dock-item active" onclick="showToast('Navigation: Shop', 'Shop hosts Storefronts, Product Studio templates, and merchant catalogs.')">
+      <div class="dock-icon">🛍️</div>
+      <span>Shop</span>
+    </div>
+    <div class="dock-item is-spark" onclick="showToast('Navigation: Spark (AI)', 'Spark is permanently fixed at the geometric center with approved emphasis.')">
+      <div class="dock-icon">✨</div>
+      <span>Spark</span>
+    </div>
+    <div class="dock-item" onclick="showToast('Navigation: Move', 'Move hosts rides, transit, logistics, and driver earnings.')">
+      <div class="dock-icon">🚗</div>
+      <span>Move</span>
+    </div>
+    <div class="dock-item" onclick="showToast('Navigation: Work', 'Work hosts bespoke freelance design briefs, service bookings, and bids.')">
+      <div class="dock-icon">💼</div>
+      <span>Work</span>
+    </div>
+    <div class="dock-item" onclick="showToast('Navigation: Learn', 'Learn & Earn hosts verified courses, credentials, and teaching desks.')">
+      <div class="dock-icon">🎓</div>
+      <span>Learn</span>
+    </div>
+  </nav>
+
+  <!-- Toast Notification for Visual Simulation Integrity -->
+  <div id="simToast" class="fixed bottom-24 right-6 z-50 bg-[var(--panel)] border border-[var(--line)] shadow-xl rounded-2xl p-4 max-w-sm">
+    <div class="flex items-start gap-3">
+      <span class="text-xl">ℹ️</span>
+      <div>
+        <h4 id="toastTitle" class="text-xs font-bold text-[var(--ink)]">Visual Simulation Notice</h4>
+        <p id="toastMessage" class="text-[11px] text-[var(--ink-2)] mt-0.5">Visual simulation only — no backend changes performed.</p>
+      </div>
+      <button onclick="dismissToast()" class="text-xs text-[var(--ink-3)] font-bold ml-auto cursor-pointer">✕</button>
+    </div>
+  </div>
+
+  <!-- SCRIPT LOGIC -->
+  <script>
+    let currentVp = '1440';
+    let isDark = false;
+
+    // Local prototype reactive states
+    let localActivePage = 'Home Page';
+    let localSections = [
+      { id: 'sec-hero', name: '1. Hero Brand Banner', on: true },
+      { id: 'sec-feat', name: '2. Featured Collection', on: true },
+      { id: 'sec-book', name: '3. Service Booking Slot', on: true },
+      { id: 'sec-story', name: '4. Maker Story & Video', on: true },
+      { id: 'sec-rev', name: '5. Customer Testimonials', on: true }
+    ];
+    let localPalette = 'Indigo Calm';
+    let localSelectedCandidate = null;
+    let localBagCount = 0;
+    let localMilestoneStatus = 'In Review';
+    let localCartOpen = false;
+    let localRevisionPins = [
+      { id: 1, text: 'Make hero headline font bolder and adjust contrast for sunlight outdoor readability.', top: '24%', left: '26%' },
+      { id: 2, text: 'Ensure recipe blog widget is included right above footer.', top: '65%', left: '72%' }
+    ];
+
+    function showToast(title, msg) {
+      document.getElementById('toastTitle').innerText = title || "Visual Simulation Notice";
+      document.getElementById('toastMessage').innerText = msg || "Visual simulation only — no backend changes performed.";
+      const t = document.getElementById('simToast');
+      t.classList.add('active');
+      setTimeout(dismissToast, 4500);
+    }
+    function dismissToast() {
+      document.getElementById('simToast').classList.remove('active');
+    }
+
+    function setViewport(w) {
+      currentVp = w;
+      document.getElementById('vp-1440').className = w === '1440' ? 'px-2 py-1 rounded-lg font-bold bg-[var(--cobalt)] text-white' : 'px-2 py-1 rounded-lg font-semibold text-[var(--ink-2)]';
+      document.getElementById('vp-1280').className = w === '1280' ? 'px-2 py-1 rounded-lg font-bold bg-[var(--cobalt)] text-white' : 'px-2 py-1 rounded-lg font-semibold text-[var(--ink-2)]';
+      document.getElementById('vp-768').className = w === '768' ? 'px-2 py-1 rounded-lg font-bold bg-[var(--cobalt)] text-white' : 'px-2 py-1 rounded-lg font-semibold text-[var(--ink-2)]';
+      document.getElementById('vp-390').className = w === '390' ? 'px-2 py-1 rounded-lg font-bold bg-[var(--cobalt)] text-white' : 'px-2 py-1 rounded-lg font-semibold text-[var(--ink-2)]';
+
+      const frame = document.getElementById('viewportFrame');
+      if (w === '1440') frame.className = 'viewport-container w-full max-w-[1440px]';
+      else if (w === '1280') frame.className = 'viewport-container w-full max-w-[1280px]';
+      else if (w === '768') frame.className = 'viewport-container w-[768px]';
+      else if (w === '390') frame.className = 'viewport-container w-[390px]';
+    }
+
+    function toggleTheme() {
+      isDark = !isDark;
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+        document.getElementById('themeLabel').innerText = "☀️ Light";
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.getElementById('themeLabel').innerText = "🌙 Dark";
+      }
+    }
+
+    function updateStateBanner(state) {
+      const banner = document.getElementById('stateNoticeBanner');
+      if (state === 'quota_limit') {
+        banner.style.display = 'block';
+        banner.innerHTML = `
+          <div class="p-3 bg-[var(--warn-soft)] text-[var(--warn-ink)] rounded-xl border border-[var(--warn-ink)]/30 text-xs flex items-center justify-between">
+            <span><strong>SIMULATED STATE: Agency Quota Reached (5/5).</strong> Agency tenant has allocated all 5 free storefront slots. Provisioning new client stores is disabled until enterprise quota authorization (DEC-306).</span>
+            <span class="chip chip-warn text-[10px]">5/5 Quota Full</span>
+          </div>
+        `;
+      } else if (state === 'suspended_role') {
+        banner.style.display = 'block';
+        banner.innerHTML = `
+          <div class="p-3 bg-[var(--danger-soft)] text-[var(--danger)] rounded-xl border border-[var(--danger)] text-xs flex items-center justify-between">
+            <span><strong>SIMULATED STATE: Role Suspended.</strong> The current user's role (CREATOR / VENDOR / DESIGNER) has been placed on administrative hold. Storefront publishing and proposal submissions are locked. Base CUSTOMER identity and personal CONNECT messaging remain active.</span>
+            <span class="chip chip-danger text-[10px]">Role Suspended</span>
+          </div>
+        `;
+      } else if (state === 'delisted_sim') {
+        banner.style.display = 'block';
+        banner.innerHTML = `
+          <div class="p-3 bg-[var(--ok-soft)] text-[var(--ok)] rounded-xl border border-[var(--ok)] text-xs flex items-center justify-between">
+            <span><strong>SIMULATED STATE: Template Delisted (Grandfathered).</strong> Creator has withdrawn "Nordic Minimalist v1". Marketplace catalog delists the item for new buyers; existing installed merchant storefronts remain 100% active on their deployed snapshot AST (DEC-304).</span>
+            <span class="chip chip-ok text-[10px]">Runtime Grandfathered</span>
+          </div>
+        `;
+      } else {
+        banner.style.display = 'none';
+        banner.innerHTML = '';
+      }
+    }
+
+    function renderScreen() {
+      const screenId = document.getElementById('screenSelect').value;
+      const state = document.getElementById('stateSelect').value;
+      const target = document.getElementById('screenMount');
+
+      updateStateBanner(state);
+
+      if (state === 'loading') {
+        target.innerHTML = `
+          <div class="py-24 text-center space-y-4">
+            <div class="inline-block w-8 h-8 border-3 border-[var(--cobalt)] border-t-transparent rounded-full animate-spin"></div>
+            <p class="text-xs font-semibold text-[var(--ink-2)]">Loading ${screenId} visual proof...</p>
+            <p class="text-[11px] text-[var(--ink-3)]">Connecting to simulated Zen V2 presentation layer (no remote API calls)</p>
+          </div>
+        `;
+        return;
+      }
+
+      switch (screenId) {
+        case 'PS-VIS-01': target.innerHTML = renderPS01(state); break;
+        case 'PS-VIS-02': target.innerHTML = renderPS02(state); break;
+        case 'PS-VIS-03': target.innerHTML = renderPS03(state); break;
+        case 'PS-VIS-04': target.innerHTML = renderPS04(state); break;
+        case 'PS-VIS-05': target.innerHTML = renderPS05(state); break;
+        case 'PS-VIS-06': target.innerHTML = renderPS06(state); break;
+        case 'PS-VIS-07': target.innerHTML = renderPS07(state); break;
+        case 'PS-VIS-08': target.innerHTML = renderPS08(state); break;
+        case 'PS-VIS-09': target.innerHTML = renderPS09(state); break;
+        case 'PS-VIS-10': target.innerHTML = renderPS10(state); break;
+        case 'PS-VIS-11': target.innerHTML = renderPS11(state); break;
+        case 'PS-VIS-12': target.innerHTML = renderPS12(state); break;
+        default: target.innerHTML = `<div class="p-8 text-center text-xs text-[var(--ink-2)]">Screen not found</div>`;
+      }
+    }
+
+    // Interactive helper actions
+
+    function moveSection(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= localSections.length) return;
+      const temp = localSections[idx];
+      localSections[idx] = localSections[target];
+      localSections[target] = temp;
+      showToast('Section Reordered', temp.name + ' moved ' + (dir < 0 ? 'up' : 'down') + ' in local AST.');
+      renderScreen();
+    }
+    function handleCanvasClick(e) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const rawLeft = ((e.clientX - rect.left) / rect.width) * 100;
+      const rawTop = ((e.clientY - rect.top) / rect.height) * 100;
+      const leftPercent = Math.max(6, Math.min(92, Math.round(rawLeft)));
+      const topPercent = Math.max(12, Math.min(88, Math.round(rawTop)));
+      const nextId = localRevisionPins.length + 1;
+      localRevisionPins.push({
+        id: nextId,
+        text: 'Feedback note #' + nextId + ' at (' + leftPercent + '%, ' + topPercent + '%)',
+        top: topPercent + '%',
+        left: leftPercent + '%'
+      });
+      showToast('Feedback Pin Placed', 'Pin ' + nextId + ' placed on canvas at (' + leftPercent + '%, ' + topPercent + '%).');
+      renderScreen();
+    }
+    
+    let lastFocusedElement = null;
+    function handleCanvasKeyDown(e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const nextId = localRevisionPins.length + 1;
+        localRevisionPins.push({
+          id: nextId,
+          text: 'Keyboard feedback note #' + nextId + ' placed at canvas center',
+          top: '45%',
+          left: '50%'
+        });
+        showToast('Feedback Pin Placed via Keyboard', 'Pin ' + nextId + ' placed on canvas center at (50%, 45%).');
+        renderScreen();
+      }
+    }
+    function setupCartFocusTrap() {
+      const panel = document.querySelector('.studio-drawer-panel');
+      if (!panel) return;
+      const closeBtn = panel.querySelector('button[aria-label="Close Shopping Bag"]');
+      if (closeBtn) closeBtn.focus();
+
+      window.addEventListener('keydown', function onCartKey(e) {
+        if (!localCartOpen) {
+          window.removeEventListener('keydown', onCartKey);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeCartDrawer();
+          window.removeEventListener('keydown', onCartKey);
+          return;
+        }
+        if (e.key === 'Tab') {
+          const focusables = [...panel.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+    }
+
+    function openCartDrawer() {
+      lastFocusedElement = document.activeElement;
+      setTimeout(setupCartFocusTrap, 50);
+      localCartOpen = true;
+      renderScreen();
+    }
+    function closeCartDrawer() {
+      localCartOpen = false;
+      renderScreen();
+      if (lastFocusedElement && typeof lastFocusedElement.focus === "function") {
+        setTimeout(() => lastFocusedElement.focus(), 50);
+      }
+    }
+    function updateCartQty(delta) {
+      localBagCount = Math.max(1, localBagCount + delta);
+      renderScreen();
+    }
+
+    function toggleSection(idx) {
+      localSections[idx].on = !localSections[idx].on;
+      showToast('Section Toggled', localSections[idx].name + ' is now ' + (localSections[idx].on ? 'VISIBLE' : 'HIDDEN') + ' in local AST canvas.');
+      renderScreen();
+    }
+    function setPalette(name) {
+      localPalette = name;
+      showToast('Palette Applied', 'Applied ' + name + ' theme tokens to local preview canvas.');
+      renderScreen();
+    }
+    function setPage(pg) {
+      localActivePage = pg;
+      showToast('Page Switched', 'Visual canvas switched to: ' + pg);
+      renderScreen();
+    }
+    function selectCandidate(cand) {
+      localSelectedCandidate = cand;
+      showToast('Candidate Selected (Local)', 'Simulated candidate selection: ' + cand + '. Opens milestone workspace.');
+      document.getElementById('screenSelect').value = 'PS-VIS-08';
+      renderScreen();
+    }
+    function acceptMilestone() {
+      localMilestoneStatus = 'Completed & Accepted';
+      showToast('Milestone Accepted (Simulation)', 'Milestone 2 accepted locally. Demonstrates delivery workflow (no financial release or escrow transfer).');
+      renderScreen();
+    }
+    function addRevisionPin() {
+      const pinText = prompt('Enter design feedback for revision pin 3:', 'Increase padding around CTA button');
+      if (pinText) {
+        localRevisionPins.push({ id: localRevisionPins.length + 1, text: pinText, top: '44%', left: '48%' });
+        showToast('Revision Pin Added', 'Pin ' + localRevisionPins.length + ' placed on canvas proof.');
+        renderScreen();
+      }
+    }
+    function addToBagSim() {
+      localBagCount++;
+      showToast('Item Added to Bag', 'Matcha Tea Set added. Bag count: ' + localBagCount + ' (Client state simulation only).');
+      renderScreen();
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-01: Ready-Made Storefront Catalog
+    // ----------------------------------------------------
+    function renderPS01(state) {
+      const isDelisted = state === 'delisted_sim';
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Shop / Product Studio</span>
+              <h2 class="text-xl font-extrabold text-[var(--ink)]">Ready-Made Storefront Catalog</h2>
+              <p class="text-xs text-[var(--ink-3)]">Official and community starter templates for instant store creation</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="chip chip-ok">Wave 1 Starter Catalog (V2.2-DEC-04)</span>
+              <button onclick="document.getElementById('screenSelect').value='PS-VIS-05';renderScreen();" class="btn-outline text-xs">
+                ✨ Post Custom RFP to Work
+              </button>
+            </div>
+          </div>
+
+          <!-- Industry Chips -->
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button class="px-3 py-1.5 rounded-full font-bold bg-[var(--cobalt)] text-white">All Archetypes (64)</button>
+            <button class="px-3 py-1.5 rounded-full font-semibold panel-inset text-[var(--ink-2)]">Handmade & Crafts</button>
+            <button class="px-3 py-1.5 rounded-full font-semibold panel-inset text-[var(--ink-2)]">Clinical & Health</button>
+            <button class="px-3 py-1.5 rounded-full font-semibold panel-inset text-[var(--ink-2)]">Food & Dining</button>
+            <button class="px-3 py-1.5 rounded-full font-semibold panel-inset text-[var(--ink-2)]">Services & Home</button>
+            <button class="px-3 py-1.5 rounded-full font-semibold panel-inset text-[var(--ink-2)]">Boutique Retail</button>
+          </div>
+
+          <!-- Template Cards Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- Card 1 -->
+            <div class="card-panel overflow-hidden border border-[var(--line)] shadow-sm hover:border-[var(--cobalt)] transition">
+              <div class="h-44 bg-gradient-to-br from-indigo-100 to-blue-50 dark:from-indigo-950 dark:to-blue-900 p-4 relative flex flex-col justify-between">
+                <span class="chip chip-ok self-start text-[10px]">Official Free</span>
+                <div class="bg-[var(--panel)]/90 backdrop-blur p-2.5 rounded-xl border border-[var(--line)]">
+                  <h4 class="text-xs font-bold text-[var(--ink)]">Artisan Pottery Pro</h4>
+                  <p class="text-[10px] text-[var(--ink-3)]">Earthy ceramics, product zoom & maker story</p>
+                </div>
+              </div>
+              <div class="p-4 space-y-3">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-[var(--ink-2)]">By <strong>@howdistudio</strong></span>
+                  <span class="text-amber-500 font-bold">★ 4.95 <span class="text-[var(--ink-3)] font-normal">(1,420 installs)</span></span>
+                </div>
+                <div class="flex gap-2">
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-03';renderScreen();" class="btn-cobalt flex-1 text-xs">
+                    Use Template
+                  </button>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-11';renderScreen();" class="btn-outline text-xs">
+                    Live Demo
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2 -->
+            <div class="card-panel overflow-hidden border border-[var(--line)] shadow-sm hover:border-[var(--cobalt)] transition">
+              <div class="h-44 bg-gradient-to-br from-emerald-100 to-teal-50 dark:from-emerald-950 dark:to-teal-900 p-4 relative flex flex-col justify-between">
+                <span class="chip chip-cobalt self-start text-[10px]">Community Free (SCTA)</span>
+                <div class="bg-[var(--panel)]/90 backdrop-blur p-2.5 rounded-xl border border-[var(--line)]">
+                  <h4 class="text-xs font-bold text-[var(--ink)]">Holistic Wellness Clinic</h4>
+                  <p class="text-[10px] text-[var(--ink-3)]">Dual goods + appointment booking slots</p>
+                </div>
+              </div>
+              <div class="p-4 space-y-3">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-[var(--ink-2)]">By <strong>@arjun_ux</strong></span>
+                  <span class="text-amber-500 font-bold">★ 4.92 <span class="text-[var(--ink-3)] font-normal">(890 installs)</span></span>
+                </div>
+                <div class="flex gap-2">
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-03';renderScreen();" class="btn-cobalt flex-1 text-xs">
+                    Use Template
+                  </button>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-11';renderScreen();" class="btn-outline text-xs">
+                    Live Demo
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3 -->
+            <div class="card-panel overflow-hidden border border-[var(--line)] shadow-sm hover:border-[var(--cobalt)] transition">
+              <div class="h-44 bg-gradient-to-br from-amber-100 to-orange-50 dark:from-amber-950 dark:to-orange-900 p-4 relative flex flex-col justify-between">
+                <span class="chip chip-cobalt self-start text-[10px]">Community Free (SCTA)</span>
+                <div class="bg-[var(--panel)]/90 backdrop-blur p-2.5 rounded-xl border border-[var(--line)]">
+                  <h4 class="text-xs font-bold text-[var(--ink)]">Organic Harvest Direct</h4>
+                  <p class="text-[10px] text-[var(--ink-3)]">Fresh farm harvests, subscription bag picker</p>
+                </div>
+              </div>
+              <div class="p-4 space-y-3">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-[var(--ink-2)]">By <strong>@priyacrafts</strong></span>
+                  <span class="text-amber-500 font-bold">★ 4.88 <span class="text-[var(--ink-3)] font-normal">(630 installs)</span></span>
+                </div>
+                <div class="flex gap-2">
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-03';renderScreen();" class="btn-cobalt flex-1 text-xs">
+                    Use Template
+                  </button>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-11';renderScreen();" class="btn-outline text-xs">
+                    Live Demo
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Delisted comparison note if state active -->
+          ${isDelisted ? `
+            <div class="p-3 bg-[var(--danger-soft)] text-[var(--danger)] rounded-xl text-xs flex items-center justify-between">
+              <span><strong>DELISTED TEMPLATE SIMULATION:</strong> "Nordic Minimalist v1" is currently removed from this marketplace catalog. New merchants cannot clone it. Existing stores run undisturbed.</span>
+              <button onclick="document.getElementById('screenSelect').value='PS-VIS-12';renderScreen();" class="btn-outline px-2.5 py-1 text-xs">Inspect Invariant (PS-VIS-12)</button>
+            </div>
+          ` : ''}
+
+          <!-- Bottom Notice -->
+          <div class="panel-inset p-3 rounded-xl text-xs text-[var(--ink-3)] flex items-center justify-between">
+            <span>All starter templates licensed under proposed <strong>HOWDI Standard Community Template Agreement (DEC-305)</strong>. Wave 1 rollout targets 60 archetypes (V2.2-DEC-04).</span>
+            <span class="chip chip-hold text-[10px]">DEC-305 & V2.2-DEC-04 Pending Approval</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-02: Creator Template Submission & Management Desk
+    // ----------------------------------------------------
+    function renderPS02(state) {
+      const isSuspended = state === 'suspended_role';
+      return `
+        <div class="space-y-6">
+          <div class="border-b border-[var(--line)] pb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Studio / Creator Desk</span>
+              <h2 class="text-xl font-extrabold text-[var(--ink)]">Template Submission & Management</h2>
+              <p class="text-xs text-[var(--ink-3)]">Submit reusable AST storefront themes for internal staff review and community distribution</p>
+            </div>
+            ${isSuspended ? '<span class="chip chip-danger text-[10px]">CREATOR ROLE SUSPENDED</span>' : '<span class="chip chip-ok text-[10px]">Active Creator</span>'}
+          </div>
+
+          ${isSuspended ? `
+            <div class="p-4 bg-[var(--danger-soft)] text-[var(--danger)] rounded-2xl border border-[var(--danger)] text-xs space-y-1">
+              <strong>SUBMISSION LOCKED:</strong> Creator submissions are blocked while CREATOR role is under review. Your base CUSTOMER account and personal CONNECT messaging remain active.
+            </div>
+          ` : ''}
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left: Submission Form (7 cols) -->
+            <div class="lg:col-span-7 space-y-4">
+              <div class="panel-inset p-4 space-y-3">
+                <h3 class="text-sm font-bold text-[var(--ink)]">1. Template Metadata</h3>
+                <div class="space-y-2 text-xs">
+                  <label class="block font-semibold text-[var(--ink-2)]">Template Title</label>
+                  <input class="w-full panel-inset px-3 py-2 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-lg" value="Nordic Minimalist Living" ${isSuspended ? 'disabled' : ''} />
+                </div>
+                <div class="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label class="block font-semibold text-[var(--ink-2)]">Target Category</label>
+                    <select class="w-full panel-inset px-3 py-2 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-lg" ${isSuspended ? 'disabled' : ''}>
+                      <option>Home & Decor</option>
+                      <option>Boutique Retail</option>
+                      <option>Health & Wellness</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block font-semibold text-[var(--ink-2)]">Default Color Palette</label>
+                    <select class="w-full panel-inset px-3 py-2 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-lg" ${isSuspended ? 'disabled' : ''}>
+                      <option>Minimal Slate (Cool Gray)</option>
+                      <option>Warm Sand (Earthy)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- AST Uploader & Linter -->
+              <div class="panel-inset p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-bold text-[var(--ink)]">2. Storefront AST Schema</h3>
+                  <span class="chip chip-ok text-[10px]">Linter Passed</span>
+                </div>
+                <div class="p-3 bg-[var(--panel)] border border-dashed border-[var(--line-2)] rounded-xl text-center space-y-1">
+                  <span class="text-xl">📄</span>
+                  <p class="text-xs font-mono text-[var(--cobalt-ink)]">nordic-minimalist-v1.json (24.8 KB)</p>
+                  <p class="text-[11px] text-[var(--ink-3)]">Zero executable scripts • 100% Zen V2 tokens</p>
+                </div>
+                <div class="text-[11px] text-[var(--ink-2)] space-y-1 bg-[var(--panel)] p-2.5 rounded-lg border border-[var(--line)]">
+                  <p class="text-[var(--ok)] font-semibold">✓ Sanitized JSON AST: No &lt;script&gt; or eval</p>
+                  <p class="text-[var(--ok)] font-semibold">✓ Viewports verified: 390, 768, 1280, 1440px</p>
+                  <p class="text-[var(--ok)] font-semibold">✓ WCAG AA Contrast ratio verified (&gt;4.5:1)</p>
+                </div>
+              </div>
+
+              <!-- Licensing & Terms (DEC-305) -->
+              <div class="panel-inset p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-bold text-[var(--ink)]">3. Intellectual Property Declaration</h3>
+                  <span class="chip chip-hold text-[10px]">DEC-305 Pending</span>
+                </div>
+                <p class="text-xs text-[var(--ink-2)]">
+                  Proposal: <strong>HOWDI Standard Community Template Agreement (SCTA)</strong>. Grants royalty-free commercial shop deployment on HOWDI with creator attribution. Creator warrants original IP.
+                </p>
+                <div class="flex items-center gap-2 pt-1 text-xs">
+                  <input type="checkbox" id="ipDecl" checked class="rounded" ${isSuspended ? 'disabled' : ''} />
+                  <label for="ipDecl" class="font-semibold text-[var(--ink)]">I declare original design ownership and accept proposed SCTA terms.</label>
+                </div>
+              </div>
+
+              <button onclick="${isSuspended ? "showToast('Submission Blocked', 'Creator role is suspended. Cannot submit templates.')" : "showToast('Submission Simulated (Local)', 'Template queued for internal staff review (DEC-302 rule). Community curators have zero publishing authority.')"}" class="btn-cobalt w-full text-xs" ${isSuspended ? 'disabled' : ''}>
+                Submit Template for Staff Review
+              </button>
+            </div>
+
+            <!-- Right: Creator Portfolio Table (5 cols) -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="card-panel p-4 space-y-3">
+                <h3 class="text-sm font-bold text-[var(--ink)]">My Submitted Templates</h3>
+                <div class="space-y-2.5">
+                  <div class="p-3 panel-inset rounded-xl flex items-center justify-between text-xs">
+                    <div>
+                      <h4 class="font-bold text-[var(--ink)]">Nordic Minimalist</h4>
+                      <p class="text-[10px] text-[var(--ink-3)]">Submitted 10m ago • v1.0.0</p>
+                    </div>
+                    <span class="chip chip-warn text-[10px]">Staff Review</span>
+                  </div>
+                  <div class="p-3 panel-inset rounded-xl flex items-center justify-between text-xs">
+                    <div>
+                      <h4 class="font-bold text-[var(--ink)]">Holistic Wellness</h4>
+                      <p class="text-[10px] text-[var(--ink-3)]">Approved 3d ago • 890 installs</p>
+                    </div>
+                    <span class="chip chip-ok text-[10px]">Live in Catalog</span>
+                  </div>
+                </div>
+
+                <!-- Delisting Simulation Action -->
+                <div class="pt-3 border-t border-[var(--line)]">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-3)]">DEC-304 Delisting Simulation</span>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-12';renderScreen();" class="mt-2 btn-outline w-full text-xs text-[var(--danger)] border-[var(--danger-soft)]">
+                    Simulate Template Delisting (DEC-304)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-03: Visual Storefront & Page Customizer
+    // ----------------------------------------------------
+    function renderPS03(state) {
+      return `
+        <div class="space-y-4">
+          <!-- Top Editor Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
+            <div class="flex items-center gap-3">
+              <button onclick="document.getElementById('screenSelect').value='PS-VIS-01';renderScreen();" class="btn-outline px-3 py-1 text-xs">‹ Back</button>
+              <div>
+                <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Business OS / Store Design</span>
+                <h2 class="text-base font-extrabold text-[var(--ink)]">Visual Store Customizer (BZ06)</h2>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="showToast('Draft Saved (Local Only)', 'Store configuration AST saved to local browser state. No remote database write.')" class="btn-outline text-xs">Save Draft</button>
+              <button onclick="document.getElementById('screenSelect').value='PS-VIS-11';renderScreen();" class="btn-cobalt text-xs">Preview Store</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Left Rail: Section Hierarchy (3 cols) -->
+            <div class="lg:col-span-3 space-y-3">
+              <div class="panel-inset p-3 space-y-2">
+                <span class="text-[11px] font-bold text-[var(--ink-3)] uppercase">Active Page</span>
+                <select onchange="setPage(this.value)" class="w-full panel-inset px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)] border border-[var(--line-2)] rounded-lg">
+                  <option ${localActivePage === 'Home Page' ? 'selected' : ''}>Home Page</option>
+                  <option ${localActivePage === 'Products Catalog' ? 'selected' : ''}>Products Catalog</option>
+                  <option ${localActivePage === 'About the Maker' ? 'selected' : ''}>About the Maker</option>
+                  <option ${localActivePage === 'Book a Service' ? 'selected' : ''}>Book a Service</option>
+                </select>
+              </div>
+
+              <div class="card-panel p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-[var(--ink-3)] uppercase">Layout Sections</span>
+                  <button onclick="showToast('Add Section Simulated', 'Opens modal with approved reusable block schemas (Hero, Story, Catalog, Reviews).')" class="text-xs font-bold text-[var(--cobalt)] cursor-pointer">+ Add Block</button>
+                </div>
+                <div class="space-y-1.5 text-xs">
+                  ${localSections.map((sec, idx) => `
+                    <div class="p-2 panel-inset rounded-lg flex items-center justify-between font-medium">
+                      <span class="text-[11px]">⋮⋮ ${sec.name}</span>
+                      <div class="flex items-center gap-1">
+                        <button onclick="moveSection(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${sec.name} up" class="p-1 text-[11px] panel-inset rounded hover:border-[var(--cobalt)] disabled:opacity-30 disabled:cursor-not-allowed">▲</button>
+                        <button onclick="moveSection(${idx}, 1)" ${idx === localSections.length - 1 ? 'disabled' : ''} aria-label="Move ${sec.name} down" class="p-1 text-[11px] panel-inset rounded hover:border-[var(--cobalt)] disabled:opacity-30 disabled:cursor-not-allowed">▼</button>
+                        <button onclick="toggleSection(${idx})" class="text-[10px] font-bold ${sec.on ? 'text-[var(--ok)]' : 'text-[var(--ink-3)]'} cursor-pointer ml-1">
+                          ${sec.on ? 'VISIBLE' : 'HIDDEN'}
+                        </button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Center Viewport Canvas (6 cols) -->
+            <div class="lg:col-span-6 panel-inset p-4 flex flex-col items-center">
+              <div class="w-full max-w-[420px] bg-[var(--panel)] border border-[var(--line)] rounded-2xl p-4 shadow-sm space-y-4">
+                <!-- Mobile Canvas Simulation -->
+                <div class="flex items-center justify-between border-b border-[var(--line)] pb-2 text-xs">
+                  <span class="font-extrabold text-[var(--ink)]">POTTERY STUDIO</span>
+                  <div class="flex gap-2 text-[10px] text-[var(--ink-3)]">
+                    <span>${localActivePage}</span> <span>Bag (${localBagCount})</span>
+                  </div>
+                </div>
+
+                ${localSections[0].on ? `
+                  <div class="h-28 bg-gradient-to-r from-stone-200 to-amber-100 dark:from-stone-800 dark:to-amber-950 rounded-xl p-3 flex flex-col justify-end">
+                    <span class="text-xs font-extrabold text-[var(--ink)]">Handcrafted Stoneware</span>
+                    <span class="text-[10px] text-[var(--ink-2)]">Made with river clay in Bengaluru • Palette: ${localPalette}</span>
+                  </div>
+                ` : '<div class="p-2 text-center text-[10px] text-[var(--ink-3)] border border-dashed border-[var(--line-2)] rounded">[Hero Banner Hidden]</div>'}
+
+                ${localSections[1].on ? `
+                  <div class="space-y-2">
+                    <span class="text-[11px] font-bold text-[var(--ink)]">Featured Offerings</span>
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                      <div class="p-2 panel-inset rounded-lg">
+                        <div class="h-14 bg-stone-300 dark:bg-stone-700 rounded mb-1"></div>
+                        <p class="font-bold text-[11px]">Matcha Bowl</p>
+                        <p class="text-[10px] text-[var(--ink-3)]">₹1,250 (Synthetic)</p>
+                      </div>
+                      <div class="p-2 panel-inset rounded-lg">
+                        <div class="h-14 bg-stone-300 dark:bg-stone-700 rounded mb-1"></div>
+                        <p class="font-bold text-[11px]">Pottery Class</p>
+                        <p class="text-[10px] text-[var(--cobalt-ink)] font-bold">Book Slot</p>
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Right Inspector: Properties (3 cols) -->
+            <div class="lg:col-span-3 space-y-3">
+              <div class="card-panel p-3 space-y-3">
+                <span class="text-[11px] font-bold text-[var(--ink-3)] uppercase">Theme Tokens</span>
+                <div class="space-y-2 text-xs">
+                  <label class="block font-semibold text-[var(--ink-2)]">Color Palette</label>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="setPalette('Indigo Calm')" class="p-2 rounded-lg font-bold ${localPalette === 'Indigo Calm' ? 'bg-[var(--cobalt)] text-white' : 'panel-inset text-[var(--ink-2)]'} text-[11px]">Indigo Calm</button>
+                    <button onclick="setPalette('Terracotta')" class="p-2 rounded-lg font-semibold ${localPalette === 'Terracotta' ? 'bg-[var(--cobalt)] text-white' : 'panel-inset text-[var(--ink-2)]'} text-[11px]">Terracotta</button>
+                    <button onclick="setPalette('Slate Minimal')" class="p-2 rounded-lg font-semibold ${localPalette === 'Slate Minimal' ? 'bg-[var(--cobalt)] text-white' : 'panel-inset text-[var(--ink-2)]'} text-[11px]">Slate Minimal</button>
+                    <button onclick="setPalette('Forest Teal')" class="p-2 rounded-lg font-semibold ${localPalette === 'Forest Teal' ? 'bg-[var(--cobalt)] text-white' : 'panel-inset text-[var(--ink-2)]'} text-[11px]">Forest Teal</button>
+                  </div>
+                </div>
+                <div class="p-2.5 bg-[var(--warn-soft)] text-[var(--warn-ink)] rounded-xl text-[11px]">
+                  <strong>Publishing Gate (V2.2-DEC-01):</strong> Live publishing to howdi.in/shop/@handle is pending founder approval. Stores currently operate in preview mode only.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-04: Designer Profile & Portfolio Desk
+    // ----------------------------------------------------
+    function renderPS04(state) {
+      return `
+        <div class="space-y-6">
+          <!-- Profile Hero -->
+          <div class="card-panel p-6 flex flex-wrap items-center justify-between gap-4 border border-[var(--line)]">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white text-2xl font-black">
+                AM
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="text-xl font-extrabold text-[var(--ink)]">Arjun Mehta</h2>
+                  <span class="chip chip-ok text-[10px]">Verified Pro Designer</span>
+                </div>
+                <p class="text-xs font-mono text-[var(--cobalt-ink)]">@arjun_ux • Bengaluru, IN (Synthetic Profile)</p>
+                <p class="text-xs text-[var(--ink-2)] mt-1">E-commerce storefront specialist, UI/UX systems & Product Studio AST author</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-4 text-center">
+              <div class="panel-inset p-3 rounded-xl min-w-[90px]">
+                <span class="text-xs text-[var(--ink-3)] block font-bold">Rating</span>
+                <span class="text-lg font-black text-amber-500">★ 4.96</span>
+              </div>
+              <div class="panel-inset p-3 rounded-xl min-w-[90px]">
+                <span class="text-xs text-[var(--ink-3)] block font-bold">Projects</span>
+                <span class="text-lg font-black text-[var(--ink)]">48 Done</span>
+              </div>
+              <button onclick="document.getElementById('screenSelect').value='PS-VIS-05';renderScreen();" class="btn-cobalt text-xs">
+                Hire for Custom Project
+              </button>
+            </div>
+          </div>
+
+          <!-- Packaged Service Offerings -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-[var(--ink)] uppercase tracking-wider">Packaged Storefront Design Services</h3>
+              <span class="chip chip-hold text-[10px]">All Prices Synthetic Examples</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="card-panel p-4 space-y-3 border border-[var(--line)]">
+                <span class="chip chip-cobalt text-[10px]">Turnkey Storefront</span>
+                <h4 class="text-sm font-bold text-[var(--ink)]">Full Brand Storefront Design</h4>
+                <p class="text-xs text-[var(--ink-3)]">Complete 4-page responsive storefront, custom palette & typography, catalog styling</p>
+                <div class="flex items-baseline justify-between pt-2 border-t border-[var(--line)] text-xs">
+                  <span class="font-bold text-sm text-[var(--ink)]">Est. ₹18,000 <span class="text-[10px] text-[var(--ink-3)] font-normal">(Synthetic)</span></span>
+                  <span class="text-[var(--ink-3)]">5 Days Delivery</span>
+                </div>
+              </div>
+
+              <div class="card-panel p-4 space-y-3 border border-[var(--line)]">
+                <span class="chip chip-cobalt text-[10px]">UX Module</span>
+                <h4 class="text-sm font-bold text-[var(--ink)]">Signup & Onboarding Redesign</h4>
+                <p class="text-xs text-[var(--ink-3)]">Conversion-optimized custom merchant welcome desk, mobile touch targets</p>
+                <div class="flex items-baseline justify-between pt-2 border-t border-[var(--line)] text-xs">
+                  <span class="font-bold text-sm text-[var(--ink)]">Est. ₹12,000 <span class="text-[10px] text-[var(--ink-3)] font-normal">(Synthetic)</span></span>
+                  <span class="text-[var(--ink-3)]">3 Days Delivery</span>
+                </div>
+              </div>
+
+              <div class="card-panel p-4 space-y-3 border border-[var(--line)]">
+                <span class="chip chip-cobalt text-[10px]">Single Page</span>
+                <h4 class="text-sm font-bold text-[var(--ink)]">Landing Page & Story Redesign</h4>
+                <p class="text-xs text-[var(--ink-3)]">Bespoke artisan narrative section, video embed styling and review layout</p>
+                <div class="flex items-baseline justify-between pt-2 border-t border-[var(--line)] text-xs">
+                  <span class="font-bold text-sm text-[var(--ink)]">Est. ₹7,500 <span class="text-[10px] text-[var(--ink-3)] font-normal">(Synthetic)</span></span>
+                  <span class="text-[var(--ink-3)]">2 Days Delivery</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-05: Custom Design RFP Requirement Composer
+    // ----------------------------------------------------
+    function renderPS05(state) {
+      const isSuspended = state === 'suspended_role';
+      return `
+        <div class="max-w-2xl mx-auto space-y-6">
+          <div class="text-center space-y-1 border-b border-[var(--line)] pb-4">
+            <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Work / Design Marketplace</span>
+            <h2 class="text-xl font-extrabold text-[var(--ink)]">Post a Custom Design Project (RFP)</h2>
+            <p class="text-xs text-[var(--ink-3)]">Commission top freelancers for full storefronts, signup desks, or custom page styling</p>
+          </div>
+
+          <div class="card-panel p-6 space-y-4 shadow-sm border border-[var(--line)]">
+            <!-- Step 1: Scope -->
+            <div class="space-y-2 text-xs">
+              <label class="block font-bold text-[var(--ink)]">1. Select Project Scope</label>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="p-3 panel-inset rounded-xl border border-[var(--cobalt)] cursor-pointer">
+                  <p class="font-bold text-[var(--ink)]">Full Storefront Design</p>
+                  <p class="text-[10px] text-[var(--ink-3)]">3-5 custom responsive pages</p>
+                </div>
+                <div class="p-3 panel-inset rounded-xl border border-[var(--line-2)] cursor-pointer">
+                  <p class="font-bold text-[var(--ink)]">Single Page Redesign</p>
+                  <p class="text-[10px] text-[var(--ink-3)]">Hero, About, or Booking desk</p>
+                </div>
+                <div class="p-3 panel-inset rounded-xl border border-[var(--line-2)] cursor-pointer">
+                  <p class="font-bold text-[var(--ink)]">Signup / Login Experience</p>
+                  <p class="text-[10px] text-[var(--ink-3)]">Custom branded onboarding</p>
+                </div>
+                <div class="p-3 panel-inset rounded-xl border border-[var(--line-2)] cursor-pointer">
+                  <p class="font-bold text-[var(--ink)]">Brand Identity & Palette</p>
+                  <p class="text-[10px] text-[var(--ink-3)]">Logo, typography & tokens</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 2: Project Brief -->
+            <div class="space-y-2 text-xs">
+              <label class="block font-bold text-[var(--ink)]">2. Describe Your Brand & Needs</label>
+              <textarea rows="3" class="w-full panel-inset p-3 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-xl" placeholder="We run an organic cold-pressed oil brand. We need a warm, earthy aesthetic with an integrated recipe blog and subscription checkout..."></textarea>
+            </div>
+
+            <!-- Step 3: Budget Range & Timeline -->
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label class="block font-bold text-[var(--ink)]">Estimated Budget Scope (Synthetic)</label>
+                <select class="w-full panel-inset px-3 py-2 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-lg">
+                  <option>₹10,000 – ₹18,000 (Standard)</option>
+                  <option>₹18,000 – ₹30,000 (Complete Suite)</option>
+                  <option>₹30,000+ (Enterprise Custom)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-[var(--ink)]">Target Completion</label>
+                <select class="w-full panel-inset px-3 py-2 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-lg">
+                  <option>Within 7 Days</option>
+                  <option>Within 14 Days</option>
+                  <option>Flexible Timeline</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Mandatory Financial Governance Correction Banner -->
+            <div class="p-3 bg-[var(--danger-soft)] text-[var(--danger)] rounded-xl text-[11px] border border-[var(--danger)] space-y-1">
+              <p class="font-bold uppercase tracking-wide">Governance Notice:</p>
+              <p>Visual proposal only. Paid bidding, project settlement, escrow, platform fees and payment activation are not authorized. All financial capabilities remain subject to founder decisions and HPay security approval.</p>
+            </div>
+
+            <button onclick="${isSuspended ? "showToast('Post Blocked', 'Merchant role is suspended. Cannot post RFPs.')" : "document.getElementById('screenSelect').value='PS-VIS-06';renderScreen();"}" class="btn-cobalt w-full text-xs" ${isSuspended ? 'disabled' : ''}>
+              Publish Project to Work Marketplace (Simulation)
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-06: Freelancer RFP Discovery & Bid Modal
+    // ----------------------------------------------------
+    function renderPS06(state) {
+      const isSuspended = state === 'suspended_role';
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Work / Freelancer Discovery</span>
+              <h2 class="text-xl font-extrabold text-[var(--ink)]">Design Projects Open for Bidding</h2>
+              <p class="text-xs text-[var(--ink-3)]">Explore verified client briefs and submit competitive proposals</p>
+            </div>
+            <span class="chip chip-cobalt">18 Active RFPs (Synthetic)</span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left: RFP List (6 cols) -->
+            <div class="lg:col-span-6 space-y-3">
+              <div class="card-panel p-4 space-y-2 border-2 border-[var(--cobalt)] shadow-sm cursor-pointer">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="chip chip-ok text-[10px]">Full Storefront</span>
+                  <span class="text-[var(--ink-3)]">Posted 2h ago</span>
+                </div>
+                <h3 class="text-sm font-bold text-[var(--ink)]">Organic Roots Farm — Storefront & Story Redesign</h3>
+                <p class="text-xs text-[var(--ink-2)] line-clamp-2">Need an earthy, modern e-commerce storefront with farm subscription picker and custom pottery styling...</p>
+                <div class="flex items-center justify-between pt-2 border-t border-[var(--line)] text-xs font-semibold">
+                  <span>Client: <strong>@organicroots</strong></span>
+                  <span class="text-[var(--cobalt-ink)]">Est. ₹15,000–₹22,000 (Synthetic)</span>
+                </div>
+              </div>
+
+              <div class="card-panel p-4 space-y-2 border border-[var(--line)] shadow-sm cursor-pointer hover:border-[var(--cobalt)]">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="chip chip-hold text-[10px]">Signup Flow</span>
+                  <span class="text-[var(--ink-3)]">Posted 5h ago</span>
+                </div>
+                <h3 class="text-sm font-bold text-[var(--ink)]">AyurCare Clinic — Patient Onboarding Portal</h3>
+                <p class="text-xs text-[var(--ink-2)] line-clamp-2">Designing custom welcome screen and appointment booking slot picker for Ayurveda patients...</p>
+                <div class="flex items-center justify-between pt-2 border-t border-[var(--line)] text-xs font-semibold">
+                  <span>Client: <strong>@ayurcare</strong></span>
+                  <span class="text-[var(--cobalt-ink)]">Est. ₹12,000 (Synthetic)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Bid Modal / Composer (6 cols) -->
+            <div class="lg:col-span-6 card-panel p-5 space-y-4 border border-[var(--line)] shadow-sm">
+              <div class="border-b border-[var(--line)] pb-3">
+                <span class="text-[10px] font-bold text-[var(--cobalt)] uppercase">Submit Structured Proposal</span>
+                <h4 class="text-base font-extrabold text-[var(--ink)]">Bid on: Organic Roots Farm</h4>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label class="block font-bold text-[var(--ink-2)]">Proposed Total Fee (₹ - Synthetic)</label>
+                  <input class="w-full panel-inset px-3 py-2 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-lg" value="18,500" ${isSuspended ? 'disabled' : ''} />
+                </div>
+                <div>
+                  <label class="block font-bold text-[var(--ink-2)]">Proposed Timeline</label>
+                  <input class="w-full panel-inset px-3 py-2 text-xs text-[var(--ink)] outline-none border border-[var(--line-2)] rounded-lg" value="6 Days" ${isSuspended ? 'disabled' : ''} />
+                </div>
+              </div>
+
+              <!-- Proposed Milestones -->
+              <div class="space-y-2 text-xs">
+                <label class="block font-bold text-[var(--ink-2)]">Deliverable Milestones (Synthetic Figures)</label>
+                <div class="p-2.5 panel-inset rounded-lg space-y-1 font-mono text-[11px]">
+                  <p>• M1: Wireframes & Palette (30% - ₹5,550)</p>
+                  <p>• M2: Full Storefront Desktop & Mobile (40% - ₹7,400)</p>
+                  <p>• M3: Final Tested Product Studio AST (30% - ₹5,550)</p>
+                </div>
+              </div>
+
+              <div class="p-2.5 bg-[var(--danger-soft)] text-[var(--danger)] rounded-lg text-[10.5px]">
+                <strong>Visual proposal only:</strong> Paid bidding and milestone payouts remain subject to founder decisions and HPay security approval.
+              </div>
+
+              <button onclick="${isSuspended ? "showToast('Bid Blocked', 'Freelancer role is suspended. Cannot submit bids.')" : "document.getElementById('screenSelect').value='PS-VIS-07';renderScreen();"}" class="btn-cobalt w-full text-xs" ${isSuspended ? 'disabled' : ''}>
+                Submit Proposal to Client (Simulation)
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-07: Proposal Comparison & Selection Matrix
+    // ----------------------------------------------------
+    function renderPS07(state) {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Work / Project Management</span>
+              <h2 class="text-xl font-extrabold text-[var(--ink)]">Compare Freelancer Proposals</h2>
+              <p class="text-xs text-[var(--ink-3)]">Project: <strong>Organic Roots Farm Storefront Redesign</strong> (3 Proposals Received - Synthetic)</p>
+            </div>
+            <span class="chip chip-ok">Selection Phase</span>
+          </div>
+
+          <!-- 3-Way Comparison Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- Proposal 1 (Recommended) -->
+            <div class="card-panel p-5 space-y-4 border-2 border-[var(--cobalt)] shadow-md relative">
+              <span class="absolute -top-3 right-4 chip chip-cobalt text-[10px]">Top Rated Pick</span>
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-sm">AM</div>
+                <div>
+                  <h4 class="text-sm font-bold text-[var(--ink)]">Arjun Mehta</h4>
+                  <span class="text-xs text-amber-500 font-bold">★ 4.96 <span class="text-[var(--ink-3)] font-normal">(48 jobs)</span></span>
+                </div>
+              </div>
+              <div class="panel-inset p-3 rounded-xl space-y-2 text-xs">
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Total Fee:</span>
+                  <span class="font-bold text-[var(--ink)]">₹18,500 <span class="text-[10px] font-normal text-[var(--ink-3)]">(Synthetic)</span></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Timeline:</span>
+                  <span class="font-bold text-[var(--ink)]">6 Days</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Milestones:</span>
+                  <span class="font-bold text-[var(--ink)]">3 Stages</span>
+                </div>
+              </div>
+              <p class="text-xs text-[var(--ink-2)] line-clamp-3">
+                "Specialized in agri-food storefronts. Will deliver custom palette, farm story block, and verified responsive AST..."
+              </p>
+              <button onclick="selectCandidate('Arjun Mehta')" class="btn-cobalt w-full text-xs">
+                Select Arjun Mehta
+              </button>
+            </div>
+
+            <!-- Proposal 2 -->
+            <div class="card-panel p-5 space-y-4 border border-[var(--line)] shadow-sm">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-xl bg-purple-600 flex items-center justify-center text-white font-bold text-sm">SK</div>
+                <div>
+                  <h4 class="text-sm font-bold text-[var(--ink)]">Sneha Kulkarni</h4>
+                  <span class="text-xs text-amber-500 font-bold">★ 4.89 <span class="text-[var(--ink-3)] font-normal">(22 jobs)</span></span>
+                </div>
+              </div>
+              <div class="panel-inset p-3 rounded-xl space-y-2 text-xs">
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Total Fee:</span>
+                  <span class="font-bold text-[var(--ink)]">₹16,000 <span class="text-[10px] font-normal text-[var(--ink-3)]">(Synthetic)</span></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Timeline:</span>
+                  <span class="font-bold text-[var(--ink)]">8 Days</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Milestones:</span>
+                  <span class="font-bold text-[var(--ink)]">2 Stages</span>
+                </div>
+              </div>
+              <p class="text-xs text-[var(--ink-2)] line-clamp-3">
+                "UI designer with strong Figma backgrounds. Will deliver full layout and export clean JSON tokens."
+              </p>
+              <button onclick="selectCandidate('Sneha Kulkarni')" class="btn-outline w-full text-xs">
+                Select Sneha Kulkarni
+              </button>
+            </div>
+
+            <!-- Proposal 3 -->
+            <div class="card-panel p-5 space-y-4 border border-[var(--line)] shadow-sm">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-xl bg-stone-600 flex items-center justify-center text-white font-bold text-sm">VR</div>
+                <div>
+                  <h4 class="text-sm font-bold text-[var(--ink)]">Vikas Rao</h4>
+                  <span class="text-xs text-amber-500 font-bold">★ 4.82 <span class="text-[var(--ink-3)] font-normal">(14 jobs)</span></span>
+                </div>
+              </div>
+              <div class="panel-inset p-3 rounded-xl space-y-2 text-xs">
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Total Fee:</span>
+                  <span class="font-bold text-[var(--ink)]">₹14,500 <span class="text-[10px] font-normal text-[var(--ink-3)]">(Synthetic)</span></span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Timeline:</span>
+                  <span class="font-bold text-[var(--ink)]">10 Days</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-[var(--ink-3)]">Milestones:</span>
+                  <span class="font-bold text-[var(--ink)]">3 Stages</span>
+                </div>
+              </div>
+              <p class="text-xs text-[var(--ink-2)] line-clamp-3">
+                "Fast turnaround, minimalist design approach. Portfolio includes organic honey and spices stores."
+              </p>
+              <button onclick="selectCandidate('Vikas Rao')" class="btn-outline w-full text-xs">
+                Select Vikas Rao
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-08: Collaborative Design Project Workspace
+    // ----------------------------------------------------
+    function renderPS08(state) {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Work / Active Project Desk</span>
+              <h2 class="text-xl font-extrabold text-[var(--ink)]">Project Workspace: Storefront Redesign</h2>
+              <p class="text-xs text-[var(--ink-3)]">Client: <strong>@organicroots</strong> • Designer: <strong>${localSelectedCandidate || '@arjun_ux'}</strong></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="chip ${localMilestoneStatus === 'In Review' ? 'chip-cobalt' : 'chip-ok'}">Milestone 2: ${localMilestoneStatus}</span>
+              <button onclick="document.getElementById('screenSelect').value='PS-VIS-09';renderScreen();" class="btn-outline text-xs">
+                View Past Reviews
+              </button>
+            </div>
+          </div>
+
+          <!-- Milestone Progress Bar -->
+          <div class="card-panel p-4 space-y-2">
+            <span class="text-xs font-bold text-[var(--ink)]">Milestone Delivery Roadmap</span>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs pt-1">
+              <div class="p-2.5 rounded-xl bg-[var(--ok-soft)] text-[var(--ok)] font-semibold flex items-center justify-between">
+                <span>✓ M1: Wireframes & Palette</span>
+                <span class="text-[10px] font-bold">COMPLETED</span>
+              </div>
+              <div class="p-2.5 rounded-xl ${localMilestoneStatus === 'In Review' ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] font-bold border border-[var(--cobalt)]' : 'bg-[var(--ok-soft)] text-[var(--ok)] font-bold'} flex items-center justify-between">
+                <span>● M2: Full Storefront Canvas</span>
+                <span class="text-[10px]">${localMilestoneStatus === 'In Review' ? 'IN REVIEW' : 'ACCEPTED'}</span>
+              </div>
+              <div class="p-2.5 rounded-xl panel-inset text-[var(--ink-3)] font-semibold flex items-center justify-between">
+                <span>○ M3: Final AST Delivery</span>
+                <span class="text-[10px]">PENDING</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Split Collaboration Area -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left: Design Canvas Review with Pins (8 cols) -->
+            <div class="lg:col-span-8 card-panel p-4 space-y-3 border border-[var(--line)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[var(--ink)]">Interactive Design Proof (Milestone 2)</span>
+                <button onclick="addRevisionPin()" class="text-xs text-[var(--cobalt)] font-bold cursor-pointer">+ Add Pin</button>
+              </div>
+              <div onclick="handleCanvasClick(event)" onkeydown="handleCanvasKeyDown(event)" tabindex="0" role="region" aria-label="Interactive design proof canvas. Press Enter or Space to place pin at center, or click to place at pointer." title="Click or press Enter/Space to place a revision pin" class="h-80 bg-gradient-to-b from-stone-100 to-amber-50 dark:from-stone-900 dark:to-amber-950 rounded-xl p-4 relative border border-[var(--line-2)] flex flex-col justify-between cursor-crosshair focus-visible:ring-2 focus-visible:ring-[var(--cobalt)] focus:outline-none">
+                <div class="flex justify-between items-center text-xs">
+                  <span class="font-extrabold text-[var(--ink)]">🌿 ORGANIC ROOTS (Click Canvas to Place Pin)</span>
+                  <span class="panel-inset px-2 py-0.5 text-[10px]">Desktop 1440w</span>
+                </div>
+                
+                ${localRevisionPins.map(p => `
+                  <button type="button" class="studio-canvas-pin ${p.id === 1 ? 'pin-danger' : p.id === 2 ? 'pin-cobalt' : 'pin-amber'}" style="top: ${p.top || '50%'}; left: ${p.left || '50%'};" onclick="event.stopPropagation();showToast('Pin ' + ${p.id} + ' Selected', '${p.text}')" aria-label="Pin ${p.id}: ${p.text}" title="Pin ${p.id}: ${p.text}">
+                    ${p.id}
+                  </button>
+                `).join('')}
+
+                <div class="p-3 bg-[var(--panel)]/90 backdrop-blur rounded-xl border border-[var(--line)] max-w-sm">
+                  <h4 class="text-xs font-bold text-[var(--ink)]">Farm Fresh Harvest Box</h4>
+                  <p class="text-[10px] text-[var(--ink-3)]">Delivered every Saturday morning</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Feedback & Acceptance (4 cols) -->
+            <div class="lg:col-span-4 space-y-4">
+              <div class="card-panel p-4 space-y-3">
+                <span class="text-xs font-bold text-[var(--ink)]">Revision Pins (${localRevisionPins.length})</span>
+                <div class="space-y-2 text-xs">
+                  ${localRevisionPins.map(p => `
+                    <div class="p-2 panel-inset rounded-lg">
+                      <span class="font-bold ${p.id === 1 ? 'text-[var(--danger)]' : 'text-[var(--cobalt)]'}">Pin ${p.id}:</span>
+                      <p class="text-[11px] text-[var(--ink-2)]">"${p.text}"</p>
+                    </div>
+                  `).join('')}
+                </div>
+
+                <div class="pt-3 border-t border-[var(--line)] space-y-2">
+                  <button onclick="showToast('Revisions Dispatched (Local)', 'Revision notes sent to designer via Connect messaging simulation.')" class="btn-outline w-full text-xs">
+                    Request Revisions
+                  </button>
+                  <button onclick="acceptMilestone()" class="btn-cobalt w-full text-xs">
+                    Accept Milestone Delivery (Local)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-09: Designer Ratings, Reviews & History
+    // ----------------------------------------------------
+    function renderPS09(state) {
+      return `
+        <div class="space-y-6">
+          <div class="border-b border-[var(--line)] pb-4">
+            <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Work / Trust & Reputation</span>
+            <h2 class="text-xl font-extrabold text-[var(--ink)]">Verified Project History & Reviews</h2>
+            <p class="text-xs text-[var(--ink-3)]">Portfolio credentials for <strong>@arjun_ux</strong> backed by real client store deliveries (Synthetic Data)</p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left: Granular Trust KPI Breakdown (4 cols) -->
+            <div class="lg:col-span-4 space-y-4">
+              <div class="card-panel p-5 space-y-3 border border-[var(--line)] text-center">
+                <span class="text-xs text-[var(--ink-3)] font-bold uppercase">Overall Client Rating</span>
+                <div class="text-3xl font-black text-amber-500">★ 4.96</div>
+                <p class="text-xs text-[var(--ink-2)] font-semibold">100% On-Time Delivery • 96% Repeat Rate (Synthetic)</p>
+              </div>
+
+              <div class="card-panel p-4 space-y-2.5 text-xs">
+                <span class="font-bold text-[var(--ink)]">Category Ratings</span>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span>Visual Creativity</span><span class="font-bold">4.98</span></div>
+                  <div class="w-full bg-[var(--line-2)] h-1.5 rounded-full overflow-hidden mt-1"><div class="bg-[var(--cobalt)] h-full w-[99%]"></div></div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span>Product Studio AST Compliance</span><span class="font-bold">5.00</span></div>
+                  <div class="w-full bg-[var(--line-2)] h-1.5 rounded-full overflow-hidden mt-1"><div class="bg-[var(--ok)] h-full w-[100%]"></div></div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span>Communication & Speed</span><span class="font-bold">4.92</span></div>
+                  <div class="w-full bg-[var(--line-2)] h-1.5 rounded-full overflow-hidden mt-1"><div class="bg-[var(--cobalt)] h-full w-[98%]"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Verified Review Cards (8 cols) -->
+            <div class="lg:col-span-8 space-y-3">
+              <div class="card-panel p-4 space-y-2 border border-[var(--line)]">
+                <div class="flex items-center justify-between text-xs">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-[var(--ink)]">Ramesh Nair</span>
+                    <span class="chip chip-ok text-[10px]">Verified Store: @keralabakes</span>
+                  </div>
+                  <span class="text-amber-500 font-bold">★★★★★</span>
+                </div>
+                <p class="text-xs text-[var(--ink-2)]">
+                  "Arjun designed our artisanal bakery storefront from scratch. The mobile layout at 390px is exceptionally fast, and our customers love the quick-order pastry basket."
+                </p>
+                <p class="text-[10px] text-[var(--ink-3)] font-mono">Delivered on 24 Oct 2026 • Full Storefront Redesign (Synthetic Review)</p>
+              </div>
+
+              <div class="card-panel p-4 space-y-2 border border-[var(--line)]">
+                <div class="flex items-center justify-between text-xs">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-[var(--ink)]">Dr. Sunita Rao</span>
+                    <span class="chip chip-ok text-[10px]">Verified Store: @ayurcare</span>
+                  </div>
+                  <span class="text-amber-500 font-bold">★★★★★</span>
+                </div>
+                <p class="text-xs text-[var(--ink-2)]">
+                  "Flawless execution of our dual-action clinic store. Patients can easily buy herbal formulations or book clinical consultations in one seamless flow."
+                </p>
+                <p class="text-[10px] text-[var(--ink-3)] font-mono">Delivered on 18 Oct 2026 • Custom Clinic Workflow (Synthetic Review)</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-10: Agency Multi-Store Management Console
+    // ----------------------------------------------------
+    function renderPS10(state) {
+      const isQuotaFull = state === 'quota_limit';
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--cobalt-ink)]">Business OS / Agency Tier</span>
+              <h2 class="text-xl font-extrabold text-[var(--ink)]">Agency Multi-Storefront Console</h2>
+              <p class="text-xs text-[var(--ink-3)]">Manage multiple client storefronts under one registered agency tenant (DEC-306 Proposal)</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="chip ${isQuotaFull ? 'chip-danger' : 'chip-ok'}">
+                ${isQuotaFull ? 'Quota Reached: 5/5 Stores' : 'Quota: 4/5 Stores Used'}
+              </span>
+            </div>
+          </div>
+
+          <!-- Quota Progress Bar -->
+          <div class="card-panel p-4 space-y-2 border border-[var(--line)]">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-[var(--ink)]">Agency Quota Allocation (DEC-306 Proposal)</span>
+              <span class="text-[var(--cobalt-ink)]">${isQuotaFull ? '5 of 5' : '4 of 5'} Managed Stores</span>
+            </div>
+            <div class="w-full bg-[var(--line-2)] h-2 rounded-full overflow-hidden">
+              <div class="${isQuotaFull ? 'bg-[var(--danger)]' : 'bg-[var(--cobalt)]'} h-full" style="width: ${isQuotaFull ? '100%' : '80%'};"></div>
+            </div>
+            <p class="text-[11px] text-[var(--ink-3)]">
+              Proposal: Registered agencies receive a default quota cap of 5 storefronts. Expansion requires verified enterprise upgrade.
+            </p>
+          </div>
+
+          <!-- Managed Stores Fleet Table -->
+          <div class="card-panel overflow-hidden border border-[var(--line)] shadow-sm">
+            <div class="p-4 border-b border-[var(--line)] flex justify-between items-center">
+              <h3 class="text-xs font-bold text-[var(--ink)] uppercase">Client Storefront Fleet</h3>
+              <button onclick="${isQuotaFull ? "showToast('Quota Blocked', 'Agency quota limit reached (5/5). Upgrade requires founder authorization.')" : "showToast('Provision Simulated', 'New client storefront slot provisioned locally.')"}" class="${isQuotaFull ? 'btn-outline opacity-50 cursor-not-allowed' : 'btn-cobalt'} text-xs" ${isQuotaFull ? 'disabled' : ''}>
+                + Provision Client Store
+              </button>
+            </div>
+            <div class="divide-y divide-[var(--line)] text-xs">
+              <div class="p-3.5 flex items-center justify-between">
+                <div>
+                  <h4 class="font-bold text-[var(--ink)]">Organic Roots Farm</h4>
+                  <span class="text-[10px] text-[var(--ink-3)] font-mono">howdi.in/shop/@organicroots • Template: Artisan Pottery Pro</span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="chip chip-ok text-[10px]">Published</span>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-03';renderScreen();" class="btn-outline px-3 py-1 text-xs">Edit Store</button>
+                </div>
+              </div>
+
+              <div class="p-3.5 flex items-center justify-between">
+                <div>
+                  <h4 class="font-bold text-[var(--ink)]">Kerala Bakers Co.</h4>
+                  <span class="text-[10px] text-[var(--ink-3)] font-mono">howdi.in/shop/@keralabakes • Template: Nordic Minimalist v1</span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="chip chip-ok text-[10px]">Published</span>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-03';renderScreen();" class="btn-outline px-3 py-1 text-xs">Edit Store</button>
+                </div>
+              </div>
+
+              <div class="p-3.5 flex items-center justify-between">
+                <div>
+                  <h4 class="font-bold text-[var(--ink)]">Bliss Ayurvedic Care</h4>
+                  <span class="text-[10px] text-[var(--ink-3)] font-mono">howdi.in/shop/@blisscare • Template: Holistic Wellness Clinic</span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="chip chip-warn text-[10px]">Draft Staging</span>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-03';renderScreen();" class="btn-outline px-3 py-1 text-xs">Edit Store</button>
+                </div>
+              </div>
+
+              <div class="p-3.5 flex items-center justify-between">
+                <div>
+                  <h4 class="font-bold text-[var(--ink)]">Urban Clay Works</h4>
+                  <span class="text-[10px] text-[var(--ink-3)] font-mono">howdi.in/shop/@urbanclay • Template: Artisan Pottery Pro</span>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="chip chip-ok text-[10px]">Published</span>
+                  <button onclick="document.getElementById('screenSelect').value='PS-VIS-03';renderScreen();" class="btn-outline px-3 py-1 text-xs">Edit Store</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-11: Published Storefront Consumer Preview
+    // ----------------------------------------------------
+    function renderPS11(state) {
+      return `
+        <div class="space-y-4">
+          <!-- Vanity URL Bar -->
+          <div class="panel-inset px-4 py-2 flex items-center justify-between text-xs font-mono">
+            <div class="flex items-center gap-2 text-[var(--ink-2)]">
+              <span>🔒</span>
+              <span>https://howdi.in/shop/@artisancrafts</span>
+            </div>
+            <span class="chip chip-danger text-[10px]">V2.2-DEC-01 Pending Approval</span>
+          </div>
+
+          
+      <!-- Slide-Out Cart Drawer Simulation -->
+      ${localCartOpen ? `
+        <div class="studio-drawer-backdrop" onclick="closeCartDrawer()">
+          <div class="studio-drawer-panel p-6 overflow-y-auto space-y-6" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between border-b border-[var(--line)] pb-4">
+              <div>
+                <h3 class="text-base font-extrabold text-[var(--ink)]">Shopping Bag (${localBagCount})</h3>
+                <p class="text-[11px] text-[var(--ink-3)]">Client-side simulation preview</p>
+              </div>
+              <button onclick="closeCartDrawer()" aria-label="Close Shopping Bag" class="w-8 h-8 rounded-full panel-inset flex items-center justify-center text-sm font-bold text-[var(--ink-2)] hover:border-[var(--cobalt)]">✕</button>
+            </div>
+            
+            <div class="panel-inset p-4 rounded-xl space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <div>
+                  <h4 class="font-extrabold text-[var(--ink)]">Matcha Tea Set</h4>
+                  <p class="text-[10px] text-[var(--ink-3)]">Earthy Red Stoneware • Hand-glazed</p>
+                </div>
+                <span class="font-bold text-[var(--ink)]">₹1,850</span>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-[var(--line)] text-xs">
+                <div class="flex items-center gap-2">
+                  <button onclick="updateCartQty(-1)" class="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold hover:border-[var(--cobalt)]">−</button>
+                  <span class="font-mono font-bold px-2">${localBagCount}</span>
+                  <button onclick="updateCartQty(1)" class="w-7 h-7 rounded-lg panel-inset flex items-center justify-center font-bold hover:border-[var(--cobalt)]">+</button>
+                </div>
+                <div class="text-right">
+                  <span class="font-extrabold text-sm text-[var(--cobalt-ink)]">₹${(1850 * localBagCount).toLocaleString()}</span>
+                  <span class="block text-[9px] text-[var(--ink-3)]">(Synthetic Total)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-inset p-4 rounded-xl space-y-2 text-xs">
+              <div class="flex justify-between text-[var(--ink-2)]">
+                <span>Items Subtotal (${localBagCount} items)</span>
+                <span class="font-bold text-[var(--ink)]">₹${(1850 * localBagCount).toLocaleString()}</span>
+              </div>
+              <div class="flex justify-between text-[var(--ink-2)]">
+                <span>Estimated Delivery</span>
+                <span class="font-bold text-[var(--ok)]">FREE (Wave 1)</span>
+              </div>
+              <div class="border-t border-[var(--line)] pt-2 flex justify-between font-extrabold text-sm text-[var(--ink)]">
+                <span>Estimated Total</span>
+                <span class="text-[var(--cobalt-ink)]">₹${(1850 * localBagCount).toLocaleString()}</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl space-y-1">
+              <div class="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-bold text-xs">
+                <span>⚠️</span>
+                <span>MONEY_DISABLED Invariant Active</span>
+              </div>
+              <p class="text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                Payments and live checkout are strictly disabled under the HOWDI financial safety invariant.
+                This cart drawer demonstrates client-side summary calculation only. No monetary charges will occur.
+              </p>
+            </div>
+
+            <div class="space-y-2 pt-2">
+              <button disabled class="btn-cobalt w-full py-3 text-xs font-bold opacity-50 cursor-not-allowed">🔒 Live Checkout Disabled (Simulation Only)</button>
+              <button onclick="closeCartDrawer()" class="btn-outline w-full py-2.5 text-xs font-bold">Continue Browsing Storefront</button>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+          <!-- Customer Store View -->
+          <div class="card-panel overflow-hidden border border-[var(--line)] shadow-sm">
+            <!-- Store Header -->
+            <header class="p-4 border-b border-[var(--line)] flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-700 flex items-center justify-center text-white font-black text-sm">AC</div>
+                <div>
+                  <h2 class="text-base font-extrabold text-[var(--ink)]">Artisan Crafts Studio</h2>
+                  <p class="text-[10px] text-[var(--ink-3)]">Handmade stoneware & studio workshops • Bengaluru</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 text-xs font-semibold text-[var(--ink-2)]">
+                <span class="cursor-pointer text-[var(--cobalt)]">Shop</span>
+                <span class="cursor-pointer">Workshops</span>
+                <span class="cursor-pointer">Story</span>
+                <button onclick="openCartDrawer()" class="panel-inset px-2.5 py-1 rounded-full cursor-pointer hover:border-[var(--cobalt)] flex items-center gap-1 font-bold text-xs">🛍️ Bag (${localBagCount})</button>
+              </div>
+            </header>
+
+            <!-- Hero Section -->
+            <div class="h-56 bg-gradient-to-r from-amber-50 to-stone-100 dark:from-stone-900 dark:to-amber-950 p-6 flex flex-col justify-center">
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-amber-800 dark:text-amber-300">Winter Collection 2026</span>
+              <h3 class="text-2xl font-black text-[var(--ink)] mt-1">Earthy Ceramics for Mindful Living</h3>
+              <p class="text-xs text-[var(--ink-2)] mt-1 max-w-md">Every bowl and vase is wheel-thrown by local artisans using 100% natural red clay.</p>
+              <button class="btn-cobalt self-start mt-3 text-xs">Explore Catalog</button>
+            </div>
+
+            <!-- Unified Physical & Service Offerings -->
+            <div class="p-6 space-y-4">
+              <h4 class="text-sm font-bold text-[var(--ink)]">Popular Offerings</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                <!-- Physical Item -->
+                <div class="panel-inset p-3 rounded-xl space-y-2">
+                  <div class="h-28 bg-stone-300 dark:bg-stone-700 rounded-lg"></div>
+                  <div class="flex justify-between items-baseline">
+                    <span class="font-bold text-[var(--ink)]">Matcha Tea Set</span>
+                    <span class="font-extrabold text-[var(--ink)]">₹1,850 <span class="text-[10px] text-[var(--ink-3)] font-normal">(Synthetic)</span></span>
+                  </div>
+                  <button onclick="addToBagSim();openCartDrawer();" class="btn-outline w-full py-1 text-xs">Add to Bag (Simulation)</button>
+                </div>
+
+                <!-- Bookable Service Slot -->
+                <div class="panel-inset p-3 rounded-xl space-y-2 border border-[var(--cobalt)]">
+                  <div class="h-28 bg-blue-100 dark:bg-blue-950 rounded-lg flex items-center justify-center text-2xl">🏺</div>
+                  <div class="flex justify-between items-baseline">
+                    <span class="font-bold text-[var(--ink)]">Weekend Pottery Workshop</span>
+                    <span class="font-extrabold text-[var(--cobalt-ink)]">₹1,200 / slot <span class="text-[10px] text-[var(--ink-3)] font-normal">(Synthetic)</span></span>
+                  </div>
+                  <button onclick="showToast('Service Booking Sheet', 'PS2-VIS-01 Service booking sheet simulated. Pay After Service proposal active (V2.2-DEC-02). Zero online money flow.')" class="btn-cobalt w-full py-1 text-xs">
+                    Book Time Slot (Simulation)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------------------------------------------
+    // PS-VIS-12: Template Delisting & Grandfathering Matrix
+    // ----------------------------------------------------
+    function renderPS12(state) {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-widest text-[var(--danger)]">DEC-304 Lifecycle Governance</span>
+              <h2 class="text-xl font-extrabold text-[var(--ink)]">Template Delisting & Grandfathering Simulator</h2>
+              <p class="text-xs text-[var(--ink-3)]">Visual proof of the Runtime Grandfathering invariant: Deleting a template never breaks installed merchant stores</p>
+            </div>
+            <span class="chip chip-hold">DEC-304 Pending Approval</span>
+          </div>
+
+          <!-- Scenario Simulation Box -->
+          <div class="p-4 bg-[var(--danger-soft)] border border-[var(--danger)] rounded-2xl text-xs text-[var(--danger)] space-y-1">
+            <strong>SIMULATED EVENT:</strong> Creator <em>@designpro</em> deletes or withdraws <strong>"Nordic Minimalist v1"</strong> from the HOWDI Marketplace.
+          </div>
+
+          <!-- Side-by-Side Impact Matrix -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Left: Public Template Marketplace (DELISTED) -->
+            <div class="card-panel p-5 space-y-3 border-2 border-[var(--danger)] shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[var(--ink)]">1. Public Template Catalog</span>
+                <span class="chip chip-danger text-[10px]">DELISTED / REMOVED</span>
+              </div>
+              <div class="p-3 panel-inset rounded-xl text-center space-y-2 opacity-60">
+                <span class="text-2xl">🚫</span>
+                <h4 class="text-xs font-bold text-[var(--ink)]">"Nordic Minimalist v1"</h4>
+                <p class="text-[11px] text-[var(--ink-3)]">No longer visible in search or categories</p>
+              </div>
+              <ul class="text-xs text-[var(--ink-2)] space-y-1 list-disc pl-4">
+                <li>Hidden from Shop template catalog immediately.</li>
+                <li>New merchants CANNOT clone, install, or buy.</li>
+                <li>Direct marketplace URL returns 404/Delisted status.</li>
+              </ul>
+            </div>
+
+            <!-- Right: Existing Merchant Store (GRANDFATHERED) -->
+            <div class="card-panel p-5 space-y-3 border-2 border-[var(--ok)] shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[var(--ink)]">2. Existing Merchant Store (@keralabakes)</span>
+                <span class="chip chip-ok text-[10px]">100% OPERATIONAL</span>
+              </div>
+              <div class="p-3 bg-[var(--ok-soft)] rounded-xl space-y-1 text-xs">
+                <h4 class="font-bold text-[var(--ok)]">Kerala Bakers Co. (Online)</h4>
+                <p class="text-[11px] text-[var(--ink-2)]">Storefront runs undisturbed from deployed snapshot AST.</p>
+              </div>
+              <ul class="text-xs text-[var(--ink-2)] space-y-1 list-disc pl-4">
+                <li>Existing merchant storefront stays LIVE and functional.</li>
+                <li>Zero downtime, zero layout breakage, zero 404s.</li>
+                <li>Merchant retains full rights to edit their page content.</li>
+                <li>Creator attribution preserved in footer metadata.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card-panel p-4 text-xs text-[var(--ink-2)] space-y-1 border border-[var(--line)]">
+            <span class="font-bold text-[var(--ink)]">Why Runtime Grandfathering is Essential:</span>
+            <p>Cascading hard deletion would instantly destroy real business storefronts who trusted the marketplace. Grandfathering isolates merchant uptime from creator churn.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // Initial Render
+    document.addEventListener('DOMContentLoaded', () => {
+      renderScreen();
+    });
+    renderScreen();
+  </script>
+</body>
+</html>

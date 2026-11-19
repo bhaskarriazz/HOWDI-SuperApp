@@ -663,7 +663,6 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
         r=await fetch(`${API}/api/v1/vibes/feed/for-you?limit=24`,{headers:authHeaders(),cache:'no-store'});
         d=await r.json().catch(()=>({}));
       }
-      if(nextFeed==='explore'&&(r.status===404||d.message==='API endpoint not found')){setItems([]);setError('Explore is not available on HOWDI yet.');return;}
       if(!r.ok)throw new Error(d.message||'Vibe feed unavailable');
       const rows=Array.isArray(d.items)?d.items:[];
       setItems(rows.length?rows:legacyItems);
@@ -13270,6 +13269,62 @@ const removeNotification = async (notificationId) => {
     };
   }, []);
 
+  // TASK 3: Global scroll direction visibility (Founder mandate)
+  // On scrolling DOWN: SHOW global top header & bottom dock (remove .howdi-nav-hidden)
+  // On scrolling UP: HIDE global top header & bottom dock (add .howdi-nav-hidden)
+  // At initial position / top of page: always SHOW (remove .howdi-nav-hidden)
+  useEffect(() => {
+    let lastScrollY = window.scrollY || window.pageYOffset || 0;
+    let ticking = false;
+    const threshold = 8; // debounce minor movements
+
+    const onScroll = (e) => {
+      const target = (e && e.target && e.target !== document && e.target !== document.documentElement && typeof e.target.scrollTop === "number")
+        ? e.target
+        : null;
+      const currentY = target ? target.scrollTop : (window.scrollY || window.pageYOffset || 0);
+
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          const delta = currentY - lastScrollY;
+          if (currentY <= 24) {
+            // Near top: always keep bars visible
+            document.documentElement.classList.remove("howdi-nav-hidden");
+          } else if (delta > threshold) {
+            // Scrolling DOWN -> SHOW header and dock
+            document.documentElement.classList.remove("howdi-nav-hidden");
+          } else if (delta < -threshold) {
+            // Scrolling UP -> HIDE header and dock (maximize reading viewport)
+            const hasOverlay = Boolean(
+              document.querySelector(".howdi-dock-v2-backdrop, .hv15x-overlay, .hv15z-overlay, .hc160b-overlay, .hp-sheet-overlay, .howdi-app.menu-open, .howdi-app.account-menu-open") ||
+              document.documentElement.classList.contains("howdi-modal-open")
+            );
+            if (!hasOverlay) {
+              document.documentElement.classList.add("howdi-nav-hidden");
+            }
+          }
+          lastScrollY = currentY;
+          ticking = false;
+        });
+        ticking = true;
+      }
+    };
+
+    const onFocusIn = (e) => {
+      if (e.target && (e.target.closest("header.header") || e.target.closest(".howdi-dock-v2") || e.target.closest(".howdi-dock-v2-root"))) {
+        document.documentElement.classList.remove("howdi-nav-hidden");
+      }
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("focusin", onFocusIn);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("focusin", onFocusIn);
+      document.documentElement.classList.remove("howdi-nav-hidden");
+    };
+  }, []);
+
   useEffect(() => {
     if (!navDropdown && !accountMenuOpen && !locationPickerOpen && !notificationOpen && !menuOpen) return;
     const close = () => {
@@ -13923,25 +13978,7 @@ const removeNotification = async (notificationId) => {
 
           <div className="header-actions howdi-header-actions-minimal">
 
-            <button
-              type="button"
-              className="location-button"
-              style={{order: 20}}
-              onClick={() => toggleHeaderPanel("location")}
-              aria-expanded={locationPickerOpen}
-              aria-controls="howdi-location-panel"
-              title="Choose your HOWDI location"
-            >
-              <HowdiIcon name="pin" size={16} className="howdi-icon-em" />
-              <span>
-                {customerLocation}
-              </span>
-              <small>
-                <HowdiIcon name="chev" size={11} />
-              </small>
-            </button>
-
-            {/* NAV-001 (FOUNDER-CUSTOMER-SHELL-20261005): HOWDI · Search · Ask HOWDI · Location · … — Ask HOWDI opens Spark,
+            {/* NAV-001 (FOUNDER-CUSTOMER-SHELL-20261005): HOWDI · Search · Ask HOWDI · … — Ask HOWDI opens Spark,
                 HOWDI's assistant. Voice is Spark Phase 2 (SPARK-VOICE-001), so no simulated "listening" state is shown. */}
             <button
               type="button"
@@ -20672,39 +20709,6 @@ const removeNotification = async (notificationId) => {
 
               <div className="hc2-scroll">
                 {connectNotice && <div className="howdi-connect-status" role="status"><span>{connectNotice}</span><button type="button" aria-label="Dismiss Connect message" onClick={()=>setConnectNotice("")}>×</button></div>}
-                {connectView!=="hpay"&&<section className="howdi-connect-access" aria-label="Connect features">
-                  <nav aria-label="Connect profile and publishing">
-                    <button type="button" className={connectView==="profile"?"active":""} onClick={()=>{setConnectView("profile");setConnectProfileTab("posts");loadConnectBootstrap();loadConnectProfileContent();}}>My Connect Profile</button>
-                    <button type="button" className={connectView==="social"?"active":""} onClick={openConnectSocial}>Network & Privacy</button>
-                    <button type="button" className={connectView==="articles"?"active":""} onClick={()=>loadConnectArticles("DISCOVER")}>Articles</button>
-                    <button type="button" className={connectView==="subscriptions"?"active":""} onClick={()=>loadConnectSubscriptions("DISCOVER")}>Creator Subscriptions</button>
-                  </nav>
-                  <details>
-                    <summary>More Connect tools</summary>
-                    {connectView==="feed"&&connectContentMode==="posts"&&<div className="howdi-connect-filters">
-                      <label>Post type<select value={connectPostFeedType} onChange={e=>setConnectPostFeedType(e.target.value)}><option value="">All post types</option>{["POST","ARTICLE","EDUCATION","RESOURCE","LOCATION","UPDATE","COLLAB","STUDENT_NOTE","TEACHER_LESSON","INSTITUTE_ANNOUNCEMENT","QUIZ","FLASHCARD","QUESTION"].map(x=><option key={x}>{x}</option>)}</select></label>
-                      <label>Knowledge<select value={connectPostFeedKnowledge} onChange={e=>setConnectPostFeedKnowledge(e.target.value)}><option value="">All knowledge</option>{["EDUCATION","AI","QUANTUM_COMPUTING","SCIENCE","TECHNOLOGY","CAREER","EXAM_PREP","CODING"].map(x=><option value={x} key={x}>{connectProfileCategoryLabel(x)}</option>)}</select></label>
-                      <label>Audience<select value={connectPostFeedAudience} onChange={e=>setConnectPostFeedAudience(e.target.value)}><option value="">Everyone</option>{["STUDENTS","TEACHERS","INSTITUTES","PROFESSIONALS","CREATORS","JOB_SEEKERS","PARENTS"].map(x=><option key={x}>{connectProfileCategoryLabel(x)}</option>)}</select></label>
-                      <button type="button" onClick={loadConnectFeed}>Apply filters</button>
-                    </div>}
-                    <div className="howdi-connect-tool-list">
-                      <button type="button" onClick={loadConnectPostManager}>Drafts & scheduled</button>
-                      <button type="button" onClick={()=>loadConnectKnowledgeHub("EDUCATION")}>Knowledge Hub</button>
-                      <button type="button" onClick={()=>loadConnectDiscovery("FOR_YOU")}>Discovery</button>
-                      <button type="button" onClick={loadConnectKnowledgeDNA}>Knowledge DNA</button>
-                      <button type="button" onClick={loadConnectKnowledgePulse}>Knowledge Pulse</button>
-                      <button type="button" onClick={loadConnectOpportunityMatches}>Opportunity Matches</button>
-                      <button type="button" onClick={()=>loadConnectCommunityIntel("overview")}>Community Intelligence</button>
-                      <button type="button" onClick={()=>loadConnectNetworkGraph("people")}>Network Graph</button>
-                      <button type="button" onClick={()=>loadConnectEconomy("overview")}>Knowledge Economy</button>
-                      <button type="button" onClick={loadConnectMultilingualBridge}>Language Bridge</button>
-                      <button type="button" onClick={loadConnectGrowthLoop}>Growth Loop</button>
-                      <button type="button" onClick={()=>loadConnectReputationOS("overview")}>Reputation</button>
-                      <button type="button" onClick={loadConnectRelationshipIntel}>Relationships</button>
-                      <button type="button" onClick={()=>loadConnectOfficeHours("EDUCATION")}>Office Hours</button>
-                    </div>
-                  </details>
-                </section>}
                 {/* Zen v2 C01 replaces the legacy K5A dashboard render (renderConnectHomeFeed kept in source for the other sections it feeds) */}
                 {connectView==="articles-v2" && <ArticleV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} initialId={connectArticleOpenId}
                   onBack={()=>{setConnectArticleOpenId(null);setConnectView("dashboard")}} onRequireLogin={openLogin} onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}

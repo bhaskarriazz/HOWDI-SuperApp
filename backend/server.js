@@ -9904,17 +9904,24 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return row;
     }
     const adminAuthzInst=require("./admin-authz.cjs").createAdminAuthz({pool,getOrgPool:()=>orgPool});
+    const adminUsersInst = require("./admin-console-users.cjs").createAdminConsoleUsers({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (req, session, action, metadata) => auditAdminSecurity(req, session, action, metadata, { required: true }),
+    });
     professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a),getReviewerIdentity:(session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE"))});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,authz:adminAuthzInst,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
     adminSupportAccessInst=require("./admin-support-access.cjs").createAdminSupportAccess({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
     adminModerationInst=require("./admin-moderation.cjs").createAdminModeration({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x)});
-    async function auditAdminSecurity(req,session,action,metadata={}){
+    async function auditAdminSecurity(req,session,action,metadata={}, { required = false } = {}){
+      const path = /^\/api\/admin\/users(?:\/|\?|$)/.test(req.url) ? req.url.split("?", 1)[0] : req.url;
       await pool.query(`
         INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
-      `,[session?.id||null,session?.username||null,action,req.method,req.url,getRequestIp(req),JSON.stringify(metadata||{})]).catch(()=>{});
+      `,[session?.id||null,session?.username||null,action,req.method,path,getRequestIp(req),JSON.stringify(metadata||{})]).catch(()=>{
+        if (required) throw new Error("ADMIN_SECURITY_AUDIT_UNAVAILABLE");
+      });
     }
     // ADM-S0 (founder-approved local P0 correction): the six Vibe Admin commerce routes used to accept ANY non-empty x-howdi-admin-token.
     // This is their single enforcement point. It reuses the persisted admin-session authority (howdi_admin_sessions, the same
@@ -21998,6 +22005,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // ADM-SEC-002: individual staff identity (login/MFA/activation are public by design; management needs the verified session above)
           try {
             if (adminStaffInst && await adminStaffInst.handle(req, res, pathname, req.adminSession || null)) return;
+            if (await adminUsersInst.handle(req, res, url)) return;
             if (adminSupportAccessInst && req.adminSession && await adminSupportAccessInst.handleStaff(req, res, pathname, req.method, req.adminSession)) return;
             if (adminModerationInst && req.adminSession && await adminModerationInst.handle(req, res, pathname, req.adminSession)) return;
             if (adminServicesInst && req.adminSession && await adminServicesInst.handle(req, res, pathname, req.adminSession)) return;
@@ -23973,7 +23981,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:'success',module:'HOWDI Vibe',version:'14.0I',aiSmartFeed:true,quantumDiscovery:true,serverTime:new Date().toISOString()});
             }
 
-            const vibeFeedMatch=pathname.match(/^\/api\/v1\/vibes\/feed\/(for-you|following|learn|quantum|ai-smart)\/?$/i);
+            const vibeFeedMatch=pathname.match(/^\/api\/v1\/vibes\/feed\/(for-you|following|learn|quantum|ai-smart|explore)\/?$/i);
             if(req.method==='GET' && vibeFeedMatch){
               const viewer=await getVibeViewer(req);
               const mode=String(vibeFeedMatch[1]).toLowerCase();
@@ -23983,9 +23991,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const ranked=await getVibeQuantumFeedV140I(viewer,url.searchParams.get('limit')||24);
                 return sendJSON(res,200,{status:'success',feed:'quantum',mode:'howdi-quantum-v1',nextCursor:null,...ranked});
               }
-              if(mode==='ai-smart'){
+              if(mode==='ai-smart'||mode==='explore'){
                 const items=await getVibeAISmartFeed(viewer,url.searchParams.get('limit')||24);
-                return sendJSON(res,200,{status:'success',feed:'for-you',mode:'ai-signals-v1',nextCursor:null,items});
+                return sendJSON(res,200,{status:'success',feed:mode==='explore'?'explore':'for-you',mode:'ai-signals-v1',nextCursor:null,items});
               }
               const {rows,hasMore}=await getVibeFeedRows({mode,viewerId:viewer?.id||null,limit:url.searchParams.get('limit')||10,cursor:url.searchParams.get('cursor')||null});
               const last=rows[rows.length-1];
@@ -33741,6 +33749,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         client = await pool.connect();
         await client.query("BEGIN");
+
+        const testerCapacityCheck = await client.query(
+          `SELECT COUNT(*)::int AS count FROM users WHERE is_active = TRUE`
+        );
+        const activeCount = Number(testerCapacityCheck.rows[0]?.count || 0);
+        if (activeCount >= 50) {
+          await client.query("ROLLBACK");
+          return sendJSON(res, 403, {
+            status: "error",
+            code: "BETA_CAPACITY_REACHED",
+            message: "HOWDI Private Beta is currently capped at 50 approved tester accounts. Registration is controlled.",
+          });
+        }
 
         let referralOwner = null;
 

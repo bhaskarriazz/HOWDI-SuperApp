@@ -12765,3 +12765,28 @@ body:has(.howdi-profile-overlay) .howdi-connect-vibe{
 .hp-stage3-row-value strong.unknown{color:#64748b}
 
 .howdi-cart-checkout:disabled{opacity:.6;cursor:not-allowed;box-shadow:none}
+
+/* TASK 2: Remove location button from global top header (Founder mandate) */
+.location-button {
+  display: none !important;
+}
+
+/* TASK 1: Remove duplicate Connect toolbar from active Connect pillar */
+.howdi-connect-access {
+  display: none !important;
+}
+
+/* TASK 3: Global top header scroll visibility */
+header.header {
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+html.howdi-nav-hidden header.header {
+  transform: translateY(-100%) !important;
+  pointer-events: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  header.header,
+  html.howdi-nav-hidden header.header {
+    transition: none !important;
+  }
+}

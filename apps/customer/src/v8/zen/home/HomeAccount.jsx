@@ -59,6 +59,7 @@ export function G05({ ctx, back, say }) {
 export function G06({ ctx, go, back }) {
   const name = firstName(ctx) || "You";
   const [so, setSo] = useState({ open: false, busy: false, err: "" });
+  const [planOpen, setPlanOpen] = useState(false);
   const closeSo = () => setSo({ open: false, busy: false, err: "" });
   const doSignOut = async () => {
     setSo((s) => ({ ...s, busy: true, err: "" }));
@@ -75,6 +76,11 @@ export function G06({ ctx, go, back }) {
       <ZList>
         <ZRow icon={ZI.user} title="Profile & roles" sub="Your profile and the roles you add" onClick={() => go("G05")} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G07"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G07"); } }}>Roles</span>} />
         <ZRow icon={ZI.book} title="Personal vs organisation" sub="What your school or store can see" chev onClick={() => go("G08")} />
+      </ZList>
+
+      {/* 2. Membership & Plans (HOWDI Plus / Subscriptions) */}
+      <ZList>
+        <ZRow icon={ZI.spark} title="Membership / Plans" sub="HOWDI Plus, Pro & subscription plans" chev onClick={() => setPlanOpen(true)} />
       </ZList>
 
       {/* 2. Activity & Content */}
@@ -112,6 +118,44 @@ export function G06({ ctx, go, back }) {
           </div>
         </ZSheet>
       )}
+      {planOpen && (
+        <ZSheet title="Membership / Plans" sub="Choose your HOWDI membership tier" onClose={() => setPlanOpen(false)}>
+          <div style={{ display: "grid", gap: "12px", padding: "8px 0" }}>
+            <div style={{ padding: "14px", border: "1px solid var(--z-line, #dce6f5)", borderRadius: "14px", background: "var(--z-card, #fff)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <b>HOWDI Free</b>
+                <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#ecfdf3", color: "#166534" }}>Current Plan</span>
+              </div>
+              <p style={{ margin: "6px 0 0", fontSize: "13px", color: "var(--z-muted, #64748b)" }}>Essential Connect, Shop, Move, Work and Learn features.</p>
+            </div>
+            <div style={{ padding: "14px", border: "2px solid var(--v8-primary, #1f5af6)", borderRadius: "14px", background: "#f8faff" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <b style={{ color: "var(--v8-primary, #1f5af6)" }}>HOWDI Plus</b>
+                  <small style={{ display: "block", color: "var(--z-muted, #64748b)" }}>₹99 / month</small>
+                </div>
+                <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#fff7ed", color: "#9a3412" }}>Popular</span>
+              </div>
+              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>
+                <li>Extra cashback offers on Shop & Services</li>
+                <li>Exclusive theme customization & personalized icons</li>
+                <li>Priority support & member badge</li>
+              </ul>
+            </div>
+            <div style={{ padding: "14px", border: "1px solid var(--z-line, #dce6f5)", borderRadius: "14px", background: "var(--z-card, #fff)" }}>
+              <b>HOWDI Pro</b>
+              <small style={{ display: "block", color: "var(--z-muted, #64748b)" }}>₹199 / month</small>
+              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>
+                <li>All Plus features included</li>
+                <li>Creator tools & advanced analytics</li>
+                <li>Priority promotion and verified badge</li>
+              </ul>
+            </div>
+            <ZNote icon={ZI.info}>Non-commercial preview: Subscription billing will connect in production when payments are active.</ZNote>
+            <ZBtn onClick={() => setPlanOpen(false)}>Done</ZBtn>
+          </div>
+        </ZSheet>
+      )}
     </Page>
   );
 }
@@ -130,7 +174,7 @@ export const ROLE_LINKS = {
   rider: { code: "RIDER", home: (ctx) => ctx.openZen?.("move", "M10"), apply: (ctx) => ctx.openZen?.("move", "M09"), applyLabel: "Continue application" },
   teacher: { code: "TEACHER", home: (ctx) => ctx.openZen?.("work", "T01"), apply: (ctx) => ctx.openArea?.("learn", "apply/teacher"), applyLabel: "Apply to teach" },
   creator: { code: "CREATOR", home: (ctx) => ctx.openArea?.("connect", "creator-v2"), activate: true, applyLabel: "Turn on Creator" },
-  student: { code: "STUDENT", home: (ctx) => ctx.openArea?.("learn"), activate: true, applyLabel: "Turn on Student" },
+  student: { code: "LEARNER", home: (ctx) => ctx.openZen?.("learn", "L01") || ctx.openArea?.("learn"), activate: true, applyLabel: "Turn on Student" },
   kisan: { code: "KISAN", home: (ctx) => ctx.openArea?.("works"), activate: false, applyLabel: "Apply for Kisan" },
   guardian: { code: "GUARDIAN", home: (ctx) => ctx.openArea?.("connect"), activate: true, applyLabel: "Turn on Guardian" },
   school: { code: "SCHOOL", home: (ctx) => ctx.openArea?.("learn"), activate: false, applyLabel: "Apply for School" },

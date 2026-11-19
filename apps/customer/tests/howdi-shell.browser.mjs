@@ -119,13 +119,16 @@ for (const width of (process.env.WIDTHS || "390,768,1024,1280,1440").split(",").
   ok(width, "no permanent left navigation rail", !shell.sideVisible, JSON.stringify(shell));
   ok(width, "navigation is the floating bottom dock (desktop and mobile)", !shell.dockInHeader && shell.dockTop > shell.vh / 2 && shell.dockBottom <= shell.vh, JSON.stringify(shell));
   ok(width, "no visible seventh ⋯ control; dock has exactly six items", (await page.locator(".howdi-dock-v2-edit").isVisible().catch(() => false)) === false && (await page.locator(".howdi-dock-v2 .howdi-dock-v2-item").count()) === 6);
-  // Locked global header: HOWDI → Search (Ask HOWDI) → Location → Notification → Cart → HPay → Profile; no My Spaces.
+  // TASK 2 (Founder-approved): Location is removed from the global header.
+  // Locked global header: HOWDI → Search (Ask HOWDI) → Notification → Cart → HPay → Profile; no My Spaces.
   const hdr = await page.evaluate(() => { const q = (s) => document.querySelector(`header.header ${s}`); const x = (el) => (el && getComputedStyle(el).display !== "none" ? el.getBoundingClientRect() : null);
-    const els = { brand: x(q(".brand")), location: x(q(".location-button")), bell: x(q(".howdi-global-icon")), hpay: x(q(".howdi-global-hpay:not(.howdi-global-cart-context)")), profile: x(q(".howdi-global-account")) };
-    return { spaces: document.querySelectorAll("header.header .howdi-space-trigger, header.header .howdi-space").length, order: Object.entries(els).map(([k, r]) => [k, r ? Math.round(r.left) : null]) }; });
+    const els = { brand: x(q(".brand")), bell: x(q(".howdi-global-icon")), hpay: x(q(".howdi-global-hpay:not(.howdi-global-cart-context)")), profile: x(q(".howdi-global-account")) };
+    const loc = x(q(".location-button"));
+    return { spaces: document.querySelectorAll("header.header .howdi-space-trigger, header.header .howdi-space").length, hasLocation: Boolean(loc), order: Object.entries(els).map(([k, r]) => [k, r ? Math.round(r.left) : null]) }; });
   ok(width, "My Spaces is not in the global header", hdr.spaces === 0, JSON.stringify(hdr));
+  ok(width, "Location element is removed from global header (Task 2)", !hdr.hasLocation);
   const xs = hdr.order.map(([, v]) => v).filter((v) => v !== null);
-  ok(width, "header order: HOWDI · Location · Notification · HPay · Profile (left → right on the action row)", width < 1280 ? hdr.order[0][1] < hdr.order[2][1] && hdr.order[2][1] < hdr.order[3][1] && hdr.order[3][1] < hdr.order[4][1] : xs.every((v, i) => i === 0 || v > xs[i - 1]), JSON.stringify(hdr.order));
+  ok(width, "header order: HOWDI · Notification · HPay · Profile (left → right on the action row)", xs.every((v, i) => i === 0 || v > xs[i - 1]), JSON.stringify(hdr.order));
   ok(width, "header and page have no horizontal overflow", !shell.overflow, JSON.stringify(shell));
   // D2: HOWDI logo/name (top-left) = HOWDI Home; Home is not a dock item, so no pillar is active on Home.
   const brandBox = await (await logo(page)).boundingBox(); const hdrBox = await page.locator("header.header").boundingBox();

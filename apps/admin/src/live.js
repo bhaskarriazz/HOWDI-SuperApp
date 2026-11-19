@@ -9,6 +9,11 @@ export const setOnExpired = (fn) => { onExpired = fn; };
 export const hasToken = () => Boolean(token);
 export function setToken(t) { sessionEpoch++; token = t || null; try { if (t) sessionStorage.setItem(KEY, t); else sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 
+const staleSession = () => ({ ok: false, status: 0, kind: "expired", code: "STALE_ADMIN_SESSION", message: "Staff session changed." });
+const isRedirect = (res) => res.type === "opaqueredirect" || res.redirected || (res.status >= 300 && res.status < 400);
+const unavailableResponse = (status, code, message) => ({ ok: false, status, kind: "unavailable", code, message });
+const redirectFailure = (res) => unavailableResponse(res.status, "ADMIN_API_REDIRECT", "Reopen the protected Admin page and check your access.");
+
 // -> { ok, status, kind, data, code, message }
 //   kind: ok | denied (403 FORBIDDEN/UNCLASSIFIED) | money (403 MONEY_DISABLED) | expired (401) | unavailable (503/network) | invalid (400/404/409/422) | error
 export async function call(path, { method = "GET", body, auth = true, headers: extra } = {}) {
@@ -16,12 +21,21 @@ export async function call(path, { method = "GET", body, auth = true, headers: e
   const headers = { "content-type": "application/json", ...(extra || {}) };
   if (auth && token) headers["x-howdi-admin-token"] = token;
   let res;
-  try { res = await fetch(path, { method, headers, body: method === "GET" ? undefined : JSON.stringify(body || {}) }); }
+  try { res = await fetch(path, { method, headers, redirect: "manual", body: method === "GET" ? undefined : JSON.stringify(body || {}) }); }
   catch { return { ok: false, status: 0, kind: "unavailable", message: "The server could not be reached." }; }
+  if (auth && requestEpoch !== sessionEpoch) return staleSession();
+  if (isRedirect(res)) return redirectFailure(res);
   let data = null; try { data = await res.json(); } catch { /* non-JSON */ }
-  if (auth && requestEpoch !== sessionEpoch) return {ok:false,status:0,kind:"expired",code:"STALE_ADMIN_SESSION",message:"Staff session changed."};
+  if (auth && requestEpoch !== sessionEpoch) return staleSession();
   const code = data && data.code; const message = (data && (data.message || data.error)) || "";
-  if (res.ok) return { ok: true, status: res.status, kind: "ok", data };
+  if (res.ok) {
+    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+      return unavailableResponse(res.status, "ADMIN_API_INVALID_RESPONSE", method === "GET"
+        ? "The Admin service returned an unexpected response."
+        : "This action could not be confirmed. Refresh the record before trying again.");
+    }
+    return { ok: true, status: res.status, kind: "ok", data };
+  }
   if (res.status === 401 && auth) { onExpired(); return { ok: false, status: 401, kind: "expired", code, message }; }
   if (res.status === 403) return { ok: false, status: 403, kind: code === "MONEY_DISABLED" ? "money" : "denied", code, message };
   if (res.status === 503) return { ok: false, status: 503, kind: "unavailable", code, message };
@@ -36,10 +50,23 @@ export const holdsAny = (grants, action) => (grants || []).some((g) => g.action 
 // Fetches a protected file (for example an evidence document) with the staff session and returns a Blob, or a typed failure.
 // The file never gets a public URL: the caller shows it from a short-lived object URL and revokes it when closed.
 export async function callBlob(path) {
+  const requestEpoch = sessionEpoch;
   const headers = {}; if (token) headers["x-howdi-admin-token"] = token;
-  let res; try { res = await fetch(path, { headers, cache: "no-store" }); } catch { return { ok: false, kind: "unavailable", message: "The server could not be reached." }; }
-  if (res.ok) return { ok: true, blob: await res.blob(), type: res.headers.get("content-type") || "application/octet-stream" };
+  let res; try { res = await fetch(path, { headers, cache: "no-store", redirect: "manual" }); } catch { return { ok: false, kind: "unavailable", message: "The server could not be reached." }; }
+  if (requestEpoch !== sessionEpoch) return staleSession();
+  if (isRedirect(res)) return redirectFailure(res);
+  if (res.ok) {
+    const type = res.headers.get("content-type") || "application/octet-stream";
+    if (/^(?:text\/html|application\/(?:xhtml\+xml|json|problem\+json))\b/i.test(type)) {
+      return unavailableResponse(res.status, "ADMIN_API_INVALID_RESPONSE", "The Admin service did not return an evidence file.");
+    }
+    let blob;
+    try { blob = await res.blob(); } catch { return unavailableResponse(res.status, "ADMIN_API_INVALID_RESPONSE", "The evidence file could not be loaded."); }
+    if (requestEpoch !== sessionEpoch) return staleSession();
+    return { ok: true, blob, type };
+  }
   let data = null; try { data = await res.json(); } catch { /* binary or empty */ }
+  if (requestEpoch !== sessionEpoch) return staleSession();
   if (res.status === 401) { onExpired(); return { ok: false, kind: "expired" }; }
   return { ok: false, kind: res.status === 403 ? "denied" : res.status === 503 ? "unavailable" : "invalid", message: (data && data.message) || "" };
 }

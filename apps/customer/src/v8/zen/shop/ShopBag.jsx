@@ -14,6 +14,13 @@ export function SH04({ go, back, ctx, say }) {
   const [checks, setChecks] = useState({}); const [vErr, setVErr] = useState("");
   const [validation, setValidation] = useState({ sig: null, status: "idle" });
   const [retry, setRetry] = useState(0);
+  const [cartBusy, setCartBusy] = useState(false); const [cartError, setCartError] = useState("");
+  const changeQuantity = async (key, quantity) => {
+    if (cartBusy) return; setCartBusy(true); setCartError("");
+    try { if (!await bag.setQty(key, quantity)) throw new Error("Your session changed. Open your bag again."); }
+    catch (error) { setCartError(error.message || "Your bag change could not be confirmed."); }
+    finally { setCartBusy(false); }
+  };
   const sig = JSON.stringify(b.lines.map((l) => [l.productId, l.variantId, l.quantity]));
   useEffect(() => {
     setChecks({}); setVErr("");
@@ -34,11 +41,17 @@ export function SH04({ go, back, ctx, say }) {
   const checking = validation.sig !== sig || validation.status === "loading";
   const bad = validated && b.lines.some((l) => checks[bag.key(l)] && checks[bag.key(l)].status !== "ok");
   const makers = [...new Set(b.lines.map((l) => l.maker).filter(Boolean))];
-  const goCheckout = () => { if (!validated || bad) return; if (!ctx.user) { ctx.requireLogin?.(); return; } go("SH05"); };
+  const goCheckout = () => { if (!validated || bad || cartBusy || cartError) return; if (!ctx.user) { ctx.requireLogin?.(); return; } go("SH05"); };
   return (
     <Screen id="SH04" className="zs-bagpg" title="Bag" sub={n ? `${makers.length === 1 ? `${makers[0]} · ` : ""}${n} item${n === 1 ? "" : "s"}` : undefined} onBack={back}>
       {!b.lines.length ? <Empty title="Your bag is empty" sub="Pieces you add show up here." action="Browse handmade" onAction={() => go("SH02", { q: "" })} /> : <>
         {checking && <Loading label="Checking prices and availability…" />}
+        {cartError && <><ZNote kind="err">{cartError}</ZNote><ZBtn kind="sec" disabled={cartBusy} onClick={async () => {
+          setCartBusy(true);
+          try { const result = await bag.syncPersistentCart(); if (!["synced", "reconciled", "skipped"].includes(result.status)) throw result.error || new Error("Your bag could not be refreshed."); setCartError(""); setRetry(n => n + 1); }
+          catch (error) { setCartError(error.message || "Your bag could not be refreshed."); }
+          finally { setCartBusy(false); }
+        }}>Refresh account bag</ZBtn></>}
         {vErr && <><ZNote kind="err">{vErr} Your bag is kept unchanged.</ZNote><ZBtn kind="sec" onClick={() => setRetry(n => n + 1)}>Retry bag check</ZBtn></>}
         <div className="zk-card zk-list">{b.lines.map((l) => { const k = bag.key(l); const c = validated ? checks[k] : null; return (
           <div className="zs-bag-line" key={k}>
@@ -46,8 +59,8 @@ export function SH04({ go, back, ctx, say }) {
             <span className="zk-rt"><b>{l.name}</b><small>{[l.maker, l.option].filter(Boolean).join(" · ")}</small><b style={{ fontSize: 15 }}>{money(l.price)}</b>
               {c && c.status !== "ok" && <small style={{ color: "var(--z-red)" }}>{c.message || (c.status === "insufficient_stock" ? `Only ${c.available} left` : "No longer available")}</small>}</span>
             <span className="zs-stepper" role="group" aria-label={`Quantity for ${l.name}`}>
-              <button type="button" aria-label="Decrease" onClick={() => bag.setQty(k, l.quantity - 1)}>{ZI.minus}</button><span>{l.quantity}</span>
-              <button type="button" aria-label="Increase" disabled={l.quantity >= 10} onClick={() => bag.setQty(k, l.quantity + 1)}>{ZI.plus}</button></span>
+              <button type="button" aria-label="Decrease" disabled={cartBusy} onClick={() => changeQuantity(k, l.quantity - 1)}>{ZI.minus}</button><span>{l.quantity}</span>
+              <button type="button" aria-label="Increase" disabled={cartBusy || l.quantity >= 10} onClick={() => changeQuantity(k, l.quantity + 1)}>{ZI.plus}</button></span>
           </div>); })}</div>
         {/* A1 SH04: "Savings corner" add-on card per the approved proof — display only, the add-on isn't connected. */}
         <div className="zs-savings"><span className="zk-rt" style={{ flex: 1, minWidth: 0 }}><span className="zs-kick2">SAVINGS CORNER</span><small style={{ color: "var(--z-ink2)", fontSize: 13.5 }}>Add a handmade card for ₹49 and we'll write the note</small></span><button type="button" className="zk-link" style={{ flex: "none" }} onClick={() => say("Preview — bag add-ons aren't connected yet")}>Add</button></div>
@@ -63,7 +76,7 @@ export function SH04({ go, back, ctx, say }) {
           <div><span>Delivery</span><span>{money(DELIVERY)}</span></div>
           <div className="t"><span>Total</span><b>{money(sub + DELIVERY + (b.gift ? 100 : 0))}</b></div>
         </div>
-        <ZBtn disabled={!validated || bad} onClick={goCheckout}>Checkout</ZBtn>
+        <ZBtn disabled={!validated || bad || cartBusy || Boolean(cartError)} onClick={goCheckout}>Checkout</ZBtn>
         {bad && <ZNote kind="err">Remove or fix unavailable items to continue.</ZNote>}
       </>}
     </Screen>

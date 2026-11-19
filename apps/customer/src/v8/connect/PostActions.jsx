@@ -23,6 +23,7 @@ export const AI = {
   save: (f) => sv(<path d="M6.5 4h11v16L12 16l-5.5 4z" />, f),
   share: sv(<><path d="M4 13v6h16v-6" /><path d="M12 15V4M8 8l4-4 4 4" /></>),
   quote: sv(<path d="M5 5h14v10h-7l-4 4v-4H5z" />),
+  trend: sv(<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />),
   x: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>,
 };
 const useBack = (fn) => { const r = useRef(fn); r.current = fn; useEffect(() => pushOverlayBack(() => r.current?.()), []); };
@@ -55,6 +56,7 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
   const [sheet, setSheet] = useState(""); const [q, setQ] = useState(""); const [busy, setBusy] = useState("");
   const need = (fn) => (...a) => { if (!user) { onRequireLogin?.(); return; } return fn(...a); };
   const canRepost = p.allow_repost !== false;
+  const isMine = Boolean(p.is_mine || (user && (String(p.user_id) === String(user.id) || (p.public_username && p.public_username === user.public_username))));
   const doRepost = need(async () => { setSheet(""); setBusy("repost");
     try { const d = await api(`/api/connect/posts/${p.id}/repost`, { method: "POST", body: "{}" }); patch?.(p.id, (x) => ({ ...x, reposted_by_viewer: Boolean(d.reposted), repost_count: Number(d.repost_count ?? 0) })); setToast?.(d.reposted ? "Reposted to your feed" : "Repost removed"); if (d.feed_post_id !== undefined) onPublished?.(); }
     // the repost route TOGGLES and is not idempotent: never retry automatically; if the answer was lost, say so instead of guessing
@@ -75,7 +77,31 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
       <span className="ch-act static" role="img" aria-label={`${Number(p.view_count) || 0} views`}>{AI.eye}<b>{n(p.view_count)}</b></span>
       <button type="button" className={`ch-act${p.saved_by_viewer ? " on" : ""}`} aria-label="Bookmark" aria-pressed={Boolean(p.saved_by_viewer)} onClick={() => onSave?.(p)}>{AI.save(p.saved_by_viewer)}</button>
       <button type="button" className="ch-act" aria-label="Share" onClick={() => onShare?.(p)}>{AI.share}</button>
+      {isMine && <button type="button" className="ch-act boost" aria-label="Boost post" title="Boost Post" onClick={() => setSheet("boost")}>{AI.trend}<b>Boost</b></button>}
     </div>
+    {sheet === "boost" && <Sheet title="Boost post" sub="Reach more people across HOWDI Connect" onClose={() => setSheet("")}>
+      <div style={{ padding: "16px 20px 24px", display: "grid", gap: "12px" }}>
+        <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "12px", padding: "12px 14px", color: "#166534", fontSize: "13px" }}>
+          <strong>Reach wider audiences</strong>
+          <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#15803d" }}>Boost places your post across District feeds, Explore topics, and Community recommendations.</p>
+        </div>
+        <div style={{ display: "grid", gap: "8px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", border: "1px solid #e2e8f0", borderRadius: "10px", fontSize: "13px" }}>
+            <span>Estimated reach</span>
+            <strong>+1,500 – 3,000 views</strong>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", border: "1px solid #e2e8f0", borderRadius: "10px", fontSize: "13px" }}>
+            <span>Duration</span>
+            <strong>3 days</strong>
+          </div>
+        </div>
+        <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "10px", padding: "10px 12px", color: "#9a3412", fontSize: "12px" }}>
+          <em>Non-commercial preview: Paid promotion will connect in production.</em>
+        </div>
+        <button type="button" style={{ height: "42px", border: 0, borderRadius: "11px", background: "var(--v8-primary, #1f5af6)", color: "#fff", fontWeight: 700, cursor: "pointer" }} onClick={() => { setSheet(""); setToast?.("Boost preview requested for this post"); }}>
+          Preview Boost
+        </button>
+      </div></Sheet>}
     {sheet === "repost" && <Sheet title="Share this post" sub="Repost it to your feed, or add your own words." onClose={() => setSheet("")}>
       <div className="rp2-list ch-sheet-list">
         <button type="button" className="ch-sheet-row" onClick={doRepost} disabled={busy === "repost"}>{AI.repost()}<span><b>{p.reposted_by_viewer ? "Undo repost" : "Repost"}</b><small>{p.reposted_by_viewer ? "Remove it from your feed" : "Shows on your feed"}</small></span></button>

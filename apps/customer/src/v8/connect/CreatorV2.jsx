@@ -97,6 +97,16 @@ function CreatorV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), us
             <div className="cw2-row"><h2>Top Vibes</h2><span>{weekLabel()}</span></div>
             {!ins.topVibes.length ? <p className="cw2-empty">No plays yet this week.</p> : <div className="cw2-card cw2-list">{ins.topVibes.map((t) => { const v = (vibes || []).find((x) => x.id === t.id); return <div key={t.id} className="cw2-li"><span className="g"><b>{String(v?.caption || "Vibe").slice(0, 80)}</b><small>{n(t.views)} views</small></span></div>; })}</div>}
             <p className="cw2-muted">Reach and follower growth over time aren't tracked yet. Members aren't counted — memberships aren't live yet.</p>
+            <div className="cw2-card" style={{ padding: "14px 16px", marginTop: "14px", border: "1px solid var(--v8-line, #e1e8f4)", borderRadius: "14px", background: "var(--v8-surface, #fff)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <b style={{ display: "block", fontSize: "14px" }}>Boost Management</b>
+                  <small style={{ color: "var(--v8-muted, #64748b)" }}>Post promotions and campaign reach</small>
+                </div>
+                <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#f1f5f9", color: "#475569" }}>Preview</span>
+              </div>
+              <p style={{ margin: "10px 0 0", fontSize: "12px", color: "var(--v8-muted, #64748b)" }}>No active paid campaigns. To boost a post, open any of your own posts in the Connect feed and select Boost.</p>
+            </div>
           </>}
         </section>}
         {tab === "EARNINGS" && <p className="cw2-empty">Earnings are on hold while HOWDI Pay is on hold. No balances or payouts are shown until it's approved.</p>}

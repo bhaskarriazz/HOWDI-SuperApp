@@ -84,7 +84,7 @@ const btn = (page, id, label) => on(page, id).getByRole("button", { name: label,
 for (const width of (process.env.WIDTHS || "390,1280").split(",").map(Number)) {
   // ---- SP02 Ask Spark: real conversation interface on the Spark Gateway (mock provider; every call mocked here) ----
   const sse = (...ev) => ev.map(([n, d]) => `event: ${n}\ndata: ${JSON.stringify(d)}\n\n`).join("");
-  const SPARK_OK = { available: true, quota: { daily_limit: 30, used: 0, remaining: 30 }, features: { citations: false, voice: false, web_search: false, howdi_actions: false } };
+  const SPARK_OK = { available: true, real_ai: false, mock: true, quota: { daily_limit: 30, used: 0, remaining: 30 }, features: { citations: false, voice: false, web_search: false, howdi_actions: false } };
   const sparkApi = (over = {}) => ({ method, path }) => {
     if (path === "/api/v8/spark/status") return { json: { status: "success", ...SPARK_OK, ...(over.status || {}) } };
     if (method === "POST" && path === "/api/v8/spark/conversations") return { json: { status: "success", conversation: { code: "SPC-AAAAAAAAAAAAAAAA", title: "New chat" } } };
@@ -103,7 +103,7 @@ for (const width of (process.env.WIDTHS || "390,1280").split(",").map(Number)) {
     await shot(page, width, "SP02"); ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
   { const { ctx, page, errs } = await open({ width, api: sparkApi({ status: { available: false, reason: "Real AI providers are not enabled in this build." } }) });
     await deep(page, "zenmod=spark&zen=SP02", "SP02"); await page.waitForTimeout(600);
-    ok(width, "SP02 unavailable provider: honest reason shown and input disabled, nothing fabricated", /not enabled in this build/.test(await text(page, "SP02")) && await on(page, "SP02").getByLabel("Ask a follow-up").isDisabled() && !/Test output from/.test(await text(page, "SP02")));
+    ok(width, "SP02 unavailable provider: honest reason shown and input disabled, nothing fabricated", /not enabled in this build/.test(await text(page, "SP02")) && await on(page, "SP02").getByLabel("Ask a follow-up").isDisabled() && !/Test output from/.test(await text(page, "SP02")) && !/Test mode — answers come from a mock provider/.test(await text(page, "SP02")));
     ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | ")); await ctx.close(); }
   { const { ctx, page, errs } = await open({ width, api: sparkApi({ status: { quota: { daily_limit: 30, used: 30, remaining: 0 } } }) });
     await deep(page, "zenmod=spark&zen=SP02", "SP02"); await page.waitForTimeout(600);

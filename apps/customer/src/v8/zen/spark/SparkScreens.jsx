@@ -16,6 +16,15 @@ const SAMPLE_PLAN = [
 
 export { default as SP01 } from "./SparkAurora.jsx";
 
+export function sparkProviderMode(status) {
+  if (!status || typeof status !== "object") return "loading";
+  if (status.available === false) return "unavailable";
+  if (status.available !== true) return "unconfirmed";
+  if (status.real_ai === true && status.mock === false) return "real";
+  if (status.real_ai === false && status.mock === true) return "mock";
+  return "unconfirmed";
+}
+
 export function SP02(props) {
   const ctx = props.ctx;
   const scope = `${ctx.sessionBoundary || ctx.user?.id || ctx.user?.public_username || 'guest'}:${ctx.authEpoch || 0}`;
@@ -25,8 +34,22 @@ export function SP02(props) {
 function SparkChatSession({ back, go, params, ctx }) {
   const [msgs, setMsgs] = useState([]); const [t, setT] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [hist, setHist] = useState(null); // null (closed) | { loading, items, error }
-  const [st, setSt] = useState(null); const code = useRef(null); const ctl = useRef(null); const bottom = useRef(null); const auto = useRef(false);
-  useEffect(() => { if (!ctx.user) return undefined; let live = true; ctx.api(`${SPARK}/status`).then((d) => live && setSt(d), () => live && setSt({ available: false, reason: "Spark couldn’t be reached.", features: {} })); return () => { live = false; }; }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [st, setSt] = useState(null); const [statusState, setStatusState] = useState("loading"); const [statusRetry, setStatusRetry] = useState(0);
+  const code = useRef(null); const ctl = useRef(null); const bottom = useRef(null); const auto = useRef(false);
+  useEffect(() => {
+    if (!ctx.user) { setSt(null); setStatusState("idle"); return undefined; }
+    let live = true;
+    setSt(null); setStatusState("loading");
+    ctx.api(`${SPARK}/status`).then((d) => {
+      if (!live) return;
+      setSt(d);
+      const mode = sparkProviderMode(d);
+      setStatusState(mode === "unconfirmed" || mode === "loading" ? "unconfirmed" : "ready");
+    }).catch(() => {
+      if (live) { setSt(null); setStatusState("error"); }
+    });
+    return () => { live = false; };
+  }, [ctx.user?.id, statusRetry]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: "end" }); }, [msgs]);
   useEffect(() => () => ctl.current?.abort(), []);
   const openHistory = async () => {
@@ -46,8 +69,11 @@ function SparkChatSession({ back, go, params, ctx }) {
   const newChat = () => { if (busy) return; code.current = null; setMsgs([]); setErr(""); setHist(null); };
   useEffect(() => { if (params?.code && ctx.user) resume(params.code); }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const patchLast = (fn) => setMsgs((m) => m.map((x, i) => (i === m.length - 1 ? fn(x) : x)));
+  const providerMode = !ctx.user ? "idle" : statusState === "ready" ? sparkProviderMode(st) : statusState;
+  const real = providerMode === "real"; const mock = providerMode === "mock";
   const ask = async (text) => {
     const v = String(text || "").trim(); if (!v || busy) return;
+    if (providerMode !== "real" && providerMode !== "mock") return;
     if (!ctx.user) { ctx.requireLogin?.(); return; }
     setErr(""); setBusy(true); setT(""); setMsgs((m) => [...m, { role: "user", content: v }, { role: "assistant", content: "", status: "streaming", mock: st?.real_ai !== true }]);
     const ac = new AbortController(); ctl.current = ac;
@@ -65,13 +91,17 @@ function SparkChatSession({ back, go, params, ctx }) {
       else { setMsgs((m) => (m.length && m[m.length - 1].role === "assistant" && !m[m.length - 1].content ? m.slice(0, -1) : m)); setErr(errorText(e?.code, e?.status)); if (e?.code === "QUOTA_EXHAUSTED") setSt((s) => (s ? { ...s, quota: { ...s.quota, remaining: 0 } } : s)); }
     } finally { setBusy(false); ctl.current = null; }
   };
-  useEffect(() => { if (!auto.current && params?.q && ctx.user) { auto.current = true; ask(params.q); } }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!auto.current && params?.q && ctx.user && (providerMode === "real" || providerMode === "mock")) { auto.current = true; ask(params.q); } }, [ctx.user?.id, providerMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = (e) => { e.preventDefault(); ask(t); };
-  const real = st?.real_ai === true;
-  const q = st?.quota; const out = q && q.remaining <= 0; const off = st && st.available === false;
+  const q = real || mock ? st?.quota : null; const out = q && q.remaining <= 0; const off = !real && !mock;
   return (
     <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
-      <ZPreviewBanner>{real ? "AI-generated answers — check important information. Citations, web search, voice and HOWDI actions aren’t available yet." : "Test mode — answers come from a mock provider, not a real AI. Citations, web search, voice and HOWDI actions aren’t available yet."}</ZPreviewBanner>
+      {real && <ZPreviewBanner>AI-generated answers — check important information. Citations, web search, voice and HOWDI actions aren’t available yet.</ZPreviewBanner>}
+      {mock && <ZPreviewBanner>Test mode — answers come from a mock provider, not a real AI. Citations, web search, voice and HOWDI actions aren’t available yet.</ZPreviewBanner>}
+      {providerMode === "loading" && <ZPreviewBanner>Checking Spark availability. No message will be sent until the provider is confirmed.</ZPreviewBanner>}
+      {providerMode === "unavailable" && <ZNote kind="lock" icon={ZI.alert}>{st?.reason || "Spark isn’t available right now. No message was sent."}</ZNote>}
+      {providerMode === "error" && <ZNote kind="err" icon={ZI.alert}>Spark’s provider mode couldn’t be confirmed. Nothing was sent. <ZLink onClick={() => setStatusRetry((n) => n + 1)}>Try again</ZLink></ZNote>}
+      {providerMode === "unconfirmed" && <ZNote kind="err" icon={ZI.alert}>Spark’s provider mode couldn’t be confirmed. Nothing was sent. <ZLink onClick={() => setStatusRetry((n) => n + 1)}>Try again</ZLink></ZNote>}
       {ctx.user && <div className="zsp-histbar"><button type="button" onClick={() => (hist ? setHist(null) : openHistory())} aria-expanded={Boolean(hist)}>Past chats</button><button type="button" onClick={newChat} disabled={busy || !msgs.length}>New chat</button></div>}
       {hist && <div className="zk-card zk-list" data-testid="SP02-history">
         {hist.loading && <Loading label="Loading your chats…" />}
@@ -80,12 +110,11 @@ function SparkChatSession({ back, go, params, ctx }) {
         {hist.items.map((c) => <ZRow key={c.code} icon={ZI.spark} title={c.title || "Chat"} sub={new Date(c.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })} chev right={<button type="button" className="zk-link" aria-label={`Delete chat ${c.title || ""}`} onClick={(e) => { e.stopPropagation(); removeChat(c.code); }}>Delete</button>} onClick={() => resume(c.code)} />)}
       </div>}
       {!ctx.user && <Empty icon="spark" title="Sign in to ask Spark" sub="Your chats are private to your account."><ZBtn full={false} onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></Empty>}
-      {ctx.user && !msgs.length && <Empty icon="spark" title="Ask Spark anything" sub={real ? "Ask a text question. Spark can’t search, book or buy for you." : "This is a test conversation. Spark can’t search, book or buy for you yet."} />}
+      {ctx.user && !msgs.length && <Empty icon="spark" title="Ask Spark anything" sub={real ? "Ask a text question. Spark can’t search, book or buy for you." : mock ? "This is a test conversation. Spark can’t search, book or buy for you yet." : "Spark availability must be confirmed before you can send a message."} />}
       {msgs.map((m, i) => m.role === "user" ? <div key={i} className="zsp-bubble">{m.content}</div>
         : <div key={i} className="zsp-ai" data-testid="SP02-answer"><span className="zsp-aihead"><b>{ZI.spark}Spark</b><ZPreview>{m.mock === false ? "AI-generated" : "Test output"}</ZPreview></span>
           <p>{m.content || (m.status === "streaming" ? "…" : "")}</p>
           {m.status === "cancelled" && <small className="zsp-muted">Stopped.</small>}{m.status === "failed" && <small className="zsp-muted">Interrupted.</small>}</div>)}
-      {off && <ZNote kind="lock" icon={ZI.alert}>{st.reason || "Spark isn’t available right now."}</ZNote>}
       {err && <ZNote kind="err" icon={ZI.alert}>{err}</ZNote>}
       {q && <small className="zsp-muted" data-testid="SP02-quota">{out ? `No ${real ? "" : "test "}messages left today.` : `${q.remaining} of ${q.daily_limit} ${real ? "" : "test "}messages left today.`}</small>}
       <div ref={bottom} />

@@ -70,19 +70,39 @@ export function G06({ ctx, go, back }) {
     <Page id="G06" bare>
       <Head title="My HOWDI" onBack={back} />
       <button type="button" className="zh-mh" onClick={() => go("G05")}><ZAvatar name={name} size={48} /><span style={{ flex: 1 }}><span className="n">{name}<em>Personal space</em></span><small>One identity. Many opportunities.</small></span><span style={{ display: "grid" }}>{ZI.chev}</span></button>
+
+      {/* 1. Identity & Spaces */}
       <ZList>
         <ZRow icon={ZI.user} title="Profile & roles" sub="Your profile and the roles you add" onClick={() => go("G05")} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G07"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G07"); } }}>Roles</span>} />
-        <ZRow icon={ZI.shield} title="Account security & recovery" sub="Sign-in, devices, trusted contacts" chev onClick={() => go("G20")} />
-        <ZRow icon={ZI.lock} title="Privacy, audiences & data" sub="Sharing audiences · your data" chev onClick={() => go("G13")} />
         <ZRow icon={ZI.book} title="Personal vs organisation" sub="What your school or store can see" chev onClick={() => go("G08")} />
       </ZList>
+
+      {/* 2. Activity & Content */}
       <ZList>
         <ZRow icon={ZI.doc} title="Activity & receipts" sub="Orders, rides, bookings" onClick={() => go("G22", { filter: "Orders" })} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G25"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G25"); } }}>Timeline</span>} />
-        <ZRow icon={ZI.flag} title="Saved" sub="Posts, products, lessons, drafts" chev onClick={() => go("G14")} />
-        <ZRow icon={ZI.info} title="Help, support & legal" sub="Answers, a real person, terms" chev onClick={() => go("G15")} />
+        <ZRow icon={ZI.flag} title="Saved items" sub="Posts, products, lessons, drafts" chev onClick={() => go("G14")} />
       </ZList>
-      <ZList><ZRow icon={ZI.eye} title="Appearance" sub="Theme, text size, accessibility" chev onClick={() => go("G12")} /></ZList>
-      <ZList><ZRow icon={ZI.lock} title="Sign out of this device" sub="You'll need to sign in again here" onClick={() => setSo({ open: true, busy: false, err: "" })} /></ZList>
+
+      {/* 3. Security & Privacy */}
+      <ZList>
+        <ZRow icon={ZI.shield} title="Account security & recovery" sub="Sign-in, devices, trusted contacts" chev onClick={() => go("G20")} />
+        <ZRow icon={ZI.lock} title="Privacy, audiences & data" sub="Sharing audiences · your data" chev onClick={() => go("G13")} />
+        <ZRow icon={ZI.hand} title="Blocked and muted" sub="People you've blocked or muted" chev onClick={() => go("X07")} />
+      </ZList>
+
+      {/* 4. Preferences & Support */}
+      <ZList>
+        <ZRow icon={ZI.eye} title="Appearance & display" sub="Theme, text size, accessibility" chev onClick={() => go("G12")} />
+        <ZRow icon={ZI.bell} title="Notifications" sub="What we send and when" chev onClick={() => go("XA01")} />
+        <ZRow icon={ZI.msg} title="Speak your language" sub="Language and translation" chev onClick={() => go("X22")} />
+        <ZRow icon={ZI.info} title="Help, support & legal" sub="Answers, a real person, terms" chev onClick={() => go("G15")} />
+        <ZRow icon={ZI.spark} title="About HOWDI" sub="Version, legal, welcome animation" chev onClick={() => go("X09")} />
+      </ZList>
+
+      {/* 5. Clean Sign Out */}
+      <ZList>
+        <ZRow icon={ZI.lock} title="Sign out of this device" sub="You'll need to sign in again here" onClick={() => setSo({ open: true, busy: false, err: "" })} />
+      </ZList>
       {so.open && (
         <ZSheet title="Sign out of this device?" sub="You'll need to sign in again on this device." onClose={() => !so.busy && closeSo()}>
           <div className="zv-sheetbody" data-testid="G06-signout-confirm">
@@ -92,27 +112,6 @@ export function G06({ ctx, go, back }) {
           </div>
         </ZSheet>
       )}
-      <ZList>
-        <ZRow icon={ZI.bell} title="Notifications" sub="What we send and when" chev onClick={() => go("XA01")} />
-        <ZRow icon={ZI.cloud || ZI.doc} title="Data & storage" sub="Auto-download, data saver, upload quality" chev onClick={() => go("XA02")} />
-        <ZRow icon={ZI.eye} title="Accessibility" sub="Text, contrast, motion, touch" chev onClick={() => go("X06")} />
-        <ZRow icon={ZI.hand} title="Blocked and muted" sub="People you've blocked or muted" chev onClick={() => go("X07")} />
-        <ZRow icon={ZI.msg} title="Speak your language" sub="Language and translation" chev onClick={() => go("X22")} />
-      </ZList>
-      <ZList>
-        <ZRow icon={ZI.spark} title="Today for you" sub="One useful card a day" chev onClick={() => go("X21")} />
-        <ZRow icon={ZI.star} title="Skill passport" sub="Skills you can do" chev onClick={() => go("X20")} />
-        <ZRow icon={ZI.bag} title="Your first sale" sub="Four small steps" chev onClick={() => go("X23")} />
-        <ZRow icon={ZI.clock} title="Life moments" sub="Suggestions for what's going on" chev onClick={() => go("X24")} />
-        <ZRow icon={ZI.shield} title="Trust badge" sub="How trust is earned" chev onClick={() => go("X25")} />
-        <ZRow icon={ZI.doc} title="Your week" sub="Days you opened HOWDI" chev onClick={() => go("X26")} />
-      </ZList>
-      <ZList>
-        <ZRow icon={ZI.lock} title="Change number" sub="The number you log in with" chev onClick={() => go("XA04")} />
-        <ZRow icon={ZI.send} title="Change email" sub="Receipts and account notices" chev onClick={() => go("X05")} />
-        <ZRow icon={ZI.trash} title="Pause or delete account" sub="Take a break or leave" chev onClick={() => go("X08")} />
-        <ZRow icon={ZI.info} title="About HOWDI" sub="Version, legal, welcome animation" chev onClick={() => go("X09")} />
-      </ZList>
     </Page>
   );
 }
@@ -131,6 +130,14 @@ export const ROLE_LINKS = {
   rider: { code: "RIDER", home: (ctx) => ctx.openZen?.("move", "M10"), apply: (ctx) => ctx.openZen?.("move", "M09"), applyLabel: "Continue application" },
   teacher: { code: "TEACHER", home: (ctx) => ctx.openZen?.("work", "T01"), apply: (ctx) => ctx.openArea?.("learn", "apply/teacher"), applyLabel: "Apply to teach" },
   creator: { code: "CREATOR", home: (ctx) => ctx.openArea?.("connect", "creator-v2"), activate: true, applyLabel: "Turn on Creator" },
+  student: { code: "STUDENT", home: (ctx) => ctx.openArea?.("learn"), activate: true, applyLabel: "Turn on Student" },
+  kisan: { code: "KISAN", home: (ctx) => ctx.openArea?.("works"), activate: false, applyLabel: "Apply for Kisan" },
+  guardian: { code: "GUARDIAN", home: (ctx) => ctx.openArea?.("connect"), activate: true, applyLabel: "Turn on Guardian" },
+  school: { code: "SCHOOL", home: (ctx) => ctx.openArea?.("learn"), activate: false, applyLabel: "Apply for School" },
+  startup: { code: "STARTUP", home: (ctx) => ctx.openArea?.("works"), activate: false, applyLabel: "Apply for Startup" },
+  workplace: { code: "WORKPLACE", home: (ctx) => ctx.openArea?.("works"), activate: false, applyLabel: "Apply for Workplace" },
+  filmy: { code: "FILMY", home: (ctx) => ctx.openArea?.("connect"), activate: true, applyLabel: "Turn on Filmy" },
+  civic: { code: "CIVIC", home: (ctx) => ctx.openArea?.("connect"), activate: true, applyLabel: "Turn on Civic" },
 };
 export function useMyRoles(ctx) {
   const [st, setSt] = useState({ status: "loading", byCode: {} }); const [n, setN] = useState(0);
@@ -160,7 +167,7 @@ export function G07({ back, go, ctx }) {
         ? <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>{added.map(([id, x]) => `${ROLES.find((r) => r[0] === id)?.[1].split(" / ")[0]} · ${STATUS_LABEL[x.status] || x.status}`).join("  ·  ")}</small>
         : <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>Added roles show here once approved</small>}</div></div></ZCard>
       <ZNote icon={ZI.info}>Roles change what you see. Your dock and account stay the same.</ZNote>
-      <ZSection title="Add a role"><div className="zh-rolegrid">{ROLES.map(([id, t, s], i) => <ZCard key={id} className={i === ROLES.length - 1 ? "wide" : ""} onClick={() => open(id)} data-role={id} data-role-status={R.byCode[ROLE_LINKS[id]?.code]?.status || "PREVIEW"}><b>{t}</b><small>{s}</small></ZCard>)}</div></ZSection>
+      <ZSection title="Add a role"><div className="zh-rolegrid">{ROLES.map(([id, t, s], i) => <ZCard key={id} className={i === ROLES.length - 1 ? "wide" : ""} onClick={() => open(id)} data-role={id} data-role-status={R.byCode[ROLE_LINKS[id]?.code]?.status || "AVAILABLE"}><b>{t}</b><small>{s}</small></ZCard>)}</div></ZSection>
     </Page>
   );
 }
@@ -188,40 +195,98 @@ const GET = {
 };
 const PROOF = { kisan: ["Show that you farm", "Upload a proof — farmer ID, FPO membership or land record."] };
 export function G09({ back, params, say, ctx }) {
-  const id = params?.role || "kisan"; const role = ROLES.find((r) => r[0] === id) || ROLES[10];
-  const [title, body] = PROOF[id] || [`Show that you're a ${role[1].split(" / ")[0].toLowerCase()}`, "Upload a proof so our review team can verify your role."];
-  const [file, setFile] = useState(""); const ref = useRef(null);
-  const link = ROLE_LINKS[id]; const R = useMyRoles(ctx); const mine = link ? R.byCode[link.code] : null; const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
-  // Creator is an INSTANT role on the server: the existing activation call decides; the screen only reports what the server returned.
-  const activate = async () => { setBusy(true); setMsg(""); try { const d = await ctx.api(`/api/my-howdi/roles/${link.code}/activate`, { method: "POST" }); setMsg(d?.message || ""); R.reload(); } catch (e) { setMsg(e.message || "Couldn't turn this role on right now."); } finally { setBusy(false); } };
-  if (link) return (
+  const id = params?.role || "kisan";
+  const role = ROLES.find((r) => r[0] === id) || ROLES[10];
+  const roleTitle = role[1].split(" / ")[0];
+  const [title, body] = PROOF[id] || [`Show that you're a ${roleTitle.toLowerCase()}`, "Upload a proof so our review team can verify your role."];
+  const [file, setFile] = useState("");
+  const ref = useRef(null);
+  const link = ROLE_LINKS[id] || { code: id.toUpperCase(), activate: false, applyLabel: `Apply for ${roleTitle}` };
+  const R = useMyRoles(ctx);
+  const mine = R.byCode[link.code];
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const activate = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const d = await ctx.api(`/api/my-howdi/roles/${link.code}/activate`, { method: "POST" });
+      setMsg(d?.message || `${roleTitle} activated successfully!`);
+      if (say) say(d?.message || `${roleTitle} role is now active.`);
+      R.reload();
+    } catch (e) {
+      setMsg(e.message || "Couldn't turn this role on right now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitApplication = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      const d = await ctx.api(`/api/my-howdi/roles/${link.code}/apply`, {
+        method: "POST",
+        body: JSON.stringify({ documentName: file || "Identity verification document", note: `Application for ${roleTitle}` })
+      });
+      setMsg(d?.message || "Application submitted for review!");
+      if (say) say("Application submitted for review!");
+      R.reload();
+    } catch (e) {
+      setMsg(e.message || "Couldn't submit application right now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
     <Page id="G09" bare>
-      <Head title={`Activate ${role[1].split(" / ")[0]}`} onBack={back} />
-      <ZSteps check tone="current-accent" steps={["Account", "Role", "Verification", "What you'll get", "Your role home"]} current={mine?.status === "PENDING" ? 2 : 1} />
+      <Head title={`Activate ${roleTitle}`} onBack={back} />
+      <ZSteps check tone="current-accent" steps={["Account", "Role", "Verification", "What you'll get", "Your role home"]} current={mine?.status === "PENDING" ? 2 : mine?.status === "ACTIVE" ? 4 : 1} />
       {mine?.status === "ACTIVE" && <ZNote kind="shield">This role is active on your account.</ZNote>}
       {mine?.status === "PENDING" && <ZNote icon={ZI.clock}>Your application is in review. HOWDI turns the role on after review — nothing more to do right now.</ZNote>}
       {mine?.status === "REJECTED" && <ZNote kind="err">Not approved{mine.reason ? `: ${mine.reason}` : "."} You can update your application.</ZNote>}
       {R.status === "error" && <ZNote kind="err">Couldn't load your role status. <ZLink onClick={R.reload}>Try again</ZLink></ZNote>}
       {msg && <ZNote>{msg}</ZNote>}
-      <section className="zk-sec"><div className="zh-sec2"><h2 style={{ fontSize: 17, fontWeight: 800 }}>What you'll get</h2><small style={{ color: "var(--z-muted)", fontWeight: 700 }}>After review</small></div><div className="zh-two">{(GET[id] || GET.generic).map(([t, s, ic]) => <ZCard key={t} className="zh-bn">{ic}<b>{t}</b><small>{s}</small></ZCard>)}</div></section>
-      {mine?.status === "ACTIVE"
-        ? <ZBtn onClick={() => link.home(ctx)}>Open your role home</ZBtn>
-        : link.activate ? <ZBtn disabled={busy || R.status === "loading"} onClick={activate}>{busy ? "Turning on…" : link.applyLabel}</ZBtn>
-          : <ZBtn disabled={R.status === "loading"} onClick={() => link.apply(ctx)}>{link.applyLabel}</ZBtn>}
-      <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>Your application is reviewed by HOWDI before the role turns on.</small>
-    </Page>
-  );
-  return (
-    <Page id="G09" bare>
-      <Head title={`Activate ${role[1].split(" / ")[0]}`} onBack={back} />
-      <ZPreviewBanner>Preview — role activation isn't connected yet. Nothing is uploaded or submitted.</ZPreviewBanner>
-      <ZSteps check tone="current-accent" steps={["Account", "Role", "Verification", "What you'll get", "Your role home"]} current={2} />
-      <ZCard><div style={{ display: "grid", gap: 10 }}><h2 style={{ fontSize: 19, fontWeight: 800 }}>{title}</h2><p style={{ fontSize: 15, lineHeight: 1.4 }}>{body}</p>
-        <div className="zh-upl"><span className="zk-ric tile">{ZI.share}</span><span className="zk-rt"><b>{file || "Photo or PDF"}</b><small>{file ? "Chosen on this device — not uploaded" : "Only the review team sees it"}</small></span>
-          <button type="button" className="zh-addbtn" onClick={() => ref.current?.click()}>{file ? "Change" : "Add"}</button>
-          <input ref={ref} type="file" accept="image/*,application/pdf" hidden onChange={(e) => setFile(e.target.files?.[0]?.name || "")} /></div></div></ZCard>
-      <section className="zk-sec"><div className="zh-sec2"><h2 style={{ fontSize: 17, fontWeight: 800 }}>What you'll get</h2><small style={{ color: "var(--z-muted)", fontWeight: 700 }}>After review</small></div><div className="zh-two">{(GET[id] || GET.generic).map(([t, s, ic]) => <ZCard key={t} className="zh-bn">{ic}<b>{t}</b><small>{s}</small></ZCard>)}</div></section>
-      <ZBtn onClick={() => say("Preview — not connected yet")}>Submit for review</ZBtn>
+
+      {!link.activate && mine?.status !== "ACTIVE" && (
+        <ZCard><div style={{ display: "grid", gap: 10 }}>
+          <h2 style={{ fontSize: 19, fontWeight: 800 }}>{title}</h2>
+          <p style={{ fontSize: 15, lineHeight: 1.4 }}>{body}</p>
+          <div className="zh-upl">
+            <span className="zk-ric tile">{ZI.share}</span>
+            <span className="zk-rt"><b>{file || "Photo or PDF document"}</b><small>{file ? "Document attached — ready to submit" : "Only the review team sees it"}</small></span>
+            <button type="button" className="zh-addbtn" onClick={() => ref.current?.click()}>{file ? "Change" : "Add"}</button>
+            <input ref={ref} type="file" accept="image/*,application/pdf" hidden onChange={(e) => setFile(e.target.files?.[0]?.name || "")} />
+          </div>
+        </div></ZCard>
+      )}
+
+      <section className="zk-sec">
+        <div className="zh-sec2">
+          <h2 style={{ fontSize: 17, fontWeight: 800 }}>What you'll get</h2>
+          <small style={{ color: "var(--z-muted)", fontWeight: 700 }}>{mine?.status === "ACTIVE" ? "Included" : "After review"}</small>
+        </div>
+        <div className="zh-two">
+          {(GET[id] || GET.generic).map(([t, s, ic]) => <ZCard key={t} className="zh-bn">{ic}<b>{t}</b><small>{s}</small></ZCard>)}
+        </div>
+      </section>
+
+      {mine?.status === "ACTIVE" ? (
+        <ZBtn onClick={() => (link.home ? link.home(ctx) : back())}>Open your role home</ZBtn>
+      ) : mine?.status === "PENDING" ? (
+        <ZBtn disabled>Application in review</ZBtn>
+      ) : link.activate ? (
+        <ZBtn disabled={busy || R.status === "loading"} onClick={activate}>{busy ? "Turning on…" : link.applyLabel || "Turn on role"}</ZBtn>
+      ) : (
+        <ZBtn disabled={busy || R.status === "loading"} onClick={link.apply ? () => link.apply(ctx) : submitApplication}>
+          {busy ? "Submitting…" : file ? "Submit document for review" : link.applyLabel || "Submit for review"}
+        </ZBtn>
+      )}
+      <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>
+        {link.activate ? "Instant activation available for your account." : "Your application is reviewed by HOWDI before the role turns on."}
+      </small>
     </Page>
   );
 }

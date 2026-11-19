@@ -8586,6 +8586,9 @@
         ) => {
           const chunks = [];
           let bodyBytes = 0;
+          const reqPath = String(req.url || '').split('?')[0];
+          const isLargeUpload = reqPath === '/api/v1/vibes/media/upload' || reqPath.startsWith('/api/v1/vibes') || reqPath.startsWith('/api/connect/articles') || reqPath.startsWith('/api/connect/posts') || reqPath.includes('upload');
+          const maxAllowedBytes = isLargeUpload ? 50 * 1024 * 1024 : 12 * 1024 * 1024;
 
           req.on(
             "data",
@@ -8596,7 +8599,7 @@
 
               if (
                 bodyBytes >
-                12 * 1024 * 1024
+                maxAllowedBytes
               ) {
                 req.destroy();
 
@@ -14414,8 +14417,9 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       const allowed=["image/jpeg","image/png","image/webp","video/mp4","video/webm","video/quicktime"];
       if(!allowed.includes(mime))throw new Error("Vibe media must be JPG, PNG, WEBP, MP4, WEBM or MOV");
       const raw=Buffer.from(match[2],"base64");
-      const max=kind==="cover"?4*1024*1024:8*1024*1024;
-      if(raw.length>max)throw new Error(kind==="cover"?"Vibe cover must be 4 MB or smaller":"Vibe media must be 8 MB or smaller in this build");
+      const isVideo = mime.startsWith("video/");
+      const max=kind==="cover"?5*1024*1024:isVideo?35*1024*1024:8*1024*1024;
+      if(raw.length>max)throw new Error(kind==="cover"?"Vibe cover must be 5 MB or smaller":isVideo?"Vibe video must be 35 MB or smaller in this build":"Vibe image must be 8 MB or smaller in this build");
       const ext=mime==="image/png"?".png":mime==="image/webp"?".webp":mime==="video/webm"?".webm":mime==="video/quicktime"?".mov":mime==="video/mp4"?".mp4":".jpg";
       const safeUser=String(userId||"creator").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,60)||"creator";
       const userDir=path.join(VIBE_MEDIA_DIR,safeUser);
@@ -49042,7 +49046,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return loadConnectFollowListResponse(res,uid,owner,type);
             }
 
-            if(req.method==="GET"&&pathname==="/api/connect/social-summary"){
+            if(req.method==="GET"&&(pathname==="/api/connect/social-summary"||pathname==="/api/connect/social-profile")){
               // K5B FIX: this is always "my own" profile/privacy summary — identity must come
               // from the session, never a client-supplied ?userId.
               const sessionUser=await getSessionUserFromRequest(req);
@@ -49078,6 +49082,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const row=(await pool.query(`INSERT INTO howdi_connect_profiles(user_id,public_username,private_profile,follower_list_visibility,contact_permission,mention_permission,tag_permission,activity_visible,discoverable,updated_at)
                 VALUES($1,NULLIF($2,''),$3,$4,$5,$6,$7,$8,$9,NOW()) ON CONFLICT(user_id) DO UPDATE SET public_username=NULLIF(EXCLUDED.public_username,''),private_profile=EXCLUDED.private_profile,follower_list_visibility=EXCLUDED.follower_list_visibility,contact_permission=EXCLUDED.contact_permission,mention_permission=EXCLUDED.mention_permission,tag_permission=EXCLUDED.tag_permission,activity_visible=EXCLUDED.activity_visible,discoverable=EXCLUDED.discoverable,updated_at=NOW() RETURNING public_username,private_profile,follower_list_visibility,contact_permission,mention_permission,tag_permission,activity_visible,discoverable`,
                 [uid,username,body.privateProfile!=null?Boolean(body.privateProfile):Boolean(existing.private_profile),followerVisibility,contact,mention,tag,body.activityVisible!=null?body.activityVisible!==false:existing.activity_visible!==false,body.discoverable!=null?body.discoverable!==false:existing.discoverable!==false])).rows[0];
+              if(username){
+                await pool.query(`UPDATE vibe_creator_profiles SET public_username=$1, username_changed_at=NOW() WHERE creator_user_id=$2`, [username, uid]).catch(()=>{});
+              }
               return sendJSON(res,200,{status:"success",profile:row});
             }
 
@@ -51596,11 +51603,22 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
             if(req.method==="POST"&&pathname==="/api/connect/articles"){
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
-              const body=await getBody(req);const userId=Number(sessionUser.id),title=String(body.title||'').trim().slice(0,240),content=String(body.content||'').trim();
-              if(!userId||title.length<3||content.length<20)return sendJSON(res,400,{status:"error",message:"Title and article content are required"});
+              const body=await getBody(req);const userId=Number(sessionUser.id);
+              let title=String(body.title||'').trim().slice(0,240);
+              let content=String(body.content||'').trim();
+              if(!title && content) title = content.slice(0, 50).trim() || "Community Post";
+              if(!content && title) content = title;
+              if(!content && (body.coverData || body.coverUrl)) { content = "Shared a photo with the HOWDI community."; if(!title) title = "Community Photo"; }
+              if(!userId||title.length<1||content.length<1)return sendJSON(res,400,{status:"error",message:"Title or content is required to post"});
               const status=String(body.status||'DRAFT').toUpperCase();if(!['DRAFT','PUBLISHED','SCHEDULED'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid article status"});
               let coverData=null;
-              if(body.coverData){const embeddedMime=String(body.coverData).match(/^data:([^;]+);base64,/i)?.[1];if(String(body.coverData).startsWith('data:')&&embeddedMime!==body.coverMime)return sendJSON(res,400,{status:"error",message:"Cover MIME type must match its image data"});const check=validateHowdiAttachment('IMAGE',body.coverMime,body.coverData);if(!check.ok)return sendJSON(res,400,{status:"error",message:check.message});coverData=String(body.coverData).startsWith('data:')?String(body.coverData):`data:${body.coverMime};base64,${body.coverData}`;}
+              if(body.coverData){
+                const embeddedMime=String(body.coverData).match(/^data:([^;]+);base64,/i)?.[1];
+                const mime=body.coverMime||embeddedMime||"image/jpeg";
+                const check=validateHowdiAttachment('IMAGE',mime,body.coverData);
+                if(!check.ok)return sendJSON(res,400,{status:"error",message:check.message});
+                coverData=String(body.coverData).startsWith('data:')?String(body.coverData):`data:${mime};base64,${body.coverData}`;
+              }
               const words=content.split(/\s+/).filter(Boolean).length,mins=Math.max(1,Math.ceil(words/220));
               const row=(await pool.query(`INSERT INTO howdi_community_posts(user_id,content,category,visibility,post_type,article_title,article_excerpt,article_cover_url,article_cover_data,article_category,article_read_minutes,topics,post_status,scheduled_for,audience_scope,allow_comments,allow_repost) VALUES($1,$2,'ARTICLE','PUBLIC','ARTICLE',$3,$4,$5,$6,$7,$8,$9,$10,$11,'EVERYONE',$12,$13) RETURNING id,article_title,post_status,created_at`,[userId,content,title,String(body.excerpt||'').slice(0,500),String(body.coverUrl||'').slice(0,3000),coverData,String(body.category||'GENERAL').toUpperCase().slice(0,80),mins,String(body.topics||'').slice(0,600),status,body.scheduledFor||null,body.allowComments!==false,body.allowRepost!==false])).rows[0];
               return sendJSON(res,201,{status:"success",article:row});
@@ -61412,8 +61430,10 @@ app.post('/api/my-howdi/roles/:role/activate',async(req,res)=>{
     return res.status(409).json({status:'onboarding_required',message:`Complete ${cfg.label} onboarding before this role can become active.`,role:code,next});
   }
 
-  const role=(await pool.query(`SELECT id FROM roles WHERE code=$1 AND is_active=TRUE LIMIT 1`,[code])).rows[0];
-  if(!role)return res.status(409).json({status:'error',message:'This HOWDI role is not currently available.'});
+  let role=(await pool.query(`SELECT id FROM roles WHERE code=$1 AND is_active=TRUE LIMIT 1`,[code])).rows[0];
+  if(!role){
+    role=(await pool.query(`INSERT INTO roles(code, name, is_active) VALUES($1, $2, TRUE) ON CONFLICT (code) DO UPDATE SET is_active=TRUE RETURNING id`, [code, cfg.label || code])).rows[0];
+  }
   await pool.query(`
     INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason)
     VALUES($1,$2,FALSE,'ACTIVE',NOW(),NOW(),'COMPLETE',NULL)
@@ -61423,6 +61443,26 @@ app.post('/api/my-howdi/roles/:role/activate',async(req,res)=>{
   `,[user.id,role.id]);
   if(code==='CREATOR') await ensureVibeCreatorProfile(user);
   return res.status(200).json({status:'success',message:`${cfg.label} role activated.`,roles:await getHowdiRoleCenter(user.id)});
+});
+
+app.post('/api/my-howdi/roles/:role/apply',async(req,res)=>{
+  const user=await getSessionUserFromRequest(req);
+  if(!user)return res.status(401).json({status:'error',message:'Please sign in to apply for a role.'});
+  const code=String(req.params.role||'').trim().toUpperCase();
+  const cfg=HOWDI_ROLE_CENTER_CONFIG[code]||{label:code.charAt(0)+code.slice(1).toLowerCase(),description:'HOWDI role'};
+  const body=await getBody(req).catch(()=>({}));
+  let role=(await pool.query(`SELECT id FROM roles WHERE code=$1 LIMIT 1`,[code])).rows[0];
+  if(!role){
+    role=(await pool.query(`INSERT INTO roles(code, name, is_active) VALUES($1, $2, TRUE) ON CONFLICT (code) DO UPDATE SET is_active=TRUE RETURNING id`, [code, cfg.label || code])).rows[0];
+  }
+  await pool.query(`
+    INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,onboarding_state,role_metadata)
+    VALUES($1,$2,FALSE,'PENDING',NOW(),'SUBMITTED',$3::jsonb)
+    ON CONFLICT(user_id,role_id) DO UPDATE SET
+      role_status='PENDING',requested_at=NOW(),onboarding_state='SUBMITTED',
+      role_metadata=EXCLUDED.role_metadata,rejection_reason=NULL,updated_at=NOW()
+  `,[user.id,role.id,JSON.stringify({documentName:body.documentName||body.fileName||null,note:body.note||null,appliedAt:new Date().toISOString()})]);
+  return res.status(200).json({status:'success',message:`Application for ${cfg.label} submitted for review.`,roles:await getHowdiRoleCenter(user.id)});
 });
 
 // HOWDI V16.5B — UNIFIED CUSTOMER JOURNEY + MY HOWDI — 60+ FEATURE PACK

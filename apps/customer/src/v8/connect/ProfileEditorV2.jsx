@@ -245,6 +245,30 @@ export default function ProfileEditorV2({
               </div>
             </section>
 
+            {/* Public Username / Handle Card */}
+            <section className="pve-card">
+              <h3 className="pve-card-title">Public identity</h3>
+              <label className="pve-field">
+                <span className="pve-label">Public username (@handle)</span>
+                <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                  <span style={{ position: "absolute", left: 14, fontWeight: 700, color: "var(--pve-muted, #94a3b8)", fontSize: 16, pointerEvents: "none" }}>@</span>
+                  <input
+                    type="text"
+                    className="pve-input"
+                    style={{ paddingLeft: 34, fontWeight: 600 }}
+                    value={values.publicUsername ?? ""}
+                    onChange={(e) => setters.setPublicUsername?.(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, "").slice(0, 30))}
+                    placeholder="username"
+                    maxLength={30}
+                    autoCapitalize="none"
+                    autoComplete="username"
+                    spellCheck="false"
+                  />
+                </div>
+                <small className="pve-field-hint">Your unique @username (3–30 characters: letters, numbers, dot or underscore). This is how others discover and tag you.</small>
+              </label>
+            </section>
+
             {/* Profile Identity Card */}
             <section className="pve-card">
               <h3 className="pve-card-title">Profile identity</h3>

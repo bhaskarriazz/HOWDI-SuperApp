@@ -3582,6 +3582,7 @@ function App() {
   const [connectProfileStudioOpen,setConnectProfileStudioOpen]=useState(false);
   const [connectProfileAvatarData,setConnectProfileAvatarData]=useState("");
   const [connectProfileCoverData,setConnectProfileCoverData]=useState("");
+  const [connectProfilePublicUsername,setConnectProfilePublicUsername]=useState("");
   const [connectStudentLevel,setConnectStudentLevel]=useState("");
   const [connectInstitutionType,setConnectInstitutionType]=useState("");
   const [connectServiceArea,setConnectServiceArea]=useState("");
@@ -4660,6 +4661,7 @@ function App() {
   const openConnectProfileEditor=()=>{
     setConnectProfileEditError("");
     const p=connectBootstrap.profile||{};
+    setConnectProfilePublicUsername(p.public_username||currentUser?.public_username||"");
     setConnectProfileHeadline(p.headline||"");setConnectProfileAbout(p.about||"");
     setConnectProfileType(p.profile_type||"PERSONAL");setConnectProfessionalCategory(p.professional_category||"GENERAL");
     setConnectProfessionTitle(p.profession_title||"");setConnectOrganizationName(p.organization_name||"");setConnectEducationFocus(p.education_focus||"");
@@ -4679,6 +4681,14 @@ function App() {
     setConnectProfileSaving(true);
     setConnectProfileEditError("");
     try{
+      if(connectProfilePublicUsername && connectProfilePublicUsername !== (currentUser?.public_username || "")){
+        const hRes = await connectApi(`/api/connect/social-profile`,{method:"PATCH",body:JSON.stringify({publicUsername:connectProfilePublicUsername})});
+        if(hRes?.profile?.public_username){
+          const updated={...(currentUser||{}),public_username:hRes.profile.public_username,username:hRes.profile.public_username};
+          setCurrentUser(updated);
+          try{localStorage.setItem("howdiUser",JSON.stringify(updated));}catch{}
+        }
+      }
       await connectApi(`/api/connect/profile/me`,{method:"PUT",body:JSON.stringify({
         headline:connectProfileHeadline,about:connectProfileAbout,privateProfile:connectProfilePrivate,activityVisible:connectActivityVisible,
         storyAudience:connectStoryAudience,messageMode:connectMessageMode,profileType:connectProfileType,professionalCategory:connectProfessionalCategory,
@@ -18443,7 +18453,7 @@ const removeNotification = async (notificationId) => {
             displayName={currentUser?.full_name||currentUser?.name||""}
             onOpen={(area, sub)=>openNavigationOSArea(area, sub)}
             onOpenProduct={(id)=>openCatalogueProduct(id)}
-            onCreatePost={()=>openNavigationOSArea("connect","home")}
+            onCreatePost={()=>{setConnectView("create-v2");openNavigationOSArea("connect","create-v2");}}
             continueSlot={currentUser ? <HowdiContinue items={buildContinueItems({orders,worksBookings:worksCustomerBookings,learnerHome,orderLabel:orderStatusLabel})} onOpen={openContinueItem}/> : null}
           />
         )}
@@ -21274,6 +21284,7 @@ const removeNotification = async (notificationId) => {
               saving={connectProfileSaving}
               error={connectProfileEditError}
               values={{
+                publicUsername: connectProfilePublicUsername,
                 headline: connectProfileHeadline,
                 about: connectProfileAbout,
                 profileType: connectProfileType,
@@ -21305,6 +21316,7 @@ const removeNotification = async (notificationId) => {
                 activityVisible: connectActivityVisible,
               }}
               setters={{
+                setPublicUsername: setConnectProfilePublicUsername,
                 setHeadline: setConnectProfileHeadline,
                 setAbout: setConnectProfileAbout,
                 setProfileType: setConnectProfileType,

@@ -36,6 +36,6 @@ export function customerRequests(scope, send) {
 }
 export function imageResultForHost(result) {
   const type = result?.blob?.type;
-  if (!(result?.blob instanceof Blob) || !['image/jpeg','image/png','image/webp'].includes(type) || result.blob.size > 1024*1024 || result.blob.size === 0 || result.sizeBytes !== result.blob.size || typeof result.dataUrl !== 'string' || !result.dataUrl.startsWith(`data:${type};base64,`) || result.dataUrl.length > 1500000 || !Number.isInteger(result.width) || !Number.isInteger(result.height) || result.width < 1 || result.height < 1 || Math.max(result.width,result.height)>1280) throw new Error('The edited image is not ready. Export it again.');
+  if (!(result?.blob instanceof Blob) || !['image/jpeg','image/png','image/webp'].includes(type) || result.blob.size > 5*1024*1024 || result.blob.size === 0 || result.sizeBytes !== result.blob.size || typeof result.dataUrl !== 'string' || !result.dataUrl.startsWith(`data:${type};base64,`) || result.dataUrl.length > 7500000 || !Number.isInteger(result.width) || !Number.isInteger(result.height) || result.width < 1 || result.height < 1 || Math.max(result.width,result.height)>2560) throw new Error('The edited image is not ready. Export it again.');
   return {data:result.dataUrl,type,name:`howdi-image.${type==='image/jpeg'?'jpg':type==='image/png'?'png':'webp'}`};
 }

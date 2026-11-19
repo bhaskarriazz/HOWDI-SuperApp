@@ -33,7 +33,7 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
   const closeDrafts=()=>{draftSeq.current++;draftAbort.current?.abort();setDraftOpen(false)};
   const loadDrafts=async()=>{if(writing.current||!sessionScope.isCurrent()||editing)return;const n=++draftSeq.current;draftAbort.current?.abort();const controller=new AbortController();draftAbort.current=controller;setDraftOpen(true);setDrafts({status:'loading',items:[]});try{const d=await api('/api/connect/articles/mine',{signal:controller.signal});if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'ready',items:(d.articles||[]).filter(x=>String(x.post_status).toUpperCase()==='DRAFT')})}catch(e){if(sessionScope.isCurrent()&&n===draftSeq.current)setDrafts({status:'error',items:[],message:e.message})}};
   const openDraft=d=>{if(writing.current||!sessionScope.isCurrent())return;setDraftId(d.id);setType('ARTICLE');setTitle(d.article_title||'');setText(d.content||'');const image=d.article_cover_data||d.article_cover_url||'';const mime=/^data:(image\/(?:jpeg|png|webp));base64,/i.exec(image)?.[1];setCover(mime?{data:image,type:mime,name:'cover'}:/^https?:\/\//i.test(image)?{data:image,type:'url',name:'cover'}:null);coverTouched.current=false;closeDrafts()};
-  const [type, setType] = useState("HYPE"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
+  const [type, setType] = useState("ARTICLE"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
   const [cover, setCover] = useState(null); const [aud, setAud] = useState("EVERYONE"); const [disc] = useState("NONE");
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); const fileRef = useRef(null); const top = useZenPageTop(true);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 3200); return () => clearTimeout(t); }, [note]);
@@ -44,15 +44,17 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
     if(writing.current||!sessionScope.isCurrent())return;
     if (OFF[type]) return info(OFF[type]);
     if (!user) return onRequireLogin?.();
-    if (title.trim().length < 3) return fail("Give your article a title (at least 3 letters).");
-    if (text.trim().length < 20) return fail("Write at least a couple of sentences.");
+    const finalTitle = title.trim() || text.trim().slice(0, 40) || (cover ? "Community Photo" : "Community Post");
+    const finalContent = text.trim() || title.trim() || (cover ? "Shared a photo with the HOWDI community." : "");
+    if (!finalContent && !cover) return fail("Write something or add a photo to post.");
     writing.current=true; setBusy(true); setNote(null);
     try {
-      const d = await api(draftId?`/api/connect/articles/${encodeURIComponent(draftId)}`:'/api/connect/articles', { method: draftId?'PATCH':'POST', body: JSON.stringify({ title:title.trim(),content:text.trim(),status,category:'COMMUNITY',...(cover?cover.type==='url'?{coverUrl:cover.data}:{coverData:cover.data,coverMime:cover.type}:coverTouched.current?{clearCoverData:true,coverUrl:''}:{}) }) });
+      const d = await api(draftId?`/api/connect/articles/${encodeURIComponent(draftId)}`:'/api/connect/articles', { method: draftId?'PATCH':'POST', body: JSON.stringify({ title:finalTitle,content:finalContent,status,category:'COMMUNITY',...(cover?cover.type==='url'?{coverUrl:cover.data}:{coverData:cover.data,coverMime:cover.type}:coverTouched.current?{clearCoverData:true,coverUrl:''}:{}) }) });
       if(sessionScope.isCurrent()){if(status==='DRAFT'){setDraftId(d.article.id);setNote({k:'info',t:'Draft saved to your account.'});closeDrafts()}else onPosted?.(d.article);}
     } catch (e) { fail(e.message || "Unable to post."); } finally { writing.current=false; setBusy(false); }
   };
-  const canPost = !OFF[type] && title.trim().length >= 3 && text.trim().length >= 20 && !busy;
+  const hasContent = title.trim().length > 0 || text.trim().length > 0 || Boolean(cover);
+  const canPost = !OFF[type] && hasContent && !busy;
   return (
     <div className="cr2 page" role="region" aria-label="Create" style={{ top }}>
       {editing && <HowdiImageAdapter source={editing} aspectRatio="16:9" scope={sessionScope} onCancel={()=>setEditing(null)} onError={fail} onUse={m=>{if(!sessionScope.isCurrent())return;coverTouched.current=true;setCover(m);setEditing(null)}}/>}

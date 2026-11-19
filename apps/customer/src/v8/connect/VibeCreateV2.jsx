@@ -74,7 +74,7 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
   const pick = async (f) => {
     if (!f) return; setErr("");
     if (!/^(image\/(jpeg|png|webp)|video\/(mp4|webm|quicktime))$/.test(f.type)) { setErr("Choose a JPG, PNG, WEBP photo or an MP4, WEBM, MOV video."); return; }
-    if (f.size > 8 * 1024 * 1024) { setErr("This file is over 8 MB. Choose a shorter video or a smaller photo."); return; }
+    if (f.size > 35 * 1024 * 1024) { setErr("This file is over 35 MB. Choose a shorter video or compress the video."); return; }
     setMedia({ name: f.name, type: f.type, size: f.size, dataUrl: await toDataUrl(f) });
   };
   const [cam, setCam] = useState(null); const [recOn, setRecOn] = useState(false); const [recS, setRecS] = useState(0);
@@ -94,7 +94,7 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
     const r = new MediaRecorder(cam, { mimeType: type || undefined, videoBitsPerSecond: 1_200_000 });
     r.ondataavailable = (e) => { if (e.data?.size) chunks.current.push(e.data); };
     r.onstop = async () => { const blob = new Blob(chunks.current, { type: "video/webm" }); stopCam();
-      if (blob.size > 8 * 1024 * 1024) { setErr("That recording is over 8 MB. Record a shorter clip."); return; }
+      if (blob.size > 35 * 1024 * 1024) { setErr("That recording is over 35 MB. Record a shorter clip."); return; }
       setMedia({ name: `vibe-${Date.now()}.webm`, type: "video/webm", size: blob.size, dataUrl: await toDataUrl(blob) }); };
     recRef.current = r; r.start(250); setRecOn(true); setRecS(0);
   };
@@ -107,7 +107,7 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
     x.setRequestHeader("Content-Type", "application/json"); Object.entries(getAuthHeaders() || {}).forEach(([k, v]) => v && x.setRequestHeader(k, v));
     x.upload.onprogress = (e) => { if (e.lengthComputable) setPct(Math.min(99, Math.round((e.loaded / e.total) * 100))); };
     x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* */ } if (x.status >= 200 && x.status < 300 && d.media?.url) res(d.media); else rej(Object.assign(new Error(d.message || "Upload failed"), { status: x.status })); };
-    x.onerror = () => rej(Object.assign(new Error("network"), { network: true })); x.ontimeout = x.onerror; x.timeout = 120000;
+    x.onerror = () => rej(Object.assign(new Error("network"), { network: true })); x.ontimeout = x.onerror; x.timeout = 180000;
     x.send(JSON.stringify({ kind: "media", file: media }));
   });
   const api = async (path, body) => {

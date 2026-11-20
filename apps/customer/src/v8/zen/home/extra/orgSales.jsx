@@ -147,17 +147,24 @@ function Place({ space, ctx }) {
     <ZBtn onClick={go} disabled={!v.customer || !v.branch || !v.slot || (!v.basket && !v.lines)}>Place order</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</div></ZCard><NoPay /></>;
 }
 function OrderCard({ o, run, ctx, space }) {
-  const [full, setFull] = useState(null); const [pq, setPq] = useState({}); const [sub, setSub] = useState({});
-  const load = async () => { try { setFull((await ctx.api(`${G}/order?number=${o.code}`, { headers: { "X-HOWDI-Space": space.code } })).item); } catch { setFull(null); } };
+  const [full, setFull] = useState(null); const [catalog, setCatalog] = useState([]); const [pq, setPq] = useState({}); const [sub, setSub] = useState({});
+  const load = async () => { try {
+    const item = (await ctx.api(`${G}/order?number=${encodeURIComponent(o.code)}`, { headers: { "X-HOWDI-Space": space.code } })).item;
+    setFull(item);
+    if (item?.lines?.some(l => l.substitute_sku) && o.branch) {
+      try { const goods = await ctx.api(`${G}/catalog?branch=${encodeURIComponent(o.branch)}`, { headers: { "X-HOWDI-Space": space.code } }); setCatalog(goods.rows || []); }
+      catch { setCatalog([]); }
+    } else setCatalog([]);
+  } catch { setFull(null); } };
   const act = async (path, body, t) => { await run(G + path, { number: o.code, ...body }, t); load(); };
   const L = full;
   return <ZCard><div className="zk-rt"><b>{o.code} · {o.customer}</b><small>{human(o.status)} · {human(o.mode)} · {o.day} {o.starts_at}{o.picker_handle ? " · picker " + o.picker_handle : ""}</small></div>
     <button type="button" className="zk-link" onClick={load}>{L ? "Refresh" : "Show lines"}</button>
-    {L && <>{L.lines.map((l) => <div key={l.position} className="zk-rt"><span>{l.position}. {l.name} × {l.qty}{l.unit === "g" ? " g" : ""}</span><small>{human(l.line_status)}{l.picked_qty != null ? ` · picked ${l.picked_qty}` : ""}{l.substitute_sku ? ` · instead ${l.substitute_sku}` : ""}</small>
+    {L && <>{L.lines.map((l) => { const replacement = l.substitute_sku ? catalog.find(x => x.sku === l.substitute_sku) : null; return <div key={l.position} className="zk-rt"><span>{l.position}. {l.name} × {l.qty}{l.unit === "g" ? " g" : ""}</span><small>{human(l.line_status)}{l.picked_qty != null ? ` · picked ${l.picked_qty}` : ""}{l.substitute_sku ? ` · substitute ${replacement?.name || l.substitute_sku} (${l.substitute_sku})` : ""}</small>
       {o.status === "picking" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><input className="zk-input" style={{ width: 70 }} inputMode="numeric" placeholder="qty" value={pq[l.position] || ""} onChange={(e) => setPq({ ...pq, [l.position]: e.target.value.replace(/\D/g, "") })} />
         <button type="button" className="zk-link" onClick={() => act("/orders/pick", { position: l.position, picked_qty: Number(pq[l.position] ?? l.qty) }, "Line updated.")}>Picked</button>
         <input className="zk-input" style={{ width: 90 }} placeholder="substitute SKU" value={sub[l.position] || ""} onChange={(e) => setSub({ ...sub, [l.position]: e.target.value })} />
-        <button type="button" className="zk-link" onClick={() => act("/orders/substitute", { position: l.position, substitute_sku: sub[l.position], picked_qty: Number(pq[l.position] || l.qty), customer_agreed: L.substitution === "call" ? window.confirm("Did the customer agree to this substitute?") : undefined }, "Substituted.")}>Substitute</button></div>}</div>)}
+        <button type="button" className="zk-link" onClick={() => act("/orders/substitute", { position: l.position, substitute_sku: sub[l.position], picked_qty: Number(pq[l.position] || l.qty), customer_agreed: L.substitution === "call" ? window.confirm("Did the customer agree to this substitute?") : undefined }, "Substituted.")}>Substitute</button></div>}</div>; })}
       <div className="zk-rt"><b>Total {rupees(L.total_paise)}</b><small>Substitutions: {human(L.substitution)}</small></div></>}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
       {o.status === "placed" && <button type="button" className="zk-link" onClick={() => act("/orders/pick-start", {}, "Picking started.")}>Start picking</button>}
@@ -174,11 +181,57 @@ const Orders2 = (statuses, what) => function O({ space, ctx }) {
     <ZNote kind="info"><span>Stock leaves the shelf only when an order is packed. "Out for delivery" and "Delivered" are recorded by staff; no courier is booked and no payment is taken.</span></ZNote></>;
 };
 
+function ReturnQueue({ space, ctx }) {
+  const [status, setStatus] = useState("requested");
+  const [st, retry] = useGet(`${G}/returns?status=${status}`, space.code, { ctx });
+  const [code, setCode] = useState(null); const [detail, setDetail] = useState(null);
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
+  const [reason, setReason] = useState(""); const [received, setReceived] = useState({});
+  const load = async (c) => {
+    setCode(c); setDetail(null); setMsg(null);
+    try { setDetail((await ctx.api(`${G}/returns/detail?code=${encodeURIComponent(c)}`, { headers: { "X-HOWDI-Space": space.code } })).item); }
+    catch (e) { setMsg({ ok: false, text: say(e) }); }
+  };
+  const act = async (path, body, text) => {
+    setBusy(true); setMsg(null);
+    try {
+      const result = await send(ctx, space.code, G + path, body);
+      setMsg({ ok: true, text: text || `${human(result.status || "completed")}.` });
+      setCode(null); setDetail(null); retry();
+    } catch (e) { setMsg({ ok: false, text: say(e) }); }
+    setBusy(false);
+  };
+  const item = detail;
+  return <ZSection title="Return requests"><ZCard><div style={{ display: "grid", gap: 8 }}>
+    <ZField label="Show returns"><select className="zk-input" value={status} onChange={(e) => { setStatus(e.target.value); setCode(null); setDetail(null); }}>
+      {[["requested", "Needs review"], ["approved", "Approved · awaiting receipt"], ["received", "Received"], ["rejected", "Rejected"], ["cancelled", "Cancelled"]].map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+    </select></ZField>
+  </div></ZCard>
+    <Read st={st} retry={retry} what="return requests">{(d) => d.rows.length ? <ZList>{d.rows.map((r) => <ZRow key={r.code} icon={ZI.doc} title={`${r.code} · order ${r.order_code}`} sub={`${human(r.reason)} · ${r.units} unit${r.units === 1 ? "" : "s"} · ${when(r.created_at)}`} right={<button type="button" className="zk-link" onClick={() => load(r.code)}>Details</button>} />)}</ZList> : <None t="No returns in this queue." />}</Read>
+    {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.text}</span></ZNote>}
+    {item && item.code === code && <ZCard><div style={{ display: "grid", gap: 8 }}>
+      <b>{item.code} · order {item.order} · {human(item.status)}</b><p style={{ margin: 0 }}>Reason: {human(item.reason)}{item.note ? ` · ${item.note}` : ""}</p>
+      {item.lines.map((l) => <div key={l.sku} className="zk-rt"><span>{l.name} ({l.sku}) · requested {l.qty_requested}{item.status === "approved" ? ` · received ${l.qty_received ?? "not recorded"}` : ""}</span>
+        {item.status === "approved" && <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><label>Received <input className="zk-input" style={{ width: 76 }} type="number" min="0" max={l.qty_requested} value={received[l.sku]?.qty ?? l.qty_requested} onChange={(e) => setReceived({ ...received, [l.sku]: { ...received[l.sku], qty: e.target.value } })} /></label><label><input type="checkbox" checked={received[l.sku]?.resellable ?? false} onChange={(e) => setReceived({ ...received, [l.sku]: { ...received[l.sku], resellable: e.target.checked } })} /> Resellable</label></div>}
+      </div>)}
+      {item.status === "requested" && <><ZField label="Reason for rejection (required to reject)"><ZInput value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></ZField><div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}><button type="button" className="zk-link" disabled={busy} onClick={() => act("/returns/decide", { code: item.code, decision: "approve" }, "Return approved. Refund is arranged directly with the store; HOWDI did not issue one.")}>Approve return</button><button type="button" className="zk-link" disabled={busy || reason.trim().length < 3} onClick={() => act("/returns/decide", { code: item.code, decision: "reject", note: reason.trim() }, "Return rejected.")}>Reject return</button></div></>}
+      {item.status === "approved" && <button type="button" className="zk-link" disabled={busy} onClick={() => act("/returns/receive", { code: item.code, lines: item.lines.map((l) => ({ sku: l.sku, qty_received: Number(received[l.sku]?.qty ?? l.qty_requested), resellable: received[l.sku]?.resellable === true })) }, "Physical receipt recorded. No refund was issued.")}>Record physical receipt</button>}
+      {item.status === "received" && !item.restocked && <button type="button" className="zk-link" disabled={busy} onClick={() => act("/returns/restock", { code: item.code }, "Restock result recorded. No refund was issued.")}>Restock eligible items</button>}
+      {item.status === "received" && item.restocked && <ZPill>Restock recorded</ZPill>}
+      <ZNote kind="info"><span>{item.note_to_customer || "Any refund is arranged directly with the store. HOWDI does not issue refunds."} Restocking only adds physically received, resellable, non batch tracked items.</span></ZNote>
+    </div></ZCard>}
+  </ZSection>;
+}
+function GroceryHandover(props) {
+  const HandoverOrders = Orders2(["packed", "ready", "out_for_delivery", "delivered", "collected"], "orders for handover");
+  return <><HandoverOrders {...props} /><ReturnQueue {...props} /></>;
+}
+
 export const SALES_WORK = {
   CRM001: frame("CRM001", "Sales workspace", Workspace), CRM002: frame("CRM002", "Lead capture", Capture), CRM003: frame("CRM003", "Lead import", Import), CRM004: frame("CRM004", "Lead assignment", Assign), CRM005: frame("CRM005", "Lead pipeline", Pipeline),
   CRM006: frame("CRM006", "Customer profile", Customers), CRM007: frame("CRM007", "Call activity", Activity("call", "Log a call")), CRM008: frame("CRM008", "Visit planning", (p) => <Followups {...p} kind="visit" />),
   CRM009: frame("CRM009", "Product demonstration", Activity("demo", "Log a demonstration")), CRM010: frame("CRM010", "Quotation creation", Quotes), CRM011: frame("CRM011", "Sales order", Orders), CRM012: frame("CRM012", "Follow-up scheduler", (p) => <Followups {...p} />), CRM016: frame("CRM016", "Sales reporting", Report),
   GRO002: frame("GRO002", "Local store selection", Config), GRO003: frame("GRO003", "Grocery categories", Categories), GRO004: frame("GRO004", "Weight and unit selection", Detail), GRO005: frame("GRO005", "Fresh produce detail", Produce),
   GRO006: frame("GRO006", "Repeat basket", Baskets), GRO007: frame("GRO007", "Delivery slot", Slots), GRO008: frame("GRO008", "Substitution preferences", Place),
-  GRO009: frame("GRO009", "Picking and packing", Orders2(["placed", "picking"], "orders to pick")), GRO010: frame("GRO010", "Delivery or pickup confirmation", Orders2(["packed", "ready", "out_for_delivery", "delivered", "collected"], "orders for handover")),
+  GRO009: frame("GRO009", "Picking and packing", Orders2(["placed", "picking"], "orders to pick")), GRO010: frame("GRO010", "Delivery or pickup confirmation", GroceryHandover),
 };

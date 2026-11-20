@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { pushOverlayBack } from "./overlayBack.js";
 import { count } from "./prompts.js";
+import { contentShareUrl } from "./contentLinks.mjs";
 
 const sv = (d, f) => <svg width="20" height="20" viewBox="0 0 24 24" fill={f ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 export const AI = {
@@ -51,9 +52,10 @@ function Sheet({ title, sub, onClose, children }) {
       <div className="rp2-h"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><button className="rp2-x" aria-label="Close" onClick={onClose}>{AI.x}</button></div>{children}</section></div>, document.body);
 }
 
-export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, onComment, onSave, onShare, onRequireLogin, trackView = false, className = "" }) {
+export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, onComment, onSave, onShare, onBoost, resolveShareCode, onRequireLogin, trackView = false, className = "" }) {
   const ref = useRef(null); useViewOnce(ref, trackView ? p : null, user, api, patch);
   const [sheet, setSheet] = useState(""); const [q, setQ] = useState(""); const [busy, setBusy] = useState("");
+  const [shareUrl, setShareUrl] = useState(""); const [shareError, setShareError] = useState("");
   const need = (fn) => (...a) => { if (!user) { onRequireLogin?.(); return; } return fn(...a); };
   const canRepost = p.allow_repost !== false;
   const isMine = Boolean(p.is_mine || (user && (String(p.user_id) === String(user.id) || (p.public_username && p.public_username === user.public_username))));
@@ -67,6 +69,61 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
   const doQuote = async (e) => { e.preventDefault(); const t = q.replace(/\s+/g, " ").trim(); if (!t) return; setBusy("quote");
     try { const d = await api(`/api/connect/posts/${p.id}/quote`, { method: "POST", body: JSON.stringify({ quoteText: t }) }); patch?.(p.id, (x) => ({ ...x, quote_count: Number(x.quote_count || 0) + 1 })); setSheet(""); setQ(""); setToast?.("Quote posted"); if (d && d.quote && d.quote.published_post) onPublished?.(); }
     catch (er) { setToast?.(er.message || "Couldn't post your quote"); } finally { setBusy(""); } };
+  const recordShare = async (channel) => {
+    if (!user || p?.id == null) return;
+    try {
+      const d = await api(`/api/connect/posts/${p.id}/share`, { method: "POST", body: JSON.stringify({ shareType: channel }) });
+      if (d?.share_count !== undefined) patch?.(p.id, (x) => ({ ...x, share_count: Number(d.share_count) }));
+    } catch {
+      setToast?.(channel === "NATIVE" ? "Shared, but HOWDI couldn't record it." : "Link copied, but HOWDI couldn't record it.");
+    }
+  };
+  const copyShareUrl = async (url) => {
+    try {
+      if (typeof navigator.clipboard?.writeText !== "function") throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(url);
+      setSheet("");
+      setShareError("");
+      setToast?.("Link copied");
+      void recordShare("COPY_LINK");
+    } catch {
+      setShareUrl(url);
+      setShareError("Couldn't copy automatically. Select the link below and copy it.");
+      setToast?.("");
+      setSheet("share");
+    }
+  };
+  const doShare = async () => {
+    if (onShare) return onShare(p);
+    if (busy) return;
+    setBusy("share"); setToast?.(""); setShareError("");
+    try {
+      const codeFromPost = p.public_key || p.public_code || p.post_code || p.content_code;
+      const code = codeFromPost || (resolveShareCode ? await resolveShareCode(p) : null);
+      const isArticle = String(p.post_type || p.type || "").toUpperCase() === "ARTICLE" || String(code || "").startsWith("ART-");
+      const url = contentShareUrl ? contentShareUrl(isArticle ? "article" : "post", code, window.location.origin) : null;
+      if (!url) { setToast?.("A public link isn't available for this post yet. Nothing was shared."); return; }
+      setShareUrl(url);
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({ title: p.article_title || p.title || "HOWDI", text: p.content || p.article_title || "HOWDI", url });
+          setSheet("");
+          setToast?.("Shared");
+          void recordShare("NATIVE");
+          return;
+        } catch (e) {
+          if (e?.name === "AbortError") return;
+        }
+      }
+      await copyShareUrl(url);
+    } catch (e) {
+      setToast?.(e?.message || "Couldn't prepare a share link.");
+    } finally { setBusy(""); }
+  };
+  const openBoost = () => {
+    if (onBoost) return onBoost({ kind: "post", post: p });
+    setSheet("boost");
+  };
   const n = (v) => (Number(v) > 0 ? count(v) : "");
   return (<>
     <div ref={ref} className={`ch-actions bar ${className}`} role="group" aria-label="Post actions">
@@ -76,8 +133,8 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
       <button type="button" className={`ch-act${p.sparked_by_viewer ? " on" : ""}`} aria-label={`Hype${Number(p.spark_count) ? `, ${p.spark_count}` : ""}`} aria-pressed={Boolean(p.sparked_by_viewer)} disabled={busy === "hype"} onClick={doHype}>{AI.hype(p.sparked_by_viewer)}<b>{n(p.spark_count)}</b></button>
       <span className="ch-act static" role="img" aria-label={`${Number(p.view_count) || 0} views`}>{AI.eye}<b>{n(p.view_count)}</b></span>
       <button type="button" className={`ch-act${p.saved_by_viewer ? " on" : ""}`} aria-label="Bookmark" aria-pressed={Boolean(p.saved_by_viewer)} onClick={() => onSave?.(p)}>{AI.save(p.saved_by_viewer)}</button>
-      <button type="button" className="ch-act" aria-label="Share" onClick={() => onShare?.(p)}>{AI.share}</button>
-      {isMine && <button type="button" className="ch-act boost" aria-label="Boost post" title="Boost Post" onClick={() => setSheet("boost")}>{AI.trend}<b>Boost</b></button>}
+      <button type="button" className="ch-act" aria-label={busy === "share" ? "Preparing share" : "Share"} disabled={busy === "share"} onClick={doShare}>{AI.share}</button>
+      {isMine && <button type="button" className="ch-act boost" aria-label="Boost post" title="Boost Post" onClick={openBoost}>{AI.trend}<b>Boost</b></button>}
     </div>
     {sheet === "boost" && <Sheet title="Boost post" sub="Reach more people across HOWDI Connect" onClose={() => setSheet("")}>
       <div style={{ padding: "16px 20px 24px", display: "grid", gap: "12px" }}>
@@ -109,6 +166,14 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
           Configure Boost
         </button>
       </div></Sheet>}
+    {sheet === "share" && <Sheet title="Share this post" onClose={() => setSheet("")}>
+      <div className="ch-quote">
+        <p role="alert">{shareError}</p>
+        <label className="sr-only" htmlFor={`share-link-${p.id}`}>Share link</label>
+        <textarea id={`share-link-${p.id}`} rows={2} readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} />
+        <div className="ch-quote-f"><small>Select the link if copying still fails.</small><button type="button" className="ch-quote-go" onClick={() => copyShareUrl(shareUrl)}>Copy link</button></div>
+      </div>
+    </Sheet>}
     {sheet === "repost" && <Sheet title="Share this post" sub="Repost it to your feed, or add your own words." onClose={() => setSheet("")}>
       <div className="rp2-list ch-sheet-list">
         <button type="button" className="ch-sheet-row" onClick={doRepost} disabled={busy === "repost"}>{AI.repost()}<span><b>{p.reposted_by_viewer ? "Undo repost" : "Repost"}</b><small>{p.reposted_by_viewer ? "Remove it from your feed" : "Shows on your feed"}</small></span></button>

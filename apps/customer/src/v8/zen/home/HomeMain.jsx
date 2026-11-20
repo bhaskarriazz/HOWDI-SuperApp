@@ -210,7 +210,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   );
 
   const affairsBlock = on("affairs") && (
-    <ZCard onClick={() => ctx.openArea("connect")}>
+    <ZCard onClick={() => ctx.openArea("connect", "articles")}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span className="zk-ric tile">{ZI.doc}</span>

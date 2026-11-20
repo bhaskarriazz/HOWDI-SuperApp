@@ -131,7 +131,14 @@
       { scope: "identifier", key: user ? `user:${user.id}` : `ident:${String(identifier || "").trim().toLowerCase()}` },
       { scope: "ip", key: sr02Address(req) },
     ];
-    const sr02PasswordLog = (what, userId, err) => { if (what === "failed") console.error(`SR-02 password upgrade failed for user ${userId}:`, err); };
+    const sr02PasswordLog = (what, _userId, err) => {
+      if (what !== "failed") return;
+      // Do not serialize database errors, stacks or account identifiers into logs.
+      // SQLSTATE is the only diagnostic metadata we allow through this auth path.
+      const rawCode = String(err?.code || "");
+      const code = /^[0-9A-Z]{5}$/.test(rawCode) ? rawCode : "UNCLASSIFIED";
+      console.error("SR-02 password upgrade failed", { code });
+    };
     const adminStaffLib = require("./admin-staff.cjs"); // ADM-SEC-002 individual staff identity
     let adminStaffInst = null;
     let adminServicesInst = null;
@@ -9495,10 +9502,12 @@
     //    string and the top-level JSON body are discarded and replaced by the session user id
     //    (or removed for guests), so `Number(body.userId)` inside a Connect handler is always
     //    the authenticated caller. Guests may not write and may not read private surfaces.
-    // 2. Connect responses never carry an internal HOWDI id / master id. Another member's
-    //    numeric user id is replaced by an opaque, keyed, reversible reference (still a JS
-    //    safe integer so the existing UI handles it as an id); the caller's own id is left
-    //    unchanged. Target ids that come back from the browser (path, query, body) must be
+    // 2. Connect responses never carry an internal HOWDI id / master id. Every numeric
+    //    account-identity foreign key, including the current viewer's, is replaced by an
+    //    opaque, keyed reference (still a JS safe integer for existing target-id contracts).
+    //    Viewer-relative decisions belong in explicit is_mine/is_self/action fields, not by
+    //    comparing an account foreign key with the auth DTO. Target ids that come back from
+    //    the browser (path, query, body) must be
     //    those references: a raw numeric id of somebody else resolves to 0 (not found), so ids
     //    cannot be enumerated or probed.
     // =====================================================================================
@@ -9844,14 +9853,13 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return rowOrRows;
     }
     // JSON.stringify replacer for Connect responses (see the block comment above).
-    function k5eConnectReplacer(viewerId) {
-      const viewer = Number(viewerId || 0);
+    function k5eConnectReplacer(_viewerId) {
       return function (key, value) {
         if (K5E_DROP_KEYS.has(key)) return undefined;
         if (value !== null && value !== undefined && K5E_OUT_USER_KEY_RE.test(key)
             && (typeof value === "number" || (typeof value === "string" && /^\d{1,15}$/.test(value)))) {
           const n = Number(value);
-          if (!n || (viewer && n === viewer)) return value;
+          if (!n) return value;
           const ref = connectUserRef(n);
           if (!ref) return typeof value === "string" ? "0" : 0;
           return typeof value === "string" ? String(ref) : ref;
@@ -46943,9 +46951,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     r.qualified_at,
                     r.rewarded_at,
                     u.full_name,
-                    u.howdi_id
+                    cp.public_username,
+                    CASE WHEN NULLIF(cp.public_username, '') IS NULL THEN NULL
+                         ELSE '@' || cp.public_username END AS howdi_id
                   FROM howdi_referrals r
                   JOIN users u ON u.id = r.referred_user_id
+                  LEFT JOIN howdi_connect_profiles cp ON cp.user_id = u.id
                   WHERE r.referrer_user_id = $1
                   ORDER BY r.created_at DESC
                   LIMIT 100
@@ -47476,12 +47487,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   SELECT
                     c.id,
                     c.post_id,
-                    c.user_id,
                     c.content,
                     c.created_at,
                     u.full_name,
                     cp.public_username,
-                    COALESCE(ps.profile_image, '') AS profile_image
+                    COALESCE(ps.profile_image, '') AS profile_image,
+                    (c.user_id = $2::bigint) AS is_mine
                   FROM howdi_community_comments c
                   JOIN users u ON u.id = c.user_id
                   LEFT JOIN howdi_connect_profiles cp ON cp.user_id = c.user_id
@@ -47532,12 +47543,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
               const result = await pool.query(
                 `
-                  INSERT INTO howdi_community_comments(post_id, user_id, content)
-                  SELECT $1, $2, $3
-                  WHERE EXISTS (
-                    SELECT 1 FROM howdi_community_posts vp WHERE vp.id = $1 AND COALESCE(vp.allow_comments,TRUE)=TRUE AND ${connectPostVisibleSql("vp","$2::bigint")}
+                  WITH inserted AS (
+                    INSERT INTO howdi_community_comments(post_id, user_id, content)
+                    SELECT $1, $2, $3
+                    WHERE EXISTS (
+                      SELECT 1 FROM howdi_community_posts vp WHERE vp.id = $1 AND COALESCE(vp.allow_comments,TRUE)=TRUE AND ${connectPostVisibleSql("vp","$2::bigint")}
+                    )
+                    RETURNING id, post_id, user_id, content, created_at
                   )
-                  RETURNING id, post_id, user_id, content, created_at
+                  SELECT i.id, i.post_id, i.content, i.created_at, u.full_name, cp.public_username,
+                    COALESCE(ps.profile_image, '') AS profile_image, TRUE AS is_mine
+                  FROM inserted i
+                  JOIN users u ON u.id = i.user_id
+                  LEFT JOIN howdi_connect_profiles cp ON cp.user_id = i.user_id
+                  LEFT JOIN user_profile_settings ps ON ps.user_id = i.user_id
                 `,
                 [postId, userId, content]
               );

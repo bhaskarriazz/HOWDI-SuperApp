@@ -10581,6 +10581,9 @@ return () => window.clearInterval(timer);
       setConnectView(connectTarget);
       setConnectContentMode(view==="vibe"?"vibe":"posts");
       setConnectModalOpen(true);
+      if(connectTarget==="articles"){
+        loadConnectArticles("DISCOVER");
+      }
       return;
     }
     if(next==="shop"){

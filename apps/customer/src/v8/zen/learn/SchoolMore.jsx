@@ -335,7 +335,7 @@ for (const g of Object.values(GROUPS)) for (const [id, t] of g) SCREENS[id] = RE
 export function SCX00({ go, back }) {
   return <S id="SCX00" title="More school screens" sub="Institution tools" onBack={back}>
     <ZNote kind="info" icon={ZI.info}>Open your school tools below. Connected screens use this school's records and permissions; other screens identify the specific unsupported workflow.</ZNote>
-    {Object.entries(GROUPS).map(([k, list]) => <ZSection key={k} title={GROUP_TITLE[k]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.cap} title={t} sub={REAL[id] ? "Live" : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
+    {Object.entries(GROUPS).map(([k, list]) => <ZSection key={k} title={GROUP_TITLE[k]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.cap} title={t} sub={REAL[id] ? "Live · school records" : NEXT[id] ? `Continue in ${NEXT[id].label}` : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
   </S>;
 }
 SCREENS.SCX00 = SCX00;

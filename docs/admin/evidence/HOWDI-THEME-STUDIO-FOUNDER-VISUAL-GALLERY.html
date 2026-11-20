@@ -1,0 +1,2720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HOWDI | Q-013 Theme Studio Visual Provenance & Approval Gallery</title>
+  <style>
+    :root {
+      --bg: #090a0f;
+      --card-bg: #13151f;
+      --card-border: #232738;
+      --text: #f1f3f9;
+      --text-muted: #8b92a7;
+      --primary: #f59e0b;
+      --primary-hover: #d97706;
+      --accent-blue: #3b82f6;
+      --accent-green: #10b981;
+      --accent-red: #ef4444;
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-family);
+      line-height: 1.5;
+      padding-bottom: 80px;
+    }
+    header {
+      background: linear-gradient(180deg, #181b2a 0%, #0d0f17 100%);
+      border-bottom: 1px solid var(--card-border);
+      padding: 24px 40px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(12px);
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .brand-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .badge-p0 {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-status {
+      background: rgba(59, 130, 246, 0.15);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-weight: 700;
+    }
+    .badge-harness {
+      background: rgba(168, 85, 247, 0.15);
+      color: #c084fc;
+      border: 1px solid rgba(168, 85, 247, 0.3);
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      display: inline-block;
+      margin-top: 4px;
+    }
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--card-border);
+      overflow-x: auto;
+    }
+    .nav-tab {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 16px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: rgba(245, 158, 11, 0.05);
+    }
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 32px 40px;
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 20px;
+    }
+    .screen-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 16px;
+      gap: 16px;
+    }
+    .screen-title { font-size: 17px; font-weight: 700; color: #fff; }
+    .screen-desc { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+    .viewport-controls {
+      display: flex;
+      gap: 6px;
+      background: #0d0f18;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+    }
+    .vp-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .vp-btn.active { background: var(--primary); color: #000; }
+    .preview-frame-container {
+      background: #06070a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 460px;
+      padding: 20px;
+    }
+    .preview-img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 6px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      border: 1px solid #232738;
+    }
+    .preset-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .preset-header { display: flex; justify-content: space-between; align-items: center; }
+    .preset-name { font-size: 15px; font-weight: 700; }
+    .preset-cat {
+      font-size: 11px;
+      padding: 2px 8px;
+      background: #1e2235;
+      border-radius: 4px;
+      color: #a5b4fc;
+    }
+    .swatch-row { display: flex; gap: 8px; align-items: center; }
+    .swatch {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .img-toggle-wrap { display: flex; gap: 8px; }
+    .toggle-thumb {
+      flex: 1;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      overflow: hidden;
+      cursor: pointer;
+      position: relative;
+    }
+    .toggle-thumb img { width: 100%; height: 180px; object-fit: cover; display: block; }
+    .thumb-label {
+      position: absolute;
+      bottom: 4px;
+      left: 6px;
+      background: rgba(0,0,0,0.75);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .decision-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .decision-table th {
+      background: #181b2a;
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .decision-table td {
+      padding: 10px 12px;
+      border: 1px solid var(--card-border);
+      vertical-align: top;
+    }
+    .decision-table tr:hover td { background: rgba(255,255,255,0.02); }
+    .radio-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .radio-label.approve { color: var(--accent-green); }
+    .radio-label.correct { color: var(--primary); }
+    .radio-label.hold { color: var(--accent-red); }
+    .notes-input {
+      width: 100%;
+      background: #0c0e15;
+      border: 1px solid var(--card-border);
+      color: #fff;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .btn {
+      background: var(--primary);
+      color: #000;
+      font-weight: 700;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .alert-box {
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-top">
+      <div class="brand-title">
+        <span>HOWDI</span>
+        <span style="color:var(--text-muted); font-weight:300;">/</span>
+        <span>Theme Studio (Q-013) Visual Provenance & Approval Gallery</span>
+        <span class="badge-p0">RECONCILED</span>
+        <span class="badge-status">DECISION PENDING</span>
+      </div>
+      <div>
+        <span style="font-size: 12px; color: var(--text-muted); margin-right: 12px;">Committed Engine: <code style="color:#fbbf24;">869c375</code></span>
+        <button class="btn" onclick="exportFounderDecisions()">Export Decisions (JSON)</button>
+      </div>
+    </div>
+
+    <nav class="nav-tabs">
+      <button class="nav-tab active" onclick="showTab('screens')">Reconciled S01–S11 Screens (11 Screens)</button>
+      <button class="nav-tab" onclick="showTab('presets')">30 Theme Presets (28 Proposed + 2 Baseline)</button>
+      <button class="nav-tab" onclick="showTab('matrix')">Founder Approval Matrix</button>
+      <button class="nav-tab" onclick="showTab('provenance')">Visual Provenance & Usability Guide</button>
+      <button class="nav-tab" onclick="showTab('checksums')">Integrity Manifest (109 Hashes)</button>
+    </nav>
+  </header>
+
+  <div class="container">
+
+    <!-- TAB 1: S01-S11 SCREENS -->
+    <div id="tab-screens" class="tab-content active">
+      <div class="alert-box">
+        <strong>Visual Provenance Notice:</strong> All screen captures are classified as <code>[HARNESS]</code> (isolated demonstration harness executing committed PR #86 components, tokens, and CSS in headless Chromium). No screen captures represent in-app production screenshots of App.jsx, as integration is prohibited prior to Founder approval.
+      </div>
+
+      <div class="screens-list">
+
+        <div class="card" id="screen-card-S01">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S01</span> — Appearance / Your look</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Theme Studio entry trigger from Role Center & Settings drawer. | <strong>Component:</strong> <code>ThemeStudioCatalogView.jsx + ThemeStudioModal.jsx</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> Reconciled: S01 serves as the top-level catalogue home and appearance entry surface.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S01', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S01', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S01', '1280px', 'light', this)">1280px</button><button class="vp-btn " onclick="switchViewport('S01', '1440px', 'light', this)">1440px</button><button class="vp-btn" onclick="switchViewport('S01', '390px', 'dark', this)">DARK</button><button class="vp-btn" onclick="switchViewport('S01', '390px', 'highContrast', this)">HIGHCONTRAST</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S01" class="preview-img" src="../../evidence/theme-studio/screens/s01-390px-light.png" alt="S01 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S02">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S02</span> — Choose your style</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Category browse grid across 16 thematic categories. | <strong>Component:</strong> <code>ThemeStudioCatalogView.jsx (Category chips, filters, grid)</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> Reconciled: S02 is the categorized theme browse view across 16 technical categories.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S02', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S02', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S02', '1280px', 'light', this)">1280px</button><button class="vp-btn " onclick="switchViewport('S02', '1440px', 'light', this)">1440px</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S02" class="preview-img" src="../../evidence/theme-studio/screens/s02-390px-light.png" alt="S02 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S03">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S03</span> — Theme detail</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Theme detail sheet with live token swatches & WCAG compliance. | <strong>Component:</strong> <code>ThemeStudioCatalogView.jsx detail sheet + themeTokens.js contrast evaluator</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> Reconciled: S03 is the theme detail inspector with real-time WCAG AA/AAA scoring.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S03', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S03', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S03', '1280px', 'light', this)">1280px</button><button class="vp-btn" onclick="switchViewport('S03', '390px', 'dark', this)">DARK</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S03" class="preview-img" src="../../evidence/theme-studio/screens/s03-390px-light.png" alt="S03 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S04">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S04</span> — Live preview</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> ThemePreviewContainer.jsx multi-width preview container. | <strong>Component:</strong> <code>ThemePreviewContainer.jsx (Responsive multi-viewport container)</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED: S04 is restored as Live Preview Container. Collection bundles belong under S01/S02 catalogue flows.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S04', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S04', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S04', '1280px', 'light', this)">1280px</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S04" class="preview-img" src="../../evidence/theme-studio/screens/s04-390px-light.png" alt="S04 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S05">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S05</span> — Apply / Cancel</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Apply / Cancel confirmation dialogue with token rollback. | <strong>Component:</strong> <code>ThemeStudioModal.jsx (applyTheme and onClose rollback handlers)</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED: S05 is restored as Apply / Cancel Action. Search & filter is a sub-tool of S01/S02 catalogue.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S05', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S05', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S05', '1280px', 'light', this)">1280px</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S05" class="preview-img" src="../../evidence/theme-studio/screens/s05-390px-light.png" alt="S05 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S06">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S06</span> — Customize</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> ThemeStudioWorkspace.jsx 22-tool workspace. | <strong>Component:</strong> <code>ThemeStudioWorkspace.jsx (22 Tools canvas)</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED: S06 is restored as Customize (22-Tool Workspace). Favorites tray is a drawer component inside S02/S06.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S06', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S06', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S06', '1280px', 'light', this)">1280px</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S06" class="preview-img" src="../../evidence/theme-studio/screens/s06-390px-light.png" alt="S06 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S07">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S07</span> — My Themes</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Custom theme draft autosave & saved slots (Tool 20). | <strong>Component:</strong> <code>ThemeStudioWorkspace.jsx (Tool 20 draft save/load) + themeStorageAdapter.js</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED: S07 is restored as My Themes / Saved Draft Slots.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S07', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S07', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S07', '1280px', 'light', this)">1280px</button><button class="vp-btn " onclick="switchViewport('S07', '1440px', 'light', this)">1440px</button><button class="vp-btn" onclick="switchViewport('S07', '390px', 'dark', this)">DARK</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S07" class="preview-img" src="../../evidence/theme-studio/screens/s07-390px-light.png" alt="S07 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S08">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S08</span> — Restore Zen V2 Classic</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Safety reset button restoring Zen V2 Classic. | <strong>Component:</strong> <code>themeEngineCore.js (resetToZenClassic) + ThemeStudioWorkspace.jsx Reset action</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED: S08 is restored as Restore Zen V2 Classic. Cross-pillar preview is an integrated tool (Tool 18) inside S06.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S08', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S08', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S08', '1280px', 'light', this)">1280px</button><button class="vp-btn" onclick="switchViewport('S08', '390px', 'dark', this)">DARK</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S08" class="preview-img" src="../../evidence/theme-studio/screens/s08-390px-light.png" alt="S08 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S09">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S09</span> — Motion preferences</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Motion profiles selector (Tool 15) with system reduced motion override. | <strong>Component:</strong> <code>ThemeStudioWorkspace.jsx (Tool 15) + themeTokens.js (MOTION_PRESETS)</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED: S09 is restored as Motion Preferences. Token inspector is Tool 22 (S11).
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S09', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S09', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S09', '1280px', 'light', this)">1280px</button><button class="vp-btn" onclick="switchViewport('S09', '390px', 'dark', this)">DARK</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S09" class="preview-img" src="../../evidence/theme-studio/screens/s09-390px-light.png" alt="S09 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S10">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S10</span> — Future premium entitlement state / Snapshot Drawer</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> Snapshot & History Drawer (Tool 19 30-step history + Tool 21 snapshot slots). | <strong>Component:</strong> <code>ThemeStudioWorkspace.jsx (Tool 19 history stack + Tool 21 snapshots)</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED PER FOUNDER DIRECTIVE: S10 is reconciled to Snapshot & History Drawer. Preserved capture represents Tool 19/21 undo/redo and snapshot state.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S10', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S10', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S10', '1280px', 'light', this)">1280px</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S10" class="preview-img" src="../../evidence/theme-studio/screens/s10-390px-light.png" alt="S10 Proof" />
+          </div>
+        </div>
+  
+        <div class="card" id="screen-card-S11">
+          <div class="screen-header">
+            <div>
+              <div class="screen-title"><span style="color:var(--primary);">S11</span> — Unavailable / fallback state / JSON Import-Export</div>
+              <div class="screen-desc"><strong>Earlier Mapping:</strong> JSON Import / Export (Tool 22) with XSS guard and fallback to Zen Classic. | <strong>Component:</strong> <code>ThemeStudioWorkspace.jsx (Tool 22 JSON Import/Export) + themeStorageAdapter.js</code></div>
+              <div class="badge-harness">HARNESS DEMONSTRATION</div>
+              <div style="font-size:11px; margin-top:6px; color:#fbbf24;">
+                <strong>Reconciliation Note:</strong> CORRECTION APPLIED PER FOUNDER DIRECTIVE: S11 is reconciled to JSON Import / Export & Safe Mode Fallback. Preserved capture represents Tool 22 schema validation and fallback.
+              </div>
+            </div>
+            <div class="viewport-controls">
+  <button class="vp-btn active" onclick="switchViewport('S11', '390px', 'light', this)">390px</button><button class="vp-btn " onclick="switchViewport('S11', '768px', 'light', this)">768px</button><button class="vp-btn " onclick="switchViewport('S11', '1280px', 'light', this)">1280px</button>
+            </div>
+          </div>
+          <div class="preview-frame-container">
+            <img id="img-S11" class="preview-img" src="../../evidence/theme-studio/screens/s11-390px-light.png" alt="S11 Proof" />
+          </div>
+        </div>
+  
+      </div>
+    </div>
+
+    <!-- TAB 2: THEME PRESETS -->
+    <div id="tab-presets" class="tab-content">
+      <div class="card">
+        <h2 style="font-size:17px; margin-bottom:8px;">Theme Preset Catalogue (30 Presets)</h2>
+        <p style="font-size:13px; color:var(--text-muted);">
+          Includes <strong>Zen Classic</strong> (approved golden baseline), <strong>High Contrast</strong> (mandatory accessibility requirement; specific preset styling pending Founder decision), and 28 proposed presets across 16 technical categories.
+        </p>
+      </div>
+
+      <div class="grid-3">
+
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Zen V2 Classic</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">zen-classic</div>
+            </div>
+            <div>
+              <span class="preset-cat">zen-classic</span>
+              <span style="background:#065f46; color:#34d399; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">APPROVED BASELINE</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#1F5AF6;" title="Light Brand: #1F5AF6"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#3C82FF;" title="Dark Brand: #3C82FF"></div>
+            <div class="swatch" style="background:#121D3D;" title="Dark Card: #121D3D"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-zen-classic-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-zen-classic-light.png" alt="zen-classic Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-zen-classic-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-zen-classic-dark.png" alt="zen-classic Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">High Contrast Monolith</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">high-contrast</div>
+            </div>
+            <div>
+              <span class="preset-cat">high-contrast</span>
+              <span style="background:#854d0e; color:#fef08a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED (A11Y MANDATE)</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#0036C7;" title="Light Brand: #0036C7"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#6BA5FF;" title="Dark Brand: #6BA5FF"></div>
+            <div class="swatch" style="background:#0A0A0A;" title="Dark Card: #0A0A0A"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-high-contrast-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-high-contrast-light.png" alt="high-contrast Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-high-contrast-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-high-contrast-dark.png" alt="high-contrast Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">AMOLED Deep Night</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">amoled-black</div>
+            </div>
+            <div>
+              <span class="preset-cat">amoled-pure</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#1F5AF6;" title="Light Brand: #1F5AF6"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#3B82F6;" title="Dark Brand: #3B82F6"></div>
+            <div class="swatch" style="background:#09090B;" title="Dark Card: #09090B"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-amoled-black-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-amoled-black-light.png" alt="amoled-black Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-amoled-black-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-amoled-black-dark.png" alt="amoled-black Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Liquid Glass</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">liquid-glass</div>
+            </div>
+            <div>
+              <span class="preset-cat">liquid-glass</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#2563EB;" title="Light Brand: #2563EB"></div>
+            <div class="swatch" style="background:rgba(255, 255, 255, 0.92);" title="Light Card: rgba(255, 255, 255, 0.92)"></div>
+            <div class="swatch" style="background:#60A5FA;" title="Dark Brand: #60A5FA"></div>
+            <div class="swatch" style="background:rgba(30, 41, 59, 0.88);" title="Dark Card: rgba(30, 41, 59, 0.88)"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-liquid-glass-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-liquid-glass-light.png" alt="liquid-glass Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-liquid-glass-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-liquid-glass-dark.png" alt="liquid-glass Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Editorial Gazette</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">editorial</div>
+            </div>
+            <div>
+              <span class="preset-cat">editorial</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#1E3A8A;" title="Light Brand: #1E3A8A"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#93C5FD;" title="Dark Brand: #93C5FD"></div>
+            <div class="swatch" style="background:#1F2937;" title="Dark Card: #1F2937"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-editorial-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-editorial-light.png" alt="editorial Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-editorial-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-editorial-dark.png" alt="editorial Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Anniversary Glow</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">anniversary-glow</div>
+            </div>
+            <div>
+              <span class="preset-cat">solar-saffron</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#A8702A;" title="Light Brand: #A8702A"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#F59E0B;" title="Dark Brand: #F59E0B"></div>
+            <div class="swatch" style="background:#2B2011;" title="Dark Card: #2B2011"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-anniversary-glow-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-anniversary-glow-light.png" alt="anniversary-glow Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-anniversary-glow-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-anniversary-glow-dark.png" alt="anniversary-glow Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Exam Focus</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">exam-focus</div>
+            </div>
+            <div>
+              <span class="preset-cat">nature-sage</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#0F766E;" title="Light Brand: #0F766E"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#2DD4BF;" title="Dark Brand: #2DD4BF"></div>
+            <div class="swatch" style="background:#064E3B;" title="Dark Card: #064E3B"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-exam-focus-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-exam-focus-light.png" alt="exam-focus Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-exam-focus-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-exam-focus-dark.png" alt="exam-focus Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Cyber Arena</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">cyber-arena</div>
+            </div>
+            <div>
+              <span class="preset-cat">neon-cyber</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#EA580C;" title="Light Brand: #EA580C"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#FF6A2B;" title="Dark Brand: #FF6A2B"></div>
+            <div class="swatch" style="background:#111827;" title="Dark Card: #111827"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-cyber-arena-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-cyber-arena-light.png" alt="cyber-arena Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-cyber-arena-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-cyber-arena-dark.png" alt="cyber-arena Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Forever Love</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">forever-love</div>
+            </div>
+            <div>
+              <span class="preset-cat">crimson-deep</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#BE123C;" title="Light Brand: #BE123C"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#FB7185;" title="Dark Brand: #FB7185"></div>
+            <div class="swatch" style="background:#330816;" title="Dark Card: #330816"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-forever-love-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-forever-love-light.png" alt="forever-love Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-forever-love-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-forever-love-dark.png" alt="forever-love Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Kisan Harvest</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">farm-harvest</div>
+            </div>
+            <div>
+              <span class="preset-cat">nature-sage</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#15803D;" title="Light Brand: #15803D"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#4ADE80;" title="Dark Brand: #4ADE80"></div>
+            <div class="swatch" style="background:#132817;" title="Dark Card: #132817"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-farm-harvest-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-farm-harvest-light.png" alt="farm-harvest Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-farm-harvest-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-farm-harvest-dark.png" alt="farm-harvest Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Monsoon Mist</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">monsoon-blue</div>
+            </div>
+            <div>
+              <span class="preset-cat">vibrant-cobalt</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#0284C7;" title="Light Brand: #0284C7"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#38BDF8;" title="Dark Brand: #38BDF8"></div>
+            <div class="swatch" style="background:#072A45;" title="Dark Card: #072A45"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-monsoon-blue-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-monsoon-blue-light.png" alt="monsoon-blue Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-monsoon-blue-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-monsoon-blue-dark.png" alt="monsoon-blue Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Artisan Terracotta</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">artisan-craft</div>
+            </div>
+            <div>
+              <span class="preset-cat">solar-saffron</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#C2410C;" title="Light Brand: #C2410C"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#FB923C;" title="Dark Brand: #FB923C"></div>
+            <div class="swatch" style="background:#33160B;" title="Dark Card: #33160B"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-artisan-craft-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-artisan-craft-light.png" alt="artisan-craft Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-artisan-craft-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-artisan-craft-dark.png" alt="artisan-craft Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Velvet Royal</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">velvet-indigo</div>
+            </div>
+            <div>
+              <span class="preset-cat">velvet-indigo</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#6D28D9;" title="Light Brand: #6D28D9"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#A855F7;" title="Dark Brand: #A855F7"></div>
+            <div class="swatch" style="background:#260B42;" title="Dark Card: #260B42"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-velvet-indigo-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-velvet-indigo-light.png" alt="velvet-indigo Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-velvet-indigo-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-velvet-indigo-dark.png" alt="velvet-indigo Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Energy Crimson</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">sports-energy</div>
+            </div>
+            <div>
+              <span class="preset-cat">crimson-deep</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#DC2626;" title="Light Brand: #DC2626"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#F87171;" title="Dark Brand: #F87171"></div>
+            <div class="swatch" style="background:#320A0A;" title="Dark Card: #320A0A"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-sports-energy-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-sports-energy-light.png" alt="sports-energy Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-sports-energy-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-sports-energy-dark.png" alt="sports-energy Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Workplace Slate</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">corporate-clean</div>
+            </div>
+            <div>
+              <span class="preset-cat">steel-zinc</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#334155;" title="Light Brand: #334155"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#94A3B8;" title="Dark Brand: #94A3B8"></div>
+            <div class="swatch" style="background:#1E293B;" title="Dark Card: #1E293B"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-corporate-clean-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-corporate-clean-light.png" alt="corporate-clean Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-corporate-clean-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-corporate-clean-dark.png" alt="corporate-clean Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Local Bazaar</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">local-bazaar</div>
+            </div>
+            <div>
+              <span class="preset-cat">solar-saffron</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#D97706;" title="Light Brand: #D97706"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#FBBF24;" title="Dark Brand: #FBBF24"></div>
+            <div class="swatch" style="background:#291E0A;" title="Dark Card: #291E0A"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-local-bazaar-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-local-bazaar-light.png" alt="local-bazaar Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-local-bazaar-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-local-bazaar-dark.png" alt="local-bazaar Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Clinic & Care</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">medical-care</div>
+            </div>
+            <div>
+              <span class="preset-cat">forest-teal</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#0D9488;" title="Light Brand: #0D9488"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#2DD4BF;" title="Dark Brand: #2DD4BF"></div>
+            <div class="swatch" style="background:#0D423E;" title="Dark Card: #0D423E"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-medical-care-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-medical-care-light.png" alt="medical-care Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-medical-care-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-medical-care-dark.png" alt="medical-care Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Travel Horizon</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">travel-horizon</div>
+            </div>
+            <div>
+              <span class="preset-cat">vibrant-cobalt</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#0284C7;" title="Light Brand: #0284C7"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#38BDF8;" title="Dark Brand: #38BDF8"></div>
+            <div class="swatch" style="background:#0C3C60;" title="Dark Card: #0C3C60"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-travel-horizon-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-travel-horizon-light.png" alt="travel-horizon Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-travel-horizon-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-travel-horizon-dark.png" alt="travel-horizon Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Filmy Cinema</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">filmy-star</div>
+            </div>
+            <div>
+              <span class="preset-cat">velvet-indigo</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#7C3AED;" title="Light Brand: #7C3AED"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#A78BFA;" title="Dark Brand: #A78BFA"></div>
+            <div class="swatch" style="background:#2E1A4E;" title="Dark Card: #2E1A4E"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-filmy-star-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-filmy-star-light.png" alt="filmy-star Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-filmy-star-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-filmy-star-dark.png" alt="filmy-star Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Mindful Wellness</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">wellness-calm</div>
+            </div>
+            <div>
+              <span class="preset-cat">pastel-warm</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#EA580C;" title="Light Brand: #EA580C"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#FB923C;" title="Dark Brand: #FB923C"></div>
+            <div class="swatch" style="background:#331C12;" title="Dark Card: #331C12"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-wellness-calm-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-wellness-calm-light.png" alt="wellness-calm Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-wellness-calm-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-wellness-calm-dark.png" alt="wellness-calm Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Pastel Breeze</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">pastel-breeze</div>
+            </div>
+            <div>
+              <span class="preset-cat">pastel-warm</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#8B5CF6;" title="Light Brand: #8B5CF6"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#A78BFA;" title="Dark Brand: #A78BFA"></div>
+            <div class="swatch" style="background:#251D42;" title="Dark Card: #251D42"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-pastel-breeze-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-pastel-breeze-light.png" alt="pastel-breeze Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-pastel-breeze-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-pastel-breeze-dark.png" alt="pastel-breeze Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Midnight Slate</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">midnight-slate</div>
+            </div>
+            <div>
+              <span class="preset-cat">midnight-slate</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#475569;" title="Light Brand: #475569"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#94A3B8;" title="Dark Brand: #94A3B8"></div>
+            <div class="swatch" style="background:#1E293B;" title="Dark Card: #1E293B"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-midnight-slate-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-midnight-slate-light.png" alt="midnight-slate Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-midnight-slate-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-midnight-slate-dark.png" alt="midnight-slate Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Forest Emerald</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">forest-emerald</div>
+            </div>
+            <div>
+              <span class="preset-cat">forest-teal</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#059669;" title="Light Brand: #059669"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#34D399;" title="Dark Brand: #34D399"></div>
+            <div class="swatch" style="background:#064E3B;" title="Dark Card: #064E3B"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-forest-emerald-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-forest-emerald-light.png" alt="forest-emerald Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-forest-emerald-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-forest-emerald-dark.png" alt="forest-emerald Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Solar Marigold</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">solar-marigold</div>
+            </div>
+            <div>
+              <span class="preset-cat">solar-saffron</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#CA8A04;" title="Light Brand: #CA8A04"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#FACC15;" title="Dark Brand: #FACC15"></div>
+            <div class="swatch" style="background:#2E270A;" title="Dark Card: #2E270A"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-solar-marigold-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-solar-marigold-light.png" alt="solar-marigold Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-solar-marigold-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-solar-marigold-dark.png" alt="solar-marigold Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Ruby Crimson</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">ruby-crimson</div>
+            </div>
+            <div>
+              <span class="preset-cat">crimson-deep</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#B91C1C;" title="Light Brand: #B91C1C"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#EF4444;" title="Dark Brand: #EF4444"></div>
+            <div class="swatch" style="background:#381010;" title="Dark Card: #381010"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-ruby-crimson-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-ruby-crimson-light.png" alt="ruby-crimson Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-ruby-crimson-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-ruby-crimson-dark.png" alt="ruby-crimson Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Steel Precision</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">steel-industrial</div>
+            </div>
+            <div>
+              <span class="preset-cat">steel-zinc</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#4B5563;" title="Light Brand: #4B5563"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#9CA3AF;" title="Dark Brand: #9CA3AF"></div>
+            <div class="swatch" style="background:#1F2937;" title="Dark Card: #1F2937"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-steel-industrial-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-steel-industrial-light.png" alt="steel-industrial Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-steel-industrial-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-steel-industrial-dark.png" alt="steel-industrial Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Cyber Matrix</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">cyber-matrix</div>
+            </div>
+            <div>
+              <span class="preset-cat">neon-cyber</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#16A34A;" title="Light Brand: #16A34A"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#22C55E;" title="Dark Brand: #22C55E"></div>
+            <div class="swatch" style="background:#0B2613;" title="Dark Card: #0B2613"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-cyber-matrix-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-cyber-matrix-light.png" alt="cyber-matrix Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-cyber-matrix-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-cyber-matrix-dark.png" alt="cyber-matrix Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Monochrome Minimal</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">monochrome-pro</div>
+            </div>
+            <div>
+              <span class="preset-cat">monochromatic</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#18181B;" title="Light Brand: #18181B"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#FAFAFA;" title="Dark Brand: #FAFAFA"></div>
+            <div class="swatch" style="background:#18181B;" title="Dark Card: #18181B"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-monochrome-pro-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-monochrome-pro-light.png" alt="monochrome-pro Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-monochrome-pro-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-monochrome-pro-dark.png" alt="monochrome-pro Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Nature Meadow</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">nature-meadow</div>
+            </div>
+            <div>
+              <span class="preset-cat">nature-sage</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#65A30D;" title="Light Brand: #65A30D"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#A3E635;" title="Dark Brand: #A3E635"></div>
+            <div class="swatch" style="background:#22350C;" title="Dark Card: #22350C"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-nature-meadow-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-nature-meadow-light.png" alt="nature-meadow Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-nature-meadow-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-nature-meadow-dark.png" alt="nature-meadow Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+        <div class="preset-card">
+          <div class="preset-header">
+            <div>
+              <div class="preset-name">Electric Cobalt</div>
+              <div style="font-size:11px; color:var(--text-muted); font-family:monospace;">electric-cobalt</div>
+            </div>
+            <div>
+              <span class="preset-cat">vibrant-cobalt</span>
+              <span style="background:#78350f; color:#fde68a; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700;">PROPOSED</span>
+            </div>
+          </div>
+          <div class="swatch-row">
+            <span style="font-size:11px; color:var(--text-muted);">Tokens:</span>
+            <div class="swatch" style="background:#2563EB;" title="Light Brand: #2563EB"></div>
+            <div class="swatch" style="background:#FFFFFF;" title="Light Card: #FFFFFF"></div>
+            <div class="swatch" style="background:#60A5FA;" title="Dark Brand: #60A5FA"></div>
+            <div class="swatch" style="background:#122654;" title="Dark Card: #122654"></div>
+            <span style="font-size:11px; color:#34d399; margin-left:auto; font-weight:700;">WCAG AA+</span>
+          </div>
+          <div class="img-toggle-wrap">
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-electric-cobalt-light.png')">
+              <img src="../../evidence/theme-studio/presets/preset-electric-cobalt-light.png" alt="electric-cobalt Light" />
+              <span class="thumb-label">LIGHT</span>
+            </div>
+            <div class="toggle-thumb" onclick="openFullImage('../../evidence/theme-studio/presets/preset-electric-cobalt-dark.png')">
+              <img src="../../evidence/theme-studio/presets/preset-electric-cobalt-dark.png" alt="electric-cobalt Dark" />
+              <span class="thumb-label">DARK</span>
+            </div>
+          </div>
+        </div>
+  
+      </div>
+    </div>
+
+    <!-- TAB 3: FOUNDER APPROVAL MATRIX -->
+    <div id="tab-matrix" class="tab-content">
+      <div class="card">
+        <h2 style="font-size:17px; margin-bottom:8px;">Founder Visual Approval Decision Register</h2>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">
+          All decisions default to unselected. Make binding selections and export to JSON when complete.
+        </p>
+
+        <h3 style="font-size:14px; margin: 16px 0 10px; color:var(--primary);">Theme Studio Screens (S01–S11)</h3>
+        <table class="decision-table">
+          <thead>
+            <tr>
+              <th style="width:70px;">ID</th>
+              <th style="width:260px;">Screen & Component</th>
+              <th style="width:130px;">Status</th>
+              <th style="width:180px;">Visual Decision</th>
+              <th>Founder Correction / Review Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+
+            <tr>
+              <td><strong>S01</strong></td>
+              <td><strong>Appearance / Your look</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioCatalogView.jsx + ThemeStudioModal.jsx</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S01" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S01" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S01" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S01" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S02</strong></td>
+              <td><strong>Choose your style</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioCatalogView.jsx (Category chips, filters, grid)</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S02" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S02" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S02" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S02" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S03</strong></td>
+              <td><strong>Theme detail</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioCatalogView.jsx detail sheet + themeTokens.js contrast evaluator</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S03" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S03" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S03" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S03" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S04</strong></td>
+              <td><strong>Live preview</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemePreviewContainer.jsx (Responsive multi-viewport container)</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S04" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S04" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S04" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S04" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S05</strong></td>
+              <td><strong>Apply / Cancel</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioModal.jsx (applyTheme and onClose rollback handlers)</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S05" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S05" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S05" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S05" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S06</strong></td>
+              <td><strong>Customize</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioWorkspace.jsx (22 Tools canvas)</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S06" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S06" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S06" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S06" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S07</strong></td>
+              <td><strong>My Themes</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioWorkspace.jsx (Tool 20 draft save/load) + themeStorageAdapter.js</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S07" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S07" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S07" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S07" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S08</strong></td>
+              <td><strong>Restore Zen V2 Classic</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>themeEngineCore.js (resetToZenClassic) + ThemeStudioWorkspace.jsx Reset action</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S08" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S08" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S08" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S08" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S09</strong></td>
+              <td><strong>Motion preferences</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioWorkspace.jsx (Tool 15) + themeTokens.js (MOTION_PRESETS)</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S09" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S09" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S09" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S09" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S10</strong></td>
+              <td><strong>Future premium entitlement state / Snapshot Drawer</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioWorkspace.jsx (Tool 19 history stack + Tool 21 snapshots)</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S10" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S10" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S10" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S10" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>S11</strong></td>
+              <td><strong>Unavailable / fallback state / JSON Import-Export</strong><br><span style="font-size:11px; color:var(--text-muted);">Component: <code>ThemeStudioWorkspace.jsx (Tool 22 JSON Import/Export) + themeStorageAdapter.js</code></span></td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_S11" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_S11" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_S11" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_S11" placeholder="Visual / UX feedback..."></textarea>
+              </td>
+            </tr>
+  
+          </tbody>
+        </table>
+
+        <h3 style="font-size:14px; margin: 28px 0 10px; color:var(--primary);">High Contrast & Proposed Presets (29 Presets Requiring Decision)</h3>
+        <table class="decision-table">
+          <thead>
+            <tr>
+              <th style="width:160px;">Theme ID</th>
+              <th style="width:140px;">Category</th>
+              <th style="width:140px;">Current Status</th>
+              <th style="width:180px;">Visual Decision</th>
+              <th>Founder Correction / Review Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+
+            <tr>
+              <td><strong>High Contrast Monolith</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">high-contrast</span></td>
+              <td>high-contrast</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED (A11Y)</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_high-contrast" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_high-contrast" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_high-contrast" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_high-contrast" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>AMOLED Deep Night</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">amoled-black</span></td>
+              <td>amoled-pure</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_amoled-black" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_amoled-black" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_amoled-black" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_amoled-black" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Liquid Glass</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">liquid-glass</span></td>
+              <td>liquid-glass</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_liquid-glass" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_liquid-glass" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_liquid-glass" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_liquid-glass" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Editorial Gazette</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">editorial</span></td>
+              <td>editorial</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_editorial" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_editorial" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_editorial" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_editorial" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Anniversary Glow</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">anniversary-glow</span></td>
+              <td>solar-saffron</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_anniversary-glow" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_anniversary-glow" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_anniversary-glow" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_anniversary-glow" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Exam Focus</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">exam-focus</span></td>
+              <td>nature-sage</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_exam-focus" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_exam-focus" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_exam-focus" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_exam-focus" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Cyber Arena</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">cyber-arena</span></td>
+              <td>neon-cyber</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_cyber-arena" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_cyber-arena" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_cyber-arena" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_cyber-arena" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Forever Love</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">forever-love</span></td>
+              <td>crimson-deep</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_forever-love" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_forever-love" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_forever-love" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_forever-love" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Kisan Harvest</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">farm-harvest</span></td>
+              <td>nature-sage</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_farm-harvest" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_farm-harvest" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_farm-harvest" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_farm-harvest" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Monsoon Mist</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">monsoon-blue</span></td>
+              <td>vibrant-cobalt</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_monsoon-blue" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_monsoon-blue" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_monsoon-blue" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_monsoon-blue" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Artisan Terracotta</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">artisan-craft</span></td>
+              <td>solar-saffron</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_artisan-craft" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_artisan-craft" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_artisan-craft" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_artisan-craft" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Velvet Royal</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">velvet-indigo</span></td>
+              <td>velvet-indigo</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_velvet-indigo" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_velvet-indigo" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_velvet-indigo" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_velvet-indigo" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Energy Crimson</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">sports-energy</span></td>
+              <td>crimson-deep</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_sports-energy" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_sports-energy" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_sports-energy" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_sports-energy" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Workplace Slate</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">corporate-clean</span></td>
+              <td>steel-zinc</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_corporate-clean" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_corporate-clean" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_corporate-clean" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_corporate-clean" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Local Bazaar</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">local-bazaar</span></td>
+              <td>solar-saffron</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_local-bazaar" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_local-bazaar" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_local-bazaar" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_local-bazaar" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Clinic & Care</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">medical-care</span></td>
+              <td>forest-teal</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_medical-care" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_medical-care" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_medical-care" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_medical-care" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Travel Horizon</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">travel-horizon</span></td>
+              <td>vibrant-cobalt</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_travel-horizon" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_travel-horizon" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_travel-horizon" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_travel-horizon" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Filmy Cinema</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">filmy-star</span></td>
+              <td>velvet-indigo</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_filmy-star" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_filmy-star" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_filmy-star" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_filmy-star" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Mindful Wellness</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">wellness-calm</span></td>
+              <td>pastel-warm</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_wellness-calm" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_wellness-calm" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_wellness-calm" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_wellness-calm" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Pastel Breeze</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">pastel-breeze</span></td>
+              <td>pastel-warm</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_pastel-breeze" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_pastel-breeze" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_pastel-breeze" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_pastel-breeze" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Midnight Slate</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">midnight-slate</span></td>
+              <td>midnight-slate</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_midnight-slate" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_midnight-slate" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_midnight-slate" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_midnight-slate" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Forest Emerald</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">forest-emerald</span></td>
+              <td>forest-teal</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_forest-emerald" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_forest-emerald" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_forest-emerald" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_forest-emerald" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Solar Marigold</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">solar-marigold</span></td>
+              <td>solar-saffron</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_solar-marigold" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_solar-marigold" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_solar-marigold" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_solar-marigold" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Ruby Crimson</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">ruby-crimson</span></td>
+              <td>crimson-deep</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_ruby-crimson" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_ruby-crimson" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_ruby-crimson" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_ruby-crimson" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Steel Precision</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">steel-industrial</span></td>
+              <td>steel-zinc</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_steel-industrial" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_steel-industrial" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_steel-industrial" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_steel-industrial" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Cyber Matrix</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">cyber-matrix</span></td>
+              <td>neon-cyber</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_cyber-matrix" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_cyber-matrix" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_cyber-matrix" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_cyber-matrix" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Monochrome Minimal</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">monochrome-pro</span></td>
+              <td>monochromatic</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_monochrome-pro" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_monochrome-pro" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_monochrome-pro" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_monochrome-pro" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Nature Meadow</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">nature-meadow</span></td>
+              <td>nature-sage</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_nature-meadow" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_nature-meadow" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_nature-meadow" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_nature-meadow" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+            <tr>
+              <td><strong>Electric Cobalt</strong><br><span style="font-size:11px; font-family:monospace; color:var(--text-muted);">electric-cobalt</span></td>
+              <td>vibrant-cobalt</td>
+              <td><span style="color:#f59e0b; font-weight:700;">PROPOSED</span></td>
+              <td>
+                <label class="radio-label approve"><input type="radio" name="decision_theme_electric-cobalt" value="APPROVE"> APPROVE</label>
+                <label class="radio-label correct"><input type="radio" name="decision_theme_electric-cobalt" value="CORRECTION_REQUIRED"> CORRECTION</label>
+                <label class="radio-label hold"><input type="radio" name="decision_theme_electric-cobalt" value="HOLD" checked> HOLD</label>
+              </td>
+              <td>
+                <textarea class="notes-input" id="notes_theme_electric-cobalt" placeholder="Palette, contrast, or styling feedback..."></textarea>
+              </td>
+            </tr>
+  
+          </tbody>
+        </table>
+
+        <div style="display:flex; justify-content:flex-end; margin-top:20px;">
+          <button class="btn" onclick="exportFounderDecisions()">Export Decisions as JSON</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: PROVENANCE & USABILITY -->
+    <div id="tab-provenance" class="tab-content">
+      <div class="card">
+        <h2 style="font-size:17px; margin-bottom:12px;">Visual Provenance Reconciliation & Gallery Usability</h2>
+        
+        <h3 style="font-size:14px; color:var(--primary); margin: 16px 0 8px;">1. Screen Mapping Reconciliation</h3>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+          In earlier draft reports, S10 was mapped to <em>Snapshot & History Drawer</em> and S11 was mapped to <em>JSON Import / Export</em>. In PR #89, S10 was incorrectly labeled <em>Preset Variations & Color Shift</em> and S11 as <em>Conflict Resolver & Safe Mode</em>. This has been reconciled back to the authoritative mapping:
+        </p>
+        <ul style="padding-left:20px; font-size:13px; color:var(--text-muted); display:flex; flex-direction:column; gap:6px; margin-bottom:20px;">
+          <li><strong>S04:</strong> Restored to <code>Live Preview (ThemePreviewContainer.jsx)</code>. Collection bundles belong under S01/S02 catalogue flows.</li>
+          <li><strong>S05:</strong> Restored to <code>Apply / Cancel Action (ThemeStudioModal.jsx)</code>. Search is a sub-tool of S01/S02.</li>
+          <li><strong>S06:</strong> Restored to <code>Customize (ThemeStudioWorkspace.jsx)</code>.</li>
+          <li><strong>S07:</strong> Restored to <code>My Themes / Saved Custom Slots (Tool 20)</code>.</li>
+          <li><strong>S08:</strong> Restored to <code>Restore Zen V2 Classic (Safety Reset)</code>.</li>
+          <li><strong>S09:</strong> Restored to <code>Motion Preferences (MOT-01..07)</code>.</li>
+          <li><strong>S10:</strong> Reconciled to <code>Snapshot & History Drawer (Tools 19 & 21)</code>.</li>
+          <li><strong>S11:</strong> Reconciled to <code>JSON Import / Export & Safe Fallback Validator (Tool 22)</code>.</li>
+        </ul>
+
+        <h3 style="font-size:14px; color:var(--primary); margin: 16px 0 8px;">2. Offline ZIP Usability</h3>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">
+          The standalone HTML file utilizes relative image URIs (<code>../../evidence/theme-studio/screens/...</code>). Opening this HTML file in isolation (e.g. without the sibling <code>evidence/theme-studio/</code> folder) will cause image links to fail.
+        </p>
+        <p style="font-size:13px; color:var(--text-muted);">
+          <strong>To view offline:</strong> Extract the archive <code>HOWDI-THEME-STUDIO-FOUNDER-VISUAL-PACKAGE.zip</code> to any local folder, and double-click <code>admin/evidence/HOWDI-THEME-STUDIO-FOUNDER-VISUAL-GALLERY.html</code>. All 109 screenshots will render directly.
+        </p>
+      </div>
+    </div>
+
+    <!-- TAB 5: CHECKSUMS -->
+    <div id="tab-checksums" class="tab-content">
+      <div class="card">
+        <h2 style="font-size:17px; margin-bottom:8px;">Cryptographic Integrity Manifest (SHA-256)</h2>
+        <table class="decision-table" style="font-family:monospace; font-size:12px;">
+          <thead>
+            <tr>
+              <th style="width:60%;">Relative Path</th>
+              <th style="width:40%;">SHA-256 Checksum</th>
+            </tr>
+          </thead>
+          <tbody>
+
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-amoled-black-dark.png</td>
+              <td style="color:#fde047;">1560B6B7D2AD62B0562A3C2BE8EEB706CAB12EEDFBB43284C68A410DE8CE9FB5</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-amoled-black-light.png</td>
+              <td style="color:#fde047;">320B71F8F8BC5BEDC398541E53F5F529EFD097750E6033BBEB39B06E138A898C</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-anniversary-glow-dark.png</td>
+              <td style="color:#fde047;">DA66AC68D5EB54170357B8B75230863C5EEA1767958C47C7D16D1E340418BBF0</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-anniversary-glow-light.png</td>
+              <td style="color:#fde047;">B597FE7352261B98D203BFD5C91357A15D98AEE4E7797C00886BD2E5395C588C</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-artisan-craft-dark.png</td>
+              <td style="color:#fde047;">5A5238C3BCE8B12D87FE23331D4E8B0AED0BA1DF9E79F6C0957EACDB4EF54290</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-artisan-craft-light.png</td>
+              <td style="color:#fde047;">DDE1B2E0DD01A401A6961ADE49D857C742E4F330B4FD1D7684422934C947E503</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-corporate-clean-dark.png</td>
+              <td style="color:#fde047;">D85DD22C8833277225B63FE234AD599E8EA5517746582DFE8B60E67BC3D3B61E</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-corporate-clean-light.png</td>
+              <td style="color:#fde047;">E258A9624EF70C49550C168B46F7AA21F00DD3133EF2D3CA072D6E56690B5D5F</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-cyber-arena-dark.png</td>
+              <td style="color:#fde047;">6224FA5F5812FC33A246A996905DC02019F0FC3288141032CE7B07E24243B473</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-cyber-arena-light.png</td>
+              <td style="color:#fde047;">A73650E40E8EAD79A5D1013CBCB4A66E4DCF4400622E5D0B832AF9F6D4FB7FA1</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-cyber-matrix-dark.png</td>
+              <td style="color:#fde047;">838A90C16777058F7581CD235C5B84A6A28870B74BC615C407894852D0A5D8D8</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-cyber-matrix-light.png</td>
+              <td style="color:#fde047;">91703734DFE766CD971F9FAFA879693916E6DF2D3213FA4DDB4AB8582FC8D34B</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-editorial-dark.png</td>
+              <td style="color:#fde047;">9B1D9C7A61C170E7240E8139E1E67B39BE92B68EE84D09377268A1BA307DD693</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-editorial-light.png</td>
+              <td style="color:#fde047;">4C87C8CFB8C016FE0D4966E4E46512870A53A229592782411EED21178EEAAE69</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-electric-cobalt-dark.png</td>
+              <td style="color:#fde047;">56538AE559B44E665E2D4655921F7128E4B76665A5597A0FE8DD7722E1EBD8EF</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-electric-cobalt-light.png</td>
+              <td style="color:#fde047;">5BEA6CE3C012F101F7D510EB709BC18F540CA309C00AA85F1C2A84E973148C1E</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-exam-focus-dark.png</td>
+              <td style="color:#fde047;">FC0AA9781DED1A60DEE0E49EE8C0E3C0512F1089404118C6D4B52932211346B8</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-exam-focus-light.png</td>
+              <td style="color:#fde047;">8C251BCA5C72F0996F2DAEEEEEA043C2B5C3A2435296E9C812B7A3EAE2B3A95C</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-farm-harvest-dark.png</td>
+              <td style="color:#fde047;">7B2E0E108CA323F5B8873256D84B8019FCDD399854501540823F845CE0BF0CD3</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-farm-harvest-light.png</td>
+              <td style="color:#fde047;">443A7CAC2906BE71BF152E47376EBC895C39EB6488BCC93B1A7C98E6F24BD321</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-filmy-star-dark.png</td>
+              <td style="color:#fde047;">C5E0BA82F8250B8802AED915D77F5DDCE0B29FF71480A471DE53D48E9F152ACA</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-filmy-star-light.png</td>
+              <td style="color:#fde047;">38E81FA9BD004D666369047C3B27A32F5E51762E81EEA85D63A696D6DFAEA818</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-forest-emerald-dark.png</td>
+              <td style="color:#fde047;">1C0CB6F7DB4BC6F1C7E858DF75A2C69A7291C2490EEEC7CE2BB766A69050C36F</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-forest-emerald-light.png</td>
+              <td style="color:#fde047;">9245C1F17C12366D75BCE9367F6D6971F7FDF8D434EFF9FD833A191F63060726</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-forever-love-dark.png</td>
+              <td style="color:#fde047;">FCEF1DE51E4CB9F61F1EBF995E415DC4CE13FE1EB07120D482AE3DCDF31121BA</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-forever-love-light.png</td>
+              <td style="color:#fde047;">B4DD428895CF4EDD394E368FDB8180F91D892D3955BF4F746995675C4CFC4CE0</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-high-contrast-dark.png</td>
+              <td style="color:#fde047;">E4125AED227E53BD3E925424334D32A77305489E38CBF7484689C1C0D755EB2A</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-high-contrast-light.png</td>
+              <td style="color:#fde047;">B51C4C33BC42A212C68B422B5E5D73EE3D743A51A74FE5AC451A9A2A22AA7C9E</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-liquid-glass-dark.png</td>
+              <td style="color:#fde047;">6A1D7CCF9B2D347FC197711E8C8F30ACFE9CFF779A388A20DA059CDA300DAA0C</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-liquid-glass-light.png</td>
+              <td style="color:#fde047;">AB9415DD0DDC4566A9D14ED64C03C55EB513E786FFC0F4C87240BAF5B82CC2C2</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-local-bazaar-dark.png</td>
+              <td style="color:#fde047;">E6E165827C7F5FA1D79F174ADF693EBD30F4B22A15B602921B42B59F6FBB3FD3</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-local-bazaar-light.png</td>
+              <td style="color:#fde047;">90205F19D9B2A785914BD6BBC7193A379C53F4F48038E7BBDBC9B779FE1A922F</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-medical-care-dark.png</td>
+              <td style="color:#fde047;">CA7FFA5C248C403248034C57C1F2C94E7C9288D5639CE8C39345A363310FB460</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-medical-care-light.png</td>
+              <td style="color:#fde047;">52E6EFDAECB3EDD71243B99986E597E891A9AD3B750A06057D718EC83E4E3061</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-midnight-slate-dark.png</td>
+              <td style="color:#fde047;">863FDC873A5A3F55D7736208F8EB7B5A55FA4D72AF5124A9FCC019821DF169A1</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-midnight-slate-light.png</td>
+              <td style="color:#fde047;">6823F642D2D5EC19DAE3BA1505583D0ADFA7C8DADAEBAEEF6CF81D31BF2013F1</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-monochrome-pro-dark.png</td>
+              <td style="color:#fde047;">D5DB6A0A4487E92E5318B0CD267312208D9A21B8AA266EE76F5A93BE781CCD05</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-monochrome-pro-light.png</td>
+              <td style="color:#fde047;">86522325F295E9FB30E85A04DB0164A8D5637FEACD9923F376E98970C9A9A128</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-monsoon-blue-dark.png</td>
+              <td style="color:#fde047;">DF0A7B9EE11BFA42E56B6ECBDE0B5566986EDD305ED6D8D2DB0E8ACF60792E0F</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-monsoon-blue-light.png</td>
+              <td style="color:#fde047;">2D05160C7D2664DFDEC2ACABC20987FD7182E3BF820412BA72F78F3C73D698A0</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-nature-meadow-dark.png</td>
+              <td style="color:#fde047;">E3A86C1DC32E5214803151E0955D1C4DE4A3F7CD39AB948C09C7632CABDFE47A</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-nature-meadow-light.png</td>
+              <td style="color:#fde047;">B795CDF407B2F4165ED50DF84079E5FE2962998EA98D668EF2D7AE32885861B2</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-pastel-breeze-dark.png</td>
+              <td style="color:#fde047;">E2161CB73497EE5032A3356F301017D7D0BB4A1941112BCBFCA11D1026812A9A</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-pastel-breeze-light.png</td>
+              <td style="color:#fde047;">92D35A951060F5A511A5F119C387DDEB67E885689E49CBD54977299524CED35C</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-ruby-crimson-dark.png</td>
+              <td style="color:#fde047;">D046C567CB19C38E3968F518969C5C73285E7723D1E07118BF23611B8C326011</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-ruby-crimson-light.png</td>
+              <td style="color:#fde047;">D8D8AEDC3C3E995F113A8BC6729F4DA77AFB52B779E22E6DE9D18EC1F4AD99B3</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-solar-marigold-dark.png</td>
+              <td style="color:#fde047;">8F995751DB4EDFDCC19DE0922CF81E510374A05760E6709367A1CC3E60A8219E</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-solar-marigold-light.png</td>
+              <td style="color:#fde047;">69713CB1E926AF0BB74581CD47F9956C16BBABD49B76161AAA12BD5DC814FD74</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-sports-energy-dark.png</td>
+              <td style="color:#fde047;">A1A48FBB8A8B894E4E8F08185D4AC125F141D71F6F2EAFC07FA9AEDBE1491A1D</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-sports-energy-light.png</td>
+              <td style="color:#fde047;">22AD9DA71D83482F122FF08D6F5A2DD43F30497934680D16DE4E8F4D1F057CE2</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-steel-industrial-dark.png</td>
+              <td style="color:#fde047;">A003C2305752FD0D07B4001726AA5942C2BBC28D38A7DEF5E7983BFE3C92A63D</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-steel-industrial-light.png</td>
+              <td style="color:#fde047;">9D1088E4EC49EF2C5E16FFA5BB2E26070958334496AE941BC901FC1708F02333</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-travel-horizon-dark.png</td>
+              <td style="color:#fde047;">1A1486CD857BC635C0BFEF2D564D9D70A7367BD1B51BFD69A54B6C3A91BEAD50</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-travel-horizon-light.png</td>
+              <td style="color:#fde047;">AA59C2BDE095093081062F3A863B2E8CE16E858AC85E492DF738B222C068806D</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-velvet-indigo-dark.png</td>
+              <td style="color:#fde047;">72DE7A684B95DA7B82FFFA1653CDDCE84DFDCC120257A3EE8AAFED0787B74E57</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-velvet-indigo-light.png</td>
+              <td style="color:#fde047;">E7DE451A3641193FE87698CE69940BDF50B569E4A29FB7B319047F53126AFCC8</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-wellness-calm-dark.png</td>
+              <td style="color:#fde047;">D0871E3A292F7D25EF7EA982FBD2B92E42865DC593FD10C33EEDE59A85BA6F50</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-wellness-calm-light.png</td>
+              <td style="color:#fde047;">704B5A3E88CCB3DA6F0B00945F3B2A335DC7CA938482C47B0A4068358A5943D3</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-zen-classic-dark.png</td>
+              <td style="color:#fde047;">0964BD7C03A08A17823DD06ACBAE788F06D5B43C58AB558DAC59F775ED60EC3D</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/presets/preset-zen-classic-light.png</td>
+              <td style="color:#fde047;">D9CC8FE15DA0C2B47E0C26A3C9C3761CE59664AD83DEAA01A29E7FA6EC2D0915</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-1280px-dark.png</td>
+              <td style="color:#fde047;">25DFA81AF391A302ABEA54A2AC9F3AA9FAE1E36894E8D02E5B123C0152FC99A3</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-1280px-highContrast.png</td>
+              <td style="color:#fde047;">E3014BB0121626F0DF623B736D484A1B98ED0566610AF7299F4CCF72EB8ED86A</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-1280px-light.png</td>
+              <td style="color:#fde047;">E3014BB0121626F0DF623B736D484A1B98ED0566610AF7299F4CCF72EB8ED86A</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-1440px-dark.png</td>
+              <td style="color:#fde047;">C96433CE6DA54C75134BA660073856BF0D297A60073B4752A7E1982A362516F1</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-1440px-highContrast.png</td>
+              <td style="color:#fde047;">622BE9533EAFB7CBB564F851BE5DB83E4771193F98E7643B82245D6CACA929A0</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-1440px-light.png</td>
+              <td style="color:#fde047;">622BE9533EAFB7CBB564F851BE5DB83E4771193F98E7643B82245D6CACA929A0</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-390px-dark.png</td>
+              <td style="color:#fde047;">96307D2398209E9A45E9BE46EA5CD6EA00F565A64243164F690AF66FEF6C5DBC</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-390px-highContrast.png</td>
+              <td style="color:#fde047;">0501676988E54756FE87657CE0C71B29536C799E07CFF8CFD2534FDD782D85A5</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-390px-light.png</td>
+              <td style="color:#fde047;">0501676988E54756FE87657CE0C71B29536C799E07CFF8CFD2534FDD782D85A5</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-768px-dark.png</td>
+              <td style="color:#fde047;">930948B25D72A1997C58A1F7E40C1BFDC0B63941ACAC4C4DEC7EE954CF6BEEAB</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-768px-highContrast.png</td>
+              <td style="color:#fde047;">5CC14C2903CCDD8F44A8DF7F720EB90CF0F30C370D3CDB44C5018C1B675A53EB</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s01-768px-light.png</td>
+              <td style="color:#fde047;">5CC14C2903CCDD8F44A8DF7F720EB90CF0F30C370D3CDB44C5018C1B675A53EB</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s02-1280px-light.png</td>
+              <td style="color:#fde047;">00713ADD076CA5BEBE5E13A3D3E6054DCEB491362655E2202132705AAB7938DD</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s02-1440px-light.png</td>
+              <td style="color:#fde047;">94EA889D49B69171B2530EE86A7312134C559E536713AD975F264F2D94818440</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s02-390px-light.png</td>
+              <td style="color:#fde047;">A86B807A0C5EB21818B85A04F975B6755AD928D78B3E53C10445BDE144021B78</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s02-768px-light.png</td>
+              <td style="color:#fde047;">38DB9D2B681EB38E57B2C1C651FEA3429A78BEE06CE30F6C34E49D32A3760D2A</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s03-1280px-dark.png</td>
+              <td style="color:#fde047;">39F965845045ADF6FAAE4EABECC1F268DA4EA097C41910D0A17A372047D75833</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s03-1280px-light.png</td>
+              <td style="color:#fde047;">FD5B1D515086D99AEBA9094F76727976EB76675C98AC62E10FEBC1F5B7D8D509</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s03-390px-dark.png</td>
+              <td style="color:#fde047;">411276227E0CDA550823EBF57D6292D4746E0D73893973D8157728D0FF78E406</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s03-390px-light.png</td>
+              <td style="color:#fde047;">F17FB5225757AD1C4F1015EA2087806906658BBA3675A143DD57332247AB9D33</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s03-768px-dark.png</td>
+              <td style="color:#fde047;">3189CD5CC0BF90C9E08BF57A558FC94E0A904F1818D4D9994320AE0A3B531DAF</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s03-768px-light.png</td>
+              <td style="color:#fde047;">BD4E69D126B03F1D4626826196992696995D63E5A7FB21F021F3564126D73AB7</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s04-1280px-light.png</td>
+              <td style="color:#fde047;">F96D1E864D78550FE3C51065FB2E48B0C9C85E19194741A25ADEC9E76067CB57</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s04-390px-light.png</td>
+              <td style="color:#fde047;">12B44E2AE5D1E9803D15B7DAC8EFAE03E8946BC5FD8073E7FC79A6C32418F8E3</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s04-768px-light.png</td>
+              <td style="color:#fde047;">63C9D30D44C12A1345C70FCD7D2B005632B36A66A4C9CB1BAB6697F4357D2356</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s05-1280px-light.png</td>
+              <td style="color:#fde047;">AF5FAADA7F04AE66F505718F06727161F1D60DAF65B879479DFC2813DA30FB39</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s05-390px-light.png</td>
+              <td style="color:#fde047;">3B7CE86418176CC0B3074BE184B1607F62C3358F27B3788983A690A384340D3C</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s05-768px-light.png</td>
+              <td style="color:#fde047;">C164954ED4C9C289F37C138045C1BE9D5C38A8CC506569A24574BB970AFC5B6B</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s06-1280px-light.png</td>
+              <td style="color:#fde047;">8161BE1871DA6425B258BAB4DAF4129EB31A0A593E388A99D2971B8BC3782195</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s06-390px-light.png</td>
+              <td style="color:#fde047;">A82DDF433A75089FCD6AA3C732B76B1734DD27B2DB47A4FBCE7A4B3444C9C147</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s06-768px-light.png</td>
+              <td style="color:#fde047;">32C7E1BA7792DD56BB212B03D59FE7F2114FD65395F0530E21F6AEF40565DD3B</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s07-1280px-light.png</td>
+              <td style="color:#fde047;">59EB6E27E5C837B9D236C7209459D74FA545CAA86CC936511C5C3B5579269325</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s07-390px-light.png</td>
+              <td style="color:#fde047;">4753139B585D9D039E484680C93480035C0393A8753DBA5973233D14FB0B3A6A</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s07-768px-light.png</td>
+              <td style="color:#fde047;">E73FF826319C7875CC54AA1AF3B5348FD74A5C6BB40F2B27CF8518B60F18BD3B</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s08-1280px-light.png</td>
+              <td style="color:#fde047;">9187ABB87BE9F8188C33D71112E56367D44828599454D7B316867D5462D52473</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s08-390px-light.png</td>
+              <td style="color:#fde047;">09FA673195A7FFF843F5B3493AF7D50E102CB3BF954D3C33C7E44471BC0C24ED</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s08-768px-light.png</td>
+              <td style="color:#fde047;">9F4AA3DEDCB21B0464DF9DE57AE6C6EA6E319B12A4E8E2EA91C5F511C948BF15</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s09-1280px-dark.png</td>
+              <td style="color:#fde047;">141D04F3858A1FD4A6E910B50B839DCA2A65AD3909C8891206DF40082F07AF57</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s09-1280px-light.png</td>
+              <td style="color:#fde047;">7B1896635F2B33B02932ED5B9FF147FBBAAF7341A37F1E6137D774427F5E5A60</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s09-390px-dark.png</td>
+              <td style="color:#fde047;">C8F3AC7A89A3DF078ADEA4E6A17076727732E78AFB1FECF8099723366AE82491</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s09-390px-light.png</td>
+              <td style="color:#fde047;">390B9BF64AEA42196CF18E27D87E618E62589BB631551D21F21FB31EDBDBC46E</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s09-768px-dark.png</td>
+              <td style="color:#fde047;">B5128F401E35C8AD7CB6D1FD6D485D8CA2B596B2DA41277D101BBF21DC007BB4</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s09-768px-light.png</td>
+              <td style="color:#fde047;">101BFFA29C8603FBB8FE1DDD61181C944B27E9858AA2FD7B60FCA586A2354A95</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s10-1280px-light.png</td>
+              <td style="color:#fde047;">C1AEFEABBE3B0C9A0A08E41324C40769E17FBFDD1BBC194357A59787B87C49B5</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s10-390px-light.png</td>
+              <td style="color:#fde047;">0B053331CFE45B2F28789B64D22EDAD9064D75A38772BDD7656FCEBE141CB509</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s10-768px-light.png</td>
+              <td style="color:#fde047;">131A0D821A23A603FA45A8788D1CFD716511E382ADC2B4FE4579F71806EDF0A5</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s11-1280px-light.png</td>
+              <td style="color:#fde047;">5072FA3F25180373BC34061C6AF4E69449FA4668E4E968DC72D0660A82E32A54</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s11-390px-light.png</td>
+              <td style="color:#fde047;">BC08C99AB414E7DFD5265F318D1AED2C5E5E82CED752C87445AED8C276E79195</td>
+            </tr>
+  
+            <tr>
+              <td style="color:#93c5fd;">docs/evidence/theme-studio/screens/s11-768px-light.png</td>
+              <td style="color:#fde047;">472CA79BA6ADD2B87A0FF4E50BD1599F188661DAC904BD42764F4830ABCAA362</td>
+            </tr>
+  
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    function showTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + tabId).classList.add('active');
+      event.target.classList.add('active');
+    }
+
+    function switchViewport(screenId, viewport, mode, btn) {
+      const parent = btn.parentElement;
+      parent.querySelectorAll('.vp-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const img = document.getElementById('img-' + screenId);
+      img.src = '../../evidence/theme-studio/screens/' + screenId.toLowerCase() + '-' + viewport + '-' + mode + '.png';
+    }
+
+    function openFullImage(src) {
+      window.open(src, '_blank');
+    }
+
+    function exportFounderDecisions() {
+      const decisions = {
+        exportedAt: new Date().toISOString(),
+        engineCommit: "869c37538933639a31b3d477795bf3053f8056fd",
+        screens: {},
+        presets: {}
+      };
+
+      document.querySelectorAll('input[type="radio"]:checked').forEach(r => {
+        const name = r.name;
+        if (name.startsWith('decision_theme_')) {
+          const themeId = name.replace('decision_theme_', '');
+          const notes = document.getElementById('notes_theme_' + themeId)?.value || '';
+          decisions.presets[themeId] = { decision: r.value, notes: notes };
+        } else if (name.startsWith('decision_')) {
+          const screenId = name.replace('decision_', '');
+          const notes = document.getElementById('notes_' + screenId)?.value || '';
+          decisions.screens[screenId] = { decision: r.value, notes: notes };
+        }
+      });
+
+      const blob = new Blob([JSON.stringify(decisions, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'HOWDI-FOUNDER-THEME-STUDIO-DECISIONS.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

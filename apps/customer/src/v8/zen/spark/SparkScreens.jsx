@@ -2,7 +2,7 @@
 // Real: first name (ctx.user), product lookups in Ask (GET /api/search, same endpoint as Ask HOWDI/global search), "Download my data" (GET /api/v8/me/export).
 // Preview only (no Spark assistant / voice / vision / life-moments / privacy-preference APIs exist): sample plan, voice, snap, review, toggles.
 import { useEffect, useRef, useState } from "react";
-import { streamMessage, errorText, cancelStream, parseStructuredActions, BASE as SPARK } from "./sparkChat.mjs";
+import { streamMessage, errorText, cancelStream, parseStructuredActions, sparkProviderMode, BASE as SPARK } from "./sparkChat.mjs";
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
@@ -16,14 +16,7 @@ const SAMPLE_PLAN = [
 
 export { default as SP01 } from "./SparkAurora.jsx";
 
-export function sparkProviderMode(status) {
-  if (!status || typeof status !== "object") return "loading";
-  if (status.available === false) return "unavailable";
-  if (status.available !== true) return "unconfirmed";
-  if (status.real_ai === true && status.mock === false) return "real";
-  if (status.real_ai === false && status.mock === true) return "mock";
-  return "unconfirmed";
-}
+export { sparkProviderMode };
 
 export function SP02(props) {
   const ctx = props.ctx;

@@ -33666,6 +33666,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           throttle: (request, response) => sr02ThrottleGate(response, [
             { scope: 'passkey_ip', key: sr02Address(request) },
           ]),
+          otpDelivery,
         });
       }
       if (await customerPasskeyHandler(req, res, pathname)) return;

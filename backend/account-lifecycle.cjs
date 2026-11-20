@@ -150,7 +150,7 @@ async function handle(req, res, pathname, deps) {
       return u;
     };
     if (pathname === '/api/account/reactivate/request') {
-      const GENERIC = { status: 'success', message: `If this mobile number has a HOWDI account that can be restored, a ${sr04.OTP.CODE_LENGTH}-digit code can be requested for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES,
+      const GENERIC = { status: 'success', message: `If this mobile number has a HOWDI account that can be restored, a ${sr04.OTP.CODE_LENGTH}-digit code can be requested for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_SECONDS,
         delivery: otpDelivery.customerChannel?.() || 'not_connected' };
       const u = await eligibleFor(pool, false);
       if (!u) return send(200, GENERIC);
@@ -205,7 +205,7 @@ async function handle(req, res, pathname, deps) {
     if (otpDelivery.customerChannel?.() === 'sms' && !delivery?.accepted) {
       return send(503, { status: 'error', code: 'OTP_DELIVERY_UNCONFIRMED', message: 'Code delivery could not be confirmed. Wait before requesting another code.' });
     }
-    return send(200, { status: 'success', message: 'Code requested.', code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES,
+    return send(200, { status: 'success', message: 'Code requested.', code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_SECONDS,
       delivery: delivery?.channel || 'not_connected' });
   }
 

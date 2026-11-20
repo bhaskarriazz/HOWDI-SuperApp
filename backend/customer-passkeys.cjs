@@ -26,7 +26,7 @@ function configuration(env) {
 }
 
 function createCustomerPasskeys(deps) {
-  const { pool, getBody, sendJSON, getSessionUserFromRequest, createUserSession, throttle, env = process.env } = deps;
+  const { pool, getBody, sendJSON, getSessionUserFromRequest, createUserSession, throttle, otpDelivery, env = process.env } = deps;
   const config = configuration(env);
 
   async function transaction(work) {
@@ -198,17 +198,44 @@ function createCustomerPasskeys(deps) {
       else if (!action && verb === 'GET') {
         const keys = (await pool.query(`SELECT * FROM public.howdi_customer_passkeys
           WHERE user_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`, [actor.id])).rows;
-        result = { passkeys: keys.map(view) };
+        const account = await one(pool, `SELECT password_hash,password_enabled,phone FROM public.users
+          WHERE id=$1 AND is_active IS TRUE`, [actor.id]);
+        const passwordAvailable = Boolean(account?.password_hash && account.password_enabled !== false);
+        const phoneOtpAvailable = Boolean(account?.phone && otpDelivery?.customerChannel?.() === 'sms');
+        result = { passkeys: keys.map(view), recovery: {
+          passkey_count: keys.length,
+          password_available: passwordAvailable,
+          phone_otp_configured: phoneOtpAvailable,
+          can_revoke_last_passkey: passwordAvailable || phoneOtpAvailable,
+          recovery_required_before_last_revoke: !(passwordAvailable || phoneOtpAvailable),
+        } };
       } else {
         const key = action.slice(1);
         if (!ceremonyId(key) || !['PATCH', 'DELETE'].includes(verb)) throw error(404, 'PASSKEY_ROUTE_NOT_FOUND');
         result = await transaction(async db => {
           await lockSession(db, actor);
-          const updated = verb === 'PATCH'
-            ? await one(db, `UPDATE public.howdi_customer_passkeys SET label=$3
-              WHERE user_id=$1 AND reference=$2 AND revoked_at IS NULL RETURNING *`, [actor.id, key, label(body.name)])
-            : await one(db, `UPDATE public.howdi_customer_passkeys SET revoked_at=NOW()
+          let updated;
+          if (verb === 'PATCH') {
+            updated = await one(db, `UPDATE public.howdi_customer_passkeys SET label=$3
+              WHERE user_id=$1 AND reference=$2 AND revoked_at IS NULL RETURNING *`, [actor.id, key, label(body.name)]);
+          } else {
+            await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['howdi:customer-passkeys:' + actor.id]);
+            const account = await one(db, `SELECT password_hash,password_enabled,phone FROM public.users
+              WHERE id=$1 AND is_active IS TRUE FOR UPDATE`, [actor.id]);
+            if (!account) throw error(401, 'SIGN_IN_REQUIRED');
+            const target = await one(db, `SELECT reference FROM public.howdi_customer_passkeys
+              WHERE user_id=$1 AND reference=$2 AND revoked_at IS NULL FOR UPDATE`, [actor.id, key]);
+            if (!target) throw error(404, 'PASSKEY_NOT_FOUND');
+            const count = await one(db, `SELECT count(*)::int AS count FROM public.howdi_customer_passkeys
+              WHERE user_id=$1 AND revoked_at IS NULL`, [actor.id]);
+            const passwordAvailable = Boolean(account.password_hash && account.password_enabled !== false);
+            const phoneOtpAvailable = Boolean(account.phone && otpDelivery?.customerChannel?.() === 'sms');
+            if (count.count <= 1 && !(passwordAvailable || phoneOtpAvailable)) {
+              throw error(409, 'LAST_SIGN_IN_METHOD');
+            }
+            updated = await one(db, `UPDATE public.howdi_customer_passkeys SET revoked_at=NOW()
               WHERE user_id=$1 AND reference=$2 AND revoked_at IS NULL RETURNING reference`, [actor.id, key]);
+          }
           if (!updated) throw error(404, 'PASSKEY_NOT_FOUND');
           return verb === 'PATCH' ? { passkey: view(updated) } : { revoked: true };
         });

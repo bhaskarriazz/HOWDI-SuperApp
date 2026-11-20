@@ -46,7 +46,7 @@ async function handle(req, res, pathname, deps) {
     if (otpDelivery.customerChannel?.() === 'sms' && !delivery?.accepted) {
       return send(503, { status: 'error', code: 'OTP_DELIVERY_UNCONFIRMED', message: 'Code delivery could not be confirmed. Wait before requesting another code.' });
     }
-    return send(200, { status: 'success', message: 'Code requested.', code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES,
+    return send(200, { status: 'success', message: 'Code requested.', code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_SECONDS,
       delivery: delivery?.channel || 'not_connected' });
   }
 

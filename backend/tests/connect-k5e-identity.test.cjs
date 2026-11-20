@@ -164,24 +164,37 @@ test('K5E 8: JSON body — actor fields overwritten with the session id; target 
   assert.ok(!('userId' in g)&&!('user_id' in g));assert.equal(g.x,1);
 });
 
-test('K5E 9: response replacer — foreign ids become refs, own id stays, howdi/master/uuid keys vanish',()=>{
+test('K5E 9: response replacer — every account identity FK becomes a ref, viewer flags remain, internal aliases vanish',()=>{
   const dirty={
     user_id:BOB,actor_user_id:BOB,owner_user_id:ALICE,howdi_id:'HWD-SECRET',master_id:'MST-1',identity_uuid:'u',owner_howdi_id:'x',
     host:{creator_user_id:String(BOB),host_howdi_id:'H'},
-    rows:[{follower_user_id:BOB},{following_user_id:ALICE}],
+    rows:[{follower_user_id:BOB},{following_user_id:ALICE,is_self:true,is_mine:true}],
     id:BOB,post_id:BOB,owner_id:BOB,note:'HWD-not-a-key',
   };
   const out=JSON.parse(JSON.stringify(dirty,K.k5eConnectReplacer(ALICE)));
   assert.equal(out.user_id,K.connectUserRef(BOB));assert.equal(out.actor_user_id,K.connectUserRef(BOB));
-  assert.equal(out.owner_user_id,ALICE,'own id unchanged');
+  assert.equal(out.owner_user_id,K.connectUserRef(ALICE),'the viewer id is opaque too');
   assert.equal(out.host.creator_user_id,String(K.connectUserRef(BOB)),'string ids stay strings');
   assert.ok(!('howdi_id' in out)&&!('master_id' in out)&&!('identity_uuid' in out)&&!('owner_howdi_id' in out)&&!('host_howdi_id' in out.host));
-  assert.equal(out.rows[0].follower_user_id,K.connectUserRef(BOB));assert.equal(out.rows[1].following_user_id,ALICE);
+  assert.equal(out.rows[0].follower_user_id,K.connectUserRef(BOB));
+  assert.equal(out.rows[1].following_user_id,K.connectUserRef(ALICE));
+  assert.equal(out.rows[1].is_self,true);assert.equal(out.rows[1].is_mine,true,'viewer-relative flags are preserved');
   assert.equal(out.id,BOB,'plain content ids are not user ids and are untouched');assert.equal(out.post_id,BOB);
   const guestOut=JSON.parse(JSON.stringify({user_id:ALICE},K.k5eConnectReplacer(0)));
   assert.equal(guestOut.user_id,K.connectUserRef(ALICE),'a guest never sees a raw id');
-  assert.ok(!JSON.stringify(out).includes(String(BOB)+',')||true);
-  assert.ok(!JSON.stringify(dirty,K.k5eConnectReplacer(ALICE)).match(new RegExp('"user_id":'+BOB+'[,}]')));
+});
+
+test('K5E 9a: ordinary Post comment DTOs expose public handles and is_mine without account foreign keys',()=>{
+  const marker='if (\n              req.method === "GET" &&\n              /^\\/api\\/connect\\/posts\\/\\d+\\/comments\\/?$/.test(pathname)\n            ) {';
+  const start=source.indexOf(marker);
+  assert.notEqual(start,-1,'comment GET route exists');
+  const end=source.indexOf('// HOWDI CONNECT V2 — SERVER CONNECTED EXPERIENCE',start);
+  assert.notEqual(end,-1,'comment route block end exists');
+  const routes=source.slice(start,end);
+  assert.match(routes,/cp\.public_username/,'comments expose the existing public handle');
+  assert.match(routes,/AS is_mine|AS is_mine/i,'comment reads/writes include a session-relative ownership flag');
+  assert.doesNotMatch(routes,/SELECT[\s\S]{0,250}c\.user_id\s*,/,'comment read DTO does not select the account foreign key');
+  assert.match(routes,/SELECT i\.id, i\.post_id, i\.content, i\.created_at, u\.full_name, cp\.public_username/,'comment create DTO selects only the public author projection');
 });
 
 test('K5E 10: legacy notification centre — session only, foreign ids 403, /preferences left to its own handler',async()=>{
@@ -236,4 +249,24 @@ test('K5E 14: the guard, legacy guard, replacer and body normaliser are actually
   assert.ok(guardAt>0&&guardAt<firstConnectRoute,'guard runs before any Connect route');
   assert.match(source,/res\.__k5eConnect\s*\?\s*JSON\.stringify\(data, k5eConnectReplacer\(res\.__k5eViewerId\)\)/);
   assert.match(source,/k5eNormaliseBody\(\s*req,/);
+});
+
+test('SEC-06: SR-02 auth upgrade diagnostics log only a validated SQLSTATE',()=>{
+  const loggerStart=source.indexOf('const sr02PasswordLog =');
+  assert.notEqual(loggerStart,-1,'SR-02 logger exists');
+  const logger=source.slice(loggerStart,source.indexOf('\n    };',loggerStart)+7);
+  assert.match(logger,/\^\[0-9A-Z\]\{5\}\$/);
+  const logArgs=logger.match(/console\.error\(([^;]+)\)/)?.[1];
+  assert.equal(logArgs,'"SR-02 password upgrade failed", { code }');
+});
+
+test('SEC-05: referral DTO exposes a public handle, not the referred account internal HOWDI id',()=>{
+  const routeStart=source.indexOf('pathname === "/api/referrals/user/me"');
+  assert.notEqual(routeStart,-1,'authenticated referral summary route exists');
+  const routeEnd=source.indexOf('pathname === "/api/referrals/user/me/share"',routeStart);
+  assert.ok(routeEnd>routeStart,'referral summary route boundary exists');
+  const route=source.slice(routeStart,routeEnd);
+  assert.match(route,/cp\.public_username/);
+  assert.match(route,/AS howdi_id/,'legacy caller field is retained only as a public handle alias');
+  assert.doesNotMatch(route,/u\.howdi_id/);
 });

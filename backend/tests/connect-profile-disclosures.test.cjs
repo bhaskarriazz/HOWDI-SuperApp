@@ -13,6 +13,11 @@ test('contact fields require explicit boolean choices and default privacy is pri
   assert.equal(normalizeDisclosurePatch({ email_public: true, birthday: null, birthday_visibility: 'PRIVATE' }).code, 'DISCLOSURE_CHOICE_REQUIRED');
 });
 
+test('trusted K5E actor context is tolerated but cannot relax disclosure field validation', () => {
+  assert.equal(normalizeDisclosurePatch({ email_public: false, phone_public: false, userId: 9, user_id: 9 }).ok, true);
+  assert.equal(normalizeDisclosurePatch({ email_public: false, phone_public: false, role: 'admin' }).code, 'INVALID_DISCLOSURE_FIELDS');
+});
+
 test('birthday validation rejects invalid, future and public-full-date settings', () => {
   const base = { email_public: false, phone_public: false };
   assert.equal(normalizeDisclosurePatch({ ...base, birthday: '2026-02-30', birthday_visibility: 'PRIVATE' }).code, 'INVALID_BIRTHDAY');
@@ -28,4 +33,6 @@ test('profile disclosure writes are session-bound and full birth dates stay owne
   assert.match(source, /CASE WHEN \$1=\$2 THEN TO_CHAR\(pd\.birthday,'YYYY-MM-DD'\) WHEN pd\.birthday_visibility='MONTH_DAY' THEN TO_CHAR\(pd\.birthday,'Mon DD'\) ELSE NULL END birthday/);
   assert.match(source, /u\.created_at joined_at/);
   assert.match(source, /rows\.map\(\(\{user_id:_userId,collaborator_user_id:_collaboratorId,\.\.\.post\}\)=>post\)/);
+  assert.match(source, /attachTypedPublicKeys\(recentPostRows,connectHomeK5A\._internal\.issueRefs\)/);
+  assert.match(source, /attachTypedPublicKeys\(articleRows,connectHomeK5A\._internal\.issueRefs,\(\)=>"ARTICLE"\)/);
 });

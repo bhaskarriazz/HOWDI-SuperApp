@@ -92,6 +92,13 @@ test('Backend: Valid payload passes validation with correct fingerprint', () => 
   assert.equal(res.fingerprint, '5fb6217142a50833a64844102fbba359996b4faa7003f30285c80f846ff931a2');
 });
 
+test('K5E trusted session context passes strict reshare validator but unknown fields stay denied', () => {
+  const session = { id: 10 };
+  const body = { audience: 'Everyone', client_key: 'valid-key', userId: 10, user_id: 10 };
+  assert.equal(validateResharePayload(session, body).ok, true);
+  assert.equal(validateResharePayload(session, { ...body, role: 'admin' }).code, RESHARE_CODES.UNKNOWN_FIELD);
+});
+
 test('Backend Service: handleReshare with mock pool handles full lifecycle and gates', async () => {
   let createdReshare = null;
   let savedRequest = null;
@@ -281,4 +288,44 @@ test('reshare list/detail re-check source and resharer audiences, blocks, privat
 
   await service.handleDetail({ user: { id: 99 } }, {}, '41');
   assert.equal(result.status, 200);
+});
+
+test('list accepts K5E actor context but remains strict for unknown query parameters', async () => {
+  let result;
+  const pool = { query: async (sql) => sql.includes('CREATE TABLE') ? { rows: [], rowCount: 0 } : { rows: [] } };
+  const service = createStoryReshareService({ pool,
+    sendJSON: (_res, status, data) => { result = { status, data }; return result; },
+    getBody: async () => ({}), getSessionUserFromRequest: async () => ({ id: 10 }),
+    storyVisibleSql: () => 'TRUE', blockedBetweenSql: () => 'FALSE', privateOkSql: () => 'TRUE' });
+  await service.handleList({ user: { id: 10 } }, {}, new URL('http://local/api/connect/story-reshares?userId=10&user_id=10&limit=10'));
+  assert.equal(result.status, 200);
+  await service.handleList({ user: { id: 10 } }, {}, new URL('http://local/api/connect/story-reshares?userId=10&admin=true'));
+  assert.equal(result.status, 400);
+  assert.equal(result.data.code, 'INVALID_QUERY');
+});
+
+test('reshare removal requires a session and deletes only the active session owner row', async () => {
+  const calls = [];
+  let result;
+  const pool = { query: async (sql, args) => {
+    if (sql.includes('CREATE TABLE')) return { rows: [], rowCount: 0 };
+    calls.push({ sql, args });
+    return { rows: args[1] === 7 ? [{ id: args[0] }] : [], rowCount: args[1] === 7 ? 1 : 0 };
+  } };
+  let actor = null;
+  const service = createStoryReshareService({ pool,
+    sendJSON: (_res, status, data) => { result = { status, data }; return result; },
+    getBody: async () => ({}), getSessionUserFromRequest: async () => actor,
+    storyVisibleSql: () => 'TRUE', blockedBetweenSql: () => 'FALSE', privateOkSql: () => 'TRUE' });
+  await service.handleRemove({}, {}, '41');
+  assert.equal(result.status, 401);
+  actor = { id: 8 };
+  await service.handleRemove({}, {}, '41');
+  assert.equal(result.status, 404);
+  actor = { id: 7 };
+  await service.handleRemove({}, {}, '41');
+  assert.equal(result.status, 200);
+  assert.equal(result.data.removed, true);
+  assert.match(calls.at(-1).sql, /DELETE FROM howdi_connect_story_reshares WHERE id=\$1 AND user_id=\$2 RETURNING id/);
+  assert.deepEqual(calls.at(-1).args, ['41', 7]);
 });

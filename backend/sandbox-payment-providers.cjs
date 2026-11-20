@@ -80,13 +80,11 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_provider_events'),'pg_class')=$2 AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','SELECT') AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','INSERT') AND
-      (has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','UPDATE') OR (
-        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','state','UPDATE') AND
-        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','provider_order_id','UPDATE') AND
-        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','provider_payment_id','UPDATE') AND
-        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','payment_details','UPDATE') AND
-        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','updated_at','UPDATE')
-      )) AND
+      pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','state','UPDATE') AND
+      pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','provider_order_id','UPDATE') AND
+      pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','payment_session_id','UPDATE') AND
+      pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','last_verified_at','UPDATE') AND
+      pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','updated_at','UPDATE') AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_events','SELECT') AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_events','INSERT') AS ready`, [TABLE_MARKER, EVENT_MARKER]);
     schemaReady = state?.ready === true;
@@ -101,8 +99,11 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
     }));
   }
 
+  // The parent checkout dispatcher treats true as "this request was handled".
+  // Return it only after writing a matched provider response so it never falls
+  // through and attempts a second response/header mutation.
   const json = (res, status, value) => {
-    res.setHeader('Cache-Control', 'no-store');
+    if (typeof res.getHeader !== 'function' || res.getHeader('Cache-Control') !== 'no-store') res.setHeader('Cache-Control', 'no-store');
     sendJSON(res, status, value);
     return true;
   };
@@ -375,7 +376,6 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       }
     }
     if (!(path === BASE + '/provider-orders' || path.startsWith(BASE + '/provider-orders/'))) return false;
-    res.setHeader('Cache-Control', 'no-store');
     try {
       need(sandboxEnabled() && schemaReady, 503, 'PROVIDER_SCHEMA_NOT_READY', 'Sandbox provider checkout is not configured.');
       const user = await getSessionUserFromRequest(req);

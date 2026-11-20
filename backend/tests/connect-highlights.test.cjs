@@ -18,8 +18,13 @@ test('highlight title is bounded and control characters are removed', () => {
 test('highlight patch accepts only explicit title and bounded non-negative order', () => {
   assert.deepEqual(highlights.normalizeHighlightPatch({ title: ' Summer ', sort_order: 2 }), { ok: true, title: 'Summer', sortOrder: 2 });
   assert.equal(highlights.normalizeHighlightPatch({ sort_order: -1 }).code, 'INVALID_HIGHLIGHT_ORDER');
-  assert.equal(highlights.normalizeHighlightPatch({ user_id: 42 }).code, 'INVALID_HIGHLIGHT_FIELDS');
+  assert.equal(highlights.normalizeHighlightPatch({ user_id: 42 }).code, 'EMPTY_HIGHLIGHT_PATCH');
   assert.equal(highlights.normalizeHighlightPatch({}).code, 'EMPTY_HIGHLIGHT_PATCH');
+});
+
+test('highlight PATCH accepts K5E session context but still rejects unknown fields', () => {
+  assert.equal(highlights.normalizeHighlightPatch({ title: 'Summer', userId: 7, user_id: 7 }).ok, true);
+  assert.equal(highlights.normalizeHighlightPatch({ title: 'Summer', role: 'admin' }).code, 'INVALID_HIGHLIGHT_FIELDS');
 });
 
 test('highlight audience is allowlisted and defaults closed', () => {

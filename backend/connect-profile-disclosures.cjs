@@ -3,8 +3,13 @@
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function normalizeDisclosurePatch(body = {}) {
-  const allowed = new Set(['email_public', 'phone_public', 'birthday', 'birthday_visibility', 'userId', 'user_id', 'actor_user_id']);
-  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !allowed.has(key))) {
+  const allowed = new Set(['email_public', 'phone_public', 'birthday', 'birthday_visibility']);
+  // K5E stamps these two trusted actor-context fields after parsing and before
+  // route dispatch. They are not business inputs and are never used as actor
+  // authority here; all other unknown properties remain invalid.
+  const trustedActorContext = new Set(['userId', 'user_id']);
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some((key) => !allowed.has(key) && !trustedActorContext.has(key))) {
     return { ok: false, status: 400, code: 'INVALID_DISCLOSURE_FIELDS' };
   }
   if (typeof body.email_public !== 'boolean' || typeof body.phone_public !== 'boolean') {

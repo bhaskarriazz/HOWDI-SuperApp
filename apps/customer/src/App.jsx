@@ -2699,7 +2699,12 @@ function App() {
   // AUTH STATE
   // ==============================
 
-  const [showLogin, setShowLogin] = useState(false);
+  const [showLogin, setShowLogin] = useState(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get("auth");
+      return p === "login" || p === "signup" || p === "passkey" || p === "kisan";
+    } catch { return false; }
+  });
   const authReturnRef = useRef(null); // FB-1: destination a guest tried to open before signing in ({area, subview})
   // Header search → Learn: course title to prefill the V8 course catalogue (see navigateGlobalSearchResult).
   const [learnCatalogQuery, setLearnCatalogQuery] = useState("");
@@ -2711,7 +2716,11 @@ function App() {
   // resolving onto personalized Home, regardless of which interest is
   // chosen. The choice is stored client-side only (howdiInterestPref); it
   // orders/personalizes Home content but never routes into a pillar.
-  const [howdiOnboardingPending, setHowdiOnboardingPending] = useState(false);
+  const [howdiOnboardingPending, setHowdiOnboardingPending] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("auth") === "onboarding";
+    } catch { return false; }
+  });
   const [howdiOnboardingChoice, setHowdiOnboardingChoice] = useState(null);
   const closeHowdiOnboarding = (interests, opts) => {
     // Kisan path: the location step is the last step, so onboarding ends on Kisan Home (Zen K01), not the interest picker.
@@ -2737,11 +2746,19 @@ function App() {
     else openNavigationOSArea("home");
   };
 
-  // Land a just-logged-out user on the dedicated auth page, not a bare
-  // guest Home — see handleLogout, which sets this flag before reloading.
+  // Land a just-logged-out user on the dedicated auth page, or support direct ?auth=login|signup|passkey|kisan|onboarding URL routes
   useEffect(() => {
     try {
-      if (sessionStorage.getItem("howdiPostLogout") === "1") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const authParam = urlParams.get("auth");
+      if (authParam === "login" || authParam === "signup" || authParam === "passkey" || authParam === "kisan") {
+        setShowWelcome(false);
+        setAuthMode(authParam);
+        setShowLogin(true);
+      } else if (authParam === "onboarding") {
+        setShowWelcome(false);
+        setHowdiOnboardingPending(true);
+      } else if (sessionStorage.getItem("howdiPostLogout") === "1") {
         sessionStorage.removeItem("howdiPostLogout");
         setAuthMode("login");
         setShowLogin(true);
@@ -2766,7 +2783,12 @@ function App() {
 
   // Founder board 23 Oct: first open shows 02–04 once (after the logo animation), then 05 Sign in. An onboarding that was
   // interrupted (app closed between 09 and 11) resumes for the same account on the next launch.
-  const [showWelcome, setShowWelcome] = useState(() => { try { return !welcomeSeen() && !localStorage.getItem("howdiSessionToken"); } catch { return false; } });
+  const [showWelcome, setShowWelcome] = useState(() => {
+    try {
+      if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("auth")) return false;
+      return !welcomeSeen() && !localStorage.getItem("howdiSessionToken");
+    } catch { return false; }
+  });
   useEffect(() => { if (currentUser && savedOnboardingStep(onboardingWho(currentUser))) setHowdiOnboardingPending(true); }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Kisan restore: a signed-in Kisan user whose Kisan onboarding is complete lands on Kisan Home (once per sign-in).
   // The persona is read from the server; nothing here grants or checks a capability.
@@ -9619,7 +9641,13 @@ return () => window.clearInterval(timer);
 
   // login = login screen
   // signup = create account screen
-  const [authMode, setAuthMode] = useState("login");
+  const [authMode, setAuthMode] = useState(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get("auth");
+      if (p === "signup" || p === "passkey" || p === "kisan") return p;
+      return "login";
+    } catch { return "login"; }
+  });
 
   const [loginPhone, setLoginPhone] = useState("");
   const [loginName, setLoginName] = useState("");

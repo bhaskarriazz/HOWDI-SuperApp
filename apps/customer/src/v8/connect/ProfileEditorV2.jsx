@@ -269,7 +269,7 @@ export default function ProfileEditorV2({
               </label>
             </section>
 
-            {/* Profile Identity Card */}
+            {/* Profile Identity Card — Conditional based on Profile Type */}
             <section className="pve-card">
               <h3 className="pve-card-title">Profile identity</h3>
               <div className="pve-grid-2">
@@ -278,7 +278,14 @@ export default function ProfileEditorV2({
                   <select
                     className="pve-select"
                     value={values.profileType}
-                    onChange={(e) => setters.setProfileType?.(e.target.value)}
+                    onChange={(e) => {
+                      const newType = e.target.value;
+                      setters.setProfileType?.(newType);
+                      // Auto-tune category if not set
+                      if (newType === "STUDENT" && !values.professionalCategory) {
+                        setters.setProfessionalCategory?.("EDUCATION");
+                      }
+                    }}
                   >
                     {PROFILE_TYPES.map((t) => (
                       <option key={t.value} value={t.value}>
@@ -288,46 +295,99 @@ export default function ProfileEditorV2({
                   </select>
                 </label>
 
-                <label className="pve-field">
-                  <span className="pve-label">Category</span>
-                  <select
-                    className="pve-select"
-                    value={values.professionalCategory}
-                    onChange={(e) => setters.setProfessionalCategory?.(e.target.value)}
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {categoryLabel(c)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {values.profileType !== "PERSONAL" && (
+                  <label className="pve-field">
+                    <span className="pve-label">Category</span>
+                    <select
+                      className="pve-select"
+                      value={values.professionalCategory}
+                      onChange={(e) => setters.setProfessionalCategory?.(e.target.value)}
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {categoryLabel(c)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
 
-              <div className="pve-grid-2">
-                <label className="pve-field">
-                  <span className="pve-label">Profession / role</span>
-                  <input
-                    type="text"
-                    className="pve-input"
-                    value={values.professionTitle}
-                    onChange={(e) => setters.setProfessionTitle?.(e.target.value)}
-                    placeholder="Teacher, student, designer, technician…"
-                  />
-                </label>
+              {/* Conditional Continuation Fields Based on Role / Profile Type */}
+              {values.profileType === "STUDENT" && (
+                <div className="pve-grid-2">
+                  <label className="pve-field">
+                    <span className="pve-label">School / College / Institute</span>
+                    <input
+                      type="text"
+                      className="pve-input"
+                      value={values.organizationName}
+                      onChange={(e) => setters.setOrganizationName?.(e.target.value)}
+                      placeholder="e.g. Hyderabad Public School, IIT Delhi…"
+                    />
+                  </label>
+                  <label className="pve-field">
+                    <span className="pve-label">Grade / Class / Degree</span>
+                    <input
+                      type="text"
+                      className="pve-input"
+                      value={values.professionTitle}
+                      onChange={(e) => setters.setProfessionTitle?.(e.target.value)}
+                      placeholder="e.g. 10th Standard, B.Tech CS Year 2…"
+                    />
+                  </label>
+                </div>
+              )}
 
-                <label className="pve-field">
-                  <span className="pve-label">Organization / institute</span>
-                  <input
-                    type="text"
-                    className="pve-input"
-                    value={values.organizationName}
-                    onChange={(e) => setters.setOrganizationName?.(e.target.value)}
-                    placeholder="School, company, institute…"
-                  />
-                  <small className="pve-field-hint">Active organization membership required to claim an affiliation.</small>
-                </label>
-              </div>
+              {(values.profileType === "PROFESSIONAL" || values.profileType === "CREATOR") && (
+                <div className="pve-grid-2">
+                  <label className="pve-field">
+                    <span className="pve-label">{values.profileType === "CREATOR" ? "Creator title / specialty" : "Profession / Role"}</span>
+                    <input
+                      type="text"
+                      className="pve-input"
+                      value={values.professionTitle}
+                      onChange={(e) => setters.setProfessionTitle?.(e.target.value)}
+                      placeholder={values.profileType === "CREATOR" ? "e.g. Tech Reviewer, Digital Artist…" : "e.g. Software Engineer, Doctor, Teacher…"}
+                    />
+                  </label>
+                  <label className="pve-field">
+                    <span className="pve-label">{values.profileType === "CREATOR" ? "Studio / Channel / Brand" : "Organization / Company"}</span>
+                    <input
+                      type="text"
+                      className="pve-input"
+                      value={values.organizationName}
+                      onChange={(e) => setters.setOrganizationName?.(e.target.value)}
+                      placeholder={values.profileType === "CREATOR" ? "Channel or brand name (optional)" : "Company, hospital, school…"}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {(values.profileType === "INSTITUTION" || values.profileType === "ORGANIZATION") && (
+                <div className="pve-grid-2">
+                  <label className="pve-field">
+                    <span className="pve-label">Organization / Institution Name</span>
+                    <input
+                      type="text"
+                      className="pve-input"
+                      value={values.organizationName}
+                      onChange={(e) => setters.setOrganizationName?.(e.target.value)}
+                      placeholder="e.g. St. Jude High School, Green Valley Trust…"
+                    />
+                  </label>
+                  <label className="pve-field">
+                    <span className="pve-label">Your Representative Title</span>
+                    <input
+                      type="text"
+                      className="pve-input"
+                      value={values.professionTitle}
+                      onChange={(e) => setters.setProfessionTitle?.(e.target.value)}
+                      placeholder="e.g. Principal, Director, Administrator…"
+                    />
+                  </label>
+                </div>
+              )}
 
               <label className="pve-field">
                 <span className="pve-label">Headline</span>

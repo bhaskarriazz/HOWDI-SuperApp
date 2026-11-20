@@ -13,6 +13,7 @@ export const INTRO_KEY = "howdiIntroSeen";
 export function introAlreadySeen() {
   try {
     if (new URLSearchParams(window.location.search).get("intro") === "1") return false;
+    if (new URLSearchParams(window.location.search).get("auth")) return true;
     return window.localStorage.getItem(INTRO_KEY) === "1";
   } catch {
     return true; // storage blocked: never trap the person behind an intro

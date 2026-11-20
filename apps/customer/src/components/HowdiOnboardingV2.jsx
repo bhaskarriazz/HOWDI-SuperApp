@@ -173,6 +173,8 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
   const saved = (() => { try { return JSON.parse(store.get(ROLE_KEY2) || "null"); } catch { return null; } })();
   const [sel, setSel] = useState(saved?.id || null);
   const [sub, setSub] = useState(saved?.sub || null);
+  const [roleDetail1, setRoleDetail1] = useState(saved?.detail1 || "");
+  const [roleDetail2, setRoleDetail2] = useState(saved?.detail2 || "");
   const personaSave = useLifecycle({ kind: "write", method: "PUT" });
   const busy = personaSave.phase === "loading";
   const personaView = writeStatusView(personaSave);
@@ -207,8 +209,8 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
     const persona = personaOf();
     const res = await personaSave.run((signal) => jsonWrite(`${apiBase}/api/onboarding/persona`, { method: "PUT", headers: authHeaders(), body: { persona, primary: true } }, signal));
     if (!res.ok) return; // the status line explains it; the selection is kept and nothing is claimed as saved
-    store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, persona }));
-    onNext?.({ role: opt.id, persona });
+    store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, persona, detail1: roleDetail1, detail2: roleDetail2 }));
+    onNext?.({ role: opt.id, persona, detail1: roleDetail1, detail2: roleDetail2 });
   };
   return (
     <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="How will you use HOWDI?">
@@ -244,6 +246,59 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
                   <span className="rsel-label">{t.label}</span>
                 </button>))}
             </div>)}
+
+          {/* Conditional Role Continuation Fields */}
+          {opt && (
+            <div style={{ width: "100%", marginTop: "16px", textAlign: "left" }}>
+              {opt.id === "teacher" && sub === "LEARNER" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <label className="lbl">School, College or Institution</label>
+                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Hyderabad Public School, IIT Delhi…" />
+                  <label className="lbl">Class, Grade or Field of Study</label>
+                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. 10th Standard, B.Tech CSE…" />
+                </div>
+              )}
+              {opt.id === "teacher" && sub === "TEACHER" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <label className="lbl">School or Educational Institution</label>
+                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. DPS, University of Hyderabad…" />
+                  <label className="lbl">Subject or Domain</label>
+                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. Mathematics, Physics, English…" />
+                </div>
+              )}
+              {opt.id === "business" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <label className="lbl">Store or Business Name</label>
+                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Royal Organics, Sharma Textiles…" />
+                  <label className="lbl">Business Category</label>
+                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. Grocery, Fashion, Electronics, Services…" />
+                </div>
+              )}
+              {opt.id === "worker" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <label className="lbl">Primary Skill or Service</label>
+                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Electrician, Carpenter, Driver, Delivery…" />
+                  <label className="lbl">Experience & Availability</label>
+                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. 5+ years, Full-time / Weekends…" />
+                </div>
+              )}
+              {opt.id === "organisation" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <label className="lbl">Organisation or Institution Name</label>
+                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Kendriya Vidyalaya, ABC Foundation…" />
+                  <label className="lbl">Your Official Designation / Title</label>
+                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. Principal, Administrator, Director…" />
+                </div>
+              )}
+              {opt.id === "kisan" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <label className="lbl">Farm Type or Crops</label>
+                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Rice, Cotton, Horticulture, Dairy…" />
+                </div>
+              )}
+            </div>
+          )}
+
           {err && <p className="later" role="alert">{err}</p>}
           {personaView.state && <LifecycleStatus state={personaView.state} text={personaView.text} variant="inline" method="PUT" onRetry={() => submit({ preventDefault() {} })} />}
         </div>

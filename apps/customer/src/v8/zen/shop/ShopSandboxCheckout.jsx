@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ZBtn, ZCard, ZNote, ZRadio, ZRow, money } from '../ZenKit.jsx';
 import { Screen, Loading, ErrorBox } from './shared.jsx';
 import { moduleSessionKey, moduleSessionReady } from '../sessionRequest.mjs';
+import { clearProviderIntent, providerIntentOwner, readProviderIntent, writeProviderIntent } from './providerCheckoutIntent.mjs';
 export const SANDBOX_BASE = '/api/v8/sandbox/checkout';
 const testState = o => ({simulated_paid:'Simulated paid', simulated_declined:'Simulated declined', cod_pending:'COD test order recorded — unpaid', pending:'Pending', payment_pending:'Payment pending', unpaid:'Unpaid', cancelled:'Cancelled', failed:'Failed'}[o?.state] || 'Status not confirmed');
 const PROVIDER_BASE = SANDBOX_BASE + '/provider-orders';
@@ -41,16 +42,20 @@ const loadRazorpay = () => loadProviderSdk('https://checkout.razorpay.com/v1/che
 const loadCashfree = () => loadProviderSdk('https://sdk.cashfree.com/js/v3/cashfree.js', 'Cashfree', 'cashfree');
 
 export default function ShopSandboxCheckout(props) {
-  return <Session key={moduleSessionKey(props.ctx)} {...props} />;
+  return <Session key={`${moduleSessionKey(props.ctx)}:${providerIntentOwner(props.ctx?.user)}`} {...props} />;
 }
 function Session({ ctx, back }) {
   const [config, setConfig] = useState(null), [error, setError] = useState(''), [revision, setRevision] = useState(0);
   const [quantities,setQuantities]=useState({});
   const [historyBusy,setHistoryBusy]=useState(false),[historyError,setHistoryError]=useState('');
-  const [outcome, setOutcome] = useState('success'), [paymentMethod, setPaymentMethod] = useState('test_wallet'), [busy, setBusy] = useState(false), [order, setOrder] = useState(null), [providerOrder, setProviderOrder] = useState(null), [orders, setOrders] = useState([]), [providerOrders, setProviderOrders] = useState([]);
+  const intentOwner = providerIntentOwner(ctx.user);
+  const [outcome, setOutcome] = useState('success'), [paymentMethod, setPaymentMethod] = useState('test_wallet'), [busy, setBusy] = useState(false), [order, setOrder] = useState(null), [historyOrder, setHistoryOrder] = useState(null), [historyProviderOrder, setHistoryProviderOrder] = useState(null), [providerOrder, setProviderOrder] = useState(null), [orders, setOrders] = useState([]), [providerOrders, setProviderOrders] = useState([]), [providerIntent, setProviderIntent] = useState(() => readProviderIntent(intentOwner));
   const [providerBlocked, setProviderBlocked] = useState(false);
-  const key = useRef(null), providerKey = useRef(null), lock = useRef(false), providerLock = useRef(false), providerVerifyLock = useRef(false), alive = useRef(true);
+  const key = useRef(null), providerKey = useRef(providerIntent?.request || null), lock = useRef(false), providerLock = useRef(false), providerVerifyLock = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    if (providerIntent?.request?.body?.payment_method) setPaymentMethod(providerIntent.request.body.payment_method);
+  }, [providerIntent]);
   useEffect(() => {
     let current = true; setError(''); setConfig(null);
     ctx.api(SANDBOX_BASE + '/config').then(d => {
@@ -60,6 +65,25 @@ function Session({ ctx, back }) {
     }).catch(e => { if (current) setError(e.message || 'Could not load synthetic checkout.'); });
     return () => { current = false; };
   }, [ctx, revision]);
+  useEffect(() => {
+    if (!config || !providerIntent?.order_code || !moduleSessionReady(ctx)) return;
+    let current = true;
+    ctx.api(`${PROVIDER_BASE}/${encodeURIComponent(providerIntent.order_code)}`).then(r => {
+      if (!current || !alive.current || !moduleSessionReady(ctx)) return;
+      if (!validProviderOrder(r?.order, providerIntent.request.body.payment_method) || r.order.code !== providerIntent.order_code) {
+        setError('Your saved provider intent could not be matched to its server order. It remains reserved; do not create another provider order.');
+        setProviderBlocked(true); return;
+      }
+      setProviderOrder(r.order); setProviderBlocked(['uncertain', 'creating'].includes(r.order.state));
+      setPaymentMethod(r.order.payment_method);
+    }).catch(e => {
+      if (current && alive.current && moduleSessionReady(ctx)) {
+        setError(`${e.message || 'The saved provider order could not be resumed.'} Its identity is retained; retry only this same provider request.`);
+        setProviderBlocked(true);
+      }
+    });
+    return () => { current = false; };
+  }, [config, ctx, providerIntent]);
   const items = config?.catalogue || [];
   const codAvailable = config?.payment_methods?.cod_test?.enabled === true;
   const providerCapabilities = config?.payment_methods || {};
@@ -154,16 +178,32 @@ function Session({ ctx, back }) {
     if (!config || !chosen.length || providerLock.current || providerBlocked || !moduleSessionReady(ctx)) return;
     if (providerCapabilities[paymentMethod]?.enabled !== true) { setError(providerUnavailable(providerCapabilities[paymentMethod]?.reason_code)); return; }
     providerLock.current = true; setBusy(true); setError('');
-    providerKey.current ||= { value: crypto.randomUUID(), body: Object.freeze({
-      synthetic_preview: true, payment_method: paymentMethod,
-      items: Object.freeze(chosen.map(p => Object.freeze({ sku: p.sku, quantity: quantities[p.sku] }))),
-    }) };
+    if (!providerKey.current) {
+      providerKey.current = { key: crypto.randomUUID(), body: Object.freeze({
+        synthetic_preview: true, payment_method: paymentMethod,
+        items: Object.freeze(chosen.map(p => Object.freeze({ sku: p.sku, quantity: quantities[p.sku] }))),
+      }) };
+    }
+    const pendingIntent = { request: providerKey.current, order_code: providerIntent?.order_code || null };
+    if (!writeProviderIntent(intentOwner, pendingIntent)) {
+      setError('This browser could not save the account-scoped checkout identity. Enable local storage before starting a provider order.');
+      providerLock.current = false; setBusy(false); return;
+    }
+    setProviderIntent(pendingIntent);
     try {
-      const r = await ctx.api(PROVIDER_BASE, { method: 'POST', headers: { 'Idempotency-Key': providerKey.current.value }, body: providerKey.current.body });
+      const r = await ctx.api(PROVIDER_BASE, { method: 'POST', headers: { 'Idempotency-Key': providerKey.current.key }, body: providerKey.current.body });
       if (!alive.current || !moduleSessionReady(ctx)) return;
       if (!validProviderOrder(r?.order, paymentMethod) || r.sandbox !== true || r.real_money !== false || r.dispatch !== false) {
         throw Error('The provider order did not match the sandbox contract. Its request identity is retained.');
       }
+      setProviderOrder(r.order);
+      const recordedIntent = { request: providerKey.current, order_code: r.order.code };
+      if (!writeProviderIntent(intentOwner, recordedIntent)) {
+        setProviderBlocked(true);
+        setError('The provider order was created, but this browser could not save its order reference. Keep this screen open and use server status readback; do not create another provider order.');
+        return;
+      }
+      setProviderIntent(recordedIntent);
       setProviderOrder(r.order); setOrders([]); setProviderBlocked(['uncertain', 'creating'].includes(r.order.state));
       if (r.order.state === 'pending') {
         try { await openProviderCheckout(r.order); }
@@ -219,7 +259,7 @@ function Session({ ctx, back }) {
     setBusy(true);setError('');
     try{const r=await ctx.api(`${SANDBOX_BASE}/orders/${encodeURIComponent(code)}`);if(!alive.current || !moduleSessionReady(ctx))return;
       if(r.order?.sandbox!==true || r.order.real_money!==false || r.order.code!==code)throw Error('This test order could not be confirmed.');
-      setOrder(r.order);
+      setHistoryOrder(r.order);
     }catch(e){if(alive.current && moduleSessionReady(ctx))setError(e.message || 'Could not load the test order.');}
     finally{if(alive.current)setBusy(false);}
   };
@@ -230,14 +270,16 @@ function Session({ ctx, back }) {
       const r = await ctx.api(`${PROVIDER_BASE}/${encodeURIComponent(code)}`);
       if (!alive.current || !moduleSessionReady(ctx)) return;
       if (!validProviderOrder(r?.order, r?.order?.payment_method)) throw Error('This provider order could not be confirmed.');
-      setProviderOrder(r.order); setOrder(null); setProviderBlocked(['uncertain', 'creating'].includes(r.order.state));
-      setPaymentMethod(r.order.payment_method);
+      setHistoryProviderOrder(r.order);
     } catch (e) { if (alive.current && moduleSessionReady(ctx)) setError(e.message || 'Could not load this provider order.'); }
     finally { if (alive.current) setBusy(false); }
   };
-  const resetIntent = () => {
-    key.current = null; providerKey.current = null;
-    setProviderBlocked(false); setOrder(null); setProviderOrder(null); setError(''); setRevision(n => n + 1);
+  const resetWalletIntent = () => { key.current = null; setOrder(null); setError(''); setRevision(n => n + 1); };
+  const resetProviderIntent = () => {
+    if (providerOrder && !['paid', 'declined', 'failed', 'expired'].includes(providerOrder.state)) return;
+    if (!clearProviderIntent(intentOwner)) { setError('This browser could not clear the completed provider intent.'); return; }
+    providerKey.current = null; setProviderIntent(null); setProviderBlocked(false); setProviderOrder(null); setError('');
+    setPaymentMethod('test_wallet'); setRevision(n => n + 1);
   };
   const intentLocked = busy || Boolean(key.current) || Boolean(providerKey.current) || Boolean(order) || Boolean(providerOrder);
   return <Screen id="SH05" title="Sandbox checkout" onBack={back}>
@@ -259,19 +301,21 @@ function Session({ ctx, back }) {
       <div className="zs-total">{!providerSelected && <span>Test wallet <b>{money((order?.balance_after ?? config.balance_paise) / 100)}</b></span>}<span>{providerSelected ? 'Server-priced sandbox total' : 'Synthetic total'} <b>{money(((providerOrder?.total_paise ?? order?.total_paise) ?? total) / 100)}</b></span></div>
       {order && <>
         <ZNote kind={order.state === 'simulated_paid' || order.state === 'cod_pending' ? 'info' : 'err'}>{testState(order)} · {order.code}. Synthetic record only; no shipment or real money.</ZNote>
-        <ZBtn kind="sec" onClick={resetIntent}>New test order</ZBtn>
+        <ZBtn kind="sec" onClick={resetWalletIntent}>New test order</ZBtn>
       </>}
       {providerOrder && <ZCard><ZRow tile={false} title={`Provider order ${providerOrder.code}`} sub={`${providerState(providerOrder)} · ${providerOrder.payment_method === 'razorpay_test' ? 'Razorpay Test' : 'Cashfree Sandbox'} · ${money(providerOrder.total_paise/100)}`}/>
         <ZNote kind={providerOrder.state === 'paid' ? 'info' : providerOrder.state === 'declined' || providerOrder.state === 'failed' || providerOrder.state === 'expired' ? 'err' : 'info'}>Sandbox provider record only: no production payment, order fulfilment or dispatch.</ZNote>
         {providerOrder.state === 'pending' && <ZBtn disabled={busy} onClick={() => continueProviderCheckout(providerOrder)}>Continue sandbox checkout</ZBtn>}
         {providerOrder.state === 'uncertain' && <ZNote kind="err">Do not retry with a new key or create another order. Provider reconciliation is required.</ZNote>}
         <ZBtn kind="sec" disabled={busy} onClick={() => refreshProviderOrder(providerOrder)}>Refresh server status</ZBtn>
-        {['paid','declined','failed','expired'].includes(providerOrder.state) && <ZBtn kind="sec" onClick={resetIntent}>New test order</ZBtn>}
+        {['paid','declined','failed','expired'].includes(providerOrder.state) && <ZBtn kind="sec" onClick={resetProviderIntent}>New provider test order</ZBtn>}
       </ZCard>}
       {!order && !providerOrder && <ZBtn disabled={busy || providerBlocked || !chosen.length || (paymentMethod === 'cod_test' && !codAvailable) || (providerSelected && providerCapabilities[paymentMethod]?.enabled !== true)} onClick={submit}>{busy ? 'Starting sandbox order…' : providerSelected ? (providerKey.current ? 'Retry same provider request' : `Continue with ${paymentMethod === 'razorpay_test' ? 'Razorpay Test' : 'Cashfree Sandbox'}`) : key.current ? 'Retry same test order' : paymentMethod === 'cod_test' ? 'Place COD test order' : 'Place test order'}</ZBtn>}
       {config && error && <ZNote kind="err">{error}</ZNote>}
       <button type="button" className="zk-link" disabled={historyBusy} onClick={history}>{historyBusy ? "Loading test orders…" : "Past test orders"}</button>
       {historyError && <ErrorBox msg={historyError} onRetry={history}/>}
+      {historyOrder && <ZCard><ZRow tile={false} title={`Past synthetic order ${historyOrder.code}`} sub={`${testState(historyOrder)} · ${money(historyOrder.total_paise/100)}`} /><ZBtn kind="sec" onClick={() => setHistoryOrder(null)}>Close receipt</ZBtn></ZCard>}
+      {historyProviderOrder && <ZCard><ZRow tile={false} title={`Past provider order ${historyProviderOrder.code}`} sub={`${providerState(historyProviderOrder)} · ${historyProviderOrder.payment_method === 'razorpay_test' ? 'Razorpay Test' : 'Cashfree Sandbox'} · ${money(historyProviderOrder.total_paise/100)}`} /><ZNote kind="info">Historical receipt view. The active provider intent is kept separately.</ZNote><ZBtn kind="sec" onClick={() => setHistoryProviderOrder(null)}>Close receipt</ZBtn></ZCard>}
       {orders.map(o => <ZCard key={o.code}><ZRow tile={false} title={o.code} sub={`${testState(o)} · ${money(o.total_paise/100)} · Synthetic order`} chev onClick={()=>openOrder(o.code)}/></ZCard>)}
       {providerOrders.map(o => <ZCard key={o.code}><ZRow tile={false} title={o.code} sub={`${providerState(o)} · ${money(o.total_paise/100)} · ${o.payment_method === 'razorpay_test' ? 'Razorpay Test' : 'Cashfree Sandbox'}`} chev onClick={()=>openProviderOrder(o.code)}/></ZCard>)}
     </>}

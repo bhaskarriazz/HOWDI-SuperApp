@@ -20,3 +20,7 @@ export default function CommerceMessageSheet({ctx,username,subject="",onClose}) 
     </>}
   </ZSheet>;
 }
+
+// Integration surface for Gemini's canonical Connect + tray. Exported here
+// so the message host can consume the selector without adding a second inbox.
+export { default as CommerceCardPicker } from "./CommerceCardPicker.jsx";

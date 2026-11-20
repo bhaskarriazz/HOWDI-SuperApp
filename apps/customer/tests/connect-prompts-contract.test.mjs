@@ -8,10 +8,14 @@ import {
   DEFAULT_PROMPT_DURATION,
   PROMPT_MAX,
   COMMUNITY_PROMPT_ROLES,
+  STORY_AUDIENCES,
+  restoreCreatedPrompt,
   promptErrorKind,
   timeLeft,
   isEnded,
   count,
+  saveDraft,
+  loadDraft,
 } from "../src/v8/connect/prompts.js";
 
 test("prompts.js exports approved tabs, scopes, and durations", () => {
@@ -33,6 +37,39 @@ test("prompts.js exports approved tabs, scopes, and durations", () => {
   assert.equal(DEFAULT_PROMPT_DURATION, 168, "default duration is 7 days (168 hours)");
   assert.equal(PROMPT_MAX, 80, "max prompt character length is 80");
   assert.deepEqual(COMMUNITY_PROMPT_ROLES, ["OWNER", "ADMIN", "MODERATOR"]);
+  assert.deepEqual(STORY_AUDIENCES, ["Everyone", "Friends", "Close friends", "Only me"]);
+});
+
+test("story drafts preserve the confirmed prompt identity within the same account scope", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const values = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      setItem(key, value) { values.set(key, String(value)); },
+      getItem(key) { return values.get(key) || null; },
+      removeItem(key) { values.delete(key); },
+    },
+  });
+  try {
+    const result = saveDraft("account-a", {
+      text: "A story",
+      audience: "Friends",
+      prompt: { id: "prompt-draft", text: "Join the Vibe", draft: true },
+      createdPrompt: { id: "prompt-confirmed", text: "Join the Vibe" },
+    });
+    assert.equal(result.ok, true);
+    const draft = loadDraft("account-a");
+    assert.deepEqual(draft.createdPrompt, { id: "prompt-confirmed", text: "Join the Vibe" });
+    assert.deepEqual(restoreCreatedPrompt(null, draft), draft.createdPrompt);
+    assert.deepEqual(restoreCreatedPrompt({ id: "prompt-draft", draft: true }, draft), draft.createdPrompt);
+    assert.equal(restoreCreatedPrompt({ id: "other-prompt", draft: true }, draft), null);
+    assert.equal(restoreCreatedPrompt({ id: "prompt-draft" }, draft), null);
+    assert.equal(loadDraft("account-b"), null);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
+    else delete globalThis.localStorage;
+  }
 });
 
 test("promptErrorKind categorizes error codes and status correctly", () => {

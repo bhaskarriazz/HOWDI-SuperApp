@@ -3,7 +3,7 @@
 // Nothing is simulated: the video area shows the real local / remote MediaStream, or says plainly that it is connecting,
 // not live yet or ended.
 //
-// Approved (C07, viewer): host avatar + "Name · Title", "Profession · Area", Close; chips Preview / Members only / N watching;
+// Approved (C07, viewer): host avatar + "Name · Title", "Profession · Area", Close; lifecycle / Members only / N watching;
 // last chat lines; React · Raise hand · Tip · HPay · Share.
 //   React      → POST /api/connect/realtime/:id/reaction (❤️)
 //   Raise hand → POST /api/connect/live/:id/guest-request (the LIVE "hand"; host approves → GUEST)
@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useZenPageTop } from "./zenPage.js";
+import { liveStatusLabel, liveShareMessage } from "./liveV2Contracts.mjs";
 import "./live-v2.css";
 
 const sv = (d, o = {}) => <svg width={o.s || 20} height={o.s || 20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={o.w || 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -32,6 +33,8 @@ const I = {
   people: sv(<><circle cx="9" cy="8.5" r="3.2" /><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><path d="M15.5 5.2a3.2 3.2 0 0 1 0 6.4" /><path d="M17.5 14.2c2 .6 3.5 2.4 3.5 5.3" /></>),
   end: sv(<path d="M4.5 15.5c4.4-4 10.6-4 15 0l-1.8 2.2-3.2-1.6v-2.3a10 10 0 0 0-5 0v2.3l-3.2 1.6z" />),
   live: sv(<><circle cx="12" cy="12" r="2.5" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" /></>),
+  studio: sv(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.1h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H6.4v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5v-.1H15v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1V14h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
+  send: sv(<><path d="M4 12l16-8-5.5 16-2.3-6.2L4 12z" /><path d="M12.2 13.8L20 4" /></>),
 };
 const first = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "").split(/\s+/)[0] || "";
 const initial = (s) => String(s || "H").trim().slice(0, 1).toUpperCase();
@@ -76,13 +79,14 @@ export function LiveEntryV2({ rooms, loading, error, canHost, onOpen, onCreate, 
 }
 
 export default function LiveV2({ room, state, meId, lobby, error, muted, cameraOff, connection, localVideoRef, remoteVideoRef, api,
-  onClose, onStart, onEnd, onToggleMute, onToggleCamera, onShare, onRespondGuest }) {
+  onClose, onStart, onEnd, onToggleMute, onToggleCamera, onShare, onRespondGuest, onSendChat, onOpenStudio }) {
   const box = useStageBox();
   const isHost = Number(room?.owner_user_id) === Number(meId);
   // After the host ends, the server closes every participant row, so the next poll answers "not in this room" — that is the end.
   const goneErr = /not in this room|join this room first|has ended|room not found/i.test(String(error || ""));
   const status = goneErr ? "ENDED" : String(state?.room?.session_status || room?.session_status || "CREATED").toUpperCase();
   const [owner, setOwner] = useState(null); const [note, setNote] = useState(null); const [hand, setHand] = useState(false); const [sheet, setSheet] = useState(false); const [hasVideo, setHasVideo] = useState(false);
+  const [chatDraft, setChatDraft] = useState(""); const [chatBusy, setChatBusy] = useState(false); const [chatFeedback, setChatFeedback] = useState("");
   const participants = state?.participants || [];
   const hostP = participants.find((p) => String(p.participant_role) === "HOST");
   const ownerName = room?.owner_name || hostP?.full_name || "";
@@ -103,8 +107,56 @@ export default function LiveV2({ room, state, meId, lobby, error, muted, cameraO
   const sub = [owner?.profession_title || owner?.headline, owner?.service_area || owner?.local_city].filter(Boolean).join(" · ") || (room?.topic || "");
   const react = async () => { try { await api(`/api/connect/realtime/${room.id}/reaction`, { method: "POST", body: JSON.stringify({ emoji: "❤️" }) }); setNote({ k: "info", t: "Reaction sent" }); } catch (e) { setNote({ k: "err", t: e.message || "Unable to react." }); } };
   const raise = async () => { if (hand) return; try { await api(`/api/connect/live/${room.id}/guest-request`, { method: "POST", body: JSON.stringify({}) }); setHand(true); setNote({ k: "info", t: "Hand raised — the host can invite you on." }); } catch (e) { setNote({ k: "err", t: e.message || "Unable to raise hand." }); } };
-  const share = async () => { try { await api(`/api/connect/live/${room.id}/share`, { method: "POST", body: JSON.stringify({}) }).catch(() => {}); await onShare?.(); setNote({ k: "info", t: "Live link ready to share" }); } catch { setNote({ k: "info", t: "Live link ready to share" }); } };
-  const stageMsg = status === "ENDED" ? "This live has ended." : !isHost && status !== "LIVE" ? "Not live yet — the host hasn't started." : !hasVideo ? (isHost ? "Starting your camera…" : connection === "failed" ? "Couldn't connect to the live video. Retrying…" : "Connecting to the live video…") : "";
+  const share = async () => {
+    try {
+      const result = await onShare?.(room);
+      const message = liveShareMessage(result);
+      if (!message) return;
+      if (result?.status !== "shared" && result?.status !== "copied") {
+        setNote({ k: "err", t: message });
+        return;
+      }
+      try {
+        await api(`/api/connect/live/${room.id}/share`, { method: "POST", body: JSON.stringify({}) });
+        setNote({ k: "info", t: message });
+      } catch {
+        setNote({ k: "err", t: `${message} HOWDI couldn't record the share.` });
+      }
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+      setNote({ k: "err", t: e?.message || liveShareMessage({ status: "failed" }) });
+    }
+  };
+  const sendChat = async (event) => {
+    event.preventDefault();
+    const message = chatDraft.trim();
+    if (!message || chatBusy || status !== "LIVE") return;
+    if (!onSendChat) { setChatFeedback("Chat sending isn't connected in this entry yet."); return; }
+    setChatBusy(true); setChatFeedback("");
+    try {
+      const result = await onSendChat(message);
+      if (result?.ok !== true) {
+        setChatFeedback(result?.message || "Couldn't confirm that your message was sent. Your draft is still here.");
+        return;
+      }
+      setChatDraft(""); setChatFeedback("");
+    } catch (e) {
+      setChatFeedback(e?.message || "Couldn't send your message. Your draft is still here.");
+    } finally { setChatBusy(false); }
+  };
+  const statusLabel = liveStatusLabel(status, connection, isHost, lobby);
+  const connectionState = String(connection || "").toUpperCase();
+  const reconnecting = status === "LIVE" && ["FAILED", "RECONNECTING", "DISCONNECTED"].includes(connectionState);
+  const cameraCheckFailed = connectionState === "FAILED" || /camera|permission|device/i.test(String(error || ""));
+  const stageMsg = status === "ENDED" ? "This live has ended."
+    : reconnecting ? "Connection lost. Reconnecting to the live video…"
+      : !isHost && status !== "LIVE" ? (status === "SCHEDULED" ? "Scheduled — the host hasn't started." : "Not live yet — the host hasn't started.")
+        : !hasVideo ? (isHost ? cameraOff ? "Camera is off. Turn it on to preview." : cameraCheckFailed ? "Camera check couldn't complete. Check your camera and connection." : "Starting your camera…"
+          : connectionState === "FAILED" ? "Couldn't connect to the live video. Retrying…" : "Connecting to the live video…") : "";
+  const chatDisabled = status !== "LIVE" || !onSendChat;
+  const chatDisabledMessage = status === "ENDED" ? "This Live has ended. Chat is closed."
+    : status !== "LIVE" ? "Chat is available when the Live starts."
+      : !onSendChat ? "Chat sending isn't connected in this entry yet." : "";
   return createPortal(
     <div className="lv2 room" role="dialog" aria-label={`Live: ${room?.name || ""}`} style={box}>
       <div className="lv2-stage">
@@ -118,12 +170,21 @@ export default function LiveV2({ room, state, meId, lobby, error, muted, cameraO
           <button className="lv2-ib" aria-label="Close" onClick={onClose}>{I.x}</button>
         </div>
         <div className="lv2-chips">
-          <span className="lv2-chip prev">Preview</span>
+          <span className="lv2-chip status">{statusLabel}</span>
           {String(state?.room?.privacy || room?.privacy || "PUBLIC").toUpperCase() !== "PUBLIC" && <span className="lv2-chip mem">{I.lock}Members only</span>}
-          {status === "LIVE" ? <span className="lv2-watch">{I.eye}{watching} watching</span> : <span className="lv2-watch">{status === "ENDED" ? "Ended" : lobby ? "Camera check" : "Not started"}</span>}
+          {status === "LIVE" && !reconnecting && <span className="lv2-watch">{I.eye}{watching} watching</span>}
         </div>
       </div>
       {chat.length > 0 && <div className="lv2-chat" aria-label="Live chat">{chat.map((c) => <p key={c.id}><span>{first(c.full_name) || "Member"}</span> {c.message_text}</p>)}</div>}
+      <div className="lv2-chat-controls">
+        {!chatFeedback && chatDisabledMessage && <p className="lv2-chat-feedback" role="status">{chatDisabledMessage}</p>}
+        {chatFeedback && <p className={`lv2-chat-feedback${chatFeedback.startsWith("Couldn't") ? " err" : ""}`} role={chatFeedback.startsWith("Couldn't") ? "alert" : "status"}>{chatFeedback}</p>}
+        <form className="lv2-chat-compose" onSubmit={sendChat}>
+          <label className="sr-only" htmlFor={`lv2-chat-${room.id}`}>Message to Live chat</label>
+          <input id={`lv2-chat-${room.id}`} value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} placeholder="Message the Live…" disabled={chatDisabled || chatBusy} />
+          <button type="submit" disabled={chatDisabled || chatBusy || !chatDraft.trim()}>{I.send}Send</button>
+        </form>
+      </div>
       {(note || (error && !goneErr)) && <p className={`lv2-note ${note?.k === "err" || (!note && error) ? "err" : "info"}`} role={note?.k === "err" ? "alert" : "status"}>{note?.t || error}</p>}
       {!isHost ? <div className="lv2-acts">
           <button disabled={status !== "LIVE"} onClick={react}>{I.react}React</button>
@@ -136,10 +197,11 @@ export default function LiveV2({ room, state, meId, lobby, error, muted, cameraO
           <button aria-pressed={!cameraOff} onClick={onToggleCamera}>{cameraOff ? I.camOff : I.cam}{cameraOff ? "Camera off" : "Camera on"}</button>
           <button className="go" disabled={status === "ENDED"} onClick={onStart}>{I.live}Go live</button>
         </div>
-        : <div className="lv2-acts">
+        : <div className="lv2-acts host-live">
           <button aria-pressed={!muted} onClick={onToggleMute}>{muted ? I.micOff : I.mic}{muted ? "Mic off" : "Mic on"}</button>
           <button aria-pressed={!cameraOff} onClick={onToggleCamera}>{cameraOff ? I.camOff : I.cam}{cameraOff ? "Camera off" : "Camera on"}</button>
           <button onClick={() => setSheet(true)}>{I.people}{requests.length ? `Requests ${requests.length}` : "Requests"}</button>
+          <button disabled={!onOpenStudio} aria-disabled={!onOpenStudio} title={onOpenStudio ? "Open Live Studio" : "Studio controls aren't connected in this entry yet"} onClick={onOpenStudio}>{I.studio}Studio</button>
           <button className="end" onClick={onEnd}>{I.end}End</button>
         </div>}
       {sheet && <div className="lv2-sheet-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) setSheet(false); }}>

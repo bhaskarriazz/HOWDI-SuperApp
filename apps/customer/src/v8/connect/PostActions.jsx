@@ -121,7 +121,7 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
   };
   const openBoost = () => {
     if (onBoost) return onBoost({ kind: "post", post: p });
-    window.dispatchEvent(new CustomEvent("howdi:open-boost", { detail: { post: p } }));
+    setToast?.("Boost isn't connected in this entry yet.");
   };
   const n = (v) => (Number(v) > 0 ? count(v) : "");
   return (<>
@@ -133,7 +133,7 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
       <span className="ch-act static" role="img" aria-label={`${Number(p.view_count) || 0} views`}>{AI.eye}<b>{n(p.view_count)}</b></span>
       <button type="button" className={`ch-act${p.saved_by_viewer ? " on" : ""}`} aria-label="Bookmark" aria-pressed={Boolean(p.saved_by_viewer)} onClick={() => onSave?.(p)}>{AI.save(p.saved_by_viewer)}</button>
       <button type="button" className="ch-act" aria-label={busy === "share" ? "Preparing share" : "Share"} disabled={busy === "share"} onClick={doShare}>{AI.share}</button>
-      {isMine && <button type="button" className="ch-act boost" aria-label="Boost post" title="Boost Post" onClick={openBoost}>{AI.trend}<b>Boost</b></button>}
+      {isMine && <button type="button" className="ch-act boost" aria-label="Boost post" aria-disabled={!onBoost} title={onBoost ? "Boost Post" : "Boost isn't connected in this entry yet"} onClick={openBoost}>{AI.trend}<b>Boost</b></button>}
     </div>
     {sheet === "share" && <Sheet title="Share this post" onClose={() => setSheet("")}>
       <div className="ch-quote">

@@ -1,7 +1,7 @@
 // CONNECT-STORY-ADDYOURS-001 "Join the Vibe" — client data layer. NO UI here.
 //
 // API CONTRACT (typed, Codex Main implements; this file is the single place the frontend calls it — see tools/local-e2e/CODEX-PROMPTS-CONTRACT.md).
-// Until the backend ships, every prompt call fails closed: 404/405/501 → "unavailable" (the UI says so; nothing is invented), a network error → "network" (Retry).
+// Unsupported routes fail closed as "unavailable"; network errors stay retryable and no prompt state is invented.
 //
 //   type Prompt = {
 //     id: string|number; code?: string; text: string;                               // 1–80 chars
@@ -32,6 +32,7 @@ export const PROMPT_DURATIONS = [[24, "24 hours"], [72, "3 days"], [168, "7 days
 export const DEFAULT_PROMPT_DURATION = 168; // founder decision 15 Oct 2026: 7 days
 export const PROMPT_MAX = 80;
 export const COMMUNITY_PROMPT_ROLES = ["OWNER", "ADMIN", "MODERATOR"]; // founder decision: authorised community admins / moderators only (server enforces too)
+export const STORY_AUDIENCES = Object.freeze(["Everyone", "Friends", "Close friends", "Only me"]);
 
 // "unavailable" = the prompt API / prompt isn't there (404/405/501) · "network" = couldn't reach it (offline, 5xx, timeout) · "auth" = login needed
 export function promptErrorKind(e) {
@@ -68,9 +69,16 @@ export function saveDraft(owner, d) {
   try {
     const keepMedia = d.media && d.media.data && d.media.data.length <= MAX_DRAFT_MEDIA;
     const rec = { text: d.text || "", track: d.track || null, audience: d.audience || "Everyone", prompt: d.prompt ? { id: d.prompt.id, text: d.prompt.text, creator: d.prompt.creator || null, participant_count: d.prompt.participant_count, ends_at: d.prompt.ends_at, status: d.prompt.status } : null,
+      createdPrompt: d.createdPrompt && d.createdPrompt.id != null ? { id: d.createdPrompt.id, text: d.createdPrompt.text || "" } : null,
       media: keepMedia ? d.media : null, mediaDropped: Boolean(d.media && !keepMedia), savedAt: Date.now(), owner };
     localStorage.setItem(key, JSON.stringify(rec)); return { ok: true, mediaDropped: rec.mediaDropped };
   } catch { return { ok: false, mediaDropped: false }; }
+}
+export function restoreCreatedPrompt(promptProp, draft) {
+  const created = draft?.createdPrompt;
+  if (created?.id == null) return null;
+  if (!promptProp) return created;
+  return promptProp.draft && String(draft.prompt?.id) === String(promptProp.id) ? created : null;
 }
 export function loadDraft(owner) { const key = draftKey(owner); if (!key) return null; try { const v = JSON.parse(localStorage.getItem(key) || "null"); return v && typeof v === "object" && v.owner === owner ? v : null; } catch { return null; } }
 export function clearDraft(owner) { const key = draftKey(owner); if (!key) return; try { localStorage.removeItem(key); } catch { /* ignore */ } }

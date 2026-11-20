@@ -47,7 +47,7 @@ const initials = (s) => clean(s).replace(/^@/, "").split(/[\s']+/).filter(Boolea
 const andList = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1].toLowerCase()}`);
 const isImg = (s) => /^(data:image\/|https?:\/\/)/i.test(String(s || ""));
 
-export default function ProfileV2({ sessionScope, username, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe }) {
+export default function ProfileV2({ sessionScope, username, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe, onOpenPost, onCreatePost }) {
   const [data, setData] = useState(initial || null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("posts");
@@ -61,6 +61,7 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
   const [stories, setStories] = useState([]);   // active stories visible to the viewer
   const [mePerson, setMePerson] = useState(null);
   const [highlights, setHighlights] = useState([]);
+  const [selectedPost, setSelectedPost] = useState(null);
 
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
   const api = useCallback(async (path, opts = {}) => {
@@ -133,10 +134,10 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
 
   const posts = data?.recent_posts || [];
   const vibes = data?.vibes || [];
-  const tiles = tab === "posts" ? posts.map((x) => ({ key: `p${x.id || x.created_at}`, img: x.media_data || "", label: x.content || "Post" }))
-    : tab === "vibe" ? vibes.map((v) => ({ key: `v${v.vibe_code}`, img: v.cover_url || "", label: v.caption || "Vibe", vibe: v.vibe_code }))
-    : tab === "shop" ? (shop?.products || []).map((x) => ({ key: `s${x.id}`, img: x.image || "", label: clean(x.name), price: x.price?.current, product: x.id }))
-    : tab === "saved" ? (saved || []).map((x) => ({ key: `sv${x.id || x.created_at}`, img: x.media_data || "", label: x.content || "Saved post" }))
+  const tiles = tab === "posts" ? posts.map((x) => ({ key: `p${x.id || x.created_at}`, id: x.id, post_type: x.post_type, img: x.media_data || "", label: x.content || "Post", raw: x }))
+    : tab === "vibe" ? vibes.map((v) => ({ key: `v${v.vibe_code}`, img: v.cover_url || "", label: v.caption || "Vibe", vibe: v.vibe_code, raw: v }))
+    : tab === "shop" ? (shop?.products || []).map((x) => ({ key: `s${x.id}`, img: x.image || "", label: clean(x.name), price: x.price?.current, product: x.id, raw: x }))
+    : tab === "saved" ? (saved || []).map((x) => ({ key: `sv${x.id || x.created_at}`, id: x.id, img: x.media_data || "", label: x.content || "Saved post", raw: x }))
     : [];
   const emptyText = { posts: "No posts yet", vibe: "No Vibes yet", shop: "No products in this profile yet", tagged: "No tagged posts yet", saved: "Nothing saved yet" }[tab];
   const followLabel = p.viewer_following ? "Following" : p.viewer_requested ? "Requested" : p.private_profile ? "Request to follow" : "Follow";
@@ -148,6 +149,17 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
       {children}
       {toast && <div className="pv2-toast" role="status">{toast}</div>}
       {statusOpen && isSelf && <StatusSheet p={p} api={api} onClose={() => setStatusOpen(false)} onSaved={(d) => { setStatusOpen(false); setToast("Status saved"); if (d?.profile) setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, ...d.profile } } : prev)); load(); }} />}
+      {selectedPost && <ZSheet title="Post" onClose={() => setSelectedPost(null)}>
+        <div style={{ padding: "16px 20px 24px", display: "grid", gap: "12px" }}>
+          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+            <span className="pv2-ava sm" style={{ width: 36, height: 36 }}>{initials(name)}</span>
+            <div><b>{clean(name)}</b><small style={{ display: "block", color: "var(--z-muted)" }}>@{h}</small></div>
+          </div>
+          {selectedPost.media_data && <img src={selectedPost.media_data} alt="" style={{ width: "100%", maxHeight: 360, objectFit: "cover", borderRadius: "12px" }} />}
+          {selectedPost.content && <p style={{ fontSize: "15px", lineHeight: 1.5, whiteSpace: "pre-wrap", color: "var(--z-ink)" }}>{selectedPost.content}</p>}
+          <small style={{ color: "var(--z-muted)" }}>{selectedPost.created_at ? new Date(selectedPost.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""}</small>
+        </div>
+      </ZSheet>}
     </div>
   );
 
@@ -185,6 +197,11 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
           </div>
         </div>
 
+        {(p.about || p.headline || p.created_at) && <div className="pv2-about-card" style={{ padding: "8px 16px 14px", borderBottom: "1px solid var(--z-line)" }}>
+          {(p.about || p.headline) && <p style={{ margin: "0 0 6px", fontSize: "14px", lineHeight: "1.45", color: "var(--z-ink)" }}>{p.about || p.headline}</p>}
+          {p.created_at && <small style={{ color: "var(--z-muted)", fontSize: "12px" }}>Joined {new Date(p.created_at).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}</small>}
+        </div>}
+
         <div className="pv2-actions">
           {isSelf ? <>
             <button className="pv2-btn pri" onClick={onEditProfile}>Edit profile</button>
@@ -215,10 +232,10 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
             {(isSelf ? SELF_TABS : TABS).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
           </div>
           {tiles.length ? <div className="pv2-grid">
-            {tiles.map((t) => t.product ? <button key={t.key} className="pv2-tile" onClick={() => onOpenProduct?.(t.product)}>{t.img ? <img src={t.img} alt="" loading="lazy" /> : <span>{t.label}<em>{inr(t.price)}</em></span>}</button>
+            {tiles.map((t) => t.product ? <button key={t.key} type="button" className="pv2-tile" onClick={() => onOpenProduct?.(t.product)}>{t.img ? <img src={t.img} alt="" loading="lazy" /> : <span>{t.label}<em>{inr(t.price)}</em></span>}</button>
               : t.vibe && onOpenVibe ? <button key={t.key} type="button" className="pv2-tile" aria-label={`Open Vibe: ${clean(t.label).slice(0, 60)}`} onClick={() => onOpenVibe(t.vibe)}>{isImg(t.img) ? <img src={t.img} alt="" loading="lazy" /> : <span>{clean(t.label).slice(0, 48)}</span>}</button>
-              : <div key={t.key} className="pv2-tile">{isImg(t.img) ? <img src={t.img} alt="" loading="lazy" /> : <span>{clean(t.label).slice(0, 48)}</span>}</div>)}
-          </div> : <div className="pv2-state"><span className="ic">{Ico.grid}</span><b>{emptyText}</b>{isSelf && tab === "posts" && <span>Share your first post from Connect.</span>}</div>}
+              : <button key={t.key} type="button" className="pv2-tile" aria-label={`Open Post: ${clean(t.label).slice(0, 60)}`} onClick={() => onOpenPost ? onOpenPost(t.raw || t) : setSelectedPost(t.raw || t)}>{isImg(t.img) ? <img src={t.img} alt="" loading="lazy" /> : <span>{clean(t.label).slice(0, 48)}</span>}</button>)}
+          </div> : <div className="pv2-state"><span className="ic">{Ico.grid}</span><b>{emptyText}</b>{isSelf && tab === "posts" && <button type="button" className="pv2-btn pri" style={{ marginTop: 12 }} onClick={() => onCreatePost ? onCreatePost() : window.dispatchEvent(new CustomEvent("howdi:create-post"))}>Create post</button>}</div>}
         </section>}
       </>}
     </div>

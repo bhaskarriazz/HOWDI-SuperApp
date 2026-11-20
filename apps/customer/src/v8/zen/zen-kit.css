@@ -1,9 +1,9 @@
 /* Zen V2 shared kit — tokens from the founder-approved Zen V2 gallery. Scoped under .zk. */
-.zk{--z-cobalt:#1F5AF6;--z-ctext:#1A55E8;--z-rtext:#C62828;--z-ink:#0D1A3A;--z-ink2:#22304F;--z-soft:#E8EFFF;--z-tile:#DBE6FF;--z-page:#F3F6FC;--z-card:#fff;--z-line:#E1E8F4;--z-line2:#D3DDEF;--z-muted:#5A6784;--z-red:#C62828;--z-redsoft:#FDECEC;--z-ok:#12805C;--z-oksoft:#E3F6EE;--z-teal:#0E7C86;--z-tealsoft:#E0F4F5;
-  font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--z-ink);box-sizing:border-box}
+:root{--z-cobalt:#1F5AF6;--z-ctext:#1A55E8;--z-rtext:#C62828;--z-ink:#0D1A3A;--z-ink2:#22304F;--z-soft:#E8EFFF;--z-tile:#DBE6FF;--z-page:#F3F6FC;--z-card:#fff;--z-line:#E1E8F4;--z-line2:#D3DDEF;--z-muted:#5A6784;--z-red:#C62828;--z-redsoft:#FDECEC;--z-ok:#12805C;--z-oksoft:#E3F6EE;--z-teal:#0E7C86;--z-tealsoft:#E0F4F5}
+.zk{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--z-ink);box-sizing:border-box}
 .zk *,.zk *::before,.zk *::after{box-sizing:border-box}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .zk{--z-ink:#EAF0FF;--z-ink2:#C9D5F0;--z-soft:#16254B;--z-tile:#1C2B52;--z-page:#0B1430;--z-card:#121D3D;--z-line:#24345E;--z-line2:#2D4070;--z-muted:#93A3C8;--z-redsoft:#3A1A24;--z-oksoft:#10332A;--z-tealsoft:#0F3438;--z-ctext:#8FB0FF;--z-rtext:#FF9A9A}}
-:root[data-theme="dark"] .zk,.zk.zk-dark{--z-ink:#EAF0FF;--z-ink2:#C9D5F0;--z-soft:#16254B;--z-tile:#1C2B52;--z-page:#0B1430;--z-card:#121D3D;--z-line:#24345E;--z-line2:#2D4070;--z-muted:#93A3C8;--z-redsoft:#3A1A24;--z-oksoft:#10332A;--z-tealsoft:#0F3438;--z-ctext:#8FB0FF;--z-rtext:#FF9A9A}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--z-ink:#EAF0FF;--z-ink2:#C9D5F0;--z-soft:#16254B;--z-tile:#1C2B52;--z-page:#0B1430;--z-card:#121D3D;--z-line:#24345E;--z-line2:#2D4070;--z-muted:#93A3C8;--z-redsoft:#3A1A24;--z-oksoft:#10332A;--z-tealsoft:#0F3438;--z-ctext:#8FB0FF;--z-rtext:#FF9A9A}}
+:root[data-theme="dark"],.zk.zk-dark{--z-ink:#EAF0FF;--z-ink2:#C9D5F0;--z-soft:#16254B;--z-tile:#1C2B52;--z-page:#0B1430;--z-card:#121D3D;--z-line:#24345E;--z-line2:#2D4070;--z-muted:#93A3C8;--z-redsoft:#3A1A24;--z-oksoft:#10332A;--z-tealsoft:#0F3438;--z-ctext:#8FB0FF;--z-rtext:#FF9A9A}
 .zk button{font:inherit;color:inherit;cursor:pointer}
 .zk h1,.zk h2,.zk h3,.zk p{margin:0}
 

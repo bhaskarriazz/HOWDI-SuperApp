@@ -51506,7 +51506,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // K5E: one share per member, per post, per channel (was unlimited inserts that inflated share_count).
               await pool.query(`INSERT INTO howdi_connect_shares(post_id,user_id,share_type) SELECT $1::bigint,$2::bigint,$3::text WHERE NOT EXISTS(SELECT 1 FROM howdi_connect_shares WHERE post_id=$1::bigint AND user_id=$2::bigint AND share_type=$3::text)`,[postId,userId>0?userId:null,String(body.shareType||"COPY_LINK").slice(0,30)]);
               const n=Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_connect_shares WHERE post_id=$1`,[postId])).rows[0]?.n||0);
-              return sendJSON(res,200,{status:"success",share_count:n});
+              let publicCode = (await pool.query(`SELECT public_code FROM howdi_public_refs WHERE entity_type='POST' AND entity_key=$1::text`, [String(postId)])).rows[0]?.public_code;
+              if (!publicCode) {
+                publicCode = `PST-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+                try {
+                  await pool.query(`INSERT INTO howdi_public_refs(entity_type, entity_key, public_code) VALUES('POST', $1::text, $2) ON CONFLICT (entity_type, entity_key) DO NOTHING`, [String(postId), publicCode]);
+                } catch {}
+                publicCode = (await pool.query(`SELECT public_code FROM howdi_public_refs WHERE entity_type='POST' AND entity_key=$1::text`, [String(postId)])).rows[0]?.public_code || publicCode;
+              }
+              return sendJSON(res,200,{status:"success",share_count:n,public_code:publicCode});
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/posts\/\d+\/spark\/?$/.test(pathname)){

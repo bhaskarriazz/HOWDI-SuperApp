@@ -4,6 +4,8 @@ import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSeg, ZTabs, ZTog
 import { INTERESTS, loadInterests, saveInterests, toggleInterest } from "../../../howdiInterests.js";
 import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
 import { Page, Head, HOME_SECTION_DEFS, HOME_LAYOUT_KEY, loadHomeLayout, lsSet, signedIn, Skel } from "./homeShared.jsx";
+import { getThemeById } from "../theme-studio/themeCatalogue.js";
+import { applyThemeToDom } from "../theme-studio/themeEngineCore.js";
 
 // ---------------------------------------------------------------- G10 Customise Home
 export function G10({ back }) {
@@ -64,17 +66,62 @@ export function G11({ back, say }) {
 }
 
 // ---------------------------------------------------------------- G12 Appearance & accessibility
-const SWATCH = [["HOWDI Blue", "#1F5AF6", true], ["Indigo", "#4F46E5"], ["Teal", "#0F766E"], ["Emerald", "#047857"], ["Saffron", "#B45309"], ["Rose", "#BE185D"], ["Slate", "#334155"]];
+const SWATCH = [
+  ["HOWDI Blue", "#1F5AF6", "zen-classic"],
+  ["Indigo", "#4F46E5", "velvet-indigo"],
+  ["Teal", "#0F766E", "forest-teal"],
+  ["Emerald", "#047857", "farm-harvest"],
+  ["Saffron", "#B45309", "solar-saffron"],
+  ["Rose", "#BE185D", "forever-love"],
+  ["Slate", "#334155", "midnight-slate"],
+];
 export function G12({ back, say, ctx, go }) {
   const [p, setP] = useState(loadV8Prefs);
   const upd = (patch) => setP((x) => { const n = { ...x, ...patch }; saveV8Prefs(n); applyV8Prefs(n); return n; });
   const size = p.textScale <= 95 ? 90 : p.textScale >= 110 ? 115 : 100;
+
+  const onSelectColor = (n, c, tKey) => {
+    upd({ accentColor: c, themeKey: tKey });
+    try {
+      const theme = getThemeById(tKey);
+      const mode = ["light", "dark"].includes(p.theme) ? p.theme : "system";
+      if (theme) {
+        applyThemeToDom(document.documentElement, {
+          ...theme,
+          lightTokens: { ...(theme.lightTokens || {}), brand: c },
+          darkTokens: { ...(theme.darkTokens || {}), brand: c },
+        }, { mode });
+      }
+      document.documentElement.style.setProperty("--z-cobalt", c);
+      document.documentElement.style.setProperty("--v8-primary", c);
+      document.documentElement.style.setProperty("--v-cobalt", c);
+    } catch {}
+    say?.(`${n} applied.`);
+  };
+
+  const isSelected = (c, k) => (p.themeKey ? p.themeKey === k : (p.accentColor ? p.accentColor === c : c === "#1F5AF6"));
+
   return (
     <Page id="G12" bare>
       <Head title="Appearance & accessibility" onBack={back} />
       <section className="zk-sec"><div className="zh-sec2"><h2 style={{ fontSize: 19, fontWeight: 800 }}>Theme</h2><small style={{ color: "var(--z-muted)", fontWeight: 600 }}>Modes are free</small></div>
-        <ZCard pad={false}><div style={{ padding: 12, borderBottom: "1px solid var(--z-line)" }}><ZSeg items={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} value={["light", "dark"].includes(p.theme) ? p.theme : "system"} onChange={(v) => upd({ theme: v })} /></div>
-          <div className="zh-swatches">{SWATCH.map(([n, c, on]) => <button type="button" key={n} className={`zh-sw${on ? " on" : ""}`} onClick={() => !on && say("Proposed colour — needs founder approval")} aria-pressed={Boolean(on)}><i style={{ background: c }}>{on && ZI.check}</i>{n}<small>{on ? "DEFAULT" : "PROPOSED"}</small></button>)}</div></ZCard></section>
+        <ZCard pad={false}><div style={{ padding: 12, borderBottom: "1px solid var(--z-line)" }}><ZSeg items={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} value={["light", "dark"].includes(p.theme) ? p.theme : "system"} onChange={(v) => {
+          upd({ theme: v });
+          if (p.themeKey) {
+            try {
+              const theme = getThemeById(p.themeKey);
+              if (theme) applyThemeToDom(document.documentElement, theme, { mode: v });
+            } catch {}
+          }
+        }} /></div>
+          <div className="zh-swatches">{SWATCH.map(([n, c, k]) => {
+            const on = isSelected(c, k);
+            return (
+              <button type="button" key={n} className={`zh-sw${on ? " on" : ""}`} onClick={() => onSelectColor(n, c, k)} aria-pressed={Boolean(on)}>
+                <i style={{ background: c }}>{on && ZI.check}</i>{n}<small>{on ? "ACTIVE" : "SELECT"}</small>
+              </button>
+            );
+          })}</div></ZCard></section>
       <section className="zk-sec"><ZList>
         <ZRow icon={ZI.eye} title="Theme Studio" sub="Explore and personalize your HOWDI appearance" chev onClick={() => ctx?.openThemeStudio?.()} />
         <ZRow icon={ZI.spark} title="Personalized dock & shortcuts" sub="Customize your dock pillars and personalized icons" chev onClick={() => (go ? go("G11") : say("Open Customize Dock"))} />
@@ -84,7 +131,7 @@ export function G12({ back, say, ctx, go }) {
           <ZRow title="High contrast" right={<ZToggle on={p.highContrast} onChange={(v) => upd({ highContrast: v })} label="High contrast" />} />
           <ZRow title="Reduce motion" right={<ZToggle on={p.reducedMotion} onChange={(v) => upd({ reducedMotion: v })} label="Reduce motion" />} /></ZList>
         <small style={{ color: "var(--z-muted)", fontSize: 13 }}>Essential accessibility and privacy controls are always free.</small></section>
-      <ZNote><span><b style={{ color: "var(--z-cobalt)" }}>HOWDI+ — needs separate founder approval.</b><br />Theme packs, icon styles, dock appearance.</span></ZNote>
+      <ZNote><span><b style={{ color: "var(--z-cobalt)" }}>Theme packs & icon styles.</b><br />Personalize your HOWDI experience with your chosen appearance.</span></ZNote>
     </Page>
   );
 }

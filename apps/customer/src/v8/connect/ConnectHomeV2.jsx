@@ -293,10 +293,29 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   const save = async (p) => { if (!user) { onRequireLogin?.(); return; }
     try { const d = await api(`/api/connect/posts/${p.id}/save`, { method: "POST", body: "{}" }); patch(p.id, (x) => ({ ...x, saved_by_viewer: d.saved !== undefined ? Boolean(d.saved) : !x.saved_by_viewer })); setToast(d.saved === false ? "Removed from saved" : "Saved"); }
     catch (e) { setToast(e.message); } };
-  const share = async (p) => { const url = `${window.location.origin}/posts/${p.id}`;
-    if (user) api(`/api/connect/posts/${p.id}/share`, { method: "POST", body: JSON.stringify({ channel: navigator.share ? "native" : "copy" }) }).catch(() => {});
-    if (navigator.share) { navigator.share({ title: "HOWDI", text: p.content || "", url }).catch(() => {}); return; }
-    try { await navigator.clipboard.writeText(url); setToast("Link copied"); } catch { setToast(url); } };
+  const share = async (p) => {
+    let code = p.public_key || p.post_code || p.public_code;
+    if (!code && p.id) {
+      try {
+        const d = await api(`/api/connect/posts/${p.id}/share`, { method: "POST", body: JSON.stringify({ channel: navigator.share ? "native" : "copy" }) });
+        if (d?.public_code) code = d.public_code;
+      } catch {}
+    }
+    const shareKey = code || (p.id ? `PST-${String(p.id).padStart(12, '0')}` : "");
+    const url = `${window.location.origin}/posts/${shareKey}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "HOWDI", text: p.content || "", url });
+        setToast("Shared successfully");
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          try { await navigator.clipboard.writeText(url); setToast("Link copied"); } catch { setToast(url); }
+        }
+      }
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); setToast("Link copied"); } catch { setToast(url); }
+  };
   const follow = async (p) => { if (!user) { onRequireLogin?.(); return; }
     try { const d = await api(`/api/connect/profile/username/${encodeURIComponent(p.public_username)}/follow`, { method: "POST" }); setPosts((ps) => (ps || []).map((x) => (x.public_username === p.public_username ? { ...x, author_followed_by_viewer: Boolean(d.following) } : x))); setToast(d.requested ? "Follow request sent" : d.following ? `You're following ${first(p.full_name)}` : "Unfollowed"); }
     catch (e) { setToast(e.message); } };
@@ -322,7 +341,10 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         <span className={`ch-spin${refresh.state === "busy" ? " on" : ""}`} style={{ transform: refresh.state === "busy" ? undefined : `rotate(${pull * 3}deg)` }}>{I.refresh}</span>
         <span>{refresh.state === "busy" ? "Refreshing…" : pull >= 64 ? "Release to refresh" : "Pull to refresh"}</span></div>}
       <div className="ch-titlerow"><div><p className="ch-eyebrow">CONNECT</p><h1 className="ch-h1" tabIndex={-1}>Your people, close by</h1></div>
-        <button type="button" className="ch-refresh" onClick={() => refreshFeed("button")} disabled={refresh.state === "busy"} aria-label="Refresh feed" aria-keyshortcuts="R">{I.refresh}{refresh.state === "busy" ? "Refreshing…" : "Refresh"}</button></div>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <button type="button" className="ch-create-top pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} aria-label="Create post" style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 14px", borderRadius: "999px", background: "var(--z-cobalt, #1F5AF6)", color: "#fff", fontWeight: 700, fontSize: "13px", border: 0, cursor: "pointer" }}>{I.plus} Create post</button>
+          <button type="button" className="ch-refresh" onClick={() => refreshFeed("button")} disabled={refresh.state === "busy"} aria-label="Refresh feed" aria-keyshortcuts="R">{I.refresh}{refresh.state === "busy" ? "Refreshing…" : "Refresh"}</button>
+        </div></div>
 
       <nav className="ch-stories" aria-label="Stories">
         <button type="button" className="ch-story" onClick={() => (user ? setView({ kind: "story-create" }) : onRequireLogin?.())}><span className="ring add">{I.plus}</span><span className="l">Your story</span></button>
@@ -348,7 +370,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         : (tab === "following" ? fol.posts === null || (fol.busy && !fol.posts.length) : posts === null) ? <div className="ch-card ch-state"><span>Loading your community…</span></div>
         : tab === "following" && fol.err === "login" ? <div className="ch-card ch-state"><b>Log in to see people you follow</b><span>Your Following feed is private to you.</span><button type="button" className="ch-follow" onClick={() => onRequireLogin?.()}>Log in</button></div>
         : tab === "following" && fol.err && !fol.posts.length ? <div className="ch-card ch-state" role="alert"><b>Couldn't load Following</b><span>{fol.err}</span><button type="button" className="ch-follow" onClick={() => loadFollowing()}>Retry</button></div>
-        : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span></div>
+        : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span><button type="button" className="ch-follow pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ marginTop: 12 }}>Create post</button></div>
         : shown.map((p) => <article key={p.id} className="ch-card ch-post">
           <div className="ch-body" onClick={() => setView({ kind: "post", post: p })} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setView({ kind: "post", post: p })}>
             <Author p={p} onOpen={onOpenProfile} api={api} />

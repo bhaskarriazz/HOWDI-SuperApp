@@ -49,8 +49,22 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
     if (!finalContent && !cover) return fail("Write something or add a photo to post.");
     writing.current=true; setBusy(true); setNote(null);
     try {
-      const d = await api(draftId?`/api/connect/articles/${encodeURIComponent(draftId)}`:'/api/connect/articles', { method: draftId?'PATCH':'POST', body: JSON.stringify({ title:finalTitle,content:finalContent,status,category:'COMMUNITY',...(cover?cover.type==='url'?{coverUrl:cover.data}:{coverData:cover.data,coverMime:cover.type}:coverTouched.current?{clearCoverData:true,coverUrl:''}:{}) }) });
-      if(sessionScope.isCurrent()){if(status==='DRAFT'){setDraftId(d.article.id);setNote({k:'info',t:'Draft saved to your account.'});closeDrafts()}else onPosted?.(d.article);}
+      if (type === "POST") {
+        const body = {
+          content: finalContent,
+          article_title: title.trim() || undefined,
+          post_type: "POST",
+          audience_scope: aud,
+          ...(cover ? { media_data: cover.data, media_type: cover.type || "image/jpeg" } : {})
+        };
+        const d = await api("/api/connect/posts", { method: "POST", body: JSON.stringify(body) });
+        if (sessionScope.isCurrent()) {
+          onPosted?.(d.post, "POST");
+        }
+      } else {
+        const d = await api(draftId?`/api/connect/articles/${encodeURIComponent(draftId)}`:'/api/connect/articles', { method: draftId?'PATCH':'POST', body: JSON.stringify({ title:finalTitle,content:finalContent,status,category:'COMMUNITY',...(cover?cover.type==='url'?{coverUrl:cover.data}:{coverData:cover.data,coverMime:cover.type}:coverTouched.current?{clearCoverData:true,coverUrl:''}:{}) }) });
+        if(sessionScope.isCurrent()){if(status==='DRAFT'){setDraftId(d.article.id);setNote({k:'info',t:'Draft saved to your account.'});closeDrafts()}else onPosted?.(d.article, "ARTICLE");}
+      }
     } catch (e) { fail(e.message || "Unable to post."); } finally { writing.current=false; setBusy(false); }
   };
   const hasContent = title.trim().length > 0 || text.trim().length > 0 || Boolean(cover);
@@ -87,7 +101,24 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
         </div>
         <section className="cr2-sec"><h2>Audience</h2>
           <div className="cr2-aud" role="group" aria-label="Audience">
-            {[["EVERYONE", "Everyone"], ["FOLLOWERS", "Followers"], ["CLOSE_FRIENDS", "Circle"]].map(([k, l]) => <button key={k} aria-pressed={aud === k} className={k !== "EVERYONE" ? "off" : ""} aria-disabled={k !== "EVERYONE" ? "true" : undefined} onClick={() => (k === "EVERYONE" ? setAud(k) : info("Articles are shared with everyone for now — audience choice is coming."))}>{l}</button>)}
+            {[["EVERYONE", "Everyone"], ["FOLLOWERS", "Followers"], ["CLOSE_FRIENDS", "Circle"]].map(([k, l]) => (
+              <button
+                key={k}
+                aria-pressed={aud === k}
+                className={type !== "POST" && k !== "EVERYONE" ? "off" : ""}
+                aria-disabled={type !== "POST" && k !== "EVERYONE" ? "true" : undefined}
+                onClick={() => {
+                  if (type === "POST") {
+                    setAud(k);
+                  } else {
+                    if (k === "EVERYONE") setAud(k);
+                    else info("Articles are shared with everyone for now — audience choice is coming.");
+                  }
+                }}
+              >
+                {l}
+              </button>
+            ))}
           </div>
         </section>
         <section className="cr2-sec"><h2>Disclosure</h2>

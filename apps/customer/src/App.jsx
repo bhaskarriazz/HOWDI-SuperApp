@@ -13294,17 +13294,17 @@ const removeNotification = async (notificationId) => {
             // Near top: always keep bars visible
             document.documentElement.classList.remove("howdi-nav-hidden");
           } else if (delta > threshold) {
-            // Scrolling DOWN -> SHOW header and dock
-            document.documentElement.classList.remove("howdi-nav-hidden");
-          } else if (delta < -threshold) {
-            // Scrolling UP -> HIDE header and dock (maximize reading viewport)
+            // Reading forward down the page (scrollTop increases): HIDE header & dock to maximize reading viewport
             const hasOverlay = Boolean(
-              document.querySelector(".howdi-dock-v2-backdrop, .hv15x-overlay, .hv15z-overlay, .hc160b-overlay, .hp-sheet-overlay, .howdi-app.menu-open, .howdi-app.account-menu-open") ||
+              document.querySelector(".howdi-dock-v2-backdrop, .hv15x-overlay, .hv15z-overlay, .hc160b-overlay, .hp-sheet-overlay, .howdi-app.menu-open, .howdi-app.account-menu-open, .create-v2-wrap, .pv2-wrap, input:focus, textarea:focus") ||
               document.documentElement.classList.contains("howdi-modal-open")
             );
             if (!hasOverlay) {
               document.documentElement.classList.add("howdi-nav-hidden");
             }
+          } else if (delta < -threshold) {
+            // Returning upward toward top: REVEAL header and dock
+            document.documentElement.classList.remove("howdi-nav-hidden");
           }
           lastScrollY = currentY;
           ticking = false;
@@ -13458,8 +13458,22 @@ const removeNotification = async (notificationId) => {
   };
   useEffect(()=>{
     const onDockNavigate=(event)=>{const detail=event?.detail;if(!detail)return;if(howdiDockNavRef.current?.(detail.destination))detail.handled=true;};
+    const onBoost = (e) => {
+      const p = e.detail?.post;
+      if (ZEN_ON) openZen("spark", "B01", { target: p, kind: "post" });
+    };
+    const onSpark = () => { if (ZEN_ON) openZen("spark", "SP01"); };
+    const onCreate = () => { setConnectView("create-v2"); };
     window.addEventListener("howdi:navigate",onDockNavigate);
-    return()=>window.removeEventListener("howdi:navigate",onDockNavigate);
+    window.addEventListener("howdi:open-boost", onBoost);
+    window.addEventListener("howdi:spark-open", onSpark);
+    window.addEventListener("howdi:create-post", onCreate);
+    return()=>{
+      window.removeEventListener("howdi:navigate",onDockNavigate);
+      window.removeEventListener("howdi:open-boost", onBoost);
+      window.removeEventListener("howdi:spark-open", onSpark);
+      window.removeEventListener("howdi:create-post", onCreate);
+    };
   },[]);
   // Tell the dock which canonical destination is active (decided by App state, never by a label).
   const howdiActiveDestination=navigationOSArea==="connect"
@@ -20719,7 +20733,15 @@ const removeNotification = async (notificationId) => {
                 {connectView==="create-v2" && <CreateV2 sessionScope={cw2CustomerScope()} api={connectApi} user={currentUser} onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenVibeCreate={()=>{setConnectView("feed");setConnectContentMode("vibe");window.setTimeout(()=>window.dispatchEvent(new CustomEvent("howdi:vibe-create")),400)}}
                   onOpenStoryCreate={()=>{setConnectView("dashboard");setConnectOpenStoryKey((k)=>k+1)}}
-                  onPosted={(a)=>{setConnectArticleOpenId(a?.id||null);setConnectView("articles-v2")}} />}
+                  onPosted={(item, kind)=>{
+                    if (kind === "POST" || item?.post_type === "POST" || (!item?.article_title && item?.id)) {
+                      setConnectView("dashboard");
+                      try { loadConnectFeed(); } catch {}
+                    } else {
+                      setConnectArticleOpenId(item?.id||null);
+                      setConnectView("articles-v2");
+                    }
+                  }} />}
                 {connectView==="creator-v2" && <CreatorV2 sessionScope={cw2CustomerScope()} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenSpaces={()=>setConnectView("spaces-v2")} onOpenStudio={()=>setConnectView("create-v2")} onOpenSticker={()=>setConnectView("sticker-v2")} />}
                 {connectView==="sticker-v2" && <ClipStickerV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} onBack={()=>setConnectView("creator-v2")} onRequireLogin={openLogin} />}
@@ -20742,7 +20764,7 @@ const removeNotification = async (notificationId) => {
                         <small>HOWDI CONNECT</small>
                         <h1>A kinder<br/>brighter community<br/>with HOWDI</h1>
                         <p>Connect. Create. Learn. Earn. Grow together.</p>
-                        <button type="button" onClick={()=>{setConnectCreateType("post");setConnectCreateOpen(true)}}>Create a post <span>→</span></button>
+                        <button type="button" onClick={()=>setConnectView("create-v2")}>Create a post <span>→</span></button>
                       </div>
                       <div className="howdi-approved-hero-art" aria-hidden="true"><div className="howdi-yarn-piece">✦</div><div className="howdi-hero-note">People<br/>Skills<br/>Communities<br/>Opportunities</div></div>
                     </section>
@@ -20766,8 +20788,8 @@ const removeNotification = async (notificationId) => {
                     </div>
                     <div className="hc2-composer">
                       <div className="hc2-avatar">{customerDisplayName.slice(0,1).toUpperCase()}</div>
-                      <button type="button" onClick={()=>{setConnectCreateType("post");setConnectCreateOpen(true)}}>Share an idea, photo or update…</button>
-                      <button type="button" className="hc2-camera" onClick={()=>{setConnectCreateType("camera");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}>▣</button>
+                      <button type="button" onClick={()=>setConnectView("create-v2")}>Share an idea, photo or update…</button>
+                      <button type="button" className="hc2-camera" onClick={()=>setConnectView("create-v2")}>▣</button>
                     </div>
                     {connectLoading && !connectPosts.length && <div className="hc2-empty">Loading your community…</div>}
                     {!connectLoading && !connectPosts.length && <article className="hc2-post">
@@ -20872,7 +20894,7 @@ const removeNotification = async (notificationId) => {
                 </section>}
 
                 {connectView==="messages" && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} initialConversationId={connectConversationId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
-                  onRequireLogin={openLogin} onBack={()=>setConnectView("home")}
+                  onRequireLogin={openLogin} onBack={()=>setConnectView("dashboard")}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
                   onCall={(handle,type,label)=>startConnectCallTo(handle,type,label)} initialHandle={connectMessageHandle} />}
 
@@ -21153,7 +21175,9 @@ const removeNotification = async (notificationId) => {
                   {/* one profile surface at a time: a deep-linked /@handle profile replaces your own; your own waits for its @handle */}
                   {!connectPublicProfile&&(connectBootstrap.profile?.public_username||currentUser?.public_username)&&<ProfileV2 sessionBoundary={connectSessionBoundary} sessionScope={cw2CustomerScope()} isSelf username={connectBootstrap.profile?.public_username||currentUser?.public_username} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
                     saved={connectProfileSaved} onRequireLogin={openLogin} onEditProfile={openConnectProfileEditor}
-                    onClose={()=>setConnectView("home")} onOpenPrivacy={openConnectSocial}
+                    onClose={()=>setConnectView("dashboard")} onOpenPrivacy={openConnectSocial}
+                    onCreatePost={()=>setConnectView("create-v2")}
+                    onOpenVibe={(v)=>{setConnectVibeFocusCode(v||"");setConnectView("feed");setConnectContentMode("vibe");}}
                     onOpenProduct={(id)=>openCatalogueProduct(id)} onOpenCourse={(code)=>openNavigationOSArea("learn",`courses/${code}`)} />}
                   <div className="hc2-privacy-panel"><div className="hc2-section-head"><b>Account privacy</b><small>Saved to the server.</small></div><label><span><b>Private profile</b><small>Limit who can follow your account.</small></span><input type="checkbox" checked={connectProfilePrivate} onChange={e=>{setConnectProfilePrivate(e.target.checked);saveConnectPreferences({privateProfile:e.target.checked})}}/></label><label><span><b>Activity status</b><small>Let connections see when you're active.</small></span><input type="checkbox" checked={connectActivityVisible} onChange={e=>{setConnectActivityVisible(e.target.checked);saveConnectPreferences({activityVisible:e.target.checked})}}/></label></div>
                 </section>}
@@ -21161,7 +21185,7 @@ const removeNotification = async (notificationId) => {
             </div>
 
             <nav className="hc2-mobile-nav">
-              {[["feed","⌂","Home"],["discover","⌕","Explore"],["create","＋","Create"],["messages","◌","Chats"],["hpay","₹","HPay"]].map(([id,ic,l])=><button key={id} className={connectView===id?"active":""} onClick={()=>id==="create"?setConnectCreateOpen(true):setConnectView(id)}><i>{ic}</i><span>{l}</span></button>)}
+              {[["feed","⌂","Home"],["discover","⌕","Explore"],["create","＋","Create"],["messages","◌","Chats"],["hpay","₹","HPay"]].map(([id,ic,l])=><button key={id} className={connectView===id?"active":""} onClick={()=>id==="create"?setConnectView("create-v2"):setConnectView(id)}><i>{ic}</i><span>{l}</span></button>)}
             </nav>
           </div>
 
@@ -21362,6 +21386,7 @@ const removeNotification = async (notificationId) => {
           {connectPublicProfile&&<ProfileV2 sessionBoundary={connectSessionBoundary} sessionScope={cw2CustomerScope()} username={connectPublicProfile.profile?.public_username} initial={connectPublicProfile} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
             isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
             onClose={()=>setConnectPublicProfile(null)} onRequireLogin={openLogin}
+            onCreatePost={()=>{setConnectPublicProfile(null);setConnectView("create-v2");}}
             onOpenVibe={(code)=>{setConnectVibeFocusCode(code||"");openNavigationOSArea("connect","vibe");setConnectPublicProfile(null);}}
             onOpenProduct={(id)=>{setConnectPublicProfile(null);openCatalogueProduct(id);}} onOpenCourse={(code)=>{setConnectPublicProfile(null);openNavigationOSArea("learn",`courses/${code}`);}}
             onMessage={(u)=>{setConnectPublicProfile(null);setConnectMessageHandle(u);setConnectView("messages");}}

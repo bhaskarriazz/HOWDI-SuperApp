@@ -98,8 +98,15 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
         <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "10px", padding: "10px 12px", color: "#9a3412", fontSize: "12px" }}>
           <em>Non-commercial preview: Paid promotion will connect in production.</em>
         </div>
-        <button type="button" style={{ height: "42px", border: 0, borderRadius: "11px", background: "var(--v8-primary, #1f5af6)", color: "#fff", fontWeight: 700, cursor: "pointer" }} onClick={() => { setSheet(""); setToast?.("Boost preview requested for this post"); }}>
-          Preview Boost
+        <button
+          type="button"
+          style={{ height: "42px", border: 0, borderRadius: "11px", background: "var(--v8-primary, #1f5af6)", color: "#fff", fontWeight: 700, cursor: "pointer" }}
+          onClick={() => {
+            setSheet("");
+            window.dispatchEvent(new CustomEvent("howdi:open-boost", { detail: { post: p } }));
+          }}
+        >
+          Configure Boost
         </button>
       </div></Sheet>}
     {sheet === "repost" && <Sheet title="Share this post" sub="Repost it to your feed, or add your own words." onClose={() => setSheet("")}>

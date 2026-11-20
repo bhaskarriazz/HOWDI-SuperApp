@@ -46,6 +46,12 @@ const Ico = {
   tVideo: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/></svg>,
   tPin: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>,
   tPoll: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>,
+  pay: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>,
+  request: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 11l5-5 5 5M12 6v12"/></svg>,
+  recharge: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>,
+  bills: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2 3 2V8l-6-6z"/><path d="M14 2v6h6"/></svg>,
+  booking: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>,
+  product: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>,
   more: <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>,
 };
 const REACTIONS = ["👍", "❤️", "😂"];
@@ -551,24 +557,29 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
         {visibleNotice && <div className="mv2-note err" role="alert">{visibleNotice}{threadAccessStatus === 401 && onRequireLogin && <> {" "}<button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button></>}</div>}
         {info && !threadUnavailable && <div className="mv2-note info" role="status">{info}</div>}
         {editing && !threadUnavailable && <div className="mv2-card mv2-replybar"><div className="mv2-row nw"><div className="g mv2-quote"><small className="mv2-xs">Editing message</small><b>{msgs.find((x) => x.id === editing.id)?.message_text}</b></div><button className="mv2-iconbtn plain" aria-label="Cancel edit" onClick={() => setEditing(null)}>{Ico.close}</button></div></div>}
-        {!threadUnavailable && <div className="mv2-actions" role="group" aria-label="Quick actions">
-          <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("HPay payments in chat are on hold for now.")}>Pay</button>
-          <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("HPay requests in chat are on hold for now.")}>Request</button>
-          <button type="button" aria-expanded={pickOpen} onClick={() => { setPickOpen((v) => !v); setAttachOpen(false); }}>Share product</button>
-          <button type="button" aria-disabled="true" className="dis" onClick={() => unavailable("Booking from chat isn't available yet.")}>Book</button>
-          <button type="button" onClick={shareLocation}>Location</button>
-        </div>}
         {pickOpen && !threadUnavailable && <div className="mv2-card mv2-pick" role="dialog" aria-label="Share a product">
           <input className="mv2-input" aria-label="Search products" placeholder="Search Shop products" value={pq} onChange={(e) => setPq(e.target.value)} autoFocus />
           <div className="list">{picks.map((p) => <button key={p.id} onClick={() => shareProduct(p)}><b>{p.name}</b><em>{inr(p.price?.current)}</em></button>)}
             {!picks.length && <small>No products match.</small>}</div>
         </div>}
         {attachOpen && !threadUnavailable && <div className="mv2-card mv2-drawer" role="menu" aria-label="Share in chat">
-          {/* MSG-B01 action grid: tiles without a backend are dimmed and say so (never shown as working) */}
-          {[["Photos", "IMAGE", Ico.tPhoto], ["Camera", "CAMERA", Ico.tCam], ["Video", "VIDEO", Ico.tVideo], ["Audio", null, Ico.mic], ["Location", "LOC", Ico.tPin], ["Contact", null, Ico.user], ["File", "DOCUMENT", Ico.file], ["Poll", null, Ico.tPoll]].map(([l, k, ic]) =>
-            <button key={l} role="menuitem" className={k ? "" : "dim"} aria-disabled={!k}
-              onClick={() => { if (!k) { unavailable(`${l === "Audio" ? "Voice notes" : l === "Contact" ? "Sharing a contact" : "Polls"} aren't available yet.`); return; }
-                if (k === "LOC") { setAttachOpen(false); shareLocation(); return; } if (k === "CAMERA") { setCapture(true); pickFile("IMAGE"); return; } setCapture(false); pickFile(k); }}>
+          {[
+            ["Pay", "PAY", Ico.pay, () => unavailable("Peer-to-peer HPay payments are on hold until live verification.")],
+            ["Request", "REQUEST", Ico.request, () => unavailable("Payment requests in chat are on hold until live verification.")],
+            ["Recharge", "RECHARGE", Ico.recharge, () => unavailable("Mobile recharge in chat is coming soon.")],
+            ["Bills", "BILLS", Ico.bills, () => unavailable("Bills and utilities in chat are coming soon.")],
+            ["Bookings", "BOOKING", Ico.booking, () => unavailable("Booking appointments from chat is coming soon.")],
+            ["Shop Product", "PRODUCT", Ico.product, () => { setAttachOpen(false); setPickOpen(true); }],
+            ["Photos", "IMAGE", Ico.tPhoto, () => pickFile("IMAGE")],
+            ["Camera", "CAMERA", Ico.tCam, () => { setCapture(true); pickFile("IMAGE"); }],
+            ["Video", "VIDEO", Ico.tVideo, () => pickFile("VIDEO")],
+            ["Location", "LOC", Ico.tPin, () => { setAttachOpen(false); shareLocation(); }],
+            ["File", "DOCUMENT", Ico.file, () => pickFile("DOCUMENT")],
+            ["Audio", null, Ico.mic, () => unavailable("Voice notes aren't available yet.")],
+            ["Contact", null, Ico.user, () => unavailable("Sharing a contact isn't available yet.")],
+            ["Poll", null, Ico.tPoll, () => unavailable("Polls aren't available yet.")]
+          ].map(([l, k, ic, fn]) =>
+            <button key={l} role="menuitem" className={k ? "" : "dim"} aria-disabled={!k} onClick={fn}>
               <i>{ic}</i><span>{l}</span></button>)}
         </div>}
         <input ref={fileRef} type="file" hidden data-testid="chat-file" capture={capture ? "environment" : undefined} accept={fileKind === "IMAGE" ? "image/*" : fileKind === "VIDEO" ? "video/*" : ".pdf,.doc,.docx,.xls,.xlsx,.txt"} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />

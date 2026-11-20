@@ -96,6 +96,18 @@ export function generateCssVariables(tokens, options = {}) {
     "--zk-motion-dur": motion.duration,
     "--zk-motion-timing": motion.timing,
     "--zk-icon-contract": tokens.iconContract || "standard",
+    "--v8-bg": tokens.pageBg,
+    "--v8-surface": tokens.cardBg,
+    "--v8-line": tokens.cardBorder,
+    "--v8-text": tokens.textPrimary,
+    "--v8-muted": tokens.textMuted,
+    "--v8-primary": tokens.brand,
+    "--v-page": tokens.pageBg,
+    "--v-card": tokens.cardBg,
+    "--v-line": tokens.cardBorder,
+    "--v-ink": tokens.textPrimary,
+    "--v-muted": tokens.textMuted,
+    "--v-cobalt": tokens.brand,
   };
 }
 

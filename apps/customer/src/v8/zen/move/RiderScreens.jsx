@@ -74,6 +74,7 @@ export function M01({ go, say, ctx }) {
     if (destination) go(destination.screen, destination.params);
     else if (cur) go(cur?.state === "in_trip" ? "M04" : "M03", { code: cur.code });
   };
+  };
 
   return (
     <Screen
@@ -127,8 +128,8 @@ export function M01({ go, say, ctx }) {
               <div className="zmv-ttl">
                 <span className="zk-ric tile">{ZI.car}</span>
                 <span className="zk-rt">
-                  <b>{groups.current.length > 1 ? `${groups.current.length} current rides` : "Current ride"}</b>
-                  <small>{cur.quote?.vehicle_class} · {String(cur.state).replace("_", " ")} · View</small>
+                  <b>{rideSummary || groups.current.length <= 1 ? "Current ride" : `${groups.current.length} current rides`}</b>
+                  <small>{rideSummary?.vehicle_class || cur.quote?.vehicle_class} · {String(cur.state).replace("_", " ")} · View</small>
                 </span>
                 <span className="zk-rch">{ZI.chev}</span>
               </div>

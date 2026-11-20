@@ -1,6 +1,15 @@
 // Spark chat client logic (pure). Talks to the authenticated Spark Gateway (/api/v8/spark/*).
 export const BASE = "/api/v8/spark";
 
+export function sparkProviderMode(status) {
+  if (!status || typeof status !== "object") return "loading";
+  if (status.available === false) return "unavailable";
+  if (status.available !== true) return "unconfirmed";
+  if (status.real_ai === true && status.mock === false) return "real";
+  if (status.real_ai === false && status.mock === true) return "mock";
+  return "unconfirmed";
+}
+
 // Canonical 6 frozen pillars of HOWDI
 export const CANONICAL_PILLARS = [
   { id: "connect", name: "Connect", desc: "Social, stories, vibes and community", icon: "users" },

@@ -98,6 +98,10 @@
 .vc2 .vc2-list button { width: 100%; border: 0; background: transparent; padding: 8px 0; text-align: left; display: grid; grid-template-columns: 40px minmax(0, 1fr) 18px; gap: 14px; align-items: center; min-height: 58px; color: var(--z-ink); }
 .vc2 .vc2-list .ic { width: 40px; height: 40px; border-radius: 12px; }
 .vc2 .vc2-list b { font: 700 15px Inter, var(--v8-font); }
+.vc2 .vc2-share { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.vc2 .vc2-share label { font: 600 13px Inter, var(--v8-font); color: var(--z-muted); }
+.vc2 .vc2-share textarea { width: 100%; min-height: 68px; resize: vertical; border: 1px solid var(--z-line2); border-radius: 12px; padding: 10px 12px; background: var(--z-card); color: var(--z-ink); font: 400 14px/1.4 Inter, var(--v8-font); overflow-wrap: anywhere; }
+.vc2 .vc2-share textarea:focus { outline: 2px solid var(--z-cobalt); outline-offset: 1px; border-color: transparent; }
 .vc2 .vc2-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 120px; z-index: 9; padding: 11px 16px; border-radius: 14px; background: #0d1a3a; color: #fff; font: 600 13.5px Inter, var(--v8-font); max-width: calc(100vw - 40px); }
 .vc2 .vc2-remix { margin: -6px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--z-soft); color: var(--z-ink2); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .vc2 .vc2-remix b { color: var(--z-cobalt); }

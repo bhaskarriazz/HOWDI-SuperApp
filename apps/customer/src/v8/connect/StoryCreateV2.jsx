@@ -29,6 +29,8 @@ const I = {
 const sub=t=>[t.artist,t.genre].filter(Boolean).join(' · ');
 const chip=t=>[t.title,t.genre].filter(Boolean).join(' · ');
 const MAX_IMG = 8000000, MAX_VID = 30000000;
+const STORY_AUDIENCES = Object.freeze(["Close friends", "Everyone"]);
+const INVALID_STORY_AUDIENCE = "__invalid__";
 
 // CONNECT-STORY-ADDYOURS-001 (founder-approved 15 Oct 2026): additive only — a prompt sticker on the canvas (pre-attached on Join, or chosen under Sticker),
 // a draft that survives a failed publish / reload, and Try again / Save draft above the dock. Text / Music / Sticker / Mention / Link, the Story Music card,
@@ -47,7 +49,11 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
   // restore this person's saved draft (own plain story, a new prompt, or the same prompt they were joining)
   useEffect(() => { const d = sessionScope.isCurrent() ? loadDraft(owner) : null; if (!d) return;
     if (promptProp && !promptProp.draft && String(d.prompt?.id) !== String(promptProp.id)) return;
-    restoredRef.current = true; if (d.text) setText(d.text); if (d.media) setMedia(d.media); if (d.track) setTrack(d.track); if (d.audience) setAudience(d.audience);
+    restoredRef.current = true; if (d.text) setText(d.text); if (d.media) setMedia(d.media); if (d.track) setTrack(d.track);
+    if (Object.prototype.hasOwnProperty.call(d, "audience")) {
+      if (STORY_AUDIENCES.includes(d.audience)) setAudience(d.audience);
+      else { setAudience(INVALID_STORY_AUDIENCE); setNote({ kind: "err", t: "This draft has an unsupported audience. Choose a listed audience before sharing." }); }
+    }
     if (!promptProp && d.prompt) setPrompt(d.prompt); if (d.text || d.media || d.track) setTool(d.text ? "text" : "music");
     setRestored({ mediaDropped: d.mediaDropped }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -68,6 +74,7 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
   };
   const share = async () => {
     if (writing.current || !sessionScope.isCurrent()) return; if (!text.trim() && !media) return fail("Add a photo, a video or some text before sharing.");
+    if (!STORY_AUDIENCES.includes(audience)) return fail("Choose an available audience before sharing. Your current audience wasn't recognized.");
     music.stop(); writing.current=true; setBusy(true); setNote(null); setFailed(false);
     try {
       let pr = prompt && !prompt.draft ? prompt : createdRef.current;
@@ -144,7 +151,7 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
           <button className="sc2-more" onClick={() => setPicker(true)}>Find more songs</button>
         </section>}
         <div className="sc2-aud" role="group" aria-label="Share with"><span>Share with</span>
-          {["Close friends", "Everyone"].map((a) => <button key={a} aria-pressed={audience === a} onClick={() => setAudience(a)}>{a}</button>)}
+          {STORY_AUDIENCES.map((a) => <button type="button" key={a} aria-pressed={audience === a} onClick={() => { setAudience(a); setNote(null); }}>{a}</button>)}
         </div>
         {note && <p className={`sc2-note ${note.kind}`} role={note.kind === "err" ? "alert" : "status"}>{note.t}</p>}
         {failed

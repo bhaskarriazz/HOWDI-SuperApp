@@ -57,6 +57,8 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [toast, setToast] = useState("");
+  const [shareUrl, setShareUrl] = useState("");
+  const [shareError, setShareError] = useState("");
   const [posted, setPosted] = useState(null);
   const [kept, setKept] = useState(false);
   const fileRef = useRef(null);
@@ -133,13 +135,35 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
       else setErr(e.message);
     } finally { setBusy(false); }
   };
+  const recordShare = (channel) => api(`/api/v1/vibes/${posted?.id}/share`, { channel }).catch(() => setToast("Vibe shared, but HOWDI couldn't record it."));
+  const copyVibeLink = async (url) => {
+    try {
+      if (typeof navigator.clipboard?.writeText !== "function") throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(url);
+      setShareError("");
+      setToast("Vibe link copied");
+      void recordShare("copy");
+    } catch {
+      setShareError("Couldn't copy automatically. Select the link below and copy it.");
+      setToast("");
+    }
+  };
   const share = async () => {
     if (!posted) return;
     const url = contentShareUrl("vibe", posted.vibeCode, window.location.origin);
     if (!url) { setToast("This Vibe doesn't have a share code yet."); return; }
-    api(`/api/v1/vibes/${posted.id}/share`, { channel: navigator.share ? "native" : "copy" }).catch(() => {});
-    if (navigator.share) { navigator.share({ title: "HOWDI Vibe", text: posted.caption || "HOWDI Vibe", url }).catch(() => {}); return; }
-    try { await navigator.clipboard.writeText(url); setToast("Vibe link copied"); } catch { setToast(url); }
+    setShareUrl(url); setShareError(""); setToast("");
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "HOWDI Vibe", text: posted.caption || "HOWDI Vibe", url });
+        setToast("Vibe shared");
+        void recordShare("native");
+        return;
+      } catch (e) {
+        if (e?.name === "AbortError") return;
+      }
+    }
+    await copyVibeLink(url);
   };
 
   const cur = !media ? 0 : caption.trim() ? 4 : 3; // proof: media chosen → Tags; caption written → Post
@@ -174,6 +198,12 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
           <div className="vc2-card vc2-list">
             <button onClick={share}><span className="ic">{I.share}</span><b>Share</b>{I.chev}</button>
           </div>
+          {shareError && <section className="vc2-card vc2-share">
+            <p className="vc2-err" role="alert">{shareError}</p>
+            <label htmlFor="vibe-share-link">Share link</label>
+            <textarea id="vibe-share-link" rows={2} readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className="vc2-cta sec" onClick={() => copyVibeLink(shareUrl)}>Copy link</button>
+          </section>}
           <section className="vc2-btns"><button className="vc2-cta" onClick={onClose}>Back to Connect</button></section>
           <p className="vc2-note">{I.shield}<span>{AUD_NOTE[posted?.visibility] || AUD_NOTE.public}</span></p>
         </>}

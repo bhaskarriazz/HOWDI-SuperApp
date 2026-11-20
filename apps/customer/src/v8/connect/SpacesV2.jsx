@@ -152,9 +152,18 @@ export function CommunityV2({ api, row, user, onBack, onJoin, onOpenChat, setToa
         <div role="tablist" aria-label="Community sections" className="sp2-tabs">
           {["Posts", "Events", "Members", "Rules"].map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}
         </div>
-        {tab === "Posts" && (posts === null ? <p className="sp2-muted">Loading…</p> : err ? <p className="sp2-empty">{err}</p> : !posts.length ? <p className="sp2-empty">No posts yet.</p>
-          : <div className="sp2-posts">{posts.slice(-8).reverse().map((m) => <article key={m.id} className="sp2-post"><b>{first(m.full_name) || "Member"}</b><span>{ago(m.created_at)}</span><p>{m.body || (m.message_type ? `[${String(m.message_type).toLowerCase()}]` : "")}</p></article>)}
-            {social && row.joined && onOpenChat && <button className="sp2-link" onClick={() => onOpenChat(row)}>Open the conversation</button>}</div>)}
+        {tab === "Posts" && (posts === null ? <p className="sp2-muted">Loading…</p> : err ? <p className="sp2-empty">{err}</p>
+          : !posts.length ? (
+            <div style={{ textAlign: "center", padding: "16px 0" }}>
+              <p className="sp2-empty" style={{ margin: "0 0 12px" }}>No posts yet. Start the conversation!</p>
+              {social && row.joined && onOpenChat && <button type="button" className="sp2-cta" onClick={() => onOpenChat(row)}>Start the conversation</button>}
+            </div>
+          ) : (
+            <div className="sp2-posts">
+              {posts.slice(-8).reverse().map((m) => <article key={m.id} className="sp2-post"><b>{first(m.full_name) || "Member"}</b><span>{ago(m.created_at)}</span><p>{m.body || (m.message_type ? `[${String(m.message_type).toLowerCase()}]` : "")}</p></article>)}
+              {social && row.joined && onOpenChat && <button type="button" className="sp2-link" onClick={() => onOpenChat(row)}>Open the conversation</button>}
+            </div>
+          ))}
         {tab === "Events" && <p className="sp2-empty">No events yet. Events and RSVP are coming to Spaces.</p>}
         {tab === "Members" && (members === null ? <p className="sp2-muted">Loading…</p> : !members.length ? <p className="sp2-empty">{social ? "Members are visible after you join." : "The member list isn't available for this community yet."}</p>
           : <div className="sp2-card">{members.slice(0, 50).map((m) => <div className="sp2-mem" key={m.public_username || m.full_name}><span className="sp2-av">{String(m.full_name || "H").slice(0, 1)}</span>

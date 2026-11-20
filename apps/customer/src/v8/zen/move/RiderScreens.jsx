@@ -74,7 +74,6 @@ export function M01({ go, say, ctx }) {
     if (destination) go(destination.screen, destination.params);
     else if (cur) go(cur?.state === "in_trip" ? "M04" : "M03", { code: cur.code });
   };
-  };
 
   return (
     <Screen

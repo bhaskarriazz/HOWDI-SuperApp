@@ -3370,6 +3370,7 @@ function App() {
   const [connectCommentText, setConnectCommentText] = useState("");
   const [connectCommentsLoading, setConnectCommentsLoading] = useState(false);
   const [connectView, setConnectView] = useState("dashboard");
+  const [connectActivePost, setConnectActivePost] = useState(null);
   // ---- K5A CONNECT HOME SHELL state ----
   const [connectHomeSections, setConnectHomeSections] = useState({});
   const [connectHomeLoading, setConnectHomeLoading] = useState({});
@@ -5111,7 +5112,29 @@ function App() {
   const respondConnectSpaceCohost=async(invite,accept)=>{try{await connectApi(`/api/connect/realtime/${connectRealtimeRoom.id}/cohost-invites/${invite.id}/respond`,{method:"POST",body:JSON.stringify({accept})});await connectRealtimePoll();}catch(e){setConnectRealtimeError(e.message||"Unable to respond.");}};
   const connectSpacePersonObject=(p)=>({id:Number(p.user_id),full_name:p.full_name,public_username:p.public_username});
   const connectSpaceHostLevelLabel=(level)=>({NEW_VOICE:"New Voice",RISING_HOST:"Rising Host",COMMUNITY_HOST:"Community Host",STAR_HOST:"Star Host"}[level]||"Host");
-  const shareConnectLiveCard=async()=>{if(connectRealtimeRoom)await shareConnectSpace(connectRealtimeRoom);};
+  const shareConnectLiveCard=async()=>{
+    if(!connectRealtimeRoom) return { outcome: "failed" };
+    const room = connectRealtimeRoom;
+    const link = `${window.location.origin}${window.location.pathname}#live-${room.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: room.name || "HOWDI Live", text: `Watch ${room.name || "this Live"} on HOWDI Connect`, url: link });
+        setConnectNotice("Live link shared.");
+        return { outcome: "shared" };
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(link);
+        setConnectNotice("Live link copied.");
+        return { outcome: "copied" };
+      }
+      return { outcome: "failed" };
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        return { outcome: "cancelled" };
+      }
+      setConnectNotice("Unable to share Live link.");
+      return { outcome: "failed" };
+    }
+  };
 
   const toggleConnectSpaceCaptions=()=>{
     if(connectSpaceCaptionsOn){try{connectSpaceSpeechRef.current?.stop?.()}catch{};connectSpaceSpeechRef.current=null;setConnectSpaceCaptionsOn(false);return;}
@@ -5982,8 +6005,9 @@ function App() {
     const next=!connectRealtimeCameraOff;stream.getVideoTracks().forEach(t=>t.enabled=!next);setConnectRealtimeCameraOff(next);
   };
   // Zen v2 C07: C01 "Live" / X02 "Live now" open the current live session; with nobody live, the entry page offers Go live.
-  const openConnectLiveV2=async()=>{
+  const openConnectLiveV2=async(selectedRoom)=>{
     if(!currentUser){openLogin();return;}
+    if(selectedRoom){setConnectLiveEntry(null);await connectRealtimeOpenRoom(selectedRoom);return;}
     setConnectLiveEntry({rooms:[],loading:true,error:""});
     try{
       const d=await connectApi(`/api/connect/live-discovery`);const rooms=d.rooms||[];
@@ -10511,7 +10535,7 @@ return () => window.clearInterval(timer);
     if(ZEN_ON&&!navOpts?.keepZen){const zr=routeLegacyArea(next,subview);if(zr){openZen(zr.zen.area,zr.zen.screen,zr.zen.params);return;}}
     // K5A PHASE 1: "Home" (logo, bottom nav, sidebar, header) always opens Connect Home. The former Crochet
     // marketing landing is now a Shop entry ("Handmade Crochet") and is only reached through Shop.
-    if(next==="home"&&view!=="crochet")return openNavigationOSArea("connect","home",{guarded:true,keepStack:true});
+    if(next==="home"&&view!=="crochet")return openNavigationOSArea("howdihome","home",{guarded:true,keepStack:true});
     // HOWDI logo/name = Home (Founder 2026-10-05, NG47): the proof-built HOWDI Home surface.
     if(next==="howdihome"){
       closeHeaderPanels(); setMenuOpen(false); setNavDropdown(null); setConnectExpanded(false); setMyHowdiDrawer(null); setProfileOpen(false);
@@ -10553,7 +10577,7 @@ return () => window.clearInterval(timer);
     }
     if(next==="connect"){
       if(view==="home"&&navigationOSArea!=="connect"&&!navOpts?.keepNav){setConnectPublicProfile(null);setConnectCreateOpen(false);} // R6/S2.6: no stale Connect sub-view
-      const connectTarget=view==="vibe"?"feed":view==="home"?"dashboard":view==="explore"?"discover":view;
+      const connectTarget=view==="vibe"?"feed":view==="home"?"dashboard":view==="explore"?"discover":view==="spaces"?"spaces-v2":view==="live"?"live-v2":view==="podcasts"||view==="podcast"?"spaces-v2":view;
       setConnectView(connectTarget);
       setConnectContentMode(view==="vibe"?"vibe":"posts");
       setConnectModalOpen(true);
@@ -13297,10 +13321,7 @@ const removeNotification = async (notificationId) => {
             // Near top: always keep bars visible
             document.documentElement.classList.remove("howdi-nav-hidden");
           } else if (delta > threshold) {
-            // Scrolling DOWN: SHOW global top header and bottom dock
-            document.documentElement.classList.remove("howdi-nav-hidden");
-          } else if (delta < -threshold) {
-            // Scrolling UP: HIDE global top header and bottom dock to give maximum available viewport space
+            // Finger upward toward later posts increases scrollTop: HIDE bars
             const hasOverlay = Boolean(
               document.querySelector(".howdi-dock-v2-backdrop, .hv15x-overlay, .hv15z-overlay, .hc160b-overlay, .hp-sheet-overlay, .howdi-app.menu-open, .howdi-app.account-menu-open, .create-v2-wrap, .pv2-wrap, input:focus, textarea:focus") ||
               document.documentElement.classList.contains("howdi-modal-open")
@@ -13308,6 +13329,9 @@ const removeNotification = async (notificationId) => {
             if (!hasOverlay) {
               document.documentElement.classList.add("howdi-nav-hidden");
             }
+          } else if (delta < -threshold) {
+            // Finger downward toward earlier content decreases scrollTop: SHOW bars
+            document.documentElement.classList.remove("howdi-nav-hidden");
           }
           lastScrollY = currentY;
           ticking = false;
@@ -20752,6 +20776,7 @@ const removeNotification = async (notificationId) => {
                   onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
                 {connectView==="dashboard" && <ConnectHomeV2 sessionScope={cw2CustomerScope()} sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                  initialPost={connectActivePost} onClearInitialPost={()=>setConnectActivePost(null)}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})} onRequireLogin={openLogin}
                   onCreateStory={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
                   onCreatePost={()=>setConnectView("create-v2")} openStoryKey={connectOpenStoryKey}
@@ -21180,7 +21205,7 @@ const removeNotification = async (notificationId) => {
                     saved={connectProfileSaved} onRequireLogin={openLogin} onEditProfile={openConnectProfileEditor}
                     onClose={()=>setConnectView("dashboard")} onOpenPrivacy={openConnectSocial}
                     onCreatePost={()=>setConnectView("create-v2")}
-                    onOpenPost={(post)=>{setConnectActivePost(post);setConnectView("feed");}}
+                    onOpenPost={(post)=>{setConnectActivePost(post);setConnectView("dashboard");}}
                     onOpenVibe={(v)=>{setConnectVibeFocusCode(v||"");setConnectView("feed");setConnectContentMode("vibe");}}
                     onOpenProduct={(id)=>openCatalogueProduct(id)} onOpenCourse={(code)=>openNavigationOSArea("learn",`courses/${code}`)} />}
                   <div className="hc2-privacy-panel"><div className="hc2-section-head"><b>Account privacy</b><small>Saved to the server.</small></div><label><span><b>Private profile</b><small>Limit who can follow your account.</small></span><input type="checkbox" checked={connectProfilePrivate} onChange={e=>{setConnectProfilePrivate(e.target.checked);saveConnectPreferences({privateProfile:e.target.checked})}}/></label><label><span><b>Activity status</b><small>Let connections see when you're active.</small></span><input type="checkbox" checked={connectActivityVisible} onChange={e=>{setConnectActivityVisible(e.target.checked);saveConnectPreferences({activityVisible:e.target.checked})}}/></label></div>
@@ -21391,7 +21416,7 @@ const removeNotification = async (notificationId) => {
             isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
             onClose={()=>setConnectPublicProfile(null)} onRequireLogin={openLogin}
             onCreatePost={()=>{setConnectPublicProfile(null);setConnectView("create-v2");}}
-            onOpenPost={(post)=>{setConnectPublicProfile(null);setConnectActivePost(post);setConnectView("feed");}}
+            onOpenPost={(post)=>{setConnectPublicProfile(null);setConnectActivePost(post);setConnectView("dashboard");}}
             onOpenVibe={(code)=>{setConnectVibeFocusCode(code||"");openNavigationOSArea("connect","vibe");setConnectPublicProfile(null);}}
             onOpenProduct={(id)=>{setConnectPublicProfile(null);openCatalogueProduct(id);}} onOpenCourse={(code)=>{setConnectPublicProfile(null);openNavigationOSArea("learn",`courses/${code}`);}}
             onMessage={(u)=>{setConnectPublicProfile(null);setConnectMessageHandle(u);setConnectView("messages");}}

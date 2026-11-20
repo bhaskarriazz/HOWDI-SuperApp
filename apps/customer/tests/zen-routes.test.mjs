@@ -36,14 +36,14 @@ t("works unknown → Zen Work home", () => { eq(routeLegacyArea("works", "zzz"),
 // ---- Learn
 t("learn native", () => { for (const v of ["", "home", "discover"]) eq(routeLegacyArea("learn", v), "null"); });
 t("learn views", () => {
-  const want = { "my-learning": "learn:L01", journey: "learn:L02", earn: "learn:L07", opportunities: "learn:L07", live: "learn:L09", passport: "learn:L06", "passport-shared": "learn:L06", access: "learn:L01", community: "learn:L01", "course-details": "learn:L01", "course-player": "learn:L01", teach: "work:T01", "apply/teacher": "work:TA01", "apply/institute": "learn:CA09", "apply/startup": "roles:ST01", market: "learn:L07" };
+  const want = { "my-learning": "learn:L01", journey: "learn:L02", earn: "learn:L07", opportunities: "learn:L07", live: "learn:L09", passport: "learn:L06", "passport-shared": "learn:L06", access: "learn:L01", community: "learn:L01", "course-details": "learn:L01", "course-player": "learn:L01", teach: "learn:LNT01", "apply/teacher": "work:TA01", "apply/institute": "learn:CA09", "apply/startup": "roles:ST01", market: "learn:L07" };
   for (const [v, w] of Object.entries(want)) eq(routeLegacyArea("learn", v), w, `learn/${v}`);
 });
 t("learn codes", () => {
   assert.deepEqual(routeLegacyArea("learn", "courses/CRS-0123456789AB").zen, { area: "learn", screen: "L04", params: { code: "CRS-0123456789AB" } });
   assert.deepEqual(routeLegacyArea("learn", "lessons/LSN-0123456789AB").zen, { area: "learn", screen: "L03", params: { code: "LSN-0123456789AB" } });
   assert.deepEqual(routeLegacyArea("learn", "certificates/CERT-12-3456").zen, { area: "learn", screen: "L08", params: { code: "CERT-12-3456" } });
-  assert.deepEqual(routeLegacyArea("learn", "teach/CRS-0123456789AB").zen, { area: "work", screen: "T02", params: { course: "CRS-0123456789AB" } });
+  assert.deepEqual(routeLegacyArea("learn", "teach/CRS-0123456789AB").zen, { area: "learn", screen: "LNT02", params: { code: "CRS-0123456789AB" } });
 });
 t("learn unknown → Zen Learn home", () => { eq(routeLegacyArea("learn", "market-signals-x"), "learn:L01"); });
 // ---- Move
@@ -85,7 +85,7 @@ t("search targets", () => {
   eq(routeSearchTarget(null, null), "null");
 });
 t("roles + applications", () => {
-  eq(routeRoleDestination("creator"), "null"); eq(routeRoleDestination("LEARNER"), "learn:L01"); eq(routeRoleDestination("worker"), "work:W09"); eq(routeRoleDestination("vendor"), "roles:BZ02"); eq(routeRoleDestination("teacher"), "work:T01"); eq(routeRoleDestination("x"), "home:G06");
+  eq(routeRoleDestination("creator"), "null"); eq(routeRoleDestination("LEARNER"), "learn:L01"); eq(routeRoleDestination("worker"), "work:W09"); eq(routeRoleDestination("vendor"), "roles:BZ02"); eq(routeRoleDestination("teacher"), "learn:LNT01"); eq(routeRoleDestination("x"), "home:G06");
   eq(routeApplication("worker"), "work:W09"); eq(routeApplication("vendor"), "roles:BZ01"); eq(routeApplication("teacher"), "work:TA01"); eq(routeApplication("institute"), "learn:CA09"); eq(routeApplication("startup"), "roles:ST01");
 });
 

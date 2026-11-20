@@ -333,6 +333,14 @@ export function Journey({ sessionScope, items, name, area, api, user, isSelf, on
       <div className={`jy-head${own || s.highlight ? "" : " m"}`}>
         <span className="jy-ava">{who[0]?.toUpperCase()}</span>
         <span className="g"><b>{first}</b><small>{[area, s.highlight ? "Highlight" : ago(s.created_at)].filter(Boolean).join(" · ")}</small></span>
+        {own && !s.highlight && <button type="button" className="jy-more" aria-label="Add to highlights" title="Add to highlights" onClick={async () => {
+          try {
+            await api(`/api/connect/highlights`, { method: "POST", body: JSON.stringify({ story_id: s.id, title: s.highlight_title || "Highlight" }) });
+            setToast("Added to your profile highlights.");
+          } catch (err) {
+            setToast(err.message || "Couldn't add to highlights.");
+          }
+        }} style={{ color: "#fff", fontSize: 13, fontWeight: 700 }}>✦</button>}
         {!own && !s.highlight && <button className="jy-more" aria-label="More options" aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={() => setMenu(menu ? "" : "menu")}>{Ico.dots}</button>}
         <button className="jy-x" aria-label="Close" onClick={onClose}>{Ico.close}</button>
         {menu === "menu" && <div className="jy-menu" role="menu">
@@ -346,9 +354,10 @@ export function Journey({ sessionScope, items, name, area, api, user, isSelf, on
           <button role="menuitem" className="dang" onClick={block}>Block {first}</button><button role="menuitem" onClick={() => setMenu("")}>Cancel</button></div>}
       </div>
       <div className="jy-media" onPointerDown={() => setHold(true)} onPointerUp={() => setHold(false)} onPointerLeave={() => setHold(false)}>
-        {asVideo ? <video ref={vref} className="jy-vid" src={safeVideo(s.media_data)} muted={muted} autoPlay playsInline aria-label={`${first}'s story video`}
-            onTimeUpdate={(e) => { const d = e.currentTarget.duration; if (d > 0) setPct(Math.min(100, (e.currentTarget.currentTime / d) * 100)); }} onEnded={() => (i < items.length - 1 ? setI(i + 1) : finish())} onError={() => setVidErr(true)} />
-          : isImg(s.media_data) && String(s.media_type || "").startsWith("image") ? <img src={s.media_data} alt="" /> : <span className="cap">{clean(s.content)}</span>}
+        {asVideo && <video ref={vref} className="jy-vid" src={safeVideo(s.media_data)} muted={muted} autoPlay playsInline aria-label={`${first}'s story video`}
+            onTimeUpdate={(e) => { const d = e.currentTarget.duration; if (d > 0) setPct(Math.min(100, (e.currentTarget.currentTime / d) * 100)); }} onEnded={() => (i < items.length - 1 ? setI(i + 1) : finish())} onError={() => setVidErr(true)} />}
+        {!asVideo && isImg(s.media_data) && String(s.media_type || "").startsWith("image") && <img src={s.media_data} alt="" />}
+        {clean(s.content) && <span className={`cap${(asVideo || (isImg(s.media_data) && String(s.media_type || "").startsWith("image"))) ? " jy-overlay-cap" : ""}`}>{clean(s.content)}</span>}
         <button className="jy-nav prev" aria-label="Previous story" onClick={() => setI(Math.max(0, i - 1))} />
         <button className="jy-nav next" aria-label="Next story" onClick={() => (i < items.length - 1 ? setI(i + 1) : finish())} />
         {s.music_track && <LicensedJourneyMusic scope={sessionScope} value={s.music_track} onActive={setMusicOpen}/>}

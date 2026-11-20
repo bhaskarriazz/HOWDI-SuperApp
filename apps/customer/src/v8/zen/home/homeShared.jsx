@@ -33,14 +33,27 @@ export const HOME_SECTION_DEFS = [
 ];
 const DEFAULT_OFF = ["shop", "affairs"];
 export const HOME_LAYOUT_KEY = "howdi.zen.homeLayout";
-export function loadHomeLayout() {
-  const saved = lsGet(HOME_LAYOUT_KEY, null);
+export function getHomeLayoutKey(accountRef) {
+  if (!accountRef || accountRef === "guest") return HOME_LAYOUT_KEY;
+  const ref = String(accountRef).trim().toLowerCase().replace(/[^a-z0-9_.-]/g, "_");
+  return `${HOME_LAYOUT_KEY}:${ref}`;
+}
+
+export function loadHomeLayout(accountRef) {
+  const key = getHomeLayoutKey(accountRef);
+  const saved = lsGet(key, null) || lsGet(HOME_LAYOUT_KEY, null);
   const ids = HOME_SECTION_DEFS.map((d) => d[0]);
   if (saved && Array.isArray(saved.order)) {
     const order = [...saved.order.filter((i) => ids.includes(i)), ...ids.filter((i) => !saved.order.includes(i))];
     return { order, off: Array.isArray(saved.off) ? saved.off.filter((i) => ids.includes(i)) : DEFAULT_OFF };
   }
   return { order: ids, off: DEFAULT_OFF };
+}
+
+export function saveHomeLayout(layout, accountRef) {
+  const key = getHomeLayoutKey(accountRef);
+  lsSet(key, layout);
+  lsSet(HOME_LAYOUT_KEY, layout);
 }
 
 export const clock = (iso) => { const t = Date.parse(iso || ""); if (!Number.isFinite(t)) return ""; const d = new Date(t); const now = new Date();

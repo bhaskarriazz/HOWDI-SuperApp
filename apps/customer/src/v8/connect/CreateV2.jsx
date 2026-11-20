@@ -59,12 +59,13 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
     writing.current=true; setBusy(true); setNote(null);
     try {
       if (type === "POST") {
+        const coverFingerprint = cover ? `${cover.type || ''}_${(cover.data || '').slice(0, 100)}_${(cover.data || '').length}` : null;
         const rawPayload = JSON.stringify({
           content: finalContent,
           article_title: title.trim() || undefined,
           post_type: "POST",
           audience_scope: aud,
-          has_cover: Boolean(cover)
+          cover_fingerprint: coverFingerprint
         });
         const opId = getOperationIdForPayload(rawPayload);
         const body = {
@@ -113,9 +114,18 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
           {TYPES.map(([k, l]) => <button key={k} role="radio" disabled={busy} aria-checked={type === k} onClick={() => pickType(k)}>{l}</button>)}
         </div>
         <div className="cr2-card">
-          <label className="cr2-field"><span>Title</span><input disabled={busy} value={title} maxLength={240} onChange={(e) => setTitle(e.target.value)} placeholder="New blankets for winter" aria-label="Title" /></label>
-          <div className="cr2-sep" />
-          <textarea disabled={busy} aria-label="Text" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Three hand-stitched blankets from Hanamkonda. Ready this week." />
+          {type === "ARTICLE" ? (
+            <>
+              <label className="cr2-field"><span>Title</span><input disabled={busy} value={title} maxLength={240} onChange={(e) => setTitle(e.target.value)} placeholder="Article title" aria-label="Title" /></label>
+              <div className="cr2-sep" />
+              <textarea disabled={busy} aria-label="Text" rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your article…" />
+            </>
+          ) : (
+            <>
+              <textarea disabled={busy} aria-label="Text" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Share a thought, moment or memory…" />
+              {title && <label className="cr2-field" style={{ marginTop: 8 }}><span>Topic / Title (optional)</span><input disabled={busy} value={title} maxLength={240} onChange={(e) => setTitle(e.target.value)} placeholder="Optional title or topic" aria-label="Title" /></label>}
+            </>
+          )}
           {cover && <div className="cr2-cover"><img src={cover.data} alt="" /><button disabled={busy} onClick={() => {if(writing.current)return;coverTouched.current=true;setCover(null)}} aria-label="Remove cover">Remove</button></div>}
           <div className="cr2-media">
             <button disabled={busy} onClick={() => fileRef.current?.click()}>{I.photo}{cover ? "Change photo" : "Add photo"}</button>

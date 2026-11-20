@@ -27,10 +27,10 @@ const ago = (v) => { const t = v ? new Date(v).getTime() : 0; if (!t) return "";
 const SAMPLE_POST = { sample: true, caption: "Sample post — your first blanket is finished", cover_url: "" };
 const postTitle = (p) => String(p?.caption || "Untitled post").slice(0, 60);
 
-export function B01({ back, go, ctx }) {
+export function B01({ back, go, ctx, params }) {
   const [d, set] = useDraft(); const v = useMyVibes(ctx); const [pick, setPick] = useState(false);
   useEffect(() => {
-    const target = ctx?.params?.target;
+    const target = params?.target || ctx?.params?.target;
     if (target && (!d.post || String(d.post.id) !== String(target.id))) {
       const normalizedTarget = {
         id: target.id,
@@ -40,10 +40,10 @@ export function B01({ back, go, ctx }) {
         kind: target.type || target.kind || "post"
       };
       set({ post: normalizedTarget, kind: "post" });
-    } else if (!draft.post && !target && v.items.length) {
+    } else if (!d.post && !target && v.items.length) {
       set({ post: v.items[0], kind: "post" });
     }
-  }, [ctx?.params?.target, v.items]); // eslint-disable-line
+  }, [params?.target, ctx?.params?.target, v.items]); // eslint-disable-line
   const post = d.post;
   return (
     <Scr id="B01" title="Boost this post" onBack={back} right={<Step n={1} />}>

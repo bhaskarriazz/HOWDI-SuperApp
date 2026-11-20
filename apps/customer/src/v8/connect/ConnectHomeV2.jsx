@@ -99,7 +99,7 @@ function Author({ p, onOpen, api }) {
     </button>);
 }
 
-export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0 }) {
+export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenPodcasts, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0, initialPost, onClearInitialPost }) {
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
   // The host boundary is the only scope (no local fallback). A signed-in account without a valid boundary may not start
   // a request; a response for a boundary that has since changed (sign-out, sign-in, account switch) is dropped.
@@ -134,6 +134,12 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   // The server's muted list for THIS session is authoritative; the device cache is read back under the same boundary key only.
   useEffect(() => { if (!boundary) return; pullMuted(api, boundary).then((l) => { if (l) setMutedList(loadMuted(boundary), boundary); }); }, [boundary]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (openStoryKey && user) setView({ kind: "story-create" }); }, [openStoryKey, user]); // C14 "Story" chip → C04
+  useEffect(() => {
+    if (initialPost) {
+      setView({ kind: "post", post: initialPost });
+      onClearInitialPost?.();
+    }
+  }, [initialPost]); // eslint-disable-line
   // C01 sits under the approved shell header AND the Connect section strip (home keeps the strip; sub-pages hide it)
   // the page starts at the header box (so its background sits behind the strip's transparent padding) and pads down past the strip
   const [top, setTop] = useState(0); const [pad, setPad] = useState(0);
@@ -321,7 +327,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
     catch (e) { setToast(e.message); } };
   const productOf = (p) => (String(p.resource_url || "").match(PRODUCT_RE) || [])[1];
 
-  const chips = [["Vibe", onOpenVibe], ["Live", onOpenLive], ["Spaces", onOpenSpaces], ["Articles", onOpenArticles], ["Hype & Tips", onOpenVibe], ...(user && onOpenCreator ? [["Creator", onOpenCreator]] : [])];
+  const chips = [["Vibe", onOpenVibe], ["Live", onOpenLive], ["Spaces", onOpenSpaces], ["Articles", onOpenArticles], ["Podcasts", onOpenPodcasts || onOpenSpaces], ...(user && onOpenCreator ? [["Creator", onOpenCreator]] : [])];
   const joinGroup = async (g) => { if (!user) { onRequireLogin?.(); return; } try { const d = await api(`/api/connect/groups-channels/${g.id}/join`, { method: "POST", body: "{}" }); setToast(d.message || "Joined"); load(); } catch (e) { setToast(e.message); } };
   // X02 Connect desktop (project/X02-Connect-Desktop.dc.html): right rail with Messages · Suggested communities · Live now — real data only;
   // a card is left out when its source is empty (no sample rooms or people)
@@ -355,6 +361,22 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         {groups.slice(0, 6).map((g) => <button type="button" key={`g${g.id}`} className="ch-story" onClick={() => onOpenGroup?.(g)}>
           <span className="ring new"><span className="in soft">{I.group}</span></span><span className="l ell">{g.name}</span></button>)}
       </nav>
+
+      <div className="ch-composer-invite" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ background: "var(--z-card, #fff)", border: "1px solid var(--z-line, #e2e8f0)", borderRadius: "14px", padding: "12px 16px", margin: "14px 0", cursor: "pointer", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "var(--z-muted, #64748b)" }}>
+          <span className="ch-ava sm" style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--z-cobalt-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700 }}>
+            {user ? initial(user.full_name || user.name || user.public_username) : I.plus}
+          </span>
+          <span style={{ fontSize: "14px", flex: 1, color: "var(--z-ink, #0f172a)", opacity: 0.85 }}>Share a thought, moment or memory…</span>
+        </div>
+        <div style={{ display: "flex", gap: "8px", marginTop: "10px", paddingTop: "8px", borderTop: "1px solid var(--z-line-soft, #f1f5f9)", overflowX: "auto" }}>
+          {[["Thoughts", "💭"], ["Moment", "📸"], ["Memory", "✨"], ["Ask", "❓"], ["Opinion", "💡"]].map(([lbl, emoji]) => (
+            <button key={lbl} type="button" onClick={(e) => { e.stopPropagation(); if (user) onCreatePost?.({ prompt: lbl }); else onRequireLogin?.(); }} style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "4px 10px", borderRadius: "999px", background: "var(--z-btn-sec, #f8fafc)", border: "1px solid var(--z-line, #e2e8f0)", fontSize: "12px", fontWeight: 600, color: "var(--z-ink, #0f172a)", cursor: "pointer" }}>
+              <span>{emoji}</span> {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="ch-seg" role="tablist" aria-label="Feed">
         {[["foryou", "For you"], ["following", "Following"], ["nearby", "Nearby"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => switchTab(k)}>{l}</button>)}
@@ -418,16 +440,42 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
 // Comments; "Add a kind comment". Comment role badges ("Teacher") are not drawn — the comments route carries no role (F-C1).
 export function PostV2({ post, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
   const [comments, setComments] = useState(null); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [replyTo, setReplyTo] = useState(null);
   const [top, setTop] = useState(0);
   useEffect(() => { const h = document.querySelector("header.header"); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
   const loadC = useCallback(() => api(`/api/connect/posts/${post.id}/comments`).then((d) => setComments(d.comments || [])).catch((e) => { setComments([]); setErr(e.message); }), [api, post.id]);
   useEffect(() => { loadC(); }, [loadC]);
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose?.(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const send = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } const c = text.trim(); if (!c) return; setBusy(true); setErr("");
-    try { await api(`/api/connect/posts/${post.id}/comments`, { method: "POST", body: JSON.stringify({ content: c }) }); setText(""); const d = await api(`/api/connect/posts/${post.id}/comments`); setComments(d.comments || []); onCommented?.((d.comments || []).length); }
+    try {
+      const payload = { content: c, ...(replyTo?.id ? { parent_comment_id: replyTo.id } : {}) };
+      await api(`/api/connect/posts/${post.id}/comments`, { method: "POST", body: JSON.stringify(payload) });
+      setText(""); setReplyTo(null);
+      const d = await api(`/api/connect/posts/${post.id}/comments`); setComments(d.comments || []); onCommented?.((d.comments || []).length);
+    }
     catch (er) { setErr(er.message); } finally { setBusy(false); } };
   const pid = (String(post.resource_url || "").match(PRODUCT_RE) || [])[1];
   const commentRef = useRef(null);
+  const renderMentionContent = (str) => {
+    if (!str) return null;
+    const parts = str.split(/(@[a-zA-Z0-9_.-]+)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith("@") && part.length > 1) {
+        const handle = part.slice(1);
+        return (
+          <button
+            key={idx}
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onOpenProfile?.(handle); }}
+            style={{ background: "none", border: 0, padding: 0, color: "var(--z-cobalt, #1F5AF6)", fontWeight: 600, cursor: "pointer", font: "inherit" }}
+          >
+            {part}
+          </button>
+        );
+      }
+      return part;
+    });
+  };
   return createPortal(
     <div className="ch page" role="dialog" aria-label="Post" style={{ top }}>
       <div className="ch-in post">
@@ -446,14 +494,38 @@ export function PostV2({ post, api, user, patch, setToast, onClose, onOpenProfil
           <div className="ch-card ch-comments">
             {comments === null ? <div className="ch-c"><span className="g"><small>Loading…</small></span></div>
               : !comments.length ? <div className="ch-c"><span className="g"><small>No comments yet. Be the first to say something kind.</small></span></div>
-              : comments.map((c) => <div key={c.id} className="ch-c">
-                <span className="ch-ava sm">{isImg(c.profile_image) ? <img src={c.profile_image} alt="" /> : initial(c.full_name || c.public_username)}</span>
-                <span className="g"><b>{first(c.full_name) || `@${c.public_username}`}</b><span>{c.content}</span></span></div>)}
+              : comments.map((c) => (
+                <div key={c.id} className={`ch-c${c.parent_comment_id ? " ch-c-reply-indented" : ""}`} style={c.parent_comment_id ? { marginLeft: 24, borderLeft: "2px solid var(--z-line, #e2e8f0)", paddingLeft: 8 } : {}}>
+                  <span className="ch-ava sm">{isImg(c.profile_image) ? <img src={c.profile_image} alt="" /> : initial(c.full_name || c.public_username)}</span>
+                  <span className="g" style={{ width: "100%" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                      <b>{first(c.full_name) || `@${c.public_username}`}</b>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTo({ id: c.id, author: first(c.full_name) || `@${c.public_username}` });
+                          commentRef.current?.focus();
+                        }}
+                        style={{ background: "none", border: 0, color: "var(--z-cobalt, #1F5AF6)", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: "2px 6px" }}
+                      >
+                        Reply
+                      </button>
+                    </div>
+                    <span>{renderMentionContent(c.content)}</span>
+                  </span>
+                </div>
+              ))}
           </div>
         </section>
         {err && <div className="ch-note" role="alert">{err}</div>}
+        {replyTo && (
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 12px", background: "var(--z-card-soft, #f1f5f9)", borderRadius: 8, margin: "6px 0", fontSize: 13, border: "1px solid var(--z-line, #e2e8f0)" }}>
+            <span>Replying to <b>{replyTo.author}</b></span>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" style={{ border: 0, background: "none", cursor: "pointer", fontSize: 16, lineHeight: 1 }}>×</button>
+          </div>
+        )}
         <form className="ch-compose" onSubmit={send}>
-          <input ref={commentRef} value={text} maxLength={1000} placeholder="Add a kind comment" aria-label="Add a comment" onChange={(e) => setText(e.target.value)} />
+          <input ref={commentRef} value={text} maxLength={1000} placeholder={replyTo ? `Reply to ${replyTo.author}…` : "Add a kind comment"} aria-label="Add a comment" onChange={(e) => setText(e.target.value)} />
           <button type="submit" aria-label="Post comment" disabled={busy || !text.trim()}>{I.send}</button>
         </form>
       </div>

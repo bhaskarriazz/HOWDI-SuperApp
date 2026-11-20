@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZRow, ZList, ZSection, ZNote, ZLink, ZChips, money } from "../ZenKit.jsx";
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 import { lsGet, signedIn } from "./homeShared.jsx";
+import { homeOwnOrderDestination } from "../shop/homeDestinations.mjs";
 
 const SPACE_KEY = "howdi.zen.space";
 const fmtDay = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""; };
@@ -59,9 +60,17 @@ function HomeWideContent({ ctx, go, isCurrent }) {
         {orders.status === "loading" ? <ZNote>Loading…</ZNote>
           : orders.status === "error" ? <ZNote kind="err" icon={ZI.alert}>Couldn't load your orders. <ZLink onClick={() => setOrdersRetry((n) => n + 1)}>Try again</ZLink></ZNote>
           : orders.items.length === 0 ? <ZNote>Orders and bookings you make show up here.</ZNote>
-          : <ZList>{orders.items.map((it) => (
-              <ZRow key={it.key || it.id || it.title} icon={it.kind === "booking" ? ZI.tool : ZI.bag} title={it.title} sub={[it.sub, fmtDay(it.at)].filter(Boolean).join(" · ")}
-                right={it.amount != null ? <b>{money(Math.abs(Number(it.amount) || 0))}</b> : undefined} chev={it.amount == null} onClick={() => ctx.openAccount("orders")} />))}</ZList>}
+          : <ZList>{orders.items.map((it) => {
+              const dest = homeOwnOrderDestination(it);
+              return (
+                <ZRow key={it.key || it.id || it.title} icon={it.kind === "booking" ? ZI.tool : ZI.bag} title={it.title} sub={[it.sub, fmtDay(it.at)].filter(Boolean).join(" · ")}
+                  right={it.amount != null ? <b>{money(Math.abs(Number(it.amount) || 0))}</b> : undefined} chev={it.amount == null}
+                  onClick={() => {
+                    if (dest?.area) ctx.openArea(dest.area, dest.params);
+                    else ctx.openAccount("orders");
+                  }} />
+              );
+            })}</ZList>}
       </ZSection>
       <ZSection title="Spaces" action="Manage" onAction={() => go("G24")}>
         <div className="zh-spaces">

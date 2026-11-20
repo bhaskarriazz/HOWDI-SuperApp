@@ -3,17 +3,20 @@ import { useEffect, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSeg, ZTabs, ZToggle, ZField, ZInput, ZChips, ZSheet, ZLink, ZPhoto, ZPreview, ZPreviewBanner, ZSteps } from "../ZenKit.jsx";
 import { INTERESTS, loadInterests, saveInterests, toggleInterest } from "../../../howdiInterests.js";
 import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
-import { Page, Head, HOME_SECTION_DEFS, HOME_LAYOUT_KEY, loadHomeLayout, lsSet, signedIn, Skel } from "./homeShared.jsx";
+import { Page, Head, HOME_SECTION_DEFS, loadHomeLayout, saveHomeLayout, signedIn, Skel } from "./homeShared.jsx";
 import { getThemeById } from "../theme-studio/themeCatalogue.js";
 import { applyThemeToDom } from "../theme-studio/themeEngineCore.js";
 import { saveAccountTheme } from "../theme-studio/themeStorageAdapter.js";
+import { useThemeStudio } from "../theme-studio/CrossPillarThemeProvider.jsx";
+import { resolveThemeAccountRef } from "../theme-studio/themeSessionBinding.mjs";
 
 // ---------------------------------------------------------------- G10 Customise Home
-export function G10({ back }) {
-  const [lay, setLay] = useState(loadHomeLayout); const [drag, setDrag] = useState(null); const [over, setOver] = useState(null);
+export function G10({ back, ctx }) {
+  const accountRef = ctx?.user?.public_username || ctx?.user?.id || null;
+  const [lay, setLay] = useState(() => loadHomeLayout(accountRef)); const [drag, setDrag] = useState(null); const [over, setOver] = useState(null);
   const [ints, setInts] = useState(() => loadInterests());
   const label = Object.fromEntries(HOME_SECTION_DEFS);
-  const commit = (n) => { setLay(n); lsSet(HOME_LAYOUT_KEY, n); };
+  const commit = (n) => { setLay(n); saveHomeLayout(n, accountRef); };
   const move = (from, to) => { if (to < 0 || to >= lay.order.length || from === to) return; const o = [...lay.order]; const [x] = o.splice(from, 1); o.splice(to, 0, x); commit({ ...lay, order: o }); };
   const toggle = (id) => commit({ ...lay, off: lay.off.includes(id) ? lay.off.filter((x) => x !== id) : [...lay.off, id] });
   return (
@@ -77,6 +80,7 @@ const SWATCH = [
   ["Slate", "#334155", "midnight-slate"],
 ];
 export function G12({ back, say, ctx, go }) {
+  const themeStudio = useThemeStudio();
   const [p, setP] = useState(loadV8Prefs);
   const upd = (patch) => setP((x) => { const n = { ...x, ...patch }; saveV8Prefs(n); applyV8Prefs(n); return n; });
   const size = p.textScale <= 95 ? 90 : p.textScale >= 110 ? 115 : 100;
@@ -87,19 +91,19 @@ export function G12({ back, say, ctx, go }) {
       const theme = getThemeById(tKey);
       const mode = ["light", "dark"].includes(p.theme) ? p.theme : "system";
       if (theme) {
-        applyThemeToDom(document.documentElement, {
-          ...theme,
-          lightTokens: { ...(theme.lightTokens || {}), brand: c },
-          darkTokens: { ...(theme.darkTokens || {}), brand: c },
-        }, { mode });
-        const accountRef = ctx?.user?.public_username || ctx?.user?.id || "guest";
-        saveAccountTheme(accountRef, {
+        const themeConfig = {
           ...theme,
           modePreference: mode,
           tokens: { ...(theme.lightTokens || {}), brand: c },
           lightTokens: { ...(theme.lightTokens || {}), brand: c },
           darkTokens: theme.darkTokens ? { ...theme.darkTokens, brand: c } : undefined,
-        });
+        };
+        applyThemeToDom(document.documentElement, themeConfig, { mode });
+        const applied = themeStudio.applyTheme(themeConfig);
+        if (!applied) {
+          const accountRef = resolveThemeAccountRef(ctx?.user?.id, ctx?.sessionScope) || (ctx?.user?.id ? `account-${ctx.user.id}` : null);
+          if (accountRef) saveAccountTheme(accountRef, themeConfig);
+        }
       }
       document.documentElement.style.setProperty("--z-cobalt", c);
       document.documentElement.style.setProperty("--v8-primary", c);
@@ -117,6 +121,7 @@ export function G12({ back, say, ctx, go }) {
       <section className="zk-sec"><div className="zh-sec2"><h2 style={{ fontSize: 19, fontWeight: 800 }}>Theme</h2><small style={{ color: "var(--z-muted)", fontWeight: 600 }}>Modes are free</small></div>
         <ZCard pad={false}><div style={{ padding: 12, borderBottom: "1px solid var(--z-line)" }}><ZSeg items={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} value={["light", "dark"].includes(p.theme) ? p.theme : "system"} onChange={(v) => {
           upd({ theme: v });
+          themeStudio.setModePreference(v);
           if (p.themeKey) {
             try {
               const theme = getThemeById(p.themeKey);

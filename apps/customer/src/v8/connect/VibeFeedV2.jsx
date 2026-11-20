@@ -46,6 +46,7 @@ export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, o
   const viewState = vibeFeedViewState({ loading, error, hasItems: items.length > 0 });
   const top = useZenPageTop(true); const ins = useDockInset();
   const [note, setNote] = useState("");
+  const [expandedCaptions, setExpandedCaptions] = useState({});
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 3200); return () => clearTimeout(t); }, [note]);
   return (
     <div className="vf2" role="region" aria-label="Vibe" style={{ top, bottom: 0, left: ins.left, "--vf2-dock": `${ins.bottom}px` }}>
@@ -91,7 +92,24 @@ export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, o
                     <button className="vf2-name" onClick={() => onCreator(v)}>{first(cr.name) || `@${cr.username || "creator"}`}</button>
                     {!self && !legacy && <button className={`vf2-follow${vs.followingCreator ? " on" : ""}`} aria-pressed={Boolean(vs.followingCreator)} onClick={() => onFollow(v)}>{vs.followingCreator ? "Following" : "Follow"}</button>}
                   </div>
-                  {v.caption && <p>{v.caption}</p>}
+                  {v.caption && (
+                    <div className="vf2-caption-box">
+                      <p className={expandedCaptions[v.id || i] ? "expanded" : ""}>{v.caption}</p>
+                      {(v.caption.length > 90 || v.caption.includes("\n")) && (
+                        <button
+                          type="button"
+                          className="vf2-more-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedCaptions((prev) => ({ ...prev, [v.id || i]: !prev[v.id || i] }));
+                          }}
+                          style={{ background: "none", border: 0, color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer", padding: "2px 0", opacity: 0.9 }}
+                        >
+                          {expandedCaptions[v.id || i] ? "less" : "more"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {(b.productId || b.courseId || b.serviceId || b.communityId) && <div className="vf2-bridges">
                     {b.productId && <button onClick={() => onBridge(v, "product")}>Product</button>}
                     {b.courseId && <button onClick={() => onBridge(v, "course")}>Course</button>}

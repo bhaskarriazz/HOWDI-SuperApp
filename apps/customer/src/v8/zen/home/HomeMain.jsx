@@ -8,6 +8,8 @@ import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessio
 import { homeNotificationRoutes, markAllHomeNotificationsRead, markHomeNotificationRead } from "./homeNotifications.mjs";
 import HomeWide from "./HomeWide.jsx";
 import { Page, Head, firstName, signedIn, safeImg, loadHomeLayout, lsGet, lsSet, clock, isToday, Skel } from "./homeShared.jsx";
+import { homeCourseDestination } from "../learn/homeDestinations.mjs";
+import { homeProductDestination, homeCatalogueDestination } from "../shop/homeDestinations.mjs";
 
 const AREA = { shop: "shop", works: "works", work: "works", learn: "learn", hpay: "hpay", connect: "connect", move: "move", spark: "spark", learning: "learn" };
 const SECTIONS = "forYou,worksRecommendations,continueYourJourney,dailyQuote";
@@ -31,7 +33,8 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   const st = current ? state : { status: "loading", s: {}, error: null };
   const [tick, setTick] = useState(0);
   const sectionRequests = useRef(new Map());
-  const layout = useMemo(loadHomeLayout, []);
+  const accountRef = ctx?.user?.public_username || ctx?.user?.id || null;
+  const layout = useMemo(() => loadHomeLayout(accountRef), [accountRef]);
   const on = (k) => !layout.off.includes(k);
   useEffect(() => {
     if (!isCurrent()) return undefined;
@@ -86,9 +89,13 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   const date = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const city = user ? ctx.user?.city || ctx.user?.location : null;
 
+  const courseDest = homeCourseDestination(course);
   const contBlock = on("continue") && (sectionLoading("continueYourJourney") ? <ZCard className="zh-cont"><Skel w={44} h={44} r={14} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="40%" h={10} /><Skel w="80%" h={14} /></div></ZCard>
     : course ? (
-      <ZCard className="zh-cont" onClick={() => ctx.openArea("learn")}>
+      <ZCard className="zh-cont" onClick={() => {
+        if (courseDest?.area) ctx.openArea(courseDest.area, courseDest.params);
+        else ctx.openArea("learn");
+      }}>
         <span className="zk-ric tile">{ZI.book}</span>
         <span className="zk-rt"><span className="zh-kk">CONTINUE</span><b style={{ fontSize: 16 }}>{course.title}</b><ZProgress pct={course.progress_percent || 0} /></span>
         <span className="zk-rch">{ZI.chev}</span>
@@ -111,7 +118,127 @@ function HomeMain({ go, ctx, say, isCurrent }) {
         </div>
       ) : !loading && st.status === "ready" ? <ZNote>Nothing new for you yet. Follow people or explore Shop to see updates here.</ZNote> : null}
     </ZSection>);
-  const order = layout.order.indexOf("continue") <= layout.order.indexOf("today") ? [contBlock, todayBlock] : [todayBlock, contBlock];
+
+  const quoteBlock = on("quote") && !on("today") && (sectionLoading("dailyQuote") ? <Skel h={190} r={20} /> : quote ? (
+    <div className="zh-quote"><span className="k">DAILY QUOTE</span><q>"{quote.text}"</q>
+      <div className="f"><span>{quote.attribution || "HOWDI"}</span><button type="button" onClick={() => ctx.openArea("spark")}>Open</button></div></div>
+  ) : sectionError("dailyQuote") ? sectionRetry("dailyQuote", "Today’s quote") : null);
+
+  const storiesBlock = on("stories") && (
+    <ZCard onClick={() => ctx.openArea("connect")}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="zk-ric tile" style={{ background: "var(--z-cobalt-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.play}</span>
+          <div>
+            <span className="zh-kk">STORIES & VIBES</span>
+            <b style={{ display: "block", fontSize: 15 }}>Catch up on stories</b>
+          </div>
+        </div>
+        <span className="zk-rch">{ZI.chev}</span>
+      </div>
+    </ZCard>
+  );
+
+  const followingBlock = on("following") && (
+    <ZCard onClick={() => ctx.openArea("connect")}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="zk-ric tile">{ZI.users}</span>
+          <div>
+            <span className="zh-kk">FOLLOWING</span>
+            <b style={{ display: "block", fontSize: 15 }}>Updates from people you follow</b>
+          </div>
+        </div>
+        <span className="zk-rch">{ZI.chev}</span>
+      </div>
+    </ZCard>
+  );
+
+  const hypeBlock = on("hype") && (
+    <ZCard onClick={() => ctx.openArea("connect", { mode: "vibe" })}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="zk-ric tile" style={{ background: "#fef3c7", color: "#d97706" }}>✦</span>
+          <div>
+            <span className="zh-kk">HYPE & TIPS</span>
+            <b style={{ display: "block", fontSize: 15 }}>Trending tips and highlights</b>
+          </div>
+        </div>
+        <span className="zk-rch">{ZI.chev}</span>
+      </div>
+    </ZCard>
+  );
+
+  const shopBlock = on("shop") && (
+    <ZCard onClick={() => ctx.openArea("shop")}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="zk-ric tile">{ZI.bag}</span>
+          <div>
+            <span className="zh-kk">SHOP OFFERS</span>
+            <b style={{ display: "block", fontSize: 15 }}>Featured artisan collections</b>
+          </div>
+        </div>
+        <span className="zk-rch">{ZI.chev}</span>
+      </div>
+    </ZCard>
+  );
+
+  const workBlock = on("work") && !on("today") && (
+    worker ? (
+      <ZCard className="zh-tile" onClick={() => ctx.openArea("work")}>
+        <span className="zk-ric tile">{ZI.shield}</span>
+        <span className="zh-kk">WORK NEARBY</span>
+        <b style={{ display: "block", fontSize: 15 }}>{[worker.skill, worker.display_name].filter(Boolean).join(" · ") || "Trusted worker nearby"}</b>
+      </ZCard>
+    ) : null
+  );
+
+  const learnBlock = on("learn") && !on("continue") && (
+    <ZCard onClick={() => ctx.openArea("learn")}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="zk-ric tile">{ZI.book}</span>
+          <div>
+            <span className="zh-kk">LEARN & EARN</span>
+            <b style={{ display: "block", fontSize: 15 }}>Explore new classes and skills</b>
+          </div>
+        </div>
+        <span className="zk-rch">{ZI.chev}</span>
+      </div>
+    </ZCard>
+  );
+
+  const affairsBlock = on("affairs") && (
+    <ZCard onClick={() => ctx.openArea("connect")}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="zk-ric tile">{ZI.doc}</span>
+          <div>
+            <span className="zh-kk">CURRENT ARTICLES</span>
+            <b style={{ display: "block", fontSize: 15 }}>Trending community articles</b>
+          </div>
+        </div>
+        <span className="zk-rch">{ZI.chev}</span>
+      </div>
+    </ZCard>
+  );
+
+  const sectionRendererMap = {
+    continue: contBlock,
+    today: todayBlock,
+    quote: quoteBlock,
+    stories: storiesBlock,
+    following: followingBlock,
+    hype: hypeBlock,
+    shop: shopBlock,
+    work: workBlock,
+    learn: learnBlock,
+    affairs: affairsBlock
+  };
+  const renderedSections = layout.order
+    .map((key) => sectionRendererMap[key])
+    .filter(Boolean);
 
   return (
     <Page id="G01" bare className="zh-home">
@@ -123,7 +250,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
       {!user && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Some Home sections couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Retry Home</ZLink></ZNote>}
       <div className="zh-cols">
-        <div className="zh-colmain">{order.map((blk, i) => <Fragment key={i}>{blk}</Fragment>)}</div>
+        <div className="zh-colmain">{renderedSections.map((blk, i) => <Fragment key={i}>{blk}</Fragment>)}</div>
         <HomeWide ctx={ctx} go={go} />
       </div>
     </Page>

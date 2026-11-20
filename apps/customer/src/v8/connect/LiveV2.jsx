@@ -103,7 +103,19 @@ export default function LiveV2({ room, state, meId, lobby, error, muted, cameraO
   const sub = [owner?.profession_title || owner?.headline, owner?.service_area || owner?.local_city].filter(Boolean).join(" · ") || (room?.topic || "");
   const react = async () => { try { await api(`/api/connect/realtime/${room.id}/reaction`, { method: "POST", body: JSON.stringify({ emoji: "❤️" }) }); setNote({ k: "info", t: "Reaction sent" }); } catch (e) { setNote({ k: "err", t: e.message || "Unable to react." }); } };
   const raise = async () => { if (hand) return; try { await api(`/api/connect/live/${room.id}/guest-request`, { method: "POST", body: JSON.stringify({}) }); setHand(true); setNote({ k: "info", t: "Hand raised — the host can invite you on." }); } catch (e) { setNote({ k: "err", t: e.message || "Unable to raise hand." }); } };
-  const share = async () => { try { await api(`/api/connect/live/${room.id}/share`, { method: "POST", body: JSON.stringify({}) }).catch(() => {}); await onShare?.(); setNote({ k: "info", t: "Live link ready to share" }); } catch { setNote({ k: "info", t: "Live link ready to share" }); } };
+  const share = async () => {
+    try {
+      await api(`/api/connect/live/${room.id}/share`, { method: "POST", body: JSON.stringify({}) }).catch(() => {});
+      const res = await onShare?.();
+      if (res?.outcome === "cancelled") return;
+      if (res?.outcome === "copied") setNote({ k: "info", t: "Live link copied to clipboard" });
+      else if (res?.outcome === "shared") setNote({ k: "info", t: "Live link shared" });
+      else if (res?.outcome === "failed") setNote({ k: "err", t: "Unable to share Live link" });
+      else setNote({ k: "info", t: "Live link ready to share" });
+    } catch {
+      setNote({ k: "info", t: "Live link ready to share" });
+    }
+  };
   const stageMsg = status === "ENDED" ? "This live has ended." : !isHost && status !== "LIVE" ? "Not live yet — the host hasn't started." : !hasVideo ? (isHost ? "Starting your camera…" : connection === "failed" ? "Couldn't connect to the live video. Retrying…" : "Connecting to the live video…") : "";
   return createPortal(
     <div className="lv2 room" role="dialog" aria-label={`Live: ${room?.name || ""}`} style={box}>

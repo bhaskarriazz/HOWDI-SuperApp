@@ -15,6 +15,8 @@ import { useZenPageTop } from "./zenPage.js";
 import "./vibe-create-v2.css";
 import { draftOwnerOf } from "./prompts.js";
 import { contentShareUrl } from "./contentLinks.mjs";
+import HowdiImageStudio from "../../components/HowdiImageStudio.jsx";
+import { vibeImageForUpload } from "./vibeImageEdit.mjs";
 
 const I = {
   close: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>,
@@ -63,6 +65,9 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
   const [kept, setKept] = useState(false);
   const fileRef = useRef(null);
   const owner = draftOwnerOf(user); const key = draftKeyOf(owner);
+  const ownerRef = useRef(owner); ownerRef.current = owner;
+  const [editing, setEditing] = useState(null);
+  useEffect(() => { setEditing(null); }, [owner]);
 
   useEffect(() => { let live = true; if (!key) return undefined; draftGet(key).then((d) => { if (!live || !d || d.owner !== owner) return;
     setMedia(d.media || null); setTopic(d.topic || ""); setPlace(d.place || ""); setCaption(d.caption || ""); setRemix(d.remix !== false); setDownload(Boolean(d.download)); setSource(d.source || "upload"); });
@@ -226,7 +231,11 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
         <input ref={fileRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} data-testid="vibe-file" />
 
         <ol className="vc2-steps" aria-label="Steps">
-          {STEPS.map((s, i) => <li key={s} aria-current={i === cur ? "step" : undefined} className={i === cur ? "cur" : i < cur ? "done" : "next"}>{s}</li>)}
+          {STEPS.map((s, i) => <li key={s} aria-current={i === cur ? "step" : undefined} className={i === cur ? "cur" : i < cur ? "done" : "next"}>
+            {s === "Edit" && isImg
+              ? <button type="button" className="vc2-step-action" aria-label="Edit photo" onClick={() => setEditing({ owner, source: media.dataUrl })}>{s}</button>
+              : s}
+          </li>)}
         </ol>
 
         {source === "record" && !media && <section className="vc2-card vc2-cam">
@@ -266,6 +275,19 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
         {err && <p className="vc2-err" role="alert">{err}</p>}
         <button className="vc2-cta" disabled={busy || !media} onClick={publish}>{busy ? (pct < 100 ? `Uploading ${pct}%` : "Publishing…") : "Publish Vibe"}</button>
       </main>
+      {editing && <HowdiImageStudio
+        source={editing.source}
+        aspectRatio="free"
+        maxDimension={1280}
+        watermark={{ enabled: false }}
+        isCurrent={() => ownerRef.current === editing.owner}
+        onCancel={() => setEditing(null)}
+        onConfirm={(result) => {
+          if (ownerRef.current !== editing.owner) return;
+          setMedia(vibeImageForUpload(result));
+          setEditing(null);
+        }}
+      />}
       {toast && <div className="vc2-toast" role="status">{toast}</div>}
     </div>, document.body);
 }

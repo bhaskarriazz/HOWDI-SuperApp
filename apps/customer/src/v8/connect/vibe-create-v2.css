@@ -25,6 +25,8 @@
 .vc2 .vc2-steps li { height: 32px; padding: 0 10px; border-radius: 999px; background: var(--z-soft); color: var(--z-cobalt); font: 600 13px Inter, var(--v8-font); display: flex; align-items: center; }
 .vc2 .vc2-steps li.cur { padding: 0 12px; background: var(--z-cobalt); color: #fff; font-weight: 700; }
 .vc2 .vc2-steps li.next { padding: 0 12px; background: transparent; border: 1px solid var(--z-line2); color: var(--z-ink2); }
+.vc2 .vc2-step-action { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.vc2 .vc2-step-action:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
 /* cards */
 .vc2 .vc2-card { background: var(--z-card); border: 1px solid var(--z-line); border-radius: 18px; }
 .vc2 .vc2-sec { display: flex; flex-direction: column; gap: 10px; }

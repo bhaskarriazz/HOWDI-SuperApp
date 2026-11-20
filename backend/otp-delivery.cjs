@@ -48,7 +48,7 @@ function customerChannel(env = process.env) {
 }
 
 function sendToGateway(config, phone, code, purpose) {
-  const payload = JSON.stringify({ to: '+91' + phone, code, purpose, expires_in: OTP.TTL_MINUTES * 60 });
+  const payload = JSON.stringify({ to: '+91' + phone, code, purpose, expires_in: OTP.TTL_SECONDS });
   return new Promise(resolve => {
     const finish = outcome => resolve({ accepted: outcome === 'accepted', channel: 'sms', outcome });
     try {

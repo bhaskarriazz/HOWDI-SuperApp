@@ -80,6 +80,7 @@
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const { createCustomerAuthRoutes } = require("./customer-auth-routes.cjs"); // Customer Beta: Google OAuth & Email verification
     let customerAuthHandler = null;
+    let customerPasskeyHandler = null;
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const identityCore = require("./identity-core.cjs"); // one identity view, persona catalogue, duplicate-identity link requests (no merge)
     const { resolveActiveAffiliation } = require("./professional-affiliation.cjs");
@@ -87,7 +88,7 @@
     const passwordAdd = require("./password-add.cjs"); // add a password to a passwordless account (session + code); shared by all accounts
     const passwordReset = require("./password-reset.cjs"); // forgot password (reset an existing password with a code)
     const accountLifecycle = require("./account-lifecycle.cjs"); // deactivation, deletion request, verified reactivation / cancellation
-    const otpDelivery = require("./otp-delivery.cjs"); // OTP-4: test-only delivery adapter; no SMS / WhatsApp provider connected
+    const otpDelivery = require("./otp-delivery.cjs");
     {
       const deliveryCheck = otpDelivery.startupCheck(process.env);
       if (!deliveryCheck.ok) { console.error("❌ OTP-4: " + deliveryCheck.message); process.exit(1); }
@@ -9323,7 +9324,7 @@
       );
     }
 
-    async function createUserSession(userId, req) {
+    async function createUserSession(userId, req, db = pool) {
       const userAgent = String(req.headers["user-agent"] || "");
       // SR-04: opaque token (no account id or time inside); stored as a SHA-256 hash. Phase A ("compat") also keeps the
       // plaintext column populated so a rollback to an older build keeps working; "hash_only" (Phase C) stops that.
@@ -9334,7 +9335,7 @@
         ? Math.max(1, Math.min(2160, configuredSessionHours))
         : 720;
 
-      const result = await pool.query(
+      const result = await db.query(
         `
           INSERT INTO user_sessions
           (user_id, session_token, session_token_hash, device_name, browser_name, ip_address, expires_at)
@@ -33631,7 +33632,34 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if (await customerAuthHandler(req, res, pathname)) return;
     }
 
-    // =====================================================
+    if (req.method === 'GET' && pathname === '/api/auth/phone-otp/capabilities') {
+      res.setHeader('Cache-Control', 'no-store');
+      const delivery = otpDelivery.customerChannel();
+      return sendJSON(res, 200, { status: 'success', available: delivery === 'sms', delivery,
+        code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES * 60,
+        resend_after_seconds: sr04.OTP.REQUEST_COOLDOWN_SECONDS });
+    }
+    if (req.method === 'POST' && otpDelivery.customerChannel() === 'sms' && [
+      '/api/auth/otp/request', '/api/auth/signup/start', '/api/auth/signup/resend',
+      '/api/auth/password/reset/request', '/api/auth/password/add/request',
+      '/api/account/reactivate/request', '/api/account/close/request',
+    ].includes(pathname)) {
+      if (!(await sr02ThrottleGate(res, [{ scope: 'phone_otp_request_ip', key: sr02Address(req) }]))) return;
+    }
+
+    if (pathname === '/api/auth/passkeys' || pathname.startsWith('/api/auth/passkeys/')) {
+      if (!customerPasskeyHandler) {
+        customerPasskeyHandler = require('./customer-passkeys.cjs').createCustomerPasskeys({
+          pool, getBody, sendJSON, getSessionUserFromRequest, createUserSession,
+          throttle: (request, response) => sr02ThrottleGate(response, [
+            { scope: 'passkey_ip', key: sr02Address(request) },
+          ]),
+          otpDelivery,
+        });
+      }
+      if (await customerPasskeyHandler(req, res, pathname)) return;
+    }
+
     // DEP-010 create-account verification: /api/auth/signup/{start,resend,verify,status,complete}
     if (pathname.startsWith("/api/auth/signup/")) {
       if (await signupFlow.handle(req, res, pathname, {
@@ -34640,9 +34668,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         // here already claiming otherwise. Every branch below now returns the exact same status, message
         // and shape; only the internal side effect (whether a code is actually generated and stored)
         // differs, and it never reaches the response.
-        // OTP-4: one authoritative length (sr04.OTP.CODE_LENGTH). No SMS / WhatsApp provider is connected, so the message never claims
-        // delivery; code_length and expires_in are constants, so the payload still reveals nothing about the account.
-        const GENERIC_OTP_PAYLOAD = { status: "success", message: `If this mobile number has a HOWDI account, a ${sr04.OTP.CODE_LENGTH}-digit code is issued for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES * 60, delivery: "not_connected" };
+        const GENERIC_OTP_PAYLOAD = { status: "success", message: `If this mobile number has a HOWDI account, a ${sr04.OTP.CODE_LENGTH}-digit code can be requested for it.`,
+          code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES * 60, delivery: otpDelivery.customerChannel() };
 
         const userExists = (await pool.query(
           `SELECT id FROM users WHERE phone = $1 AND is_active = TRUE LIMIT 1`,
@@ -34664,23 +34691,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           return sendJSON(res, 200, GENERIC_OTP_PAYLOAD);
         }
 
-        // SR-04: one live code per phone (older live codes are superseded), HMAC under a server secret, 30-second cooldown.
+        // SR-04 supersedes older live codes and enforces a 60-second resend cooldown.
         const code = await sr04.issueOtp(pool, phone);
         if (!code) return sendJSON(res, 200, GENERIC_OTP_PAYLOAD);
 
-        // STAGE 2B SECURITY FIX (requirement #3): dev_otp used to ride along in this response's
-        // JSON body outside production — reachable by anything that can call this customer API,
-        // including a browser devtools network tab or any script on the page. The customer API
-        // response is now byte-for-byte the same in every environment (never carries the code).
-        // No SMS gateway is wired up in this environment, so for local development only, the
-        // generated code is written to a server-side-only fixture file (never sent over HTTP)
-        // that a developer or a test runner can read directly off disk.
-        // OTP-4: delivery goes through the adapter. No provider is connected; the test-only file mode exists for automated tests
-        // (NODE_ENV test/development + explicit opt-in) and production refuses to start with it configured.
-        otpDelivery.deliver({ phone, code });
+        // Provider response time and outcome must not change the anonymous account response.
+        void otpDelivery.deliver({ phone, code, customerPurpose: sr04.OTP.PURPOSE_LOGIN });
         return sendJSON(res, 200, GENERIC_OTP_PAYLOAD);
-      } catch (error) {
-        console.error("❌ OTP request error:", error);
+      } catch {
+        console.error("OTP request failed");
         return sendJSON(res, 500, { status: "error", message: "Unable to send a code right now. Please try again." });
       }
     }

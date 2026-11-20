@@ -15,6 +15,8 @@ import SmartViewSafety from "./screens/SmartViewSafety.jsx";
 import OrgReview from "./screens/OrgReview.jsx";
 import ReviewerIdentities from "./screens/ReviewerIdentities.jsx";
 import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
+import ConnectSafety from "./screens/ConnectSafety.jsx";
+import AuditSecurity from "./screens/AuditSecurity.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
@@ -28,6 +30,8 @@ const SCREENS = {
   orgs: { label: "Organisation review", need: ["verification.review", "audit.read"], C: OrgReview, search: "Search organisation or application code" },
   reviewers: { label: "Reviewer identities", need: "staff.grant", C: ReviewerIdentities, search: "Search staff code" },
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
+  "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
+  "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
   ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, C: MoreAdmin, search: "Search" }]))
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });
@@ -52,10 +56,11 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [search, setSearch] = useState("");
 
   useEffect(() => { setOnExpired(() => { setToken(null); setAuthed(false); setMe(null); setGrants(null); setExpired(true); }); }, []);
   useEffect(() => { document.documentElement.setAttribute("data-theme", route.params.theme === "dark" ? "dark" : "light"); }, [route.params.theme]);
-  useEffect(() => { setMenuOpen(false); setUserMenu(false); }, [route.path]);
+  useEffect(() => { setMenuOpen(false); setUserMenu(false); setSearch(""); }, [route.path, authed]);
 
   const load = useCallback(async () => {
     const origin = adminSessionBoundary();
@@ -82,6 +87,13 @@ export default function App() {
   const need = (SCREENS[base] || {}).need;
   const loaded = grants !== null;
   const allowed = !need || (loaded && (Array.isArray(need) ? need.some((a) => holds(grants, a)) : holds(grants, need)));
+  const scopedSearch = allowed && (base === "x/connect" || base === "x/audit");
+  function onSearchKey(event) {
+    if (event.key !== "Enter" || base !== "x/connect") return;
+    const report = search.trim().toUpperCase();
+    if (!/^MOD-\d{1,15}$/.test(report)) return;
+    window.location.hash = href(base, { ...(route.params.theme === "dark" ? { theme: "dark" } : {}), report });
+  }
   const roleLabel = me ? String(me.role || "").replace("_", " ") : "";
 
   const link = (n) => (
@@ -102,7 +114,7 @@ export default function App() {
       <div className="main">
         <header className="topbar">
           <button className="iconbtn hamburger" aria-label="Open navigation menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>☰</button>
-          <div className="search"><IconSearch /><input aria-label={cur.search} placeholder={cur.search} /></div>
+          <div className="search"><IconSearch /><input key={`${base}:${scopedSearch}`} aria-label={cur.search} placeholder={cur.search} {...(scopedSearch ? { value: search, onChange: (event) => setSearch(event.target.value), onKeyDown: onSearchKey } : {})} /></div>
           <span className="previewpill" data-testid="money-pill" title="Moving money is disabled platform-wide">Money operations off</span>
           <div className="identity">
             <button className="userchip" aria-haspopup="true" aria-expanded={userMenu} aria-label={"Account menu: " + (me ? me.display_name + ", " + roleLabel : "loading")} onClick={() => setUserMenu((v) => !v)}>
@@ -124,7 +136,7 @@ export default function App() {
           {stub ? <NotInRelease item={stub} />
             : !loaded ? <div className="card stategrid" role="status"><div><div className="spinner" style={{ margin: "0 auto" }} /><div className="statetitle">Checking your access…</div></div></div>
               : !allowed ? <><PageHead kicker={"ADMIN · " + cur.label.toUpperCase()} title={cur.label} /><Denied need={need} /></>
-                : <Screen createClient={createShopLearnClient} params={route.params} route={route.path} what={(SCREENS[base] || {}).what} grants={grants} me={me} />}
+                : <Screen createClient={createShopLearnClient} params={route.params} route={route.path} what={(SCREENS[base] || {}).what} grants={grants} me={me} search={scopedSearch ? search : undefined} />}
         </main>
       </div>
     </div>

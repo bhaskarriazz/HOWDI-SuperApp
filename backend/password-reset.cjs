@@ -31,13 +31,14 @@ async function handle(req, res, pathname, deps) {
   };
 
   if (pathname === '/api/auth/password/reset/request') {
-    const GENERIC = { status: 'success', message: `If this mobile number has a HOWDI account with a password, a ${sr04.OTP.CODE_LENGTH}-digit code is issued for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_MINUTES };
+    const GENERIC = { status: 'success', message: `If this mobile number has a HOWDI account with a password, a ${sr04.OTP.CODE_LENGTH}-digit code can be requested for it.`, code_length: sr04.OTP.CODE_LENGTH, expires_in: sr04.OTP.TTL_SECONDS,
+      delivery: otpDelivery.customerChannel?.() || 'not_connected' };
     const u = await eligible();
     if (!u) return send(200, GENERIC);
     const recent = (await pool.query(`SELECT COUNT(*)::int n FROM auth_otp_codes WHERE phone = $1 AND created_at > NOW() - INTERVAL '10 minutes'`, [phone])).rows[0].n;
     if (recent >= 5) return send(200, GENERIC);
     const code = await sr04.issueOtp(pool, phone, PURPOSE);
-    if (code) otpDelivery.deliver({ phone, code });
+    if (code) void otpDelivery.deliver({ phone, code, customerPurpose: PURPOSE });
     return send(200, GENERIC);
   }
 

@@ -21,6 +21,7 @@ const crypto = require('node:crypto');
 // transaction so concurrent requests and multiple server instances share one state (PostgreSQL rows + advisory locks).
 const OTP = Object.freeze({
   CODE_LENGTH: 4,
+  TTL_SECONDS: 180,
   TTL_MINUTES: 3,
   MAX_ATTEMPTS_PER_CODE: 3,
   REQUEST_COOLDOWN_SECONDS: 60,

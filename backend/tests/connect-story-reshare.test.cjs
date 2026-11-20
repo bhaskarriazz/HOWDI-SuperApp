@@ -238,3 +238,47 @@ test('Backend Service: handleReshare with mock pool handles full lifecycle and g
   assert.equal(captured.status, 404);
   assert.equal(captured.data.code, RESHARE_CODES.STORY_NOT_FOUND);
 });
+
+test('reshare list/detail re-check source and resharer audiences, blocks, private profiles, expiry and revocation', async () => {
+  let readSql = '';
+  let result = null;
+  const pool = { query: async (sql) => {
+    const text = String(sql);
+    if (text.includes('CREATE TABLE')) return { rows: [], rowCount: 0 };
+    if (text.includes('SELECT r.id reshare_id')) {
+      readSql = text;
+      return { rows: [{
+        reshare_id: '41', source_story_id: '12', content: 'hello', media_data: 'safe-media', media_type: 'image',
+        music_track: '', filter_name: 'None', source_audience: 'Everyone', reshare_audience: 'Friends',
+        source_author_name: 'Source', source_author_username: 'source', reshared_by_name: 'Sharer',
+        reshared_by_username: 'sharer', created_at: new Date(), expires_at: new Date(Date.now() + 10000),
+        viewer_is_resharer: true, viewer_is_source_author: false,
+      }] };
+    }
+    return { rows: [], rowCount: 0 };
+  } };
+  const service = createStoryReshareService({
+    pool,
+    sendJSON: (_res, status, data) => { result = { status, data }; return result; },
+    getBody: async () => ({}),
+    getSessionUserFromRequest: async (req) => req.user || null,
+    storyVisibleSql: (story, viewer) => `story_visible(${story},${viewer})`,
+    blockedBetweenSql: (viewer, owner) => `blocked_between(${viewer},${owner})`,
+    privateOkSql: (owner, viewer) => `profile_visible(${owner},${viewer})`,
+  });
+  await service.handleList({ user: { id: 7 } }, {}, new URL('http://local/api/connect/story-reshares?story_id=12&limit=10'));
+  assert.equal(result.status, 200);
+  assert.equal(result.data.reshares[0].source_story_id, '12');
+  assert.equal(result.data.reshares[0].can_remove, true);
+  assert.equal(Object.hasOwn(result.data.reshares[0], 'user_id'), false);
+  assert.match(readSql, /story_visible\(s,\$1::bigint\)/);
+  assert.match(readSql, /r\.audience='Friends'/);
+  assert.match(readSql, /rf1\.follower_user_id=\$1::bigint/);
+  assert.match(readSql, /blocked_between\(\$1::bigint,r\.user_id\)/);
+  assert.match(readSql, /profile_visible\(r\.user_id,\$1::bigint\)/);
+  assert.match(readSql, /LEAST\(s\.expires_at,r\.expires_at\)/);
+  assert.match(readSql, /howdi_connect_story_revocations/);
+
+  await service.handleDetail({ user: { id: 99 } }, {}, '41');
+  assert.equal(result.status, 200);
+});

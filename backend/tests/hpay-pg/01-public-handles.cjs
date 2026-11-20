@@ -92,7 +92,7 @@ const startsOk=async(label)=>{const up=await L.start();check(label,up,L.serverLo
   const aC=await mkAccount(Cu,'custom.pay@hpay'),aS=await mkAccount(same,same.legacy);
   const old1=L1.legacy,old2=L2.legacy;
   check('M0 fixture: legacy handles are the pre-fix shape (lowercased internal id + @hpay)',old1===L1.howdi.toLowerCase()+'@hpay',old1);
-  const rq=async(id,from,to,note)=>pool.query(`INSERT INTO hpay_payment_requests(request_id,requester_account_id,payer_account_id,amount,note) VALUES($1,$2,$3,50,$4)`,[id,from,to,note]);
+  const rq=async(id,from,to,note)=>pool.query(`INSERT INTO hpay_payment_requests(request_id,requester_account_id,payer_account_id,amount,amount_minor,note) VALUES($1,$2,$3,50,5000,$4)`,[id,from,to,note]);
   await rq('REQ-MIG-1',a1,aP,'from legacy one');await rq('REQ-MIG-2',aP,a2,'to legacy two');
   const tx=(await pool.query(`INSERT INTO hpay_transactions(transaction_id,transaction_type,sender_account_id,receiver_account_id,amount,metadata) VALUES('TX-MIG-1','TRANSFER',$1,$2,10,$3::jsonb) RETURNING id`,
     [a1,aP,JSON.stringify({payer_hpay_id:old1.toUpperCase(),requester_hpay_id:old2,sender_hpay_id:old1,receiver_hpay_id:'pub_user@hpay',keep:'unrelated',note:'plain text'})])).rows[0].id;

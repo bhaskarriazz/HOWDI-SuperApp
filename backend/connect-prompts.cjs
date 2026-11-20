@@ -14,27 +14,23 @@ const MAX_TEXT = 80;
 const DAILY_CREATE_LIMIT = 10;
 
 function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromRequest, clean, storyVisibleSql, blockedBetweenSql, privateOkSql }) {
-  let ready = null;
-  const ensure = () => ready || (ready = (async () => {
-    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_connect_story_prompts(
-      id BIGSERIAL PRIMARY KEY,
-      creator_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      text VARCHAR(${MAX_TEXT}) NOT NULL CHECK (char_length(text) BETWEEN 1 AND ${MAX_TEXT}),
-      kind VARCHAR(20) NOT NULL CHECK (kind IN ('personal','community')),
-      community_id BIGINT REFERENCES howdi_connect_communities(id) ON DELETE CASCADE,
-      audience VARCHAR(20) NOT NULL DEFAULT 'everyone' CHECK (audience IN ('everyone')),
-      duration_hours INTEGER NOT NULL CHECK (duration_hours IN (24,72,168)),
-      starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      ends_at TIMESTAMPTZ NOT NULL,
-      removed_at TIMESTAMPTZ,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      CHECK ((kind='community') = (community_id IS NOT NULL))
-    )`);
-    await pool.query(`CREATE INDEX IF NOT EXISTS howdi_connect_story_prompts_live_idx ON howdi_connect_story_prompts(ends_at DESC) WHERE removed_at IS NULL`);
-    await pool.query(`CREATE INDEX IF NOT EXISTS howdi_connect_story_prompts_creator_idx ON howdi_connect_story_prompts(creator_user_id, created_at DESC)`);
-    await pool.query(`ALTER TABLE howdi_connect_stories ADD COLUMN IF NOT EXISTS prompt_id BIGINT REFERENCES howdi_connect_story_prompts(id) ON DELETE SET NULL`);
-    await pool.query(`CREATE INDEX IF NOT EXISTS howdi_connect_stories_prompt_idx ON howdi_connect_stories(prompt_id, created_at DESC) WHERE prompt_id IS NOT NULL`);
-  })().catch((e) => { ready = null; throw e; }));
+  let ready = false;
+  let readinessCheck = null;
+  // Schema is installed only through migration 0039. Customer requests must never
+  // create tables, alter Stories, or silently widen the audience check.
+  const ensure = () => {
+    if (ready) return Promise.resolve(true);
+    if (readinessCheck) return readinessCheck;
+    readinessCheck = (async () => {
+    const state = (await pool.query(`SELECT
+      to_regclass('public.howdi_connect_story_prompts') IS NOT NULL
+      AND to_regclass('public.howdi_connect_stories') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.howdi_connect_stories') AND attname='prompt_id' AND NOT attisdropped) ready`)).rows[0];
+      ready = state?.ready === true;
+      return ready;
+    })().catch((e) => { ready = false; throw e; }).finally(() => { readinessCheck = null; });
+    return readinessCheck;
+  };
 
   const fail = (res, http, code, message) => { res.setHeader?.("Cache-Control", "no-store"); return sendJSON(res, http, { status: "error", code, message }); };
   const ok = (res, body, http = 200) => { res.setHeader?.("Cache-Control", "no-store"); return sendJSON(res, http, { status: "success", ...body }); };
@@ -43,20 +39,24 @@ function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromReque
   // A prompt is visible when: not removed; creator not blocked either way and creator's profile is visible to the viewer;
   // community prompts additionally need an ACTIVE community that is PUBLIC or where the viewer is an ACTIVE member.
   const visibleSql = (p, v) => `(${p}.removed_at IS NULL
+      AND (${p}.creator_user_id=${v}
+        OR ${p}.audience='everyone'
+        OR (${p}.audience='following' AND EXISTS(SELECT 1 FROM howdi_connect_follows paf WHERE paf.follower_user_id=${p}.creator_user_id AND paf.following_user_id=${v}))
+        OR (${p}.audience='close_friends' AND EXISTS(SELECT 1 FROM howdi_connect_close_friends pacf WHERE pacf.user_id=${p}.creator_user_id AND pacf.friend_user_id=${v})))
       AND (${v}=0 OR ${p}.creator_user_id=${v} OR NOT ${blockedBetweenSql(v, p + ".creator_user_id")})
       AND ${privateOkSql(p + ".creator_user_id", v)}
       AND (${p}.community_id IS NULL OR EXISTS(SELECT 1 FROM howdi_connect_communities pc WHERE pc.id=${p}.community_id AND UPPER(pc.status)='ACTIVE'
             AND (UPPER(pc.privacy)='PUBLIC' OR pc.owner_user_id=${v} OR EXISTS(SELECT 1 FROM howdi_connect_community_members pm WHERE pm.community_id=pc.id AND pm.user_id=${v} AND UPPER(pm.membership_status)='ACTIVE')))))`;
-  const storiesOf = (p) => `(SELECT COUNT(DISTINCT ps.user_id) FROM howdi_connect_stories ps WHERE ps.prompt_id=${p}.id)`;
+  const storiesOf = (p, v) => `(SELECT COUNT(DISTINCT ps.user_id) FROM howdi_connect_stories ps WHERE ps.prompt_id=${p}.id AND ${storyVisibleSql("ps", v)})`;
   const selectSql = (v) => `SELECT p.id,p.text,p.kind,p.community_id,p.audience,p.duration_hours,p.starts_at,p.ends_at,p.removed_at,p.created_at,
       (p.creator_user_id=${v}) mine,u.full_name creator_name,cp.public_username creator_username,c.name community_name,
-      ${storiesOf("p")}::int participant_count,
-      CASE WHEN ${v}>0 THEN (SELECT COUNT(DISTINCT fs.user_id) FROM howdi_connect_stories fs JOIN howdi_connect_follows ff ON ff.following_user_id=fs.user_id AND ff.follower_user_id=${v} WHERE fs.prompt_id=p.id)::int END following_participant_count,
-      CASE WHEN ${v}>0 THEN EXISTS(SELECT 1 FROM howdi_connect_stories js WHERE js.prompt_id=p.id AND js.user_id=${v}) ELSE FALSE END joined_by_viewer,
+      ${storiesOf("p", v)}::int participant_count,
+      CASE WHEN ${v}>0 THEN (SELECT COUNT(DISTINCT fs.user_id) FROM howdi_connect_stories fs JOIN howdi_connect_follows ff ON ff.following_user_id=fs.user_id AND ff.follower_user_id=${v} WHERE fs.prompt_id=p.id AND ${storyVisibleSql("fs", v)})::int END following_participant_count,
+      CASE WHEN ${v}>0 THEN EXISTS(SELECT 1 FROM howdi_connect_stories js WHERE js.prompt_id=p.id AND js.user_id=${v} AND ${storyVisibleSql("js", v)}) ELSE FALSE END joined_by_viewer,
       (SELECT COALESCE(json_agg(json_build_object('name',x.full_name) ORDER BY x.at DESC),'[]'::json) FROM (
          SELECT su.full_name,MAX(s.created_at) at FROM howdi_connect_stories s JOIN users su ON su.id=s.user_id
          WHERE s.prompt_id=p.id AND ${storyVisibleSql("s", v)} GROUP BY su.id,su.full_name ORDER BY MAX(s.created_at) DESC LIMIT 4) x) participant_preview,
-      (SELECT COUNT(*) FROM howdi_connect_stories rs WHERE rs.prompt_id=p.id AND rs.created_at>NOW()-INTERVAL '24 hours')::int recent_24h
+      (SELECT COUNT(*) FROM howdi_connect_stories rs WHERE rs.prompt_id=p.id AND rs.created_at>NOW()-INTERVAL '24 hours' AND ${storyVisibleSql("rs", v)})::int recent_24h
     FROM howdi_connect_story_prompts p JOIN users u ON u.id=p.creator_user_id
     LEFT JOIN howdi_connect_profiles cp ON cp.user_id=p.creator_user_id
     LEFT JOIN howdi_connect_communities c ON c.id=p.community_id`;
@@ -93,12 +93,12 @@ function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromReque
     if ((tab === "mine" || tab === "communities") && !v) return fail(res, 401, "SIGN_IN_REQUIRED", "Sign in to see these prompts");
     // HOWDI holds no location for stories or prompts, so "Near you" is honestly empty (never invented).
     if (tab === "near") return ok(res, { prompts: [], next_cursor: null, has_more: false, near_available: false });
-    await ensure();
+    if (!(await ensure())) return fail(res, 503, "PROMPT_SCHEMA_NOT_READY", "Story prompts are temporarily unavailable until the Connect schema is installed");
     let where = `${visibleSql("p", "$1::bigint")}`, order;
-    if (tab === "trending") { where += ` AND p.ends_at>NOW() AND ${storiesOf("p")}>0`; order = `recent_24h DESC, participant_count DESC, id DESC`; }
-    else if (tab === "popular") { where += ` AND p.ends_at>NOW()-INTERVAL '7 days' AND ${storiesOf("p")}>0`; order = `participant_count DESC, id DESC`; }
-    else if (tab === "communities") { where += ` AND p.kind='community' AND ${storiesOf("p")}>0 AND EXISTS(SELECT 1 FROM howdi_connect_community_members mm WHERE mm.community_id=p.community_id AND mm.user_id=$1 AND UPPER(mm.membership_status)='ACTIVE')`; order = `ends_at>NOW() DESC, created_at DESC, id DESC`; }
-    else { where += ` AND p.creator_user_id=$1 AND ${storiesOf("p")}>0`; order = `created_at DESC, id DESC`; }
+    if (tab === "trending") { where += ` AND p.ends_at>NOW() AND ${storiesOf("p", "$1::bigint")}>0`; order = `recent_24h DESC, participant_count DESC, id DESC`; }
+    else if (tab === "popular") { where += ` AND p.ends_at>NOW()-INTERVAL '7 days' AND ${storiesOf("p", "$1::bigint")}>0`; order = `participant_count DESC, id DESC`; }
+    else if (tab === "communities") { where += ` AND p.kind='community' AND ${storiesOf("p", "$1::bigint")}>0 AND EXISTS(SELECT 1 FROM howdi_connect_community_members mm WHERE mm.community_id=p.community_id AND mm.user_id=$1 AND UPPER(mm.membership_status)='ACTIVE')`; order = `ends_at>NOW() DESC, created_at DESC, id DESC`; }
+    else { where += ` AND p.creator_user_id=$1 AND ${storiesOf("p", "$1::bigint")}>0`; order = `created_at DESC, id DESC`; }
     const rows = (await pool.query(`SELECT * FROM (${selectSql("$1::bigint")} WHERE ${where}) q ORDER BY ${order} LIMIT ${limit + 1} OFFSET ${offset}`, [v])).rows;
     const label = { trending: "Trending today", popular: "Popular this week", communities: "From your communities", mine: "" }[tab];
     const more = rows.length > limit;
@@ -106,11 +106,11 @@ function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromReque
   }
 
   async function loadVisible(id, v) {
-    await ensure();
     return (await pool.query(`${selectSql("$2::bigint")} WHERE p.id=$1 AND ${visibleSql("p", "$2::bigint")}`, [id, v])).rows[0] || null;
   }
 
   async function detail(req, res, id) {
+    if (!(await ensure())) return fail(res, 503, "PROMPT_SCHEMA_NOT_READY", "Story prompts are temporarily unavailable until the Connect schema is installed");
     const v = await viewer(req);
     const r = await loadVisible(id, v);
     // Drafts (no story yet) are only visible to their creator.
@@ -125,6 +125,7 @@ function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromReque
     if (!SCOPES.has(scope)) return fail(res, 400, "INVALID_SCOPE", "Choose a supported scope");
     const offset = parseCursor(url.searchParams.get("cursor")), limit = parseLimit(url.searchParams.get("limit"));
     if (offset < 0 || limit < 0) return fail(res, 400, "INVALID_QUERY", "Invalid paging");
+    if (!(await ensure())) return fail(res, 503, "PROMPT_SCHEMA_NOT_READY", "Story prompts are temporarily unavailable until the Connect schema is installed");
     const v = await viewer(req);
     const r = await loadVisible(id, v);
     if (!r || (Number(r.participant_count) === 0 && !r.mine)) return fail(res, 404, "PROMPT_UNAVAILABLE", "This prompt isn't available");
@@ -156,19 +157,28 @@ function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromReque
     if (kind !== "personal" && kind !== "community") return fail(res, 400, "INVALID_KIND", "Choose a personal or community prompt");
     const audience = String(body.audience || "everyone");
     if (!AUDIENCES.has(audience)) return fail(res, 400, "INVALID_AUDIENCE", "Choose who can join");
-    if (audience !== "everyone") return fail(res, 422, "LIMITED_PROMPTS_UNAVAILABLE", "Prompts for only some people aren't available yet");
+    if (!(await ensure())) return fail(res, 503, "PROMPT_SCHEMA_NOT_READY", "Story prompts are temporarily unavailable until the Connect schema is installed");
+    if (audience !== "everyone") {
+      // The expanded audience constraint is an explicit schema migration. Never
+      // widen or rewrite it opportunistically from a customer request.
+      const constraint = (await pool.query(`SELECT pg_get_constraintdef(oid) definition
+        FROM pg_constraint WHERE conrelid='howdi_connect_story_prompts'::regclass
+          AND conname='howdi_connect_story_prompts_audience_check' LIMIT 1`)).rows[0]?.definition || "";
+      const normalized = constraint.toLowerCase();
+      if (!normalized.includes("following") || !normalized.includes("close_friends")) {
+        return fail(res, 503, "PROMPT_AUDIENCE_SCHEMA_NOT_READY", "Limited prompt audiences are unavailable until the Connect schema update is installed");
+      }
+    }
     const duration = body.duration_hours == null ? 168 : Number(body.duration_hours);
     if (!DURATIONS.has(duration)) return fail(res, 400, "INVALID_DURATION", "Choose 24 hours, 3 days or 7 days");
     let communityId = null;
     if (kind === "community") {
       if (!/^\d{1,18}$/.test(String(body.community_id ?? ""))) return fail(res, 400, "INVALID_COMMUNITY", "Choose a community");
       communityId = String(body.community_id);
-      await ensure();
       const allowed = (await pool.query(`SELECT 1 FROM howdi_connect_communities c WHERE c.id=$1 AND UPPER(c.status)='ACTIVE' AND (c.owner_user_id=$2 OR EXISTS(
           SELECT 1 FROM howdi_connect_community_members m WHERE m.community_id=c.id AND m.user_id=$2 AND UPPER(m.membership_status)='ACTIVE' AND UPPER(m.member_role)=ANY($3::text[])))`, [communityId, v, COMMUNITY_ROLES])).rowCount;
       if (!allowed) return fail(res, 403, "COMMUNITY_ROLE_REQUIRED", "Only community owners, admins and moderators can start a community prompt");
     } else if (body.community_id != null && body.community_id !== "") return fail(res, 400, "INVALID_COMMUNITY", "Personal prompts don't belong to a community");
-    await ensure();
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -176,7 +186,7 @@ function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromReque
       const n = Number((await client.query(`SELECT COUNT(*)::int n FROM howdi_connect_story_prompts WHERE creator_user_id=$1 AND created_at>NOW()-INTERVAL '24 hours'`, [v])).rows[0].n);
       if (n >= DAILY_CREATE_LIMIT) { await client.query("ROLLBACK"); return fail(res, 429, "PROMPT_RATE_LIMIT", "You've started a lot of prompts today. Please try again tomorrow."); }
       const row = (await client.query(`INSERT INTO howdi_connect_story_prompts(creator_user_id,text,kind,community_id,audience,duration_hours,ends_at)
-          VALUES($1,$2,$3,$4,'everyone',$5,NOW()+make_interval(hours=>$5)) RETURNING id`, [v, text, kind, communityId, duration])).rows[0];
+          VALUES($1,$2,$3,$4,$5,$6,NOW()+make_interval(hours=>$6)) RETURNING id`, [v, text, kind, communityId, audience, duration])).rows[0];
       await client.query("COMMIT");
       const full = await loadVisible(row.id, v);
       return ok(res, { prompt: shape(full) }, 201);
@@ -186,6 +196,7 @@ function createConnectPrompts({ pool, sendJSON, getBody, getSessionUserFromReque
   // Used by POST /api/connect/stories: validates prompt_id for this author. → {ok:true,id} | {http,code,message}
   async function checkJoin(userId, raw) {
     if (!/^\d{1,18}$/.test(String(raw ?? ""))) return { http: 400, code: "INVALID_PROMPT", message: "Invalid prompt" };
+    if (!(await ensure())) return { http: 503, code: "PROMPT_SCHEMA_NOT_READY", message: "Story prompts are temporarily unavailable until the Connect schema is installed" };
     const r = await loadVisible(String(raw), Number(userId));
     if (!r || (Number(r.participant_count) === 0 && !r.mine)) return { http: 404, code: "PROMPT_UNAVAILABLE", message: "This prompt isn't available" };
     if (new Date(r.ends_at).getTime() <= Date.now()) return { http: 409, code: "PROMPT_ENDED", message: "This prompt has ended" };

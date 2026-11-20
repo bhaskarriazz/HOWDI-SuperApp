@@ -140,7 +140,7 @@ function initStoryReshareSchema(pool) {
   `);
 }
 
-function createStoryReshareService({ pool, sendJSON, getBody, getSessionUserFromRequest, storyVisibleSql, blockedBetweenSql }) {
+function createStoryReshareService({ pool, sendJSON, getBody, getSessionUserFromRequest, storyVisibleSql, blockedBetweenSql, privateOkSql }) {
   let schemaInitPromise = null;
   function ensureSchema() {
     if (!schemaInitPromise) {
@@ -342,9 +342,84 @@ function createStoryReshareService({ pool, sendJSON, getBody, getSessionUserFrom
     }
   }
 
+  const reshareVisibleSql = (r, s, viewer) => `(
+    ${r}.expires_at>NOW()
+    AND ${storyVisibleSql(s, viewer)}
+    AND (${r}.audience='Everyone' OR (${viewer}>0 AND ${r}.user_id=${viewer})
+      OR (${viewer}>0 AND ${r}.audience='Friends'
+        AND EXISTS(SELECT 1 FROM howdi_connect_follows rf1 WHERE rf1.follower_user_id=${viewer} AND rf1.following_user_id=${r}.user_id)
+        AND EXISTS(SELECT 1 FROM howdi_connect_follows rf2 WHERE rf2.follower_user_id=${r}.user_id AND rf2.following_user_id=${viewer}))
+      OR (${viewer}>0 AND ${r}.audience='Close friends'
+        AND EXISTS(SELECT 1 FROM howdi_connect_close_friends rcf WHERE rcf.user_id=${r}.user_id AND rcf.friend_user_id=${viewer})))
+    AND (${viewer}=0 OR ${r}.user_id=${viewer} OR NOT ${blockedBetweenSql(viewer, r + '.user_id')})
+    AND ${privateOkSql(r + '.user_id', viewer)}
+    AND NOT EXISTS(SELECT 1 FROM howdi_connect_story_revocations rv WHERE rv.story_id=${s}.id)
+  )`;
+
+  async function projectVisibleReshares(req, res, { reshareId = null, storyId = null, cursor = 0, limit = 20 } = {}) {
+    const sessionUser = await getSessionUserFromRequest(req).catch(() => null);
+    const viewer = Number(sessionUser?.id || 0);
+    await ensureSchema();
+    const where = [reshareVisibleSql('r', 's', '$1::bigint')];
+    const args = [viewer];
+    if (reshareId != null) { args.push(reshareId); where.push(`r.id=$${args.length}::bigint`); }
+    if (storyId != null) { args.push(storyId); where.push(`r.story_id=$${args.length}::bigint`); }
+    args.push(limit + 1, cursor);
+    const rows = (await pool.query(`
+      SELECT r.id reshare_id,s.id source_story_id,s.content,s.media_data,s.media_type,s.music_track,s.filter_name,
+        s.audience source_audience,source_user.full_name source_author_name,source_profile.public_username source_author_username,
+        resharing_user.full_name reshared_by_name,resharing_profile.public_username reshared_by_username,
+        r.audience reshare_audience,r.created_at,LEAST(s.expires_at,r.expires_at) expires_at,
+        (r.user_id=$1::bigint) viewer_is_resharer,(s.user_id=$1::bigint) viewer_is_source_author
+      FROM howdi_connect_story_reshares r
+      JOIN howdi_connect_stories s ON s.id=r.story_id
+      JOIN users source_user ON source_user.id=s.user_id
+      JOIN users resharing_user ON resharing_user.id=r.user_id
+      LEFT JOIN howdi_connect_profiles source_profile ON source_profile.user_id=s.user_id
+      LEFT JOIN howdi_connect_profiles resharing_profile ON resharing_profile.user_id=r.user_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY LEAST(s.expires_at,r.expires_at) DESC,r.created_at DESC,r.id DESC
+      LIMIT $${args.length - 1} OFFSET $${args.length}
+    `, args)).rows;
+    const more = rows.length > limit;
+    const reshares = rows.slice(0, limit).map((row) => ({
+      reshare_id: String(row.reshare_id), source_story_id: String(row.source_story_id),
+      content: row.content || '', media_data: row.media_data || null, media_type: row.media_type || null,
+      music_track: row.music_track || '', filter_name: row.filter_name || 'None',
+      source_audience: row.source_audience, audience: row.reshare_audience,
+      source_author: { name: row.source_author_name || '', public_username: row.source_author_username || null },
+      reshared_by: { name: row.reshared_by_name || '', public_username: row.reshared_by_username || null },
+      created_at: row.created_at, expires_at: row.expires_at,
+      can_remove: Boolean(row.viewer_is_resharer), can_revoke: Boolean(row.viewer_is_source_author),
+    }));
+    if (reshareId != null) {
+      if (!reshares[0]) return sendJSON(res, 404, { status: 'error', code: 'RESHARE_UNAVAILABLE', message: 'This reshare is no longer available' });
+      return sendJSON(res, 200, { status: 'success', reshare: reshares[0] });
+    }
+    return sendJSON(res, 200, { status: 'success', reshares, next_cursor: more ? String(cursor + limit) : null, has_more: more });
+  }
+
+  async function handleList(req, res, url) {
+    const allowed = new Set(['story_id', 'cursor', 'limit']);
+    if ([...url.searchParams.keys()].some((key) => !allowed.has(key))) return sendJSON(res, 400, { status: 'error', code: 'INVALID_QUERY', message: 'Unsupported reshare query parameter' });
+    const rawStoryId = url.searchParams.get('story_id');
+    const rawCursor = url.searchParams.get('cursor') || '0';
+    const rawLimit = url.searchParams.get('limit') || '20';
+    if (rawStoryId != null && !/^\d{1,18}$/.test(rawStoryId)) return sendJSON(res, 400, { status: 'error', code: 'INVALID_STORY_ID', message: 'Invalid source Story' });
+    if (!/^\d{1,7}$/.test(rawCursor) || !/^\d{1,2}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 50) return sendJSON(res, 400, { status: 'error', code: 'INVALID_PAGING', message: 'Invalid reshare paging' });
+    return projectVisibleReshares(req, res, { storyId: rawStoryId == null ? null : rawStoryId, cursor: Number(rawCursor), limit: Number(rawLimit) });
+  }
+
+  async function handleDetail(req, res, reshareId) {
+    if (!/^\d{1,18}$/.test(String(reshareId))) return sendJSON(res, 404, { status: 'error', code: 'RESHARE_UNAVAILABLE', message: 'This reshare is no longer available' });
+    return projectVisibleReshares(req, res, { reshareId: String(reshareId), limit: 1 });
+  }
+
   return {
     handleReshare,
     handleRevoke,
+    handleList,
+    handleDetail,
     ensureSchema,
   };
 }

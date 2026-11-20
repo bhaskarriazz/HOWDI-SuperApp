@@ -13297,7 +13297,10 @@ const removeNotification = async (notificationId) => {
             // Near top: always keep bars visible
             document.documentElement.classList.remove("howdi-nav-hidden");
           } else if (delta > threshold) {
-            // Reading forward down the page (scrollTop increases): HIDE header & dock to maximize reading viewport
+            // Scrolling DOWN: SHOW global top header and bottom dock
+            document.documentElement.classList.remove("howdi-nav-hidden");
+          } else if (delta < -threshold) {
+            // Scrolling UP: HIDE global top header and bottom dock to give maximum available viewport space
             const hasOverlay = Boolean(
               document.querySelector(".howdi-dock-v2-backdrop, .hv15x-overlay, .hv15z-overlay, .hc160b-overlay, .hp-sheet-overlay, .howdi-app.menu-open, .howdi-app.account-menu-open, .create-v2-wrap, .pv2-wrap, input:focus, textarea:focus") ||
               document.documentElement.classList.contains("howdi-modal-open")
@@ -13305,9 +13308,6 @@ const removeNotification = async (notificationId) => {
             if (!hasOverlay) {
               document.documentElement.classList.add("howdi-nav-hidden");
             }
-          } else if (delta < -threshold) {
-            // Returning upward toward top: REVEAL header and dock
-            document.documentElement.classList.remove("howdi-nav-hidden");
           }
           lastScrollY = currentY;
           ticking = false;

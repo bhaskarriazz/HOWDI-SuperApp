@@ -49,7 +49,7 @@ html .howdi-dock-v2 {
   }
 }
 
-/* Global scroll visibility: hide top header and bottom dock on scroll down, reveal on scroll up */
+/* Global scroll visibility: reveal top header and bottom dock on scroll DOWN, hide on scroll UP to maximize reading viewport */
 html.howdi-nav-hidden header.header {
   transform: translateY(-100%) !important;
   pointer-events: none !important;

@@ -80,7 +80,7 @@ function VendorStore({ sessionScope, apiBase, getAuthHeaders, user, onApply, onO
   const storeName = v.businessName || v.business_name || "My store"; const online = String(v.status || "active") === "active";
 
   const openAdd = () => { setErr(""); setForm({ ...EMPTY_FORM }); };
-  const openEdit = (p) => { setErr(""); setForm({ id: p.id, name: p.name, price: String(p.price), mrp: p.mrp ? String(p.mrp) : "", stock: String(p.stock), description: p.description || "", sku: p.sku, imageUrls: [...(p.imageUrls||[])] }); };
+  const openEdit = (p) => { setErr(""); setForm({ id: p.id, name: p.name, price: String(p.price), mrp: p.mrp ? String(p.mrp) : "", stock: String(p.stock), description: p.description || "", sku: p.sku, imageUrls: [...(p.imageUrls||[])], initialImageUrls: [...(p.imageUrls||[])] }); };
   const save = async (publish) => {
     if(uploading||editing||busy||!sessionScope.isCurrent())return;
     const name = form.name.trim(); const price = Number(form.price); const mrp = form.mrp === "" ? 0 : Number(form.mrp); const stock = Number(form.stock);
@@ -88,8 +88,15 @@ function VendorStore({ sessionScope, apiBase, getAuthHeaders, user, onApply, onO
     if (!(price > 0)) return setErr("Price must be more than ₹0 so customers can buy it.");
     if (mrp && mrp < price) return setErr("MRP can’t be lower than the price.");
     if (!Number.isInteger(stock) || stock < 0) return setErr("Stock must be a whole number.");
+    const imageUrls = form.imageUrls || [];
+    const galleryChanged = JSON.stringify(imageUrls) !== JSON.stringify(form.initialImageUrls || []);
+    // Canonical PUT currently caps explicitly supplied galleries at10. Do not silently
+    // lose existing images; Main owns the server correction to match POST's12.
+    if (form.id && galleryChanged && imageUrls.length > 10) return setErr("Up to 10 photos can currently be saved when editing a product. Your changes are kept.");
     setBusy(true); setErr("");
-    const body = { name, price, mrp, stock, description: form.description.trim(), imageUrls: form.imageUrls||[], status: publish ? "published" : "draft" };
+    const body = { name, price, mrp, stock, description: form.description.trim(),
+      ...(!form.id ? { imageUrls, status: publish ? "published" : "draft" } : galleryChanged ? { imageUrls } : {}) };
+
     const r = form.id ? await api("PUT", `/api/vendor/products/${form.id}`, body) : await api("POST", "/api/vendor/products", { ...body, sku: skuFrom(name), category: v.category || "Crochet & Handmade" });
     setBusy(false);
     if(r.aborted||!sessionScope.isCurrent())return;

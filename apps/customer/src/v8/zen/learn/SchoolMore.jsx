@@ -20,17 +20,38 @@ const WHY = {
   ENR011: "Scholarships and discounts aren't available yet. Nothing is applied, and no money moves in HOWDI.",
   ENR018: "Cancellation and refund requests aren't available yet. Nothing is cancelled or refunded, and no money moves in HOWDI.",
   ENR013: "Document submission isn't available yet. No documents are collected or stored for this school.",
-  ENR005: "Guardian consent for new enrollments isn't available here yet. Consent for existing students is handled from the student's record.",
+  ENR005: "Consent for a linked child's school updates is managed by the guardian in School today. Consent for a new admission is not collected here.",
   ENR006: "Inviting a minor to an account isn't available here yet. Student invitations stay with the school console.",
 };
 
-function Pending({ id, title, why, s, ctx, back, go }) {
+function Pending({ id, title, why, s, ctx, back, go, next }) {
   return <SchoolGate id={id} title={title} s={s} ctx={ctx} back={back} onBack={back} go={go} proposal>{({ current }) => <>
     <ZCard><div className="zk-rt"><b>{title}</b><small>{current?.name}</small></div></ZCard>
     <ZNote kind="info" icon={ZI.info}>{why}</ZNote>
+    {next && <ZBtn kind="sec" onClick={() => go(next.id)}>{next.label}</ZBtn>}
   </>}</SchoolGate>;
 }
-const pend = (id, title) => function P({ ctx, back, go }) { const s = useSchool(ctx); return <Pending id={id} title={title} why={WHY[id] || WHY.generic} s={s} ctx={ctx} back={back} go={go} />; };
+// Several old feature codes describe workflows that now live in the delivered school console.
+// Route people into those authoritative records instead of leaving a duplicate dead end here.
+const NEXT = {
+  ENR001: { id: "CA05", label: "Open admissions" },
+  ENR003: { id: "CA05", label: "Record another application" },
+  ENR005: { id: "CA07", label: "Open guardian sharing permissions" },
+  ENR006: { id: "SC01", label: "Manage student invitations" },
+  ENR008: { id: "CA05", label: "Record or review enrollment" },
+  ENR009: { id: "CA05", label: "Record an office application" },
+  ENR014: { id: "CA09", label: "Open class and batch setup" },
+  INS005: { id: "SC02", label: "Open attendance" },
+};
+const WHY_LIVE = {
+  ENR001: "Application and enrollment records are handled in Admissions. The school office can record an application there and move it through the server-authorized review states.",
+  ENR003: "The school can record another child through Admissions. Automatic sibling matching and shared-family enrollment are not available yet.",
+  ENR008: "The supported enrollment record is managed through Admissions. Hybrid delivery details are not stored separately yet.",
+  ENR009: "The school office can record paper, phone, or in-person applications in Admissions. A public application form is not available yet.",
+  ENR014: "Batch placement uses the institution's existing class, section, and batch records. Open setup to manage those records.",
+  INS005: "Attendance entry and review are available in the school's attendance screen.",
+};
+const pend = (id, title) => function P({ ctx, back, go }) { const s = useSchool(ctx); return <Pending id={id} title={title} why={WHY_LIVE[id] || WHY[id] || WHY.generic} s={s} ctx={ctx} back={back} go={go} next={NEXT[id]} />; };
 
 function Rows({ st, what, children }) {
   if (st.loading) return <div className="zk-card zk-list" aria-hidden="true"><div className="zk-row">…</div></div>;

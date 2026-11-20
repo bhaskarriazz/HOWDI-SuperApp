@@ -2,7 +2,7 @@ import ContentReport from "../ContentReport.jsx";
 import { moduleSessionReady } from "../sessionRequest.mjs";
 // Learn screens L01–L08 (real data from /api/v8/learn/*; passport is built from the learner's own courses/certificates).
 import { useEffect, useRef, useState } from "react";
-import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet } from "../ZenKit.jsx";
+import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet, ZInput } from "../ZenKit.jsx";
 import { materialsOf, teacherHandle, questionBody, sendErrorText, sendQuestion, MAX_Q } from "./askTeacher.mjs";
 import { passportView } from "./passport.mjs";
 import { passportFile, certificateFile, shareLearningFile, downloadLearningFile } from "./learningShare.mjs";
@@ -13,10 +13,17 @@ const needsAuth = (r, ctx) => !ctx.user || r.status === 401;
 // ---- L01 Learn home ----------------------------------------------------------------------------------------------------------------------
 export function L01({ go, ctx, say }) {
   const [cat, setCat] = useState("");
+  const [query, setQuery] = useState("");
   const me = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/me") : { active: [], completed: [] }), [ctx.user]);
   const cur = me.data?.active?.[0];
   const det = useLoad(() => (cur ? ctx.api(`/api/v8/learn/courses/${cur.public_key}`) : null), [cur?.public_key]);
-  const cs = useLoad(() => ctx.api(`/api/v8/learn/courses?q=${cat ? `&category=${encodeURIComponent(cat)}` : ""}`), [cat]);
+  const cs = useLoad(() => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim().slice(0, 60));
+    if (cat) params.set("category", cat);
+    const search = params.toString();
+    return ctx.api(`/api/v8/learn/courses${search ? `?${search}` : ""}`);
+  }, [cat, query]);
   const course = det.data?.course; const lessons = course ? course.modules.flatMap((m) => m.lessons) : [];
   const nextIdx = course ? lessons.findIndex((l) => l.public_key === course.next_lesson) : -1; const next = nextIdx >= 0 ? lessons[nextIdx] : null;
   const free = (cs.data?.items || []).filter((c) => c.free);
@@ -29,6 +36,7 @@ export function L01({ go, ctx, say }) {
         {next && <ZHero kick="TODAY'S NEXT STEP" title={next.title} sub={`From Lesson ${nextIdx + 1} · ${next.minutes} min`} action="Start" onAction={() => go("L03", { code: next.public_key })} />}
       </> : me.err && !needsAuth(me, ctx) ? <ErrBox r={me} onRetry={me.reload} /> : !ctx.user ? <ZHero kick="START HERE" title="Pick a free course and learn at your pace" sub="Sign in to save your progress" action="Sign in" onAction={() => ctx.requireLogin?.()} />
         : <ZHero kick="START HERE" title="Pick your first course" sub="Free, short, practical lessons" action="Browse" onAction={() => document.querySelector('[data-testid="L01"] .zk-chips')?.scrollIntoView({ behavior: "smooth" })} />}
+      <ZCard><label className="zl-muted" htmlFor="learn-course-search">Find a course</label><ZInput id="learn-course-search" type="search" value={query} maxLength={60} onChange={(e) => setQuery(e.target.value)} placeholder="Search by course title" /></ZCard>
       {cs.data?.categories?.length > 0 && <ZChips items={[["", "All"], ...cs.data.categories.map((c) => [c, c])]} value={cat} onChange={setCat} />}
       <ZSection title="Free courses" action="Find my learning path" onAction={() => go("L02")}>
         {cs.loading && !cs.data ? <Loading rows={2} /> : cs.err ? <ErrBox r={cs} onRetry={cs.reload} /> : !free.length ? <Empty icon={ZI.book} title="No free courses here yet" text={cat ? "Try another category." : "Teachers are adding courses. Check back soon."} />
@@ -174,7 +182,8 @@ export function L04({ go, back, ctx, say, params }) {
             : c.lessons > 0 && c.done_count >= c.lessons ? <ZBtn onClick={() => go("R12", { code, certificate: null })}>View course completion</ZBtn>
               : <ZNote kind="info">No lesson is available to continue yet.</ZNote>)
             : c.is_mine ? <ZNote kind="info">This is your course.</ZNote>
-              : <ZBtn disabled={busy} onClick={join}>{c.free ? "Join free" : `Join for ₹${Number(c.price).toLocaleString("en-IN")} · preview`}</ZBtn>}
+              : c.free ? <ZBtn disabled={busy} onClick={join}>Join free</ZBtn>
+                : <><ZBtn disabled={busy} onClick={join}>Paid course · preview only</ZBtn><ZNote kind="lock">Listed price ₹{Number(c.price).toLocaleString("en-IN")}. Paid enrolment is unavailable while payment is disabled; access appears only after the service confirms an active course entitlement.</ZNote></>}
       </>}
     </S>
   );

@@ -10,7 +10,12 @@ function normalizeHighlightTitle(value, fallback = 'Highlight') {
 
 function normalizeHighlightPatch(body = {}) {
   const allowed = new Set(['title', 'sort_order']);
-  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !allowed.has(key))) {
+  // K5E stamps session-derived actor context before dispatch. Ignore only its
+  // normalized actor fields; never use them to select the actor or relax the
+  // allowlist for actual Highlight fields.
+  const trustedActorContext = new Set(['userId', 'user_id']);
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some((key) => !allowed.has(key) && !trustedActorContext.has(key))) {
     return { ok: false, status: 400, code: 'INVALID_HIGHLIGHT_FIELDS' };
   }
   const patch = {};

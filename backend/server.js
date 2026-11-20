@@ -6,9 +6,18 @@
     const { stripTeacherIdentity } = require("./teacher-privacy.cjs");
     const { vendorOrderCustomerDisplay } = require("./vendor-order-privacy.cjs");
     const connectPostIdempotency = require("./connect-post-idempotency.cjs");
+    const connectPostOperationMessage = (code) => ({
+      INVALID_OPERATION_ID: "A valid post retry identity is required.",
+      IDEMPOTENCY_KEY_COLLISION: "This post retry identity was already used for different content.",
+      POST_OUTCOME_UNRESOLVED: "This post is still being reconciled. Do not submit it again.",
+      POST_OPERATION_RETRY: "Post retry state could not be read safely.",
+      POST_OPERATION_FINALIZATION_FAILED: "Post retry state could not be finalized safely.",
+    })[String(code || "")] || "Post retry could not be completed safely.";
     const connectChatPaymentRequests = require("./connect-chat-payment-requests.cjs");
     const connectProfileDisclosures = require("./connect-profile-disclosures.cjs");
     const connectHighlights = require("./connect-highlights.cjs");
+    const connectPublicRefs = require("./connect-public-refs.cjs");
+    const connectOrderProjection = require("./connect-order-projection.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -8499,6 +8508,8 @@
     function publicConnectMessage(row, viewerId) {
       if (!row) return row;
       const {sender_user_id,user_id,howdi_id,master_id,identity_uuid,reactions,...message}=row;
+      const commerceFields=connectOrderProjection.publicCommerceMessageFields(row,viewerId);
+      if(commerceFields)Object.assign(message,commerceFields);
       return {...message,is_mine:Number(sender_user_id)===Number(viewerId),...(reactions?{reactions:Object.values(reactions)}:{})};
     }
 
@@ -9638,6 +9649,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       /^\/api\/connect\/(?:spaces\/(?:bookmarked|history)|spaces\/\d+\/(?:analytics|certificate|completion-dashboard)|live\/costream-invites\/mine|live\/\d+\/(?:analytics|creator-dashboard)|realtime\/\d+\/(?:state|signals))\/?$/,
       /^\/api\/connect\/profiles\/\d+\/(?:public-knowledge-dna|trust-trail|skill-passport)\/?$/,
       /^\/api\/connect\/learning-circles\/\d+\/messages\/?$/,
+      /^\/api\/connect\/(?:story-reshares(?:\/\d+)?|messages\/\d+\/commerce-projection)\/?$/,
       /^\/api\/connect\/knowledge\/preferences\/?$/, // Batch 0: owner-only preferences (handler already required a session)
     ];
     async function k5eConnectGuard(req, res, url) {
@@ -47159,9 +47171,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 [Number.isInteger(viewerId) && viewerId > 0 ? viewerId : 0,typeFilter,knowledgeFilter,audienceFilter]
               );
 
+              const posts = await connectPublicRefs.attachTypedPublicKeys(result.rows, connectHomeK5A._internal.issueRefs);
               return sendJSON(res, 200, {
                 status: "success",
-                posts: result.rows,
+                posts,
               });
             }
 
@@ -47178,7 +47191,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               try {
                 operationId = connectPostIdempotency.normalizeOperationKey(req.headers?.["idempotency-key"] || body.client_operation_id || body.clientOperationId);
               } catch (error) {
-                if (error instanceof connectPostIdempotency.PostOperationError) return sendJSON(res, error.status, { status: "error", code: error.code, message: error.message });
+                if (error instanceof connectPostIdempotency.PostOperationError) return sendJSON(res, error.status, { status: "error", code: error.code, message: connectPostOperationMessage(error.code) });
                 throw error;
               }
               if (!operationId) return sendJSON(res, 428, { status: "error", code: "IDEMPOTENCY_REQUIRED", message: "A stable post operation identity is required. Keep your draft and retry with the same identity." });
@@ -47193,7 +47206,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 let previous;
                 try { previous = await connectPostIdempotency.lookupPostOperation(pool, userId, operationId, operationFingerprint); }
                 catch (error) {
-                  if (error instanceof connectPostIdempotency.PostOperationError) return sendJSON(res, error.status, { status: "error", code: error.code, message: error.message });
+                  if (error instanceof connectPostIdempotency.PostOperationError) return sendJSON(res, error.status, { status: "error", code: error.code, message: connectPostOperationMessage(error.code) });
                   if (["42P01","42703","42501"].includes(error?.code)) return sendJSON(res, 503, { status: "error", code: "POST_IDEMPOTENCY_NOT_READY", message: "Post retry protection is not installed yet. Keep your draft and contact support." });
                   throw error;
                 }
@@ -47299,7 +47312,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 try { claim = await connectPostIdempotency.claimPostOperation(client, userId, operationId, operationFingerprint); }
                 catch (error) {
                   await client.query("ROLLBACK");
-                  if (error instanceof connectPostIdempotency.PostOperationError) return sendJSON(res, error.status, { status: "error", code: error.code, message: error.message });
+                  if (error instanceof connectPostIdempotency.PostOperationError) return sendJSON(res, error.status, { status: "error", code: error.code, message: connectPostOperationMessage(error.code) });
                   if (["42P01","42703","42501"].includes(error?.code)) return sendJSON(res, 503, { status: "error", code: "POST_IDEMPOTENCY_NOT_READY", message: "Post retry protection is not installed yet. Keep your draft and contact support." });
                   throw error;
                 }
@@ -47311,7 +47324,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   }
                   await client.query("COMMIT");
                   const refs = await connectHomeK5A._internal.issueRefs("POST", [String(replayPost.id)]);
-                  return sendJSON(res, 200, { status: "success", post: { ...replayPost, public_key: refs.get(String(replayPost.id)) || null }, operation_id: operationId, idempotent_replay: true });
+                  const postDto = createdPostDto(replayPost, refs);
+                  if (!postDto) return sendJSON(res, 503, { status: "error", code: "POST_PUBLIC_REFERENCE_PENDING", message: "The post was saved, but its public reference is still being prepared. Retry with the same operation identity." });
+                  return sendJSON(res, 200, { status: "success", post: postDto, operation_id: operationId, idempotent_replay: true });
                 }
               }
               const result = await client.query(
@@ -49287,7 +49302,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const profileStrength=completion>=90?'EXCELLENT':completion>=70?'STRONG':completion>=45?'GROWING':'STARTER';
               /* K5E: child rows never carry the owner's numeric user_id; posts honour draft / audience / subscriber / block visibility. */
               const noUser=(rows)=>rows.map(({user_id:_u,...r})=>r);
-              const recentPosts=(await pool.query(`SELECT p.id,p.user_id,p.collaborator_user_id,p.content,p.category,p.media_data,p.media_type,p.created_at FROM howdi_community_posts p WHERE p.user_id=$1 AND ${connectPostVisibleSql("p","$2::bigint")} ORDER BY p.created_at DESC LIMIT 12`,[target,viewer])).rows.map(({user_id:_userId,collaborator_user_id:_collaboratorId,...post})=>post);
+              const recentPostRows=(await pool.query(`SELECT p.id,p.user_id,p.collaborator_user_id,p.post_type,p.content,p.category,p.media_data,p.media_type,p.created_at FROM howdi_community_posts p WHERE p.user_id=$1 AND ${connectPostVisibleSql("p","$2::bigint")} ORDER BY p.created_at DESC LIMIT 12`,[target,viewer])).rows;
+              const recentPosts=(await connectPublicRefs.attachTypedPublicKeys(recentPostRows,connectHomeK5A._internal.issueRefs)).map(({user_id:_userId,collaborator_user_id:_collaboratorId,...post})=>post);
               // Highlights have their own persistent audience snapshot. Re-check block and
               // private-profile state at read time so an old public projection cannot outlive
               // a later privacy change. No internal owner or source-story identifiers escape.
@@ -49334,6 +49350,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               for(const f of featured){
                 if(f.content_type==='POST'){
                   const p=(await pool.query(`SELECT p.id,p.content,p.category,p.media_data,p.media_type,p.created_at FROM howdi_community_posts p WHERE p.id=$1 AND p.user_id=$2 AND ${connectPostVisibleSql("p","$3::bigint")}`,[Number(f.content_id)||0,target,viewer])).rows[0];
+                  if(p){
+                    const refs=await connectHomeK5A._internal.issueRefs("POST",[String(p.id)]);
+                    const publicKey=refs.get(String(p.id));
+                    if(/^PST-[A-Z0-9]{12}$/.test(publicKey||''))p.public_key=publicKey;
+                    else p.public_key=null;
+                  }
                   resolvedFeatured.push({...f,resolved:p||null});
                 }else if(f.content_type==='PROJECT'){
                   const p=(await pool.query(`SELECT * FROM howdi_connect_profile_projects WHERE id=$1 AND user_id=$2`,[Number(f.content_id)||0,target])).rows[0];
@@ -49349,11 +49371,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 FROM vibes WHERE creator_user_id=$1::text AND status='published' AND visibility='public' AND deleted_at IS NULL
                 ORDER BY published_at DESC LIMIT 12
               `,[target])).rows;
-              const articles=(await pool.query(`
-                SELECT p.id,p.article_title,p.article_excerpt,p.article_cover_url,p.article_read_minutes,p.created_at
+              const articleRows=(await pool.query(`
+                SELECT p.id,p.post_type,p.article_title,p.article_excerpt,p.article_cover_url,p.article_read_minutes,p.created_at
                 FROM howdi_community_posts p WHERE p.user_id=$1 AND p.post_type='ARTICLE' AND p.post_status='PUBLISHED' AND ${connectPostVisibleSql("p","$2::bigint")}
                 ORDER BY p.created_at DESC LIMIT 12
               `,[target,viewer])).rows;
+              const articles=await connectPublicRefs.attachTypedPublicKeys(articleRows,connectHomeK5A._internal.issueRefs,()=>"ARTICLE");
               let communities=[];
               try{
                 communities=(await pool.query(`
@@ -51362,15 +51385,25 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
               const id=Number(pathname.match(/^\/api\/connect\/conversations\/(\d+)\/messages\/?$/)?.[1]);const body=await getBody(req);const userId=Number(sessionUser.id);const text=clean(body.messageText??body.message_text??"").trim();
               const expireMode=String(body.expireMode??body.expire_mode??"Keep");
-              const attachmentType=String(body.attachmentType||"").toUpperCase();
+              const rawAttachmentType=String(body.attachmentType||"").toUpperCase();
+              const cardInput=body.commerceCard??body.commerce_card;
+              const hasCommerceCard=cardInput!==undefined&&cardInput!==null;
+              let attachmentType=rawAttachmentType;
               let attachmentData=null,attachmentMeta={};
-              if(attachmentType){
+              if(hasCommerceCard){
+                if(rawAttachmentType&&rawAttachmentType!=="COMMERCE_CARD")return sendJSON(res,400,{status:"error",code:"INVALID_COMMERCE_CARD",message:"Choose one supported message attachment"});
+                const card=connectOrderProjection.normalizeOrderReferenceCard(cardInput);
+                if(!card.ok)return sendJSON(res,400,{status:"error",code:card.code,message:"This Shop order card is invalid"});
+                attachmentType="COMMERCE_CARD";attachmentMeta=card.metadata;
+              }else if(rawAttachmentType==="COMMERCE_CARD"){
+                return sendJSON(res,400,{status:"error",code:"INVALID_COMMERCE_CARD",message:"A server-verified Shop order reference is required"});
+              }else if(attachmentType){
                 const check=validateHowdiAttachment(attachmentType,body.attachmentMime,body.attachmentData,body.linkUrl);
                 if(!check.ok)return sendJSON(res,400,{status:"error",message:check.message});
                 if(attachmentType==="LINK"){attachmentData=String(body.linkUrl||"").slice(0,2000);attachmentMeta={url:attachmentData,domain:check.domain};}
                 else{attachmentData=String(body.attachmentData||"");attachmentMeta={filename:clean(body.attachmentName||"").slice(0,200),mime:clean(body.attachmentMime||"").slice(0,120),bytes:check.bytes||0};}
               }
-              if((!text||text.length>4000)&&!attachmentData)return sendJSON(res,400,{status:"error",message:"Message must contain 1 to 4000 characters"});
+              if((!text||text.length>4000)&&!attachmentData&&!hasCommerceCard)return sendJSON(res,400,{status:"error",message:"Message must contain 1 to 4000 characters"});
               if(text.length>4000)return sendJSON(res,400,{status:"error",message:"Message must contain 1 to 4000 characters"});
               const member=(await pool.query(`SELECT 1 FROM howdi_connect_conversation_members WHERE conversation_id=$1 AND user_id=$2`,[id,userId])).rows[0];if(!member)return sendJSON(res,403,{status:"error",message:"Conversation access denied"});
               // K5C FIX: a block created after the conversation already exists previously went
@@ -51388,10 +51421,44 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const peerWroteFirst=(await pool.query(`SELECT 1 FROM howdi_connect_messages WHERE conversation_id=$1 AND sender_user_id=$2 LIMIT 1`,[id,peerId])).rows[0];
                 if(!peerWroteFirst&&!(await connectCanContact(userId,peerId)))return sendJSON(res,403,{status:"error",message:"This member is not accepting new messages from you"});
               }
+              if(hasCommerceCard){
+                const direct=(await pool.query(`SELECT c.id FROM howdi_connect_conversations c
+                  WHERE c.id=$1 AND c.conversation_type='DIRECT'
+                    AND (SELECT COUNT(*) FROM howdi_connect_conversation_members cm WHERE cm.conversation_id=c.id)=2
+                    AND EXISTS(SELECT 1 FROM howdi_connect_conversation_members cm WHERE cm.conversation_id=c.id AND cm.user_id=$2)`,[id,userId])).rows[0];
+                if(!direct||!directPeer)return sendJSON(res,403,{status:"error",message:"Shop order cards are available only in a direct conversation"});
+                const orderOwned=(await pool.query(`SELECT 1 FROM orders WHERE id=$1::uuid AND user_id=$2`,[attachmentMeta.reference,userId])).rows[0];
+                if(!orderOwned)return sendJSON(res,404,{status:"error",code:"ORDER_CARD_UNAVAILABLE",message:"This Shop order cannot be shared"});
+              }
               const expiresAt=expireMode==="24 hours" ? new Date(Date.now()+24*60*60*1000) : null;
               const row=(await pool.query(`INSERT INTO howdi_connect_messages(conversation_id,sender_user_id,message_text,expires_at,attachment_type,attachment_data,attachment_meta) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING *`,[id,userId,text,expiresAt,attachmentType||null,attachmentData,JSON.stringify(attachmentMeta)])).rows[0];
               await pool.query(`UPDATE howdi_connect_conversations SET updated_at=NOW() WHERE id=$1`,[id]);
               return sendJSON(res,201,{status:"success",message:publicConnectMessage(row,userId)});
+            }
+
+            if(req.method==="GET"&&/^\/api\/connect\/messages\/\d+\/commerce-projection\/?$/.test(pathname)){
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const messageId=Number(pathname.match(/^\/api\/connect\/messages\/(\d+)\/commerce-projection\/?$/)?.[1]);
+              const viewerId=Number(sessionUser.id);
+              const row=(await pool.query(`SELECT o.order_number,o.status,o.payment_status,o.created_at,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('product_name',oi.product_name) ORDER BY oi.created_at,oi.id)
+                  FROM order_items oi WHERE oi.order_id=o.id),'[]'::jsonb) items
+                FROM howdi_connect_messages m
+                JOIN howdi_connect_conversations c ON c.id=m.conversation_id AND c.conversation_type='DIRECT'
+                JOIN howdi_connect_conversation_members recipient ON recipient.conversation_id=c.id AND recipient.user_id=$2
+                JOIN howdi_connect_conversation_members sender ON sender.conversation_id=c.id AND sender.user_id=m.sender_user_id
+                JOIN orders o ON o.id::text=m.attachment_meta->>'reference' AND o.user_id=m.sender_user_id
+                WHERE m.id=$1 AND m.sender_user_id<>$2 AND m.attachment_type='COMMERCE_CARD'
+                  AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>NOW())
+                  AND m.attachment_meta->>'kind'='commerce-card' AND m.attachment_meta->>'record_type'='order_reference'
+                  AND m.attachment_meta->>'visibility'='recipient_projection_required'
+                  AND m.attachment_meta->>'requires_server_projection'='true'
+                  AND (SELECT COUNT(*) FROM howdi_connect_conversation_members cm WHERE cm.conversation_id=c.id)=2
+                  AND NOT EXISTS(SELECT 1 FROM howdi_connect_profile_blocks b WHERE
+                    (b.blocker_user_id=$2 AND b.blocked_user_id=m.sender_user_id) OR
+                    (b.blocker_user_id=m.sender_user_id AND b.blocked_user_id=$2)) LIMIT 1`,[messageId,viewerId])).rows[0];
+              if(!row)return sendJSON(res,404,{status:"error",code:"ORDER_PROJECTION_UNAVAILABLE",message:"This Shop order is not available in this conversation"});
+              return sendJSON(res,200,{status:"success",order:connectOrderProjection.projectRecipientOrder(row,row.items)});
             }
 
 
@@ -51590,6 +51657,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return storyReshareInst.handleDetail(req,res,reshareId);
             }
 
+            if(req.method==="DELETE"&&/^\/api\/connect\/story-reshares\/\d+\/?$/.test(pathname)){
+              const reshareId=pathname.match(/story-reshares\/(\d+)/)?.[1];
+              return storyReshareInst.handleRemove(req,res,reshareId);
+            }
+
             if(req.method==="POST"&&/^\/api\/connect\/stories\/\d+\/revoke-reshares\/?$/.test(pathname)){
               const storyId=Number(pathname.match(/stories\/(\d+)\/revoke-reshares/)?.[1]);
               return storyReshareInst.handleRevoke(req, res, storyId);
@@ -51607,13 +51679,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!highlightSchemaReady)return sendJSON(res,503,{status:"error",code:"HIGHLIGHT_SCHEMA_REQUIRED",message:"Profile Highlights are temporarily unavailable until the Connect schema is updated"});
               // K5E: private to the signed-in member (the guard forces userId = session). Explicit columns (no p.*,
               // no howdi_id); saved posts are re-checked for visibility now (status/audience/subscribers/block).
-              const posts=(await pool.query(`SELECT ${connectPostPublicColumns("p")},u.full_name,(SELECT hpx.public_username FROM howdi_connect_profiles hpx WHERE hpx.user_id=u.id) public_username,
+              const postRows=(await pool.query(`SELECT ${connectPostPublicColumns("p")},u.full_name,(SELECT hpx.public_username FROM howdi_connect_profiles hpx WHERE hpx.user_id=u.id) public_username,
                 (SELECT COUNT(*)::int FROM howdi_community_reactions r WHERE r.post_id=p.id) reaction_count,
                 (SELECT COUNT(*)::int FROM howdi_community_comments c WHERE c.post_id=p.id) comment_count
                 FROM howdi_community_posts p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY p.created_at DESC LIMIT 100`,[userId])).rows.map(({user_id:_userId,collaborator_user_id:_collaboratorId,...post})=>post);
-              const saved=(await pool.query(`SELECT ${connectPostPublicColumns("p")},u.full_name,(SELECT hpx.public_username FROM howdi_connect_profiles hpx WHERE hpx.user_id=u.id) public_username FROM howdi_connect_post_saves s
+              const posts=(await connectPublicRefs.attachTypedPublicKeys(postRows,connectHomeK5A._internal.issueRefs)).map(({user_id:_userId,collaborator_user_id:_collaboratorId,...post})=>post);
+              const savedRows=(await pool.query(`SELECT ${connectPostPublicColumns("p")},u.full_name,(SELECT hpx.public_username FROM howdi_connect_profiles hpx WHERE hpx.user_id=u.id) public_username FROM howdi_connect_post_saves s
                 JOIN howdi_community_posts p ON p.id=s.post_id JOIN users u ON u.id=p.user_id
-                WHERE s.user_id=$1 AND ${connectPostVisibleSql("p","$1::bigint")} ORDER BY s.created_at DESC LIMIT 100`,[userId])).rows.map(({user_id:_userId,collaborator_user_id:_collaboratorId,...post})=>post);
+                WHERE s.user_id=$1 AND ${connectPostVisibleSql("p","$1::bigint")} ORDER BY s.created_at DESC LIMIT 100`,[userId])).rows;
+              const saved=(await connectPublicRefs.attachTypedPublicKeys(savedRows,connectHomeK5A._internal.issueRefs)).map(({user_id:_userId,collaborator_user_id:_collaboratorId,...post})=>post);
               const highlights=(await pool.query(`SELECT id,title,content,media_data,media_type,music_track,filter_name,source_audience,sort_order,created_at FROM howdi_connect_highlights WHERE user_id=$1 ORDER BY sort_order,id LIMIT 100`,[userId])).rows;
               return sendJSON(res,200,{status:"success",posts,saved,highlights});
             }

@@ -61,8 +61,11 @@ function validateResharePayload(sessionUser, body) {
 
   // Priority 3: Unknown properties
   const allowed = new Set(['audience', 'client_key']);
+  // K5E stamps these session-derived context fields before dispatch. They are
+  // tolerated but never used as authority; all other unknown fields stay denied.
+  const trustedActorContext = new Set(['userId', 'user_id']);
   for (const k of Object.keys(body)) {
-    if (!allowed.has(k)) {
+    if (!allowed.has(k) && !trustedActorContext.has(k)) {
       return {
         ok: false,
         status: 400,
@@ -342,6 +345,24 @@ function createStoryReshareService({ pool, sendJSON, getBody, getSessionUserFrom
     }
   }
 
+  async function handleRemove(req, res, reshareId) {
+    const sessionUser = await getSessionUserFromRequest(req);
+    const userId = Number(sessionUser?.id);
+    if (!Number.isSafeInteger(userId) || userId <= 0) return sendJSON(res, 401, { status: 'error', code: RESHARE_CODES.UNAUTHORIZED, message: 'Please sign in' });
+    if (!/^\d{1,18}$/.test(String(reshareId))) {
+      return sendJSON(res, 404, { status: 'error', code: 'RESHARE_UNAVAILABLE', message: 'This reshare is no longer available' });
+    }
+    await ensureSchema();
+    // Ownership is part of the DELETE predicate, so another member cannot probe
+    // whether a reshare exists. The FK cascade removes its idempotency request.
+    const removed = (await pool.query(
+      `DELETE FROM howdi_connect_story_reshares WHERE id=$1 AND user_id=$2 RETURNING id`,
+      [String(reshareId), userId]
+    )).rows[0];
+    if (!removed) return sendJSON(res, 404, { status: 'error', code: 'RESHARE_UNAVAILABLE', message: 'This reshare is no longer available' });
+    return sendJSON(res, 200, { status: 'success', removed: true });
+  }
+
   const reshareVisibleSql = (r, s, viewer) => `(
     ${r}.expires_at>NOW()
     AND ${storyVisibleSql(s, viewer)}
@@ -401,7 +422,8 @@ function createStoryReshareService({ pool, sendJSON, getBody, getSessionUserFrom
 
   async function handleList(req, res, url) {
     const allowed = new Set(['story_id', 'cursor', 'limit']);
-    if ([...url.searchParams.keys()].some((key) => !allowed.has(key))) return sendJSON(res, 400, { status: 'error', code: 'INVALID_QUERY', message: 'Unsupported reshare query parameter' });
+    const trustedActorContext = new Set(['userId', 'user_id']);
+    if ([...url.searchParams.keys()].some((key) => !allowed.has(key) && !trustedActorContext.has(key))) return sendJSON(res, 400, { status: 'error', code: 'INVALID_QUERY', message: 'Unsupported reshare query parameter' });
     const rawStoryId = url.searchParams.get('story_id');
     const rawCursor = url.searchParams.get('cursor') || '0';
     const rawLimit = url.searchParams.get('limit') || '20';
@@ -418,6 +440,7 @@ function createStoryReshareService({ pool, sendJSON, getBody, getSessionUserFrom
   return {
     handleReshare,
     handleRevoke,
+    handleRemove,
     handleList,
     handleDetail,
     ensureSchema,

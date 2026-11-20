@@ -79,3 +79,13 @@ test('ordinary post creation cannot derive its actor from an unauthenticated bod
   assert.match(route, /user_id: _internalUserId, collaborator_user_id: _internalCollaboratorId/);
   assert.match(route, /POST_PUBLIC_REFERENCE_PENDING/);
 });
+
+test('all post creation replay paths return the same validated public DTO', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const start = source.indexOf('if (req.method === "POST" && pathname === "/api/connect/posts")');
+  const end = source.indexOf('if (\n              req.method === "POST" &&\n              /^\\/api\\/connect\\/posts', start);
+  const route = source.slice(start, end);
+  assert.match(route, /const postDto = createdPostDto\(replayPost, refs\)/);
+  assert.equal((route.match(/createdPostDto\(result\.rows\[0\], refs\)/g) || []).length, 1);
+  assert.doesNotMatch(route, /post: \{ \.\.\.replayPost/);
+});

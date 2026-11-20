@@ -43,9 +43,16 @@ test("ZenKisan: K01-K04 honest preview banners and no simulated backend", () => 
 
   // K01-K04 screen functions
   assert.ok(kisanSrc.includes("export function K01"), "K01 Farmer Hub must exist");
-  assert.ok(kisanSrc.includes("export function K02"), "K02 Crop Advisory must exist");
+  assert.ok(kisanSrc.includes("export function K02"), "K02 Mandi prices must exist");
   assert.ok(kisanSrc.includes("export function K03"), "K03 Book for field must exist");
   assert.ok(kisanSrc.includes("export function K04"), "K04 Voice lessons must exist");
+
+  const k02Start = kisanSrc.indexOf("export function K02");
+  const k02End = kisanSrc.indexOf("\nconst FARM", k02Start);
+  const mandiScreen = kisanSrc.slice(k02Start, k02End);
+  assert.match(mandiScreen, /No sourced, dated rates are available/);
+  assert.match(mandiScreen, /No current rates for/);
+  assert.doesNotMatch(mandiScreen, /Sample mandi|rupee\(|7150|7200/);
 
   // Truthful banners
   assert.ok(

@@ -19,12 +19,7 @@ export function getKisanScope(ctx) {
   return `${username}:${boundary}:${epoch}`;
 }
 
-const MANDI = {
-  Cotton: [["Sample mandi A", "Your mandi · 4 km", 7150, 50], ["Sample mandi B", "46 km", 7210, -30], ["Sample mandi C", "62 km", 7080, 20]],
-  Paddy: [["Sample mandi A", "Your mandi · 4 km", 2203, 12], ["Sample mandi B", "46 km", 2190, -8], ["Sample mandi C", "62 km", 2215, 5]],
-  Maize: [["Sample mandi A", "Your mandi · 4 km", 2090, 10], ["Sample mandi B", "46 km", 2110, 15], ["Sample mandi C", "62 km", 2075, -5]],
-  Chilli: [["Sample mandi A", "Your mandi · 4 km", 16800, 200], ["Sample mandi B", "46 km", 17100, -150], ["Sample mandi C", "62 km", 16650, 90]],
-};
+const KISAN_CROPS = Object.freeze(["Cotton", "Paddy", "Maize", "Chilli"]);
 
 // Kisan Home reads the person's own Kisan profile (language, area) on the shared lifecycle: loading, slow, offline,
 // server error, session ended and Try again all use the approved messages. No mandi, crop-calendar, machinery or voice
@@ -209,7 +204,7 @@ export function KisanPrefSheet({ profile, ctx, onClose, onSaved }) {
       </ZField>
       <ZField label="Primary Crops" hint="Select the staple crops you cultivate">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-          {Object.keys(MANDI).map((c) => {
+          {KISAN_CROPS.map((c) => {
             const on = crops.includes(c);
             return (
               <button
@@ -264,9 +259,9 @@ export function K01({ go, say, ctx }) {
     <ZCard><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">CROP CALENDAR</span><PreviewTag>Not connected</PreviewTag></div>
       <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>No crop calendar yet</b>
       <small className="muted">{area ? `Crop stages for ${area} will show here once the calendar is connected.` : "Crop stages will show here once the calendar is connected."}</small></ZCard>
-    <ZCard onClick={() => go("K02")}><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">MANDI TODAY</span><span style={{ display: "flex", gap: 8, alignItems: "center" }}><PreviewTag>Not connected</PreviewTag><span className="zk-link">Sample prices</span></span></div>
+    <ZCard onClick={() => go("K02")}><div style={{ display: "flex", justifyContent: "space-between" }}><span className="kick">MANDI TODAY</span><PreviewTag>Not connected</PreviewTag></div>
       <b style={{ fontSize: 18, display: "block", margin: "6px 0 4px" }}>Live prices aren't available</b>
-      <small className="muted">Mandi prices will show here once a price source is connected.</small></ZCard>
+      <small className="muted">No sourced, dated mandi rates are available yet.</small></ZCard>
     <h2 style={{ fontSize: 20, fontWeight: 800 }}>Book quickly</h2>
     <div className="quick3">{[["Tractor", RI.tractor], ["Labour", ZI.users], ["Transport", RI.truck]].map(([t, ic]) => <button key={t} onClick={() => go("K03", { tab: t, area: area || profile?.location_text, scope, account: currentAccount })}>{ic}{t}</button>)}</div>
     <ZList><ZRow icon={RI.headph} title="Voice lessons" sub={lang ? `${lang} · preview, not connected yet` : "Preview, not connected yet"} chev onClick={() => go("K04")} /><ZRow icon={ZI.users} title="Your FPO circle" sub="Farmer groups in Connect" chev onClick={() => ctx.openArea?.("connect")} /></ZList>
@@ -285,11 +280,14 @@ export function K01({ go, say, ctx }) {
 }
 
 export function K02({ back, say }) {
-  const [crop, setCrop] = useState("Cotton"); const [qty, setQty] = useState("18"); const [price, setPrice] = useState("7200");
-  return <S id="K02" title="Mandi prices" sub="Per quintal · sample prices" onBack={back}>
-    <ZPreviewBanner>Live mandi prices aren't connected yet — these are sample numbers.</ZPreviewBanner>
-    <ZChips scroll items={Object.keys(MANDI)} value={crop} onChange={setCrop} />
-    <ZCard pad={false}>{MANDI[crop].map(([n, s, p, d]) => <div className="mandi-row" key={n}><span className="zk-rt"><b>{n}</b><small>{s}</small></span><span className="px"><b>{rupee(p)}</b><small className={d >= 0 ? "up-t" : "dn-t"}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}</small></span></div>)}</ZCard>
+  const [crop, setCrop] = useState(KISAN_CROPS[0]); const [qty, setQty] = useState(""); const [price, setPrice] = useState("");
+  return <S id="K02" title="Mandi prices" sub="Market rates unavailable" onBack={back}>
+    <ZPreviewBanner>Live mandi prices aren't connected yet. No sourced, dated rates are available.</ZPreviewBanner>
+    <ZChips scroll items={KISAN_CROPS} value={crop} onChange={setCrop} />
+    <ZCard>
+      <div className="zk-sec-h"><b style={{ fontSize: 18 }}>No current rates for {crop}</b><PreviewTag>Not connected</PreviewTag></div>
+      <small className="muted">Market prices will appear here when an authorized source provides dated results.</small>
+    </ZCard>
     <ZCard><div className="zk-sec-h"><b style={{ fontSize: 18 }}>Sell my produce</b><small className="muted">Preview of your listing</small></div>
       <div className="sell-grid" style={{ marginTop: 12 }}><ZField label="Crop"><ZInput value={crop} readOnly /></ZField><ZField label="Quantity (quintals)"><ZInput value={qty} onChange={(e) => setQty(e.target.value)} inputMode="numeric" /></ZField>
         <ZField label="Expected price (₹/q)"><ZInput value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" /></ZField>

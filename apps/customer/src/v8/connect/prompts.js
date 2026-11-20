@@ -18,7 +18,8 @@
 //   GET  /api/connect/prompts?tab=trending|popular|near|communities|mine&cursor=&limit=  → { prompts: Prompt[], next_cursor, has_more }
 //   GET  /api/connect/prompts/:id                                                        → { prompt: Prompt }       404 = unavailable
 //   GET  /api/connect/prompts/:id/stories?scope=following|everyone|near&cursor=          → { stories: Story[], next_cursor, has_more }   (visibility + block filtered by the server)
-//   POST /api/connect/prompts   { text, kind, community_id?, duration_hours: 24|72|168 } → { prompt }               (community: only OWNER/ADMIN/MODERATOR — enforced by the server)
+//   POST /api/connect/prompts   { text, kind, community_id?, audience: everyone|following|close_friends, duration_hours: 24|72|168 } → { prompt }
+//                                                                                         (following = accounts the creator follows; community: OWNER/ADMIN/MODERATOR)
 //   POST /api/connect/stories   { …existing fields, prompt_id }                           → { story }                (server validates: prompt active, viewer may join)
 //   POST /api/connect/trust-moderation/report { entityType:"STORY_PROMPT", entityId, reason }                        (existing route, new entity type)
 //   Block: existing POST /api/connect/profile/username/:handle/block.   Mute stories: device-local today (C03-M1 has no route) — see mutedStore.

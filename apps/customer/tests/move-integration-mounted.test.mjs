@@ -55,7 +55,7 @@ const rideCtx={...ctx,api:async p=>{
   if(p.endsWith('/config'))return {preview:true,production_gate:'CLOSED',zone:'Synthetic preview',classes:[],modes:[]};
   if(p==='/api/v8/rides/active')return {count:1,items:[{code:rideCode,kind:'ride',side:'customer',state:'in_trip',vehicle_class:'Auto',detail_path:ridePath,preview:true,synthetic_preview:false,live_dispatch:false,financial_operations:false}],truncated:false};
   if(p==='/api/v8/move/requests/active')return {count:0,items:[],truncated:false};
-  if(p==='/api/v8/rides')return {rides:[{code:rideCode,state:'in_trip',side:'customer',pickup:'Test pickup',destination:'Test destination',quote:{vehicle_class:'Auto'}}],applications:[],offers:[]};
+  if(p==='/api/v8/rides')return {rides:[{code:'HR-1123456789ABCDEF',state:'accepted',side:'customer',quote:{vehicle_class:'Cab'}}],applications:[],offers:[]};
   if(p===ridePath)return {ride:{code:rideCode,state:'in_trip',side:'customer',pickup:'Test pickup',destination:'Resumed detail destination',quote:{vehicle_class:'Auto'}}};
   return {};
 }};
@@ -63,11 +63,42 @@ const rideEl=document.createElement('div');document.body.appendChild(rideEl);con
 await React.act(async()=>{ rideRoot.render(React.createElement(Move,{ctx:{...rideCtx,entry:'M01'}}));await new Promise(r=>setTimeout(r,0)); });
 const currentRide=find(rideEl,n=>n.tagName==='BUTTON'&&n.textContent.includes('Current ride'));
 assert.ok(currentRide,'ride active summary resolves to the current ride card');
+assert.ok(rideEl.textContent.includes('Auto · in trip'),'active card uses authoritative summary details when the older ride list omits the ride');
 await React.act(async()=>{ dispatch(rideEl,currentRide,'click');await new Promise(r=>setTimeout(r,0)); });
 assert.ok(serialize(rideEl).includes('data-testid="M04"'),'ride summary resumes the in-trip screen');
 assert.ok(rideCalls.includes(ridePath),'ride resume fetches the exact first-party detail_path returned by the summary');
 assert.ok(rideEl.textContent.includes('Resumed detail destination'),'ride screen renders the fetched activity detail');
 await React.act(async()=>rideRoot.unmount());document.body.removeChild(rideEl);
+
+let resolveAccountASummary;
+const accountASummary = new Promise(resolve => { resolveAccountASummary = resolve; });
+let fencedCtx = {
+  ...ctx,
+  user: { public_username: 'account_a' },
+  sessionBoundary: 'move-account-a',
+  authEpoch: 1,
+  isCurrentBoundary: boundary => boundary === fencedCtx.sessionBoundary,
+  api: async p => {
+    if (p.endsWith('/config')) return {preview:true,production_gate:'CLOSED',zone:'Synthetic preview',classes:[],modes:[]};
+    if (p === '/api/v8/rides/active') return fencedCtx.sessionBoundary === 'move-account-a'
+      ? accountASummary
+      : {count:1,items:[{code:'HR-2223456789ABCDEF',kind:'ride',side:'customer',state:'accepted',vehicle_class:'Auto',detail_path:'/api/v8/rides/HR-2223456789ABCDEF',preview:true,synthetic_preview:false,live_dispatch:false,financial_operations:false}],truncated:false};
+    if (p === '/api/v8/move/requests/active') return {count:0,items:[],truncated:false};
+    if (p === '/api/v8/rides') return {rides:[],applications:[],offers:[]};
+    return {};
+  },
+};
+const fencedEl=document.createElement('div');document.body.appendChild(fencedEl);const fencedRoot=createRoot(fencedEl);
+await React.act(async()=>{ fencedRoot.render(React.createElement(Move,{ctx:{...fencedCtx,entry:'M01'}}));await new Promise(r=>setTimeout(r,0)); });
+fencedCtx = {...fencedCtx,user:{public_username:'account_b'},sessionBoundary:'move-account-b',authEpoch:2};
+await React.act(async()=>{ fencedRoot.render(React.createElement(Move,{ctx:{...fencedCtx,entry:'M01'}}));await new Promise(r=>setTimeout(r,0)); });
+assert.ok(fencedEl.textContent.includes('Auto · accepted'),'new account active summary is visible after the session switch');
+resolveAccountASummary({count:1,items:[{code:'HR-3323456789ABCDEF',kind:'ride',side:'customer',state:'in_trip',vehicle_class:'Truck',detail_path:'/api/v8/rides/HR-3323456789ABCDEF',preview:true,synthetic_preview:false,live_dispatch:false,financial_operations:false}],truncated:false});
+await React.act(async()=>{ await new Promise(r=>setTimeout(r,0)); });
+assert.ok(fencedEl.textContent.includes('Auto · accepted'),'late active summary from the prior account cannot replace the current card');
+assert.ok(!fencedEl.textContent.includes('Truck'),'prior account activity is not rendered after a session change');
+await React.act(async()=>fencedRoot.unmount());document.body.removeChild(fencedEl);
+
 const now=Date.now;Date.now=()=>1800000000000;
 try { for(const [minutes,expected] of [[29,false],[30,true],[10080,true],[10081,false]])assert.equal(isValidScheduleWindow(new Date(Date.now()+minutes*60000).toISOString()),expected); } finally {Date.now=now;}
 console.log('PASS exact scheduling boundaries');

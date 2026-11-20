@@ -61,13 +61,11 @@ export function M01({ go, say, ctx }) {
   const noService = config && !(config.modes || []).some((m) => m.enabled);
   const app = approvedApp(data);
   const rideSummary = activity?.rides?.status === "ready" ? activity.rides.items.find((item) => item.side === "customer") : null;
-  const cur = rideSummary
-    ? groups.current.find((ride) => ride.code === rideSummary.code) || null
-    : activity?.rides?.status === "ready" ? null : groups.current[0];
+  const cur = rideSummary || (activity?.rides?.status === "ready" ? null : groups.current[0]);
   const openCurrentRide = () => {
     const destination = rideSummary && moveActivityDestination(rideSummary);
     if (destination) go(destination.screen, destination.params);
-    else go(cur?.state === "in_trip" ? "M04" : "M03", { code: cur.code });
+    else if (cur) go(cur.state === "in_trip" ? "M04" : "M03", { code: cur.code });
   };
 
   return (
@@ -122,8 +120,8 @@ export function M01({ go, say, ctx }) {
               <div className="zmv-ttl">
                 <span className="zk-ric tile">{ZI.car}</span>
                 <span className="zk-rt">
-                  <b>{groups.current.length > 1 ? `${groups.current.length} current rides` : "Current ride"}</b>
-                  <small>{cur.quote?.vehicle_class} · {String(cur.state).replace("_", " ")} · View</small>
+                  <b>{rideSummary || groups.current.length <= 1 ? "Current ride" : `${groups.current.length} current rides`}</b>
+                  <small>{rideSummary?.vehicle_class || cur.quote?.vehicle_class} · {String(cur.state).replace("_", " ")} · View</small>
                 </span>
                 <span className="zk-rch">{ZI.chev}</span>
               </div>

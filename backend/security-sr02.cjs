@@ -41,6 +41,9 @@ const ADMIN_GOVERNED = /^\/api\/(admin|v1\/vibes\/admin)(\/|$)/;
 const R = (method, re, why) => Object.freeze({ method, re, why });
 const REVIEWED_FINANCIAL_ROUTES = Object.freeze([
   R('POST', /^\/api\/v8\/sandbox\/checkout\/orders$/, 'Phase 3 synthetic-only test wallet/order tables; explicit sandbox flags + non-production HOWDI *_preview database + MONEY_DISABLED=true; never production orders, stock or real money'),
+  R('POST', /^\/api\/v8\/sandbox\/checkout\/provider-orders$/, 'Synthetic Razorpay Test/Cashfree Sandbox order only; route requires non-production sandbox flags, an allowlisted disposable database, server-priced catalogue items, and MONEY_DISABLED=true; no real-money or fulfillment path'),
+  R('POST', /^\/api\/v8\/sandbox\/checkout\/provider-orders\/SCP-[A-F0-9]{24}\/verify$/i, 'Server-verified status for an account-owned synthetic provider order only; exact route is gated to configured non-production provider sandboxes and MONEY_DISABLED=true'),
+  R('POST', /^\/api\/v8\/sandbox\/checkout\/providers\/(razorpay|cashfree)\/webhook$/i, 'Signed provider event reconciliation for synthetic disposable-database orders only; route verifies provider signatures and server status; no real-money or fulfillment path'),
   // Closed by an earlier SR-01 constant — kept here only so their own refusal codes stay authoritative.
   R('POST', /^\/api\/wallet\/(credit|add-money)$/, 'SR-01 CLIENT_CREDIT_CLOSED in the handler'),
   R('POST', /^\/api\/wallet\/transactions$/, 'CREDIT closed by SR-01; DEBIT of the caller\'s own balance only (session-bound)'),

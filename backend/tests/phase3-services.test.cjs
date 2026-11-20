@@ -42,7 +42,14 @@ test('sandbox rejects real products, real payment methods, missing confirmation 
 });
 test('only the exact synthetic order POST is exempt from the financial hold', () => {
   assert.equal(financial.financialWriteDecision('POST','/api/v8/sandbox/checkout/orders'),null);
+  for (const p of [
+    '/api/v8/sandbox/checkout/provider-orders',
+    '/api/v8/sandbox/checkout/provider-orders/SCP-0123456789ABCDEF01234567/verify',
+    '/api/v8/sandbox/checkout/providers/razorpay/webhook',
+    '/api/v8/sandbox/checkout/providers/cashfree/webhook',
+  ]) assert.equal(financial.financialWriteDecision('POST',p),null,p);
   for (const p of ['/api/v8/sandbox/checkout/orders/SCX-abc','/api/v8/sandbox/checkout/refund','/api/v8/sandbox/checkout/orders/activate','/api/v8/sandbox/checkout']) assert.equal(financial.financialWriteDecision('POST',p)?.body.code,'MONEY_WRITES_HELD');
+  for (const [m,p] of [['POST','/api/v8/sandbox/checkout/provider-orders/SCP-0123456789ABCDEF01234567'],['POST','/api/v8/sandbox/checkout/providers/unknown/webhook'],['PUT','/api/v8/sandbox/checkout/provider-orders'],['DELETE','/api/v8/sandbox/checkout/provider-orders']]) assert.equal(financial.financialWriteDecision(m,p)?.body.code,'MONEY_WRITES_HELD');
   assert.equal(financial.financialWriteDecision('DELETE','/api/v8/sandbox/checkout/orders')?.body.code,'MONEY_WRITES_HELD');
 });
 test('routing requires explicit endpoint-sharing consent and finite bounded coordinates', () => {

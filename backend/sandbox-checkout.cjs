@@ -41,7 +41,10 @@ function normalizeOrder(body) {
   };
 }
 
-function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJSON, env = process.env }) {
+function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJSON, env = process.env, fetchImpl = globalThis.fetch }) {
+  const providerPayments = require('./sandbox-payment-providers.cjs').createSandboxPaymentProviders({
+    pool, getBody, getSessionUserFromRequest, sendJSON, catalogue: CATALOGUE, env, fetchImpl,
+  });
   let ready = false;
   let codSchemaReady = false;
   const enabled = () => ready && environmentAllowed(env, 'HOWDI_SANDBOX_CHECKOUT');
@@ -69,7 +72,9 @@ function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJ
       `, [COD_CONSTRAINT, COD_SCHEMA_VERSION]);
       codSchemaReady = rows[0]?.ready === true;
     }
-    ready = true; return true;
+    ready = true;
+    await providerPayments.initialize().catch(() => false);
+    return true;
   }
   const ok = (res, data, status = 200) => sendJSON(res, status, { status: 'success', ...SAFE, ...data });
   const dto = r => ({
@@ -82,6 +87,7 @@ function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJ
   async function handle(req, res, url) {
     const path = url.pathname.replace(/\/+$/, '');
     if (!(path === BASE || path.startsWith(BASE + '/'))) return false;
+    if (await providerPayments.handle(req, res, url)) return true;
     res.setHeader('Cache-Control', 'no-store');
     try {
       need(enabled(), 404, 'SANDBOX_DISABLED', 'Synthetic checkout is not enabled on this preview host.');
@@ -96,8 +102,7 @@ function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJ
             enabled: false,
             reason_code: env.HOWDI_SANDBOX_COD === '1' ? 'COD_SCHEMA_NOT_READY' : 'COD_DISABLED',
           },
-          razorpay_test: { enabled: false, reason_code: 'PROVIDER_UNAVAILABLE' },
-          cashfree_sandbox: { enabled: false, reason_code: 'PROVIDER_UNAVAILABLE' },
+          ...providerPayments.capabilities(),
         };
         ok(res, { enabled: true, catalogue: CATALOGUE, balance_paise: row ? Number(row.balance_paise) : INITIAL_BALANCE, payment_methods: paymentMethods }); return true;
       }

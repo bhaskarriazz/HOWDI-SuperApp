@@ -1,0 +1,206 @@
+{
+  "command": "npm run build --prefix apps/customer",
+  "result": "PASS",
+  "assets": [
+    {
+      "file": "BecomeWorker-D68sJ58z.js",
+      "bytes": 14293,
+      "sha256": "53d160793f6232911eb3829856216c7d8917d539a143a60e37f265c091d8ea26"
+    },
+    {
+      "file": "ContentReport-blO2gSay.js",
+      "bytes": 2665,
+      "sha256": "e24fd1e6703126dae676ba91efd06fc3078ce75432a65dfe9232490944babc1a"
+    },
+    {
+      "file": "V8System-Bmtx2jGk.js",
+      "bytes": 13133,
+      "sha256": "82a72cbc0a3e49a580d32af180b161faf4f987747f7a6b6023c85cea1c4b38cb"
+    },
+    {
+      "file": "WorkerDesk-DBva_RPM.js",
+      "bytes": 21962,
+      "sha256": "4efd777dde2d89c9131e09aab8b523c28feddbf39e75148b626bd0e173863f86"
+    },
+    {
+      "file": "ZenBizB-3R6y4iLd.js",
+      "bytes": 58903,
+      "sha256": "10ed8ba40b4a5899ce7e91b0a247450ecf4c07bb4e567b85289ff55b7c1e6e0f"
+    },
+    {
+      "file": "ZenHome-ClQ6ZcBC.js",
+      "bytes": 484117,
+      "sha256": "357ce5de4350197170a40db92a7837849c52906568fb0adb95e22f4aa9c606b8"
+    },
+    {
+      "file": "ZenHome-boPrD342.css",
+      "bytes": 13982,
+      "sha256": "0355a697d8db3e1fe9c73cc2033abef80d5ce80ee0a27a983777496c71f245a6"
+    },
+    {
+      "file": "ZenLearn-DPt92hXi.js",
+      "bytes": 162198,
+      "sha256": "59d63c5c49aac2b0890657535bc57194b7f765e27988e5307c82dc1aed1709de"
+    },
+    {
+      "file": "ZenLearn-DiK30PVA.css",
+      "bytes": 13352,
+      "sha256": "f7aa96bdc04907a64d79610959210c7e1b77bc16642d91d3e5071a6d44a690e4"
+    },
+    {
+      "file": "ZenMove-CFeKgsN9.js",
+      "bytes": 108382,
+      "sha256": "15990835d9cc93da6768e06a701b89e39e179a11e7ad539f5f43d2cff98bcf4b"
+    },
+    {
+      "file": "ZenMove-Da-UMhXE.css",
+      "bytes": 15560,
+      "sha256": "077fedde4cfc8a5ceb80cce010b9595769a98263e50463f6642e807516bdf57c"
+    },
+    {
+      "file": "ZenRoles-Dr76x8l4.js",
+      "bytes": 35210,
+      "sha256": "92b83a1d16dcf3015a40ec55062ae549aedebed65cb08d45ee71f038f55059a5"
+    },
+    {
+      "file": "ZenShop-DjoPvyJm.css",
+      "bytes": 5661,
+      "sha256": "5a6c1170beda17a8fe797f46efcbaf86f1ed8f9e5ac89e17244ee5174a233331"
+    },
+    {
+      "file": "ZenShop-N5n6hoqX.js",
+      "bytes": 91405,
+      "sha256": "00f1e8dc326728d0a635273ebeb5855f6c21cc184e2d3a301fb37a5768104000"
+    },
+    {
+      "file": "ZenSpark-D1noMCOI.css",
+      "bytes": 60352,
+      "sha256": "3a635ec9a7bef3b4b69b6cdb8523b4f1fd3d097dbf7dcb62fcfa5a7e2aa47105"
+    },
+    {
+      "file": "ZenSpark-NZk_ETyM.js",
+      "bytes": 128063,
+      "sha256": "e485be26a3fe3d49df523c6833f91ac1d10efc1fd45fac01714041e6ccc03884"
+    },
+    {
+      "file": "ZenWork-BDfqA94n.js",
+      "bytes": 104480,
+      "sha256": "a0d77500db4ef816fb18979338de827cb4ef0c92b87e646243f14f43cf4f9fb9"
+    },
+    {
+      "file": "ZenWork-DWducihT.css",
+      "bytes": 13962,
+      "sha256": "9c4aa87c7276348dc5a7fceb428ce58e4b1aec73257bc6952e77772a377ae1f9"
+    },
+    {
+      "file": "connection-Dc9qxR4k.js",
+      "bytes": 7507,
+      "sha256": "9085bea2a80d1713c458f81b775580f0e9a5942303c24db1e9fc408ab2a879ed"
+    },
+    {
+      "file": "homeShared-AtZYfZMO.css",
+      "bytes": 10430,
+      "sha256": "238f542e30fb55067be72b0cb1f948710b6a4e3e6cb53d7b69b966ac927c1424"
+    },
+    {
+      "file": "homeShared-DT-Nsowz.js",
+      "bytes": 2290,
+      "sha256": "1dfd59d37c9b75df79a943f6f50b35011b8cae3c24d93f609e974370dafee64c"
+    },
+    {
+      "file": "howdi-intro-CGQUkQas.webm",
+      "bytes": 580255,
+      "sha256": "a2a5f85bda6740f33df762974757b8debc8ea0e1e8506b593ca761351dbe65be"
+    },
+    {
+      "file": "howdi-intro-CmUEF1_E.mp4",
+      "bytes": 779905,
+      "sha256": "ffa108eb4a0f7bb38cbbca8a76b2d8a7b104eb6ae1cdde23e674ae84c3696a23"
+    },
+    {
+      "file": "howdi-intro-poster-BP5k5wph.jpg",
+      "bytes": 18723,
+      "sha256": "ac8fd95c628ed90da16b288687905fb900c5012db88762c966b9c4f1457a64a3"
+    },
+    {
+      "file": "howdi-ribbon-C9HRjml5.png",
+      "bytes": 94526,
+      "sha256": "0c53d1af0bb33cb44a65716188ca03683cfb2cfdf93c69a143f84c2c13be8319"
+    },
+    {
+      "file": "jsx-runtime-QmLL6WS8.js",
+      "bytes": 220223,
+      "sha256": "9b71758f8ce8b768662b25dfed5af2e0e71e5dd59f4432f016c98323f689b2df"
+    },
+    {
+      "file": "learn-B-vISddF.css",
+      "bytes": 8874,
+      "sha256": "ae27ecea33fc7f1ee3f9f0aaf6a64f556cac2cbd9ef8f8ba0c20d2bb303805c8"
+    },
+    {
+      "file": "learn-wpRibd1i.js",
+      "bytes": 18898,
+      "sha256": "7e05472c57fad6e6877c428cf0c5cbc85ba59759c109ed1b39ca775394ba2091"
+    },
+    {
+      "file": "learnTeach-BsVab_kR.js",
+      "bytes": 24097,
+      "sha256": "403eb6d3aff8746d2a9a3062ae2b349452bcdcdda47d7f47c8ebf925bcc3e029"
+    },
+    {
+      "file": "main-DwdLrF8i.css",
+      "bytes": 1501263,
+      "sha256": "fe0abf138f10327f1052f45a8b9cfe5ca1ea2e6fee464325b861b307ecb21d72"
+    },
+    {
+      "file": "main-NV6cydyt.js",
+      "bytes": 2164120,
+      "sha256": "010eaaea4626ac7df3dae269520199908e59010a372247b56d286f01c3d7e7a7"
+    },
+    {
+      "file": "onb-v2-1-BGZUiSRn.jpg",
+      "bytes": 88361,
+      "sha256": "8cbd87c2209809b8c9bcf026082da2ba38cdbf46c494f02a31e6c85a093a6195"
+    },
+    {
+      "file": "onb-v2-2-CVesA53Q.jpg",
+      "bytes": 78811,
+      "sha256": "54389d45bb402fbb6742fcaf23a6681092c4f7239a2d76e2d0aee49b7ed94805"
+    },
+    {
+      "file": "onb-v2-3-CldMH-fA.jpg",
+      "bytes": 58650,
+      "sha256": "96bb04aa7300e564e6687594ae4c2fc03299d6b2a73caeef64a890cbb0888cbd"
+    },
+    {
+      "file": "onb-v2-icon-DtaBhM3W.png",
+      "bytes": 10081,
+      "sha256": "3bb92770b8238d6b5947c9f92d8eb565f090dbc05b58f33f206397fd029ff3a7"
+    },
+    {
+      "file": "rolesShared-4jzk3D8Z.js",
+      "bytes": 7439,
+      "sha256": "eef7de6b0ecf63dd4d117d1832230aa12497bd89207d20e8cceeffdba9d231a3"
+    },
+    {
+      "file": "rolesShared-BYHx-66x.css",
+      "bytes": 18736,
+      "sha256": "a11709df8904e2c15577c101921d6e23be1d3a0906dc2f75a69097c095e07e44"
+    },
+    {
+      "file": "sparkChat-DNESxwlh.js",
+      "bytes": 5840,
+      "sha256": "5b076716c71e86eb30292ffe696f1e16041d0ba45a54eabc5f91ff5edaaa5c30"
+    },
+    {
+      "file": "zrKit-CFaAPOix.css",
+      "bytes": 9764,
+      "sha256": "4d8352c696c71efc6f0e95677b79b69f4608c013c526402225f6206e27f84d03"
+    },
+    {
+      "file": "zrKit-DE9S3L0I.js",
+      "bytes": 6659,
+      "sha256": "e197cf16ef13bbe7b15a6e847053207c534e6eee648463f69720b24c8525a5f3"
+    }
+  ]
+}

@@ -1,12 +1,9 @@
-// Zen V2 — School OS: the 25 remaining Atlas proposals (EDU/ENR/STU/INS). NEW ZEN V2 PROPOSALS composed from the Atlas titles; awaiting final
-// visual acceptance. Real where the School backend already answers (academic years, classes & sections, subjects, student records);
-// EDU004/005/006 can now create years, classes, sections and subjects, and EDU016 sets and lists homework, all through the School routes
-// (role and tenant are enforced by the server). Every other screen is an honest "not available yet" state. Nothing here saves, sends, charges or invents a record. Student records are
-// shown only as the server returns them (admission number, name, class, status) and only to roles the server allows.
+// School domain tools reuse the current School API and its tenant/role checks.
+// Existing records drive connected screens; unsupported workflow families retain precise unavailable states.
 import { useState } from "react";
 import { ZI, ZCard, ZNote, ZList, ZRow, ZSection, ZPill, ZBtn, ZField, ZInput, ZChips, ZArea } from "../ZenKit.jsx";
 import { S, Empty } from "./shared.jsx";
-import { SchoolGate, useSchool, useAsk, reason } from "./SchoolShared.jsx";
+import { SchoolGate, useSchool, useAsk, reason, useStudentPages } from "./SchoolShared.jsx";
 
 const D = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""; };
 const human = (s) => { const t = String(s || "").replace(/_/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
@@ -37,7 +34,7 @@ const pend = (id, title) => function P({ ctx, back, go }) { const s = useSchool(
 
 function Rows({ st, what, children }) {
   if (st.loading) return <div className="zk-card zk-list" aria-hidden="true"><div className="zk-row">…</div></div>;
-  if (st.err) return <ZNote kind="err" icon={ZI.alert}>{reason(st.err)}</ZNote>;
+  if (st.err) return <><ZNote kind="err" icon={ZI.alert}>{reason(st.err)}</ZNote>{st.reload && <ZBtn kind="sec" onClick={st.reload}>Try again</ZBtn>}</>;
   return children(st.data);
 }
 
@@ -105,7 +102,7 @@ function Subjects({ api }) {
     <Make title="Add a subject" ok="Subject added." done={st.reload} send={(v) => api.createSubject({ code: v.code.trim(), name: v.name.trim() })}
       fields={[{ k: "code", label: "Code", ph: "MATH", max: 16 }, { k: "name", label: "Name", ph: "Mathematics" }]} /></>}</Rows>;
 }
-export const EDU005 = (p) => <Screen id="EDU005" title="Course catalog" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Subjects api={api} />}</Screen>;
+export const EDU005 = (p) => <Screen id="EDU005" title="School subject catalogue" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Subjects api={api} />}</Screen>;
 
 function Homework({ api }) {
   const cl = useAsk(() => api.classes(), [api]); const sb = useAsk(() => api.subjects(), [api]);
@@ -134,8 +131,14 @@ function Submissions({ api, code }) {
 const HWCODE = ({ api }) => { const [c, setC] = useState(""); const [go, setGo] = useState(null); return <><ZCard><form onSubmit={(e) => { e.preventDefault(); setGo(c.trim().toUpperCase()); }} style={{ display: "grid", gap: 8 }}><ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} /></ZField><ZBtn type="submit" disabled={!c.trim()}>See submissions</ZBtn></form></ZCard>{go && <Submissions api={api} code={go} />}</>; };
 export const EDU016 = (p) => <Screen id="EDU016" title="Homework and assignments" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Homework api={api} />}</Screen>;
 
-export const INS007 = (p) => <Live id="INS007" title="Student records" ctx={p.ctx} back={p.back} go={p.go} call={(a) => a.students()} none="No students have been added yet."
-  render={(d) => d.students?.length ? <><ZNote kind="shield" icon={ZI.info}>Only admission number, name, class and status are shown. Contact details and guardian information stay in each student's record.</ZNote><ZList>{d.students.map((x) => <ZRow key={x.admission_no} icon={ZI.users} title={x.name} sub={`${x.admission_no} · ${x.class || "No class"}${x.section ? ` ${x.section}` : ""}`} right={<ZPill>{human(x.status)}</ZPill>} />)}</ZList>{d.next_cursor && <ZNote kind="info" icon={ZI.info}>Showing the first page of students.</ZNote>}</> : null} />;
+function StudentRecords({ api }) {
+  const page = useStudentPages(api);
+  return <><Rows st={page}>{d => <>
+    <ZNote kind="shield" icon={ZI.info}>Only admission number, name, class and status are shown. Contact details and guardian information stay in each student's record.</ZNote>
+    {d.students?.length ? <ZList>{d.students.map(x => <ZRow key={x.admission_no} icon={ZI.users} title={x.name} sub={`${x.admission_no} · ${x.class || "No class"}${x.section ? ` ${x.section}` : ""}`} right={<ZPill>{human(x.status)}</ZPill>} />)}</ZList> : <ZCard><p>No students on this page.</p></ZCard>}
+  </>}</Rows><p className="zl-muted">Page {page.pageNumber}</p><div className="zl-two2"><ZBtn kind="sec" disabled={!page.canPrev} onClick={page.previous}>Previous page</ZBtn><ZBtn kind="sec" disabled={!page.canNext} onClick={page.next}>Next page</ZBtn></div></>;
+}
+export const INS007 = p => <Screen id="INS007" title="Student records" ctx={p.ctx} back={p.back} go={p.go}>{api => <StudentRecords api={api} />}</Screen>;
 
 // Generic, honest viewers for report data: shows exactly what the server computed.
 const label = (k) => human(k);
@@ -176,66 +179,141 @@ function Reports({ api }) {
   const [k, setK] = useState("attendance"); const st = useAsk(() => api.report(k), [api, k]);
   return <><ZChips items={[["attendance", "Attendance"], ["marks", "Marks"], ["fees", "Fees"]]} value={k} onChange={setK} /><Rows st={st}>{(d) => <Data d={d} />}</Rows>{k === "fees" && <ZNote kind="info" icon={ZI.info}>Fee records only. The payment gateway isn't connected, so no money moves in HOWDI.</ZNote>}</>;
 }
-// ---- INS003 Timetable builder (real: GET|POST /api/v8/school/timetable; school staff with the structure permission set it, teachers and students only read) ----
+// ---- INS003 Timetable builder — actual section catalogue and structured weekly periods ------------------------------------------------
 const DAYN = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const ttText = (slots) => slots.map((x) => `${DAYN[x.weekday]} ${x.period} ${x.starts_at}-${x.ends_at} ${x.subject}${x.room ? " " + x.room : ""}`).join("\n");
-function ttParse(text) {
-  const out = [];
-  for (const [i, raw] of text.split("\n").map((l) => l.trim()).filter(Boolean).entries()) {
-    const m = /^(Mon|Tue|Wed|Thu|Fri|Sat)\s+(\d{1,2})\s+(\d{2}:\d{2})-(\d{2}:\d{2})\s+([A-Za-z0-9_-]+)(?:\s+(.{1,20}))?$/i.exec(raw);
-    if (!m) throw new Error(`Line ${i + 1} should look like: Mon 1 09:00-09:45 MATH R8`);
-    out.push({ weekday: DAYN.indexOf(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()), period: Number(m[2]), starts_at: m[3], ends_at: m[4], subject: m[5].toUpperCase(), room: m[6] || "" });
-  }
-  return out;
+const classSections = d => (d?.classes || []).flatMap(c => Array.isArray(c.sections)
+  ? c.sections.map(x => [`${c.label}|${x.name}`, `${c.label} ${x.name}`])
+  : c.class && c.section ? [[`${c.class}|${c.section}`, `${c.class} ${c.section}`]] : []);
+async function scopedClasses(api) {
+  try { return await api.classes(); }
+  catch (e) { if (e.status !== 403) throw e; return api.myClasses(); }
 }
-function Timetable({ api }) {
-  const cl = useAsk(() => api.classes(), [api]); const [pick, setPick] = useState(null);
-  const flat = (cl.data?.classes || []).flatMap((c) => c.sections.map((x) => [`${c.label}|${x.name}`, `${c.label} ${x.name}`]));
-  const cur = pick || flat[0]?.[0] || null; const [klass, section] = cur ? cur.split("|") : [];
-  const tt = useAsk(() => api.timetable({ class: klass, section }), [api, cur], { enabled: Boolean(cur) });
+function Timetable({ api, params }) {
+  const cl = useAsk(() => scopedClasses(api), [api.space]);
+  const access = useAsk(() => api.roles(), [api.space]);
+  const [pick, setPick] = useState(null);
+  const flat = classSections(cl.data);
+  const requested = params?.class && params?.section ? `${params.class}|${params.section}` : null;
+  const cur = [pick, requested].find(v => flat.some(x => x[0] === v)) || flat[0]?.[0] || null;
+  const [klass, section] = cur ? cur.split("|") : [];
+  const tt = useAsk(() => api.timetable({ class: klass, section }), [api.space, cur], { enabled: Boolean(cur) });
+  const canEdit = (access.data?.roles || []).some(r => (access.data.you || []).includes(r.code) && r.capabilities?.includes("school.structure"));
   if (cl.loading) return <Rows st={{ loading: true }}>{() => null}</Rows>;
   if (cl.err) return <ZNote kind="err" icon={ZI.alert}>{reason(cl.err)}</ZNote>;
-  if (!flat.length) return <ZCard><p>Set up a class and section first (Class and section setup).</p></ZCard>;
+  if (!flat.length) return <ZCard><p>No class / section is available to your school role.</p></ZCard>;
   return <><ZChips items={flat} value={cur} onChange={setPick} scroll />
-    <Rows st={tt}>{(d) => <TTEdit key={cur + (d.slots || []).length} api={api} klass={klass} section={section} slots={d.slots || []} reload={tt.reload} />}</Rows></>;
+    <Rows st={tt}>{d => <TTEdit key={cur} api={api} klass={klass} section={section} slots={d.slots || []} reload={tt.reload} canEdit={canEdit} />}</Rows>
+    {access.err && access.err.status !== 403 && <ZNote kind="err">Could not confirm timetable editing permission. {reason(access.err)} <button className="zk-link" type="button" onClick={access.reload}>Retry</button></ZNote>}</>;
 }
-function TTEdit({ api, klass, section, slots, reload }) {
-  const [t, setT] = useState(ttText(slots)); const [msg, setMsg] = useState(null); const [busy, setBusy] = useState(false);
-  const save = async () => { setBusy(true); setMsg(null); try { const r = await api.setTimetable({ class: klass, section, slots: ttParse(t) }); setMsg({ ok: true, t: `Timetable saved (${r.periods} periods).` }); reload?.(); } catch (e) { setMsg({ ok: false, t: e.status ? reason(e) : e.message }); } setBusy(false); };
+function TTEdit({ api, klass, section, slots, reload, canEdit }) {
+  const [rows, setRows] = useState(() => slots.map(x => ({ weekday: Number(x.weekday), period: Number(x.period), starts_at: x.starts_at, ends_at: x.ends_at, subject: x.subject, room: x.room || "" })));
+  const [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
+  const sb = useAsk(() => api.subjects(), [api.space], { enabled: canEdit });
+  const change = (i, patch) => setRows(r => r.map((x, n) => n === i ? { ...x, ...patch } : x));
+  const save = async () => {
+    if (busy || !canEdit) return;
+    setMsg(null);
+    const seen = new Set();
+    for (const r of rows) {
+      const key = `${r.weekday}:${r.period}`;
+      if (seen.has(key)) return setMsg({ ok: false, t: "Choose each period once per day." });
+      seen.add(key);
+      if (!r.subject || !r.starts_at || !r.ends_at || r.ends_at <= r.starts_at) return setMsg({ ok: false, t: "Choose a subject and an end time after the start time for every period." });
+    }
+    if (!rows.length && !window.confirm("Remove every timetable period for this class and section?")) return;
+    setBusy(true);
+    try { const r = await api.setTimetable({ class: klass, section, slots: rows }); setMsg({ ok: true, t: `Timetable saved (${r.periods} periods).` }); reload?.(); }
+    catch (e) { setMsg({ ok: false, t: reason(e) }); }
+    finally { setBusy(false); }
+  };
   return <>
-    {slots.length ? <ZList>{DAYN.slice(1).map((n, i) => { const day = slots.filter((x) => x.weekday === i + 1); return day.length ? <ZRow key={n} icon={ZI.calendar} title={n} sub={day.map((x) => `${x.period}: ${x.starts_at} ${x.subject_name}`).join(" · ")} /> : null; })}</ZList> : <ZCard><p>No timetable has been set for this section.</p></ZCard>}
-    <ZCard><ZField label="Edit timetable (one period per line: Day Period Start-End SUBJECT Room)"><ZArea rows={8} value={t} onChange={(e) => setT(e.target.value)} placeholder="Mon 1 09:00-09:45 MATH R8" /></ZField>
-      <p className="zl-muted">Saving replaces this section's whole week. Only school staff with structure access can save; subjects must already be taught in the section.</p>
-      {msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}<ZBtn disabled={busy} onClick={save}>Save timetable</ZBtn></ZCard></>;
+    {slots.length ? <ZList>{DAYN.slice(1).map((n, i) => { const day = slots.filter(x => x.weekday === i + 1); return day.length ? <ZRow key={n} icon={ZI.calendar} title={n} sub={day.map(x => `${x.period}: ${x.starts_at} ${x.subject_name}`).join(" · ")} /> : null; })}</ZList> : <ZCard><p>No timetable has been set for this section.</p></ZCard>}
+    {!canEdit ? <ZNote kind="info">Your timetable is read-only. School staff with structure access can edit it.</ZNote> : <ZCard>
+      <b>Edit weekly timetable</b>
+      {sb.loading ? <p>Loading subjects…</p> : sb.err ? <ZNote kind="err">{reason(sb.err)} <button type="button" className="zk-link" onClick={sb.reload}>Retry subjects</button></ZNote> : <>
+        {rows.map((r, i) => <fieldset key={i} disabled={busy} style={{ display: "grid", gap: 10, border: "1px solid var(--z-line)", borderRadius: 12, padding: 12, margin: "12px 0", minWidth: 0 }}>
+          <legend>Period {i + 1}</legend><div className="zl-two2">
+          <ZField label="Day"><select className="zk-input" value={r.weekday} onChange={e => change(i, { weekday: Number(e.target.value) })}>{DAYN.slice(1).map((n, j) => <option key={n} value={j + 1}>{n}</option>)}</select></ZField>
+          <ZField label="Period"><select className="zk-input" value={r.period} onChange={e => change(i, { period: Number(e.target.value) })}>{Array.from({ length: 12 }, (_, n) => <option key={n} value={n + 1}>{n + 1}</option>)}</select></ZField></div>
+          <div className="zl-two2"><ZField label="Starts"><ZInput type="time" value={r.starts_at} onChange={e => change(i, { starts_at: e.target.value })} /></ZField><ZField label="Ends"><ZInput type="time" value={r.ends_at} onChange={e => change(i, { ends_at: e.target.value })} /></ZField></div>
+          <ZField label="Subject"><select className="zk-input" value={r.subject} onChange={e => change(i, { subject: e.target.value })}><option value="">Choose subject</option>{(sb.data?.subjects || []).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></ZField>
+          <ZField label="Room (optional)"><ZInput maxLength={20} value={r.room} onChange={e => change(i, { room: e.target.value })} /></ZField>
+          <ZBtn kind="sec" onClick={() => setRows(x => x.filter((_, n) => n !== i))}>Remove period</ZBtn>
+        </fieldset>)}
+        <ZBtn kind="sec" disabled={busy || rows.length >= 72} onClick={() => setRows(r => [...r, { weekday: 1, period: 1, starts_at: "", ends_at: "", subject: "", room: "" }])}>Add period</ZBtn>
+        <p className="zl-muted">Saving replaces this section's whole week. Subjects must already be assigned to the section. The server checks overlaps and permissions.</p>
+        <ZBtn disabled={busy || Boolean(sb.err)} onClick={save}>{busy ? "Saving…" : "Save timetable"}</ZBtn>
+      </>}
+    </ZCard>}
+    {msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}
+  </>;
 }
-export const INS003 = (p) => <Screen id="INS003" title="Timetable builder" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Timetable api={api} />}</Screen>;
+export const INS003 = p => <Screen id="INS003" title="Timetable builder" ctx={p.ctx} back={p.back} go={p.go}>{api => <Timetable api={api} params={p.params} />}</Screen>;
 
 // ---- STU007 Study notes (real: GET|POST /api/v8/school/notes + /notes/:code/withdraw; the section's own teachers publish, students read them on Today / Exam notes) ----
 function Notes({ api }) {
-  const cl = useAsk(() => api.classes(), [api]); const sb = useAsk(() => api.subjects(), [api]); const [pick, setPick] = useState(null);
-  const flat = (cl.data?.classes || []).flatMap((c) => c.sections.map((x) => [`${c.label}|${x.name}`, `${c.label} ${x.name}`]));
-  const cur = pick || flat[0]?.[0] || null; const [klass, section] = cur ? cur.split("|") : [];
-  const ns = useAsk(() => api.notes({ class: klass, section }), [api, cur], { enabled: Boolean(cur) });
-  if (cl.loading || sb.loading) return <Rows st={{ loading: true }}>{() => null}</Rows>;
+  const cl = useAsk(() => scopedClasses(api), [api.space]);
+  const [pick, setPick] = useState(null), [withdrawn, setWithdrawn] = useState(null), [busy, setBusy] = useState("");
+  const flat = classSections(cl.data), cur = flat.some(x => x[0] === pick) ? pick : flat[0]?.[0] || null;
+  const [klass, section] = cur ? cur.split("|") : [];
+  const ns = useAsk(() => api.notes({ class: klass, section }), [api.space, cur], { enabled: Boolean(cur) });
+  const subjects = useAsk(async () => {
+    try { return (await api.subjects()).subjects || []; }
+    catch (e) { if (e.status !== 403) throw e; return (await api.myClasses()).subjects?.filter(x => x.class === klass && x.section === section).map(x => ({ code: x.subject, name: x.subject })) || []; }
+  }, [api.space, cur], { enabled: Boolean(cur) });
+  const withdraw = async code => {
+    if (busy) return; setBusy(code); setWithdrawn(null);
+    try { await api.withdrawNote(code); setWithdrawn({ ok: true, t: "Your note was withdrawn." }); ns.reload(); }
+    catch (e) { setWithdrawn({ ok: false, t: reason(e) }); }
+    finally { setBusy(""); }
+  };
+  if (cl.loading) return <Rows st={cl}>{() => null}</Rows>;
   if (cl.err) return <ZNote kind="err" icon={ZI.alert}>{reason(cl.err)}</ZNote>;
-  if (!flat.length) return <ZCard><p>No classes yet. Students read published notes on their Today screen.</p></ZCard>;
-  return <><ZChips items={flat} value={cur} onChange={setPick} scroll />
-    <Rows st={ns}>{(d) => d.notes?.length ? <ZList>{d.notes.map((n) => <ZRow key={n.code} icon={ZI.doc} title={n.title} sub={`${n.code} · ${n.subject_name}${n.kind === "exam" ? " · exam prep" : ""}`}
-      right={<button type="button" className="zk-link" onClick={async () => { try { await api.withdrawNote(n.code); ns.reload?.(); } catch { /* only the author can withdraw; the list stays as it was */ } }}>Withdraw</button>} />)}</ZList> : <ZCard><p>No notes published for this section.</p></ZCard>}</Rows>
-    <Make title={`Publish notes for ${klass} ${section}`} ok="Published to the class." done={ns.reload} send={(v) => api.createNote({ class: klass, section, subject: v.subject.trim(), title: v.title.trim(), body: v.body.trim(), kind: /^exam/i.test(v.kind || "") ? "exam" : "notes" })}
-      fields={[{ k: "subject", label: `Subject code${sb.data?.subjects?.length ? ` (${sb.data.subjects.map((x) => x.code).join(", ")})` : ""}`, max: 16 }, { k: "title", label: "Title", max: 120 }, { k: "body", label: "Notes", max: 4000 }, { k: "kind", label: "Type the word exam for exam prep (optional)", opt: true, max: 8 }]} />
+  if (!flat.length) return <ZCard><p>No classes are available. Students read published notes on their Today screen.</p></ZCard>;
+  return <><ZChips items={flat} value={cur} onChange={v => { setPick(v); setWithdrawn(null); }} scroll />
+    {withdrawn && <ZNote kind={withdrawn.ok ? "info" : "err"}>{withdrawn.t}</ZNote>}
+    <Rows st={ns}>{d => d.notes?.length ? <ZList>{d.notes.map(n => <ZRow key={n.code} icon={ZI.doc} title={n.title} sub={<>{n.body && <span style={{ display: "block", whiteSpace: "pre-wrap" }}>{n.body}</span>}{n.subject_name}{n.kind === "exam" ? " · exam prep" : ""}</>}
+      right={<button type="button" className="zk-link" disabled={Boolean(busy)} onClick={() => withdraw(n.code)}>{busy === n.code ? "Withdrawing…" : "Withdraw"}</button>} />)}</ZList> : <ZCard><p>No notes published for this section.</p></ZCard>}</Rows>
+    <NoteForm key={cur} api={api} klass={klass} section={section} subjects={subjects} onSaved={ns.reload} />
+    <ZNote kind="info">Only the note's author can withdraw it. Only an assigned teacher can publish for this section.</ZNote>
   </>;
+}
+function NoteForm({ api, klass, section, subjects, onSaved }) {
+  const [form, setForm] = useState({ subject: "", title: "", body: "", kind: "notes" });
+  const [busy, setBusy] = useState(false), [message, setMessage] = useState(null);
+  const change = patch => setForm(f => ({ ...f, ...patch }));
+  const save = async e => {
+    e.preventDefault(); if (busy) return; setBusy(true); setMessage(null);
+    try { await api.createNote({ ...form, class: klass, section, title: form.title.trim(), body: form.body.trim() }); setForm(f => ({ ...f, title: "", body: "" })); setMessage({ ok: true, t: "Notes published to the class." }); onSaved(); }
+    catch (error) { setMessage({ ok: false, t: reason(error) }); }
+    finally { setBusy(false); }
+  };
+  return <ZCard><form onSubmit={save} style={{ display: "grid", gap: 10 }}><b>Publish notes for {klass} {section}</b>
+    {subjects.err && <ZNote kind="err">{reason(subjects.err)} <button type="button" className="zk-link" onClick={subjects.reload}>Retry subjects</button></ZNote>}
+    <ZField label="Subject"><select className="zk-input" value={form.subject} disabled={busy || subjects.loading} onChange={e => change({ subject: e.target.value })}><option value="">Choose subject</option>{(subjects.data || []).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></ZField>
+    <ZField label="Title"><ZInput value={form.title} maxLength={120} disabled={busy} onChange={e => change({ title: e.target.value })} /></ZField>
+    <ZField label="Notes"><ZArea value={form.body} maxLength={4000} rows={5} disabled={busy} onChange={e => change({ body: e.target.value })} /></ZField>
+    <ZField label="Type"><select className="zk-input" value={form.kind} disabled={busy} onChange={e => change({ kind: e.target.value })}><option value="notes">Study notes</option><option value="exam">Exam preparation</option></select></ZField>
+    {message && <ZNote kind={message.ok ? "info" : "err"}>{message.t}</ZNote>}
+    <ZBtn type="submit" disabled={busy || !form.subject || form.title.trim().length < 2 || !form.body.trim()}>{busy ? "Publishing…" : "Publish notes"}</ZBtn>
+  </form></ZCard>;
 }
 export const STU007 = (p) => <Screen id="STU007" title="Study notes and exam prep" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Notes api={api} />}</Screen>;
 
 export const INS008 = (p) => <Screen id="INS008" title="Reports" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Reports api={api} />}</Screen>;
-const REAL = { EDU004, EDU006, EDU005, EDU016, INS007, EDU018, STU002, INS008, INS003, STU007 };
+function InstituteHome({ api, go }) {
+  const overview = useAsk(() => api.overview(), [api.space]);
+  return <><Rows st={overview}>{d => <ZCard><b>{d.year ? `Academic year ${d.year}` : "No active academic year"}</b><p>{d.students ?? 0} students · {d.sections ?? 0} sections · {d.staff ?? 0} staff</p></ZCard>}</Rows>
+    <ZList>{[["CA09", "Academic setup", "Years, classes, sections and teacher assignments"], ["SC01", "Students", "Roster, invitations and guardian links"], ["CA05", "Admissions", "Record and review applications"], ["SC02", "Attendance", "Class attendance records"], ["EDU016", "Homework", "Assignments and submissions"], ["SC03", "Results", "Enter, review, approve and publish"], ["SC04", "Notices", "Draft and publish to permitted audiences"]].map(([id, title, sub]) => <ZRow key={id} icon={ZI.cap} title={title} sub={sub} chev onClick={() => go(id)} />)}</ZList></>;
+}
+export const EDU001 = p => <Screen id="EDU001" title="Institute" ctx={p.ctx} back={p.back} go={p.go}>{api => <InstituteHome api={api} go={p.go} />}</Screen>;
+const REAL = { EDU001, EDU004, EDU006, EDU005, EDU016, INS007, EDU018, STU002, INS008, INS003, STU007 };
 export const SCREENS = {};
 for (const g of Object.values(GROUPS)) for (const [id, t] of g) SCREENS[id] = REAL[id] || pend(id, t);
 
 export function SCX00({ go, back }) {
-  return <S id="SCX00" title="More school screens" sub="Proposals" onBack={back}>
-    <ZNote kind="info" icon={ZI.info}>New Zen V2 proposals, awaiting final visual acceptance. Screens marked Live read the school's real records; the rest say plainly that they aren't available yet.</ZNote>
+  return <S id="SCX00" title="More school screens" sub="Institution tools" onBack={back}>
+    <ZNote kind="info" icon={ZI.info}>Open your school tools below. Connected screens use this school's records and permissions; other screens identify the specific unsupported workflow.</ZNote>
     {Object.entries(GROUPS).map(([k, list]) => <ZSection key={k} title={GROUP_TITLE[k]}><ZList>{list.map(([id, t]) => <ZRow key={id} icon={ZI.cap} title={t} sub={REAL[id] ? "Live" : "Not available yet"} chev onClick={() => go(id)} />)}</ZList></ZSection>)}
   </S>;
 }

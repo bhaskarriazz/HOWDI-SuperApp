@@ -5,7 +5,7 @@ import { TeacherWorkspace, TeacherCourseDetail } from "../../learn/TeacherWorksp
 import { ZNote, ZRow, ZList } from "../ZenKit.jsx";
 import { S, useLoad, Loading, SignIn, ErrBox } from "./shared.jsx";
 const T = "/api/v8/learn/teach";
-export function LNT01({ ctx, go, back }) {
+export function LNT01({ ctx, go, back, params = {} }) {
   const r = useLoad(() => ctx.api(T), [ctx]);
   const [key, refresh] = useState(0);
   const inbox = useLoad(async () => {
@@ -24,14 +24,14 @@ export function LNT01({ ctx, go, back }) {
   };
   return <S id="LNT01" className="v8l" title="Teacher workspace" onBack={back}>
     {!ctx.user ? <SignIn ctx={ctx} /> : <TeacherWorkspace data={r.data} loading={r.loading} error={r.err}
-      user={ctx.user} onNavigate={nav} inbox={{...inbox.data,work:inbox.data?.work?.map(w=>({...w,note:w.note || w.learner_note,feedback:w.feedback || w.teacher_feedback})),doubts:inbox.data?.doubts}}
+      user={ctx.user} initialTab={params.tab} onNavigate={nav} inbox={{...inbox.data,work:inbox.data?.work?.map(w=>({...w,note:w.note || w.learner_note,feedback:w.feedback || w.teacher_feedback})),doubts:inbox.data?.doubts}}
       inboxLoading={inbox.loading} inboxError={inbox.err} onReloadInbox={reload}
       onCreateCourse={body => result(()=>ctx.api(`${T}/courses`,{method:"POST",body}))}
       onPublishToggle={(code,publish)=>result(()=>ctx.api(`${T}/courses/${encodeURIComponent(code)}/${publish?"publish":"unpublish"}`,{method:"POST",body:{}}))}
       onReviewWork={body=>ctx.api(`${T}/work/review`,{method:"POST",body})}
       onReplyDoubt={(code,text)=>ctx.api(`${T}/doubts/${encodeURIComponent(code)}/reply`,{method:"POST",body:{body:text}})} />}
-    {ctx.user && <ZList>{[["TCH004","Course builder"],["TCH005","Lesson editor"],["TCH006","Quiz builder"],["TCH007","Batch scheduling"]].map(([id,title])=><ZRow key={id} title={title} chev onClick={()=>go(id)}/>)}</ZList>}
-    <ZNote kind="info">Only an approved Teacher can verify practice for the Skill Passport. Paid access, payouts and live video remain unavailable.</ZNote>
+    {ctx.user && <ZList>{[["TCH004","Course builder"],["TCH005","Lesson editor"],["TCH006","Quiz builder"],["TCH007","Batch scheduling"],["TCH012","Learner questions"],["TCHWK1","Practice review"]].map(([id,title])=><ZRow key={id} title={title} chev onClick={()=>go(id)}/>)}</ZList>}
+    <ZNote kind="info">Only an approved Teacher can verify practice for the Skill Passport. Paid enrolment requires the configured test-payment entitlement service. This workspace does not activate payouts or live video.</ZNote>
   </S>;
 }
 export function LNT02({ctx,params,go,back}) {

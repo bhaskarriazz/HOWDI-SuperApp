@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet } from "../ZenKit.jsx";
 import { materialsOf, teacherHandle, questionBody, sendErrorText, sendQuestion, MAX_Q } from "./askTeacher.mjs";
 import { passportView } from "./passport.mjs";
+import { passportFile, certificateFile, shareLearningFile, downloadLearningFile } from "./learningShare.mjs";
 import { S, useLoad, Loading, Empty, ErrBox, SignIn, day, who, NOT_LIVE, Missing, writeMessage } from "./shared.jsx";
 
 const needsAuth = (r, ctx) => !ctx.user || r.status === 401;
@@ -46,23 +47,42 @@ export function L01({ go, ctx, say }) {
 }
 
 // ---- L02 Find my learning path -----------------------------------------------------------------------------------------------------------
-export function L02({ go, back, home, say }) {
-  const [goal, setGoal] = useState("home"); const [time, setTime] = useState("30"); const [lang, setLang] = useState("te");
+export function L02({ go, back, ctx, say }) {
+  const owner = String(ctx.user?.public_username || "").trim().toLowerCase();
+  const key = owner ? `howdi.learn.path-choice.v1:${owner}` : null;
+  const saved = () => { try { return key ? JSON.parse(localStorage.getItem(key) || "null") : null; } catch { return null; } };
+  const initial = saved();
+  const [goal, setGoal] = useState(initial?.goal === "hobby" ? "hobby" : "home");
+  const [time, setTime] = useState(["15", "30", "60"].includes(initial?.time) ? initial.time : "30");
+  const [lang, setLang] = useState(["te", "hi", "en"].includes(initial?.lang) ? initial.lang : "te");
+  const courses = useLoad(() => ctx.api("/api/v8/learn/courses"), [ctx]);
+  const languages = { te: "Telugu", hi: "Hindi", en: "English" };
+  const priorities = goal === "home" ? ["Business & Selling", "Crochet & Handmade", "Tailoring & Textiles", "Cooking", "Digital skills"] : ["Crochet & Handmade", "Tailoring & Textiles", "Cooking", "Languages", "Wellness"];
+  const matches = (courses.data?.items || []).filter(c => c.free && String(c.language || "").toLowerCase() === languages[lang].toLowerCase())
+    .sort((a, b) => {
+      const rank = c => { const i = priorities.indexOf(c.category); return (i < 0 ? priorities.length : i) * 2 + (c.level === "beginner" ? 0 : 1); };
+      return rank(a) - rank(b);
+    }).slice(0, 4);
+  const start = (course) => {
+    if (!moduleSessionReady(ctx)) return;
+    if (key) { try { localStorage.setItem(key, JSON.stringify({ goal, time, lang })); } catch { say("The course will open, but this browser could not save your choices."); } }
+    go("L04", { code: course.public_key });
+  };
   const Q = ({ n, label, items, value, onChange }) => <div className="zl-q"><b>{n} · {label}</b><ZChips items={items} value={value} onChange={onChange} /></div>;
-  const withCheck = (items) => items.map(([k, l]) => [k, l]);
   return (
     <S id="L02" title="Find my learning path" onBack={back}>
       <ZCard>
-        <Q n="1" label="What is your goal?" items={withCheck([["home", "Earn from home"], ["hobby", "A new hobby"]])} value={goal} onChange={setGoal} />
+        <Q n="1" label="What is your goal?" items={[["home", "Earn from home"], ["hobby", "A new hobby"]]} value={goal} onChange={setGoal} />
         <Q n="2" label="How much time do you have?" items={[["15", "15 min"], ["30", "30 min a day"], ["60", "1 hour"]]} value={time} onChange={setTime} />
         <Q n="3" label="Which language?" items={[["te", "Telugu"], ["hi", "Hindi"], ["en", "English"]]} value={lang} onChange={setLang} />
       </ZCard>
-      <ZSection title="Your Skill Journey"><div className="rowf"><ZPreview /><small className="zl-muted">Sample journey — real paths aren't built yet</small></div>
-        <ZCard><ol className="zl-jn">
-          {[["Basics", "Chain, magic ring, rounds", "1 week"], ["First coaster", "Your first finished piece", "3 days"], ["Bag", "Granny squares, joining", "2 weeks"], ["Sell if you want", "Optional — learning stays free", "Any time", 1]].map(([t, s, d, o], i) => <li key={t} className={o ? "opt" : ""}><i>{i + 1}</i><span><b>{t}</b><small>{s}</small></span><em>{d}</em></li>)}
-        </ol></ZCard>
+      <ZSection title="Your Skill Journey">
+        <p className="zl-muted">Free catalogue courses matched to your language and preferred categories. Plan for {time} minutes a day; this is not an adaptive curriculum.</p>
+        {courses.loading ? <Loading rows={2} /> : courses.err ? <ErrBox r={courses} onRetry={courses.reload} /> : !matches.length ? <Empty icon={ZI.book} title={`No free ${languages[lang]} courses yet`} text="Choose another language to see available courses." /> :
+          <ZCard><ol className="zl-jn">{matches.map((course, i) => <li key={course.public_key}><i>{i + 1}</i><span><b>{course.title}</b><small>{course.category} · {course.level} · {course.lessons} lessons</small><ZLink onClick={() => start(course)}>Open course</ZLink></span><em>{course.minutes > 0 ? `About ${Math.ceil(course.minutes / Number(time))} days` : "At your pace"}</em></li>)}</ol></ZCard>}
       </ZSection>
-      <ZBtn onClick={() => { say("Showing free courses. Saved paths aren't connected yet."); home(); }}>Start path</ZBtn>
+      <ZNote kind="info">{key ? "Your choices are saved for this account on this device when you open a course. They are not synced to your account on other devices." : "These choices stay on this screen. Sign in with your HOWDI account to save them on this device."} Course enrolment and progress are saved by HOWDI when you join.</ZNote>
+      <ZBtn disabled={!matches.length || courses.loading} onClick={() => matches[0] && start(matches[0])}>Start path</ZBtn>
     </S>
   );
 }
@@ -109,7 +129,7 @@ export function L03({ go, back, replace, ctx, say, params, prevId }) {
           {materialsOf(cc.data?.course).map((m) => <div key={m} className="zl-mat"><span>{m}</span></div>)}
         </ZCard>}
         {!l.can_complete && <ZNote kind="lock">Free preview. Join the course to track progress and earn the certificate.</ZNote>}
-        <div className="zl-two2"><ZBtn kind="sec" data-testid="L03-ask" onClick={() => { if (!ctx.user) return ctx.requireLogin?.(); if (!handle) return say("HOWDI Learn courses don't have a teacher inbox yet."); setAsk({ text: "", state: "idle" }); }}>Ask {teacher}</ZBtn><ZBtn disabled={busy} onClick={finish}>{l.can_complete ? "I tried it — next" : "Join to continue"}</ZBtn></div>
+        <div className="zl-two2"><ZBtn kind="sec" data-testid="L03-ask" onClick={() => { if (!ctx.user) return ctx.requireLogin?.(); if (!handle) return go("LNX01", { code: l.course.public_key, tab: "doubts" }); setAsk({ text: "", state: "idle" }); }}>Ask {teacher}</ZBtn><ZBtn disabled={busy} onClick={finish}>{l.can_complete ? "I tried it — next" : "Join to continue"}</ZBtn></div>
       </>}
       {ask && (
         <ZSheet title={`Ask ${teacher}`} sub="Sent as a message in Connect. Only you and the teacher can read it." onClose={() => ask.state !== "sending" && setAsk(null)}>
@@ -130,7 +150,7 @@ export function L04({ go, back, ctx, say, params }) {
   const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/courses/${code}`) : null), [code]);
   if (!code) return <Missing id="L04" back={back} what="Course" />;
   const c = r.data?.course; const lessons = c ? c.modules.flatMap((m) => m.lessons) : []; const shown = all ? lessons : lessons.slice(0, 6);
-  const join = async () => { if (!ctx.user) { ctx.requireLogin?.(); return; } if (!c.free) { say("Preview — HPay payments aren't live yet"); return; }
+  const join = async () => { if (!ctx.user) { ctx.requireLogin?.(); return; } if (!c.free) { say("Paid enrolment needs the configured test-payment service and a confirmed course entitlement. You can still join free courses."); return; }
     setBusy(true); try { await ctx.api(`/api/v8/learn/courses/${code}/enroll`, { method: "POST", body: { idem_key: (crypto.randomUUID?.() || String(Date.now())) } }); say("You've joined the course"); r.reload(); } catch (e) { say(writeMessage(e, { signedIn: !!ctx.user })); } finally { setBusy(false); } };
   return (
     <S id="L04" title={c?.title || "Course"} onBack={back}>
@@ -226,6 +246,7 @@ export function L05({ back, say, params, ctx }) {
 
 // ---- L06 Skill Passport (built from the learner's real courses/certificates) -------------------------------------------------------------
 export function L06({ go, back, home, ctx, say }) {
+  const [sharing, setSharing] = useState(false); const [shareBusy, setShareBusy] = useState(false); const [shareError, setShareError] = useState("");
   const r = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/me") : null), [ctx.user]); const cr = useLoad(() => (ctx.user ? ctx.api("/api/v8/learn/certificates") : null), [ctx.user]); const u = ctx.user || {};
   const name = u.display_name || u.name || u.public_username || "Learner";
   const V = passportView(r.data, cr.data); const reload = () => { r.reload?.(); cr.reload?.(); };
@@ -243,7 +264,14 @@ export function L06({ go, back, home, ctx, say }) {
             : <ZList>{V.certificates.map((c) => <ZRow key={c.number} icon={ZI.award} title={c.course} sub={`No. ${c.number}${c.status === "valid" ? "" : " · Revoked"}`} chev onClick={() => go("L08", { code: c.number })} />)}</ZList>}
         </ZSection>
         <ZTealLink onClick={() => go("L07")} />
-        <ZBtn icon={ZI.share} onClick={() => say("Preview — sharing your passport isn't live yet. It stays private until you choose to share.")}>Share passport</ZBtn>
+        <ZBtn icon={ZI.share} onClick={() => { setShareError(""); setSharing(true); }}>Share passport</ZBtn>
+        {sharing && <ZSheet title="Share your Skill Passport" onClose={() => !shareBusy && setSharing(false)}>
+          <ZNote kind="info">This file includes your display name, public username, valid certificates and course progress shown above. Only the recipient you choose receives the copy. No public link or verification page is created.</ZNote>
+          {shareError && <ZNote kind="err">{shareError}</ZNote>}
+          <ZBtn disabled={shareBusy} onClick={async () => { if (!moduleSessionReady(ctx) || shareBusy) return; setShareBusy(true); setShareError(""); try { const message = await shareLearningFile(passportFile(u, V), "HOWDI Skill Passport"); if (moduleSessionReady(ctx)) { say(message); setSharing(false); } } catch (error) { if (error.name !== "AbortError" && moduleSessionReady(ctx)) setShareError(error.message || "Unable to share. Download a copy instead."); } finally { setShareBusy(false); } }}>Choose where to share</ZBtn>
+          <ZBtn kind="sec" disabled={shareBusy} onClick={() => { if (moduleSessionReady(ctx)) downloadLearningFile(passportFile(u, V)); }}>Download private copy</ZBtn>
+          <ZBtn kind="ghost" disabled={shareBusy} onClick={() => setSharing(false)}>Cancel</ZBtn>
+        </ZSheet>}
       </>}
     </S>
   );
@@ -258,7 +286,7 @@ export function L07({ go, back, home, ctx, say }) {
       <ZList>
         <ZRow icon={ZI.store} title="Sell with HOWDI" sub="Help with design, pricing and photos" chev onClick={() => ctx.openArea("shop")} />
         <ZRow icon={ZI.edit} title="Take custom orders" sub="Make to order, at your own pace" chev onClick={() => ctx.openArea("work")} />
-        <ZRow icon={ZI.book} title="Teach others" sub="Share what you know" chev onClick={() => ctx.openZen ? ctx.openZen("work", "T01", { from: "L07" }) : ctx.openArea("learn", "teach")} />
+        <ZRow icon={ZI.book} title="Teach others" sub="Share what you know" chev onClick={() => go("LNT01", { from: "L07", tab: "courses" })} />
       </ZList>
       <ZSection title="Nearby"><div className="rowf"><ZPreview /><small className="zl-muted">Sample events — real listings aren't connected yet</small></div>
         <ZList>
@@ -272,28 +300,36 @@ export function L07({ go, back, home, ctx, say }) {
 
 // ---- L08 Certificate ---------------------------------------------------------------------------------------------------------------------
 export function L08({ back, ctx, say, params }) {
+  const [sharing, setSharing] = useState(false); const [shareBusy, setShareBusy] = useState(false); const [shareError, setShareError] = useState("");
   const me = useLoad(() => (!params.code && ctx.user ? ctx.api("/api/v8/learn/certificates") : null), [params.code, ctx.user]);
   const code = params.code || me.data?.certificates?.find((c) => c.status === "valid")?.number;
   const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/certificates/${code}`) : null), [code]); const c = r.data?.certificate;
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   // A private, printable copy built only from the learner's own certificate record (nothing is uploaded or shared). Revoked certificates cannot be downloaded.
   const download = () => {
-    if (!c || c.status !== "valid") return;
+    if (!c || c.status !== "valid" || !moduleSessionReady(ctx)) return;
     const who = c.learner?.display_name || (c.learner ? `@${c.learner.public_username}` : "a HOWDI learner");
     const html = `<!doctype html><meta charset="utf-8"><title>Certificate ${esc(c.number)}</title><style>body{font:16px Georgia,serif;margin:0;padding:40px;background:#fff;color:#222}.c{max-width:720px;margin:auto;border:6px double #1a7f6b;padding:48px;text-align:center}h1{font-size:15px;letter-spacing:.2em;color:#1a7f6b}h2{font-size:30px;margin:24px 0}small{color:#666}</style><div class="c"><h1>HOWDI LEARN &amp; EARN</h1><small>Certificate of skill</small><h2>${esc(c.course)}</h2><p>Awarded to <b>${esc(who)}</b></p><p>Issued on ${esc(day(c.issued_at))}</p><p><small>Certificate no. ${esc(c.number)}</small></p></div>`;
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = `howdi-certificate-${c.number}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   };
-  const share = () => say("Preview — sharing certificates isn't live yet. It needs your consent first, so nothing is shared.");
+  const share = () => { if (c?.status === "valid" && moduleSessionReady(ctx)) { setShareError(""); setSharing(true); } };
   return (
     <S id="L08" title="Certificate" onBack={back}>
-      {me.loading || (code && r.loading) ? <Loading rows={2} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : !c ? <Empty icon={ZI.award} title="No certificate yet" text="Finish every lesson in a course to earn one." action="Back" onAction={back} /> : <>
+      {!ctx.user ? <SignIn ctx={ctx} /> : me.loading || (code && r.loading) ? <Loading rows={2} /> : me.err || r.err ? <ErrBox r={me.err ? me : r} onRetry={() => { me.reload(); r.reload(); }} /> : !c ? <Empty icon={ZI.award} title="No certificate yet" text="Finish every lesson in a course to earn one." action="Back" onAction={back} /> : <>
         <div className="zl-cert"><div className="in">
           <div className="top"><div><small className="k">HOWDI LEARN & EARN</small><small>Certificate of skill</small></div><span className="zl-ring"><i>{ZI.check}</i></span></div>
           <h2>{c.course}</h2><p className="aw">Awarded to <b>{c.learner?.display_name || (c.learner ? `@${c.learner.public_username}` : "a HOWDI learner")}</b></p>
           <div className="meta"><dl><dt>Issued by</dt><dd>HOWDI Learn & Earn</dd><dt>Issued on</dt><dd>{day(c.issued_at)}</dd><dt>Certificate no.</dt><dd>{c.number}</dd></dl><span className="zl-qr" aria-hidden="true">{ZI.qr}</span></div>
         </div></div>
-        {c.status === "valid" ? <p className="zl-muted rowf" style={{ gap: 8, fontSize: 13.5 }}>{ZI.shield}<span>Only you can see this certificate for now. Public verification is switched off.</span></p> : <ZNote kind="err">This certificate has been revoked.</ZNote>}
-        <div className="zl-two2"><ZBtn kind="sec" icon={ZI.download} disabled={c.status !== "valid"} onClick={download}>Download</ZBtn><ZBtn icon={ZI.share} onClick={share}>Share</ZBtn></div>
+        {c.status === "valid" ? <p className="zl-muted rowf" style={{ gap: 8, fontSize: 13.5 }}>{ZI.shield}<span>Your certificate stays private unless you choose to export a copy. Public verification is switched off.</span></p> : <ZNote kind="err">This certificate has been revoked.</ZNote>}
+        <div className="zl-two2"><ZBtn kind="sec" icon={ZI.download} disabled={c.status !== "valid"} onClick={download}>Download</ZBtn><ZBtn icon={ZI.share} disabled={c.status !== "valid"} onClick={share}>Share</ZBtn></div>
+        {sharing && <ZSheet title="Share certificate copy" onClose={() => !shareBusy && setSharing(false)}>
+          <ZNote kind="info">The copy contains your name, course, certificate number and issue date. Choose its recipient. No public verification page is created.</ZNote>
+          {shareError && <ZNote kind="err">{shareError}</ZNote>}
+          <ZBtn disabled={shareBusy} onClick={async () => { if (c.status !== "valid" || !moduleSessionReady(ctx) || shareBusy) return; setShareBusy(true); setShareError(""); try { const message = await shareLearningFile(certificateFile(c, day(c.issued_at)), `HOWDI certificate — ${c.course}`); if (moduleSessionReady(ctx)) { say(message); setSharing(false); } } catch (error) { if (error.name !== "AbortError" && moduleSessionReady(ctx)) setShareError(error.message || "Unable to share. Download a copy instead."); } finally { setShareBusy(false); } }}>Choose where to share</ZBtn>
+          <ZBtn kind="sec" disabled={shareBusy} onClick={download}>Download printable copy</ZBtn>
+          <ZBtn kind="ghost" disabled={shareBusy} onClick={() => setSharing(false)}>Cancel</ZBtn>
+        </ZSheet>}
       </>}
     </S>
   );

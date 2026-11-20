@@ -121,7 +121,7 @@ function ProductCard({ id, api, onOpen }) {
   );
 }
 
-export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId, sessionBoundary: hostSessionBoundary }) {
+export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () => ({}), user, onCall, onRequireLogin, onOpenProfile, initialHandle, onOpenProduct, initialGroupId, initialConversationId, sessionBoundary: hostSessionBoundary }) {
   const [convs, setConvs] = useState([]);
   const [convsScope, setConvsScope] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -413,6 +413,12 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   useEffect(() => { if (initialHandle && user) startWith(initialHandle); /* eslint-disable-next-line */ }, [initialHandle, user]);
   const openedGroup = useRef(null);
   useEffect(() => { if (!initialGroupId || openedGroup.current === initialGroupId) return; const g = groups.find((x) => x.gid === initialGroupId); if (g) { openedGroup.current = initialGroupId; openChat(g); } /* eslint-disable-next-line */ }, [initialGroupId, groups]);
+  const openedConv = useRef(null);
+  useEffect(() => {
+    if (!initialConversationId || openedConv.current === initialConversationId) return;
+    const c = convs.find((x) => String(x.id) === String(initialConversationId));
+    if (c) { openedConv.current = initialConversationId; openChat(c); }
+  }, [initialConversationId, convs]);
 
   const send = async (text, retryKey) => {
     const body = String(text || "").trim(); if (!body || threadUnavailable || !active || !authScope || activeScope !== authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;

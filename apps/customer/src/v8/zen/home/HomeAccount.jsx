@@ -172,7 +172,7 @@ export const ROLE_LINKS = {
   seller: { code: "VENDOR", home: (ctx) => ctx.openZen?.("roles", "BZ02"), apply: (ctx) => ctx.openZen?.("roles", "BZ01"), applyLabel: "Continue application" },
   worker: { code: "WORKER", home: (ctx) => ctx.openZen?.("work", "W10"), apply: (ctx) => ctx.openZen?.("work", "W09"), applyLabel: "Continue application" },
   rider: { code: "RIDER", home: (ctx) => ctx.openZen?.("move", "M10"), apply: (ctx) => ctx.openZen?.("move", "M09"), applyLabel: "Continue application" },
-  teacher: { code: "TEACHER", home: (ctx) => ctx.openZen?.("work", "T01"), apply: (ctx) => ctx.openArea?.("learn", "apply/teacher"), applyLabel: "Apply to teach" },
+  teacher: { code: "TEACHER", home: (ctx) => ctx.openZen?.("learn", "LNT01", { tab: "courses" }), apply: (ctx) => ctx.openArea?.("learn", "apply/teacher"), applyLabel: "Apply to teach" },
   creator: { code: "CREATOR", home: (ctx) => ctx.openArea?.("connect", "creator-v2"), activate: true, applyLabel: "Turn on Creator" },
   student: { code: "LEARNER", home: (ctx) => ctx.openZen?.("learn", "L01") || ctx.openArea?.("learn"), activate: true, applyLabel: "Turn on Student" },
   kisan: { code: "KISAN", home: (ctx) => ctx.openArea?.("works"), activate: false, applyLabel: "Apply for Kisan" },

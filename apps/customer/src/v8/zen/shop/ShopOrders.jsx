@@ -1,3 +1,5 @@
+import CommerceMessageSheet from "./CommerceMessageSheet.jsx";
+import OrderSupportRequest from "./OrderSupportRequest.jsx";
 // SH06 Order tracking · SH07 Return or refund · SH08 Write a purchase-bound review (moderation required).
 // Data: GET /api/orders/me, GET /api/orders/:id/returns/status, POST /api/orders/:id/returns/items.
 import { useRef, useState } from "react";
@@ -5,14 +7,17 @@ import { ZI, ZTimeline, ZBtn, ZLink, ZChips, ZRadio, ZCard, ZRow, ZNote, ZPill, 
 import { Screen, useLoad, Loading, ErrorBox, Empty, fmtDay } from "./shared.jsx";
 
 const stage = (o) => {
-  const items = Array.isArray(o?.items) ? o.items : [];
-  const all = [String(o?.status || "placed"), ...items.map((i) => String(i?.fulfillment_status || "")), ...(Array.isArray(o?.shipments) ? o.shipments : []).flatMap((s) => [String(s?.tracking_status || ""), String(s?.status || "")])].map((v) => v.toLowerCase()).filter(Boolean);
-  if (all.some((v) => v.includes("cancel"))) return -1;
-  if (all.some((v) => v.includes("delivered"))) return 3;
-  if (all.some((v) => v.includes("out_for_delivery") || v.includes("out for delivery"))) return 2;
-  if (all.some((v) => v.includes("shipped") || v.includes("in_transit") || v.includes("in transit") || v.includes("awb") || v.includes("pickup"))) return 2;
+  const orderState=String(o?.status || '').toLowerCase();
+  if(/cancel/.test(orderState))return -1;
+  const items=(o?.items || []).filter(i=>!/cancel/i.test(String(i.fulfillment_status || '')));
+  const states=[orderState,...items.map(i=>String(i.fulfillment_status || '').toLowerCase()),...(o?.shipments || []).flatMap(s=>[s.tracking_status,s.status].filter(Boolean).map(v=>String(v).toLowerCase()))];
+  if(/delivered|completed/.test(orderState) || (items.length>0 && items.every(i=>/delivered/.test(String(i.fulfillment_status).toLowerCase()))))return 3;
+  if(states.some(v=>/out[_ ]for[_ ]delivery/.test(v)))return 2.5;
+  if(states.some(v=>/shipped|in[_ ]transit|awb|pickup/.test(v)))return 2;
+  if(states.some(v=>/packed/.test(v)))return 1.5;
   return 1;
 };
+const selectOrder=(orders,id)=>id ? orders.find(o=>String(o.id)===String(id)) : orders[0];
 const itemName = (i) => i?.product_name || i?.name || "Item";
 const itemPrice = (i) => Number(i?.unit_price ?? i?.price ?? i?.line_total ?? 0);
 const orderTitle = (o) => { const it = o?.items || []; return it.length ? `${itemName(it[0])}${it.length > 1 ? ` + ${it.length - 1} more` : ""}` : "HOWDI order"; };
@@ -23,16 +28,29 @@ function useOrders(ctx) {
   return { ...r, orders: (r.data?.orders || []).slice().sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)) };
 }
 
+function OrderMakerMessage({ctx,order}) {
+  const [item,setItem]=useState(''),[open,setOpen]=useState(false);
+  const items=(order.items || []).filter(i=>i.product_id || i.productId);
+  const selected=items.find(i=>String(i.id)===item) || items[0];
+  const product=useLoad(()=>selected ? ctx.api(`/api/shop/catalogue/products/${encodeURIComponent(selected.product_id || selected.productId)}`) : null,[ctx,selected?.product_id,selected?.productId]);
+  const handle=product.data?.product?.creator?.public_username;
+  return <>{items.length>1&&<label className="zk-field"><span>Item to discuss</span><select value={selected?.id || ''} onChange={e=>{setItem(e.target.value);setOpen(false);}}>{items.map(i=><option key={i.id} value={i.id}>{itemName(i)}</option>)}</select></label>}
+    {product.status==='error'?<ErrorBox msg="The maker contact for this item could not be loaded." onRetry={product.reload}/>:<ZBtn icon={ZI.msg} disabled={!handle || product.status==='loading'} onClick={()=>setOpen(true)}>Message the maker</ZBtn>}
+    {product.status==='ready'&&!handle&&<ZNote>No public maker contact is available for this purchased item. You can send an order support request instead.</ZNote>}
+    {open&&<CommerceMessageSheet key={handle} ctx={ctx} username={handle} subject={`Shop order ${order.order_number || ''} · ${itemName(selected)}`} onClose={()=>setOpen(false)}/>}
+  </>;
+}
+
 export function SH06({ go, back, replace, ctx, say, params }) {
   const { status, error, reload, orders } = useOrders(ctx);
-  const o = orders.find((x) => String(x.id) === String(params.orderId)) || orders[0];
+  const o = selectOrder(orders, params.orderId);
   const st = o ? stage(o) : 0; const maker = makerOf(o);
   const gift = o?.gift_note || o?.gift_message;
   const issues = Array.isArray(o?.delivery_resolution?.issues) ? o.delivery_resolution.issues : []; // open delivery problems → R04
   const items = [
     { title: "Placed", sub: fmtDay(o?.created_at), done: true },
-    { title: `${maker || "The maker"} ${st >= 2 ? "packed your order" : "packing your order"}`, sub: gift ? `"${gift}"` : undefined, done: st >= 2, now: st === 1 },
-    { title: "Out for delivery", done: st >= 3, now: st === 2, sub: o?.courier_name || o?.shipments?.[0]?.courier_name ? `Via ${o.courier_name || o.shipments[0].courier_name}` : undefined },
+    { title: `${maker || "The maker"} ${st >= 1.5 ? "packed your order" : "packing your order"}`, sub: gift ? `"${gift}"` : undefined, done: st >= 1.5, now: st === 1 },
+    { title: st === 2 ? "In transit" : "Out for delivery", done: st >= 3, now: st >= 2 && st < 3, sub: o?.courier_name || o?.shipments?.[0]?.courier_name ? `Via ${o.courier_name || o.shipments[0].courier_name}` : undefined },
     { title: "Delivered", done: st >= 3 },
   ].map((x) => ({ ...x, done: x.done, now: x.now }));
   return (
@@ -42,7 +60,8 @@ export function SH06({ go, back, replace, ctx, say, params }) {
         <div className="zs-done"><i>{ZI.check}</i><span><b>{st === -1 ? "Order cancelled" : st === 3 ? "Delivered" : "Order placed"}</b><small>{orderTitle(o)} · {money(total(o))}</small></span></div>
         <div className="zk-card">{st === -1 ? <ZTimeline items={[{ title: "Placed", sub: fmtDay(o.created_at), done: true }, { title: "Cancelled", done: true }]} /> : <ZTimeline items={items} />}</div>
         {issues.length > 0 && <div className="zk-card zk-list"><ZRow icon={ZI.alert} title={issues[0].title} sub="See what you can do" chev onClick={() => go("R04", { orderId: o.id })} /></div>}
-        <ZBtn icon={ZI.msg} onClick={() => ctx.openArea?.("connect", "messages")}>Message {maker || "the maker"}</ZBtn>
+        <ZNote kind="info">Status comes from the recorded order and shipments. This is not live GPS tracking.</ZNote>
+        <OrderMakerMessage key={o.id} ctx={ctx} order={o}/>
         <div className="zs-links">
           <ZLink onClick={() => (st === 3 ? go("SH08", { orderId: o.id }) : say("You can rate once it arrives"))}>Rate when it arrives</ZLink>
           <ZLink onClick={() => go("SH07", { orderId: o.id })}>Return or refund</ZLink>
@@ -57,7 +76,7 @@ export function SH06({ go, back, replace, ctx, say, params }) {
 const REASONS = [["DAMAGED", "Damaged"], ["NOT_AS_DESCRIBED", "Not as shown"], ["SIZE_FIT", "Wrong size"], ["CHANGED_MIND", "Changed mind"]];
 export function SH07({ go, back, replace, ctx, say, params, setDirty }) {
   const { status, error, reload, orders } = useOrders(ctx);
-  const o = orders.find((x) => String(x.id) === String(params.orderId)) || orders[0];
+  const o = selectOrder(orders, params.orderId);
   const rs = useLoad(() => (o?.id ? ctx.api(`/api/orders/${encodeURIComponent(o.id)}/returns/status`) : Promise.resolve(null)), [ctx, o?.id]);
   const [item, setItem] = useState(""); const [reason, setReason] = useState("DAMAGED"); const [refund, setRefund] = useState("hpay");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [done, setDone] = useState(false);
@@ -72,8 +91,9 @@ export function SH07({ go, back, replace, ctx, say, params, setDirty }) {
           <div className="zs-done"><i>{ZI.check}</i><span><b>Return requested</b><small>We'll update the order as it moves along.</small></span></div>
           <ZBtn onClick={() => { setDirty?.(false); back(); }}>Back to your order</ZBtn></> : <>
         {!eligible.length ? <><ZNote kind="info">{elig?.message || elig?.reason || "Nothing in this order can be returned right now."}</ZNote>{stage(o) === 1 && <ZLink onClick={() => go("R03", { orderId: o.id })}>Cancel this order instead</ZLink>}</> : <>
-        <ZNote kind="lock">Return requests are temporarily unavailable. Nothing was sent and your order is unchanged. Ask us for help and we'll start it with you.</ZNote>
+        <ZNote kind="info">Eligible items are shown below. Send a request for staff review; this does not issue a refund or start a courier pickup.</ZNote>
         <ZCard>{eligible.map((x) => { const full = (o.items || []).find((i) => String(i.id) === String(x.order_item_id)); return <p key={x.order_item_id}><b>{x.product_name || itemName(full)}</b></p>; })}</ZCard>
+        <OrderSupportRequest key={o.id} ctx={ctx} order={o} kind="return review" instruction={`Eligible items: ${eligible.map(x=>x.product_name || itemName((o.items || []).find(i=>String(i.id)===String(x.order_item_id)))).join(', ')}`} />
         <ZBtn kind="sec" onClick={back}>Back to your order</ZBtn></>}
       </>}
     </Screen>
@@ -109,7 +129,7 @@ export function SH08({ back, ctx, say, params }) {
         : !selected ? <Empty title="No delivered items to review" sub="Open a delivered order to write a review." action="Back to orders" onAction={back} />
         : done ? <><ZNote kind="info">Review received for moderation. It will appear publicly only after approval.</ZNote><ZBtn onClick={back}>Back to your order</ZBtn></> : <>
       <ZNote kind="info">Only delivered purchases can be reviewed. Reviews are checked before publication.</ZNote>
-      {items.length > 1 && <label>Item<select aria-label="Item to review" value={selected.id} disabled={busy} onChange={(e) => setItemId(e.target.value)}>{items.map((i) => <option key={i.id} value={i.id}>{itemName(i)}</option>)}</select></label>}
+      {items.length > 1 && <label>Item<select aria-label="Item to review" value={selected.id} disabled={busy} onChange={(e) => { setItemId(e.target.value); setStars(0); setTags([]); setText(""); setErr(""); request.current=null; }}>{items.map((i) => <option key={i.id} value={i.id}>{itemName(i)}</option>)}</select></label>}
       <p style={{ color: "var(--z-muted)", fontSize: 13.5 }}>{itemName(selected)}{maker ? ` · by ${maker}` : ""}</p>
       <div className="zs-stars" role="radiogroup" aria-label="Rating">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" disabled={busy} role="radio" aria-checked={stars === n} aria-label={`${n} star${n > 1 ? "s" : ""}`} className={n <= stars ? "on" : ""} onClick={() => setStars(n)}>{ZI.star}</button>)}</div>
       <ZChips multi items={["Beautiful finish", "Warm", "Fast delivery"]} value={tags} onChange={(t) => !busy && setTags(tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t])} />

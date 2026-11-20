@@ -1,7 +1,7 @@
 // Zen V2 Workplace + Teach: WP01 Workplace home (Employee) · T01 Teach today · T02 Class · T03 Give feedback · T04 Teaching earnings.
 // Real data (T01/T02/T04): GET /api/v8/learn/teach (my courses, learners, completed, earned) and GET /api/v8/learn/teach/courses/{CRS} (learners + progress).
 // Preview-only: WP01 (no Workplace API), T01 today's schedule + grading queue, T02 assignment card, T03 feedback (no submissions/grading API), payout statement (HPay HOLD).
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ZCard, ZRow, ZList, ZPill, ZBtn, ZLink, ZNote, ZSection, ZPreview, ZPreviewBanner, ZPhoto, ZArea, ZProgress, ZAvatar, ZChips } from "../ZenKit.jsx";
 import { Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ZI, rupee, first } from "./work-shared.jsx";
 
@@ -40,10 +40,16 @@ export function WP01({ go, ctx, say }) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ T01
-export function T01({ go, ctx, say, params, back, depth }) {
+export function T01({ go, ctx, say, params = {}, back, depth }) {
   // R3 T-N4 / R3-B R5: contextual Back when T01 was opened from another module with a return target (Learn L07 "Teach others",
   // My roles G07/G09); it returns to that exact screen. Entered directly (no return target) T01 keeps its approved root head.
   const fromL07 = depth === 1 && ctx.hasExit;
+  useEffect(() => {
+    const tab = params?.tab || "courses";
+    if (ctx?.openZen) {
+      ctx.openZen("learn", "LNT01", { ...params, tab });
+    }
+  }, [ctx, params]);
   const L = useLoad(() => teachLoad(ctx), [ctx.user?.id], { enabled: Boolean(ctx.user) });
   const gate = teacherGate(ctx, L, "T01", "Teacher workspace", fromL07 ? back : undefined, go); if (gate) return gate;
   const items = L.data; const earned = items.reduce((t, c) => t + Number(c.earned || 0), 0); const nameStr = first(ctx.user?.name || ctx.user?.display_name || ctx.user?.full_name);
@@ -54,8 +60,8 @@ export function T01({ go, ctx, say, params, back, depth }) {
       {/* A1 T01: "Today's classes" time-row list per the approved proof. Class timings have no API yet, so the slot times are
           synthetic and the section is labelled Preview; each row is a real course and still opens T02. */}
       <div className="zw-row2"><h2 className="zw-h" style={{ marginTop: 0 }}>Today's classes</h2><span className="rowf" style={{ gap: 8 }}><ZPreview /><small style={{ color: "var(--z-muted)" }}>{today}</small></span></div>
-      {items.length ? <ZList>{items.map((c, i) => <ZRow key={c.public_key} icon={<span style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}><b style={{ fontSize: 14 }}>{["11:00", "5:30", "7:00"][i % 3]}</b><small style={{ fontSize: 10.5, color: "var(--z-muted)" }}>{i % 3 ? "PM" : "AM"}</small></span>} title={c.title} sub={i % 2 ? "Live doubts class" : "Lesson 4 · The magic ring"} chev onClick={() => go("T02", { course: c.public_key })} />)}</ZList> : <EmptyCard title="No classes today" action="New lesson" onAction={P("creating lessons here")}>Class timings aren't tracked yet. Create a course to start teaching.</EmptyCard>}
-      <div className="zw-dark"><div><small className="k">GRADING QUEUE <span style={darkPrev}>Preview</span></small><b>5 submissions to review</b><span className="s">Sample — grading isn't connected yet</span></div><button type="button" onClick={() => go("T03")}>Review</button></div>
+      {items.length ? <ZList>{items.map((c, i) => <ZRow key={c.public_key} icon={<span style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}><b style={{ fontSize: 14 }}>{["11:00", "5:30", "7:00"][i % 3]}</b><small style={{ fontSize: 10.5, color: "var(--z-muted)" }}>{i % 3 ? "PM" : "AM"}</small></span>} title={c.title} sub={i % 2 ? "Live doubts class" : "Lesson 4 · The magic ring"} chev onClick={() => (ctx?.openZen ? ctx.openZen("learn", "LNT02", { code: c.public_key }) : go("T02", { course: c.public_key }))} />)}</ZList> : <EmptyCard title="No classes today" action="New lesson" onAction={P("creating lessons here")}>Class timings aren't tracked yet. Create a course to start teaching.</EmptyCard>}
+      <div className="zw-dark"><div><small className="k">GRADING QUEUE <span style={darkPrev}>Preview</span></small><b>5 submissions to review</b><span className="s">Sample — grading isn't connected yet</span></div><button type="button" onClick={() => (ctx?.openZen ? ctx.openZen("learn", "LNT01", { tab: "work" }) : go("T03"))}>Review</button></div>
       <div className="zw-acts3">{[["New lesson", ZI.plus, "creating lessons here"], ["Go live", ZI.camera, "going live"], ["Message class", ZI.msg, "class messages"]].map(([l, ic, w]) => <button key={l} type="button" onClick={P(w)}><i>{ic}</i>{l}</button>)}</div>
       <button type="button" className="zk-teal" onClick={() => go("T04")}><span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 14, flex: "none" }}>Earned from courses</b><span>All time · teaching</span></span><b style={{ fontSize: 26, flex: "none" }}>{rupee(earned)}</b>{ZI.chev}</button>
     </Scr>
@@ -63,15 +69,22 @@ export function T01({ go, ctx, say, params, back, depth }) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ T02
-export function T02({ go, back, ctx, say, params }) {
-  const code = params.course; const [all, setAll] = useState(false);
+export function T02({ go, back, ctx, say, params = {} }) {
+  const code = params?.course || params?.code;
+  useEffect(() => {
+    if (ctx?.openZen) {
+      if (code) ctx.openZen("learn", "LNT02", { code });
+      else ctx.openZen("learn", "LNT01", { tab: "courses" });
+    }
+  }, [code, ctx]);
+  const [all, setAll] = useState(false);
   const L = useLoad(() => ctx.api(`${TEACH}/courses/${code}`), [code], { enabled: Boolean(code && ctx.user) });
   if (!code) return <Scr id="T02" title="Class" onBack={back}><EmptyCard title="No class selected" action="Back to Today" onAction={back}>Open a course from your teacher workspace.</EmptyCard></Scr>;
   const gate = teacherGate(ctx, L, "T02", "Class", back, go); if (gate) return gate;
   const { course: c, learners } = L.data; const shown = all ? learners : learners.slice(0, 4);
   return (
     <Scr id="T02" title={c.title} sub={`${learners.length} learner${learners.length === 1 ? "" : "s"} · ${c.lessons ?? 0} lessons · ${c.status === "published" ? "Published" : "Draft"}`} onBack={back}>
-      <ZCard onClick={() => go("T03")}><div className="zw" style={{ gap: 8 }}><div className="rowf"><span className="zk-ric tile">{ZI.doc}</span><div className="zk-rt"><b>Magic ring — due Friday</b><small>12/18 submitted</small></div><ZPreview /></div><ZProgress pct={67} /></div></ZCard>
+      <ZCard onClick={() => (ctx?.openZen ? ctx.openZen("learn", "LNT01", { tab: "work" }) : go("T03"))}><div className="zw" style={{ gap: 8 }}><div className="rowf"><span className="zk-ric tile">{ZI.doc}</span><div className="zk-rt"><b>Magic ring — due Friday</b><small>12/18 submitted</small></div><ZPreview /></div><ZProgress pct={67} /></div></ZCard>
       <ZSection title="Learners" action={learners.length > 4 ? (all ? "Show fewer" : `See all ${learners.length}`) : undefined} onAction={() => setAll(!all)}>
         {learners.length ? <ZList>{shown.map((x, i) => <div className="zw-lr" key={i}><ZAvatar name={nm(x.learner)} src={x.learner?.avatar_url} size={40} /><div className="zk-rt"><b>{nm(x.learner)}</b><small>{x.completed ? "Completed" : `${x.progress}% complete`}</small></div><ZProgress pct={x.completed ? 100 : x.progress} /></div>)}</ZList> : <EmptyCard title="No learners yet">{c.status === "published" ? "Learners appear here once they join." : "Publish this course so learners can join."}</EmptyCard>}
       </ZSection>
@@ -81,7 +94,12 @@ export function T02({ go, back, ctx, say, params }) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ T03 (preview)
-export function T03({ back, say }) {
+export function T03({ back, say, ctx, params = {} }) {
+  useEffect(() => {
+    if (ctx?.openZen) {
+      ctx.openZen("learn", "LNT01", { ...params, tab: "work" });
+    }
+  }, [ctx, params]);
   const [g, setG] = useState({ Tension: "Good", Shape: "Good", Finish: "Needs work" }); const [t, setT] = useState("Lovely tension! Tighten the last round before you pull the tail.");
   return (
     <Scr id="T03" title="Give feedback" onBack={back} right={<ZPreview />}>

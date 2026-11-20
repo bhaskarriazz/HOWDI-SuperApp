@@ -58,7 +58,7 @@ function routeLearn(raw, v) {
     case "live": case "classes": return Z("learn", "L09");
     case "passport": case "passport-shared": return Z("learn", "L06");
     case "course-details": case "course-player": return Z("learn", "L01");
-    case "teach": return Z("work", "T01");
+    case "teach": return Z("learn", "LNT01", { tab: "courses" });
     case "apply/teacher": return Z("work", "TA01", { kind: "teacher" });
     case "apply/institute": return Z("learn", "CA09");
     case "apply/startup": return Z("roles", "ST01");
@@ -67,7 +67,14 @@ function routeLearn(raw, v) {
   let m = /^courses\/(.+)$/i.exec(raw); if (m) return Z("learn", "L04", { code: m[1] });
   m = /^lessons\/(.+)$/i.exec(raw); if (m) return Z("learn", "L03", { code: m[1] });
   m = /^certificates\/(.+)$/i.exec(raw); if (m) return Z("learn", "L08", { code: m[1] });
-  m = /^teach\/(.+)$/i.exec(raw); if (m) return Z("work", "T02", { course: m[1] });
+  m = /^teach\/(.+)$/i.exec(raw);
+  if (m) {
+    const sub = m[1].toLowerCase();
+    if (sub === "courses" || sub === "work" || sub === "doubts" || sub === "schedule") {
+      return Z("learn", "LNT01", { tab: sub });
+    }
+    return Z("learn", "LNT02", { code: m[1] });
+  }
   return Z("learn", "L01");
 }
 
@@ -180,7 +187,7 @@ export function routeRoleDestination(code) {
     case "LEARNER": return Z("learn", "L01");
     case "WORKER": return Z("work", "W09");
     case "VENDOR": return Z("roles", "BZ02");
-    case "TEACHER": return Z("work", "T01");
+    case "TEACHER": return Z("learn", "LNT01", { tab: "courses" });
     default: return Z("home", "G06");
   }
 }

@@ -1,3 +1,4 @@
+import OrderSupportRequest from "./OrderSupportRequest.jsx";
 // A4 states — Shop: R03 Cancel order · R04 Delivery update (approved Zen V2 amendments, built from the frames).
 // Real data and actions, no new backend:
 //   GET  /api/orders/:id (customer-safe order incl. shipments + delivery_resolution.issues)   GET /api/orders/me (newest order when no id is given)
@@ -48,7 +49,7 @@ export function R03({ back, ctx, params }) {
     head = status.startsWith("CANCEL") ? ["This order is already cancelled", "There is nothing more to do."]
       : /DELIVERED|COMPLETED/.test(status) ? ["This order was delivered", "You can ask for a return or a refund instead."]
         : ["It has already left the maker", "Orders that are on their way can't be cancelled. If delivery goes wrong, you'll see your options on the order."];
-  } else head = [packed ? "Packed, not shipped yet" : "The maker hasn't packed it yet", "Your order is unchanged. Cancelling from the app is paused for now."];
+  } else head = [packed ? "Packed, not shipped yet" : "The maker hasn't packed it yet", "You can ask staff to review cancellation. Your order stays unchanged until the team confirms it."];
   return (
     <ZrPage id="R03" title="Cancel order" onBack={back}>
       {!online && <ZrOffline />}
@@ -62,7 +63,8 @@ export function R03({ back, ctx, params }) {
             <div className="zr-item"><ZrThumb src={first?.image_url} /><span className="n"><b>{titleOf(o)}</b><small>{o.order_number ? `#${o.order_number}` : fmtWhen(o.created_at)}</small></span><span className="p">{money(totalOf(o))}</span></div>
             <div className="zr-sep"><ZrTop icon={ZI.bag} title={head[0]}><p className="zr-ink">{head[1]}</p></ZrTop></div>
           </ZCard>
-          <ZNote kind="lock">Cancelling orders is temporarily unavailable. {allowed ? "Your order is unchanged. " : ""}If you need it stopped, ask us for help and we'll look at it with you.</ZNote>
+          <ZNote kind="info">{refundBacked ? "This paid order needs staff review before any cancellation or refund." : "This sends a cancellation request for staff review; it does not cancel automatically."}</ZNote>
+          <OrderSupportRequest key={o.id} ctx={ctx} order={o} kind="cancellation review" />
           <div className="zr-actions two">
             <ZBtn kind="sec" onClick={back}>Back to your order</ZBtn>
           </div>
@@ -124,7 +126,7 @@ export function R04({ back, ctx, params }) {
             <p>{(ISSUE_TEXT[issue.type] || (() => issue.help_text || "Choose what happens next."))(name)}</p>
             <ZrSafe>Your money is safe — nothing is charged twice.</ZrSafe></ZrTop></ZCard>
           {issue.customer_action && <ZNote kind="info">You already asked for {ACTION_WORD[issue.customer_action] || "an update"}.</ZNote>}
-          <ZNote kind="lock">Changing delivery from here is temporarily unavailable. Nothing was sent and your order is unchanged. Ask us for help and we'll arrange it with you.</ZNote>
+          <OrderSupportRequest key={`${o.id}:${issue.exception_id}`} ctx={ctx} order={o} kind="delivery review" instruction={`${issue.title}. Available shipment options: ${actions.join(', ') || 'staff review'}.`} />
           <div className="zr-actions">
             <ZBtn kind="sec" onClick={back}>Back to your order</ZBtn>
           </div>

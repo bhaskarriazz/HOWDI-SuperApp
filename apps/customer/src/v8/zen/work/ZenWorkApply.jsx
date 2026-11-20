@@ -48,7 +48,7 @@ export function TA01({ go, back, ctx, say, params }) {
   if (a && a.status === "approved") return (
     <Scr id="TA01" title="Teach on HOWDI" onBack={back}>
       <ZCard><div className="rowf" style={{ alignItems: "flex-start" }}><span className="zk-ric tile">{ZI.check}</span><div className="zk-rt"><b className="zw-b15">You're approved as a teacher</b><small>This role is now active on your HOWDI account, next to your other roles.</small></div></div></ZCard>
-      <ZBtn onClick={() => go("T01")}>Open teacher workspace</ZBtn>
+      <ZBtn onClick={() => (ctx?.openZen ? ctx.openZen("learn", "LNT01", { tab: "courses" }) : go("T01"))}>Open teacher workspace</ZBtn>
     </Scr>);
   if (a && a.status === "submitted") return (
     <Scr id="TA01" title="Teach on HOWDI" sub="HOWDI checks every teacher before they can publish courses." onBack={back} right={<ZPill>With HOWDI</ZPill>}>

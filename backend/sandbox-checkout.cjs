@@ -11,11 +11,18 @@ const CATALOGUE = Object.freeze([
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const need = (yes, status, code, message) => { if (!yes) throw fail(status, code, message); };
 const SAFE = { sandbox: true, real_money: false, dispatch: false, currency: 'INR', unit: 'paise' };
+const COD_CONSTRAINT = 'howdi_sandbox_checkout_orders_method_state_check';
+const COD_SCHEMA_VERSION = 'howdi-sandbox-checkout-cod-v1';
 
 function normalizeOrder(body) {
   need(body?.synthetic_preview === true, 400, 'SYNTHETIC_ONLY', 'Confirm synthetic test items only.');
-  need(body.payment_method === 'test_wallet', 400, 'PAYMENT_DISABLED', 'Only the test wallet is supported.');
-  need(['success', 'decline'].includes(body.test_outcome), 400, 'OUTCOME_REQUIRED', 'Choose a simulated payment outcome.');
+  const method = body.payment_method;
+  need(method === 'test_wallet' || method === 'cod_test', 400, 'PAYMENT_DISABLED', 'Choose a supported synthetic payment method.');
+  if (method === 'test_wallet') {
+    need(['success', 'decline'].includes(body.test_outcome), 400, 'OUTCOME_REQUIRED', 'Choose a simulated payment outcome.');
+  } else {
+    need(!Object.hasOwn(body, 'test_outcome'), 400, 'OUTCOME_NOT_ALLOWED', 'Test cash on delivery remains unpaid.');
+  }
   need(Array.isArray(body.items) && body.items.length > 0 && body.items.length <= CATALOGUE.length, 400, 'ITEMS_INVALID', 'Choose synthetic catalogue items.');
   const seen = new Set();
   const items = body.items.map(line => {
@@ -26,14 +33,22 @@ function normalizeOrder(body) {
     // Client prices, totals, wallet balances and account identifiers are never consumed.
     return { ...item, quantity: line.quantity, total_paise: item.unit_paise * line.quantity };
   }).sort((a, b) => a.sku.localeCompare(b.sku));
-  return { items, total_paise: items.reduce((sum, p) => sum + p.total_paise, 0), test_outcome: body.test_outcome, payment_method: 'test_wallet' };
+  return {
+    items,
+    total_paise: items.reduce((sum, p) => sum + p.total_paise, 0),
+    ...(method === 'test_wallet' ? { test_outcome: body.test_outcome } : {}),
+    payment_method: method,
+  };
 }
 
 function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJSON, env = process.env }) {
   let ready = false;
+  let codSchemaReady = false;
   const enabled = () => ready && environmentAllowed(env, 'HOWDI_SANDBOX_CHECKOUT');
+  const codEnabled = () => codSchemaReady && env.HOWDI_SANDBOX_COD === '1';
   async function initialize() {
     ready = false;
+    codSchemaReady = false;
     if (!environmentAllowed(env, 'HOWDI_SANDBOX_CHECKOUT')) return false;
     const name = (await pool.query('SELECT current_database() AS name')).rows[0]?.name;
     if (!databaseAllowed(name)) return false;
@@ -41,11 +56,29 @@ function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJ
     // sandbox-only tables using the separate SQL file on a disposable preview database.
     await pool.query('SELECT user_id,balance_paise FROM howdi_sandbox_checkout_accounts LIMIT 0');
     await pool.query('SELECT code,user_id,request_key,request_hash,payload,state,balance_after FROM howdi_sandbox_checkout_orders LIMIT 0');
+    if (env.HOWDI_SANDBOX_COD === '1') {
+      const { rows } = await pool.query(`
+        SELECT pg_catalog.to_regclass('howdi_sandbox_checkout_orders') = pg_catalog.to_regclass('public.howdi_sandbox_checkout_orders') AND
+          EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
+            WHERE conrelid = pg_catalog.to_regclass('public.howdi_sandbox_checkout_orders')
+              AND conname = $1 AND contype = 'c' AND convalidated
+              AND pg_catalog.obj_description(oid, 'pg_constraint') = $2) AND
+          NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
+            WHERE conrelid = pg_catalog.to_regclass('public.howdi_sandbox_checkout_orders')
+              AND conname = 'howdi_sandbox_checkout_orders_state_check') AS ready
+      `, [COD_CONSTRAINT, COD_SCHEMA_VERSION]);
+      codSchemaReady = rows[0]?.ready === true;
+    }
     ready = true; return true;
   }
   const ok = (res, data, status = 200) => sendJSON(res, status, { status: 'success', ...SAFE, ...data });
-  const dto = r => ({ code: r.code, state: r.state, items: r.payload.items, total_paise: r.payload.total_paise,
-    balance_after: Number(r.balance_after), created_at: r.created_at, ...SAFE });
+  const dto = r => ({
+    code: r.code, state: r.state, items: r.payload.items, total_paise: r.payload.total_paise,
+    balance_after: Number(r.balance_after), created_at: r.created_at,
+    payment_method: r.state === 'cod_pending' ? 'cod_test' : 'test_wallet',
+    payment_status: r.state === 'cod_pending' ? 'unpaid' : r.state,
+    ...SAFE,
+  });
   async function handle(req, res, url) {
     const path = url.pathname.replace(/\/+$/, '');
     if (!(path === BASE || path.startsWith(BASE + '/'))) return false;
@@ -57,7 +90,16 @@ function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJ
       const uid = Number(user.id);
       if (req.method === 'GET' && path === BASE + '/config') {
         const row = (await pool.query('SELECT balance_paise FROM howdi_sandbox_checkout_accounts WHERE user_id=$1', [uid])).rows[0];
-        ok(res, { enabled: true, catalogue: CATALOGUE, balance_paise: row ? Number(row.balance_paise) : INITIAL_BALANCE }); return true;
+        const paymentMethods = {
+          test_wallet: { enabled: true },
+          cod_test: codEnabled() ? { enabled: true } : {
+            enabled: false,
+            reason_code: env.HOWDI_SANDBOX_COD === '1' ? 'COD_SCHEMA_NOT_READY' : 'COD_DISABLED',
+          },
+          razorpay_test: { enabled: false, reason_code: 'PROVIDER_UNAVAILABLE' },
+          cashfree_sandbox: { enabled: false, reason_code: 'PROVIDER_UNAVAILABLE' },
+        };
+        ok(res, { enabled: true, catalogue: CATALOGUE, balance_paise: row ? Number(row.balance_paise) : INITIAL_BALANCE, payment_methods: paymentMethods }); return true;
       }
       if (req.method === 'GET' && path === BASE + '/orders') {
         const rows = (await pool.query('SELECT * FROM howdi_sandbox_checkout_orders WHERE user_id=$1 ORDER BY created_at DESC,code DESC LIMIT 50', [uid])).rows;
@@ -84,15 +126,17 @@ function createSandboxCheckout({ pool, getBody, getSessionUserFromRequest, sendJ
           need(existing.request_hash === hash, 409, 'KEY_CONFLICT', 'This retry key belongs to a different test order.');
           output = existing; duplicate = true;
         } else {
+          const cod = payload.payment_method === 'cod_test';
+          need(!cod || codEnabled(), 503, 'COD_UNAVAILABLE', 'Test cash on delivery is unavailable on this preview host.');
           const count = (await db.query("SELECT count(*)::int AS n FROM howdi_sandbox_checkout_orders WHERE user_id=$1 AND created_at>NOW()-interval '1 day'", [uid])).rows[0].n;
           need(count < 100, 429, 'SANDBOX_LIMIT', 'Daily synthetic order limit reached.');
           await db.query('INSERT INTO howdi_sandbox_checkout_accounts(user_id,balance_paise) VALUES($1,$2) ON CONFLICT DO NOTHING', [uid, INITIAL_BALANCE]);
           const wallet = (await db.query('SELECT balance_paise FROM howdi_sandbox_checkout_accounts WHERE user_id=$1 FOR UPDATE', [uid])).rows[0];
           const balance = Number(wallet.balance_paise);
-          const paid = payload.test_outcome === 'success' && balance >= payload.total_paise;
+          const paid = !cod && payload.test_outcome === 'success' && balance >= payload.total_paise;
           const after = paid ? balance - payload.total_paise : balance;
           if (paid) await db.query('UPDATE howdi_sandbox_checkout_accounts SET balance_paise=$2 WHERE user_id=$1', [uid, after]);
-          const state = paid ? 'simulated_paid' : 'simulated_declined';
+          const state = cod ? 'cod_pending' : (paid ? 'simulated_paid' : 'simulated_declined');
           output = (await db.query('INSERT INTO howdi_sandbox_checkout_orders(code,user_id,request_key,request_hash,payload,state,balance_after) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
             ['SCX-' + crypto.randomBytes(12).toString('hex').toUpperCase(), uid, key, hash, payload, state, after])).rows[0];
         }

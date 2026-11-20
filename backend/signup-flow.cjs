@@ -54,7 +54,7 @@ function stageOf(row) {
 async function issueAndDeliver(deps, phone) {
   const code = await deps.sr04.issueOtp(deps.pool, phone, SIGNUP_PURPOSE, deps.env);
   if (code) {
-    try { await deps.otpDelivery.deliver({ phone, code }); } catch { /* delivery failure is never reported to the client */ }
+    try { await deps.otpDelivery.deliver({ phone, code, customerPurpose: SIGNUP_PURPOSE }); } catch { /* delivery failure is never reported to the client */ }
   }
   return Boolean(code);
 }
@@ -71,7 +71,8 @@ async function start(deps, body) {
     [hashToken(token), phone, PENDING_TTL_MINUTES]);
   await issueAndDeliver(deps, phone);
   return [200, {
-    status: 'success', signup_token: token, code_length: 4,
+    status: 'success', signup_token: token, code_length: deps.sr04.OTP?.CODE_LENGTH ?? 4,
+    delivery: deps.otpDelivery.customerChannel?.() || 'not_connected',
     masked_phone: maskPhone(phone), resend_after_seconds: RESEND_AFTER_SECONDS,
   }];
 }
@@ -81,7 +82,8 @@ async function resend(deps, body) {
   if (!row || stageOf(row) !== 'code_pending') return [410, { status: 'error', message: 'This signup has expired. Start again.' }];
   await issueAndDeliver(deps, row.phone);
   // Same answer whether or not a code was issued (cooldown, caps): no throttle signal leaks to the client.
-  return [200, { status: 'success', resend_after_seconds: RESEND_AFTER_SECONDS }];
+  return [200, { status: 'success', resend_after_seconds: RESEND_AFTER_SECONDS,
+    delivery: deps.otpDelivery.customerChannel?.() || 'not_connected' }];
 }
 
 async function verify(deps, body) {

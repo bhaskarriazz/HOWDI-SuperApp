@@ -3841,6 +3841,7 @@ function App() {
   const [connectCallMuted,setConnectCallMuted]=useState(false);
   const [connectCallPeerLabel,setConnectCallPeerLabel]=useState("");
   const [connectMessageHandle,setConnectMessageHandle]=useState("");
+  const [connectConversationId,setConnectConversationId]=useState(null);
   const [connectMessageGroupId,setConnectMessageGroupId]=useState(null); // C01 group ring → C12 group chat
   const [connectCallClock,setConnectCallClock]=useState("00:00");
   const [connectCallCameraOff,setConnectCallCameraOff]=useState(false);
@@ -10394,7 +10395,9 @@ return () => window.clearInterval(timer);
     const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
     const authoritativeReason = isInvalidAuth ? (connectAuth.reason || "invalid_session_id") : connectAuth.reason;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,openProfileEditor:openConnectProfileEditor,requireLogin:openLogin,openZen,openThemeStudio:()=>{const scope=cw2CustomerScope();if(scope.isCurrent()&&scope.accountId)setThemeStudioOpen(true);else openLogin();},signOut:()=>handleLogout(),
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,openProfileEditor:openConnectProfileEditor,requireLogin:openLogin,openZen,
+      openConversation:(target)=>{const username=target?.username;const conversationId=target?.conversationId;if(username)setConnectMessageHandle(username);if(conversationId)setConnectConversationId(conversationId);setConnectView("messages");openNavigationOSArea("connect","messages",{fromZen:true});},
+      openThemeStudio:()=>{const scope=cw2CustomerScope();if(scope.isCurrent()&&scope.accountId)setThemeStudioOpen(true);else openLogin();},signOut:()=>handleLogout(),
       authPhase:authoritativePhase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,authReason:authoritativeReason,
       isCurrentBoundary:(b)=>{
         if (authFenceRef.current.pendingLogout) return false;
@@ -10410,7 +10413,7 @@ return () => window.clearInterval(timer);
       openRoute:(route,item)=>{navFromRef.current=currentLocation();try{navigateGlobalSearchResult(route,item);if(globalRouteRef.current)globalRouteRef.current.fromCaller=true;}finally{navFromRef.current=null;}}};
   };
   const zenKey=(area)=>`${area}:${zenNav&&zenNav.area===area?zenNav.n:0}`;
-  const zenProps=()=>({apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:openNavigationOSArea,openAccount:openHowdiAccount,requireLogin:openLogin,openZen});
+  const zenProps=()=>({apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:openNavigationOSArea,openAccount:openHowdiAccount,requireLogin:openLogin,openZen,openConversation:(target)=>{const username=target?.username;const conversationId=target?.conversationId;if(username)setConnectMessageHandle(username);if(conversationId)setConnectConversationId(conversationId);setConnectView("messages");openNavigationOSArea("connect","messages",{fromZen:true});}});
   // R6: what a pillar switch closes. Never calls history.back() (R7) — URLs are replaced, so Back can't re-open what was left.
   const replaceUrlKeepState=(url)=>{try{window.history.replaceState(window.history.state,"",url);}catch{}};
   const clearPillarOverlays=(next,view)=>{
@@ -20868,7 +20871,7 @@ const removeNotification = async (notificationId) => {
                   />
                 </section>}
 
-                {connectView==="messages" && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+                {connectView==="messages" && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} initialConversationId={connectConversationId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
                   onRequireLogin={openLogin} onBack={()=>setConnectView("home")}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
                   onCall={(handle,type,label)=>startConnectCallTo(handle,type,label)} initialHandle={connectMessageHandle} />}

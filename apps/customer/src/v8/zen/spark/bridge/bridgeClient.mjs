@@ -44,6 +44,7 @@ export function buildBoostPayload(draft, who) {
     },
   };
   if (!store) out.target = post.vibe_code || post.vibeCode || "";
+  else if (draft.target) out.target = typeof draft.target === "string" ? draft.target : draft.target.public_username || "";
   if (out.name.length < 3) out.name = "My boost";
   return out;
 }

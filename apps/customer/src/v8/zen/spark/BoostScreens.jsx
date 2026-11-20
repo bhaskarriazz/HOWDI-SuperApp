@@ -192,9 +192,16 @@ export function B07({ back, go, ctx }) {
   );
 }
 
-export function B08({ back, go, ctx }) {
+export function B08({ back, go, ctx, params = {} }) {
   const [d, set] = useDraft(); const nm = userName(ctx.user) || "Your store";
-  useEffect(() => { if (draft.kind !== "store") set({ kind: "store" }); }, []); // eslint-disable-line
+  useEffect(() => {
+    const isStore = params?.kind === "store" || params?.target?.type === "store" || draft.kind === "store";
+    if (isStore) {
+      const target = params?.target || draft.target || { type: "store", public_username: ctx.user?.public_username };
+      const source = params?.source || draft.source || "seller";
+      set({ kind: "store", target, source });
+    }
+  }, [params]); // eslint-disable-line
   return (
     <Scr id="B08" title="Boost your store" onBack={back}>
       <p style={{ fontSize: 15 }}>Help more people find your store.</p>

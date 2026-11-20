@@ -65,7 +65,7 @@ function Console({ api, go, say, back, depth }) {
       <ZSection title="This school" action="Set up" onAction={() => go("CA09")}><ZList>
         <ZRow icon={ZI.cap} title="Classes and subjects" sub={`${o.sections} section${o.sections === 1 ? "" : "s"} · ${o.year || "no year yet"}`} chev onClick={() => go("CA09")} />
         <ZRow icon={ZI.card} title="Fees" sub={`${rupees(o.fees?.open_amount)} open · ${rupees(o.fees?.recorded_amount)} recorded`} chev onClick={() => go("CA06")} />
-        <ZRow icon={ZI.doc} title="Admissions" sub="Not built yet" chev onClick={() => go("CA05")} />
+        <ZRow icon={ZI.doc} title="Admissions" sub="Applications, reviews and enrollment" chev onClick={() => go("CA05")} />
       </ZList></ZSection>
       <p className="zl-sub">Your phone is enough. <button type="button" className="zk-link" style={{ fontWeight: 800 }} onClick={() => go("CAD1")}>Desktop console</button> is optional.</p>
       <BackLink back={back} depth={depth} />

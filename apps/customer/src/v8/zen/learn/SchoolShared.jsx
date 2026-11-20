@@ -2,15 +2,14 @@
 //
 // A school screen can be in one of five states, and each one says plainly what is going on:
 //   loading · school features not switched on here (503) · signed out · not part of any school · ready (one or several schools)
-// Nothing pretends to work. Where a screen has no approved frame yet it carries the NEW PROPOSAL label, so design approval and
-// implementation stay separate questions.
-import { useCallback, useEffect, useRef, useState } from "react";
+// School actions use the current Founder-authorized institution tools and the server's membership/permission checks.
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZNote, ZChips, ZPreviewBanner } from "../ZenKit.jsx";
 import { S, Empty, Loading, ErrBox } from "./shared.jsx";
 import { listSchools, school as schoolClient, readSpace, writeSpace } from "./schoolApi.js";
 
-// Screens that have no approved proof visual yet. The label is also what the tracker records.
-export const PROPOSAL = "ZEN V2 CONSISTENT — NEW PROPOSAL / FOUNDER VISUAL APPROVAL PENDING";
+// Neutral institutional context; older routine visual holds are superseded by the current Founder directive.
+export const PROPOSAL = "Institution tools — school membership and server permissions apply.";
 export const Proposal = () => <ZPreviewBanner>{PROPOSAL}</ZPreviewBanner>;
 
 /**
@@ -53,7 +52,7 @@ export function useSchool(ctx) {
   // Never render a previous account's resolved schools during a boundary swap,
   // before React runs the new passive effect.
   const scoped = st.scope === viewerKey ? st : { scope: viewerKey, state: ctx.user ? "loading" : "signedout", schools: [], space: null, err: null };
-  const api = scoped.space ? schoolClient(ctx, scoped.space) : null;
+  const api = useMemo(() => scoped.space ? schoolClient(ctx, scoped.space) : null, [ctx, scoped.space]);
   const current = scoped.schools.find((s) => s.code === scoped.space) || null;
   return { ...scoped, api, current, choose, reload: () => setN((x) => x + 1) };
 }
@@ -72,6 +71,19 @@ export function useAsk(fn, deps, { enabled = true } = {}) {
   }, [...deps, n, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
   // When `enabled` turns on, the effect has not run yet on that first render: report loading rather than "no data".
   return { ...st, loading: st.loading || (enabled && st.data === null && st.err === null), reload: () => setN((x) => x + 1) };
+}
+
+/** Cursor pages from the selected school's existing student-record API. */
+export function useStudentPages(api) {
+  const [cursors, setCursors] = useState([null]);
+  const cursor = cursors[cursors.length - 1];
+  const page = useAsk(async () => ({ ...(await api.students({ cursor })), requestedCursor: cursor }), [api.space, cursor]);
+  const ready = !page.loading && page.data?.requestedCursor === cursor;
+  return { ...page, loading: page.loading || (!page.err && !ready), pageNumber: cursors.length,
+    canPrev: !page.loading && cursors.length > 1, canNext: ready && Boolean(page.data?.next_cursor),
+    previous: () => !page.loading && setCursors(c => c.length > 1 ? c.slice(0, -1) : c),
+    next: () => ready && page.data?.next_cursor && setCursors(c => c[c.length - 1] === cursor ? [...c, page.data.next_cursor] : c),
+  };
 }
 
 /** What the server said, in words a person can act on. */
@@ -119,7 +131,7 @@ export function SchoolGate({ id, title, kicker, sub, right, onBack, back, go, s,
     {s.schools.length > 1 ? (
       <ZChips items={s.schools.map((x) => [x.code, x.name])} value={s.space} onChange={s.choose} scroll />
     ) : null}
-    {children({ api: s.api, space: s.space, current: s.current })}
+    <Fragment key={`${ctx.sessionBoundary || "guest"}:${ctx.authEpoch ?? ""}:${s.space}`}>{children({ api: s.api, space: s.space, current: s.current })}</Fragment>
   </>);
 }
 

@@ -5,11 +5,12 @@
 // public @username identities, preview-safe fee records, and bridges to HOWDI Work (Placements) and Learn (Skill Passport).
 import { useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZField, ZInput, ZNote, ZSeg } from "../ZenKit.jsx";
-import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
+import { Empty, Loading, BackLink } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason } from "./SchoolShared.jsx";
-import { today, rupees, MONEY_NOTE } from "./schoolApi.js";
+import { rupees, MONEY_NOTE } from "./schoolApi.js";
 
 const pct = (n) => (n == null ? "—" : `${n}%`);
+const RecordsError = ({ error, onRetry }) => <><ZNote kind="err" icon={ZI.alert}>{reason(error)}</ZNote><ZBtn kind="sec" onClick={onRetry}>Try again</ZBtn></>;
 
 // ---- COL01 College / Institute Console --------------------------------------------------------------------------------------
 export function COL01({ go, back, depth, ctx }) {
@@ -21,7 +22,7 @@ export function COL01({ go, back, depth, ctx }) {
     <SchoolGate id="COL01" kicker={kindLabel.toUpperCase()} title={s.current ? s.current.name : kindLabel}
       sub={s.current ? `${s.current.role_label || "Dean / Administrator"} · Campus Space` : null}
       s={s} ctx={ctx} go={go} right={<ZPreview>Records only</ZPreview>}>
-      {({ api, current }) => <CollegeDashboard api={api} current={current} kind={kind} go={go} back={back} depth={depth} />}
+      {({ api, current }) => <CollegeDashboard key={api.space} api={api} current={current} kind={kind} go={go} back={back} depth={depth} />}
     </SchoolGate>
   );
 }
@@ -30,12 +31,12 @@ function CollegeDashboard({ api, current, kind, go, back, depth }) {
   const r = useAsk(() => api.overview(), [api.space]);
   const classes = useAsk(() => api.classes(), [api.space]);
   if (r.loading) return <Loading rows={3} />;
-  if (r.err) return <ErrBox msg={reason(r.err)} onRetry={r.reload} r={{ key: "serverError" }} />;
+  if (r.err) return <RecordsError error={r.err} onRetry={r.reload} />;
 
   const o = r.data;
   const a = o.attendance_today || {};
   const depts = classes.data?.classes || [];
-  const deptCount = depts.length;
+  const deptCount = classes.loading || classes.err ? null : depts.length;
   const isCollege = kind === "college" || kind === "university";
 
   return (
@@ -56,7 +57,7 @@ function CollegeDashboard({ api, current, kind, go, back, depth }) {
       <div className="grid3" style={{ marginTop: -8 }}>
         <small className="zl-muted">{a.marked ? `${a.present} of ${a.marked} present` : "roll call pending"}</small>
         <small className="zl-muted">records only</small>
-        <small className="zl-muted">{deptCount} {isCollege ? "department(s)" : "programme(s)"}</small>
+        <small className="zl-muted">{deptCount ?? "—"} {isCollege ? "department(s)" : "programme(s)"}</small>
       </div>
 
       <ZSection title="Quick actions"><div className="zl-qa">
@@ -72,14 +73,15 @@ function CollegeDashboard({ api, current, kind, go, back, depth }) {
 
       <ZSection title="Academic structure" action="Manage" onAction={() => go("COL02")}><ZList>
         <ZRow icon={ZI.cap} title={isCollege ? "Departments & courses" : "Programmes & modules"}
-          sub={`${deptCount} active · Session ${o.year || "not set"}`} chev onClick={() => go("COL02")} />
+          sub={`${deptCount == null ? "Records not loaded" : `${deptCount} configured`} · Session ${o.year || "not set"}`} chev onClick={() => go("COL02")} />
         <ZRow icon={ZI.calendar} title="Batches & timetable" sub="Weekly lecture schedules and lecture halls" chev onClick={() => go("COL03")} />
         <ZRow icon={ZI.card} title="Fee records" sub={`${rupees(o.fees?.open_amount)} open · ${rupees(o.fees?.recorded_amount)} recorded`} chev onClick={() => go("CA06")} />
       </ZList></ZSection>
+      {classes.err && <RecordsError error={classes.err} onRetry={classes.reload} />}
 
       <ZSection title="Career & Skills Bridges"><ZList>
-        <ZRow icon={ZI.briefcase} title="Campus Placements (HOWDI Work)" sub="Connect graduating batches with employer drives and internships" chev onClick={() => go("COL04")} />
-        <ZRow icon={ZI.award} title="Skill Passport (HOWDI Learn)" sub="View verified course certificates and academic credentials" chev onClick={() => go("L06")} />
+        <ZRow icon={ZI.briefcase} title="Campus Placements (HOWDI Work)" sub="Campus placement availability and Work services" chev onClick={() => go("COL04")} />
+        <ZRow icon={ZI.award} title="My Skill Passport (HOWDI Learn)" sub="Your completed Learn courses and valid certificates" chev onClick={() => go("L06")} />
       </ZList></ZSection>
 
       <p className="zl-sub">{MONEY_NOTE}</p>
@@ -96,34 +98,38 @@ export function COL02({ go, back, ctx }) {
 
   return (
     <SchoolGate id="COL02" title={title} onBack={back} s={s} ctx={ctx} go={go} proposal>
-      {({ api }) => <Departments api={api} isCollege={isCollege} />}
+      {({ api }) => <Departments key={api.space} api={api} isCollege={isCollege} />}
     </SchoolGate>
   );
 }
 
 function Departments({ api, isCollege }) {
   const list = useAsk(() => api.classes(), [api.space]);
-  const [form, setForm] = useState({ label: "", section: "Batch A" });
+  const [form, setForm] = useState({ label: "", section: "BATCHA" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
   const save = async (e) => {
     e.preventDefault();
-    if (!form.label.trim()) return;
+    const label = form.label.trim();
+    const section = form.section.trim().toUpperCase();
+    if (busy || !label || label.length > 40 || (section && !/^[A-Z0-9]{1,8}$/.test(section))) return;
     setBusy(true);
     setMsg(null);
+    let departmentSaved = false;
     try {
-      await api.createClass({ label: form.label.trim() }).catch((err) => { if (err.code !== "ALREADY_EXISTS") throw err; });
-      if (form.section.trim()) {
-        await api.createSection({ class: form.label.trim(), name: form.section.trim().toUpperCase() });
+      await api.createClass({ label }).catch((err) => { if (err.code !== "ALREADY_EXISTS") throw err; });
+      departmentSaved = true;
+      if (section) {
+        await api.createSection({ class: label, name: section }).catch((err) => { if (err.code !== "ALREADY_EXISTS") throw err; });
       }
-      setMsg({ ok: true, text: `${isCollege ? "Department" : "Programme"} saved.` });
-      setForm({ label: "", section: "Batch A" });
-      list.reload();
+      setMsg({ ok: true, text: `${isCollege ? "Department" : "Programme"}${section ? " and batch" : ""} saved.` });
+      setForm({ label: "", section: "BATCHA" });
     } catch (err) {
-      setMsg({ ok: false, text: reason(err) });
+      setMsg({ ok: false, text: `${departmentSaved ? `${isCollege ? "Department" : "Programme"} saved; batch not confirmed. ` : ""}${reason(err)}` });
     } finally {
       setBusy(false);
+      if (departmentSaved) list.reload();
     }
   };
 
@@ -136,17 +142,18 @@ function Departments({ api, isCollege }) {
         <p className="zl-muted" style={{ margin: "4px 0 12px" }}>Academic entity for grouping batches and course offerings.</p>
         <form onSubmit={save} style={{ display: "grid", gap: 10 }}>
           <ZField label={isCollege ? "Department / Degree (e.g. B.Tech Computer Science)" : "Programme Title"}>
-            <ZInput value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder={isCollege ? "B.Tech Computer Science" : "Full Stack Web Development"} />
+            <ZInput value={form.label} disabled={busy} maxLength={40} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder={isCollege ? "B.Tech Computer Science" : "Full Stack Web Development"} />
           </ZField>
           <ZField label="Initial Batch / Division">
-            <ZInput value={form.section} onChange={(e) => setForm((f) => ({ ...f, section: e.target.value }))} placeholder="Batch A" />
+            <ZInput value={form.section} disabled={busy} maxLength={8} onChange={(e) => setForm((f) => ({ ...f, section: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") }))} placeholder="BATCHA" />
+            <small className="zl-muted">Optional batch code: up to 8 letters or digits.</small>
           </ZField>
           <ZBtn type="submit" disabled={busy || !form.label.trim()}>{busy ? "Saving…" : "Save"}</ZBtn>
           {msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.text}</ZNote>}
         </form>
       </ZCard>
 
-      {list.loading ? <Loading rows={2} /> : depts.length ? (
+      {list.loading ? <Loading rows={2} /> : list.err ? <RecordsError error={list.err} onRetry={list.reload} /> : depts.length ? (
         <ZSection title={isCollege ? "Active departments" : "Active programmes"}><ZList>
           {depts.map((d) => (
             <ZRow key={d.label} icon={ZI.cap} title={d.label}
@@ -167,7 +174,7 @@ export function COL03({ go, back, ctx }) {
 
   return (
     <SchoolGate id="COL03" title={isCollege ? "Semesters & Batches" : "Batches & Schedules"} onBack={back} s={s} ctx={ctx} go={go} proposal>
-      {({ api }) => <Batches api={api} go={go} isCollege={isCollege} />}
+      {({ api }) => <Batches key={api.space} api={api} go={go} isCollege={isCollege} />}
     </SchoolGate>
   );
 }
@@ -175,7 +182,6 @@ export function COL03({ go, back, ctx }) {
 function Batches({ api, go, isCollege }) {
   const list = useAsk(() => api.classes(), [api.space]);
   const depts = list.data?.classes || [];
-  const [sel, setSel] = useState(null);
 
   const flat = depts.flatMap((c) => (c.sections || []).map((x) => ({ class: c.label, section: x.name, students: x.students })));
 
@@ -190,12 +196,12 @@ function Batches({ api, go, isCollege }) {
         </div>
       </ZCard>
 
-      {list.loading ? <Loading rows={2} /> : flat.length ? (
+      {list.loading ? <Loading rows={2} /> : list.err ? <RecordsError error={list.err} onRetry={list.reload} /> : flat.length ? (
         <ZSection title="Batches and divisions"><ZList>
           {flat.map((b) => (
             <ZRow key={`${b.class}-${b.section}`} icon={ZI.users} title={`${b.class} · ${b.section}`}
               sub={`${b.students || 0} enrolled ${isCollege ? "students" : "candidates"}`}
-              chev onClick={() => go("INS003")} />
+              chev onClick={() => go("INS003", { class: b.class, section: b.section })} />
           ))}
         </ZList></ZSection>
       ) : (
@@ -208,25 +214,19 @@ function Batches({ api, go, isCollege }) {
 // ---- COL04 Campus Placements & HOWDI Work Bridge ----------------------------------------------------------------------------
 export function COL04({ go, back, ctx }) {
   const s = useSchool(ctx);
-  const isCollege = s.current?.kind === "college" || s.current?.kind === "university";
 
   return (
     <SchoolGate id="COL04" title="Campus Placements & Career" onBack={back} s={s} ctx={ctx} go={go} proposal>
-      {({ api, current }) => <Placements api={api} current={current} go={go} isCollege={isCollege} ctx={ctx} />}
+      {({ api, current }) => <Placements key={api.space} current={current} go={go} ctx={ctx} />}
     </SchoolGate>
   );
 }
 
-function Placements({ api, current, go, isCollege, ctx }) {
+function Placements({ current, go, ctx }) {
   const [tab, setTab] = useState("drives");
-  const years = useAsk(() => api.years(), [api.space]);
-  const activeYear = (years.data?.years || []).find((y) => y.status === "active")?.name || "Current";
-
-  const drives = [
-    { id: "DRV-101", company: "Infosys Campus Connect", role: "Systems Engineer", package: "₹4.5 - ₹6.5 LPA", status: "Active", date: "Nov 2026", eligible: "B.Tech CS / IT" },
-    { id: "DRV-102", company: "TCS NextGen", role: "Developer Associate", package: "₹4.0 - ₹7.0 LPA", status: "Upcoming", date: "Dec 2026", eligible: "All Engineering Branches" },
-    { id: "DRV-103", company: "HOWDI Engineering", role: "Fullstack Intern", package: "₹25,000 / month stipend", status: "Active", date: "Immediate", eligible: "Final Year" },
-  ];
+  // The institution kernel has no scoped placement-drive feed yet. Do not turn
+  // academic-year data or global partner programmes into campus vacancies.
+  const openWork = () => ctx.openZen ? ctx.openZen("work", "W01", { from: "COL04" }) : ctx.openArea?.("work");
 
   return (
     <>
@@ -236,18 +236,12 @@ function Placements({ api, current, go, isCollege, ctx }) {
         <>
           <ZCard>
             <div className="rowf" style={{ justifyContent: "space-between" }}>
-              <span className="zk-rt"><b>{activeYear} Placement Drives</b><small>{current?.name}</small></span>
-              <ZPill>3 Active</ZPill>
+              <span className="zk-rt"><b>Placement Drives</b><small>{current?.name}</small></span>
+              <ZPill>Not connected</ZPill>
             </div>
           </ZCard>
-          <ZList>
-            {drives.map((d) => (
-              <ZRow key={d.id} icon={ZI.briefcase} title={`${d.company} · ${d.role}`}
-                sub={`${d.package} · ${d.eligible} · ${d.date}`}
-                right={<ZPill>{d.status}</ZPill>} />
-            ))}
-          </ZList>
-          <p className="zl-sub">Placement registration uses verifiable @username student profiles without disclosing personal contact numbers.</p>
+          <Empty icon={ZI.briefcase} title="Campus placements are not available yet" text="Your institution's recruitment drives are not connected to HOWDI. You can still explore Work services and requests." action="Explore HOWDI Work" onAction={openWork} />
+          <p className="zl-sub">HOWDI Work is separate from campus placements. Opening it does not register you for a recruitment drive or share your academic records.</p>
         </>
       )}
 
@@ -256,15 +250,15 @@ function Placements({ api, current, go, isCollege, ctx }) {
           <ZCard>
             <b style={{ fontSize: 17 }}>HOWDI Work Integration</b>
             <p className="zl-muted" style={{ margin: "4px 0 12px" }}>
-              Graduating students and certified candidates can list their verified credentials directly in the HOWDI Work ecosystem to connect with hiring vendors and companies.
+              Explore the existing HOWDI Work services and requests. Your institution's placement drives and academic records are not automatically transferred there.
             </p>
             <ZNote kind="shield">
-              Privacy Protected: Employer inquiries route via secure HOWDI Work channels. Internal IDs and personal contact details are never exposed.
+              You choose what to share. Opening Work or your Skill Passport does not send your transcript, contact details or enrollment to an employer.
             </ZNote>
           </ZCard>
           <ZSection title="Work Actions"><ZList>
-            <ZRow icon={ZI.briefcase} title="Explore Employer Roles" sub="Browse active vacancies in the HOWDI Work pillar" chev onClick={() => (ctx?.openArea ? ctx.openArea("work") : go("W01"))} />
-            <ZRow icon={ZI.award} title="Verified Candidate Passports" sub="Review Skill Passports endorsed by this institution" chev onClick={() => go("L06")} />
+            <ZRow icon={ZI.briefcase} title="Explore HOWDI Work" sub="Open existing Work services and requests" chev onClick={openWork} />
+            <ZRow icon={ZI.award} title="My Skill Passport" sub="Your Learn courses and certificates" chev onClick={() => go("L06")} />
           </ZList></ZSection>
         </>
       )}
@@ -272,14 +266,14 @@ function Placements({ api, current, go, isCollege, ctx }) {
       {tab === "passport" && (
         <>
           <ZCard>
-            <b style={{ fontSize: 17 }}>Skill Passport Endorsements</b>
+            <b style={{ fontSize: 17 }}>My Skill Passport</b>
             <p className="zl-muted" style={{ margin: "4px 0 12px" }}>
-              Academic coursework, term exams, and course completion certificates earned at {current?.name || "this institution"} automatically feed into the student's unified HOWDI Skill Passport.
+              Your Skill Passport shows your own HOWDI Learn progress and valid course certificates. Academic results from {current?.name || "this institution"} remain in its report cards and transcripts.
             </p>
             <ZBtn icon={ZI.award} onClick={() => go("L06")}>View Skill Passport</ZBtn>
           </ZCard>
           <ZNote kind="info" icon={ZI.info}>
-            Course credits and exam certificates sync directly with HOWDI Learn without duplicate records.
+            Academic-to-Skill-Passport synchronization is not connected. Opening your passport does not import marks, credits or institutional endorsements.
           </ZNote>
         </>
       )}

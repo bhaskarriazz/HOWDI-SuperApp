@@ -45,9 +45,26 @@ function createMovePreviewWorkflow({pool,getBody,helpers,sandboxEnabled}) {
   async function provider(db,uid,category){return !!await one(db,'SELECT 1 FROM howdi_move_preview_providers WHERE user_id=$1 AND approved=TRUE AND synthetic_only=TRUE AND $2=ANY(categories)',[uid,category]);}
   async function dto(db,r,uid){const {pickup_pin,delivery_pin,...safePayload}=r.payload;const own=String(r.customer_id)===String(uid),assigned=String(r.provider_id)===String(uid);return {code:r.code,category:r.category,state:r.state,scheduled_at:r.scheduled_at,created_at:r.created_at,updated_at:r.updated_at,...SAFE,...(own||assigned?{pickup:r.payload.pickup,destination:r.payload.destination,quote:safePayload}:{}),...(own&&r.category==='parcel'&&!['completed','cancelled'].includes(r.state)?{pickup_pin,delivery_pin}:{}),events:(await db.query('SELECT state,created_at AS at FROM howdi_move_preview_events WHERE request_code=$1 ORDER BY created_at',[r.code])).rows};}
   async function dtoList(db,rows,uid){const list=[];for(const r of rows)list.push(await dto(db,r,uid));return list;}
+  async function activeRequests(uid) {
+    const { rows } = await pool.query(`SELECT code, category, state, payload->>'destination' AS destination,
+      scheduled_at, customer_id=$1 AS is_customer, COUNT(*) OVER () AS total
+      FROM howdi_move_preview_requests
+      WHERE synthetic_only=TRUE AND (customer_id=$1 OR provider_id=$1)
+      AND state IN ('requested','assigned','in_transit')
+      ORDER BY CASE state WHEN 'in_transit' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END, updated_at DESC, code
+      LIMIT 100`, [uid]);
+    const count = Number(rows[0]?.total || 0);
+    const items = rows.map(r => ({
+      code: r.code, category: r.category, state: r.state, kind: 'synthetic_request', ...SAFE,
+      side: r.is_customer ? 'customer' : 'provider', destination: r.destination, scheduled_at: r.scheduled_at,
+      detail_path: `/api/v8/move/requests/${r.code}`,
+    }));
+    return { count, items, truncated: count > items.length };
+  }
   function route(pathname){const p=pathname.replace(/\/+$/,'');if(p==='/api/v8/move/metro/lines')return {p,publicMetadata:true};const tracking=p.match(/^\/api\/v8\/move\/tracking\/([A-Z0-9-]{10,80})$/);if(tracking)return {p:`/api/v8/move/requests/${tracking[1]}`};if(p==='/api/v8/move/ambulance/transfer'||p==='/api/v8/transport/medical/transfer')return {p:'/api/v8/move/medical'};const aliases={'/api/v8/move/goods':'goods','/api/v8/move/kisan/transport':'crops','/api/v8/move/machinery/carrier':'machinery'};if(aliases[p])return {p:'/api/v8/move/quotes',aliasRequestPath:'/api/v8/move/requests',category:aliases[p]};if(p.startsWith('/api/v8/move/'))return {p};if(p==='/api/v8/deliveries/quote'||p==='/api/v8/deliveries/bookings')return {p:p.endsWith('/quote')?'/api/v8/move/quotes':'/api/v8/move/requests',category:'parcel'};const m=p.match(/^\/api\/v8\/transport\/(goods|crops|machinery)\/(quote|bookings)$/);if(m)return {p:m[2]==='quote'?'/api/v8/move/quotes':'/api/v8/move/requests',category:m[1]};return null;}
   async function handle(req,res,url){const target=route(url.pathname);if(!target)return false;res.setHeader('Cache-Control','no-store');
     try{need(enabled(),404,'MOVE_PREVIEW_UNCONFIGURED','Synthetic Move workflow is not prepared on this host.');const user=await viewer(req);need(user,401,'SIGN_IN_REQUIRED','Sign in to use Move.');const uid=user.id;const body=['POST','PUT','PATCH'].includes(req.method)?await getBody(req)||{}:{};const p=target.aliasRequestPath&&body.quote_code?target.aliasRequestPath:target.p;
+      if(req.method==='GET'&&p==='/api/v8/move/requests/active'){ok(res,await activeRequests(uid));return true;}
       if(p==='/api/v8/move/medical')throw err(409,'MEDICAL_UNAVAILABLE','No medical request or dispatch was created. In an emergency call 108.');
       if(req.method==='GET'&&target.publicMetadata){ok(res,{...SAFE,live_transit_feed:false,lines:[],message:'Live Metro data and ticketing are not connected on this preview host.'});return true;}
       if(req.method==='GET'&&p==='/api/v8/move/capabilities'){ok(res,{...SAFE,categories:CATEGORIES,medical:{available:false,emergency_number:'108'},provider_approval:'DBA-managed synthetic registry',scheduling:{minimum_minutes:30,maximum_days:7}});return true;}

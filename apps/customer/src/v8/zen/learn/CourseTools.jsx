@@ -37,10 +37,10 @@ function Doubts({ code, ctx }) {
     {r.loading ? <Loading rows={1} /> : r.err ? <ErrBox r={r} onRetry={r.reload} /> : mine.map((d) => <ZCard key={d.public_key}><b>{d.question}</b><p>{d.status === "open" ? "Waiting for your teacher" : d.status}</p>{d.replies.map((x, i) => <p key={i}><b>Teacher:</b> {x.body}</p>)}</ZCard>)}</>;
 }
 export function LNX01({ back, ctx, params }) {
-  const code = params?.code; const [tab, setTab] = useState("quizzes");
+  const code = params?.code; const [tab, setTab] = useState(["quizzes", "batches", "doubts"].includes(params?.tab) ? params.tab : "quizzes");
   if (!code) return <Missing id="LNX01" back={back} what="Course practice" />;
   return <S id="LNX01" title="Course practice" onBack={back}>
     {!ctx.user ? <SignIn ctx={ctx} /> : <><ZChips items={[["quizzes", "Quizzes"], ["batches", "Batches"], ["doubts", "Doubts"]]} value={tab} onChange={setTab} />
       {tab === "quizzes" ? <Quizzes code={code} ctx={ctx} /> : tab === "batches" ? <Batches code={code} ctx={ctx} /> : <Doubts code={code} ctx={ctx} />}</>}
-    <p className="zl-muted" style={{ textAlign: "center", fontSize: 12 }}>New Zen V2 proposal — awaiting final visual acceptance.</p></S>;
+    <p className="zl-muted" style={{ textAlign: "center", fontSize: 12 }}>Practice results and teacher replies are saved to your HOWDI account.</p></S>;
 }

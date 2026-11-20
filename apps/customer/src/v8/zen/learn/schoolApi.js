@@ -31,6 +31,7 @@ export function school(ctx, space) {
   };
   return {
     space,
+    roles: () => ctx.api("/api/v8/org/roles", { headers: { "X-HOWDI-Space": space } }),
     overview: (date) => call(`/overview${q({ date })}`),
     years: () => call("/years"),
     createYear: (body) => call("/years", { method: "POST", body }),

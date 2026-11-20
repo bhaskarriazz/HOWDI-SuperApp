@@ -29,7 +29,21 @@ const postTitle = (p) => String(p?.caption || "Untitled post").slice(0, 60);
 
 export function B01({ back, go, ctx }) {
   const [d, set] = useDraft(); const v = useMyVibes(ctx); const [pick, setPick] = useState(false);
-  useEffect(() => { if (!draft.post && v.items.length) set({ post: v.items[0], kind: "post" }); }, [v.items]); // eslint-disable-line
+  useEffect(() => {
+    const target = ctx?.params?.target;
+    if (target && (!d.post || String(d.post.id) !== String(target.id))) {
+      const normalizedTarget = {
+        id: target.id,
+        caption: target.title || target.caption || target.content || "Post",
+        cover_url: target.media_data || target.cover_url || target.img || "",
+        created_at: target.created_at || new Date().toISOString(),
+        kind: target.type || target.kind || "post"
+      };
+      set({ post: normalizedTarget, kind: "post" });
+    } else if (!draft.post && !target && v.items.length) {
+      set({ post: v.items[0], kind: "post" });
+    }
+  }, [ctx?.params?.target, v.items]); // eslint-disable-line
   const post = d.post;
   return (
     <Scr id="B01" title="Boost this post" onBack={back} right={<Step n={1} />}>

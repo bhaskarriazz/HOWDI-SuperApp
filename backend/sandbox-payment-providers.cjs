@@ -80,7 +80,13 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_provider_events'),'pg_class')=$2 AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','SELECT') AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','INSERT') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','UPDATE') AND
+      (has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','UPDATE') OR (
+        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','state','UPDATE') AND
+        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','provider_order_id','UPDATE') AND
+        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','provider_payment_id','UPDATE') AND
+        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','payment_details','UPDATE') AND
+        has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','updated_at','UPDATE')
+      )) AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_events','SELECT') AND
       has_table_privilege(current_user,'public.howdi_sandbox_provider_events','INSERT') AS ready`, [TABLE_MARKER, EVENT_MARKER]);
     schemaReady = state?.ready === true;
@@ -95,7 +101,11 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
     }));
   }
 
-  const json = (res, status, value) => { res.setHeader('Cache-Control', 'no-store'); sendJSON(res, status, value); };
+  const json = (res, status, value) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendJSON(res, status, value);
+    return true;
+  };
   const orderDto = row => ({
     code: row.code, state: row.state, payment_method: row.provider,
     payment_status: row.state === 'paid' ? 'paid' : row.state === 'declined' || row.state === 'failed' ? 'failed' : row.state,

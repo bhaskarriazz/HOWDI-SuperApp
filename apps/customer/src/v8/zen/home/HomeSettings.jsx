@@ -6,6 +6,7 @@ import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
 import { Page, Head, HOME_SECTION_DEFS, HOME_LAYOUT_KEY, loadHomeLayout, lsSet, signedIn, Skel } from "./homeShared.jsx";
 import { getThemeById } from "../theme-studio/themeCatalogue.js";
 import { applyThemeToDom } from "../theme-studio/themeEngineCore.js";
+import { saveAccountTheme } from "../theme-studio/themeStorageAdapter.js";
 
 // ---------------------------------------------------------------- G10 Customise Home
 export function G10({ back }) {
@@ -91,9 +92,18 @@ export function G12({ back, say, ctx, go }) {
           lightTokens: { ...(theme.lightTokens || {}), brand: c },
           darkTokens: { ...(theme.darkTokens || {}), brand: c },
         }, { mode });
+        const accountRef = ctx?.user?.public_username || ctx?.user?.id || "guest";
+        saveAccountTheme(accountRef, {
+          ...theme,
+          modePreference: mode,
+          tokens: { ...(theme.lightTokens || {}), brand: c },
+          lightTokens: { ...(theme.lightTokens || {}), brand: c },
+          darkTokens: theme.darkTokens ? { ...theme.darkTokens, brand: c } : undefined,
+        });
       }
       document.documentElement.style.setProperty("--z-cobalt", c);
       document.documentElement.style.setProperty("--v8-primary", c);
+      document.documentElement.style.setProperty("--v8-primary-soft", `${c}18`);
       document.documentElement.style.setProperty("--v-cobalt", c);
     } catch {}
     say?.(`${n} applied.`);

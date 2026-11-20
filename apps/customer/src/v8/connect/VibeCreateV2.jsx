@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { useZenPageTop } from "./zenPage.js";
 import "./vibe-create-v2.css";
 import { draftOwnerOf } from "./prompts.js";
+import { contentShareUrl } from "./contentLinks.mjs";
 
 const I = {
   close: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>,
@@ -133,7 +134,9 @@ export default function VibeCreateV2({ apiBase = "", getAuthHeaders = () => ({})
     } finally { setBusy(false); }
   };
   const share = async () => {
-    if (!posted) return; const url = `${window.location.origin}${window.location.pathname}#vibe-${posted.id}`;
+    if (!posted) return;
+    const url = contentShareUrl("vibe", posted.vibeCode, window.location.origin);
+    if (!url) { setToast("This Vibe doesn't have a share code yet."); return; }
     api(`/api/v1/vibes/${posted.id}/share`, { channel: navigator.share ? "native" : "copy" }).catch(() => {});
     if (navigator.share) { navigator.share({ title: "HOWDI Vibe", text: posted.caption || "HOWDI Vibe", url }).catch(() => {}); return; }
     try { await navigator.clipboard.writeText(url); setToast("Vibe link copied"); } catch { setToast(url); }

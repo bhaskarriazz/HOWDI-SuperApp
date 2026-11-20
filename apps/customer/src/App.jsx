@@ -6242,11 +6242,14 @@ function App() {
     setConnectPosting(true);
     setConnectNotice("");
 
+    const postOpKey = `op_post_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
     try {
       const response = await fetch(`${SHOP_API_BASE}/api/connect/posts`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...customerSessionHeaders() },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": postOpKey, ...customerSessionHeaders() },
         body: JSON.stringify({
+          client_operation_id: postOpKey,
           content,
           category: connectCategory,
           media_data: connectPostMedia?.data || "",
@@ -13459,7 +13462,7 @@ const removeNotification = async (notificationId) => {
   useEffect(()=>{
     const onDockNavigate=(event)=>{const detail=event?.detail;if(!detail)return;if(howdiDockNavRef.current?.(detail.destination))detail.handled=true;};
     const onBoost = (e) => {
-      const p = e.detail?.post;
+      const p = e.detail?.target || e.detail?.post;
       if (ZEN_ON) openZen("spark", "B01", { target: p, kind: "post" });
     };
     const onSpark = () => { if (ZEN_ON) openZen("spark", "SP01"); };
@@ -21177,6 +21180,7 @@ const removeNotification = async (notificationId) => {
                     saved={connectProfileSaved} onRequireLogin={openLogin} onEditProfile={openConnectProfileEditor}
                     onClose={()=>setConnectView("dashboard")} onOpenPrivacy={openConnectSocial}
                     onCreatePost={()=>setConnectView("create-v2")}
+                    onOpenPost={(post)=>{setConnectActivePost(post);setConnectView("feed");}}
                     onOpenVibe={(v)=>{setConnectVibeFocusCode(v||"");setConnectView("feed");setConnectContentMode("vibe");}}
                     onOpenProduct={(id)=>openCatalogueProduct(id)} onOpenCourse={(code)=>openNavigationOSArea("learn",`courses/${code}`)} />}
                   <div className="hc2-privacy-panel"><div className="hc2-section-head"><b>Account privacy</b><small>Saved to the server.</small></div><label><span><b>Private profile</b><small>Limit who can follow your account.</small></span><input type="checkbox" checked={connectProfilePrivate} onChange={e=>{setConnectProfilePrivate(e.target.checked);saveConnectPreferences({privateProfile:e.target.checked})}}/></label><label><span><b>Activity status</b><small>Let connections see when you're active.</small></span><input type="checkbox" checked={connectActivityVisible} onChange={e=>{setConnectActivityVisible(e.target.checked);saveConnectPreferences({activityVisible:e.target.checked})}}/></label></div>
@@ -21387,6 +21391,7 @@ const removeNotification = async (notificationId) => {
             isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
             onClose={()=>setConnectPublicProfile(null)} onRequireLogin={openLogin}
             onCreatePost={()=>{setConnectPublicProfile(null);setConnectView("create-v2");}}
+            onOpenPost={(post)=>{setConnectPublicProfile(null);setConnectActivePost(post);setConnectView("feed");}}
             onOpenVibe={(code)=>{setConnectVibeFocusCode(code||"");openNavigationOSArea("connect","vibe");setConnectPublicProfile(null);}}
             onOpenProduct={(id)=>{setConnectPublicProfile(null);openCatalogueProduct(id);}} onOpenCourse={(code)=>{setConnectPublicProfile(null);openNavigationOSArea("learn",`courses/${code}`);}}
             onMessage={(u)=>{setConnectPublicProfile(null);setConnectMessageHandle(u);setConnectView("messages");}}
@@ -21726,7 +21731,7 @@ const removeNotification = async (notificationId) => {
 
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,padding:"12px 18px",borderTop:"1px solid #e5ebe7",background:"#fff",flex:"0 0 auto",position:"sticky",bottom:0,zIndex:5}}>
                   <button type="button" onClick={()=>{setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectComposer("")}}>Clear</button>
-                  <button type="button" className="hc2-primary" disabled={connectPosting||!connectPostMedia?.data||!String(connectPostMedia?.type||"").startsWith("video/")} onClick={async()=>{const oldCategory=connectCategory;setConnectCategory("VIBE");try{const content=connectComposer.trim();if(!currentUser){setConnectNotice("Please login before publishing.");return;}setConnectPosting(true);const response=await fetch(`${SHOP_API_BASE}/api/connect/posts`,{method:"POST",headers:{"Content-Type":"application/json",...customerSessionHeaders()},body:JSON.stringify({content:content||"HOWDI Vibe",category:"VIBE",media_data:connectPostMedia?.data||"",media_type:connectPostMedia?.type||""})});const data=await response.json().catch(()=>({}));if(!response.ok||data.status!=="success")throw new Error(data.message||"Unable to publish Vibe.");setConnectComposer("");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(false);setConnectContentMode("vibe");await loadConnectFeed();}catch(error){setConnectNotice(error.message||"Unable to publish Vibe.");}finally{setConnectPosting(false);setConnectCategory(oldCategory);}}}>{connectPosting?"Publishing…":"Publish Vibe"}</button>
+                  <button type="button" className="hc2-primary" disabled={connectPosting||!connectPostMedia?.data||!String(connectPostMedia?.type||"").startsWith("video/")} onClick={async()=>{const oldCategory=connectCategory;setConnectCategory("VIBE");try{const content=connectComposer.trim();if(!currentUser){setConnectNotice("Please login before publishing.");return;}setConnectPosting(true);const opKey=`op_post_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;const response=await fetch(`${SHOP_API_BASE}/api/connect/posts`,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":opKey,...customerSessionHeaders()},body:JSON.stringify({client_operation_id:opKey,content:content||"HOWDI Vibe",category:"VIBE",media_data:connectPostMedia?.data||"",media_type:connectPostMedia?.type||""})});const data=await response.json().catch(()=>({}));if(!response.ok||data.status!=="success")throw new Error(data.message||"Unable to publish Vibe.");setConnectComposer("");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(false);setConnectContentMode("vibe");await loadConnectFeed();}catch(error){setConnectNotice(error.message||"Unable to publish Vibe.");}finally{setConnectPosting(false);setConnectCategory(oldCategory);}}}>{connectPosting?"Publishing…":"Publish Vibe"}</button>
                 </div>
               </div>}
             </div>

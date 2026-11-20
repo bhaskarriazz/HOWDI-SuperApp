@@ -4,6 +4,7 @@
 import { Children, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ZPage, ZI, ZMap, ZCard, ZBtn, ZNote, money } from "../ZenKit.jsx";
 import { RI } from "../roles/rolesShared.jsx";
+import { fetchMoveActivity, fetchMoveActivityDetail, moveActivityDetailPath } from "./moveActivity.mjs";
 import "../zen-kit.css";
 import "./zen-move.css";
 import MoveMapUpgrade from './MoveMapUpgrade.jsx';
@@ -131,6 +132,7 @@ export function MoveProvider({ ctx, children }) {
   const cref = useRef(ctx); cref.current = ctx;
   const [config, setConfig] = useState(null);
   const [data, setData] = useState(null);
+  const [activityState, setActivityState] = useState(null);
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
@@ -148,6 +150,7 @@ export function MoveProvider({ ctx, children }) {
     const curCtx = cref.current;
     if (!curCtx?.user) {
       setData(null);
+      setActivityState(null);
       setConfig(null);
       setStatus("guest");
       return;
@@ -195,6 +198,20 @@ export function MoveProvider({ ctx, children }) {
       return true;
     };
 
+    if (!quiet) {
+      setActivityState({
+        sessionKey: requestSessionKey,
+        activity: {
+          status: "loading",
+          rides: { status: "loading", count: null, items: [], truncated: false },
+          syntheticRequests: { status: "loading", count: null, items: [], truncated: false },
+        },
+      });
+    }
+    fetchMoveActivity(curCtx, isRequestCurrent).then((activity) => {
+      if (isRequestCurrent()) setActivityState({ sessionKey: requestSessionKey, activity });
+    });
+
     try {
       const [c, d] = await Promise.all([curCtx.api(`${BASE}/config`), curCtx.api(BASE)]);
       if (!isRequestCurrent()) return;
@@ -231,6 +248,7 @@ export function MoveProvider({ ctx, children }) {
       prevSessionKey.current = sessionKey;
       setConfig(null);
       setData(null);
+      setActivityState(null);
       setError("");
       setStale(false);
       setDraftState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test", scheduled_at: null });
@@ -319,7 +337,8 @@ export function MoveProvider({ ctx, children }) {
     }
   }, [originCtx, originBoundary, isActionCurrent]);
 
-  const value = useMemo(() => ({ ctx, config, data, status, error, stale, refresh, act, draft, setDraft }), [ctx, config, data, status, error, stale, refresh, act, draft, setDraft]);
+  const activity = activityState?.sessionKey === sessionKey ? activityState.activity : null;
+  const value = useMemo(() => ({ ctx, config, data, activity, status, error, stale, refresh, act, draft, setDraft }), [ctx, config, data, activity, status, error, stale, refresh, act, draft, setDraft]);
   return <MoveCtx.Provider value={value}>{children}</MoveCtx.Provider>;
 }
 
@@ -332,9 +351,33 @@ export function useTick(ms = 1000) { const [n, setN] = useState(Date.now()); use
 const ROUTE = { requested: "M03", accepted: "M03", in_trip: "M04", completed: "M05", cancelled: "M06", expired: "M06" };
 // Pick the ride a screen is about: params.code, else the newest ride matching `pred` (customer or driver side).
 export function useRide(params, side, pred, allowed, here, replace) {
-  const { data } = useMove();
+  const { ctx, data } = useMove();
+  const sessionKey = getMoveSessionKey(ctx);
+  const activityItem = params?.activityItem?.kind === "ride" &&
+    params.activityItem.side === side && params.activityItem.code === params.code
+    ? params.activityItem
+    : null;
+  const detailPath = activityItem ? moveActivityDetailPath(activityItem, "ride") : null;
+  const [activityDetailState, setActivityDetailState] = useState(null);
+  useEffect(() => {
+    let active = true;
+    if (!detailPath) {
+      setActivityDetailState(null);
+      return () => { active = false; };
+    }
+    fetchMoveActivityDetail(ctx, activityItem, "ride").then((result) => {
+      if (!active) return;
+      setActivityDetailState(result.status === "ready"
+        ? { sessionKey, code: activityItem.code, ride: result.detail }
+        : null);
+    });
+    return () => { active = false; };
+  }, [ctx.api, detailPath, sessionKey, activityItem?.code]);
   const rides = (data?.rides || []).filter((r) => r.side === side);
-  const ride = (params?.code && rides.find((r) => r.code === params.code)) || (!params?.code ? rides.find(pred) : null) || null;
+  const resumedRide = activityDetailState?.sessionKey === sessionKey && activityDetailState.code === params?.code
+    ? activityDetailState.ride
+    : null;
+  const ride = resumedRide || (params?.code && rides.find((r) => r.code === params.code)) || (!params?.code ? rides.find(pred) : null) || null;
   const state = ride?.state;
   useEffect(() => {
     if (!ride || allowed.includes(state)) return;

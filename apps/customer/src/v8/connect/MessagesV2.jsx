@@ -22,6 +22,7 @@ import { previewOf } from "./messagePreview.js";
 import "./messages-v2.css";
 import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText, isCurrentRequest, sameAuthScope, visibleForSession, canSearchPeople } from "./message-list-state.mjs";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
+import CommerceCardPicker from "../zen/shop/CommerceCardPicker.jsx";
 
 const Ico = {
   back: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6"/></svg>,
@@ -124,6 +125,134 @@ function ProductCard({ id, api, onOpen }) {
       <span className="ph">{p.image ? <img src={p.image} alt="" /> : null}</span>
       <span className="g"><b>{p.name}</b><span className="r"><em>{inr(p.price?.current)}</em><button type="button" className="add" onClick={() => onOpen?.(p.id)}>Add to bag</button></span></span>
     </span>
+  );
+}
+
+function HPayRequestCard({ m, api, onActionComplete }) {
+  const [loading, setLoading] = useState(false);
+  const [liveReq, setLiveReq] = useState(null);
+  const [err, setErr] = useState("");
+
+  const reqId = m.attachment_data || m.attachment_meta?.request_id;
+  const initialAmount = m.attachment_meta?.amount_minor ? (m.attachment_meta.amount_minor / 100).toFixed(2) : "";
+  const status = liveReq?.state || m.attachment_meta?.state || "PENDING";
+  const amount = liveReq ? (liveReq.amount_minor / 100).toFixed(2) : initialAmount;
+  const note = liveReq?.note || m.attachment_meta?.note;
+  const isMine = m.is_mine;
+  const allowed = liveReq?.allowed_actions || (status === "PENDING" ? (isMine ? ["cancel"] : ["decline"]) : []);
+
+  const refresh = useCallback(() => {
+    if (!reqId) return;
+    api(`/api/hpay/requests/${reqId}`).then((d) => {
+      if (d?.request) setLiveReq(d.request);
+    }).catch(() => {});
+  }, [api, reqId]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const doAction = async (action) => {
+    if (loading || !reqId) return;
+    setLoading(true);
+    setErr("");
+    try {
+      await api(`/api/hpay/requests/${reqId}/${action}`, { method: "POST" });
+      refresh();
+      onActionComplete?.();
+    } catch (e) {
+      setErr(e.message || `Couldn't ${action} request`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const statusColor = status === "PENDING" ? "#d97706" : status === "PAID" ? "#16a34a" : "#64748b";
+
+  return (
+    <div className="mv2-hpay-card" style={{ background: "var(--z-card, #fff)", border: "1px solid var(--z-line2, #e2e8f0)", borderRadius: 12, padding: "12px 14px", margin: "6px 0", minWidth: 220 }} onClick={(e) => e.stopPropagation()}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--z-muted, #64748b)" }}>HPay Request</span>
+        <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: status === "PENDING" ? "#fef3c7" : "#f1f5f9", color: statusColor }}>{status}</span>
+      </div>
+      <div style={{ fontSize: 20, fontWeight: 800, color: "var(--z-ink, #0f172a)", marginBottom: 4 }}>₹{amount}</div>
+      {note && <div style={{ fontSize: 13, color: "var(--z-ink2, #334155)", marginBottom: 8 }}>{note}</div>}
+      <div style={{ fontSize: 11, color: "var(--z-muted, #94a3b8)", marginBottom: 8 }}>Non-commercial record · Safe preview</div>
+      {err && <div style={{ fontSize: 12, color: "#dc2626", marginBottom: 6 }}>{err}</div>}
+      {status === "PENDING" && (
+        <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+          {allowed.includes("cancel") && (
+            <button type="button" className="mv2-btn sm dang" disabled={loading} onClick={() => doAction("cancel")}>{loading ? "Cancelling…" : "Cancel Request"}</button>
+          )}
+          {allowed.includes("decline") && (
+            <button type="button" className="mv2-btn sm" disabled={loading} onClick={() => doAction("decline")}>{loading ? "Declining…" : "Decline"}</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HPayRequestSheet({ active, api, onClose, onSent }) {
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const parsed = parseFloat(amount);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setErr("Enter a valid amount");
+      return;
+    }
+    const amountMinor = Math.round(parsed * 100);
+    setBusy(true);
+    setErr("");
+    const opId = `op_hpreq_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      await api("/api/hpay/requests", {
+        method: "POST",
+        body: JSON.stringify({
+          conversation_id: String(active.id),
+          client_operation_id: opId,
+          amount_minor: amountMinor,
+          currency: "INR",
+          note: note.trim() || undefined
+        })
+      });
+      onSent?.();
+      onClose();
+    } catch (e) {
+      setErr(e.message || "Couldn't send payment request");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mv2-modal-bg" style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div style={{ background: "var(--z-bg, #fff)", borderRadius: 16, width: "100%", maxWidth: 360, padding: 20, boxShadow: "0 8px 30px rgba(0,0,0,0.18)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Request money via HPay</h3>
+          <button type="button" className="mv2-iconbtn plain" onClick={onClose}>×</button>
+        </div>
+        <form onSubmit={submit} style={{ display: "grid", gap: 14 }}>
+          <div>
+            <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--z-muted, #64748b)", marginBottom: 4 }}>Amount (₹)</label>
+            <input type="number" step="0.01" min="1" max="100000" className="mv2-input" placeholder="e.g. 250" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--z-muted, #64748b)", marginBottom: 4 }}>Note (optional)</label>
+            <input type="text" maxLength={120} className="mv2-input" placeholder="What's this request for?" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          {err && <div style={{ fontSize: 13, color: "#dc2626" }}>{err}</div>}
+          <div style={{ fontSize: 11, color: "var(--z-muted, #94a3b8)" }}>HPay peer requests are conversational non-commercial records. No financial settlement occurs in beta.</div>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
+            <button type="button" className="mv2-btn" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="mv2-btn pri" disabled={busy || !amount}>{busy ? "Requesting…" : `Request ₹${amount || 0}`}</button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -363,6 +492,24 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const presence = presenceOf(visiblePeer, visibleActivity);
   // C12 composer: "+" attachments (IMAGE / VIDEO / DOCUMENT / LINK — the server's validateHowdiAttachment rules) and quick actions
   const [attachOpen, setAttachOpen] = useState(false);
+  const [hpayRequestOpen, setHpayRequestOpen] = useState(false);
+  const [commercePickerOpen, setCommercePickerOpen] = useState(false);
+  const commerceCtx = useMemo(() => ({
+    user,
+    api,
+    requireLogin: onRequireLogin
+  }), [user, api, onRequireLogin]);
+  const handleCommerceSelect = (card) => {
+    setCommercePickerOpen(false);
+    if (!card) return;
+    if (card.kind === "shop_product") {
+      const url = `${window.location.origin}/shop/product/${card.product_id}`;
+      sendAttachment({ attachmentType: "LINK", linkUrl: url, messageText: draft.trim() || undefined }, card.title || "Shop product");
+      setDraft("");
+    } else if (card.kind === "shop_order") {
+      setNotice("Order references require recipient-authorized server projection before sharing.");
+    }
+  };
   const fileRef = useRef(null); const [fileKind, setFileKind] = useState("IMAGE");
   const sendAttachment = async (payload, label) => {
     if (!active || threadUnavailable || activeScope !== authScope || !authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;
@@ -533,6 +680,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
                     {m.attachment_type === "IMAGE" && /^data:image\//.test(m.attachment_data || "") && <img className="mv2-att-img" src={m.attachment_data} alt={m.attachment_meta?.filename || "Photo"} />}
                     {m.attachment_type === "VIDEO" && /^data:video\//.test(m.attachment_data || "") && <video className="mv2-att-img" src={m.attachment_data} controls playsInline preload="metadata" />}
                     {m.attachment_type === "DOCUMENT" && <a className="mv2-att-file" href={/^data:/.test(m.attachment_data || "") ? m.attachment_data : undefined} download={m.attachment_meta?.filename || "document"} onClick={(e) => e.stopPropagation()}>{Ico.file}<span>{m.attachment_meta?.filename || "Document"}</span></a>}
+                    {m.attachment_type === "HPAY_REQUEST" && <HPayRequestCard m={m} api={api} onActionComplete={() => loadThread(active)} />}
                     {m.attachment_type === "LINK" && PRODUCT_RE.test(m.attachment_meta?.url || "") && <ProductCard id={(m.attachment_meta.url.match(PRODUCT_RE) || [])[1]} api={api} onOpen={onOpenProduct} />}
                     {m.attachment_type === "LINK" && m.attachment_meta?.url && !PRODUCT_RE.test(m.attachment_meta.url) && <a className="mv2-link" href={m.attachment_meta.url} target="_blank" rel="noreferrer noopener">{m.attachment_meta.domain || m.attachment_meta.url}</a>}
                     <span className="t">{m.expires_at && <>{Ico.clock} </>}{clock(m.created_at)}{m.edited_at ? " · Edited" : ""}{m.is_mine && <> · <span className="mv2-tick">{!m.group && m.seen ? "✓✓ Read" : "✓ Sent"}</span></>}</span>
@@ -564,12 +712,12 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
         </div>}
         {attachOpen && !threadUnavailable && <div className="mv2-card mv2-drawer" role="menu" aria-label="Share in chat">
           {[
-            ["Pay", "PAY", Ico.pay, () => unavailable("Peer-to-peer HPay payments are on hold until live verification.")],
-            ["Request", "REQUEST", Ico.request, () => unavailable("Payment requests in chat are on hold until live verification.")],
+            ["Pay", "PAY", Ico.pay, () => unavailable("Peer-to-peer HPay transfer is on hold in beta; use Request to send a payment request.")],
+            ["Request", "REQUEST", Ico.request, () => { setAttachOpen(false); setHpayRequestOpen(true); }],
             ["Recharge", "RECHARGE", Ico.recharge, () => unavailable("Mobile recharge in chat is coming soon.")],
             ["Bills", "BILLS", Ico.bills, () => unavailable("Bills and utilities in chat are coming soon.")],
             ["Bookings", "BOOKING", Ico.booking, () => unavailable("Booking appointments from chat is coming soon.")],
-            ["Shop Product", "PRODUCT", Ico.product, () => { setAttachOpen(false); setPickOpen(true); }],
+            ["Shop & Orders", "PRODUCT", Ico.product, () => { setAttachOpen(false); setCommercePickerOpen(true); }],
             ["Photos", "IMAGE", Ico.tPhoto, () => pickFile("IMAGE")],
             ["Camera", "CAMERA", Ico.tCam, () => { setCapture(true); pickFile("IMAGE"); }],
             ["Video", "VIDEO", Ico.tVideo, () => pickFile("VIDEO")],
@@ -582,6 +730,29 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
             <button key={l} role="menuitem" className={k ? "" : "dim"} aria-disabled={!k} onClick={fn}>
               <i>{ic}</i><span>{l}</span></button>)}
         </div>}
+        {hpayRequestOpen && (
+          <HPayRequestSheet
+            active={active}
+            api={api}
+            onClose={() => setHpayRequestOpen(false)}
+            onSent={() => { loadThread(active); setNotice("Payment request sent"); }}
+          />
+        )}
+        {commercePickerOpen && (
+          <div className="mv2-modal-bg" style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+            <div style={{ background: "var(--z-bg, #fff)", borderRadius: 16, width: "100%", maxWidth: 420, maxHeight: "85vh", overflowY: "auto", padding: 20, boxShadow: "0 8px 30px rgba(0,0,0,0.18)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Share Shop Product or Order</h3>
+                <button type="button" className="mv2-iconbtn plain" onClick={() => setCommercePickerOpen(false)}>×</button>
+              </div>
+              <CommerceCardPicker
+                ctx={commerceCtx}
+                onSelect={handleCommerceSelect}
+                onCancel={() => setCommercePickerOpen(false)}
+              />
+            </div>
+          </div>
+        )}
         <input ref={fileRef} type="file" hidden data-testid="chat-file" capture={capture ? "environment" : undefined} accept={fileKind === "IMAGE" ? "image/*" : fileKind === "VIDEO" ? "video/*" : ".pdf,.doc,.docx,.xls,.xlsx,.txt"} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
         {!threadUnavailable && <form className="mv2-compose" onSubmit={(e) => { e.preventDefault(); if (editing) saveEdit(); else send(draft); }}>
           <button type="button" className="mv2-cbtn pri" aria-label="Actions" aria-expanded={attachOpen} onClick={() => { setAttachOpen((v) => !v); setPickOpen(false); }} disabled={Boolean(editing)}>{Ico.add}</button>

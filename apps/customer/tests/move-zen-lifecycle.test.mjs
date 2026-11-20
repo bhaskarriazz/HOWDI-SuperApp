@@ -405,7 +405,9 @@ test("Mounted React: same-session user object refresh does not supersede pending
     sessionBoundary,
     authEpoch: 1,
     isCurrentBoundary: (b) => b === sessionBoundary,
-    api: (url) => new Promise((resolve) => pending.push({ url, resolve })),
+    api: (url) => url.endsWith("/active")
+      ? Promise.resolve({ count: 0, items: [], truncated: false })
+      : new Promise((resolve) => pending.push({ url, resolve })),
   };
   let captured;
   let updateCtx;
@@ -844,6 +846,7 @@ test("Mounted React: older refresh in same session completing after newer refres
     authEpoch: 1,
     isCurrentBoundary: (b) => b === "session-alice",
     api: async (url) => {
+      if (url.endsWith("/active")) return { count: 0, items: [], truncated: false };
       callCount++;
       const currentCall = callCount;
       if (currentCall <= 2) {
@@ -1518,6 +1521,7 @@ test("MoveProvider Positive: Current session loading failure displays recoverabl
     isCurrentBoundary: (b) => b === "session-alice-recover",
     isLiveInstance: () => true,
     api: async (url) => {
+      if (url.endsWith("/active")) return { count: 0, items: [], truncated: false };
       attempts++;
       if (attempts <= 2) {
         // Initial failure on /config and BASE

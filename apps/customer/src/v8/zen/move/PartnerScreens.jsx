@@ -1,8 +1,9 @@
 // MOVE partner screens: M09 Become a partner · M10 Driver desk
 import { useState } from "react";
-import { ZI, ZSteps, ZSection, ZList, ZRow, ZCard, ZBtn, ZNote, ZSheet, ZField, ZInput, ZChips, ZCheck, ZToggle, ZLink, useZen } from "../ZenKit.jsx";
+import { ZI, ZSteps, ZSection, ZList, ZRow, ZCard, ZBtn, ZNote, ZSheet, ZField, ZInput, ZArea, ZChips, ZCheck, ZToggle, ZLink, useZen } from "../ZenKit.jsx";
 import { driverAvailability, driverOfferStatus } from "../../move/driverMove.mjs";
-import { Screen, useMove, usePoll, useTick, rup, PREVIEW_MSG, SAFETY_MSG } from "./moveCore.jsx";
+import { emergencyCallHref, shareMoveStatus } from "./moveActivity.mjs";
+import { Screen, useMove, usePoll, useTick, rup, PREVIEW_MSG } from "./moveCore.jsx";
 
 const DOCS = [
   ["Driving licence", "licence"],
@@ -59,6 +60,9 @@ export function M09({ go, back, say }) {
 export function M10({ go, back, say, ctx }) {
   const { data, act, refresh } = useMove(); usePoll(8000); const now = useTick();
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const z = useZen();
+  const [supportOpen, setSupportOpen] = useState(false); const [supportRideCode, setSupportRideCode] = useState("");
+  const [supportKind, setSupportKind] = useState("support"); const [supportReason, setSupportReason] = useState("");
+  const [supportError, setSupportError] = useState(""); const [supportCase, setSupportCase] = useState("");
   const first = String(ctx.user?.name || ctx.user?.username || "").trim().split(/\s+/)[0];
   const apps = data?.applications || []; const a = apps.find((x) => x.state === "approved") || apps[0];
   const st = a ? driverAvailability(a) : null;
@@ -67,6 +71,40 @@ export function M10({ go, back, say, ctx }) {
   const trips = (data?.rides || []).filter((r) => r.side === "driver");
   const live = trips.filter((r) => ["accepted", "in_trip"].includes(r.state));
   const respond = async (o, accept) => { setBusy(o.code); setErr(""); const r = await act(`/${o.code}/${accept ? "accept" : "decline"}`, {}); setBusy(""); if (!r.ok) { setErr(r.error); refresh(true); return; } await refresh(true); if (accept) go("M11", { code: o.code }); };
+  const openSupport = () => {
+    if (!trips.length) { say("A ride must be available on your driver desk before you can open a ride support case."); return; }
+    setSupportRideCode(trips[0].code); setSupportReason(""); setSupportError(""); setSupportCase(""); setSupportOpen(true);
+  };
+  const sendSupport = async () => {
+    const reason = supportReason.trim();
+    if (reason.length < 3) { setSupportError("Tell us what happened, in a few words."); return; }
+    if (!trips.some((ride) => ride.code === supportRideCode)) { setSupportError("Choose a ride on your driver desk."); return; }
+    setBusy("support"); setSupportError("");
+    const result = await act(`/${supportRideCode}/support`, { kind: supportKind, reason });
+    setBusy("");
+    if (!result.ok) { setSupportError(result.error); return; }
+    setSupportCase(result.json?.case || "opened");
+    setSupportReason("");
+    await refresh(true);
+  };
+  const shareStatus = async () => {
+    const text = live.some((ride) => ride.state === "in_trip")
+      ? "My HOWDI ride is in progress. Live location sharing is not available in this preview."
+      : live.length
+        ? "A HOWDI ride is assigned to me. Live location sharing is not available in this preview."
+        : "I’m using the HOWDI driver desk. Live location sharing is not available in this preview.";
+    try {
+      const result = await shareMoveStatus({
+        title: "HOWDI ride update",
+        text,
+        share: globalThis.navigator?.share?.bind(globalThis.navigator),
+        writeText: globalThis.navigator?.clipboard?.writeText?.bind(globalThis.navigator.clipboard),
+      });
+      say(result === "shared" ? "Ride status shared." : result === "copied" ? "Ride status copied." : "Status sharing is unavailable in this browser.");
+    } catch (error) {
+      if (error?.name !== "AbortError") say(error?.message || "Ride status could not be shared.");
+    }
+  };
   return <Screen id="M10" kicker={`DRIVER DESK${a ? ` · ${String(a.vehicle_class).toUpperCase()}` : ""}`} title={first ? `Hi ${first}` : "Driver desk"} rootBack={z.depth === 1 && ctx.hasExit ? back : undefined}
     right={st && <span className="zmv-online">{a.available ? "Online" : "Offline"}<ZToggle on={a.available} disabled={!st.canToggle || busy === "tog"} onChange={toggle} label="Online for rides" /></span>}>{() => <>
     {!a && <ZCard className="zmv-empty"><h2>Driver onboarding required</h2><p>Start an Auto or Cab application before going online.</p><ZBtn full={false} onClick={() => go("M09")}>Become a Move partner</ZBtn></ZCard>}
@@ -82,7 +120,16 @@ export function M10({ go, back, say, ctx }) {
       <div className="bt"><ZBtn kind="ghost" disabled={!!busy} onClick={() => respond(o, false)}>Decline</ZBtn><ZBtn disabled={!!busy} onClick={() => respond(o, true)}>{busy === o.code ? "Working…" : "Accept"}</ZBtn></div></div>)
       : <ZCard><b>No active offers</b><p className="zmv-fine" style={{ marginTop: 4 }}>{a.available ? "You’re online. New offers appear here automatically." : "Go online to receive ride offers."}</p></ZCard>)}
     {live.length > 0 && <ZSection title="Your rides"><ZList>{live.map((r) => <ZRow key={r.code} icon={ZI.car} title={r.state === "in_trip" ? "Trip active" : "Navigate to pickup"} sub={`${r.code} · ${r.quote?.vehicle_class}`} right={rup(r.quote?.fare?.total)} chev onClick={() => go("M11", { code: r.code })} />)}</ZList></ZSection>}
-    <ZSection title="Safety tools"><div className="zmv-safe"><button type="button" className="sos" onClick={() => say(SAFETY_MSG)}>{ZI.alert}SOS</button><button type="button" onClick={() => say(PREVIEW_MSG)}>{ZI.share}Share trip</button><button type="button" onClick={() => say("Preview — support chat isn’t connected yet")}>{ZI.phone}Support</button></div></ZSection>
+    <ZSection title="Safety tools"><div className="zmv-safe"><button type="button" className="sos" aria-label="Call emergency services at 112" onClick={() => { const href = emergencyCallHref("112"); if (href && typeof window !== "undefined") window.location.href = href; }}>{ZI.alert}SOS</button><button type="button" onClick={shareStatus}>{ZI.share}Share status</button><button type="button" onClick={openSupport}>{ZI.phone}Ride support</button></div></ZSection>
     {(z.depth > 1 || ctx.hasExit) && <ZLink onClick={back}>Back</ZLink>}
+    {supportOpen && <ZSheet title="Ride support" sub="A report goes to staff for review. No automatic fee or emergency dispatch is created." onClose={() => setSupportOpen(false)}>
+      {supportCase ? <><ZNote kind="info">{supportCase === "opened" ? "Your report was sent for staff review." : `Report ${supportCase} was sent for staff review.`} If you are in danger, call 112.</ZNote><ZBtn onClick={() => setSupportOpen(false)}>Done</ZBtn></> : <>
+        <ZField label="Ride"><select className="zk-input" value={supportRideCode} onChange={(event) => setSupportRideCode(event.target.value)}>{trips.map((ride) => <option key={ride.code} value={ride.code}>{ride.state.replaceAll("_", " ")} · {ride.code}</option>)}</select></ZField>
+        <ZChips items={[["support", "Something else"], ["incident", "Safety issue"], ["fee_review", "Fare question"]]} value={supportKind} onChange={setSupportKind} />
+        <ZField label="What happened?"><ZArea value={supportReason} maxLength={280} onChange={(event) => setSupportReason(event.target.value)} placeholder="A few words are enough" /></ZField>
+        {supportError && <ZNote kind="err">{supportError}</ZNote>}
+        <ZBtn disabled={busy === "support"} onClick={sendSupport}>{busy === "support" ? "Sending…" : "Send report"}</ZBtn>
+      </>}
+    </ZSheet>}
   </>}</Screen>;
 }

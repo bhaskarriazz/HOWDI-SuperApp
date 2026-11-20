@@ -36,6 +36,15 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
   const [type, setType] = useState("POST"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
   const [cover, setCover] = useState(null); const [aud, setAud] = useState("EVERYONE"); const [disc] = useState("NONE");
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); const fileRef = useRef(null); const top = useZenPageTop(true);
+  const operationIdRef = useRef(null);
+  const lastPayloadHashRef = useRef(null);
+  const getOperationIdForPayload = (payloadStr) => {
+    if (lastPayloadHashRef.current !== payloadStr || !operationIdRef.current) {
+      lastPayloadHashRef.current = payloadStr;
+      operationIdRef.current = 'op_post_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+    }
+    return operationIdRef.current;
+  };
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 3200); return () => clearTimeout(t); }, [note]);
   const info = (t) => setNote({ k: "info", t }); const fail = (t) => setNote({ k: "err", t });
   const pickType = (k) => { if(writing.current)return; if (k === "VIBE") return onOpenVibeCreate?.(); if (k === "STORY") return onOpenStoryCreate?.(); setType(k); };
@@ -50,15 +59,30 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
     writing.current=true; setBusy(true); setNote(null);
     try {
       if (type === "POST") {
+        const rawPayload = JSON.stringify({
+          content: finalContent,
+          article_title: title.trim() || undefined,
+          post_type: "POST",
+          audience_scope: aud,
+          has_cover: Boolean(cover)
+        });
+        const opId = getOperationIdForPayload(rawPayload);
         const body = {
           content: finalContent,
           article_title: title.trim() || undefined,
           post_type: "POST",
           audience_scope: aud,
+          client_operation_id: opId,
           ...(cover ? { media_data: cover.data, media_type: cover.type || "image/jpeg" } : {})
         };
-        const d = await api("/api/connect/posts", { method: "POST", body: JSON.stringify(body) });
+        const d = await api("/api/connect/posts", {
+          method: "POST",
+          headers: { "Idempotency-Key": opId },
+          body: JSON.stringify(body)
+        });
         if (sessionScope.isCurrent()) {
+          operationIdRef.current = null;
+          lastPayloadHashRef.current = null;
           onPosted?.(d.post, "POST");
         }
       } else {

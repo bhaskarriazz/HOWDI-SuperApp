@@ -21,6 +21,8 @@ import { safeVideo } from "./common.jsx";
 import {LicensedJourneyMusic} from './StoryLicensedMusic.jsx';
 import { HowdiStoryMusicPrompt } from "../../components/HowdiStoryMusic.jsx";
 import { profileToBody } from "./profileBody.js";
+import { ZSheet } from "../zen/ZenKit.jsx";
+import { PostBar } from "./PostActions.jsx";
 import "./profile-v2.css";
 
 export const Ico = {
@@ -158,6 +160,7 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
           {selectedPost.media_data && <img src={selectedPost.media_data} alt="" style={{ width: "100%", maxHeight: 360, objectFit: "cover", borderRadius: "12px" }} />}
           {selectedPost.content && <p style={{ fontSize: "15px", lineHeight: 1.5, whiteSpace: "pre-wrap", color: "var(--z-ink)" }}>{selectedPost.content}</p>}
           <small style={{ color: "var(--z-muted)" }}>{selectedPost.created_at ? new Date(selectedPost.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""}</small>
+          <PostBar p={selectedPost} user={user} api={api} setToast={setToast} onRequireLogin={onRequireLogin} />
         </div>
       </ZSheet>}
     </div>
@@ -197,9 +200,14 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
           </div>
         </div>
 
-        {(p.about || p.headline || p.created_at) && <div className="pv2-about-card" style={{ padding: "8px 16px 14px", borderBottom: "1px solid var(--z-line)" }}>
+        {(p.about || p.headline || p.joined_at || p.created_at || p.email || p.phone || p.birthday) && <div className="pv2-about-card" style={{ padding: "8px 16px 14px", borderBottom: "1px solid var(--z-line)" }}>
           {(p.about || p.headline) && <p style={{ margin: "0 0 6px", fontSize: "14px", lineHeight: "1.45", color: "var(--z-ink)" }}>{p.about || p.headline}</p>}
-          {p.created_at && <small style={{ color: "var(--z-muted)", fontSize: "12px" }}>Joined {new Date(p.created_at).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}</small>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 14px", color: "var(--z-muted)", fontSize: "12px", marginTop: 4 }}>
+            {(p.joined_at || p.created_at) && <span>Joined {new Date(p.joined_at || p.created_at).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}</span>}
+            {p.birthday && <span>🎂 {p.birthday}</span>}
+            {p.email && <span>✉️ {p.email}</span>}
+            {p.phone && <span>📞 {p.phone}</span>}
+          </div>
         </div>}
 
         <div className="pv2-actions">

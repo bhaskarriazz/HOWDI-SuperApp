@@ -5,6 +5,7 @@ import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRad
 import { RI } from "../roles/rolesShared.jsx";
 import { groupCustomerRides, recentDestinations, savedAddressText } from "../../move/rideHome.mjs";
 import { mapAddressesToPlaces } from "../../move/movePlaces.mjs";
+import { moveActivityDestination } from "./moveActivity.mjs";
 import { Screen, RouteMap, MoveMap, useMove, BASE, rup, shortPlace, PREVIEW_MSG, SAFETY_MSG, VEH_ICON, VEH_SUB, payLabel, isValidScheduleWindow } from "./moveCore.jsx";
 
 const approvedApp = (data) => (data?.applications || []).find((a) => a.state === "approved");
@@ -16,7 +17,7 @@ const whenDefault = () => {
 };
 
 export function M01({ go, say, ctx }) {
-  const { config, data, draft, setDraft } = useMove();
+  const { config, data, activity, draft, setDraft } = useMove();
   const [dest, setDest] = useState("");
   const [sheet, setSheet] = useState(false);
   const [schedSheet, setSchedSheet] = useState(false);
@@ -55,11 +56,24 @@ export function M01({ go, say, ctx }) {
   const other = places.items.find((p) => !/home|work|office/i.test(p.name));
   if (other) quick.push([other.name, ZI.pin, other]);
   const groups = groupCustomerRides(data?.rides || []);
-  const cur = groups.current[0];
   const recents = recentDestinations(data?.rides || []);
   const women = (config?.modes || []).find((m) => m.name === "Women Special");
   const noService = config && !(config.modes || []).some((m) => m.enabled);
   const app = approvedApp(data);
+  const rideSummary = activity?.rides?.status === "ready" ? activity.rides.items.find((item) => item.side === "customer") : null;
+  const cur = rideSummary
+    ? (groups.current.find((ride) => ride.code === rideSummary.code) || {
+        code: rideSummary.code,
+        state: rideSummary.state,
+        quote: { vehicle_class: rideSummary.vehicle_class || "Ride" },
+        title: rideSummary.title || "Active ride"
+      })
+    : activity?.rides?.status === "ready" ? null : groups.current[0];
+  const openCurrentRide = () => {
+    const destination = rideSummary && moveActivityDestination(rideSummary);
+    if (destination) go(destination.screen, destination.params);
+    else if (cur) go(cur?.state === "in_trip" ? "M04" : "M03", { code: cur.code });
+  };
 
   return (
     <Screen
@@ -109,7 +123,7 @@ export function M01({ go, say, ctx }) {
 
           {/* Active Services Card */}
           {cur && (
-            <ZCard onClick={() => go(cur.state === "in_trip" ? "M04" : "M03", { code: cur.code })}>
+            <ZCard onClick={openCurrentRide}>
               <div className="zmv-ttl">
                 <span className="zk-ric tile">{ZI.car}</span>
                 <span className="zk-rt">

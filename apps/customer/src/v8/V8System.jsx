@@ -18,11 +18,20 @@ export function resolveTheme(pref) {
 }
 export function applyV8Prefs(p) {
   const root = document.documentElement;
-  root.setAttribute("data-theme", resolveTheme(p.theme));
+  const resolvedMode = resolveTheme(p.theme);
+  root.setAttribute("data-theme", resolvedMode);
   root.setAttribute("data-contrast", p.highContrast ? "high" : "normal");
   root.setAttribute("data-motion", p.reducedMotion ? "reduced" : "full");
   root.style.setProperty("--v8-text-scale", String(Math.min(1.5, Math.max(0.875, (Number(p.textScale) || 100) / 100))));
   root.setAttribute("lang", p.language || "en");
+  if (p.accentColor) {
+    root.style.setProperty("--v8-primary", p.accentColor);
+    root.style.setProperty("--z-cobalt", p.accentColor);
+    root.style.setProperty("--v-cobalt", p.accentColor);
+    const softColor = resolvedMode === "dark" ? `${p.accentColor}2d` : `${p.accentColor}18`;
+    root.style.setProperty("--v8-primary-soft", softColor);
+    root.style.setProperty("--v8-primary-soft-2", resolvedMode === "dark" ? `${p.accentColor}40` : `${p.accentColor}28`);
+  }
 }
 
 /* ---------------------------------------------------------------- announcer + toasts (ACC-003 status announcements) */

@@ -1,6 +1,7 @@
 // MOVE rider trip screens: M03 Assigned · M04 On trip · M05 Pay/rate · M06 Cancel / re-search
 import { useEffect, useState } from "react";
 import { ZI, ZCard, ZBtn, ZLink, ZNote, ZKeyVal, ZChips, ZPill, ZPreview, ZCheck, ZAvatar, ZProgress, ZSheet, ZField, ZArea, useZen } from "../ZenKit.jsx";
+import { emergencyCallHref, shareMoveStatus } from "./moveActivity.mjs";
 import { Screen, RouteMap, MoveProgress, PinBoxes, useMove, useRide, usePoll, useTick, rup, shortPlace, PREVIEW_MSG, SAFETY_MSG, payLabel } from "./moveCore.jsx";
 
 const when = (v) => new Date(v).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" });
@@ -36,6 +37,19 @@ export function M03({ go, back, replace, say, params }) {
 export function M04({ go, back, replace, say, params }) {
   const { refresh } = useMove(); usePoll(8000);
   const r = useRide(params, "customer", (x) => x.state === "in_trip", ["in_trip"], "M04", replace);
+  const shareStatus = async () => {
+    try {
+      const result = await shareMoveStatus({
+        title: "HOWDI ride update",
+        text: "My HOWDI ride is in progress. Live location sharing is not available in this preview.",
+        share: globalThis.navigator?.share?.bind(globalThis.navigator),
+        writeText: globalThis.navigator?.clipboard?.writeText?.bind(globalThis.navigator.clipboard),
+      });
+      say(result === "shared" ? "Ride status shared." : result === "copied" ? "Ride status copied." : "Status sharing is unavailable in this browser.");
+    } catch (error) {
+      if (error?.name !== "AbortError") say(error?.message || "Ride status could not be shared.");
+    }
+  };
   if (!r) return <NoRide id="M04" title="On your trip" go={go} back={back} text="You have no trip in progress." />;
   return <Screen id="M04" bare dark={false} title="On your trip" needsData={false}>{() => <>
     <div className="zmv-bleed"><RouteMap tall from={r.pickup} to={r.destination} />
@@ -43,7 +57,7 @@ export function M04({ go, back, replace, say, params }) {
       <span className="zmv-mappill on zmv-tr"><i />On trip · PIN verified</span></div>
     <div className="zmv-sheetc">
       <div><span className="zmv-kick">ON TRIP</span><h1 style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.2, marginTop: 4 }}>To {shortPlace(r.destination, 34)}</h1><p className="zmv-fine" style={{ marginTop: 4 }}>Live tracking and arrival time aren’t connected in Preview.</p></div>
-      <div className="grid2"><ZBtn kind="sec" icon={ZI.share} onClick={() => say(PREVIEW_MSG)}>Share trip live</ZBtn><ZBtn kind="danger" icon={ZI.alert} onClick={() => say(SAFETY_MSG)}>SOS</ZBtn></div>
+      <div className="grid2"><ZBtn kind="sec" icon={ZI.share} onClick={shareStatus}>Share status</ZBtn><ZBtn kind="danger" icon={ZI.alert} aria-label="Call emergency services at 112" onClick={() => { const href = emergencyCallHref("112"); if (href && typeof window !== "undefined") window.location.href = href; }}>SOS</ZBtn></div>
       <ZCard><ZKeyVal rows={[["Driver", [r.driver && `@${r.driver}`, r.plate].filter(Boolean).join(" · ") || "—"], ["From", shortPlace(r.pickup, 30) || "—"], [`Fixed fare · ${payLabel(r.quote?.payment)}`, rup(r.quote?.fare?.total)]]} /></ZCard>
       <ZBtn onClick={async () => { await refresh(true); say("Your driver completes the trip — this updates when they do."); }}>I’ve arrived</ZBtn>
     </div></>}</Screen>;

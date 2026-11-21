@@ -34,7 +34,7 @@ The current release contains the earlier CW2 domain deliveries through its Revis
 - **Learn paid entitlement:** paid enrollment remains off while `MONEY_DISABLED=true`; no purchase or payout was enabled.
 - **Contact service:** EXT-0121 needs a documented inquiry endpoint with server validation, abuse controls, consent/retention rules and an acknowledgement/reference response. Until then it is validation-only and never claims delivery.
 - **Company/legal content:** verified entity/contact details and final Privacy/Terms/Cookie policy require founder/legal decisions. The repository retention framework says periods are unapproved and no final deletion/anonymisation job exists.
-- **Hosted visual acceptance:** this source branch was not hosted; responsive visual screenshots and team post-hosting tests remain with the integration/testing step. CSS has responsive rules, keyboard focus styling and dark/high-contrast treatments, but source builds do not prove hosted rendering.
+- **Visual acceptance:** CSS has responsive rules, keyboard focus styling and dark/high-contrast treatments, but source builds do not prove rendered behavior. I attempted a temporary local preview; the desktop browser bridge failed to initialize and headless Chromium timed out before producing a screenshot. No screenshots are attached. Gemini/team visual checks at 390/768/1280/1440px and hosted tests remain pending.
 
 ## Safety and scope
 

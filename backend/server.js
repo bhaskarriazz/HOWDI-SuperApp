@@ -24,6 +24,7 @@
     const adminSupportQueueRead = require("./admin-support-queue-read.cjs");
     const adminMoveOversight = require("./admin-move-oversight.cjs");
     const adminWorksOversight = require("./admin-works-oversight.cjs");
+    const hpayReadOnlyOverview = require("./hpay-read-only-overview.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -25397,6 +25398,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // ============================================================
             // HOWDI V17.5 — HPAY RECONCILIATION + AUDIT
             // ============================================================
+            if(req.method==="GET" && (pathname==="/api/admin/hpay/oversight" || pathname==="/api/admin/hpay/oversight/")){
+              try{
+                return sendJSON(res,200,{status:"success",overview:await hpayReadOnlyOverview.getHpayReadOnlyOverview(pool)});
+              }catch{
+                return sendJSON(res,500,{status:"error",message:"Unable to load HPay oversight"});
+              }
+            }
+
             if(req.method==="GET" && (pathname==="/api/admin/hpay/reconciliation" || pathname==="/api/admin/hpay/reconciliation/")){
               try{
                 return sendJSON(res,200,{status:"success",reconciliation:await getHpayReconciliationOverview()});

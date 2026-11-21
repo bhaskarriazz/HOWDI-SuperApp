@@ -203,7 +203,7 @@ async function resolveSpace(db, userId, code) {
   const caps = new Set(rows.map((r) => r.capability).filter(Boolean));
   return {
     tenantId: String(rows[0].tenant_id), code: rows[0].public_code, kind: rows[0].kind, userId: String(userId),
-    bundles: [...new Set(rows.map((r) => r.bundle))], can: (c) => caps.has(c),
+    bundles: [...new Set(rows.map((r) => r.bundle))], effectiveCapabilities: [...caps].sort(), can: (c) => caps.has(c),
   };
 }
 

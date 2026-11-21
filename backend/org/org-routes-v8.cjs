@@ -11,6 +11,7 @@
 //     GET  /employment /leave /attendance (self.work: your own)        POST /leave {kind,starts_on,ends_on,reason} /leave/cancel {code} /attendance/punch {direction}
 //     GET  /leave/review /attendance/day?day= (hr.view)               POST /leave/decide {code,decision} (hr.manage; never your own)
 //   GET /api/v8/org/roles     the roles of this kind of Space and what each may do; needs members.view
+//   GET /api/v8/org/capabilities the authenticated member's effective capabilities for the selected Space
 //   GET /api/v8/org/audit     newest-first audit activity (?before=<seq>&limit=); needs audit.view; no ids, no free-form detail
 //
 // Identity comes only from the customer session (deps.viewer). The Space header is a selector; membership, role and
@@ -296,14 +297,18 @@ function createOrgV8(deps) {
         return true;
       }
 
-      if (p === '/api/v8/org/roles' || p === '/api/v8/org/audit') {
+      if (p === '/api/v8/org/capabilities' || p === '/api/v8/org/roles' || p === '/api/v8/org/audit') {
         const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
         const ctx = await resolveSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
+        if (p === '/api/v8/org/capabilities') {
+          ok(res, { space: ctx.code, bundles: ctx.bundles, effective_capabilities: ctx.effectiveCapabilities });
+          return true;
+        }
         if (p === '/api/v8/org/roles') {
           const r = await listRoles(db, ctx);
-          ok(res, { space: ctx.code, you: ctx.bundles, capabilities: r.capabilities, roles: r.roles });
+          ok(res, { space: ctx.code, you: ctx.bundles, effective_capabilities: ctx.effectiveCapabilities, capabilities: r.capabilities, roles: r.roles });
           return true;
         }
         const a = await listAudit(db, ctx, { before: url.searchParams.get('before'), limit: url.searchParams.get('limit') });

@@ -134,19 +134,21 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     t('daily report limit enforced (429)',lim&&lim.status===429&&['DAILY_LIMIT','TOO_MANY_REQUESTS'].includes(code(lim)),lim&&lim.text.slice(0,120));
     // enforcement stays off: reporting never changes the block list by itself
     t('a report alone never blocks anything',(await pool.query(`SELECT COUNT(*)::int n FROM howdi_sv_blocklist WHERE domain LIKE 'scam-site-%'`)).rows[0].n===0);
-    // ================= subscriptions discovery
-    r=await cust('GET','/api/v8/subscriptions/plans',C);const pl=r.json;
-    t('plans: 6 plans, 7 features, billing unavailable',r.status===200&&pl.plans.length===6&&pl.features.length===7&&pl.billing.available===false,r.text.slice(0,200));
-    t('no internal placeholder text or invented prices; Free is Free',!/PRICE TBD|not set/i.test(r.text)&&pl.plans[0].price_status==='free'&&pl.plans.slice(1).every((x)=>x.price===null&&x.price_status==='not_announced'));
-    t('Learn & Earn is always included on every plan',pl.features[0].key==='learn_earn'&&pl.features[0].always_free===true&&pl.features[0].cells.every((c)=>c.access==='always_included'));
-    t('no subscriber, invoice, checkout or entitlement fields',!/invoice|checkout|subscriber|approval|pending_change/i.test(r.text));
-    r=await cust('POST','/api/v8/subscriptions/plans',C,{plan:'plus'});t('plans endpoint is read-only (405)',r.status===405);
-    // a pending admin change is not leaked, and an applied one shows
+    // ================= canonical membership catalog (read-only; no entitlement grant)
+    r=await cust('GET','/api/v8/subscriptions/plans',C);const pl=r.json;const canonical=['HOWDI_MEMBER','HOWDI_PLUS','HOWDI_PREMIUM'];
+    t('plans: canonical identifiers only; billing and organisation access disabled',r.status===200&&pl.plans.map(x=>x.plan_code).join(',')===canonical.join(',')&&pl.billing_available===false&&pl.organisation_access===false,r.text.slice(0,200));
+    t('unapproved paid tiers have no price or purchase activation',pl.plans[0].price===0&&pl.plans[0].catalog_status==='AVAILABLE'&&pl.plans.slice(1).every(x=>x.price===null&&x.catalog_status==='PRICING_NOT_FINAL'&&x.purchase_enabled===false));
+    t('catalog response contains no identity, subscriber or legacy matrix data',!/user_id|subscriber|howdi_sub_|"slug":"(free|plus|pro|org)"/i.test(r.text));
+    r=await cust('POST','/api/v8/subscriptions/plans',C,{plan_code:'HOWDI_PLUS'});t('plans endpoint is read-only (405)',r.status===405);
     const SA=await invite(F,'super_admin',undefined,'sa@example.test');
-    let pr=await api('POST','/api/admin/subscriptions/changes',{tok:SA.tok,body:{plan:'plus',feature:'ad_free',value:0,reason:'Move ad-free to Creator'}});
-    r=await cust('GET','/api/v8/subscriptions/plans',C);t('a proposed (unapproved) change is not visible to customers',r.json.features.find((f)=>f.key==='ad_free').cells[1].access==='included');
-    await api('POST',`/api/admin/authz/approvals/${pr.json.approval_id}/approve`,{tok:F.tok,body:{}});await api('POST',`/api/admin/subscriptions/changes/${pr.json.approval_id}/apply`,{tok:SA.tok,body:{}});
-    r=await cust('GET','/api/v8/subscriptions/plans',C);t('after approval + apply the customer sees the new matrix',r.json.features.find((f)=>f.key==='ad_free').cells[1].access==='not_included');
+    const beforeBenefits=JSON.stringify(pl.plans.map(x=>[x.plan_code,x.benefits]));
+    const approvalsBefore=Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_admin_approvals WHERE action='subscriptions.change.initiate'`)).rows[0].n);
+    let legacyWrite=await api('POST','/api/admin/subscriptions/changes',{tok:SA.tok,body:{plan:'plus',feature:'ad_free',value:0,reason:'retired catalog test'}});
+    t('legacy Admin subscription mutation is disabled',legacyWrite.status===503&&code(legacyWrite)==='CANONICAL_MEMBERSHIP_READ_ONLY',[legacyWrite.status,code(legacyWrite)]);
+    legacyWrite=await api('POST','/api/admin/subscriptions/changes/987654321/apply',{tok:SA.tok,body:{}});
+    t('legacy Admin apply endpoint is disabled without touching approval state',legacyWrite.status===503&&code(legacyWrite)==='CANONICAL_MEMBERSHIP_READ_ONLY',[legacyWrite.status,code(legacyWrite)]);
+    t('retired proposal attempts create no founder approvals',Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_admin_approvals WHERE action='subscriptions.change.initiate'`)).rows[0].n)===approvalsBefore);
+    r=await cust('GET','/api/v8/subscriptions/plans',C);t('legacy writes cannot alter canonical Customer catalog',JSON.stringify(r.json.plans.map(x=>[x.plan_code,x.benefits]))===beforeBenefits);
     // burst limiter (counts every write attempt, including invalid ones)
     const D=await mkU('Dev Spammer');let got429=false;for(let i=0;i<60&&!got429;i++){const x=await rep(D,{url:'bad'});if(x.status===429&&code(x)==='TOO_MANY_REQUESTS')got429=true;}
     t('burst limiter returns 429 after rapid writes',got429);

@@ -98,7 +98,7 @@ export function ReportLinkSheet({ ctx, url, onClose, say }) {
   );
 }
 
-// ---- HOWDI+ : read-only feature comparison across plans (no purchase, no entitlements)
+// ---- HOWDI memberships: informational catalog only; no purchase or access grant
 export function PlanComparison({ ctx }) {
   const read = useBridgeRead(ctx, (api) => plansApi(api).get());
   if (read.status !== "ok") return <BridgeState read={read} ctx={ctx} what="the plan comparison" />;
@@ -106,8 +106,9 @@ export function PlanComparison({ ctx }) {
   return (
     <div data-testid="plan-comparison">
       <div className="zk-card" style={{ overflowX: "auto" }}>
-        <table className="zsp-cmp" aria-label="Plan feature comparison" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-          <thead><tr><th scope="col" style={{ textAlign: "left", padding: "8px 6px" }}>Feature</th>{plans.map((p) => <th scope="col" key={p.slug} style={{ padding: "8px 6px", textAlign: "center" }}>{p.name}<small style={{ display: "block", fontWeight: 500, color: "var(--z-muted)" }}>{p.price}</small></th>)}</tr></thead>
+        <h2 className="zsp-h2">HOWDI memberships</h2>
+        <table className="zsp-cmp" aria-label="Membership catalog benefits (informational only)" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr><th scope="col" style={{ textAlign: "left", padding: "8px 6px" }}>Listed benefit</th>{plans.map((p) => <th scope="col" key={p.slug} style={{ padding: "8px 6px", textAlign: "center" }}>{p.name}<small style={{ display: "block", fontWeight: 500, color: "var(--z-muted)" }}>{p.price}</small></th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.key} style={{ borderTop: "1px solid var(--z-line)" }}>
               <th scope="row" style={{ textAlign: "left", padding: "8px 6px", fontWeight: 600 }}>{r.label}</th>
@@ -116,7 +117,7 @@ export function PlanComparison({ ctx }) {
           ))}</tbody>
         </table>
       </div>
-      <ZNote kind="lock">For information only. Plans can't be bought yet, and nothing here changes what you can use today.</ZNote>
+      <ZNote kind="lock">Catalog benefits are informational and do not grant access. Billing and membership purchase are disabled. Organisation access separately requires authenticated membership and server-verified capabilities.</ZNote>
     </div>
   );
 }

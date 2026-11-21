@@ -1,71 +1,53 @@
 import React, { useState } from "react";
-import { useLive, PageHead, stateView, EmptyState, IconLock, useAct, Msg, when } from "../core.jsx";
+import { useLive, PageHead, stateView } from "../core.jsx";
 
-export default function Subscriptions({ grants }) {
+const moneyStatus = (plan) => plan.catalog_status === "AVAILABLE"
+  ? "Included"
+  : plan.catalog_status === "UNAVAILABLE" ? "Unavailable" : "Pricing not finalized";
+
+export default function Subscriptions() {
   const st = useLive("/api/admin/subscriptions");
-  const act = useAct(st.reload);
-  const [sel, setSel] = useState("plus");
-  const [draft, setDraft] = useState({}); // "feature:plan" -> 0|1
-  const [reason, setReason] = useState("");
-  const head = (
-    <PageHead kicker="PLANS & ENTITLEMENTS" title="Subscriptions">
-      <span className="pill static" role="note" aria-label="Locked: changes need founder approval"><IconLock width="16" height="16" /> Changes need founder approval</span>
-    </PageHead>
-  );
+  const [selectedCode, setSelectedCode] = useState(null);
+  const head = <PageHead kicker="MEMBERSHIP CATALOG" title="Subscriptions">
+    <span className="pill static" role="note">Read-only · billing disabled</span>
+  </PageHead>;
   const sv = stateView(st, { what: "subscriptions", need: "subscriptions.read" });
   if (sv) return <>{head}{sv}</>;
-  const { plans, matrix, pending_changes: pend, subscribers, invoices } = st.data;
-  if (plans.length === 0) return <>{head}<EmptyState what="plans" hint="No subscription plans yet." /></>;
-  const selIdx = plans.findIndex((p) => p.slug === sel);
-  const keys = Object.keys(draft);
-  const canPropose = (grants || []).some((g) => g.action === "subscriptions.change.initiate");
-  const send = async () => {
-    for (const k of keys) {
-      const [feature, plan] = k.split(":");
-      const r = await act.run("/api/admin/subscriptions/changes", { method: "POST", body: { plan, feature, value: draft[k], reason } });
-      if (!r.ok) return;
-    }
-    setDraft({}); setReason(""); act.run("/api/admin/subscriptions", {}, "Sent for founder approval. The live matrix is unchanged until it is approved and applied.");
-  };
-  const apply = (id) => act.run(`/api/admin/subscriptions/changes/${id}/apply`, { method: "POST", body: {} }, "Change applied.");
-  return (
-    <>
-      {head}
-      <div className="split subs">
-        <div className="card planlist" role="group" aria-label="Plans">
-          {plans.map((p) => <button key={p.slug} className={"planitem" + (sel === p.slug ? " sel" : "")} onClick={() => setSel(p.slug)} aria-pressed={sel === p.slug}><span className="pn">{p.name}</span><span className="pp">{p.price_label}</span></button>)}
-        </div>
-        <div className="card" style={{ overflow: "hidden" }}>
-          <div className="mx">
-            <table className="tbl" aria-label="Entitlement matrix">
-              <thead><tr><th scope="col">Feature</th>{plans.map((p, i) => <th scope="col" key={p.slug} className={"c" + (i === selIdx ? " hl" : "")}>{p.name}</th>)}</tr></thead>
-              <tbody>{matrix.map((r) => (
-                <tr key={r.feature}><td>{r.label}</td>
-                  {r.cells.map((c, i) => {
-                    const k = r.feature + ":" + plans[i].slug; const locked = c === 2; const val = locked ? true : k in draft ? !!draft[k] : !!c;
-                    return <td key={k} className="c"><input type="checkbox" checked={val} disabled={locked || !canPropose}
-                      onChange={() => setDraft((d) => { const n = { ...d }; if ((val ? 0 : 1) === c) delete n[k]; else n[k] = val ? 0 : 1; return n; })}
-                      aria-label={r.label + " on " + plans[i].name + (locked ? " (always included, locked)" : "")} /></td>;
-                  })}</tr>
-              ))}</tbody>
-            </table>
-          </div>
-          <div className="mxfoot" style={{ flexWrap: "wrap", gap: 10 }}>
-            <input className="input" style={{ flex: "1 1 220px" }} placeholder="Reason for the change" aria-label="Reason for the change" value={reason} onChange={(e) => setReason(e.target.value)} />
-            <button className="btn primary" style={{ height: 44 }} disabled={act.busy || !keys.length || reason.trim().length < 5 || !canPropose} onClick={send}>Send for founder approval</button>
-          </div>
-        </div>
+
+  const { plans = [], subscribers = {}, invoices = {} } = st.data;
+  const counts = new Map((subscribers.counts || []).map((row) => [`${row.plan_code}:${row.status}`, row.count]));
+  const selected = plans.find((plan) => plan.plan_code === selectedCode) || plans[0];
+  return <>
+    {head}
+    <p className="hint">Paid subscription entitlements use the canonical HOWDI catalog. They do not grant organisation membership, roles, or capabilities.</p>
+    {selected ? <div className="split subs">
+      <div className="card planlist" role="group" aria-label="Canonical HOWDI membership plans">
+        {plans.map((plan) => <button key={plan.plan_code} className={`planitem${selected.plan_code === plan.plan_code ? " sel" : ""}`}
+          onClick={() => setSelectedCode(plan.plan_code)} aria-pressed={selected.plan_code === plan.plan_code}>
+          <span className="pn">{plan.name}</span><span className="pp">{moneyStatus(plan)}</span>
+        </button>)}
       </div>
-      <Msg m={act.msg} />
-      <div className="card" style={{ marginTop: 16 }}><div className="pad">
-        <div className="sectionlbl">PENDING CHANGES</div>
-        {pend.length === 0 ? <p className="dim">No changes waiting.</p> : <ul className="audit plain" aria-label="Pending changes">{pend.map((x) => (
-          <li key={x.id}>{x.feature} on {x.plan}: {x.from} → {x.to} · {x.status} · "{x.reason}"{" "}
-            {x.status === "approved" && canPropose && <button className="btn" onClick={() => apply(x.id)} disabled={act.busy}>Apply</button>}</li>
-        ))}</ul>}
-        <hr className="sep" />
-        <p className="hint">Subscribers: {subscribers.tracked ? "" : subscribers.note} Invoices: <span className="chip hold">HOLD</span> {invoices.note}</p>
-      </div></div>
-    </>
-  );
+      <section className="card" aria-label={`${selected.name} catalog details`}>
+        <div className="pad">
+          <div className="sectionlbl">{selected.plan_code}</div>
+          <h2>{selected.name}</h2>
+          <p>{selected.description}</p>
+          <div className="sectionlbl">CATALOG BENEFITS</div>
+          {selected.benefits?.length ? <ul>{selected.benefits.map((benefit, index) => <li key={`${index}:${benefit}`}>{benefit}</li>)}</ul> : <p className="dim">No benefits listed.</p>}
+          <hr className="sep" />
+          <div className="sectionlbl">RECORDED SUBSCRIPTIONS · AGGREGATE COUNTS</div>
+          <ul aria-label={`${selected.name} aggregate subscription counts`}>
+            {["ACTIVE", "PAUSED", "CANCELLED", "EXPIRED"].map((status) => <li key={status}>{status}: {counts.get(`${selected.plan_code}:${status}`) || 0}</li>)}
+          </ul>
+        </div>
+      </section>
+    </div> : <section className="card pad"><p className="dim">The canonical catalog is unavailable.</p></section>}
+    <section className="card pad" aria-label="Subscription controls">
+      <div className="sectionlbl">PURCHASE & BILLING</div>
+      <p>{st.data.billing_available ? "Billing is available." : "Billing and purchases are disabled. No payment is collected or processed."}</p>
+      <p>{subscribers.note || "Aggregate subscription counts only."}</p>
+      <p>Legacy feature matrix: {st.data.legacy_feature_matrix?.state || "RETIRED"}; preserved records are not editable here.</p>
+      <p className="hint">Invoices: <span className="chip hold">{invoices.state || "HOLD"}</span> {invoices.note}</p>
+    </section>
+  </>;
 }

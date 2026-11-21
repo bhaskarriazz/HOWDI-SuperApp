@@ -69,32 +69,17 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST',`/api/admin/boosts/${B1}/state`,{tok:F.tok,body:{action:'resume'}});t('stopped is final',r.status===409,r.status);
     r=await api('GET',`/api/admin/boosts/${B1}/events`,{tok:F.tok});t('lifecycle events recorded',r.json.events.map((e)=>e.action).join(',')==='approve,pause,resume,stop',r.text.slice(0,200));
     r=await api('POST',`/api/admin/boosts/${B1}/refund`,{tok:F.tok,body:{}});t('boost refund path is MONEY_DISABLED even for a founder',r.status===403&&code(r)==='MONEY_DISABLED',[r.status,code(r)]);
-    // ================= Subscriptions
-    r=await api('GET','/api/admin/subscriptions',{tok:F.tok});t('subscriptions: 6 plans, 7 features, labels without invented prices',r.json.plans.length===6&&r.json.matrix.length===7&&!/₹\s?[1-9]/.test(JSON.stringify(r.json.plans))&&r.json.invoices.state==='HOLD'&&r.json.subscribers.tracked===false,r.text.slice(0,160));
-    t('Learn & Earn row is locked (2) for every plan',r.json.matrix[0].cells.every((v)=>v===2));
-    const prop=(by,b)=>api('POST','/api/admin/subscriptions/changes',{tok:by.tok,body:b});
-    r=await prop(RO,{plan:'plus',feature:'ad_free',value:0,reason:'testing change'});t('read-only cannot propose',r.status===403,r.status);
-    r=await prop(SA,{plan:'plus',feature:'learn_earn',value:0,reason:'try to unlock'});t('locked feature cannot be changed',r.status===409&&code(r)==='LOCKED',[r.status,code(r)]);
-    r=await prop(SA,{plan:'plus',feature:'ad_free',value:1,reason:'already on'});t('no-op change refused',r.status===409,r.status);
-    r=await prop(SA,{plan:'plus',feature:'ad_free',value:0,reason:'x'});t('reason required',r.status===400,r.status);
-    r=await prop(SA,{plan:'nope',feature:'ad_free',value:0,reason:'testing change'});t('unknown plan 404',r.status===404,r.status);
-    r=await prop(SA,{plan:'plus',feature:'ad_free',value:0,reason:'Move ad-free to Creator only'});t('super_admin proposes a change (201)',r.status===201,r.text.slice(0,120));const A1=r.json.approval_id;
-    r=await api('POST',`/api/admin/subscriptions/changes/${A1}/apply`,{tok:SA.tok,body:{}});t('cannot apply before approval',r.status===409&&code(r)==='NOT_APPROVED',[r.status,code(r)]);
-    r=await api('POST',`/api/admin/authz/approvals/${A1}/approve`,{tok:SA.tok,body:{}});t('maker cannot approve own change',r.status===403,r.status);
-    r=await api('POST',`/api/admin/authz/approvals/${A1}/approve`,{tok:OPS7.tok,body:{}});t('non-founder cannot approve',r.status===403,r.status);
-    r=await api('POST',`/api/admin/authz/approvals/${A1}/approve`,{tok:F.tok,body:{}});t('founder approves',r.status===200,[r.status,r.text.slice(0,100)]);
-    r=await api('POST',`/api/admin/subscriptions/changes/${A1}/apply`,{tok:SA.tok,body:{}});t('approved change applies',r.status===200&&r.json.applied.value===0,r.text.slice(0,120));
-    r=await api('GET','/api/admin/subscriptions',{tok:F.tok});t('matrix reflects the applied change',r.json.matrix.find((x)=>x.feature==='ad_free').cells[1]===0);
-    r=await api('POST',`/api/admin/subscriptions/changes/${A1}/apply`,{tok:SA.tok,body:{}});t('applying twice refused',r.status===409,r.status);
-    r=await prop(F,{plan:'creator',feature:'ad_free',value:0,reason:'Founder proposes'});const A2=r.json.approval_id;
-    r=await prop(SA,{plan:'creator',feature:'ad_free',value:0,reason:'Same cell, other maker'});const A3=r.json.approval_id;
-    await api('POST',`/api/admin/authz/approvals/${A2}/approve`,{tok:F2.tok,body:{}});await api('POST',`/api/admin/authz/approvals/${A3}/approve`,{tok:F2.tok,body:{}});
-    r=await api('POST',`/api/admin/subscriptions/changes/${A2}/apply`,{tok:F.tok,body:{}});t('second founder approved the founder\'s proposal, applied',r.status===200,r.status);
-    r=await api('POST',`/api/admin/subscriptions/changes/${A3}/apply`,{tok:SA.tok,body:{}});t('stale proposal (cell already changed) refused',r.status===409&&code(r)==='STALE',[r.status,code(r)]);
-    const ap=(await pool.query(`SELECT applied_by FROM howdi_sub_applied WHERE approval_id=$1`,[A1])).rows[0];t('applied_by is the individual',/^staff:STF-/.test(ap.applied_by),ap);
-    r=await prop(SA,{plan:'pro',feature:'team_seats',value:1,reason:'Expiry test change'});const A4=r.json.approval_id;await api('POST',`/api/admin/authz/approvals/${A4}/approve`,{tok:F.tok,body:{}});
-    await pool.query(`UPDATE howdi_admin_approvals SET decided_at=NOW()-INTERVAL '25 hours' WHERE id=$1`,[A4]);
-    r=await api('POST',`/api/admin/subscriptions/changes/${A4}/apply`,{tok:SA.tok,body:{}});t('an approval older than 24h cannot be applied',r.status===409&&code(r)==='APPROVAL_EXPIRED',[r.status,code(r)]);
+    // ================= canonical subscriptions (read-only)
+    r=await api('GET','/api/admin/subscriptions',{tok:F.tok});
+    t('subscriptions use only the canonical catalog and keep purchase/billing disabled',r.json.plans.map(x=>x.plan_code).join(',')==='HOWDI_MEMBER,HOWDI_PLUS,HOWDI_PREMIUM'&&r.json.billing_available===false&&r.json.purchase_enabled===false&&r.json.invoices.state==='HOLD',r.text.slice(0,180));
+    t('paid tiers stay unpriced and inactive',r.json.plans[0].catalog_status==='AVAILABLE'&&r.json.plans[0].price===0&&r.json.plans.slice(1).every(x=>x.catalog_status==='PRICING_NOT_FINAL'&&x.price===null&&!x.purchase_enabled));
+    t('Admin subscription view exposes aggregate counts only, not customer identities',r.json.subscribers.tracked===true&&Array.isArray(r.json.subscribers.counts)&&!/user_id|email|username/i.test(r.text));
+    t('organisation access remains separate from paid plans',r.json.organisation_access===false&&/does not grant organisation membership/i.test(r.json.subscribers.note));
+    const approvalsBefore=Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_admin_approvals WHERE action='subscriptions.change.initiate'`)).rows[0].n);
+    r=await api('POST','/api/admin/subscriptions/changes',{tok:RO.tok,body:{plan:'HOWDI_PLUS',benefit:'anything'}});t('read-only staff cannot mutate subscription catalog',r.status===403,r.status);
+    r=await api('POST','/api/admin/subscriptions/changes',{tok:SA.tok,body:{plan:'HOWDI_PLUS',benefit:'anything',reason:'test retired write'}});t('authorized staff still receive fail-closed retired-write response',r.status===503&&code(r)==='CANONICAL_MEMBERSHIP_READ_ONLY',[r.status,code(r)]);
+    r=await api('POST','/api/admin/subscriptions/changes/987654321/apply',{tok:SA.tok,body:{}});t('legacy apply route is disabled',r.status===503&&code(r)==='CANONICAL_MEMBERSHIP_READ_ONLY',[r.status,code(r)]);
+    t('legacy write attempts create no approval records',Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_admin_approvals WHERE action='subscriptions.change.initiate'`)).rows[0].n)===approvalsBefore);
     r=await api('POST','/api/admin/subscriptions/invoices',{tok:F.tok,body:{}});t('no invoice/charge route exists (not routed or refused)',r.status===403||r.status===404,r.status);
     // ================= SmartView safety
     const test=(url,tok=F.tok)=>api('POST','/api/admin/smartview/test',{tok,body:{url}});

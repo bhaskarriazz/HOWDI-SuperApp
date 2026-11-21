@@ -13,6 +13,7 @@ const { mayAct: __mayAct } = require('./account-status.cjs');
 // Identity is the bearer session only: any user/organization/actor field in the body or query is ignored. Prices, payment
 // collection and paid promotion stay disabled; SmartView enforcement stays disabled. Admin identities are never exposed.
 const { parseHost } = require('./admin-services.cjs');
+const { listCanonicalMembershipPlans } = require('./q004-private-contracts.cjs');
 
 const TYPES = ['Post', 'Profile', 'Vibe', 'Store'];
 const FLAGS = ['Claims', 'Minors', 'Health', 'Finance', 'Adult'];
@@ -160,15 +161,9 @@ function createCustomerBridge({ pool, sendJSON, getBody, getSessionUserFromReque
       // ---------- plans (read-only)
       if (p === '/api/v8/subscriptions/plans') {
         if (m !== 'GET') { err(res, 405, 'METHOD_NOT_ALLOWED', 'Plans are read-only.'); return true; }
-        const plans = (await pool.query(`SELECT slug,name,price_label FROM howdi_sub_plans ORDER BY sort`)).rows;
-        const feats = (await pool.query(`SELECT key,label FROM howdi_sub_features ORDER BY sort`)).rows;
-        const mx = (await pool.query(`SELECT plan,feature,value FROM howdi_sub_matrix`)).rows;
-        ok(res, {
-          billing: { available: false, note: 'Plans cannot be bought yet. This is for information only.' },
-          plans: plans.map((x) => ({ slug: x.slug, name: x.name, price: x.slug === 'free' ? x.price_label : null, price_status: x.slug === 'free' ? 'free' : 'not_announced' })),
-          features: feats.map((f) => ({ key: f.key, label: f.label, always_free: f.key === 'learn_earn',
-            cells: plans.map((pl) => { const v = (mx.find((z) => z.plan === pl.slug && z.feature === f.key) || { value: 0 }).value; return { plan: pl.slug, access: v === 2 ? 'always_included' : v === 1 ? 'included' : 'not_included' }; }) })),
-        });
+        const plans = await listCanonicalMembershipPlans(pool);
+        ok(res, { plans, organisation_access: false, billing_available: false,
+          note: 'Listed benefits are informational only. Billing and purchase are disabled; organisation access requires authenticated membership and server-verified capabilities.' });
         return true;
       }
       // ---------- boost

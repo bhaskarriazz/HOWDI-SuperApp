@@ -22094,6 +22094,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // Shop reviews: customer writes are tied to a delivered owned order item; moderation is
           // restricted by the central staff/MFA/platform RBAC guard and the adapter's global-grant check.
+          // Subscription routes use one canonical contract; intercept legacy handlers below to prevent
+          // duplicate catalogs, internal plan identifiers, and legacy plan mutation.
+          if (/^\/api\/(?:memberships|membership|subscription)(?:\/|$)/.test(url.pathname)) {
+            if (await require("./q004-private-contracts.cjs").createQ004PrivateContracts({pool,getBody,requireSelf:k5eRequireSelf,sendJSON}).handle(req,res,url)) return;
+          }
           if (process.env.HOWDI_Q004_PRIVATE_CONTRACTS === "1" && previewReferrals.disabled && HOWDI_PREVIEW_SCHEMA_READY) {
             if (await require("./q004-private-contracts.cjs").createQ004PrivateContracts({pool,getBody,requireSelf:k5eRequireSelf,sendJSON}).handle(req,res,url)) return;
           }

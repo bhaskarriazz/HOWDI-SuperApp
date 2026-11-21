@@ -7,6 +7,24 @@ const clean = (value, max) => String(value == null ? '' : value).trim().slice(0,
 const numeric = value => /^[1-9]\d{0,18}$/.test(String(value));
 const uuid = value => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(value));
 const fault = (http, code, message) => Object.assign(new Error(message), { http, code });
+async function listCanonicalMembershipPlans(pool) {
+  const rows = (await pool.query('SELECT plan_code,name,description,billing_cycle,benefits,sort_order,is_active FROM membership_plans WHERE plan_code=ANY($1::text[]) ORDER BY sort_order,plan_code', [CANONICAL_PLANS])).rows;
+  return rows.map((row) => {
+    const basePlan = row.plan_code === 'HOWDI_MEMBER';
+    const catalogStatus = basePlan && row.is_active === true ? 'AVAILABLE' : basePlan ? 'UNAVAILABLE' : 'PRICING_NOT_FINAL';
+    return {
+      plan_code: row.plan_code,
+      name: clean(row.name, 120),
+      description: clean(row.description, 500),
+      price: basePlan ? 0 : null,
+      billing_cycle: clean(row.billing_cycle, 30),
+      benefits: Array.isArray(row.benefits) ? row.benefits.slice(0, 20).map((item) => clean(item, 200)) : [],
+      sort_order: Number.isSafeInteger(Number(row.sort_order)) ? Number(row.sort_order) : 0,
+      catalog_status: catalogStatus,
+      purchase_enabled: false,
+    };
+  });
+}
 function createQ004PrivateContracts({ pool, getBody, requireSelf, sendJSON }) {
   async function transaction(fn) { const c = await pool.connect(); try { await c.query('BEGIN'); const result = await fn(c); await c.query('COMMIT'); return result; } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); } }
   async function handle(req, res, url) {
@@ -21,38 +39,22 @@ function createQ004PrivateContracts({ pool, getBody, requireSelf, sendJSON }) {
     const ok = (data, http = 200) => sendJSON(res, http, { status: 'success', ...data });
     try {
       if (membership && method === 'GET' && ['/api/memberships/plans', '/api/membership/plans'].includes(p)) {
-        const rows = (await pool.query('SELECT plan_code,name,description,billing_cycle,benefits,sort_order,is_active FROM membership_plans WHERE plan_code=ANY($1::text[]) ORDER BY sort_order,plan_code',[CANONICAL_PLANS])).rows;
-        const plans = rows.map((row) => {
-          const basePlan = row.plan_code === 'HOWDI_MEMBER';
-          const catalogStatus = basePlan && row.is_active === true ? 'AVAILABLE' : basePlan ? 'UNAVAILABLE' : 'PRICING_NOT_FINAL';
-          return {
-            plan_code: row.plan_code,
-            name: clean(row.name, 120),
-            description: clean(row.description, 500),
-            price: basePlan ? 0 : null,
-            billing_cycle: clean(row.billing_cycle, 30),
-            benefits: Array.isArray(row.benefits) ? row.benefits.slice(0, 20).map((item) => clean(item, 200)) : [],
-            sort_order: Number.isSafeInteger(Number(row.sort_order)) ? Number(row.sort_order) : 0,
-            catalog_status: catalogStatus,
-            purchase_enabled: false,
-          };
-        });
+        const plans = await listCanonicalMembershipPlans(pool);
         ok({ plans, organisation_access: false, billing_available: false }); return true;
+      }
+      if (membership && method !== 'GET') {
+        const uid = await requireSelf(req, res); if (uid == null) return true;
+        throw fault(503, 'MONEY_DISABLED', 'Subscription changes are disabled in this preview. No payment or access change was made.');
       }
       const uid = await requireSelf(req, res); if (uid == null) return true;
       const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await getBody(req) || {} : {};
       if (membership) {
         // Historical account-plan data is preserved. It is never an organisation membership.
-        if (method !== 'GET') {
-          const planCode=body.plan_code ?? body.plan;
-          if(planCode!=null&&!CANONICAL_PLANS.includes(String(planCode))) throw fault(400,'INVALID_SUBSCRIPTION_PLAN','Use the canonical HOWDI subscription plan identifiers.');
-          throw fault(503, 'MONEY_DISABLED', 'Subscription changes are disabled in this preview. No payment or access change was made.');
-        }
         if (!['/api/subscription/user/me', '/api/memberships/user/me'].includes(p)) throw fault(404, 'NOT_FOUND', 'Membership route unavailable.');
-        const item = (await pool.query(`SELECT s.id,s.status,s.started_at,s.ends_at,s.auto_renew,s.cancelled_at,s.created_at,s.updated_at,
-          p.plan_code,p.name AS plan_name,p.price,p.billing_cycle,p.benefits FROM user_subscriptions s JOIN membership_plans p ON p.id=s.plan_id
+        const item = (await pool.query(`SELECT s.status,s.started_at,s.ends_at,s.auto_renew,s.cancelled_at,s.created_at,s.updated_at,
+          p.plan_code,p.name AS plan_name,p.billing_cycle,p.benefits FROM user_subscriptions s JOIN membership_plans p ON p.id=s.plan_id
           WHERE s.user_id=$1 ORDER BY s.created_at DESC,s.id DESC LIMIT 1`, [uid])).rows[0] || null;
-        const history = (await pool.query(`SELECT h.id,h.plan_code,h.billing_cycle,h.action,h.amount,h.created_at
+        const history = (await pool.query(`SELECT h.plan_code,h.billing_cycle,h.action,h.created_at
           FROM subscription_billing_history h WHERE h.user_id=$1 AND (h.subscription_id IS NULL OR EXISTS
           (SELECT 1 FROM user_subscriptions s WHERE s.id=h.subscription_id AND s.user_id=$1))
           ORDER BY h.created_at DESC,h.id DESC LIMIT 100`, [uid])).rows;
@@ -120,4 +122,4 @@ function createQ004PrivateContracts({ pool, getBody, requireSelf, sendJSON }) {
   }
   return {handle};
 }
-module.exports={createQ004PrivateContracts,CANONICAL_PLANS};
+module.exports={createQ004PrivateContracts,CANONICAL_PLANS,listCanonicalMembershipPlans};

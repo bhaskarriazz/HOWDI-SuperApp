@@ -194,7 +194,17 @@ test('K5E 9a: ordinary Post comment DTOs expose public handles and is_mine witho
   assert.match(routes,/cp\.public_username/,'comments expose the existing public handle');
   assert.match(routes,/AS is_mine|AS is_mine/i,'comment reads/writes include a session-relative ownership flag');
   assert.doesNotMatch(routes,/SELECT[\s\S]{0,250}c\.user_id\s*,/,'comment read DTO does not select the account foreign key');
-  assert.match(routes,/SELECT i\.id, i\.post_id, i\.content, i\.created_at, u\.full_name, cp\.public_username/,'comment create DTO selects only the public author projection');
+  const dtoMarker='const dto=(await client.query(`SELECT ';
+  const dtoStart=routes.indexOf(dtoMarker);
+  assert.notEqual(dtoStart,-1,'comment create DTO query exists');
+  const projectionStart=dtoStart+dtoMarker.length;
+  const projectionEnd=routes.indexOf(' FROM howdi_community_comments c JOIN users u',projectionStart);
+  assert.ok(projectionEnd>projectionStart,'comment create DTO projection ends at its comment/user join');
+  const createProjection=routes.slice(projectionStart,projectionEnd);
+  assert.match(createProjection,/\bu\.full_name\b/,'comment create DTO exposes the author name');
+  assert.match(createProjection,/\bcp\.public_username\b/,'comment create DTO exposes the existing public handle');
+  assert.match(createProjection,/TRUE AS is_mine\b/,'comment create DTO marks its authenticated author');
+  assert.doesNotMatch(createProjection,/\b(?:c|u|cp)\.(?:user_id|howdi_id|master_id|identity_uuid)\b/i,'comment create DTO omits internal account identifiers');
 });
 
 test('K5E 10: legacy notification centre — session only, foreign ids 403, /preferences left to its own handler',async()=>{

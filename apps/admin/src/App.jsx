@@ -20,6 +20,7 @@ import ConnectSafety from "./screens/ConnectSafety.jsx";
 import AuditSecurity from "./screens/AuditSecurity.jsx";
 import LearningIncidents from "./screens/LearningIncidents.jsx";
 import SupportQueue from "./screens/SupportQueue.jsx";
+import MoveOversight from "./screens/MoveOversight.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
@@ -37,6 +38,7 @@ const SCREENS = {
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
   "x/learning-incidents": { label: "Learning incidents", need: "support.case.read", C: LearningIncidents, search: "Search incident" },
   "x/support": { label: "Support queue", need: "support.case.read", C: SupportQueue, search: "Search support queue" },
+  "x/move": { label: "Move oversight", need: "rides.read", C: MoveOversight, search: "Move oversight" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
   ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, ...(r === "feature-controls" ? { need: "platform.config.read" } : {}), C: MoreAdmin, search: "Search" }]))
 };

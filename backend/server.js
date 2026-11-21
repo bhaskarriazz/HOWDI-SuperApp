@@ -22,6 +22,7 @@
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
     const adminSupportQueueRead = require("./admin-support-queue-read.cjs");
+    const adminMoveOversight = require("./admin-move-oversight.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -22116,6 +22117,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
+          if (req.method === "GET" && url.pathname.replace(/\/+$/, "") === "/api/admin/v8/rides/oversight") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!ridesV8.enabled() || !req.howdiAdminSession || req.howdiAdminSession.viaSharedToken) {
+              return sendJSON(res, 404, { status: "error", code: "MOVE_OVERSIGHT_UNAVAILABLE", message: "Move oversight is unavailable." });
+            }
+            try {
+              await adminMoveOversight.assertDisposablePreviewDatabase(pool);
+              await auditAdminSecurity(req, req.adminSession || null, "ADMIN_MOVE_OVERSIGHT_VIEW", { preview_only: true }, { required: true });
+              return sendJSON(res, 200, { status: "success", overview: await adminMoveOversight.readMoveOversight(pool) });
+            } catch (error) {
+              const status = error?.code === "PREVIEW_DATABASE_REQUIRED" ? 404 : 503;
+              return sendJSON(res, status, { status: "error", code: "MOVE_OVERSIGHT_UNAVAILABLE", message: status === 404 ? "Move oversight is unavailable." : "Move oversight is temporarily unavailable." });
+            }
+          }
           try {
             if (await ridesV8.handle(req, res, url)) return;
             if (await movePreviewWorkflow.handle(req, res, url)) return;

@@ -6,6 +6,18 @@ const number = (value) => {
 };
 
 const finiteCount = (value) => Math.max(0, Math.trunc(number(value)));
+const boundedLabel = (value, max = 40) => String(value || "UNKNOWN").slice(0, max);
+
+async function optionalAggregate(pool, sql) {
+  try {
+    return { available: true, rows: (await pool.query(sql)).rows || [] };
+  } catch (error) {
+    // Older installations or restricted runtime roles may not expose these
+    // supplemental tables. Report unavailable, never a misleading zero.
+    if (["42P01", "42501"].includes(error?.code)) return { available: false, rows: [] };
+    throw error;
+  }
+}
 
 /**
  * Safe HPay oversight projection for finance.read staff.
@@ -98,6 +110,49 @@ async function getHpayReadOnlyOverview(pool) {
     }))];
   }
 
+  // Supplemental records are aggregate-only. Actor, account, entity, reason,
+  // refund code, batch reference and payment-reference fields never leave SQL.
+  const [refundResult, payoutResult, tipResult, ruleResult] = await Promise.all([
+    optionalAggregate(pool, `
+      SELECT UPPER(status) AS status,UPPER(currency) AS currency,
+        COUNT(*)::int AS records,COALESCE(SUM(amount),0)::numeric AS amount
+      FROM payment_refunds
+      GROUP BY UPPER(status),UPPER(currency)
+      ORDER BY UPPER(status),UPPER(currency)
+    `),
+    optionalAggregate(pool, `
+      SELECT UPPER(status) AS status,COUNT(*)::int AS batches,
+        COALESCE(SUM(settlement_count),0)::int AS settlements,
+        COALESCE(SUM(gross_settlement_amount),0)::numeric AS gross,
+        COALESCE(SUM(payout_amount),0)::numeric AS payout
+      FROM vendor_payout_batches
+      GROUP BY UPPER(status)
+      ORDER BY UPPER(status)
+    `),
+    optionalAggregate(pool, `
+      SELECT source,status,currency,COUNT(*)::int AS records,
+        COALESCE(SUM(amount),0)::numeric AS amount
+      FROM (
+        SELECT 'post'::text AS source,UPPER(status) AS status,UPPER(currency) AS currency,amount
+        FROM howdi_connect_tips
+        UNION ALL
+        SELECT 'space'::text AS source,UPPER(status) AS status,UPPER(currency) AS currency,amount
+        FROM howdi_connect_space_tips
+      ) tips
+      GROUP BY source,status,currency
+      ORDER BY source,status,currency
+    `),
+    optionalAggregate(pool, `
+      SELECT rule_name,commission_type,commission_value,settlement_hold_days,
+        payment_gateway_fee_percent,payment_gateway_fee_flat,tax_withholding_percent,
+        is_active
+      FROM vendor_settlement_rules
+      WHERE is_default=TRUE
+      ORDER BY id DESC
+      LIMIT 1
+    `),
+  ]);
+
   return {
     latestRun: latest ? { number: String(latest.run_number || ""), status: String(latest.status || ""), issues: finiteCount(latest.issue_count), createdAt: latest.created_at || null } : null,
     exceptionSummary: exceptions,
@@ -105,6 +160,20 @@ async function getHpayReadOnlyOverview(pool) {
     close: close ? { number: String(close.close_number || ""), start: close.period_start || null, end: close.period_end || null, status: String(close.status || ""), total: number(close.total_finance_value) } : null,
     periods: periods.map((row) => ({ number: String(row.close_number || ""), start: row.period_start || null, end: row.period_end || null, status: String(row.status || ""), total: number(row.total_finance_value) })),
     programTotals,
+    operationalRecords: {
+      refunds: { available: refundResult.available, byStatus: refundResult.rows.map((row) => ({ status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
+      payoutBatches: { available: payoutResult.available, byStatus: payoutResult.rows.map((row) => ({ status: boundedLabel(row.status), batches: finiteCount(row.batches), settlements: finiteCount(row.settlements), gross: number(row.gross), payout: number(row.payout) })) },
+      tips: { available: tipResult.available, byStatus: tipResult.rows.map((row) => ({ source: row.source === "space" ? "space" : "post", status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
+      commissionRule: {
+        available: ruleResult.available,
+        current: ruleResult.rows[0] ? {
+          name: boundedLabel(ruleResult.rows[0].rule_name, 140), type: boundedLabel(ruleResult.rows[0].commission_type, 30),
+          value: number(ruleResult.rows[0].commission_value), settlementHoldDays: finiteCount(ruleResult.rows[0].settlement_hold_days),
+          gatewayFeePercent: number(ruleResult.rows[0].payment_gateway_fee_percent), gatewayFeeFlat: number(ruleResult.rows[0].payment_gateway_fee_flat),
+          taxWithholdingPercent: number(ruleResult.rows[0].tax_withholding_percent), active: ruleResult.rows[0].is_active === true,
+        } : null,
+      },
+    },
   };
 }
 

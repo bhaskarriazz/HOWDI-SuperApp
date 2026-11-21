@@ -99,6 +99,50 @@ export default function HpayFinanceReadOnly() {
                 </div>
               </section>
 
+              <section className="card" style={{ marginTop: 14 }} aria-label="Recorded financial operations">
+                <div className="pad">
+                  <div className="sectionlbl">RECORDED FINANCIAL OPERATIONS</div>
+                  <p className="hint">Aggregate records only. This view does not create, approve, reconcile, refund, or pay anything.</p>
+                  <div className="split">
+                    <div>
+                      <b>Refund records</b>
+                      {!snapshot.operationalRecords.refunds.available ? <p className="hint">Not available to this runtime role.</p>
+                        : snapshot.operationalRecords.refunds.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Refund record aggregates"><thead><tr><th>Status</th><th>Currency</th><th>Records</th><th>Recorded amount</th></tr></thead><tbody>
+                          {snapshot.operationalRecords.refunds.rows.map((row, index) => <tr key={`${row.status}:${row.currency}:${index}`}><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount)}</td></tr>)}
+                        </tbody></table></div> : <p className="hint">No refund records are available.</p>}
+                    </div>
+                    <div>
+                      <b>Payout batch records</b>
+                      {!snapshot.operationalRecords.payoutBatches.available ? <p className="hint">Not available to this runtime role.</p>
+                        : snapshot.operationalRecords.payoutBatches.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Payout batch aggregates"><thead><tr><th>Status</th><th>Batches</th><th>Settlements</th><th>Recorded payout</th></tr></thead><tbody>
+                          {snapshot.operationalRecords.payoutBatches.rows.map((row, index) => <tr key={`${row.status}:${index}`}><td>{chip(row.status)}</td><td>{row.batches}</td><td>{row.settlements}</td><td>{money(row.payout)}</td></tr>)}
+                        </tbody></table></div> : <p className="hint">No payout batches are available.</p>}
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 16 }}>
+                    <b>Creator tips</b>
+                    {!snapshot.operationalRecords.tips.available ? <p className="hint">Not available to this runtime role.</p>
+                      : snapshot.operationalRecords.tips.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Creator tip aggregates"><thead><tr><th>Source</th><th>Status</th><th>Currency</th><th>Records</th><th>Recorded amount</th></tr></thead><tbody>
+                        {snapshot.operationalRecords.tips.rows.map((row, index) => <tr key={`${row.source}:${row.status}:${row.currency}:${index}`}><td>{row.source === "space" ? "Spaces" : "Posts"}</td><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount)}</td></tr>)}
+                      </tbody></table></div> : <p className="hint">No tip records are available.</p>}
+                  </div>
+                </div>
+              </section>
+
+              <section className="card" style={{ marginTop: 14 }} aria-label="Commission rule">
+                <div className="pad">
+                  <div className="sectionlbl">DEFAULT COMMISSION RULE · READ ONLY</div>
+                  {!snapshot.operationalRecords.commissionRule.available ? <p className="hint">Commission configuration is not available to this runtime role.</p>
+                    : snapshot.operationalRecords.commissionRule.current ? <>
+                      <div className="checkline plainw"><span>Rule</span><b>{snapshot.operationalRecords.commissionRule.current.name}</b></div>
+                      <div className="checkline plainw"><span>Commission</span><b>{snapshot.operationalRecords.commissionRule.current.type} · {snapshot.operationalRecords.commissionRule.current.value}</b></div>
+                      <div className="checkline plainw"><span>Settlement hold</span><b>{snapshot.operationalRecords.commissionRule.current.settlementHoldDays} days</b></div>
+                      <div className="checkline plainw"><span>Gateway fees / tax withholding</span><b>{snapshot.operationalRecords.commissionRule.current.gatewayFeePercent}% + {money(snapshot.operationalRecords.commissionRule.current.gatewayFeeFlat)} · {snapshot.operationalRecords.commissionRule.current.taxWithholdingPercent}%</b></div>
+                      <div className="checkline plainw"><span>Active</span>{chip(snapshot.operationalRecords.commissionRule.current.active ? "ACTIVE" : "INACTIVE")}</div>
+                    </> : <p className="hint">No default commission rule is recorded.</p>}
+                </div>
+              </section>
+
               <div className="split" style={{ marginTop: 14 }}>
                 <section className="card"><div className="pad">
                   <div className="sectionlbl">RECENT RECONCILIATIONS</div>

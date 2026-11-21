@@ -32,6 +32,18 @@ function makePool() {
       if (q.includes("from hpay_finance_adjustments")) {
         return { rows: [{ program_key: "vendor_commerce", amount: "10", reason: "private-reason" }] };
       }
+      if (q.includes("from payment_refunds")) {
+        return { rows: [{ status: "REQUESTED", currency: "INR", records: "2", amount: "120.50", refund_code: "private-refund", requested_by: "private-actor" }] };
+      }
+      if (q.includes("from vendor_payout_batches")) {
+        return { rows: [{ status: "DRAFT", batches: "1", settlements: "3", gross: "400", payout: "380", payout_reference: "private-payout" }] };
+      }
+      if (q.includes("from howdi_connect_tips")) {
+        return { rows: [{ source: "post", status: "PENDING", currency: "INR", records: "4", amount: "80", from_user_id: 123 }] };
+      }
+      if (q.includes("from vendor_settlement_rules")) {
+        return { rows: [{ rule_name: "Default", commission_type: "percentage", commission_value: "5", settlement_hold_days: "7", payment_gateway_fee_percent: "2", payment_gateway_fee_flat: "1", tax_withholding_percent: "1", is_active: true, id: 99 }] };
+      }
       throw new Error(`Unexpected SQL in test: ${q}`);
     },
   };
@@ -46,18 +58,22 @@ test("oversight uses SELECT-only queries and returns a bounded aggregate DTO", a
   assert.equal(result.programTotals[0].net, 940);
   assert.equal(result.programTotals[1].program, "Worker Services");
   assert.equal(result.programTotals[1].net, 280);
-  assert.equal(pool.calls.length, 7);
+  assert.equal(result.operationalRecords.refunds.byStatus[0].amount, 120.5);
+  assert.equal(result.operationalRecords.payoutBatches.byStatus[0].payout, 380);
+  assert.equal(result.operationalRecords.tips.byStatus[0].records, 4);
+  assert.equal(result.operationalRecords.commissionRule.current.value, 5);
+  assert.equal(pool.calls.length, 11);
   for (const { sql } of pool.calls) {
     assert.match(sql.trim(), /^SELECT\b/i, "each query must be a read-only SELECT");
     assert.doesNotMatch(sql, /\b(?:INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|FOR\s+UPDATE)\b/i);
   }
   const wire = JSON.stringify(result);
-  for (const secret of ["private-actor", "private-ref", "private-note", "private-reason", "vendor_profile_id", "account_id", "entity_reference"]) {
+  for (const secret of ["private-actor", "private-ref", "private-note", "private-reason", "private-refund", "private-payout", "vendor_profile_id", "account_id", "entity_reference", "from_user_id", "payout_reference"]) {
     assert.ok(!wire.includes(secret), `response leaked ${secret}`);
   }
 });
 
-test("empty databases return empty summaries without querying settlement details", async () => {
+test("empty databases return empty summaries and optional finance tables as empty aggregates", async () => {
   const pool = {
     calls: [],
     async query(sql) {
@@ -69,6 +85,28 @@ test("empty databases return empty summaries without querying settlement details
   assert.equal(result.latestRun, null);
   assert.equal(result.close, null);
   assert.deepEqual(result.programTotals, []);
-  assert.equal(pool.calls.length, 3);
+  assert.deepEqual(result.operationalRecords.refunds.byStatus, []);
+  assert.equal(result.operationalRecords.commissionRule.current, null);
+  assert.equal(pool.calls.length, 7);
   assert.ok(pool.calls.every((sql) => /^\s*SELECT\b/i.test(sql)));
+});
+
+test("optional aggregates distinguish unavailable privileges from zero records", async () => {
+  const pool = {
+    calls: [],
+    async query(sql) {
+      this.calls.push(String(sql));
+      const q = String(sql).replace(/\s+/g, " ").toLowerCase();
+      if (q.includes("hpay_reconciliation_runs") || q.includes("hpay_finance_closes")) return { rows: [] };
+      const error = new Error("restricted");
+      error.code = q.includes("payment_refunds") ? "42501" : "42P01";
+      throw error;
+    },
+  };
+  const result = await getHpayReadOnlyOverview(pool);
+  assert.equal(result.operationalRecords.refunds.available, false);
+  assert.deepEqual(result.operationalRecords.refunds.byStatus, []);
+  assert.equal(result.operationalRecords.payoutBatches.available, false);
+  assert.equal(result.operationalRecords.tips.available, false);
+  assert.equal(result.operationalRecords.commissionRule.available, false);
 });

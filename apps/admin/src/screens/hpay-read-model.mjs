@@ -20,6 +20,24 @@ export function buildHpayReadModel({ overview } = {}) {
     status: label(row.status), total: finite(row.total),
   });
   const summary = source.exceptionSummary || {};
+  const records = source.operationalRecords || {};
+  const groupRows = (section, fields) => {
+    const value = records[section] || {};
+    return {
+      available: value.available === true,
+      rows: (Array.isArray(value.byStatus) ? value.byStatus : []).slice(0, 40).map((row) => {
+        const result = {};
+        for (const field of fields) {
+          result[field] = ["status", "currency", "source"].includes(field)
+            ? label(row[field], "UNKNOWN")
+            : Math.max(0, finite(row[field]));
+        }
+        return result;
+      }),
+    };
+  };
+  const rule = records.commissionRule || {};
+  const currentRule = rule.current && typeof rule.current === "object" ? rule.current : null;
   return {
     latestRun: run(source.latestRun),
     exceptionSummary: {
@@ -37,5 +55,19 @@ export function buildHpayReadModel({ overview } = {}) {
     recentRuns: (Array.isArray(source.recentRuns) ? source.recentRuns : []).slice(0, 12).map(run),
     periods: (Array.isArray(source.periods) ? source.periods : []).slice(0, 12).map(period),
     close: source.close ? period(source.close) : null,
+    operationalRecords: {
+      refunds: groupRows("refunds", ["status", "currency", "records", "amount"]),
+      payoutBatches: groupRows("payoutBatches", ["status", "batches", "settlements", "gross", "payout"]),
+      tips: groupRows("tips", ["source", "status", "currency", "records", "amount"]),
+      commissionRule: {
+        available: rule.available === true,
+        current: currentRule ? {
+          name: label(currentRule.name), type: label(currentRule.type), value: finite(currentRule.value),
+          settlementHoldDays: Math.max(0, Math.trunc(finite(currentRule.settlementHoldDays))),
+          gatewayFeePercent: finite(currentRule.gatewayFeePercent), gatewayFeeFlat: finite(currentRule.gatewayFeeFlat),
+          taxWithholdingPercent: finite(currentRule.taxWithholdingPercent), active: currentRule.active === true,
+        } : null,
+      },
+    },
   };
 }

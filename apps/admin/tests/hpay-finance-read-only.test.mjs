@@ -19,13 +19,23 @@ test("HPay view model projects only masked reconciliation and finance summaries"
     periods: [{ number: "CLOSE-11", start: "2026-11-01", end: "2026-11-30", status: "PREPARED", total: "900.25", staff_note: "private note" }],
     programTotals: [{ program: "Worker Services", gross: "1000", fees: "50", deductions: "10", net: "940", paid: "500", unpaid: "440", account_id: 99 }],
     exceptionSummary: { open: 1, acknowledged: 2, inReview: 3, resolved: 4, unresolvedCritical: 1, unresolvedWarning: 0, user_id: 123 },
+    operationalRecords: {
+      refunds: { available: true, byStatus: [{ status: "REQUESTED", currency: "INR", records: 2, amount: 120.5, refund_code: "private-refund" }] },
+      payoutBatches: { available: true, byStatus: [{ status: "DRAFT", batches: 1, settlements: 3, payout: 380, payout_reference: "private-payout" }] },
+      tips: { available: true, byStatus: [{ source: "post", status: "PENDING", currency: "INR", records: 4, amount: 80, from_user_id: 123 }] },
+      commissionRule: { available: true, current: { name: "Default", type: "percentage", value: 5, settlementHoldDays: 7, active: true, id: 99 } },
+    },
   } });
   assert.equal(model.latestRun.number, "REC-17");
   assert.equal(model.programTotals[0].net, 940);
   assert.equal(model.exceptionSummary.unresolvedCritical, 1);
   assert.equal(model.close.number, "CLOSE-11");
+  assert.equal(model.operationalRecords.refunds.rows[0].records, 2);
+  assert.equal(model.operationalRecords.payoutBatches.rows[0].payout, 380);
+  assert.equal(model.operationalRecords.tips.rows[0].source, "post");
+  assert.equal(model.operationalRecords.commissionRule.current.value, 5);
   const wire = JSON.stringify(model);
-  for (const secret of ["secret@example.test", "private-ref", "private note", "private-staff", "account_id", "user_id", "8001", "9001"]) assert.ok(!wire.includes(secret), `view model leaked ${secret}`);
+  for (const secret of ["secret@example.test", "private-ref", "private note", "private-staff", "account_id", "user_id", "8001", "9001", "private-refund", "private-payout", "from_user_id"]) assert.ok(!wire.includes(secret), `view model leaked ${secret}`);
 });
 
 test("HPay screen calls only the aggregate GET endpoint and offers no write action", () => {
@@ -36,6 +46,8 @@ test("HPay screen calls only the aggregate GET endpoint and offers no write acti
   assert.doesNotMatch(source, /method\s*:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i);
   assert.doesNotMatch(source, /reconciliation\/run|finance-close|payout-batches|adjustments\/|exceptions\/\$\{/i);
   assert.match(source, /data-testid="hpay-read-only"/);
+  assert.match(source, /RECORDED FINANCIAL OPERATIONS/);
+  assert.match(source, /DEFAULT COMMISSION RULE/);
 });
 
 test("HPay Admin route is finance.read-only gated and money operations stay disabled", () => {

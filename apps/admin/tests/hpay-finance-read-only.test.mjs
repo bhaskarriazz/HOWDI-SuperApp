@@ -28,6 +28,7 @@ test("HPay view model projects only masked reconciliation and finance summaries"
       paymentIntents: { available: true, byStatus: [{ module: "SHOP", source: "WALLET", status: "PENDING", currency: "INR", records: 2, amount: 100, payer_user_id: 23 }] },
       walletRefunds: { available: true, byStatus: [{ status: "REQUESTED", records: 1, reason: "private-reason" }] },
       transfers: { available: true, byStatus: [{ status: "PENDING", currency: "INR", records: 1, amount: 25, sender_user_id: 23 }] },
+      transactions: { available: true, byStatus: [{ status: "FAILED", currency: "INR", records: 3, amount: 240, customer_user_id: 23, provider_payment_id: "private-payment" }] },
     },
   } });
   assert.equal(model.latestRun.number, "REC-17");
@@ -42,8 +43,9 @@ test("HPay view model projects only masked reconciliation and finance summaries"
   assert.equal(model.operationalRecords.paymentIntents.rows[0].module, "SHOP");
   assert.equal(model.operationalRecords.walletRefunds.rows[0].records, 1);
   assert.equal(model.operationalRecords.transfers.rows[0].amount, 25);
+  assert.equal(model.operationalRecords.transactions.rows[0].records, 3);
   const wire = JSON.stringify(model);
-  for (const secret of ["secret@example.test", "private-ref", "private note", "private-staff", "account_id", "user_id", "8001", "9001", "private-refund", "private-payout", "from_user_id", "payer_user_id", "sender_user_id", "private-reason"]) assert.ok(!wire.includes(secret), `view model leaked ${secret}`);
+  for (const secret of ["secret@example.test", "private-ref", "private note", "private-staff", "account_id", "user_id", "8001", "9001", "private-refund", "private-payout", "from_user_id", "payer_user_id", "sender_user_id", "private-reason", "customer_user_id", "private-payment"]) assert.ok(!wire.includes(secret), `view model leaked ${secret}`);
 });
 
 test("HPay screen calls only the aggregate GET endpoint and offers no write action", () => {
@@ -57,6 +59,7 @@ test("HPay screen calls only the aggregate GET endpoint and offers no write acti
   assert.match(source, /RECORDED FINANCIAL OPERATIONS/);
   assert.match(source, /HPay ledger entries/);
   assert.match(source, /Payment intents/);
+  assert.match(source, /Commerce payment transactions/);
   assert.match(source, /DEFAULT COMMISSION RULE/);
 });
 

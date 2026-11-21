@@ -112,7 +112,7 @@ async function getHpayReadOnlyOverview(pool) {
 
   // Supplemental records are aggregate-only. Actor, account, entity, reason,
   // refund code, batch reference and payment-reference fields never leave SQL.
-  const [refundResult, payoutResult, tipResult, ruleResult, ledgerResult, intentResult, walletRefundResult, transferResult] = await Promise.all([
+  const [refundResult, payoutResult, tipResult, ruleResult, ledgerResult, intentResult, walletRefundResult, transferResult, transactionResult] = await Promise.all([
     optionalAggregate(pool, `
       SELECT UPPER(status) AS status,UPPER(currency) AS currency,
         COUNT(*)::int AS records,COALESCE(SUM(amount),0)::numeric AS amount
@@ -187,6 +187,14 @@ async function getHpayReadOnlyOverview(pool) {
       ORDER BY UPPER(status),UPPER(currency)
       LIMIT 40
     `),
+    optionalAggregate(pool, `
+      SELECT UPPER(status) AS status,UPPER(currency) AS currency,
+        COUNT(*)::int AS records,COALESCE(SUM(amount),0)::numeric AS amount
+      FROM payment_transactions
+      GROUP BY UPPER(status),UPPER(currency)
+      ORDER BY UPPER(status),UPPER(currency)
+      LIMIT 40
+    `),
   ]);
 
   return {
@@ -213,6 +221,7 @@ async function getHpayReadOnlyOverview(pool) {
       paymentIntents: { available: intentResult.available, byStatus: intentResult.rows.map((row) => ({ module: boundedLabel(row.module), source: boundedLabel(row.payment_source), status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
       walletRefunds: { available: walletRefundResult.available, byStatus: walletRefundResult.rows.map((row) => ({ status: boundedLabel(row.status), records: finiteCount(row.records) })) },
       transfers: { available: transferResult.available, byStatus: transferResult.rows.map((row) => ({ status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
+      transactions: { available: transactionResult.available, byStatus: transactionResult.rows.map((row) => ({ status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
     },
   };
 }

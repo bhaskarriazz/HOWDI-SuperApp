@@ -118,6 +118,12 @@ export default function HpayFinanceReadOnly() {
                       </tbody></table></div> : <p className="hint">No payment intents are available.</p>}
                   </div>
                   <div className="split" style={{ marginBottom: 18 }}>
+                    <div><b>Commerce payment transactions</b>
+                      {!snapshot.operationalRecords.transactions.available ? <p className="hint">Not available to this runtime role.</p>
+                        : snapshot.operationalRecords.transactions.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Commerce payment transaction aggregates"><thead><tr><th>Status</th><th>Currency</th><th>Transactions</th><th>Recorded total</th></tr></thead><tbody>
+                          {snapshot.operationalRecords.transactions.rows.map((row, index) => <tr key={`${row.status}:${row.currency}:${index}`}><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount, row.currency)}</td></tr>)}
+                        </tbody></table></div> : <p className="hint">No commerce payment transactions are available.</p>}
+                    </div>
                     <div><b>HPay refund records</b>
                       {!snapshot.operationalRecords.walletRefunds.available ? <p className="hint">Not available to this runtime role.</p>
                         : snapshot.operationalRecords.walletRefunds.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="HPay refund record counts"><thead><tr><th>Status</th><th>Records</th></tr></thead><tbody>

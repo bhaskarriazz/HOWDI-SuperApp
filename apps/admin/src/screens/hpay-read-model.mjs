@@ -63,6 +63,7 @@ export function buildHpayReadModel({ overview } = {}) {
       paymentIntents: groupRows("paymentIntents", ["module", "source", "status", "currency", "records", "amount"]),
       walletRefunds: groupRows("walletRefunds", ["status", "records"]),
       transfers: groupRows("transfers", ["status", "currency", "records", "amount"]),
+      transactions: groupRows("transactions", ["status", "currency", "records", "amount"]),
       commissionRule: {
         available: rule.available === true,
         current: currentRule ? {

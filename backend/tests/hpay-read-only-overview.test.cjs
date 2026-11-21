@@ -56,6 +56,9 @@ function makePool() {
       if (q.includes("from howdi_hpay_transfers_v164a")) {
         return { rows: [{ status: "PENDING", currency: "INR", records: "1", amount: "25", sender_user_id: "private-a", receiver_user_id: "private-b" }] };
       }
+      if (q.includes("from payment_transactions")) {
+        return { rows: [{ status: "FAILED", currency: "INR", records: "3", amount: "240", customer_user_id: 900, provider_payment_id: "private-payment" }] };
+      }
       throw new Error(`Unexpected SQL in test: ${q}`);
     },
   };
@@ -78,13 +81,14 @@ test("oversight uses SELECT-only queries and returns a bounded aggregate DTO", a
   assert.equal(result.operationalRecords.paymentIntents.byStatus[0].records, 2);
   assert.equal(result.operationalRecords.walletRefunds.byStatus[0].records, 1);
   assert.equal(result.operationalRecords.transfers.byStatus[0].amount, 25);
-  assert.equal(pool.calls.length, 15);
+  assert.equal(result.operationalRecords.transactions.byStatus[0].records, 3);
+  assert.equal(pool.calls.length, 16);
   for (const { sql } of pool.calls) {
     assert.match(sql.trim(), /^SELECT\b/i, "each query must be a read-only SELECT");
     assert.doesNotMatch(sql, /\b(?:INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|FOR\s+UPDATE)\b/i);
   }
   const wire = JSON.stringify(result);
-  for (const secret of ["private-actor", "private-ref", "private-note", "private-reason", "private-refund", "private-payout", "vendor_profile_id", "account_id", "entity_reference", "from_user_id", "payout_reference", "private-user", "private-ledger-ref", "private-provider-ref", "private-a", "private-b"]) {
+  for (const secret of ["private-actor", "private-ref", "private-note", "private-reason", "private-refund", "private-payout", "vendor_profile_id", "account_id", "entity_reference", "from_user_id", "payout_reference", "private-user", "private-ledger-ref", "private-provider-ref", "private-a", "private-b", "private-payment", "customer_user_id"]) {
     assert.ok(!wire.includes(secret), `response leaked ${secret}`);
   }
 });
@@ -103,7 +107,7 @@ test("empty databases return empty summaries and optional finance tables as empt
   assert.deepEqual(result.programTotals, []);
   assert.deepEqual(result.operationalRecords.refunds.byStatus, []);
   assert.equal(result.operationalRecords.commissionRule.current, null);
-  assert.equal(pool.calls.length, 11);
+  assert.equal(pool.calls.length, 12);
   assert.ok(pool.calls.every((sql) => /^\s*SELECT\b/i.test(sql)));
 });
 
@@ -129,4 +133,5 @@ test("optional aggregates distinguish unavailable privileges from zero records",
   assert.equal(result.operationalRecords.paymentIntents.available, false);
   assert.equal(result.operationalRecords.walletRefunds.available, false);
   assert.equal(result.operationalRecords.transfers.available, false);
+  assert.equal(result.operationalRecords.transactions.available, false);
 });

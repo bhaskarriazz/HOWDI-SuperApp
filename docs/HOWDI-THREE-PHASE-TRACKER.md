@@ -108,7 +108,7 @@ Revision 4.2 adds CW2 correction R42-CW2-01: `providerCheckoutIntent.mjs` keeps 
 
 ## CW2 final domain completion continuation — 22 November 2026
 
-CW2 continued implementation from the observed release head `dabdff6014d30a2a5fa4722e601903df2cfaa52e` on isolated branch `cw2/final-domain-completion-20261122`; pushed head `017954144106bb7b71b8f308b506b4d22c994884`. Draft handoff PR #108: https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/108. Gemini alone integrates and hosts.
+CW2 continued implementation from the observed release head `dabdff6014d30a2a5fa4722e601903df2cfaa52e` on isolated branch `cw2/final-domain-completion-20261122`; the current pushed head is recorded in draft handoff PR #108 and both Drive tracker rows. PR: https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/108. Gemini alone integrates and hosts.
 
 New customer source paths:
 

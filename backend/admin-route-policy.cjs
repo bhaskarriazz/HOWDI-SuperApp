@@ -50,6 +50,7 @@ const RULES = [
   R(/^\/api\/admin\/(orders|returns|shipments|logistics|warehouses|delivery-rates)(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read", platformOnly: true }),
   R(/^\/api\/admin\/vendors\/applications(\/|$)/, { kind: "action", action: "vendors.review", readAction: "vendors.review" }),
   R(/^\/api\/admin\/(categories|subcategories|products|offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
+  R(/^\/api\/admin\/v8\/works\/oversight$/, { kind: "action", action: "works.manage", readAction: "works.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(works|v8\/works)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
   R(/^\/api\/admin\/v8\/rides\/oversight$/, { kind: "action", action: "rides.manage", readAction: "rides.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v8\/rides(\/|$)/, { kind: "action", action: "rides.manage", readAction: "rides.read" }),

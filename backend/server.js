@@ -23,6 +23,7 @@
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
     const adminSupportQueueRead = require("./admin-support-queue-read.cjs");
     const adminMoveOversight = require("./admin-move-oversight.cjs");
+    const adminWorksOversight = require("./admin-works-oversight.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -22147,6 +22148,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // WORKS V8 — preview-gated dispatch (/api/v8/works/* and /api/admin/v8/works/*), after the Security Batch 1
           // admin guard above so admin Works paths still require the persistent admin session first.
+          if (req.method === "GET" && url.pathname.replace(/\/+$/, "") === "/api/admin/v8/works/oversight") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!worksV8PreviewOn || !req.howdiAdminSession || req.howdiAdminSession.viaSharedToken) {
+              return sendJSON(res, 404, { status: "error", code: "WORKS_OVERSIGHT_UNAVAILABLE", message: "Works oversight is unavailable." });
+            }
+            try {
+              await adminWorksOversight.assertDisposablePreviewDatabase(pool);
+              await auditAdminSecurity(req, req.adminSession || null, "ADMIN_WORKS_OVERSIGHT_VIEW", { preview_only: true }, { required: true });
+              return sendJSON(res, 200, { status: "success", overview: await adminWorksOversight.readWorkOversight(pool) });
+            } catch (error) {
+              const status = error?.code === "PREVIEW_DATABASE_REQUIRED" ? 404 : 503;
+              return sendJSON(res, status, { status: "error", code: "WORKS_OVERSIGHT_UNAVAILABLE", message: status === 404 ? "Works oversight is unavailable." : "Works oversight is temporarily unavailable." });
+            }
+          }
           if (isWorksV8Path(url.pathname.replace(/\/+$/, ""))) {
             if (!worksV8PreviewOn) { res.setHeader("Cache-Control", "no-store"); return sendJSON(res, 404, { status: "error", code: "WORKS_PREVIEW_DISABLED", message: "Works preview is unavailable." }); }
             try {

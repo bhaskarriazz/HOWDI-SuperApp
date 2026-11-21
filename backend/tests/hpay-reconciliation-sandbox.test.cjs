@@ -1,0 +1,44 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { listHpaySandboxScenarios, runHpayReconciliationSandbox } = require("../hpay-reconciliation-sandbox.cjs");
+const policy = require("../admin-route-policy.cjs");
+
+test("preset HPay reconciliation scenarios use synthetic fixtures and have no financial side effects", () => {
+  const scenarios = listHpaySandboxScenarios();
+  assert.deepEqual(scenarios.map((x) => x.id), ["DUPLICATE_WEBHOOK", "OUT_OF_ORDER_CALLBACK", "REFUND_SETTLEMENT_RACE", "LEDGER_TOTAL_MISMATCH"]);
+  for (const scenario of scenarios) {
+    const result = runHpayReconciliationSandbox(scenario.id);
+    assert.equal(result.evidenceType, "FIXED_SYNTHETIC_FIXTURE");
+    assert.equal(result.productionEvidence, false);
+    assert.equal(result.persisted, false);
+    assert.equal(result.providerCalls, 0);
+    assert.equal(result.financialMovement, false);
+    assert.ok(result.metrics && Object.values(result.metrics).length > 0);
+  }
+});
+
+test("preset cases expose duplicate, ordering, refund-race and mismatch controls", () => {
+  const duplicate = runHpayReconciliationSandbox("duplicate_webhook");
+  assert.equal(duplicate.metrics.simulatedLedgerPostings, 1);
+  assert.equal(duplicate.metrics.duplicateEvents, 1);
+  const ordered = runHpayReconciliationSandbox("OUT_OF_ORDER_CALLBACK");
+  assert.equal(ordered.metrics.finalFixtureState, "SUCCESS");
+  assert.equal(ordered.metrics.staleEvents, 1);
+  const race = runHpayReconciliationSandbox("REFUND_SETTLEMENT_RACE");
+  assert.equal(race.metrics.automaticRefunds, 0);
+  assert.equal(race.metrics.reviewCases, 1);
+  const mismatch = runHpayReconciliationSandbox("LEDGER_TOTAL_MISMATCH");
+  assert.equal(mismatch.metrics.differencePaise, 5000);
+  assert.equal(mismatch.metrics.adjustments, 0);
+});
+
+test("sandbox rejects unknown scenarios and the route requires the platform finance read grant", () => {
+  assert.throws(() => runHpayReconciliationSandbox("real-transaction-123"), { code: "INVALID_SANDBOX_SCENARIO" });
+  const gate = policy.classify("POST", "/api/admin/hpay/sandbox/reconciliation");
+  assert.equal(gate.kind, "action");
+  assert.equal(gate.action, "finance.read");
+  assert.equal(gate.staffOnly, true);
+  assert.equal(gate.platformOnly, true);
+});

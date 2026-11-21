@@ -48,12 +48,14 @@ test("HPay view model projects only masked reconciliation and finance summaries"
   for (const secret of ["secret@example.test", "private-ref", "private note", "private-staff", "account_id", "user_id", "8001", "9001", "private-refund", "private-payout", "from_user_id", "payer_user_id", "sender_user_id", "private-reason", "customer_user_id", "private-payment"]) assert.ok(!wire.includes(secret), `view model leaked ${secret}`);
 });
 
-test("HPay screen calls only the aggregate GET endpoint and offers no write action", () => {
+test("HPay screen reads aggregate data and posts only a fixed-fixture sandbox rehearsal", () => {
   const source = fs.readFileSync(path.join(root, "src/screens/HpayFinanceReadOnly.jsx"), "utf8");
-  assert.equal((source.match(/call\(/g) || []).length, 1);
+  assert.equal((source.match(/call\(/g) || []).length, 2);
   assert.match(source, /call\("\/api\/admin\/hpay\/oversight"\)/);
+  assert.match(source, /call\("\/api\/admin\/hpay\/sandbox\/reconciliation"/);
+  assert.match(source, /scenario_id: sandboxScenario/);
   assert.doesNotMatch(source, /\/api\/admin\/hpay\/(?:reconciliation|finance-statements|exceptions)/);
-  assert.doesNotMatch(source, /method\s*:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i);
+  assert.doesNotMatch(source, /method\s*:\s*["'](?:PUT|PATCH|DELETE)["']/i);
   assert.doesNotMatch(source, /reconciliation\/run|finance-close|payout-batches|adjustments\/|exceptions\/\$\{/i);
   assert.match(source, /data-testid="hpay-read-only"/);
   assert.match(source, /RECORDED FINANCIAL OPERATIONS/);

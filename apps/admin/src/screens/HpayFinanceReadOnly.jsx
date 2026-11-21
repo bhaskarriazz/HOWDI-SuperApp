@@ -12,6 +12,11 @@ export default function HpayFinanceReadOnly() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(0);
+  const [sandboxScenario, setSandboxScenario] = useState("DUPLICATE_WEBHOOK");
+  const [sandboxResult, setSandboxResult] = useState(null);
+  const [sandboxError, setSandboxError] = useState("");
+  const [sandboxBusy, setSandboxBusy] = useState(false);
+  const sandboxRequest = useRef(0);
 
   const load = useCallback(async () => {
     const boundary = adminSessionBoundary();
@@ -33,8 +38,29 @@ export default function HpayFinanceReadOnly() {
 
   useEffect(() => {
     load();
-    return () => { request.current++; };
+    return () => { request.current++; sandboxRequest.current++; };
   }, [load]);
+
+  const runSandbox = useCallback(async () => {
+    const boundary = adminSessionBoundary();
+    if (boundary == null) return;
+    const requestId = ++sandboxRequest.current;
+    setSandboxBusy(true);
+    setSandboxError("");
+    setSandboxResult(null);
+    const response = await call("/api/admin/hpay/sandbox/reconciliation", {
+      method: "POST",
+      body: { scenario_id: sandboxScenario },
+    });
+    if (requestId !== sandboxRequest.current || boundary !== adminSessionBoundary()) return;
+    if (!response.ok) {
+      setSandboxError(response.message || "The synthetic finance rehearsal is unavailable.");
+      setSandboxBusy(false);
+      return;
+    }
+    setSandboxResult(response.data?.simulation || null);
+    setSandboxBusy(false);
+  }, [sandboxScenario]);
 
   return (
     <>
@@ -51,6 +77,36 @@ export default function HpayFinanceReadOnly() {
           <span className="chip hold" style={{ marginLeft: "auto" }}>MONEY_DISABLED=true</span>
         </div>
       </div>
+      <section className="card" data-testid="hpay-sandbox-rehearsal" aria-label="Synthetic HPay reconciliation rehearsal" style={{ marginBottom: 14 }}>
+        <div className="pad">
+          <div className="sectionlbl">FINANCE SANDBOX · FIXED SYNTHETIC SCENARIOS</div>
+          <p className="hint">This rehearsal does not read transaction records or call a provider. It creates no financial entries. The only persisted record is the privacy-safe Admin audit event for the chosen preset.</p>
+          <div className="row" style={{ alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <label className="dim" htmlFor="hpay-sandbox-scenario">Scenario</label>
+            <select id="hpay-sandbox-scenario" className="input" value={sandboxScenario} onChange={(event) => setSandboxScenario(event.target.value)} disabled={sandboxBusy}>
+              <option value="DUPLICATE_WEBHOOK">Duplicate provider event</option>
+              <option value="OUT_OF_ORDER_CALLBACK">Out-of-order callback</option>
+              <option value="REFUND_SETTLEMENT_RACE">Refund and settlement race</option>
+              <option value="LEDGER_TOTAL_MISMATCH">Provider/ledger total mismatch</option>
+            </select>
+            <button className="btn" type="button" onClick={runSandbox} disabled={sandboxBusy}>
+              {sandboxBusy ? "Running synthetic case…" : "Run dry rehearsal"}
+            </button>
+          </div>
+          {sandboxError && <p className="statebody" role="alert">{sandboxError}</p>}
+          {sandboxResult && <div className="card" role="status" style={{ marginTop: 12 }}>
+            <div className="pad">
+              <div className="sectionlbl">{sandboxResult.title} · {sandboxResult.evidenceType}</div>
+              <p>{sandboxResult.summary}</p>
+              <div className="checkline plainw"><span>Expected control</span><b>{sandboxResult.control}</b></div>
+              <ul aria-label="Synthetic scenario metrics">
+                {Object.entries(sandboxResult.metrics || {}).map(([key, value]) => <li key={key}>{key.replace(/([A-Z])/g, " $1")}: <b>{String(value)}</b></li>)}
+              </ul>
+              <p className="hint" style={{ marginBottom: 0 }}>Illustrative preset only. It is not live reconciliation evidence; no provider was called and no financial records were written.</p>
+            </div>
+          </div>}
+        </div>
+      </section>
       {error ? <div className="card stategrid" role="alert"><div><div className="statetitle">Finance data unavailable</div><div className="statebody">{error}</div></div></div>
         : loading ? <div className="card stategrid" role="status"><div><div className="spinner" style={{ margin: "0 auto" }} /><div className="statetitle">Loading finance records…</div></div></div>
           : !snapshot ? <EmptyState what="finance records" hint="No finance data is available." /> : (

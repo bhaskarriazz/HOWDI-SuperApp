@@ -13,6 +13,8 @@ const RULES = [
   R(/^\/api\/admin\/login$/, { kind: "self" }),
   R(/^\/api\/admin\/(staff|authz)(\/|$)/, { kind: "self" }),
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------
+  // Fixed-fixture reconciliation rehearsal only: no ledger/provider access or financial side effect.
+  R(/^\/api\/admin\/hpay\/sandbox\/reconciliation$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/commercial\/(platform-charges|billing|reconciliation)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/learn-earn\/(teacher-compensation|teacher-payouts|teacher-settlements|teacher-payout-reconciliation|teacher-dispute-adjustments|settlement-exceptions|hpay-economy|commerce|access-plans|dual-control)(\/|$)/, { kind: "money" }),

@@ -9950,6 +9950,11 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
         if (required) throw new Error("ADMIN_SECURITY_AUDIT_UNAVAILABLE");
       });
     }
+    const hpaySandboxInst = require("./hpay-sandbox-routes.cjs").createHpaySandboxRoutes({
+      getBody: (...args) => getBody(...args),
+      sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+    });
     // ADM-S0 (founder-approved local P0 correction): the six Vibe Admin commerce routes used to accept ANY non-empty x-howdi-admin-token.
     // This is their single enforcement point. It reuses the persisted admin-session authority (howdi_admin_sessions, the same
     // getAdminSessionFromRequest as /api/admin/*): missing, unknown, expired and revoked tokens are rejected BEFORE any query or body read.
@@ -22033,6 +22038,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             req.howdiAdminSession={...adminSession,username:admServerActor(adminSession),viaSharedToken:adminSession.auth_method!=='staff'};
             if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
+
+          if (await hpaySandboxInst.handle(req, res, url)) return;
 
           // Teaching access gate: teaching routes require an APPROVED profile and active TEACHER role; personal Connect reads remain separate.
           {const __tr=await require('./teacher-gate.cjs').teachingRefusal({pool,pathname,getUser:getSessionUserFromRequest,req}); if(__tr) return sendJSON(res,__tr.status,__tr.body);}

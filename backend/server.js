@@ -21562,6 +21562,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       delete:(p,h)=>howdiRegisterAppRouteR2("DELETE",p,h)
     };
 
+    // ADM support queue UI/API. This service performs a read-only schema/privilege
+    // preflight and returns 503 until the owner-reviewed case schema proposal is applied.
+    require("./admin-cases.cjs").createAdminCases({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args), getRequestIp,
+    }).register(app);
+
     // SmartView uses the existing app-route dispatcher and resolves identity
     // from the same signed customer session used by the other private APIs.
     require("./smartview/smartview-routes.cjs").registerSmartViewRoutes(app, { getSessionUserFromRequest });

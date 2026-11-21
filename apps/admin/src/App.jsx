@@ -18,6 +18,7 @@ import UsersAccounts from "./screens/UsersAccounts.jsx";
 import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 import ConnectSafety from "./screens/ConnectSafety.jsx";
 import AuditSecurity from "./screens/AuditSecurity.jsx";
+import Cases from "./screens/Cases.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
@@ -34,6 +35,7 @@ const SCREENS = {
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
+  "x/support": { label: "Cases & Support", need: "support.case.read", C: Cases, search: "Search case reference" },
   ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, C: MoreAdmin, search: "Search" }]))
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });

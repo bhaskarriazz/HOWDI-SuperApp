@@ -11,6 +11,7 @@ test("platform controls UI is read-only and uses the bounded registry endpoints"
   assert.match(screen, /useLive\("\/api\/admin\/v165c\/module-controls"\)/);
   assert.match(screen, /useLive\("\/api\/admin\/v165c\/feature-flags"\)/);
   assert.match(screen, /Registry view only/);
+  assert.match(screen, /Changes are disabled until independent approval and verified runtime bindings are available/);
   assert.match(screen, /Runtime routes have not been verified to consume this registry/);
   assert.doesNotMatch(screen, /method\s*:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i);
   assert.doesNotMatch(screen, /updated_by|config\s*\}/);

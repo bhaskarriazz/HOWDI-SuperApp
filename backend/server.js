@@ -20,6 +20,7 @@
     const connectPublicRefs = require("./connect-public-refs.cjs");
     const connectOrderProjection = require("./connect-order-projection.cjs");
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
+    const adminPlatformControlWrite = require("./admin-platform-control-write.cjs");
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
     const adminLearningOverview = require("./admin-learning-overview.cjs");
     const adminLearningContentReview = require("./admin-learning-content-review.cjs");
@@ -62527,30 +62528,11 @@ app.post("/api/admin/v165c/finance",async(req,res)=>{
 });
 
 app.put("/api/admin/v165c/module-controls/:module",async(req,res)=>{
- try{
-  const b=req.body||{}; const mod=String(req.params.module).toUpperCase();
-  const r=await pool.query(`INSERT INTO howdi_platform_module_controls_v165c
-   (module,enabled,maintenance_mode,maintenance_message,updated_by)
-   VALUES($1,$2,$3,$4,$5)
-   ON CONFLICT(module) DO UPDATE SET enabled=EXCLUDED.enabled,
-   maintenance_mode=EXCLUDED.maintenance_mode,maintenance_message=EXCLUDED.maintenance_message,
-   updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,
-   [mod,b.enabled!==false,b.maintenanceMode===true,b.maintenanceMessage||null,b.adminUserId||req.user?.id]);
-  res.json({ok:true,module:r.rows[0]});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+ return adminPlatformControlWrite.refusePlatformControlChange(res);
 });
 
 app.put("/api/admin/v165c/feature-flags/:flagKey",async(req,res)=>{
- try{
-  const b=req.body||{};
-  const r=await pool.query(`INSERT INTO howdi_platform_feature_flags_v165c
-   (flag_key,module,enabled,config,updated_by) VALUES($1,$2,$3,$4::jsonb,$5)
-   ON CONFLICT(flag_key) DO UPDATE SET module=EXCLUDED.module,enabled=EXCLUDED.enabled,
-   config=EXCLUDED.config,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,
-   [req.params.flagKey,String(b.module||"PLATFORM").toUpperCase(),b.enabled!==false,
-    JSON.stringify(b.config||{}),b.adminUserId||req.user?.id]);
-  res.json({ok:true,flag:r.rows[0]});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+ return adminPlatformControlWrite.refusePlatformControlChange(res);
 });
 
 app.get("/api/admin/v165c/audit",async(req,res)=>{

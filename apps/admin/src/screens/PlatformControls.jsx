@@ -45,7 +45,7 @@ export default function PlatformControls() {
     </PageHead>
     <div className="card" data-testid="platform-controls-read-only" style={{ marginBottom: 14 }}><div className="pad">
       <b>Registry view only</b>
-      <p className="hint" style={{ marginBottom: 0 }}>These rows show saved configuration records. Runtime routes have not been verified to consume this registry, so this screen does not claim or change module availability. Feature flag configuration payloads and internal actor identifiers are not exposed.</p>
+      <p className="hint" style={{ marginBottom: 0 }}>These rows show saved configuration records. Changes are disabled until independent approval and verified runtime bindings are available. Runtime routes have not been verified to consume this registry, so these records do not establish module availability. Feature flag configuration payloads and internal actor identifiers are not exposed.</p>
     </div></div>
     <div className="split">
       <section className="card"><div className="pad">

@@ -32,7 +32,7 @@ test("platform control readers issue SELECT-only queries and omit config payload
 });
 
 test("platform controls require staff and global platform grants", () => {
-  for (const method of ["GET", "PUT"]) {
+  for (const method of ["GET", "PUT", "PATCH", "POST", "DELETE"]) {
     const route = classify(method, "/api/admin/v165c/module-controls");
     assert.equal(route.kind, "action");
     assert.equal(route.staffOnly, true);

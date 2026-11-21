@@ -160,7 +160,7 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
           {selectedPost.media_data && <img src={selectedPost.media_data} alt="" style={{ width: "100%", maxHeight: 360, objectFit: "cover", borderRadius: "12px" }} />}
           {selectedPost.content && <p style={{ fontSize: "15px", lineHeight: 1.5, whiteSpace: "pre-wrap", color: "var(--z-ink)" }}>{selectedPost.content}</p>}
           <small style={{ color: "var(--z-muted)" }}>{selectedPost.created_at ? new Date(selectedPost.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""}</small>
-          <PostBar p={selectedPost} user={user} api={api} setToast={setToast} onRequireLogin={onRequireLogin} />
+          <PostBar p={selectedPost} user={user} api={api} patch={(id, update) => setSelectedPost((current) => current && String(current.id) === String(id) ? update(current) : current)} setToast={setToast} onPublished={load} onDeleted={() => setSelectedPost(null)} onRequireLogin={onRequireLogin} />
         </div>
       </ZSheet>}
     </div>

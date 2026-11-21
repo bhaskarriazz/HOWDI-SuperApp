@@ -431,29 +431,106 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         onBlocked={() => load()} />, document.body)}
       {creating && createPortal(<PromptCreate communities={groups} onClose={() => setCreating(false)} onNext={(d) => { setCreating(false); setView({ kind: "story-create", prompt: d }); }} />, document.body)}
       {mutedOpen && <MutedSheet muted={muted} onUnmute={(m) => { if (boundary) setMutedList(setMuted(boundary, m.handle, m.name, false)); if (user && boundary) syncMute(api, m.handle, false, boundary); }} onClose={() => setMutedOpen(false)} />}
-      {view?.kind === "post" && <PostV2 post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
+      {view?.kind === "post" && <PostV2 sessionScope={sessionScope} post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
     </div>
   );
 }
 
 // C02 — Post (project/C02-Connect-Post.dc.html): the card with Following, media, caption, Cheer / Comment / Share / Save, Buy this piece;
 // Comments; "Add a kind comment". Comment role badges ("Teacher") are not drawn — the comments route carries no role (F-C1).
-export function PostV2({ post, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
+export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
   const [comments, setComments] = useState(null); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [replyTo, setReplyTo] = useState(null);
+  const [page, setPage] = useState({ total: 0, more: false, cursor: null, loading: false });
+  const [replies, setReplies] = useState({}); const [expanded, setExpanded] = useState({});
+  const [editingComment, setEditingComment] = useState(null); const [commentBusy, setCommentBusy] = useState("");
+  const commentCursor = useRef(null);
   const [top, setTop] = useState(0);
   useEffect(() => { const h = document.querySelector("header.header"); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
-  const loadC = useCallback(() => api(`/api/connect/posts/${post.id}/comments`).then((d) => setComments(d.comments || [])).catch((e) => { setComments([]); setErr(e.message); }), [api, post.id]);
+  const loadC = useCallback(async ({ append = false } = {}) => {
+    if (sessionScope && !sessionScope.isCurrent()) return;
+    const cursor = append ? commentCursor.current : null;
+    setPage((x) => ({ ...x, loading: true }));
+    try {
+      const suffix = append && cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+      const d = await api(`/api/connect/posts/${post.id}/comments${suffix}`);
+      if (sessionScope && !sessionScope.isCurrent()) return;
+      setComments((previous) => append ? [...(previous || []), ...(d.comments || [])] : (d.comments || []));
+      commentCursor.current = d.next_cursor || null;
+      setPage({ total: Number(d.total_count || 0), more: Boolean(d.has_more), cursor: d.next_cursor || null, loading: false });
+      setErr("");
+    } catch (e) {
+      if (sessionScope && !sessionScope.isCurrent()) return;
+      if (!append) setComments([]);
+      setPage((x) => ({ ...x, loading: false })); setErr(e.message || "Comments could not load.");
+    }
+  }, [api, post.id, sessionScope]);
   useEffect(() => { loadC(); }, [loadC]);
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose?.(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const send = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } const c = text.trim(); if (!c) return; setBusy(true); setErr("");
     try {
       const payload = { content: c, ...(replyTo?.id ? { parent_comment_id: replyTo.id } : {}) };
-      await api(`/api/connect/posts/${post.id}/comments`, { method: "POST", body: JSON.stringify(payload) });
+      const result = await api(`/api/connect/posts/${post.id}/comments`, { method: "POST", body: JSON.stringify(payload) });
+      if (sessionScope && !sessionScope.isCurrent()) return;
       setText(""); setReplyTo(null);
-      const d = await api(`/api/connect/posts/${post.id}/comments`); setComments(d.comments || []); onCommented?.((d.comments || []).length);
+      if (payload.parent_comment_id) {
+        const rootId = payload.parent_comment_id;
+        setExpanded((x) => ({ ...x, [rootId]: true }));
+        setReplies((x) => ({ ...x, [rootId]: null }));
+        const d = await api(`/api/connect/posts/${post.id}/comments?parentId=${encodeURIComponent(rootId)}`);
+        if (sessionScope && !sessionScope.isCurrent()) return;
+        setReplies((x) => ({ ...x, [rootId]: { items: d.comments || [], total: Number(d.total_count || 0), more: Boolean(d.has_more), cursor: d.next_cursor || null } }));
+      }
+      await loadC(); onCommented?.(Number(result.comment_count || 0));
     }
     catch (er) { setErr(er.message); } finally { setBusy(false); } };
+  const loadReplies = async (rootId, { append = false } = {}) => {
+    if (sessionScope && !sessionScope.isCurrent()) return;
+    const prior = replies[rootId]; const cursor = append ? prior?.cursor : null;
+    setReplies((x) => ({ ...x, [rootId]: { ...(x[rootId] || {}), loading: true } }));
+    try {
+      const query = new URLSearchParams({ parentId: String(rootId), ...(cursor ? { cursor } : {}) });
+      const d = await api(`/api/connect/posts/${post.id}/comments?${query}`);
+      if (sessionScope && !sessionScope.isCurrent()) return;
+      setReplies((x) => ({ ...x, [rootId]: { items: append ? [...(x[rootId]?.items || []), ...(d.comments || [])] : (d.comments || []), total: Number(d.total_count || 0), more: Boolean(d.has_more), cursor: d.next_cursor || null, loading: false } }));
+    } catch (e) { if (!sessionScope || sessionScope.isCurrent()) { setReplies((x) => ({ ...x, [rootId]: { ...(x[rootId] || {}), loading: false, error: e.message || "Replies could not load." } })); } }
+  };
+  const toggleReplies = (root) => { const next = !expanded[root.id]; setExpanded((x) => ({ ...x, [root.id]: next })); if (next && !replies[root.id]) void loadReplies(root.id); };
+  const reactComment = async (comment, rootId) => {
+    if (!user) return onRequireLogin?.(); const id = String(comment.id); setCommentBusy(`like:${id}`);
+    try {
+      const d = await api(`/api/connect/comments/${encodeURIComponent(id)}/like`, { method: "POST", body: "{}" });
+      if (sessionScope && !sessionScope.isCurrent()) return;
+      const update = (items) => (items || []).map((x) => String(x.id) === id ? { ...x, liked_by_viewer: Boolean(d.liked), like_count: Number(d.like_count || 0) } : x);
+      if (rootId) setReplies((x) => ({ ...x, [rootId]: { ...x[rootId], items: update(x[rootId]?.items) } })); else setComments(update);
+    } catch (e) { setToast?.(e.message || "Couldn't react to this comment."); } finally { setCommentBusy(""); }
+  };
+  const saveCommentEdit = async (e) => { e.preventDefault(); if (!editingComment || !text.trim()) return; setCommentBusy(`edit:${editingComment.id}`);
+    try { await api(`/api/connect/comments/${encodeURIComponent(editingComment.id)}`, { method: "PATCH", body: JSON.stringify({ content: text.trim() }) }); if (sessionScope && !sessionScope.isCurrent()) return; const rootId = Number(editingComment.parent_comment_id || 0); setEditingComment(null); setText(""); if (rootId) await loadReplies(rootId); else await loadC(); }
+    catch (e2) { setErr(e2.message || "Comment could not be saved."); } finally { setCommentBusy(""); }
+  };
+  const removeComment = async (comment, rootId) => { if (!window.confirm("Delete this comment? Replies will stay in their thread.")) return; setCommentBusy(`delete:${comment.id}`);
+    try { await api(`/api/connect/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE", body: "{}" }); if (sessionScope && !sessionScope.isCurrent()) return; if (rootId) await loadReplies(rootId); else await loadC(); }
+    catch (e) { setErr(e.message || "Comment could not be deleted."); } finally { setCommentBusy(""); }
+  };
+  const beginReply = (comment) => { const handle = comment.public_username ? `@${comment.public_username}` : "@member"; setEditingComment(null); setReplyTo({ id: comment.parent_comment_id || comment.id, author: handle }); commentRef.current?.focus(); };
+  const renderComment = (c, rootId = null) => {
+    const deleted = Boolean(c.is_deleted); const handle = c.public_username ? `@${c.public_username}` : "HOWDI member";
+    return <div key={c.id} className={`ch-c${rootId ? " ch-c-reply-indented" : ""}`} style={rootId ? { marginLeft: 24, borderLeft: "2px solid var(--z-line, #e2e8f0)", paddingLeft: 8 } : {}}>
+      <span className="ch-ava sm">{isImg(c.profile_image) ? <img src={c.profile_image} alt="" /> : initial(c.full_name || handle)}</span>
+      <span className="g" style={{ width: "100%" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}><b>{c.full_name || handle}</b>{c.edited_at && !deleted && <small>Edited</small>}</div>
+        {editingComment && String(editingComment.id) === String(c.id) ? <form onSubmit={saveCommentEdit} style={{ display: "grid", gap: 6, marginTop: 6 }}><textarea aria-label="Edit comment" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} /><span style={{ display: "flex", gap: 8 }}><button type="submit" disabled={!text.trim() || commentBusy === `edit:${c.id}`}>{commentBusy === `edit:${c.id}` ? "Saving…" : "Save"}</button><button type="button" onClick={() => { setEditingComment(null); setText(""); }}>Cancel</button></span></form>
+          : <span>{deleted ? <i>This comment was deleted.</i> : renderMentionContent(c.content)}</span>}
+        {!deleted && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 12 }}>
+          {(!rootId || !c.is_deleted) && <button type="button" disabled={deleted} onClick={() => beginReply(c)}>Reply</button>}
+          <button type="button" aria-pressed={Boolean(c.liked_by_viewer)} disabled={commentBusy === `like:${c.id}`} onClick={() => reactComment(c, rootId)}>{c.liked_by_viewer ? "Liked" : "Like"}{Number(c.like_count) > 0 ? ` · ${c.like_count}` : ""}</button>
+          {c.is_mine && <><button type="button" onClick={() => { setEditingComment(c); setReplyTo(null); setText(c.content || ""); commentRef.current?.focus(); }}>Edit</button><button type="button" disabled={commentBusy === `delete:${c.id}`} onClick={() => removeComment(c, rootId)}>Delete</button></>}
+        </div>}
+        {!rootId && Number(c.reply_count) > 0 && <button type="button" className="ch-replies-toggle" aria-expanded={Boolean(expanded[c.id])} onClick={() => toggleReplies(c)}>{expanded[c.id] ? "Hide replies" : `View ${c.reply_count} ${Number(c.reply_count) === 1 ? "reply" : "replies"}`}</button>}
+      </span>
+    </div>;
+  };
   const pid = (String(post.resource_url || "").match(PRODUCT_RE) || [])[1];
   const commentRef = useRef(null);
   const renderMentionContent = (str) => {
@@ -486,48 +563,29 @@ export function PostV2({ post, api, user, patch, setToast, onClose, onOpenProfil
           <Media post={post} />
           {post.content && <p className="ch-text">{post.content}</p>}
           <SourcePost post={post} />
-          <PostBar p={post} user={user} api={api} patch={patch} setToast={setToast} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onShare={onShare} onRequireLogin={onRequireLogin} />
+          <PostBar p={post} user={user} api={api} patch={patch} setToast={setToast} onPublished={loadC} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onShare={onShare} onRequireLogin={onRequireLogin} />
           {pid && <div className="ch-buyrow"><button type="button" className="ch-buy pill" onClick={() => onOpenProduct?.(pid)}>{I.bag}Buy this piece</button></div>}
         </article>
         <section className="ch-sec">
-          <h2>Comments</h2>
+          <h2>Comments {page.total > 0 ? `· ${page.total}` : ""}</h2>
           <div className="ch-card ch-comments">
             {comments === null ? <div className="ch-c"><span className="g"><small>Loading…</small></span></div>
               : !comments.length ? <div className="ch-c"><span className="g"><small>No comments yet. Be the first to say something kind.</small></span></div>
-              : comments.map((c) => (
-                <div key={c.id} className={`ch-c${c.parent_comment_id ? " ch-c-reply-indented" : ""}`} style={c.parent_comment_id ? { marginLeft: 24, borderLeft: "2px solid var(--z-line, #e2e8f0)", paddingLeft: 8 } : {}}>
-                  <span className="ch-ava sm">{isImg(c.profile_image) ? <img src={c.profile_image} alt="" /> : initial(c.full_name || c.public_username)}</span>
-                  <span className="g" style={{ width: "100%" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                      <b>{first(c.full_name) || `@${c.public_username}`}</b>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReplyTo({ id: c.id, author: first(c.full_name) || `@${c.public_username}` });
-                          commentRef.current?.focus();
-                        }}
-                        style={{ background: "none", border: 0, color: "var(--z-cobalt, #1F5AF6)", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: "2px 6px" }}
-                      >
-                        Reply
-                      </button>
-                    </div>
-                    <span>{renderMentionContent(c.content)}</span>
-                  </span>
-                </div>
-              ))}
+              : comments.map((c) => <div key={c.id}>{renderComment(c)}{expanded[c.id] && <div className="ch-reply-thread">{replies[c.id]?.loading && <small>Loading replies…</small>}{replies[c.id]?.error && <div role="alert">{replies[c.id].error}<button type="button" onClick={() => loadReplies(c.id)}>Retry</button></div>}{(replies[c.id]?.items || []).map((reply) => renderComment(reply, c.id))}{replies[c.id]?.more && <button type="button" disabled={replies[c.id].loading} onClick={() => loadReplies(c.id, { append: true })}>Show more replies</button>}</div>}</div>)}
+            {page.more && <button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Loading…" : "Show older comments"}</button>}
           </div>
         </section>
         {err && <div className="ch-note" role="alert">{err}</div>}
-        {replyTo && (
+        {(replyTo || editingComment) && (
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 12px", background: "var(--z-card-soft, #f1f5f9)", borderRadius: 8, margin: "6px 0", fontSize: 13, border: "1px solid var(--z-line, #e2e8f0)" }}>
-            <span>Replying to <b>{replyTo.author}</b></span>
-            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" style={{ border: 0, background: "none", cursor: "pointer", fontSize: 16, lineHeight: 1 }}>×</button>
+            <span>{editingComment ? "Editing your comment" : <>Replying to <b>{replyTo.author}</b></>}</span>
+            <button type="button" onClick={() => { setReplyTo(null); setEditingComment(null); setText(""); }} aria-label="Cancel" style={{ border: 0, background: "none", cursor: "pointer", fontSize: 16, lineHeight: 1 }}>×</button>
           </div>
         )}
-        <form className="ch-compose" onSubmit={send}>
+        {!editingComment && <form className="ch-compose" onSubmit={send}>
           <input ref={commentRef} value={text} maxLength={1000} placeholder={replyTo ? `Reply to ${replyTo.author}…` : "Add a kind comment"} aria-label="Add a comment" onChange={(e) => setText(e.target.value)} />
           <button type="submit" aria-label="Post comment" disabled={busy || !text.trim()}>{I.send}</button>
-        </form>
+        </form>}
       </div>
     </div>, document.body);
 }

@@ -83,6 +83,14 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   const quote = st.s.dailyQuote?.item || null;
   const post = items("forYou")[0];
   const worker = items("worksRecommendations")[0];
+  const postExcerpt = String(post?.content?.text_excerpt || post?.content?.title || "").trim();
+  const postAuthor = post?.author?.display_name || (post?.author?.public_username ? `@${post.author.public_username}` : "HOWDI member");
+  const openHomePost = () => {
+    const route = parseGlobalSearchDirectRoute(post?.route);
+    if (route?.kind === "post" && ctx.openRoute) ctx.openRoute(route.route, post);
+    else if (route?.kind === "article" && ctx.openRoute) ctx.openRoute(route.route, post);
+    else ctx.openArea("connect");
+  };
   const loading = st.status === "loading";
   const user = current && signedIn(ctx);
   const first = user ? firstName(ctx) : "";
@@ -111,7 +119,15 @@ function HomeMain({ go, ctx, say, isCurrent }) {
         : <ZNote>No daily quote today. Check back soon.</ZNote>)}
       {loading ? <div className="zh-two"><Skel h={190} r={18} /><Skel h={190} r={18} /></div> : (post || worker || sectionError("forYou") || sectionError("worksRecommendations")) ? (
         <div className="zh-two">
-          {post && <ZCard className="zh-tile" onClick={() => ctx.openArea("connect")}><ZPhoto ratio="4/3" src={safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)} label={post.content?.image_url ? "" : "Post"} /><span className="kk">FROM YOUR CIRCLE</span><b>{post.content?.title || post.content?.text_excerpt || post.author?.display_name || "New post"}</b></ZCard>}
+          {post && <ZCard className="zh-tile zh-post-tile" onClick={openHomePost} aria-label={`Open post by ${postAuthor}`}>
+            {safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)
+              ? <ZPhoto ratio="4/3" src={safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)} />
+              : <div className="zh-post-preview-media" aria-hidden="true"><span>{ZI.doc}</span><small>{post.content?.has_media ? "MEDIA ATTACHED" : "COMMUNITY POST"}</small></div>}
+            <span className="kk">FROM YOUR CIRCLE</span>
+            <small className="zh-post-author">{postAuthor}</small>
+            <b>{postExcerpt || (post.content?.has_media ? "Open this shared post" : "Open community post")}</b>
+            <span className="zh-post-meta">{Number(post.counts?.reactions || 0)} reactions · {Number(post.counts?.comments || 0)} comments</span>
+          </ZCard>}
           {worker && <ZCard className="zh-tile" onClick={() => ctx.openArea("work")}><ZPhoto ratio="4/3">{ZI.shield}</ZPhoto><span className="kk">WORK</span><b>{[worker.skill, worker.display_name].filter(Boolean).join(" · ") || "Trusted worker"}</b></ZCard>}
           {sectionError("forYou") ? sectionRetry("forYou", "People you follow") : null}
           {sectionError("worksRecommendations") ? sectionRetry("worksRecommendations", "Nearby services") : null}

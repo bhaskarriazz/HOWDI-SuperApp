@@ -52,22 +52,27 @@ function Sheet({ title, sub, onClose, children }) {
       <div className="rp2-h"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><button className="rp2-x" aria-label="Close" onClick={onClose}>{AI.x}</button></div>{children}</section></div>, document.body);
 }
 
-export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, onComment, onSave, onShare, onBoost, resolveShareCode, onRequireLogin, trackView = false, className = "" }) {
+export function PostBar({ p, user, api, patch, setToast, onPublished, onDeleted, onCheer, onComment, onSave, onShare, onBoost, resolveShareCode, onRequireLogin, trackView = false, className = "" }) {
   const ref = useRef(null); useViewOnce(ref, trackView ? p : null, user, api, patch);
   const [sheet, setSheet] = useState(""); const [q, setQ] = useState(""); const [busy, setBusy] = useState("");
+  const [editText, setEditText] = useState("");
+  const quoteOperation = useRef(null);
   const [shareUrl, setShareUrl] = useState(""); const [shareError, setShareError] = useState("");
   const need = (fn) => (...a) => { if (!user) { onRequireLogin?.(); return; } return fn(...a); };
   const canRepost = p.allow_repost !== false;
-  const isMine = Boolean(p.is_mine || (user && (String(p.user_id) === String(user.id) || (p.public_username && p.public_username === user.public_username))));
+  // Ownership comes from the authenticated backend projection only. Never compare user_id in the browser.
+  const isMine = p.is_mine === true || p.is_owner === true;
   const doRepost = need(async () => { setSheet(""); setBusy("repost");
-    try { const d = await api(`/api/connect/posts/${p.id}/repost`, { method: "POST", body: "{}" }); patch?.(p.id, (x) => ({ ...x, reposted_by_viewer: Boolean(d.reposted), repost_count: Number(d.repost_count ?? 0) })); setToast?.(d.reposted ? "Reposted to your feed" : "Repost removed"); if (d.feed_post_id !== undefined) onPublished?.(); }
+    try { const d = await api(`/api/connect/posts/${p.id}/repost`, { method: "POST", body: "{}" }); patch?.(p.id, (x) => ({ ...x, reposted_by_viewer: Boolean(d.reposted), repost_count: Number(d.repost_count ?? 0) })); setToast?.(d.reposted ? "Reposted to your feed" : "Repost removed"); onPublished?.(); }
     // the repost route TOGGLES and is not idempotent: never retry automatically; if the answer was lost, say so instead of guessing
     catch (e) { setToast?.(e.status ? (e.message || "Couldn't repost") : "We couldn't confirm that. Check your feed before trying again."); } finally { setBusy(""); } });
   const doHype = need(async () => { if (busy) return; setBusy("hype");
     try { const d = await api(`/api/connect/posts/${p.id}/spark`, { method: "POST", body: "{}" }); patch?.(p.id, (x) => ({ ...x, sparked_by_viewer: Boolean(d.sparked), spark_count: Number(d.spark_count ?? 0) })); }
     catch (e) { setToast?.(e.message || "Couldn't send Hype"); } finally { setBusy(""); } });
+  const newQuoteOperation = () => { if (!quoteOperation.current) quoteOperation.current = `op_quote_${Date.now()}_${Math.random().toString(36).slice(2,10)}`; return quoteOperation.current; };
   const doQuote = async (e) => { e.preventDefault(); const t = q.replace(/\s+/g, " ").trim(); if (!t) return; setBusy("quote");
-    try { const d = await api(`/api/connect/posts/${p.id}/quote`, { method: "POST", body: JSON.stringify({ quoteText: t }) }); patch?.(p.id, (x) => ({ ...x, quote_count: Number(x.quote_count || 0) + 1 })); setSheet(""); setQ(""); setToast?.("Quote posted"); if (d && d.quote && d.quote.published_post) onPublished?.(); }
+    const operationId = newQuoteOperation();
+    try { const d = await api(`/api/connect/posts/${p.id}/quote`, { method: "POST", headers: { "Idempotency-Key": operationId }, body: JSON.stringify({ quoteText: t, client_operation_id: operationId }) }); patch?.(p.id, (x) => ({ ...x, quote_count: Number(x.quote_count || 0) + (d.idempotent_replay ? 0 : 1) })); setSheet(""); setQ(""); quoteOperation.current = null; setToast?.("Quote posted to your feed"); if (d?.quote?.published_post) onPublished?.(); }
     catch (er) { setToast?.(er.message || "Couldn't post your quote"); } finally { setBusy(""); } };
   const recordShare = async (channel) => {
     if (!user || p?.id == null) return;
@@ -124,6 +129,17 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
     if (onBoost) return onBoost({ kind: "post", post: p });
     setSheet("boost");
   };
+  const saveEdit = async (e) => { e.preventDefault(); if (busy || !editText.trim()) return; setBusy("edit");
+    try { const d = await api(`/api/connect/posts/${p.id}/edit`, { method: "PATCH", body: JSON.stringify({ content: editText.trim() }) }); patch?.(p.id, (x) => ({ ...x, ...(d.post || {}) })); setSheet(""); setToast?.("Post updated"); onPublished?.(); }
+    catch (e2) { setToast?.(e2.message || "Couldn't update this post."); } finally { setBusy(""); }
+  };
+  const removeOwnPost = need(async () => {
+    if (!window.confirm("Delete this post? It will be removed from feeds and your profile.")) return;
+    setBusy("delete");
+    try { await api(`/api/connect/posts/${p.id}`, { method: "DELETE", body: "{}" }); patch?.(p.id, (x) => ({ ...x, post_status: "DELETED" })); setSheet(""); setToast?.("Post deleted"); onDeleted?.(p); onPublished?.(); }
+    catch (e) { setToast?.(e.status ? (e.message || "Couldn't delete this post.") : "We couldn't confirm deletion. Refresh before trying again."); }
+    finally { setBusy(""); }
+  });
   const n = (v) => (Number(v) > 0 ? count(v) : "");
   return (<>
     <div ref={ref} className={`ch-actions bar ${className}`} role="group" aria-label="Post actions">
@@ -135,6 +151,7 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
       <button type="button" className={`ch-act${p.saved_by_viewer ? " on" : ""}`} aria-label="Bookmark" aria-pressed={Boolean(p.saved_by_viewer)} onClick={() => onSave?.(p)}>{AI.save(p.saved_by_viewer)}</button>
       <button type="button" className="ch-act" aria-label={busy === "share" ? "Preparing share" : "Share"} disabled={busy === "share"} onClick={doShare}>{AI.share}</button>
       {isMine && <button type="button" className="ch-act boost" aria-label="Boost post" title="Boost Post" onClick={openBoost}>{AI.trend}<b>Boost</b></button>}
+      {isMine && <button type="button" className="ch-act" aria-label="Manage your post" aria-haspopup="dialog" onClick={() => setSheet("manage")}>•••</button>}
     </div>
     {sheet === "boost" && <Sheet title="Boost post" sub="Reach more people across HOWDI Connect" onClose={() => setSheet("")}>
       <div style={{ padding: "16px 20px 24px", display: "grid", gap: "12px" }}>
@@ -174,10 +191,23 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onCheer, o
         <div className="ch-quote-f"><small>Select the link if copying still fails.</small><button type="button" className="ch-quote-go" onClick={() => copyShareUrl(shareUrl)}>Copy link</button></div>
       </div>
     </Sheet>}
+    {sheet === "manage" && <Sheet title="Manage your post" sub="Only you can edit or delete this post." onClose={() => setSheet("")}>
+      <div className="rp2-list ch-sheet-list">
+        <button type="button" className="ch-sheet-row" onClick={() => { setEditText(String(p.content || "")); setSheet("edit"); }}><span aria-hidden="true">✎</span><span><b>Edit post</b><small>Update the text on your post</small></span></button>
+        <button type="button" className="ch-sheet-row" disabled={busy === "delete"} onClick={removeOwnPost}><span aria-hidden="true">⌫</span><span><b>Delete post</b><small>Remove it from feeds and your profile</small></span></button>
+      </div>
+    </Sheet>}
+    {sheet === "edit" && <Sheet title="Edit post" sub="Your changes are saved to this post." onClose={() => setSheet("")}>
+      <form className="ch-quote" onSubmit={saveEdit}>
+        <label className="sr-only" htmlFor={`edit-post-${p.id}`}>Post text</label>
+        <textarea id={`edit-post-${p.id}`} rows={5} maxLength={10000} value={editText} onChange={(e) => setEditText(e.target.value)} />
+        <div className="ch-quote-f"><small>{editText.length} / 10000</small><button type="submit" className="ch-quote-go" disabled={busy === "edit" || !editText.trim()}>{busy === "edit" ? "Saving…" : "Save changes"}</button></div>
+      </form>
+    </Sheet>}
     {sheet === "repost" && <Sheet title="Share this post" sub="Repost it to your feed, or add your own words." onClose={() => setSheet("")}>
       <div className="rp2-list ch-sheet-list">
         <button type="button" className="ch-sheet-row" onClick={doRepost} disabled={busy === "repost"}>{AI.repost()}<span><b>{p.reposted_by_viewer ? "Undo repost" : "Repost"}</b><small>{p.reposted_by_viewer ? "Remove it from your feed" : "Shows on your feed"}</small></span></button>
-        <button type="button" className="ch-sheet-row" onClick={() => setSheet("quote")}>{AI.quote}<span><b>Quote</b><small>Add your comment{Number(p.quote_count) > 0 ? ` · ${count(p.quote_count)} quotes` : ""}</small></span></button>
+        <button type="button" className="ch-sheet-row" onClick={() => { newQuoteOperation(); setSheet("quote"); }}>{AI.quote}<span><b>Quote</b><small>Add your comment{Number(p.quote_count) > 0 ? ` · ${count(p.quote_count)} quotes` : ""}</small></span></button>
       </div></Sheet>}
     {sheet === "quote" && <Sheet title="Quote this post" onClose={() => setSheet("")}>
       <form className="ch-quote" onSubmit={doQuote}><blockquote>{(p.content || p.article_title || "Post").slice(0, 140)}</blockquote>

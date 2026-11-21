@@ -6,6 +6,7 @@
     const { stripTeacherIdentity } = require("./teacher-privacy.cjs");
     const { vendorOrderCustomerDisplay } = require("./vendor-order-privacy.cjs");
     const connectPostIdempotency = require("./connect-post-idempotency.cjs");
+    const connectCommentPolicy = require("./connect-comment-policy.cjs");
     const connectPostOperationMessage = (code) => ({
       INVALID_OPERATION_ID: "A valid post retry identity is required.",
       IDEMPOTENCY_KEY_COLLISION: "This post retry identity was already used for different content.",
@@ -9877,10 +9878,10 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       "live_teaching_title", "live_thumbnail_data", "max_audience", "max_speakers", "premium_enabled", "premium_price", "recap_notes", "recurring_rule", "replay_enabled",
       "room_locked", "scheduled_for", "series_id", "session_status", "space_agenda", "space_rules", "started_at", "subscribers_only", "tags", "topic"];
     function connectCommunityPublicColumns(alias = "c") { const pre = alias ? alias + "." : ""; return K5E_COMMUNITY_PUBLIC_COLUMNS.map((c) => pre + c).join(","); }
-    const K5E_POST_PUBLIC_COLUMNS = ["id", "user_id", "content", "category", "visibility", "media_data", "media_type", "intent_type", "intent_status", "intent_expires_at", "subscribers_only",
+    const K5E_POST_PUBLIC_COLUMNS = ["id", "content", "category", "visibility", "media_data", "media_type", "intent_type", "intent_status", "intent_expires_at", "subscribers_only",
       "post_type", "media_gallery", "article_title", "topics", "location_name", "knowledge_domain", "difficulty_level", "target_audience", "source_url", "resource_title", "resource_url",
-      "collaborator_user_id", "collaboration_status", "post_status", "scheduled_for", "audience_scope", "allow_comments", "allow_repost", "learning_objective", "key_takeaway",
-      "subject_name", "class_level", "source_kind", "series_id", "series_part", "quiz_question", "quiz_options", "best_answer_comment_id", "created_at", "updated_at"];
+      "collaboration_status", "post_status", "scheduled_for", "audience_scope", "allow_comments", "allow_repost", "learning_objective", "key_takeaway",
+      "subject_name", "class_level", "source_kind", "series_id", "series_part", "quiz_question", "quiz_options", "created_at", "updated_at"];
     function connectPostPublicColumns(alias = "p") { const pre = alias ? alias + "." : ""; return K5E_POST_PUBLIC_COLUMNS.map((c) => pre + c).join(","); }
     const K5E_PROFILE_OWN_COLUMNS = ["headline", "about", "private_profile", "activity_visible", "story_audience", "message_mode", "updated_at", "profile_type", "professional_category",
       "profession_title", "organization_name", "education_focus", "expertise", "interests", "status_message", "availability_status", "discoverable", "contact_permission",
@@ -34302,7 +34303,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         });
       } catch (error) {
         try { await client.query("ROLLBACK"); } catch {}
-        console.error("❌ Change password error:", error);
+        console.error("❌ Change password error:", { code: error?.code || "UNKNOWN" });
         return sendJSON(res, 500, {
           status: "error",
           message: "Unable to change password",
@@ -47059,7 +47060,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 `
                   SELECT
                     p.id,
-                    p.user_id,
                     p.content,
                     p.category,
                     p.visibility,
@@ -47070,11 +47070,23 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     p.intent_expires_at,
                     p.subscribers_only,
                     p.post_type,p.media_gallery,p.article_title,p.topics,p.location_name,p.knowledge_domain,p.difficulty_level,p.target_audience,
-                    p.source_url,p.resource_title,p.resource_url,p.collaborator_user_id,p.collaboration_status,p.post_status,p.scheduled_for,
+                    p.source_url,p.resource_title,p.resource_url,p.collaboration_status,p.post_status,p.scheduled_for,
                     p.audience_scope,p.allow_comments,p.allow_repost,
                     p.learning_objective,p.key_takeaway,p.subject_name,p.class_level,p.source_kind,p.series_id,p.series_part,
-                    p.quiz_question,p.quiz_options,p.quiz_correct_index,p.quiz_explanation,p.best_answer_comment_id,
                     (to_jsonb(p)->>'parent_post_id') AS parent_post_id,
+                    CASE WHEN p.post_type IN ('QUOTE','REPOST') THEN (
+                      SELECT jsonb_build_object(
+                        'content',src.content,'media_data',src.media_data,'media_type',src.media_type,
+                        'full_name',su.full_name,'public_username',scp.public_username
+                      )
+                      FROM howdi_community_posts src
+                      JOIN users su ON su.id=src.user_id
+                      LEFT JOIN howdi_connect_profiles scp ON scp.user_id=src.user_id
+                      WHERE src.id=(to_jsonb(p)->>'parent_post_id')::bigint
+                        AND src.post_status='PUBLISHED'
+                        AND ${connectPostVisibleSql("src","$1::bigint")}
+                      LIMIT 1
+                    ) ELSE NULL END AS source_post,
                     COALESCE(to_jsonb(p)->>'knowledge_chain_label','') AS knowledge_chain_label,
                     COALESCE(to_jsonb(p)->>'language_code','en') AS language_code,
                     COALESCE(to_jsonb(p)->>'local_city','') AS local_city,
@@ -47472,41 +47484,72 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               req.method === "GET" &&
               /^\/api\/connect\/posts\/\d+\/comments\/?$/.test(pathname)
             ) {
+              if (!(await connectCommentPolicy.lifecycleSchemaReady(pool))) {
+                return sendJSON(res, 503, { status: "error", code: "COMMENT_SCHEMA_REQUIRED", message: "Comments are temporarily unavailable until the Connect comment update is installed." });
+              }
               const postId = Number(
                 pathname.match(/^\/api\/connect\/posts\/(\d+)\/comments\/?$/)?.[1]
               );
               // K5E: comments follow the post's visibility (audience / subscribers / block) for the session viewer
               // (guest = 0). A hidden and a non-existent post are indistinguishable.
-              const commentsViewer = Number(url.searchParams.get("userId") || 0) || 0;
+              const commentSession = await getSessionUserFromRequest(req);
+              const commentsViewer = Number(commentSession?.id || 0) || 0;
+              const cursor = connectCommentPolicy.normalizeCursor(url.searchParams.get("cursor"));
+              const parentRaw = url.searchParams.get("parentId");
+              const parentId = parentRaw == null || parentRaw === "" ? null : connectCommentPolicy.normalizeCursor(parentRaw);
+              const limit = connectCommentPolicy.normalizePageSize(url.searchParams.get("limit"));
+              if (cursor === null || (parentRaw != null && parentRaw !== "" && (!parentId || parentId <= 0))) {
+                return sendJSON(res, 400, { status: "error", code: "INVALID_COMMENT_CURSOR", message: "The comment page is invalid." });
+              }
               if (!(await connectPostVisibleToViewer(postId, commentsViewer))) {
                 return sendJSON(res, 404, { status: "error", message: "Community post not found" });
               }
-
+              if (parentId != null) {
+                // A tombstoned top-level comment remains the anchor for its replies.
+                const parent = (await pool.query(`SELECT 1 FROM howdi_community_comments c WHERE c.id=$1 AND c.post_id=$2 AND c.parent_comment_id IS NULL AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$3::bigint", "c.user_id")}`,[parentId,postId,commentsViewer])).rows[0];
+                if (!parent) return sendJSON(res, 404, { status: "error", message: "Comment thread not found" });
+              }
               const result = await pool.query(
                 `
                   SELECT
                     c.id,
                     c.post_id,
-                    c.content,
+                    c.parent_comment_id,
+                    CASE WHEN c.deleted_at IS NULL THEN c.content ELSE '' END AS content,
                     c.created_at,
+                    c.edited_at,
+                    (c.deleted_at IS NOT NULL) AS is_deleted,
                     u.full_name,
                     cp.public_username,
                     COALESCE(ps.profile_image, '') AS profile_image,
-                    (c.user_id = $2::bigint) AS is_mine
+                    (c.user_id = $2::bigint) AS is_mine,
+                    (SELECT COUNT(*)::int FROM howdi_community_comments rr WHERE rr.parent_comment_id=c.id AND (rr.user_id=$2 OR NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint", "rr.user_id")})) AS reply_count,
+                    (SELECT COUNT(*)::int FROM howdi_connect_comment_likes cl WHERE cl.comment_id=c.id) AS like_count,
+                    EXISTS(SELECT 1 FROM howdi_connect_comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=$2) AS liked_by_viewer,
+                    COALESCE((SELECT jsonb_agg(cm.public_username ORDER BY cm.public_username) FROM howdi_connect_comment_mentions cm WHERE cm.comment_id=c.id),'[]'::jsonb) AS mentions
                   FROM howdi_community_comments c
                   JOIN users u ON u.id = c.user_id
                   LEFT JOIN howdi_connect_profiles cp ON cp.user_id = c.user_id
                   LEFT JOIN user_profile_settings ps ON ps.user_id = c.user_id
                   WHERE c.post_id = $1
                     AND (c.user_id = $2 OR NOT ${K5E_BLOCKED_BETWEEN_SQL("$2", "c.user_id")})
-                  ORDER BY c.created_at ASC
+                    AND (($3::bigint IS NULL AND c.parent_comment_id IS NULL) OR c.parent_comment_id=$3)
+                    AND c.id>$4
+                  ORDER BY c.id ASC
+                  LIMIT $5
                 `,
-                [postId, commentsViewer]
+                [postId, commentsViewer, parentId, cursor, limit + 1]
               );
-
+              const hasMore = result.rows.length > limit;
+              const comments = result.rows.slice(0, limit);
+              const totalCount = Number((await pool.query(`SELECT COUNT(*)::int AS total_count FROM howdi_community_comments c WHERE c.post_id=$1 AND (( $3::bigint IS NULL AND c.parent_comment_id IS NULL) OR c.parent_comment_id=$3) AND (c.user_id=$2 OR NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint", "c.user_id")})`,[postId,commentsViewer,parentId])).rows[0]?.total_count || 0);
               return sendJSON(res, 200, {
                 status: "success",
-                comments: result.rows,
+                comments,
+                total_count: totalCount,
+                has_more: hasMore,
+                next_cursor: hasMore && comments.length ? String(comments[comments.length - 1].id) : null,
+                limit,
               });
             }
 
@@ -47514,13 +47557,21 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               req.method === "POST" &&
               /^\/api\/connect\/posts\/\d+\/comments\/?$/.test(pathname)
             ) {
+              if (!(await connectCommentPolicy.lifecycleSchemaReady(pool))) {
+                return sendJSON(res, 503, { status: "error", code: "COMMENT_SCHEMA_REQUIRED", message: "Comments are temporarily unavailable until the Connect comment update is installed." });
+              }
               const postId = Number(
                 pathname.match(/^\/api\/connect\/posts\/(\d+)\/comments\/?$/)?.[1]
               );
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
               const body = await getBody(req);
               const userId = Number(sessionUser.id);
-              const content = clean(body.content || "").trim();
+              if(body.userId!=null&&Number(body.userId)!==userId)return sendJSON(res,403,{status:"error",message:"Comment identity must match the active session."});
+              const checkedText = connectCommentPolicy.validateCommentText(body.content);
+              const content = checkedText.content;
+              const parentRaw = body.parentCommentId ?? body.parent_comment_id;
+              const hasParent = parentRaw != null && parentRaw !== "";
+              const parentId = hasParent ? connectCommentPolicy.normalizeCursor(parentRaw) : null;
 
               if (
                 !Number.isInteger(postId) ||
@@ -47534,47 +47585,99 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 });
               }
 
-              if (!content || content.length > 1000) {
+              if (!checkedText.ok) {
                 return sendJSON(res, 400, {
                   status: "error",
                   message: "Comment must contain 1 to 1000 characters",
                 });
               }
-
-              const result = await pool.query(
-                `
-                  WITH inserted AS (
-                    INSERT INTO howdi_community_comments(post_id, user_id, content)
-                    SELECT $1, $2, $3
-                    WHERE EXISTS (
-                      SELECT 1 FROM howdi_community_posts vp WHERE vp.id = $1 AND COALESCE(vp.allow_comments,TRUE)=TRUE AND ${connectPostVisibleSql("vp","$2::bigint")}
-                    )
-                    RETURNING id, post_id, user_id, content, created_at
-                  )
-                  SELECT i.id, i.post_id, i.content, i.created_at, u.full_name, cp.public_username,
-                    COALESCE(ps.profile_image, '') AS profile_image, TRUE AS is_mine
-                  FROM inserted i
-                  JOIN users u ON u.id = i.user_id
-                  LEFT JOIN howdi_connect_profiles cp ON cp.user_id = i.user_id
-                  LEFT JOIN user_profile_settings ps ON ps.user_id = i.user_id
-                `,
-                [postId, userId, content]
-              );
-
-              if (!result.rows.length) {
-                return sendJSON(res, 404, {
-                  status: "error",
-                  message: "Community post not found",
-                });
+              const mentionCount = connectCommentPolicy.validateMentionCount(content);
+              if (!mentionCount.ok) {
+                return sendJSON(res, 422, { status: "error", code: "COMMENT_MENTION_LIMIT", message: `A comment can mention at most ${mentionCount.limit} people.` });
               }
-
-              return sendJSON(res, 201, {
-                status: "success",
-                message: "Comment added successfully",
-                comment: result.rows[0],
-              });
+              if(hasParent&&(!Number.isSafeInteger(parentId)||parentId<=0))return sendJSON(res,400,{status:"error",code:"INVALID_COMMENT_PARENT",message:"Choose a valid comment to reply to."});
+              const client=await pool.connect();
+              try{
+                await client.query("BEGIN");
+                const visible=(await client.query(`SELECT 1 FROM howdi_community_posts vp WHERE vp.id=$1 AND COALESCE(vp.allow_comments,TRUE)=TRUE AND ${connectPostVisibleSql("vp","$2::bigint")} AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","vp.user_id")} FOR SHARE`,[postId,userId])).rows[0];
+                if(!visible){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Community post not found"});}
+                if(parentId!==null){
+                  const parent=(await client.query(`SELECT 1 FROM howdi_community_comments c WHERE c.id=$1 AND c.post_id=$2 AND c.parent_comment_id IS NULL AND c.deleted_at IS NULL AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$3::bigint","c.user_id")} FOR KEY SHARE`,[parentId,postId,userId])).rows[0];
+                  if(!parent){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Comment thread not found"});}
+                }
+                const handles=connectCommentPolicy.parsePublicMentions(content), resolved=[];
+                for(const handle of handles){
+                  const mention=(await client.query(`SELECT cp.user_id,cp.public_username FROM howdi_connect_profiles cp WHERE LOWER(cp.public_username)=LOWER($1) AND cp.user_id<>$2 AND COALESCE(cp.mention_permission,'EVERYONE')<>'NO_ONE' AND (COALESCE(cp.mention_permission,'EVERYONE')='EVERYONE' OR EXISTS(SELECT 1 FROM howdi_connect_follows f WHERE f.follower_user_id=$2 AND f.following_user_id=cp.user_id)) AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","cp.user_id")}`,[handle,userId])).rows[0];
+                  if(!mention){await client.query("ROLLBACK");return sendJSON(res,422,{status:"error",code:"COMMENT_MENTION_NOT_ALLOWED",message:"One or more @mentions are unavailable."});}
+                  resolved.push(mention);
+                }
+                const created=(await client.query(`INSERT INTO howdi_community_comments(post_id,user_id,content,parent_comment_id) VALUES($1,$2,$3,$4) RETURNING id,post_id,parent_comment_id,content,created_at,edited_at`,[postId,userId,content,parentId])).rows[0];
+                for(const mention of resolved)await client.query(`INSERT INTO howdi_connect_comment_mentions(comment_id,mentioned_user_id,public_username) VALUES($1,$2,$3) ON CONFLICT(comment_id,mentioned_user_id) DO NOTHING`,[created.id,mention.user_id,mention.public_username]);
+                const dto=(await client.query(`SELECT c.id,c.post_id,c.parent_comment_id,c.content,c.created_at,c.edited_at,FALSE AS is_deleted,u.full_name,cp.public_username,COALESCE(ps.profile_image,'') AS profile_image,TRUE AS is_mine,0::int AS reply_count,0::int AS like_count,FALSE AS liked_by_viewer,COALESCE((SELECT jsonb_agg(cm.public_username ORDER BY cm.public_username) FROM howdi_connect_comment_mentions cm WHERE cm.comment_id=c.id),'[]'::jsonb) AS mentions FROM howdi_community_comments c JOIN users u ON u.id=c.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=c.user_id LEFT JOIN user_profile_settings ps ON ps.user_id=c.user_id WHERE c.id=$1`,[created.id])).rows[0];
+                const count=(await client.query(`SELECT COUNT(*)::int AS comment_count FROM howdi_community_comments WHERE post_id=$1`,[postId])).rows[0]?.comment_count||0;
+                await client.query("COMMIT");
+                return sendJSON(res,201,{status:"success",message:"Comment added successfully",comment:dto,comment_count:Number(count)});
+              }catch(error){try{await client.query("ROLLBACK");}catch{};throw error;}finally{client.release();}
             }
 
+
+            if(req.method==="PATCH"&&/^\/api\/connect\/comments\/\d+\/?$/.test(pathname)){
+              if (!(await connectCommentPolicy.lifecycleSchemaReady(pool))) return sendJSON(res,503,{status:"error",code:"COMMENT_SCHEMA_REQUIRED",message:"Comments are temporarily unavailable until the Connect comment update is installed."});
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const commentId=Number(pathname.match(/comments\/(\d+)/)?.[1]),body=await getBody(req),userId=Number(sessionUser.id);
+              if(body.userId!=null&&Number(body.userId)!==userId)return sendJSON(res,403,{status:"error",message:"Comment identity must match the active session."});
+              const checked=connectCommentPolicy.validateCommentText(body.content);if(!checked.ok)return sendJSON(res,400,{status:"error",message:"Comment must contain 1 to 1000 characters"});
+              const mentionCount=connectCommentPolicy.validateMentionCount(checked.content);if(!mentionCount.ok)return sendJSON(res,422,{status:"error",code:"COMMENT_MENTION_LIMIT",message:`A comment can mention at most ${mentionCount.limit} people.`});
+              const client=await pool.connect();
+              try{
+                await client.query("BEGIN");
+                const current=(await client.query(`SELECT c.id,c.post_id FROM howdi_community_comments c JOIN howdi_community_posts p ON p.id=c.post_id WHERE c.id=$1 AND c.user_id=$2 AND c.deleted_at IS NULL AND ${connectPostVisibleSql("p","$2::bigint")} AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","p.user_id")} FOR UPDATE OF c`,[commentId,userId])).rows[0];
+                if(!current){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Comment not found"});}
+                const resolved=[];
+                for(const handle of connectCommentPolicy.parsePublicMentions(checked.content)){
+                  const mention=(await client.query(`SELECT cp.user_id,cp.public_username FROM howdi_connect_profiles cp WHERE LOWER(cp.public_username)=LOWER($1) AND cp.user_id<>$2 AND COALESCE(cp.mention_permission,'EVERYONE')<>'NO_ONE' AND (COALESCE(cp.mention_permission,'EVERYONE')='EVERYONE' OR EXISTS(SELECT 1 FROM howdi_connect_follows f WHERE f.follower_user_id=$2 AND f.following_user_id=cp.user_id)) AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","cp.user_id")}`,[handle,userId])).rows[0];
+                  if(!mention){await client.query("ROLLBACK");return sendJSON(res,422,{status:"error",code:"COMMENT_MENTION_NOT_ALLOWED",message:"One or more @mentions are unavailable."});}
+                  resolved.push(mention);
+                }
+                await client.query(`UPDATE howdi_community_comments SET content=$2,edited_at=NOW() WHERE id=$1 AND user_id=$3`,[commentId,checked.content,userId]);
+                await client.query(`DELETE FROM howdi_connect_comment_mentions WHERE comment_id=$1`,[commentId]);
+                for(const mention of resolved)await client.query(`INSERT INTO howdi_connect_comment_mentions(comment_id,mentioned_user_id,public_username) VALUES($1,$2,$3) ON CONFLICT(comment_id,mentioned_user_id) DO NOTHING`,[commentId,mention.user_id,mention.public_username]);
+                const dto=(await client.query(`SELECT c.id,c.post_id,c.parent_comment_id,c.content,c.created_at,c.edited_at,FALSE AS is_deleted,u.full_name,cp.public_username,COALESCE(ps.profile_image,'') AS profile_image,TRUE AS is_mine,(SELECT COUNT(*)::int FROM howdi_community_comments rr WHERE rr.parent_comment_id=c.id) AS reply_count,(SELECT COUNT(*)::int FROM howdi_connect_comment_likes cl WHERE cl.comment_id=c.id) AS like_count,EXISTS(SELECT 1 FROM howdi_connect_comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=$2) AS liked_by_viewer,COALESCE((SELECT jsonb_agg(cm.public_username ORDER BY cm.public_username) FROM howdi_connect_comment_mentions cm WHERE cm.comment_id=c.id),'[]'::jsonb) AS mentions FROM howdi_community_comments c JOIN users u ON u.id=c.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=c.user_id LEFT JOIN user_profile_settings ps ON ps.user_id=c.user_id WHERE c.id=$1`,[commentId,userId])).rows[0];
+                await client.query("COMMIT");return sendJSON(res,200,{status:"success",comment:dto});
+              }catch(error){try{await client.query("ROLLBACK");}catch{};throw error;}finally{client.release();}
+            }
+
+            if(req.method==="DELETE"&&/^\/api\/connect\/comments\/\d+\/?$/.test(pathname)){
+              if (!(await connectCommentPolicy.lifecycleSchemaReady(pool))) return sendJSON(res,503,{status:"error",code:"COMMENT_SCHEMA_REQUIRED",message:"Comments are temporarily unavailable until the Connect comment update is installed."});
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const commentId=Number(pathname.match(/comments\/(\d+)/)?.[1]),userId=Number(sessionUser.id),client=await pool.connect();
+              try{
+                await client.query("BEGIN");
+                const row=(await client.query(`UPDATE howdi_community_comments c SET content='',deleted_at=NOW() FROM howdi_community_posts p WHERE c.id=$1 AND c.user_id=$2 AND c.deleted_at IS NULL AND p.id=c.post_id RETURNING c.post_id`,[commentId,userId])).rows[0];
+                if(!row){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Comment not found"});}
+                await client.query(`DELETE FROM howdi_connect_comment_mentions WHERE comment_id=$1`,[commentId]);
+                await client.query(`DELETE FROM howdi_connect_comment_likes WHERE comment_id=$1`,[commentId]);
+                await client.query(`DELETE FROM howdi_connect_comment_helpful WHERE comment_id=$1`,[commentId]);
+                const count=(await client.query(`SELECT COUNT(*)::int AS comment_count FROM howdi_community_comments WHERE post_id=$1`,[row.post_id])).rows[0]?.comment_count||0;
+                await client.query("COMMIT");return sendJSON(res,200,{status:"success",deleted:true,comment:{id:commentId,post_id:row.post_id,is_deleted:true,content:""},comment_count:Number(count)});
+              }catch(error){try{await client.query("ROLLBACK");}catch{};throw error;}finally{client.release();}
+            }
+
+            if(req.method==="POST"&&/^\/api\/connect\/comments\/\d+\/like\/?$/.test(pathname)){
+              if (!(await connectCommentPolicy.lifecycleSchemaReady(pool))) return sendJSON(res,503,{status:"error",code:"COMMENT_SCHEMA_REQUIRED",message:"Comments are temporarily unavailable until the Connect comment update is installed."});
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const commentId=Number(pathname.match(/comments\/(\d+)\/like/)?.[1]),userId=Number(sessionUser.id),client=await pool.connect();
+              try{
+                await client.query("BEGIN");
+                const comment=(await client.query(`SELECT c.id FROM howdi_community_comments c JOIN howdi_community_posts p ON p.id=c.post_id WHERE c.id=$1 AND c.deleted_at IS NULL AND ${connectPostVisibleSql("p","$2::bigint")} AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","c.user_id")} AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","p.user_id")} FOR UPDATE OF c`,[commentId,userId])).rows[0];
+                if(!comment){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Comment not found"});}
+                const exists=(await client.query(`SELECT 1 FROM howdi_connect_comment_likes WHERE comment_id=$1 AND user_id=$2`,[commentId,userId])).rows[0];
+                if(exists)await client.query(`DELETE FROM howdi_connect_comment_likes WHERE comment_id=$1 AND user_id=$2`,[commentId,userId]);
+                else await client.query(`INSERT INTO howdi_connect_comment_likes(comment_id,user_id) VALUES($1,$2) ON CONFLICT(comment_id,user_id) DO NOTHING`,[commentId,userId]);
+                const count=Number((await client.query(`SELECT COUNT(*)::int n FROM howdi_connect_comment_likes WHERE comment_id=$1`,[commentId])).rows[0]?.n||0);
+                await client.query("COMMIT");return sendJSON(res,200,{status:"success",liked:!exists,like_count:count});
+              }catch(error){try{await client.query("ROLLBACK");}catch{};throw error;}finally{client.release();}
+            }
 
             // =====================================================
             // HOWDI CONNECT V2 — SERVER CONNECTED EXPERIENCE
@@ -49323,7 +49426,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const profileStrength=completion>=90?'EXCELLENT':completion>=70?'STRONG':completion>=45?'GROWING':'STARTER';
               /* K5E: child rows never carry the owner's numeric user_id; posts honour draft / audience / subscriber / block visibility. */
               const noUser=(rows)=>rows.map(({user_id:_u,...r})=>r);
-              const recentPostRows=(await pool.query(`SELECT p.id,p.user_id,p.collaborator_user_id,p.post_type,p.content,p.category,p.media_data,p.media_type,p.created_at FROM howdi_community_posts p WHERE p.user_id=$1 AND ${connectPostVisibleSql("p","$2::bigint")} ORDER BY p.created_at DESC LIMIT 12`,[target,viewer])).rows;
+              const recentPostRows=(await pool.query(`SELECT p.id,p.user_id,p.collaborator_user_id,p.post_type,p.content,p.category,p.media_data,p.media_type,p.created_at,($1::bigint=$2::bigint) AS is_mine FROM howdi_community_posts p WHERE p.user_id=$1 AND ${connectPostVisibleSql("p","$2::bigint")} ORDER BY p.created_at DESC LIMIT 12`,[target,viewer])).rows;
               const recentPosts=(await connectPublicRefs.attachTypedPublicKeys(recentPostRows,connectHomeK5A._internal.issueRefs)).map(({user_id:_userId,collaborator_user_id:_collaboratorId,...post})=>post);
               // Highlights have their own persistent audience snapshot. Re-check block and
               // private-profile state at read time so an old public projection cannot outlive
@@ -49441,10 +49544,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="GET"&&pathname==="/api/connect/profile-studio"){
-              const uid=Number(url.searchParams.get("userId")||0);
-              if(!uid)return sendJSON(res,400,{status:"error",message:"Valid user required"});
-              const visits=k5eOmit((await pool.query(`SELECT v.*,u.full_name,cp.public_username,COALESCE(cp.profession_title,'') profession_title,COALESCE(cp.professional_category,'GENERAL') professional_category FROM howdi_connect_profile_visits v JOIN users u ON u.id=v.viewer_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE v.profile_user_id=$1 ORDER BY v.last_visited_at DESC LIMIT 100`,[uid])).rows,"profile_user_id","viewer_user_id");
-              const followRequests=(await pool.query(`SELECT fr.*,u.full_name,cp.public_username,COALESCE(cp.profession_title,'') profession_title FROM howdi_connect_follow_requests fr JOIN users u ON u.id=fr.requester_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE fr.target_user_id=$1 AND fr.status='PENDING' ORDER BY fr.created_at DESC`,[uid])).rows;
+              const sessionUser=await getSessionUserFromRequest(req);
+              if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const uid=Number(sessionUser.id),requestedUserId=url.searchParams.get("userId");
+              if(!Number.isSafeInteger(uid)||uid<=0)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(requestedUserId&&Number(requestedUserId)!==uid)return sendJSON(res,403,{status:"error",message:"Profile Studio is limited to the active account."});
+              const visits=(await pool.query(`SELECT u.full_name,cp.public_username,COALESCE(cp.profession_title,'') profession_title,COALESCE(cp.professional_category,'GENERAL') professional_category,v.first_visited_at,v.last_visited_at,v.visit_count FROM howdi_connect_profile_visits v JOIN users u ON u.id=v.viewer_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE v.profile_user_id=$1 ORDER BY v.last_visited_at DESC LIMIT 100`,[uid])).rows;
+              const followRequests=(await pool.query(`SELECT u.full_name,cp.public_username,COALESCE(cp.profession_title,'') profession_title,fr.created_at FROM howdi_connect_follow_requests fr JOIN users u ON u.id=fr.requester_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE fr.target_user_id=$1 AND fr.status='PENDING' ORDER BY fr.created_at DESC`,[uid])).rows;
               const blocks=k5eOmit((await pool.query(`SELECT b.blocked_user_id,u.full_name,cp.public_username,b.created_at FROM howdi_connect_profile_blocks b JOIN users u ON u.id=b.blocked_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE b.blocker_user_id=$1 ORDER BY b.created_at DESC`,[uid])).rows,"blocked_user_id");
               const closeFriends=k5eOmit((await pool.query(`SELECT cf.friend_user_id,u.full_name,cp.public_username,cf.created_at FROM howdi_connect_close_friends cf JOIN users u ON u.id=cf.friend_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE cf.user_id=$1 ORDER BY cf.created_at DESC`,[uid])).rows,"friend_user_id");
               const projects=k5eOmit((await pool.query(`SELECT * FROM howdi_connect_profile_projects WHERE user_id=$1 ORDER BY created_at DESC`,[uid])).rows,"user_id");
@@ -49481,16 +49587,29 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-featured"){
-              const body=await getBody(req),uid=Number(body.userId),type=["POST","PROJECT","LINK"].includes(String(body.contentType||"POST").toUpperCase())?String(body.contentType).toUpperCase():"POST",contentId=clean(String(body.contentId||"")).slice(0,120),title=clean(body.title||"").slice(0,180);
-              if(!uid||!contentId)return sendJSON(res,400,{status:"error",message:"Feature target required"});
-              const row=(await pool.query(`INSERT INTO howdi_connect_profile_featured(user_id,content_type,content_id,title,sort_order) VALUES($1,$2,$3,$4,COALESCE((SELECT MAX(sort_order)+1 FROM howdi_connect_profile_featured WHERE user_id=$1),0)) ON CONFLICT(user_id,content_type,content_id) DO UPDATE SET title=EXCLUDED.title RETURNING *`,[uid,type,contentId,title])).rows[0];
+              const sessionUser=await getSessionUserFromRequest(req);
+              if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),type=String(body.contentType||"POST").toUpperCase(),contentId=clean(String(body.contentId||"")).trim(),title=clean(body.title||"").slice(0,180);
+              if(body.userId!=null&&Number(body.userId)!==uid||body.user_id!=null&&Number(body.user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Profile identity must match the active session."});
+              if(!Number.isSafeInteger(uid)||uid<=0||!["POST","PROJECT","LINK"].includes(type)||!contentId||contentId.length>120)return sendJSON(res,400,{status:"error",message:"Feature target required"});
+              if(type==="POST"){
+                const owned=(await pool.query(`SELECT 1 FROM howdi_community_posts WHERE id=$1 AND user_id=$2 AND post_status='PUBLISHED'`,[contentId,uid])).rows[0];
+                if(!owned)return sendJSON(res,404,{status:"error",message:"Post not found"});
+              }else if(type==="PROJECT"){
+                const owned=(await pool.query(`SELECT 1 FROM howdi_connect_profile_projects WHERE id=$1 AND user_id=$2`,[contentId,uid])).rows[0];
+                if(!owned)return sendJSON(res,404,{status:"error",message:"Project not found"});
+              }
+              const row=(await pool.query(`INSERT INTO howdi_connect_profile_featured(user_id,content_type,content_id,title,sort_order) VALUES($1,$2,$3,$4,COALESCE((SELECT MAX(sort_order)+1 FROM howdi_connect_profile_featured WHERE user_id=$1),0)) ON CONFLICT(user_id,content_type,content_id) DO UPDATE SET title=EXCLUDED.title RETURNING id,content_type,content_id,title,sort_order,created_at`,[uid,type,contentId,title])).rows[0];
               return sendJSON(res,201,{status:"success",featured:row});
             }
 
             if(req.method==="DELETE"&&/^\/api\/connect\/profile-featured\/\d+\/?$/.test(pathname)){
-              const id=Number(pathname.match(/profile-featured\/(\d+)/)?.[1]),uid=Number(url.searchParams.get("userId")||0);
-              await pool.query(`DELETE FROM howdi_connect_profile_featured WHERE id=$1 AND user_id=$2`,[id,uid]);
-              return sendJSON(res,200,{status:"success"});
+              const sessionUser=await getSessionUserFromRequest(req);
+              if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const id=Number(pathname.match(/profile-featured\/(\d+)/)?.[1]),uid=Number(sessionUser.id);
+              if(!Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(uid)||uid<=0)return sendJSON(res,400,{status:"error",message:"Feature target required"});
+              const removed=await pool.query(`DELETE FROM howdi_connect_profile_featured WHERE id=$1 AND user_id=$2`,[id,uid]);
+              return sendJSON(res,200,{status:"success",removed:Boolean(removed.rowCount)});
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-verification"){
@@ -49503,36 +49622,47 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-projects"){
-              const body=await getBody(req),uid=Number(body.userId),title=clean(body.title||"").trim().slice(0,180);
-              if(!uid||!title)return sendJSON(res,400,{status:"error",message:"Project title required"});
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),title=clean(body.title||"").trim().slice(0,180);
+              if(body.userId!=null&&Number(body.userId)!==uid||body.user_id!=null&&Number(body.user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Profile identity must match the active session."});
+              if(!Number.isSafeInteger(uid)||uid<=0||!title)return sendJSON(res,400,{status:"error",message:"Project title required"});
               const media=typeof body.mediaData==="string"&&body.mediaData.startsWith("data:image/")&&body.mediaData.length<4500000?body.mediaData:null;
-              const row=(await pool.query(`INSERT INTO howdi_connect_profile_projects(user_id,title,description,project_url,media_data) VALUES($1,$2,$3,$4,$5) RETURNING *`,[uid,title,clean(body.description||"").slice(0,2000),clean(body.projectUrl||"").slice(0,3000),media])).rows[0];
+              const row=(await pool.query(`INSERT INTO howdi_connect_profile_projects(user_id,title,description,project_url,media_data) VALUES($1,$2,$3,$4,$5) RETURNING id,title,description,project_url,media_data,created_at`,[uid,title,clean(body.description||"").slice(0,2000),clean(body.projectUrl||"").slice(0,3000),media])).rows[0];
               return sendJSON(res,201,{status:"success",project:row});
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-experience"){
-              const body=await getBody(req),uid=Number(body.userId),role=clean(body.roleTitle||"").trim().slice(0,180);
-              if(!uid||!role)return sendJSON(res,400,{status:"error",message:"Role title required"});
-              const row=(await pool.query(`INSERT INTO howdi_connect_profile_experience(user_id,role_title,organization,start_date,end_date,is_current,description) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[uid,role,clean(body.organization||"").slice(0,200),body.startDate||null,body.endDate||null,Boolean(body.isCurrent),clean(body.description||"").slice(0,1600)])).rows[0];
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),role=clean(body.roleTitle||"").trim().slice(0,180);
+              if(body.userId!=null&&Number(body.userId)!==uid||body.user_id!=null&&Number(body.user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Profile identity must match the active session."});
+              if(!Number.isSafeInteger(uid)||uid<=0||!role)return sendJSON(res,400,{status:"error",message:"Role title required"});
+              const row=(await pool.query(`INSERT INTO howdi_connect_profile_experience(user_id,role_title,organization,start_date,end_date,is_current,description) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,role_title,organization,start_date,end_date,is_current,description,created_at`,[uid,role,clean(body.organization||"").slice(0,200),body.startDate||null,body.endDate||null,Boolean(body.isCurrent),clean(body.description||"").slice(0,1600)])).rows[0];
               return sendJSON(res,201,{status:"success",experience:row});
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-education"){
-              const body=await getBody(req),uid=Number(body.userId),institution=clean(body.institution||"").trim().slice(0,220);
-              if(!uid||!institution)return sendJSON(res,400,{status:"error",message:"Institution required"});
-              const row=(await pool.query(`INSERT INTO howdi_connect_profile_education(user_id,institution,program,field_of_study,start_year,end_year,is_current) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[uid,institution,clean(body.program||"").slice(0,220),clean(body.fieldOfStudy||"").slice(0,220),body.startYear?Number(body.startYear):null,body.endYear?Number(body.endYear):null,Boolean(body.isCurrent)])).rows[0];
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),institution=clean(body.institution||"").trim().slice(0,220);
+              if(body.userId!=null&&Number(body.userId)!==uid||body.user_id!=null&&Number(body.user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Profile identity must match the active session."});
+              if(!Number.isSafeInteger(uid)||uid<=0||!institution)return sendJSON(res,400,{status:"error",message:"Institution required"});
+              const row=(await pool.query(`INSERT INTO howdi_connect_profile_education(user_id,institution,program,field_of_study,start_year,end_year,is_current) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,institution,program,field_of_study,start_year,end_year,is_current,created_at`,[uid,institution,clean(body.program||"").slice(0,220),clean(body.fieldOfStudy||"").slice(0,220),body.startYear?Number(body.startYear):null,body.endYear?Number(body.endYear):null,Boolean(body.isCurrent)])).rows[0];
               return sendJSON(res,201,{status:"success",education:row});
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/profile-skills"){
-              const body=await getBody(req),uid=Number(body.userId),skill=clean(body.skillName||"").trim().slice(0,120);
-              if(!uid||!skill)return sendJSON(res,400,{status:"error",message:"Skill required"});
-              const row=(await pool.query(`INSERT INTO howdi_connect_profile_skills(user_id,skill_name) VALUES($1,$2) ON CONFLICT(user_id,skill_name) DO UPDATE SET skill_name=EXCLUDED.skill_name RETURNING *`,[uid,skill])).rows[0];
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),skill=clean(body.skillName||"").trim().slice(0,120);
+              if(body.userId!=null&&Number(body.userId)!==uid||body.user_id!=null&&Number(body.user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Profile identity must match the active session."});
+              if(!Number.isSafeInteger(uid)||uid<=0||!skill)return sendJSON(res,400,{status:"error",message:"Skill required"});
+              const row=(await pool.query(`INSERT INTO howdi_connect_profile_skills(user_id,skill_name) VALUES($1,$2) ON CONFLICT(user_id,skill_name) DO UPDATE SET skill_name=EXCLUDED.skill_name RETURNING id,skill_name,created_at`,[uid,skill])).rows[0];
               return sendJSON(res,201,{status:"success",skill:row});
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/profile-skills\/\d+\/endorse\/?$/.test(pathname)){
-              const sid=Number(pathname.match(/profile-skills\/(\d+)\/endorse/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const sid=Number(pathname.match(/profile-skills\/(\d+)\/endorse/)?.[1]),body=await getBody(req),uid=Number(sessionUser.id);
+              if(body.userId!=null&&Number(body.userId)!==uid||body.user_id!=null&&Number(body.user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Profile identity must match the active session."});
+              if(!Number.isSafeInteger(uid)||uid<=0)return sendJSON(res,401,{status:"error",message:"Login required"});
               const skill=(await pool.query(`SELECT user_id FROM howdi_connect_profile_skills WHERE id=$1`,[sid])).rows[0];
               if(!skill||Number(skill.user_id)===uid||await k5eBlockedPair(uid,skill.user_id)||await k5eProfileHiddenFrom(uid,skill.user_id))return sendJSON(res,400,{status:"error",message:"Skill endorsement unavailable"});
               const exists=(await pool.query(`SELECT 1 FROM howdi_connect_skill_endorsements WHERE skill_id=$1 AND endorser_user_id=$2`,[sid,uid])).rows[0];
@@ -49546,7 +49676,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const sessionUser=await getSessionUserFromRequest(req);
               if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
               const uid=Number(sessionUser.id);
-              const rows=(await pool.query(`SELECT fr.*,u.full_name,cp.public_username,COALESCE(cp.profession_title,'') profession_title FROM howdi_connect_follow_requests fr JOIN users u ON u.id=fr.requester_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE fr.target_user_id=$1 AND fr.status='PENDING' ORDER BY fr.created_at DESC`,[uid])).rows;
+              const rows=(await pool.query(`SELECT u.full_name,cp.public_username,COALESCE(cp.profession_title,'') profession_title,fr.created_at FROM howdi_connect_follow_requests fr JOIN users u ON u.id=fr.requester_user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE fr.target_user_id=$1 AND fr.status='PENDING' ORDER BY fr.created_at DESC`,[uid])).rows;
               return sendJSON(res,200,{status:"success",requests:rows});
             }
 
@@ -49664,7 +49794,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="GET"&&pathname==="/api/connect/profile-safety"){
-              const uid=Number(url.searchParams.get("userId")||0);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const uid=Number(sessionUser.id),requestedUserId=url.searchParams.get("userId");
+              if(!Number.isSafeInteger(uid)||uid<=0)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(requestedUserId&&Number(requestedUserId)!==uid)return sendJSON(res,403,{status:"error",message:"Safety settings are limited to the active account."});
               const profile=(await pool.query(`SELECT visitor_visibility,follower_list_visibility,mention_permission,tag_permission,contact_permission,private_profile,activity_visible,discoverable FROM howdi_connect_profiles WHERE user_id=$1`,[uid])).rows[0]||{};
               const blocks=k5eOmit((await pool.query(`SELECT b.blocked_user_id,u.full_name,cp2.public_username,b.created_at FROM howdi_connect_profile_blocks b JOIN users u ON u.id=b.blocked_user_id LEFT JOIN howdi_connect_profiles cp2 ON cp2.user_id=u.id WHERE b.blocker_user_id=$1 ORDER BY b.created_at DESC`,[uid])).rows,"blocked_user_id");
               const closeFriends=k5eOmit((await pool.query(`SELECT cf.friend_user_id,u.full_name,cp2.public_username,cf.created_at FROM howdi_connect_close_friends cf JOIN users u ON u.id=cf.friend_user_id LEFT JOIN howdi_connect_profiles cp2 ON cp2.user_id=u.id WHERE cf.user_id=$1 ORDER BY cf.created_at DESC`,[uid])).rows,"friend_user_id");
@@ -49873,20 +50006,40 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="GET"&&pathname==="/api/connect/posts/mine"){
-              const uid=Number(url.searchParams.get("userId")||0),status=clean(url.searchParams.get("status")||"").toUpperCase();
-              const rows=(await pool.query(`SELECT * FROM howdi_community_posts WHERE user_id=$1 AND ($2='' OR post_status=$2) ORDER BY COALESCE(scheduled_for,created_at) DESC LIMIT 100`,[uid,status])).rows;
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const uid=Number(sessionUser.id),requestedStatus=clean(url.searchParams.get("status")||"").toUpperCase();
+              const status=["DRAFT","SCHEDULED","PUBLISHED","DELETED"].includes(requestedStatus)?requestedStatus:"";
+              const rows=(await pool.query(`SELECT ${connectPostPublicColumns("p")},TRUE AS is_mine FROM howdi_community_posts p WHERE p.user_id=$1 AND ($2='' AND p.post_status<>'DELETED' OR $2<>'' AND p.post_status=$2) ORDER BY COALESCE(p.scheduled_for,p.created_at) DESC LIMIT 100`,[uid,status])).rows;
               return sendJSON(res,200,{status:"success",posts:rows});
             }
             if(req.method==="PATCH"&&/^\/api\/connect\/posts\/\d+\/edit\/?$/.test(pathname)){
-              const pid=Number(pathname.match(/posts\/(\d+)\/edit/)?.[1]),body=await getBody(req),uid=Number(body.userId),current=(await pool.query(`SELECT * FROM howdi_community_posts WHERE id=$1`,[pid])).rows[0];
-              if(!current)return sendJSON(res,404,{status:"error",message:"Post not found"});if(Number(current.user_id)!==uid)return sendJSON(res,403,{status:"error",message:"Only the post owner can edit"});
-              await pool.query(`INSERT INTO howdi_connect_post_edits(post_id,editor_user_id,old_content,old_article_title) VALUES($1,$2,$3,$4)`,[pid,uid,current.content||'',current.article_title||'']);
-              const row=(await pool.query(`UPDATE howdi_community_posts SET content=$3,article_title=$4,topics=$5,location_name=$6,source_url=$7,resource_title=$8,resource_url=$9,updated_at=NOW() WHERE id=$1 AND user_id=$2 RETURNING *`,
-                [pid,uid,clean(body.content??current.content??"").slice(0,10000),clean(body.articleTitle??current.article_title??"").slice(0,240),clean(body.topics??current.topics??"").slice(0,600),clean(body.locationName??current.location_name??"").slice(0,240),clean(body.sourceUrl??current.source_url??"").slice(0,3000),clean(body.resourceTitle??current.resource_title??"").slice(0,180),clean(body.resourceUrl??current.resource_url??"").slice(0,3000)])).rows[0];
-              return sendJSON(res,200,{status:"success",post:row});
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const pid=Number(pathname.match(/posts\/(\d+)\/edit/)?.[1]),body=await getBody(req),uid=Number(sessionUser.id);
+              if(body.userId!=null&&Number(body.userId)!==uid)return sendJSON(res,403,{status:"error",message:"Post identity must match the active session."});
+              const client=await pool.connect();
+              try{
+                await client.query("BEGIN");
+                const current=(await client.query(`SELECT * FROM howdi_community_posts WHERE id=$1 AND user_id=$2 AND post_status<>'DELETED' FOR UPDATE`,[pid,uid])).rows[0];
+                if(!current){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Post not found"});}
+                await client.query(`INSERT INTO howdi_connect_post_edits(post_id,editor_user_id,old_content,old_article_title) VALUES($1,$2,$3,$4)`,[pid,uid,current.content||'',current.article_title||'']);
+                const row=(await client.query(`UPDATE howdi_community_posts SET content=$3,article_title=$4,topics=$5,location_name=$6,source_url=$7,resource_title=$8,resource_url=$9,updated_at=NOW() WHERE id=$1 AND user_id=$2 RETURNING id,post_type,content,article_title,topics,location_name,source_url,resource_title,resource_url,created_at,updated_at,post_status,allow_comments,allow_repost,media_data,media_type,media_gallery,TRUE AS is_mine`,
+                  [pid,uid,clean(body.content??current.content??"").slice(0,10000),clean(body.articleTitle??current.article_title??"").slice(0,240),clean(body.topics??current.topics??"").slice(0,600),clean(body.locationName??current.location_name??"").slice(0,240),clean(body.sourceUrl??current.source_url??"").slice(0,3000),clean(body.resourceTitle??current.resource_title??"").slice(0,180),clean(body.resourceUrl??current.resource_url??"").slice(0,3000)])).rows[0];
+                await client.query("COMMIT");return sendJSON(res,200,{status:"success",post:row});
+              }catch(error){try{await client.query("ROLLBACK");}catch{};throw error;}finally{client.release();}
+            }
+            if(req.method==="DELETE"&&/^\/api\/connect\/posts\/\d+\/?$/.test(pathname)){
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const pid=Number(pathname.match(/posts\/(\d+)/)?.[1]),uid=Number(sessionUser.id);
+              const existing=(await pool.query(`SELECT post_status FROM howdi_community_posts WHERE id=$1 AND user_id=$2`,[pid,uid])).rows[0];
+              if(!existing)return sendJSON(res,404,{status:"error",message:"Post not found"});
+              if(existing.post_status==='DELETED')return sendJSON(res,200,{status:"success",deleted:true,post:{id:pid,post_status:'DELETED'}});
+              const row=(await pool.query(`UPDATE howdi_community_posts SET post_status='DELETED',updated_at=NOW() WHERE id=$1 AND user_id=$2 AND post_status<>'DELETED' RETURNING id,post_type,post_status,updated_at`,[pid,uid])).rows[0];
+              if(!row)return sendJSON(res,409,{status:"error",message:"Post changed while deletion was being confirmed. Refresh and try again."});
+              return sendJSON(res,200,{status:"success",deleted:true,post:row});
             }
             if(req.method==="GET"&&/^\/api\/connect\/posts\/\d+\/edit-history\/?$/.test(pathname)){
-              const pid=Number(pathname.match(/posts\/(\d+)\/edit-history/)?.[1]),historyViewer=Number(url.searchParams.get("userId")||0);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const pid=Number(pathname.match(/posts\/(\d+)\/edit-history/)?.[1]),historyViewer=Number(sessionUser.id);
               /* K5E: edit history keeps the text the author removed, so only the author can read it (uniform 404 otherwise). */
               if(!(await pool.query(`SELECT 1 FROM howdi_community_posts WHERE id=$1 AND user_id=$2`,[pid,historyViewer])).rows[0])return sendJSON(res,404,{status:"error",message:"Post not found"});
               const rows=k5eOmit((await pool.query(`SELECT e.*,u.full_name editor_name FROM howdi_connect_post_edits e JOIN users u ON u.id=e.editor_user_id WHERE e.post_id=$1 ORDER BY e.edited_at DESC LIMIT 50`,[pid])).rows,"editor_user_id");
@@ -51782,20 +51935,63 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/posts\/\d+\/repost\/?$/.test(pathname)){
-              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/repost\/?$/)?.[1]),body=await getBody(req),userId=Number(body.userId??body.user_id);
-              if(!(await connectPostVisibleToViewer(postId,userId)))return sendJSON(res,404,{status:"error",message:"Post not found"});
-              const exists=(await pool.query(`SELECT 1 FROM howdi_connect_reposts WHERE post_id=$1 AND user_id=$2`,[postId,userId])).rows[0];let reposted=false;
-              if(exists)await pool.query(`DELETE FROM howdi_connect_reposts WHERE post_id=$1 AND user_id=$2`,[postId,userId]);else{await pool.query(`INSERT INTO howdi_connect_reposts(post_id,user_id) VALUES($1,$2)`,[postId,userId]);reposted=true;}
-              const n=Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_connect_reposts WHERE post_id=$1`,[postId])).rows[0]?.n||0);
-              return sendJSON(res,200,{status:"success",reposted,repost_count:n});
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/repost\/?$/)?.[1]),body=await getBody(req),userId=Number(sessionUser.id);
+              if(body.userId!=null&&Number(body.userId)!==userId||body.user_id!=null&&Number(body.user_id)!==userId)return sendJSON(res,403,{status:"error",message:"Post identity must match the active session."});
+              const ready=(await pool.query(`SELECT to_regclass('public.howdi_connect_reposts') IS NOT NULL AND EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.howdi_connect_reposts') AND attname='repost_post_id' AND NOT attisdropped) ready`)).rows[0]?.ready===true;
+              if(!ready)return sendJSON(res,503,{status:"error",code:"REPOST_SCHEMA_REQUIRED",message:"Reposting is temporarily unavailable until the Connect repost update is installed."});
+              const client=await pool.connect();
+              try{
+                await client.query("BEGIN");
+                await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text||':'||$2::text,0))`,[postId,userId]);
+                const original=(await client.query(`SELECT p.id,p.allow_repost FROM howdi_community_posts p WHERE p.id=$1 AND ${connectPostVisibleSql("p","$2::bigint")} FOR SHARE`,[postId,userId])).rows[0];
+                if(!original||original.allow_repost===false){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Post not found"});}
+                const existing=(await client.query(`SELECT repost_post_id FROM howdi_connect_reposts WHERE post_id=$1 AND user_id=$2 FOR UPDATE`,[postId,userId])).rows[0];
+                let reposted=false,feedPostId=null;
+                if(existing){
+                  if(existing.repost_post_id)await client.query(`UPDATE howdi_community_posts SET post_status='DELETED',updated_at=NOW() WHERE id=$1 AND user_id=$2`,[existing.repost_post_id,userId]);
+                  await client.query(`DELETE FROM howdi_connect_reposts WHERE post_id=$1 AND user_id=$2`,[postId,userId]);
+                }else{
+                  const wrapper=(await client.query(`INSERT INTO howdi_community_posts(user_id,content,category,visibility,post_type,post_status,parent_post_id,audience_scope,allow_comments,allow_repost) VALUES($1,'','GENERAL','PUBLIC','REPOST','PUBLISHED',$2,'FOLLOWERS',TRUE,TRUE) RETURNING id`,[userId,postId])).rows[0];
+                  feedPostId=wrapper.id;
+                  await client.query(`INSERT INTO howdi_connect_reposts(post_id,user_id,repost_post_id) VALUES($1,$2,$3)`,[postId,userId,feedPostId]);
+                  reposted=true;
+                }
+                const n=Number((await client.query(`SELECT COUNT(*)::int n FROM howdi_connect_reposts WHERE post_id=$1`,[postId])).rows[0]?.n||0);
+                await client.query("COMMIT");
+                return sendJSON(res,200,{status:"success",reposted,repost_count:n,feed_post_id:feedPostId});
+              }catch(error){try{await client.query("ROLLBACK");}catch{};throw error;}finally{client.release();}
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/posts\/\d+\/quote\/?$/.test(pathname)){
-              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/quote\/?$/)?.[1]),body=await getBody(req),userId=Number(body.userId??body.user_id),quoteText=clean(body.quoteText??body.quote_text??"").trim();
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/quote\/?$/)?.[1]),body=await getBody(req),userId=Number(sessionUser.id),quoteText=clean(body.quoteText??body.quote_text??"").trim().slice(0,500);
+              if(body.userId!=null&&Number(body.userId)!==userId||body.user_id!=null&&Number(body.user_id)!==userId)return sendJSON(res,403,{status:"error",message:"Post identity must match the active session."});
               if(!quoteText)return sendJSON(res,400,{status:"error",message:"Quote text is required"});
-              if(!(await connectPostVisibleToViewer(postId,userId)))return sendJSON(res,404,{status:"error",message:"Post not found"});
-              const row=(await pool.query(`INSERT INTO howdi_connect_quotes(post_id,user_id,quote_text) VALUES($1,$2,$3) RETURNING id,post_id,quote_text,created_at`,[postId,userId,quoteText.slice(0,1200)])).rows[0];
-              return sendJSON(res,201,{status:"success",quote:row});
+              let operationId;try{operationId=connectPostIdempotency.normalizeOperationKey(req.headers?.["idempotency-key"]||body.client_operation_id||body.clientOperationId);}catch(error){if(error instanceof connectPostIdempotency.PostOperationError)return sendJSON(res,error.status,{status:"error",code:error.code,message:connectPostOperationMessage(error.code)});throw error;}
+              if(!operationId)return sendJSON(res,428,{status:"error",code:"IDEMPOTENCY_REQUIRED",message:"A quote retry identity is required. Keep your text and retry with the same identity."});
+              const fingerprint=connectPostIdempotency.payloadFingerprint({postId,quoteText});
+              const client=await pool.connect();
+              try{
+                await client.query("BEGIN");
+                let claim;try{claim=await connectPostIdempotency.claimPostOperation(client,userId,operationId,fingerprint);}catch(error){await client.query("ROLLBACK");if(error instanceof connectPostIdempotency.PostOperationError)return sendJSON(res,error.status,{status:"error",code:error.code,message:connectPostOperationMessage(error.code)});if(["42P01","42703","42501"].includes(error?.code))return sendJSON(res,503,{status:"error",code:"POST_IDEMPOTENCY_NOT_READY",message:"Quote retry protection is not installed yet. Keep your text and retry with the same identity."});throw error;}
+                if(claim.replayed){
+                  const existing=(await client.query(`SELECT id,content,post_type,parent_post_id,post_status,created_at,updated_at FROM howdi_community_posts WHERE id=$1 AND user_id=$2`,[claim.postId,userId])).rows[0];
+                  if(!existing){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:"POST_OUTCOME_UNRESOLVED",message:"The quote result is unavailable. Do not submit it again."});}
+                  await client.query("COMMIT");
+                  return sendJSON(res,200,{status:"success",quote:{quote_text:existing.content,published_post:{...existing,is_mine:true}},idempotent_replay:true});
+                }
+                const original=(await client.query(`SELECT p.id,p.allow_repost FROM howdi_community_posts p WHERE p.id=$1 AND ${connectPostVisibleSql("p","$2::bigint")} FOR SHARE`,[postId,userId])).rows[0];
+                if(!original||original.allow_repost===false){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Post not found"});}
+                const published=(await client.query(`INSERT INTO howdi_community_posts(user_id,content,category,visibility,post_type,post_status,parent_post_id,audience_scope,allow_comments,allow_repost) VALUES($1,$2,'GENERAL','PUBLIC','QUOTE','PUBLISHED',$3,'FOLLOWERS',TRUE,TRUE) RETURNING id,content,post_type,parent_post_id,post_status,created_at,updated_at`,[userId,quoteText,postId])).rows[0];
+                const quote=(await client.query(`INSERT INTO howdi_connect_quotes(post_id,user_id,quote_text) VALUES($1,$2,$3) RETURNING id,quote_text,created_at`,[postId,userId,quoteText])).rows[0];
+                await connectPostIdempotency.completePostOperation(client,userId,operationId,fingerprint,published.id);
+                await client.query("COMMIT");
+                const refs=await connectHomeK5A._internal.issueRefs("POST",[String(published.id)]);
+                const publicKey=refs.get(String(published.id));
+                if(typeof publicKey!=="string")return sendJSON(res,503,{status:"error",code:"POST_PUBLIC_REFERENCE_PENDING",message:"Your quote was saved but its public reference is still being prepared. Retry with the same operation identity."});
+                return sendJSON(res,201,{status:"success",quote:{...quote,published_post:{...published,public_key:publicKey,is_mine:true}},operation_id:operationId,idempotent_replay:false});
+              }catch(error){try{await client.query("ROLLBACK");}catch{};throw error;}finally{client.release();}
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/posts\/\d+\/share\/?$/.test(pathname)){
@@ -51838,7 +52034,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="GET"&&/^\/api\/connect\/posts\/\d+\/insights\/?$/.test(pathname)){
-              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/insights\/?$/)?.[1]),userId=Number(url.searchParams.get("userId")||0);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/insights\/?$/)?.[1]),userId=Number(sessionUser.id);
               const post=(await pool.query(`SELECT user_id FROM howdi_community_posts WHERE id=$1`,[postId])).rows[0];
               if(!post||Number(post.user_id)!==userId)return sendJSON(res,403,{status:"error",message:"Insights are available to the post owner"});
               const insights=(await pool.query(`SELECT

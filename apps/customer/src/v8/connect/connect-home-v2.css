@@ -149,3 +149,18 @@
 /* Dark theme: the soft primary chip uses the light blue ink (6:1 on the soft fill). */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ch .ch-more button.pri { color: #8fb0ff; } }
 :root[data-theme="dark"] .ch .ch-more button.pri { color: #8fb0ff; }
+
+/* P0 beta observation: feed copy and post actions were too faint on real Home recordings.
+   Keep readable ink on light surfaces and a paired light value in dark mode. */
+.ch .ch-post .ch-text{color:#17243d}
+.ch .ch-post .ch-author{color:#17243d}
+.ch .ch-post .ch-author small{color:#52627d}
+.ch .ch-post .ch-actions.bar .ch-act{color:#394b66;opacity:1}
+.ch .ch-post .ch-actions.bar .ch-act.static{color:#52627d}
+.ch .ch-post .ch-actions.bar .ch-act:disabled{opacity:.58}
+:root[data-theme="dark"] .ch .ch-post .ch-text,
+:root[data-theme="dark"] .ch .ch-post .ch-author{color:#e8eeff}
+:root[data-theme="dark"] .ch .ch-post .ch-author small,
+:root[data-theme="dark"] .ch .ch-post .ch-actions.bar .ch-act.static{color:#a8b8dc}
+:root[data-theme="dark"] .ch .ch-post .ch-actions.bar .ch-act{color:#c9d5f0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ch .ch-post .ch-text,:root:not([data-theme="light"]) .ch .ch-post .ch-author{color:#e8eeff}:root:not([data-theme="light"]) .ch .ch-post .ch-author small,:root:not([data-theme="light"]) .ch .ch-post .ch-actions.bar .ch-act.static{color:#a8b8dc}:root:not([data-theme="light"]) .ch .ch-post .ch-actions.bar .ch-act{color:#c9d5f0}}

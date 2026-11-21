@@ -32,12 +32,38 @@ function accountDto(row, pii) {
   };
 }
 
+function statusReviewDto(row) {
+  return {
+    display_name: row.full_name || null,
+    email: maskEmail(row.email),
+    phone: maskPhone(row.phone),
+    current_status: canonicalStatus(row.current_status),
+    current_is_active: typeof row.current_is_active === 'boolean' ? row.current_is_active : null,
+    observed_status: canonicalStatus(row.observed_status),
+    observed_is_active: typeof row.observed_is_active === 'boolean' ? row.observed_is_active : null,
+    detected_at: row.detected_at || null,
+    last_seen_at: row.last_seen_at || null,
+    resolved_at: row.resolved_at || null,
+    resolved_status: canonicalStatus(row.resolved_status),
+  };
+}
+
+function statusHistoryDto(row) {
+  return {
+    previous_status: canonicalStatus(row.previous_status),
+    new_status: canonicalStatus(row.new_status),
+    created_at: row.created_at || null,
+  };
+}
+
 function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
   async function handle(req, res, url, session = req.adminSession) {
     if (req.method !== 'GET') return false;
     const path = url.pathname.replace(/\/+$/, '');
+    const statusReview = path === `${DIRECTORY}/status-review`;
+    const statusHistory = /^\/api\/admin\/users\/([^/]+)\/status-history$/.exec(path);
     const detail = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
-    if (path !== DIRECTORY && (!detail || detail[1] === 'status-review')) return false;
+    if (path !== DIRECTORY && !statusReview && !statusHistory && !detail) return false;
 
     res.setHeader('Cache-Control', 'no-store');
     const respond = (status, data) => { sendJSON(res, status, data); return true; };
@@ -51,6 +77,32 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
       return respond(403, { status: 'error', code: 'FORBIDDEN' });
     }
     const pii = (await authz.can(session, 'users.read.pii', scope)).allowed;
+
+    if (statusReview) {
+      const rows = (await pool.query(`
+        SELECT u.full_name,u.email,u.phone,u.account_status AS current_status,u.is_active AS current_is_active,
+               r.observed_status,r.observed_is_active,r.detected_at,r.last_seen_at,r.resolved_at,r.resolved_status
+        FROM howdi_account_status_reviews r JOIN users u ON u.id = r.user_id
+        ORDER BY (r.resolved_at IS NULL) DESC,r.detected_at ASC LIMIT 500
+      `)).rows;
+      const pending = rows.filter((row) => !row.resolved_at).length;
+      await audit(req, session, 'ADMIN_ACCOUNT_STATUS_REVIEW_READ', { count: rows.length, pending });
+      return respond(200, { status: 'success', pending, reviews: rows.map(statusReviewDto) });
+    }
+
+    if (statusHistory) {
+      let id;
+      try { id = decodeURIComponent(statusHistory[1]); } catch { id = ''; }
+      if (!/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
+        return respond(400, { status: 'error', code: 'INVALID_USER_ID' });
+      }
+      const { rows } = await pool.query(`
+        SELECT previous_status,new_status,created_at
+        FROM identity_status_history WHERE user_id=$1::bigint ORDER BY created_at DESC,id DESC LIMIT 200
+      `, [id]);
+      await audit(req, session, 'ADMIN_ACCOUNT_STATUS_HISTORY_READ', { count: rows.length });
+      return respond(200, { status: 'success', history: rows.map(statusHistoryDto), count: rows.length });
+    }
 
     if (detail) {
       let id;
@@ -93,4 +145,4 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
   return { handle };
 }
 
-module.exports = { createAdminConsoleUsers };
+module.exports = { createAdminConsoleUsers, statusReviewDto, statusHistoryDto };

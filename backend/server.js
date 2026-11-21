@@ -29440,7 +29440,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     // ADMIN — ACCOUNT STATUS UPDATE
     // Backward compatible with old { is_active: true/false } API.
-    // New API accepts { account_status, reason, changed_by_user_id }.
+    // New API accepts { account_status, reason }; changed_by_user_id is ignored and actor identity is session-derived.
     // =====================================================
 
     if (
@@ -29477,7 +29477,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       }
 
       const changeReason = clean(body.reason ?? body.change_reason) || null;
-      const changedByUserId = body.changed_by_user_id || null;
+      // Attribution is derived from the authenticated staff session below. Never trust a Customer user ID supplied by the caller.
+      const changedByUserId = null;
       const staffActor = (req.howdiAdminSession && req.howdiAdminSession.username) || (req.adminSession && req.adminSession.username) || null; // server-derived
       const client = await pool.connect();
 
@@ -29607,12 +29608,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           [currentUser.id, nextStatus, staffActor || "unknown-staff", changeReason]
         );
 
+        await client.query(`
+          INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
+          VALUES($1,$2,'ADMIN_ACCOUNT_STATUS_CHANGED',$3,'/api/admin/users/:id/status',$4,$5::jsonb)
+        `, [req.adminSession?.id || null, staffActor, req.method, getRequestIp(req), JSON.stringify({
+          previous_status: previousStatus || null, next_status: nextStatus, reason_present: Boolean(changeReason),
+        })]);
+
         await client.query("COMMIT");
 
         return sendJSON(res, 200, {
           status: "success",
           message: `HOWDI account status updated to ${nextStatus}`,
-          user: updateResult.rows[0],
+          user: {
+            display_name: updateResult.rows[0].full_name || null,
+            account_status: updateResult.rows[0].account_status,
+            is_active: updateResult.rows[0].is_active === true,
+            updated_at: updateResult.rows[0].updated_at || null,
+          },
         });
       } catch (error) {
         await client.query("ROLLBACK");

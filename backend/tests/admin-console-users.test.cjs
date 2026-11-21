@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { createAdminConsoleUsers } = require('../admin-console-users.cjs');
+const { classify } = require('../admin-route-policy.cjs');
 
 test('server dispatches the mounted directory after the staff route gate and requires its audit', () => {
   const source = fs.readFileSync(require.resolve('../server.js'), 'utf8');
@@ -22,7 +23,8 @@ const fixture = {
   account_type_name: 'Customer', account_status: 'suspended', is_active: true, role: 'customer',
 };
 
-function harness({ read = true, pii = false, rows = [fixture], count = '1', auditError = null } = {}) {
+function harness({ read = true, pii = false, rows = [fixture], count = '1', auditError = null,
+  statusRows = [], historyRows = [] } = {}) {
   const queries = [];
   const checks = [];
   const events = [];
@@ -31,6 +33,8 @@ function harness({ read = true, pii = false, rows = [fixture], count = '1', audi
   const api = createAdminConsoleUsers({
     pool: { query: async (sql, values) => {
       queries.push({ sql, values });
+      if (String(sql).includes('howdi_account_status_reviews')) return { rows: statusRows };
+      if (String(sql).includes('identity_status_history')) return { rows: historyRows };
       return { rows: sql.includes('count(*)') ? [{ count }] : rows };
     } },
     authz: { can: async (session, action, scope) => {
@@ -112,16 +116,69 @@ test('unknown stored account status does not become Active', async () => {
   assert.equal(h.response().body.users[0].account_status, null);
 });
 
-test('invalid identities are rejected while status review and existing mutations stay with their handlers', async () => {
+test('invalid identities are rejected while status mutation remains with its existing handler', async () => {
   const h = harness();
   for (const path of ['/api/admin/users/%', '/api/admin/users/not-a-number', '/api/admin/users/9223372036854775808']) {
     assert.equal(await h.request(path), true);
     assert.equal(h.response().status, 400);
   }
-  assert.equal(await h.request('/api/admin/users/status-review'), false);
-  assert.equal(await h.request('/api/admin/users/17/status-history'), false);
+  assert.equal(await h.request('/api/admin/users/status-review'), true);
+  assert.equal(h.response().status, 200);
+  assert.equal(await h.request('/api/admin/users/17/status-history'), true);
+  assert.equal(h.response().status, 200);
   assert.equal(await h.request('/api/admin/users/17/status', { method: 'PUT' }), false);
-  assert.equal(h.queries.length, 0);
+  assert.equal(h.queries.length, 2);
+});
+
+test('status review and history DTOs are audited and never return internal identity identifiers', async () => {
+  const reviewRow = { ...fixture, user_id: '17', howdi_id: 'HOW-123', current_status: null,
+    current_is_active: null, observed_status: null, observed_is_active: true,
+    detected_at: '2026-11-22T00:00:00.000Z', last_seen_at: '2026-11-22T00:00:00.000Z',
+    resolved_at: null, resolved_status: null, resolved_by: 'STF-SECRET', resolution_reason: 'private text' };
+  const historyRow = { id: '123', user_id: '17', identity_master_id: '44', identity_account_id: '45',
+    changed_by_user_id: '99', previous_status: null, new_status: 'ACTIVE',
+    change_reason: 'Verified by staff', created_at: '2026-11-22T00:00:00.000Z' };
+  const h = harness({ statusRows: [reviewRow], historyRows: [historyRow] });
+
+  await h.request('/api/admin/users/status-review');
+  assert.equal(h.response().body.pending, 1);
+  assert.deepEqual(h.response().body.reviews[0], {
+    display_name: 'Synthetic User', email: 'a***@example.test', phone: '\u2022\u2022\u2022\u2022' + '3210',
+    current_status: null, current_is_active: null, observed_status: null, observed_is_active: true,
+    detected_at: reviewRow.detected_at, last_seen_at: reviewRow.last_seen_at, resolved_at: null, resolved_status: null,
+  });
+  assert.deepEqual(h.events[0], { session: staff, action: 'ADMIN_ACCOUNT_STATUS_REVIEW_READ', metadata: { count: 1, pending: 1 } });
+  for (const key of ['user_id', 'howdi_id', 'resolved_by', 'resolution_reason']) assert.equal(Object.hasOwn(h.response().body.reviews[0], key), false);
+  assert.doesNotMatch(h.queries[0].sql, /r\.user_id\s*,|u\.howdi_id|resolved_by|resolution_reason/);
+
+  await h.request('/api/admin/users/17/status-history');
+  assert.deepEqual(h.response().body.history, [{ previous_status: null, new_status: 'ACTIVE', created_at: historyRow.created_at }]);
+  assert.deepEqual(h.events[1], { session: staff, action: 'ADMIN_ACCOUNT_STATUS_HISTORY_READ', metadata: { count: 1 } });
+  for (const key of ['id', 'user_id', 'identity_master_id', 'identity_account_id', 'changed_by_user_id']) {
+    assert.equal(Object.hasOwn(h.response().body.history[0], key), false);
+  }
+});
+
+test('legacy status mutation derives actor identity from staff session, audits atomically and returns a safe DTO', () => {
+  const source = fs.readFileSync(require.resolve('../server.js'), 'utf8');
+  const start = source.indexOf('const changedByUserId = null');
+  const end = source.indexOf('if(req.method==="POST" && pathname==="/api/vendor/auth/register")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /const changedByUserId = null/);
+  assert.doesNotMatch(route, /body\.changed_by_user_id/);
+  assert.match(route, /INSERT INTO howdi_admin_security_audit[\s\S]*?await client\.query\("COMMIT"\)/);
+  assert.match(route, /user: \{\s*display_name:[\s\S]*?account_status:[\s\S]*?is_active:[\s\S]*?updated_at:/);
+  assert.doesNotMatch(route, /user: updateResult\.rows\[0\]/);
+});
+
+test('all account identity routes require native staff and a platform grant', () => {
+  for (const method of ['GET', 'PUT']) {
+    const route = classify(method, '/api/admin/users/17/status');
+    assert.equal(route.staffOnly, true);
+    assert.equal(route.platformOnly, true);
+    assert.equal(route.action, method === 'GET' ? 'users.read.masked' : 'users.manage');
+  }
 });
 
 test('failed audit produces no successful data response', async () => {

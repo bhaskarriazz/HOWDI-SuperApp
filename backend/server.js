@@ -28,6 +28,7 @@
     const adminWorksOversight = require("./admin-works-oversight.cjs");
     const hpayReadOnlyOverview = require("./hpay-read-only-overview.cjs");
     const adminDisputeQueueProjection = require("./admin-dispute-queue-projection.cjs");
+    const adminAuditReadProjection = require("./admin-audit-read-projection.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -62564,10 +62565,11 @@ app.put("/api/admin/v165c/feature-flags/:flagKey",async(req,res)=>{
 
 app.get("/api/admin/v165c/audit",async(req,res)=>{
  try{
-  const r=await pool.query(`SELECT id,admin_user_id,action,entity_type,entity_id,metadata,created_at
-   FROM howdi_admin_audit_v165c ORDER BY created_at DESC LIMIT 300`);
-  res.json({ok:true,audit:r.rows});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+   const r=await pool.query(`SELECT action,entity_type,created_at
+    FROM howdi_admin_audit_v165c ORDER BY created_at DESC LIMIT 100`);
+   res.setHeader('Cache-Control','no-store');
+   res.json({ok:true,audit:adminAuditReadProjection.projectAdminAuditRows(r.rows)});
+  }catch(e){res.status(500).json({ok:false,error:"Unable to load audit events"});}
 });
 
 console.log("[HOWDI] V16.5C Platform Admin + Operations Control Center 60+ Pack active");

@@ -9,7 +9,7 @@ function AuditEvents({ events, search }) {
   if (!results.length) return <EmptyState what={query ? "matching audit events" : "audit events"} />;
   return <div><table className="tbl stackm">
     <thead><tr><th>Time</th><th>Action</th><th>Type</th></tr></thead>
-    <tbody>{results.map((event) => <tr key={event.id}>
+    <tbody>{results.map((event, index) => <tr key={`${event.created_at || "unknown"}:${index}`}>
       <td data-l="Time">{when(event.created_at)}</td><td data-l="Action">{event.action}</td><td data-l="Type">{event.entity_type || event.method || "—"}</td>
     </tr>)}</tbody>
   </table></div>;

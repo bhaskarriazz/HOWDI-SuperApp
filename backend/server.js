@@ -9934,6 +9934,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     const adminUsersInst = require("./admin-console-users.cjs").createAdminConsoleUsers({
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
       audit: (req, session, action, metadata) => auditAdminSecurity(req, session, action, metadata, { required: true }),
+      opaqueUserRef: (id) => connectUserRef(id), resolveUserRef: (ref) => connectUserIdFromRef(ref),
     });
     professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a),getReviewerIdentity:(session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE"))});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});

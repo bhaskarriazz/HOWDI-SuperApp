@@ -3,7 +3,7 @@
 const { CANONICAL, LEGACY_ALIASES, canonicalStatus } = require('./account-status.cjs');
 
 const DIRECTORY = '/api/admin/users';
-const fields = `u.full_name, u.email, u.phone, at.code AS account_type_code,
+const fields = `u.id, u.full_name, u.email, u.phone, at.code AS account_type_code,
   at.name AS account_type_name, u.account_status, u.role, u.created_at, u.updated_at,
   cp.public_username`;
 const tables = 'FROM users u LEFT JOIN account_types at ON at.id = u.account_type_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id = u.id';
@@ -58,14 +58,16 @@ function statusHistoryDto(row) {
   };
 }
 
-function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
+function createAdminConsoleUsers({ pool, authz, sendJSON, audit, opaqueUserRef, resolveUserRef }) {
   async function handle(req, res, url, session = req.adminSession) {
     if (req.method !== 'GET') return false;
     const path = url.pathname.replace(/\/+$/, '');
     const statusReview = path === `${DIRECTORY}/status-review`;
+    const opaqueStatusHistory = /^\/api\/admin\/users\/ref\/([^/]+)\/status-history$/.exec(path);
+    const opaqueDetail = /^\/api\/admin\/users\/ref\/([^/]+)$/.exec(path);
     const statusHistory = /^\/api\/admin\/users\/([^/]+)\/status-history$/.exec(path);
     const detail = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
-    if (path !== DIRECTORY && !statusReview && !statusHistory && !detail) return false;
+    if (path !== DIRECTORY && !statusReview && !opaqueStatusHistory && !opaqueDetail && !statusHistory && !detail) return false;
 
     res.setHeader('Cache-Control', 'no-store');
     const respond = (status, data) => { sendJSON(res, status, data); return true; };
@@ -79,6 +81,13 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
       return respond(403, { status: 'error', code: 'FORBIDDEN' });
     }
     const pii = (await authz.can(session, 'users.read.pii', scope)).allowed;
+    const accountRef = (id) => {
+      try {
+        const ref = typeof opaqueUserRef === 'function' ? opaqueUserRef(Number(id)) : 0;
+        return Number.isSafeInteger(Number(ref)) && Number(ref) > 0 ? String(ref) : null;
+      } catch { return null; }
+    };
+    const withAccountRef = (row) => ({ ...accountDto(row, pii), account_ref: accountRef(row.id) });
 
     if (statusReview) {
       const rows = (await pool.query(`
@@ -92,10 +101,15 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
       return respond(200, { status: 'success', pending, reviews: rows.map(statusReviewDto) });
     }
 
-    if (statusHistory) {
+    if (statusHistory || opaqueStatusHistory) {
       let id;
-      try { id = decodeURIComponent(statusHistory[1]); } catch { id = ''; }
+      if (opaqueStatusHistory) {
+        try { id = String(typeof resolveUserRef === 'function' ? resolveUserRef(decodeURIComponent(opaqueStatusHistory[1])) : 0); } catch { id = '0'; }
+      } else {
+        try { id = decodeURIComponent(statusHistory[1]); } catch { id = ''; }
+      }
       if (!/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
+        if (opaqueStatusHistory) return respond(404, { status: 'error', code: 'NOT_FOUND' });
         return respond(400, { status: 'error', code: 'INVALID_USER_ID' });
       }
       const { rows } = await pool.query(`
@@ -106,16 +120,21 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
       return respond(200, { status: 'success', history: rows.map(statusHistoryDto), count: rows.length });
     }
 
-    if (detail) {
+    if (detail || opaqueDetail) {
       let id;
-      try { id = decodeURIComponent(detail[1]); } catch { id = ''; }
+      if (opaqueDetail) {
+        try { id = String(typeof resolveUserRef === 'function' ? resolveUserRef(decodeURIComponent(opaqueDetail[1])) : 0); } catch { id = '0'; }
+      } else {
+        try { id = decodeURIComponent(detail[1]); } catch { id = ''; }
+      }
       // Preserve the established detail address without letting malformed IDs reach PostgreSQL.
       if (!/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
+        if (opaqueDetail) return respond(404, { status: 'error', code: 'NOT_FOUND' });
         return respond(400, { status: 'error', code: 'INVALID_USER_ID' });
       }
       const { rows } = await pool.query(`SELECT ${fields} ${tables} WHERE u.id = $1::bigint LIMIT 1`, [id]);
       await audit(req, session, 'ADMIN_USERS_READ', { count: rows.length, pii });
-      return rows.length ? respond(200, { status: 'success', user: accountDto(rows[0], pii) })
+      return rows.length ? respond(200, { status: 'success', user: withAccountRef(rows[0]) })
         : respond(404, { status: 'error', code: 'NOT_FOUND' });
     }
 
@@ -145,7 +164,7 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
       ORDER BY u.created_at DESC NULLS LAST, u.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
     [...values, limit, offset]);
     await audit(req, session, 'ADMIN_USERS_READ', { count: rows.length, pii });
-    return respond(200, { status: 'success', users: rows.map((row) => accountDto(row, pii)),
+    return respond(200, { status: 'success', users: rows.map(withAccountRef),
       count: Number(total.rows[0].count), limit, offset });
   }
 

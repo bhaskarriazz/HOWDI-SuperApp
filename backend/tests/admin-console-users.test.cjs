@@ -32,6 +32,8 @@ function harness({ read = true, pii = false, rows = [fixture], count = '1', audi
   const headers = new Map();
   let response = null;
   const api = createAdminConsoleUsers({
+    opaqueUserRef: (id) => Number(id) + 900000,
+    resolveUserRef: (ref) => Number(ref) - 900000,
     pool: { query: async (sql, values) => {
       queries.push({ sql, values });
       if (String(sql).includes('howdi_account_status_reviews')) return { rows: statusRows };
@@ -59,6 +61,7 @@ test('masked directory returns only the canonical DTO and records a private, aud
   assert.equal(h.response().status, 200);
   assert.deepEqual(h.response().body, { status: 'success', users: [{ display_name: 'Synthetic User',
     public_handle: '@alice',
+    account_ref: '900017',
     email: 'a***@example.test', phone: '••••3210', account_type: { code: 'CUSTOMER', name: 'Customer' },
     account_status: 'SUSPENDED', role: 'customer', created_at: null, updated_at: null }], count: 1, limit: 25, offset: 0 });
   assert.equal(h.headers.get('Cache-Control'), 'no-store');
@@ -79,6 +82,29 @@ test('direct account detail permits contacts only with the separate platform PII
   const absent = harness({ rows: [] });
   await absent.request('/api/admin/users/17');
   assert.equal(absent.response().status, 404);
+});
+
+test('opaque account detail and history resolve through the shared reference without returning internal IDs', async () => {
+  const h = harness({ pii: false, historyRows: [{ id: '7', user_id: '17', previous_status: 'PENDING', new_status: 'ACTIVE',
+    created_at: '2026-11-22T00:00:00Z', changed_by_user_id: 'secret', identity_master_id: '1' }] });
+  await h.request('/api/admin/users/ref/900017');
+  assert.equal(h.response().status, 200);
+  assert.equal(h.response().body.user.display_name, 'Synthetic User');
+  assert.equal(h.response().body.user.email, 'a***@example.test');
+  assert.equal(h.response().body.user.account_ref, '900017');
+  for (const key of ['id', 'user_id', 'howdi_id', 'identity_uuid', 'master_id', 'identity_master_row_id']) {
+    assert.equal(Object.hasOwn(h.response().body.user, key), false);
+  }
+
+  await h.request('/api/admin/users/ref/900017/status-history');
+  assert.equal(h.response().status, 200);
+  assert.deepEqual(h.response().body.history, [{ previous_status: 'PENDING', new_status: 'ACTIVE', created_at: '2026-11-22T00:00:00Z' }]);
+  assert.equal(JSON.stringify(h.response().body).includes('secret'), false);
+
+  const invalid = harness();
+  await invalid.request('/api/admin/users/ref/7');
+  assert.equal(invalid.response().status, 404);
+  assert.equal(invalid.queries.length, 0);
 });
 
 test('no session, shared credentials and missing platform grant leave customer records untouched', async () => {

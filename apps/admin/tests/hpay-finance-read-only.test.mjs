@@ -70,6 +70,9 @@ test("HPay Admin route is finance.read-only gated and money operations stay disa
   assert.match(app, /"x\/hpay":\s*\{\s*label:\s*"HPay\/Finance",\s*need:\s*"finance\.read",\s*C:\s*HpayFinanceReadOnly/);
   const screen = fs.readFileSync(path.join(root, "src/screens/HpayFinanceReadOnly.jsx"), "utf8");
   assert.match(screen, /MONEY_DISABLED=true/);
+  for (const scenario of ["PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW"]) {
+    assert.match(screen, new RegExp(scenario));
+  }
   assert.match(screen, /cannot create reconciliation runs, adjustments, subscriptions, refunds, or payouts/);
   assert.deepEqual(classify("GET", "/api/admin/hpay/oversight"), { kind: "money", read: true });
   assert.deepEqual(classify("POST", "/api/admin/hpay/oversight"), { kind: "money", read: false });

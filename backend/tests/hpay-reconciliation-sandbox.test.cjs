@@ -7,7 +7,10 @@ const policy = require("../admin-route-policy.cjs");
 
 test("preset HPay reconciliation scenarios use synthetic fixtures and have no financial side effects", () => {
   const scenarios = listHpaySandboxScenarios();
-  assert.deepEqual(scenarios.map((x) => x.id), ["DUPLICATE_WEBHOOK", "OUT_OF_ORDER_CALLBACK", "REFUND_SETTLEMENT_RACE", "LEDGER_TOTAL_MISMATCH"]);
+  assert.deepEqual(scenarios.map((x) => x.id), [
+    "DUPLICATE_WEBHOOK", "OUT_OF_ORDER_CALLBACK", "REFUND_SETTLEMENT_RACE", "LEDGER_TOTAL_MISMATCH",
+    "PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW",
+  ]);
   for (const scenario of scenarios) {
     const result = runHpayReconciliationSandbox(scenario.id);
     assert.equal(result.evidenceType, "FIXED_SYNTHETIC_FIXTURE");
@@ -32,6 +35,20 @@ test("preset cases expose duplicate, ordering, refund-race and mismatch controls
   const mismatch = runHpayReconciliationSandbox("LEDGER_TOTAL_MISMATCH");
   assert.equal(mismatch.metrics.differencePaise, 5000);
   assert.equal(mismatch.metrics.adjustments, 0);
+  const payout = runHpayReconciliationSandbox("PAYOUT_DUAL_CONTROL");
+  assert.equal(payout.metrics.simulatedDisbursements, 0);
+  const refund = runHpayReconciliationSandbox("REFUND_REPLAY");
+  assert.equal(refund.metrics.uniqueRequests, 1);
+  assert.equal(refund.metrics.simulatedRefunds, 0);
+  const subscription = runHpayReconciliationSandbox("SUBSCRIPTION_ORG_ISOLATION");
+  assert.equal(subscription.metrics.canonicalCatalog, "HOWDI_MEMBER / HOWDI_PLUS / HOWDI_PREMIUM");
+  assert.equal(subscription.metrics.organisationMembershipGrantedBySubscription, 0);
+  assert.equal(subscription.metrics.adminCapabilitiesGrantedBySubscription, 0);
+  const boost = runHpayReconciliationSandbox("BOOST_BUDGET_CAP");
+  assert.equal(boost.metrics.simulatedSpendPaise, 0);
+  const tip = runHpayReconciliationSandbox("TIP_DISPUTE_REVIEW");
+  assert.equal(tip.metrics.automaticRefunds, 0);
+  assert.equal(tip.metrics.balanceChanges, 0);
 });
 
 test("sandbox rejects unknown scenarios and the route requires the platform finance read grant", () => {

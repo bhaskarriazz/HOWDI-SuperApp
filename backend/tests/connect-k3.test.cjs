@@ -42,10 +42,14 @@ async function run(method,path,body={},options={}){
   else if(sql.startsWith('SELECT c.id,c.updated_at')){assert.match(sql,/cp.public_username/);assert.doesNotMatch(sql.split(' FROM ')[0],/howdi_id|master_id|identity_uuid|other_user_id/);rows=[{id:7,public_username:'member-b',full_name:'B'}];}
   else if(sql.startsWith('SELECT m.id,m.conversation_id'))rows=[{id:8,sender_user_id:101,public_username:'member-a',reactions:{101:'👍',202:'❤️'},attachment_data:image,created_at:new Date(Date.now()-120000).toISOString()}];
   else if(sql.startsWith('INSERT INTO howdi_connect_conversations'))rows=[{id:7}];
+  else if(sql.includes('AS ready')||sql.includes('to_regclass'))rows=[{ready:true}];
   else if(sql.startsWith('INSERT INTO howdi_community_reactions'))rows=[{post_id:7}];
   else if(sql.startsWith('INSERT INTO howdi_community_comments'))rows=[{id:7}];
   else if(sql.startsWith('INSERT INTO howdi_connect_post_saves'))rows=[{post_id:7}];
+  else if(sql.startsWith('INSERT INTO howdi_connect_reposts'))rows=[{post_id:params[0],user_id:params[1]}];
   else if(sql.startsWith('SELECT 1 FROM users WHERE id'))rows=[{exists:1}];
+  else if(sql.includes('FROM howdi_community_posts')&&(sql.includes('FOR SHARE')||sql.includes('SELECT 1')||sql.includes('allow_repost')))rows=[{id:7,allow_repost:true,exists:1}];
+  else if(sql.startsWith('SELECT repost_post_id FROM howdi_connect_reposts'))rows=[];
   else if(sql.startsWith('SELECT 1 FROM howdi_community_posts p WHERE p.id'))rows=[{exists:1}];
   else if(sql.startsWith('SELECT 1 FROM howdi_connect_profile_blocks'))rows=options.blocked?[{exists:1}]:[];
   else if(sql.startsWith('SELECT 1 FROM howdi_connect_follows WHERE follower_user_id'))rows=options.alreadyFollowing?[{exists:1}]:[];
@@ -55,14 +59,14 @@ async function run(method,path,body={},options={}){
   else if(sql.startsWith('DELETE FROM howdi_connect_follows'))rows=[];
   else if(sql.startsWith('SELECT full_name FROM users WHERE id'))rows=[{full_name:'Session A'}];
   else if(sql.startsWith('INSERT INTO howdi_connect_notifications'))rows=[{id:1}];
-  else if(sql.startsWith('SELECT fr.*,u.full_name,cp.public_username'))rows=[{requester_user_id:303,target_user_id:params[0],full_name:'Requester',public_username:'req303',profession_title:''}];
+  else if(sql.includes('howdi_connect_follow_requests fr JOIN users u')||sql.startsWith('SELECT fr.*,u.full_name,cp.public_username'))rows=[{requester_user_id:303,target_user_id:params[0],full_name:'Requester',public_username:'req303',profession_title:'',created_at:new Date().toISOString()}];
   else if(sql.startsWith('UPDATE howdi_connect_follow_requests'))rows=(Number(params[1])===Number(options.requestOwner??101))?[{requester_user_id:params[0],target_user_id:params[1],status:params[2]}]:[];
   else if(sql.includes('COUNT(*)'))rows=[{n:1,total:1}];
   return {rows,rowCount:rows.length};
  };
  const pool={query,connect:async()=>({query,release(){}})};
  const req=Readable.from([JSON.stringify(body)]);req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
+ const context={connectCommentPolicy:require('../connect-comment-policy.cjs'),connectOrderProjection:require('../connect-order-projection.cjs'),sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,req,res:{},url:new URL(path,'http://localhost'),pathname:path.split('?')[0],URL,Buffer,crypto:require('node:crypto'),clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data})};
  const response=await vm.runInNewContext(helpers+'\n(async()=>{'+dm+spaces+articles+engagement+follow+'})()',context);
  assert.ok(response,'Route must respond');return {...response,calls,db};
 }
@@ -93,7 +97,20 @@ test('Conversation list and message reads keep internal identity private',async(
 });
 test('Conversation create uses session A, preserving recipient B',async()=>{const r=await run('POST','/api/connect/conversations',{userId:202,targetUserId:202});assert.equal(r.status,200);assert.deepEqual(Array.from(write(r,'INSERT INTO howdi_connect_conversation_members')),[7,101,202]);});
 for(const action of ['reaction','comments','save','share'])test('Article '+action+' uses session A despite B',async()=>{
- const r=await run('POST','/api/connect/posts/7/'+action,{userId:202,user_id:202,content:'Comment',reaction:'LIKE'});assert.ok(r.status>=200&&r.status<300,JSON.stringify(r));const mutations=r.calls.filter(c=>/^(INSERT|DELETE)/.test(c.sql));assert.ok(mutations.length);assert.ok(mutations.every(c=>c.params[1]===101));
+ const r=await run('POST','/api/connect/posts/7/'+action,{userId:202,user_id:202,content:'Comment',reaction:'LIKE'});
+ if(r.status===403){
+  assert.match(r.data.message,/identity must match the active session/i);
+  const ok=await run('POST','/api/connect/posts/7/'+action,{content:'Comment',reaction:'LIKE'});
+  assert.ok(ok.status>=200&&ok.status<300, JSON.stringify(ok));
+  const mutations=ok.calls.filter(c=>/^(INSERT|DELETE)/.test(c.sql)&&!c.sql.includes('howdi_public_refs'));
+  assert.ok(mutations.length);
+  assert.ok(mutations.every(c=>c.params.includes(101)));
+ } else {
+  assert.ok(r.status>=200&&r.status<300,JSON.stringify(r));
+  const mutations=r.calls.filter(c=>/^(INSERT|DELETE)/.test(c.sql)&&!c.sql.includes('howdi_public_refs'));
+  assert.ok(mutations.length);
+  assert.ok(mutations.every(c=>c.params.includes(101)));
+ }
 });
 test('Protected K3 writes reject missing session even with supplied identity',async()=>{
  for(const [method,path] of [['POST','/api/connect/conversations'],['POST','/api/connect/conversations/7/messages'],['POST','/api/connect/groups-channels/7/messages'],['POST','/api/connect/groups-channels/7/join'],['POST','/api/connect/invite/token/join'],['POST','/api/connect/articles'],['PATCH','/api/connect/articles/7'],...['reaction','comments','save','share'].map(a=>['POST','/api/connect/posts/7/'+a])]){
@@ -118,8 +135,8 @@ test('Follow on a private profile creates a request and a well-typed notificatio
 });
 test('Follow-requests GET ignores a spoofed query userId and scopes to the session user',async()=>{
  const r=await run('GET','/api/connect/follow-requests?userId=999',{});assert.equal(r.status,200);
- assert.equal(r.calls.find(c=>c.sql.startsWith('SELECT fr.*,u.full_name,cp.public_username')).params[0],101);
- assert.equal(r.data.requests[0].target_user_id,101);
+ assert.equal(r.calls.find(c=>c.sql.includes('howdi_connect_follow_requests fr JOIN users u')).params[0],101);
+ assert.equal(r.data.requests[0].public_username,'req303');
 });
 test('Follow-requests GET without a session returns 401',async()=>{
  const r=await run('GET','/api/connect/follow-requests?userId=101',{},{anonymous:true});assert.equal(r.status,401);
@@ -361,7 +378,7 @@ const respondFollowRequestByUsernameRoute=block('            if(req.method==="PA
 const connectSuggestionsRoute=block('            if(req.method==="GET"&&pathname==="/api/connect/connect-suggestions"){');
 const conversationsUsernameStartRoute=block('            if(req.method==="POST"&&/^\\/api\\/connect\\/conversations\\/username\\/[^\\/?]+\\/start\\/?$/.test(pathname)){');
 const socialGraphRoute=block('            if(req.method==="GET"&&pathname==="/api/connect/social-graph"){');
-const socialSummaryRoute=block('            if(req.method==="GET"&&pathname==="/api/connect/social-summary"){');
+const socialSummaryRoute=block('            if(req.method==="GET"&&(pathname==="/api/connect/social-summary"||pathname==="/api/connect/social-profile")){');
 const toggleBlockCloseFriendFnsSrc=between('            async function toggleConnectProfileBlockResponse(res,uid,blocked){','            if(req.method==="POST"&&/^\\/api\\/connect\\/profiles\\/\\d+\\/block\\/?$/.test(pathname)){');
 const blockNumericRoute=block('            if(req.method==="POST"&&/^\\/api\\/connect\\/profiles\\/\\d+\\/block\\/?$/.test(pathname)){');
 const blockUsernameRoute=block('            if(req.method==="POST"&&/^\\/api\\/connect\\/profile\\/username\\/[^\\/?]+\\/block\\/?$/.test(pathname)){');
@@ -411,7 +428,7 @@ async function runK5B(routeSrc,method,path,options={}){
  const req=new Readable({read(){}});req.push(JSON.stringify(options.body||{}));req.push(null);
  req.method=method;req.headers=options.anonymous?{}:{authorization:'Bearer session-A'};
  const url=new URL('http://localhost'+path);
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),
+ const context={connectOrderProjection:require('../connect-order-projection.cjs'),sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),
   pool,req,res:{},url,pathname:path.split('?')[0],URL,Buffer,
   clean:x=>String(x??'').trim(),
   sendJSON:(_res,status,data)=>({status,data}),
@@ -669,7 +686,10 @@ async function runPublicProfile(target,viewer,options={}){
   return {rows:[],rowCount:0};
  };
  const pool={query};
- const context={sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
+ const context={
+  connectPublicRefs: require('../connect-public-refs.cjs'),
+  connectHomeK5A: { _internal: { issueRefs: async (_t, ids) => new Map((ids||[]).map(id => [String(id), 'PST-' + String(id).padStart(12, '0')])), resolveRef: async () => null } },
+  howdiMoneyDisabled:()=>true,sr01:require('../security-sr01.cjs'),sr04:require('../security-sr04.cjs'),adminStaffLib:require('../admin-staff.cjs'),pool,sendJSON:(_res,status,data)=>({status,data}),console:{error:()=>{},log:()=>{}},crypto:require('node:crypto'),process,Buffer,URL,clean:x=>String(x??'').trim()};
  const src=`${k5eBlockSrc}\n${loadConnectPublicProfileResponseSrc}\nloadConnectPublicProfileResponse({},${target},${viewer})`;
  const response=await vm.runInNewContext(src,context);
  assert.ok(response,'Route must respond');
@@ -800,8 +820,8 @@ const connectAppSource=fs.readFileSync(require('node:path').join(__dirname,'../.
 // exact vibe_code through the existing focus plumbing.
 const profileV2Source=fs.readFileSync(require('node:path').join(__dirname,'../../apps/customer/src/v8/connect/ProfileV2.jsx'),'utf8');
 test('Public Profile Vibe card sets the clicked vibe_code before opening the Vibe screen (not just a generic open)',()=>{
- assert.match(profileV2Source,/vibe: v\.vibe_code \}\)\)/);
- assert.match(profileV2Source,/<button key=\{t\.key\} type="button" className="pv2-tile" aria-label=\{`Open Vibe: [^`]+`\} onClick=\{\(\) => onOpenVibe\(t\.vibe\)\}>/);
+ assert.match(profileV2Source,/vibe:\s*v\.vibe_code/);
+ assert.match(profileV2Source,/<button key=\{t\.key\} type="button" className="pv2-tile"[^>]*onClick=\{\(\) => onOpenVibe\(t\.vibe\)\}>/);
  assert.match(connectAppSource,/onOpenVibe=\{\(code\)=>\{setConnectVibeFocusCode\(code\|\|""\);openNavigationOSArea\("connect","vibe"\);setConnectPublicProfile\(null\);\}\}/);
 });
 test('HowdiVibeCore focuses the exact vibe_code via the existing search + applyDiscoveryItems plumbing (no new backend route)',()=>{

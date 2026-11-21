@@ -5,11 +5,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');
 const { ensureVendorProfile } = require('../vendor-activation.cjs');
-const URL = process.env.VENDOR_PG_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1';
+const URL = process.env.VENDOR_PG_URL;
 const app = (uid) => ({ user_id: uid, business_name: 'Test Pottery (example)', owner_name: 'Owner', category: 'Handmade', city: 'Pune', state: 'MH', pincode: '411001', business_type: 'Individual Creator', gstin: null });
 const seller = (c, uid) => c.query(`SELECT vp.id, vp.kyc_status, vp.payout_status, vp.store_status, vp.status FROM vendor_profiles vp JOIN users u ON u.id = vp.user_id WHERE vp.user_id = $1 LIMIT 1`, [uid]).then((r) => r.rows[0] || null);
 
-test('VA1-VA6 vendor activation', async () => {
+test('VA1-VA6 vendor activation', {skip: URL ? false : 'set VENDOR_PG_URL to a disposable PostgreSQL database to run (port 54330 unavailable)'}, async () => {
   const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
   try {
     const users = (await c.query(`SELECT id FROM users WHERE id NOT IN (SELECT user_id FROM vendor_profiles) ORDER BY id LIMIT 3`)).rows.map((r) => r.id);

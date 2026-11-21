@@ -2,11 +2,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {Pool}=require('pg');const {createShopReviews}=require('../shop-reviews.cjs');
 const url=process.env.SHOP_REVIEWS_PG_URL;
-if(!url || !new URL(url).pathname.endsWith('_preview'))throw Error('Explicit disposable *_preview SHOP_REVIEWS_PG_URL required');
-require('./disposable-shop-learn.cjs')(url,process.env.SHOP_REVIEWS_RUNTIME_PG_URL||url);
-const pool=new Pool({connectionString:url});
-const runtime=new Pool({connectionString:process.env.SHOP_REVIEWS_RUNTIME_PG_URL || url});
-test('purchase reviews: ownership, delivery, replay races, moderation and atomic audit',async t=>{
+const valid = Boolean(url && new URL(url).pathname.endsWith('_preview'));
+let pool, runtime;
+test('purchase reviews: ownership, delivery, replay races, moderation and atomic audit',{skip: valid ? false : 'Explicit disposable *_preview SHOP_REVIEWS_PG_URL required'},async t=>{
+ require('./disposable-shop-learn.cjs')(url,process.env.SHOP_REVIEWS_RUNTIME_PG_URL||url);
+ pool=new Pool({connectionString:url});
+ runtime=new Pool({connectionString:process.env.SHOP_REVIEWS_RUNTIME_PG_URL || url});
  const c=await pool.connect();await c.query('BEGIN');const tag=crypto.randomBytes(4).toString('hex');
  const users=[];for(let n=0;n<2;n++)users.push((await c.query(`INSERT INTO users(full_name,email,phone,password_hash) VALUES($1,$2,$3,'fixture') RETURNING id`,['Reviews '+tag+n,tag+n+'@example.test','8'+Math.random().toString().slice(2,11)])).rows[0]);
  const order=(await c.query(`INSERT INTO orders(user_id,order_number,status) VALUES($1,$2,'delivered') RETURNING id`,[users[0].id,'CW2-REV-'+tag])).rows[0];
@@ -38,4 +39,4 @@ test('purchase reviews: ownership, delivery, replay races, moderation and atomic
  await t.test('audit failure rolls back review',async()=>{await assert.rejects(api.submit(users[0],{...payload,order_item_id:pending.id,idempotency_key:payload.idempotency_key+'rollback'}),/injected audit failure/);assert.equal((await pool.query('SELECT 1 FROM howdi_shop_reviews WHERE order_item_id=$1',[pending.id])).rowCount,0);});
  await pool.query('DROP TRIGGER cw2_fail_review_audit ON howdi_shop_review_events');await pool.query('DROP FUNCTION cw2_fail_review_audit()');
 });
-test.after(()=>Promise.all([pool.end(),runtime.end()]));
+test.after(()=>Promise.all([pool&&pool.end(),runtime&&runtime.end()]));

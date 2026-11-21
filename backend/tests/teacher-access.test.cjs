@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Client } = require('pg');
 const G = require('../teacher-gate.cjs');
-const URL = process.env.TEACHER_PG_URL || 'postgres://postgres@127.0.0.1:54330/b1_legacy1';
+const URL = process.env.TEACHER_PG_URL;
 
 async function harness(c, uid) {
   const pool = { query: (...a) => c.query(...a) };
@@ -38,7 +38,7 @@ test('TA1 pure rules: the prefix covers teaching routes and excludes the applica
   assert.ok(!G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings'));
   assert.ok(!G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings/statement/extra'));
 });
-test('TA2-TA6 teaching access requires both APPROVED profile and ACTIVE TEACHER role', async () => {
+test('TA2-TA6 teaching access requires both APPROVED profile and ACTIVE TEACHER role', {skip: URL ? false : 'set TEACHER_PG_URL to a disposable PostgreSQL database to run (port 54330 unavailable)'}, async () => {
   const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
   try {
     const [noProfile, approved, suspended, rejected, submitted, roleless] = await ids(c, 6);
@@ -76,13 +76,15 @@ test('TA7 public teacher discovery requires APPROVED: the search predicate and i
   const src = fs.readFileSync(path.join(__dirname, '../global-search-k5b.cjs'), 'utf8');
   assert.match(src, /tp\.application_status='APPROVED'/);
   assert.match(src, /teacherOk=\(r\)=>[^;]*application_status[^;]*APPROVED/);
-  const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
-  try {
-    const [a, b, d] = await ids(c, 3);
-    await c.query(`INSERT INTO learning_teacher_profiles(user_id,teacher_code,application_status) VALUES($1,'TA7-S','SUSPENDED'),($2,'TA7-R','REJECTED'),($3,'TA7-A','APPROVED')`, [a, b, d]);
-    const { rows } = await c.query(`SELECT teacher_code FROM learning_teacher_profiles WHERE teacher_code LIKE 'TA7-%' AND application_status='APPROVED'`);
-    assert.deepEqual(rows.map((r) => r.teacher_code), ['TA7-A']);
-  } finally { await c.query('ROLLBACK'); await c.end(); }
+  if (URL) {
+    const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
+    try {
+      const [a, b, d] = await ids(c, 3);
+      await c.query(`INSERT INTO learning_teacher_profiles(user_id,teacher_code,application_status) VALUES($1,'TA7-S','SUSPENDED'),($2,'TA7-R','REJECTED'),($3,'TA7-A','APPROVED')`, [a, b, d]);
+      const { rows } = await c.query(`SELECT teacher_code FROM learning_teacher_profiles WHERE teacher_code LIKE 'TA7-%' AND application_status='APPROVED'`);
+      assert.deepEqual(rows.map((r) => r.teacher_code), ['TA7-A']);
+    } finally { await c.query('ROLLBACK'); await c.end(); }
+  }
 });
 
 // WIRING checks: assert the server source carries the rules. Runtime behaviour over HTTP is covered by

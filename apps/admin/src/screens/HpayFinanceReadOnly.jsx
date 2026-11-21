@@ -3,7 +3,7 @@ import { call, adminSessionBoundary } from "../live.js";
 import { EmptyState, IconLock, PageHead } from "../core.jsx";
 import { buildHpayReadModel } from "./hpay-read-model.mjs";
 
-const money = (value) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(value || 0));
+const money = (value, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency: /^[A-Z]{3}$/.test(currency) ? currency : "INR", maximumFractionDigits: 2 }).format(Number(value || 0));
 const date = (value) => value ? new Date(value).toLocaleDateString() : "—";
 const chip = (value) => <span className="chip neutral">{String(value || "UNKNOWN").replace(/_/g, " ")}</span>;
 
@@ -103,12 +103,40 @@ export default function HpayFinanceReadOnly() {
                 <div className="pad">
                   <div className="sectionlbl">RECORDED FINANCIAL OPERATIONS</div>
                   <p className="hint">Aggregate records only. This view does not create, approve, reconcile, refund, or pay anything.</p>
+                  <div style={{ marginBottom: 18 }}>
+                    <b>HPay ledger entries</b>
+                    {!snapshot.operationalRecords.ledger.available ? <p className="hint">Not available to this runtime role.</p>
+                      : snapshot.operationalRecords.ledger.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="HPay ledger aggregates"><thead><tr><th>Direction</th><th>Event</th><th>Status</th><th>Currency</th><th>Entries</th><th>Recorded total</th></tr></thead><tbody>
+                        {snapshot.operationalRecords.ledger.rows.map((row, index) => <tr key={`${row.direction}:${row.eventType}:${row.status}:${row.currency}:${index}`}><td>{chip(row.direction)}</td><td>{row.eventType}</td><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount, row.currency)}</td></tr>)}
+                      </tbody></table></div> : <p className="hint">No HPay ledger entries are available.</p>}
+                  </div>
+                  <div style={{ marginBottom: 18 }}>
+                    <b>Payment intents</b>
+                    {!snapshot.operationalRecords.paymentIntents.available ? <p className="hint">Not available to this runtime role.</p>
+                      : snapshot.operationalRecords.paymentIntents.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Payment intent aggregates"><thead><tr><th>Module</th><th>Source</th><th>Status</th><th>Currency</th><th>Intents</th><th>Recorded total</th></tr></thead><tbody>
+                        {snapshot.operationalRecords.paymentIntents.rows.map((row, index) => <tr key={`${row.module}:${row.source}:${row.status}:${row.currency}:${index}`}><td>{row.module}</td><td>{chip(row.source)}</td><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount, row.currency)}</td></tr>)}
+                      </tbody></table></div> : <p className="hint">No payment intents are available.</p>}
+                  </div>
+                  <div className="split" style={{ marginBottom: 18 }}>
+                    <div><b>HPay refund records</b>
+                      {!snapshot.operationalRecords.walletRefunds.available ? <p className="hint">Not available to this runtime role.</p>
+                        : snapshot.operationalRecords.walletRefunds.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="HPay refund record counts"><thead><tr><th>Status</th><th>Records</th></tr></thead><tbody>
+                          {snapshot.operationalRecords.walletRefunds.rows.map((row, index) => <tr key={`${row.status}:${index}`}><td>{chip(row.status)}</td><td>{row.records}</td></tr>)}
+                        </tbody></table></div> : <p className="hint">No HPay refund records are available.</p>}
+                    </div>
+                    <div><b>Wallet transfers</b>
+                      {!snapshot.operationalRecords.transfers.available ? <p className="hint">Not available to this runtime role.</p>
+                        : snapshot.operationalRecords.transfers.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Wallet transfer aggregates"><thead><tr><th>Status</th><th>Currency</th><th>Transfers</th><th>Recorded total</th></tr></thead><tbody>
+                          {snapshot.operationalRecords.transfers.rows.map((row, index) => <tr key={`${row.status}:${row.currency}:${index}`}><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount, row.currency)}</td></tr>)}
+                        </tbody></table></div> : <p className="hint">No wallet transfers are available.</p>}
+                    </div>
+                  </div>
                   <div className="split">
                     <div>
                       <b>Refund records</b>
                       {!snapshot.operationalRecords.refunds.available ? <p className="hint">Not available to this runtime role.</p>
                         : snapshot.operationalRecords.refunds.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Refund record aggregates"><thead><tr><th>Status</th><th>Currency</th><th>Records</th><th>Recorded amount</th></tr></thead><tbody>
-                          {snapshot.operationalRecords.refunds.rows.map((row, index) => <tr key={`${row.status}:${row.currency}:${index}`}><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount)}</td></tr>)}
+                          {snapshot.operationalRecords.refunds.rows.map((row, index) => <tr key={`${row.status}:${row.currency}:${index}`}><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount, row.currency)}</td></tr>)}
                         </tbody></table></div> : <p className="hint">No refund records are available.</p>}
                     </div>
                     <div>
@@ -123,7 +151,7 @@ export default function HpayFinanceReadOnly() {
                     <b>Creator tips</b>
                     {!snapshot.operationalRecords.tips.available ? <p className="hint">Not available to this runtime role.</p>
                       : snapshot.operationalRecords.tips.rows.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Creator tip aggregates"><thead><tr><th>Source</th><th>Status</th><th>Currency</th><th>Records</th><th>Recorded amount</th></tr></thead><tbody>
-                        {snapshot.operationalRecords.tips.rows.map((row, index) => <tr key={`${row.source}:${row.status}:${row.currency}:${index}`}><td>{row.source === "space" ? "Spaces" : "Posts"}</td><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount)}</td></tr>)}
+                        {snapshot.operationalRecords.tips.rows.map((row, index) => <tr key={`${row.source}:${row.status}:${row.currency}:${index}`}><td>{row.source === "space" ? "Spaces" : "Posts"}</td><td>{chip(row.status)}</td><td>{row.currency}</td><td>{row.records}</td><td>{money(row.amount, row.currency)}</td></tr>)}
                       </tbody></table></div> : <p className="hint">No tip records are available.</p>}
                   </div>
                 </div>

@@ -112,13 +112,14 @@ async function getHpayReadOnlyOverview(pool) {
 
   // Supplemental records are aggregate-only. Actor, account, entity, reason,
   // refund code, batch reference and payment-reference fields never leave SQL.
-  const [refundResult, payoutResult, tipResult, ruleResult] = await Promise.all([
+  const [refundResult, payoutResult, tipResult, ruleResult, ledgerResult, intentResult, walletRefundResult, transferResult] = await Promise.all([
     optionalAggregate(pool, `
       SELECT UPPER(status) AS status,UPPER(currency) AS currency,
         COUNT(*)::int AS records,COALESCE(SUM(amount),0)::numeric AS amount
       FROM payment_refunds
       GROUP BY UPPER(status),UPPER(currency)
       ORDER BY UPPER(status),UPPER(currency)
+      LIMIT 40
     `),
     optionalAggregate(pool, `
       SELECT UPPER(status) AS status,COUNT(*)::int AS batches,
@@ -128,6 +129,7 @@ async function getHpayReadOnlyOverview(pool) {
       FROM vendor_payout_batches
       GROUP BY UPPER(status)
       ORDER BY UPPER(status)
+      LIMIT 40
     `),
     optionalAggregate(pool, `
       SELECT source,status,currency,COUNT(*)::int AS records,
@@ -141,6 +143,7 @@ async function getHpayReadOnlyOverview(pool) {
       ) tips
       GROUP BY source,status,currency
       ORDER BY source,status,currency
+      LIMIT 40
     `),
     optionalAggregate(pool, `
       SELECT rule_name,commission_type,commission_value,settlement_hold_days,
@@ -150,6 +153,39 @@ async function getHpayReadOnlyOverview(pool) {
       WHERE is_default=TRUE
       ORDER BY id DESC
       LIMIT 1
+    `),
+    optionalAggregate(pool, `
+      SELECT UPPER(direction) AS direction,UPPER(event_type) AS event_type,
+        UPPER(status) AS status,UPPER(currency) AS currency,COUNT(*)::int AS records,
+        COALESCE(SUM(amount),0)::numeric AS amount
+      FROM howdi_hpay_ledger_v164a
+      GROUP BY UPPER(direction),UPPER(event_type),UPPER(status),UPPER(currency)
+      ORDER BY UPPER(direction),UPPER(event_type),UPPER(status),UPPER(currency)
+      LIMIT 80
+    `),
+    optionalAggregate(pool, `
+      SELECT UPPER(module) AS module,UPPER(payment_source) AS payment_source,
+        UPPER(status) AS status,UPPER(currency) AS currency,COUNT(*)::int AS records,
+        COALESCE(SUM(amount),0)::numeric AS amount
+      FROM howdi_hpay_payment_intents_v164a
+      GROUP BY UPPER(module),UPPER(payment_source),UPPER(status),UPPER(currency)
+      ORDER BY UPPER(module),UPPER(payment_source),UPPER(status),UPPER(currency)
+      LIMIT 80
+    `),
+    optionalAggregate(pool, `
+      SELECT UPPER(status) AS status,COUNT(*)::int AS records
+      FROM howdi_hpay_refunds_v164a
+      GROUP BY UPPER(status)
+      ORDER BY UPPER(status)
+      LIMIT 40
+    `),
+    optionalAggregate(pool, `
+      SELECT UPPER(status) AS status,UPPER(currency) AS currency,
+        COUNT(*)::int AS records,COALESCE(SUM(amount),0)::numeric AS amount
+      FROM howdi_hpay_transfers_v164a
+      GROUP BY UPPER(status),UPPER(currency)
+      ORDER BY UPPER(status),UPPER(currency)
+      LIMIT 40
     `),
   ]);
 
@@ -173,6 +209,10 @@ async function getHpayReadOnlyOverview(pool) {
           taxWithholdingPercent: number(ruleResult.rows[0].tax_withholding_percent), active: ruleResult.rows[0].is_active === true,
         } : null,
       },
+      ledger: { available: ledgerResult.available, byStatus: ledgerResult.rows.map((row) => ({ direction: boundedLabel(row.direction), eventType: boundedLabel(row.event_type), status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
+      paymentIntents: { available: intentResult.available, byStatus: intentResult.rows.map((row) => ({ module: boundedLabel(row.module), source: boundedLabel(row.payment_source), status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
+      walletRefunds: { available: walletRefundResult.available, byStatus: walletRefundResult.rows.map((row) => ({ status: boundedLabel(row.status), records: finiteCount(row.records) })) },
+      transfers: { available: transferResult.available, byStatus: transferResult.rows.map((row) => ({ status: boundedLabel(row.status), currency: boundedLabel(row.currency, 10), records: finiteCount(row.records), amount: number(row.amount) })) },
     },
   };
 }

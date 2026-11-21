@@ -28,7 +28,7 @@ export function buildHpayReadModel({ overview } = {}) {
       rows: (Array.isArray(value.byStatus) ? value.byStatus : []).slice(0, 40).map((row) => {
         const result = {};
         for (const field of fields) {
-          result[field] = ["status", "currency", "source"].includes(field)
+          result[field] = ["status", "currency", "source", "direction", "eventType", "module"].includes(field)
             ? label(row[field], "UNKNOWN")
             : Math.max(0, finite(row[field]));
         }
@@ -59,6 +59,10 @@ export function buildHpayReadModel({ overview } = {}) {
       refunds: groupRows("refunds", ["status", "currency", "records", "amount"]),
       payoutBatches: groupRows("payoutBatches", ["status", "batches", "settlements", "gross", "payout"]),
       tips: groupRows("tips", ["source", "status", "currency", "records", "amount"]),
+      ledger: groupRows("ledger", ["direction", "eventType", "status", "currency", "records", "amount"]),
+      paymentIntents: groupRows("paymentIntents", ["module", "source", "status", "currency", "records", "amount"]),
+      walletRefunds: groupRows("walletRefunds", ["status", "records"]),
+      transfers: groupRows("transfers", ["status", "currency", "records", "amount"]),
       commissionRule: {
         available: rule.available === true,
         current: currentRule ? {

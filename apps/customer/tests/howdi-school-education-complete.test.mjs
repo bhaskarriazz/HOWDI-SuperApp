@@ -109,6 +109,33 @@ test("Phase 6 — Higher-Ed Client API Endpoints & Aliases", async () => {
   assert.equal(lastCall.url, "/api/v8/school/me/transcript");
 });
 
+test("School setup exposes tenant-scoped staff and teacher assignment contracts", async () => {
+  const calls = [];
+  const fakeCtx = { api: async (url, opts = {}) => { calls.push({ url, opts }); return { members: [] }; } };
+  const client = school(fakeCtx, "ORG-SCH001");
+
+  await client.members();
+  assert.equal(calls.at(-1).url, "/api/v8/org/members");
+  assert.equal(calls.at(-1).opts.headers["X-HOWDI-Space"], "ORG-SCH001");
+
+  await client.setClassTeacher({ class: "Class 6", section: "A", teacher: "teacher.one" });
+  assert.equal(calls.at(-1).url, "/api/v8/school/sections/class-teacher");
+  assert.equal(calls.at(-1).opts.method, "POST");
+  assert.deepEqual(calls.at(-1).opts.body, { class: "Class 6", section: "A", teacher: "teacher.one" });
+  assert.equal(calls.at(-1).opts.headers["X-HOWDI-Space"], "ORG-SCH001");
+
+  await client.assignSubject({ class: "Class 6", section: "A", subject: "MATH", teacher: "teacher.one" });
+  assert.equal(calls.at(-1).url, "/api/v8/school/subjects/teacher");
+  assert.equal(calls.at(-1).opts.headers["X-HOWDI-Space"], "ORG-SCH001");
+
+  const setupSrc = fs.readFileSync(path.join(SRC_DIR, "SchoolScreens.jsx"), "utf8");
+  assert.match(setupSrc, /function StaffAssignments/);
+  assert.match(setupSrc, /school\.structure/);
+  assert.match(setupSrc, /m\.status === "active"/);
+  assert.match(setupSrc, /api\.setClassTeacher/);
+  assert.match(setupSrc, /api\.assignSubject/);
+});
+
 test("Phase 2 & 8 — Privacy Invariant: Zero Internal IDs Leaked", () => {
   const filesToCheck = [
     "SchoolScreens.jsx",

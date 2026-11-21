@@ -19,6 +19,7 @@ import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 import ConnectSafety from "./screens/ConnectSafety.jsx";
 import AuditSecurity from "./screens/AuditSecurity.jsx";
 import LearningIncidents from "./screens/LearningIncidents.jsx";
+import LearningOverview from "./screens/LearningOverview.jsx";
 import SupportQueue from "./screens/SupportQueue.jsx";
 import MoveOversight from "./screens/MoveOversight.jsx";
 import WorksOversight from "./screens/WorksOversight.jsx";
@@ -41,6 +42,7 @@ const SCREENS = {
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
   "x/learning-incidents": { label: "Learning incidents", need: "support.case.read", C: LearningIncidents, search: "Search incident" },
+  "x/learn": { label: "Learn & Earn", need: "learn.read", C: LearningOverview, search: "Learn overview" },
   "x/support": { label: "Support queue", need: "support.case.read", C: SupportQueue, search: "Search support queue" },
   "x/support-cases": { label: "Support cases", need: "support.case.read", C: Cases, search: "Search case reference" },
   "x/move": { label: "Move oversight", need: "rides.read", C: MoveOversight, search: "Move oversight" },

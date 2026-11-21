@@ -21,6 +21,7 @@
     const connectOrderProjection = require("./connect-order-projection.cjs");
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
+    const adminLearningOverview = require("./admin-learning-overview.cjs");
     const adminSupportQueueRead = require("./admin-support-queue-read.cjs");
     const adminMoveOversight = require("./admin-move-oversight.cjs");
     const adminWorksOversight = require("./admin-works-oversight.cjs");
@@ -36583,6 +36584,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 return sendJSON(res,200,{status:"success",items});
               }catch{
                 return sendJSON(res,503,{status:"error",code:"INCIDENTS_UNAVAILABLE",message:"Learning incidents are temporarily unavailable."});
+              }
+            }
+
+            if(req.method==="GET" && (pathname==="/api/admin/learn-earn/overview" || pathname==="/api/admin/learn-earn/overview/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_OVERVIEW_VIEW",{scope:"aggregate-only"},{required:true});
+                const overview=await adminLearningOverview.getLearningOverview(pool);
+                return sendJSON(res,200,{status:"success",overview});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"LEARNING_OVERVIEW_UNAVAILABLE",message:"Learn overview is temporarily unavailable."});
               }
             }
 

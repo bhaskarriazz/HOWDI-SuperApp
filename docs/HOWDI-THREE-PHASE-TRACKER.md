@@ -1,6 +1,6 @@
 # HOWDI — Three-phase ownership tracker
 
-Recorded 17 November 2026; Phase 3 implementation updated 18 November 2026 (Asia/Kolkata).
+Recorded 17 November 2026; Phase 3 implementation updated 22 November 2026 (Asia/Kolkata).
 
 Authority: founder's current instruction: Phase 1 Antigravity proceed; Phase 2 Codex Main proceed; Phase 3 CW2 (this session) proceed; keep the same tracker in Git and Drive without confusing the three owners.
 
@@ -10,7 +10,7 @@ This is an assignment and evidence tracker. It does not assert the other agent s
 | --- | --- | --- | --- | --- |
 | HOWDI-PHASE-1-20261117 | 1 | Gemini Antigravity | Core customer closure: Connect, Shop, Move, Work, Learn, Account and Studio | AUTHORIZED / OWNER START NOT CONFIRMED |
 | HOWDI-PHASE-2-20261117 | 2 | Codex Main | Pending/proposed reconciliation and approved visual implementation | AUTHORIZED / OWNER START NOT CONFIRMED |
-| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Implementation: Spark provider, Move maps and sandbox checkout | DISPOSABLE GATE PATCH VERIFIED / MAIN APPLICATION PENDING / GEMINI CONFIG BLOCKED |
+| HOWDI-PHASE-3-20261117 | 3 | Codex Workspace 2 (CW2; this session) | Shop/Grocery/Seller and School/College/Institute/Learn/HOTS customer-domain consumers; additive Q-012-E Help and Company screens. No shared shell/backend custody. | R4.7 SOURCE DELIVERED / PR #108 DRAFT / GEMINI INTEGRATION PENDING |
 
 ## Phase 1 — Gemini Antigravity
 
@@ -105,3 +105,20 @@ CW2's PR #100/#101 source deliveries are preserved; Revision 3 keeps the broader
 P0 handoff source `release/beta-integration-rev3` includes the CW2 PR #101 domain delivery through `6f7fb12`. Preserve the pushed follow-up `84c4e1ed6974f88e8cdf8d87bda251e149e84183` as well: it resolves staff Grocery substitute display, return review, physical receipt and eligible restocking. Commit `6f06fa8` adds the isolated typed Shop product/order selector for Gemini's one Connect tray. The CW2 provider checkout continuation now consumes Codex PR #102's `provider-orders` contract with separate SCP identities, capability gating, SDK launches, server verification/readback, and no automatic retry after uncertain outcomes; the older SCX wallet/COD path stays separate. Customer production build passes after these changes; no P0 test/browser campaign was run. Gemini owns final Connect tray integration and hosting. Order-card server projection, Codex's two adapter corrections, provider schema/configuration and the broader W01/W02/W04/W06/W08/W09 assignment remain open.
 
 Revision 4.2 adds CW2 correction R42-CW2-01: `providerCheckoutIntent.mjs` keeps a frozen provider request identity and opaque order code in account-scoped local storage; `ShopSandboxCheckout.jsx` resumes the server order after remount, separates historical receipts from the active provider transaction, and restricts reset actions to their own wallet/provider intent. `howdiAccountCache.js` clears this pointer on account switch/sign-out. Customer production build passes; no payment or product/browser campaign was run. Source is on PR #103 for Gemini integration/hosting; the ordinary bag contract and broader CW2 assignments remain separate and open.
+
+## CW2 final domain completion continuation — 22 November 2026
+
+CW2 continued implementation from the observed release head `dabdff6014d30a2a5fa4722e601903df2cfaa52e` on isolated branch `cw2/final-domain-completion-20261122`; pushed head `017954144106bb7b71b8f308b506b4d22c994884`. Draft handoff PR #108: https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/108. Gemini alone integrates and hosts.
+
+New customer source paths:
+
+- School setup / CA09 — capability-gated class-teacher and subject-teacher assignment through existing selected-school APIs; handles are loaded only from active members in that school.
+- School records / INS007 — opens a selected-school student record with guardian name, relation and link status; omits guardian contact information and invitation codes.
+- Q-012-E / EXT-0115–EXT-0121 — additive Help Center, sourced versioned FAQ, local deterministic guided FAQ assistant, Privacy draft, About, Careers and Contact. Proposed routes remain unmounted; no shared `App.jsx` or route edit. Contact validation always reports not sent/stored without an approved inquiry endpoint.
+- Source receipt: [HOWDI-CW2-FINAL-DOMAIN-COMPLETION-20261122](handover/HOWDI-CW2-FINAL-DOMAIN-COMPLETION-20261122.md). Q-012-E issue #72 was updated with exact IDs and results; Codex contract request was posted on issue #64.
+
+Validation on this source: `tests/howdi-school-education-complete.test.mjs` 10/10 PASS; `tests/q012-e-help-company.test.mjs` 4/4 PASS; Customer production build PASS (413 modules; existing >500 kB chunk advisory); `git diff --check` PASS. A temporary visual preview was attempted, but the desktop browser bridge failed to initialize and headless Chromium timed out; no screenshots were produced. Hosted visual acceptance at 390/768/1280/1440 remains pending.
+
+Dependencies: HOTS durable jobs, media review/assignment and learner playback still need Codex contracts and Copilot Studio integration; school certificates/hall tickets/transfer-exit/transport/scholarship/document/cancellation-refund/admission-number correction APIs were absent; contact intake awaits a secure acknowledged server contract; Privacy and company contact details need legal/founder approval. Earlier PR #100/#101 Shop/Grocery/Seller/Learn source is already in the current release and was not duplicated. No new backend/schema/migration/shared shell/payment/deployment work. `MONEY_DISABLED=true`; migration `0036` stays HOLD. PR #108 is source only, not merged/hosted.
+
+Drive Phase 3 tracker row was reconciled in HOWDI Master Tracker / AI Task Tracker row 472 and Howdi Spark Master Tracker / 00 ACTION BOARD row 59. Phase 1 and Phase 2 task rows were not changed.

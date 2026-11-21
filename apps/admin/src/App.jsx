@@ -18,10 +18,12 @@ import UsersAccounts from "./screens/UsersAccounts.jsx";
 import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 import ConnectSafety from "./screens/ConnectSafety.jsx";
 import AuditSecurity from "./screens/AuditSecurity.jsx";
+import HpayFinanceReadOnly from "./screens/HpayFinanceReadOnly.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
   "x/users": { label: "Users & Identity", need: "users.read.masked", C: UsersAccounts, search: "Search users" },
+  "x/hpay": { label: "HPay/Finance", need: "finance.read", C: HpayFinanceReadOnly, search: "Search finance record" },
   "x/shop": {label:"Shop",need:"shop.moderate",C:ShopReviews,search:"Search reviews"},
   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
   boost: { label: "Boost approvals", need: "boost.read", C: BoostApprovals, search: "Search campaign, owner or case ID" },
@@ -40,7 +42,7 @@ const nav = (route, label, extra = {}) => ({ route, label, ...extra });
 const NAV_MAIN = [
   nav("", "Overview"),
   nav("x/users", "Users & Identity"), nav("x/connect", "Connect Safety"), nav("x/shop", "Shop"), nav("x/works", "Works"),
-  nav("x/learn", "Learn & Earn"), nav("x/move", "Move"), nav("x/hpay", "HPay/Finance", { hold: true }),
+  nav("x/learn", "Learn & Earn"), nav("x/move", "Move"), nav("x/hpay", "HPay/Finance"),
   nav("x/support", "Support"), nav("x/content", "Content Control"), nav("x/audit", "Audit & Security"), nav("x/settings", "Settings")
 ];
 const NAV_NEW = [

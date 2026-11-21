@@ -9955,6 +9955,9 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       sendJSON: (...args) => sendJSON(...args),
       audit: (...args) => auditAdminSecurity(...args),
     });
+    const hpayLegacyDetailInst = require("./hpay-legacy-detail-routes.cjs").createHpayLegacyDetailRoutes({
+      sendJSON: (...args) => sendJSON(...args),
+    });
     // ADM-S0 (founder-approved local P0 correction): the six Vibe Admin commerce routes used to accept ANY non-empty x-howdi-admin-token.
     // This is their single enforcement point. It reuses the persisted admin-session authority (howdi_admin_sessions, the same
     // getAdminSessionFromRequest as /api/admin/*): missing, unknown, expired and revoked tokens are rejected BEFORE any query or body read.
@@ -22040,6 +22043,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           }
 
           if (await hpaySandboxInst.handle(req, res, url)) return;
+          if (await hpayLegacyDetailInst.handle(req, res, url)) return;
 
           // Teaching access gate: teaching routes require an APPROVED profile and active TEACHER role; personal Connect reads remain separate.
           {const __tr=await require('./teacher-gate.cjs').teachingRefusal({pool,pathname,getUser:getSessionUserFromRequest,req}); if(__tr) return sendJSON(res,__tr.status,__tr.body);}
@@ -25729,34 +25733,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               }catch(error){
                 console.error("❌ HPay overview query failed:",error);
                 return sendJSON(res,500,{status:"error",message:"Unable to load HPay overview",detail:error.message||null});
-              }
-            }
-
-            if(req.method==="GET" && (pathname==="/api/admin/hpay/accounts"||pathname==="/api/admin/hpay/accounts/")){
-              try{
-                await syncWorkerHpayEarnings();
-                const rows=(await pool.query(`
-                  SELECT
-                    ha.id,ha.hpay_account_id,ha.howdi_id,ha.display_name,ha.status,
-                    hp.program_key,hp.program_name,ap.participant_reference,
-                    CASE
-                      WHEN hp.program_key='vendor_commerce' THEN COALESCE((SELECT SUM(vs.net_payable_amount) FROM vendor_settlements vs WHERE vs.vendor_profile_id=ap.participant_reference::bigint AND vs.status='PAID'),0)
-                      WHEN hp.program_key='worker_services' THEN COALESCE((SELECT SUM(s.net_payable_amount) FROM hpay_universal_settlements s WHERE s.hpay_account_id=ha.id AND s.program_id=hp.id AND s.status='PAID'),0)
-                      ELSE 0
-                    END::numeric paid,
-                    CASE
-                      WHEN hp.program_key='vendor_commerce' THEN COALESCE((SELECT SUM(vs.net_payable_amount) FROM vendor_settlements vs WHERE vs.vendor_profile_id=ap.participant_reference::bigint AND vs.status IN ('HOLD','ELIGIBLE','APPROVED')),0)
-                      WHEN hp.program_key='worker_services' THEN COALESCE((SELECT SUM(e.net_payable_amount) FROM hpay_universal_earnings e WHERE e.hpay_account_id=ha.id AND e.program_id=hp.id AND e.status IN ('HOLD','ELIGIBLE')),0)
-                      ELSE 0
-                    END::numeric pending
-                  FROM hpay_universal_accounts ha
-                  JOIN hpay_universal_account_programs ap ON ap.hpay_account_id=ha.id
-                  JOIN hpay_programs hp ON hp.id=ap.program_id
-                  ORDER BY ha.display_name,hp.program_name
-                `)).rows;
-                return sendJSON(res,200,{status:"success",accounts:rows});
-              }catch(error){
-                return sendJSON(res,500,{status:"error",message:"Unable to load HPay accounts",detail:error.message||null});
               }
             }
 
@@ -57292,80 +57268,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             // HPAY — ADMIN LIVE POSTGRESQL API V1
             // =====================================================
-            if (req.method === "GET" && pathname === "/api/admin/hpay/overview") {
-              const [stats, settings, risks] = await Promise.all([
-                pool.query(`
-                  SELECT
-                    COALESCE(SUM(amount) FILTER (WHERE status IN ('SUCCESS','COMPLETED','REFUNDED')),0)::numeric AS processed_volume,
-                    COUNT(*) FILTER (WHERE status IN ('SUCCESS','COMPLETED'))::int AS successful,
-                    COUNT(*) FILTER (WHERE status IN ('PENDING','PROCESSING','CREATED'))::int AS pending,
-                    COUNT(*) FILTER (WHERE status = 'FAILED')::int AS failed,
-                    COALESCE(SUM(amount) FILTER (WHERE status = 'REFUNDED'),0)::numeric AS refunded
-                  FROM hpay_transactions
-                `),
-                pool.query(`SELECT * FROM hpay_platform_settings WHERE id=1`),
-                pool.query(`SELECT COUNT(*)::int AS open_risk_alerts FROM hpay_risk_events WHERE status='OPEN'`)
-              ]);
-              return sendJSON(res, 200, { status:"success", stats:stats.rows[0], settings:settings.rows[0], risk:risks.rows[0] });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/transactions") {
-              const status = clean(url.searchParams.get("status") || "").toUpperCase();
-              const q = clean(url.searchParams.get("q") || "");
-              const result = await pool.query(`
-                SELECT t.*, sa.hpay_id AS sender_hpay_id, ra.hpay_id AS receiver_hpay_id,
-                       su.full_name AS sender_name, ru.full_name AS receiver_name,
-                       su.howdi_id AS sender_howdi_id, ru.howdi_id AS receiver_howdi_id
-                FROM hpay_transactions t
-                LEFT JOIN hpay_accounts sa ON sa.id=t.sender_account_id
-                LEFT JOIN hpay_accounts ra ON ra.id=t.receiver_account_id
-                LEFT JOIN users su ON su.id=sa.user_id
-                LEFT JOIN users ru ON ru.id=ra.user_id
-                WHERE ($1='' OR t.status=$1)
-                  AND ($2='' OR t.transaction_id ILIKE $3 OR COALESCE(t.provider_reference,'') ILIKE $3
-                       OR COALESCE(sa.hpay_id,'') ILIKE $3 OR COALESCE(ra.hpay_id,'') ILIKE $3
-                       OR COALESCE(su.full_name,'') ILIKE $3 OR COALESCE(ru.full_name,'') ILIKE $3)
-                ORDER BY t.created_at DESC
-                LIMIT 250
-              `,[status,q,`%${q}%`]);
-              return sendJSON(res, 200, { status:"success", transactions:result.rows });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/requests") {
-              const result = await pool.query(`
-                SELECT r.*, a.hpay_id AS requester_hpay_id, u.full_name AS requester_name, u.howdi_id AS requester_howdi_id
-                FROM hpay_payment_requests r
-                JOIN hpay_accounts a ON a.id=r.requester_account_id
-                JOIN users u ON u.id=a.user_id
-                ORDER BY r.created_at DESC LIMIT 250
-              `);
-              return sendJSON(res, 200, { status:"success", requests:result.rows });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/accounts") {
-              const result = await pool.query(`
-                SELECT a.*, u.full_name, u.email, u.phone, u.howdi_id,
-                       (SELECT COUNT(*)::int FROM hpay_bank_accounts b WHERE b.account_id=a.id AND b.is_active=TRUE) AS linked_banks
-                FROM hpay_accounts a
-                JOIN users u ON u.id=a.user_id
-                ORDER BY a.created_at DESC LIMIT 250
-              `);
-              return sendJSON(res, 200, { status:"success", accounts:result.rows });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/risk-events") {
-              const result = await pool.query(`
-                SELECT r.*, a.hpay_id, u.full_name, t.transaction_id AS hpay_transaction_id
-                FROM hpay_risk_events r
-                LEFT JOIN hpay_accounts a ON a.id=r.account_id
-                LEFT JOIN users u ON u.id=a.user_id
-                LEFT JOIN hpay_transactions t ON t.id=r.transaction_id
-                ORDER BY CASE r.severity WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END, r.created_at DESC
-                LIMIT 250
-              `);
-              return sendJSON(res, 200, { status:"success", risk_events:result.rows });
-            }
-
             if (req.method === "PUT" && pathname === "/api/admin/hpay/settings") {
               const body = await getBody(req);
               const current = (await pool.query(`SELECT * FROM hpay_platform_settings WHERE id=1`)).rows[0];

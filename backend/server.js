@@ -20,6 +20,7 @@
     const connectPublicRefs = require("./connect-public-refs.cjs");
     const connectOrderProjection = require("./connect-order-projection.cjs");
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
+    const adminLearningIncidents = require("./admin-learning-incidents.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -36528,6 +36529,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             // V19.1 — TEACHER PORTAL FOUNDATION API
             // =====================================================
+            if(req.method==="GET" && (pathname==="/api/admin/learn-earn/incidents" || pathname==="/api/admin/learn-earn/incidents/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_INCIDENTS_VIEW",{limit:100},{required:true});
+                const items=await adminLearningIncidents.listLearningIncidents(pool);
+                return sendJSON(res,200,{status:"success",items});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"INCIDENTS_UNAVAILABLE",message:"Learning incidents are temporarily unavailable."});
+              }
+            }
+
             if(req.method==="GET" && (pathname==="/api/admin/learn-earn/teachers" || pathname==="/api/admin/learn-earn/teachers/")){
               try{
                 const rows=(await pool.query(`

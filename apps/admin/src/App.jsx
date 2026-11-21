@@ -18,6 +18,7 @@ import UsersAccounts from "./screens/UsersAccounts.jsx";
 import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 import ConnectSafety from "./screens/ConnectSafety.jsx";
 import AuditSecurity from "./screens/AuditSecurity.jsx";
+import LearningIncidents from "./screens/LearningIncidents.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
@@ -33,6 +34,7 @@ const SCREENS = {
   reviewers: { label: "Reviewer identities", need: "staff.grant", C: ReviewerIdentities, search: "Search staff code" },
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
+  "x/learning-incidents": { label: "Learning incidents", need: "support.case.read", C: LearningIncidents, search: "Search incident" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
   ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, ...(r === "feature-controls" ? { need: "platform.config.read" } : {}), C: MoreAdmin, search: "Search" }]))
 };
@@ -40,7 +42,7 @@ const nav = (route, label, extra = {}) => ({ route, label, ...extra });
 const NAV_MAIN = [
   nav("", "Overview"),
   nav("x/users", "Users & Identity"), nav("x/connect", "Connect Safety"), nav("x/shop", "Shop"), nav("x/works", "Works"),
-  nav("x/learn", "Learn & Earn"), nav("x/move", "Move"), nav("x/hpay", "HPay/Finance", { hold: true }),
+  nav("x/learn", "Learn & Earn"), nav("x/learning-incidents", "Learning incidents"), nav("x/move", "Move"), nav("x/hpay", "HPay/Finance", { hold: true }),
   nav("x/support", "Support"), nav("x/content", "Content Control"), nav("x/audit", "Audit & Security"), nav("x/settings", "Settings")
 ];
 const NAV_NEW = [
@@ -98,7 +100,7 @@ export default function App() {
   const need = (SCREENS[base] || {}).need;
   const loaded = grants !== null;
   const allowed = !need || (loaded && (Array.isArray(need) ? need.some((a) => holds(grants, a)) : holds(grants, need)));
-  const scopedSearch = allowed && (base === "x/connect" || base === "x/audit");
+  const scopedSearch = allowed && (base === "x/connect" || base === "x/audit" || base === "x/learning-incidents");
   function onSearchKey(event) {
     if (event.key !== "Enter" || base !== "x/connect") return;
     const report = search.trim().toUpperCase();

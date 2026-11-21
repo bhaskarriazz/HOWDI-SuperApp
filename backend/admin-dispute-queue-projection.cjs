@@ -2,19 +2,18 @@
 
 const text = (value, max = 240) => String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 
-function evidenceLabel(item) {
-  if (typeof item === 'string') {
-    const value = text(item, 180);
-    if (!value || /^(?:https?:|data:|blob:|file:|javascript:)/i.test(value)) return 'Attachment';
-    if (/[?&](?:token|key|sig|signature|auth)=/i.test(value)) return 'Attachment';
-    return value.split(/[\\/]/).pop().slice(0, 100) || 'Attachment';
-  }
-  if (!item || typeof item !== 'object' || Array.isArray(item)) return 'Attachment';
-  const name = text(item.name, 180);
-  const type = text(item.type, 50);
-  const safeName = /^(?:https?:|data:|blob:|file:|javascript:)/i.test(name) || /[?&](?:token|key|sig|signature|auth)=/i.test(name)
-    ? 'Attachment' : (name.split(/[\\/]/).pop().slice(0, 100) || 'Attachment');
-  return { name: safeName, type: type || 'file' };
+function redactDisputeDescription(value) {
+  return text(value, 5000)
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email redacted]')
+    .replace(/\b(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[link redacted]')
+    .replace(/\b(?:home|delivery|shipping|billing)?\s*address\s*(?:is|:)\s*[^.!?;\n]*(?:[.!?]|$)/gi, '[address redacted].')
+    .replace(/\b\d{1,5}\s+(?:[A-Z0-9.'-]+\s+){0,4}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|way|nagar|colony|layout)\b[^,;.!?\n]*/gi, '[address redacted]')
+    .replace(/(?<!\w)(?:\+?\d[\s().-]*){9,15}(?!\w)/g, '[phone redacted]');
+}
+
+function evidenceLabel() {
+  // Original filenames are user supplied and may contain names, addresses or contact details.
+  return 'Attachment';
 }
 
 function projectAdminDisputeQueues(disputes = [], risk = []) {
@@ -23,7 +22,7 @@ function projectAdminDisputeQueues(disputes = [], risk = []) {
       id: String(row.id || ''),
       order_id: String(row.order_id || ''),
       dispute_type: text(row.dispute_type, 50),
-      description: text(row.description, 5000),
+      description: redactDisputeDescription(row.description),
       evidence_json: (Array.isArray(row.evidence_json) ? row.evidence_json : []).slice(0, 20).map(evidenceLabel),
       status: text(row.status, 24),
       created_at: row.created_at || null,
@@ -38,4 +37,4 @@ function projectAdminDisputeQueues(disputes = [], risk = []) {
   };
 }
 
-module.exports = { evidenceLabel, projectAdminDisputeQueues };
+module.exports = { evidenceLabel, redactDisputeDescription, projectAdminDisputeQueues };

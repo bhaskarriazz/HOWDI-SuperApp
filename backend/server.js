@@ -48549,7 +48549,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/creator-plans"){
-              const body=await getBody(req),uid=Number(body.userId),name=clean(body.planName||"Supporter").trim().slice(0,100),price=Math.max(0,Number(body.price)||0),period=['MONTHLY','YEARLY'].includes(String(body.billingPeriod||'MONTHLY').toUpperCase())?String(body.billingPeriod).toUpperCase():'MONTHLY',benefits=clean(body.benefits||"").slice(0,1500),trialOffer=Math.max(0,Math.min(30,Math.floor(Number(body.trialDays)||0)));
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),name=clean(body.planName||"Supporter").trim().slice(0,100),price=Math.max(0,Number(body.price)||0),period=['MONTHLY','YEARLY'].includes(String(body.billingPeriod||'MONTHLY').toUpperCase())?String(body.billingPeriod).toUpperCase():'MONTHLY',benefits=clean(body.benefits||"").slice(0,1500),trialOffer=Math.max(0,Math.min(30,Math.floor(Number(body.trialDays)||0)));
               if(!uid)return sendJSON(res,400,{status:"error",message:"Valid creator required"});
               await pool.query(`UPDATE howdi_connect_creator_plans SET is_active=FALSE,updated_at=NOW() WHERE creator_user_id=$1`,[uid]);
               const plan=(await pool.query(`INSERT INTO howdi_connect_creator_plans(creator_user_id,plan_name,price,billing_period,benefits,trial_days) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[uid,name,price,period,benefits,trialOffer])).rows[0];
@@ -48563,10 +48564,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",plan,subscription});
             }
             if(req.method==="POST"&&/^\/api\/connect\/creator-plans\/\d+\/subscribe\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-plans\/(\d+)\/subscribe/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-plans\/(\d+)\/subscribe/)?.[1]),body=await getBody(req),uid=Number(sessionUser.id);
               if(creator===uid)return sendJSON(res,400,{status:"error",message:"You cannot subscribe to yourself"});
               const plan=(await k5eBlockedPair(uid,creator)||await k5eProfileHiddenFrom(uid,creator))?null:(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[creator])).rows[0];
               if(!plan)return sendJSON(res,404,{status:"error",message:"Creator membership is not available"});
+              if(howdiMoneyDisabled()&&!sr03.isFreePrice(plan.price))return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Paid memberships are unavailable while money operations are disabled. Nothing was subscribed."});
               let amount=Number(plan.price||0),couponApplied=null;
               const couponCode=clean(body.couponCode||"").trim().toUpperCase();
               if(couponCode){
@@ -48588,7 +48591,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",amount:Number(amount.toFixed(2)),plan,coupon_applied:couponApplied,trial_days:trialDays,message:trialDays>0?`Free trial started for ${trialDays} days`:"Membership created. Complete through HPay."});
             }
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/grant\/?$/.test(pathname)){
-              const target=Number(pathname.match(/creator-subscriptions\/(\d+)\/grant/)?.[1]),body=await getBody(req),creator=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const target=Number(pathname.match(/creator-subscriptions\/(\d+)\/grant/)?.[1]),creator=Number(sessionUser.id);
               if(!target||target===creator||!(await pool.query(`SELECT 1 FROM users u WHERE u.id=$1 AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2","u.id")}`,[target,creator])).rows[0])return sendJSON(res,404,{status:"error",message:"Member not found"});
               const plan=(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[creator])).rows[0];
               if(!plan)return sendJSON(res,400,{status:"error",message:"Create a membership plan first"});
@@ -48697,10 +48701,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/renew\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/renew/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/renew/)?.[1]),uid=Number(sessionUser.id);
               if(creator===uid)return sendJSON(res,400,{status:"error",message:"You cannot subscribe to yourself"});
               const plan=(await k5eBlockedPair(uid,creator)||await k5eProfileHiddenFrom(uid,creator))?null:(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[creator])).rows[0];
               if(!plan)return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
+              if(howdiMoneyDisabled()&&!sr03.isFreePrice(plan.price))return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Paid memberships cannot be renewed while money operations are disabled. Nothing was changed."});
               // K5E: renewing never downgrades a membership that is still running (it used to flip ACTIVE to PENDING and lock the member out).
               await pool.query(`INSERT INTO howdi_connect_creator_subscriptions(creator_user_id,subscriber_user_id,plan_id,status,amount) VALUES($1,$2,$3,'PENDING',$4)
                 ON CONFLICT(creator_user_id,subscriber_user_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,status=CASE WHEN howdi_connect_creator_subscriptions.status='ACTIVE' AND (howdi_connect_creator_subscriptions.current_period_end IS NULL OR howdi_connect_creator_subscriptions.current_period_end>NOW()) THEN 'ACTIVE' ELSE 'PENDING' END,amount=EXCLUDED.amount,updated_at=NOW()`,[creator,uid,plan.id,plan.price]);
@@ -48708,7 +48714,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/cancel\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/cancel/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/cancel/)?.[1]),uid=Number(sessionUser.id);
               const row=(await pool.query(`UPDATE howdi_connect_creator_subscriptions SET status='CANCELLED',updated_at=NOW() WHERE creator_user_id=$1 AND subscriber_user_id=$2 RETURNING *`,[creator,uid])).rows[0];
               if(!row)return sendJSON(res,404,{status:"error",message:"Membership not found"});
               return sendJSON(res,200,{status:"success",message:"Membership cancelled"});
@@ -48737,7 +48744,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/creator-payouts"){
-              const body=await getBody(req),uid=Number(body.userId),amount=Math.max(0,Number(body.amount)||0);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(howdiMoneyDisabled())return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Payout requests are unavailable while money operations are disabled. Nothing was reserved."});
+              const body=await getBody(req),uid=Number(sessionUser.id),amount=Math.max(0,Number(body.amount)||0);
               if(!uid||amount<=0)return sendJSON(res,400,{status:"error",message:"Valid payout amount required"});
               // K5E: the balance check and the insert run in ONE transaction under a per-creator advisory lock, so two concurrent
               // requests can no longer both pass the check and over-draw the balance.
@@ -48956,14 +48965,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/pause\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/pause/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/pause/)?.[1]),uid=Number(sessionUser.id);
               const row=(await pool.query(`UPDATE howdi_connect_creator_subscriptions SET status='PAUSED',paused_at=NOW(),updated_at=NOW() WHERE creator_user_id=$1 AND subscriber_user_id=$2 AND status='ACTIVE' RETURNING *`,[creator,uid])).rows[0];
               if(!row)return sendJSON(res,400,{status:"error",message:"Active membership not found"});
               return sendJSON(res,200,{status:"success",message:"Membership paused"});
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/resume\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/resume/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/resume/)?.[1]),uid=Number(sessionUser.id);
+              if(howdiMoneyDisabled()){
+                const paused=(await pool.query(`SELECT p.price FROM howdi_connect_creator_subscriptions s JOIN howdi_connect_creator_plans p ON p.id=s.plan_id WHERE s.creator_user_id=$1 AND s.subscriber_user_id=$2 AND s.status='PAUSED' LIMIT 1`,[creator,uid])).rows[0];
+                if(paused&&!sr03.isFreePrice(paused.price))return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Paid memberships cannot be resumed while money operations are disabled. Nothing was changed."});
+              }
               const row=(await pool.query(`UPDATE howdi_connect_creator_subscriptions SET status='ACTIVE',paused_at=NULL,updated_at=NOW() WHERE creator_user_id=$1 AND subscriber_user_id=$2 AND status='PAUSED' RETURNING *`,[creator,uid])).rows[0];
               if(!row)return sendJSON(res,400,{status:"error",message:"Paused membership not found"});
               return sendJSON(res,200,{status:"success",message:"Membership resumed"});
@@ -51539,9 +51554,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
 
             if(req.method==="POST"&&/^\/api\/connect\/realtime\/\d+\/tip\/?$/.test(pathname)){
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(howdiMoneyDisabled())return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Tips are unavailable while money operations are disabled. No tip was created."});
               const communityId=Number(pathname.match(/^\/api\/connect\/realtime\/(\d+)\/tip\/?$/)?.[1]);
               const body=await getBody(req);
-              const fromUserId=Number(body.userId??body.user_id);
+              const fromUserId=Number(sessionUser.id);
               const amount=Number(body.amount||0);
 
               if(!Number.isInteger(communityId)||communityId<=0||!Number.isInteger(fromUserId)||fromUserId<=0||!Number.isFinite(amount)||amount<=0){
@@ -52083,7 +52100,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/posts\/\d+\/tip\/?$/.test(pathname)){
-              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/tip\/?$/)?.[1]),body=await getBody(req),fromUserId=Number(body.userId??body.user_id),amount=Number(body.amount||0);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(howdiMoneyDisabled())return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Tips are unavailable while money operations are disabled. No tip was created."});
+              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/tip\/?$/)?.[1]),body=await getBody(req),fromUserId=Number(sessionUser.id),amount=Number(body.amount||0);
               // K5E: the post must be visible to the tipper (audience/status/subscribers/block) and the amount a sane positive INR value.
               const post=(await pool.query(`SELECT p.user_id FROM howdi_community_posts p WHERE p.id=$1 AND ${connectPostVisibleSql("p","$2::bigint")}`,[postId,fromUserId])).rows[0];
               if(!post)return sendJSON(res,404,{status:"error",message:"Post not found"});

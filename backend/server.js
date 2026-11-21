@@ -22,6 +22,7 @@
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
     const adminLearningOverview = require("./admin-learning-overview.cjs");
+    const adminLearningContentReview = require("./admin-learning-content-review.cjs");
     const adminSupportQueueRead = require("./admin-support-queue-read.cjs");
     const adminMoveOversight = require("./admin-move-oversight.cjs");
     const adminWorksOversight = require("./admin-works-oversight.cjs");
@@ -36598,6 +36599,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               }
             }
 
+            if(req.method==="GET" && (pathname==="/api/admin/learn-earn/ai-studio/review-queue" || pathname==="/api/admin/learn-earn/ai-studio/review-queue/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_CONTENT_REVIEW_QUEUE_VIEW",{limit:100},{required:true});
+                const items=await adminLearningContentReview.listPendingLearningContentReviews(pool);
+                return sendJSON(res,200,{status:"success",items,policy:{human_review_required:true,auto_publish:false}});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"LEARNING_REVIEW_QUEUE_UNAVAILABLE",message:"The Learn content review queue is temporarily unavailable."});
+              }
+            }
+
             if(req.method==="GET" && (pathname==="/api/admin/v165c/support" || pathname==="/api/admin/v165c/support/")){
               try{
                 res.setHeader("Cache-Control","no-store");
@@ -41890,9 +41902,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const client=await pool.connect();
               try{
                 const body=await getBody(req);
-                const decision=clean(body.decision).toUpperCase(),feedback=clean(body.feedback).slice(0,5000)||null,reviewer=clean(body.reviewer||'HOWDI Admin').slice(0,180);
+                const decision=clean(body.decision).toUpperCase(),feedback=clean(body.feedback).slice(0,5000)||null,reviewer=admServerActor(req.adminSession);
                 if(!['APPROVED','CHANGES_REQUIRED','REJECTED'].includes(decision)){client.release();return sendJSON(res,400,{status:'error',message:'Decision must be APPROVED, CHANGES_REQUIRED or REJECTED'});}
                 if(['CHANGES_REQUIRED','REJECTED'].includes(decision) && !feedback){client.release();return sendJSON(res,400,{status:'error',message:'Review feedback is required for changes required or rejection'});}
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_CONTENT_REVIEW_DECISION",{asset_ref:aiAdminReviewMatch[1],decision},{required:true});
                 await client.query('BEGIN');
                 const asset=(await client.query(`SELECT * FROM learning_ai_assets WHERE id=$1::uuid FOR UPDATE`,[aiAdminReviewMatch[1]])).rows[0];
                 if(!asset){await client.query('ROLLBACK');client.release();return sendJSON(res,404,{status:'error',message:'AI Studio asset not found'});}
@@ -41901,7 +41914,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 await client.query(`INSERT INTO learning_ai_asset_reviews(asset_id,version_number,decision,reviewer,feedback) VALUES($1::uuid,$2,$3,$4,$5)`,[asset.id,asset.current_version,decision,reviewer,feedback]);
                 await client.query(`INSERT INTO learning_ai_asset_events(asset_id,event_type,actor,metadata) VALUES($1::uuid,$2,$3,$4::jsonb)`,[asset.id,'REVIEW_'+decision,reviewer,JSON.stringify({version_number:asset.current_version,feedback})]);
                 await client.query('COMMIT');client.release();
-                return sendJSON(res,200,{status:'success',message:decision==='APPROVED'?'AI Studio content approved by human review.':'Review decision saved.',asset:updated});
+                return sendJSON(res,200,{status:'success',message:decision==='APPROVED'?'AI Studio content approved by human review.':'Review decision saved.',asset:{id:updated.id,status:updated.status,current_version:updated.current_version}});
               }catch(error){try{await client.query('ROLLBACK')}catch{};client.release();return sendJSON(res,500,{status:'error',message:'Unable to review AI Studio asset',detail:error.message||null});}
             }
 

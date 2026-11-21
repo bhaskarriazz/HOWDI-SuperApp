@@ -27,6 +27,7 @@
     const adminMoveOversight = require("./admin-move-oversight.cjs");
     const adminWorksOversight = require("./admin-works-oversight.cjs");
     const hpayReadOnlyOverview = require("./hpay-read-only-overview.cjs");
+    const adminDisputeQueueProjection = require("./admin-dispute-queue-projection.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -60941,9 +60942,12 @@ app.post("/api/shop/v162d/orders/:orderId/dispute",async(req,res)=>{
 
 app.get("/api/shop/v162d/admin/queues",async(req,res)=>{
  try{
-  const d=await pool.query(`SELECT * FROM howdi_shop_disputes_v162d WHERE status NOT IN ('RESOLVED','CLOSED') ORDER BY created_at DESC LIMIT 100`);
-  const risk=await pool.query(`SELECT * FROM howdi_shop_risk_events_v162d WHERE status='REVIEW' ORDER BY risk_score DESC,created_at DESC LIMIT 100`);
-  res.json({ok:true,disputes:d.rows,risk:risk.rows});
+  const d=await pool.query(`SELECT id,order_id,dispute_type,description,evidence_json,status,created_at,updated_at
+    FROM howdi_shop_disputes_v162d WHERE status NOT IN ('RESOLVED','CLOSED') ORDER BY created_at DESC LIMIT 100`);
+  const risk=await pool.query(`SELECT risk_type,risk_score,status,created_at
+    FROM howdi_shop_risk_events_v162d WHERE status='REVIEW' ORDER BY risk_score DESC,created_at DESC LIMIT 100`);
+  res.setHeader('Cache-Control','no-store');
+  res.json({ok:true,...adminDisputeQueueProjection.projectAdminDisputeQueues(d.rows,risk.rows)});
  }catch(e){res.status(500).json({ok:false,error:"Unable to load"});}
 });
 

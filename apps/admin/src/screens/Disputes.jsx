@@ -114,11 +114,10 @@ export default function Disputes({ route, params, me }) {
       <>{head(code + " · AUDIT", "Audit trail")}
         <div className="card"><div className="pad">
           <ol className="tl" aria-label="Case timeline">
-            <li><b>Dispute opened</b><span>{new Date(cur.created_at).toLocaleString()}</span></li>
-            {String(cur.updated_at) !== String(cur.created_at) && <li><b>Case updated · {String(cur.status).toLowerCase()}</b><span>{new Date(cur.updated_at).toLocaleString()}</span></li>}
-            <li className="live"><b>You viewed this case</b><span>{me ? me.display_name + " · " + me.staff_code : ""}</span></li>
+            <li><b>Dispute record created</b><span>{new Date(cur.created_at).toLocaleString()}</span></li>
+            <li><b>Current recorded status</b><span>{String(cur.status)} | Last updated {new Date(cur.updated_at).toLocaleString()}</span></li>
           </ol>
-          <p className="hint">No admin decisions have been recorded for this case. Your name, role, reason and time are written for every future decision.</p>
+          <p className="hint">This source stores the current status and timestamps only. It does not expose an immutable event history or record staff page views, so no such audit events are shown here.</p>
         </div></div></>
     );
     return <EmptyState what="screen" />;

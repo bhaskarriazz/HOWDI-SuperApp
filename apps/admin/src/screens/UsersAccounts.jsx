@@ -1,14 +1,18 @@
-import React, { useState } from "react";
-import { EmptyState, ErrorState, PageHead, stateView, useLive } from "../core.jsx";
+import React, { useCallback, useState } from "react";
+import { EmptyState, ErrorState, Msg, PageHead, stateView, useAct, useLive } from "../core.jsx";
+import { holds } from "../live.js";
 
 const PAGE_SIZE = 25;
 const LAST_OFFSET = 1_000_000;
 const STATUSES = ["Active", "Pending", "Inactive", "Suspended", "Blocked", "Deactivated", "Deletion pending", "Deleted"];
 const labelFor = (value) => value ? value[0] + value.slice(1).toLowerCase().replaceAll("_", " ") : "Unknown";
 
-function AccountDetail({ accountRef, onClose }) {
+function AccountDetail({ accountRef, onClose, onUpdated, grants }) {
   const detail = useLive(accountRef ? `/api/admin/users/ref/${encodeURIComponent(accountRef)}` : null);
   const history = useLive(accountRef ? `/api/admin/users/ref/${encodeURIComponent(accountRef)}/status-history` : null);
+  const [reason, setReason] = useState("");
+  const reload = useCallback(() => { detail.reload(); history.reload(); onUpdated?.(); }, [detail.reload, history.reload, onUpdated]);
+  const action = useAct(reload);
   const failed = stateView(detail, { what: "account details", need: "users.read.masked" });
   const historyState = stateView(history, { what: "status history", need: "users.read.masked" });
   if (failed) return <section className="card" data-testid="account-detail"><div className="pad">
@@ -16,6 +20,14 @@ function AccountDetail({ accountRef, onClose }) {
   </div></section>;
   const user = detail.data?.user;
   if (!user) return <section className="card" data-testid="account-detail"><div className="pad"><ErrorState what="account details" /></div></section>;
+  const nextStatus = user.account_status === "ACTIVE" ? "SUSPENDED" : user.account_status === "SUSPENDED" ? "ACTIVE" : null;
+  async function updateStatus() {
+    if (!nextStatus || reason.trim().length < 5 || action.busy) return;
+    const result = await action.run(`/api/admin/users/ref/${encodeURIComponent(accountRef)}/status`, {
+      method: "PUT", body: { account_status: nextStatus, reason: reason.trim() },
+    }, `Account status set to ${nextStatus}.`);
+    if (result.ok) setReason("");
+  }
   return <section className="card" data-testid="account-detail" style={{ marginTop: 12 }}><div className="pad">
     <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
       <div><div className="sectionlbl">ACCOUNT DETAILS</div><h2 style={{ margin: "6px 0" }}>{user.display_name || "Unknown account"}</h2></div>
@@ -32,6 +44,16 @@ function AccountDetail({ accountRef, onClose }) {
     {historyState || (history.data?.history?.length ? <ul className="audit plain">{history.data.history.map((item, index) =>
       <li key={`${item.created_at || "status"}-${index}`}>{labelFor(item.previous_status)} → {labelFor(item.new_status)} · {item.created_at ? new Date(item.created_at).toLocaleString() : "—"}</li>)}</ul>
       : <EmptyState what="status history" />)}
+    {holds(grants, "users.manage") && nextStatus && <div className="card" style={{ marginTop: 14 }} data-testid="account-status-action"><div className="pad">
+      <div className="sectionlbl">ACCOUNT ACCESS</div>
+      <p className="hint">A status change is audited and revokes existing customer sessions when the account is suspended.</p>
+      <label className="fieldlbl" htmlFor="account-status-reason">Reason for {nextStatus === "SUSPENDED" ? "suspension" : "reactivation"}</label>
+      <textarea id="account-status-reason" className="input" rows={2} maxLength={500} value={reason} disabled={action.busy} onChange={(event) => setReason(event.target.value)} />
+      <button type="button" className={nextStatus === "SUSPENDED" ? "btn danger" : "btn primary"} disabled={action.busy || reason.trim().length < 5} onClick={updateStatus}>
+        {nextStatus === "SUSPENDED" ? "Suspend account" : "Restore account"}
+      </button>
+      <Msg m={action.msg} />
+    </div></div>}
   </div></section>;
 }
 
@@ -93,12 +115,13 @@ function AccountStatusReviewQueue() {
   </section>;
 }
 
-export default function UsersAccounts() {
+export default function UsersAccounts({ grants }) {
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(0);
   const [selectedRef, setSelectedRef] = useState(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const query = new URLSearchParams({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, ...(q ? { q } : {}), ...(status ? { status } : {}) });
   const path = `/api/admin/users?${query}`;
 
@@ -116,8 +139,8 @@ export default function UsersAccounts() {
         </select>
       </form>
     </div>
-    <DirectoryResults key={path} path={path} page={page} setPage={setPage} onView={setSelectedRef} />
-    {selectedRef && <AccountDetail key={selectedRef} accountRef={selectedRef} onClose={() => setSelectedRef(null)} />}
+    <DirectoryResults key={`${path}:${refreshVersion}`} path={path} page={page} setPage={setPage} onView={setSelectedRef} />
+    {selectedRef && <AccountDetail key={selectedRef} accountRef={selectedRef} grants={grants} onClose={() => setSelectedRef(null)} onUpdated={() => setRefreshVersion((version) => version + 1)} />}
     <AccountStatusReviewQueue />
     <p className="hint" style={{ marginTop: 10 }}>Contact details are masked unless you hold separate permission to read them. Internal identity and account-link identifiers are never shown.</p>
   </>;

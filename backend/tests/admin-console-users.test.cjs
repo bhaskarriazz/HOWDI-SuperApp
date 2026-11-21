@@ -211,6 +211,9 @@ test('legacy status mutation derives actor identity from staff session, audits a
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /const changedByUserId = null/);
+  assert.ok(source.includes("(?:\\d+|ref\\/\\d+)\\/status"));
+  assert.match(source, /connectUserIdFromRef\(userId\.slice\(4\)\)/);
+  assert.match(route, /changeReason\.length < 5/);
   assert.doesNotMatch(route, /body\.changed_by_user_id/);
   assert.match(route, /INSERT INTO howdi_admin_security_audit[\s\S]*?await client\.query\("COMMIT"\)/);
   assert.match(route, /user: \{\s*display_name:[\s\S]*?account_status:[\s\S]*?is_active:[\s\S]*?updated_at:/);
@@ -219,7 +222,7 @@ test('legacy status mutation derives actor identity from staff session, audits a
 
 test('all account identity routes require native staff and a platform grant', () => {
   for (const method of ['GET', 'PUT']) {
-    const route = classify(method, '/api/admin/users/17/status');
+    const route = classify(method, '/api/admin/users/ref/900017/status');
     assert.equal(route.staffOnly, true);
     assert.equal(route.platformOnly, true);
     assert.equal(route.action, method === 'GET' ? 'users.read.masked' : 'users.manage');

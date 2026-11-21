@@ -29318,7 +29318,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
 
     // SR-01 closeout — accounts recorded at start-up because they have no account_status. Read-only, masked contact details.
-    // Resolution is PUT /api/admin/users/:id/status with { account_status, reason } (users.manage; the reason is mandatory here).
+    // Resolution is PUT /api/admin/users/:id/status with { account_status, reason } (users.manage; every change needs a reason).
     if (req.method === "GET" && /^\/api\/admin\/users\/status-review\/?$/.test(pathname)) {
       const mask = (v, keep) => { const t = String(v || ""); return t ? (t.length <= keep ? "•".repeat(t.length) : "•".repeat(Math.max(0, t.length - keep)) + t.slice(-keep)) : null; };
       const rows = (await pool.query(`
@@ -29434,19 +29434,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     if (
       req.method === "PUT" &&
-      /^\/api\/admin\/users\/[^/]+\/status\/?$/.test(pathname)
+      /^\/api\/admin\/users\/(?:\d+|ref\/\d+)\/status\/?$/.test(pathname)
     ) {
       const match = pathname.match(
-        /^\/api\/admin\/users\/([^/]+)\/status\/?$/
+        /^\/api\/admin\/users\/(\d+|ref\/\d+)\/status\/?$/
       );
 
-      const userId = decodeURIComponent(match?.[1] || "");
+      let userId = "";
+      try { userId = decodeURIComponent(match?.[1] || ""); } catch { userId = ""; }
+      if (userId.startsWith("ref/")) {
+        const resolvedUserId = connectUserIdFromRef(userId.slice(4));
+        userId = resolvedUserId ? String(resolvedUserId) : "";
+      }
       const body = await getBody(req);
 
-      if (!userId) {
+      if (!/^[1-9][0-9]{0,18}$/.test(userId) || BigInt(userId) > 9223372036854775807n) {
         return sendJSON(res, 400, {
           status: "error",
-          message: "User ID is required",
+          message: "Account reference is invalid",
         });
       }
 
@@ -29466,6 +29471,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       }
 
       const changeReason = clean(body.reason ?? body.change_reason) || null;
+      if (!changeReason || changeReason.length < 5) {
+        return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "Give a reason of at least 5 characters for this account status change." });
+      }
       // Attribution is derived from the authenticated staff session below. Never trust a Customer user ID supplied by the caller.
       const changedByUserId = null;
       const staffActor = (req.howdiAdminSession && req.howdiAdminSession.username) || (req.adminSession && req.adminSession.username) || null; // server-derived
@@ -29509,7 +29517,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         const currentUser = currentResult.rows[0];
         const previousStatus = normalizeAccountStatus(currentUser.account_status);
-        // SR-01 closeout: resolving a status-less account is a recorded staff decision — a reason is required.
+        // SR-01 closeout: resolving a status-less account remains a recorded staff decision.
         if (!previousStatus && (!changeReason || changeReason.length < 5)) {
           await client.query("ROLLBACK");
           return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "This account has no recorded status. Give a reason (at least 5 characters) for the status you are setting." });

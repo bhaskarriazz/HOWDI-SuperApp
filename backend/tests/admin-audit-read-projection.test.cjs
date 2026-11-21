@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { projectAdminAuditRows } = require('../admin-audit-read-projection.cjs');
+const { classify } = require('../admin-route-policy.cjs');
 
 test('platform audit projection returns only display fields and bounds labels', () => {
   const result = projectAdminAuditRows([{
@@ -31,6 +32,14 @@ test('platform audit route selects only UI fields and preserves cache protection
   assert.match(route, /projectAdminAuditRows\(r\.rows\)/);
   assert.match(route, /Cache-Control','no-store/);
   assert.match(route, /Unable to load audit events/);
+});
+
+test('platform audit route remains limited to individual staff with platform audit.read', () => {
+  const policy = classify('GET', '/api/admin/v165c/audit');
+  assert.equal(policy.kind, 'action');
+  assert.equal(policy.action, 'audit.read');
+  assert.equal(policy.staffOnly, true);
+  assert.equal(policy.platformOnly, true);
 });
 
 test('audit UI does not require or render internal event identifiers', () => {

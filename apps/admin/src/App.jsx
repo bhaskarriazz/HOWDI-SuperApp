@@ -22,6 +22,7 @@ import LearningIncidents from "./screens/LearningIncidents.jsx";
 import SupportQueue from "./screens/SupportQueue.jsx";
 import MoveOversight from "./screens/MoveOversight.jsx";
 import WorksOversight from "./screens/WorksOversight.jsx";
+import Cases from "./screens/Cases.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
@@ -39,6 +40,7 @@ const SCREENS = {
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
   "x/learning-incidents": { label: "Learning incidents", need: "support.case.read", C: LearningIncidents, search: "Search incident" },
   "x/support": { label: "Support queue", need: "support.case.read", C: SupportQueue, search: "Search support queue" },
+  "x/support-cases": { label: "Support cases", need: "support.case.read", C: Cases, search: "Search case reference" },
   "x/move": { label: "Move oversight", need: "rides.read", C: MoveOversight, search: "Move oversight" },
   "x/works": { label: "Works oversight", need: "works.read", C: WorksOversight, search: "Works oversight" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
@@ -52,6 +54,7 @@ const NAV_MAIN = [
   nav("x/support", "Support"), nav("x/content", "Content Control"), nav("x/audit", "Audit & Security"), nav("x/settings", "Settings")
 ];
 const NAV_NEW = [
+  nav("x/support-cases", "Support cases"),
   nav("boost", "Boost approvals"), nav("campaigns", "Campaigns"), nav("subscriptions", "Subscriptions"),
   nav("disputes", "Disputes"), nav("roles", "Role verification"), nav("orgs", "Organisation review"), nav("reviewers", "Reviewer identities"), nav("safety", "SmartView safety"),
   ...MORE.map(([r, label]) => nav(r, label))

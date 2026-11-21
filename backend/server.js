@@ -21567,6 +21567,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       delete:(p,h)=>howdiRegisterAppRouteR2("DELETE",p,h)
     };
 
+    // Support case workflow is isolated from the existing read-only support queue.
+    // It remains unavailable until the owner-reviewed schema proposal is installed.
+    require("./admin-cases.cjs").createAdminCases({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args), getRequestIp,
+    }).register(app);
+
     // SmartView uses the existing app-route dispatcher and resolves identity
     // from the same signed customer session used by the other private APIs.
     require("./smartview/smartview-routes.cjs").registerSmartViewRoutes(app, { getSessionUserFromRequest });

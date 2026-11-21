@@ -18,6 +18,7 @@ test('server dispatches the mounted directory after the staff route gate and req
 const staff = { auth_method: 'staff', staff_id: 27 };
 const fixture = {
   id: '17', full_name: 'Synthetic User', email: 'alice@example.test', phone: '+91 9876543210',
+  public_username: 'alice',
   howdi_id: 'HOW-123', identity_uuid: 'synthetic-uuid', master_id: 'master-key',
   account_reference: 'account-link', account_type_id: '1', account_type_code: 'CUSTOMER',
   account_type_name: 'Customer', account_status: 'suspended', is_active: true, role: 'customer',
@@ -57,6 +58,7 @@ test('masked directory returns only the canonical DTO and records a private, aud
   assert.equal(await h.request('/api/admin/users?limit=25'), true);
   assert.equal(h.response().status, 200);
   assert.deepEqual(h.response().body, { status: 'success', users: [{ display_name: 'Synthetic User',
+    public_handle: '@alice',
     email: 'a***@example.test', phone: '••••3210', account_type: { code: 'CUSTOMER', name: 'Customer' },
     account_status: 'SUSPENDED', role: 'customer', created_at: null, updated_at: null }], count: 1, limit: 25, offset: 0 });
   assert.equal(h.headers.get('Cache-Control'), 'no-store');
@@ -101,12 +103,29 @@ test('search, canonical status aliases and pagination stay bounded and parameter
   assert.deepEqual(h.queries[0].values, ['%Ali\\%\\_ce%', ['SUSPENDED', 'RESTRICTED']]);
   assert.deepEqual(h.queries[1].values, ['%Ali\\%\\_ce%', ['SUSPENDED', 'RESTRICTED'], 100, 1000000]);
   assert.match(h.queries[1].sql, /u\.full_name ILIKE \$1/);
+  assert.match(h.queries[1].sql, /cp\.public_username ILIKE \$1/);
   assert.match(h.queries[1].sql, /LIMIT \$3 OFFSET \$4/);
   assert.equal(h.response().body.count, 101);
   assert.deepEqual(h.events[0].metadata, { count: 1, pii: false });
   const invalid = harness();
   await invalid.request('/api/admin/users?status=invalid');
   assert.equal(invalid.response().status, 400);
+  assert.equal(invalid.queries.length, 0);
+});
+
+test('public @handle search resolves only the established public username', async () => {
+  const h = harness();
+  await h.request('/api/admin/users?q=%40alice');
+  assert.deepEqual(h.queries[0].values, ['%alice%']);
+  assert.match(h.queries[0].sql, /cp\.public_username ILIKE \$1/);
+  assert.doesNotMatch(h.queries[0].sql, /u\.(?:email|phone|howdi_id|id)\s+ILIKE/i);
+  assert.equal(h.response().body.users[0].public_handle, '@alice');
+  assert.equal(Object.hasOwn(h.response().body.users[0], 'id'), false);
+
+  const invalid = harness();
+  await invalid.request('/api/admin/users?q=%40');
+  assert.equal(invalid.response().status, 400);
+  assert.equal(invalid.response().body.code, 'INVALID_SEARCH');
   assert.equal(invalid.queries.length, 0);
 });
 

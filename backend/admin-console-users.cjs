@@ -4,8 +4,9 @@ const { CANONICAL, LEGACY_ALIASES, canonicalStatus } = require('./account-status
 
 const DIRECTORY = '/api/admin/users';
 const fields = `u.full_name, u.email, u.phone, at.code AS account_type_code,
-  at.name AS account_type_name, u.account_status, u.role, u.created_at, u.updated_at`;
-const tables = 'FROM users u LEFT JOIN account_types at ON at.id = u.account_type_id';
+  at.name AS account_type_name, u.account_status, u.role, u.created_at, u.updated_at,
+  cp.public_username`;
+const tables = 'FROM users u LEFT JOIN account_types at ON at.id = u.account_type_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id = u.id';
 
 const maskEmail = (value) => {
   const email = String(value || '');
@@ -22,6 +23,7 @@ const boundedInt = (value, fallback, min, max) => /^\d+$/.test(value || '')
 function accountDto(row, pii) {
   return {
     display_name: row.full_name || null,
+    public_handle: row.public_username ? `@${String(row.public_username).replace(/^@/, '')}` : null,
     email: pii ? row.email : maskEmail(row.email),
     phone: pii ? row.phone : maskPhone(row.phone),
     account_type: row.account_type_code ? { code: row.account_type_code, name: row.account_type_name } : null,
@@ -125,15 +127,20 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit }) {
     const values = [];
     const where = [];
     if (search) {
-      values.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
-      where.push(`u.full_name ILIKE $${values.length}`);
+      const handleOnly = search.startsWith('@');
+      const term = handleOnly ? search.slice(1) : search;
+      if (!term) return respond(400, { status: 'error', code: 'INVALID_SEARCH' });
+      values.push(`%${term.replace(/[\\%_]/g, '\\$&')}%`);
+      where.push(handleOnly
+        ? `cp.public_username ILIKE $${values.length}`
+        : `(u.full_name ILIKE $${values.length} OR cp.public_username ILIKE $${values.length})`);
     }
     if (status) {
       values.push([status, ...Object.keys(LEGACY_ALIASES).filter((alias) => LEGACY_ALIASES[alias] === status)]);
       where.push(`UPPER(BTRIM(u.account_status)) = ANY($${values.length}::text[])`);
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = await pool.query(`SELECT count(*)::bigint AS count FROM users u ${clause}`, values);
+    const total = await pool.query(`SELECT count(*)::bigint AS count ${tables} ${clause}`, values);
     const { rows } = await pool.query(`SELECT ${fields} ${tables} ${clause}
       ORDER BY u.created_at DESC NULLS LAST, u.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
     [...values, limit, offset]);

@@ -19,9 +19,9 @@ function DirectoryResults({ path, page, setPage }) {
     {!users.length ? <EmptyState what="accounts" hint="No matching accounts on this page." /> :
       <div className="card" style={{ overflowX: "auto", marginTop: 12 }}>
         <table className="tbl" aria-label="Users and accounts">
-          <thead><tr><th scope="col">User</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
+          <thead><tr><th scope="col">User</th><th scope="col">@username</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
           <tbody>{users.map((user, index) => <tr key={`${user.created_at || "account"}-${index}`}>
-            <td>{user.display_name || "—"}</td><td>{user.account_type?.name || "—"}</td>
+            <td>{user.display_name || "—"}</td><td>{user.public_handle || "—"}</td><td>{user.account_type?.name || "—"}</td>
             <td><span className="chip neutral">{labelFor(user.account_status)}</span></td><td>{user.email || "—"}</td><td>{user.phone || "—"}</td>
           </tr>)}</tbody>
         </table>
@@ -75,7 +75,7 @@ export default function UsersAccounts() {
     <PageHead kicker="ADMIN · ACCOUNTS" title="Users & Identity" />
     <div className="card">
       <form className="pad row" style={{ flexWrap: "wrap", gap: 10 }} onSubmit={(event) => { event.preventDefault(); setQ(draft.trim()); setPage(0); }}>
-        <input className="input" aria-label="Search users by name" placeholder="Name" value={draft} maxLength={100}
+        <input className="input" aria-label="Search users by name or public handle" placeholder="Name or @username" value={draft} maxLength={100}
           onChange={(event) => setDraft(event.target.value)} style={{ flex: "1 1 240px", width: "auto" }} />
         <button className="btn" type="submit">Search</button>
         <select className="input" aria-label="Filter by account status" value={status} style={{ width: "auto" }}

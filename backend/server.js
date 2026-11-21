@@ -21,6 +21,7 @@
     const connectOrderProjection = require("./connect-order-projection.cjs");
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
+    const adminSupportQueueRead = require("./admin-support-queue-read.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -36537,6 +36538,17 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 return sendJSON(res,200,{status:"success",items});
               }catch{
                 return sendJSON(res,503,{status:"error",code:"INCIDENTS_UNAVAILABLE",message:"Learning incidents are temporarily unavailable."});
+              }
+            }
+
+            if(req.method==="GET" && (pathname==="/api/admin/v165c/support" || pathname==="/api/admin/v165c/support/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_SUPPORT_QUEUE_VIEW",{limit:100},{required:true});
+                const items=await adminSupportQueueRead.listSupportQueue(pool);
+                return sendJSON(res,200,{status:"success",items});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"SUPPORT_QUEUE_UNAVAILABLE",message:"The support queue is temporarily unavailable."});
               }
             }
 

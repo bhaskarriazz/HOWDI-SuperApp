@@ -19,6 +19,7 @@ import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 import ConnectSafety from "./screens/ConnectSafety.jsx";
 import AuditSecurity from "./screens/AuditSecurity.jsx";
 import LearningIncidents from "./screens/LearningIncidents.jsx";
+import SupportQueue from "./screens/SupportQueue.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
@@ -35,6 +36,7 @@ const SCREENS = {
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
   "x/learning-incidents": { label: "Learning incidents", need: "support.case.read", C: LearningIncidents, search: "Search incident" },
+  "x/support": { label: "Support queue", need: "support.case.read", C: SupportQueue, search: "Search support queue" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
   ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, ...(r === "feature-controls" ? { need: "platform.config.read" } : {}), C: MoreAdmin, search: "Search" }]))
 };
@@ -100,7 +102,7 @@ export default function App() {
   const need = (SCREENS[base] || {}).need;
   const loaded = grants !== null;
   const allowed = !need || (loaded && (Array.isArray(need) ? need.some((a) => holds(grants, a)) : holds(grants, need)));
-  const scopedSearch = allowed && (base === "x/connect" || base === "x/audit" || base === "x/learning-incidents");
+  const scopedSearch = allowed && (base === "x/connect" || base === "x/audit" || base === "x/learning-incidents" || base === "x/support");
   function onSearchKey(event) {
     if (event.key !== "Enter" || base !== "x/connect") return;
     const report = search.trim().toUpperCase();

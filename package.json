@@ -12,10 +12,7 @@
   "type": "commonjs",
   "private": true,
   "workspaces": [
-    "apps/customer",
-    "apps/worker",
-    "apps/vendor",
-    "apps/admin"
+    "apps/customer"
   ],
   "dependencies": {
     "bcryptjs": "^3.0.3"

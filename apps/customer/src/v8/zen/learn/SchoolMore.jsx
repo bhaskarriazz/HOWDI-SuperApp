@@ -154,10 +154,20 @@ export const EDU016 = (p) => <Screen id="EDU016" title="Homework and assignments
 
 function StudentRecords({ api }) {
   const page = useStudentPages(api);
+  const [selected, setSelected] = useState(null);
   return <><Rows st={page}>{d => <>
-    <ZNote kind="shield" icon={ZI.info}>Only admission number, name, class and status are shown. Contact details and guardian information stay in each student's record.</ZNote>
-    {d.students?.length ? <ZList>{d.students.map(x => <ZRow key={x.admission_no} icon={ZI.users} title={x.name} sub={`${x.admission_no} · ${x.class || "No class"}${x.section ? ` ${x.section}` : ""}`} right={<ZPill>{human(x.status)}</ZPill>} />)}</ZList> : <ZCard><p>No students on this page.</p></ZCard>}
+    <ZNote kind="shield" icon={ZI.info}>Only admission number, name, class and status appear in the roster. Open a record for guardian names and link status; no guardian contact details are shown.</ZNote>
+    {d.students?.length ? <ZList>{d.students.map(x => <ZRow key={x.admission_no} icon={ZI.users} title={x.name} sub={`${x.admission_no} · ${x.class || "No class"}${x.section ? ` ${x.section}` : ""}`} right={<ZPill>{human(x.status)}</ZPill>} chev onClick={() => setSelected(selected === x.admission_no ? null : x.admission_no)} />)}</ZList> : <ZCard><p>No students on this page.</p></ZCard>}
+    {selected && <StudentRecord api={api} admissionNo={selected} close={() => setSelected(null)} />}
   </>}</Rows><p className="zl-muted">Page {page.pageNumber}</p><div className="zl-two2"><ZBtn kind="sec" disabled={!page.canPrev} onClick={page.previous}>Previous page</ZBtn><ZBtn kind="sec" disabled={!page.canNext} onClick={page.next}>Next page</ZBtn></div></>;
+}
+function StudentRecord({ api, admissionNo, close }) {
+  const st = useAsk(() => api.student(admissionNo), [api.space, admissionNo]);
+  return <Rows st={st}>{d => <ZCard><div className="zk-rt"><b>{d.name}</b><small>{d.admission_no} · {d.class || "No class"}{d.section ? ` ${d.section}` : ""} · {human(d.status)}</small></div>
+    <ZSection title="Guardian links">{d.guardians?.length ? <ZList>{d.guardians.map(g => <ZRow key={g.code} icon={ZI.users} title={g.name} sub={`${human(g.relation)} · ${human(g.status)}`} />)}</ZList> : <ZCard><p>No guardian links are recorded.</p></ZCard>}</ZSection>
+    <ZNote kind="shield" icon={ZI.info}>This record came from the selected school. Guardian link status is shown without contact details or invitation codes.</ZNote>
+    <ZBtn kind="sec" onClick={close}>Close student record</ZBtn>
+  </ZCard>}</Rows>;
 }
 export const INS007 = p => <Screen id="INS007" title="Student records" ctx={p.ctx} back={p.back} go={p.go}>{api => <StudentRecords api={api} />}</Screen>;
 

@@ -136,6 +136,20 @@ test("School setup exposes tenant-scoped staff and teacher assignment contracts"
   assert.match(setupSrc, /api\.assignSubject/);
 });
 
+test("School student roster opens the selected school's scoped record without guardian contact data", async () => {
+  const calls = [];
+  const fakeCtx = { api: async (url, opts = {}) => { calls.push({ url, opts }); return { student: true }; } };
+  const client = school(fakeCtx, "ORG-SCH001");
+  await client.student("ADM-101");
+  assert.equal(calls[0].url, "/api/v8/school/students/ADM-101");
+  assert.equal(calls[0].opts.headers["X-HOWDI-Space"], "ORG-SCH001");
+  const more = fs.readFileSync(path.join(SRC_DIR, "SchoolMore.jsx"), "utf8");
+  assert.match(more, /function StudentRecord\(/);
+  assert.match(more, /api\.student\(admissionNo\)/);
+  assert.match(more, /Guardian link status is shown without contact details or invitation codes/);
+  assert.doesNotMatch(more.slice(more.indexOf("function StudentRecord"), more.indexOf("export const INS007")), /guardian_contact|invite_code|phone/);
+});
+
 test("Phase 2 & 8 — Privacy Invariant: Zero Internal IDs Leaked", () => {
   const filesToCheck = [
     "SchoolScreens.jsx",

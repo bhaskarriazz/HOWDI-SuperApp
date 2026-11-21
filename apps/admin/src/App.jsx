@@ -34,7 +34,7 @@ const SCREENS = {
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
-  ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, C: MoreAdmin, search: "Search" }]))
+  ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, ...(r === "feature-controls" ? { need: "platform.config.read" } : {}), C: MoreAdmin, search: "Search" }]))
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });
 const NAV_MAIN = [

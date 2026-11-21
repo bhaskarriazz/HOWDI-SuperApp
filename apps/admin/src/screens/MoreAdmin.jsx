@@ -2,6 +2,7 @@ import React from "react";
 import { PageHead, Denied } from "../core.jsx";
 import SupportAccess from "./SupportAccess.jsx";
 import StaffRoles from "./StaffRoles.jsx";
+import PlatformControls from "./PlatformControls.jsx";
 import { holds } from "../live.js";
 
 // ARV-007, ARV-013, ARV-014 and the LAD-001..003 lifecycle consoles. NEW ZEN-CONSISTENT PROPOSALS composed from the Atlas titles, awaiting final
@@ -15,6 +16,7 @@ const WHY = {
 };
 export const MORE = [
   ["regulated", "Regulated capability gate", "ARV-007"], ["view-as", "Support view-as session", "ARV-013"], ["staff-roles", "Staff admin roles", "ARV-014"],
+  ["feature-controls", "Feature controls", "ADM-OPS"],
   ["lifecycle", "Lifecycle state console", "LAD-001"], ["memorials", "Memorial & death reports", "LAD-002"], ["dormancy", "Dormancy & deletion jobs", "LAD-003"]
 ];
 // ARV-013 and ARV-014 are live (customer-authorised support access; staff roles). The rest still say plainly that they are not available.
@@ -22,6 +24,7 @@ export default function MoreAdmin({ route, grants }) {
   const m = MORE.find((x) => x[0] === route) || MORE[0];
   if (m[0] === "view-as") return holds(grants, "support.access.read") ? <SupportAccess grants={grants} /> : <><PageHead kicker={`${m[2]} · PROPOSAL`} title={m[1]} /><Denied need="support.access.read" /></>;
   if (m[0] === "staff-roles") return <StaffRoles />;
+  if (m[0] === "feature-controls") return holds(grants, "platform.config.read") ? <PlatformControls /> : <><PageHead kicker="ADM-OPS" title={m[1]} /><Denied need="platform.config.read" /></>;
   return (
     <>
       <PageHead kicker={`${m[2]} · PROPOSAL`} title={m[1]} />

@@ -19,6 +19,7 @@
     const connectHighlights = require("./connect-highlights.cjs");
     const connectPublicRefs = require("./connect-public-refs.cjs");
     const connectOrderProjection = require("./connect-order-projection.cjs");
+    const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -62322,6 +62323,26 @@ app.get("/api/admin/v165c/capabilities",(req,res)=>{
  ]});
 });
 
+app.get("/api/admin/v165c/module-controls",async(req,res)=>{
+ try{
+  res.setHeader("Cache-Control","no-store");
+  const controls=await adminPlatformControlRead.listModuleControls(pool);
+  return res.json({ok:true,controls});
+ }catch{
+  return res.status(500).json({ok:false,error:"Platform module controls are unavailable."});
+ }
+});
+
+app.get("/api/admin/v165c/feature-flags",async(req,res)=>{
+ try{
+  res.setHeader("Cache-Control","no-store");
+  const flags=await adminPlatformControlRead.listFeatureFlags(pool);
+  return res.json({ok:true,flags});
+ }catch{
+  return res.status(500).json({ok:false,error:"Platform feature flags are unavailable."});
+ }
+});
+
 app.get("/api/admin/v165c/control-center",async(req,res)=>{
  try{
   const verification=await pool.query(`SELECT entity_type,COUNT(*)::int count
@@ -62331,13 +62352,11 @@ app.get("/api/admin/v165c/control-center",async(req,res)=>{
   const support=await pool.query(`SELECT module,COUNT(*)::int count,
     COUNT(*) FILTER(WHERE sla_due_at IS NOT NULL AND sla_due_at<NOW())::int sla_breached
     FROM howdi_admin_support_queue_v165c WHERE status NOT IN('RESOLVED','CLOSED') GROUP BY module`);
-  const finance=await pool.query(`SELECT operation_type,COUNT(*)::int count,COALESCE(SUM(amount),0) amount
-    FROM howdi_admin_finance_queue_v165c WHERE status='OPEN' GROUP BY operation_type`);
   const modules=await pool.query(`SELECT module,enabled,maintenance_mode,maintenance_message,updated_at
     FROM howdi_platform_module_controls_v165c ORDER BY module`);
   res.json({ok:true,verification:verification.rows,moderation:moderation.rows,
-    support:support.rows,finance:finance.rows,modules:modules.rows});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+    support:support.rows,modules:modules.rows});
+ }catch{res.status(500).json({ok:false,error:"Admin control center is unavailable."});}
 });
 
 app.post("/api/admin/v165c/verification",async(req,res)=>{

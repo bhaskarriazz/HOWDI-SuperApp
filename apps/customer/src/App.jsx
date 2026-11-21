@@ -17135,12 +17135,12 @@ const removeNotification = async (notificationId) => {
                               <div style={{ color: "#7c3aed", fontSize: "11px", fontWeight: 900 }}>{active ? "ACTIVE PLAN" : plan.plan_code.replace("HOWDI_","HOWDI ")}</div>
                               <h3 style={{ color: "#0f172a", margin: "8px 0 4px", fontSize: "22px" }}>{plan.name}</h3>
                               <p style={{ color: "#64748b", fontSize: "12px", lineHeight: 1.55, minHeight: "38px" }}>{plan.description}</p>
-                              <div style={{ fontSize: "27px", fontWeight: 900, color: "#312e81", margin: "9px 0" }}>₹{Number(plan.price || 0).toLocaleString("en-IN")} <span style={{ fontSize: "11px", color: "#64748b" }}>/{String(plan.billing_cycle || "MONTHLY").toLowerCase()}</span></div>
+                              <div style={{ fontSize: "27px", fontWeight: 900, color: "#312e81", margin: "9px 0" }}>{plan.catalog_status === "AVAILABLE" ? `INR ${Number(plan.price || 0).toLocaleString("en-IN")}` : plan.catalog_status === "PRICING_NOT_FINAL" ? "Pricing not finalized" : "Unavailable"} <span style={{ fontSize: "11px", color: "#64748b" }}>/{String(plan.billing_cycle || "MONTHLY").toLowerCase()}</span></div>
                               <div style={{ display: "grid", gap: "7px", margin: "9px 0 17px", flex: 1 }}>
                                 {(plan.benefits || []).map((benefit, index) => <div key={index} style={{ color: "#475569", fontSize: "11px" }}>✓ {benefit}</div>)}
                               </div>
-                              <button type="button" onClick={() => activateMembership(plan.plan_code)} disabled={active || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "11px", background: active ? "#ede9fe" : "#6d28d9", color: active ? "#6d28d9" : "#fff", fontWeight: 900, cursor: active ? "default" : "pointer" }}>
-                                {active ? "Current membership" : membershipActionLoading === plan.plan_code ? "Activating..." : "Choose membership"}
+                              <button type="button" onClick={() => activateMembership(plan.plan_code)} disabled={active || plan.purchase_enabled !== true || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "11px", background: active || plan.purchase_enabled !== true ? "#ede9fe" : "#6d28d9", color: active || plan.purchase_enabled !== true ? "#6d28d9" : "#fff", fontWeight: 900, cursor: active || plan.purchase_enabled !== true ? "not-allowed" : "pointer" }}>
+                                {active ? "Current membership" : membershipActionLoading === plan.plan_code ? "Activating..." : plan.purchase_enabled === true ? "Choose membership" : "Membership changes disabled"}
                               </button>
                             </div>
                           );
@@ -18141,12 +18141,12 @@ const removeNotification = async (notificationId) => {
                               <div style={{ fontSize: "12px", color: "#a16207", fontWeight: 900, letterSpacing: "1px" }}>{plan.plan_code.replace("HOWDI_", "HOWDI ")}</div>
                               <h3 style={{ margin: "8px 0 6px", color: "#0f172a", fontSize: "25px" }}>{plan.name}</h3>
                               <p style={{ color: "#64748b", fontSize: "13px", minHeight: "42px", lineHeight: 1.5 }}>{plan.description}</p>
-                              <div style={{ margin: "16px 0", color: "#0f172a" }}><strong style={{ fontSize: "29px" }}>₹{Number(plan.price).toFixed(0)}</strong><span style={{ color: "#64748b", fontSize: "12px" }}> / {String(plan.billing_cycle).toLowerCase()}</span></div>
+                              <div style={{ margin: "16px 0", color: "#0f172a" }}><strong style={{ fontSize: "29px" }}>{plan.catalog_status === "AVAILABLE" ? `INR ${Number(plan.price || 0).toFixed(0)}` : plan.catalog_status === "PRICING_NOT_FINAL" ? "Pricing not finalized" : "Unavailable"}</strong><span style={{ color: "#64748b", fontSize: "12px" }}> / {String(plan.billing_cycle).toLowerCase()}</span></div>
                               <div style={{ display: "grid", gap: "8px", marginBottom: "18px" }}>
                                 {(plan.benefits || []).map((benefit, index) => <div key={index} style={{ color: "#475569", fontSize: "12px" }}>✓ {benefit}</div>)}
                               </div>
-                              <button type="button" onClick={() => subscribeMembership(plan.plan_code)} disabled={active || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "12px", background: active ? "#94a3b8" : "#a16207", color: "#fff", fontWeight: 900, cursor: active ? "default" : "pointer" }}>
-                                {membershipActionLoading === plan.plan_code ? "Activating..." : active ? "Current membership" : membershipData.membership ? "Switch to this plan" : "Join membership"}
+                              <button type="button" onClick={() => subscribeMembership(plan.plan_code)} disabled={active || plan.purchase_enabled !== true || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "12px", background: active || plan.purchase_enabled !== true ? "#94a3b8" : "#a16207", color: "#fff", fontWeight: 900, cursor: active || plan.purchase_enabled !== true ? "not-allowed" : "pointer" }}>
+                                {membershipActionLoading === plan.plan_code ? "Activating..." : active ? "Current membership" : plan.purchase_enabled === true ? membershipData.membership ? "Switch to this plan" : "Join membership" : "Membership changes disabled"}
                               </button>
                             </div>
                           );

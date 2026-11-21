@@ -3144,16 +3144,6 @@
         await pool.query(`CREATE INDEX IF NOT EXISTS user_memberships_user_idx ON user_memberships(user_id, created_at DESC);`);
         await pool.query(`CREATE INDEX IF NOT EXISTS membership_activity_membership_idx ON membership_activity(user_membership_id, created_at DESC);`);
 
-        await pool.query(`
-          INSERT INTO membership_plans(plan_code,name,description,price,billing_cycle,benefits,is_active)
-          VALUES
-            ('HOWDI_PLUS','HOWDI Plus','Extra convenience and member benefits for regular HOWDI shoppers.',99,'MONTHLY',
-              '["Priority customer support","Member-only offers","Early access to selected drops","Enhanced rewards opportunities"]'::jsonb,TRUE),
-            ('HOWDI_PREMIUM','HOWDI Premium','Our enhanced membership experience with more exclusive benefits.',199,'MONTHLY',
-              '["Everything in HOWDI Plus","Premium member offers","Priority order support","Exclusive launches","Enhanced rewards opportunities"]'::jsonb,TRUE)
-          ON CONFLICT(plan_code) DO NOTHING;
-        `);
-
         console.log("✅ HOWDI Membership / Subscription Center PostgreSQL Foundation ready");
 
         // =====================================================
@@ -3439,10 +3429,10 @@
           VALUES
             ('HOWDI_MEMBER','HOWDI Member','Foundation membership plan for customers.',0,'MONTHLY',
               '["Member profile badge","Membership benefits foundation","Priority access to selected future HOWDI experiences"]'::jsonb,10,TRUE),
-            ('HOWDI_PLUS','HOWDI Plus','Enhanced HOWDI membership foundation.',199,'MONTHLY',
-              '["Everything in HOWDI Member","Enhanced member benefits","Selected exclusive offers foundation","Future priority member experiences"]'::jsonb,20,TRUE),
-            ('HOWDI_PREMIUM','HOWDI Premium','Premium membership foundation.',499,'MONTHLY',
-              '["Everything in HOWDI Plus","Premium member benefits","Priority access foundation","Future premium experiences"]'::jsonb,30,TRUE)
+            ('HOWDI_PLUS','HOWDI Plus','Enhanced HOWDI membership foundation.',0,'MONTHLY',
+              '["Everything in HOWDI Member","Enhanced member benefits","Selected exclusive offers foundation","Future priority member experiences"]'::jsonb,20,FALSE),
+            ('HOWDI_PREMIUM','HOWDI Premium','Premium membership foundation.',0,'MONTHLY',
+              '["Everything in HOWDI Plus","Premium member benefits","Priority access foundation","Future premium experiences"]'::jsonb,30,FALSE)
           ON CONFLICT(plan_code) DO NOTHING;
         `);
 

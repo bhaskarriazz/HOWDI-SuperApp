@@ -21,8 +21,23 @@ function createQ004PrivateContracts({ pool, getBody, requireSelf, sendJSON }) {
     const ok = (data, http = 200) => sendJSON(res, http, { status: 'success', ...data });
     try {
       if (membership && method === 'GET' && ['/api/memberships/plans', '/api/membership/plans'].includes(p)) {
-        const rows = (await pool.query('SELECT id,plan_code,name,description,price,billing_cycle,benefits,sort_order FROM membership_plans WHERE is_active=TRUE AND plan_code=ANY($1::text[]) ORDER BY sort_order,id',[CANONICAL_PLANS])).rows;
-        ok({ plans: rows, organisation_access: false }); return true;
+        const rows = (await pool.query('SELECT plan_code,name,description,billing_cycle,benefits,sort_order,is_active FROM membership_plans WHERE plan_code=ANY($1::text[]) ORDER BY sort_order,plan_code',[CANONICAL_PLANS])).rows;
+        const plans = rows.map((row) => {
+          const basePlan = row.plan_code === 'HOWDI_MEMBER';
+          const catalogStatus = basePlan && row.is_active === true ? 'AVAILABLE' : basePlan ? 'UNAVAILABLE' : 'PRICING_NOT_FINAL';
+          return {
+            plan_code: row.plan_code,
+            name: clean(row.name, 120),
+            description: clean(row.description, 500),
+            price: basePlan ? 0 : null,
+            billing_cycle: clean(row.billing_cycle, 30),
+            benefits: Array.isArray(row.benefits) ? row.benefits.slice(0, 20).map((item) => clean(item, 200)) : [],
+            sort_order: Number.isSafeInteger(Number(row.sort_order)) ? Number(row.sort_order) : 0,
+            catalog_status: catalogStatus,
+            purchase_enabled: false,
+          };
+        });
+        ok({ plans, organisation_access: false, billing_available: false }); return true;
       }
       const uid = await requireSelf(req, res); if (uid == null) return true;
       const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await getBody(req) || {} : {};

@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { listModuleControls, listFeatureFlags } = require("../admin-platform-control-read.cjs");
+const { projectFlagConfig, listModuleControls, listFeatureFlags } = require("../admin-platform-control-read.cjs");
 const { createAdminServices } = require("../admin-services.cjs");
 const { classify } = require("../admin-route-policy.cjs");
 
@@ -17,7 +17,7 @@ test("platform control readers issue SELECT-only queries and omit config payload
       { module: "UNKNOWN_INTERNAL", enabled: true, maintenance_mode: false, maintenance_message: "private", updated_by: "hidden" },
     ] };
     if (String(sql).includes("howdi_platform_feature_flags_v165c")) return { rows: [
-      { flag_key: "connect.feed", module: "CONNECT", enabled: false, updated_at: "2026-11-22T00:00:00Z", config: { secret: "private-config" }, updated_by: "secret-actor-id" },
+      { flag_key: "connect.feed", module: "CONNECT", enabled: false, updated_at: "2026-11-22T00:00:00Z", config: { rollout_percentage: 25, kill_switch: true, secret: "private-config" }, updated_by: "secret-actor-id" },
     ] };
     throw new Error("Unexpected query");
   } };
@@ -26,10 +26,19 @@ test("platform control readers issue SELECT-only queries and omit config payload
   assert.equal(modules.length, 1);
   assert.equal(modules[0].module, "CONNECT");
   assert.equal(flags[0].flag_key, "connect.feed");
+  assert.equal(flags[0].rollout_percentage, 25);
+  assert.equal(flags[0].kill_switch, true);
   const wire = JSON.stringify({ modules, flags });
   for (const secret of ["secret-actor-id", "private-config", "UNKNOWN_INTERNAL", "updated_by", "config"]) assert.ok(!wire.includes(secret));
   assert.equal(calls.length, 2);
   for (const sql of calls) assert.match(sql.trim(), /^SELECT\b/i);
+});
+
+test("feature-flag rollout and kill-switch config is strictly typed and bounded", () => {
+  assert.deepEqual(projectFlagConfig({ rollout_percentage: 0, kill_switch: false, other: "hidden" }), { rollout_percentage: 0, kill_switch: false });
+  assert.deepEqual(projectFlagConfig({ rollout_percentage: 101, kill_switch: "true" }), { rollout_percentage: null, kill_switch: null });
+  assert.deepEqual(projectFlagConfig({ rollout_percentage: "50", kill_switch: false }), { rollout_percentage: null, kill_switch: false });
+  assert.deepEqual(projectFlagConfig("not-json"), { rollout_percentage: null, kill_switch: null });
 });
 
 test("platform controls require staff and global platform grants", () => {

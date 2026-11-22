@@ -23,10 +23,12 @@ function RegistryTable({ rows, type }) {
     </tr>)}</tbody>
   </table></div>;
   return <div style={{ overflowX: "auto" }}><table className="tbl stackm" aria-label="Feature flag records">
-    <thead><tr><th>Flag key</th><th>Module</th><th>Enabled record</th><th>Last recorded</th></tr></thead>
+    <thead><tr><th>Flag key</th><th>Module</th><th>Enabled record</th><th>Saved rollout</th><th>Kill-switch record</th><th>Last recorded</th></tr></thead>
     <tbody>{rows.map((row) => <tr key={row.flag_key}>
       <td data-l="Flag key"><code>{row.flag_key}</code></td><td data-l="Module">{moduleNames[row.module] || row.module}</td>
       <td data-l="Enabled record"><span className={row.enabled ? "chip neutral" : "chip hold"}>{row.enabled ? "Enabled" : "Disabled"}</span></td>
+      <td data-l="Saved rollout">{row.rollout_percentage == null ? "Not configured" : `${row.rollout_percentage}%`}</td>
+      <td data-l="Kill-switch record">{row.kill_switch == null ? "Not configured" : row.kill_switch ? "On" : "Off"}</td>
       <td data-l="Last recorded">{when(row.updated_at)}</td>
     </tr>)}</tbody>
   </table></div>;
@@ -45,7 +47,7 @@ export default function PlatformControls() {
     </PageHead>
     <div className="card" data-testid="platform-controls-read-only" style={{ marginBottom: 14 }}><div className="pad">
       <b>Registry view only</b>
-      <p className="hint" style={{ marginBottom: 0 }}>These rows show saved configuration records. Changes are disabled until independent approval and verified runtime bindings are available. Runtime routes have not been verified to consume this registry, so these records do not establish module availability. Feature flag configuration payloads and internal actor identifiers are not exposed.</p>
+      <p className="hint" style={{ marginBottom: 0 }}>These rows show saved configuration records. Rollout and kill-switch values are limited to validated fields from the stored config. Changes are disabled until independent approval and verified runtime bindings are available. Runtime routes have not been verified to consume this registry, so these records do not establish module availability. Other configuration payloads and internal actor identifiers are not exposed.</p>
     </div></div>
     <div className="split">
       <section className="card"><div className="pad">

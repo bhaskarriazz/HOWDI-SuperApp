@@ -77,6 +77,10 @@ const RULES = [
   R(/^\/api\/admin\/v165c\/audit(\/|$)/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/runtime-incidents\/?$/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/notifications\/summary\/?$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
+  // Feature-flag changes use a separate independent maker/checker API. Legacy PUT writes remain refused.
+  R(/^\/api\/admin\/v165c\/feature-flags\/change-requests\/?$/, { kind: "action", action: "platform.config.approve", readAction: "platform.config.approve", staffOnly: true, platformOnly: true, methods: ["GET"] }),
+  R(/^\/api\/admin\/v165c\/feature-flags\/change-requests\/\d+\/decision$/, { kind: "action", action: "platform.config.approve", readAction: "platform.config.approve", staffOnly: true, platformOnly: true, methods: ["POST"] }),
+  R(/^\/api\/admin\/v165c\/feature-flags\/[^/]+\/change-requests$/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true, methods: ["POST"] }),
   R(/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/howdi\/v165a\/integration-health$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read" }),
   // Vibe admin (ADM-S0) — the six commerce routes keep their session check and now also need these actions

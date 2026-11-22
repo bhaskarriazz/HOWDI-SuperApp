@@ -28,7 +28,7 @@ export default function MoreAdmin({ route, grants, search = "" }) {
   const m = MORE.find((x) => x[0] === route) || MORE[0];
   if (m[0] === "view-as") return holds(grants, "support.access.read") ? <SupportAccess grants={grants} /> : <><PageHead kicker={`${m[2]} · PROPOSAL`} title={m[1]} /><Denied need="support.access.read" /></>;
   if (m[0] === "staff-roles") return <StaffRoles />;
-  if (m[0] === "feature-controls") return holds(grants, "platform.config.read") ? <PlatformControls /> : <><PageHead kicker="ADM-OPS" title={m[1]} /><Denied need="platform.config.read" /></>;
+  if (m[0] === "feature-controls") return holds(grants, "platform.config.read") ? <PlatformControls grants={grants} /> : <><PageHead kicker="ADM-OPS" title={m[1]} /><Denied need="platform.config.read" /></>;
   if (m[0] === "lifecycle") return holds(grants, "users.read.masked") ? <AccountLifecycle search={search} /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="users.read.masked" /></>;
   if (m[0] === "provider-capabilities") return holds(grants, "platform.config.read") ? <ProviderCapabilities /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="platform.config.read" /></>;
   if (m[0] === "runtime-incidents") return holds(grants, "audit.read") ? <RuntimeIncidents /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="audit.read" /></>;

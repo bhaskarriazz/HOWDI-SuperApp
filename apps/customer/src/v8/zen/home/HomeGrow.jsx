@@ -1,8 +1,8 @@
 // X20 Skill passport · X21 Today card · X22 Speak your language · X23 Your first sale · X24 Life moments · X25 Trust badge ·
 // X26 Your week · X30 Waiting-states kit — Zen V2.
-// ZEN V2 CONSISTENT — NEW PROPOSAL (visuals founder-approved 2026-10-15). Device-only previews: nothing here is verified, scored,
-// translated or measured by a server yet, and every screen says so. No backend contracts are invented.
-import { useEffect, useRef, useState } from "react";
+// ZEN V2 CONSISTENT — NEW PROPOSAL (visuals founder-approved 2026-10-15). Device-only previews are labelled; verified skills and
+// account settings use only their existing server contracts. No unsupported backend contracts are invented.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZRow, ZToggle, ZField, ZInput, ZSheet, ZLink, ZPreviewBanner, ZSeg } from "../ZenKit.jsx";
 import { LANGS, MOMENTS, loadPrefs, setPref, recordActiveDay, weekActivity, todayCard } from "../../../howdiNewPrefs.js";
 import { loadInterests } from "../../../howdiInterests.js";
@@ -11,6 +11,7 @@ import { fromAccount as langFromAccount, toAccount as langToAccount } from "./la
 import { banner, fromServer } from "./weekView.mjs";
 import { fromServer as verifiedFromServer, bannerText as verifiedBanner } from "./verifiedSkills.mjs";
 import { fromServer as todayFromServer, viewOf as todayView, bodyFor as todayBody, failKind as todayFail, momentAction, consentOp, SENSITIVE_MOMENT } from "./todaySync.mjs";
+import { sessionRequests } from "../sessionRequest.mjs";
 import { Bar, BusyButton, Dots, Ring, SaveState, Spin, Thinking, UploadRow } from "./WaitKit.jsx";
 import "./home-more.css";
 
@@ -19,10 +20,38 @@ const Switch = ({ title, sub, on, onChange }) => <ZRow title={title} sub={sub} r
 // ---------------------------------------------------------------- X20 Skill passport (self-added; verification is not connected)
 const LEVELS = ["Learning", "Level 1", "Level 2", "Level 3"];
 const cleanSkill = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 40);
+const x20LocalKey = (scope) => `howdi.x20.skills.v1:${encodeURIComponent(scope)}`;
+function normalizeSelfAddedSkills(items) {
+  const seen = new Set();
+  return (Array.isArray(items) ? items : []).filter((skill) => skill && typeof skill.name === "string").map((skill) => ({
+    name: cleanSkill(skill.name), level: LEVELS.includes(skill.level) ? skill.level : "Learning",
+  })).filter((skill) => {
+    const key = skill.name.toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key); return true;
+  }).slice(0, 200);
+}
+function readSelfAddedSkills(scope) {
+  try { return normalizeSelfAddedSkills(JSON.parse(window.localStorage.getItem(x20LocalKey(scope)) || "[]")); }
+  catch { return []; }
+}
+function writeSelfAddedSkills(scope, items) {
+  const normalized = normalizeSelfAddedSkills(items);
+  try { window.localStorage.setItem(x20LocalKey(scope), JSON.stringify(normalized)); } catch { /* device storage may be unavailable */ }
+  return normalized;
+}
 export function X20({ ctx, back, say }) {
-  const [skills, setSkills] = useState(() => loadPrefs().skills.filter((s) => s && typeof s.name === "string"));
+  const signed = signedIn(ctx);
+  const accountScope = signed
+    ? `account:${ctx.user.id != null ? `id:${ctx.user.id}` : ctx.user.public_username ? `handle:${ctx.user.public_username}` : `boundary:${ctx.sessionBoundary || "unverified"}`}:${ctx.sessionBoundary || "no-boundary"}:${ctx.authEpoch ?? "unknown"}`
+    : null;
+  const localScope = signed
+    ? `account:${ctx.user.id != null ? `id:${ctx.user.id}` : ctx.user.public_username ? `handle:${ctx.user.public_username}` : `boundary:${ctx.sessionBoundary || "unverified"}`}`
+    : `guest:${ctx?.authEpoch ?? ctx?.sessionBoundary ?? "initial"}`;
+  const [skillsState, setSkillsState] = useState(() => ({ scope: localScope, items: readSelfAddedSkills(localScope) }));
+  const skills = useMemo(() => skillsState.scope === localScope ? skillsState.items : readSelfAddedSkills(localScope), [skillsState, localScope]);
+  const save = (items) => setSkillsState({ scope: localScope, items: writeSelfAddedSkills(localScope, items) });
   const [name, setName] = useState(""); const [lv, setLv] = useState("Learning");
-  const save = (n) => { setSkills(n); setPref("skills", n); };
   const add = () => { const c = cleanSkill(name); if (!c) return; if (skills.some((s) => s.name.toLowerCase() === c.toLowerCase())) return say("Already in your passport"); save([...skills, { name: c, level: lv }]); setName(""); say("Added to your passport"); };
   const share = async () => {
     const text = `${ctx?.user?.full_name || ctx?.user?.name || "My"} skills on HOWDI (self-added, not verified): ${skills.map((s) => `${s.name} (${s.level})`).join(", ")}`;
@@ -30,25 +59,29 @@ export function X20({ ctx, back, say }) {
   };
   const who = ctx?.user?.full_name || ctx?.user?.name || "You";
   // Verified skills are read from HOWDI Learn records for the signed-in person only; self-added skills below never become verified.
-  const signed = signedIn(ctx); const [vf, setVf] = useState(() => ({ status: signed ? "loading" : "none", items: [] })); const [vTick, setVTick] = useState(0);
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
+  const [vfState, setVfState] = useState(() => ({ scope: accountScope, status: signed ? "loading" : "none", items: [] }));
+  const vf = vfState.scope === accountScope ? vfState : { scope: accountScope, status: signed ? "loading" : "none", items: [] };
+  const [vTick, setVTick] = useState(0);
   useEffect(() => {
-    if (!signed) { setVf({ status: "none", items: [] }); return undefined; } let live = true; setVf((x) => ({ ...x, status: "loading" }));
-    ctx.api("/api/v8/me/skills/verified").then((d) => { const it = verifiedFromServer(d); if (live) setVf(it ? { status: "ok", items: it } : { status: "error", items: [] }); })
-      .catch((e) => { if (live) setVf({ status: e && (e.status === 404 || e.code === "V8_CUSTOMER_PREVIEW_DISABLED") ? "none" : "error", items: [] }); });
+    if (!signed) { setVfState({ scope: null, status: "none", items: [] }); return undefined; } let live = true;
+    setVfState({ scope: accountScope, status: "loading", items: [] });
+    accountCtx.api("/api/v8/me/skills/verified").then((d) => { const it = verifiedFromServer(d); if (live) setVfState({ scope: accountScope, status: it ? "ok" : "error", items: it || [] }); })
+      .catch((e) => { if (live) setVfState({ scope: accountScope, status: e && (e.status === 404 || e.code === "V8_CUSTOMER_PREVIEW_DISABLED") ? "none" : "error", items: [] }); });
     return () => { live = false; };
-  }, [ctx?.user, vTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accountCtx, accountScope, signed, vTick]);
   return (
     <Page id="X20" bare>
       <Head title="Skill passport" onBack={back} />
       <ZPreviewBanner>{verifiedBanner(vf.status === "ok")}</ZPreviewBanner>
       <ZCard style={{ display: "flex", gap: 14, alignItems: "center" }}><span className="zk-av" style={{ width: 56, height: 56 }}>{String(who)[0].toUpperCase()}</span><span><b style={{ fontSize: 17 }}>{who}</b><small style={{ display: "block", color: "var(--z-muted)" }}>{signedIn(ctx) ? "Signed in" : "Not signed in"}</small></span></ZCard>
-      <p className="zm-sub" style={{ fontSize: 14 }}>Every lesson finished and job done will add to your passport once those services are connected. For now, list what you can do.</p>
+      <p className="zm-sub" style={{ fontSize: 14 }}>Verified skills come from HOWDI Learn records. Add other skills yourself; they stay on this device and are marked as unverified.</p>
       <div className="zm-lbl">Your skills</div>
       {vf.status === "loading" && <small className="zm-sub" role="status">Checking your verified skills…</small>}
       {vf.status === "error" && <ZNote kind="err" icon={ZI.alert}>We couldn't check your verified skills. Your self-added skills are still shown. <ZLink onClick={() => setVTick((n) => n + 1)}>Try again</ZLink></ZNote>}
       {vf.items.length > 0 && <ZList>{vf.items.map((v) => <ZRow key={v.key} icon={ZI.star} title={<span>{v.name} <span className="zm-chip">{v.chip}</span></span>} sub={v.sub} />)}</ZList>}
       {skills.length ? <ZList>{skills.map((s) => <ZRow key={s.name} icon={ZI.star} title={<span>{s.name} <span className="zm-chip">{s.level}</span></span>} sub="Self-added. Not verified yet" right={<button type="button" className="zk-link" style={{ minHeight: 44 }} onClick={() => save(skills.filter((x) => x.name !== s.name))} aria-label={`Remove ${s.name}`}>Remove</button>} />)}</ZList>
-        : vf.items.length ? null : <ZCard><b>No skills yet.</b><small className="zm-sub" style={{ display: "block", marginTop: 4 }}>Add your first skill below. Finishing a lesson will add one here later.</small></ZCard>}
+        : vf.status === "loading" || vf.items.length ? null : <ZCard><b>No self-added skills on this device yet.</b><small className="zm-sub" style={{ display: "block", marginTop: 4 }}>Add a skill below. A lesson or job will appear as verified only when HOWDI Learn provides a verified record.</small></ZCard>}
       <form onSubmit={(e) => { e.preventDefault(); add(); }} className="zm-stack">
         <ZField label="Add a skill"><ZInput value={name} maxLength={40} placeholder="e.g. Crochet, Tutoring, Cooking" onChange={(e) => setName(e.target.value)} /></ZField>
         <ZField label="Level"><select className="zm-sel" value={lv} onChange={(e) => setLv(e.target.value)}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></ZField>

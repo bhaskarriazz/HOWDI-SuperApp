@@ -150,6 +150,21 @@ test("School student roster opens the selected school's scoped record without gu
   assert.doesNotMatch(more.slice(more.indexOf("function StudentRecord"), more.indexOf("export const INS007")), /guardian_contact|invite_code|phone/);
 });
 
+test("School certificate desk separates school documents and blocks unsupported writes", () => {
+  const more = fs.readFileSync(path.join(SRC_DIR, "SchoolMore.jsx"), "utf8");
+  assert.match(more, /export const EDU020 = .*School certificates & exit/);
+  assert.match(more, /Bonafide \/ study certificate/);
+  assert.match(more, /Transfer \/ leaving certificate/);
+  assert.match(more, /function CertificateDesk\(/);
+  assert.match(more, /role="group" aria-label="School certificate sections"/);
+  assert.match(more, /Request submission is unavailable/);
+  assert.match(more, /Download verified certificate<\/ZBtn>/);
+  assert.match(more, /Issuance, rejection, revocation and reissue history has not been loaded/);
+  assert.match(more, /School-issued documents are separate from HOWDI Learn course certificates and academic report cards/);
+  const desk = more.slice(more.indexOf("function CertificateDesk"), more.indexOf("function Pending"));
+  assert.doesNotMatch(desk, /api\.[A-Za-z]+\(/);
+});
+
 test("Phase 2 & 8 — Privacy Invariant: Zero Internal IDs Leaked", () => {
   const filesToCheck = [
     "SchoolScreens.jsx",

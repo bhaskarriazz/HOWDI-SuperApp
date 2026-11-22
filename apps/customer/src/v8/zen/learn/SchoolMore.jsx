@@ -24,6 +24,35 @@ const WHY = {
   ENR006: "Inviting a minor to an account isn't available here yet. Student invitations stay with the school console.",
 };
 
+const CERT_TABS = [["request", "Request"], ["requirements", "Documents"], ["review", "Review"], ["issued", "Issued copy"], ["history", "History"]];
+function CertificateDesk({ current }) {
+  const [tab, setTab] = useState("request");
+  const [kind, setKind] = useState("bonafide");
+  const [admission, setAdmission] = useState("");
+  const [reasonText, setReasonText] = useState("");
+  const [preview, setPreview] = useState(false);
+  const label = kind === "bonafide" ? "Bonafide / study certificate" : "Transfer / leaving certificate";
+  const nav = <div className="zh-chips" role="group" aria-label="School certificate sections">{CERT_TABS.map(([key, title]) => <button key={key} type="button" aria-pressed={tab === key} className={`zh-chip${tab === key ? " on" : ""}`} onClick={() => { setTab(key); setPreview(false); }}>{title}</button>)}</div>;
+  let body;
+  if (tab === "request") body = <>
+    <ZNote kind="shield" icon={ZI.info}>School-issued documents are separate from HOWDI Learn course certificates and academic report cards. Choose a type to preview the request fields.</ZNote>
+    <ZCard><form onSubmit={(e) => { e.preventDefault(); setPreview(true); }} style={{ display: "grid", gap: 10 }}>
+      <b>Request a school certificate</b>
+      <ZField label="Certificate type"><select className="zk-input" value={kind} onChange={(e) => { setKind(e.target.value); setPreview(false); }}><option value="bonafide">Bonafide / study certificate</option><option value="transfer">Transfer / leaving certificate</option></select></ZField>
+      <ZField label="Student admission number"><ZInput value={admission} maxLength={32} onChange={(e) => { setAdmission(e.target.value); setPreview(false); }} autoComplete="off" /></ZField>
+      {kind === "transfer" && <ZField label="Reason for leaving (optional)"><textarea className="zk-input" rows={3} maxLength={500} value={reasonText} onChange={(e) => { setReasonText(e.target.value); setPreview(false); }} /></ZField>}
+      <ZNote kind="info">Preview text stays in this screen only. It is not stored or sent.</ZNote>
+      <ZBtn type="submit" kind="sec" disabled={!admission.trim()}>Preview request</ZBtn>
+      {preview && <div aria-live="polite"><ZCard><div className="zk-rt"><b>{label}</b><small>{current?.name || "Selected school"} · admission {admission.trim()}</small>{kind === "transfer" && reasonText.trim() && <small>Reason: {reasonText.trim()}</small>}</div></ZCard><ZNote kind="err" icon={ZI.lock}>Request submission is unavailable. The school certificate API is not connected, so this request has not been filed.</ZNote><ZBtn type="button" disabled>Submit request</ZBtn></div>}
+    </form></ZCard>
+  </>;
+  else if (tab === "requirements") body = <><ZSection title="Document verification"><ZCard><b>{label}</b><p>No school document checklist or verification result was returned. Ask the school office which records are required; this screen cannot determine missing documents.</p><ZPill>Not checked</ZPill></ZCard></ZSection><ZNote kind="info">Student records and uploaded documents are not read by this preview.</ZNote></>;
+  else if (tab === "review") body = <><ZSection title="Approver review"><ZCard><b>No request queue connected</b><p>Eligibility, approver assignment, approve/reject decisions and review notes require the school's certificate service. No requests are shown here.</p><ZBtn type="button" disabled>Approve request</ZBtn></ZCard></ZSection><ZNote kind="shield">Only a school-authorized approver may issue or reject a certificate. This screen has no approval action.</ZNote></>;
+  else if (tab === "issued") body = <><ZSection title="Verified document"><ZCard><b>No issued school certificate loaded</b><p>A verified preview and authorized download will appear only after the school service returns an issued certificate and confirms permission.</p><ZBtn type="button" disabled>Download verified certificate</ZBtn></ZCard></ZSection><ZNote kind="info">This does not affect certificates issued for completed HOWDI Learn courses.</ZNote></>;
+  else body = <><ZSection title="Issue and revocation history"><ZCard><b>History unavailable</b><p>Issuance, rejection, revocation and reissue history has not been loaded from a school service.</p></ZCard></ZSection><ZNote kind="info">No certificate status or event is inferred from this empty state.</ZNote></>;
+  return <>{nav}<h2 style={{ fontSize: 18 }}>{CERT_TABS.find(([key]) => key === tab)?.[1]}</h2>{body}</>;
+}
+
 function Pending({ id, title, why, s, ctx, back, go, next }) {
   return <SchoolGate id={id} title={title} s={s} ctx={ctx} back={back} onBack={back} go={go} proposal>{({ current }) => <>
     <ZCard><div className="zk-rt"><b>{title}</b><small>{current?.name}</small></div></ZCard>
@@ -84,7 +113,7 @@ function Make({ title, fields, send, done, ok }) {
 }
 function Screen({ id, title, ctx, back, go, children }) {
   const s = useSchool(ctx);
-  return <SchoolGate id={id} title={title} s={s} ctx={ctx} back={back} onBack={back} go={go} proposal>{({ api }) => children(api)}</SchoolGate>;
+  return <SchoolGate id={id} title={title} s={s} ctx={ctx} back={back} onBack={back} go={go} proposal>{({ api, space, current }) => children(api, space, current)}</SchoolGate>;
 }
 
 function Years({ api }) {
@@ -338,7 +367,8 @@ function InstituteHome({ api, go }) {
     <ZList>{[["CA09", "Academic setup", "Years, classes, sections and teacher assignments"], ["SC01", "Students", "Roster, invitations and guardian links"], ["CA05", "Admissions", "Record and review applications"], ["SC02", "Attendance", "Class attendance records"], ["EDU016", "Homework", "Assignments and submissions"], ["SC03", "Results", "Enter, review, approve and publish"], ["SC04", "Notices", "Draft and publish to permitted audiences"]].map(([id, title, sub]) => <ZRow key={id} icon={ZI.cap} title={title} sub={sub} chev onClick={() => go(id)} />)}</ZList></>;
 }
 export const EDU001 = p => <Screen id="EDU001" title="Institute" ctx={p.ctx} back={p.back} go={p.go}>{api => <InstituteHome api={api} go={p.go} />}</Screen>;
-const REAL = { EDU001, EDU004, EDU006, EDU005, EDU016, INS007, EDU018, STU002, INS008, INS003, STU007 };
+export const EDU020 = (p) => <Screen id="EDU020" title="School certificates & exit" ctx={p.ctx} back={p.back} go={p.go}>{(_api, space, current) => <CertificateDesk current={current} />}</Screen>;
+const REAL = { EDU001, EDU004, EDU006, EDU005, EDU016, INS007, EDU018, EDU020, STU002, INS008, INS003, STU007 };
 export const SCREENS = {};
 for (const g of Object.values(GROUPS)) for (const [id, t] of g) SCREENS[id] = REAL[id] || pend(id, t);
 

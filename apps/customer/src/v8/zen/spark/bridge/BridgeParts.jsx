@@ -1,21 +1,26 @@
 // Reusable, approved-kit-only building blocks for the customer bridge (ZenKit components + spark.css tokens; no new visuals).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZTimeline, ZInput, ZField, ZArea, ZPill } from "../../ZenKit.jsx";
 import { Loading, ErrorBox, Empty, SignIn } from "../common.jsx";
 import { describeError, boostApi, reportApi, plansApi, BOOST_PILL, planRows, reportTarget } from "./bridgeClient.mjs";
+import { moduleSessionKey, sessionRequests } from "../../sessionRequest.mjs";
+
+const bridgeScope = (ctx) => `${ctx?.user?.id ?? ctx?.user?.public_username ?? "guest"}:${moduleSessionKey(ctx)}`;
 
 // One loader hook for every read: {status: loading|ok|signin|denied|unavailable|error, data, error, reload}
 export function useBridgeRead(ctx, load, deps = []) {
-  const [s, setS] = useState({ status: ctx.user ? "loading" : "signin", data: null, error: null }); const [n, setN] = useState(0);
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]); const scope = bridgeScope(ctx);
+  const [s, setS] = useState(() => ({ scope, status: ctx.user ? "loading" : "signin", data: null, error: null })); const [n, setN] = useState(0);
   const ref = useRef(load); ref.current = load;
   useEffect(() => {
-    if (!ctx.user) { setS({ status: "signin", data: null, error: null }); return undefined; }
-    let live = true; setS((x) => ({ ...x, status: "loading" }));
-    Promise.resolve().then(() => ref.current(ctx.api)).then((d) => live && setS({ status: "ok", data: d, error: null }))
-      .catch((e) => { if (!live) return; const d = describeError(e); setS({ status: d.kind === "signin" ? "signin" : d.kind === "denied" ? "denied" : d.kind === "unavailable" ? "unavailable" : "error", data: null, error: d }); });
+    if (!ctx.user) { setS({ scope, status: "signin", data: null, error: null }); return undefined; }
+    let live = true; setS({ scope, status: "loading", data: null, error: null });
+    Promise.resolve().then(() => ref.current(accountCtx.api)).then((d) => live && setS({ scope, status: "ok", data: d, error: null }))
+      .catch((e) => { if (!live) return; const d = describeError(e); setS({ scope, status: d.kind === "signin" ? "signin" : d.kind === "denied" ? "denied" : d.kind === "unavailable" ? "unavailable" : "error", data: null, error: d }); });
     return () => { live = false; };
-  }, [ctx.user, ctx.api, n, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { ...s, reload: useCallback(() => setN((x) => x + 1), []) };
+  }, [accountCtx, scope, ctx.user, n, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = s.scope === scope ? s : { scope, status: ctx.user ? "loading" : "signin", data: null, error: null };
+  return { ...current, reload: useCallback(() => setN((x) => x + 1), []) };
 }
 // Renders the non-ok states; returns null when the data is ready.
 export function BridgeState({ read, ctx, what, empty }) {
@@ -68,14 +73,25 @@ export function ReportHistory({ reports }) {
 
 // ---- SmartView: "Report this link" sheet (explicit user action; only the site's address is sent, never the path or query)
 export function ReportLinkSheet({ ctx, url, onClose, say }) {
-  const [note, setNote] = useState(""); const [busy, setBusy] = useState(false); const [res, setRes] = useState(null); const [err, setErr] = useState(null);
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]); const scope = bridgeScope(ctx);
+  const [formState, setFormState] = useState(() => ({ scope, note: "", busy: false, res: null, err: null }));
+  const liveScope = useRef(scope); liveScope.current = scope;
+  const form = formState.scope === scope ? formState : { scope, note: "", busy: false, res: null, err: null };
+  const patchForm = (patch) => setFormState((current) => {
+    if (liveScope.current !== scope) return current;
+    return current.scope === scope ? { ...current, ...patch } : { scope, note: "", busy: false, res: null, err: null, ...patch };
+  });
+  const { note, busy, res, err } = form;
   const target = reportTarget(url);
   const hist = useBridgeRead(ctx, (api) => reportApi(api).list(), [res && res.report && res.report.code]);
   const submit = async () => {
-    if (!target.ok || busy) return; setBusy(true); setErr(null);
-    try { const r = await reportApi(ctx.api).submit(target.origin, note.trim()); setRes(r); say?.(r.already_blocked ? "That site is already blocked." : "Thanks — your report was sent."); }
-    catch (e) { const d = describeError(e); setErr(d); if (d.kind === "signin") ctx.requireLogin?.(); }
-    finally { setBusy(false); }
+    if (!target.ok || busy) return; patchForm({ busy: true, err: null });
+    try { const r = await reportApi(accountCtx.api).submit(target.origin, note.trim()); patchForm({ res: r }); say?.(r.already_blocked ? "That site is already blocked." : "Thanks — your report was sent."); }
+    catch (e) {
+      const d = e?.code === "SESSION_CHANGED" ? { kind: "error", message: e.message } : describeError(e);
+      patchForm({ err: d }); if (d.kind === "signin") accountCtx.requireLogin?.();
+    }
+    finally { patchForm({ busy: false }); }
   };
   return (
     <ZSheet title="Report this link" sub={target.ok ? target.host : undefined} onClose={onClose}>
@@ -85,7 +101,7 @@ export function ReportLinkSheet({ ctx, url, onClose, say }) {
         <div data-testid="report-form">
           {!target.ok ? <ZNote kind="err">{target.message}</ZNote> : <>
             <ZField label="What looked wrong? (optional)" hint="Don't include passwords or personal details.">
-              <ZArea maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: asked me to pay a fee" aria-label="What looked wrong" />
+              <ZArea maxLength={200} value={note} onChange={(e) => patchForm({ note: e.target.value })} placeholder="For example: asked me to pay a fee" aria-label="What looked wrong" />
             </ZField>
             <ZNote kind="lock">Only the website address ({target.host}) is sent — not the full link.</ZNote></>}
           {err && <ZNote kind="err">{err.kind === "duplicate" ? "You've already reported this site. It's still being reviewed." : err.message}</ZNote>}

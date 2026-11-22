@@ -49,15 +49,16 @@ The issue bodies, tracker rows and old receipts retain their original authorship
 GitHub issue bodies #15, #47, #63, #68, #69 and #78 received append-only ownership corrections. Their historical titles and instructions remain intact. The selected issues currently have no GitHub assignees, and CW2 has no mapped GitHub login in this repository, so no account was invented or substituted; the new owner is recorded in each issue body and both active trackers. PR #71 remains unchanged because its source is attributed to Claude Code, not Claude Main, and it is already existing draft work to preserve.
 
 
-The current Drive `AI Task Tracker` gained the ownership correction at row **477**, and Spark `00 ACTION BOARD` at row **64**. Older dated AI Task Tracker entries remain historical execution receipts; the row 477 record is the present ownership correction and prevents their old owner text from being read as new assignments. No archived task was deleted or rewritten.
+The current Drive `AI Task Tracker` gained the ownership correction at row **477**, and Spark `00 ACTION BOARD` at row **64**. Current Gemini/Codex/CW2 execution rows **470–472** and **57–59** also received append-only remote-state corrections for the integration/release split and latest PR heads. Older dated AI Task Tracker entries remain historical execution receipts; row 477 is the present ownership correction and prevents old owner text from being read as new assignments. No archived task was deleted or rewritten.
 
 ## R4.7 / R4.8 source reconciliation
 
 ### Current integration branch
 
-- `integration/r4-7-final-consolidation` and `release/beta-integration-rev3` both point to **`7092244db65554c2170fe118aef13f9da3810a6c`**.
+- `integration/r4-7-final-consolidation` points to **`7092244db65554c2170fe118aef13f9da3810a6c`**.
+- The separate `release/beta-integration-rev3` branch has advanced to **`07dab56ab0f8e4b2f881564f5c7fd8f16bd68971`**. It is four commits ahead of the integration branch and includes PR #111's merge `ac700aec3330ee2274ca1eb6d04e69c11836917a`, followed by a build-version marker for `R4.8-ac700ae`. This release-branch advancement is source evidence only; beta deployment and runtime acceptance remain unverified.
 - The supplied R4.7 receipt SHA **`96b95e32ff864e84b102ad31cc99b6b9c82d0823`** is an ancestor of the current integration branch, eight commits behind it.
-- Current integration is not the obsolete pre-consolidation baseline. New work must compare against `7092244`.
+- Current integration is not the obsolete pre-consolidation baseline. New work must compare against `7092244` and explicitly account for the newer release branch.
 
 ### CW2 PR #108 comparison
 
@@ -67,19 +68,24 @@ The current Drive `AI Task Tracker` gained the ownership correction at row **477
 
 ### Codex Main PR #110 discrepancy
 
-- GitHub currently reports PR #110 **open/draft**, head `80aa7c8a0987d2aa562ad81aac45d1f3bc9abbf7`.
-- Current integration contains the earlier `c813b1c` slice associated with PR #110, but the latest PR head is not an ancestor of current integration.
-- Three later commits are absent from integration: `1d038ba` (school certificate contract/migration), `db9d02b` (Admin runtime incidents) and `80aa7c8` (HPay aggregate export). They touch backend, database, Admin/security and remain with Codex Main. Do not import them from CW2.
+- GitHub currently reports PR #110 **open/draft** at head `14c7b700dc4666c0287abca1ec33b9c0c0904211`, targeting the older release base `dc36f7d885674bd2484e49372ddf7d1baf0d890b`. GitHub reports 104 files in the full PR diff.
+- Its branch is not an ancestor of either current integration or the newer release branch. Relative to current integration, 17 commits are not present on PR #110 and six PR #110 commits are not present on integration; its current merge-base delta touches 22 paths. The head-only commits are `1d038ba` (school certificate contract/migration), `db9d02b` (Admin runtime incidents), `80aa7c8` (HPay aggregate export), `22d3f7b` (notification activity summary), `52d1498` (read-only reconciliation exceptions), and `14c7b70` (safe flag rollout controls).
+- These changes remain with Codex Main. Gemini must reconcile the current PR against the actual integration/release branches. PR #109 remains open/draft at `30c6164390549e962aefeeb38567d0db72f3e12d`; its current branch overlaps PR #110 on eight paths. Do not import these backend, database, Admin or security changes from CW2.
 
 ### CW2 follow-up PR #111
 
-- PR #111 is **open/draft**, base `7092244`, head `bd421a6e994716131109953c2176919c5129016d`.
-- It carries the tenant-scoped configuration-draft reset and local responsive screenshots added after PR #108. It is not in the current integration branch; Gemini owns review/integration.
+- PR #111 is **closed/merged** into `release/beta-integration-rev3` at `ac700aec3330ee2274ca1eb6d04e69c11836917a`, with head `bd421a6e994716131109953c2176919c5129016d` and base `7092244`.
+- It carries the tenant-scoped configuration-draft reset and responsive screenshots. The merge is in the current release branch but **not** in `integration/r4-7-final-consolidation`; Gemini owns reconciliation between those branches.
 - GitHub reports no status checks and no workflow runs for the inspected integration/PR commits.
+
+### CW2 ownership-transfer PR #112
+
+- PR #112 remains **open/draft**, based on the current integration branch at `7092244`, with ownership documentation head `644383b346174857b27c0b2b16458d2cd99b0f6b`.
+- It changes only the owner inventory and handoff documents. Gemini should review it against the release branch as well, since PR #111 updated the same inventory file on the release lineage.
 
 ## Runtime and test evidence limits
 
-- The founder-supplied receipt reports 308 automated tests, PostgreSQL preview recovery and local backend health. I found no matching test log or receipt file in this checkout/Drive search, and GitHub returned no checks/workflow runs for `96b95e3` or `7092244`; these numbers are therefore **reported, not independently verified here**.
+- The founder-supplied receipt reports 308 automated tests, PostgreSQL preview recovery and local backend health. I found no matching test log or receipt file in this checkout/Drive search, and GitHub returned no status checks for `96b95e3`, `7092244` or PR #112 head `644383b`; these numbers are therefore **reported, not independently verified here**.
 - This checkout’s top-level `npm test` is a placeholder that exits with “no test specified”; it cannot reproduce the reported 308 count. An unrelated CW2 log in the workspace reports 125 tests and is not used as evidence for the R4.7 count.
 - The managed Cloud environment is running/connected but has no app portals; no local backend or PostgreSQL process is running in this task environment.
 - Read-only requests to `https://beta.howdi.in/` and `/api/health` both returned HTTP 302. The browser bridge failed initialization. This proves only that the requests are redirected; it does not confirm frontend, backend or PostgreSQL health.
@@ -88,6 +94,6 @@ The current Drive `AI Task Tracker` gained the ownership correction at row **477
 ## Next execution order
 
 1. Reconcile the exact live GitHub/Drive owner register with this transfer record; never replace historical authored-by fields.
-2. Continue CW2 work from integration SHA `7092244`, using the transferred inventory to select the highest-priority **approved, unblocked** frontend gap. Preserve functionality already present in current integration and CW2 branches.
+2. Gemini reconciles the current integration branch (`7092244`) with the newer release branch (`07dab56`) and gives CW2 the selected canonical implementation base. Then CW2 uses the transferred inventory to select the highest-priority **approved, unblocked** frontend gap, preserving PR #111 functionality and avoiding duplicates.
 3. Keep Q-007 and release gates closed until Gemini integration, Codex Main security/contract evidence and hosted browser verification are available.
 4. Gemini integrates and hosts only after required gates pass; the team verifies the deployed SHA and browser flow afterward.

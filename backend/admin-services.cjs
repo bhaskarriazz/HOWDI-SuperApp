@@ -175,6 +175,11 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
   async function handle(req, res, pathname, session) {
     const p = pathname.replace(/\/+$/, "") || "/"; const m = String(req.method || "GET").toUpperCase();
     if (!session || session.auth_method !== "staff") return false;   // the gate has already refused anything else on these paths
+    // Platform controls remain read-only until the independent approval and runtime-binding workflow exists.
+    // Intercept the whole mutation family here, before legacy server dispatch can parse a body or touch storage.
+    if (/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/.test(p) && m !== "GET" && m !== "HEAD") {
+      return refusePlatformControlChange(res);
+    }
     if (p === "/api/admin/logistics/providers" && m === "GET") {
       const result = await listLogisticsProviderCapabilities(pool);
       res.setHeader("Cache-Control", "no-store");

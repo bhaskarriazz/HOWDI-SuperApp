@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { listModuleControls, listFeatureFlags } = require("../admin-platform-control-read.cjs");
+const { createAdminServices } = require("../admin-services.cjs");
 const { classify } = require("../admin-route-policy.cjs");
 
 test("platform control readers issue SELECT-only queries and omit config payloads and actor IDs", async () => {
@@ -42,6 +43,36 @@ test("platform controls require staff and global platform grants", () => {
   const flags = classify("GET", "/api/admin/v165c/feature-flags");
   assert.equal(flags.staffOnly, true);
   assert.equal(flags.platformOnly, true);
+});
+
+test("all non-read platform-control methods fail closed before body parsing or database access", async () => {
+  let bodyReads = 0;
+  let queries = 0;
+  const responses = [];
+  const api = createAdminServices({
+    pool: { query: async () => { queries += 1; throw new Error("platform-control mutation reached storage"); } },
+    sendJSON: (_res, status, body) => { responses.push({ status, body }); },
+    getBody: async () => { bodyReads += 1; throw new Error("platform-control mutation parsed a body"); },
+    audit: async () => {}, actorOf: () => "synthetic-ops", authz: {},
+  });
+  const staff = { auth_method: "staff", username: "synthetic-ops" };
+  const paths = [
+    "/api/admin/v165c/module-controls/CONNECT",
+    "/api/admin/v165c/feature-flags/connect.feed",
+    "/api/admin/v165c/control-center/reconfigure",
+    "/api/admin/v165c/capabilities/refresh",
+  ];
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    for (const pathname of paths) {
+      const res = { setHeader() {}, status(code) { this.code = code; return this; }, json(body) { responses.push({ status: this.code, body }); return this; } };
+      assert.ok(await api.handle({ method, url: pathname }, res, pathname, staff), `${method} ${pathname} should be intercepted`);
+      const last = responses.at(-1);
+      assert.equal(last.status, 503);
+      assert.equal(last.body.code, "PLATFORM_CONTROL_CHANGE_UNAVAILABLE");
+    }
+  }
+  assert.equal(bodyReads, 0);
+  assert.equal(queries, 0);
 });
 
 test("control-center no longer returns finance aggregates through platform.config.read", () => {

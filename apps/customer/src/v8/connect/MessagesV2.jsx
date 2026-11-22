@@ -835,6 +835,11 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           </div>
           {peopleView === "empty" && !msgHits.length && <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.eye}</span><b>Nothing found</b><span>No people or messages match that search.</span></div></div>}
         </>
+      ) : filter === "requests" ? (
+        <div className="mv2-card"><div className="mv2-state" role="status" aria-live="polite">
+          <span className="ic">{Ico.user}</span><b>Message requests are unavailable right now.</b>
+          <span>You can’t view or respond to message requests here.</span>
+        </div></div>
       ) : listView === "loading" ? (
         <div className="mv2-card"><div className="mv2-xs" role="status" aria-live="polite" style={{ padding: 10 }}>Loading chats…</div></div>
       ) : listView === "error" ? (
@@ -847,8 +852,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
         </div></div>
       ) : listView === "empty" ? (
         <div className="mv2-card"><div className="mv2-state">
-          {filter === "requests" ? <><span className="ic">{Ico.user}</span><b>No requests</b><span>Messages from people you do not know will wait here.</span></>
-            : filter === "groups" ? <><span className="ic">{Ico.chat}</span><b>No group chats yet</b><span>Group chats you join will appear here.</span></>
+          {filter === "groups" ? <><span className="ic">{Ico.chat}</span><b>No group chats yet</b><span>Group chats you join will appear here.</span></>
             : filter === "unread" ? <><span className="ic">{Ico.chat}</span><b>You're all caught up</b><span>No unread messages.</span></>
             : <><span className="ic">{Ico.chat}</span><b>No messages yet</b><span>Start a conversation with anyone on HOWDI using their @username.</span><button className="mv2-btn sm pri" onClick={() => document.querySelector(".mv2 .mv2-search input")?.focus()}>New message</button></>}
         </div></div>

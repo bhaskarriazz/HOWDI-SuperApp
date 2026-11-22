@@ -67,6 +67,11 @@ test("conversation permission errors are explicit", () => {
   assert.equal(listErrorText(0, "Network unavailable"), "Network unavailable");
 });
 
+test("unsupported message-request inbox is disclosed instead of shown as empty", () => {
+  assert.match(messagesSource, /filter === "requests" \? \([\s\S]*?role="status" aria-live="polite"[\s\S]*?<b>Message requests are unavailable right now\.<\/b>[\s\S]*?You can’t view or respond to message requests here\./);
+  assert.doesNotMatch(messagesSource, /<b>No requests<\/b>/);
+});
+
 
 test("retry starts a new pending search state before the next response", () => {
   assert.equal(peopleSearchView({ query: "maya", status: "error", errorStatus: 503 }), "error");

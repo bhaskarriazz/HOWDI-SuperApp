@@ -48,48 +48,52 @@ export function XA01({ back, go, say, ctx }) {
   const signedIn = Boolean(ctx?.user && ctx?.api);
   // Notification preferences are account-scoped on the server. Re-load when the authenticated account changes,
   // and never let a late response from the previous account update this screen.
-  const accountScope = signedIn ? (ctx.user.id ?? ctx.user.public_username ?? ctx.user.username ?? ctx.user) : null;
+  const accountIdentity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "unidentified";
+  const accountScope = signedIn ? JSON.stringify([accountIdentity, ctx.sessionBoundary || "no-boundary", ctx.authEpoch ?? "unknown"]) : null;
   const currentScope = useRef(accountScope); currentScope.current = accountScope;
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
   const loadSequence = useRef(0);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [sync, setSync] = useState(signedIn ? "loading" : "local"); // loading | account | local | load-error
   const [resolvedScope, setResolvedScope] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const scopedSync = Object.is(resolvedScope, accountScope) ? sync : signedIn ? "loading" : "local";
+  const scopedSaveError = saveError && Object.is(saveError.scope, accountScope) ? saveError.patch : null;
   useEffect(() => {
     if (!signedIn) { setSync("local"); setResolvedScope(null); setSaving(false); setSaveError(null); return undefined; }
     let live = true; const scope = accountScope; const seq = ++loadSequence.current;
     setSync("loading"); setResolvedScope(null); setSaving(false); setSaveError(null);
-    ctx.api("/api/notifications/preferences/me")
+    accountCtx.api("/api/notifications/preferences/me")
       .then((d) => { if (!live || seq !== loadSequence.current || !Object.is(currentScope.current, scope)) return; setN(setPref("notif", fromAccount(d?.preferences)).notif); setResolvedScope(scope); setSync("account"); })
       .catch(() => { if (live && seq === loadSequence.current && Object.is(currentScope.current, scope)) { setResolvedScope(scope); setSync("load-error"); } });
     return () => { live = false; if (loadSequence.current === seq) loadSequence.current += 1; };
-  }, [signedIn, accountScope, ctx?.api, loadAttempt]);
-  const accountReady = signedIn && sync === "account" && Object.is(resolvedScope, accountScope);
+  }, [signedIn, accountScope, accountCtx, loadAttempt]);
+  const accountReady = signedIn && scopedSync === "account" && Object.is(resolvedScope, accountScope);
   const scopeLoading = signedIn && !Object.is(resolvedScope, accountScope);
   const shownN = signedIn && !accountReady ? { ...n, ...DEFAULTS.notif, mentions: n.mentions, followers: n.followers, likes: n.likes, rides: n.rides } : n;
   const save = async (patch) => {
-    const body = toAccount({ ...(saveError || {}), ...(patch || {}) });
+    const body = toAccount({ ...(scopedSaveError || {}), ...(patch || {}) });
     if (!body || !accountReady || saving) return;
     const scope = accountScope; setSaving(true); setSaveError(null);
     try {
-      await ctx.api("/api/notifications/preferences/me", { method: "PUT", body });
+      await accountCtx.api("/api/notifications/preferences/me", { method: "PUT", body });
       if (Object.is(currentScope.current, scope)) setSync("account");
     } catch {
-      if (Object.is(currentScope.current, scope)) { setSaveError({ ...(saveError || {}), ...(patch || {}) }); say?.("Couldn't save to your account. The change is kept on this device."); }
+      if (Object.is(currentScope.current, scope)) { setSaveError({ scope, patch: { ...(scopedSaveError || {}), ...(patch || {}) } }); say?.("Couldn't save to your account. The change is kept on this device."); }
     } finally { if (Object.is(currentScope.current, scope)) setSaving(false); }
   };
   const upd = (patch) => { setN(setPref("notif", patch).notif); if (accountReady) void save(patch); };
-  const accountBusy = signedIn && (scopeLoading || sync === "loading" || saving);
+  const accountBusy = signedIn && (scopeLoading || scopedSync === "loading" || saving);
   const retryLoad = () => setLoadAttempt((v) => v + 1);
   const turnPush = (on) => { if (on && perm === "default") { go("X10"); return; } upd({ push: on }); };
   const off = !shownN.push;
   return (
     <Page id="XA01" bare>
       <Head title="Notifications" onBack={back} />
-      {sync === "load-error" ? <ZNote kind="err">Couldn't reach your account settings, so changes are saved on this device only. <ZLink onClick={retryLoad} aria-label="Retry loading account notification settings">Retry</ZLink></ZNote>
-        : saveError ? <ZNote kind="err">Couldn't save the last change to your account. It is kept on this device. <ZLink onClick={() => void save(saveError)} disabled={saving} aria-label="Retry saving account notification settings">Retry</ZLink></ZNote>
-          : <ZPreviewBanner>{saving ? "Saving your account settings…" : sync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : sync === "loading" ? "Loading your account settings…" : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>}
+      {scopedSync === "load-error" ? <ZNote kind="err">Couldn't reach your account settings, so changes are saved on this device only. <ZLink onClick={retryLoad} aria-label="Retry loading account notification settings">Retry</ZLink></ZNote>
+        : scopedSaveError ? <ZNote kind="err">Couldn't save the last change to your account. It is kept on this device. <ZLink onClick={() => void save(scopedSaveError)} disabled={saving} aria-label="Retry saving account notification settings">Retry</ZLink></ZNote>
+          : <ZPreviewBanner>{saving ? "Saving your account settings…" : scopedSync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : scopedSync === "loading" ? "Loading your account settings…" : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>}
       {perm === "denied" && <ZNote kind="err" icon={ZI.alert}>Notifications are blocked for HOWDI in your browser or phone settings. Allow them there to receive any.</ZNote>}
       {perm === "unsupported" && <ZNote icon={ZI.info}>This browser can't show notifications. Your choices are still saved.</ZNote>}
       <ZList><Switch title="Push notifications" sub="Turn all off in one tap" on={shownN.push && perm !== "denied"} onChange={turnPush} disabled={perm === "denied" || accountBusy} /></ZList>

@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
 
 const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
 const CURRENCIES = new Set(['INR', 'USD']);
@@ -261,12 +262,10 @@ function runHpayControlSuite() {
   check('refund-idempotency', refundReplaySafe,
     'synthetic refund request, maker/checker review and replay controls pass without creating a refund');
 
-  const canonicalCatalog = ['HOWDI_MEMBER', 'HOWDI_PLUS', 'HOWDI_PREMIUM'];
-  const orgMembership = [];
-  const requiredCapability = 'school.admissions.review';
-  const hasOrgCapability = orgMembership.some((membership) => membership.active && membership.capabilities.includes(requiredCapability));
-  check('subscription-org-separation', canonicalCatalog.length === 3 && !hasOrgCapability,
-    'subscription identifiers do not create membership or organisation capabilities');
+  const subscription = runQ011SubscriptionLifecycleSandbox();
+  check('subscription-org-separation', subscription.checks.every((item) => item.status === 'PASS') &&
+    subscription.metrics.organisationMembershipsGranted === 0 && subscription.metrics.realEntitlements === 0,
+    'canonical subscription lifecycle rehearsal keeps test states separate from customer and organisation access');
 
   const boost = { budgetMinor: 500000, requestedMinor: 650000, state: 'HELD_FOR_REVIEW', spendMinor: 0 };
   check('boost-budget-cap', boost.requestedMinor > boost.budgetMinor && boost.state === 'HELD_FOR_REVIEW' && boost.spendMinor === 0,

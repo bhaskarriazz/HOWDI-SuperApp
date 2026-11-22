@@ -4,6 +4,7 @@
 // payment provider, customer record, or database. Results are illustrative test cases, not acceptance
 // evidence about live provider or production reconciliation behavior.
 const { runHpayFinancialSandbox, runHpayRefundReviewRehearsal, runHpayControlSuite } = require('./hpay-financial-sandbox.cjs');
+const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
 const SCENARIOS = Object.freeze({
   DUPLICATE_WEBHOOK: Object.freeze({
     title: "Duplicate provider event",
@@ -47,6 +48,12 @@ const SCENARIOS = Object.freeze({
     metrics: Object.freeze({ canonicalCatalog: "HOWDI_MEMBER / HOWDI_PLUS / HOWDI_PREMIUM", organisationMembershipGrantedBySubscription: 0, adminCapabilitiesGrantedBySubscription: 0 }),
     control: "PASS - subscription tier grants no organisation membership or admin capability",
   }),
+  SUBSCRIPTION_LIFECYCLE: Object.freeze({
+    title: "Q-011 subscription lifecycle rehearsal",
+    summary: "Exercises the canonical catalog's effective-date, event replay, cancellation and expiry rules in process-local synthetic state only.",
+    metrics: Object.freeze({ canonicalPlans: 3, realEntitlements: 0, providerCalls: 0, persistedRecords: 0 }),
+    control: "PASS - test-only lifecycle; no customer or organisation access is granted",
+  }),
   BOOST_BUDGET_CAP: Object.freeze({
     title: "Boost budget limit",
     summary: "A synthetic campaign request exceeds its fixed test budget and is held for review without charging or consuming funds.",
@@ -87,6 +94,7 @@ function runHpayReconciliationSandbox(scenarioId) {
   }
   if (id === 'LEDGER_CONSERVATION') return runHpayFinancialSandbox();
   if (id === 'REFUND_REPLAY') return runHpayRefundReviewRehearsal();
+  if (id === 'SUBSCRIPTION_LIFECYCLE') return runQ011SubscriptionLifecycleSandbox();
   if (id === 'FINANCIAL_CONTROL_SUITE') return runHpayControlSuite();
   return {
     scenarioId: id,

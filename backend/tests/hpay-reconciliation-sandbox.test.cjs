@@ -9,11 +9,11 @@ test("preset HPay reconciliation scenarios use synthetic fixtures and have no fi
   const scenarios = listHpaySandboxScenarios();
   assert.deepEqual(scenarios.map((x) => x.id), [
     "DUPLICATE_WEBHOOK", "OUT_OF_ORDER_CALLBACK", "REFUND_SETTLEMENT_RACE", "LEDGER_TOTAL_MISMATCH",
-    "PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE",
+    "PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "SUBSCRIPTION_LIFECYCLE", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE",
   ]);
   for (const scenario of scenarios) {
     const result = runHpayReconciliationSandbox(scenario.id);
-    assert.equal(result.evidenceType, ["REFUND_REPLAY", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE"].includes(scenario.id) ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
+    assert.equal(result.evidenceType, ["REFUND_REPLAY", "SUBSCRIPTION_LIFECYCLE", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE"].includes(scenario.id) ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
     assert.equal(result.productionEvidence, false);
     assert.equal(result.persisted, false);
     assert.equal(result.providerCalls, 0);
@@ -59,10 +59,16 @@ test("preset cases expose duplicate, ordering, refund-race and mismatch controls
   assert.ok(refund.checks.every((check) => check.status === "PASS"));
   assert.equal(refund.metrics.reviewState, "REVIEW_APPROVED_NO_EFFECT");
   assert.equal(refund.evidenceType, "EPHEMERAL_SYNTHETIC_SANDBOX");
-  const subscription = runHpayReconciliationSandbox("SUBSCRIPTION_ORG_ISOLATION");
-  assert.equal(subscription.metrics.canonicalCatalog, "HOWDI_MEMBER / HOWDI_PLUS / HOWDI_PREMIUM");
-  assert.equal(subscription.metrics.organisationMembershipGrantedBySubscription, 0);
-  assert.equal(subscription.metrics.adminCapabilitiesGrantedBySubscription, 0);
+  const subscription = runHpayReconciliationSandbox("SUBSCRIPTION_LIFECYCLE");
+  assert.equal(subscription.checks.length, 9);
+  assert.ok(subscription.checks.every((check) => check.status === "PASS"));
+  assert.equal(subscription.metrics.realEntitlements, 0);
+  assert.equal(subscription.metrics.organisationMembershipsGranted, 0);
+  assert.equal(subscription.metrics.providerCalls, 0);
+  const subscriptionIsolation = runHpayReconciliationSandbox("SUBSCRIPTION_ORG_ISOLATION");
+  assert.equal(subscriptionIsolation.metrics.canonicalCatalog, "HOWDI_MEMBER / HOWDI_PLUS / HOWDI_PREMIUM");
+  assert.equal(subscriptionIsolation.metrics.organisationMembershipGrantedBySubscription, 0);
+  assert.equal(subscriptionIsolation.metrics.adminCapabilitiesGrantedBySubscription, 0);
   const boost = runHpayReconciliationSandbox("BOOST_BUDGET_CAP");
   assert.equal(boost.metrics.simulatedSpendPaise, 0);
   const tip = runHpayReconciliationSandbox("TIP_DISPUTE_REVIEW");

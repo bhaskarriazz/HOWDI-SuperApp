@@ -139,7 +139,10 @@ test('K5E closure 9: blocks and private profiles reach the plan, resource, skill
   const floor=homeSrc.slice(homeSrc.indexOf('const AUTHOR_FLOOR ='),homeSrc.indexOf('const AVATAR ='));
   assert.match(floor,/subscribers_only/);assert.match(floor,/k5ePrivateProfileOkSql\(owner/);
   assert.match(homeSrc.slice(homeSrc.indexOf('stories: `SELECT s.id'),homeSrc.indexOf('storyByKey: null')),/AUTHOR_FLOOR\('u', 'cp', 's\.user_id'\)/);
-  assert.match(between('const articles=(await pool.query(`','let communities=[]'),/connectPostVisibleSql\("p","\$2::bigint"\)/,'public-profile articles');
+  const publicProfileArticles=between('const articleRows=(await pool.query(`','const articles=await connectPublicRefs.attachTypedPublicKeys');
+  assert.match(publicProfileArticles,/p\.post_type='ARTICLE'/,'profile article query is limited to article records');
+  assert.match(publicProfileArticles,/p\.post_status='PUBLISHED'/,'profile article query is limited to published records');
+  assert.match(publicProfileArticles,/connectPostVisibleSql\("p","\$2::bigint"\)/,'public-profile articles apply the shared block/private/subscription visibility predicate');
   for(const [needle,fn] of [['profiles\\/\\d+\\/skill-passport','passportViewer'],['profiles\\/\\d+\\/trust-trail','trailViewer'],['profiles\\/\\d+\\/public-knowledge-dna','dnaViewer']])
     assert.match(at(`if(req.method==="GET"&&/^\\/api\\/connect\\/${needle}`),new RegExp(`k5eProfileHiddenFrom\\(${fn},target\\)`),needle);
   const list=between('async function loadConnectFollowListResponse(','if(type==="requests")');

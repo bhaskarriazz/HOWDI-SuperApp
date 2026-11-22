@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
 const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.cjs');
+const { runQ011CommissionRuleRehearsal } = require('./q011-commission-rule-sandbox.cjs');
 const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
 
 const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
@@ -277,11 +278,9 @@ function runHpayControlSuite() {
   check('tip-dispute', tip.checks.every((item) => item.status === 'PASS') && tip.metrics.automaticRefunds === 0 && tip.metrics.balanceChanges === 0,
     'synthetic tip eligibility, dispute and test-reversal controls pass without settlement, balance change or refund');
 
-  // A hypothetical fixture rule verifies arithmetic only; no production rule or rate is read or saved.
-  const commissionFixture = { basisMinor: 9000, basis: 'net_after_fixture_fee', rateBps: 500 };
-  const commissionMinor = Math.floor((commissionFixture.basisMinor * commissionFixture.rateBps) / 10000);
-  check('commission-arithmetic', commissionFixture.basis === 'net_after_fixture_fee' && commissionMinor === 450,
-    'illustrative rate calculation is deterministic and creates no payout obligation');
+  const commission = runQ011CommissionRuleRehearsal();
+  check('commission-arithmetic', commission.checks.every((item) => item.status === 'PASS') && commission.metrics.financialPostings === 0,
+    'synthetic commission rule review, idempotency, bounds and integer arithmetic pass without a financial posting');
 
   const ledger = runHpayFinancialSandbox();
   check('ledger-conservation', ledger.control.startsWith('PASS') && ledger.metrics.unbalancedLedgers === 0 && ledger.providerCalls === 0,

@@ -141,6 +141,7 @@ export default function HpayFinanceReadOnly() {
               <option value="REFUND_SETTLEMENT_RACE">Refund and settlement race</option>
               <option value="LEDGER_TOTAL_MISMATCH">Provider/ledger total mismatch</option>
               <option value="PAYOUT_DUAL_CONTROL">Payout approval separation</option>
+              <option value="COMMISSION_RULE_REVIEW">Commission rule review (test only)</option>
               <option value="REFUND_REPLAY">Duplicate refund request</option>
               <option value="SUBSCRIPTION_ORG_ISOLATION">Subscription and organisation access separation</option>
               <option value="SUBSCRIPTION_LIFECYCLE">Q-011 subscription lifecycle (test only)</option>

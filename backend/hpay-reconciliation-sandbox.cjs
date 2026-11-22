@@ -7,6 +7,7 @@ const { runHpayFinancialSandbox, runHpayRefundReviewRehearsal, runHpayControlSui
 const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
 const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
 const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.cjs');
+const { runQ011CommissionRuleRehearsal } = require('./q011-commission-rule-sandbox.cjs');
 const SCENARIOS = Object.freeze({
   DUPLICATE_WEBHOOK: Object.freeze({
     title: "Duplicate provider event",
@@ -37,6 +38,12 @@ const SCENARIOS = Object.freeze({
     summary: "A synthetic payout proposal is exercised through idempotency, maker/checker review and terminal-state controls; no payout provider is called.",
     metrics: Object.freeze({ proposals: 1, distinctActorsRequired: 2, simulatedDisbursements: 0, resultState: "TEST_APPROVED_NO_DISBURSEMENT" }),
     control: "PASS - test-only approval; no transfer occurs",
+  }),
+  COMMISSION_RULE_REVIEW: Object.freeze({
+    title: "Commission rule review and arithmetic",
+    summary: "A bounded synthetic basis-point rule passes independent review and calculates one sample without creating a fee posting or real policy.",
+    metrics: Object.freeze({ testRules: 1, sampleCommissionMinor: 450, providerCalls: 0, persistedRecords: 0, financialPostings: 0 }),
+    control: "PASS - synthetic commission review and arithmetic only; no posting",
   }),
   REFUND_REPLAY: Object.freeze({
     title: "Refund idempotency and dual-control review rehearsal",
@@ -100,6 +107,7 @@ function runHpayReconciliationSandbox(scenarioId) {
   if (id === 'BOOST_BUDGET_CAP') return runQ011BoostSandbox();
   if (id === 'TIP_DISPUTE_REVIEW') return runQ011TipSandbox();
   if (id === 'PAYOUT_DUAL_CONTROL') return runQ011PayoutReviewRehearsal();
+  if (id === 'COMMISSION_RULE_REVIEW') return runQ011CommissionRuleRehearsal();
   if (id === 'FINANCIAL_CONTROL_SUITE') return runHpayControlSuite();
   return {
     scenarioId: id,
